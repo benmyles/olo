@@ -195,6 +195,7 @@ A newer Token Pool came with this Olo. Update hands over to it; nothing it’s a
 A newer release
 A newer version was installed after {} started. Restart it to use the new one.
 A notch scrolls as far in Chrome and other programs as in Olo’s apps.
+A package’s signing key wasn’t trusted, so nothing was changed.
 A palm, ignored ({} so far)
 A pane
 A path: /…, ~/… or a name here
@@ -531,6 +532,7 @@ Another Window
 Another account
 Another program has the phone
 Another program has the phone’s message profiles (BlueFerry’s or GNOME’s obexd). Olo Doctor removes BlueFerry.
+Another program is changing packages (pacman, perhaps in a terminal). Try again once it’s done.
 Another skill of this name is there
 Answer
 Answer 1Password’s op command
@@ -2643,6 +2645,8 @@ Its folder becomes {}; its branch stays as it is.
 Its folder’s MCP servers (.mcp.json): held off, with the account’s
 Its folder’s developer instructions stand; Olo Agent Armada’s rules go with its first message
 Its harness says it is in this one
+Some packages couldn’t be downloaded: the mirrors couldn’t be reached, or are behind. Try again later.
+Stopped before anything was changed.
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 Its id, for oa, is made from its name.
 Its id, for oa, stays {}.
@@ -5803,6 +5807,7 @@ There are no network interfaces.
 There is no journal for this user to read (in /var/log/journal or /run/log/journal).
 There is no limit “{}”.
 There is nothing to share.
+There isn’t enough free disk space for the update. Clean the package cache (Maintenance), then try again.
 There isn’t room for them on {}. Choose a shorter time, or make room there.
 There's no Bluetooth adapter.
 There's no Ethernet adapter. A USB or Thunderbolt one shows here once it's plugged in.
@@ -7773,6 +7778,7 @@ The histories and pictures of {} will be deleted. Each screen’s Chrome profile
 {} wants your attention
 {} was added.
 {} was already removed.
+{} was kept as you changed it; the package’s new version is beside it, as {}.pacnew.
 {} was made again since you were asked.
 {} was moved, but part of the original stayed behind.
 {} was removed.

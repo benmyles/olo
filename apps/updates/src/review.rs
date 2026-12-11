@@ -13,19 +13,18 @@
 //! own: the main window keeps reading while it's open, and is told to
 //! read again when it's done (even if this window was closed meanwhile).
 //!
-//! On Arch (`Plan::arch`) pacman works it out (`arch::resolve`) and does
-//! it, as root through the helper, its lines read into each step; it
+//! On Arch (`Plan::arch`) libalpm works it out and does it, as root
+//! through the helper, in one transaction held from the review to the
+//! commit: what the person reviews is what Install Now carries out, and
+//! Stop works until packages begin to change. Where this session can't
+//! change the system, the review is a preview (`arch::preview`). It
 //! installs now only (Arch has no updates at the next start). Updates
 //! held back are said to be a partial upgrade, and Arch's news since the
 //! last update is shown above the list, to read first.
 
 use std::{
     rc::Rc,
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-        mpsc,
-    },
+    sync::{Arc, mpsc},
     time::{Duration, Instant},
 };
 
@@ -33,7 +32,7 @@ use olo_kit::{
     Cx, Element, IntoElement as _, Messenger, ParentElement as _, ScrollHandle, Styled as _, View, WindowOptions, div, metrics as m, px, style, theme,
     widgets::{Banner, Button, Column, ColumnListView, ListModel, ScrollView, StatusBar, StringView, Tone, button_row},
 };
-use olo_pacman::run::{Heard, Question};
+use olo_pacman::alpm::{Heard, Question, Step};
 use olo_system::dnf::{self, Event, KeyRequest, Open, Resolved, Session};
 
 use crate::{Msg as AppMsg, arch, helper, words};
@@ -109,8 +108,8 @@ struct Run {
     /// What's being done now.
     now: String,
     fraction: f32,
-    /// On Arch: Stop, asked.
-    stop: Arc<AtomicBool>,
+    /// On Arch: what stops it.
+    stop: helper::Stop,
     /// Past the downloads: RPM has it, and it can't be stopped.
     installing: bool,
     stopping: bool,
@@ -119,18 +118,18 @@ struct Run {
     /// On Arch: what pacman asks, and where its answer goes.
     asked: Option<Asked>,
     answers: Option<mpsc::Sender<bool>>,
-    /// On Arch: bytes downloaded, of how many (pacman's "Total Download
-    /// Size": what isn't in its cache already).
+    /// On Arch: bytes downloaded, of how many (what isn't in pacman's
+    /// cache already).
     bytes: (u64, u64),
     /// What went by, newest last.
     log: Vec<String>,
     packages: (u64, u64),
-    /// On Arch: each package pacman changed, as it said it did, by the
+    /// On Arch: each package changed, as libalpm said it did, by the
     /// review's verb ("Update") and name: what Done counts.
     did: Vec<(String, String)>,
 }
 
-/// A question of pacman's, put to the person as it runs.
+/// A question libalpm asks, put to the person as it runs.
 #[derive(Clone, Debug)]
 pub struct Asked {
     title: String,
@@ -138,37 +137,11 @@ pub struct Asked {
     no: &'static str,
     yes: &'static str,
     default_yes: bool,
-    /// What going on adds to what was reviewed: rows for the list.
-    more: Vec<[String; 6]>,
 }
 
 impl Asked {
-    /// pacman's question `q`, with what the person reviewed: `None` when
-    /// it's to go on with what was reviewed (answered yes for them).
-    fn of(q: Question, reviewed: &Reviewed) -> Option<Asked> {
-        Some(match q {
-            Question::Proceed { packages, removals, .. } => {
-                let (now, then) = if reviewed.removing { (removals, &reviewed.removals) } else { (packages, &reviewed.packages) };
-                let more: Vec<String> = now.iter().filter(|p| !then.contains(p)).map(|(n, v)| format!("{n} {v}")).collect();
-                let gone: Vec<String> = then.iter().filter(|p| !now.contains(p)).map(|(n, v)| format!("{n} {v}")).collect();
-                if more.is_empty() && gone.is_empty() {
-                    return None;
-                }
-                let mut detail = vec![olo_kit::words::tr("The mirrors have newer lists than when you reviewed it.").to_owned()];
-                if !more.is_empty() {
-                    detail.push(if reviewed.removing { olo_kit::tr!("It now also removes: {}.", more.join(", ")) } else { olo_kit::tr!("It now also changes: {}.", more.join(", ")) });
-                }
-                if !gone.is_empty() {
-                    detail.push(olo_kit::tr!("No longer in it: {}.", gone.join(", ")));
-                }
-                let verb = if reviewed.removing { "Remove" } else { "Update" };
-                let more = now
-                    .iter()
-                    .filter(|p| !then.contains(p))
-                    .map(|(n, v)| [verb.to_owned(), n.clone(), v.clone(), String::new(), String::new(), olo_kit::words::tr("Since the review").to_owned()])
-                    .collect();
-                Asked { title: olo_kit::words::tr("The update has changed since you reviewed it").into(), detail: detail.join("\n"), no: "Don’t Update", yes: "Update", default_yes: true, more }
-            }
+    fn of(q: Question) -> Asked {
+        match q {
             Question::Key { fingerprint, owner } => Asked {
                 title: olo_kit::words::tr("Trust this packager’s key?").into(),
                 detail: olo_kit::tr!(
@@ -179,22 +152,9 @@ impl Asked {
                 no: "Don’t Trust",
                 yes: "Trust",
                 default_yes: true,
-                more: Vec::new(),
             },
-            Question::Other { text, default } => {
-                Asked { title: text, detail: olo_kit::words::tr("pacman asks this before changing anything.").into(), no: "No", yes: "Yes", default_yes: default, more: Vec::new() }
-            }
-        })
+        }
     }
-}
-
-/// What was reviewed on Arch, to hold pacman's plan against: each package
-/// to install or update (or, removing, to remove), name and version.
-#[derive(Default)]
-struct Reviewed {
-    removing: bool,
-    packages: Vec<(String, String)>,
-    removals: Vec<(String, String)>,
 }
 
 #[derive(Clone)]
@@ -204,17 +164,17 @@ pub enum Msg {
     Resolved(Result<(Arc<Session>, Arc<Resolved>, Vec<(String, String)>), String>),
     Event(Box<Event>),
     Ran(Result<(), String>),
-    /// On Arch: what pacman works out, and each line it says as it runs.
+    /// On Arch: what libalpm works out, and each step as it runs.
     ArchResolved(Result<Arc<Resolved>, String>),
-    Line(String),
+    Step(Step),
     /// On Arch: it ran (the services still running a library it
-    /// replaced), or why not.
+    /// replaced), or why not; or the review ended without it.
     ArchRan(Result<Vec<String>, String>),
-    /// On Arch: a question pacman asks, put to the person; their answer;
-    /// bytes it has downloaded.
+    /// On Arch: a question libalpm asks, put to the person; their answer;
+    /// bytes downloaded, of how many.
     Asked(Asked),
     Answer(bool),
-    Downloaded(u64),
+    Downloaded(u64, u64),
     Go(bool),
     Stop,
     Trust(bool),
@@ -237,14 +197,28 @@ pub struct Review {
     /// On Arch, once it's run: services still running a library it
     /// replaced.
     services: Vec<String>,
+    /// On Arch: the helper's session, held from the review to the commit:
+    /// Go (true) to it, the answers to its questions, and its Stop.
+    arch: Option<ArchSession>,
+}
+
+struct ArchSession {
+    go: mpsc::Sender<bool>,
+    answers: mpsc::Sender<bool>,
+    stop: helper::Stop,
 }
 
 impl Review {
     fn new(plan: Plan, to_main: Messenger<AppMsg>, cx: &mut Cx<Self>) -> Review {
         let p = plan.clone();
+        let mut session = None;
         if let Some(a) = plan.arch.clone() {
             let removing: Vec<String> = plan.ops.iter().filter(|(op, _)| *op == Op::Remove).flat_map(|(_, n)| n.clone()).collect();
-            cx.work(move || arch::resolve(&a.held, &removing, &a.files).map(Arc::new), Msg::ArchResolved);
+            if arch::may_change() {
+                session = Some(Self::start_arch(a, removing, &to_main, cx));
+            } else {
+                cx.work(move || arch::preview(&a.held, &removing, &a.files).map(Arc::new), Msg::ArchResolved);
+            }
         } else {
             cx.work(move || resolve(&p), |r| Msg::Resolved(r.map(|(s, r, left)| (s, Arc::new(r), left))));
         }
@@ -259,7 +233,73 @@ impl Review {
             restart: false,
             left_out: Vec::new(),
             services: Vec::new(),
+            arch: session,
         }
+    }
+
+    /// On Arch, the helper started: it takes pacman's lock, works the
+    /// change out and sends its plan (the review), then waits for Install
+    /// Now to carry out that plan, or for the window to close to drop it.
+    fn start_arch(a: ArchPlan, removing: Vec<String>, to_main: &Messenger<AppMsg>, cx: &mut Cx<Self>) -> ArchSession {
+        let (go, gone) = mpsc::channel::<bool>();
+        let (answers, answered) = mpsc::channel::<bool>();
+        let stop = helper::Stop::default();
+        let what = if !a.files.is_empty() {
+            helper::Pacman::Install { files: a.files.iter().map(|f| f.to_string_lossy().into_owned()).collect() }
+        } else if removing.is_empty() {
+            helper::Pacman::Upgrade { held: a.held }
+        } else {
+            helper::Pacman::Remove { names: removing }
+        };
+        let said = cx.messenger();
+        let to_main = to_main.clone();
+        let stopping = stop.clone();
+        cx.work(
+            move || {
+                let root = arch::root();
+                let mut went = false;
+                // (Progress at most twenty times a second.)
+                let mut last = Instant::now() - Duration::from_secs(1);
+                let r = helper::pacman(
+                    what,
+                    &mut |s| match s {
+                        helper::Said::Plan(p) => {
+                            let can = p.ok && !p.changes.is_empty();
+                            said.send(Msg::ArchResolved(Ok(Arc::new(arch::reviewed(&root, &p)))));
+                            went = can && gone.recv().unwrap_or(false);
+                            went
+                        }
+                        helper::Said::Heard(Heard::Step(step)) => {
+                            said.send(Msg::Step(step));
+                            false
+                        }
+                        helper::Said::Heard(Heard::Downloaded { done, total }) => {
+                            if last.elapsed() >= Duration::from_millis(50) || done >= total {
+                                last = Instant::now();
+                                said.send(Msg::Downloaded(done, total));
+                            }
+                            false
+                        }
+                        // Put to the person, and waited for.
+                        helper::Said::Heard(Heard::Asked(q)) => {
+                            said.send(Msg::Asked(Asked::of(q)));
+                            answered.recv().unwrap_or(false)
+                        }
+                    },
+                    &stopping,
+                );
+                if went {
+                    if let Ok(e) = &r {
+                        to_main.send(AppMsg::Services(e.services.clone()));
+                    }
+                    // The main window reads again, open or not.
+                    to_main.send(AppMsg::Changed(r.is_ok()));
+                }
+                r
+            },
+            |r| Msg::ArchRan(r.map(|e| e.services)),
+        );
+        ArchSession { go, answers, stop }
     }
 
     /// Whether this may change packages here.
@@ -372,8 +412,8 @@ impl Review {
     }
 
     fn go(&mut self, offline: bool, cx: &mut Cx<Self>) {
-        if let Some(a) = self.plan.arch.clone() {
-            self.go_arch(a, cx);
+        if self.plan.arch.is_some() {
+            self.go_arch();
             return;
         }
         let Some(session) = self.session.clone() else { return };
@@ -410,91 +450,43 @@ impl Review {
         );
     }
 
-    /// Run it on Arch: pacman, as root through the helper.
-    fn go_arch(&mut self, a: ArchPlan, cx: &mut Cx<Self>) {
+    /// Run it on Arch: the plan reviewed, carried out by the helper.
+    fn go_arch(&mut self) {
+        let Some(session) = &self.arch else { return };
         if !arch::may_change() || !matches!(self.stage, Stage::Resolved(_)) {
             return;
         }
         let Stage::Resolved(r) = &self.stage else { return };
         self.restart = r.items.iter().any(|i| i.action != "Replaced" && i.action != "Remove" && arch::needs_restart(&i.package.name));
         let total = r.items.iter().filter(|i| i.action != "Replaced").count() as u64;
-        let removing: Vec<String> = self.plan.ops.iter().filter(|(op, _)| *op == Op::Remove).flat_map(|(_, n)| n.clone()).collect();
-        let version = arch::version;
-        let mut reviewed = Reviewed { removing: !removing.is_empty(), ..Default::default() };
-        for i in &r.items {
-            match i.action.as_str() {
-                "Replaced" => {}
-                "Remove" => reviewed.removals.push((i.package.name.clone(), version(&i.package))),
-                _ => reviewed.packages.push((i.package.name.clone(), version(&i.package))),
-            }
+        if session.go.send(true).is_err() {
+            return;
         }
-        let stop = Arc::new(AtomicBool::new(false));
-        let (answers, answered) = mpsc::channel::<bool>();
-        self.stage =
-            Stage::Running(Box::new(Run { now: olo_kit::words::tr("Asking for permission…").into(), packages: (0, total), stop: stop.clone(), answers: Some(answers), ..Default::default() }));
-        let what = if !a.files.is_empty() {
-            helper::Pacman::Install { files: a.files.iter().map(|f| f.to_string_lossy().into_owned()).collect() }
-        } else if removing.is_empty() {
-            helper::Pacman::Upgrade { held: a.held }
-        } else {
-            helper::Pacman::Remove { names: removing }
-        };
-        let lines = cx.messenger();
-        let to_main = self.to_main.clone();
-        cx.work(
-            move || {
-                let r = helper::pacman(
-                    what,
-                    &mut |h| match h {
-                        Heard::Line(l, _) => {
-                            lines.send(Msg::Line(l.to_owned()));
-                            false
-                        }
-                        Heard::Downloaded(n) => {
-                            lines.send(Msg::Downloaded(n));
-                            false
-                        }
-                        // What was reviewed goes ahead; anything else is put
-                        // to the person, and waited for.
-                        Heard::Asked(q) => match Asked::of(q, &reviewed) {
-                            None => true,
-                            Some(a) => {
-                                lines.send(Msg::Asked(a));
-                                answered.recv().unwrap_or(false)
-                            }
-                        },
-                    },
-                    &stop,
-                );
-                if let Ok(e) = &r {
-                    to_main.send(AppMsg::Services(e.services.clone()));
-                }
-                // The main window reads again, open or not.
-                to_main.send(AppMsg::Changed(r.is_ok()));
-                r
-            },
-            |r| Msg::ArchRan(r.map(|e| e.services)),
-        );
+        self.stage = Stage::Running(Box::new(Run {
+            now: olo_kit::words::tr("Starting…").into(),
+            packages: (0, total),
+            stop: session.stop.clone(),
+            answers: Some(session.answers.clone()),
+            ..Default::default()
+        }));
     }
 
-    /// A line pacman said as it ran, into how it's going.
-    fn take_line(&mut self, line: &str) {
-        use olo_pacman::run::Step;
+    /// A step libalpm took, into how it's going.
+    fn take_step(&mut self, step: Step) {
         let Stage::Running(run) = &mut self.stage else { return };
-        let Some(step) = olo_pacman::run::step(line) else { return };
         match step {
-            Step::Syncing => run.now = olo_kit::words::tr("Fetching the repositories’ lists…").into(),
+            Step::Syncing(_) => run.now = olo_kit::words::tr("Fetching the repositories’ lists…").into(),
             Step::Downloading(what) => {
                 run.downloads.push((what.clone(), what.clone(), 1, 1));
                 run.log.push(olo_kit::tr!("Downloading {}", what));
-                // (Where pacman says how much, how much of it is said instead.)
-                if run.bytes.1 == 0 {
+                if run.bytes.1 == 0 && !run.stopping {
                     run.now = olo_kit::tr!("Downloading {}", what);
                 }
             }
-            Step::Checking(what) => {
-                let mut c = what.chars();
-                run.now = c.next().map(|f| format!("{}{}…", f.to_uppercase(), c.as_str())).unwrap_or_default();
+            Step::Checking => {
+                if !run.stopping {
+                    run.now = olo_kit::words::tr("Checking the packages…").into();
+                }
             }
             Step::Committing => {
                 Self::past_stopping(run);
@@ -502,15 +494,16 @@ impl Review {
                 run.now = olo_kit::words::tr("Changing the packages…").into();
             }
             Step::Package { action, name } => {
+                use olo_pacman::alpm::Action;
                 Self::past_stopping(run);
                 run.installing = true;
                 run.packages.0 += 1;
-                let (verb, did) = match action.as_str() {
-                    "installing" => ("Installing", "Install"),
-                    "upgrading" => ("Updating", "Update"),
-                    "reinstalling" => ("Reinstalling", "Reinstall"),
-                    "downgrading" => ("Downgrading", "Downgrade"),
-                    _ => ("Removing", "Remove"),
+                let (verb, did) = match action {
+                    Action::Install => ("Installing", "Install"),
+                    Action::Upgrade => ("Updating", "Update"),
+                    Action::Reinstall => ("Reinstalling", "Reinstall"),
+                    Action::Downgrade => ("Downgrading", "Downgrade"),
+                    Action::Remove => ("Removing", "Remove"),
                 };
                 run.did.push((did.to_owned(), name.clone()));
                 run.now = format!("{} {name}", olo_kit::words::tr(verb));
@@ -520,10 +513,9 @@ impl Review {
                 run.now = what.clone();
                 run.log.push(what);
             }
-            Step::NothingToDo => run.log.push(olo_kit::words::tr("Nothing to do: everything is up to date.").into()),
-            Step::DownloadSize(n) => run.bytes.1 = n,
+            Step::Said(line) => run.log.push(line),
+            Step::Pacnew(file) => run.log.push(olo_kit::tr!("{} was kept as you changed it; the package’s new version is beside it, as {}.pacnew.", file, file)),
             Step::Warning(w) => run.log.push(olo_kit::tr!("Warning: {}", w)),
-            Step::Error(e) => run.log.push(olo_kit::tr!("Error: {}", e)),
         }
         Self::arch_fraction(run);
         let keep = 200;
@@ -532,9 +524,8 @@ impl Review {
         }
     }
 
-    /// pacman began changing the packages after Stop was pressed, too late
-    /// to stop it. pacman finishes, and the window says so in place of
-    /// "Stopping…".
+    /// Packages began to change after Stop was pressed, too late to stop
+    /// it. It finishes, and the window says so in place of "Stopping…".
     fn past_stopping(run: &mut Run) {
         if run.stopping && !run.installing {
             run.stopping = false;
@@ -543,7 +534,7 @@ impl Review {
     }
 
     /// How far it's got: the downloads the first half (by their bytes,
-    /// where pacman says how many), the packages the second.
+    /// where libalpm says how many), the packages the second.
     fn arch_fraction(run: &mut Run) {
         let total = run.packages.1.max(1) as f32;
         let downloads = if run.bytes.1 > 0 { run.bytes.0 as f32 / run.bytes.1 as f32 } else { run.downloads.len() as f32 / total };
@@ -637,6 +628,13 @@ impl Review {
         .type_select(move |_: &Review, i| names.get(i).map(|r| r[1].clone().into()).unwrap_or_default())
         .into_element()
     }
+}
+
+/// libalpm's failure `e` in the person's language, where it's one of the
+/// plain ones.
+fn plainly(e: String) -> String {
+    use olo_pacman::alpm;
+    [alpm::LOCKED, alpm::NOT_DOWNLOADED, alpm::UNTRUSTED, alpm::NO_SPACE, alpm::STOPPED].into_iter().find(|w| *w == e).map_or(e, |w| olo_kit::words::tr(w).to_owned())
 }
 
 /// What a run changed, said when it's done: each package by the
@@ -734,8 +732,8 @@ impl View for Review {
                 self.stage = Stage::Resolved(Arc::try_unwrap(r).unwrap_or_else(|r| (*r).clone()));
             }
             Msg::ArchResolved(Err(e)) => self.stage = Stage::Failed(e),
-            Msg::Line(l) => {
-                self.take_line(&l);
+            Msg::Step(step) => {
+                self.take_step(step);
                 self.log_scroll.scroll_to_bottom(cx);
             }
             Msg::Asked(a) => {
@@ -753,18 +751,10 @@ impl View for Review {
             }
             Msg::Answer(yes) => {
                 if let Stage::Running(run) = &mut self.stage
-                    && let Some(asked) = run.asked.take()
+                    && run.asked.take().is_some()
                 {
                     if let Some(a) = &run.answers {
                         let _ = a.send(yes);
-                    }
-                    // (What it does now is what the list shows, and what it says
-                    // it did when it's done.)
-                    if yes && !asked.more.is_empty() {
-                        run.packages.1 += asked.more.len() as u64;
-                        let mut rows = (*self.rows).clone();
-                        rows.extend(asked.more);
-                        self.rows = Rc::new(rows);
                     }
                     if !yes {
                         run.stopping = true;
@@ -772,19 +762,26 @@ impl View for Review {
                     }
                 }
             }
-            Msg::Downloaded(n) => {
+            Msg::Downloaded(n, total) => {
                 if let Stage::Running(run) = &mut self.stage
                     && !run.installing
                 {
-                    run.bytes.0 = n;
+                    run.bytes = (n, total.max(run.bytes.1));
                     if run.bytes.1 > 0 && !run.stopping {
                         run.now = olo_kit::tr!("Downloading: {} of {}", dnf::size_words(n), dnf::size_words(run.bytes.1));
                     }
                     Self::arch_fraction(run);
                 }
             }
+            // (The review ended without carrying it out: the window closed, a
+            // plan that can't be done, or nothing to do.)
+            Msg::ArchRan(r) if !matches!(self.stage, Stage::Running(_)) => {
+                if let (Stage::Resolving, Err(e)) = (&self.stage, r) {
+                    self.stage = Stage::Failed(plainly(e));
+                }
+            }
             Msg::ArchRan(r) => {
-                let r = r.map(|services| {
+                let r = r.map_err(plainly).map(|services| {
                     self.services = services;
                 });
                 if r.is_ok() && arch::real() && olo_pacman::care::kernel_replaced(std::path::Path::new("/")) {
@@ -824,7 +821,7 @@ impl View for Review {
                 {
                     run.stopping = true;
                     run.now = olo_kit::words::tr("Stopping…").into();
-                    run.stop.store(true, Ordering::Relaxed);
+                    run.stop.stop();
                     // (A question waiting: no, which stops it too.)
                     if run.asked.take().is_some()
                         && let Some(a) = &run.answers

@@ -591,6 +591,9 @@ Nach dem Start von {} wurde eine neuere Version installiert. Starten Sie es neu,
 A notch scrolls as far in Chrome and other programs as in Olo’s apps.
 Eine Raste scrollt in Chrome und anderen Programmen so weit wie in Olos Apps.
 
+A package’s signing key wasn’t trusted, so nothing was changed.
+Der Signaturschlüssel eines Pakets wurde nicht als vertrauenswürdig angesehen, deshalb wurde nichts geändert.
+
 A palm, ignored ({} so far)
 Eine Handfläche, ignoriert ({} bisher)
 
@@ -1603,6 +1606,9 @@ Ein anderes Programm hat das Telefon
 
 Another program has the phone’s message profiles (BlueFerry’s or GNOME’s obexd). Olo Doctor removes BlueFerry.
 Ein anderes Programm hat die Nachrichtenprofile des Telefons (obexd von BlueFerry oder GNOME). Olo Doctor entfernt BlueFerry.
+
+Another program is changing packages (pacman, perhaps in a terminal). Try again once it’s done.
+Ein anderes Programm ändert gerade Pakete (pacman, vielleicht in einem Terminal). Versuchen Sie es erneut, wenn es fertig ist.
 
 Another skill of this name is there
 Dort liegt ein anderer Skill mit diesem Namen
@@ -7977,6 +7983,12 @@ Die Entwickleranweisungen seines Ordners gelten; die Regeln von Olo Agent Armada
 
 Its harness says it is in this one
 Sein Programm sagt, es sei in dieser
+
+Some packages couldn’t be downloaded: the mirrors couldn’t be reached, or are behind. Try again later.
+Einige Pakete konnten nicht heruntergeladen werden: Die Spiegelserver waren nicht erreichbar oder sind nicht aktuell. Versuchen Sie es später erneut.
+
+Stopped before anything was changed.
+Angehalten, bevor etwas geändert wurde.
 
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 Der Bildschirmverlauf und die Bilder werden gelöscht. Das Chrome-Profil und die übrigen Dateien kommen auf dem Host in den Papierkorb.
@@ -17478,6 +17490,9 @@ Es gibt kein Limit „{}“.
 There is nothing to share.
 Es gibt nichts zu teilen.
 
+There isn’t enough free disk space for the update. Clean the package cache (Maintenance), then try again.
+Für das Update ist nicht genug Speicherplatz frei. Leeren Sie den Paket-Cache (Wartung) und versuchen Sie es dann erneut.
+
 There isn’t room for them on {}. Choose a shorter time, or make room there.
 Auf {} ist kein Platz dafür. Wählen Sie einen kürzeren Zeitraum oder schaffen Sie dort Platz.
 
@@ -23551,6 +23566,9 @@ Im Papierkorb geblieben: {}.
 
 {} was already removed.
 {} war bereits entfernt.
+
+{} was kept as you changed it; the package’s new version is beside it, as {}.pacnew.
+{} wurde so behalten, wie Sie es geändert haben; die neue Fassung des Pakets liegt daneben, als {}.pacnew.
 
 {} was made again since you were asked.
 {} wurde neu angelegt, seit Sie gefragt wurden.

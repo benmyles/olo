@@ -7,7 +7,7 @@
 //! libraries an update replaced, and CachyOS's updater checking on its
 //! own too. The selected row's details and its action beside the list.
 
-use std::{rc::Rc, sync::atomic::AtomicBool};
+use std::rc::Rc;
 
 use olo_kit::{
     ClickEvent, Cx, Element, FontWeight, IntoElement as _, ParentElement as _, ScrollHandle, Styled as _, div, metrics as m, px, style, theme,
@@ -237,7 +237,7 @@ fn clean_cache(app: &mut OsUpdates, cx: &mut Cx<OsUpdates>) {
             let to = to.clone();
             to.send(AppMsg::Care(Msg::Busy(olo_kit::words::tr("Cleaning the cache…").into())));
             std::thread::spawn(move || {
-                let r = helper::pacman(helper::Pacman::Clean { files }, &mut |_| false, &AtomicBool::new(false)).map(|e| e.freed);
+                let r = helper::pacman(helper::Pacman::Clean { files }, &mut |_| false, &helper::Stop::default()).map(|e| e.freed);
                 to.send(AppMsg::Care(Msg::Cleaned(r)));
             });
         }

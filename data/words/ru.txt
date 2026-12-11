@@ -595,6 +595,9 @@ A newer version was installed after {} started. Restart it to use the new one.
 A notch scrolls as far in Chrome and other programs as in Olo’s apps.
 Один шаг колеса прокручивает страницу в Chrome и других программах на то же расстояние, что и в приложениях Olo.
 
+A package’s signing key wasn’t trusted, so nothing was changed.
+Ключу подписи пакета не было доверия, поэтому ничего не изменено.
+
 A palm, ignored ({} so far)
 Ладонь, касание пропущено (всего: {})
 
@@ -1617,6 +1620,9 @@ Another program has the phone
 
 Another program has the phone’s message profiles (BlueFerry’s or GNOME’s obexd). Olo Doctor removes BlueFerry.
 Профили сообщений телефона заняты другой программой (BlueFerry или obexd из GNOME). Через Olo Doctor можно удалить BlueFerry.
+
+Another program is changing packages (pacman, perhaps in a terminal). Try again once it’s done.
+Другая программа изменяет пакеты (pacman, возможно, в терминале). Попробуйте снова, когда она закончит.
 
 Another skill of this name is there
 Там уже есть другой навык с этим именем
@@ -8067,6 +8073,12 @@ Its folder’s developer instructions stand; Olo Agent Armada’s rules go with 
 
 Its harness says it is in this one
 Его программа сообщает, что находится в этой
+
+Some packages couldn’t be downloaded: the mirrors couldn’t be reached, or are behind. Try again later.
+Некоторые пакеты не удалось загрузить: зеркала недоступны или отстают. Попробуйте позже.
+
+Stopped before anything was changed.
+Остановлено до каких-либо изменений.
 
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 История и снимки экрана будут удалены. Профиль Chrome и остальные файлы попадут в корзину на хосте.
@@ -17608,6 +17620,9 @@ There is no limit “{}”.
 There is nothing to share.
 Нечем поделиться.
 
+There isn’t enough free disk space for the update. Clean the package cache (Maintenance), then try again.
+Для обновления не хватает свободного места на диске. Очистите кэш пакетов (Обслуживание) и попробуйте снова.
+
 There isn’t room for them on {}. Choose a shorter time, or make room there.
 На {} недостаточно места. Выберите меньший период или освободите место там.
 
@@ -24015,6 +24030,9 @@ The histories and pictures of {} will be deleted. Each screen’s Chrome profile
 
 {} was already removed.
 {} уже был удалён.
+
+{} was kept as you changed it; the package’s new version is beside it, as {}.pacnew.
+{} оставлен в том виде, в каком вы его изменили; новая версия из пакета лежит рядом, как {}.pacnew.
 
 {} was made again since you were asked.
 {} создан заново после того, как вас спросили.

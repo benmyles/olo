@@ -591,6 +591,9 @@ Er is een nieuwere versie geïnstalleerd nadat {} was gestart. Herstart het om d
 A notch scrolls as far in Chrome and other programs as in Olo’s apps.
 Eén stap van het muiswiel scrolt in Chrome en andere programma’s even ver als in Olo-apps.
 
+A package’s signing key wasn’t trusted, so nothing was changed.
+De ondertekeningssleutel van een pakket werd niet vertrouwd, dus er is niets gewijzigd.
+
 A palm, ignored ({} so far)
 Een handpalm, genegeerd ({} tot nu toe)
 
@@ -1603,6 +1606,9 @@ Een ander programma heeft de telefoon
 
 Another program has the phone’s message profiles (BlueFerry’s or GNOME’s obexd). Olo Doctor removes BlueFerry.
 Een ander programma beheert de berichtprofielen van de telefoon (obexd van BlueFerry of GNOME). Olo Doctor kan BlueFerry verwijderen.
+
+Another program is changing packages (pacman, perhaps in a terminal). Try again once it’s done.
+Een ander programma wijzigt pakketten (pacman, misschien in een terminal). Probeer het opnieuw als het klaar is.
 
 Another skill of this name is there
 Daar staat een andere skill met deze naam
@@ -7977,6 +7983,12 @@ De ontwikkelaarsinstructies van zijn map blijven gelden; de regels van Olo Agent
 
 Its harness says it is in this one
 Het programma zegt dat het in dit gesprek is
+
+Some packages couldn’t be downloaded: the mirrors couldn’t be reached, or are behind. Try again later.
+Sommige pakketten konden niet worden gedownload: de mirrors waren niet bereikbaar of lopen achter. Probeer het later opnieuw.
+
+Stopped before anything was changed.
+Gestopt voordat er iets werd gewijzigd.
 
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 De geschiedenis en afbeeldingen van het scherm worden verwijderd. Het Chrome-profiel en de overige bestanden gaan naar de prullenmand op de host.
@@ -17478,6 +17490,9 @@ Er is geen limiet ‘{}’.
 There is nothing to share.
 Er is niets om te delen.
 
+There isn’t enough free disk space for the update. Clean the package cache (Maintenance), then try again.
+Er is niet genoeg vrije schijfruimte voor de update. Maak de pakketcache leeg (Onderhoud) en probeer het opnieuw.
+
 There isn’t room for them on {}. Choose a shorter time, or make room there.
 Er is niet genoeg ruimte op {}. Kies een kortere periode of maak daar ruimte vrij.
 
@@ -23551,6 +23566,9 @@ meestal {}, {} op het 99e percentiel, langste {} ({} metingen in de afgelopen mi
 
 {} was already removed.
 {} was al verwijderd.
+
+{} was kept as you changed it; the package’s new version is beside it, as {}.pacnew.
+{} is gehouden zoals u het hebt gewijzigd; de nieuwe versie van het pakket staat ernaast, als {}.pacnew.
 
 {} was made again since you were asked.
 {} is opnieuw gemaakt sinds u het werd gevraagd.

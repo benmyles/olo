@@ -1,43 +1,43 @@
 //! What needs root and has no daemon to ask. On Fedora: a .repo file
 //! written into /etc/yum.repos.d, or one taken away (DNF's daemon has no
-//! call for it). On Arch: pacman run to update the system, to remove
-//! packages nothing needs, and old packages taken out of its cache.
+//! call for it). On Arch: the system updated, packages removed or put back
+//! from pacman's cache, by libalpm (`olo_pacman::alpm`), and old packages
+//! taken out of the cache.
 //!
 //! As root: OS Updates' own program run again through pkexec
 //! (`olo-updates --helper`; polkit asks for the password with Olo's
 //! agent), handed one request as a JSON line on its input. A .repo
-//! request is answered with one line; a pacman one with each line pacman
-//! says, the bytes it has downloaded and each question it asks, then how
-//! it ended. Each question's answer comes on its input as a line of its
-//! own (`Down`), and its input closed early means Stop (passed on to
-//! pacman only while it downloads: `olo_pacman::run::execute`). It
-//! checks what it's handed itself: a .repo file's name is a plain name
+//! request is answered with one line. A change to the packages is one
+//! libalpm transaction, held from the review to the commit: the helper
+//! takes pacman's lock, works the change out and sends the plan (`Plan`),
+//! and waits. The person reviews it; `Go` on its input commits that same
+//! transaction, which sends each step, the bytes downloaded and each
+//! question as it goes (each answer a line of its own, `Answer`), then how
+//! it ended. Its input closed means Stop: before `Go` the transaction is
+//! dropped, after it the commit stops while nothing has changed
+//! (`olo_pacman::alpm::Stop`).
+//!
+//! It checks what it's handed itself: a .repo file's name is a plain name
 //! ending .repo, its text a .repo file's (every repository saying where
 //! it's from), an existing file never written over; a file taken away is
-//! a .repo file directly in the folder, not a link; a package's name is
-//! one pacman takes, never an option; a cached file is a package's (or
-//! its signature) directly in one of pacman.conf's cache folders, not a
-//! link. pacman is always /usr/bin/pacman, with pacman.conf's settings.
+//! a .repo file directly in the folder, not a link; a cached file is a
+//! package's (or its signature) directly in one of pacman.conf's cache
+//! folders, not a link. libalpm works on `/` with pacman.conf's settings.
 //!
 //! Only from the person's own session at the computer, as Olo Doctor's
 //! helper. `OLO_UPDATES_HELPER=direct` does it as this user instead: in
 //! the folder `OLO_UPDATES_REPOS_DIR` names (tests: `dnf-fake --repos`
-//! reads it), with the program `OLO_PACMAN` names under the made-up root
+//! reads it), and with libalpm in this process on the made-up Arch
 //! `OLO_PACMAN_ROOT`; `=off` never.
 
 use std::{
     io::{BufRead, Write},
     path::{Path, PathBuf},
     process::{Command, Stdio},
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-        mpsc,
-    },
-    time::Duration,
+    sync::{Arc, mpsc},
 };
 
-use olo_pacman::run::Heard;
+use olo_pacman::alpm::{self, Heard, Planned};
 use serde::{Deserialize, Serialize};
 
 pub const REPOS_DIR: &str = "/etc/yum.repos.d";
@@ -49,7 +49,7 @@ enum Request {
     Pacman(Pacman),
 }
 
-/// What pacman is asked to do.
+/// A change to pacman's packages.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum Pacman {
     /// Update everything but these (`pacman -Syu --ignore`).
@@ -65,12 +65,13 @@ pub enum Pacman {
 
 #[derive(Debug, Serialize, Deserialize)]
 enum Reply {
-    /// A line pacman said.
+    /// What the change comes to: `Go` (`Down`) commits it.
+    Plan(Planned),
+    /// A step, the bytes downloaded, or a question (its answer is sent
+    /// down: `Down::Answer`).
+    Heard(Heard),
+    /// A line said (a file taken out of the cache).
     Line(String),
-    /// Bytes pacman has downloaded.
-    Downloaded(u64),
-    /// A question pacman asks: its answer is sent down (`Down`).
-    Ask(olo_pacman::run::Question),
     Done(String),
     Failed(String),
 }
@@ -78,8 +79,52 @@ enum Reply {
 /// What's sent to the helper after its request.
 #[derive(Debug, Serialize, Deserialize)]
 enum Down {
-    /// The answer to the question pacman asked last.
+    /// The plan, reviewed: commit it.
+    Go,
+    /// The answer to the question asked last.
     Answer(bool),
+}
+
+/// What the helper says of a change to the packages.
+pub enum Said {
+    /// What it comes to: the answer, whether to commit it.
+    Plan(Planned),
+    Heard(Heard),
+}
+
+/// Stops a change to the packages, from another thread: before the
+/// review's Go, the change is dropped; after it, the commit stops while
+/// nothing has changed yet.
+#[derive(Clone, Default)]
+pub struct Stop(Arc<std::sync::Mutex<StopState>>);
+
+#[derive(Default)]
+struct StopState {
+    asked: bool,
+    then: Option<Box<dyn FnMut() + Send>>,
+}
+
+impl Stop {
+    pub fn stop(&self) {
+        let mut st = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        st.asked = true;
+        if let Some(f) = st.then.as_mut() {
+            f();
+        }
+    }
+
+    pub fn asked(&self) -> bool {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).asked
+    }
+
+    /// What stopping does, from now (at once if it was asked already).
+    fn then(&self, mut f: impl FnMut() + Send + 'static) {
+        let mut st = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        if st.asked {
+            f();
+        }
+        st.then = Some(Box::new(f));
+    }
 }
 
 /// How a pacman request ended: the services still running a library it
@@ -125,13 +170,13 @@ pub fn remove_repo(path: &str) -> Result<(), String> {
 }
 
 fn ask(request: Request) -> Result<String, String> {
-    ask_hearing(request, &mut |_| false, &AtomicBool::new(false))
+    ask_hearing(request, &mut |_| false, &Stop::default())
 }
 
-/// Have pacman do `what`, as root: what it says and asks to `hear` (which
-/// answers its questions); `stop` asks it to stop (while that's safe).
-/// How it ended.
-pub fn pacman(what: Pacman, hear: &mut dyn FnMut(Heard) -> bool, stop: &AtomicBool) -> Result<Ended, String> {
+/// Change the packages, as root: the plan, each step and each question to
+/// `hear`, which answers whether to commit the plan and each question;
+/// `stop` stops it while nothing has changed. How it ended.
+pub fn pacman(what: Pacman, hear: &mut dyn FnMut(Said) -> bool, stop: &Stop) -> Result<Ended, String> {
     let r = ask_hearing(Request::Pacman(what), hear, stop)?;
     serde_json::from_str(&r).map_err(|e| format!("The helper’s answer couldn’t be read: {e}"))
 }
@@ -139,14 +184,13 @@ pub fn pacman(what: Pacman, hear: &mut dyn FnMut(Heard) -> bool, stop: &AtomicBo
 /// `request` carried out as root (or as a test has it), what's said and
 /// asked on the way to `hear`; `stop` closes the helper's input, which it
 /// takes as Stop.
-fn ask_hearing(request: Request, hear: &mut dyn FnMut(Heard) -> bool, stop: &AtomicBool) -> Result<String, String> {
+fn ask_hearing(request: Request, hear: &mut dyn FnMut(Said) -> bool, stop: &Stop) -> Result<String, String> {
     match way() {
         Way::Off(why) => Err(why),
         Way::Direct(dir) => match request {
             Request::Pacman(what) => {
                 let root = PathBuf::from(std::env::var_os("OLO_PACMAN_ROOT").unwrap_or_else(|| "/".into()));
-                let program = std::env::var_os("OLO_PACMAN").map_or_else(|| PathBuf::from("pacman"), PathBuf::from);
-                carry_out_pacman(&root, &program, what, hear, stop)
+                carry_out_pacman(&root, what, hear, stop)
             }
             r => match dir {
                 Some(dir) => carry_out(&dir, r),
@@ -169,10 +213,21 @@ fn ask_hearing(request: Request, hear: &mut dyn FnMut(Heard) -> bool, stop: &Ato
                 .map_err(|e| format!("pkexec couldn’t be started: {e}"))?;
             let mut line = serde_json::to_string(&request).map_err(|e| e.to_string())?;
             line.push('\n');
-            let mut input = child.stdin.take();
-            if let Some(i) = input.as_mut() {
+            let mut first = child.stdin.take();
+            if let Some(i) = first.as_mut() {
                 i.write_all(line.as_bytes()).map_err(|e| e.to_string())?;
             }
+            // (Stop closes it, from whichever thread.)
+            let input = Arc::new(std::sync::Mutex::new(first));
+            let closing = input.clone();
+            stop.then(move || drop(closing.lock().unwrap_or_else(|e| e.into_inner()).take()));
+            let down = |d: Down| {
+                if let Some(i) = input.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+                    let mut l = serde_json::to_string(&d).unwrap_or_default();
+                    l.push('\n');
+                    let _ = i.write_all(l.as_bytes()).and_then(|()| i.flush());
+                }
+            };
             let (tx, rx) = mpsc::channel::<String>();
             let reader = child.stdout.take().map(|out| {
                 std::thread::spawn(move || {
@@ -185,36 +240,29 @@ fn ask_hearing(request: Request, hear: &mut dyn FnMut(Heard) -> bool, stop: &Ato
                 })
             });
             let mut answer = None;
-            loop {
-                match rx.recv_timeout(Duration::from_millis(100)) {
-                    Ok(l) => match serde_json::from_str::<Reply>(l.trim()) {
-                        Ok(Reply::Line(l)) => {
-                            hear(Heard::Line(&l, olo_pacman::run::step(&l)));
+            for l in rx {
+                match serde_json::from_str::<Reply>(l.trim()) {
+                    Ok(Reply::Plan(p)) => {
+                        // (Stopping: no, without asking.)
+                        if !stop.asked() && hear(Said::Plan(p)) {
+                            down(Down::Go);
+                        } else {
+                            stop.stop();
                         }
-                        Ok(Reply::Downloaded(n)) => {
-                            hear(Heard::Downloaded(n));
-                        }
-                        Ok(Reply::Ask(q)) => {
-                            // (Stopping: no, without asking.)
-                            let yes = !stop.load(Ordering::Relaxed) && hear(Heard::Asked(q));
-                            if let Some(i) = input.as_mut() {
-                                let mut down = serde_json::to_string(&Down::Answer(yes)).unwrap_or_default();
-                                down.push('\n');
-                                let _ = i.write_all(down.as_bytes()).and_then(|()| i.flush());
-                            }
-                        }
-                        Ok(end) => answer = Some(end),
-                        Err(_) => {}
-                    },
-                    Err(mpsc::RecvTimeoutError::Timeout) => {}
-                    Err(mpsc::RecvTimeoutError::Disconnected) => break,
-                }
-                // Stop: its input closed.
-                if stop.load(Ordering::Relaxed) {
-                    input = None;
+                    }
+                    Ok(Reply::Heard(Heard::Asked(q))) => {
+                        let yes = !stop.asked() && hear(Said::Heard(Heard::Asked(q)));
+                        down(Down::Answer(yes));
+                    }
+                    Ok(Reply::Heard(h)) => {
+                        hear(Said::Heard(h));
+                    }
+                    Ok(Reply::Line(_)) => {}
+                    Ok(end) => answer = Some(end),
+                    Err(_) => {}
                 }
             }
-            drop(input);
+            drop(input.lock().unwrap_or_else(|e| e.into_inner()).take());
             if let Some(r) = reader {
                 let _ = r.join();
             }
@@ -230,71 +278,71 @@ fn ask_hearing(request: Request, hear: &mut dyn FnMut(Heard) -> bool, stop: &Ato
     }
 }
 
-/// Do what pacman is asked, under `root` (`/`: this computer) with
-/// `program`, as root: what it says and asks to `hear`.
-fn carry_out_pacman(root: &Path, program: &Path, what: Pacman, hear: &mut dyn FnMut(Heard) -> bool, stop: &AtomicBool) -> Result<String, String> {
-    use olo_pacman::run;
-    let bad = |names: &[String]| names.iter().find(|n| !run::good_name(n)).cloned();
-    // (Where it downloads into: how far the download has got.)
-    let cache_dirs = olo_pacman::Config::read(root).map(|c| c.cache_dirs).unwrap_or_default();
-    // The services running what was replaced before pacman runs, so those
-    // it leaves stale are told apart from an earlier update's (this
+/// Change the packages under `root` (`/`: this computer), as root: one
+/// libalpm transaction, its plan to `hear` (which says whether to commit
+/// it), then each step and question.
+fn carry_out_pacman(root: &Path, what: Pacman, hear: &mut dyn FnMut(Said) -> bool, stop: &Stop) -> Result<String, String> {
+    let config = olo_pacman::Config::read(root).map_err(|e| format!("pacman.conf: {e}"))?;
+    if let Pacman::Clean { files } = &what {
+        let mut freed = 0;
+        for f in files {
+            if !in_cache(&config.cache_dirs, f)? {
+                continue;
+            }
+            let p = Path::new(f);
+            let Ok(meta) = p.symlink_metadata() else { continue };
+            std::fs::remove_file(p).map_err(|e| format!("{f}: {e}"))?;
+            freed += meta.len();
+        }
+        return serde_json::to_string(&Ended { services: Vec::new(), freed }).map_err(|e| e.to_string());
+    }
+    // The services running what was replaced before it runs, so those it
+    // leaves stale are told apart from an earlier update's (this
     // computer's only: a test's made-up Arch has no services).
     let proc = Path::new("/proc");
     let here = root == Path::new("/");
-    let stale = || if here { olo_pacman::care::stale_mappings(proc) } else { Default::default() };
-    let stale_since = |before| if here { olo_pacman::care::stale_since(before, proc) } else { Vec::new() };
-    let ended = match what {
+    let before = if here { olo_pacman::care::stale_mappings(proc) } else { Default::default() };
+    let mut t = alpm::Transaction::open(root, &config)?;
+    let stopper = t.stopper();
+    stop.then(move || {
+        stopper.stop();
+    });
+    let planned = match what {
         Pacman::Upgrade { held } => {
-            if let Some(n) = bad(&held) {
-                return Err(format!("“{n}” isn’t a package’s name."));
-            }
-            let before = stale();
-            run::execute(program, &run::upgrade_args(&held), &cache_dirs, hear, stop)?;
-            Ended { services: stale_since(&before), freed: 0 }
+            t.sync(&mut |h| hear(Said::Heard(h)))?;
+            t.upgrade(&held, &mut |h| hear(Said::Heard(h)))?
         }
         Pacman::Remove { names } => {
             if names.is_empty() {
                 return Err("Nothing to remove.".into());
             }
-            if let Some(n) = bad(&names) {
-                return Err(format!("“{n}” isn’t a package’s name."));
-            }
-            run::execute(program, &run::remove_args(&names), &cache_dirs, hear, stop)?;
-            Ended::default()
+            t.remove(&names, &mut |h| hear(Said::Heard(h)))?
         }
         Pacman::Install { files } => {
             if files.is_empty() {
                 return Err("Nothing to install.".into());
             }
-            let mut paths = Vec::new();
             for f in &files {
                 // (A package, not its signature; there to install.)
-                if f.ends_with(".sig") || !in_cache(&cache_dirs, f)? {
+                if f.ends_with(".sig") || !in_cache(&config.cache_dirs, f)? {
                     return Err(format!("{f} isn’t a package in pacman’s cache."));
                 }
-                paths.push(PathBuf::from(f));
             }
-            let before = stale();
-            run::execute(program, &run::install_args(&paths), &cache_dirs, hear, stop)?;
-            Ended { services: stale_since(&before), freed: 0 }
+            t.install(&files.iter().map(PathBuf::from).collect::<Vec<_>>(), &mut |h| hear(Said::Heard(h)))?
         }
-        Pacman::Clean { files } => {
-            let mut freed = 0;
-            for f in &files {
-                if !in_cache(&cache_dirs, f)? {
-                    continue;
-                }
-                let p = Path::new(f);
-                let Ok(meta) = p.symlink_metadata() else { continue };
-                std::fs::remove_file(p).map_err(|e| format!("{f}: {e}"))?;
-                freed += meta.len();
-                hear(Heard::Line(&format!("removed {f}"), None));
-            }
-            Ended { services: Vec::new(), freed }
-        }
+        Pacman::Clean { .. } => unreachable!(),
     };
-    serde_json::to_string(&ended).map_err(|e| e.to_string())
+    let can = planned.ok && !planned.changes.is_empty();
+    let problems = planned.problems.join("\n");
+    // The plan reviewed; dropped (and pacman's lock let go) unless it's to
+    // be carried out.
+    if !hear(Said::Plan(planned)) || !can || stop.asked() {
+        return Err(if can { alpm::STOPPED.into() } else { problems });
+    }
+    t.commit(&mut |h| hear(Said::Heard(h)))?;
+    drop(t);
+    let services = if here { olo_pacman::care::stale_since(&before, proc) } else { Vec::new() };
+    serde_json::to_string(&Ended { services, freed: 0 }).map_err(|e| e.to_string())
 }
 
 /// Whether `f` is a package's file (or its signature) directly in one of
@@ -364,8 +412,8 @@ fn carry_out(dir: &Path, request: Request) -> Result<String, String> {
 }
 
 /// `olo-updates --helper`: one request on its input, as root, answered
-/// (a pacman one line by line, its questions' answers read from its
-/// input; its input closing is Stop).
+/// (a change to the packages step by step, `Go` and its questions'
+/// answers read from its input; its input closing is Stop).
 pub fn serve() -> std::process::ExitCode {
     let mut line = String::new();
     let mut input = std::io::BufReader::new(std::io::stdin());
@@ -379,38 +427,38 @@ pub fn serve() -> std::process::ExitCode {
     };
     let result = match serde_json::from_str::<Request>(line.trim()) {
         Ok(Request::Pacman(what)) => {
-            let stop = Arc::new(AtomicBool::new(false));
+            let stop = Stop::default();
             let s = stop.clone();
-            let (answers, answered) = mpsc::channel::<bool>();
+            let (downs, down) = mpsc::channel::<Down>();
             std::thread::spawn(move || {
                 let mut line = String::new();
                 while matches!(input.read_line(&mut line), Ok(n) if n > 0) {
-                    if let Ok(Down::Answer(yes)) = serde_json::from_str(line.trim())
-                        && answers.send(yes).is_err()
+                    if let Ok(d) = serde_json::from_str(line.trim())
+                        && downs.send(d).is_err()
                     {
                         break;
                     }
                     line.clear();
                 }
-                // (Closed: Stop, and no to a question being asked.)
-                s.store(true, Ordering::Relaxed);
+                // (Closed: Stop, and no to anything being asked.)
+                drop(downs);
+                s.stop();
             });
             carry_out_pacman(
                 Path::new("/"),
-                Path::new("/usr/bin/pacman"),
                 what,
-                &mut |h| match h {
-                    Heard::Line(l, _) => {
-                        send(&Reply::Line(l.to_owned()));
-                        false
+                &mut |said| match said {
+                    Said::Plan(p) => {
+                        send(&Reply::Plan(p));
+                        matches!(down.recv(), Ok(Down::Go))
                     }
-                    Heard::Downloaded(n) => {
-                        send(&Reply::Downloaded(n));
-                        false
+                    Said::Heard(Heard::Asked(q)) => {
+                        send(&Reply::Heard(Heard::Asked(q)));
+                        matches!(down.recv(), Ok(Down::Answer(true)))
                     }
-                    Heard::Asked(q) => {
-                        send(&Reply::Ask(q));
-                        answered.recv().unwrap_or(false)
+                    Said::Heard(h) => {
+                        send(&Reply::Heard(h));
+                        false
                     }
                 },
                 &stop,
@@ -447,67 +495,66 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// What the helper runs as root for pacman, checked first: no option
-    /// passed off as a package's name, no file outside pacman's cache (or
-    /// not a package's) taken away, a link never followed; a good request
-    /// runs pacman with the update's arguments and says its lines.
+    /// A change to the packages as the helper makes it, on a made-up Arch:
+    /// nothing changes until the plan is reviewed and Go said, a plan
+    /// turned down lets pacman's lock go, and Go carries out that plan.
+    /// What it's handed is checked first: no file outside pacman's cache
+    /// (or not a package's) installed or taken away, a link never followed.
     #[test]
-    fn pacman_requests_are_checked() {
-        use std::os::unix::fs::PermissionsExt as _;
+    fn changes_wait_for_the_review() {
         let root = std::env::current_exe().unwrap().parent().unwrap().join(format!("olo-updates-pacman-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(root.join("etc")).unwrap();
-        std::fs::create_dir_all(root.join("var/cache/pacman/pkg")).unwrap();
-        std::fs::write(root.join("etc/pacman.conf"), "[options]\n[core]\n").unwrap();
-        let args = root.join("args");
-        let program = root.join("pacman");
-        std::fs::write(&program, format!("#!/bin/sh\necho \"$*\" > {}\necho 'upgrading bash...'\n", args.display())).unwrap();
-        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
-        let stop = AtomicBool::new(false);
-        let run = |what: Pacman| {
-            let mut lines = Vec::new();
+        olo_pacman::fake::installed(&root, &[("nano", "8.6-1", &["usr/bin/nano"])]);
+        olo_pacman::fake::repository(&root, &[("nano", "8.7-1", "", &["usr/bin/nano"])]);
+        let installed = || olo_pacman::local(&root.join("var/lib/pacman")).unwrap().into_iter().map(|p| p.version).collect::<Vec<_>>();
+        let run = |what: Pacman, go: bool| {
+            let mut plans = Vec::new();
             let r = carry_out_pacman(
                 &root,
-                &program,
                 what,
-                &mut |h| {
-                    if let Heard::Line(l, _) = h {
-                        lines.push(l.to_owned());
+                &mut |said| match said {
+                    Said::Plan(p) => {
+                        plans.push(p.changes.iter().map(|c| format!("{} {}", c.name, c.version)).collect::<Vec<_>>());
+                        go
                     }
-                    false
+                    Said::Heard(_) => false,
                 },
-                &stop,
+                &Stop::default(),
             );
-            (r, lines)
+            (r, plans)
         };
-        let (r, _) = run(Pacman::Upgrade { held: vec!["--root=/tmp".into()] });
-        assert!(r.is_err(), "an option as a name");
-        let (r, _) = run(Pacman::Remove { names: vec!["-Syu".into()] });
-        assert!(r.is_err());
-        let (r, lines) = run(Pacman::Upgrade { held: vec!["linux-zen".into()] });
-        assert_eq!(serde_json::from_str::<Ended>(&r.unwrap()).unwrap(), Ended::default());
-        assert_eq!(lines, ["upgrading bash..."]);
-        assert_eq!(std::fs::read_to_string(&args).unwrap().trim(), "-Syu --noprogressbar --color never --ignore linux-zen");
+        // (Not on a computer without pacman; where it is, libalpm must open.)
+        if Path::new("/usr/lib/libalpm.so.16").exists() {
+            let (r, plans) = run(Pacman::Upgrade { held: Vec::new() }, false);
+            assert_eq!(r, Err(alpm::STOPPED.to_owned()));
+            assert_eq!(plans, [["nano 8.7-1"]]);
+            assert_eq!(installed(), ["8.6-1"]);
+            assert!(!root.join("var/lib/pacman/db.lck").exists());
+            let (r, _) = run(Pacman::Upgrade { held: Vec::new() }, true);
+            assert_eq!(serde_json::from_str::<Ended>(&r.unwrap()).unwrap(), Ended::default());
+            assert_eq!(installed(), ["8.7-1"]);
+        }
         // The cache: a package's file in it goes; anything else is refused.
         let cache = root.join("var/cache/pacman/pkg");
+        std::fs::create_dir_all(&cache).unwrap();
+        let elsewhere = root.join("etc/pacman.conf");
         std::fs::write(cache.join("bash-5.2-1-x86_64.pkg.tar.zst"), "12345").unwrap();
         std::fs::write(cache.join("notes.txt"), "keep").unwrap();
-        std::os::unix::fs::symlink(&args, cache.join("evil-1-1-x86_64.pkg.tar.zst")).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, cache.join("evil-1-1-x86_64.pkg.tar.zst")).unwrap();
+        std::fs::write(cache.join("bash-5.2-1-x86_64.pkg.tar.zst.sig"), "sig").unwrap();
         let path = |n: &str| cache.join(n).display().to_string();
-        assert!(run(Pacman::Clean { files: vec![path("notes.txt")] }).0.is_err());
-        assert!(run(Pacman::Clean { files: vec![args.display().to_string()] }).0.is_err());
-        assert!(run(Pacman::Clean { files: vec![path("evil-1-1-x86_64.pkg.tar.zst")] }).0.is_err(), "a link");
-        assert!(args.exists());
+        assert!(run(Pacman::Clean { files: vec![path("notes.txt")] }, true).0.is_err());
+        assert!(run(Pacman::Clean { files: vec![elsewhere.display().to_string()] }, true).0.is_err());
+        assert!(run(Pacman::Clean { files: vec![path("evil-1-1-x86_64.pkg.tar.zst")] }, true).0.is_err(), "a link");
+        assert!(elsewhere.exists());
         // Installing from the cache (Undo, Reinstall): only its packages,
         // never a file elsewhere, a link or a signature.
-        std::fs::write(cache.join("bash-5.2-1-x86_64.pkg.tar.zst.sig"), "sig").unwrap();
-        for f in [args.display().to_string(), path("evil-1-1-x86_64.pkg.tar.zst"), path("bash-5.2-1-x86_64.pkg.tar.zst.sig"), path("gone-1-1-x86_64.pkg.tar.zst")] {
-            assert!(run(Pacman::Install { files: vec![f.clone()] }).0.is_err(), "{f}");
+        for f in [elsewhere.display().to_string(), path("evil-1-1-x86_64.pkg.tar.zst"), path("bash-5.2-1-x86_64.pkg.tar.zst.sig"), path("gone-1-1-x86_64.pkg.tar.zst")] {
+            let (r, plans) = run(Pacman::Install { files: vec![f.clone()] }, true);
+            assert!(r.is_err() && plans.is_empty(), "{f}");
         }
-        assert!(run(Pacman::Install { files: vec![] }).0.is_err());
-        assert!(run(Pacman::Install { files: vec![path("bash-5.2-1-x86_64.pkg.tar.zst")] }).0.is_ok());
-        assert_eq!(std::fs::read_to_string(&args).unwrap().trim(), format!("-U --noprogressbar --color never {}", path("bash-5.2-1-x86_64.pkg.tar.zst")));
-        let (r, _) = run(Pacman::Clean { files: vec![path("bash-5.2-1-x86_64.pkg.tar.zst")] });
+        assert!(run(Pacman::Install { files: vec![] }, true).0.is_err());
+        let (r, _) = run(Pacman::Clean { files: vec![path("bash-5.2-1-x86_64.pkg.tar.zst")] }, true);
         assert_eq!(serde_json::from_str::<Ended>(&r.unwrap()).unwrap().freed, 5);
         assert!(!cache.join("bash-5.2-1-x86_64.pkg.tar.zst").exists() && cache.join("notes.txt").exists());
         let _ = std::fs::remove_dir_all(&root);

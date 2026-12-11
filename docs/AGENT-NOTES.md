@@ -5642,14 +5642,16 @@ their host's"):
   `/usr/lib/modules/$(uname -r)/pkgbase` (`linux-zen`). Its mkinitcpio
   has Plymouth's hook already; its command line has `quiet` but no
   `splash`.
-- **pacman plans without root.** `pacman -Sup --print-format
-  '%n|%v|%r|%s' --dbpath COPY --logfile /dev/null` prints what `-Syu`
-  would do, as the person, given a folder whose `local` is a link to
-  pacman's and whose `sync` holds the lists (OS Updates' copy,
-  `~/.cache/olo/pacman`, so a check never leaves pacman's own lists
-  newer than its packages: a partial upgrade). Its `%s` is the
-  download, not the installed size. `-Rnsp` refuses ("'--nosave' and
-  '--print' may not be used together"): plan a removal with `-Rsp`.
+- **libalpm plans without root, and without the lock.** A
+  transaction begun with `ALPM_TRANS_FLAG_NOLOCK` (what `pacman -Sup`
+  uses) prepares as the person against a database folder whose `local`
+  is a link to pacman's and whose `sync` holds the lists (OS Updates'
+  copy, `~/.cache/olo/pacman`), and `alpm_trans_commit` refuses it, so
+  a preview can't change anything (`arch::preview`). libalpm also does a
+  whole update as the person against a root the person owns: a test's
+  made-up Arch with `SigLevel = Never`, a `file://` server and plain
+  `.pkg.tar` files (no compression needed) holding `.PKGINFO` and the
+  files (`olo_pacman::fake`).
 - **cachy-update is arch-update** (`/usr/share/arch-update/lib`): a
   user timer, `arch-update.timer`, and a tray started from
   `/etc/xdg/autostart` with no `OnlyShowIn` (Olo's session doesn't run
@@ -5668,56 +5670,41 @@ their host's"):
   `cachyos-znver4`, `5.3.20-3`); its rebuilds of Arch's (`apache`
   `2.4.72-1.1` in `cachyos-extra-znver4`) aren't there and are Arch's.
   GitHub gives 60 requests an hour without an account.
-- **A made-up Arch for pacman -U** (2026-12-11): pacman reads
-  pacman.conf's `CacheDir` (and `DBPath`, `LogFile`) under `--root`, so
-  in a made-up root's pacman.conf write `/var/cache/pacman/pkg/`, not
-  the root's whole path (it would be doubled). To run Undo or Reinstall
-  for real with no root, point `OLO_PACMAN` at a script that runs `-U`
-  as `unshare -r pacman --config ROOT/etc/pacman.conf --root ROOT
-  --dbpath ROOT/var/lib/pacman --logfile ROOT/var/log/pacman.log
-  --hookdir ROOT/etc/pacman.d/hooks --noscriptlet --disable-sandbox
-  "$@"` and passes anything else to `/usr/bin/pacman`.
-- **pacman on a terminal, asking** (pacman 7, 2026-12-11): its
-  questions go to stderr as `:: … [Y/n] ` with no line end, then
-  `ESC[?25h` whatever `--color` says (and `ESC[?25l` before its first
-  line); it reads the answer from stdin. In a terminal with no width it
-  takes 80 columns: with VerbosePkgLists (CachyOS's default) a short
-  list is its table (`Package (1)  Old Version  Net Change`, a blank
-  line, rows, a blank line), a long one doesn't fit ("insufficient
-  columns available for table display") and is `Packages (N)
-  name-ver-rel …`, wrapped onto lines that start with spaces: both
-  happen on the same computer. "Total Download Size" (what
-  isn't cached) comes before the question. Downloads go to a
-  `download-XXXXXX` folder in the cache, made as DownloadUser; old ones
-  from runs that were stopped stay there. To watch the real pacman ask
-  without root: `unshare -r pacman --dbpath COPY --cachedir DIR -Su`
-  against a copy of `/var/lib/pacman/sync` (and a link to `local`),
-  answering n. A list refresh (`-Sy`) can't run that way: DownloadUser
-  can't be changed to, and without it pacman's keyring, owned by nobody
-  in the namespace, calls every signature invalid.
+- **Read libalpm's numbers from its header, not by counting.**
+  `alpm.h` (pacman 7.1, libalpm 16.0.1) numbers its errors and events
+  with gaps a count from the top gets wrong (`ALPM_ERR_UNSATISFIED_DEPS`
+  is 45, `ALPM_ERR_RETRIEVE` 49). Print them and the structures'
+  offsets with a small C program (`#include <alpm.h>`, `offsetof`,
+  `cc … -lalpm`) before writing them into `olo_pacman::alpm`.
 - **To try OS Updates' Arch side headless**, give it a made-up root:
   `OLO_PACMAN_ROOT=DIR` (an `etc/pacman.conf` with `SigLevel = Never`
-  and `file://` servers, a copy of `/var/lib/pacman/local`, the lists,
-  `etc/os-release`), `OLO_PACMAN=` a stand-in that prints `-Syu`'s
-  lines and runs `/usr/bin/pacman` for the rest, and
-  `OLO_UPDATES_HELPER=direct`. `olo-xdg`'s `what_olos_apps_open` fails
-  on this computer whatever the change: WPS Office claims .docx here.
-- **pacman 7 downloads in a child process, and Ctrl+C means its whole
-  process group.** With `DownloadUser` set (CachyOS's default), the
-  download runs in a child pacman forks. A SIGINT sent to pacman's pid
-  alone only marks its transaction interrupted. The child keeps
-  downloading, and then pacman changes the system. Run pacman in a
-  process group of its own and signal the group, as a terminal's Ctrl+C
-  does
-  (`olo_pacman::run::execute`; 2026-12-12).
-- **`pacman -Sp --print-format` prints only what a transaction adds.**
-  A package it takes away (another's `replaces`, a conflict answered
-  yes) never appears, and pacman 7.1 under `--noconfirm` prints no
-  "Replace X with repo/Y?" line either (tried against a made-up root
-  with `RootDir` in its pacman.conf, 2026-12-12): the replacer is only a
-  target. pacman's log does record the removal (`removed X`). To know
-  what a transaction removes, read the targets' `replaces` from the
-  lists.
+  and `file://` servers, a `var/lib/pacman/local`, the lists,
+  `etc/os-release`) and `OLO_UPDATES_HELPER=direct`, which runs
+  libalpm in OS Updates' own process against it (`olo_pacman::fake`
+  makes the packages and the repository). `olo-xdg`'s
+  `what_olos_apps_open` fails on this computer whatever the change: WPS
+  Office claims .docx here.
+- **Where libalpm can be stopped** (pacman 7.1's source, 2026-12-12).
+  `alpm_trans_interrupt` works only once the transaction is committing:
+  libalpm sets that state after the downloads, the checks and the
+  pre-transaction hooks, just before `ALPM_EVENT_TRANSACTION_START`.
+  Called there (in the event callback, on the committing thread), it
+  stops the transaction before its first change: its loops over the
+  packages to remove and to add look at the state before each one, and
+  `alpm_trans_commit` then returns 0 having changed nothing. Called any
+  later, it stops between two packages. Before that state, the
+  downloads can't be interrupted from libalpm's side: with
+  `DownloadUser`, they run in a process libalpm forks, which resets its
+  signal handlers, and SIGTERM to it makes the download fail
+  (`ALPM_ERR_RETRIEVE`). libalpm then sends the same signal to its own
+  process, so a program using it has to keep its own SIGTERM from
+  killing it (`olo_pacman::alpm`'s handler ignores one sent by itself).
+- **What a transaction takes away is in its plan, not pacman's print.**
+  `pacman -Sp --print-format` prints only what a transaction adds; a
+  package it removes (another's `replaces`, a conflict) never appears,
+  and pacman 7.1 under `--noconfirm` doesn't print a "Replace" line
+  either. libalpm's `alpm_trans_get_remove` after `alpm_trans_prepare`
+  lists them, and OS Updates' review reads it.
 - **`olo_kit::store::save` writes on a thread of its own.** A program
   that returns from `main` without going through `olo_kit::run`
   (a `--check` or `--list` subcommand) loses what it saved unless it

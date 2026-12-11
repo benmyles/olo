@@ -589,6 +589,9 @@ A newer version was installed after {} started. Restart it to use the new one.
 A notch scrolls as far in Chrome and other programs as in Olo’s apps.
 在 Chrome 和其他程序中，滚轮每滚动一格的距离与 Olo 应用一致。
 
+A package’s signing key wasn’t trusted, so nothing was changed.
+某个软件包的签名密钥不受信任，所以没有做任何更改。
+
 A palm, ignored ({} so far)
 已忽略的手掌（目前 {} 次）
 
@@ -1596,6 +1599,9 @@ Another program has the phone
 
 Another program has the phone’s message profiles (BlueFerry’s or GNOME’s obexd). Olo Doctor removes BlueFerry.
 手机的消息服务已被其他程序占用（BlueFerry 或 GNOME 的 obexd）。可用 Olo Doctor 移除 BlueFerry。
+
+Another program is changing packages (pacman, perhaps in a terminal). Try again once it’s done.
+另一个程序正在更改软件包（pacman，可能在终端里）。等它完成后再试。
 
 Another skill of this name is there
 那里已有同名的其他技能
@@ -7932,6 +7938,12 @@ Its folder’s developer instructions stand; Olo Agent Armada’s rules go with 
 
 Its harness says it is in this one
 它的程序说它在这个对话中
+
+Some packages couldn’t be downloaded: the mirrors couldn’t be reached, or are behind. Try again later.
+有些软件包无法下载：镜像无法连接，或者落后了。请稍后再试。
+
+Stopped before anything was changed.
+在做任何更改之前已停止。
 
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 屏幕的历史记录和截图将被删除。Chrome 配置文件和其他文件将移到主机的回收站。
@@ -17413,6 +17425,9 @@ There is no limit “{}”.
 There is nothing to share.
 没有可共享的内容。
 
+There isn’t enough free disk space for the update. Clean the package cache (Maintenance), then try again.
+磁盘可用空间不足，无法更新。请清理软件包缓存（维护），然后再试。
+
 There isn’t room for them on {}. Choose a shorter time, or make room there.
 {} 上空间不足。请选择更短的时间范围，或清理空间。
 
@@ -23322,6 +23337,9 @@ Olo 的 {1} 条文案中，已有 {0} 条译为{2}，其余仍以英语显示。
 
 {} was already removed.
 {} 已被移除。
+
+{} was kept as you changed it; the package’s new version is beside it, as {}.pacnew.
+{} 保留了你修改后的样子；软件包的新版本放在旁边，名为 {}.pacnew。
 
 {} was made again since you were asked.
 询问你之后，{} 又被重新创建了。

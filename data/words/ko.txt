@@ -589,6 +589,9 @@ A newer version was installed after {} started. Restart it to use the new one.
 A notch scrolls as far in Chrome and other programs as in Olo’s apps.
 휠 한 칸으로 Chrome과 다른 프로그램에서도 Olo 앱과 같은 거리만큼 스크롤합니다.
 
+A package’s signing key wasn’t trusted, so nothing was changed.
+패키지의 서명 키를 신뢰하지 않아 아무것도 바꾸지 않았습니다.
+
 A palm, ignored ({} so far)
 무시한 손바닥 (지금까지 {}회)
 
@@ -1596,6 +1599,9 @@ Another program has the phone
 
 Another program has the phone’s message profiles (BlueFerry’s or GNOME’s obexd). Olo Doctor removes BlueFerry.
 다른 프로그램(BlueFerry 또는 GNOME의 obexd)이 전화의 메시지 프로필을 사용 중입니다. Olo Doctor에서 BlueFerry를 제거할 수 있습니다.
+
+Another program is changing packages (pacman, perhaps in a terminal). Try again once it’s done.
+다른 프로그램이 패키지를 바꾸고 있습니다(pacman, 아마 터미널에서). 끝난 뒤에 다시 시도하세요.
 
 Another skill of this name is there
 같은 이름의 다른 스킬이 있습니다
@@ -7932,6 +7938,12 @@ Its folder’s developer instructions stand; Olo Agent Armada’s rules go with 
 
 Its harness says it is in this one
 프로그램이 이 대화에 있다고 합니다
+
+Some packages couldn’t be downloaded: the mirrors couldn’t be reached, or are behind. Try again later.
+일부 패키지를 내려받지 못했습니다. 미러에 연결할 수 없거나 미러가 뒤처져 있습니다. 나중에 다시 시도하세요.
+
+Stopped before anything was changed.
+아무것도 바꾸기 전에 멈췄습니다.
 
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 화면 기록과 사진이 삭제됩니다. Chrome 프로필과 나머지 파일은 호스트의 휴지통으로 이동합니다.
@@ -17413,6 +17425,9 @@ There is no limit “{}”.
 There is nothing to share.
 공유할 항목이 없습니다.
 
+There isn’t enough free disk space for the update. Clean the package cache (Maintenance), then try again.
+업데이트에 필요한 디스크 여유 공간이 부족합니다. 패키지 캐시를 정리(유지 관리)한 뒤 다시 시도하세요.
+
 There isn’t room for them on {}. Choose a shorter time, or make room there.
 {}에 공간이 부족합니다. 기간을 줄이거나 호스트의 공간을 확보하세요.
 
@@ -23322,6 +23337,9 @@ Olo 문구 {1}개 중 {0}개가 {2}(으)로 제공됩니다. 나머지는 영어
 
 {} was already removed.
 {}은(는) 이미 제거되었습니다.
+
+{} was kept as you changed it; the package’s new version is beside it, as {}.pacnew.
+{}은(는) 변경한 그대로 두었습니다. 패키지의 새 버전은 그 옆에 {}.pacnew로 있습니다.
 
 {} was made again since you were asked.
 확인을 요청한 뒤 {}이(가) 다시 만들어졌습니다.

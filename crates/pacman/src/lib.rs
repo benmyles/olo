@@ -1,7 +1,7 @@
 //! Arch Linux's packages, read natively (OS Updates on Arch and the
-//! systems made from it, CachyOS's included): no libalpm, which Olo's
-//! releases (built on Fedora) can't link, and no pacman for what's only
-//! read.
+//! systems made from it, CachyOS's included), and changed through libalpm,
+//! pacman's own library, opened when it's needed (Olo's releases are built
+//! on Fedora, which has none, so nothing links it).
 //!
 //! - [`Config`]: `/etc/pacman.conf` and the files it includes (the
 //!   mirror lists), its repositories in their order, each one's servers
@@ -19,17 +19,19 @@
 //!   doesn't leave the system's lists newer than its packages, which
 //!   would make a later install a partial upgrade.
 //! - [`history`]: what pacman did, from its log.
-//! - [`run`]: what an update comes to (`pacman -Sup` against Olo's copy,
-//!   as the person: no root) and how one goes, from pacman's words.
+//! - [`alpm`]: a change to the packages in one libalpm transaction, its
+//!   plan reviewed and then carried out as it was planned.
 //! - [`care`]: what follows an update (CachyOS's updater's tasks): Arch's
 //!   news, `.pacnew` files, orphans, the package cache, programs still
 //!   running old libraries.
 
+pub mod alpm;
 pub mod care;
 pub mod changes;
+#[doc(hidden)]
+pub mod fake;
 pub mod history;
 pub mod refresh;
-pub mod run;
 pub mod security;
 
 use std::{
@@ -64,6 +66,31 @@ pub struct Config {
     pub hold: Vec<String>,
     /// The repositories, in the order pacman looks in them.
     pub repos: Vec<Repo>,
+    /// Groups never updated (`IgnoreGroup`).
+    pub ignore_groups: Vec<String>,
+    /// Files an update leaves as they are, its own written beside them as
+    /// `.pacnew` (`NoUpgrade`), and files never written (`NoExtract`).
+    pub no_upgrade: Vec<String>,
+    pub no_extract: Vec<String>,
+    /// Where pacman's hooks are, besides libalpm's own (`HookDir`).
+    pub hook_dirs: Vec<PathBuf>,
+    /// pacman's keyring (`GPGDir`).
+    pub gpg_dir: PathBuf,
+    /// `SigLevel`, `LocalFileSigLevel` and `RemoteFileSigLevel`, as words.
+    pub sig_level: Vec<String>,
+    pub local_file_sig_level: Vec<String>,
+    pub remote_file_sig_level: Vec<String>,
+    /// Packages downloaded at once (`ParallelDownloads`).
+    pub parallel_downloads: u32,
+    /// The user that downloads (`DownloadUser`), and what of its sandbox
+    /// is turned off (`DisableSandboxFilesystem`, `…Syscalls`,
+    /// `…Network`; `DisableSandbox` is all three).
+    pub download_user: Option<String>,
+    pub disable_sandbox_filesystem: bool,
+    pub disable_sandbox_syscalls: bool,
+    pub disable_sandbox_network: bool,
+    pub check_space: bool,
+    pub disable_download_timeout: bool,
 }
 
 /// A repository pacman.conf names.
@@ -74,6 +101,9 @@ pub struct Repo {
     pub servers: Vec<String>,
     /// The file its servers are said in (a mirror list, or pacman.conf).
     pub file: PathBuf,
+    /// Its own `SigLevel` and `Usage`, as words.
+    pub sig_level: Vec<String>,
+    pub usage: Vec<String>,
 }
 
 impl Config {
@@ -82,7 +112,7 @@ impl Config {
     pub fn read(root: &Path) -> std::io::Result<Config> {
         let at = |p: &str| root.join(p.trim_start_matches('/'));
         let conf = at("/etc/pacman.conf");
-        let mut c = Config { db_path: at("/var/lib/pacman"), log_file: at("/var/log/pacman.log"), ..Default::default() };
+        let mut c = Config { db_path: at("/var/lib/pacman"), log_file: at("/var/log/pacman.log"), gpg_dir: at("/etc/pacman.d/gnupg"), parallel_downloads: 1, ..Default::default() };
         let mut arch = vec!["auto".to_owned()];
         let mut section = String::new();
         let mut lines = Vec::new();
@@ -110,7 +140,28 @@ impl Config {
                     "Architecture" => arch = words().collect(),
                     "IgnorePkg" => c.ignore.extend(words()),
                     "HoldPkg" => c.hold.extend(words()),
+                    "IgnoreGroup" => c.ignore_groups.extend(words()),
+                    "NoUpgrade" => c.no_upgrade.extend(words()),
+                    "NoExtract" => c.no_extract.extend(words()),
+                    "HookDir" => c.hook_dirs.push(at(value)),
+                    "GPGDir" => c.gpg_dir = at(value),
+                    "SigLevel" => c.sig_level.extend(words()),
+                    "LocalFileSigLevel" => c.local_file_sig_level.extend(words()),
+                    "RemoteFileSigLevel" => c.remote_file_sig_level.extend(words()),
+                    "ParallelDownloads" => c.parallel_downloads = value.parse().unwrap_or(1).max(1),
+                    "DownloadUser" if !value.is_empty() => c.download_user = Some(value.to_owned()),
+                    "DisableSandbox" => (c.disable_sandbox_filesystem, c.disable_sandbox_syscalls, c.disable_sandbox_network) = (true, true, true),
+                    "DisableSandboxFilesystem" => c.disable_sandbox_filesystem = true,
+                    "DisableSandboxSyscalls" => c.disable_sandbox_syscalls = true,
+                    "DisableSandboxNetwork" => c.disable_sandbox_network = true,
+                    "CheckSpace" => c.check_space = true,
+                    "DisableDownloadTimeout" => c.disable_download_timeout = true,
                     _ => {}
+                }
+            } else if (key == "SigLevel" || key == "Usage") && !section.is_empty() {
+                if let Some(r) = c.repos.iter_mut().find(|r| r.name == section) {
+                    let words = value.split_whitespace().map(str::to_owned);
+                    if key == "SigLevel" { r.sig_level.extend(words) } else { r.usage.extend(words) }
                 }
             } else if key == "Server" && !section.is_empty() {
                 let entry = servers.entry(section.clone()).or_default();
@@ -122,6 +173,9 @@ impl Config {
         }
         if c.cache_dirs.is_empty() {
             c.cache_dirs.push(at("/var/cache/pacman/pkg"));
+        }
+        if c.hook_dirs.is_empty() {
+            c.hook_dirs.push(at("/etc/pacman.d/hooks"));
         }
         c.architectures = architectures(&arch);
         let first = c.architectures.first().cloned().unwrap_or_default();

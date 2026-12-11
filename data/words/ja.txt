@@ -589,6 +589,9 @@ A newer version was installed after {} started. Restart it to use the new one.
 A notch scrolls as far in Chrome and other programs as in Olo’s apps.
 ホイール1目盛りでスクロールする距離を、ChromeなどでもOloのアプリと同じにします。
 
+A package’s signing key wasn’t trusted, so nothing was changed.
+パッケージの署名鍵が信頼されなかったため、何も変更していません。
+
 A palm, ignored ({} so far)
 手のひらとして無視（これまでに{}）
 
@@ -1596,6 +1599,9 @@ Another program has the phone
 
 Another program has the phone’s message profiles (BlueFerry’s or GNOME’s obexd). Olo Doctor removes BlueFerry.
 別のプログラム（BlueFerryまたはGNOMEのobexd）が電話のメッセージ用プロファイルを使用中です。Olo DoctorでBlueFerryを削除できます。
+
+Another program is changing packages (pacman, perhaps in a terminal). Try again once it’s done.
+別のプログラムがパッケージを変更しています（pacman。ターミナルで動いているかもしれません）。終わってからもう一度試してください。
 
 Another skill of this name is there
 同じ名前の別のスキルがあります
@@ -7932,6 +7938,12 @@ Its folder’s developer instructions stand; Olo Agent Armada’s rules go with 
 
 Its harness says it is in this one
 プログラムはこの会話にいると伝えています
+
+Some packages couldn’t be downloaded: the mirrors couldn’t be reached, or are behind. Try again later.
+一部のパッケージをダウンロードできませんでした。ミラーに接続できないか、更新が遅れています。後でもう一度試してください。
+
+Stopped before anything was changed.
+何も変更しないうちに停止しました。
 
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 画面の履歴と画像を削除します。Chrome のプロファイルと残りのファイルはホストのゴミ箱に移します。
@@ -17413,6 +17425,9 @@ There is no limit “{}”.
 There is nothing to share.
 共有するものがありません。
 
+There isn’t enough free disk space for the update. Clean the package cache (Maintenance), then try again.
+更新に必要な空きディスク容量がありません。パッケージのキャッシュを整理（メンテナンス）してから、もう一度試してください。
+
 There isn’t room for them on {}. Choose a shorter time, or make room there.
 {}の空き容量が足りません。期間を短くするか、空き容量を確保してください。
 
@@ -23322,6 +23337,9 @@ Oloの全{1}項目のうち{0}項目を{2}で利用できます。残りは英�
 
 {} was already removed.
 {} はすでに削除されていました。
+
+{} was kept as you changed it; the package’s new version is beside it, as {}.pacnew.
+{} は変更したとおりに残しました。パッケージの新しい版はその隣に {}.pacnew として置かれています。
 
 {} was made again since you were asked.
 確認のあとで {} が作り直されました。

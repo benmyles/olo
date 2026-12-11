@@ -6,6 +6,24 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-12
 
+### OS Updates on Arch: the review, dark at 2x
+
+*06:39* — The same review in dark mode at 2x, with the scale changed while it ran.
+
+![OS Updates on Arch: the review, dark at 2x](2026-12-12/063934-os-updates-on-arch-the-review-dark-at-2x.png)
+
+### OS Updates on Arch: Done, after the held transaction
+
+*06:39* — Install Now committed the reviewed transaction on a made-up Arch: the nine changes libalpm reported match pacman's log, and the lock is gone.
+
+![OS Updates on Arch: Done, after the held transaction](2026-12-12/063934-os-updates-on-arch-done-after-the-held-transacti.png)
+
+### OS Updates on Arch: the review is libalpm's transaction
+
+*06:39* — The review is the plan of the one libalpm transaction the root helper holds, pacman's lock taken, so Install Now carries out exactly this. It lists the package wireplumber replaces as a removal, which pacman's printed plan left out.
+
+![OS Updates on Arch: the review is libalpm's transaction](2026-12-12/063934-os-updates-on-arch-the-review-is-libalpm-s-trans.png)
+
 ### Olo Doctor: Olo's login screen with its PAM services missing
 
 *04:28* — Doctor used to say Olo's login screen was fine while /etc/pam.d/olo-login was missing, so nobody could log in. It now reports a problem and offers Repair the Login Screen. (Shown in the demo report, dark and light, at 1x, 1.5x and 2x.)
