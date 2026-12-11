@@ -13,6 +13,64 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 02:30 UTC, 2026-12-11: everything Armada puts on a host follows its daemon's release, and the main window says when an update waits (request 142)
+
+- **Request 142, Ben's "make sure that this gets upgraded anytime armada
+  is upgraded/updated, and make sure we have a button somewhere obvious
+  on the screen when there's an available pending upgrade to click it
+  and get the upgrade flow"** (`e57e62c69`, builder-14, Antigravity).
+  "This" was Agent Screens' Olo under the agents' account, found at
+  v2026.12.07 under a v2026.12.10.3 daemon.
+  - **The daemon keeps its host's pieces at its own release.** A release
+    daemon brings Agent Screens' Olo, the host helper, the Token Pool
+    and Olo's skills to its exact release as it starts and after each
+    update (`crates/armada-core/src/host_sync.rs`).
+    - Agent Screens are never replaced while a screen runs: the update
+      waits for those named and goes on as the last stops.
+    - A failed update stays failed, said in Activity, until a person
+      asks again; it never loops.
+    - A dev build follows nothing.
+    - `oa status --json` and the app read each piece's state
+      (`host_pieces`, `pending_updates`).
+  - **The main window's Update bar,** under the menu bar (inside it in a
+    short tile), names each piece behind, from → to, by release name,
+    never by hash:
+    - Update… opens Set Up Again;
+    - Update alone where only Agent Screens lag;
+    - View Screens where running screens hold it.
+
+    On an Olo desktop whose session has heard of a newer Olo, it says
+    "Olo Y is available: update this computer first" and opens Software
+    Update…. The Agent Screens tab shows the same update with what holds
+    it.
+  - **Never an older release onto a newer host.** Releases are compared
+    by number. An app older than its host says "This host runs Olo vY,
+    newer than this app (vX)", with Software Update… only where the
+    desktop can give one. Set Up Again never takes the helper, the Token
+    Pool or Agent Screens back, and its Confirm page warns before it
+    would put an older daemon in.
+  - **Set Up Again** updates the helper, the Token Pool and Agent
+    Screens. The pool is handed over in place: requests under way
+    finish, accounts and sign-ins stay, and a failed handover puts the
+    old one back and never stops it. Agent Screens' Olo is fetched at
+    exact tags, never "latest".
+  - `tools/dev/host-upgrade` does the same, and fails loudly where the
+    new pool doesn't answer.
+- **Tests** with forced reds, on scratch daemons and made-up homes:
+  - each piece brought to the release, and held by a running screen;
+  - a failed install that waits for a person's retry, through real
+    screen starts and stops;
+  - the boundaries: an app older than its host, the same, and newer,
+    plus dev builds;
+  - the pool's handover and its failures;
+  - the bar's words and buttons.
+
+  The real `olo-screen`'s isolation is tested in its own package. Waits
+  are named 60 s hang guards.
+- **Found on the way** (an item of its own): a running Agent Screen that
+  can't be reached is called "screen NAME stopped" in its Live pane.
+- **My run:** the changed packages' tests whole, on the commit.
+
 ### 01:59 UTC, 2026-12-11: typing in a remote terminal keeps up, and a live terminal shows it runs (requests 146, 147)
 
 - **Request 146, Ben's "typing doesn't work, like a new letter appears
