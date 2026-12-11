@@ -4543,19 +4543,20 @@ it.
   name, color, filled, hovered)` and `chip_width` draw a label anywhere
   else (Terminal's pane heads). `.closed()`: what's under the strip
   isn't the chosen tab's (Terminal's Tile All Tabs, every tab's pane),
-  so the chosen tab stays closed, the line running under it. `.tint_chosen(true)`: a chosen tab in a group is filled with its
+  so the chosen tab stays closed, the line running under it.
+  `.tint_chosen(true)`: a chosen tab in a group is filled with its
   group's colour mixed into the content's (`TINT_DARK`, 32%, on a dark
   ground; `TINT_LIGHT`, 20%, on a light one; more, up to 60%, until
   it stands 1.15:1 off the ground: yellow on white), its title in the
   content's ink where that reads at 4.5:1, else moved toward white or
   black until it does (`chosen_folder`). Not the content's colour, a
   tinted tab doesn't open onto it: the line along the foot (or down
-  the side strip's edge) runs under it, as with `.closed()`. A dark terminal's ground is
-  near the strip's, so the plain chosen tab was hard to pick out in a
-  dark look (Derek, 2026-12-11). A tab in no group keeps the content's
-  colours. Terminal turns it on from Preferences ▸ Terminal ▸
-  Appearance ▸ Tabs (`TerminalSettings::tint_chosen_tab`, on by
-  default). A tab with
+  the side strip's edge) runs under it, as with `.closed()`. A dark
+  terminal's ground is near the strip's, so the plain chosen tab was
+  hard to pick out in a dark look (Derek, 2026-12-11). A tab in no
+  group keeps the content's colours. Terminal turns it on from
+  Preferences ▸ Terminal ▸ Appearance ▸ Tabs
+  (`TerminalSettings::tint_chosen_tab`, on by default). A tab with
   `faded: Some(why)` is left out of something the window shows
   (Terminal's Hide When Tiled): its icon and title drawn at
   `STRIP_FADED` (0.45), and agents read `why` in its name ("…, hidden
@@ -22357,6 +22358,11 @@ name in a field, selected, with the title the tab would have without
 it as the hint. Left empty, the tab follows what runs in it again.
 The name is kept with the window (`SavedWindow::own_titles`), so it
 survives a reload, a restart and a move to an agent screen.
+`tools/dev/rename-tab-check` tries it end to end in a headless session
+(dev builds of app_server and olo-terminal): a tab named from Tabs ▸
+over the app's command socket keeps its name while its program sets
+titles and across an upgrade (SIGURG, Terminal re-executed), and
+cleared, shows the program's title again.
 
 **Its settings are its pane's** (Preferences ▸ Terminal: General,
 Appearance, Coding Agents, GitHub; "Preferences: panels and the apps'

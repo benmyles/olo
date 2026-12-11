@@ -17,6 +17,7 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *16:43* — In dark colours a terminal's ground sits a shade off the tab strip, so the chosen tab hardly stood out. A group's chosen tab is now filled with a dimmed shade of its colour, the line along the strip's foot running under it (Preferences ▸ Terminal ▸ Appearance ▸ Tabs, on by default).
 
 ![Terminal: the chosen tab in its group's colour](2026-12-11/164300-terminal-the-chosen-tab-in-its-group-s-colour.png)
+
 ### Touchpad controls for a pad outside Olo’s filter
 
 *13:57* — This test pad uses libinput’s palm rejection. The Touch tab keeps the typing controls and omits the palm model and click-pressure settings.
