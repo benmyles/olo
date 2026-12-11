@@ -11093,7 +11093,15 @@ overview, the palette, Find, the shortcuts sheet, Activity Monitor,
 lock, caffeinated, screenshots), a group, a title and its keys on each
 platform. To add one: a `Shortcut` variant, a row in `SHORTCUTS` with
 keys natural to each platform, its case in input_handler's
-`run_shortcut`.
+`run_shortcut`. The groups (`GROUPS`, in order: Halves and Quarters,
+Thirds, Zoom and Size, Focus and Swap, Tile Edges and Splits, Floating
+and Main Window, Windows, Auto-Tiling, Rearranging Tiles, Arranging,
+Workspaces, Windows to Workspaces, Switching, Desktop, Screenshots) are
+Preferences' sections and the shortcuts sheet's cards, so each holds a
+dozen at most (`defaults_never_clash` checks): a group that would grow
+past that is split, its new title in every catalog of `data/words`.
+A shortcut's settings are kept by its id, so moving it to another group
+changes nothing a person has set.
 
 Preferences ▸ Keyboard ▸ Shortcuts lists them and every app's; clicking one sends
 `Request::RecordShortcut`, and app_server takes the next key with its

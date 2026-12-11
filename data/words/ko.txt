@@ -6325,11 +6325,17 @@ Float out of its group, or tile
 Float over the tiles, or tile
 타일 위에 플로팅 또는 타일 배치
 
+Floating and Main Window
+플로팅과 기본 창
+
 Flurries
 눈발
 
 Focus
 초점
+
+Focus and Swap
+활성화와 맞바꾸기
 
 Focus follows the pointer
 포인터를 따라 창 활성화
@@ -6939,6 +6945,9 @@ Haiku 5.5
 
 Halves
 이등분
+
+Halves and Quarters
+절반과 ¼
 
 Handle
 핸들
@@ -13186,6 +13195,9 @@ Real-time priority
 Real-time timeout
 실시간 제한 시간
 
+Rearranging Tiles
+타일 재배치
+
 Received
 수신됨
 
@@ -17482,6 +17494,9 @@ Thinking…
 Third folder
 세 번째 폴더
 
+Thirds
+⅓
+
 This Computer
 이 컴퓨터
 
@@ -17889,6 +17904,9 @@ Tile All
 
 Tile All Tabs
 모든 탭 타일 배치
+
+Tile Edges and Splits
+타일 가장자리와 분할
 
 Tile With
 함께 타일 배치
@@ -19834,6 +19852,9 @@ Windows
 Windows stay where you put them.
 창은 놓은 자리에 그대로 있습니다.
 
+Windows to Workspaces
+창을 작업 공간으로
+
 Wireless Router
 무선 라우터
 
@@ -20226,6 +20247,9 @@ Zoom Pane
 
 Zoom Vertically
 세로로 확대/축소
+
+Zoom and Size
+확대와 크기
 
 Zoom horizontally
 가로로 확대

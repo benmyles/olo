@@ -2107,8 +2107,10 @@ Float Window
 Float Window Group
 Float out of its group, or tile
 Float over the tiles, or tile
+Floating and Main Window
 Flurries
 Focus
+Focus and Swap
 Focus follows the pointer
 Focus mode on or off
 Focus the next tile
@@ -2312,6 +2314,7 @@ HEVC (about half the size)
 HTML
 Haiku 5.5
 Halves
+Halves and Quarters
 Handle
 Handle:
 Hang Up
@@ -4394,6 +4397,7 @@ Ready
 Ready: it starts when somebody signs in
 Real-time priority
 Real-time timeout
+Rearranging Tiles
 Received
 Receiver
 Recent Folders
@@ -5826,6 +5830,7 @@ Thinking ({})…
 Thinking:
 Thinking…
 Third folder
+Thirds
 This Computer
 This Computer (local)
 This Computer Hasn’t Connected to {} Before
@@ -5962,6 +5967,7 @@ Tidying: letting go of old snapshots
 Tile
 Tile All
 Tile All Tabs
+Tile Edges and Splits
 Tile With
 Tile all windows on the display
 Tiling, zooming, Tile All, cascading and fanning out all leave this space.
@@ -6610,6 +6616,7 @@ Window to workspace 9
 Windowing Mode
 Windows
 Windows stay where you put them.
+Windows to Workspaces
 Wireless Router
 With AirPods:
 With Another Window
@@ -6741,6 +6748,7 @@ Zoom In
 Zoom Out
 Zoom Pane
 Zoom Vertically
+Zoom and Size
 Zoom horizontally
 Zoom on Clicks
 Zoom or unzoom

@@ -6325,11 +6325,17 @@ Float out of its group, or tile
 Float over the tiles, or tile
 浮动于平铺之上，或平铺
 
+Floating and Main Window
+浮动和主窗口
+
 Flurries
 零星小雪
 
 Focus
 专注
+
+Focus and Swap
+激活和交换
 
 Focus follows the pointer
 焦点跟随指针
@@ -6939,6 +6945,9 @@ Haiku 5.5
 
 Halves
 二等分
+
+Halves and Quarters
+二分之一和四分之一区域
 
 Handle
 用户名
@@ -13186,6 +13195,9 @@ Real-time priority
 Real-time timeout
 实时运行超时
 
+Rearranging Tiles
+重新排列平铺块
+
 Received
 已接收
 
@@ -17482,6 +17494,9 @@ Thinking…
 Third folder
 第 3 个文件夹
 
+Thirds
+三分之一区域
+
 This Computer
 这台电脑
 
@@ -17889,6 +17904,9 @@ Tile All
 
 Tile All Tabs
 平铺所有标签页
+
+Tile Edges and Splits
+平铺块边缘和分割
 
 Tile With
 与其他窗口平铺
@@ -19834,6 +19852,9 @@ Windows
 Windows stay where you put them.
 窗口停留在您放置的位置。
 
+Windows to Workspaces
+窗口移到工作区
+
 Wireless Router
 无线路由器
 
@@ -20226,6 +20247,9 @@ Zoom Pane
 
 Zoom Vertically
 垂直缩放
+
+Zoom and Size
+缩放和大小
 
 Zoom horizontally
 水平缩放
