@@ -41,13 +41,123 @@ const TOPICS: f32 = 32.0;
 /// How long a message jumped to stays lit.
 const FLASH: Duration = Duration::from_millis(1200);
 
+/// A file going with the message being written: what kind it is and
+/// how big, read once, when it's staged (attached, dropped or pasted).
+#[derive(Clone)]
+pub struct Staged {
+    pub path: PathBuf,
+    pub kind: olo_kit::files::Kind,
+    pub size: Option<u64>,
+}
+
+impl Staged {
+    pub fn new(path: PathBuf) -> Staged {
+        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let kind = olo_kit::files::kind_for_name(&name, false, 0);
+        let size = std::fs::metadata(&path).ok().map(|m| m.len());
+        Staged { path, kind, size }
+    }
+
+    /// A picture pasted (kept in Telegram's cache, `save_pasted`): it
+    /// has no name of its own to show.
+    pub fn pasted(&self) -> bool {
+        self.path.parent().and_then(|d| d.parent()).is_some_and(|d| d.ends_with("pasted"))
+    }
+}
+
+/// A staged file's tile: a picture's is square, another file's wider,
+/// for its icon, name and size.
+const TILE: f32 = 64.0;
+const FILE_TILE: f32 = 184.0;
+/// The narrowest a file's tile gets, its name cut, before the row gives
+/// up places to how many more there are.
+const FILE_TILE_LEAST: f32 = 128.0;
+const TILE_GAP: f32 = 8.0;
+
+/// What a tile above the field shows.
+#[derive(Clone)]
+enum Face {
+    /// A picture: its square, once it's made.
+    Picture(Option<Arc<RenderImage>>),
+    /// Another file: its kind's icon, its name (cut to fit) and size.
+    File { icon: &'static str, name: olo_kit::SharedString, size: String },
+    /// How many more there are than fit.
+    More(usize),
+}
+
+/// A staged file's tile, where it is, and its remove mark.
+#[derive(Clone)]
+struct Tile {
+    at: Bounds<Pixels>,
+    remove: Option<Bounds<Pixels>>,
+    face: Face,
+    /// Its whole name (for its tip and agents); empty for a pasted picture.
+    whole: olo_kit::SharedString,
+}
+
+/// The tiles for `files`, from `x` along a row at `y` no wider than
+/// `room`: as many as fit, the last place saying how many more there are.
+fn tiles(files: &[Staged], thumbs: &HashMap<(PathBuf, u32), Option<Arc<RenderImage>>>, side: u32, x: f32, y: f32, room: f32) -> Vec<Tile> {
+    let font = style::ui_font(FontWeight::NORMAL);
+    let ts = olo_kit::thread_text_system();
+    let mut out: Vec<Tile> = Vec::new();
+    let mut at = x;
+    // Files' tiles narrower, down to the least, so that all show.
+    let pictures = files.iter().filter(|f| f.kind == olo_kit::files::Kind::Image).count();
+    let others = (files.len() - pictures) as f32;
+    let gaps = TILE_GAP * files.len().saturating_sub(1) as f32;
+    let file_w = if others > 0.0 { ((room - pictures as f32 * TILE - gaps) / others).floor().clamp(FILE_TILE_LEAST, FILE_TILE) } else { FILE_TILE };
+    for f in files {
+        let picture = f.kind == olo_kit::files::Kind::Image;
+        let w = if picture { TILE } else { file_w };
+        let whole: olo_kit::SharedString = if f.pasted() { olo_kit::SharedString::default() } else { f.path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned()).into() };
+        let face = if picture {
+            Face::Picture(thumbs.get(&(f.path.clone(), side)).cloned().flatten())
+        } else {
+            let name = style::fit_with(&ts, whole.clone(), style::DETAIL_SIZE, &font, px(file_w - 52.0 - 22.0));
+            Face::File { icon: f.kind.icon(), name, size: f.size.map(olo_tg::bytes).unwrap_or_default() }
+        };
+        let b = r(at, y, w, TILE);
+        out.push(Tile { at: b, remove: Some(r(at + w - 22.0, y + 2.0, 20.0, 20.0)), face, whole });
+        at += w + TILE_GAP;
+    }
+    if at - TILE_GAP <= x + room {
+        return out;
+    }
+    // Too many: the last that fit gives way to how many more there are.
+    while let Some(last) = out.last() {
+        if f32::from(last.at.right()) + TILE_GAP + TILE <= x + room || out.len() == 1 {
+            break;
+        }
+        out.pop();
+    }
+    let more = files.len() - out.len();
+    let left = out.last().map_or(x, |t| f32::from(t.at.right()) + TILE_GAP);
+    out.push(Tile { at: r(left, y, TILE, TILE), remove: None, face: Face::More(more), whole: olo_kit::SharedString::default() });
+    out
+}
+
+/// A staged picture's square, made (`square`), for its file and size.
+pub struct Thumb(pub PathBuf, pub u32, pub Option<Arc<RenderImage>>);
+
+/// The picture at `path` cut to its middle square and made `side` device
+/// pixels a side (on a worker), as the kit draws it (BGRA).
+fn square(path: &std::path::Path, side: u32) -> Option<Arc<RenderImage>> {
+    let (img, _) = olo_images::open(path).ok()?;
+    let mut img = img.resize_to_fill(side, side, image::imageops::FilterType::Lanczos3).to_rgba8();
+    for p in img.as_chunks_mut::<4>().0 {
+        p.swap(0, 2);
+    }
+    Some(Arc::new(RenderImage::new([image::Frame::new(img)])))
+}
+
 /// The conversation showing, and what's being written in it.
 pub struct Conv {
     pub chat: ChatId,
     pub topic: Option<MsgId>,
     pub reply: Option<MsgId>,
     pub edit: Option<MsgId>,
-    pub files: Vec<PathBuf>,
+    pub files: Vec<Staged>,
     /// The first message that was unread when it opened.
     pub unread_from: Option<MsgId>,
     /// The messages laid out (kept with the chat when it's left).
@@ -918,7 +1028,7 @@ pub fn composer_size(tg: &Tg, w: f32, cx: &Cx<Tg>) -> (f32, f32, Option<Message>
     let lh = f32::from(TextField::line_height_for(cx.scale_factor(), bubble::TEXT));
     let field_h = (lines as f32 * lh + 16.0).max(36.0);
     let quoted = conv.edit.or(conv.reply).and_then(|id| tg.store.threads.get(&(conv.chat, conv.topic)).and_then(|t| t.msgs.get(&id)).cloned());
-    let composer_h = field_h + if quoted.is_some() { 42.0 } else { 0.0 } + if conv.files.is_empty() { 0.0 } else { 32.0 } + 2.0 * m::SPACING;
+    let composer_h = field_h + if quoted.is_some() { 42.0 } else { 0.0 } + if conv.files.is_empty() { 0.0 } else { TILE + TILE_GAP } + 2.0 * m::SPACING;
     (field_h, composer_h, quoted)
 }
 
@@ -949,21 +1059,27 @@ pub fn composer(tg: &mut Tg, rect: Bounds<Pixels>, cx: &mut Cx<Tg>) -> Element {
         y += 42.0;
         (bar, x, q)
     });
+    // The files going with it, as tiles over the field, from its left
+    // edge to the send button's right.
     let mut files = Vec::new();
-    if !conv.files.is_empty() {
-        let mut x = x0 + m::SPACING + 36.0;
-        let font = style::ui_font(FontWeight::NORMAL);
-        for f in &conv.files {
-            let whole: olo_kit::SharedString = f.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned()).into();
-            // Cut short to 200 pt once, here; the chip fits what's left.
-            let name = style::fit_with(&olo_kit::thread_text_system(), whole.clone(), style::DETAIL_SIZE, &font, px(200.0));
-            let tw = f32::from(style::text_width(name.clone(), style::DETAIL_SIZE, font.clone())).ceil();
-            let chip = r(x, y, tw + 34.0, 24.0);
-            x += tw + 34.0 + 6.0;
-            let cut = (name != whole).then(|| (whole.clone(), r(f32::from(chip.origin.x) + 10.0, y, tw, 24.0)));
-            files.push((chip, r(f32::from(chip.right()) - 21.0, y + 3.0, 18.0, 18.0), name, whole, cut));
+    if conv.files.is_empty() {
+        tg.thumbs.clear();
+    } else {
+        let left = x0 + m::SPACING + 36.0;
+        // Pictures' squares, inside the tile's edge, in device pixels:
+        // made on a worker the first time they're wanted at this scale.
+        let side = ((TILE - 2.0) * cx.scale_factor()).round() as u32;
+        // (Only the squares of what's staged here are kept.)
+        tg.thumbs.retain(|(path, at), _| *at == side && conv.files.iter().any(|f| f.path == *path));
+        for f in conv.files.iter().filter(|f| f.kind == olo_kit::files::Kind::Image) {
+            if let std::collections::hash_map::Entry::Vacant(slot) = tg.thumbs.entry((f.path.clone(), side)) {
+                slot.insert(None);
+                let path = f.path.clone();
+                cx.work(move || Thumb(path.clone(), side, square(&path, side)), |t| Box::new(t));
+            }
         }
-        y += 32.0;
+        files = tiles(&conv.files, &tg.thumbs, side, left, y, x0 + w - m::SPACING - left);
+        y += TILE + TILE_GAP;
     }
     let attach = r(x0 + m::SPACING, y0 + h - m::SPACING - 36.0, 32.0, 36.0);
     let send = r(x0 + w - m::SPACING - 36.0, y0 + h - m::SPACING - 36.0, 36.0, 36.0);
@@ -1020,15 +1136,8 @@ pub fn composer(tg: &mut Tg, rect: Bounds<Pixels>, cx: &mut Cx<Tg>) -> Element {
                 close_mark(gr, x.center(), if x_hot { c(p.panel_text) } else { style::disabled_text(&p) });
                 olo_kit::agent::record(gr, olo_kit::agent::Node::button("Cancel Reply", x));
             }
-            for ((chip, xr, name, whole, cut), hot) in files.clone().into_iter().zip(file_hots.clone()) {
-                let chip = style::snap(gr, chip);
-                gr.paint_quad(olo_kit::fill(chip, look.accent.opacity(0.15)).corner_radii(px(12.0)));
-                style::label(gr, chip.origin.x + px(10.0), chip.center().y, Align::Left, name, style::DETAIL_SIZE, style::ui_font(FontWeight::NORMAL), c(p.panel_text));
-                if let Some((whole, at)) = cut {
-                    olo_kit::cut::note(gr, whole, at);
-                }
-                close_mark(gr, xr.center(), if hot { c(p.panel_text) } else { style::disabled_text(&p) });
-                olo_kit::agent::record(gr, olo_kit::agent::Node::button(format!("Remove {whole}"), xr));
+            for (t, hot) in files.clone().into_iter().zip(file_hots.clone()) {
+                paint_tile(gr, &t, hot);
             }
             if rec.is_some() {
                 close_mark(gr, attach.center(), if attach_hot { c(p.panel_text) } else { style::disabled_text(&p) });
@@ -1075,9 +1184,30 @@ pub fn composer(tg: &mut Tg, rect: Bounds<Pixels>, cx: &mut Cx<Tg>) -> Element {
         let t = me.clone();
         hits.push(crate::hit(me, "cancel-reply", *x).on_left_click(move |_, cx| t.update(cx, move |tg, cx| tg.conv_act(Act::CancelReply, cx))));
     }
-    for (i, (_, xr, ..)) in files.iter().enumerate() {
+    // More than fit: their tile's menu names each, and removes it.
+    if let Some(more) = files.last().filter(|t| matches!(t.face, Face::More(_))) {
+        let shown = files.len() - 1;
+        let hidden: Vec<(usize, String)> = conv
+            .files
+            .iter()
+            .enumerate()
+            .skip(shown)
+            .map(|(i, f)| (i, if f.pasted() { olo_kit::words::tr("Remove Picture").to_owned() } else { olo_kit::tr!("Remove {}", f.path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned())) }))
+            .collect();
+        let (t, at) = (*me, point(more.at.origin.x, more.at.bottom()));
+        hits.push(crate::hit(me, "more-files", more.at).on_left_click(move |_, cx| {
+            let menu = hidden.iter().fold(Menu::new(""), |m, (i, name)| m.item(name.clone(), format!("{i}")));
+            let to = t;
+            olo_kit::menu::context_menu(cx, menu, at, move |cmd, cx| {
+                if let Ok(i) = cmd.parse::<usize>() {
+                    to.update(cx, move |tg, cx| tg.conv_act(Act::Unstage(i), cx));
+                }
+            });
+        }));
+    }
+    for (i, xr) in files.iter().enumerate().filter_map(|(i, t)| Some((i, t.remove?))) {
         let t = me.clone();
-        hits.push(crate::hit(me, &format!("unstage:{i}"), *xr).on_left_click(move |_, cx| t.update(cx, move |tg, cx| tg.conv_act(Act::Unstage(i), cx))));
+        hits.push(crate::hit(me, &format!("unstage:{i}"), xr).on_left_click(move |_, cx| t.update(cx, move |tg, cx| tg.conv_act(Act::Unstage(i), cx))));
     }
     let t = me.clone();
     if rec.is_some() {
@@ -1201,6 +1331,68 @@ fn microphone(gr: &mut Painter, cc: Point<Pixels>, ink: Hsla) {
     }
     gr.paint_segment(at(0.0, 3.0), at(0.0, 7.0), px(1.5), false, ink);
     gr.paint_segment(at(-3.5, 7.5), at(3.5, 7.5), px(1.5), true, ink);
+}
+
+/// A staged file's tile: on the field's own ground and edge, a
+/// picture's thumbnail (its kind's icon until it's made), another file's
+/// icon, name and size, or how many more there are; its remove mark a
+/// dark disc in the corner, read on a picture and on white alike.
+fn paint_tile(gr: &mut Painter, t: &Tile, hot: bool) {
+    let p = theme::palette();
+    let p = &*p;
+    let at = style::snap(gr, t.at);
+    let edge = c(olo_kit::palette::mix(p.panel_background, p.panel_text, 0.22));
+    gr.paint_quad(olo_kit::quad(at, px(8.0), c(p.document_background), style::hairline(gr), edge, olo_kit::BorderStyle::Solid));
+    let s = gr.scale_factor();
+    match &t.face {
+        Face::Picture(img) => {
+            // Filling the tile inside its edge, a texture pixel to a
+            // device pixel.
+            match img {
+                Some(img) => {
+                    let sz = img.size(0);
+                    let b = style::snap_centred(gr, at.center(), sz.width.0 as f32 / s, sz.height.0 as f32 / s);
+                    let _ = gr.paint_image(b, olo_kit::Corners::all(px(7.0)), img.clone(), 0, false);
+                }
+                None => {
+                    olo_kit::icons::paint(gr, style::snap_centred(gr, at.center(), 32.0, 32.0), "image");
+                }
+            }
+            if !t.whole.is_empty() {
+                olo_kit::cut::note(gr, t.whole.clone(), at);
+            }
+            olo_kit::agent::record(gr, olo_kit::agent::Node { role: "Image", name: Some(if t.whole.is_empty() { olo_kit::words::tr("Picture").into() } else { t.whole.clone() }), bounds: at, enabled: true, ..Default::default() });
+        }
+        Face::File { icon, name, size } => {
+            olo_kit::icons::paint(gr, style::snap_centred(gr, point(at.origin.x + px(26.0), at.center().y), 32.0, 32.0), icon);
+            let x = at.origin.x + px(52.0);
+            style::label(gr, x, at.center().y - px(8.0), Align::Left, name.clone(), style::DETAIL_SIZE, style::ui_font(FontWeight::NORMAL), c(p.panel_text));
+            style::label(gr, x, at.center().y + px(9.0), Align::Left, size.clone(), style::DETAIL_SIZE, style::ui_font(FontWeight::NORMAL), style::disabled_text(p));
+            if *name != t.whole {
+                olo_kit::cut::note(gr, t.whole.clone(), Bounds::from_corners(point(x, at.origin.y), at.bottom_right()));
+            }
+            olo_kit::agent::record(gr, olo_kit::agent::Node { role: "Label", name: Some(t.whole.clone()), value: Some(size.clone().into()), bounds: at, enabled: true, ..Default::default() });
+        }
+        Face::More(n) => {
+            let more = format!("+{n}");
+            style::label(gr, at.center().x, at.center().y, Align::Center, more.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::BOLD), c(p.panel_text));
+            olo_kit::agent::record(gr, olo_kit::agent::Node::button(olo_kit::tr!("More files: {}", n), at));
+        }
+    }
+    if let Some(xr) = t.remove {
+        let cc = xr.center();
+        disc(gr, cc, 9.0, black().opacity(if hot { 0.75 } else { 0.55 }));
+        close_mark_small(gr, cc, white());
+        let name = if t.whole.is_empty() { olo_kit::words::tr("Remove Picture").to_owned() } else { olo_kit::tr!("Remove {}", t.whole) };
+        olo_kit::agent::record(gr, olo_kit::agent::Node::button(name, xr));
+    }
+}
+
+/// A smaller × (on a tile's remove disc).
+fn close_mark_small(gr: &mut Painter, cc: Point<Pixels>, ink: Hsla) {
+    let at = |dx: f32, dy: f32| point(cc.x + px(dx), cc.y + px(dy));
+    gr.paint_segment(at(-3.0, -3.0), at(3.0, 3.0), px(1.5), false, ink);
+    gr.paint_segment(at(-3.0, 3.0), at(3.0, -3.0), px(1.5), false, ink);
 }
 
 fn close_mark(gr: &mut Painter, cc: Point<Pixels>, ink: Hsla) {

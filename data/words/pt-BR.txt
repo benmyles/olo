@@ -4142,6 +4142,9 @@ Não foi possível buscar dispositivos.
 Couldn’t Inspect {}
 Não foi possível inspecionar {}
 
+Couldn’t Paste the Picture
+Não foi possível colar a imagem
+
 Couldn’t Read Project
 Não foi possível ler o projeto
 
@@ -9597,6 +9600,9 @@ Mais
 More Menus
 Mais menus
 
+More files: {}
+Mais arquivos: {}
+
 More main windows
 Mais janelas principais
 
@@ -13569,6 +13575,9 @@ Remover o estado e os logs do Olo Agent Armada
 Remove Pasted Files…
 Remover arquivos colados…
 
+Remove Picture
+Remover imagem
+
 Remove Pin
 Remover pin
 
@@ -17291,6 +17300,9 @@ As mensagens do celular foram interrompidas ({}).
 
 The picture on the desktop when {} is chosen. Backgrounds changes the desktop’s after, a workspace at a time.
 Imagem da área de trabalho ao escolher {}. Em Planos de fundo, você pode alterá-la para cada espaço de trabalho.
+
+The picture couldn’t be saved to attach it ({}).
+Não foi possível salvar a imagem para anexá-la ({}).
 
 The pin stays as it is, and {} can set a command again.
 O pin fica como está, e {} pode definir um comando de novo.

@@ -4142,6 +4142,9 @@ Couldn't search for devices.
 Couldn’t Inspect {}
 {} की जाँच नहीं हो सकी
 
+Couldn’t Paste the Picture
+चित्र चिपकाया नहीं जा सका
+
 Couldn’t Read Project
 प्रोजेक्ट पढ़ा नहीं जा सका
 
@@ -9597,6 +9600,9 @@ More
 More Menus
 और मेनू
 
+More files: {}
+और फ़ाइलें: {}
+
 More main windows
 ज़्यादा मुख्य विंडो
 
@@ -13569,6 +13575,9 @@ Olo Agent Armada का स्टेट डेटा और लॉग हटा�
 Remove Pasted Files…
 चिपकाई गई फ़ाइलें हटाएँ…
 
+Remove Picture
+चित्र हटाएँ
+
 Remove Pin
 पिन हटाएँ
 
@@ -17291,6 +17300,9 @@ The phone’s messages stopped ({}).
 
 The picture on the desktop when {} is chosen. Backgrounds changes the desktop’s after, a workspace at a time.
 {} चुनने पर दिखने वाली डेस्कटॉप तस्वीर। बाद में “पृष्ठभूमियाँ” में हर कार्यक्षेत्र की तस्वीर बदल सकते हैं।
+
+The picture couldn’t be saved to attach it ({}).
+चित्र को संलग्न करने के लिए सहेजा नहीं जा सका ({})।
 
 The pin stays as it is, and {} can set a command again.
 पिन जैसा है वैसा रहता है, और {} फिर से कमांड सेट कर सकता है।

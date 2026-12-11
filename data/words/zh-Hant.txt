@@ -4117,6 +4117,9 @@ Couldn't search for devices.
 Couldn’t Inspect {}
 無法檢查 {}
 
+Couldn’t Paste the Picture
+無法貼上圖片
+
 Couldn’t Read Project
 無法讀取專案
 
@@ -9550,6 +9553,9 @@ More
 More Menus
 更多選單
 
+More files: {}
+更多檔案：{}
+
 More main windows
 增加主視窗
 
@@ -13519,6 +13525,9 @@ Remove Olo Agent Armada state and logs
 Remove Pasted Files…
 移除貼上的檔案…
 
+Remove Picture
+移除圖片
+
 Remove Pin
 移除固定項
 
@@ -17226,6 +17235,9 @@ The phone’s messages stopped ({}).
 
 The picture on the desktop when {} is chosen. Backgrounds changes the desktop’s after, a workspace at a time.
 選擇{}時顯示的桌面圖片。之後可在「桌面背景」中為各工作區分別更換。
+
+The picture couldn’t be saved to attach it ({}).
+無法儲存圖片以作為附件（{}）。
 
 The pin stays as it is, and {} can set a command again.
 固定項保持原樣，{} 可以再次設定命令。

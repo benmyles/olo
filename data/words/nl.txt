@@ -4142,6 +4142,9 @@ Er kon niet naar apparaten worden gezocht.
 Couldn’t Inspect {}
 Kan {} niet inspecteren
 
+Couldn’t Paste the Picture
+Kan de afbeelding niet plakken
+
 Couldn’t Read Project
 Project kon niet worden gelezen
 
@@ -9597,6 +9600,9 @@ Meer
 More Menus
 Meer menu’s
 
+More files: {}
+Meer bestanden: {}
+
 More main windows
 Meer hoofdvensters
 
@@ -13569,6 +13575,9 @@ Statusgegevens en logs van Olo Agent Armada verwijderen
 Remove Pasted Files…
 Geplakte bestanden verwijderen…
 
+Remove Picture
+Afbeelding verwijderen
+
 Remove Pin
 Pin verwijderen
 
@@ -17291,6 +17300,9 @@ De berichtenstroom van de telefoon is gestopt ({}).
 
 The picture on the desktop when {} is chosen. Backgrounds changes the desktop’s after, a workspace at a time.
 De bureaubladafbeelding als u {} kiest. In Achtergronden kunt u deze daarna per werkblad wijzigen.
+
+The picture couldn’t be saved to attach it ({}).
+De afbeelding kon niet worden bewaard om bij te voegen ({}).
 
 The pin stays as it is, and {} can set a command again.
 De pin blijft zoals hij is, en {} kan opnieuw een opdracht instellen.

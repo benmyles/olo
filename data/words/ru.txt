@@ -4192,6 +4192,9 @@ Couldn't search for devices.
 Couldn’t Inspect {}
 Не удалось проверить систему на {}
 
+Couldn’t Paste the Picture
+Не удалось вставить изображение
+
 Couldn’t Read Project
 Не удалось прочитать проект
 
@@ -9691,6 +9694,9 @@ More
 More Menus
 Другие меню
 
+More files: {}
+Ещё файлы: {}
+
 More main windows
 Больше главных окон
 
@@ -13669,6 +13675,9 @@ Remove Olo Agent Armada state and logs
 Remove Pasted Files…
 Удалить вставленные файлы…
 
+Remove Picture
+Убрать изображение
+
 Remove Pin
 Убрать пин
 
@@ -17421,6 +17430,9 @@ The phone’s messages stopped ({}).
 
 The picture on the desktop when {} is chosen. Backgrounds changes the desktop’s after, a workspace at a time.
 Изображение рабочего стола для оформления «{}». После выбора в разделе «Фон рабочего стола» можно задать фон отдельно для каждого рабочего пространства.
+
+The picture couldn’t be saved to attach it ({}).
+Не удалось сохранить изображение, чтобы прикрепить его ({}).
 
 The pin stays as it is, and {} can set a command again.
 Пин остаётся как есть, и {} может снова задать команду.

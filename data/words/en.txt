@@ -1371,6 +1371,7 @@ Couldn't save what was dropped: {}
 Couldn't save: {}
 Couldn't search for devices.
 Couldn’t Inspect {}
+Couldn’t Paste the Picture
 Couldn’t Read Project
 Couldn’t Sign In to {}@{}
 Couldn’t Verify Sudo Password
@@ -3182,6 +3183,7 @@ Monday
 Month
 More
 More Menus
+More files: {}
 More main windows
 More noise
 More space between windows
@@ -4505,6 +4507,7 @@ Remove Limits
 Remove Olo Agent Armada provisioning receipt
 Remove Olo Agent Armada state and logs
 Remove Pasted Files…
+Remove Picture
 Remove Pin
 Remove Place
 Remove Pool
@@ -5741,6 +5744,7 @@ The phone service wouldn’t say.
 The phone went.
 The phone’s messages stopped ({}).
 The picture on the desktop when {} is chosen. Backgrounds changes the desktop’s after, a workspace at a time.
+The picture couldn’t be saved to attach it ({}).
 The pin stays as it is, and {} can set a command again.
 The place search answered {}.
 The place search’s answer can’t be read: {}
