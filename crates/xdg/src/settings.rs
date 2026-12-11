@@ -198,6 +198,7 @@ pub const PREFERENCE_SETTINGS: &[Setting] = &[
     Setting { panel: "performance", tab: "Supervisor", group: "Supervisor", name: "Keep the desktop responsive", role: "CheckBox" },
     Setting { panel: "performance", tab: "Supervisor", group: "Priorities", name: "Lower background work", role: "CheckBox" },
     Setting { panel: "performance", tab: "Supervisor", group: "Priorities", name: "Lower to nice", role: "Slider" },
+    Setting { panel: "performance", tab: "Supervisor", group: "Priorities", name: "Background", role: "TextInput" },
     Setting { panel: "performance", tab: "Supervisor", group: "Priorities", name: "Give compilers and linkers only spare memory", role: "CheckBox" },
     Setting { panel: "performance", tab: "Supervisor", group: "Priorities", name: "Open Olo Doctor", role: "Button" },
     Setting { panel: "performance", tab: "Watchdog", group: "Watchdog", name: "Watch for stuck processes, leaks and memory hogs", role: "CheckBox" },
