@@ -778,7 +778,7 @@ fn a_screen_whose_sockets_dont_fit_isnt_opened_and_its_agent_runs_on() {
         if !fits {
             assert!(said.contains("Its agent runs on") && said.contains("OLO_ARMADA_STATE_DIR") && said.contains("XDG_RUNTIME_DIR"), "{said}");
         }
-        let got = daemon.ask(Request::AgentList { tree_id: Some("t".into()), tag: None }).and_then(|r| r.data);
+        let got = daemon.ask(Request::AgentList { tree_id: Some("t".into()), tag: None, include_screens: false }).and_then(|r| r.data);
         assert!(
             matches!(&got, Some(olo_armada_proto::ResponseData::Agents(agents)) if agents.iter().any(|a| a.handle == "a" && a.state.is_live())),
             "a folder of {len} bytes: its agent isn't running on: {got:?}"

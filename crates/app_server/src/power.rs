@@ -61,8 +61,9 @@ pub mod keys {
     /// Spotlight (an Apple keyboard's F4): the command palette.
     pub const SEARCH: u32 = 217;
     /// A sleep key (logind's to act on but for Olo's inhibitor, held so
-    /// a Magic Keyboard's Do Not Disturb key, which sends it, doesn't
-    /// suspend the computer): asleep, as logind would.
+    /// the Do Not Disturb key of Apple's row (a Magic Keyboard's, a
+    /// MacBook's own), which sends it, doesn't suspend the computer):
+    /// asleep, as logind would.
     pub const SLEEP: u32 = 142;
 }
 
@@ -364,10 +365,11 @@ struct Worker {
 }
 
 fn worker(rx: Receiver<Job>, feedback: calloop::channel::Sender<crate::osd::Indicator>, found: calloop::channel::Sender<Vec<(String, f32)>>) {
-    // The sleep key is Olo's (power.rs `keys::SLEEP`): a Magic Keyboard's
-    // Do Not Disturb key sends it, and logind would suspend on it. Held
-    // for the session (let go if app_server goes).
-    let _sleep_key = olo_system::power::inhibit("handle-suspend-key", "Olo", "Olo handles the sleep key (a Magic Keyboard's Do Not Disturb sends it)", true)
+    // The sleep key is Olo's (power.rs `keys::SLEEP`): the Do Not Disturb
+    // key of Apple's row (a Magic Keyboard's, a MacBook's own) sends it,
+    // and logind would suspend on it. Held for the session (let go if
+    // app_server goes).
+    let _sleep_key = olo_system::power::inhibit("handle-suspend-key", "Olo", "Olo handles the sleep key (an Apple keyboard's Do Not Disturb sends it)", true)
         .map_err(|e| warn!("can't take the sleep key from logind: {e}"))
         .ok();
     // The power button too: logind shut down on a press; Olo does what
@@ -1210,7 +1212,7 @@ impl<B: Backend> AnvilState<B> {
         true
     }
 
-    /// Do Not Disturb on or off (a Magic Keyboard's key), as Deskbar's
+    /// Do Not Disturb on or off (the key of Apple's row), as Deskbar's
     /// menu does it: in the notifications' settings, which
     /// olo-notifications follows; written off the loop.
     pub fn toggle_do_not_disturb(&mut self) {

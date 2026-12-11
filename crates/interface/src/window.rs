@@ -131,6 +131,8 @@ pub(crate) struct WindowCore {
     pub(crate) gfx: Gfx,
     /// The window's content, in points.
     pub(crate) size: Size<Pixels>,
+    /// The width a wrapping Frame gives to the views inside it.
+    pub(crate) content_width: Option<Pixels>,
     pub(crate) title: SharedString,
     pub(crate) surface_id: Option<u32>,
     /// The display it's on, in points, if that's known.
@@ -693,6 +695,7 @@ impl WindowCore {
             menu: false,
             gfx,
             size: opened.size,
+            content_width: None,
             title,
             surface_id: opened.surface_id,
             display: opened.display,
@@ -2143,6 +2146,20 @@ impl<'a> WindowCx<'a> {
         self.core.main_view = Some(view.id());
     }
 
+    /// Tell the views inside a Frame how much width it gives them when
+    /// it scrolls. None gives them the window's full width again.
+    pub fn set_content_width(&mut self, width: Option<Pixels>) {
+        if self.core.content_width == width {
+            return;
+        }
+        self.core.content_width = width;
+        let root = self.core.root_view;
+        let readers: Vec<_> = self.core.views.iter().filter(|(id, slot)| Some(*id) != root && slot.reads_size).map(|(id, _)| id).collect();
+        for id in readers {
+            self.core.invalidate_view(id);
+        }
+    }
+
     /// Gives the window's own view a command by name (a menu's, the
     /// palette's, an agent's). Whether it was taken.
     pub fn command(&mut self, command: &str) -> bool {
@@ -2452,6 +2469,14 @@ impl<'a> WindowCx<'a> {
         self.on_display(move |window| window.set_layer_margin(margin));
     }
 
+    /// A layer surface moved to other edges (top, bottom, left, right
+    /// anchored) and given another exclusive zone (the points it keeps
+    /// from windows along the edge it's on): Deskbar moved to another
+    /// corner or edge of its display, without being opened again.
+    pub fn set_layer_place(&self, anchor: (bool, bool, bool, bool), exclusive_zone: i32) {
+        self.on_display(move |window| window.set_layer_place(anchor, exclusive_zone));
+    }
+
     /// A layer surface takes the keyboard, or doesn't (a strip of
     /// banners takes it only while one has a field to type in).
     pub fn set_layer_keyboard(&self, keyboard: crate::LayerKeyboard) {
@@ -2612,9 +2637,15 @@ impl<'a> WindowCx<'a> {
     /// it's on the looper's queue.
     #[doc(hidden)]
     pub fn headless_button(&self, at: Point<Pixels>, button: crate::MouseButton, down: bool) -> std::sync::mpsc::Receiver<()> {
+        self.headless_button_with(at, button, down, Modifiers::default())
+    }
+
+    /// [`Self::headless_button`] with `modifiers` held: a Shift-click, a ⌘-click (`platform`)
+    /// or a Ctrl-click, as a list reads them off the press.
+    #[doc(hidden)]
+    pub fn headless_button_with(&self, at: Point<Pixels>, button: crate::MouseButton, down: bool, modifiers: Modifiers) -> std::sync::mpsc::Receiver<()> {
         let (tx, rx) = std::sync::mpsc::channel();
         self.on_display(move |window| {
-            let modifiers = crate::Modifiers::default();
             window.headless_input(if down {
                 crate::PlatformInput::MouseDown(crate::MouseDownEvent { button, position: at, modifiers, click_count: 1, first_mouse: false })
             } else {

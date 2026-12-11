@@ -117,6 +117,9 @@ other: +{n}
 1 account
 1 account
 
+1 action
+1 actie
+
 1 couldn’t be cloned
 1 kon niet worden gekloond
 
@@ -125,6 +128,9 @@ other: +{n}
 
 1 extent
 1 extent
+
+1 failed
+1 mislukt
 
 1 hour
 1 uur
@@ -143,6 +149,9 @@ other: +{n}
 
 1 request today
 1 verzoek vandaag
+
+1 screen
+1 scherm
 
 1 second
 1 seconde
@@ -432,8 +441,14 @@ Een accu die altijd helemaal vol is, slijt sneller. Gebruik dit voor een compute
 A board's lanes are the list's sections, one for each stage of the work, and last what's done. Drag to-dos between them.
 Elk onderdeel van de lijst is een kolom op het bord voor één fase van het werk. De laatste kolom bevat de afgeronde taken. Sleep taken van de ene kolom naar de andere.
 
+A build of Olo is running. Olo upgrades once it finishes. Click to open Software Update.
+Er loopt een Olo-build. Olo werkt bij zodra die klaar is. Klik om Software-update te openen.
+
 A build of Olo is running: Olo upgrades as soon as it has finished.
 Olo wordt nu gebouwd. De update begint zodra de build klaar is.
+
+A build of Olo is still running.
+Er loopt nog een Olo-build.
 
 A build of Olo is still running. Olo upgrades as soon as it has finished: your windows stay open.
 Olo wordt nog gebouwd. Zodra de build klaar is, wordt Olo bijgewerkt. Uw vensters blijven open.
@@ -464,6 +479,12 @@ Stippellijn
 
 A file Set Up didn’t write is at a path Set Up uses, so Set Up left it as it is.
 Op een pad dat de instelling gebruikt, staat een bestand dat de instelling niet heeft geschreven, dus heeft de instelling het gelaten zoals het is.
+
+A file chosen for replacement changed. Start the upload again.
+Een te vervangen bestand is gewijzigd. Start de upload opnieuw.
+
+A file’s SHA-256 did not match. Start the upload again.
+De SHA-256 van een bestand kwam niet overeen. Start de upload opnieuw.
 
 A finger ({} so far)
 Een vinger ({} tot nu toe)
@@ -525,11 +546,20 @@ Een verhuizing heeft het hulpprogramma van Olo nodig op beide hosts, gebouwd voo
 A name can't have a slash, start with a dot or a dash, or end in .lock.
 Een naam mag geen schuine streep bevatten, met een punt of streepje beginnen of op .lock eindigen.
 
+A name was taken during the upload. Start the upload again to choose what to do.
+Tijdens de upload is een naam in gebruik genomen. Start opnieuw om te kiezen wat te doen.
+
 A name, without “/”.
 Een naam zonder ‘/’.
 
 A new build of Olo ({}) and {} are ready. Click to choose.
 Er staan een nieuwe Olo-build ({}) en {} klaar. Klik om te kiezen.
+
+A new build of Olo ({}) and {} are ready. Click to open Software Update.
+Er staan een nieuwe Olo-build ({}) en {} klaar. Klik om Software-update te openen.
+
+A new build of Olo is ready ({}). Click to open Software Update.
+Een nieuwe Olo-build staat klaar ({}). Klik om Software-update te openen.
 
 A new build of Olo is ready ({}). Click to upgrade.
 Een nieuwe Olo-build staat klaar ({}). Klik om bij te werken.
@@ -540,6 +570,9 @@ Een nieuwe Olo-build staat klaar ({}). Nu installeren? Uw vensters blijven open.
 A new build of Olo is ready ({}). Installing it restarts the window server: Olo's windows stay open, but {} will close.
 Een nieuwe Olo-build staat klaar ({}). De installatie herstart de vensterserver. Olo-vensters blijven open, maar {} wordt gesloten.
 
+A new build of Olo is ready.
+Een nieuwe Olo-build staat klaar.
+
 A new name for the session “{}”:
 Een nieuwe naam voor de sessie ‘{}’:
 
@@ -548,6 +581,9 @@ Een nieuwe naam voor het tabblad ‘{}’:
 
 A newer Token Pool came with this Olo. Update hands over to it; nothing it’s answering is cut.
 Met deze Olo kwam een nieuwere Token Pool. Bijwerken draagt het werk aan hem over; niets wat hij beantwoordt wordt afgebroken.
+
+A newer release
+Een nieuwere versie
 
 A newer version was installed after {} started. Restart it to use the new one.
 Er is een nieuwere versie geïnstalleerd nadat {} was gestart. Herstart het om die te gebruiken.
@@ -632,6 +668,9 @@ Een klein programma van Olo, door Olo Rex Client op elke host gezet, verstuurt d
 
 A synced account’s sign-in moves to {}: its Token Pool keeps and renews it from then on, and this computer’s stops using it, because a sign-in can be renewed by one pool only. To use an account here again, sign in here again.
 De aanmelding van een gesynchroniseerd account verhuist naar {}: zijn Token Pool bewaart en vernieuwt die vanaf dan, en die van deze computer gebruikt haar niet meer, omdat een aanmelding maar door één pool vernieuwd kan worden. Meld u hier opnieuw aan om een account hier weer te gebruiken.
+
+A temporary upload item changed.
+Een tijdelijk uploaditem is gewijzigd.
 
 A terminal job that stays busy for a minute or more is lowered too. Turning this off puts back batch scheduling and idle I/O; the nice value stays until the program ends.
 Ook een terminaltaak die minstens een minuut onafgebroken draait, krijgt een lagere prioriteit. Bij uitschakelen worden de oorspronkelijke planning en I/O-prioriteit hersteld. Een verhoogde nice-waarde blijft gelden tot het programma stopt.
@@ -755,6 +794,12 @@ Account…
 Action
 Actie
 
+Actions
+Acties
+
+Actions a Minute
+Acties per minuut
+
 Activity
 Activiteit
 
@@ -764,11 +809,17 @@ Activiteitenweergave
 Activity Monitor doesn't change {}.
 Activiteitenweergave wijzigt {} niet.
 
+Activity Preview
+Activiteitenvoorbeeld
+
 Activity couldn’t be read: {}
 Activiteit kon niet worden gelezen: {}
 
 Actual Size
 Ware grootte
+
+Actual Size ({} × {})
+Ware grootte ({} × {})
 
 Adapter:
 Adapter:
@@ -965,6 +1016,9 @@ Grootte aanpassen
 Adjust Size…
 Grootte aanpassen…
 
+Admin SSH Key for {}
+SSH-beheersleutel voor {}
+
 Administrator Commands
 Beheerdersopdrachten
 
@@ -1042,6 +1096,18 @@ Agentschermen
 Agent Screens Aren’t Set Up on {}
 Agentschermen zijn niet ingesteld op {}
 
+Agent Screens waiting for running screens to stop: {}. Running screens were not interrupted.
+Agentschermen wacht tot actieve schermen stoppen: {}. Actieve schermen zijn niet onderbroken.
+
+Agent Screens waits for running screens to stop: {}.
+Agentschermen wacht tot actieve schermen stoppen: {}.
+
+Agent Screens will update automatically once {} stops. Running screens were not interrupted.
+Agentschermen wordt automatisch bijgewerkt zodra {} stopt. Actieve schermen zijn niet onderbroken.
+
+Agent Screens:
+Agentschermen:
+
 Agent Settings
 Agentinstellingen
 
@@ -1065,6 +1131,9 @@ Agent gestart.
 
 Agent stopped.
 Agent gestopt.
+
+Agent: {}
+Agent: {}
 
 Agents
 Agents
@@ -1144,6 +1213,9 @@ Alles
 All Actions
 Alle acties
 
+All Agents Are Stopped
+Alle agenten zijn gestopt
+
 All Apps
 Alle apps
 
@@ -1174,6 +1246,9 @@ Alle programma’s
 All Repositories
 Alle repository’s
 
+All Screens Are Stopped
+Alle schermen zijn gestopt
+
 All Set
 Alles klaar
 
@@ -1197,6 +1272,9 @@ Alle regels rond de geselecteerde regel. {}
 
 All of Olo’s {} words are in {}.
 Alle {} teksten van Olo zijn vertaald naar {}.
+
+All screens are stopped.
+Alle schermen zijn gestopt.
 
 All these settings are for the whole computer: a change asks for an administrator’s password, and is made at once.
 Al deze instellingen gelden voor de hele computer: een wijziging vraagt om het wachtwoord van een beheerder en gaat meteen in.
@@ -1240,6 +1318,9 @@ Sta het toe op de telefoon
 Allow programs on “{}” to sign in with your SSH keys? A terminal there asks, through {}.
 Mogen programma’s op ‘{}’ zich aanmelden met uw SSH-sleutels? Een terminal daar vraagt hierom via {}.
 
+Allow rule
+Toestaansregel
+
 Allow the terminals you type in on “{}” to sign in with your SSH keys? Its terminal “{}” asks, through {}, from {}.
 Mogen de terminals op ‘{}’ waarin u typt zich aanmelden met uw SSH-sleutels? Terminal ‘{}’ daar vraagt hierom via {}, vanaf {}.
 
@@ -1272,6 +1353,9 @@ Mag ‘{}’ {}{} gebruiken? Met Altijd geeft u bij elk verzoek toegang, totdat 
 
 Allowed with {}
 Toegestaan met {}
+
+Along the Bottom
+Langs de onderkant
 
 Along the Top
 Langs de bovenkant
@@ -1429,6 +1513,9 @@ Een account kan weer antwoorden.
 An account is moved from a host reached over SSH, with another such host connected to move it to.
 Een account wordt verplaatst van een via SSH bereikte host naar een andere verbonden SSH-host.
 
+An admin SSH key is needed
+Een SSH-beheersleutel is nodig
+
 An administrator’s password is needed.
 Hiervoor is een beheerderswachtwoord nodig.
 
@@ -1441,8 +1528,11 @@ Hier werkt een agent
 An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and it shows here. You can start one too, below.
 Een agent start een scherm als hij een grafische app of een browser nodig heeft (olo-screen start), en het verschijnt hier. U kunt hieronder ook zelf een scherm starten.
 
-An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and you watch it here, live, and can take it over. Name one below to start it yourself.
-Een agent start een scherm als hij een grafische app of een browser nodig heeft (olo-screen start), en u kijkt hier live mee en kunt het overnemen. Geef hieronder een naam op om er zelf een te starten.
+An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and you watch it here, live, and can take it over. Name one below to start one of your own, in no project.
+Een agent start een scherm als hij een grafische app of een browser nodig heeft (olo-screen start), en u kijkt hier live mee en kunt het overnemen. Geef hieronder een naam op om er zelf een te starten, buiten elk project.
+
+An agent starts a screen with olo-screen start, or name one below.
+Een agent start een scherm met olo-screen start, of geef er hieronder een naam aan.
 
 An agent’s screens are filled from its project’s Vault.
 De schermen van een agent worden gevuld uit de kluis van zijn project.
@@ -1467,6 +1557,27 @@ Kies voor een iPhone eerst ‘Als handsfreeapparaat aanbieden’ in Olo Doctor e
 
 An item archived leaves the list and the tab’s count, and is kept here till you bring it back.
 Een gearchiveerd item verdwijnt uit de lijst en de telling van het tabblad, en blijft hier tot u het terugzet.
+
+An upload contains more than 128 folder levels. Upload a folder farther down the tree.
+Meer dan 128 mapniveaus. Upload een map dieper in de structuur.
+
+An upload entry has no parent folder. Choose the files again.
+Een uploaditem heeft geen bovenliggende map. Kies de bestanden opnieuw.
+
+An upload name exceeds 255 bytes. Shorten the name and try again.
+Een naam is langer dan 255 bytes. Maak de naam korter en probeer het opnieuw.
+
+An upload path contains an invalid name. Choose the files again.
+Een pad bevat een ongeldige naam. Kies de bestanden opnieuw.
+
+An upload path exceeds 4,096 bytes. Shorten its folder or file names.
+Een pad is langer dan 4096 bytes. Maak de map- of bestandsnamen korter.
+
+An upload record is too long. Shorten its folder or file names.
+Een uploadvermelding is te lang. Maak de map- of bestandsnamen korter.
+
+An upload specifies invalid file permissions. Choose the files again.
+De upload bevat ongeldige bestandsrechten. Kies de bestanden opnieuw.
 
 And I/O under
 En I/O onder
@@ -1531,6 +1642,30 @@ Vragen in het opdrachtenpalet beantwoorden
 
 Answer sent.
 Antwoord verzonden.
+
+Answered
+Beantwoord
+
+Answered by Auto Approve
+Beantwoord door ‘Automatisch goedkeuren’
+
+Answered by Auto Approve, {}
+Beantwoord door ‘Automatisch goedkeuren’, {}
+
+Answered by an allow rule
+Beantwoord door een toestaansregel
+
+Answered by an allow rule, {}
+Beantwoord door een toestaansregel, {}
+
+Answered by {}
+Beantwoord door {}
+
+Answered by {}, {}
+Beantwoord door {}, {}
+
+Answered {}
+Beantwoord {}
 
 Answered “{}”.
 ‘{}’ geantwoord.
@@ -1656,6 +1791,9 @@ Verzoeken tijdelijk zonder bevestiging goedkeuren
 Approved
 Goedgekeurd
 
+Approved by you
+Door u goedgekeurd
+
 Approving without asking: {} left (until {})
 Automatisch goedkeuren: nog {} (tot {})
 
@@ -1676,6 +1814,9 @@ Er wachten apps op inloggegevens.
 
 Apps get the microphone's sound as it is.
 Apps krijgen het onbewerkte microfoongeluid.
+
+Apr
+apr.
 
 Archive
 Archiveren
@@ -1887,6 +2028,9 @@ Telegram raadplegen…
 Asking for Olo’s latest release
 Olo’s nieuwste release opvragen
 
+Asking for Olo’s release
+Olo-versie opvragen
+
 Asking how Rex is set up there
 Controleren hoe Rex daar is ingesteld
 
@@ -1977,6 +2121,27 @@ Aan het begin
 At the time it's due
 Op de vervaltijd
 
+At this density, text is hinted so its stems and baseline fall on whole pixels, crisp without colour fringes.
+Bij deze pixeldichtheid, lijnt hinting de letterstreken en de basislijn uit op hele pixels. Zo blijft de tekst scherp en zonder kleurranden.
+
+At {} pixels per inch, each pixel's red, green and blue stripes are drawn separately, as ClearType does: a third of a pixel's sharpness across.
+Bij {} pixels per inch worden de rode, groene en blauwe stroken van elke pixel apart getekend, zoals met ClearType. De horizontale nauwkeurigheid is een derde van een pixel.
+
+At {} pixels per inch, pixels are too small to see: text is drawn exactly as designed, as macOS does on Retina displays.
+Bij {} pixels per inch zijn afzonderlijke pixels te klein om te zien. Tekst wordt precies getekend zoals ontworpen, net als op Retina-schermen onder macOS.
+
+At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels, crisp without colour fringes.
+Bij {} pixels per inch, lijnt hinting de letterstreken en de basislijn uit op hele pixels. Zo blijft de tekst scherp en zonder kleurranden.
+
+At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels; not drawn per stripe, as it's turned so its stripes run down.
+Bij {} pixels per inch, lijnt hinting de letterstreken en de basislijn uit op hele pixels. Door de rotatie lopen de stroken verticaal en worden ze niet apart getekend.
+
+At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels; not drawn per stripe, as its pixels have no stripes to draw with.
+Bij {} pixels per inch, lijnt hinting de letterstreken en de basislijn uit op hele pixels. De pixels hebben geen kleurstroken om apart te tekenen.
+
+At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels; not drawn per stripe, as the order of its colour stripes isn't known.
+Bij {} pixels per inch, lijnt hinting de letterstreken en de basislijn uit op hele pixels. De volgorde van de kleurstroken is onbekend, dus worden ze niet apart getekend.
+
 At {}. Give it the code from {}?
 Op {}. De code van {} doorgeven?
 
@@ -2004,6 +2169,9 @@ Bestand of link bijvoegen
 Attach what's on the clipboard
 Inhoud van het klembord bijvoegen
 
+Attached files: {}
+Bijgevoegde bestanden: {}
+
 Attaching terminal stream…
 Terminalstream koppelen…
 
@@ -2012,6 +2180,9 @@ Bijlagen
 
 Attach…
 Bijvoegen…
+
+Aug
+aug.
 
 Auth Code:
 Auth-code:
@@ -2321,6 +2492,9 @@ Voor
 Before import {}.{}
 Voor de import {}.{}
 
+Before the first action.
+Vóór de eerste actie.
+
 Begin
 Beginnen
 
@@ -2447,8 +2621,14 @@ Om een account te verplaatsen, moeten beide hosts in Olo Rex Client staan.
 Bottom Half
 Onderste helft
 
+Bottom Left
+Linksonder
+
 Bottom Left Quarter
 Kwart linksonder
+
+Bottom Right
+Rechtsonder
 
 Bottom Right Quarter
 Kwart rechtsonder
@@ -2515,6 +2695,9 @@ Builds gaan zonder cache door totdat deze is gestart.
 
 Built from source
 Gebouwd vanuit broncode
+
+Built in:
+Ingebouwd:
 
 Built incrementally
 Incrementeel gebouwd
@@ -2957,11 +3140,20 @@ Pakketten controleren…
 Checking your password…
 Wachtwoord controleren…
 
+Checking {}…
+{} controleren…
+
 Checking…
 Controleren…
 
 Checks that the daemon socket responds to “oa status --json” and is ready to accept connections.
 Controleert of de daemonsocket reageert op ‘oa status --json’ en klaar is om verbindingen te accepteren.
+
+Choice {}
+Keuze {}
+
+Choices
+Keuzes
 
 Choose
 Kiezen
@@ -2972,6 +3164,9 @@ Alles kiezen
 Choose Another Folder…
 Andere map kiezen…
 
+Choose Conversation…
+Gesprek kiezen…
+
 Choose Manage Token Pool… to sign in to a Claude or ChatGPT account. The programs set to use the pool share it.
 Kies Token Pool beheren… om u aan te melden bij een Claude- of ChatGPT-account. De programma’s die de pool gebruiken, delen het.
 
@@ -2981,6 +3176,9 @@ Niets kiezen
 Choose None of These {n}
 one: Selectie van {n} onderdeel opheffen
 other: Selectie van deze {n} onderdelen opheffen
+
+Choose SSH Key…
+SSH-sleutel kiezen…
 
 Choose Selected
 Selectie kiezen
@@ -3009,6 +3207,9 @@ Kies een back-up om de inhoud te bekijken voordat u die importeert.
 
 Choose a chat from the list to start messaging.
 Kies een chat uit de lijst om een bericht te sturen.
+
+Choose a folder to upload into.
+Kies een doelmap.
 
 Choose a host to connect it, disconnect it or manage it.
 Kies een host om te verbinden, de verbinding te verbreken of deze te beheren.
@@ -3046,8 +3247,14 @@ Stel uiterlijk en geluid van deze meldingen in bij Meldingen.
 Choose how they look and sound in Notifications.
 Stel uiterlijk en geluid in bij Meldingen.
 
+Choose one item alone to preview it.
+Kies één onderdeel voor een voorbeeld.
+
 Choose the accounts of this computer’s Token Pool to sync.
 Kies de accounts van de Token Pool van deze computer om te synchroniseren.
+
+Choose the files or folders to upload.
+Kies de bestanden of mappen om te uploaden.
 
 Choose what to scan:
 Kies wat u wilt scannen:
@@ -3067,6 +3274,9 @@ Handmatig gekozen
 Chosen for the whole computer and kept across restarts. It’s the computer’s, not this account’s, so choosing asks for an administrator’s password.
 De keuze geldt voor de hele computer en blijft na herstarten bewaard. Om die te wijzigen is een beheerderswachtwoord nodig.
 
+Chosen in Preferences.
+Gekozen in Voorkeuren.
+
 Chosen or Not
 Gekozen of niet
 
@@ -3075,6 +3285,9 @@ Buiten dnf gekozen
 
 Chosen: {} takes it up at its next start.
 Gekozen: {} pakt het bij de volgende start op.
+
+Chrome Olo Starts
+Chrome dat Olo start
 
 Chrome and Slack
 Chrome en Slack
@@ -3198,6 +3411,9 @@ Beide meldingen wissen
 Clear Browsing Data
 Browsegegevens wissen
 
+Clear Filter
+Filter wissen
+
 Clear History
 Geschiedenis wissen
 
@@ -3207,11 +3423,17 @@ Geschiedenis wissen…
 Clear Scrollback
 Terugrolbuffer wissen
 
+Clear Search
+Zoekopdracht wissen
+
 Clear copied secrets after:
 Gekopieerde geheimen wissen na:
 
 Clear sky
 Heldere lucht
+
+Clear the history of “{}”{}? This permanently deletes its actions and pictures.
+De geschiedenis van ‘{}’{} wissen? De acties en afbeeldingen worden definitief verwijderd.
 
 Clear {n} Notifications
 one: {n} melding wissen
@@ -3652,6 +3874,12 @@ Connection lost {n} minutes ago.
 one: Verbinding {n} minuut geleden verbroken.
 other: Verbinding {n} minuten geleden verbroken.
 
+Connection lost: {}
+Verbinding verbroken: {}
+
+Connection to host screen lost.
+Verbinding met het scherm van de host verbroken.
+
 Connection:
 Verbinding:
 
@@ -3708,6 +3936,9 @@ Koeling
 
 Copied
 Gekopieerd
+
+Copied a reference to {}.
+Verwijzing naar {} gekopieerd.
 
 Copied from {0}’s terminal: {1} characters
 one: Gekopieerd uit de terminal van {0}: {1} teken
@@ -3866,6 +4097,9 @@ Zoeken naar een nieuwere versie is mislukt: {}
 Couldn't paste: {}
 Plakken mislukt: {}
 
+Couldn't reach {} on GitHub.
+Kan {} niet bereiken op GitHub.
+
 Couldn't reload: {}
 Herstarten mislukt: {}
 
@@ -3874,6 +4108,9 @@ De wijziging kon niet worden bewaard: {}
 
 Couldn't save the setting: {}
 Instelling opslaan mislukt: {}
+
+Couldn't save update settings: {}
+Kan update-instellingen niet opslaan: {}
 
 Couldn't save what was dropped: {}
 Neergezet onderdeel opslaan mislukt: {}
@@ -3934,6 +4171,12 @@ Deze kluis wijzigen in 1Password is mislukt. {}
 
 Couldn’t clone
 Klonen mislukt
+
+Couldn’t confirm elevation
+Verhoging kon niet worden bevestigd
+
+Couldn’t confirm that elevation ended
+Het einde van de verhoging kon niet worden bevestigd
 
 Couldn’t copy the file from the host.
 Kan het bestand niet van de host kopiëren.
@@ -4016,6 +4259,9 @@ Couldn’t open {}: {}.
 Couldn’t paste the picture.
 Kan de afbeelding niet plakken.
 
+Couldn’t preview this file: {}.
+Voorbeeld van dit bestand niet mogelijk: {}.
+
 Couldn’t reach the login keyring: {}
 Aanmeldsleutelbos niet bereikbaar: {}
 
@@ -4085,6 +4331,9 @@ Kon niet starten
 Couldn’t sync this account. {}
 Synchronisatie van dit account is mislukt. {}
 
+Couldn’t take control: {}
+Overnemen is mislukt: {}
+
 Couldn’t take the approval back: {}
 Toestemming intrekken mislukt: {}
 
@@ -4108,6 +4357,9 @@ Couldn’t upload “{}”: {}.
 
 Couldn’t use sudo as {}
 Kon sudo niet gebruiken als {}
+
+Couldn’t verify this screen’s latest activity before stopping it. Try again once its history can be read.
+De laatste activiteit van dit scherm kon niet worden gecontroleerd voordat het werd gestopt. Probeer het opnieuw zodra de geschiedenis leesbaar is.
 
 Couldn’t write the shared copy: {}
 Gedeelde kopie schrijven mislukt: {}
@@ -4241,6 +4493,9 @@ DNS-servers:
 DSL
 DSL
 
+Daemon
+Daemon
+
 Daemon & CLI:
 Daemon en CLI:
 
@@ -4291,6 +4546,9 @@ Dag
 
 Days:
 Dagen:
+
+Dec
+dec.
 
 Decided
 Besloten
@@ -4409,6 +4667,9 @@ Een woord wissen
 Delete the Screen “{}”?
 Het scherm ‘{}’ verwijderen?
 
+Delete the screen {}?
+Het scherm {} verwijderen?
+
 Delete the event
 Verwijder de activiteit
 
@@ -4430,6 +4691,18 @@ Deze back-up verwijderen? Ruimte die alleen daarvoor is gebruikt komt vrij. Best
 Delete to the line's start
 Wissen tot het begin van de regel
 
+Delete {n} Screens
+one: {n} scherm verwijderen
+other: {n} schermen verwijderen
+
+Delete {n} Screens…
+one: {n} scherm verwijderen…
+other: {n} schermen verwijderen…
+
+Delete {n} screens?
+one: {n} scherm verwijderen?
+other: {n} schermen verwijderen?
+
 Delete {} ({}) for good? They won’t go to the Trash, and this can’t be undone.
 {} ({}) definitief verwijderen? De onderdelen gaan niet naar de prullenbak en kunnen niet worden teruggezet.
 
@@ -4441,6 +4714,9 @@ Delete {} Chats…
 
 Delete {} chats? Their messages go from this account{}. This can’t be undone.
 {} chats verwijderen? Hun berichten verdwijnen uit dit account{}. Dit kan niet ongedaan worden gemaakt.
+
+Delete {} of {} Screens…
+{} van {} schermen verwijderen…
 
 Delete “{}” ({}) for good? It won’t go to the Trash, and this can’t be undone.
 ‘{}’ ({}) definitief verwijderen? Het onderdeel gaat niet naar de prullenbak en kan niet worden teruggezet.
@@ -4457,6 +4733,9 @@ Verwijderd in 1Password
 Deleted in 1Password but changed here: kept here, to be added back
 Verwijderd in 1Password maar hier gewijzigd. De lokale kopie blijft bewaard om opnieuw toe te voegen
 
+Deleted the screen {}.
+Scherm {} verwijderd.
+
 Deleted the vault “{}” and its item.
 Kluis ‘{}’ en het onderdeel daarin zijn verwijderd.
 
@@ -4465,6 +4744,10 @@ Kluis ‘{}’ en de {} onderdelen daarin zijn verwijderd.
 
 Deleted the vault “{}”.
 Kluis ‘{}’ verwijderd.
+
+Deleted {n} screens.
+one: {n} scherm verwijderd.
+other: {n} schermen verwijderd.
 
 Deleted:
 Verwijderd:
@@ -4492,9 +4775,6 @@ Back-ups verwijderen
 
 Deleting the backups’ folder in Google Drive
 Back-upmap in Google Drive verwijderen
-
-Deleting the screen didn’t work: {}
-Het scherm verwijderen is mislukt: {}
 
 Deleting the unfinished backup
 Onvoltooide back-up wissen
@@ -4565,8 +4845,14 @@ Deskbar
 Deskbar clock
 Deskbar-klok
 
+Deskbar folds only at the top right, where it covers no window.
+Deskbar kan alleen rechtsboven inklappen, waar hij geen venster bedekt.
+
 Deskbar shows: {}
 Deskbar toont: {}
+
+Deskbar:
+Deskbar:
 
 Deskbar: a {} widget measured “{}”, which this computer hasn't; it measures {} instead.
 Deskbar: een widget voor {} mat ‘{}’. Deze computer heeft dat niet. De widget meet nu {}.
@@ -4666,6 +4952,9 @@ Google Drive ({}) loskoppelen? DiskBackup stopt de back-ups naar deze Drive en v
 
 Disconnected
 Verbinding verbroken
+
+Disconnected · {}
+Verbinding verbroken · {}
 
 Disconnected.
 Verbinding verbroken.
@@ -4769,6 +5058,9 @@ Dismiss {n} items?
 one: 1 item afhandelen?
 other: {n} items afhandelen?
 
+Dismissed
+Genegeerd
+
 Dismissed {n} items.
 one: 1 item afgehandeld.
 other: {n} items afgehandeld.
@@ -4781,6 +5073,9 @@ Weergavenaam
 
 Display Name:
 Weergavenaam:
+
+Display Panel
+Schermpaneel
 
 Display {}: {}. Click to go to another display.
 Scherm {}: {}. Klik om naar een ander scherm te gaan.
@@ -4855,6 +5150,9 @@ Oefeningen afronden
 Done {}
 Afgerond: {}
 
+Done.
+Gereed.
+
 Done: {}
 Afgerond: {}
 
@@ -4890,6 +5188,9 @@ Langs de zijkant
 
 Download
 Download
+
+Download Olo’s Own
+Olo’s eigen downloaden
 
 Download and install olo-armadad and the “oa” command
 olo-armadad en de opdracht ‘oa’ downloaden en installeren
@@ -4938,6 +5239,9 @@ Downloads ▸ Rex ▸ {} ▸ {}
 
 Drag a window by its tab and let go in a place, or press its letter, to put it there. Let go in another window's place to swap the two. Escape puts it all back.
 Terwijl u een venster aan zijn tab sleept, laat u het los op een plek, of drukt u op de letter ervan, om het daar te zetten. Laat het los op de plek van een ander venster om de twee te verwisselen. Escape zet alles terug.
+
+Drag a window by its tab and press a letter from the guide to place it or swap it with another window. Escape puts it back.
+Sleep een venster aan zijn tab en druk op een letter uit de gids om het te plaatsen of met een ander venster te verwisselen. Escape zet het terug.
 
 Drag with:
 Slepen met:
@@ -5083,6 +5387,9 @@ De kernen van een groep wisselen tegelijk van snelheid. De frequentieregelaar be
 Each command acts on every job selected that it can. Choose one alone to see its output.
 Elke opdracht werkt op elke geselecteerde job waarop hij kan werken. Kies er één om de uitvoer te zien.
 
+Each command acts on every screen selected that it can. Choose one alone to watch it.
+Elke opdracht werkt op elk geselecteerd scherm waarop ze van toepassing is. Kies er één om ernaar te kijken.
+
 Each core ({})
 Elke kern ({})
 
@@ -5136,6 +5443,12 @@ De waarden in de Deskbar worden direct bijgewerkt. Klik op een waarde om de bijb
 
 Each window takes half of the room left, round in a spiral.
 Elk venster neemt de helft van de resterende ruimte, rond in een spiraal.
+
+Earlier Message
+Eerder bericht
+
+Earlier message
+Eerder bericht
 
 Edge
 Rand
@@ -5206,6 +5519,15 @@ Een van beide AirPods
 Eject
 Uitwerpen
 
+Elevate
+Rechten verhogen
+
+Elevated
+Verhoogd
+
+Elevation confirmed
+Verhoging bevestigd
+
 Elixir
 Elixir
 
@@ -5217,6 +5539,9 @@ E-mailaccount
 
 Email Accounts
 E-mailaccounts
+
+Email addresses separated by commas
+E-mailadressen gescheiden door komma’s
 
 Email:
 E-mail:
@@ -5232,6 +5557,9 @@ Leeg
 
 Empty Trash
 Prullenbak legen
+
+Empty file.
+Leeg bestand.
 
 Empty the Collector
 Verzamelvak legen
@@ -5260,11 +5588,20 @@ Versleutelen met een wachtzin
 End
 Beëindigen
 
+End Elevation
+Verhoging beëindigen
+
+End Now
+Nu beëindigen
+
 End Session
 Sessie beëindigen
 
 End Test
 Test beëindigen
+
+End elevation for {} before elevating another run.
+Beëindig de verhoging voor {} voordat je een andere run verhoogt.
 
 Ended
 Beëindigd
@@ -5316,6 +5653,9 @@ Voer een SSH-adres in, zoals user@host of user@host:2222.
 
 Enter an op://VAULT/ITEM/private key reference.
 Voer een verwijzing op://VAULT/ITEM/private key in.
+
+Enter owner/name or a github.com/owner/name address.
+Voer eigenaar/naam of een github.com/eigenaar/naam-adres in.
 
 Enter secret…
 Geheim invoeren…
@@ -5564,6 +5904,12 @@ In {} is nagegaan of alle benodigde gegevens aanwezig zijn.
 Exit code
 Afsluitcode
 
+Exit code {}
+Afsluitcode {}
+
+Exited
+Afgesloten
+
 Exited ({})
 Afgesloten ({})
 
@@ -5596,6 +5942,9 @@ Video exporteren…
 
 Export cancelled.
 Export geannuleerd.
+
+Exporting… {}%
+Exporteren… {}%
 
 Export…
 Exporteren…
@@ -5699,6 +6048,9 @@ Failed {n} minutes ago
 one: {n} minuut geleden mislukt
 other: {n} minuten geleden mislukt
 
+Failed: {}
+Mislukt: {}
+
 Fan Out
 Uitwaaieren
 
@@ -5750,6 +6102,9 @@ De app vooraan voorrang geven na elke toets en klik
 Favoured
 Met voorrang
 
+Feb
+feb.
+
 Fedora
 Fedora
 
@@ -5773,6 +6128,9 @@ Voet
 
 Fetching Chrome
 Chrome ophalen
+
+Fetching Olo {}
+Olo {} ophalen
 
 Fetching Olo’s release
 Olo’s release ophalen
@@ -5800,6 +6158,12 @@ Vijfde map
 
 File
 Bestand
+
+File Removed
+Bestand verwijderd
+
+File manager
+Bestandsbeheer
 
 File manager: {}, {}
 Bestandsbeheer: {}, {}
@@ -5842,6 +6206,9 @@ Wachtwoord invullen…
 
 Filter
 Filteren
+
+Filter…
+Filteren…
 
 Find
 Zoeken
@@ -5911,6 +6278,9 @@ Scrollende vingers
 
 Fingers taken for palms
 Vingers aangezien voor handpalmen
+
+Finishing Upload…
+Upload afronden…
 
 Finishing sending a pack: {} of {}
 Bestandspakket verzenden afronden: {} van {}
@@ -6050,8 +6420,14 @@ Mapgrenzen verwijderd.
 Folder taken
 Map bezet
 
+Folder trust
+Mapvertrouwen
+
 Folder:
 Map:
+
+Folder: {}
+Map: {}
 
 Folders and files, separated by commas: ~/ is your home folder, **/ anywhere, * any name.
 Scheid mappen en bestanden met komma’s. ~/ staat voor uw persoonlijke map, **/ voor elke locatie en * voor elke naam.
@@ -6065,6 +6441,9 @@ Mappen op naam, bestanden op datum
 Folders kept in step
 Mappen die gelijk blijven
 
+Follow Live
+Live volgen
+
 Follow the Look
 Het uiterlijk volgen
 
@@ -6077,8 +6456,23 @@ Lettertype
 For
 Voor
 
+For 1 Hour
+1 uur
+
+For 15 Minutes
+15 minuten
+
+For 4 Hours
+4 uur
+
+For 5 Minutes
+5 minuten
+
 For Every Link
 Voor elke verbinding
+
+For a Day
+Een dag
 
 For ever
 Onbeperkt
@@ -6335,6 +6729,9 @@ Info tonen
 Get items from Passwords
 Onderdelen ophalen uit Passwords
 
+Get releases from a fork
+Versies ophalen van een fork
+
 Getting ready
 Voorbereiden
 
@@ -6434,6 +6831,9 @@ Ga
 Go Back
 Teruggaan
 
+Go back to {}?
+Teruggaan naar {}?
+
 Go back to {}?\n\nIt replaces {}. Olo will download it (about {} MB), install it and reload in place. Your settings are kept; what Olo gained since then is gone until you upgrade again.
 Teruggaan naar {}?\n\nDeze versie vervangt {}. Olo downloadt de versie (ongeveer {} MB), installeert deze en herstart ter plekke. Uw instellingen blijven bewaard; nieuwere wijzigingen verdwijnen tot u weer upgradet.
 
@@ -6479,6 +6879,18 @@ Google
 Google (8.8.8.8)
 Google (8.8.8.8)
 
+Google Chrome
+Google Chrome
+
+Google Chrome is installed on this computer, but Olo has no copy of its own.\n\nOlo can start the installed Chrome, which your system keeps up to date, or download its own from Google into your home folder. Olo Passwords works only in Olo’s own copy.
+Google Chrome is op deze computer geïnstalleerd, maar Olo heeft geen eigen kopie.\n\nOlo kan de geïnstalleerde Chrome starten, die uw systeem bijwerkt, of een eigen kopie van Google in uw thuismap downloaden. Olo Passwords werkt alleen in Olo’s eigen kopie.
+
+Google Chrome isn’t installed on this computer.
+Google Chrome is niet op deze computer geïnstalleerd.
+
+Google Chrome isn’t on this computer yet.\n\nOlo can download it from Google and keep it in your home folder, with nothing else to install.
+Google Chrome staat nog niet op deze computer.\n\nOlo kan het bij Google downloaden en in uw thuismap bewaren, zonder verder iets te installeren.
+
 Google Cloud Console…
 Google Cloud Console…
 
@@ -6496,6 +6908,9 @@ Google accepteert de inloggegevens niet meer. Meld u opnieuw aan.
 
 Google’s coding agent (agy).
 De programmeeragent van Google (agy).
+
+Google’s package, in /opt/google/chrome. Your system keeps it up to date. Olo Passwords doesn’t work in it. If Chrome doesn’t offer to save passwords there, turn saving on in Google Password Manager ▸ Settings.
+Het pakket van Google, in /opt/google/chrome. Uw systeem houdt het bij. Olo Passwords werkt er niet in. Als Chrome niet aanbiedt om wachtwoorden op te slaan, zet opslaan dan aan in Google Wachtwoordmanager ▸ Instellingen.
 
 Google’s service doesn’t work through it. Antigravity uses its own sign-in again: restart it if it’s running, and sign in if it asks.
 Googles dienst werkt er niet doorheen. Antigravity gebruikt weer zijn eigen aanmelding: herstart het als het draait, en meld u aan als het daarom vraagt.
@@ -6608,6 +7023,9 @@ Hardwareadres: {}
 Hardware address:
 Hardwareadres:
 
+Harness
+Omgeving
+
 Harness:
 Programma:
 
@@ -6701,6 +7119,9 @@ Bezet door builds
 Held by the server
 Opgehouden door de server
 
+Helper
+Hulpprogramma
+
 Here
 Hier
 
@@ -6724,6 +7145,9 @@ Lijst verbergen
 
 Hide Others
 Anderen verbergen
+
+Hide Preview
+Voorbeeld verbergen
 
 Hide Sidebar
 Zijbalk verbergen
@@ -6773,6 +7197,9 @@ Duur van indrukken:
 Hold it there…
 Houd zo vast…
 
+Hold the key and drag inside a window with an Olo frame. The left button moves it and the right button resizes it. Apps don't get left or right clicks made with the key held.
+Houd de toets ingedrukt en sleep binnen een venster met een Olo-kader. Met de linkerknop verplaats je het venster en met de rechterknop wijzig je de grootte. Zolang je de toets ingedrukt houdt, krijgt de app geen klikken met de linker- of rechterknop.
+
 Hold the microphone button down while you speak, or click it to record until you click Send.
 Houd de microfoonknop ingedrukt terwijl u spreekt. U kunt ook eenmaal klikken om op te nemen en daarna op Verzenden klikken.
 
@@ -6814,6 +7241,9 @@ Hoststatus:
 
 Host deprovisioned and restored cleanly.
 Host gedeprovisioneerd en netjes hersteld.
+
+Host is disconnected
+Verbinding met host verbroken
 
 Host {} Account
 {}-account van de host
@@ -6926,6 +7356,9 @@ Ruststanden
 Idle: the middle of {} round trips
 In rust: mediaan van {} retourtijden
 
+If Chrome is open, quit it to switch copies.
+Sluit Chrome als het open is om van versie te wisselen.
+
 If Passwords asks, allow it there.
 Als Passwords erom vraagt, sta het daar toe.
 
@@ -7014,6 +7447,9 @@ In gebruik
 In Use for Internet Traffic
 In gebruik voor internetverkeer
 
+In a corner, windows stop beside it. Along the top or the bottom, it keeps that edge from windows.
+In een hoek stoppen vensters ernaast. Langs de boven- of onderkant houdt hij die rand vrij van vensters.
+
 In a row, at most:
 Achter elkaar, hoogstens:
 
@@ -7089,6 +7525,9 @@ In gebruik: het Olo-model voor een {}, getraind op {} echte aanrakingen op dat t
 In use: yours, trained {} on {} touches; on touches kept back it caught {}% of palms and took {}% of fingers for palms.
 In gebruik: uw model, getraind {} op {} aanrakingen. Bij de apart gehouden testgegevens herkende het {}% van de handpalmen en zag het {}% van de vingers aan voor handpalmen.
 
+In your home folder. Olo updates it every day, and Olo Passwords works in it.
+In uw thuismap. Olo werkt deze elke dag bij, en Olo Passwords werkt erin.
+
 In {n} days
 one: Over {n} dag
 other: Over {n} dagen
@@ -7130,6 +7569,18 @@ Inch kwik
 
 Include passwords and sign-ins, sealed with a password
 Wachtwoorden en logins met wachtwoordbeveiliging meenemen
+
+Includes {}. Built {}. Your windows stay open.
+Bevat {}. Gebouwd {}. Uw vensters blijven open.
+
+Includes {}. Choose one item alone to preview it.
+Bevat {}. Kies één onderdeel voor een voorbeeld.
+
+Includes {}. Installing it restarts the window server. Olo's windows stay open, but {} will close.
+Bevat {}. De installatie herstart de vensterserver. Olo-vensters blijven open, maar {} wordt gesloten.
+
+Includes {}. Your windows stay open.
+Bevat {}. Uw vensters blijven open.
 
 Incoming call
 Inkomend gesprek
@@ -7236,6 +7687,9 @@ Installeer het programma eerst op de host.
 Install what Agent Screens draw with
 Installeren wat Agentschermen nodig hebben om te tekenen
 
+Install {}?
+{} installeren?
+
 Install {}?\n\nOlo downloads it (about {} MB), installs it and restarts in place.
 {} installeren?\n\nOlo downloadt de versie (ongeveer {} MB), installeert deze en herstart ter plekke.
 
@@ -7260,6 +7714,9 @@ Geïnstalleerd, maar de dienst draait niet.
 Installing
 Installeren
 
+Installing {} ({}, {}%). Click to open Software Update.
+{} installeren ({}, {}%). Klik om Software-update te openen.
+
 Installing {}: {} ({}%)…
 {} installeren: {} ({}%)…
 
@@ -7268,6 +7725,12 @@ Installing {}…
 
 Installing…
 Installeren…
+
+Installs Olo’s host helper for {} into ~/.local/share/olo/rex-link as {} (verified by SHA-256).
+Installeert Olo’s hosthulpprogramma voor {} in ~/.local/share/olo/rex-link als {} (gecontroleerd met SHA-256).
+
+Installs Olo’s host helper into ~/.local/share/olo/rex-link as {} (verified by SHA-256).
+Installeert Olo’s hosthulpprogramma in ~/.local/share/olo/rex-link als {} (gecontroleerd met SHA-256).
 
 Installs the systemd service (KillMode=process, SIGURG hot-upgrade), starts it, and waits for the daemon to answer.
 Installeert de systemd-dienst (KillMode=process, hot-upgrade via SIGURG), start hem en wacht tot de daemon antwoordt.
@@ -7356,6 +7819,9 @@ Dat is niet gelukt.
 It downloads {}
 Te downloaden: {}
 
+It ended before it started.
+Beëindigd voordat het begon.
+
 It ended without writing anything.
 Hij eindigde zonder iets te schrijven.
 
@@ -7406,6 +7872,9 @@ De trainingsgegevens moeten minstens drie aanrakingen met de handpalm en drie me
 
 It plays at a quarter of full volume, whatever yours is set to, and not while the sound is muted.
 Speelt op een kwart van het maximale volume, behalve als het geluid is gedempt.
+
+It replaces {}. Olo will download it (about {} MB), install it and reload in place. Your settings are kept; what Olo gained since then is gone until you upgrade again.
+Deze versie vervangt {}. Olo downloadt de versie (ongeveer {} MB), installeert deze en herstart ter plekke. Uw instellingen blijven bewaard; nieuwere wijzigingen verdwijnen tot u weer upgradet.
 
 It runs this computer’s Rex server. Open it to let your other devices reach these sessions.
 Het draait de Rex-server van deze computer. Open het om uw andere apparaten toegang te geven tot deze sessies.
@@ -7488,6 +7957,9 @@ Het appwachtwoord staat niet in de sleutelbos. Verwijder het account en voeg het
 Its box is taller than its terminal, so it can’t be answered here: answer it in the terminal below.
 Zijn venster is hoger dan zijn terminal, dus het kan hier niet worden beantwoord: beantwoord het in de terminal hieronder.
 
+Its box was taller than its terminal shows.
+Het venster was hoger dan de terminal laat zien.
+
 Its check’s reason for the latest, below: {}. {} lists the rest.
 Reden van de controle voor de laatste, hieronder: {}. {} toont de rest.
 
@@ -7533,8 +8005,17 @@ De ontwikkelaarsinstructies van zijn map blijven gelden; de regels van Olo Agent
 Its harness says it is in this one
 Het programma zegt dat het in dit gesprek is
 
-Its history, its Chrome profile and what it kept go to the Trash of the account on the host.
-De geschiedenis, het Chrome-profiel en wat het bewaarde gaan naar de prullenbak van het account op de host.
+Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
+Olo kon uw Chrome-keuze niet opslaan. Probeer het opnieuw of kies ‘Olo’s eigen downloaden’.
+
+Olo saved your choice but couldn’t start the installed Chrome.
+Olo heeft uw keuze opgeslagen, maar kon de geïnstalleerde Chrome niet starten.
+
+Saving which Chrome to start…
+Chrome-keuze opslaan…
+
+The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
+De geschiedenis en afbeeldingen van het scherm worden verwijderd. Het Chrome-profiel en de overige bestanden gaan naar de prullenmand op de host.
 
 Its id, for oa, is made from its name.
 De id voor oa wordt uit de naam gemaakt.
@@ -7679,6 +8160,9 @@ Hij wacht op zijn beurt: hij kan opnieuw draaien zodra hij klaar is.
 JSON
 JSON
 
+Jan
+jan.
+
 Japanese
 Japans
 
@@ -7733,8 +8217,14 @@ Logboek
 Judged
 Beoordeeld
 
+Jul
+jul.
+
 Julia
 Julia
+
+Jun
+jun.
 
 Just This Time
 Alleen deze keer
@@ -7747,6 +8237,9 @@ Kache
 
 Kache: Build Cache
 Kache: buildcache
+
+Keep Both
+Beide behouden
 
 Keep HDR on for {}?
 HDR ingeschakeld laten voor {}?
@@ -7859,6 +8352,12 @@ Keep {} going when it stops with work left
 Keeping it in Passwords…
 Bewaren in Passwords…
 
+Keeping official releases.
+Officiële versies worden behouden.
+
+Keeping releases from {}.
+Versies van {} worden behouden.
+
 Keeping the key in Passwords (unlock it if it asks)…
 Sleutel in Passwords bewaren (ontgrendel als daarom wordt gevraagd)…
 
@@ -7900,6 +8399,9 @@ Opgeslagen op deze computer en bij elke start opnieuw ingesteld.
 
 Kept in step with network time servers.
 Gelijkgezet met tijdservers op het netwerk.
+
+Kept message
+Vastgehouden bericht
 
 Kept on this computer.
 Op deze computer bewaard.
@@ -8069,6 +8571,21 @@ Laatste opruiming
 Last day
 Afgelopen dag
 
+Last lines on screen
+Laatste regels op het scherm
+
+Last seen archived
+Laatst gezien als gearchiveerd
+
+Last seen running
+Laatst gezien als actief
+
+Last seen stopped
+Laatst gezien als gestopt
+
+Last update failed: {}.
+Laatste update mislukt: {}.
+
 Last used
 Laatst gebruikt
 
@@ -8081,8 +8598,20 @@ Onlangs
 Latency
 Latentie
 
+Later Message
+Later bericht
+
+Later message
+Later bericht
+
 Later: until more is waiting
 Later, zodra er meer wacht
+
+Latest
+Laatste actie
+
+Latest:
+Laatste actie:
 
 Launch Lead Agent
 Hoofdagent starten
@@ -8164,6 +8693,9 @@ Laat zombieprocessen achter
 
 Left
 Links
+
+Left Alt
+Linker Alt
 
 Left Arrow
 Pijl links
@@ -8405,6 +8937,9 @@ Belasting
 Load average
 Gemiddelde belasting
 
+Loading picture…
+Afbeelding laden…
+
 Local
 Lokaal
 
@@ -8567,6 +9102,9 @@ Netwerkapparaten zoeken…
 Looking for phones nearby…
 Zoeken naar telefoons in de buurt…
 
+Looking for releases in {}…
+Zoeken naar versies in {}…
+
 Looking for security keys…
 Beveiligingssleutels zoeken…
 
@@ -8599,6 +9137,9 @@ Verbinding met de host verbroken
 
 Lost the connection to {}
 Verbinding met {} verbroken
+
+Lost when the host’s Olo Agent Armada restarted.
+Verloren gegaan toen Olo Agent Armada op de host herstartte.
 
 Lost, by its count
 Verloren volgens de server
@@ -8638,6 +9179,9 @@ MTU:
 
 MacBook
 MacBook
+
+MacBook trackpad (M1)
+MacBook-trackpad (M1)
 
 Machine:
 Computer:
@@ -8807,6 +9351,9 @@ Toegewezen
 Mappings
 Toewijzingen
 
+Mar
+mrt.
+
 Mark
 Markering
 
@@ -8848,6 +9395,9 @@ Overeenkomst:
 
 Max
 Maximaal
+
+May
+mei
 
 Maybe
 Misschien
@@ -9296,6 +9846,18 @@ Move {} to another host
 Move {} to {}
 {} naar {} verplaatsen
 
+Moved to Blocked
+Naar ‘Geblokkeerd’ verplaatst
+
+Moved to Decisions
+Naar ‘Beslissingen’ verplaatst
+
+Moved to Doing
+Naar ‘Bezig’ verplaatst
+
+Moved to Up Next
+Naar ‘Hierna’ verplaatst
+
 Moved to {}
 Verplaatst naar {}
 
@@ -9713,11 +10275,17 @@ Nee
 No Accounts in the Pool
 Geen accounts in de pool
 
+No Agent Matches
+Geen overeenkomende agent
+
 No Agent Screens
 Geen agentschermen
 
 No Agent Selected
 Geen agent geselecteerd
+
+No Agent of {} Has a Screen
+Geen agent van {} heeft een scherm
 
 No Conversation Yet
 Nog geen gesprek
@@ -9733,6 +10301,9 @@ Geen groepen
 
 No Guesses Found
 Geen suggesties gevonden
+
+No Item Selected
+Geen onderdeel geselecteerd
 
 No Job Chosen
 Geen job gekozen
@@ -9821,6 +10392,9 @@ Nog geen SSH-hosts
 No Saved Groups
 Geen bewaarde groepen
 
+No Screen Matches
+Geen overeenkomend scherm
+
 No Screen Selected
 Geen scherm geselecteerd
 
@@ -9854,8 +10428,20 @@ Geen accounts in de pool. Open Token Pool om er een toe te voegen.
 No accounts yet.
 Nog geen accounts.
 
+No action selected.
+Geen actie geselecteerd.
+
+No actions match.
+Geen overeenkomende acties.
+
+No actions yet
+Nog geen acties
+
 No active SSH authentication request.
 Geen actief SSH-authenticatieverzoek.
+
+No admin SSH account has been chosen.
+Er is geen SSH-beheeraccount gekozen.
 
 No agent selected.
 Geen agent geselecteerd.
@@ -9971,6 +10557,9 @@ Geen regels gevonden.
 No matching entries
 Geen overeenkomsten
 
+No matching screens.
+Geen overeenkomende schermen.
+
 No messages with {} yet. What you write below goes as a text message from your phone.
 Nog geen berichten met {}. Wat u hieronder schrijft, wordt per sms vanaf uw telefoon verstuurd.
 
@@ -9980,8 +10569,17 @@ Geen muis aangesloten. Deze instellingen gelden voor muizen die u aansluit.
 No new notifications
 Geen nieuwe meldingen
 
+No newer official release (installed from {}).
+Geen nieuwere officiële versie (geïnstalleerd van {}).
+
+No newer release in {}.
+Geen nieuwere versie in {}.
+
 No notes.
 Geen notities.
+
+No numbered name is available. Rename the conflicting item and try again.
+Er is geen genummerde naam beschikbaar. Hernoem het item met het naamconflict en probeer opnieuw.
 
 No one on Telegram is called {}.
 Niemand op Telegram heet {}.
@@ -10000,6 +10598,9 @@ Stel een telefoon in via Telefoon, of stel in Integraties een Google- of Fastmai
 
 No phone paired
 Geen telefoon gekoppeld
+
+No picture from then
+Geen beeld van dat moment
 
 No pool
 Geen pool
@@ -10033,6 +10634,9 @@ Nog geen repositories.
 
 No screen recordings yet. Record one with ⌘⇧6.
 Nog geen schermopnamen. Maak er een met ⌘⇧6.
+
+No screens in {}
+Geen schermen in {}
 
 No screens yet.
 Nog geen schermen.
@@ -10123,6 +10727,9 @@ Geen gekozen
 
 None connected to Olo yet.
 Nog niets gekoppeld aan Olo.
+
+None failed
+Geen mislukt
 
 None found
 Niets gevonden
@@ -10262,6 +10869,9 @@ Niet verbonden: {}.
 Not copied from /var/tmp: {}.
 Niet gekopieerd uit /var/tmp: {}.
 
+Not downloaded yet: Chrome offers the download when it next starts. Olo updates it every day, and Olo Passwords works in it.
+Nog niet gedownload: Chrome biedt de download aan bij de volgende start. Olo werkt deze elke dag bij, en Olo Passwords werkt erin.
+
 Not enough touches to learn from
 Te weinig aanrakingen om van te leren
 
@@ -10282,6 +10892,9 @@ Niet geïmporteerd: {}
 
 Not in a Repository
 Buiten een repository
+
+Not in a project
+Niet in een project
 
 Not in a vault
 Niet in een kluis
@@ -10391,6 +11004,9 @@ Sleutel niet vertrouwd. Stoppen…
 Not working: {}.
 Werkt niet: {}.
 
+Note
+Notitie
+
 Notes
 Notities
 
@@ -10457,6 +11073,12 @@ Niets gevonden
 Nothing found by that name or address.
 Niets gevonden met die naam of dat adres.
 
+Nothing has been done on this screen yet.
+Op dit scherm is nog niets gebeurd.
+
+Nothing has been done on this screen yet. Its actions show here as an agent takes them.
+Op dit scherm is nog niets gebeurd. De acties van een agent verschijnen hier zodra die ze uitvoert.
+
 Nothing has changed yet.
 Er is nog niets veranderd.
 
@@ -10489,6 +11111,9 @@ Tot dan wordt er niets bewaard.
 
 Nothing is saved while Armada can’t read its settings.
 Er wordt niets bewaard zolang Armada zijn instellingen niet kan lezen.
+
+Nothing matches “{}”.
+Niets komt overeen met ‘{}’.
 
 Nothing matches.
 Niets komt overeen.
@@ -10598,6 +11223,9 @@ Er is niets verzonden: {}
 Nothing was synced to {}.
 Er is niets met {} gesynchroniseerd.
 
+Nothing was uploaded. Every name was already taken.
+Er is niets geüpload. Alle namen waren al in gebruik.
+
 Nothing was written in that time.
 In die periode is niets geschreven.
 
@@ -10618,6 +11246,9 @@ Meldingen
 
 Notifications: Inbox
 Meldingen: postvak
+
+Nov
+nov.
 
 Now
 Nu
@@ -10679,6 +11310,9 @@ Systeemupdates
 Objective-C
 Objective-C
 
+Oct
+okt.
+
 Off
 Uit
 
@@ -10708,6 +11342,9 @@ Eenmaal per dag worden oude back-ups verwijderd en komt de ruimte vrij die allee
 
 Oldest first
 Oudste eerst
+
+Oldest kept message
+Oudste vastgehouden bericht
 
 Olo
 Olo
@@ -10886,6 +11523,9 @@ Olo heeft geen typhulp voor {}.
 Olo installs its skills for agents at each agent’s start, or now.
 Olo installeert bij elke start van een agent zijn skills voor agents, of nu.
 
+Olo installs whatever that repository publishes.
+Olo installeert alles wat die repository publiceert.
+
 Olo is put under the account’s home on the host and nowhere else. About 600 MB is fetched: a few minutes.
 Olo komt in de thuismap van het account op de host, en nergens anders. Er wordt ongeveer 600 MB opgehaald: een paar minuten.
 
@@ -10916,6 +11556,27 @@ Olo controleert elk uur op een nieuwere versie.
 Olo looks for a newer release two minutes after it starts, then every hour.
 Olo controleert twee minuten na het starten op een nieuwere versie en daarna elk uur.
 
+Olo on this host ({}) keeps every agent’s screens in the account’s folder. Downloads Olo (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+Olo op deze host ({}) bewaart de schermen van alle agents in de accountmap. Downloadt Olo (gecontroleerd op controlesom, zonder achtergronden of Chrome) naar ~/.local/share/olo/desktop als {}. Er wordt niets vervangen zolang een scherm draait.
+
+Olo on this host ({}) keeps every agent’s screens in the account’s folder. Downloads Olo {} (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+Olo op deze host ({}) bewaart de schermen van alle agents in de accountmap. Downloadt Olo {} (gecontroleerd op controlesom, zonder achtergronden of Chrome) naar ~/.local/share/olo/desktop als {}. Er wordt niets vervangen zolang een scherm draait.
+
+Olo on this host ({}) keeps every agent’s screens in the account’s folder. Downloads Olo’s latest release (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+Olo op deze host ({}) bewaart de schermen van elke agent in de map van het account. Downloadt de nieuwste Olo-versie (gecontroleerd met de controlesom, zonder achtergronden of Chrome) naar ~/.local/share/olo/desktop als {}. Er wordt niets vervangen zolang een scherm actief is.
+
+Olo on this host keeps every agent’s screens in the account’s folder.
+Olo op deze host bewaart de schermen van elke agent in de map van het account.
+
+Olo on this host keeps every agent’s screens in the account’s folder. Downloads Olo (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+Olo op deze host bewaart de schermen van alle agents in de accountmap. Downloadt Olo (gecontroleerd op controlesom, zonder achtergronden of Chrome) naar ~/.local/share/olo/desktop als {}. Er wordt niets vervangen zolang een scherm draait.
+
+Olo on this host keeps every agent’s screens in the account’s folder. Downloads Olo {} (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+Olo op deze host bewaart de schermen van alle agents in de accountmap. Downloadt Olo {} (gecontroleerd op controlesom, zonder achtergronden of Chrome) naar ~/.local/share/olo/desktop als {}. Er wordt niets vervangen zolang een scherm draait.
+
+Olo on this host keeps every agent’s screens in the account’s folder. Downloads Olo’s latest release (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+Olo op deze host bewaart de schermen van elke agent in de map van het account. Downloadt de nieuwste Olo-versie (gecontroleerd met de controlesom, zonder achtergronden of Chrome) naar ~/.local/share/olo/desktop als {}. Er wordt niets vervangen zolang een scherm actief is.
+
 Olo runs on this computer: there is nothing to install on it.
 Olo draait op deze computer: er hoeft niets op te worden geïnstalleerd.
 
@@ -10924,6 +11585,15 @@ Olo spreekt zijn naam uit
 
 Olo updates its skills for agents at each agent’s start, or now.
 Olo werkt bij elke start van een agent zijn skills voor agents bij, of nu.
+
+Olo upgrades once the build finishes. Your windows stay open.
+Olo werkt bij zodra de build klaar is. Uw vensters blijven open.
+
+Olo will download it (about {} MB), install it and reload in place.
+Olo downloadt de versie (ongeveer {} MB), installeert deze en herstart ter plekke.
+
+Olo {} is available: update this computer first
+Olo {} is beschikbaar: werk eerst deze computer bij
 
 Olo {} is on the host
 Olo {} staat op de host
@@ -10981,6 +11651,9 @@ Olo’s module controleert de kernel bij het laden en is buiten deze gebleven. O
 
 Olo’s own apps can then sign in with them, until Passwords locks or for 10 minutes after their last use. The keys themselves stay here.
 Olo’s eigen apps kunnen er dan mee aanmelden, totdat Passwords vergrendelt of tot 10 minuten na het laatste gebruik. De sleutels zelf blijven hier.
+
+Olo’s own copy
+Olo’s eigen kopie
 
 Olo’s phone service isn’t running.
 De telefoondienst van Olo is niet actief.
@@ -11165,6 +11838,9 @@ Gebruik een https://-adres. Bij een onbeveiligde verbinding kunnen gegevens onde
 Only files and pictures can be attached, not text or links.
 Alleen bestanden en afbeeldingen kunnen worden toegevoegd, geen tekst of links.
 
+Only github.com repositories are supported.
+Alleen github.com-repositories worden ondersteund.
+
 Only on battery power
 Alleen op accuvoeding
 
@@ -11203,6 +11879,9 @@ Naar:
 
 Open
 Openen
+
+Open About Olo’s Software Update to update this computer to Olo {} before updating hosts.
+Open Software-update in Over Olo om deze computer naar Olo {} bij te werken voordat je hosts bijwerkt.
 
 Open Bluetooth…
 Bluetooth openen…
@@ -11366,6 +12045,9 @@ Back-up openen…
 Opening the pool’s accounts…
 De accounts van de pool worden geopend…
 
+Opening {}…
+{} openen…
+
 Opening…
 Openen…
 
@@ -11395,6 +12077,9 @@ Optioneel
 
 Optional — defaults to hostname
 Optioneel — standaard de hostnaam
+
+Options
+Opties
 
 Opus 5.5
 Opus 5.5
@@ -11491,6 +12176,9 @@ Oude gegevens met nullen overschrijven (langzaam)
 
 Owner
 Eigenaar
+
+Owner: {}
+Eigenaar: {}
 
 PDF…
 PDF…
@@ -11674,6 +12362,9 @@ Wachtwoord
 
 Password Generator
 Wachtwoordgenerator
+
+Password Item:
+Wachtwoorditem:
 
 Password lock
 Wachtwoordvergrendeling
@@ -11914,11 +12605,17 @@ Delen op schijf
 Pin
 Vastmaken
 
+Pin Removed
+Pin verwijderd
+
 Pin as Main
 Vastmaken als hoofdvenster
 
 Pin it as the main window, or let it go
 Als hoofdvenster vastmaken, of loslaten
+
+Pin “{}” Removed
+Pin ‘{}’ verwijderd
 
 Pinch to zoom
 Knijpen om te zoomen
@@ -12073,6 +12770,9 @@ Voorkeuren
 Preferences…
 Voorkeuren…
 
+Preparing Upload…
+Upload voorbereiden…
+
 Presence
 Aanwezigheid
 
@@ -12102,6 +12802,12 @@ Druk op {} voor de volgende stap: {}.
 
 Press 🌐 alone to show emoji
 Alleen 🌐 indrukken om emoji te tonen
+
+Pressed “{}”
+Op ‘{}’ gedrukt
+
+Pressed “{}” on the pin “{}”
+Op ‘{}’ gedrukt op pin ‘{}’
 
 Pressure
 Druk
@@ -12295,6 +13001,9 @@ Provider bezet · opnieuw over {} s
 Provider:
 Aanbieder:
 
+Provider: {}
+Aanbieder: {}
+
 Providers
 Aanbieders
 
@@ -12458,6 +13167,9 @@ Klembord lezen en aanpassen
 Read every byte the backups chosen need back from where they’re kept, and check each piece, as a restore would
 Alle gegevens van de gekozen back-ups teruglezen en elk deel controleren, net als bij herstellen
 
+Read from the screen (the harness’s hook didn’t report it).
+Van het scherm gelezen (de hook van het harnas meldde het niet).
+
 Read just now
 Zojuist gelezen
 
@@ -12494,8 +13206,14 @@ Uw wachtwoordopslag wordt gelezen
 Reading battery…
 Accu uitlezen…
 
+Reading file…
+Bestand lezen…
+
 Reading hardware…
 Hardware uitlezen…
+
+Reading last lines…
+Laatste regels lezen…
 
 Reading power modes…
 Energiemodi lezen…
@@ -12514,6 +13232,9 @@ Klok uitlezen…
 
 Reading the folder…
 De map lezen…
+
+Reading the history…
+Geschiedenis lezen…
 
 Reading the index again
 Index opnieuw lezen
@@ -12584,11 +13305,20 @@ Opnieuw verbinden
 Reconnect Local Clients
 Lokale clients opnieuw verbinden
 
+Reconnect to it in Olo Rex Client to see this screen again.
+Verbind opnieuw met de host in Olo Rex Client om dit scherm weer te zien.
+
 Reconnecting (try {})…
 Opnieuw verbinden (poging {})…
 
+Reconnecting to {}…
+Opnieuw verbinden met {}…
+
 Reconnecting. {}
 Opnieuw verbinden. {}
+
+Reconnecting…
+Opnieuw verbinden…
 
 Record
 Opnemen
@@ -12704,6 +13434,9 @@ Weigeren
 Release:
 Versie:
 
+Releases from {}.
+Versies van {}.
+
 Reload
 Opnieuw laden
 
@@ -12715,6 +13448,9 @@ Serverconfiguratie herladen
 
 Reload Without the Cache
 Opnieuw laden zonder cache
+
+Reloading…
+Herladen…
 
 Reloads olo-armadad.service: the daemon re-executes itself and keeps every agent and terminal running. (A daemon from before in-place updates is restarted instead; its agents can be resumed.)
 Herlaadt olo-armadad.service: de daemon voert zichzelf opnieuw uit en houdt elke agent en terminal actief. (Een daemon van vóór updates ter plekke wordt in plaats daarvan herstart; zijn agents kunnen worden hervat.)
@@ -12906,6 +13642,21 @@ Remove “{}” from the host?
 Remove “{}”?
 ‘{}’ verwijderen?
 
+Removed from Blocked
+Uit ‘Geblokkeerd’ verwijderd
+
+Removed from Decisions
+Uit ‘Beslissingen’ verwijderd
+
+Removed from Doing
+Uit ‘Bezig’ verwijderd
+
+Removed from Up Next
+Uit ‘Hierna’ verwijderd
+
+Removed from the host. Saved as {}.
+Verwijderd van de host. Opgeslagen als {}.
+
 Removed from this computer
 Van deze computer verwijderd
 
@@ -13008,6 +13759,9 @@ Identieke meldingen vervangen
 Replace and find again
 Vervangen en opnieuw zoeken
 
+Replace applies to files only. It skips the other conflicts.
+Vervangen geldt alleen voor bestanden. Andere conflicten worden overgeslagen.
+
 Replace the one-time code of your login {} with the one this page shows?
 De eenmalige code van uw login {} vervangen door die op deze pagina?
 
@@ -13040,6 +13794,9 @@ Pakketbronnen
 
 Repository
 Repository
+
+Repository:
+Repository:
 
 Req/hr
 Verz./u
@@ -13100,6 +13857,9 @@ Grootte wijzigen…
 
 Resolution:
 Resolutie:
+
+Response
+Antwoord
 
 Responsiveness
 Reactievermogen
@@ -13233,6 +13993,9 @@ Updates hervatten
 Resumed another conversation
 Hervatte een ander gesprek
 
+Resumed conversation {}
+Gesprek {} hervat
+
 Resumes at its next start
 Wordt hervat bij de volgende start
 
@@ -13356,6 +14119,9 @@ Tegels draaien
 Rotate the tiles back
 Tegels terugdraaien
 
+Rotation:
+Rotatie:
+
 Round trip
 Retourtijd
 
@@ -13404,6 +14170,12 @@ Draait al
 Running for {}
 Draait al {}
 
+Running now
+Nu actief
+
+Running only
+Alleen actief
+
 Running sudo as {}
 sudo uitvoeren als {}
 
@@ -13434,6 +14206,9 @@ Draait als {}: {}
 
 Runs command directly.
 Voert de opdracht direct uit.
+
+Runs every {} s
+Draait elke {} s
 
 Runs on
 Draait op
@@ -13693,6 +14468,9 @@ Opslaan…
 Scala
 Scala
 
+Scale:
+Schaal:
+
 Scan
 Scannen
 
@@ -13743,6 +14521,12 @@ Schermopnamen
 
 Screen Saver
 Schermbeveiliging
+
+Screen is blank.
+Het scherm is leeg.
+
+Screen name is too long (at most {} bytes).
+De schermnaam is te lang (maximaal {} bytes).
 
 Screens
 Schermen
@@ -13804,6 +14588,9 @@ Zoeken: naam, opdracht, user:, state:, kind:
 Search: names, CVEs, kind:, severity:, repo:
 Zoeken: namen, CVE’s, kind:, severity:, repo:
 
+Search: words, kind:, result:, since:
+Zoek: woorden, kind:, result:, since:
+
 Search: words, program:, level:, since:
 Zoeken: woorden, program:, level:, since:
 
@@ -13816,6 +14603,9 @@ Tweede
 Second folder
 Tweede map
 
+Second:
+Tweede:
+
 Secondary click (three: middle)
 Secundaire klik (drie vingers: middelklik)
 
@@ -13824,6 +14614,9 @@ Onderdeel
 
 Section:
 Onderdeel:
+
+Section: {}
+Onderdeel: {}
 
 Secure Note
 Beveiligde notitie
@@ -13884,6 +14677,9 @@ Selecteer een opgeslagen bestand om het te openen.
 
 Select a transaction to see what it did to each package.
 Selecteer een transactie om te zien wat er met elk pakket is gebeurd.
+
+Select an item above to preview its file, pin, question, job or words here.
+Selecteer hierboven een onderdeel om bestand, pin, vraag, job of tekst hier te bekijken.
 
 Select an item to read it whole.
 Selecteer een item om het helemaal te lezen.
@@ -13967,6 +14763,9 @@ Opnieuw verzonden
 Sent again by the server
 Opnieuw verzonden door de server
 
+Sent as harness command
+Verzonden als harnasopdracht
+
 Sent to {} at {}, with {}.
 Verzonden naar {} om {}, met {}.
 
@@ -13975,6 +14774,9 @@ Verzonden naar {} om {}.
 
 Sent.
 Verzonden.
+
+Sep
+sep.
 
 Separated by spaces
 Gescheiden door spaties
@@ -14060,11 +14862,17 @@ Instellen
 Set Up Again
 Opnieuw instellen
 
+Set Up Again installs the matching host helper and updates Agent Screens.
+Opnieuw instellen installeert het bijbehorende hosthulpprogramma en werkt Agentschermen bij.
+
 Set Up Again…
 Opnieuw instellen…
 
 Set Up Agent Screens
 Agentschermen instellen
+
+Set Up Agent Screens on this host again to export non-adjacent actions.
+Stel Agent Screens opnieuw in op deze host om niet-aaneengesloten acties te exporteren.
 
 Set Up Agent Screens on “{}” again to clear a screen’s history from here.
 Kies opnieuw ‘Agentschermen instellen’ voor ‘{}’ om de geschiedenis van een scherm van hieruit te wissen.
@@ -14164,6 +14972,9 @@ Voor de hele computer ingesteld door {}{}.
 
 Set up ({} looks).
 Ingesteld ({} metingen).
+
+Set up a dedicated Armada host to use elevation.
+Stel een aparte Armada-host in om rechten te verhogen.
 
 Set up this host or open Hosts… above to connect.
 Stel deze host in of open hierboven Hosts… om verbinding te maken.
@@ -14327,6 +15138,9 @@ Kortst
 Show
 Tonen
 
+Show Agent
+Agent tonen
+
 Show Agent Tree
 Agentboom tonen
 
@@ -14417,6 +15231,9 @@ Herstelmodus hier tonen
 Show Ruler
 Liniaal tonen
 
+Show Screens
+Schermen tonen
+
 Show Shortcuts
 Sneltoetsen tonen
 
@@ -14425,6 +15242,9 @@ Zijbalk tonen
 
 Show Source
 Broncode tonen
+
+Show Stopped
+Gestopte tonen
 
 Show Toolbars
 Werkbalken tonen
@@ -14444,6 +15264,9 @@ Pictogrammen tonen in het Deskbar-menu
 Show in Activity Monitor
 Tonen in Activiteitenweergave
 
+Show in Agent Pins
+Tonen in Agentpins
+
 Show in Context
 In context tonen
 
@@ -14452,6 +15275,12 @@ Tonen in bestandsbeheer
 
 Show in Folder
 In map tonen
+
+Show in Jobs
+Tonen in Jobs
+
+Show in Olo Rex Client
+Toon in Olo Rex Client
 
 Show in Tracker
 In Tracker tonen
@@ -14467,6 +15296,9 @@ Tonen op AirPlay
 
 Show on All Workspaces
 Op alle werkbladen tonen
+
+Show on Status
+Tonen bij Status
 
 Show on all workspaces
 Op alle werkbladen tonen
@@ -14510,11 +15342,17 @@ Tonen:
 Showing its code
 Code zichtbaar
 
+Showing the first {} of {}. Save the file to read the rest.
+Eerste {} van {} getoond. Sla het bestand op om de rest te lezen.
+
 Showing the forecast from {}.
 Weersverwachting van {}.
 
 Shown
 Getoond
+
+Shown at 2× or more: text is drawn exactly as designed, as on Retina displays.
+Bij 2× of meer wordt tekst getekend zoals ontworpen, net als op Retina-schermen.
 
 Shows notifications and keeps them for later.
 Toont meldingen en bewaart ze voor later.
@@ -14699,6 +15537,9 @@ Skills
 Skills: {}
 Skills: {}
 
+Skip
+Overslaan
+
 Skip all harness approval prompts. Restarts gracefully when idle and resumes.
 Alle goedkeuringsvragen van de harness overslaan. Herstart rustig wanneer inactief en gaat verder.
 
@@ -14803,6 +15644,9 @@ Softwarelicentie
 
 Software Update
 Software-update
+
+Software Update…
+Software-update…
 
 Sol 6.1
 Sol 6.1
@@ -14942,6 +15786,9 @@ Opnieuw beginnen…
 Start Project (Up)
 Project starten (Up)
 
+Start Screen
+Scherm starten
+
 Start Terminal Here
 Terminal hier starten
 
@@ -14960,6 +15807,9 @@ Begin of einde van de regel
 Start the Agent
 Agent starten
 
+Start the agent before elevating it.
+Start de agent voordat je de rechten verhoogt.
+
 Start this step over
 Deze stap opnieuw beginnen
 
@@ -14971,6 +15821,9 @@ Beginnen met ‘Te doen’ en ‘Bezig’
 
 Started
 Gestart
+
+Started a new conversation
+Nieuw gesprek gestart
 
 Started before pool settings changed · restart recommended
 Gestart voordat de poolinstellingen wijzigden · herstart aanbevolen
@@ -15106,6 +15959,9 @@ Stoppen na deze stap
 Stop All
 Alles stoppen
 
+Stop Controlling
+Bediening loslaten
+
 Stop Ignoring
 Niet langer negeren
 
@@ -15145,6 +16001,9 @@ Systeemdienst olo-armadad.service stoppen en verwijderen
 Stop and remove user olo-armadad.service for {}
 Gebruikersdienst olo-armadad.service van {} stoppen en verwijderen
 
+Stop asked
+Stoppen gevraagd
+
 Stop charging at {}% (and start again below {}%)
 Opladen stoppen bij {}% (hervatten onder {}%)
 
@@ -15160,11 +16019,27 @@ Synchronisatie met {} stoppen? De onderdelen van deze accounts en nog niet verzo
 Stop the upload: what came of it is taken away on the host.
 Upload stoppen: wat al is aangekomen, wordt van de host verwijderd.
 
+Stop {n} Screens
+one: {n} scherm stoppen
+other: {n} schermen stoppen
+
+Stop {} before updating Agent Screens.
+Stop {} voordat je Agentschermen bijwerkt.
+
+Stop {} of {} Screens
+{} van {} schermen stoppen
+
 Stop {} to choose its conversation.
 Stop {} om het gesprek te kiezen.
 
+Stop {} to update Agent Screens without interrupting running sessions.
+Stop {} om Agentschermen bij te werken zonder actieve sessies te onderbreken.
+
 Stop “{}” updating itself?
 Stoppen met het automatisch bijwerken van ‘{}’?
+
+Stop “{}”{}? The agent’s programs close and unsaved work is lost. Start Screen opens it again with its history.
+‘{}’{} stoppen? De programma’s van de agent sluiten en niet-opgeslagen werk gaat verloren. Met Scherm starten open je het weer met de geschiedenis.
 
 Stopped
 Gestopt
@@ -15186,6 +16061,13 @@ Gestopt vóór stap {} van {} ({}). Er zijn geen verdere wijzigingen gemaakt.
 
 Stopped part way, {}
 Voortijdig gestopt, {}
+
+Stopped the screen {}.
+Scherm {} gestopt.
+
+Stopped {n} screens.
+one: {n} scherm gestopt.
+other: {n} schermen gestopt.
 
 Stopped · {}
 Gestopt · {}
@@ -15235,6 +16117,9 @@ Stopt uw gebruikersdaemon van Olo Agent Armada zonder rex.service of olo-pool.se
 Store
 Opslag
 
+Stream closed: {}
+Stream gesloten: {}
+
 Stretch the charge and keep everyday work responsive.
 De lading rekken en dagelijks werk vlot houden.
 
@@ -15243,6 +16128,9 @@ Langer werken op de resterende acculading, terwijl dagelijkse taken vlot blijven
 
 Strikeout
 Doorhalen
+
+Stripes:
+Kleurstroken:
 
 Strong
 Sterk
@@ -15303,6 +16191,9 @@ Zon {}–{}
 
 Sunday
 Zondag
+
+Super (⌘, the Windows key)
+Super (⌘, de Windows-toets)
 
 SuperString, by Jon Watte
 SuperString, van Jon Watte
@@ -15517,6 +16408,12 @@ Intrekken
 Take Back…
 Terugnemen…
 
+Take Control
+Bediening overnemen
+
+Take Control…
+Besturing overnemen…
+
 Take Screenshot
 Schermafdruk maken
 
@@ -15534,6 +16431,9 @@ Besturing overnemen of teruggeven
 
 Taken
 Overgenomen
+
+Taking Control…
+Bediening overnemen…
 
 Tap
 Tik
@@ -15561,6 +16461,9 @@ Takenlijst
 
 Teal
 Groenblauw
+
+Technology:
+Technologie:
 
 Telegram
 Telegram
@@ -15700,6 +16603,9 @@ Die host heeft geen sessie om door te sturen. Maak er eerst verbinding mee en op
 That host’s Rex server can’t be looked after from here: it isn’t reached over SSH as an account.
 De Rex-server van die host kan niet vanaf hier worden beheerd: deze wordt niet als account via SSH bereikt.
 
+That is the official Olo repository.
+Dat is de officiële Olo-repository.
+
 That isn't a telephone number or an address.
 Dit is geen telefoonnummer of adres.
 
@@ -15783,6 +16689,9 @@ De nieuwe build
 
 The Rex server isn’t connected.
 De Rex-server is niet verbonden.
+
+The SSH agent has no keys to try for {}.
+De SSH-agent heeft geen sleutels om te proberen voor {}.
 
 The SSH keys that sign in to {} will sign in to {} too.
 De SSH-sleutels die zich aanmelden op {} melden zich ook aan op {}.
@@ -15971,6 +16880,12 @@ Het trefferpercentage van vandaag, de bezette plaatsen in de pool en de builds e
 The default words, under a line that names no one.
 De standaardwoorden, onder een regel die niemand noemt.
 
+The destination changed during the upload. Check these names on the host: {}.
+De bestemming is gewijzigd tijdens de upload. Controleer deze namen op de host: {}.
+
+The destination folder changed. Open it and start the upload again.
+De doelmap is gewijzigd. Open die en start de upload opnieuw.
+
 The device couldn't be disconnected.
 De verbinding met het apparaat kon niet worden verbroken.
 
@@ -16046,6 +16961,15 @@ De host sloot de lijn waarover hij deze app vertelt wat er gebeurt.
 The host couldn’t be asked: {}
 De host kon niet worden gevraagd: {}
 
+The host couldn’t finish the upload. {}
+De host kon de upload niet afronden. {}
+
+The host couldn’t read an upload record. Start the upload again.
+De host kon een uploadvermelding niet lezen. Start de upload opnieuw.
+
+The host did not return a live run for elevation.
+De host heeft geen actieve uitvoering teruggegeven om rechten aan te verlenen.
+
 The host didn’t answer
 De host antwoordde niet
 
@@ -16067,6 +16991,15 @@ De host zei niet wat voor computer hij is.
 The host didn’t show its terminal.
 De host liet zijn terminal niet zien.
 
+The host expected a choice for the upload. Start the upload again.
+De host verwachtte een keuze. Start de upload opnieuw.
+
+The host expected the list of files to upload. Start the upload again.
+De host verwachtte de lijst met bestanden. Start de upload opnieuw.
+
+The host lost the connection while finishing the upload. Check the folder for the uploaded files.
+De verbinding viel weg bij het afronden van de upload. Controleer de map op geüploade bestanden.
+
 The host ran it again but didn’t say as what.
 De host heeft hem opnieuw uitgevoerd, maar zei niet als welke job.
 
@@ -16075,6 +17008,9 @@ De host leest zijn geschiedenis één keer na een update, om die hier te tonen: 
 
 The host said nothing for {} seconds.
 De host zei {} seconden niets.
+
+The host sent an unexpected upload answer. Start the upload again.
+De host gaf een onverwacht antwoord. Start de upload opnieuw.
 
 The host stopped telling of its screens.
 De host vertelt niet meer over zijn schermen.
@@ -16260,6 +17196,9 @@ The oldest was last changed {n} days ago.
 one: Het oudste is {n} dag geleden voor het laatst gewijzigd.
 other: Het oudste is {n} dagen geleden voor het laatst gewijzigd.
 
+The one installed on this computer
+De versie die op deze computer is geïnstalleerd
+
 The one it started on
 Die bij de start
 
@@ -16377,6 +17316,18 @@ De rechterrand
 The screen
 Het scherm
 
+The screen couldn’t be started: {}
+Het scherm kon niet worden gestart: {}
+
+The screen or its connection changed. Try again.
+Het scherm of de verbinding is gewijzigd. Probeer het opnieuw.
+
+The screenshot couldn’t be made: {}
+De schermafbeelding kon niet worden gemaakt: {}
+
+The screenshot “{}” is saved.
+De schermafbeelding ‘{}’ is opgeslagen.
+
 The server answered {}{}.
 De server antwoordde {}{}.
 
@@ -16479,11 +17430,29 @@ De twee wachtwoorden komen niet overeen.
 The upgrade to Fedora {} is downloaded and waits for the computer to restart.
 De upgrade naar Fedora {} is gedownload en wacht op een herstart van de computer.
 
+The upload contains a repeated or reserved name. Rename the item and try again.
+De upload bevat een dubbele of gereserveerde naam. Hernoem het item en probeer opnieuw.
+
+The upload lists its roots out of order. Choose the files again.
+De items op het hoogste niveau staan niet op volgorde. Kies de bestanden opnieuw.
+
 The upload said no folder of its own.
 De upload gaf geen eigen map op.
 
+The upload’s temporary file changed.
+Het tijdelijke uploadbestand is gewijzigd.
+
+The upload’s temporary folder changed.
+De tijdelijke uploadmap is gewijzigd.
+
 The user session's systemd didn't answer.
 Systemd van de gebruikerssessie heeft niet geantwoord.
+
+The video couldn’t be made: {}
+De video kon niet worden gemaakt: {}
+
+The video “{}” is saved.
+De video ‘{}’ is opgeslagen.
 
 The voice message couldn’t be recorded ({}).
 Spraakbericht opnemen is mislukt ({}).
@@ -16677,8 +17646,17 @@ Dit touchpad
 This account has a two-step password.
 Dit account heeft een wachtwoord voor tweestapsverificatie.
 
+This action exceeded the host’s size limit and can’t be shown here.
+Deze actie overschrijdt de groottelimiet van de host en kan hier niet worden getoond.
+
 This backup was made by a newer Olo.
 Deze back-up is gemaakt met een nieuwere versie van Olo.
+
+This build doesn’t carry Armada’s elevation files. Use a release.
+Deze build bevat de bestanden voor rechtenverhoging van Armada niet. Gebruik een uitgebrachte versie.
+
+This build of Olo Agent Armada carries no Token Pool for a host of this kind ({}).
+Deze build van Olo Agent Armada bevat geen Token Pool voor dit soort host ({}).
 
 This build of Olo Agent Armada carries no helper for a host of this kind ({}).
 Deze build van Olo Agent Armada heeft geen hulpprogramma voor een host van dit soort ({}).
@@ -16724,6 +17702,9 @@ Dit scherm meldt geen beschikbare weergavemodi.
 
 This event
 Deze afspraak
+
+This file was removed from the host and wasn’t saved on this computer.
+Dit bestand is van de host verwijderd en niet op deze computer opgeslagen.
 
 This folder has {n} Codex rules files
 one: Deze map heeft {n} Codex-regelbestand
@@ -16808,11 +17789,32 @@ Deze host is niet via SSH bereikbaar: de accountstatus kan vanaf hier niet worde
 This host only supports exporting a contiguous range of actions. Select adjacent actions or update Olo on the host to export a filtered subset.
 Deze host kan alleen een aaneengesloten reeks acties exporteren. Selecteer aangrenzende acties, of werk Olo op de host bij om een gefilterde selectie te exporteren.
 
+This host runs Olo {} for Agent Screens. Updating keeps each agent’s screens apart in its own folder.
+Deze host draait Olo {} voor Agentschermen. Bijwerken houdt de schermen van elke agent gescheiden in een eigen map.
+
+This host runs Olo {} for Agent Screens. Updating to {} brings it in step with the daemon.
+Deze host draait Olo {} voor Agentschermen. Bijwerken naar {} brengt het op één lijn met de daemon.
+
+This host runs Olo {} for Agent Screens. Updating to {} keeps each agent’s screens apart in its own folder.
+Deze host draait Olo {} voor Agentschermen. Bijwerken naar {} houdt de schermen van elke agent gescheiden in een eigen map.
+
+This host runs Olo {}, newer than this app ({})
+Deze host draait Olo {}, nieuwer dan deze app ({})
+
+This host runs Olo {}, newer than this app ({}). Update this computer before updating this host.
+Deze host draait Olo {}, nieuwer dan deze app ({}). Werk eerst deze computer bij voordat je deze host bijwerkt.
+
+This host runs Olo {}, which is newer than this app ({}). Running Set Up will replace the daemon with an older build.
+Deze host draait Olo {}, nieuwer dan deze app ({}). Instellen uitvoeren vervangt de daemon door een oudere build.
+
 This host runs an older Olo Agent Armada: there, other agents of a project use only what its lead shares with them. Set the host up again to update it and share its Vault with every agent.
 Deze host draait een ouder Olo Agent Armada: daar gebruiken andere agenten van een project alleen wat de hoofdagent met hen deelt. Stel de host opnieuw in om hem bij te werken en zijn kluis met elke agent te delen.
 
 This host’s Olo Agent Armada is older
 Olo Agent Armada op deze host is ouder
+
+This host’s Olo Agent Armada is older. Update it to upload files.
+Olo Agent Armada op deze host is verouderd. Werk het bij om bestanden te uploaden.
 
 This host’s Olo Agent Armada is older: only files are shown. To update it, choose {}.
 De Olo Agent Armada van deze host is ouder: alleen bestanden worden getoond. Kies {} om hem bij te werken.
@@ -16880,6 +17882,10 @@ Deze kernelbuild is nog niet gecontroleerd: Olo’s module blijft erbuiten tot e
 This keyboard has no backlight.
 Dit toetsenbord heeft geen achtergrondverlichting.
 
+This message had {n} files attached; only its words are filled in.
+one: Dit bericht had {n} bijgevoegd bestand; alleen de tekst wordt ingevuld.
+other: Dit bericht had {n} bijgevoegde bestanden; alleen de tekst wordt ingevuld.
+
 This page is from a sign-in that is no longer waited for. Close it, and begin again in Token Pool.
 Deze pagina hoort bij een aanmelding waarop niet meer wordt gewacht. Sluit haar en begin opnieuw in Token Pool.
 
@@ -16888,6 +17894,12 @@ Deze pagina toont een eenmalige code voor {}. Aan welke login wilt u die toevoeg
 
 This picture can’t be shown: {}.
 Deze afbeelding kan niet worden getoond: {}.
+
+This picture is {} (too large to preview here). Save it to open it.
+Deze afbeelding is {} (te groot voor een voorbeeld hier). Sla deze op om te openen.
+
+This pin is no longer pinned in this project.
+Deze pin is niet meer vastgezet in dit project.
 
 This project’s Vault has no password to type yet.
 De kluis van dit project heeft nog geen wachtwoord om te typen.
@@ -16918,6 +17930,21 @@ De invoer van deze stap zou die van sudo zijn, en sudo vraagt hier om een wachtw
 
 This touchpad doesn't report pressure, so it is left to libinput.
 Dit touchpad geeft geen druk door. Daarom verzorgt libinput de afhandeling.
+
+This touchpad uses libinput's palm rejection.
+libinput negeert palmcontact op dit touchpad.
+
+This upload exceeds 16 TiB. Upload the files in smaller groups.
+De upload overschrijdt 16 TiB. Upload de bestanden in kleinere groepen.
+
+This upload has more than 100,000 items. Upload the folder in smaller groups.
+Meer dan 100.000 items. Upload de map in kleinere groepen.
+
+This upload has more than 32 MiB of path names. Upload the folder in smaller groups.
+De padnamen overschrijden 32 MiB. Upload de map in kleinere groepen.
+
+This upload needs {}. The destination has {} free and keeps {} free. Free some space or wait for another upload to finish.
+De upload heeft {} nodig. De bestemming heeft {} vrij en houdt {} vrij. Maak ruimte vrij of wacht tot een andere upload klaar is.
 
 This will {} and {}.
 Dit zal {} en {}.
@@ -17096,6 +18123,9 @@ Taken:
 To:
 Aan:
 
+To: {}
+Aan: {}
+
 Today
 Vandaag
 
@@ -17119,6 +18149,9 @@ Token Pool vraagt {} te wachten totdat er een quotum wordt vernieuwd.
 
 Token Pool can’t read its record of your clients’ settings
 Token Pool kan zijn overzicht van de instellingen van je clients niet lezen
+
+Token Pool could not hand over while requests were in flight and was left running. Press Update once those requests finish.
+Token Pool kon niet overdragen tijdens lopende verzoeken en bleef draaien. Klik op Bijwerken zodra deze klaar zijn.
 
 Token Pool couldn’t be opened: {}
 Token Pool kon niet worden geopend: {}
@@ -17207,8 +18240,14 @@ Hulpmiddelen
 Top Half
 Bovenste helft
 
+Top Left
+Linksboven
+
 Top Left Quarter
 Kwart linksboven
+
+Top Right
+Rechtsboven
 
 Top Right Quarter
 Kwart rechtsboven
@@ -17263,6 +18302,9 @@ TrackPoint
 
 Tracker
 Tracker
+
+Tracker couldn’t show it: {}
+Tracker kon het niet tonen: {}
 
 Tracker's Open With ▸ offers these for this kind, in this order.
 In ‘Openen met’ toont Tracker voor dit bestandstype deze apps in deze volgorde.
@@ -17573,6 +18615,9 @@ USB-energiebeheer kan het apparaat in slaapstand zetten. De eerste beweging van 
 USB receiver
 USB-ontvanger
 
+USB-C, or Bluetooth when paired
+USB-C of Bluetooth na koppeling
+
 UV index
 UV-index
 
@@ -17762,17 +18807,32 @@ Binnenkort
 Update
 Bijwerken
 
+Update Agent Screens
+Agentschermen bijwerken
+
+Update Agent Screens ({} → {})
+Agentschermen bijwerken ({} → {})
+
+Update Agent Screens (→ {})
+Agentschermen bijwerken (→ {})
+
 Update Interval
 Update-interval
 
 Update Now
 Nu bijwerken
 
+Update Olo host helper
+Olo-hosthulpprogramma bijwerken
+
 Update Olo on the host to attach files to a pin.
 Werk Olo bij op de host om bestanden aan een pin toe te voegen.
 
 Update Olo on the host to place pins.
 Werk Olo bij op de host om pins te plaatsen.
+
+Update Olo on this host to export non-adjacent actions.
+Werk Olo bij op deze host om niet-aaneengesloten acties te exporteren.
 
 Update Olo on {}
 Werk Olo bij op {}
@@ -17813,6 +18873,9 @@ Skills bijwerken
 Update These {}…
 Deze {} bijwerken…
 
+Update Token Pool
+Token Pool bijwerken
+
 Update asks Rex’s repository for a newer version, and installs it if there is one.
 Bijwerken vraagt bij de pakketbron van Rex om een nieuwere versie en installeert deze als die er is.
 
@@ -17821,6 +18884,9 @@ Update beschikbaar
 
 Update every:
 Bijwerken om de:
+
+Update failed: {} ({})
+Bijwerken mislukt: {} ({})
 
 Update hands over to the new one: nothing it’s answering is cut.
 Bijwerken draagt het werk over aan de nieuwe: niets wat hij beantwoordt wordt afgebroken.
@@ -17837,6 +18903,12 @@ olo-armadad en de opdracht ‘oa’ bijwerken
 Update the power service in Olo Doctor to use these policies.
 Werk de energiedienst bij in Olo Doctor om deze regels te gebruiken.
 
+Update this host: {}
+Deze host bijwerken: {}
+
+Update waiting for running screens to stop ({}): {}
+Update wacht op actieve schermen ({}): {}
+
 Updated
 Bijgewerkt
 
@@ -17849,11 +18921,53 @@ Bijgewerkt {} · {}
 Updates
 Updates
 
+Updates Agent Screens ({} → {}) into ~/.local/share/olo/desktop as {} (checked against its checksum, without wallpapers or Chrome). Nothing is replaced while a screen is running.
+Werkt Agentschermen ({} → {}) bij in ~/.local/share/olo/desktop als {} (gecontroleerd op controlesom, zonder achtergronden of Chrome). Er wordt niets vervangen zolang een scherm draait.
+
+Updates Agent Screens in ~/.local/share/olo/desktop as {} (checked against its checksum, without wallpapers or Chrome). Nothing is replaced while a screen is running.
+Werkt Agentschermen bij in ~/.local/share/olo/desktop als {} (gecontroleerd op controlesom, zonder achtergronden of Chrome). Er wordt niets vervangen zolang een scherm draait.
+
+Updates Agent Screens to {} in ~/.local/share/olo/desktop as {} (checked against its checksum, without wallpapers or Chrome). Nothing is replaced while a screen is running.
+Werkt Agentschermen bij naar {} in ~/.local/share/olo/desktop als {} (gecontroleerd op controlesom, zonder achtergronden of Chrome). Er wordt niets vervangen zolang een scherm draait.
+
+Updates Token Pool on this host ({} → {}) as {} using in-place handover so running requests finish without interruption. Accounts and sign-ins are kept as they are.
+Werkt Token Pool op deze host ({} → {}) bij als {} met directe overdracht zodat lopende verzoeken zonder onderbreking afronden. Accounts en aanmeldingen blijven behouden.
+
+Updates Token Pool on this host as {} using in-place handover so running requests finish without interruption. Accounts and sign-ins are kept as they are.
+Werkt Token Pool op deze host bij als {} met directe overdracht zodat lopende verzoeken zonder onderbreking afronden. Accounts en aanmeldingen blijven behouden.
+
+Updates Token Pool on this host to {} as {} using in-place handover so running requests finish without interruption. Accounts and sign-ins are kept as they are.
+Werkt Token Pool op deze host bij naar {} als {} met directe overdracht zodat lopende verzoeken zonder onderbreking afronden. Accounts en aanmeldingen blijven behouden.
+
 Updates are downloaded and wait for the computer to restart: they’re installed then.
 De updates zijn gedownload en worden geïnstalleerd zodra u de computer herstart.
 
 Update…
 Bijwerken…
+
+Updating Agent Screens brings it in step with the daemon.
+Agentschermen bijwerken brengt het op één lijn met de daemon.
+
+Updating Agent Screens enables taking control and stopping screens cleanly.
+Agentschermen bijwerken maakt besturing overnemen en netjes stoppen mogelijk.
+
+Updating Agent Screens in the background…
+Agentschermen wordt op de achtergrond bijgewerkt…
+
+Updating Agent Screens keeps each agent’s screens apart in its own folder.
+Agentschermen bijwerken houdt de schermen van elke agent gescheiden in een eigen map.
+
+Updating Agent Screens to {} brings it in step with the daemon.
+Agentschermen bijwerken naar {} brengt het op één lijn met de daemon.
+
+Updating Agent Screens to {} enables taking control and stopping screens cleanly.
+Agentschermen bijwerken naar {} maakt besturing overnemen en netjes stoppen mogelijk.
+
+Updating Agent Screens to {} keeps each agent’s screens apart in its own folder.
+Agentschermen bijwerken naar {} houdt de schermen van elke agent gescheiden in een eigen map.
+
+Updating {}…
+{} bijwerken…
 
 Updating…
 Bijwerken…
@@ -17863,6 +18977,9 @@ Upgraden
 
 Upgrade & Reload
 Upgraden en herladen
+
+Upgrade Build
+Build bijwerken
 
 Upgrade Fedora
 Fedora upgraden
@@ -17882,17 +18999,50 @@ Alle pakketten van Fedora {} worden nu gedownload terwijl u doorwerkt. Ze worden
 Upload
 Upload
 
+Upload Files and Folders
+Bestanden en mappen uploaden
+
+Upload Name Conflicts
+Naamconflicten bij uploaden
+
+Upload Queued
+Upload in wachtrij
+
 Upload at most:
 Uploadlimiet:
 
+Upload failed. {}
+Upload mislukt. {}
+
 Upload stopped, but {} already in {}’s folder couldn’t be taken away: Agent ▸ Remove Pasted Files… removes them.
 Upload gestopt, maar {} al in de map van {} konden niet worden weggehaald: Agent ▸ Geplakte bestanden verwijderen… verwijdert ze.
+
+Upload stopped.
+Upload gestopt.
 
 Upload stopped: nothing of it is left on the host.
 Upload gestopt: er blijft niets van over op de host.
 
 Uploaded to {}’s folder (another agent is shown now, so nothing was typed): {}
 Geüpload naar de map van {} (er wordt nu een andere agent getoond, dus er is niets getypt): {}
+
+Uploading Olo’s host helper failed.
+Uploaden van Olo’s hosthulpprogramma mislukt.
+
+Uploading Olo’s host helper…
+Olo’s hosthulpprogramma uploaden…
+
+Uploading Olo’s screen helper failed.
+Uploaden van Olo’s schermhulp is mislukt.
+
+Uploading Olo’s screen helper…
+Olo’s schermhulp uploaden…
+
+Uploading Token Pool failed.
+Uploaden van Token Pool mislukt.
+
+Uploading Token Pool…
+Token Pool uploaden…
 
 Uploading binary over SSH failed.
 Het uploaden van het binaire bestand via SSH is mislukt.
@@ -17918,6 +19068,9 @@ Uploaden…
 Uploads the olo-armadad this app carries for the host’s machine into a new folder of yours alone; then root copies it into a new folder of its own, checks the copy against its SHA-256 checksum, installs /usr/local/bin/olo-armadad from it, and links /usr/local/bin/oa.
 Uploadt de olo-armadad die deze app voor de machine van de host meebrengt naar een nieuwe map van alleen jou; daarna kopieert root die naar een nieuwe eigen map, controleert de kopie met de SHA-256-controlesom, installeert er /usr/local/bin/olo-armadad uit en koppelt /usr/local/bin/oa.
 
+Upload…
+Uploaden…
+
 Uptime:
 Actief sinds:
 
@@ -17942,8 +19095,14 @@ Standaard gebruiken
 Use F1, F2, etc. as standard function keys
 F1, F2 enz. als gewone functietoetsen gebruiken
 
+Use Fork
+Fork gebruiken
+
 Use Google Drive Instead…
 In plaats daarvan Google Drive gebruiken…
+
+Use Installed Chrome
+Geïnstalleerde gebruiken
 
 Use Mine
 Mijne gebruiken
@@ -17983,6 +19142,12 @@ Vernieuwingstegoed gebruiken…
 
 Use a key already in Passwords
 Een al in Passwords bewaarde sleutel gebruiken
+
+Use an Armada release for this host’s architecture.
+Gebruik een Armada-versie voor de architectuur van deze host.
+
+Use an SSH key from your SSH agent or Olo Passwords for an admin account on {}. Use the key from Set Up, or ask the host admin to authorize your key and verify sudo -n true.
+Gebruik een sleutel uit je SSH-agent of Olo Wachtwoorden voor een beheerdersaccount op {}. Gebruik de sleutel van de installatie of vraag de beheerder je sleutel toe te staan en sudo -n true te controleren.
 
 Use any account with sudo access (e.g. admin@build-server or ubuntu@203.0.113.7).
 Gebruik een willekeurig account met sudo-toegang (bijv. admin@build-server of ubuntu@203.0.113.7).
@@ -18113,6 +19278,9 @@ Kluis 9
 Vault Info…
 Kluisinformatie…
 
+Vault Passwords
+Wachtwoorden
+
 Vault:
 Kluis:
 
@@ -18163,6 +19331,9 @@ De processor decodeert de video. {}
 
 View
 Weergave
+
+View Screens
+Schermen bekijken
 
 View Source
 Bron weergeven
@@ -18227,8 +19398,14 @@ In afwachting
 Waiting for Ethernet
 Wachten op ethernet
 
+Waiting for Your Choice…
+Wachten op je keuze…
+
 Waiting for a key from Olo Passwords
 Wachten op een sleutel uit Olo Passwords
+
+Waiting for an answer
+Wacht op antwoord
 
 Waiting for another fix to finish…
 Wacht tot een andere herstelactie klaar is…
@@ -18247,6 +19424,9 @@ Wachten…
 
 Waiting for power
 Wachten op netvoeding
+
+Waiting for running screens to stop: {}. Stop them to update without interrupting running sessions.
+Wacht tot actieve schermen stoppen: {}. Stop ze om bij te werken zonder actieve sessies te onderbreken.
 
 Waiting for the host
 Wacht op de host
@@ -18290,6 +19470,9 @@ Wacht op {} en {} andere
 Waiting for {} sign-in URL from host…
 Wachten op de aanmeld-URL voor {} van de host…
 
+Waiting for {} to stop
+Wachten tot {} stopt
+
 Waiting for {}…
 Wacht op {}…
 
@@ -18298,6 +19481,9 @@ Wachten op toestemming van ‘{}’. Zet de opties voor deze computer aan in de 
 
 Waiting now
 Wacht nu
+
+Waiting on you
+Wacht op u
 
 Waiting: {}
 Wachten: {}
@@ -18803,6 +19989,10 @@ Staat dit aan, dan draait een gewekt programma meteen als de processors bezet zi
 With this on, a program woken while the processors are busy runs at once instead of waiting up to a millisecond for the kernel’s next tick (full preemption).
 Staat dit aan, dan draait een gewekt programma meteen als de processors bezet zijn, in plaats van tot een milliseconde te wachten op de volgende tick van de kernel (full preemption).
 
+With {n} files attached
+one: Met 1 bijgevoegd bestand
+other: Met {n} bijgevoegde bestanden
+
 Withdrawn by {}
 Ingetrokken door {}
 
@@ -18932,17 +20122,32 @@ Gisteren {}
 You
 Jij
 
+You asked for changes
+U vroeg om wijzigingen
+
 You can keep using {} meanwhile.
 U kunt {} intussen blijven gebruiken.
 
 You can keep using {} while your files are copied. Then it stops for good, after a last copy of what changed; its files are kept.
 U kunt {} blijven gebruiken terwijl uw bestanden worden gekopieerd. Daarna stopt het voorgoed, na een laatste kopie van wat er veranderd is; de bestanden blijven bewaard.
 
+You chose {}
+U koos {}
+
 You don't have permission to see inside this folder.
 U hebt geen toestemming om de inhoud van deze map te bekijken.
 
 You don’t have permission to read it in 1Password.
 U hebt geen toestemming om dit in 1Password te lezen.
+
+You have control
+Je hebt de bediening
+
+You have control of this screen’s pointer and keys.
+Je bedient de aanwijzer en het toetsenbord van dit scherm.
+
+You have control — {}
+Je hebt de bediening: {}
 
 You signed in as {}, not as {}.
 U hebt zich aangemeld als {}, niet als {}.
@@ -19276,6 +20481,12 @@ en nog {}
 answered
 beantwoord
 
+answered by Auto Approve
+beantwoord door ‘Automatisch goedkeuren’
+
+answered by an allow rule
+beantwoord door een toestaansregel
+
 answered by {}
 beantwoord door {}
 
@@ -19309,6 +20520,9 @@ meteen
 at {}
 om {}
 
+at {},{}
+op {},{}
+
 auto approving
 keurt automatisch goed
 
@@ -19323,6 +20537,9 @@ back-up maken
 
 behind
 loopt achter
+
+being controlled
+wordt bediend
 
 bell rang
 bel ging
@@ -19395,6 +20612,9 @@ bezig met opladen, vol over {}
 
 command
 opdracht
+
+compact
+compact
 
 compile going on
 compilatie bezig
@@ -19647,6 +20867,9 @@ is geen tekst op regel {} kolom {}
 it can’t be read as a PNG or a JPEG
 het kan niet als PNG of JPEG worden gelezen
 
+it can’t be read as a picture
+het kan niet als afbeelding worden gelezen
+
 it changed as it was read ({} of {})
 het veranderde tijdens het lezen ({} van {})
 
@@ -19665,14 +20888,29 @@ het stopte voordat alles binnen was
 it is a socket or a device, which can’t be copied
 het is een socket of een apparaat en kan niet worden gekopieerd
 
+it is another project’s
+het hoort bij een ander project
+
+it is being controlled: it must be handed back first
+het wordt bediend: het moet eerst worden teruggegeven
+
 it is bigger than a pin’s picture can be
 het is groter dan een afbeelding van een pin mag zijn
+
+it is bigger than an inline preview allows
+het is groter dan een voorbeeld toestaat
+
+it is no longer on the host
+het staat niet meer op de host
 
 it is on a different volume from the Trash, so it can only be deleted
 staat op een ander volume dan de prullenbak en kan alleen definitief worden verwijderd
 
 it took too long
 het duurde te lang
+
+it was started again
+het is opnieuw gestart
 
 its accounts are behind
 accounts lopen achter
@@ -19978,6 +21216,9 @@ olo-agent-armada heeft hier sudo zonder wachtwoord, van een eerdere instelling: 
 olo-armadad and the “oa” command are already installed, active, and healthy on this host. No changes are needed — save the connection to start using it now.
 olo-armadad en de opdracht ‘oa’ zijn al geïnstalleerd, actief en gezond op deze host. Er zijn geen wijzigingen nodig — sla de verbinding op om hem nu te gaan gebruiken.
 
+olo-armadad didn’t answer
+olo-armadad gaf geen antwoord
+
 olo-armadad gets them when it next starts.
 olo-armadad krijgt ze bij zijn volgende start.
 
@@ -20008,6 +21249,9 @@ op accu
 on battery: it waits for power
 op accuvoeding: wacht op netvoeding
 
+on host {}
+op {}
+
 on this computer
 op deze computer
 
@@ -20019,6 +21263,9 @@ op {}
 
 on {} at {}
 op {} om {}
+
+once
+één keer
 
 one a day for ever
 onbeperkt één per dag
@@ -20105,6 +21352,9 @@ uit het archief
 overdue, {}
 te laat, {}
 
+owner/name
+eigenaar/naam
+
 part of the screen
 een deel van het scherm
 
@@ -20135,6 +21385,9 @@ proces {}
 pull request #{} {}{}
 pull request #{} {}{}
 
+putting it in place
+op zijn plaats zetten
+
 quitting in {} s at most
 stopt binnen {} s
 
@@ -20164,8 +21417,14 @@ herstellen
 root, with sudo as {}
 root, met sudo als {}
 
+running
+draait
+
 running again
 draait weer
+
+running in {}
+draait in {}
 
 sav, sv2
 sav, sv2
@@ -20218,6 +21477,9 @@ ssh, git en andere programma’s gebruiken de SSH-sleutels in Passwords om zich 
 ssh://you@host or host.ts.net
 ssh://naam@host of host.ts.net
 
+started, pid {}
+gestart, PID {}
+
 starting
 start
 
@@ -20238,6 +21500,9 @@ sudo vraagt op deze host om een wachtwoord
 
 sudo typed at a shell asks in a window of Olo’s, where Touch ID and a security key answer too. A command with no terminal, as an agent’s, always asks there.
 Als u sudo in een shell typt, vraagt een venster van Olo erom; daar antwoorden Touch ID en een beveiligingssleutel ook. Een opdracht zonder terminal, zoals die van een agent, vraagt altijd daar.
+
+sudo without a password · {} min left · ends {}
+sudo zonder wachtwoord · nog {} min · eindigt om {}
 
 systemd is required on the target host
 systemd is vereist op de doelhost
@@ -20404,6 +21669,9 @@ het verzoek is mislukt
 the rest didn’t come: {}
 de rest kwam niet aan: {}
 
+the saved copy changed since it was sent
+de opgeslagen kopie is gewijzigd sinds het verzenden
+
 the screen
 het scherm
 
@@ -20439,6 +21707,9 @@ de vensterserver
 
 the {} didn't get going: {}
 {} startte niet: {}
+
+then “{}” in front
+daarna ‘{}’ op de voorgrond
 
 there isn’t one for {}
 niet beschikbaar voor {}
@@ -20516,6 +21787,9 @@ de tijdelijke limiet van uw sleutel op tomorrow.io is bereikt{}
 too large; not read
 te groot; niet gelezen
 
+took {} ms
+duurde {} ms
+
 turned off
 uitgeschakeld
 
@@ -20554,6 +21828,9 @@ tot {} dpi
 
 up to {} today
 vandaag tot {}
+
+up {}
+actief sinds {}
 
 update the host first
 werk eerst de host bij
@@ -20695,6 +21972,10 @@ other: {n} achtergrondprocessen hebben lagere prioriteit
 one: {n} afspraak gevonden
 other: {n} afspraken gevonden
 
+{n} Items Selected
+one: {n} onderdeel geselecteerd
+other: {n} onderdelen geselecteerd
+
 {n} Jobs Selected
 one: {n} job geselecteerd
 other: {n} jobs geselecteerd
@@ -20706,6 +21987,10 @@ other: Nog {n} in Agenda…
 {n} SSH keys
 one: {n} SSH-sleutel
 other: {n} SSH-sleutels
+
+{n} Screens Selected
+one: {n} scherm geselecteerd
+other: {n} schermen geselecteerd
 
 {n} Token Pool accounts can’t serve
 one: {n} account in de Token Pool is niet bruikbaar
@@ -20727,9 +22012,16 @@ other: {n} accounts toegevoegd.
 one: {n} account bijgewerkt.
 other: {n} accounts bijgewerkt.
 
+{n} actions
+other: {n} acties
+
 {n} agent screens are running. Click to watch them.
 one: {n} agentscherm actief. Klik om mee te kijken.
 other: {n} agentschermen actief. Klik om mee te kijken.
+
+{n} agents
+one: {n} agent
+other: {n} agenten
 
 {n} agents are cut off from the daemon: their sockets were removed and couldn’t be made again. Start them again.
 one: {n} agent is afgesneden van de daemon: zijn sockets zijn verwijderd en konden niet opnieuw worden gemaakt. Start hem opnieuw.
@@ -20815,6 +22107,9 @@ other: {n} eerdere stappen voltooid — klik op Opnieuw proberen om de host opni
 one: {n} afspraak
 other: {n} afspraken
 
+{n} failed
+other: {n} mislukt
+
 {n} files
 one: {n} bestand
 other: {n} bestanden
@@ -20875,6 +22170,10 @@ other: {n} uur
 one: {n} uur geleden
 other: {n} uur geleden
 
+{n} in other projects
+one: {n} in een ander project
+other: {n} in andere projecten
+
 {n} items
 one: {n} onderdeel
 other: {n} onderdelen
@@ -20923,6 +22222,14 @@ other: {n} bewaard
 one: {n} vergrendeling
 other: {n} vergrendelingen
 
+{n} messages are held behind an unknown screen.
+one: {n} bericht wordt achter een onbekend scherm vastgehouden.
+other: {n} berichten worden achter een onbekend scherm vastgehouden.
+
+{n} messages were held behind an unknown screen.
+one: {n} bericht werd achter een onbekend scherm vastgehouden.
+other: {n} berichten werden achter een onbekend scherm vastgehouden.
+
 {n} minutes
 one: {n} minuut
 other: {n} minuten
@@ -20938,6 +22245,10 @@ other: Nog {n} regels worden niet getoond: het wordt niet aangeboden om te kopi�
 {n} more waiting
 one: nog {n} in afwachting
 other: nog {n} in afwachting
+
+{n} need you
+one: {n} heeft u nodig
+other: {n} hebben u nodig
 
 {n} new items in Activity
 one: {n} nieuw item in Activiteit
@@ -20966,6 +22277,10 @@ other: Er staan {n} updates voor Fedora {} klaar. Installeer die eerst in Update
 {n} of them SSH keys
 one: waarvan {n} SSH-sleutel
 other: waarvan {n} SSH-sleutels
+
+{n} of them are being controlled: each can be stopped once it is handed back.
+one: {n} ervan wordt bediend: het kan worden gestopt zodra het is teruggegeven.
+other: {n} ervan worden bediend: elk kan worden gestopt zodra het is teruggegeven.
 
 {n} other private keys in ~/.ssh
 one: {n} andere privésleutel in ~/.ssh
@@ -21063,6 +22378,10 @@ other: {n} gedeelde schermen. Klik om het delen te stoppen.
 one: {n} scherm
 other: {n} schermen
 
+{n} screens are in other projects.
+one: {n} scherm staat in een ander project.
+other: {n} schermen staan in andere projecten.
+
 {n} screens shown on AirPlay receivers. Click to pause or stop them.
 one: {n} scherm op AirPlay. Klik om te pauzeren of te stoppen.
 other: {n} schermen op AirPlay. Klik om te pauzeren of te stoppen.
@@ -21099,9 +22418,25 @@ other: {n} deelsessies, ook met bediening. Klik om te stoppen.
 one: {n} plaats
 other: {n} plaatsen
 
+{n} stopped screens are hidden. Choose Show Stopped to list them.
+one: {n} gestopt scherm is verborgen. Kies Gestopte tonen om het te zien.
+other: {n} gestopte schermen zijn verborgen. Kies Gestopte tonen om ze te zien.
+
+{n} stopped, hidden
+one: {n} gestopt, verborgen
+other: {n} gestopt, verborgen
+
+{n} stopped, hidden.
+one: {n} gestopt, verborgen.
+other: {n} gestopt, verborgen.
+
 {n} sync changes to review
 one: {n} synchronisatiewijziging om te controleren
 other: {n} synchronisatiewijzigingen om te controleren
+
+{n} terminals
+one: {n} terminal
+other: {n} terminals
 
 {n} times
 one: {n} keer
@@ -21138,6 +22473,10 @@ other: {n} weken
 {n} were already there.
 one: {n} stond er al.
 other: {n} stonden er al.
+
+{n} working
+one: {n} bezig
+other: {n} bezig
 
 {}  ·  Set up with nothing
 {}  ·  Geen instelopdracht
@@ -21184,6 +22523,9 @@ other: {n} stonden er al.
 {} ({} a minute)
 {} ({} per minuut)
 
+{} ({} driver) draws {}
+{} ({}-stuurprogramma) tekent {}
+
 {} ({} more)
 {} (nog {})
 
@@ -21195,6 +22537,12 @@ other: {n} stonden er al.
 
 {} ({})
 {} ({})
+
+{} ({}) could not sign in. {}
+{} ({}) kon niet inloggen. {}
+
+{} ({}) signed in. The account could not run sudo without a password.
+{} ({}) is ingelogd. Het account kon sudo niet zonder wachtwoord uitvoeren.
 
 {} A workspace starts with this; choose its own from Deskbar's tray.
 {} Elk werkblad begint hiermee. Kies per werkblad een eigen instelling via het systeemvak van de Deskbar.
@@ -21289,6 +22637,9 @@ Instellingen voor {}…
 {} accounts
 {} accounts
 
+{} ago
+{} geleden
+
 {} ago · click a graph for another moment
 {} geleden · klik op een grafiek voor een ander tijdstip
 
@@ -21345,6 +22696,9 @@ In de prullenbak gebleven: {} en {} meer.
 
 {} asks: {}
 {} vraagt: {}
+
+{} at most
+maximaal {}
 
 {} at {}
 {} om {}
@@ -21499,6 +22853,9 @@ inspanning {}
 {} failed as it started (exit {}).
 {} mislukte bij het starten (exit {}).
 
+{} failed: {}. Press Update to try again.
+{} mislukt: {}. Klik op Bijwerken om het opnieuw te proberen.
+
 {} files at once is more than Olo Agent Armada pastes ({} at most).
 {} bestanden tegelijk is meer dan Olo Agent Armada plakt (hooguit {}).
 
@@ -21529,6 +22886,12 @@ inspanning {}
 {} freed
 {} vrijgemaakt
 
+{} from {}
+{} van {}
+
+The histories and pictures of {} will be deleted. Each screen’s Chrome profile and other files will go to Trash on the host.
+De geschiedenis en afbeeldingen van {} worden verwijderd. De Chrome-profielen en overige bestanden gaan naar de prullenmand op de host.
+
 {} graphics:
 {}-graphics:
 
@@ -21547,8 +22910,20 @@ inspanning {}
 {} has changed · open Armada again
 {} is gewijzigd · open Armada opnieuw
 
+{} has had this since {} and hasn’t answered.
+{} heeft dit sinds {} en heeft niet geantwoord.
+
+{} has had this since {}.
+{} heeft dit sinds {}.
+
 {} has no Token Pool of its own yet. Install puts one there; its accounts are its own.
 {} heeft nog geen eigen Token Pool. Installeren zet er daar een neer; zijn accounts zijn van hemzelf.
+
+{} has no releases for {}.
+{} heeft geen versies voor {}.
+
+{} has no releases.
+{} heeft geen versies.
 
 {} has this in its inbox: it’s given to it at its prompt.
 {} heeft dit in zijn postvak: het wordt het bij zijn prompt gegeven.
@@ -21696,6 +23071,9 @@ inspanning {}
 
 {} is ready, made {} ({} to download). Install it? Olo downloads it in the background and switches to it when it's done: your windows stay open.{}
 {} staat klaar, gemaakt {} ({} te downloaden). Installeren? Olo downloadt op de achtergrond en schakelt na afloop over. Uw vensters blijven open.{}
+
+{} is ready. Click to open Software Update.
+{} staat klaar. Klik om Software-update te openen.
 
 {} is ready. Click to upgrade.
 {} staat klaar. Klik om bij te werken.
@@ -22000,6 +23378,9 @@ Van elk frame is {} beschikbaar om te tekenen. Een frame begint {} na de vertica
 {} of {} to change
 {} van {} te wijzigen
 
+{} of {} · {}
+{} van {} · {}
+
 {} on Workspace {}
 {} op werkblad {}
 
@@ -22035,6 +23416,9 @@ Van elk frame is {} beschikbaar om te tekenen. Een frame begint {} na de vertica
 
 {} pressed in the last minute
 {} ingedrukt in de afgelopen minuut
+
+{} pressed {}
+{} drukte op {}
 
 {} profile · not in force: {}
 Profiel {} · niet actief: {}
@@ -22150,6 +23534,12 @@ In de prullenbak gebleven: {}.
 {} to deal with, {}
 {} te behandelen, {}
 
+{} to download · {}
+{} te downloaden · {}
+
+{} to download.
+{} te downloaden.
+
 {} to nice {}
 {} naar nice {}
 
@@ -22176,6 +23566,9 @@ meestal {}, {} op het 99e percentiel, langste {} ({} metingen in de afgelopen mi
 
 {} updates selected
 {} updates geselecteerd
+
+{} upload names are already taken.
+{} namen in deze upload zijn al in gebruik.
 
 {} uses the Token Pool from its next request.
 {} gebruikt de Token Pool vanaf zijn volgende verzoek.
@@ -22222,6 +23615,12 @@ meestal {}, {} op het 99e percentiel, langste {} ({} metingen in de afgelopen mi
 {} was turned on.
 {} is ingeschakeld.
 
+{} wasn’t deleted: {}.
+{} is niet verwijderd: {}.
+
+{} wasn’t stopped: {}.
+{} is niet gestopt: {}.
+
 {} were not imported. “{}”: {}
 {} zijn niet geïmporteerd. ‘{}’: {}
 
@@ -22237,6 +23636,9 @@ meestal {}, {} op het 99e percentiel, langste {} ({} metingen in de afgelopen mi
 {} words a minute · {}% right
 {} woorden per minuut · {}% goed
 
+{} {}, {}
+{1} {0}, {2}
+
 {} {}, {} there
 {} {}, {} daar aanwezig
 
@@ -22245,6 +23647,9 @@ meestal {}, {} op het 99e percentiel, langste {} ({} metingen in de afgelopen mi
 
 {} µs a report typically, the longest {} µs
 doorgaans {} µs per meting, langste {} µs
+
+{} · Faster-model menus dismissed · {}
+{} · Menu’s voor een sneller model gesloten · {}
 
 {} · and {} more
 {} · en nog {}
@@ -22724,6 +24129,9 @@ other: ‘{}’ en nog {n} programma’s zijn actief in dit venster. Toch sluite
 “{}” can’t be read: it wasn’t attached.
 ‘{}’ kan niet worden gelezen: het is niet bijgevoegd.
 
+“{}” changed while it was read. Start the upload again.
+‘{}’ is gewijzigd tijdens het lezen. Start de upload opnieuw.
+
 “{}” couldn't be imported. {}
 ‘{}’ importeren is mislukt. {}
 
@@ -22784,6 +24192,15 @@ other: ‘{}’ en nog {n} programma’s zijn actief in dit venster. Toch sluite
 “{}” is a folder: attach the files in it.
 ‘{}’ is een map: voeg de bestanden erin toe.
 
+“{}” is a link. Remove it from the selection and upload again.
+‘{}’ is een koppeling. Haal die uit de selectie en upload opnieuw.
+
+“{}” is a special file. Remove it from the selection and upload again.
+‘{}’ is een speciaal bestand. Haal het uit de selectie en upload opnieuw.
+
+“{}” is already taken.
+‘{}’ is al in gebruik.
+
 “{}” is an enterprise network.
 ‘{}’ is een bedrijfsnetwerk.
 
@@ -22804,6 +24221,9 @@ Verbinding met ‘{}’ is verbroken.
 
 “{}” is no longer in the Vault: choose another.
 ‘{}’ staat niet meer in de kluis: kies een ander.
+
+“{}” is no longer pinned in this project.
+‘{}’ is niet meer vastgezet in dit project.
 
 “{}” is on the agent screen “{}”.\n\nA window it opens now opens there. Bring Here moves all of its windows to your screen, the ones the agent is using too.
 ‘{}’ staat op het agentscherm ‘{}’.\n\nEen venster dat het nu opent, opent daar. Hierheen halen zet al zijn vensters op uw scherm, ook die de agent gebruikt.
@@ -22970,3 +24390,186 @@ Kies een app met ↑↓.
 
 ✓ {}: told {}
 ✓ {}: doorgegeven aan {}
+
+Check Focused Field
+Actief veld controleren
+
+Check the focused field again.
+Controleer het actieve veld opnieuw.
+
+Checking the focused field…
+Actief veld controleren…
+
+The field “{}” in “{}” (window {}).
+Het veld ‘{}’ in ‘{}’ (venster {}).
+
+Focus the field on the screen, then check it here.
+Geef het veld op het scherm de focus en controleer het daarna hier.
+
+Sent {} characters to the checked window.
+{} tekens verzonden naar het gecontroleerde venster.
+
+The screen stopped answering. The last character may have reached the window.
+Het scherm reageert niet meer. Het laatste teken kan het venster hebben bereikt.
+
+This field cannot receive guarded text.
+Dit veld ondersteunt beveiligde invoer niet.
+
+Typing into the checked field…
+Typen in het gecontroleerde veld…
+
+An unnamed field in “{}” (window {}).
+Een naamloos veld in ‘{}’ (venster {}).
+
+Update Olo on the host to use guarded fills.
+Werk Olo op de host bij voor beveiligd invullen.
+
+{} Confirmed characters: {}.
+{} Bevestigde tekens: {}.
+
+Press Esc to close the pop-up, then fill again.
+Druk op Esc om de pop-up te sluiten en vul het veld opnieuw in.
+
+Their histories and pictures will be deleted. Their Chrome profiles and other files will go to Trash.
+De geschiedenis en afbeeldingen worden verwijderd. De Chrome-profielen en overige bestanden gaan naar de prullenmand.
+
+Stop the screen first, then clear its history.
+Stop het scherm eerst en wis daarna de geschiedenis.
+
+All of Them
+Alle afspraken
+
+Only This One
+Alleen deze afspraak
+
+{} repeats. Reply to only this one, or all of them?
+{} wordt herhaald. Alleen op deze afspraak antwoorden of op alle afspraken?
+
+You aren’t among this event’s guests.
+Je bent niet uitgenodigd voor deze afspraak.
+
+This occurrence is no longer on the calendar.
+Deze afspraak staat niet meer in de agenda.
+
+This calendar is no longer available.
+Deze agenda is niet meer beschikbaar.
+
+The server accepted the change. Calendar will refresh to confirm it.
+De server heeft de wijziging geaccepteerd. Agenda haalt de gegevens opnieuw op om de wijziging te bevestigen.
+
+The reminder changed since it was saved.
+De herinnering is na het opslaan gewijzigd.
+
+January
+januari
+
+February
+februari
+
+March
+maart
+
+April
+april
+
+June
+juni
+
+July
+juli
+
+August
+augustus
+
+September
+september
+
+October
+oktober
+
+November
+november
+
+December
+december
+
+Tuesday
+dinsdag
+
+Wednesday
+woensdag
+
+Thursday
+donderdag
+
+Friday
+vrijdag
+
+Mon
+ma
+
+Tue
+di
+
+Wed
+wo
+
+Thu
+do
+
+Fri
+vr
+
+Sat
+za
+
+Sun
+zo
+
+{0} {1}
+{0} {1}
+
+{0} {1} {2}
+{0} {1} {2}
+
+{0} – {1} {2}
+{0}–{1} {2}
+
+{0} – {1} {2} {3}
+{0}–{1} {2} {3}
+
+{2} {0} – {1}
+{2} {0}–{1}
+
+{2} {0} – {1}, {3}
+{2} {0}–{1}, {3}
+
+{1} {0}
+{1} {0}
+
+Event
+Afspraak
+
+New Event
+Nieuwe afspraak
+
+Change
+Wijzigen
+
+Change “{}”
+Wijziging van ‘{}’
+
+Delete “{}”
+Verwijdering van ‘{}’
+
+Move “{}”
+Verplaatsing van ‘{}’
+
+New Event “{}”
+Nieuwe afspraak ‘{}’
+
+Reply to “{}”
+Antwoord op ‘{}’
+
+Resize “{}”
+Duurwijziging van ‘{}’

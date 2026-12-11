@@ -13,10 +13,7 @@ use zeroize::Zeroize;
 
 use crate::status;
 
-/// The lengths offered: in the menu, in the window, and in minutes
-/// (app_server takes 5 to a day).
-pub const LENGTHS: [(&str, &str, u32); 5] =
-    [("For 5 Minutes", "5 minutes", 5), ("For 15 Minutes", "15 minutes", 15), ("For 1 Hour", "1 hour", 60), ("For 4 Hours", "4 hours", 240), ("For a Day", "a day", 24 * 60)];
+pub use olo_kit::timed_approval::LENGTHS;
 
 const WIDTH: f32 = 420.0;
 const ICON: &str = "key";

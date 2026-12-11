@@ -36,6 +36,9 @@ use sha2::Digest as _;
 
 use super::ArmadaEngine;
 
+#[path = "home_upload.rs"]
+pub(crate) mod upload;
+
 /// How many links one path may be led through before it is taken for a loop (as Linux's
 /// own `ELOOP`).
 const MAX_LINKS: usize = 40;
@@ -417,7 +420,7 @@ impl Home {
             // SAFETY: a name the kernel ended with a nul, in the entry just read.
             let name = unsafe { CStr::from_ptr((*entry).d_name.as_ptr()) };
             let name = OsStr::from_bytes(name.to_bytes());
-            if name == "." || name == ".." || (!hidden && name.as_bytes().starts_with(b".")) {
+            if name == "." || name == ".." || upload::staging_name(name.as_bytes()) || (!hidden && name.as_bytes().starts_with(b".")) {
                 continue;
             }
             let Some(item) = self.item(&found, name) else { continue };
@@ -785,6 +788,7 @@ fn said_changes(home: &Home, out: &Out, dirs: &HashMap<PathBuf, Vec<String>>, ch
             }
         } else if let (Some(parent), Some(name)) = (path.parent(), path.file_name())
             && let Some((dir, _)) = dirs.get_key_value(parent)
+            && !upload::staging_name(name.as_bytes())
         {
             match touched.iter_mut().find(|(d, _)| *d == dir) {
                 Some((_, names)) if !names.iter().any(|n| n == name) => names.push(name.to_owned()),

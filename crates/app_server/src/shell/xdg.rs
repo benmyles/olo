@@ -2,10 +2,10 @@ use std::cell::RefCell;
 
 use smithay::{
     backend::input::InputTime,
-    desktop::{PopupKeyboardGrab, PopupKind, PopupPointerGrab, PopupUngrabStrategy, Space, Window, WindowSurfaceType, find_popup_root_surface, get_popup_toplevel_coords, layer_map_for_output},
+    desktop::{PopupKeyboardGrab, PopupKind, PopupPointerGrab, PopupUngrabStrategy, Window, WindowSurfaceType, find_popup_root_surface, get_popup_toplevel_coords, layer_map_for_output},
     input::{
         Seat,
-        pointer::{Focus, MotionEvent},
+        pointer::{Focus, GrabStartData as PointerGrabStartData, MotionEvent, PointerHandle},
     },
     output::Output,
     reexports::{
@@ -15,11 +15,11 @@ use smithay::{
             protocol::{wl_output, wl_seat, wl_surface::WlSurface},
         },
     },
-    utils::{IsAlive, Logical, Point, Serial},
+    utils::{IsAlive, Logical, Rectangle, Serial, Size},
     wayland::{
         compositor::{self, with_states},
         seat::WaylandFocus,
-        shell::xdg::{Configure, PopupSurface, PositionerState, ToplevelCachedState, ToplevelSurface, XdgShellHandler, XdgShellState},
+        shell::xdg::{Configure, PopupSurface, PositionerState, SurfaceCachedState, ToplevelSurface, XdgShellHandler, XdgShellState},
     },
 };
 use tracing::{trace, warn};
@@ -90,13 +90,13 @@ impl<BackendData: Backend> XdgShellHandler for AnvilState<BackendData> {
             // Auto-tiled: a new window opens in its tile; in Focus, zoomed.
             state.auto_claim(surface);
             state.focus_claim(surface);
-            handle_toplevel_commit(&mut state.space, surface);
             state.timings.within(|| "a window's placing after a commit".into(), t);
         });
         self.timings.within(|| "a new window".into(), t);
     }
 
     fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
+        self.screen_fill_surface_gone(surface.wl_surface());
         // A clipboard tool's window, done: the keyboard back where it was.
         if let Some(i) = self.clipboard_helpers.iter().position(|(w, _)| w.0.toplevel().is_some_and(|t| t == &surface)) {
             let (helper, before) = self.clipboard_helpers.remove(i);
@@ -153,7 +153,11 @@ impl<BackendData: Backend> XdgShellHandler for AnvilState<BackendData> {
 
         self.unconstrain_popup(&surface);
 
-        if let Err(err) = self.popups.track_popup(PopupKind::from(surface)) {
+        let popup = PopupKind::from(surface);
+        if let Ok(root) = find_popup_root_surface(&popup) {
+            self.screen_fill_surface_gone(&root);
+        }
+        if let Err(err) = self.popups.track_popup(popup) {
             warn!("Failed to track popup: {}", err);
         }
         self.timings.within(|| "a new popup".into(), t);
@@ -181,40 +185,18 @@ impl<BackendData: Backend> XdgShellHandler for AnvilState<BackendData> {
 
     fn ack_configure(&mut self, surface: WlSurface, configure: Configure) {
         if let Configure::Toplevel(configure) = configure {
-            if let Some(serial) = with_states(&surface, |states| {
-                if let Some(data) = states.data_map.get::<RefCell<SurfaceData>>()
-                    && let ResizeState::WaitingForFinalAck(_, serial) = data.borrow().resize_state
-                {
-                    return Some(serial);
+            with_states(&surface, |states| {
+                if let Some(data) = states.data_map.get::<RefCell<SurfaceData>>() {
+                    let mut data = data.borrow_mut();
+                    // A client can skip straight to the final configure, as it
+                    // does when a resize ends as soon as the button is pressed.
+                    if let ResizeState::WaitingForFinalAck(released, serial) = data.resize_state
+                        && configure.serial >= serial
+                    {
+                        data.resize_state = ResizeState::WaitingForCommit(released);
+                    }
                 }
-
-                None
-            }) {
-                // When the resize grab is released the surface
-                // resize state will be set to WaitingForFinalAck
-                // and the client will receive a configure request
-                // without the resize state to inform the client
-                // resizing has finished. Here we will wait for
-                // the client to acknowledge the end of the
-                // resizing. To check if the surface was resizing
-                // before sending the configure we need to use
-                // the current state as the received acknowledge
-                // will no longer have the resize state set
-                let is_resizing = with_states(&surface, |states| {
-                    states.cached_state.get::<ToplevelCachedState>().current().last_acked.as_ref().is_some_and(|c| c.state.states.contains(xdg_toplevel::State::Resizing))
-                });
-
-                if configure.serial >= serial && is_resizing {
-                    with_states(&surface, |states| {
-                        let mut data = states.data_map.get::<RefCell<SurfaceData>>().unwrap().borrow_mut();
-                        if let ResizeState::WaitingForFinalAck(resize_data, _) = data.resize_state {
-                            data.resize_state = ResizeState::WaitingForCommit(resize_data);
-                        } else {
-                            unreachable!()
-                        }
-                    });
-                }
-            }
+            });
 
             let window = self.space.elements().find(|element| element.wl_surface().as_deref() == Some(&surface));
             if let Some(window) = window {
@@ -506,6 +488,7 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
             return;
         }
         let Ok(grab) = self.popups.grab_popup(root, kind, &seat, serial) else { return };
+        self.screen_fill_cancel();
         // A menu's first popup (not a submenu): a generation of its own
         // (`MenuBook`), and what has the keyboard now gets it back when the
         // menu goes; what a menu put away for it, or one just gone, would
@@ -631,6 +614,13 @@ fn kept_in(frame: smithay::utils::Rectangle<i32, smithay::utils::Logical>, area:
     let x = frame.loc.x.min(area.loc.x + area.size.w - frame.size.w).max(area.loc.x);
     let y = frame.loc.y.min(area.loc.y + area.size.h - frame.size.h).max(area.loc.y);
     smithay::utils::Point::from((x, y))
+}
+
+/// The largest part of the requested size that fits, subject to the
+/// application's minimum. A window larger even at its minimum is anchored
+/// at the output's start and the output clips what extends past it.
+fn screen_window_size(wanted: Size<i32, Logical>, room: Size<i32, Logical>, minimum: Size<i32, Logical>) -> Size<i32, Logical> {
+    (wanted.w.min(room.w).max(minimum.w), wanted.h.min(room.h).max(minimum.h)).into()
 }
 
 /// Whether a menu about to be asked for, of `new` (the surface it is
@@ -832,6 +822,11 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             return;
         }
 
+        self.begin_pointer_resize(&pointer, window, start_data, serial, edges);
+    }
+
+    pub(super) fn begin_pointer_resize(&mut self, pointer: &PointerHandle<Self>, window: WindowElement, start_data: PointerGrabStartData<Self>, serial: Serial, edges: ResizeEdge) {
+        let Some(surface) = window.0.toplevel() else { return };
         let geometry = window.0.geometry();
         let loc = self.space.element_location(&window).unwrap();
         let (initial_window_location, initial_window_size) = (loc, geometry.size);
@@ -899,7 +894,8 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             // Taken in hand: no longer on its way to a tile it was asked into.
             self.unfollow(&window);
             window.meta().moved_on_purpose.set(true);
-            let grab = TouchMoveSurfaceGrab { start_data, window, initial_window_location, started: false, cancelled: false };
+            let last_location = start_data.location;
+            let grab = TouchMoveSurfaceGrab { start_data, window, initial_window_location, last_location, started: false, cancelled: false };
 
             touch.set_grab(self, grab, serial);
             return;
@@ -931,10 +927,6 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             return;
         }
 
-        // (Zoomed, it unzooms once the pointer has moved it: a click
-        // leaves it as it is, `PointerMoveSurfaceGrab::started`.)
-        let mut initial_window_location = self.space.element_location(&window).unwrap();
-
         // Moved with a press on another of its app's windows (a tab torn
         // off its strip, now a window under the pointer): from here, not
         // from where that press was.
@@ -946,13 +938,19 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         };
         if !pressed_on_it {
             start_data.location = pointer.current_location();
-            initial_window_location = self.space.element_location(&window).unwrap_or(initial_window_location);
         }
+        self.begin_pointer_move(&pointer, window, start_data, serial);
+    }
 
+    pub(super) fn begin_pointer_move(&mut self, pointer: &PointerHandle<Self>, window: WindowElement, start_data: PointerGrabStartData<Self>, serial: Serial) {
+        // The grab unzooms once the pointer moves past the drag threshold.
+        // Pressing and releasing a zoomed window leaves it zoomed.
+        let Some(initial_window_location) = self.space.element_location(&window) else { return };
         // Taken in hand: no longer on its way to a tile it was asked into.
         self.unfollow(&window);
         window.meta().moved_on_purpose.set(true);
-        let grab = PointerMoveSurfaceGrab { start_data, window, initial_window_location, over: None, started: false, unzoomed: false, back_to: None };
+        let last_location = start_data.location;
+        let grab = PointerMoveSurfaceGrab { start_data, window, initial_window_location, last_location, over: None, started: false, unzoomed: false, back_to: None };
 
         pointer.set_grab(self, grab, serial, Focus::Clear);
     }
@@ -1017,50 +1015,6 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             state.geometry = state.positioner.get_unconstrained_geometry(target);
         });
     }
-}
-
-/// Should be called on `WlSurface::commit` of xdg toplevel
-fn handle_toplevel_commit(space: &mut Space<WindowElement>, surface: &WlSurface) -> Option<()> {
-    let window = space.elements().find(|w| w.wl_surface().as_deref() == Some(surface)).cloned()?;
-
-    let mut window_loc = space.element_location(&window)?;
-    let geometry = window.0.geometry();
-
-    let new_loc: Point<Option<i32>, Logical> = with_states(window.wl_surface().as_deref()?, |states| {
-        let data = states.data_map.get::<RefCell<SurfaceData>>()?.borrow_mut();
-
-        if let ResizeState::Resizing(resize_data) = data.resize_state {
-            let edges = resize_data.edges;
-            let loc = resize_data.initial_window_location;
-            let size = resize_data.initial_window_size;
-
-            // If the window is being resized by top or left, its location must be adjusted
-            // accordingly.
-            edges.intersects(ResizeEdge::TOP_LEFT).then(|| {
-                let new_x = edges.intersects(ResizeEdge::LEFT).then_some(loc.x + (size.w - geometry.size.w));
-
-                let new_y = edges.intersects(ResizeEdge::TOP).then_some(loc.y + (size.h - geometry.size.h));
-
-                (new_x, new_y).into()
-            })
-        } else {
-            None
-        }
-    })?;
-
-    if let Some(new_x) = new_loc.x {
-        window_loc.x = new_x;
-    }
-    if let Some(new_y) = new_loc.y {
-        window_loc.y = new_y;
-    }
-
-    if new_loc.x.is_some() || new_loc.y.is_some() {
-        // If TOP or LEFT side of the window got resized, we have to move it
-        space.map_element(window, window_loc, false);
-    }
-
-    Some(())
 }
 
 /// Whether the surface has a buffer (has been mapped with content), so its
@@ -1167,11 +1121,49 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             return;
         }
         let area = self.window_output(&window).and_then(|o| self.usable_area(&o));
-        let (Some(frame), Some(area)) = (self.space.element_geometry(&window), area) else { return };
+        let (Some(mut frame), Some(area)) = (self.space.element_geometry(&window), area) else { return };
+        if crate::power::unattended() && super::tiling::resizable(&window)
+            && (frame.size.w > area.size.w || frame.size.h > area.size.h)
+        {
+            let min = with_states(surface, |s| s.cached_state.get::<SurfaceCachedState>().current().min_size);
+            let limit = window.inner_size(area.size);
+            let content = window.content_size();
+            let fit = screen_window_size(content, limit, min);
+            if fit != content {
+                frame.size = window.outer_size(fit);
+                frame.loc = kept_in(frame, area);
+                self.set_frame(&window, frame, false);
+                return;
+            }
+        }
         let at = kept_in(frame, area);
         if at != frame.loc {
             self.space.relocate_element(&window, at);
         }
+    }
+
+    /// The proxy replays window geometry before the first empty commit.
+    /// On a fresh screen ask for the part that fits before attaching any
+    /// content. Other new windows get the same bounds with no size hint
+    /// until they draw. A returning window on its own display keeps its place.
+    pub(crate) fn fit_first_screen_configure(&self, surface: &WlSurface, window: &WindowElement) {
+        if !crate::power::unattended() {
+            return;
+        }
+        let Some(toplevel) = window.0.toplevel().filter(|t| !t.is_initial_configure_sent()) else { return };
+        let Some(area) = self.window_output(window).and_then(|output| self.usable_area(&output)) else { return };
+        let room = window.inner_size(area.size);
+        let cached = with_states(surface, |s| *s.cached_state.get::<SurfaceCachedState>().current());
+        let resize = super::tiling::sizes_resizable(cached.min_size, cached.max_size);
+        toplevel.with_pending_state(|state| {
+            state.bounds = Some(room);
+            if resize && state.size.is_none() && let Some(Rectangle { size, .. }) = cached.geometry {
+                let fitted = screen_window_size(size, room, cached.min_size);
+                if fitted != size {
+                    state.size = Some(fitted);
+                }
+            }
+        });
     }
 
     pub(crate) fn place_on_content(&mut self, surface: &WlSurface, window: &WindowElement) {
@@ -1198,7 +1190,17 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             self.place_over_parent(surface);
             self.place_alert(surface);
             self.place_under_pointer(surface);
-            self.place_on_app_workspace(surface);
+            let launch = window.meta().launch_place.borrow_mut().take();
+            if let Some((display, workspace)) = launch {
+                let to = self.space.outputs().find(|o| o.name() == display).cloned();
+                if let Some(to) = to {
+                    self.move_to_display_workspace(window, &to, workspace);
+                } else {
+                    self.move_to_workspace(window, workspace);
+                }
+            } else {
+                self.place_on_app_workspace(surface);
+            }
             self.place_by_app_pin(surface);
             self.place_beside_deskbar(surface);
             // New (not one coming back as it was): it glows a moment, if asked.

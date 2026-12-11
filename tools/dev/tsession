@@ -480,23 +480,22 @@ def pid_files(d):
             pass
     return groups
 
-def alive(groups, e):
-    """What still runs of a session: processes in `groups`, and any
-    carrying session `e`'s environment (its display, and its own config
-    dir or its name: a program started and forgotten, olo-termd and its
-    shells, which left the groups; the person's session never matches).
-    By its name too (`OLO_TEST_DESKTOP`, which every `run` gives): a
-    program run with a config folder of its own (`run NAME
-    XDG_CONFIG_HOME=… olo-terminal`) had neither the groups nor the
-    session's folder, and its olo-termd lived on with its shells past
-    three `stop`s, at the next session's display (2026-11-23). Never
-    zombies: they've gone, only their parent's wait is left."""
+def alive(groups, e, *, current_sockets=False):
+    """The session's recorded groups and processes on its display.
+
+    A display name is relative to its runtime folder. Check the config
+    folder too, since a client can have a runtime folder of its own.
+    If the session's sockets have gone, only the config folder identifies
+    clients beyond the recorded groups. Omit zombies.
+    """
     me = (os.getpid(), os.getppid())
-    disp = cfg = named = None
+    disp = cfg = runtime = None
     if e:
         disp = f"\0WAYLAND_DISPLAY={e['WAYLAND_DISPLAY']}\0".encode()
-        cfg = f"\0XDG_CONFIG_HOME={e.get('XDG_CONFIG_HOME', '-')}\0".encode()
-        named = f"\0OLO_TEST_DESKTOP={e['OLO_TEST_DESKTOP']}\0".encode() if e.get("OLO_TEST_DESKTOP") else None
+        if config := e.get("XDG_CONFIG_HOME"):
+            cfg = f"\0XDG_CONFIG_HOME={config}\0".encode()
+        if current_sockets and (folder := e.get("XDG_RUNTIME_DIR")):
+            runtime = f"\0XDG_RUNTIME_DIR={folder}\0".encode()
     out = []
     kids = {}
     for proc in os.listdir("/proc"):
@@ -517,7 +516,7 @@ def alive(groups, e):
                 env = b"\0" + open(f"/proc/{proc}/environ", "rb").read()
             except OSError:
                 continue
-            if disp in env and (cfg in env or (named and named in env)):
+            if disp in env and ((cfg and cfg in env) or (runtime and runtime in env)):
                 out.append(int(proc))
     # (And what those started, in whatever group, its environment readable or not: a
     # daemon that makes itself non-dumpable (olo-armadad), started by tools/dev/armada-lint
@@ -647,13 +646,15 @@ def stop(name):
         e = json.load(open(os.path.join(d, "env.json")))
     except (OSError, ValueError):
         e = None
-    if e and not same_session(e):
-        print(f"{name}: its sockets are gone or another session's; ending only what carries its own config dir")
+    current_sockets = bool(e and same_session(e))
+    if e and not current_sockets:
+        print(f"{name}: its sockets are gone or another session's; ending its recorded groups and clients with its config folder")
     # Its group, its bus and what `run` started, and whatever has its
     # environment (a Terminal started and forgotten would start its
     # olo-termd again, with the shells it kept): until none is left.
     groups = pid_files(d) | ({e["pid"]} if e and "pid" in e else set())
-    end(lambda: alive(groups, e))
+    known_sockets = bool(current_sockets and e.get("sockets"))
+    end(lambda: alive(groups, e, current_sockets=known_sockets))
     for f in glob.glob(os.path.join(d, "*.pid")):
         os.remove(f)
     try:

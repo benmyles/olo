@@ -977,6 +977,17 @@ impl Stage {
         self.draw_frame(RequestFrameOptions { force_render: true, started: false });
     }
 
+    /// For a screenshot requested by a test, submit any drawing the window still owes.
+    pub(crate) fn picture_ready(&self) -> bool {
+        let showing = self.showing.borrow();
+        if showing.commit.is_none() || showing.resized_at.is_some() || self.answering() {
+            return false;
+        }
+        let needs_draw = showing.dirty;
+        drop(showing);
+        !needs_draw || self.draw_frame(RequestFrameOptions { force_render: false, started: false })
+    }
+
     /// Draws a frame if there's anything new to show. Whether it drew.
     fn frame(&self, options: RequestFrameOptions) -> bool {
         if self.closed.get() {

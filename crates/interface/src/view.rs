@@ -27,7 +27,7 @@ use std::{
 use olo_app::{Messenger, Task};
 
 use crate::{
-    Element, WindowId,
+    Element, Pixels, Size, WindowId,
     element::Kind,
     tree::ViewId,
     window::{WindowCx, deliver_to_view},
@@ -149,7 +149,11 @@ impl<V: View> AnyView for V {
     }
 
     fn body(&mut self, id: ViewId, cx: &mut WindowCx) -> Element {
-        View::body(self, &mut Cx::new(cx, id))
+        let mut cx = Cx::new(cx, id);
+        if cx.window.core.root_view != Some(id) {
+            cx.layout_width = cx.window.core.content_width;
+        }
+        View::body(self, &mut cx)
     }
 
     fn command(&mut self, id: ViewId, command: &str, cx: &mut WindowCx) -> bool {
@@ -441,6 +445,7 @@ impl<V: View> Doer<V> {
 pub struct Cx<'a, 'b, V> {
     window: &'a mut WindowCx<'b>,
     view: ViewId,
+    layout_width: Option<Pixels>,
     _view: PhantomData<fn() -> V>,
 }
 
@@ -460,7 +465,17 @@ impl<'b, V> DerefMut for Cx<'_, 'b, V> {
 
 impl<'a, 'b, V: View> Cx<'a, 'b, V> {
     pub(crate) fn new(window: &'a mut WindowCx<'b>, view: ViewId) -> Self {
-        Cx { window, view, _view: PhantomData }
+        Cx { window, view, layout_width: None, _view: PhantomData }
+    }
+
+    /// The window's viewport in points. While laying out a view inside a
+    /// fitted Frame, its width accounts for the Frame's scroll bars.
+    pub fn viewport_size(&self) -> Size<Pixels> {
+        let mut size = self.window.viewport_size();
+        if let Some(width) = self.layout_width {
+            size.width = width;
+        }
+        size
     }
 
     /// What the view shows changed: its `body` runs again before the

@@ -236,6 +236,8 @@ pub struct Parts {
     pub controls: Vec<Control>,
     /// Text a clip cut short.
     pub cut_texts: Vec<CutText>,
+    /// Single-line field values shortened before they were painted.
+    pub field_cuts: Vec<FieldCut>,
     /// Scroll views' viewports: what they cut is scrolled out of sight,
     /// not cut off.
     pub scrolls: Vec<Rect>,
@@ -257,7 +259,7 @@ pub struct Parts {
     /// The same of `controls`.
     pub control_lineages: Vec<(usize, Vec<u64>)>,
     /// What a control is seen by where its agent rect is only part of it:
-    /// a text field's frame (its well), round the text area its rect is.
+    /// a text field's well around its text area, or a default button's ring.
     pub frames: Vec<Rect>,
     /// Room kept by what is hidden (laid out for another state, never
     /// drawn): what the window shows, to [`bottom_slack`], and to nothing
@@ -300,6 +302,13 @@ pub struct CutText {
     /// sidebar's section's): a fault wherever it is, in a scroll view too, where text a
     /// clip cuts is taken for scrolled out of sight. (A sidebar's were never found so.)
     pub named: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct FieldCut {
+    pub name: String,
+    pub rect: Rect,
+    pub value_width: f32,
 }
 
 /// What looks wrong in a frame (its `parts`), drawn at `ppp` device
@@ -608,6 +617,18 @@ fn overflow(p: &Parts, ppp: f32, out: &mut Vec<Finding>) {
 
 /// Text cut off (by what it's in, or the window's edge), or over text.
 fn texts_over(p: &Parts, screen: Rect, out: &mut Vec<Finding>) {
+    for field in &p.field_cuts {
+        let name = if field.name.is_empty() { "Text field" } else { &field.name };
+        push(
+            out,
+            finding(
+                Level::Error,
+                "field-cut",
+                format!("Field “{name}” needs {:.1} pt for its value, {:.1} pt available", field.value_width, field.rect.width()),
+                field.rect,
+            ),
+        );
+    }
     for t in &p.cut_texts {
         if !t.named && scrolled(p, t.clip) {
             continue;
@@ -1001,26 +1022,26 @@ fn section_of(p: &Parts, r: &Rect) -> Option<usize> {
 /// A row of controls one height (buttons along the bottom) spaced
 /// unevenly by a point or few.
 fn uneven_gaps(p: &Parts, ppp: f32, out: &mut Vec<Finding>) {
-    // (A text field by its frame, as it's seen: its rect is the text area
-    // inside, whose insets round on their own and came out two device
-    // pixels apart at 1.25×, the frames' gaps even.)
+    // Text fields and default buttons are spaced by their painted frames.
+    // Group them by their control bounds so a ring stays in its button row.
     let seen = |c: &Control| {
         let r = c.shown();
-        if c.role != "TextInput" {
+        if !matches!(c.role.as_str(), "Button" | "TextInput") {
             return r;
         }
         p.frames.iter().filter(|f| f.expand(SAME).contains_rect(r)).min_by(|a, b| a.area().total_cmp(&b.area())).map_or(r, |f| f.intersect(c.clip))
     };
-    let shown: Vec<Rect> = showing(p).filter(|c| matches!(c.role.as_str(), "Button" | "CheckBox" | "RadioButton" | "ComboBox" | "PopUpButton" | "TextInput")).map(seen).collect();
     let rounding = 1.0 / ppp + 0.01;
-    let mut rows: Vec<Vec<Rect>> = Vec::new();
-    for r in shown {
-        match rows.iter_mut().find(|row| (row[0].min.y - r.min.y).abs() <= SAME && (row[0].height() - r.height()).abs() <= SAME) {
-            Some(row) => row.push(r),
-            None => rows.push(vec![r]),
+    let mut rows: Vec<(Rect, Vec<Rect>)> = Vec::new();
+    for c in showing(p).filter(|c| matches!(c.role.as_str(), "Button" | "CheckBox" | "RadioButton" | "ComboBox" | "PopUpButton" | "TextInput")) {
+        let painted = seen(c);
+        let bounds = if c.role == "TextInput" { painted } else { c.shown() };
+        match rows.iter_mut().find(|(first, _)| (first.min.y - bounds.min.y).abs() <= SAME && (first.height() - bounds.height()).abs() <= SAME) {
+            Some((_, row)) => row.push(painted),
+            None => rows.push((bounds, vec![painted])),
         }
     }
-    for mut row in rows {
+    for (_, mut row) in rows {
         row.sort_by(|a, b| a.min.x.total_cmp(&b.min.x));
         let gaps: Vec<f32> = row.windows(2).map(|w| w[1].min.x - w[0].max.x).filter(|g| (0.0..=40.0).contains(g)).collect();
         for w in gaps.windows(2) {

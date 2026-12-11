@@ -138,7 +138,6 @@ pub fn waiting_banner(app: &mut OsUpdates, cx: &mut Cx<OsUpdates>) -> Option<Ele
 }
 
 pub fn body(app: &mut OsUpdates, cx: &mut Cx<OsUpdates>) -> Element {
-    let title = |s: String| StringView::new(s).bold(true).size(style::TITLE_SIZE).height(style::line_row(style::TITLE_SIZE));
     let mut col = div().size_full().flex().flex_col().gap(px(m::SPACING));
     if let Some(b) = waiting_banner(app, cx) {
         col = col.child(b);
@@ -147,7 +146,7 @@ pub fn body(app: &mut OsUpdates, cx: &mut Cx<OsUpdates>) -> Element {
         Some(c) => olo_kit::tr!("This computer runs Fedora {}.", c),
         None => olo_kit::words::tr("Which Fedora this computer runs can’t be told (/etc/os-release says nothing).").to_owned(),
     };
-    col = col.child(title(runs));
+    col = col.child(StringView::new(runs).bold(true).size(style::TITLE_SIZE).wrap(true));
     match (app.rel.next, &app.rel.error, app.rel.checking) {
         (_, _, true) => col = col.child(StringView::new("Looking for a newer release…").dim(true)),
         (Some(n), _, _) => {

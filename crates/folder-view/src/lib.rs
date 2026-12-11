@@ -24,7 +24,7 @@ pub mod watch;
 pub mod widths;
 
 pub(crate) use holder::{appimages, archives, backups};
-pub use holder::{FolderAsk, Holder, JobKind, ask, holder, set_holder};
+pub use holder::{FolderAsk, Holder, IncomingFiles, JobKind, ask, holder, set_holder};
 pub use shared::*;
 
 pub use fs::Entry;

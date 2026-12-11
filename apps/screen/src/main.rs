@@ -9,6 +9,7 @@ mod sidebar;
 mod viewer;
 
 pub(crate) use olo_screen_pane::{export, history, moving, record, screens};
+mod screen_fill;
 
 use std::{path::PathBuf, time::Duration};
 
@@ -34,7 +35,7 @@ usage: olo-screen                         open Agent Screens (watch, take contro
                                              (stopped: its history, Chrome profile, passwords)
        olo-screen archive NAME            a stopped screen out of the way (listed as archived)
        olo-screen unarchive NAME          back among the stopped ones
-       olo-screen delete NAME             a screen and everything it kept, to the Trash
+       olo-screen delete NAME             erase history and move the rest to Trash
        olo-screen record-video NAME [--seconds N] [--fps N] [--window ID] [--region X,Y,W,H]
                                [--show-clicks] [--show-keys] [--sound computer|microphone|both|none] [--as-gif]
                           [--no-pointer] [--pointer-size K] [--smooth-pointer] [--zoom-follow] [--background]
@@ -124,8 +125,8 @@ usage: olo-screen                         open Agent Screens (watch, take contro
                                              mouse-wheel notches (positive: down/right), one at a time
        olo-screen key NAME CHORD…         e.g. Cmd+S, Ctrl+Shift+T, Enter, Esc, Tab, Down
        olo-screen type NAME TEXT          type text (what a US keyboard types)
-       olo-screen type NAME --stdin       type what is on the input (a password: on no command
-                                             line, and nothing of it answered or kept in history)
+       olo-screen type NAME --stdin       type plain text from standard input
+                                           For a Vault secret use oa screen fill --window ID with a FIND.
 
 While the person controls a screen (Agent Screens' Take Control), every
 action on it is refused, doing nothing, until they hand it back: reading
@@ -319,7 +320,7 @@ fn cli(args: &[String]) -> Option<Result<(), String>> {
         && let Some(name) = name.filter(|n| is_a_screen(n))
     {
         let args = if named.is_some() { norm_rest[1..].to_vec() } else { norm_rest.clone() };
-        let action = history::Action { at, ms: history::now_ms().saturating_sub(at), kind: command, args, result: answer, error: result.as_ref().err().cloned() };
+        let action = history::Action { at, ms: history::now_ms().saturating_sub(at), kind: command, args, result: answer, error: result.as_ref().err().cloned(), ..Default::default() };
         history::record(&name, &action);
         // (Its frames kept too, if what kept them has gone.)
         if !matches!(action.kind.as_str(), "start" | "stop" | "delete" | "archive") {
@@ -1116,7 +1117,11 @@ fn afterwards(s: &screens::Screen, quick: bool, shows_from: Option<&str>) -> Aft
     }
     let settling_ms = began.elapsed().as_millis() as u64;
     let taken = std::time::Instant::now();
-    let picture = picture_path(&s.name, "after").and_then(|p| s.picture(&p, None, true, ImageFormat::Png).map(|()| p.display().to_string()));
+    let picture = screens::with_history_picture(&s.name, Some(s), || {
+        let path = picture_path(&s.name, "after")?;
+        s.picture(&path, None, true, ImageFormat::Png)?;
+        Ok(path.display().to_string())
+    });
     let picture_ms = taken.elapsed().as_millis() as u64;
     let mut a = match &last {
         Ok(seen) => {
@@ -1179,13 +1184,6 @@ fn answered(v: serde_json::Value) {
     ANSWER.with(|a| *a.borrow_mut() = Some(v));
 }
 
-/// What an action is told while the person controls screen `name`.
-fn controlled_answer(name: &str) -> String {
-    format!(
-        "the person is controlling screen {name} (Agent Screens' Take Control): nothing was done. Wait until they hand it back (olo-screen wait {name} --free), then look at it again before going on: they may have changed what's on it."
-    )
-}
-
 fn run_command(args: &[String]) -> Option<Result<(), String>> {
     let command = args.first()?.as_str();
     // `--quick` (anywhere after the name; for `run`, before the program),
@@ -1206,7 +1204,7 @@ fn run_command(args: &[String]) -> Option<Result<(), String>> {
         if screens::valid_name(n) {
             match screens::acquire_action_lease(n) {
                 Ok(lease) => Some(lease),
-                Err(_) => return Some(Err(controlled_answer(n))),
+                Err(_) => return Some(Err(screens::controlled_answer(n))),
             }
         } else {
             None
@@ -1216,7 +1214,7 @@ fn run_command(args: &[String]) -> Option<Result<(), String>> {
             && let Some(n) = rest.first()
             && screens::controlled(n)
         {
-            return Some(Err(controlled_answer(n)));
+            return Some(Err(screens::controlled_answer(n)));
         }
         None
     };
@@ -1464,16 +1462,18 @@ fn run_command(args: &[String]) -> Option<Result<(), String>> {
             // ended, as a picture.
             if let Some(idx_s) = option(flags, "--look") {
                 let idx: usize = idx_s.parse().map_err(|_| "--look is an action's number, from 1")?;
-                let all = history::read(&n);
-                let a = all.get(idx.wrapping_sub(1)).ok_or_else(|| format!("there are {} actions", all.len()))?;
-                let (when, frame) = record::frame_at(&record::index(&n), a.at.saturating_add(a.ms)).ok_or("no frames were kept from then")?;
-                let out = match flags.iter().skip_while(|a| *a != "--look").nth(2).filter(|a| !a.starts_with("--")) {
-                    Some(o) => std::path::absolute(PathBuf::from(o)).map_err(|e| e.to_string())?,
-                    None => screens::dir().join(format!("{n}-history-{idx}.png")),
+                let save = |out: PathBuf| -> Result<(), String> {
+                    let all = history::read(&n);
+                    let a = all.get(idx.wrapping_sub(1)).ok_or_else(|| format!("there are {} actions", all.len()))?;
+                    let (when, frame) = record::frame_at(&record::index(&n), a.at.saturating_add(a.ms)).ok_or("no frames were kept from then")?;
+                    export::save_shot(&frame, 1, &out)?;
+                    print_json(&json!({ "path": out, "action": a, "frame_at": when }));
+                    Ok(())
                 };
-                export::save_shot(&frame, 1, &out)?;
-                print_json(&json!({ "path": out, "action": a, "frame_at": when }));
-                return Ok(());
+                return match flags.iter().skip_while(|a| *a != "--look").nth(2).filter(|a| !a.starts_with("--")) {
+                    Some(out) => save(std::path::absolute(PathBuf::from(out)).map_err(|e| e.to_string())?),
+                    None => screens::with_history_picture(&n, None, || save(screens::dir().join(format!("{n}-history-{idx}.png")))),
+                };
             }
             // As a video: an MP4, quiet stretches cut.
             if let Some(out) = option(flags, "--export") {
@@ -1561,21 +1561,23 @@ fn run_command(args: &[String]) -> Option<Result<(), String>> {
             Ok(())
         }
         "look" => screen().and_then(|s| {
-            // Where to: as given, or a new file beside the screen's logs.
-            let out = match positionals(rest).get(1) {
-                Some(out) => std::path::absolute(PathBuf::from(out)).map_err(|e| e.to_string())?,
-                None => picture_path(&s.name, "look")?,
-            };
             let window = window_arg(rest)?;
             let pointer = !has(rest, "--no-pointer");
-            match option(rest, "--crop") {
-                None => s.picture(&out, window, pointer, ImageFormat::Png)?,
-                Some(crop) => {
-                    let n: Vec<f64> = crop.split(',').map(|v| v.trim().parse::<f64>()).collect::<Result<_, _>>().map_err(|_| "--crop is X,Y,W,H")?;
-                    let [x, y, w, h] = n[..] else { return Err("--crop is X,Y,W,H".into()) };
-                    crop_picture(&s, &out, window, pointer, (x, y, w, h))?;
+            let take = |out: PathBuf| -> Result<PathBuf, String> {
+                match option(rest, "--crop") {
+                    None => s.picture(&out, window, pointer, ImageFormat::Png)?,
+                    Some(crop) => {
+                        let n: Vec<f64> = crop.split(',').map(|v| v.trim().parse::<f64>()).collect::<Result<_, _>>().map_err(|_| "--crop is X,Y,W,H")?;
+                        let [x, y, w, h] = n[..] else { return Err("--crop is X,Y,W,H".into()) };
+                        crop_picture(&s, &out, window, pointer, (x, y, w, h))?;
+                    }
                 }
-            }
+                Ok(out)
+            };
+            let out = match positionals(rest).get(1) {
+                Some(out) => take(std::path::absolute(PathBuf::from(out)).map_err(|e| e.to_string())?)?,
+                None => screens::with_history_picture(&s.name, Some(&s), || take(picture_path(&s.name, "look")?))?,
+            };
             // (The path alone, or with --json as JSON, `{"path": …}`, as
             // the commands that answer JSON have it: an agent took one for
             // the other, 2026-11-24.)
@@ -1801,9 +1803,8 @@ fn run_command(args: &[String]) -> Option<Result<(), String>> {
         })(),
         "type" => (|| {
             let s = screen()?;
-            // (From the input: what must be on no command line, a password. The answer
-            // says how much was typed and nothing of the screen after, whose tree could
-            // say the field's value: it goes in the screen's history.)
+            // The answer says how much was typed. The input and the focused
+            // field's value must stay out of the answer and history.
             if has(rest, "--stdin") {
                 use std::io::Read as _;
                 let mut text = String::new();
@@ -1812,7 +1813,7 @@ fn run_command(args: &[String]) -> Option<Result<(), String>> {
                 if text.is_empty() {
                     return Err("type --stdin was given nothing to type".into());
                 }
-                s.type_text(text)?;
+                s.type_text(text).map_err(|_| "The screen stopped taking standard input text.".to_owned())?;
                 print_json(&json!({ "typed": text.chars().count(), "from": "stdin" }));
                 return Ok(());
             }
@@ -2187,10 +2188,9 @@ fn warn_if_not_text(after: &find::After) {
 /// A picture of part of the screen: X,Y,W,H in the screen's logical pixels.
 fn crop_picture(s: &screens::Screen, out: &std::path::Path, window: Option<u64>, pointer: bool, (x, y, w, h): (f64, f64, f64, f64)) -> Result<(), String> {
     let raw = screens::dir().join(format!("crop-{}.rgba", std::process::id()));
+    let _capture = screens::Removed(raw.clone());
     s.picture(&raw, window, pointer, ImageFormat::Rgba)?;
-    let bytes = std::fs::read(&raw).map_err(|e| e.to_string());
-    let _ = std::fs::remove_file(&raw);
-    let bytes = bytes?;
+    let bytes = std::fs::read(&raw).map_err(|e| e.to_string())?;
     let word = |i: usize| bytes.get(i..i + 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize);
     let (Some(pw), Some(ph)) = (word(0), word(4)) else { return Err("the picture was cut short".into()) };
     let pixels = &bytes[8..];
@@ -3062,6 +3062,9 @@ fn main() {
     // A session or install from before the rename (Tabula) carries on.
     olo_xdg::legacy::adopt();
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if let Some(code) = screen_fill::command(&args) {
+        std::process::exit(code);
+    }
     if let Some(result) = cli(&args) {
         std::process::exit(match result {
             Ok(()) => 0,
@@ -3077,7 +3080,8 @@ fn main() {
         // (Re-executed by an upgrade, the same pid: what it said it
         // controlled before isn't so now.)
         screens::clear_controlled_by_me();
-        let window = olo_kit::open_window(olo_kit::WindowOptions::new("Agent Screens", 1000.0, 640.0).min_size(380.0, 320.0).keep_size("main"), move |cx| viewer::Viewer::new(show, cx));
+        // Leave room for the window tab and tile margins in a horizontal third.
+        let window = olo_kit::open_window(olo_kit::WindowOptions::new("Agent Screens", 1000.0, 640.0).min_size(380.0, 224.0).keep_size("main"), move |cx| viewer::Viewer::new(show, cx));
         // What the workers and other starts say goes to the window.
         olo_kit::message_handler(app, move |message, _| {
             window.messenger().send(message);

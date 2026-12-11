@@ -59,7 +59,7 @@ With no login screen installed at all, Olo’s own is chosen for you.
 
 You don’t need Olo Desktop to run **Olo Agent Armada**. Download the standalone Linux Wayland AppImage, with bundled fonts, icons, `libghostty-vt`, and native `op` CLI integration (Olo Passwords or 1Password):
 
-- [**Download for Linux Wayland (x86_64 AppImage)**](https://github.com/benmyles/olo/releases/latest/download/Olo-Agent-Armada-x86_64.AppImage) (`Olo-Agent-Armada-x86_64.AppImage`)
+- [**Download for Linux Wayland (x86_64 AppImage)**](https://github.com/benmyles/olo/releases/latest/download/Olo-Agent-Armada-x86_64.AppImage) (`Olo-Agent-Armada-x86_64.AppImage`). Needs x86_64 Linux, Wayland, and glibc 2.39 or newer (Ubuntu 24.04, Debian 13, Fedora 40).
 - [**Download Host Daemon & `oa` CLI (Linux x86_64)**](https://github.com/benmyles/olo/releases/latest/download/olo-armadad-linux-x86_64) ([`oa-linux-x86_64`](https://github.com/benmyles/olo/releases/latest/download/oa-linux-x86_64)), and for arm64 hosts: [`olo-armadad-linux-aarch64`](https://github.com/benmyles/olo/releases/latest/download/olo-armadad-linux-aarch64), [`oa-linux-aarch64`](https://github.com/benmyles/olo/releases/latest/download/oa-linux-aarch64). Each is a single static binary for x86_64 or arm64 Linux.
 
 ### Beta Software and Going Back
@@ -512,7 +512,7 @@ git clone \
   && cd olo && tools/setup.sh
 ```
 
-`tools/setup.sh` installs what is missing (compilers, libraries, Rust, Git LFS and drivers), builds Olo into `~/.local/bin` and adds it to the login screen. On an atomic Fedora it first layers the packages it needs and stops: restart into the new deployment and run it again. When you pull and build again, Deskbar offers the new build in its tray, and its **Upgrade** installs it and reloads the running desktop in&nbsp;place.
+`tools/setup.sh` installs what is missing (compilers, libraries, Rust, Git LFS and drivers), builds Olo into `~/.local/bin` and adds it to the login screen. On an atomic Fedora it builds Olo in a toolbox of its own (`olo-fedora-<release>`), which gets the compilers and dev tools; the computer itself has only what Olo runs with layered, and when it layers something it stops: restart into the new deployment and run it again. (`--no-toolbox` layers everything instead; `--toolbox` builds in a toolbox on Workstation too.) Run `tools/setup.sh` and `tools/install-session.sh` on the computer itself, not in the toolbox: they build there by themselves. When you pull and build again, Deskbar offers the new build in its tray, and its **Upgrade** installs it and reloads the running desktop in&nbsp;place.
 
 To work on Olo itself, start with [docs/HACKING.md](docs/HACKING.md): the layout, the kit, the rules of look and feel, and testing in headless sessions (`tools/dev/tsession`). Beside it are [The Olo Book](docs/OLO-BOOK.md) (how the kits work and how to build with them), [docs/ICONS.md](docs/ICONS.md) (the icon and wallpaper guide), [docs/BRAND.md](docs/BRAND.md) (the brand), [docs/TODO.md](docs/TODO.md) (the work list) and [docs/journal](docs/journal) (a picture of every visible&nbsp;change).
 

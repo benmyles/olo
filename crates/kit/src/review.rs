@@ -13,7 +13,7 @@ use crate::app::Frame;
 use olo_interface::{Bounds, Painter, Pixels, WindowCx};
 use olo_kit_base::{
     commands::WindowReview,
-    layout_review::{self as checks, Control, CutText, Fill, Icon, Parts, Text},
+    layout_review::{self as checks, Control, CutText, FieldCut, Fill, Icon, Parts, Text},
 };
 
 /// A window the review leaves out (a menu showing: not a window's
@@ -154,6 +154,20 @@ pub(crate) fn cut_name(g: &mut Painter, rect: Bounds<Pixels>, label: &str) {
     });
 }
 
+/// A field's idle value needs more room. Record the field name and its
+/// widths so the review never needs the value.
+pub(crate) fn field_cut(g: &mut Painter, bounds: Bounds<Pixels>, name: &str, value_width: Pixels) {
+    if !recording(g) {
+        return;
+    }
+    with_parts(g, |parts, clip| {
+        let rect = kb(bounds);
+        if clip.expand(SAME).contains_rect(rect) {
+            parts.field_cuts.push(FieldCut { name: name.to_owned(), rect, value_width: f32::from(value_width) });
+        }
+    });
+}
+
 /// A picture drawn from a bitmap `texture` pixels in size, all of it.
 pub(crate) fn icon(g: &mut Painter, b: Bounds<Pixels>, texture: [usize; 2]) {
     if !recording(g) {
@@ -232,9 +246,12 @@ pub fn pane(g: &mut Painter, b: Bounds<Pixels>) {
     });
 }
 
-/// `b` is a control's frame, round its agent rect (a text field's well):
-/// what the eye goes by in a row of controls.
+/// `b` is a control's painted frame around its agent rect, such as a text
+/// field's well or a default button's ring.
 pub fn frame(g: &mut Painter, b: Bounds<Pixels>) {
+    if !recording(g) {
+        return;
+    }
     with_parts(g, |parts, clip| {
         if let Some(r) = shown(b, clip) {
             parts.frames.push(r);

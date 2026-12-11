@@ -792,7 +792,7 @@ impl ArmadaApp {
                         self.message(Msg::SelectTab(MainTab::Agent.index()), cx);
                     }
                     Spot::Screen(id) => {
-                        self.screens_pane.select_named(&id);
+                        self.screens_select(&id, cx);
                         self.message(Msg::SelectTab(MainTab::Screens.index()), cx);
                     }
                     // (The crane is the jobs': Status ▸ Jobs.)
@@ -844,7 +844,9 @@ impl ArmadaApp {
         let gens = slots.iter().map(|(depth, _, _)| depth + 1).max().unwrap_or(0) as f32;
         let lanes = slots.iter().map(|(_, lane, _)| lane + 1.0).fold(0.0f32, f32::max);
         // An agent's screens are in tow behind its ship; the rest are moored at the quay.
-        let towed = |handle: &str| -> Vec<&RemoteScreenInfo> { self.screens.iter().filter(|s| s.assigned_agent.as_deref() == Some(handle)).collect() };
+        // (Of this project's agent: a handle names an agent in its project alone, and another
+        // project's `b-1`'s screen was towed behind this one's.)
+        let towed = |handle: &str| -> Vec<&RemoteScreenInfo> { self.screens.iter().filter(|s| s.assigned_agent.as_deref() == Some(handle) && self.screen_in_active_tree(s)).collect() };
         let most_towed = ships.iter().map(|a| towed(&a.handle).len()).max().unwrap_or(0) as f32;
         // (The host's screens are every tree's: one assigned to an agent of another tree is
         // that tree's, and was moored here saying "b-web's screen" in a tree with no b-web.)
@@ -853,7 +855,7 @@ impl ArmadaApp {
             .iter()
             .filter(|s| match s.assigned_agent.as_deref() {
                 None => true,
-                Some(h) => !ships.iter().any(|a| a.handle == h) && launches.iter().any(|a| a.handle == h),
+                Some(h) => !ships.iter().any(|a| a.handle == h) && launches.iter().any(|a| a.handle == h) && self.screen_in_active_tree(s),
             })
             .collect();
         let berths = launches.len() + moored.len();
@@ -894,6 +896,7 @@ impl ArmadaApp {
         }
 
         let mut placed: Vec<Placed> = Vec::new();
+        let project_root = self.shown_project().map(|t| t.root_cwd.as_str());
         let ship = |agent: &AgentView, lead: bool, at: Point<Pixels>, z: f32, room: f32| -> Placed {
             let live = agent.state.is_live();
             let under_sail = matches!(agent.state, AgentState::Working | AgentState::Starting);
@@ -906,7 +909,7 @@ impl ArmadaApp {
                 _ if live && agent.refused.is_some() => agent.refused.as_ref().map(crate::refused_line).unwrap_or_default(),
                 (Some(note), _, _) if !note.trim().is_empty() && live => note.trim().to_owned(),
                 (_, Some(doing), _) if live => doing,
-                _ => agent_subline(agent),
+                _ => agent_subline_in(agent, project_root),
             };
             let len = if lead { FLAGSHIP * z } else { z };
             Placed {
@@ -918,7 +921,7 @@ impl ArmadaApp {
                 faded: !live,
                 name: agent.handle.clone().into(),
                 under: under.into(),
-                mark: Some(state_mark(&agent.state)),
+                mark: Some(agent_state_mark(agent)),
                 labelled: true,
                 room,
                 caption_left: None,
@@ -941,8 +944,8 @@ impl ArmadaApp {
             faded: !agent.state.is_live(),
             name: agent.handle.clone().into(),
             // (A mark, a name and a line, as every other thing on the chart has.)
-            under: agent_subline(agent).into(),
-            mark: Some(state_mark(&agent.state)),
+            under: agent_subline_in(agent, project_root).into(),
+            mark: Some(agent_state_mark(agent)),
             labelled: true,
             room,
             caption_left,
@@ -1728,7 +1731,7 @@ impl ArmadaApp {
         // both, so where it was put is the chart's latest.) One whose ship isn't charted draws
         // nothing, and asks nothing.
         let turning: Vec<Spot> =
-            self.agents.iter().filter(|a| state_mark(&a.state) == StatusMark::Busy).map(|a| Spot::Agent(a.handle.clone())).chain(std::iter::once(Spot::Quay)).collect();
+            self.agents.iter().filter(|a| agent_state_mark(a) == StatusMark::Busy).map(|a| Spot::Agent(a.handle.clone())).chain(std::iter::once(Spot::Quay)).collect();
         let mut chart = div()
             .relative()
             .flex_1()

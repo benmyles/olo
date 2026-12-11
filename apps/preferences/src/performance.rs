@@ -242,7 +242,7 @@ impl State {
             std::thread::Builder::new().name("performance-read".into()).spawn(move || now()).expect("thread");
             (None, olo_kit::watch::watch([PerformanceSettings::path()], move |_| read()))
         };
-        let background = olo_kit::widgets::text_field(cx, |f| f.hint("Program names, comma separated"));
+        let background = olo_kit::widgets::text_field(cx, |f| f.name("Background").hint("Program names, comma separated").may_shorten());
         cx.subscribe(&background, |v, e: &TextFieldEvent, cx| {
             if !matches!(e, TextFieldEvent::Changed) {
                 return;

@@ -470,6 +470,31 @@ fn a_hold_and_a_job_outlive_the_daemons_update() {
 /// "the daemon closed the connection", exit 1, at any update in place.)
 #[test]
 fn an_update_to_a_build_that_takes_no_jobs_terminal_hangs_them_up_and_tells_their_end() {
+    // A sibling test can fork while this test writes a daemon copy. The
+    // child can inherit the writer and cause ETXTBSY when we start the copy.
+    const ISOLATED: &str = "OLO_HOLDS_DOWNGRADE_IN_CHILD";
+    if std::env::var_os(ISOLATED).is_none() {
+        let test = std::any::type_name_of_val(
+            &an_update_to_a_build_that_takes_no_jobs_terminal_hangs_them_up_and_tells_their_end,
+        )
+        .rsplit("::")
+        .next()
+        .unwrap();
+        let child = Command::new(std::env::current_exe().expect("find the holds test binary"))
+            .args(["--exact", test, "--test-threads=1", "--nocapture"])
+            .env(ISOLATED, "1")
+            .output()
+            .expect("start the isolated downgrade test");
+        assert!(
+            child.status.success(),
+            "the isolated downgrade test exited with {}\n{}{}",
+            child.status,
+            String::from_utf8_lossy(&child.stdout),
+            String::from_utf8_lossy(&child.stderr),
+        );
+        return;
+    }
+
     let d = Daemon::start_from("downgrade", Some(()));
     let job = d.job(&["t", "long", "--", "sh", "-c", "echo before; sleep 60"]);
     until(10, "the job writing", || d.run(&["job", "log", &job]).1 == "before\n");
