@@ -5683,6 +5683,12 @@ their host's"):
   app's lock inside the hub's state lock in one arm that runs only
   while a host is connecting, which a slow link makes long; found the
   first time the rig ran.
+- **Native Wayland touch needs both lock paths in a test** (2026-12-11).
+  A client must bind `wl_touch` and then receive a finger down on a
+  drawn surface. That run caught Smithay taking its protocol object
+  list before its contact state in `new_touch` and in reverse during
+  delivery. Keep the contact state first. With an isolated fixture,
+  pass `RUST_LIB_BACKTRACE=1` into the child to get the two call stacks.
 - **A typed letter is "drawn" where app_server says so**: its `timings`
   list `felt` (`to_draw_us` of the last key), which the rig's
   `Rig.felt()` reads. With nothing drawn ahead that is the echo's
