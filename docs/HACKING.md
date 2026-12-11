@@ -23344,16 +23344,25 @@ headless sessions aren't); elsewhere it refuses to run, because it
 registers with polkitd for the whole **login session** and must never take
 over the prompts of the session it was started from. It stays resident
 (`olo_kit::stay_resident`) and opens a BAlert-style window per request
-(`widgets::AlertFrame`). Proving identity runs polkit's setuid
-`polkit-agent-helper-1` (the only thing polkitd accepts an answer from):
-the cookie goes on its stdin, and its PAM conversation (`PAM_TEXT_INFO`
+(`widgets::AlertFrame`). Proving identity goes through polkit's
+`polkit-agent-helper-1` (the only thing polkitd accepts an answer from).
+Since polkit 127 (Arch's and CachyOS's 128) it isn't setuid: systemd
+starts it as root for each connection to
+`/run/polkit/agent-helper.socket`, and `polkit::Helper` talks to it
+there, the user's name its first line, as polkit's own agent library
+does; where there's no socket (Fedora 44's polkit 126) it runs the
+setuid program, the user's name its argument. Run by the agent where
+it isn't setuid, it runs as the person and every password fails. Either
+way the cookie goes next, on its input, and its PAM conversation (`PAM_TEXT_INFO`
 from fprintd for Touch ID, then `PAM_PROMPT_ECHO_OFF` for the password)
 is relayed to the window; a failure starts it again for another try.
 Every way in counts at once, as in sudo's window: once the helper's
 PAM listens for a finger, a second helper starts, whose pam_fprintd
 finds the sensor taken and asks for the password (the key's goes there
 too). The first to succeed closes the window and the other is killed
-(the helper is the person's to stop). A wrong password starts the second
+(the setuid helper is the person's to stop; the socket's is root's,
+and ends when it next reads or writes the connection Olo closed, as
+with polkit's own library). A wrong password starts the second
 again while the finger listens on; the first, past the finger, goes
 (`finger_over`). Tried with a fake helper that claims a made-up sensor
 (by its pid, freed when it dies, as fprintd frees a claim): a finger,
