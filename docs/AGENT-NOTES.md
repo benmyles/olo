@@ -812,6 +812,18 @@ quick drag's last size, drawn after the release, wasn't placed at all
 now (`xdg::handle_toplevel_commit`, from `commit_inner`). Anything
 else in a hook that reads a window's geometry has the same lag.
 
+A resize's end waits for the program's ack of the configure that ends
+it (`ResizeState::WaitingForFinalAck`, in `ack_configure`). It used to
+wait also for the program to have drawn a configure that said it was
+resizing. With a click on a frame, or a ⌃⌥⌘ right click let go at
+once (as an agent's is), the kit had not drawn the press's configure
+when the release's came, kept only the newer one
+(`throttled_configure`) and acked that, so the wait never ended. The
+window was left resizing, and every commit after it put it back where
+that resize began: moved, it jumped back as soon as it drew. A click
+held 30 ms gives the kit time to draw the first configure, and that
+run passes, so `olo-fuzz wm --only modifier_click` lets go at once.
+
 A press that app_server keeps from the program (`wm::modifier_drag`)
 sets its cursor after `set_grab(…, Focus::Clear)`: leaving the
 program's surface puts the default cursor back (Olo's default is the

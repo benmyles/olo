@@ -846,7 +846,8 @@ impl Fuzz {
 
     /// `button` pressed at `start` with `keys` held, the pointer taken to
     /// `to` in steps, then let go (⌃⌥⌘ and a button anywhere on a window:
-    /// app_server's `wm::modifier_drag`).
+    /// app_server's `wm::modifier_drag`). With `to` at `start`, a click:
+    /// let go at once, the pointer not moved.
     pub fn held_drag(&mut self, keys: &[u32], button: u32, start: (f64, f64), to: (f64, f64)) -> Result<(), Failure> {
         if let Some(t) = self.last_press {
             std::thread::sleep(Duration::from_secs_f64(0.45).saturating_sub(t.elapsed()));
@@ -856,8 +857,11 @@ impl Fuzz {
             self.event(SyntheticEvent::Key { key, pressed: true })?;
         }
         self.event(SyntheticEvent::Button { button, pressed: true })?;
-        std::thread::sleep(Duration::from_millis(30));
-        let n = 2.max(((to.0 - start.0).abs().max((to.1 - start.1).abs()) / 10.0) as i32);
+        // (A click is let go at once, as an agent's is.)
+        if to != start {
+            std::thread::sleep(Duration::from_millis(30));
+        }
+        let n = if to == start { 0 } else { 2.max(((to.0 - start.0).abs().max((to.1 - start.1).abs()) / 10.0) as i32) };
         for k in 1..=n {
             let f = k as f64 / n as f64;
             self.event(SyntheticEvent::Move { x: start.0 + (to.0 - start.0) * f, y: start.1 + (to.1 - start.1) * f })?;

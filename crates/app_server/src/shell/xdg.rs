@@ -19,7 +19,7 @@ use smithay::{
     wayland::{
         compositor::{self, with_states},
         seat::WaylandFocus,
-        shell::xdg::{Configure, PopupSurface, PositionerState, ToplevelCachedState, ToplevelSurface, XdgShellHandler, XdgShellState},
+        shell::xdg::{Configure, PopupSurface, PositionerState, ToplevelSurface, XdgShellHandler, XdgShellState},
     },
 };
 use tracing::{trace, warn};
@@ -190,20 +190,19 @@ impl<BackendData: Backend> XdgShellHandler for AnvilState<BackendData> {
                 None
             }) {
                 // When the resize grab is released the surface
-                // resize state will be set to WaitingForFinalAck
-                // and the client will receive a configure request
-                // without the resize state to inform the client
-                // resizing has finished. Here we will wait for
-                // the client to acknowledge the end of the
-                // resizing. To check if the surface was resizing
-                // before sending the configure we need to use
-                // the current state as the received acknowledge
-                // will no longer have the resize state set
-                let is_resizing = with_states(&surface, |states| {
-                    states.cached_state.get::<ToplevelCachedState>().current().last_acked.as_ref().is_some_and(|c| c.state.states.contains(xdg_toplevel::State::Resizing))
-                });
-
-                if configure.serial >= serial && is_resizing {
+                // resize state is set to WaitingForFinalAck and the
+                // client is sent a configure without the resizing
+                // state. Its ack of that configure (or a later one)
+                // ends the wait, whether or not it ever drew a
+                // resizing configure: a click on a frame lets go
+                // before the client draws the press's configure, and
+                // the kit answers only the newer one
+                // (`throttled_configure`). Kept waiting, the window
+                // stayed resizing, and every later commit put it
+                // back where the click's resize began
+                // (`handle_toplevel_commit`; `olo-fuzz wm --only
+                // modifier_click`).
+                if configure.serial >= serial {
                     with_states(&surface, |states| {
                         let mut data = states.data_map.get::<RefCell<SurfaceData>>().unwrap().borrow_mut();
                         if let ResizeState::WaitingForFinalAck(resize_data, _) = data.resize_state {

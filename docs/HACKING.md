@@ -7687,7 +7687,9 @@ workspace or display and back) come back exactly. It ⌘-drags tabs along,
 out of and into groups, and uses GroupWindow / UngroupWindow / MoveTab,
 checking that groups hold together (one frame, tabs side by side in
 order, other apps' windows only by hand). It moves and resizes windows
-with ⌃⌥⌘ and a button on their content (`op_modifier_drag`). Now and
+with ⌃⌥⌘ and a button on their content (`op_modifier_drag`), and
+right-clicks one with ⌃⌥⌘ without moving, then moves it, and checks it
+stays where it was moved once it draws again (`op_modifier_click`). Now and
 then it opens a
 Terminal into a Terminal group sized by hand with a button held down
 (the pointer grabbed, as after a menu) and checks the group keeps its
@@ -11804,7 +11806,9 @@ told of neither the press nor its release: the grab clears its focus,
 and once the button is let go the pointer is its again
 (`modifier_drag_end`). Not on a full-screen window, or a rolled-up one's
 resize. `olo-fuzz wm --only modifier_drag` checks both on Terminal,
-StyledEdit and Tracker windows (`op_modifier_drag`).
+StyledEdit and Tracker windows (`op_modifier_drag`), and `--only
+modifier_click` checks a resize that ends at its press
+(`op_modifier_click`).
 
 Roll Up (`toggle_rolled`, ⌃⌘M, the tab's menu, the palette, or a
 double-click on the tab, which used to hide the window) leaves just the

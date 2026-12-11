@@ -62,6 +62,7 @@ pub const SHIFT: u32 = 42;
 pub const ALT: u32 = 56;
 pub const CMD: u32 = 125;
 pub const BTN_LEFT: u32 = 0x110;
+pub const BTN_RIGHT: u32 = 0x111;
 // The window decoration's measures (olo_theme::deco) and ⌘-dragging's
 // (app_server's shell/tabdrag.rs).
 pub const TAB_H: i32 = 21;
@@ -101,7 +102,7 @@ const KEYS: [(&str, &[u32]); 24] = [
 type Op = fn(&mut Fuzz, &Wins, &[u64]) -> Step;
 
 /// Every step, by name (as `--only` takes them) and weight.
-pub const OPS: [(&str, u32, Op); 27] = [
+pub const OPS: [(&str, u32, Op); 28] = [
     ("shortcut", 12, op_shortcut),
     ("keys", 6, op_keys),
     ("arrange", 5, op_arrange),
@@ -129,6 +130,7 @@ pub const OPS: [(&str, u32, Op); 27] = [
     ("move_tab", 2, op_move_tab),
     ("app_resize", 4, op_app_resize),
     ("modifier_drag", 3, op_modifier_drag),
+    ("modifier_click", 2, op_modifier_click),
 ];
 
 pub fn step(f: &mut Fuzz) -> Step {
@@ -617,7 +619,7 @@ fn op_modifier_drag(f: &mut Fuzz, _: &Wins, shown: &[u64]) -> Step {
     if over || !inside(at, area) || !inside(to, area) || !contains(area, grown) {
         return Ok(());
     }
-    let button = if resize { 0x111 } else { BTN_LEFT };
+    let button = if resize { BTN_RIGHT } else { BTN_LEFT };
     f.log(&format!("ctrl-alt-cmd-{} {w} {} at {} by {}", if resize { "right-drag" } else { "drag" }, if resize { "resized" } else { "moved" }, fmt_p(at), fmt_p(d)));
     f.held_drag(&[CTRL, ALT, CMD], button, at, to)?;
     let after = f.settle()?;
@@ -628,9 +630,11 @@ fn op_modifier_drag(f: &mut Fuzz, _: &Wins, shown: &[u64]) -> Step {
     let (dx, dy) = (d.0 as i32, d.1 as i32);
     if !resize {
         let moved = R { x: r.x + dx, y: r.y + dy, ..r };
-        // (Let go in a place's pad it's tiled there, and another
-        // window's place swaps the two: the snapping steps check that.)
-        if after[&w].tiled {
+        // (Let go in a place's pad it's tiled there, and in another
+        // window's pad, at its middle, the two swap: the snapping steps
+        // check those.)
+        let swapped = wins.iter().any(|(&i, o)| i != w && fr(o) == Some(a) && fr_of(&after, i) == Some(r));
+        if after[&w].tiled || swapped {
             return Ok(());
         }
         if a != moved {
@@ -662,6 +666,57 @@ fn op_modifier_drag(f: &mut Fuzz, _: &Wins, shown: &[u64]) -> Step {
         }
     }
     f.check_unchanged(&format!("ctrl-alt-cmd-dragging {w}"), &wins, &after, &Fuzz::mates(&after, w))
+}
+
+/// ⌃⌥⌘ and a right click (no drag) near a window's top left corner,
+/// then a ⌃⌥⌘ drag moving it, then another window activated and this
+/// one again, so its program draws twice more. The click is a resize
+/// from the top left that changed nothing: it leaves the window where it
+/// was, and it ends with the click. A resize whose end the program never
+/// saw (it answered only the configure saying it had ended, the one
+/// saying it had begun left for the next frame) held the window to the
+/// click's place, so each later commit put it back there.
+fn op_modifier_click(f: &mut Fuzz, _: &Wins, shown: &[u64]) -> Step {
+    let Some(w) = f.pick(shown.iter().copied()) else { return Ok(()) };
+    let Some(other) = f.pick(shown.iter().copied().filter(|&i| i != w)) else { return Ok(()) };
+    f.req(Request::Activate { id: w })?;
+    let wins = f.settle()?;
+    let Some(x) = wins.get(&w).filter(|x| x.focused && !x.minimized && !x.tiled && !x.zoomed && x.zoomed_along.is_none() && !x.rolled && !x.fullscreen) else { return Ok(()) };
+    let (Some(r), Some(c)) = (fr(x), x.content.as_ref().map(crate::fuzz::rect)) else { return Ok(()) };
+    let (_, area) = f.area()?;
+    let Some(area) = area else { return Ok(()) };
+    let at = (c.x as f64 + c.w as f64 / 6.0, c.y as f64 + c.h as f64 / 6.0);
+    let mid = (c.x as f64 + c.w as f64 / 2.0, c.y as f64 + c.h as f64 / 2.0);
+    // Toward the middle of the tiling area, so it stays inside it.
+    let toward = |a: i32, aw: i32, b: i32, bw: i32| if 2 * a + aw < 2 * b + bw { 1.0 } else { -1.0 };
+    let d = (f.rng.int(40, 80) as f64 * toward(r.x, r.w, area.x, area.w), f.rng.int(40, 80) as f64 * toward(r.y, r.h, area.y, area.h));
+    let to = (mid.0 + d.0, mid.1 + d.1);
+    let over = |p| wins.iter().any(|(i, o)| *i != w && (o.on_top || o.floats_always) && fr(o).is_some_and(|q| inside(p, q)));
+    if over(at) || over(mid) || !contains(area, R { x: r.x + d.0 as i32, y: r.y + d.1 as i32, ..r }) {
+        return Ok(());
+    }
+    f.log(&format!("ctrl-alt-cmd-right-click {w} at {}, then moved by {}", fmt_p(at), fmt_p(d)));
+    f.held_drag(&[CTRL, ALT, CMD], BTN_RIGHT, at, at)?;
+    let clicked = f.settle()?;
+    if fr_of(&clicked, w) != Some(r) {
+        return f.fail(&format!("ctrl-alt-cmd-right-clicking {w}: its frame went from {r} to {}", opt(fr_of(&clicked, w))));
+    }
+    f.held_drag(&[CTRL, ALT, CMD], BTN_LEFT, mid, to)?;
+    let moved = f.settle()?;
+    if moved.get(&w).is_none_or(|m| m.tiled) {
+        return Ok(());
+    }
+    let Some(m) = fr_of(&moved, w) else { return f.fail(&format!("ctrl-alt-cmd-dragging {w}: it's no longer on screen")) };
+    f.req(Request::Activate { id: other })?;
+    f.settle()?;
+    f.req(Request::Activate { id: w })?;
+    let after = f.settle()?;
+    f.check_sane(&after)?;
+    let a = fr_of(&after, w);
+    if a != Some(m) {
+        return f.fail(&format!("{w}, moved to {m} after a ctrl-alt-cmd-right-click at {}: activated, it went to {}", fmt_p(at), opt(a)));
+    }
+    Ok(())
 }
 
 /// Terminal resizing its own window: a new tab (its tab strip comes),
