@@ -471,6 +471,12 @@ Stippellijn
 A file Set Up didn’t write is at a path Set Up uses, so Set Up left it as it is.
 Op een pad dat de instelling gebruikt, staat een bestand dat de instelling niet heeft geschreven, dus heeft de instelling het gelaten zoals het is.
 
+A file chosen for replacement changed. Start the upload again.
+Een te vervangen bestand is gewijzigd. Start de upload opnieuw.
+
+A file’s SHA-256 did not match. Start the upload again.
+De SHA-256 van een bestand kwam niet overeen. Start de upload opnieuw.
+
 A finger ({} so far)
 Een vinger ({} tot nu toe)
 
@@ -530,6 +536,9 @@ Een verhuizing heeft het hulpprogramma van Olo nodig op beide hosts, gebouwd voo
 
 A name can't have a slash, start with a dot or a dash, or end in .lock.
 Een naam mag geen schuine streep bevatten, met een punt of streepje beginnen of op .lock eindigen.
+
+A name was taken during the upload. Start the upload again to choose what to do.
+Tijdens de upload is een naam in gebruik genomen. Start opnieuw om te kiezen wat te doen.
 
 A name, without “/”.
 Een naam zonder ‘/’.
@@ -650,6 +659,9 @@ Een klein programma van Olo, door Olo Rex Client op elke host gezet, verstuurt d
 
 A synced account’s sign-in moves to {}: its Token Pool keeps and renews it from then on, and this computer’s stops using it, because a sign-in can be renewed by one pool only. To use an account here again, sign in here again.
 De aanmelding van een gesynchroniseerd account verhuist naar {}: zijn Token Pool bewaart en vernieuwt die vanaf dan, en die van deze computer gebruikt haar niet meer, omdat een aanmelding maar door één pool vernieuwd kan worden. Meld u hier opnieuw aan om een account hier weer te gebruiken.
+
+A temporary upload item changed.
+Een tijdelijk uploaditem is gewijzigd.
 
 A terminal job that stays busy for a minute or more is lowered too. Turning this off puts back batch scheduling and idle I/O; the nice value stays until the program ends.
 Ook een terminaltaak die minstens een minuut onafgebroken draait, krijgt een lagere prioriteit. Bij uitschakelen worden de oorspronkelijke planning en I/O-prioriteit hersteld. Een verhoogde nice-waarde blijft gelden tot het programma stopt.
@@ -1521,6 +1533,27 @@ Kies voor een iPhone eerst ‘Als handsfreeapparaat aanbieden’ in Olo Doctor e
 
 An item archived leaves the list and the tab’s count, and is kept here till you bring it back.
 Een gearchiveerd item verdwijnt uit de lijst en de telling van het tabblad, en blijft hier tot u het terugzet.
+
+An upload contains more than 128 folder levels. Upload a folder farther down the tree.
+Meer dan 128 mapniveaus. Upload een map dieper in de structuur.
+
+An upload entry has no parent folder. Choose the files again.
+Een uploaditem heeft geen bovenliggende map. Kies de bestanden opnieuw.
+
+An upload name exceeds 255 bytes. Shorten the name and try again.
+Een naam is langer dan 255 bytes. Maak de naam korter en probeer het opnieuw.
+
+An upload path contains an invalid name. Choose the files again.
+Een pad bevat een ongeldige naam. Kies de bestanden opnieuw.
+
+An upload path exceeds 4,096 bytes. Shorten its folder or file names.
+Een pad is langer dan 4096 bytes. Maak de map- of bestandsnamen korter.
+
+An upload record is too long. Shorten its folder or file names.
+Een uploadvermelding is te lang. Maak de map- of bestandsnamen korter.
+
+An upload specifies invalid file permissions. Choose the files again.
+De upload bevat ongeldige bestandsrechten. Kies de bestanden opnieuw.
 
 And I/O under
 En I/O onder
@@ -3115,6 +3148,9 @@ Kies een back-up om de inhoud te bekijken voordat u die importeert.
 Choose a chat from the list to start messaging.
 Kies een chat uit de lijst om een bericht te sturen.
 
+Choose a folder to upload into.
+Kies een doelmap.
+
 Choose a host to connect it, disconnect it or manage it.
 Kies een host om te verbinden, de verbinding te verbreken of deze te beheren.
 
@@ -3156,6 +3192,9 @@ Kies één onderdeel voor een voorbeeld.
 
 Choose the accounts of this computer’s Token Pool to sync.
 Kies de accounts van de Token Pool van deze computer om te synchroniseren.
+
+Choose the files or folders to upload.
+Kies de bestanden of mappen om te uploaden.
 
 Choose what to scan:
 Kies wat u wilt scannen:
@@ -6099,6 +6138,9 @@ Scrollende vingers
 Fingers taken for palms
 Vingers aangezien voor handpalmen
 
+Finishing Upload…
+Upload afronden…
+
 Finishing sending a pack: {} of {}
 Bestandspakket verzenden afronden: {} van {}
 
@@ -7991,6 +8033,9 @@ Kache
 
 Kache: Build Cache
 Kache: buildcache
+
+Keep Both
+Beide behouden
 
 Keep HDR on for {}?
 HDR ingeschakeld laten voor {}?
@@ -10290,6 +10335,9 @@ Geen nieuwere versie in {}.
 No notes.
 Geen notities.
 
+No numbered name is available. Rename the conflicting item and try again.
+Er is geen genummerde naam beschikbaar. Hernoem het item met het naamconflict en probeer opnieuw.
+
 No one on Telegram is called {}.
 Niemand op Telegram heet {}.
 
@@ -10916,6 +10964,9 @@ Er is niets verzonden: {}
 
 Nothing was synced to {}.
 Er is niets met {} gesynchroniseerd.
+
+Nothing was uploaded. Every name was already taken.
+Er is niets geüpload. Alle namen waren al in gebruik.
 
 Nothing was written in that time.
 In die periode is niets geschreven.
@@ -12446,6 +12497,9 @@ Voorkeuren
 Preferences…
 Voorkeuren…
 
+Preparing Upload…
+Upload voorbereiden…
+
 Presence
 Aanwezigheid
 
@@ -13419,6 +13473,9 @@ Identieke meldingen vervangen
 
 Replace and find again
 Vervangen en opnieuw zoeken
+
+Replace applies to files only. It skips the other conflicts.
+Vervangen geldt alleen voor bestanden. Andere conflicten worden overgeslagen.
 
 Replace the one-time code of your login {} with the one this page shows?
 De eenmalige code van uw login {} vervangen door die op deze pagina?
@@ -15159,6 +15216,9 @@ Skills
 Skills: {}
 Skills: {}
 
+Skip
+Overslaan
+
 Skip all harness approval prompts. Restarts gracefully when idle and resumes.
 Alle goedkeuringsvragen van de harness overslaan. Herstart rustig wanneer inactief en gaat verder.
 
@@ -16463,6 +16523,12 @@ Het trefferpercentage van vandaag, de bezette plaatsen in de pool en de builds e
 The default words, under a line that names no one.
 De standaardwoorden, onder een regel die niemand noemt.
 
+The destination changed during the upload. Check these names on the host: {}.
+De bestemming is gewijzigd tijdens de upload. Controleer deze namen op de host: {}.
+
+The destination folder changed. Open it and start the upload again.
+De doelmap is gewijzigd. Open die en start de upload opnieuw.
+
 The device couldn't be disconnected.
 De verbinding met het apparaat kon niet worden verbroken.
 
@@ -16538,6 +16604,12 @@ De host sloot de lijn waarover hij deze app vertelt wat er gebeurt.
 The host couldn’t be asked: {}
 De host kon niet worden gevraagd: {}
 
+The host couldn’t finish the upload. {}
+De host kon de upload niet afronden. {}
+
+The host couldn’t read an upload record. Start the upload again.
+De host kon een uploadvermelding niet lezen. Start de upload opnieuw.
+
 The host didn’t answer
 De host antwoordde niet
 
@@ -16559,6 +16631,15 @@ De host zei niet wat voor computer hij is.
 The host didn’t show its terminal.
 De host liet zijn terminal niet zien.
 
+The host expected a choice for the upload. Start the upload again.
+De host verwachtte een keuze. Start de upload opnieuw.
+
+The host expected the list of files to upload. Start the upload again.
+De host verwachtte de lijst met bestanden. Start de upload opnieuw.
+
+The host lost the connection while finishing the upload. Check the folder for the uploaded files.
+De verbinding viel weg bij het afronden van de upload. Controleer de map op geüploade bestanden.
+
 The host ran it again but didn’t say as what.
 De host heeft hem opnieuw uitgevoerd, maar zei niet als welke job.
 
@@ -16567,6 +16648,9 @@ De host leest zijn geschiedenis één keer na een update, om die hier te tonen: 
 
 The host said nothing for {} seconds.
 De host zei {} seconden niets.
+
+The host sent an unexpected upload answer. Start the upload again.
+De host gaf een onverwacht antwoord. Start de upload opnieuw.
 
 The host stopped telling of its screens.
 De host vertelt niet meer over zijn schermen.
@@ -16971,8 +17055,20 @@ De twee wachtwoorden komen niet overeen.
 The upgrade to Fedora {} is downloaded and waits for the computer to restart.
 De upgrade naar Fedora {} is gedownload en wacht op een herstart van de computer.
 
+The upload contains a repeated or reserved name. Rename the item and try again.
+De upload bevat een dubbele of gereserveerde naam. Hernoem het item en probeer opnieuw.
+
+The upload lists its roots out of order. Choose the files again.
+De items op het hoogste niveau staan niet op volgorde. Kies de bestanden opnieuw.
+
 The upload said no folder of its own.
 De upload gaf geen eigen map op.
+
+The upload’s temporary file changed.
+Het tijdelijke uploadbestand is gewijzigd.
+
+The upload’s temporary folder changed.
+De tijdelijke uploadmap is gewijzigd.
 
 The user session's systemd didn't answer.
 Systemd van de gebruikerssessie heeft niet geantwoord.
@@ -17330,6 +17426,9 @@ Deze host draait een ouder Olo Agent Armada: daar gebruiken andere agenten van e
 This host’s Olo Agent Armada is older
 Olo Agent Armada op deze host is ouder
 
+This host’s Olo Agent Armada is older. Update it to upload files.
+Olo Agent Armada op deze host is verouderd. Werk het bij om bestanden te uploaden.
+
 This host’s Olo Agent Armada is older: only files are shown. To update it, choose {}.
 De Olo Agent Armada van deze host is ouder: alleen bestanden worden getoond. Kies {} om hem bij te werken.
 
@@ -17444,6 +17543,18 @@ De invoer van deze stap zou die van sudo zijn, en sudo vraagt hier om een wachtw
 
 This touchpad doesn't report pressure, so it is left to libinput.
 Dit touchpad geeft geen druk door. Daarom verzorgt libinput de afhandeling.
+
+This upload exceeds 16 TiB. Upload the files in smaller groups.
+De upload overschrijdt 16 TiB. Upload de bestanden in kleinere groepen.
+
+This upload has more than 100,000 items. Upload the folder in smaller groups.
+Meer dan 100.000 items. Upload de map in kleinere groepen.
+
+This upload has more than 32 MiB of path names. Upload the folder in smaller groups.
+De padnamen overschrijden 32 MiB. Upload de map in kleinere groepen.
+
+This upload needs {}. The destination has {} free and keeps {} free. Free some space or wait for another upload to finish.
+De upload heeft {} nodig. De bestemming heeft {} vrij en houdt {} vrij. Maak ruimte vrij of wacht tot een andere upload klaar is.
 
 This will {} and {}.
 Dit zal {} en {}.
@@ -18489,11 +18600,26 @@ Alle pakketten van Fedora {} worden nu gedownload terwijl u doorwerkt. Ze worden
 Upload
 Upload
 
+Upload Files and Folders
+Bestanden en mappen uploaden
+
+Upload Name Conflicts
+Naamconflicten bij uploaden
+
+Upload Queued
+Upload in wachtrij
+
 Upload at most:
 Uploadlimiet:
 
+Upload failed. {}
+Upload mislukt. {}
+
 Upload stopped, but {} already in {}’s folder couldn’t be taken away: Agent ▸ Remove Pasted Files… removes them.
 Upload gestopt, maar {} al in de map van {} konden niet worden weggehaald: Agent ▸ Geplakte bestanden verwijderen… verwijdert ze.
+
+Upload stopped.
+Upload gestopt.
 
 Upload stopped: nothing of it is left on the host.
 Upload gestopt: er blijft niets van over op de host.
@@ -18542,6 +18668,9 @@ Uploaden…
 
 Uploads the olo-armadad this app carries for the host’s machine into a new folder of yours alone; then root copies it into a new folder of its own, checks the copy against its SHA-256 checksum, installs /usr/local/bin/olo-armadad from it, and links /usr/local/bin/oa.
 Uploadt de olo-armadad die deze app voor de machine van de host meebrengt naar een nieuwe map van alleen jou; daarna kopieert root die naar een nieuwe eigen map, controleert de kopie met de SHA-256-controlesom, installeert er /usr/local/bin/olo-armadad uit en koppelt /usr/local/bin/oa.
+
+Upload…
+Uploaden…
 
 Uptime:
 Actief sinds:
@@ -18857,6 +18986,9 @@ In afwachting
 
 Waiting for Ethernet
 Wachten op ethernet
+
+Waiting for Your Choice…
+Wachten op je keuze…
 
 Waiting for a key from Olo Passwords
 Wachten op een sleutel uit Olo Passwords
@@ -22778,6 +22910,9 @@ Van elk frame is {} beschikbaar om te tekenen. Een frame begint {} na de vertica
 {} of {} to change
 {} van {} te wijzigen
 
+{} of {} · {}
+{} van {} · {}
+
 {} on Workspace {}
 {} op werkblad {}
 
@@ -22963,6 +23098,9 @@ meestal {}, {} op het 99e percentiel, langste {} ({} metingen in de afgelopen mi
 
 {} updates selected
 {} updates geselecteerd
+
+{} upload names are already taken.
+{} namen in deze upload zijn al in gebruik.
 
 {} uses the Token Pool from its next request.
 {} gebruikt de Token Pool vanaf zijn volgende verzoek.
@@ -23517,6 +23655,9 @@ other: ‘{}’ en nog {n} programma’s zijn actief in dit venster. Toch sluite
 “{}” can’t be read: it wasn’t attached.
 ‘{}’ kan niet worden gelezen: het is niet bijgevoegd.
 
+“{}” changed while it was read. Start the upload again.
+‘{}’ is gewijzigd tijdens het lezen. Start de upload opnieuw.
+
 “{}” couldn't be imported. {}
 ‘{}’ importeren is mislukt. {}
 
@@ -23576,6 +23717,15 @@ other: ‘{}’ en nog {n} programma’s zijn actief in dit venster. Toch sluite
 
 “{}” is a folder: attach the files in it.
 ‘{}’ is een map: voeg de bestanden erin toe.
+
+“{}” is a link. Remove it from the selection and upload again.
+‘{}’ is een koppeling. Haal die uit de selectie en upload opnieuw.
+
+“{}” is a special file. Remove it from the selection and upload again.
+‘{}’ is een speciaal bestand. Haal het uit de selectie en upload opnieuw.
+
+“{}” is already taken.
+‘{}’ is al in gebruik.
 
 “{}” is an enterprise network.
 ‘{}’ is een bedrijfsnetwerk.

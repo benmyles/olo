@@ -345,6 +345,12 @@ pub enum FolderMsg {
     Step(isize),
     /// What a Paste found on the clipboard, for the folder asked in.
     Pasted(PathBuf, Option<(String, Vec<u8>)>),
+    FilesPasted {
+        win: u64,
+        from: PathBuf,
+        dest: PathBuf,
+        paths: Vec<PathBuf>,
+    },
     /// A drag out of it is over.
     DragOver,
     /// Forward (its tab chosen from a notification), with a token.
@@ -366,6 +372,8 @@ pub struct InPane {
     /// Whether its app changes files there yet (a new folder, a name, a drop, the Trash):
     /// where not, nothing in the view asks it to.
     pub changes: bool,
+    /// Take incoming file copies while all of the other edit commands are off.
+    pub incoming_files: bool,
     /// Its host's name as the person knows it, in the navigator's chip (its address has
     /// the host's id).
     pub host: String,
@@ -705,6 +713,15 @@ impl FolderWin {
     /// Whether it may ask its app to change files.
     pub fn may_change(&self) -> bool {
         self.pane.as_ref().is_none_or(|p| p.changes)
+    }
+
+    pub(crate) fn takes_file_copies(&self) -> bool {
+        self.pane.as_ref().is_some_and(|p| p.incoming_files)
+    }
+
+    /// A file copy on the surrounding window, into the active folder.
+    pub fn window_file_drop(&self, offer: &DropOffer) -> Option<DropAccept> {
+        self.takes_file_copies().then(|| items::incoming_copy(offer, &self.current_dir())).flatten()
     }
 
     /// Whether its items are dragged out: not from a pane that changes nothing, whose paths
@@ -2836,7 +2853,7 @@ impl FolderWin {
             return None;
         }
         let over = self.icon_hit(at).map(|i| (i, &self.entries[i], self.list.selected.contains(&i)));
-        let (accept, on) = items::item_drop(cx, self.id, o, over, Some(&self.current_dir()));
+        let (accept, on) = items::item_drop_with(cx, self.id, o, over, Some(&self.current_dir()), self.takes_file_copies());
         let spring_to = on.filter(|_| accept.is_some()).map(|i| self.entries[i].path.clone());
         self.dropping = accept.is_some().then_some((0, on));
         self.rest_on(spring_to.as_deref(), cx);
@@ -2854,7 +2871,7 @@ impl FolderWin {
             return None;
         };
         let over = row.and_then(|i| self.entries.get(i).map(|e| (i, e, self.list.selected.contains(&i))));
-        let (accept, on) = items::item_drop(cx, self.id, o, over, Some(&self.current_dir()));
+        let (accept, on) = items::item_drop_with(cx, self.id, o, over, Some(&self.current_dir()), self.takes_file_copies());
         let spring_to = on.filter(|_| accept.is_some()).map(|i| self.entries[i].path.clone());
         self.dropping = accept.is_some().then_some((0, on));
         self.rest_on(spring_to.as_deref(), cx);
@@ -2864,6 +2881,17 @@ impl FolderWin {
     /// Files or text dropped on the folder, or on a folder in it.
     fn take_dropped(&mut self, drop: Dropped, cx: &mut Cx<Self>) {
         let Some(target) = DropTarget::parse(&drop.target) else { return };
+        if self.takes_file_copies() {
+            let DropTarget::Folder(dest) = target else { return };
+            let (win, from) = (self.id, self.current_dir());
+            if let Some(name) = olo_kit::dropped::named_file(&drop.mime) {
+                let files = crate::IncomingFiles::Named { name, data: drop.data };
+                ask(FolderAsk::Incoming { win, from, dest, files });
+            } else {
+                cx.work(move || drop.paths(), move |paths| FolderMsg::FilesPasted { win, from, dest, paths });
+            }
+            return;
+        }
         let paths = drop.paths();
         let dest = match target {
             DropTarget::Trash => {
@@ -2941,7 +2969,13 @@ impl FolderWin {
         }
         // (A pane asks its app only what it does there: Home is its folder.)
         if let Some(pane) = &self.pane {
-            if PANE_NEVER.contains(&cmd) || cmd.starts_with("go-place:") || cmd.starts_with("compress") || cmd.starts_with("extract") || (!pane.changes && PANE_CHANGES.contains(&cmd)) {
+            let incoming_paste = pane.incoming_files && matches!(cmd, "paste" | "paste-into");
+            if PANE_NEVER.contains(&cmd)
+                || cmd.starts_with("go-place:")
+                || cmd.starts_with("compress")
+                || cmd.starts_with("extract")
+                || (!pane.changes && !incoming_paste && PANE_CHANGES.contains(&cmd))
+            {
                 return;
             }
             if cmd == "go-home" {
@@ -3114,10 +3148,22 @@ impl FolderWin {
             // (Into the folder showing; or, from a folder's own menu, into
             // that folder: `paste_place`.)
             "paste" | "paste-into" => {
-                let dir = if cmd == "paste-into" { paste_place(&entries, &dir).0 } else { dir };
+                let dest = if cmd == "paste-into" { paste_place(&entries, &dir).0 } else { dir.clone() };
+                if self.takes_file_copies() {
+                    let (win, from) = (self.id, dir);
+                    let to = cx.messenger();
+                    olo_kit::clipboard::paste_as(olo_kit_base::clipboard::FILES.map(str::to_owned).to_vec(), move |found| {
+                        if let Some((mime, data)) = found
+                            && let Some((paths, _)) = olo_kit_base::clipboard::copied_files(&mime, &data)
+                        {
+                            to.send(FolderMsg::FilesPasted { win, from, dest, paths });
+                        }
+                    });
+                    return;
+                }
                 let to = cx.messenger();
                 olo_kit::clipboard::paste_as(crate::PASTEABLE.iter().map(|s| s.to_string()).collect(), move |found| {
-                    to.send(FolderMsg::Pasted(dir, found));
+                    to.send(FolderMsg::Pasted(dest, found));
                 });
                 return;
             }
@@ -3481,6 +3527,11 @@ impl View for FolderWin {
                     ask(FolderAsk::Look(self.id, e));
                 }
             }
+            FolderMsg::FilesPasted { win, from, dest, paths } => {
+                if self.takes_file_copies() && !paths.is_empty() {
+                    ask(FolderAsk::Incoming { win, from, dest, files: crate::IncomingFiles::Paths(paths) });
+                }
+            }
             FolderMsg::Pasted(dir, found) => {
                 if let Some((mime, data)) = found {
                     self.pasted(&dir, &mime, data, cx);
@@ -3541,11 +3592,11 @@ impl View for FolderWin {
     }
 
     fn takes_drops(&self) -> bool {
-        self.may_change()
+        self.may_change() || self.takes_file_copies()
     }
 
     fn drop_over(&mut self, offer: Option<&DropOffer>, at: Point<Pixels>, cx: &mut Cx<Self>) -> Option<DropAccept> {
-        if !self.may_change() {
+        if !self.takes_drops() {
             return None;
         }
         let was = self.dropping;

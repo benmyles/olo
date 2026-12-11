@@ -475,6 +475,12 @@ A dotted line
 A file Set Up didn’t write is at a path Set Up uses, so Set Up left it as it is.
 По пути, который использует настройка, лежит файл, который настройка не записывала, поэтому она оставила его как есть.
 
+A file chosen for replacement changed. Start the upload again.
+Файл для замены изменился. Начните загрузку заново.
+
+A file’s SHA-256 did not match. Start the upload again.
+Контрольная сумма SHA-256 файла не совпала. Начните загрузку заново.
+
 A finger ({} so far)
 Палец (всего: {})
 
@@ -534,6 +540,9 @@ A move needs Olo’s helper on both hosts, built for their machines.
 
 A name can't have a slash, start with a dot or a dash, or end in .lock.
 Имя не может содержать косую черту, начинаться с точки или дефиса или оканчиваться на .lock.
+
+A name was taken during the upload. Start the upload again to choose what to do.
+Во время загрузки одно из имён заняли. Начните загрузку заново, чтобы выбрать действие.
 
 A name, without “/”.
 Имя без символа «/».
@@ -654,6 +663,9 @@ A small program of Olo’s, put on each host by Olo Rex Client, sends what you t
 
 A synced account’s sign-in moves to {}: its Token Pool keeps and renews it from then on, and this computer’s stops using it, because a sign-in can be renewed by one pool only. To use an account here again, sign in here again.
 Вход синхронизированной учётной записи переходит на {}: его Token Pool хранит и продлевает его с этого момента, а Token Pool этого компьютера перестаёт им пользоваться, потому что вход может продлевать только один пул. Чтобы снова пользоваться учётной записью здесь, войдите здесь заново.
+
+A temporary upload item changed.
+Временный элемент загрузки изменился.
 
 A terminal job that stays busy for a minute or more is lowered too. Turning this off puts back batch scheduling and idle I/O; the nice value stays until the program ends.
 Приоритет задачи терминала тоже снижается, если она занята минуту или дольше. При отключении этой настройки планирование и приоритет ввода-вывода восстанавливаются. Повышенное значение nice сохраняется до выхода из программы.
@@ -1533,6 +1545,27 @@ An iPhone first: Bluetooth doesn’t yet present this computer as an iPhone expe
 
 An item archived leaves the list and the tab’s count, and is kept here till you bring it back.
 Архивированный элемент уходит из списка и счётчика вкладки и хранится здесь, пока вы его не вернёте.
+
+An upload contains more than 128 folder levels. Upload a folder farther down the tree.
+Вложенность папок больше 128 уровней. Загрузите папку, расположенную глубже.
+
+An upload entry has no parent folder. Choose the files again.
+У элемента нет родительской папки. Выберите файлы заново.
+
+An upload name exceeds 255 bytes. Shorten the name and try again.
+Имя длиннее 255 байт. Сократите его и повторите попытку.
+
+An upload path contains an invalid name. Choose the files again.
+В пути недопустимое имя. Выберите файлы заново.
+
+An upload path exceeds 4,096 bytes. Shorten its folder or file names.
+Путь длиннее 4096 байт. Сократите имена файлов или папок в нём.
+
+An upload record is too long. Shorten its folder or file names.
+Запись загрузки слишком длинная. Сократите имена файлов или папок в ней.
+
+An upload specifies invalid file permissions. Choose the files again.
+В загрузке указаны недопустимые права доступа. Выберите файлы заново.
 
 And I/O under
 И ввод-вывод ниже
@@ -3151,6 +3184,9 @@ Choose a backup to see what it holds before importing it.
 Choose a chat from the list to start messaging.
 Выберите чат в списке, чтобы отправить сообщение.
 
+Choose a folder to upload into.
+Выберите папку для загрузки.
+
 Choose a host to connect it, disconnect it or manage it.
 Выберите узел, чтобы подключить, отключить или настроить его.
 
@@ -3192,6 +3228,9 @@ Choose one item alone to preview it.
 
 Choose the accounts of this computer’s Token Pool to sync.
 Выберите учётные записи Token Pool этого компьютера для синхронизации.
+
+Choose the files or folders to upload.
+Выберите файлы или папки для загрузки.
 
 Choose what to scan:
 Что сканировать:
@@ -6181,6 +6220,9 @@ Fingers scrolling
 Fingers taken for palms
 Пальцы, принятые за ладонь
 
+Finishing Upload…
+Завершение загрузки…
+
 Finishing sending a pack: {} of {}
 Завершение отправки пакета: {} из {}
 
@@ -8085,6 +8127,9 @@ Kache
 
 Kache: Build Cache
 Kache: кеш сборки
+
+Keep Both
+Сохранить оба
 
 Keep HDR on for {}?
 Оставить HDR включённым для {}?
@@ -10384,6 +10429,9 @@ No newer release in {}.
 No notes.
 Заметок нет.
 
+No numbered name is available. Rename the conflicting item and try again.
+Нет свободного имени с номером. Переименуйте конфликтующий элемент и повторите попытку.
+
 No one on Telegram is called {}.
 В Telegram нет пользователя с именем {}.
 
@@ -11010,6 +11058,9 @@ Nothing was sent: {}
 
 Nothing was synced to {}.
 С {} ничего не синхронизировано.
+
+Nothing was uploaded. Every name was already taken.
+Ничего не загружено. Все имена уже были заняты.
 
 Nothing was written in that time.
 За это время ничего не записано.
@@ -12544,6 +12595,9 @@ Preferences
 Preferences…
 Настройки…
 
+Preparing Upload…
+Подготовка к загрузке…
+
 Presence
 Присутствие
 
@@ -13521,6 +13575,9 @@ Replace Same
 
 Replace and find again
 Заменить и найти далее
+
+Replace applies to files only. It skips the other conflicts.
+Заменить можно только файлы. Остальные конфликты будут пропущены.
 
 Replace the one-time code of your login {} with the one this page shows?
 Заменить одноразовый код в логине «{}» кодом с этой страницы?
@@ -15271,6 +15328,9 @@ Skills
 Skills: {}
 Навыки: {}
 
+Skip
+Пропустить
+
 Skip all harness approval prompts. Restarts gracefully when idle and resumes.
 Пропускать все запросы на одобрение в оболочке агента. Аккуратно перезапускается в простое и продолжает работу.
 
@@ -16591,6 +16651,12 @@ The day's hit rate, the pool's slots in use, and the last hours' builds and hits
 The default words, under a line that names no one.
 Слова по умолчанию, под строкой, в которой никто не назван.
 
+The destination changed during the upload. Check these names on the host: {}.
+Место назначения изменилось во время загрузки. Проверьте на хосте эти имена: {}.
+
+The destination folder changed. Open it and start the upload again.
+Папка назначения изменилась. Откройте её и начните загрузку заново.
+
 The device couldn't be disconnected.
 Не удалось отключить устройство.
 
@@ -16666,6 +16732,12 @@ The host closed the line it tells this app what happens on.
 The host couldn’t be asked: {}
 Не удалось спросить хост: {}
 
+The host couldn’t finish the upload. {}
+Хост не смог завершить загрузку. {}
+
+The host couldn’t read an upload record. Start the upload again.
+Хост не смог прочитать запись загрузки. Начните загрузку заново.
+
 The host didn’t answer
 Хост не ответил
 
@@ -16687,6 +16759,15 @@ The host didn’t say what kind of computer it is.
 The host didn’t show its terminal.
 Хост не показал его терминал.
 
+The host expected a choice for the upload. Start the upload again.
+Хост ожидал выбора действия. Начните загрузку заново.
+
+The host expected the list of files to upload. Start the upload again.
+Хост ожидал список файлов. Начните загрузку заново.
+
+The host lost the connection while finishing the upload. Check the folder for the uploaded files.
+Соединение оборвалось при завершении загрузки. Проверьте файлы в папке.
+
 The host ran it again but didn’t say as what.
 Хост запустил его снова, но не сообщил, как какое задание.
 
@@ -16695,6 +16776,9 @@ The host reads its history once after an update, to list it here: {}% read.
 
 The host said nothing for {} seconds.
 Хост не отвечал {} с.
+
+The host sent an unexpected upload answer. Start the upload again.
+Хост ответил неожиданным образом. Начните загрузку заново.
 
 The host stopped telling of its screens.
 Хост перестал сообщать о своих экранах.
@@ -17101,8 +17185,20 @@ The two passwords aren’t the same.
 The upgrade to Fedora {} is downloaded and waits for the computer to restart.
 Обновление до Fedora {} загружено. Установка начнётся при перезапуске компьютера.
 
+The upload contains a repeated or reserved name. Rename the item and try again.
+В загрузке есть повторяющееся или зарезервированное имя. Переименуйте элемент и повторите попытку.
+
+The upload lists its roots out of order. Choose the files again.
+Нарушен порядок элементов верхнего уровня. Выберите файлы заново.
+
 The upload said no folder of its own.
 Загрузка не назвала собственный каталог.
+
+The upload’s temporary file changed.
+Временный файл загрузки изменился.
+
+The upload’s temporary folder changed.
+Временная папка загрузки изменилась.
 
 The user session's systemd didn't answer.
 Служба systemd пользовательского сеанса не ответила.
@@ -17482,6 +17578,9 @@ This host runs an older Olo Agent Armada: there, other agents of a project use o
 This host’s Olo Agent Armada is older
 Olo Agent Armada на этом хосте устарел
 
+This host’s Olo Agent Armada is older. Update it to upload files.
+На этом хосте старая версия Olo Agent Armada. Обновите её, чтобы загружать файлы.
+
 This host’s Olo Agent Armada is older: only files are shown. To update it, choose {}.
 Olo Agent Armada на этом хосте старее: показаны только файлы. Чтобы обновить его, выберите {}.
 
@@ -17598,6 +17697,18 @@ This step’s input would be sudo’s, which asks for a password here.
 
 This touchpad doesn't report pressure, so it is left to libinput.
 Эта панель не сообщает силу нажатия. Обработкой занимается libinput.
+
+This upload exceeds 16 TiB. Upload the files in smaller groups.
+Объём загрузки больше 16 ТиБ. Загрузите файлы по частям.
+
+This upload has more than 100,000 items. Upload the folder in smaller groups.
+Больше 100 000 элементов. Загрузите папку по частям.
+
+This upload has more than 32 MiB of path names. Upload the folder in smaller groups.
+Имена путей занимают больше 32 МиБ. Загрузите папку по частям.
+
+This upload needs {}. The destination has {} free and keeps {} free. Free some space or wait for another upload to finish.
+Для загрузки нужно {}. На диске свободно {}, из них резервируется {}. Освободите место или дождитесь окончания другой загрузки.
 
 This will {} and {}.
 Предстоит {} и {}.
@@ -18643,11 +18754,26 @@ Upgrading downloads every package of Fedora {} now, while you work, then install
 Upload
 Отдача
 
+Upload Files and Folders
+Загрузить файлы и папки
+
+Upload Name Conflicts
+Конфликты имён при загрузке
+
+Upload Queued
+Загрузка в очереди
+
 Upload at most:
 Скорость отдачи до:
 
+Upload failed. {}
+Не удалось загрузить. {}
+
 Upload stopped, but {} already in {}’s folder couldn’t be taken away: Agent ▸ Remove Pasted Files… removes them.
 Отправка остановлена, но {} уже в папке {} удалить не удалось: Agent ▸ Удалить вставленные файлы… удалит их.
+
+Upload stopped.
+Загрузка остановлена.
 
 Upload stopped: nothing of it is left on the host.
 Отправка остановлена: на хосте от неё ничего не осталось.
@@ -18696,6 +18822,9 @@ Uploading…
 
 Uploads the olo-armadad this app carries for the host’s machine into a new folder of yours alone; then root copies it into a new folder of its own, checks the copy against its SHA-256 checksum, installs /usr/local/bin/olo-armadad from it, and links /usr/local/bin/oa.
 Загружает olo-armadad, который это приложение несёт для машины хоста, в новую папку, доступную только вам; затем root копирует его в свою новую папку, сверяет копию с её контрольной суммой SHA-256, устанавливает из неё /usr/local/bin/olo-armadad и связывает /usr/local/bin/oa.
+
+Upload…
+Загрузить…
 
 Uptime:
 В работе:
@@ -19011,6 +19140,9 @@ Waiting
 
 Waiting for Ethernet
 Ожидание Ethernet
+
+Waiting for Your Choice…
+Ожидание вашего выбора…
 
 Waiting for a key from Olo Passwords
 Ожидание ключа из Olo Passwords
@@ -23236,6 +23368,9 @@ Armada удалён: {}
 {} of {} to change
 Изменить: {} из {}
 
+{} of {} · {}
+{} из {} · {}
+
 {} on Workspace {}
 {} в рабочем пространстве {}
 
@@ -23421,6 +23556,9 @@ Armada удалён: {}
 
 {} updates selected
 Выбрано обновлений: {}
+
+{} upload names are already taken.
+{} имён для загрузки уже заняты.
 
 {} uses the Token Pool from its next request.
 {} использует Token Pool со следующего запроса.
@@ -23983,6 +24121,9 @@ other: В этом окне работают «{}» и ещё {n} програм
 “{}” can’t be read: it wasn’t attached.
 «{}» не читается: файл не прикреплён.
 
+“{}” changed while it was read. Start the upload again.
+«{}» изменился при чтении. Начните загрузку заново.
+
 “{}” couldn't be imported. {}
 Не удалось импортировать «{}». {}
 
@@ -24042,6 +24183,15 @@ other: В этом окне работают «{}» и ещё {n} програм
 
 “{}” is a folder: attach the files in it.
 «{}» — папка: прикрепите файлы из неё.
+
+“{}” is a link. Remove it from the selection and upload again.
+«{}» — ссылка. Исключите её из выбранного и повторите загрузку.
+
+“{}” is a special file. Remove it from the selection and upload again.
+«{}» — специальный файл. Исключите его из выбранного и повторите загрузку.
+
+“{}” is already taken.
+Имя «{}» уже занято.
 
 “{}” is an enterprise network.
 «{}» — корпоративная сеть.

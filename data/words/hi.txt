@@ -471,6 +471,12 @@ A dotted line
 A file Set Up didn’t write is at a path Set Up uses, so Set Up left it as it is.
 सेट अप जिस पथ का उपयोग करता है, वहाँ एक ऐसी फ़ाइल है जिसे सेट अप ने नहीं लिखा, इसलिए सेट अप ने उसे जैसी है वैसी छोड़ दिया।
 
+A file chosen for replacement changed. Start the upload again.
+बदलने के लिए चुनी गई एक फ़ाइल बदल गई। अपलोड फिर शुरू करें।
+
+A file’s SHA-256 did not match. Start the upload again.
+एक फ़ाइल का SHA-256 मेल नहीं खाता। अपलोड फिर शुरू करें।
+
 A finger ({} so far)
 उँगली (अब तक {})
 
@@ -530,6 +536,9 @@ A move needs Olo’s helper on both hosts, built for their machines.
 
 A name can't have a slash, start with a dot or a dash, or end in .lock.
 नाम में स्लैश नहीं हो सकता। वह बिंदु या डैश से शुरू नहीं हो सकता और .lock पर खत्म नहीं हो सकता।
+
+A name was taken during the upload. Start the upload again to choose what to do.
+अपलोड के दौरान एक नाम उपयोग में आ गया। क्या करना है चुनने के लिए अपलोड फिर शुरू करें।
 
 A name, without “/”.
 ऐसा नाम जिसमें “/” न हो।
@@ -650,6 +659,9 @@ Olo का एक छोटा प्रोग्राम, जिसे Olo Rex
 
 A synced account’s sign-in moves to {}: its Token Pool keeps and renews it from then on, and this computer’s stops using it, because a sign-in can be renewed by one pool only. To use an account here again, sign in here again.
 सिंक किए गए खाते का लॉगिन {} पर चला जाता है: तब से उसका Token Pool उसे रखता और नवीनीकृत करता है, और इस कंप्यूटर का उसे इस्तेमाल करना बंद कर देता है, क्योंकि एक लॉगिन को केवल एक पूल नवीनीकृत कर सकता है। यहाँ खाता फिर इस्तेमाल करने के लिए यहाँ फिर लॉगिन करें।
+
+A temporary upload item changed.
+अपलोड का एक अस्थायी आइटम बदल गया।
 
 A terminal job that stays busy for a minute or more is lowered too. Turning this off puts back batch scheduling and idle I/O; the nice value stays until the program ends.
 टर्मिनल में एक मिनट या अधिक समय से व्यस्त काम की प्राथमिकता भी घटती है। इसे बंद करने पर बैच शेड्यूलिंग और निष्क्रिय I/O सामान्य हो जाते हैं। बढ़ा हुआ nice मान प्रोग्राम बंद होने तक रहता है।
@@ -1521,6 +1533,27 @@ iPhone जोड़ने से पहले इस कंप्यूटर �
 
 An item archived leaves the list and the tab’s count, and is kept here till you bring it back.
 संग्रहित आइटम सूची और टैब की गिनती से हट जाता है, और जब तक आप उसे वापस न लाएँ, यहीं रहता है।
+
+An upload contains more than 128 folder levels. Upload a folder farther down the tree.
+फ़ोल्डर के 128 से ज़्यादा स्तर हैं। अंदर का कोई फ़ोल्डर अपलोड करें।
+
+An upload entry has no parent folder. Choose the files again.
+अपलोड की एक प्रविष्टि का मूल फ़ोल्डर नहीं है। फ़ाइलें फिर चुनें।
+
+An upload name exceeds 255 bytes. Shorten the name and try again.
+एक नाम 255 बाइट से लंबा है। नाम छोटा करके फिर कोशिश करें।
+
+An upload path contains an invalid name. Choose the files again.
+एक पथ में अमान्य नाम है। फ़ाइलें फिर चुनें।
+
+An upload path exceeds 4,096 bytes. Shorten its folder or file names.
+एक पथ 4,096 बाइट से लंबा है। उसमें फ़ोल्डर या फ़ाइल के नाम छोटे करें।
+
+An upload record is too long. Shorten its folder or file names.
+अपलोड का एक रिकॉर्ड बहुत लंबा है। उसके फ़ोल्डर या फ़ाइल के नाम छोटे करें।
+
+An upload specifies invalid file permissions. Choose the files again.
+अपलोड में फ़ाइल की अनुमतियाँ अमान्य हैं। फ़ाइलें फिर चुनें।
 
 And I/O under
 और I/O इससे कम
@@ -3115,6 +3148,9 @@ Choose a backup to see what it holds before importing it.
 Choose a chat from the list to start messaging.
 संदेश भेजने के लिए सूची में कोई चैट चुनें।
 
+Choose a folder to upload into.
+अपलोड के लिए गंतव्य फ़ोल्डर चुनें।
+
 Choose a host to connect it, disconnect it or manage it.
 जुड़ने, डिस्कनेक्ट करने या प्रबंधित करने के लिए कोई होस्ट चुनें।
 
@@ -3156,6 +3192,9 @@ Choose one item alone to preview it.
 
 Choose the accounts of this computer’s Token Pool to sync.
 सिंक करने के लिए इस कंप्यूटर के Token Pool के खाते चुनें।
+
+Choose the files or folders to upload.
+अपलोड करने के लिए फ़ाइलें या फ़ोल्डर चुनें।
 
 Choose what to scan:
 स्कैन का दायरा:
@@ -6099,6 +6138,9 @@ Fingers scrolling
 Fingers taken for palms
 हथेली समझी गई उँगलियाँ
 
+Finishing Upload…
+अपलोड पूरा हो रहा है…
+
 Finishing sending a pack: {} of {}
 पैक भेजना पूरा हो रहा है: {} / {}
 
@@ -7991,6 +8033,9 @@ Kache
 
 Kache: Build Cache
 Kache: बिल्ड कैश
+
+Keep Both
+दोनों रखें
 
 Keep HDR on for {}?
 {} के लिए HDR चालू रखें?
@@ -10290,6 +10335,9 @@ No newer release in {}.
 No notes.
 कोई नोट नहीं।
 
+No numbered name is available. Rename the conflicting item and try again.
+नंबर वाला कोई नाम उपलब्ध नहीं है। टकराव वाले आइटम का नाम बदलकर फिर कोशिश करें।
+
 No one on Telegram is called {}.
 Telegram पर {} नाम का कोई व्यक्ति नहीं मिला।
 
@@ -10916,6 +10964,9 @@ Nothing was sent: {}
 
 Nothing was synced to {}.
 {} के साथ कुछ सिंक नहीं हुआ।
+
+Nothing was uploaded. Every name was already taken.
+कुछ भी अपलोड नहीं हुआ। सभी नाम पहले से इस्तेमाल में थे।
 
 Nothing was written in that time.
 उस अवधि में कुछ नहीं लिखा गया।
@@ -12446,6 +12497,9 @@ Preferences
 Preferences…
 वरीयताएँ…
 
+Preparing Upload…
+अपलोड की तैयारी…
+
 Presence
 उपस्थिति
 
@@ -13419,6 +13473,9 @@ Replace Same
 
 Replace and find again
 बदलें और फिर खोजें
+
+Replace applies to files only. It skips the other conflicts.
+बदलना केवल फ़ाइलों पर लागू होता है। बाकी टकराव छोड़ दिए जाते हैं।
 
 Replace the one-time code of your login {} with the one this page shows?
 लॉगिन {} का एकबारगी कोड इस पेज के कोड से बदलें?
@@ -15159,6 +15216,9 @@ Skills
 Skills: {}
 कौशल: {}
 
+Skip
+छोड़ें
+
 Skip all harness approval prompts. Restarts gracefully when idle and resumes.
 harness के मंज़ूरी के सारे सवाल छोड़ें। ख़ाली होने पर आराम से फिर शुरू होकर आगे बढ़ता है।
 
@@ -16463,6 +16523,12 @@ The day's hit rate, the pool's slots in use, and the last hours' builds and hits
 The default words, under a line that names no one.
 डिफ़ॉल्ट शब्द, ऐसी पंक्ति के नीचे जो किसी का नाम नहीं लेती।
 
+The destination changed during the upload. Check these names on the host: {}.
+अपलोड के दौरान गंतव्य बदल गया। होस्ट पर इन नामों की जाँच करें: {}।
+
+The destination folder changed. Open it and start the upload again.
+गंतव्य फ़ोल्डर बदल गया। उसे खोलकर अपलोड फिर शुरू करें।
+
 The device couldn't be disconnected.
 डिवाइस डिस्कनेक्ट नहीं हो सका।
 
@@ -16538,6 +16604,12 @@ The host closed the line it tells this app what happens on.
 The host couldn’t be asked: {}
 होस्ट से पूछा नहीं जा सका: {}
 
+The host couldn’t finish the upload. {}
+होस्ट अपलोड पूरा नहीं कर सका। {}
+
+The host couldn’t read an upload record. Start the upload again.
+होस्ट अपलोड का एक रिकॉर्ड नहीं पढ़ सका। अपलोड फिर शुरू करें।
+
 The host didn’t answer
 होस्ट ने जवाब नहीं दिया
 
@@ -16559,6 +16631,15 @@ The host didn’t say what kind of computer it is.
 The host didn’t show its terminal.
 होस्ट ने इसका टर्मिनल नहीं दिखाया।
 
+The host expected a choice for the upload. Start the upload again.
+होस्ट अपलोड के लिए चुनाव का इंतज़ार कर रहा था। अपलोड फिर शुरू करें।
+
+The host expected the list of files to upload. Start the upload again.
+होस्ट फ़ाइलों की सूची का इंतज़ार कर रहा था। अपलोड फिर शुरू करें।
+
+The host lost the connection while finishing the upload. Check the folder for the uploaded files.
+अपलोड पूरा होते समय कनेक्शन टूट गया। फ़ोल्डर में अपलोड की गई फ़ाइलें देखें।
+
 The host ran it again but didn’t say as what.
 होस्ट ने इसे फिर से चलाया, पर यह नहीं बताया कि किस जॉब के रूप में।
 
@@ -16567,6 +16648,9 @@ The host reads its history once after an update, to list it here: {}% read.
 
 The host said nothing for {} seconds.
 होस्ट ने {} सेकंड तक कोई जवाब नहीं दिया।
+
+The host sent an unexpected upload answer. Start the upload again.
+होस्ट का अपलोड जवाब अप्रत्याशित था। अपलोड फिर शुरू करें।
 
 The host stopped telling of its screens.
 होस्ट ने अपनी स्क्रीन के बारे में बताना बंद कर दिया।
@@ -16971,8 +17055,20 @@ The two passwords aren’t the same.
 The upgrade to Fedora {} is downloaded and waits for the computer to restart.
 Fedora {} का अपग्रेड डाउनलोड हो गया है। कंप्यूटर रीस्टार्ट होने पर इंस्टॉल होगा।
 
+The upload contains a repeated or reserved name. Rename the item and try again.
+अपलोड में कोई नाम दोहराया गया है या आरक्षित है। आइटम का नाम बदलकर फिर कोशिश करें।
+
+The upload lists its roots out of order. Choose the files again.
+अपलोड के शीर्ष-स्तरीय आइटम क्रम में नहीं हैं। फ़ाइलें फिर चुनें।
+
 The upload said no folder of its own.
 अपलोड ने अपना कोई फ़ोल्डर नहीं बताया।
+
+The upload’s temporary file changed.
+अपलोड की अस्थायी फ़ाइल बदल गई।
+
+The upload’s temporary folder changed.
+अपलोड का अस्थायी फ़ोल्डर बदल गया।
 
 The user session's systemd didn't answer.
 उपयोगकर्ता सत्र के systemd ने जवाब नहीं दिया।
@@ -17330,6 +17426,9 @@ This host runs an older Olo Agent Armada: there, other agents of a project use o
 This host’s Olo Agent Armada is older
 इस होस्ट का Olo Agent Armada पुराना है
 
+This host’s Olo Agent Armada is older. Update it to upload files.
+इस होस्ट पर Olo Agent Armada पुराना है। फ़ाइलें अपलोड करने के लिए इसे अपडेट करें।
+
 This host’s Olo Agent Armada is older: only files are shown. To update it, choose {}.
 इस होस्ट का Olo Agent Armada पुराना है: सिर्फ़ फ़ाइलें दिखाई गई हैं। इसे अपडेट करने के लिए {} चुनें।
 
@@ -17444,6 +17543,18 @@ This step’s input would be sudo’s, which asks for a password here.
 
 This touchpad doesn't report pressure, so it is left to libinput.
 यह टचपैड दबाव नहीं बताता, इसलिए इसे libinput पर छोड़ा गया है।
+
+This upload exceeds 16 TiB. Upload the files in smaller groups.
+अपलोड 16 TiB से बड़ा है। फ़ाइलें छोटे समूहों में अपलोड करें।
+
+This upload has more than 100,000 items. Upload the folder in smaller groups.
+100,000 से ज़्यादा आइटम हैं। फ़ोल्डर को छोटे समूहों में अपलोड करें।
+
+This upload has more than 32 MiB of path names. Upload the folder in smaller groups.
+पथ नाम 32 MiB से ज़्यादा हैं। फ़ोल्डर को छोटे समूहों में अपलोड करें।
+
+This upload needs {}. The destination has {} free and keeps {} free. Free some space or wait for another upload to finish.
+अपलोड के लिए {} चाहिए। गंतव्य पर {} खाली है और {} खाली रखा जाता है। जगह खाली करें या किसी दूसरे अपलोड के पूरा होने की प्रतीक्षा करें।
 
 This will {} and {}.
 इससे {} और {} होगा।
@@ -18489,11 +18600,26 @@ Upgrading downloads every package of Fedora {} now, while you work, then install
 Upload
 अपलोड
 
+Upload Files and Folders
+फ़ाइलें और फ़ोल्डर अपलोड करें
+
+Upload Name Conflicts
+अपलोड में नाम का टकराव
+
+Upload Queued
+अपलोड कतार में है
+
 Upload at most:
 अधिकतम अपलोड:
 
+Upload failed. {}
+अपलोड विफल। {}
+
 Upload stopped, but {} already in {}’s folder couldn’t be taken away: Agent ▸ Remove Pasted Files… removes them.
 अपलोड रोका गया, पर {} जो पहले से {} के फ़ोल्डर में थीं, हटाई नहीं जा सकीं: Agent ▸ चिपकाई गई फ़ाइलें हटाएँ… उन्हें हटाता है।
+
+Upload stopped.
+अपलोड रोक दिया गया।
 
 Upload stopped: nothing of it is left on the host.
 अपलोड रोका गया: होस्ट पर इसका कुछ भी नहीं बचा।
@@ -18542,6 +18668,9 @@ Uploading…
 
 Uploads the olo-armadad this app carries for the host’s machine into a new folder of yours alone; then root copies it into a new folder of its own, checks the copy against its SHA-256 checksum, installs /usr/local/bin/olo-armadad from it, and links /usr/local/bin/oa.
 यह ऐप होस्ट की मशीन के लिए जो olo-armadad साथ लाता है, उसे सिर्फ़ आपके एक नए फ़ोल्डर में अपलोड करता है; फिर root उसे अपने एक नए फ़ोल्डर में कॉपी करता है, कॉपी को उसके SHA-256 चेकसम से जाँचता है, उसी से /usr/local/bin/olo-armadad इंस्टॉल करता है, और /usr/local/bin/oa लिंक करता है।
+
+Upload…
+अपलोड करें…
 
 Uptime:
 चालू अवधि:
@@ -18857,6 +18986,9 @@ Waiting
 
 Waiting for Ethernet
 ईथरनेट की प्रतीक्षा
+
+Waiting for Your Choice…
+आपके चुनाव की प्रतीक्षा…
 
 Waiting for a key from Olo Passwords
 Olo Passwords से कुंजी की प्रतीक्षा
@@ -22778,6 +22910,9 @@ Olo के {1} संदेशों में से {0} अभी {2} मे�
 {} of {} to change
 {1} में से {0} बदलने हैं
 
+{} of {} · {}
+{} / {} · {}
+
 {} on Workspace {}
 कार्यक्षेत्र {1} पर {0}
 
@@ -22963,6 +23098,9 @@ Olo के {1} संदेशों में से {0} अभी {2} मे�
 
 {} updates selected
 {} अपडेट चुने गए
+
+{} upload names are already taken.
+अपलोड के {} नाम पहले से उपयोग में हैं।
 
 {} uses the Token Pool from its next request.
 {} अपने अगले अनुरोध से Token Pool इस्तेमाल करता है।
@@ -23517,6 +23655,9 @@ other: इस विंडो में “{}” और {n} अन्य प्�
 “{}” can’t be read: it wasn’t attached.
 “{}” पढ़ी नहीं जा सकती: वह संलग्न नहीं हुई।
 
+“{}” changed while it was read. Start the upload again.
+पढ़ते समय “{}” बदल गया। अपलोड फिर शुरू करें।
+
 “{}” couldn't be imported. {}
 “{}” आयात नहीं कर सके। {}
 
@@ -23576,6 +23717,15 @@ other: इस विंडो में “{}” और {n} अन्य प्�
 
 “{}” is a folder: attach the files in it.
 “{}” एक फ़ोल्डर है: उसके अंदर की फ़ाइलें संलग्न करें।
+
+“{}” is a link. Remove it from the selection and upload again.
+“{}” एक लिंक है। इसे चयन से हटाएँ और फिर अपलोड करें।
+
+“{}” is a special file. Remove it from the selection and upload again.
+“{}” एक विशेष फ़ाइल है। इसे चयन से हटाएँ और फिर अपलोड करें।
+
+“{}” is already taken.
+“{}” नाम पहले से उपयोग में है।
 
 “{}” is an enterprise network.
 “{}” एक एंटरप्राइज़ नेटवर्क है।

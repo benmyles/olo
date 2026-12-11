@@ -469,6 +469,12 @@ A dotted line
 A file Set Up didn’t write is at a path Set Up uses, so Set Up left it as it is.
 設定使用的路徑上有一個並非設定寫入的檔案，因此設定保持其原樣。
 
+A file chosen for replacement changed. Start the upload again.
+要取代的檔案已變更。請重新上傳。
+
+A file’s SHA-256 did not match. Start the upload again.
+檔案的 SHA-256 檢查碼不符。請重新上傳。
+
 A finger ({} so far)
 手指（目前 {} 次）
 
@@ -528,6 +534,9 @@ A move needs Olo’s helper on both hosts, built for their machines.
 
 A name can't have a slash, start with a dot or a dash, or end in .lock.
 名稱不能包含斜槓，不能以點或短橫線開頭，也不能以 .lock 結尾。
+
+A name was taken during the upload. Start the upload again to choose what to do.
+上傳期間有名稱被使用。請重新上傳並選擇處理方式。
 
 A name, without “/”.
 請輸入名稱，不要包含「/」。
@@ -648,6 +657,9 @@ Olo Rex Client 會在每台主機上放置一個 Olo 小程式，依序立即傳
 
 A synced account’s sign-in moves to {}: its Token Pool keeps and renews it from then on, and this computer’s stops using it, because a sign-in can be renewed by one pool only. To use an account here again, sign in here again.
 同步後，帳號的登入會移到 {}：此後由它的 Token Pool 保管並續期，這台電腦的 Token Pool 不再使用它，因為一個登入只能由一個池續期。若要在這裡再次使用帳號，請在這裡重新登入。
+
+A temporary upload item changed.
+上傳暫存項目已變更。
 
 A terminal job that stays busy for a minute or more is lowered too. Turning this off puts back batch scheduling and idle I/O; the nice value stays until the program ends.
 終端中連續繁忙一分鐘以上的工作也會降低優先順序。關閉此項後，批次處理排程和閒置 I/O 會恢復原狀；已調高的 nice 值會保留到程式結束。
@@ -1515,6 +1527,27 @@ An iPhone first: Bluetooth doesn’t yet present this computer as an iPhone expe
 
 An item archived leaves the list and the tab’s count, and is kept here till you bring it back.
 封存的項目會離開清單與分頁的計數，並保留在這裡，直到您將它還原。
+
+An upload contains more than 128 folder levels. Upload a folder farther down the tree.
+資料夾層級超過 128 層。請上傳較深層的資料夾。
+
+An upload entry has no parent folder. Choose the files again.
+上傳項目缺少上層資料夾。請重新選擇檔案。
+
+An upload name exceeds 255 bytes. Shorten the name and try again.
+上傳名稱超過 255 位元組。請縮短名稱後再試。
+
+An upload path contains an invalid name. Choose the files again.
+上傳路徑含有無效名稱。請重新選擇檔案。
+
+An upload path exceeds 4,096 bytes. Shorten its folder or file names.
+上傳路徑超過 4,096 位元組。請縮短路徑中的資料夾或檔案名稱。
+
+An upload record is too long. Shorten its folder or file names.
+上傳記錄過長。請縮短其中的資料夾或檔案名稱。
+
+An upload specifies invalid file permissions. Choose the files again.
+上傳指定了無效的檔案權限。請重新選擇檔案。
 
 And I/O under
 且 I/O 低於
@@ -3097,6 +3130,9 @@ Choose a backup to see what it holds before importing it.
 Choose a chat from the list to start messaging.
 選擇清單中的聊天即可傳送訊息。
 
+Choose a folder to upload into.
+請選擇上傳目的地資料夾。
+
 Choose a host to connect it, disconnect it or manage it.
 選擇主機以連線、中斷連線或進行管理。
 
@@ -3138,6 +3174,9 @@ Choose one item alone to preview it.
 
 Choose the accounts of this computer’s Token Pool to sync.
 選擇這台電腦 Token Pool 中要同步的帳號。
+
+Choose the files or folders to upload.
+選擇要上傳的檔案或資料夾。
 
 Choose what to scan:
 選擇掃描範圍：
@@ -6058,6 +6097,9 @@ Fingers scrolling
 Fingers taken for palms
 誤判為手掌的手指
 
+Finishing Upload…
+正在完成上傳…
+
 Finishing sending a pack: {} of {}
 正在完成資料封包的傳送：{} / {}
 
@@ -7944,6 +7986,9 @@ Kache
 
 Kache: Build Cache
 Kache：建置快取
+
+Keep Both
+保留兩者
 
 Keep HDR on for {}?
 為 {} 保持 HDR 開啟嗎？
@@ -10243,6 +10288,9 @@ No newer release in {}.
 No notes.
 沒有備注。
 
+No numbered name is available. Rename the conflicting item and try again.
+沒有可用的編號名稱。請重新命名衝突項目後再試。
+
 No one on Telegram is called {}.
 Telegram 上沒有名為 {} 的使用者。
 
@@ -10869,6 +10917,9 @@ Nothing was sent: {}
 
 Nothing was synced to {}.
 沒有任何內容同步到 {}。
+
+Nothing was uploaded. Every name was already taken.
+未上傳任何內容。所有名稱都已被使用。
 
 Nothing was written in that time.
 這段時間內沒有寫入任何內容。
@@ -12397,6 +12448,9 @@ Preferences
 Preferences…
 偏好設定…
 
+Preparing Upload…
+正在準備上傳…
+
 Presence
 人員感應
 
@@ -13368,6 +13422,9 @@ Replace Same
 
 Replace and find again
 替換並尋找下一個
+
+Replace applies to files only. It skips the other conflicts.
+取代只適用於檔案。其他衝突會略過。
 
 Replace the one-time code of your login {} with the one this page shows?
 用此頁顯示的一次性驗證碼替換登入項目「{}」中的驗證碼嗎？
@@ -15103,6 +15160,9 @@ Skills
 Skills: {}
 技能：{}
 
+Skip
+略過
+
 Skip all harness approval prompts. Restarts gracefully when idle and resumes.
 略過 harness 的所有核准確認。閒置時平順地重新啟動並恢復。
 
@@ -16399,6 +16459,12 @@ The day's hit rate, the pool's slots in use, and the last hours' builds and hits
 The default words, under a line that names no one.
 預設文字，在不署任何人名字的一行下提供。
 
+The destination changed during the upload. Check these names on the host: {}.
+上傳期間目的地已變更。請在主機上檢查這些名稱：{}。
+
+The destination folder changed. Open it and start the upload again.
+目的地資料夾已變更。請開啟它並重新上傳。
+
 The device couldn't be disconnected.
 無法中斷裝置的連線。
 
@@ -16474,6 +16540,12 @@ The host closed the line it tells this app what happens on.
 The host couldn’t be asked: {}
 無法詢問主機：{}
 
+The host couldn’t finish the upload. {}
+主機無法完成上傳。{}
+
+The host couldn’t read an upload record. Start the upload again.
+主機無法讀取上傳記錄。請重新上傳。
+
 The host didn’t answer
 主機沒有回應
 
@@ -16495,6 +16567,15 @@ The host didn’t say what kind of computer it is.
 The host didn’t show its terminal.
 主機沒有顯示它的終端機。
 
+The host expected a choice for the upload. Start the upload again.
+主機需要上傳衝突處理選項。請重新上傳。
+
+The host expected the list of files to upload. Start the upload again.
+主機需要待上傳檔案清單。請重新上傳。
+
+The host lost the connection while finishing the upload. Check the folder for the uploaded files.
+完成上傳時連線中斷。請在資料夾中檢查已上傳的檔案。
+
 The host ran it again but didn’t say as what.
 主機再次執行了它，但沒有說明是哪個工作。
 
@@ -16503,6 +16584,9 @@ The host reads its history once after an update, to list it here: {}% read.
 
 The host said nothing for {} seconds.
 主機已 {} 秒沒有回應。
+
+The host sent an unexpected upload answer. Start the upload again.
+主機傳回非預期的回覆。請重新上傳。
 
 The host stopped telling of its screens.
 主機不再告知其螢幕的情況。
@@ -16906,8 +16990,20 @@ The two passwords aren’t the same.
 The upgrade to Fedora {} is downloaded and waits for the computer to restart.
 Fedora {} 升級已下載，重新啟動電腦後即可安裝。
 
+The upload contains a repeated or reserved name. Rename the item and try again.
+上傳含有重複或保留的名稱。請重新命名該項目後再試。
+
+The upload lists its roots out of order. Choose the files again.
+上傳項目的最上層順序錯誤。請重新選擇檔案。
+
 The upload said no folder of its own.
 上傳沒有提供它所用的資料夾。
+
+The upload’s temporary file changed.
+上傳暫存檔案已變更。
+
+The upload’s temporary folder changed.
+上傳暫存資料夾已變更。
 
 The user session's systemd didn't answer.
 使用者工作階段的 systemd 未回應。
@@ -17254,6 +17350,9 @@ This host runs an older Olo Agent Armada: there, other agents of a project use o
 This host’s Olo Agent Armada is older
 此主機的 Olo Agent Armada 版本較舊
 
+This host’s Olo Agent Armada is older. Update it to upload files.
+此主機的 Olo Agent Armada 版本較舊。更新後即可上傳檔案。
+
 This host’s Olo Agent Armada is older: only files are shown. To update it, choose {}.
 此主機上的 Olo Agent Armada 版本較舊：只顯示檔案。若要更新，請選擇 {}。
 
@@ -17367,6 +17466,18 @@ This step’s input would be sudo’s, which asks for a password here.
 
 This touchpad doesn't report pressure, so it is left to libinput.
 此觸控板不報告壓力，因此交由 libinput 處理。
+
+This upload exceeds 16 TiB. Upload the files in smaller groups.
+上傳大小超過 16 TiB。請分批上傳檔案。
+
+This upload has more than 100,000 items. Upload the folder in smaller groups.
+項目超過 100,000 個。請將資料夾分批上傳。
+
+This upload has more than 32 MiB of path names. Upload the folder in smaller groups.
+路徑名稱總量超過 32 MiB。請將資料夾分批上傳。
+
+This upload needs {}. The destination has {} free and keeps {} free. Free some space or wait for another upload to finish.
+此上傳需要 {}。目的地有 {} 可用，保留 {}。請釋出空間或等待其他上傳完成。
 
 This will {} and {}.
 這將{}並{}。
@@ -18412,11 +18523,26 @@ Upgrading downloads every package of Fedora {} now, while you work, then install
 Upload
 上傳
 
+Upload Files and Folders
+上傳檔案和資料夾
+
+Upload Name Conflicts
+上傳名稱衝突
+
+Upload Queued
+上傳已排入佇列
+
 Upload at most:
 最高上傳速度：
 
+Upload failed. {}
+上傳失敗。{}
+
 Upload stopped, but {} already in {}’s folder couldn’t be taken away: Agent ▸ Remove Pasted Files… removes them.
 上傳已停止，但 {} 已在 {} 的資料夾中，無法移除：用 Agent ▸ 移除貼上的檔案… 移除它們。
+
+Upload stopped.
+上傳已停止。
 
 Upload stopped: nothing of it is left on the host.
 上傳已停止：主機上沒有留下任何內容。
@@ -18465,6 +18591,9 @@ Uploading…
 
 Uploads the olo-armadad this app carries for the host’s machine into a new folder of yours alone; then root copies it into a new folder of its own, checks the copy against its SHA-256 checksum, installs /usr/local/bin/olo-armadad from it, and links /usr/local/bin/oa.
 把此應用程式為主機的機器自帶的 olo-armadad 上傳到只屬於你的一個新資料夾；然後 root 把它複製到自己的一個新資料夾，用其 SHA-256 校驗和核對副本，從副本安裝 /usr/local/bin/olo-armadad，並連結 /usr/local/bin/oa。
+
+Upload…
+上傳…
 
 Uptime:
 運作時間：
@@ -18780,6 +18909,9 @@ Waiting
 
 Waiting for Ethernet
 正在等待乙太網路連線
+
+Waiting for Your Choice…
+正在等待您的選擇…
 
 Waiting for a key from Olo Passwords
 正在等候 Olo Passwords 提供金鑰
@@ -22549,6 +22681,9 @@ Olo 的 {1} 條文案中，已有 {0} 條譯為{2}，其餘仍以英語顯示。
 {} of {} to change
 待變更 {0}/{1} 項
 
+{} of {} · {}
+{} / {} · {}
+
 {} on Workspace {}
 {1} 號工作區中的 {0}
 
@@ -22734,6 +22869,9 @@ Olo 的 {1} 條文案中，已有 {0} 條譯為{2}，其餘仍以英語顯示。
 
 {} updates selected
 已選擇 {} 項更新
+
+{} upload names are already taken.
+有 {} 個上傳名稱已被使用。
 
 {} uses the Token Pool from its next request.
 {} 從下一次要求起使用 Token Pool。
@@ -23284,6 +23422,9 @@ other: 「{}」和另外 {n} 個程式仍在此視窗中執行。仍要關閉嗎
 “{}” can’t be read: it wasn’t attached.
 無法讀取「{}」：未附加。
 
+“{}” changed while it was read. Start the upload again.
+讀取期間「{}」已變更。請重新上傳。
+
 “{}” couldn't be imported. {}
 未能匯入「{}」。{}
 
@@ -23343,6 +23484,15 @@ other: 「{}」和另外 {n} 個程式仍在此視窗中執行。仍要關閉嗎
 
 “{}” is a folder: attach the files in it.
 「{}」是一個檔案夾：請附加其中的檔案。
+
+“{}” is a link. Remove it from the selection and upload again.
+「{}」是連結。取消選取此項後重新上傳。
+
+“{}” is a special file. Remove it from the selection and upload again.
+「{}」是特殊檔案。取消選取此項後重新上傳。
+
+“{}” is already taken.
+「{}」已被使用。
 
 “{}” is an enterprise network.
 「{}」是企業網路。

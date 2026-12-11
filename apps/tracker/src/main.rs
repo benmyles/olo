@@ -1034,6 +1034,7 @@ impl Hub {
                 }
             }
             ToHub::Asked(FolderAsk::Job { kind, sources, dest, origin }) => self.start_job(kind.into(), sources, dest, origin),
+            ToHub::Asked(FolderAsk::Incoming { .. }) => {}
             ToHub::Asked(FolderAsk::RemoteSave { dir, save, origin }) => self.start_remote_save(dir, save, origin),
             ToHub::Asked(FolderAsk::OpenArchive(path)) => {
                 let options = archive_win::options(&path);

@@ -469,6 +469,12 @@ A dotted line
 A file Set Up didn’t write is at a path Set Up uses, so Set Up left it as it is.
 설정이 사용하는 경로에 설정이 쓰지 않은 파일이 있어 설정이 그대로 두었습니다.
 
+A file chosen for replacement changed. Start the upload again.
+바꿀 파일이 변경되었습니다. 업로드를 다시 시작하세요.
+
+A file’s SHA-256 did not match. Start the upload again.
+파일의 SHA-256이 일치하지 않습니다. 업로드를 다시 시작하세요.
+
 A finger ({} so far)
 손가락 (지금까지 {}회)
 
@@ -528,6 +534,9 @@ A move needs Olo’s helper on both hosts, built for their machines.
 
 A name can't have a slash, start with a dot or a dash, or end in .lock.
 이름에는 슬래시를 쓸 수 없고 점이나 대시로 시작하거나 .lock으로 끝날 수 없습니다.
+
+A name was taken during the upload. Start the upload again to choose what to do.
+업로드 중에 이름이 사용되었습니다. 업로드를 다시 시작하고 처리 방법을 선택하세요.
 
 A name, without “/”.
 ‘/’가 없는 이름
@@ -648,6 +657,9 @@ Olo Rex Client가 각 호스트에 설치하는 Olo의 작은 프로그램이 �
 
 A synced account’s sign-in moves to {}: its Token Pool keeps and renews it from then on, and this computer’s stops using it, because a sign-in can be renewed by one pool only. To use an account here again, sign in here again.
 동기화한 계정의 로그인은 {}(으)로 옮겨집니다. 그때부터 그곳의 Token Pool이 보관하고 갱신하며, 이 컴퓨터의 Token Pool은 더 이상 사용하지 않습니다. 로그인은 한 풀만 갱신할 수 있기 때문입니다. 여기서 계정을 다시 쓰려면 여기서 다시 로그인하세요.
+
+A temporary upload item changed.
+임시 업로드 항목이 변경되었습니다.
 
 A terminal job that stays busy for a minute or more is lowered too. Turning this off puts back batch scheduling and idle I/O; the nice value stays until the program ends.
 터미널에서 1분 이상 바쁘게 실행된 작업의 우선순위도 낮춥니다. 이 옵션을 끄면 배치 스케줄링과 유휴 I/O는 원래대로 돌아갑니다. 높아진 nice 값은 프로그램이 끝날 때까지 유지됩니다.
@@ -1515,6 +1527,27 @@ An iPhone first: Bluetooth doesn’t yet present this computer as an iPhone expe
 
 An item archived leaves the list and the tab’s count, and is kept here till you bring it back.
 보관한 항목은 목록과 탭의 개수에서 빠지고, 되돌릴 때까지 여기에 보관됩니다.
+
+An upload contains more than 128 folder levels. Upload a folder farther down the tree.
+폴더가 128단계를 초과합니다. 더 아래 단계의 폴더를 업로드하세요.
+
+An upload entry has no parent folder. Choose the files again.
+상위 폴더가 없는 업로드 항목이 있습니다. 파일을 다시 선택하세요.
+
+An upload name exceeds 255 bytes. Shorten the name and try again.
+이름이 255바이트를 초과합니다. 이름을 줄이고 다시 시도하세요.
+
+An upload path contains an invalid name. Choose the files again.
+경로에 잘못된 이름이 있습니다. 파일을 다시 선택하세요.
+
+An upload path exceeds 4,096 bytes. Shorten its folder or file names.
+경로가 4,096바이트를 초과합니다. 폴더나 파일 이름을 줄이세요.
+
+An upload record is too long. Shorten its folder or file names.
+업로드 항목이 너무 깁니다. 폴더나 파일 이름을 줄이세요.
+
+An upload specifies invalid file permissions. Choose the files again.
+업로드에 잘못된 파일 권한이 지정되었습니다. 파일을 다시 선택하세요.
 
 And I/O under
 그리고 I/O가 다음 미만
@@ -3097,6 +3130,9 @@ Choose a backup to see what it holds before importing it.
 Choose a chat from the list to start messaging.
 목록에서 채팅을 선택해 메시지를 보내세요.
 
+Choose a folder to upload into.
+업로드할 대상 폴더를 선택하세요.
+
 Choose a host to connect it, disconnect it or manage it.
 연결, 연결 끊기 또는 관리할 호스트를 선택하세요.
 
@@ -3138,6 +3174,9 @@ Choose one item alone to preview it.
 
 Choose the accounts of this computer’s Token Pool to sync.
 동기화할 이 컴퓨터 Token Pool의 계정을 선택하세요.
+
+Choose the files or folders to upload.
+업로드할 파일이나 폴더를 선택하세요.
 
 Choose what to scan:
 검사 대상:
@@ -6058,6 +6097,9 @@ Fingers scrolling
 Fingers taken for palms
 손바닥으로 잘못 인식한 손가락
 
+Finishing Upload…
+업로드 마무리 중…
+
 Finishing sending a pack: {} of {}
 팩 전송 마무리 중: {} / {}
 
@@ -7944,6 +7986,9 @@ Kache
 
 Kache: Build Cache
 Kache: 빌드 캐시
+
+Keep Both
+둘 다 유지
 
 Keep HDR on for {}?
 {}의 HDR을 켜 둘까요?
@@ -10243,6 +10288,9 @@ No newer release in {}.
 No notes.
 메모가 없습니다.
 
+No numbered name is available. Rename the conflicting item and try again.
+사용할 수 있는 번호가 붙은 이름이 없습니다. 충돌한 항목 이름을 바꾸고 다시 시도하세요.
+
 No one on Telegram is called {}.
 Telegram에 {} 이름을 쓰는 사용자가 없습니다.
 
@@ -10869,6 +10917,9 @@ Nothing was sent: {}
 
 Nothing was synced to {}.
 {}에 동기화된 것이 없습니다.
+
+Nothing was uploaded. Every name was already taken.
+아무 항목도 업로드하지 않았습니다. 모든 이름이 이미 사용 중이었습니다.
 
 Nothing was written in that time.
 그 기간에는 기록된 내용이 없습니다.
@@ -12397,6 +12448,9 @@ Preferences
 Preferences…
 환경설정…
 
+Preparing Upload…
+업로드 준비 중…
+
 Presence
 재실 감지
 
@@ -13368,6 +13422,9 @@ Replace Same
 
 Replace and find again
 바꾸고 다시 찾기
+
+Replace applies to files only. It skips the other conflicts.
+바꾸기는 파일에만 적용됩니다. 다른 충돌은 건너뜁니다.
 
 Replace the one-time code of your login {} with the one this page shows?
 로그인 항목 {}의 일회용 코드를 이 페이지에 표시된 코드로 교체할까요?
@@ -15103,6 +15160,9 @@ Skills
 Skills: {}
 스킬: {}
 
+Skip
+건너뛰기
+
 Skip all harness approval prompts. Restarts gracefully when idle and resumes.
 하네스의 모든 승인 확인을 건너뜁니다. 유휴 상태일 때 부드럽게 다시 시작하고 재개합니다.
 
@@ -16399,6 +16459,12 @@ The day's hit rate, the pool's slots in use, and the last hours' builds and hits
 The default words, under a line that names no one.
 기본 문구이며 누구의 이름도 밝히지 않는 줄 아래에 전달됩니다.
 
+The destination changed during the upload. Check these names on the host: {}.
+업로드 중에 대상이 변경되었습니다. 호스트에서 다음 이름을 확인하세요. {}
+
+The destination folder changed. Open it and start the upload again.
+대상 폴더가 변경되었습니다. 열고 업로드를 다시 시작하세요.
+
 The device couldn't be disconnected.
 기기의 연결을 끊을 수 없습니다.
 
@@ -16474,6 +16540,12 @@ The host closed the line it tells this app what happens on.
 The host couldn’t be asked: {}
 호스트에 물어볼 수 없습니다: {}
 
+The host couldn’t finish the upload. {}
+호스트에서 업로드를 완료하지 못했습니다. {}
+
+The host couldn’t read an upload record. Start the upload again.
+호스트에서 업로드 항목을 읽지 못했습니다. 업로드를 다시 시작하세요.
+
 The host didn’t answer
 호스트가 응답하지 않았습니다
 
@@ -16495,6 +16567,15 @@ The host didn’t say what kind of computer it is.
 The host didn’t show its terminal.
 호스트가 터미널을 표시하지 않았습니다.
 
+The host expected a choice for the upload. Start the upload again.
+호스트에서 선택을 기다렸습니다. 업로드를 다시 시작하세요.
+
+The host expected the list of files to upload. Start the upload again.
+호스트에서 파일 목록을 기다렸습니다. 업로드를 다시 시작하세요.
+
+The host lost the connection while finishing the upload. Check the folder for the uploaded files.
+업로드를 마치는 동안 연결이 끊겼습니다. 폴더에서 업로드된 파일을 확인하세요.
+
 The host ran it again but didn’t say as what.
 호스트가 다시 실행했지만 어떤 작업으로 실행했는지 알려 주지 않았습니다.
 
@@ -16503,6 +16584,9 @@ The host reads its history once after an update, to list it here: {}% read.
 
 The host said nothing for {} seconds.
 호스트가 {}초 동안 응답하지 않았습니다.
+
+The host sent an unexpected upload answer. Start the upload again.
+호스트에서 예상치 못한 응답을 보냈습니다. 업로드를 다시 시작하세요.
 
 The host stopped telling of its screens.
 호스트가 화면에 대해 알려 주기를 멈췄습니다.
@@ -16906,8 +16990,20 @@ The two passwords aren’t the same.
 The upgrade to Fedora {} is downloaded and waits for the computer to restart.
 Fedora {} 업그레이드를 다운로드했습니다. 컴퓨터를 재시작하면 설치합니다.
 
+The upload contains a repeated or reserved name. Rename the item and try again.
+중복되거나 예약된 이름이 있습니다. 항목 이름을 바꾸고 다시 시도하세요.
+
+The upload lists its roots out of order. Choose the files again.
+업로드의 최상위 항목 순서가 잘못되었습니다. 파일을 다시 선택하세요.
+
 The upload said no folder of its own.
 업로드가 자기 폴더를 알려 주지 않았습니다.
+
+The upload’s temporary file changed.
+임시 업로드 파일이 변경되었습니다.
+
+The upload’s temporary folder changed.
+임시 업로드 폴더가 변경되었습니다.
 
 The user session's systemd didn't answer.
 사용자 세션의 systemd가 응답하지 않았습니다.
@@ -17254,6 +17350,9 @@ This host runs an older Olo Agent Armada: there, other agents of a project use o
 This host’s Olo Agent Armada is older
 이 호스트의 Olo Agent Armada가 이전 버전입니다
 
+This host’s Olo Agent Armada is older. Update it to upload files.
+이 호스트의 Olo Agent Armada 버전이 오래되었습니다. 파일을 업로드하려면 업데이트하세요.
+
 This host’s Olo Agent Armada is older: only files are shown. To update it, choose {}.
 이 호스트의 Olo Agent Armada는 이전 버전이라 파일만 표시됩니다. 업데이트하려면 {}을(를) 선택하세요.
 
@@ -17367,6 +17466,18 @@ This step’s input would be sudo’s, which asks for a password here.
 
 This touchpad doesn't report pressure, so it is left to libinput.
 이 터치패드는 압력을 보고하지 않아 libinput에 처리를 맡깁니다.
+
+This upload exceeds 16 TiB. Upload the files in smaller groups.
+업로드가 16 TiB를 초과합니다. 파일을 작은 그룹으로 나누어 업로드하세요.
+
+This upload has more than 100,000 items. Upload the folder in smaller groups.
+항목이 100,000개를 초과합니다. 폴더를 작은 그룹으로 나누어 업로드하세요.
+
+This upload has more than 32 MiB of path names. Upload the folder in smaller groups.
+경로 이름이 총 32 MiB를 초과합니다. 폴더를 작은 그룹으로 나누어 업로드하세요.
+
+This upload needs {}. The destination has {} free and keeps {} free. Free some space or wait for another upload to finish.
+업로드에 {}가 필요합니다. 대상에 {} 여유가 있으며 {}를 남겨 둡니다. 공간을 확보하거나 다른 업로드가 끝날 때까지 기다리세요.
 
 This will {} and {}.
 {} 및 {} 작업을 수행합니다.
@@ -18412,11 +18523,26 @@ Upgrading downloads every package of Fedora {} now, while you work, then install
 Upload
 업로드
 
+Upload Files and Folders
+파일 및 폴더 업로드
+
+Upload Name Conflicts
+업로드 이름 충돌
+
+Upload Queued
+업로드 대기 중
+
 Upload at most:
 최대 업로드 속도:
 
+Upload failed. {}
+업로드에 실패했습니다. {}
+
 Upload stopped, but {} already in {}’s folder couldn’t be taken away: Agent ▸ Remove Pasted Files… removes them.
 업로드를 중지했지만 {}이(가) {} 폴더에 남아 제거하지 못했습니다. Agent ▸ 붙여넣은 파일 제거…로 제거할 수 있습니다.
+
+Upload stopped.
+업로드를 중지했습니다.
 
 Upload stopped: nothing of it is left on the host.
 업로드를 중지했습니다. 호스트에 남은 것은 없습니다.
@@ -18465,6 +18591,9 @@ Uploading…
 
 Uploads the olo-armadad this app carries for the host’s machine into a new folder of yours alone; then root copies it into a new folder of its own, checks the copy against its SHA-256 checksum, installs /usr/local/bin/olo-armadad from it, and links /usr/local/bin/oa.
 이 앱이 호스트의 머신용으로 가지고 있는 olo-armadad를 나만의 새 폴더에 올립니다. 그다음 root가 그것을 자기의 새 폴더에 복사하고, 그 복사본을 SHA-256 체크섬으로 확인한 뒤, 그것으로 /usr/local/bin/olo-armadad를 설치하고 /usr/local/bin/oa를 연결합니다.
+
+Upload…
+업로드…
 
 Uptime:
 가동 시간:
@@ -18780,6 +18909,9 @@ Waiting
 
 Waiting for Ethernet
 이더넷 연결 대기 중
+
+Waiting for Your Choice…
+선택 대기 중…
 
 Waiting for a key from Olo Passwords
 Olo Passwords의 키를 기다리는 중
@@ -22549,6 +22681,9 @@ Olo 문구 {1}개 중 {0}개가 {2}(으)로 제공됩니다. 나머지는 영어
 {} of {} to change
 {1}개 중 {0}개 변경 필요
 
+{} of {} · {}
+{} / {} · {}
+
 {} on Workspace {}
 {1}번 작업 공간의 {0}
 
@@ -22734,6 +22869,9 @@ Olo 문구 {1}개 중 {0}개가 {2}(으)로 제공됩니다. 나머지는 영어
 
 {} updates selected
 업데이트 {}개 선택됨
+
+{} upload names are already taken.
+업로드할 이름 {}개가 이미 사용 중입니다.
 
 {} uses the Token Pool from its next request.
 {}은(는) 다음 요청부터 Token Pool을 사용합니다.
@@ -23284,6 +23422,9 @@ other: 이 창에서 ‘{}’ 외 프로그램 {n}개가 아직 실행 중입니
 “{}” can’t be read: it wasn’t attached.
 ‘{}’을(를) 읽을 수 없습니다. 첨부되지 않았습니다.
 
+“{}” changed while it was read. Start the upload again.
+읽는 동안 ‘{}’이(가) 변경되었습니다. 업로드를 다시 시작하세요.
+
 “{}” couldn't be imported. {}
 ‘{}’ 항목을 가져오지 못했습니다. {}
 
@@ -23343,6 +23484,15 @@ Tracker에서 ‘{}’ 항목을 표시할 수 없습니다. {}
 
 “{}” is a folder: attach the files in it.
 ‘{}’은(는) 폴더입니다. 안에 있는 파일을 첨부하세요.
+
+“{}” is a link. Remove it from the selection and upload again.
+‘{}’은(는) 링크입니다. 선택에서 빼고 다시 업로드하세요.
+
+“{}” is a special file. Remove it from the selection and upload again.
+‘{}’은(는) 특수 파일입니다. 선택에서 빼고 다시 업로드하세요.
+
+“{}” is already taken.
+‘{}’ 이름이 이미 사용 중입니다.
 
 “{}” is an enterprise network.
 ‘{}’ 네트워크는 기업용입니다.

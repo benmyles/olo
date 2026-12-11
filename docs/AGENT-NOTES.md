@@ -1700,6 +1700,14 @@ each costing a run of the build:
   (`olo_kit::lint::nodes`, role and name): the first such failure here
   said in one line what two guesses had not.
 
+### Drops on a folder view embedded in another app (2026-12-11)
+
+The kit asks the window's main view for `takes_drops`, `drop_over` and
+`dropped` (`crates/interface/src/dispatch.rs`). Armada forwards them to
+its embedded folder view when its host supports uploads. Calling
+`FolderWin::drop_over` in isolation can pass even if a real drag from
+Tracker never reaches it.
+
 ### `libc` lacks a syscall's number on one target, and a build that is allowed to fail says so only in a warning (2026-12-01)
 
 The Token Pool app carries `olo-pool-host` built for x86_64 and aarch64

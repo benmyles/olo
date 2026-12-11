@@ -21,6 +21,7 @@ mod fleet;
 mod file_manager;
 mod file_manager_pane;
 mod glibc_compat;
+mod home_upload;
 mod host_dialog;
 mod host_setup;
 mod host_wizard;
@@ -393,6 +394,7 @@ enum Msg {
     TableSorted(&'static str, Option<(String, bool)>),
     /// A file manager's view asked something, or folders followed changed.
     FileManager(crate::file_manager::Told),
+    HomeUpload(home_upload::Told),
     /// A while after a host's last file manager closed: its stream let go, if none has
     /// been opened since.
     FileManagersGone(String),
@@ -808,6 +810,7 @@ struct ArmadaApp {
     sidebar_folds: HashMap<(String, String), BTreeSet<crate::sidebar_filter::RowKey>>,
     /// The file managers open, in the order opened: a host's home each, in a folder view.
     file_managers: Vec<crate::file_manager::FileManager>,
+    home_uploads: Vec<home_upload::Upload>,
     /// The one shown where an agent's terminal shows, when one is chosen in the side list.
     selected_files: Option<u64>,
     /// Whether the file managers show hidden files (View ▸ Show Hidden Files of each).
@@ -1127,6 +1130,7 @@ impl ArmadaApp {
             sidebar_show_stopped,
             sidebar_folds,
             file_managers: Vec::new(),
+            home_uploads: Vec::new(),
             selected_files: None,
             hidden_files: saved.as_ref().is_some_and(|s| s.hidden_files),
             program_list: ListModel::new(false),
@@ -2778,7 +2782,8 @@ impl ArmadaApp {
             // edited; Select All selects its items.)
             None if files_shown => {
                 let editing = self.shown_file_manager().is_some_and(|f| f.view.read(cx).editing_location());
-                (editing, editing && olo_kit::clipboard::has_text(), true)
+                let file_paste = self.shown_file_manager().is_some_and(|f| self.files_can_upload(&f.host)) && home_upload::offer_has_files();
+                (editing, if editing { olo_kit::clipboard::has_text() } else { file_paste }, true)
             }
             // (The keyboard in a pin's attach block: Paste attaches files or a picture there.)
             None if self.tab == MainTab::Pins && self.pins_pane.attach_keyboard.is_some() => (false, crate::transfers::offers_files(), false),
@@ -2796,13 +2801,9 @@ impl ArmadaApp {
         let active_bar = self.active_message_bar(cx);
         let earlier_msg = active_bar.is_some_and(|from| self.can_step_history(from, -1));
         let later_msg = active_bar.is_some_and(|from| self.can_step_history(from, 1));
-        let edit_menu = Menu::new("Edit")
-            .item("Copy", "terminal.copy")
-            .key("c")
-            .enabled(copy)
-            .item("Paste", "terminal.paste")
-            .key("v")
-            .enabled(paste)
+        let edit_menu = Menu::new("Edit").item("Copy", "terminal.copy").key("c").enabled(copy).item("Paste", "terminal.paste").key("v").enabled(paste);
+        let edit_menu = if files_shown && !paste { self.upload_menu_note(edit_menu) } else { edit_menu };
+        let edit_menu = edit_menu
             .separator()
             .item("Select All", "terminal.select_all")
             .key("a")
@@ -2932,7 +2933,11 @@ impl ArmadaApp {
 
         // (While a file manager is shown, its own menu: what it does, as Tracker's window has
         // it, and closing it.)
-        let files_menu = self.shown_file_manager().filter(|_| self.tab == MainTab::Agent).map(|fm| fm.view.read(cx).pane_menu("Files", "files:").separator().item("Close File Manager", "files.close"));
+        let files_menu = self.shown_file_manager().filter(|_| self.tab == MainTab::Agent).map(|fm| {
+            self.upload_menu_note(fm.view.read(cx).pane_menu("Files", "files:").separator().item("Upload…", "files.upload").enabled(self.files_can_upload(&fm.host)))
+                .separator()
+                .item("Close File Manager", "files.close")
+        });
         let mut all = vec![armada_menu, edit_menu];
         all.extend(files_menu);
         // (And, while Agent Screens lists the host's, its commands on the screens selected.)
@@ -4415,6 +4420,24 @@ impl ArmadaApp {
 impl View for ArmadaApp {
     type Message = Msg;
 
+    fn takes_drops(&self) -> bool {
+        self.file_drop_view().is_some()
+    }
+
+    fn drop_over(&mut self, offer: Option<&olo_kit::DropOffer>, at: olo_kit::Point<Pixels>, cx: &mut Cx<Self>) -> Option<olo_kit::DropAccept> {
+        // The display asks the window's view. The embedded folder view
+        // owns the row and column hit tests.
+        self.file_drop_view()?.update(cx, |folder, cx| {
+            folder.drop_over(offer, at, cx).or_else(|| folder.window_file_drop(offer?))
+        })
+    }
+
+    fn dropped(&mut self, dropped: olo_kit::Dropped, cx: &mut Cx<Self>) {
+        if let Some(folder) = self.file_drop_view() {
+            folder.update(cx, |view, cx| view.dropped(dropped, cx));
+        }
+    }
+
     fn window_activated(&mut self, active: bool, cx: &mut Cx<Self>) {
         // (Activity or Agent Pins in front in the window the person comes to: what it
         // shows is seen.)
@@ -4481,6 +4504,7 @@ impl View for ArmadaApp {
             "project.folder" => self.message(Msg::ChooseProjectFolder, cx),
             "terminal.new" => self.message(Msg::NewTerminal(None), cx),
             "files.new" => self.message(Msg::NewFileManager, cx),
+            "files.upload" => self.choose_home_upload(cx),
             "files.close" => {
                 if let Some(id) = self.selected_files {
                     self.close_file_manager(id, cx);
@@ -6387,6 +6411,7 @@ impl ArmadaApp {
             Msg::RunCommand(command) => {
                 self.command(&command, cx);
             }
+            Msg::HomeUpload(told) => self.home_upload_told(told, cx),
             Msg::FileManager(crate::file_manager::Told::Asked(handed)) => {
                 if let Some(ask) = handed.take() {
                     self.file_manager_asked(ask, cx);
@@ -8730,8 +8755,13 @@ mod tree_rows {
     use std::{sync::mpsc, time::Duration};
 
     const WAIT: Duration = Duration::from_secs(10);
+    const FILES_WINDOW_HANG_GUARD: Duration = Duration::from_secs(60);
 
     fn ask<V: View, R: Send + 'static>(window: &WindowHandle<V>, f: impl FnOnce(&mut V, &mut Cx<V>) -> R + Send + 'static) -> R {
+        ask_with_guard(window, WAIT, f)
+    }
+
+    fn ask_with_guard<V: View, R: Send + 'static>(window: &WindowHandle<V>, hang_guard: Duration, f: impl FnOnce(&mut V, &mut Cx<V>) -> R + Send + 'static) -> R {
         let (tx, rx) = mpsc::channel();
         window.update(move |app, cx| {
             let answer = f(app, cx);
@@ -8739,7 +8769,7 @@ mod tree_rows {
                 let _ = tx.send(answer);
             });
         });
-        rx.recv_timeout(WAIT).expect("the window's looper answers")
+        rx.recv_timeout(hang_guard).expect("the window's looper answers")
     }
 
     fn agent(handle: &str, state: AgentState) -> AgentView {
@@ -12064,7 +12094,7 @@ mod tree_rows {
             agents_sudo_kept: false,
             containers_declined: false,
         };
-        ask(window, move |app, cx| {
+        ask_with_guard(window, FILES_WINDOW_HANG_GUARD, move |app, cx| {
             app.config.hosts = vec![entry];
             app.config.active_host_id = Some(host.into());
             app.status = Some(status);
@@ -12507,6 +12537,38 @@ mod tree_rows {
         assert!(nodes.iter().any(|n| n.role == "Button" && n.enabled && n.name.as_deref() == Some("New")), "New went with the older daemon");
         let offered = ask(&window, |app, cx| side_new_menu(&app.menus(cx)));
         assert!(offered.find_action("files.new").is_some_and(|a| a.enabled), "New File Manager went from New's menu with the older daemon");
+        window.close();
+    }
+
+    #[test]
+    fn an_older_daemon_can_browse_but_refuses_file_manager_upload_input() {
+        let _lint = olo_kit::lint::Lint::new();
+        let window = files_window();
+        connect_files(&window, "upload-older", crate::test_dir::nowhere(), true);
+        ask_with_guard(&window, FILES_WINDOW_HANG_GUARD, |app, cx| {
+            app.message(Msg::NewFileManager, cx);
+            let id = app.shown_file_manager().unwrap().id;
+            let _pane = app.build_file_manager_pane(id, cx, 640.0, 480.0);
+            let menus = app.menus(cx);
+            let files = menus.iter().find(|menu| menu.find_action("files.upload").is_some()).expect("Files has Upload");
+            assert!(!files.find_action("files.upload").unwrap().enabled);
+            assert!(!app.takes_drops());
+            assert!(files.items.iter().any(|item| matches!(item, olo_kit::menu::MenuItem::Action(row)
+                if row.informational && row.english.contains("Update it to upload files"))));
+            let fm = app.shown_file_manager().unwrap();
+            assert!(!fm.view.read(cx).takes_drops());
+            let here = fm.view.read(cx).current_dir();
+            app.upload_incoming(id, here.clone(), here.clone(), olo_folder_view::IncomingFiles::Named { name: "test.txt".into(), data: vec![1] }, cx);
+            assert!(app.home_uploads.is_empty(), "the direct upload entry point started work");
+            let offer = olo_kit::DropOffer { types: vec!["text/uri-list".into()], copy: true, move_: true, ask: false, from_us: false, paths: Vec::new() };
+            let at = point(px(2.0), px(1.0));
+            assert!(app.drop_over(Some(&offer), at, cx).is_none());
+            app.status.as_mut().unwrap().home_upload = true;
+            let _pane = app.build_file_manager_pane(id, cx, 640.0, 480.0);
+            let drop = app.drop_over(Some(&offer), at, cx).expect("the window passes file offers to the File Manager");
+            assert_eq!(drop.action, olo_kit::DragAction::Copy);
+            assert_eq!(drop.target, format!("folder:{}", here.display()));
+        });
         window.close();
     }
 

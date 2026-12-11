@@ -7737,6 +7737,7 @@ impl ArmadaEngine {
             pins: olo_armada_proto::PINS_LEVEL,
             pin_sources: 1,
             home_files: true,
+            home_upload: true,
             containers: Some(self.containers()),
             pin_files: 1,
             pin_kinds: 1,

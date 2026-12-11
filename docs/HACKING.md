@@ -41832,7 +41832,7 @@ key a command on each key set, and none the desktop's
 (`app_keys`'s `one_key_presses_one_command_on_each_key_set`).
 Stage 2 browses: list, go in and out, Back and Forward, the four views,
 hidden files, Edit Location (⇧⌘G), and open a file (a copy, below).
-What changes files is stage 3's, Find stage 4's.
+Request 145 adds uploads from the desktop. Find is stage 4's.
 
 **The stream** (`olo_armada_proto::folders`): `FOLDERS {header}` on the
 daemon's socket, `AUTH TOKEN FOLDERS` and the header over QUIC,
@@ -41908,14 +41908,56 @@ program's own, `new_view_id`), the hosts' changes to every window.
 an older daemon) and what a view asks (open, go in, hidden files, Go
 To, a line said).
 
+**Uploading to the host** (Files ▸ Upload…, Edit ▸ Paste of copied
+files, or a file drop on the view or a folder). The file panel's
+`FilePanel::with_folders` lets the Upload button confirm files and
+folders in one selection. Double-click still enters a folder.
+The worker walks the chosen trees, including empty folders. A link
+or special file stops the selection and the app names its path.
+The pane shows files and bytes sent and bytes left. Stop cancels
+the current upload or takes it off the host's queue. A daemon that
+omits `DaemonStatus.home_upload` keeps browsing available and dims
+Upload and file Paste with the reason. It refuses drops at negotiation.
+
+Uploads share the terminal paste's FILES byte pump and use the
+`HomePut` ask. The same operator check as `HomeGet` refuses agent
+sockets. The daemon pins the destination with `Home::find` before it
+takes the manifest. The manifest limits are 100,000 entries, 128
+levels, 255 bytes per name, 4,096 bytes per path, 32 MiB of path names
+and 16 TiB of payload. The daemon refuses an over-limit manifest before
+it receives any payload. It checks available space on the destination
+file system and keeps 512 MiB free. It asks once about names already
+taken. Replace applies to existing regular files being replaced by
+regular files. Keep Both adds “ 2” before the extension, Skip leaves
+conflicts alone, and Stop ends the batch.
+
+The daemon stages each root under a temporary sibling name. Every
+file is created with the account's umask and the source's execute
+bits, and its SHA-256 must match. It records the temporary names and
+file identities in its state before receiving bytes. On startup and
+before a new upload it removes only recorded temporary items whose
+identities still match, and skips records held by live uploads.
+Once all files are verified, TAKEN authorizes publication. If a root
+fails to publish, the daemon takes back the roots already published
+and restores any files Replace put aside. The destination is as it
+was before publication, including any name that arrived in the meantime.
+A stopped upload or a broken stream before TAKEN removes the staging.
+If the daemon dies between renames, some roots can remain published
+and it removes the remaining recorded staging at its next start.
+If the final answer is lost after TAKEN, the app asks the person to
+check the folder. The folder stream's
+Follow brings in the final names and the view selects them as they
+appear. A drop into a closed child can open that folder if the
+original view is still in place.
+
 **The view in a pane** (`FolderWin::in_pane`, `InPane { within,
-within_full, changes, host }`): no menu bar, title or agent path of its
+within_full, changes, incoming_files, host }`): no menu bar, title or agent path of its
 own (the app's Files menu is `pane_menu("Files", "files:")`, its
 commands sent on as `files:CMD`); Home goes to `within`; an address
 outside it is refused in words; what would leave the pane (a window,
 Terminal, Get Info, Find, the Desktop, the places) is never offered,
-and what changes files only where `changes` is (stage 3); nothing is
-dragged out of one that changes nothing (`drags_out`: a press on a row
+and upload input is enabled by `incoming_files`. Nothing is dragged
+out of one that changes nothing (`drags_out`: a press on a row
 that moves draws a band, as past the rows), its paths being
 `armada://…`, which nothing it would be dropped on knows; closing it
 asks the app (`FolderAsk::Closed`). A listing whose folder fails

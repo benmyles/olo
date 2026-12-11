@@ -471,6 +471,12 @@ Une ligne pointillée
 A file Set Up didn’t write is at a path Set Up uses, so Set Up left it as it is.
 Un fichier que la configuration n’a pas écrit se trouve à un chemin qu’elle utilise ; la configuration l’a donc laissé tel quel.
 
+A file chosen for replacement changed. Start the upload again.
+Un fichier à remplacer a changé. Relancez le téléversement.
+
+A file’s SHA-256 did not match. Start the upload again.
+Le SHA-256 d’un fichier ne correspond pas. Relancez le téléversement.
+
 A finger ({} so far)
 Un doigt ({} pour l’instant)
 
@@ -530,6 +536,9 @@ Un déplacement nécessite l’utilitaire d’Olo sur les deux hôtes, compilé 
 
 A name can't have a slash, start with a dot or a dash, or end in .lock.
 Un nom ne peut pas contenir de barre oblique, commencer par un point ou un tiret, ni se terminer par .lock.
+
+A name was taken during the upload. Start the upload again to choose what to do.
+Un nom a été pris pendant le téléversement. Relancez-le pour choisir quoi faire.
 
 A name, without “/”.
 Un nom, sans « / ».
@@ -650,6 +659,9 @@ Un petit programme d’Olo, placé sur chaque hôte par Olo Rex Client, y envoie
 
 A synced account’s sign-in moves to {}: its Token Pool keeps and renews it from then on, and this computer’s stops using it, because a sign-in can be renewed by one pool only. To use an account here again, sign in here again.
 La connexion d’un compte synchronisé passe à {} : son Token Pool la garde et la renouvelle dès lors, et celui de cet ordinateur cesse de l’utiliser, car une connexion ne peut être renouvelée que par un seul pool. Pour réutiliser un compte ici, reconnectez-vous ici.
+
+A temporary upload item changed.
+Un élément temporaire du téléversement a changé.
 
 A terminal job that stays busy for a minute or more is lowered too. Turning this off puts back batch scheduling and idle I/O; the nice value stays until the program ends.
 Une tâche de terminal occupée une minute ou plus est aussi abaissée. La planification par lots et les E/S au repos sont rétablies quand ceci est désactivé ; un nice relevé reste jusqu’à la fin du programme.
@@ -1521,6 +1533,27 @@ D’abord un iPhone : Bluetooth ne présente pas encore cet ordinateur comme u
 
 An item archived leaves the list and the tab’s count, and is kept here till you bring it back.
 Un élément archivé quitte la liste et le compte de l’onglet, et reste ici jusqu’à ce que vous le rameniez.
+
+An upload contains more than 128 folder levels. Upload a folder farther down the tree.
+Plus de 128 niveaux de dossiers. Téléversez un dossier situé plus bas dans l’arborescence.
+
+An upload entry has no parent folder. Choose the files again.
+Une entrée n’a pas de dossier parent. Choisissez à nouveau les fichiers.
+
+An upload name exceeds 255 bytes. Shorten the name and try again.
+Un nom dépasse 255 octets. Raccourcissez-le et réessayez.
+
+An upload path contains an invalid name. Choose the files again.
+Un chemin contient un nom non valide. Choisissez à nouveau les fichiers.
+
+An upload path exceeds 4,096 bytes. Shorten its folder or file names.
+Un chemin dépasse 4 096 octets. Raccourcissez ses noms de dossiers ou fichiers.
+
+An upload record is too long. Shorten its folder or file names.
+Une entrée du téléversement est trop longue. Raccourcissez ses noms de dossiers ou fichiers.
+
+An upload specifies invalid file permissions. Choose the files again.
+Le téléversement indique des permissions non valides. Choisissez à nouveau les fichiers.
 
 And I/O under
 Et E/S sous
@@ -3115,6 +3148,9 @@ Choisissez une sauvegarde pour voir ce qu’elle contient avant de l’importer.
 Choose a chat from the list to start messaging.
 Choisissez une discussion dans la liste pour écrire.
 
+Choose a folder to upload into.
+Choisissez un dossier de destination.
+
 Choose a host to connect it, disconnect it or manage it.
 Choisissez un hôte pour le connecter, le déconnecter ou le gérer.
 
@@ -3156,6 +3192,9 @@ Sélectionnez un seul élément pour l’afficher ici.
 
 Choose the accounts of this computer’s Token Pool to sync.
 Choisissez les comptes du Token Pool de cet ordinateur à synchroniser.
+
+Choose the files or folders to upload.
+Choisissez les fichiers ou dossiers à téléverser.
 
 Choose what to scan:
 Choisissez quoi analyser :
@@ -6099,6 +6138,9 @@ Doigts qui défilent
 Fingers taken for palms
 Doigts pris pour des paumes
 
+Finishing Upload…
+Fin du téléversement…
+
 Finishing sending a pack: {} of {}
 Fin de l’envoi d’un paquet : {} sur {}
 
@@ -7991,6 +8033,9 @@ Kache
 
 Kache: Build Cache
 Kache : cache de compilation
+
+Keep Both
+Garder les deux
 
 Keep HDR on for {}?
 Garder le HDR activé pour {} ?
@@ -10290,6 +10335,9 @@ Aucune version plus récente dans {}.
 No notes.
 Aucune note.
 
+No numbered name is available. Rename the conflicting item and try again.
+Aucun nom numéroté n’est disponible. Renommez l’élément en conflit et réessayez.
+
 No one on Telegram is called {}.
 Personne sur Telegram ne s’appelle {}.
 
@@ -10916,6 +10964,9 @@ Rien n’a été envoyé : {}
 
 Nothing was synced to {}.
 Rien n’a été synchronisé avec {}.
+
+Nothing was uploaded. Every name was already taken.
+Aucun élément n’a été envoyé. Tous les noms étaient déjà utilisés.
 
 Nothing was written in that time.
 Rien n’a été écrit pendant cette période.
@@ -12446,6 +12497,9 @@ Préférences
 Preferences…
 Préférences…
 
+Preparing Upload…
+Préparation du téléversement…
+
 Presence
 Présence
 
@@ -13419,6 +13473,9 @@ Remplacer les identiques
 
 Replace and find again
 Remplacer et rechercher à nouveau
+
+Replace applies to files only. It skips the other conflicts.
+Le remplacement concerne les fichiers. Les autres conflits sont ignorés.
 
 Replace the one-time code of your login {} with the one this page shows?
 Remplacer le code à usage unique de votre identifiant {} par celui affiché par cette page ?
@@ -15159,6 +15216,9 @@ Compétences
 Skills: {}
 Compétences : {}
 
+Skip
+Ignorer
+
 Skip all harness approval prompts. Restarts gracefully when idle and resumes.
 Passer toutes les demandes d’approbation du harnais. Redémarre en douceur au repos et reprend.
 
@@ -16463,6 +16523,12 @@ Le taux de succès du jour, les places du pool utilisées, et les compilations e
 The default words, under a line that names no one.
 Les mots par défaut, sous une ligne qui ne nomme personne.
 
+The destination changed during the upload. Check these names on the host: {}.
+La destination a changé pendant le téléversement. Vérifiez ces noms sur l’hôte : {}.
+
+The destination folder changed. Open it and start the upload again.
+Le dossier de destination a changé. Ouvrez-le et relancez le téléversement.
+
 The device couldn't be disconnected.
 L’appareil n’a pas pu être déconnecté.
 
@@ -16538,6 +16604,12 @@ L’hôte a fermé la ligne par laquelle il dit à cette app ce qui se passe.
 The host couldn’t be asked: {}
 Impossible d’interroger l’hôte : {}
 
+The host couldn’t finish the upload. {}
+L’hôte n’a pas pu terminer le téléversement. {}
+
+The host couldn’t read an upload record. Start the upload again.
+L’hôte n’a pas pu lire une entrée du téléversement. Relancez le téléversement.
+
 The host didn’t answer
 L’hôte n’a pas répondu
 
@@ -16559,6 +16631,15 @@ L’hôte n’a pas dit quel genre d’ordinateur il est.
 The host didn’t show its terminal.
 L’hôte n’a pas montré son terminal.
 
+The host expected a choice for the upload. Start the upload again.
+L’hôte attendait un choix. Relancez le téléversement.
+
+The host expected the list of files to upload. Start the upload again.
+L’hôte attendait la liste des fichiers. Relancez le téléversement.
+
+The host lost the connection while finishing the upload. Check the folder for the uploaded files.
+La connexion a été coupée à la fin du téléversement. Vérifiez les fichiers dans le dossier.
+
 The host ran it again but didn’t say as what.
 L’hôte l’a relancée, mais sans dire sous quelle tâche.
 
@@ -16567,6 +16648,9 @@ L’hôte lit son historique une fois après une mise à jour, pour l’afficher
 
 The host said nothing for {} seconds.
 L’hôte n’a rien répondu pendant {} secondes.
+
+The host sent an unexpected upload answer. Start the upload again.
+L’hôte a donné une réponse inattendue. Relancez le téléversement.
 
 The host stopped telling of its screens.
 L’hôte a cessé de parler de ses écrans.
@@ -16971,8 +17055,20 @@ Les deux mots de passe ne sont pas identiques.
 The upgrade to Fedora {} is downloaded and waits for the computer to restart.
 La mise à niveau vers Fedora {} est téléchargée et attend le redémarrage de l’ordinateur.
 
+The upload contains a repeated or reserved name. Rename the item and try again.
+Un nom est répété ou réservé. Renommez l’élément et réessayez.
+
+The upload lists its roots out of order. Choose the files again.
+Les éléments de premier niveau sont dans le désordre. Choisissez à nouveau les fichiers.
+
 The upload said no folder of its own.
 L’envoi n’a indiqué aucun dossier propre.
+
+The upload’s temporary file changed.
+Le fichier temporaire du téléversement a changé.
+
+The upload’s temporary folder changed.
+Le dossier temporaire du téléversement a changé.
 
 The user session's systemd didn't answer.
 Le systemd de la session de l’utilisateur n’a pas répondu.
@@ -17330,6 +17426,9 @@ Cet hôte exécute un Olo Agent Armada plus ancien : là-bas, les autres agent
 This host’s Olo Agent Armada is older
 L’Olo Agent Armada de cet hôte est plus ancien
 
+This host’s Olo Agent Armada is older. Update it to upload files.
+Olo Agent Armada est ancien sur cet hôte. Mettez-le à jour pour téléverser des fichiers.
+
 This host’s Olo Agent Armada is older: only files are shown. To update it, choose {}.
 L’Olo Agent Armada de cet hôte est plus ancien : seuls les fichiers sont affichés. Pour le mettre à jour, choisissez {}.
 
@@ -17444,6 +17543,18 @@ L’entrée de cette étape serait celle de sudo, qui demande ici un mot de pass
 
 This touchpad doesn't report pressure, so it is left to libinput.
 Ce pavé tactile n’indique pas la pression : il est laissé à libinput.
+
+This upload exceeds 16 TiB. Upload the files in smaller groups.
+Le téléversement dépasse 16 Tio. Téléversez les fichiers par groupes plus petits.
+
+This upload has more than 100,000 items. Upload the folder in smaller groups.
+Plus de 100 000 éléments. Téléversez le dossier par groupes plus petits.
+
+This upload has more than 32 MiB of path names. Upload the folder in smaller groups.
+Les chemins occupent plus de 32 Mio. Téléversez le dossier par groupes plus petits.
+
+This upload needs {}. The destination has {} free and keeps {} free. Free some space or wait for another upload to finish.
+Le téléversement demande {}. La destination a {} libres et en réserve {}. Libérez de l’espace ou attendez la fin d’un autre téléversement.
 
 This will {} and {}.
 Cela va {} et {}.
@@ -18489,11 +18600,26 @@ La mise à niveau télécharge maintenant chaque paquet de Fedora {}, pendant qu
 Upload
 Envoi
 
+Upload Files and Folders
+Téléverser des fichiers et dossiers
+
+Upload Name Conflicts
+Conflits de noms au téléversement
+
+Upload Queued
+Téléversement en attente
+
 Upload at most:
 Envoyer au plus :
 
+Upload failed. {}
+Échec du téléversement. {}
+
 Upload stopped, but {} already in {}’s folder couldn’t be taken away: Agent ▸ Remove Pasted Files… removes them.
 Envoi arrêté, mais {} déjà dans le dossier de {} n’ont pas pu être retirés : Agent ▸ Retirer les fichiers collés… les retire.
+
+Upload stopped.
+Téléversement arrêté.
 
 Upload stopped: nothing of it is left on the host.
 Envoi arrêté : il n’en reste rien sur l’hôte.
@@ -18542,6 +18668,9 @@ Envoi…
 
 Uploads the olo-armadad this app carries for the host’s machine into a new folder of yours alone; then root copies it into a new folder of its own, checks the copy against its SHA-256 checksum, installs /usr/local/bin/olo-armadad from it, and links /usr/local/bin/oa.
 Envoie l’olo-armadad que porte cette app pour la machine de l’hôte dans un nouveau dossier à vous seul ; puis root le copie dans un nouveau dossier à lui, vérifie la copie avec sa somme SHA-256, installe /usr/local/bin/olo-armadad à partir d’elle et lie /usr/local/bin/oa.
+
+Upload…
+Téléverser…
 
 Uptime:
 En marche :
@@ -18857,6 +18986,9 @@ En attente
 
 Waiting for Ethernet
 En attente d’Ethernet
+
+Waiting for Your Choice…
+En attente de votre choix…
 
 Waiting for a key from Olo Passwords
 En attente d’une clé d’Olo Passwords
@@ -22778,6 +22910,9 @@ il y a {} minutes
 {} of {} to change
 {} sur {} à modifier
 
+{} of {} · {}
+{} sur {} · {}
+
 {} on Workspace {}
 {} sur l’espace de travail {}
 
@@ -22963,6 +23098,9 @@ Resté dans la corbeille : {}.
 
 {} updates selected
 {} mises à jour sélectionnées
+
+{} upload names are already taken.
+{} noms à téléverser sont déjà pris.
 
 {} uses the Token Pool from its next request.
 {} utilise le Token Pool dès sa prochaine requête.
@@ -23517,6 +23655,9 @@ other: « {} » et {n} autres programmes tournent encore dans cette fenêtre. 
 “{}” can’t be read: it wasn’t attached.
 « {} » est illisible : il n’a pas été joint.
 
+“{}” changed while it was read. Start the upload again.
+« {} » a changé pendant la lecture. Relancez le téléversement.
+
 “{}” couldn't be imported. {}
 « {} » n’a pas pu être importé. {}
 
@@ -23576,6 +23717,15 @@ other: « {} » et {n} autres programmes tournent encore dans cette fenêtre. 
 
 “{}” is a folder: attach the files in it.
 « {} » est un dossier : joignez les fichiers qu’il contient.
+
+“{}” is a link. Remove it from the selection and upload again.
+« {} » est un lien. Retirez-le de la sélection et relancez le téléversement.
+
+“{}” is a special file. Remove it from the selection and upload again.
+« {} » est un fichier spécial. Retirez-le de la sélection et relancez le téléversement.
+
+“{}” is already taken.
+Le nom « {} » est déjà pris.
 
 “{}” is an enterprise network.
 « {} » est un réseau d’entreprise.

@@ -471,6 +471,12 @@ Eine gepunktete Linie
 A file Set Up didn’t write is at a path Set Up uses, so Set Up left it as it is.
 An einem Pfad, den die Einrichtung verwendet, liegt eine Datei, die sie nicht geschrieben hat. Die Einrichtung hat sie gelassen, wie sie ist.
 
+A file chosen for replacement changed. Start the upload again.
+Eine zum Ersetzen gewählte Datei wurde geändert. Starten Sie den Upload erneut.
+
+A file’s SHA-256 did not match. Start the upload again.
+Die SHA-256-Prüfsumme einer Datei stimmt nicht. Starten Sie den Upload erneut.
+
 A finger ({} so far)
 Ein Finger ({} bisher)
 
@@ -530,6 +536,9 @@ Ein Umzug braucht das Hilfsprogramm von Olo auf beiden Hosts, gebaut für deren 
 
 A name can't have a slash, start with a dot or a dash, or end in .lock.
 Ein Name darf keinen Schrägstrich enthalten, nicht mit einem Punkt oder Bindestrich beginnen und nicht auf .lock enden.
+
+A name was taken during the upload. Start the upload again to choose what to do.
+Während des Uploads wurde ein Name belegt. Starten Sie den Upload erneut, um zu wählen.
 
 A name, without “/”.
 Ein Name, ohne „/“.
@@ -650,6 +659,9 @@ Ein kleines Programm von Olo, das Olo Rex Client auf jeden Host bringt, sendet d
 
 A synced account’s sign-in moves to {}: its Token Pool keeps and renews it from then on, and this computer’s stops using it, because a sign-in can be renewed by one pool only. To use an account here again, sign in here again.
 Die Anmeldung eines synchronisierten Kontos zieht auf {} um: Dessen Token Pool hält und erneuert sie von da an, und der dieses Computers nutzt sie nicht mehr, weil nur ein Pool eine Anmeldung erneuern kann. Um ein Konto hier wieder zu nutzen, melden Sie sich hier erneut an.
+
+A temporary upload item changed.
+Ein temporärer Upload-Eintrag wurde geändert.
 
 A terminal job that stays busy for a minute or more is lowered too. Turning this off puts back batch scheduling and idle I/O; the nice value stays until the program ends.
 Auch ein Terminal-Job, der eine Minute und länger beschäftigt ist, wird zurückgestuft. Batch-Scheduling und Leerlauf-I/O werden beim Ausschalten zurückgesetzt; ein erhöhter Nice-Wert bleibt, bis das Programm endet.
@@ -1521,6 +1533,27 @@ Zuerst ein iPhone: Bluetooth stellt diesen Computer noch nicht so dar, wie ein i
 
 An item archived leaves the list and the tab’s count, and is kept here till you bring it back.
 Ein archivierter Eintrag verlässt die Liste und die Zahl am Tab und bleibt hier, bis Sie ihn zurückholen.
+
+An upload contains more than 128 folder levels. Upload a folder farther down the tree.
+Mehr als 128 Ordnerebenen. Laden Sie einen tiefer liegenden Ordner hoch.
+
+An upload entry has no parent folder. Choose the files again.
+Ein Upload-Eintrag hat keinen übergeordneten Ordner. Wählen Sie die Dateien erneut aus.
+
+An upload name exceeds 255 bytes. Shorten the name and try again.
+Ein Name ist länger als 255 Bytes. Kürzen Sie ihn und versuchen Sie es erneut.
+
+An upload path contains an invalid name. Choose the files again.
+Ein Pfad enthält einen ungültigen Namen. Wählen Sie die Dateien erneut aus.
+
+An upload path exceeds 4,096 bytes. Shorten its folder or file names.
+Ein Pfad ist länger als 4.096 Bytes. Kürzen Sie Ordner- oder Dateinamen darin.
+
+An upload record is too long. Shorten its folder or file names.
+Ein Upload-Eintrag ist zu lang. Kürzen Sie die Ordner- oder Dateinamen.
+
+An upload specifies invalid file permissions. Choose the files again.
+Ungültige Dateirechte im Upload. Wählen Sie die Dateien erneut aus.
 
 And I/O under
 Und E/A unter
@@ -3115,6 +3148,9 @@ Wählen Sie ein Backup, um vor dem Import zu sehen, was es enthält.
 Choose a chat from the list to start messaging.
 Wählen Sie einen Chat aus der Liste, um zu schreiben.
 
+Choose a folder to upload into.
+Wählen Sie einen Zielordner aus.
+
 Choose a host to connect it, disconnect it or manage it.
 Wählen Sie einen Host zum Verbinden, Trennen oder Verwalten.
 
@@ -3156,6 +3192,9 @@ Wählen Sie ein einzelnes Objekt für die Vorschau.
 
 Choose the accounts of this computer’s Token Pool to sync.
 Wählen Sie die Konten aus dem Token Pool dieses Computers, die synchronisiert werden sollen.
+
+Choose the files or folders to upload.
+Wählen Sie die Dateien oder Ordner zum Hochladen aus.
 
 Choose what to scan:
 Wählen Sie, was untersucht wird:
@@ -6099,6 +6138,9 @@ Scrollende Finger
 Fingers taken for palms
 Für Handflächen gehaltene Finger
 
+Finishing Upload…
+Upload wird abgeschlossen…
+
 Finishing sending a pack: {} of {}
 Ein Paket wird fertig gesendet: {} von {}
 
@@ -7991,6 +8033,9 @@ Kache
 
 Kache: Build Cache
 Kache: Build-Cache
+
+Keep Both
+Beide behalten
 
 Keep HDR on for {}?
 HDR für {} anlassen?
@@ -10290,6 +10335,9 @@ Keine neuere Version in {}.
 No notes.
 Keine Notizen.
 
+No numbered name is available. Rename the conflicting item and try again.
+Kein nummerierter Name ist frei. Benennen Sie das betroffene Element um und versuchen Sie es erneut.
+
 No one on Telegram is called {}.
 Niemand bei Telegram heißt {}.
 
@@ -10916,6 +10964,9 @@ Nichts wurde gesendet: {}
 
 Nothing was synced to {}.
 Nichts wurde mit {} synchronisiert.
+
+Nothing was uploaded. Every name was already taken.
+Es wurde nichts hochgeladen. Alle Namen waren bereits vergeben.
 
 Nothing was written in that time.
 In dieser Zeit wurde nichts geschrieben.
@@ -12446,6 +12497,9 @@ Einstellungen
 Preferences…
 Einstellungen …
 
+Preparing Upload…
+Upload wird vorbereitet…
+
 Presence
 Anwesenheit
 
@@ -13419,6 +13473,9 @@ Gleiche ersetzen
 
 Replace and find again
 Ersetzen und weitersuchen
+
+Replace applies to files only. It skips the other conflicts.
+Ersetzen gilt nur für Dateien. Andere Konflikte werden übersprungen.
 
 Replace the one-time code of your login {} with the one this page shows?
 Den Einmalcode Ihrer Anmeldung {} durch den ersetzen, den diese Seite zeigt?
@@ -15159,6 +15216,9 @@ Skills
 Skills: {}
 Skills: {}
 
+Skip
+Überspringen
+
 Skip all harness approval prompts. Restarts gracefully when idle and resumes.
 Alle Freigabefragen des Harness überspringen. Startet im Leerlauf sanft neu und setzt fort.
 
@@ -16463,6 +16523,12 @@ Die Trefferquote des Tages, die belegten Plätze des Pools und die Builds und Tr
 The default words, under a line that names no one.
 Die vorgegebenen Worte, unter einer Zeile, die niemanden nennt.
 
+The destination changed during the upload. Check these names on the host: {}.
+Das Ziel wurde während des Uploads geändert. Prüfen Sie diese Namen auf dem Host: {}.
+
+The destination folder changed. Open it and start the upload again.
+Der Zielordner wurde geändert. Öffnen Sie ihn und starten Sie den Upload erneut.
+
 The device couldn't be disconnected.
 Das Gerät ließ sich nicht trennen.
 
@@ -16538,6 +16604,12 @@ Der Host hat die Leitung geschlossen, über die er dieser App mitteilt, was gesc
 The host couldn’t be asked: {}
 Der Host konnte nicht gefragt werden: {}
 
+The host couldn’t finish the upload. {}
+Der Host konnte den Upload nicht abschließen. {}
+
+The host couldn’t read an upload record. Start the upload again.
+Der Host konnte einen Upload-Eintrag nicht lesen. Starten Sie den Upload erneut.
+
 The host didn’t answer
 Der Host hat nicht geantwortet
 
@@ -16559,6 +16631,15 @@ Der Host hat nicht gesagt, was für ein Computer er ist.
 The host didn’t show its terminal.
 Der Host hat sein Terminal nicht gezeigt.
 
+The host expected a choice for the upload. Start the upload again.
+Der Host erwartete eine Auswahl. Starten Sie den Upload erneut.
+
+The host expected the list of files to upload. Start the upload again.
+Der Host erwartete die Dateiliste. Starten Sie den Upload erneut.
+
+The host lost the connection while finishing the upload. Check the folder for the uploaded files.
+Beim Abschließen des Uploads brach die Verbindung ab. Prüfen Sie den Ordner auf hochgeladene Dateien.
+
 The host ran it again but didn’t say as what.
 Der Host hat ihn erneut ausgeführt, aber nicht gesagt, als welchen Job.
 
@@ -16567,6 +16648,9 @@ Der Host liest seinen Verlauf einmal nach einem Update, um ihn hier aufzulisten:
 
 The host said nothing for {} seconds.
 Der Host hat {} Sekunden lang nicht geantwortet.
+
+The host sent an unexpected upload answer. Start the upload again.
+Der Host hat beim Upload unerwartet geantwortet. Starten Sie den Upload erneut.
 
 The host stopped telling of its screens.
 Der Host hat aufgehört, von seinen Bildschirmen zu berichten.
@@ -16971,8 +17055,20 @@ Die beiden Passwörter sind nicht gleich.
 The upgrade to Fedora {} is downloaded and waits for the computer to restart.
 Das Upgrade auf Fedora {} ist heruntergeladen und wartet auf den Neustart des Computers.
 
+The upload contains a repeated or reserved name. Rename the item and try again.
+Der Upload enthält einen doppelten oder reservierten Namen. Benennen Sie das Element um und versuchen Sie es erneut.
+
+The upload lists its roots out of order. Choose the files again.
+Die obersten Einträge stehen in der falschen Reihenfolge. Wählen Sie die Dateien erneut aus.
+
 The upload said no folder of its own.
 Das Hochladen hat keinen eigenen Ordner genannt.
+
+The upload’s temporary file changed.
+Die temporäre Upload-Datei wurde geändert.
+
+The upload’s temporary folder changed.
+Der temporäre Upload-Ordner wurde geändert.
 
 The user session's systemd didn't answer.
 Das systemd der Benutzersitzung hat nicht geantwortet.
@@ -17330,6 +17426,9 @@ Dieser Host hat ein älteres Olo Agent Armada: Dort nutzen andere Agenten eines 
 This host’s Olo Agent Armada is older
 Olo Agent Armada auf diesem Host ist älter
 
+This host’s Olo Agent Armada is older. Update it to upload files.
+Olo Agent Armada auf diesem Host ist veraltet. Aktualisieren Sie es zum Hochladen.
+
 This host’s Olo Agent Armada is older: only files are shown. To update it, choose {}.
 Olo Agent Armada auf diesem Host ist älter: Nur Dateien werden gezeigt. Wählen Sie zum Aktualisieren {}.
 
@@ -17444,6 +17543,18 @@ Die Eingabe dieses Schritts ginge an sudo, das hier nach einem Passwort fragt.
 
 This touchpad doesn't report pressure, so it is left to libinput.
 Dieses Touchpad meldet keinen Druck, daher bleibt es libinput überlassen.
+
+This upload exceeds 16 TiB. Upload the files in smaller groups.
+Dieser Upload überschreitet 16 TiB. Laden Sie kleinere Dateigruppen hoch.
+
+This upload has more than 100,000 items. Upload the folder in smaller groups.
+Mehr als 100.000 Elemente. Laden Sie kleinere Gruppen hoch.
+
+This upload has more than 32 MiB of path names. Upload the folder in smaller groups.
+Die Pfadnamen überschreiten 32 MiB. Laden Sie kleinere Gruppen hoch.
+
+This upload needs {}. The destination has {} free and keeps {} free. Free some space or wait for another upload to finish.
+Der Upload benötigt {}. Am Ziel sind {} frei, davon bleiben {} reserviert. Geben Sie Platz frei oder warten Sie auf einen laufenden Upload.
 
 This will {} and {}.
 Dies wird {} und {}.
@@ -18489,11 +18600,26 @@ Das Upgrade lädt jetzt jedes Paket von Fedora {} herunter, während Sie arbeite
 Upload
 Upload
 
+Upload Files and Folders
+Dateien und Ordner hochladen
+
+Upload Name Conflicts
+Namenskonflikte beim Hochladen
+
+Upload Queued
+Upload wartet
+
 Upload at most:
 Höchstens hochladen:
 
+Upload failed. {}
+Upload fehlgeschlagen. {}
+
 Upload stopped, but {} already in {}’s folder couldn’t be taken away: Agent ▸ Remove Pasted Files… removes them.
 Hochladen angehalten, aber {}, schon im Ordner von {}, konnten nicht entfernt werden: Agent ▸ Eingefügte Dateien entfernen… entfernt sie.
+
+Upload stopped.
+Upload gestoppt.
 
 Upload stopped: nothing of it is left on the host.
 Hochladen angehalten: Nichts davon bleibt auf dem Host.
@@ -18542,6 +18668,9 @@ Upload …
 
 Uploads the olo-armadad this app carries for the host’s machine into a new folder of yours alone; then root copies it into a new folder of its own, checks the copy against its SHA-256 checksum, installs /usr/local/bin/olo-armadad from it, and links /usr/local/bin/oa.
 Lädt das olo-armadad, das diese App für die Maschine des Hosts mitbringt, in einen neuen Ordner hoch, der nur Ihnen gehört; dann kopiert root es in einen neuen eigenen Ordner, prüft die Kopie gegen ihre SHA-256-Prüfsumme, installiert daraus /usr/local/bin/olo-armadad und verlinkt /usr/local/bin/oa.
+
+Upload…
+Hochladen…
 
 Uptime:
 Laufzeit:
@@ -18857,6 +18986,9 @@ Wartet
 
 Waiting for Ethernet
 Wartet auf Ethernet
+
+Waiting for Your Choice…
+Auswahl ausstehend…
 
 Waiting for a key from Olo Passwords
 Warten auf einen Schlüssel aus Olo Passwords
@@ -22778,6 +22910,9 @@ vor {} Minuten
 {} of {} to change
 {} von {} zu ändern
 
+{} of {} · {}
+{} von {} · {}
+
 {} on Workspace {}
 {} auf Arbeitsfläche {}
 
@@ -22963,6 +23098,9 @@ Im Papierkorb geblieben: {}.
 
 {} updates selected
 {} Aktualisierungen ausgewählt
+
+{} upload names are already taken.
+{} Namen sind bereits vergeben.
 
 {} uses the Token Pool from its next request.
 {} nutzt den Token Pool ab seiner nächsten Anfrage.
@@ -23517,6 +23655,9 @@ other: „{}“ und {n} weitere Programme laufen noch in diesem Fenster. Trotzde
 “{}” can’t be read: it wasn’t attached.
 „{}“ kann nicht gelesen werden: Die Datei wurde nicht angehängt.
 
+“{}” changed while it was read. Start the upload again.
+„{}“ wurde beim Lesen geändert. Starten Sie den Upload erneut.
+
 “{}” couldn't be imported. {}
 „{}“ konnte nicht importiert werden. {}
 
@@ -23576,6 +23717,15 @@ other: „{}“ und {n} weitere Programme laufen noch in diesem Fenster. Trotzde
 
 “{}” is a folder: attach the files in it.
 „{}“ ist ein Ordner: Hängen Sie die Dateien darin an.
+
+“{}” is a link. Remove it from the selection and upload again.
+„{}“ ist ein Link. Wählen Sie ihn ab und laden Sie erneut hoch.
+
+“{}” is a special file. Remove it from the selection and upload again.
+„{}“ ist eine spezielle Datei. Wählen Sie sie ab und laden Sie erneut hoch.
+
+“{}” is already taken.
+„{}“ ist bereits vergeben.
 
 “{}” is an enterprise network.
 „{}“ ist ein Unternehmensnetz.

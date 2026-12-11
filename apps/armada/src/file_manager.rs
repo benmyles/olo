@@ -57,7 +57,7 @@ const OPENED_FRESH: Duration = Duration::from_secs(60);
 
 /// What a copy leaves of the room on its file system, at least: one that would leave less
 /// isn't made.
-const ROOM_KEPT: u64 = 512 * 1024 * 1024;
+const ROOM_KEPT: u64 = olo_armada_proto::files::home_upload::ROOM_KEPT;
 
 /// A file manager of the app's: a host's home in a folder view, shown where a terminal
 /// shows, as a row of its own in the side list.
@@ -96,7 +96,7 @@ impl FileManager {
     #[allow(clippy::too_many_arguments)]
     pub fn new<V: olo_kit::View>(to: &olo_kit::Messenger<Told>, host: &str, label: &str, home: &str, path: PathBuf, view: ViewMode, hidden: bool, kept: Option<SavedFolder>, cx: &mut olo_kit::Cx<V>) -> FileManager {
         let id = new_view_id(to);
-        let pane = InPane { within: home_of(host), within_full: home.to_owned(), changes: false, host: label.to_owned() };
+        let pane = InPane { within: home_of(host), within_full: home.to_owned(), changes: false, incoming_files: false, host: label.to_owned() };
         let (sort, location, selected) = kept.as_ref().map_or((None, None, Vec::new()), |f| (f.own_sort.then_some(f.sort), f.location_path(), f.selected_paths()));
         let place = place_of(location.as_deref().unwrap_or(&path));
         let kept = kept.or_else(|| {
@@ -175,7 +175,7 @@ fn windows() -> &'static Mutex<Windows> {
 /// The view an ask is of, where it names one.
 fn view_of(ask: &FolderAsk) -> Option<u64> {
     match ask {
-        FolderAsk::Told(id) | FolderAsk::Closed(id) | FolderAsk::QuickLook(id) | FolderAsk::Look(id, _) | FolderAsk::GoIn { win: id, .. } => Some(*id),
+        FolderAsk::Told(id) | FolderAsk::Closed(id) | FolderAsk::QuickLook(id) | FolderAsk::Look(id, _) | FolderAsk::GoIn { win: id, .. } | FolderAsk::Incoming { win: id, .. } => Some(*id),
         _ => None,
     }
 }

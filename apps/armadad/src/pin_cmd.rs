@@ -863,6 +863,7 @@ mod tests {
                     pins,
                     pin_sources: 0,
                     home_files: false,
+                    home_upload: false,
                     containers: None,
                     pin_files: 0,
                     pin_kinds: 0,

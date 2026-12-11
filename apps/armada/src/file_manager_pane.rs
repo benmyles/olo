@@ -137,6 +137,7 @@ impl ArmadaApp {
     /// host's; the stream let go a while after the host's last.
     pub(crate) fn close_file_manager(&mut self, id: u64, cx: &mut Cx<Self>) {
         let Some(at) = self.file_managers.iter().position(|f| f.id == id) else { return };
+        self.stop_uploads_in(id, cx);
         let gone = self.file_managers.remove(at);
         crate::file_manager::forget_view(id);
         if self.selected_files == Some(id) {
@@ -212,6 +213,7 @@ impl ArmadaApp {
                 cx.invalidate();
             }
             FolderAsk::Closed(id) => self.close_file_manager(id, cx),
+            FolderAsk::Incoming { win, from, dest, files } => self.upload_incoming(win, from, dest, files, cx),
             // (Several folders opened at once: a file manager each, the last shown.)
             FolderAsk::Open { path, .. } | FolderAsk::NewWindow(path, _) => {
                 if let Some(host) = olo_kit_base::tracker::RexPath::from_remote_path(&path).filter(|r| r.scheme == olo_kit_base::tracker::RemoteScheme::Armada).map(|r| r.host) {
@@ -241,8 +243,7 @@ impl ArmadaApp {
                 }
             }
             FolderAsk::Said(text) => self.say(text, true, cx),
-            // (What changes files, Quick Look, Get Info and the rest: a file manager here
-            // browses only, and asks none of them.)
+            // Other file changes, Quick Look and Get Info have no action here.
             _ => {}
         }
     }
@@ -262,7 +263,25 @@ impl ArmadaApp {
                 .on_click(cx.msg(Msg::UpdateHost));
             return armada_empty_well_with("folder", "This host’s Olo Agent Armada is older", "Update it to see its files.", compact, 340.0, vec![update.into_element()]);
         }
-        div().size_full().child(&fm.view).into_element()
+        let enabled = self.files_can_upload(&fm.host);
+        if fm.view.read(cx).pane.as_ref().is_some_and(|pane| pane.incoming_files != enabled) {
+            fm.view.update(cx, |view, _| {
+                if let Some(pane) = &mut view.pane {
+                    pane.incoming_files = enabled;
+                }
+            });
+        }
+        let Some(progress) = self.upload_progress(id, compact, cx) else {
+            return div().size_full().child(&fm.view).into_element();
+        };
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .gap(px(m::TIGHT))
+            .child(div().flex_1().min_h_0().w_full().child(&fm.view))
+            .child(div().w_full().px(px(m::SPACING)).pb(px(m::TIGHT)).child(progress))
+            .into_element()
     }
 
     /// A file manager's row in the side list: a folder where an agent's state mark is, in the

@@ -711,20 +711,33 @@ pub fn take_drop(cx: &WindowCx, o: &DropOffer, dir: &Path) -> Option<DropAccept>
 /// if it's a folder not itself dragged), else the folder. How it would
 /// be taken (None: refused), and the item it would go on.
 pub fn item_drop(cx: &WindowCx, view: u64, o: &DropOffer, over: Option<(usize, &Entry, bool)>, here: Option<&Path>) -> (Option<DropAccept>, Option<usize>) {
+    item_drop_with(cx, view, o, over, here, false)
+}
+
+pub(crate) fn item_drop_with(cx: &WindowCx, view: u64, o: &DropOffer, over: Option<(usize, &Entry, bool)>, here: Option<&Path>, copy_only: bool) -> (Option<DropAccept>, Option<usize>) {
+    let take = |dir: &Path| if copy_only { incoming_copy(o, dir) } else { take_drop(cx, o, dir) };
     let from_here = from_view(view);
     if let Some((i, e, selected)) = over
         && e.is_dir
         && !(from_here && selected)
     {
-        return (take_drop(cx, o, &e.path), Some(i));
+        return (take(&e.path), Some(i));
     }
     match here {
         // Dropping in the folder it came from would do nothing (another
         // column of the same window is another folder); nor from another
         // app's drag of a file here (Viewer, Quick Look).
-        Some(dir) if !(from_here && dragged_from().as_deref() == Some(dir)) && !o.has(&folder_type(dir)) => (take_drop(cx, o, dir), None),
+        Some(dir) if !(from_here && dragged_from().as_deref() == Some(dir)) && !o.has(&folder_type(dir)) => (take(dir), None),
         _ => (None, None),
     }
+}
+
+pub(crate) fn incoming_copy(offer: &DropOffer, dir: &Path) -> Option<DropAccept> {
+    if !offer.copy {
+        return None;
+    }
+    let mime = offer.types.iter().find(|t| t.as_str() == "text/uri-list").or_else(|| offer.types.iter().find(|t| olo_kit::dropped::named_file(t).is_some()))?;
+    Some(DropAccept { target: DropTarget::Folder(dir.to_owned()).name(), mime: mime.clone(), action: DragAction::Copy })
 }
 
 /// Outlines `r` (a view, a column) as taking what's dragged over it: a

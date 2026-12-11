@@ -203,6 +203,9 @@ pub struct DaemonStatus {
     /// manager says the host is to be updated.)
     #[serde(default)]
     pub home_files: bool,
+    /// Supports the File Manager's operator-only batch upload over FILES.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub home_upload: bool,
     /// Its `Send` takes a person's files with the words (`files`, put in the agent's own
     /// folder first). An older daemon reads no such field and would give the words alone:
     /// the app attaches nothing to a message for one.

@@ -155,6 +155,8 @@ A day
 A disk of its own, or a folder on one: your backups kept apart from this computer.
 A dotted line
 A file Set Up didn’t write is at a path Set Up uses, so Set Up left it as it is.
+A file chosen for replacement changed. Start the upload again.
+A file’s SHA-256 did not match. Start the upload again.
 A finger ({} so far)
 A finger on the fingerprint sensor can stand for your password. Fingers enrolled for {}:
 A folder on the host
@@ -175,6 +177,7 @@ A mirror failed ({}): {}
 A month
 A move needs Olo’s helper on both hosts, built for their machines.
 A name can't have a slash, start with a dot or a dash, or end in .lock.
+A name was taken during the upload. Start the upload again to choose what to do.
 A name, without “/”.
 A new build of Olo ({}) and {} are ready. Click to choose.
 A new build of Olo ({}) and {} are ready. Click to open Software Update.
@@ -215,6 +218,7 @@ A setting comes before any [repository].
 A shell, in its folder
 A small program of Olo’s, put on each host by Olo Rex Client, sends what you type there in order and at once. A host’s page in Hosts says whether it has it.
 A synced account’s sign-in moves to {}: its Token Pool keeps and renews it from then on, and this computer’s stops using it, because a sign-in can be renewed by one pool only. To use an account here again, sign in here again.
+A temporary upload item changed.
 A terminal job that stays busy for a minute or more is lowered too. Turning this off puts back batch scheduling and idle I/O; the nice value stays until the program ends.
 A thick line
 A thin line
@@ -504,6 +508,13 @@ An error occurred while {}: {}
 An etched line
 An iPhone first: Bluetooth doesn’t yet present this computer as an iPhone expects, and the iPhone would offer it its notifications but not its contacts. Olo Doctor fixes it (Present as Hands-Free); then pair.
 An item archived leaves the list and the tab’s count, and is kept here till you bring it back.
+An upload contains more than 128 folder levels. Upload a folder farther down the tree.
+An upload entry has no parent folder. Choose the files again.
+An upload name exceeds 255 bytes. Shorten the name and try again.
+An upload path contains an invalid name. Choose the files again.
+An upload path exceeds 4,096 bytes. Shorten its folder or file names.
+An upload record is too long. Shorten its folder or file names.
+An upload specifies invalid file permissions. Choose the files again.
 And I/O under
 And {n} More
 And {} more
@@ -1031,6 +1042,7 @@ Choose a Private Key
 Choose a backup to see how it was last checked.
 Choose a backup to see what it holds before importing it.
 Choose a chat from the list to start messaging.
+Choose a folder to upload into.
 Choose a host to connect it, disconnect it or manage it.
 Choose a job in the list to see how it went and what it wrote.
 Choose a key that root accepts there. If none works, add your public key to /root/.ssh/authorized_keys on that machine, then try again.
@@ -1045,6 +1057,7 @@ Choose how these alerts look and sound in Notifications.
 Choose how they look and sound in Notifications.
 Choose one item alone to preview it.
 Choose the accounts of this computer’s Token Pool to sync.
+Choose the files or folders to upload.
 Choose what to scan:
 Choose:
 Choose…
@@ -2018,6 +2031,7 @@ Fingerprints can only be changed from a session logged in at this computer.
 Fingers moving
 Fingers scrolling
 Fingers taken for palms
+Finishing Upload…
 Finishing sending a pack: {} of {}
 Finishing the backup
 Finishing what’s being sent, then keeping what’s done.
@@ -2647,6 +2661,7 @@ Just This Time
 Justify
 Kache
 Kache: Build Cache
+Keep Both
 Keep HDR on for {}?
 Keep It
 Keep It Going
@@ -3413,6 +3428,7 @@ No new notifications
 No newer official release (installed from {}).
 No newer release in {}.
 No notes.
+No numbered name is available. Rename the conflicting item and try again.
 No one on Telegram is called {}.
 No open files.
 No other host to move to
@@ -3622,6 +3638,7 @@ Nothing was removed: another host is connected now.
 Nothing was sent. {}
 Nothing was sent: {}
 Nothing was synced to {}.
+Nothing was uploaded. Every name was already taken.
 Nothing was written in that time.
 Nothing yet.
 Notification
@@ -4131,6 +4148,7 @@ Precipitation ({})
 Preemption
 Preferences
 Preferences…
+Preparing Upload…
 Presence
 Presentation
 Press Control twice for keyboard hints
@@ -4455,6 +4473,7 @@ Repeats:
 Replace
 Replace Same
 Replace and find again
+Replace applies to files only. It skips the other conflicts.
 Replace the one-time code of your login {} with the one this page shows?
 Replace with
 Replace with:
@@ -5033,6 +5052,7 @@ Size:
 Skill for agents
 Skills
 Skills: {}
+Skip
 Skip all harness approval prompts. Restarts gracefully when idle and resumes.
 Skip syncing the index to disk
 Skip this step
@@ -5465,6 +5485,8 @@ The daemon refused.
 The day before, at 9 AM
 The day's hit rate, the pool's slots in use, and the last hours' builds and hits.
 The default words, under a line that names no one.
+The destination changed during the upload. Check these names on the host: {}.
+The destination folder changed. Open it and start the upload again.
 The device couldn't be disconnected.
 The device couldn't be removed.
 The device didn't connect.
@@ -5490,6 +5512,8 @@ The host answered something else than the terminal.
 The host closed the job’s log before saying anything.
 The host closed the line it tells this app what happens on.
 The host couldn’t be asked: {}
+The host couldn’t finish the upload. {}
+The host couldn’t read an upload record. Start the upload again.
 The host didn’t answer
 The host didn’t open the line it tells this app what happens on.
 The host didn’t run it again.
@@ -5497,9 +5521,13 @@ The host didn’t say the job.
 The host didn’t say what it has.
 The host didn’t say what kind of computer it is.
 The host didn’t show its terminal.
+The host expected a choice for the upload. Start the upload again.
+The host expected the list of files to upload. Start the upload again.
+The host lost the connection while finishing the upload. Check the folder for the uploaded files.
 The host ran it again but didn’t say as what.
 The host reads its history once after an update, to list it here: {}% read.
 The host said nothing for {} seconds.
+The host sent an unexpected upload answer. Start the upload again.
 The host stopped telling of its screens.
 The host’s answer wasn’t understood.
 The host’s helper failed.
@@ -5634,7 +5662,11 @@ The token couldn’t be taken out of the keyring ({}).
 The touchpad says which touches are palms, but lets a resting palm go back to being a finger; Olo keeps it a palm until it lifts.
 The two passwords aren’t the same.
 The upgrade to Fedora {} is downloaded and waits for the computer to restart.
+The upload contains a repeated or reserved name. Rename the item and try again.
+The upload lists its roots out of order. Choose the files again.
 The upload said no folder of its own.
+The upload’s temporary file changed.
+The upload’s temporary folder changed.
 The user session's systemd didn't answer.
 The voice message couldn’t be recorded ({}).
 The voice service isn't running.
@@ -5750,6 +5782,7 @@ This host runs Olo {}, newer than this app ({}). Update this computer before upd
 This host runs Olo {}, which is newer than this app ({}). Running Set Up will replace the daemon with an older build.
 This host runs an older Olo Agent Armada: there, other agents of a project use only what its lead shares with them. Set the host up again to update it and share its Vault with every agent.
 This host’s Olo Agent Armada is older
+This host’s Olo Agent Armada is older. Update it to upload files.
 This host’s Olo Agent Armada is older: only files are shown. To update it, choose {}.
 This host’s Olo Agent Armada is older: to send files with a message, update it with {}.
 This host’s Olo Agent Armada is older: update it to see its files.
@@ -5788,6 +5821,10 @@ This screen’s own bus, for the programs on it.
 This step is done
 This step’s input would be sudo’s, which asks for a password here.
 This touchpad doesn't report pressure, so it is left to libinput.
+This upload exceeds 16 TiB. Upload the files in smaller groups.
+This upload has more than 100,000 items. Upload the folder in smaller groups.
+This upload has more than 32 MiB of path names. Upload the folder in smaller groups.
+This upload needs {}. The destination has {} free and keeps {} free. Free some space or wait for another upload to finish.
 This will {} and {}.
 This will {}.
 Those in the Background list use only spare memory. When memory runs short, they give it up first and slow down.
@@ -6136,8 +6173,13 @@ Upgrade to Fedora {}
 Upgrading
 Upgrading downloads every package of Fedora {} now, while you work, then installs them as the computer restarts: that takes a while, and the computer can’t be used meanwhile. Your files, settings and apps stay. Update to the newest of this release first, and have a backup.
 Upload
+Upload Files and Folders
+Upload Name Conflicts
+Upload Queued
 Upload at most:
+Upload failed. {}
 Upload stopped, but {} already in {}’s folder couldn’t be taken away: Agent ▸ Remove Pasted Files… removes them.
+Upload stopped.
 Upload stopped: nothing of it is left on the host.
 Uploaded to {}’s folder (another agent is shown now, so nothing was typed): {}
 Uploading Olo’s host helper failed.
@@ -6154,6 +6196,7 @@ Uploading {}…
 Uploading: {}
 Uploading…
 Uploads the olo-armadad this app carries for the host’s machine into a new folder of yours alone; then root copies it into a new folder of its own, checks the copy against its SHA-256 checksum, installs /usr/local/bin/olo-armadad from it, and links /usr/local/bin/oa.
+Upload…
 Uptime:
 Urgent at
 Use
@@ -6259,6 +6302,7 @@ Wait for the sync to finish, then remove the account.
 Wait for the sync to finish, then reset.
 Waiting
 Waiting for Ethernet
+Waiting for Your Choice…
 Waiting for a key from Olo Passwords
 Waiting for an answer
 Waiting for another fix to finish…
@@ -7515,6 +7559,7 @@ your own picture
 {} of {} sent
 {} of {} slots
 {} of {} to change
+{} of {} · {}
 {} on Workspace {}
 {} on this computer
 {} on {}?
@@ -7577,6 +7622,7 @@ your own picture
 {} until about {}
 {} updated this pin at {}.
 {} updates selected
+{} upload names are already taken.
 {} uses the Token Pool from its next request.
 {} uses the pool from its next request.
 {} waiting in {}
@@ -7760,6 +7806,7 @@ your own picture
 “{}” can't go inside itself.
 “{}” can’t be deleted: 1Password keeps it for every account.
 “{}” can’t be read: it wasn’t attached.
+“{}” changed while it was read. Start the upload again.
 “{}” couldn't be imported. {}
 “{}” couldn't be opened. {}
 “{}” couldn't be printed. {}
@@ -7780,6 +7827,9 @@ your own picture
 “{}” is a folder: Olo Agent Armada pastes files. Paste the files in it, or an archive of it.
 “{}” is a folder: StyledEdit opens files.
 “{}” is a folder: attach the files in it.
+“{}” is a link. Remove it from the selection and upload again.
+“{}” is a special file. Remove it from the selection and upload again.
+“{}” is already taken.
 “{}” is an enterprise network.
 “{}” is asking something else to pair.
 “{}” is connected, but its messages aren’t answering. Olo keeps trying.
