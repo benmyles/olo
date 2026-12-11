@@ -144,13 +144,12 @@ mod tests {
 
     #[test]
     fn wl_output_from_udevs_database() {
-        let dir = std::env::temp_dir().join(format!("olo-touch-screens-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        let input = dir.join("sys/devices/platform/touch/input/input7");
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("sys/devices/platform/touch/input/input7");
         let event = input.join("event5");
         std::fs::create_dir_all(&event).unwrap();
         std::fs::write(event.join("dev"), "13:69\n").unwrap();
-        let run = dir.join("run");
+        let run = dir.path().join("run");
         std::fs::create_dir_all(run.join("data")).unwrap();
         std::fs::write(run.join("data/c13:69"), "I:123\nE:ID_INPUT=1\nE:ID_INPUT_TOUCHSCREEN=1\nE:WL_OUTPUT=DSI-1\nG:seat\n").unwrap();
         // From the event node, and from the input node above it.
@@ -159,6 +158,5 @@ mod tests {
         // None set: none.
         std::fs::write(run.join("data/c13:69"), "E:ID_INPUT=1\n").unwrap();
         assert_eq!(wl_output(&event, &run), None);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }
