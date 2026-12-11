@@ -13,6 +13,44 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 11:08 UTC, 2026-12-11: the live lint, snap-check and chord-check go by what the app and app_server say, not the clock
+
+- In the German Out of Quota fixture at 2×, six decisions arrived during
+  the walk and folded the quarter's tabs into Bereich while Screens was
+  selected. The lint then clicked Activity and Agent at points the old
+  strip had put them, and reported two errors that were the walk's own.
+  `ca3b2215c` and `69bf0d18a`, builder-15, Codex.
+  - A click is now a synthetic press on its window followed by
+    `{"tree_after_input":true}`, which the app answers after its Wayland
+    queue and window loopers have handled the press. The walker reads
+    the controls before each press, goes on through Section if the strip
+    folds, and puts the starting page back at the end.
+  - `{"window_picture":ID}` answers once the window's drawing has
+    reached app_server, and `--shots` waits for it before capturing.
+    Both requests are opt-in: the app does nothing new unless the lint
+    or a test asks. A program that only serves its trees refuses the
+    first, and the lint says so in words.
+  - Placement, `snap-check` and `chord-check` take app_server's first
+    frame with `settling` clear, not three equal frames read 50 ms
+    apart. chord-check expects Zoom's six choices and, for an ungrouped
+    window, Float's two, as `crates/protocol/src/shortcuts.rs` offers
+    them.
+  - The waits are named hang guards of a minute or more. The lint's
+    stand before its first look counts the windows an entry opens: every
+    `--open` expects a second window, except the two of Armada's that
+    show in its main window (File Manager, a row of its side list, and
+    the inline Install Skills refusal). The pre-push lint caught File
+    Manager when it was missing from that list: the entry said "not
+    linted" rather than being looked at too early.
+  - Same rig, same load (six pinned processors, 20 batches of
+    deskbar_clear, drag_guide and fullscreen_clear beside it): the old
+    walker 5 of 6 entries clean with 41 page reviews, the new one 6 of 6
+    with 42. Self-tests 24 of 24, each new one failing with the old
+    function in place; snap-check 36 of 36, chord-check 41 of 41.
+- Under that load two fullscreen_clear tests timed out on their 2 s and
+  5 s clock waits. That is its own item: app_server's tests must wait
+  for events, with the clock only as a hang guard.
+
 ### 10:51 UTC, 2026-12-11: olo-armadad's downgrade test can't fail with "Text file busy" any more
 
 -
