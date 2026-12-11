@@ -492,13 +492,19 @@ are universal and non-negotiable:
     the in flight stuff finish don't stop it". P0 is an outage, lost
     data or a security hole; P1 a main function broken with no way
     round, a crash or a hang; P2 impaired with a way round; P3
-    cosmetic. Each item says its severity. Builders are Codex, GPT 6.2
-    Sol at xhigh (`--cli codex --model gpt-6.2-sol --effort xhigh`,
-    Full Permissions), each in its own worktree (`~/src/olo-HANDLE`)
-    from GitHub's `main`, one item at a time, items of parallel lanes
-    in different files. A builder whose work has landed and has
-    nothing queued is stopped (`oa stop`), never pruned without Ben's
-    word.
+    cosmetic. Each item says its severity. Builders are Codex, GPT 6.3
+    Astra at medium (`--cli codex --model gpt-6.3-astra --effort
+    medium`, Full Permissions), each in its own worktree
+    (`~/src/olo-HANDLE`) from GitHub's `main`, one item at a time,
+    items of parallel lanes in different files. A builder whose work
+    has landed and has nothing queued is stopped (`oa stop`), never
+    pruned without Ben's word.
+  - *Which model.* Ben, 2026-12-11: "please switch all agents for
+    which we use sol to use astra 6.3 on medium and all agents that we
+    use astra 6.2 already to use astra 6.3 on high". An agent once on
+    GPT 6.2 Sol runs GPT 6.3 Astra at medium; one once on GPT 6.2
+    Astra runs GPT 6.3 Astra at high, as does a builder Ben names for
+    high. Their commits end with `Assisted-by: GPT 6.3 Astra (Codex)`.
   - *No sandboxes.* Ben, 2026-12-08: "codex agents shouldn't be
     sandboxed in the first place, no sandboxes!!" That covers a
     harness's own sandbox too. Where a harness or a design keeps
