@@ -13,6 +13,62 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 16:43 UTC, 2026-12-11: a window resized from its top or left keeps its other edges still on every commit, and a resize ends when the app acknowledges its release (pull request #19)
+
+- An outside contributor's pull request #19 brought a fixed
+  Control-Option-Command chord to move and resize windows, and two fixes
+  to resizing. #8 already moves and resizes with a chosen key, so the
+  chord stays out and the two fixes come in as the contributor's own
+  commits (`b391d96f2`, `62b750c5f`), with their author and dates kept.
+  pr-agent-2, Codex, follows them (`2299ca758`, `b2a371dae`). The pull
+  request's own head isn't in main's history, so it is closed on GitHub
+  with a comment naming these commits.
+  - **Placed one commit behind.** app_server placed a window resized
+    from its top or left using the size it had a commit before, so the
+    opposite edges moved on every buffer, and the buffer the app
+    committed after the button was let go was never placed at all.
+    Smithay runs post-commit hooks before `CompositorHandler::commit`,
+    and `Window::on_commit` only then refreshes the window's geometry.
+    The placement now runs after it, through the last commit after
+    release, and moves the window without raising it.
+  - **A resize that never ended.** An app may skip the press's configure
+    and acknowledge only the release's. app_server waited for an
+    acknowledgement of a resizing configure first, so the window stayed
+    resizing, and a later size change the app made wasn't fitted to the
+    screen. Any acknowledgement of the release's configure, or a later
+    one, now ends it.
+  - **Our follow-up.** A move made after the release, before a slow app
+    draws its last buffer, is kept: the resize records where it left the
+    window, and a commit that finds the window elsewhere ends the resize
+    there. The fuzzer gets the contributor's two steps, driven by #8's
+    key (Left Alt, set in the fuzzer's session), with the quick click's
+    press and release in one batch. HACKING and AGENT-NOTES say why
+    placement runs after `Window::on_commit`.
+  - Three new app_server tests: each commit of a top-left resize holds
+    the opposite edges and keeps the stacking; a click with no motion
+    ends the resize when the app acknowledges only the release; a late
+    buffer keeps a move made after the release. Each failed without its
+    fix: the edges moved 40 and 30 points, a later window grew 97 points
+    past the screen, and the late buffer moved the window back from
+    (533, 289) to (413, 204).
+  - pr-agent-2: app_server 316 tests and the 12 drag tests passed, and
+    clippy passed for app_server and olo-fuzz. In a Fedora 44 guest, the
+    adapted drag step failed at step 10 on main and passed all 45 steps
+    with the fixes. Main's fuzzer seeds 2 and 6, which the pull request
+    said failed, passed 200 steps each.
+  - My run on `b2a371dae`: app_server 316 tests passed, 0 failed, the
+    three new ones among them, and the fuzzer's unit test passed. Clippy
+    for app_server and olo-fuzz warns on no line this changes. The
+    rebase onto main changed none of the four patches I read (`git
+    range-diff`). I read every line, twice where it changes app_server's
+    input path.
+- **Found in review, for later.** `the_sandbox_is_sealed` calls a
+  checkout outside `~/src` a leak (the probe allows the folder name
+  `src` only). Two autofit tests in app_server fail by the clock
+  (`many_windows_keep_their_order_and_fit` at 50 ms,
+  `the_most_tiles_it_searches_every_way_quickly` at 20 ms); they join
+  the item on tests judged by the clock.
+
 ### 16:10 UTC, 2026-12-11: olo-chrome offers the Chrome already installed on the computer, and Preferences has a Google Chrome pane (pull request #15)
 
 - An outside contributor's pull request #15. On a computer with Google's
