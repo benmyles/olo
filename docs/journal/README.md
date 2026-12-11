@@ -134,6 +134,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Telegram link previews fit their text](2026-12-11/211327-telegram-link-previews-fit-their-text.png)
 
+### Armada changes an agent’s harness
+
+*21:01* — Dana reviews the settings before Pi takes over Studio. The handover includes the Claude Code transcript and Studio’s reminders.
+
+![Armada changes an agent’s harness](2026-12-11/210148-armada-changes-an-agent-s-harness.png)
+
 ### Vault rows in a short Agent Screens tile
 
 *21:00* — The search field and sharing buttons use one row, leaving room for two Vault items in the German horizontal third.
