@@ -13,6 +13,63 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 23:01 UTC, 2026-12-11: A dev session no longer panics at its first page flip on Arch and Ubuntu seats (DRM lock order)
+
+- Olo's dev build of app_server panicked on its first page flip after a
+  modeset, with "Found cycle in mutex dependency graph" at Smithay's
+  `atomic.rs:904`, and again at `:987` as it tore down. A GDM login on
+  Ubuntu 26.04 went black and closed. Smithay's atomic DRM surface took
+  its four locks in different orders on different paths: `commit` took
+  `state` before `used_planes` and `prop_mapping`, while `page_flip`
+  read `state` last, and `clear_plane` and `clear_state` took
+  `prop_mapping` too early. Release builds have no lock tracing, so they
+  didn't panic, but the inversions could deadlock there too.
+- Every path now takes `state`, `used_planes`, `pending` and
+  `prop_mapping` in that order (the struct's field order, said in a
+  comment there and in `smithay/README.md`). `page_flip` reads VRR under
+  `state` and lets it go before the ioctl. Each clear keeps its guards
+  until a successful ioctl is in its bookkeeping, and clearing the whole
+  surface holds the state write guard so no commit slips in between.
+  Upstream Smithay's master still has all three inversions.
+- builder-20, Codex: `c7b82599b`. Test: `smithay/tests/drm_atomic.rs`
+  drives a modeset, a page flip and both clears on a VKMS card through
+  the public `DrmSurface` API, under Olo's lock tracing (ignored on
+  hosts; `docs/IGNORED-TESTS.md` says how to run it in a guest). In a
+  Fedora 44 guest, the old code failed it at `:904` and `:987`, and the
+  fix passed. deb-vm, Codex, ran the dev build under GDM on Ubuntu
+  26.04.1: Olo Wayland opened, survived a VT switch and back, Doctor's
+  Check Again and Log Out, with 1,908 journal lines and no panic or lock
+  trace. The parent commit, rebuilt the same way, crashed on the same
+  login six times.
+- I read the lock paths of `atomic.rs` whole. `reset_state`'s
+  `prop_mapping` guard ends with its branch under edition 2024, before
+  `state` is written.
+
+### 23:01 UTC, 2026-12-11: Set Up waits for Armada's daemon to answer, not only for its service to start (test-clock, Set Up part)
+
+- In a Fedora guest's reinstall, systemd showed Armada's daemon `active
+  (running)` with no restarts while `oa status --json` still found no
+  socket, and Set Up gave up after its 10 seconds. Set Up now asks `oa
+  status` until the daemon answers. It follows the unit through its
+  start and restarts, and stops at once on a failed or inactive unit,
+  with that unit's last reply, its state and its journal
+  (`apps/armada/src/host_setup.rs`). Its hang guard is 75 seconds of the
+  host's uptime, and the step's SSH command has 180 seconds in all, for
+  the start command and the diagnostics too.
+- builder-18, Codex: `5f8e50846`. Tests:
+  `a_daemon_can_be_active_before_it_can_answer` holds a unit active
+  through 41 unanswered probes and needs the real verifier to take the
+  42nd reply (the old one gave up at 40);
+  `the_daemons_last_words_are_never_the_accounts` now also fails if the
+  verifier sleeps again after a failed unit. The removal and reinstall
+  test passed in a Fedora 44 guest. AGENT-NOTES records the failure and
+  how to check Armada's source without building the carried release
+  binaries.
+- I read the commit line by line and checked that no olo-armadad unit is
+  socket-activated, so an inactive unit is a real failure.
+- With it, `CLAUDE.md` says builders run GPT 6.3 Astra at medium (Ben's
+  word at 2:39 PM).
+
 ### 21:30 UTC, 2026-12-11: Text cut to so many rows keeps to them, and ends with an ellipsis (pull request #25, its first part)
 
 - An outside contributor's pull request #25 brings Telegram paste and
