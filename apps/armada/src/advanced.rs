@@ -415,6 +415,7 @@ impl AdvancedWindow {
             handle: self.agent.handle.clone(),
             keep_going_message: set.keep_going_message,
             model: set.model,
+            effort: None,
             allow_token_pool: set.allow_token_pool,
             keep_going_after_minutes: set.keep_going_after_minutes,
             keep_going_in_a_row: set.keep_going_in_a_row,

@@ -271,6 +271,7 @@ enum ConfirmAction {
 /// daemon's answer in words (a stop's: it may have waited behind a restart), the app's own
 /// where it gives none (a host from before, whose stop answers with its agents).
 enum ActionSaid {
+    CodexEffort,
     Ours(String),
     Daemons { otherwise: String },
     /// How many jobs the host's answer has, in `words::count`'s words (`one`, `many`): what
@@ -2714,23 +2715,30 @@ impl ArmadaApp {
         // no box (Pi): the daemon refuses it, `CliKind::auto_approve_answers`.)
         let approves = cur.as_ref().is_some_and(|a| a.cli.auto_approve_answers());
         let live = cur.as_ref().is_some_and(|a| a.has_pty && a.state.is_live());
-        let effort_sub = Menu::new("Effort")
-            .item("Low", "effort.low")
-            .enabled(has_agent)
-            .item("Medium", "effort.medium")
-            .enabled(has_agent)
-            .item("High", "effort.high")
-            .enabled(has_agent)
-            .item("XHigh", "effort.xhigh")
-            .enabled(has_agent)
-            .item("Max", "effort.max")
-            .enabled(has_agent);
+        let mut effort_sub = Menu::new("Effort");
+        let cli = cur.as_ref().map_or(CliKind::Claude, |a| a.cli);
+        for &effort in Effort::choices_at(cli, cur.as_ref().and_then(|a| a.model.as_deref()), self.status.as_ref().map_or(0, |s| s.wire)) {
+            effort_sub = effort_sub.item(launch_lead_dialog::effort_label(effort), format!("effort.{}", effort.as_str())).enabled(has_agent && !is_ro_fork && !is_shell);
+        }
         // (Keys sent without unlocking, through the daemon: each under the name of what it
         // does where the harness has one.)
         let mut send_key = Menu::new("Send Key");
         for (label, key) in send_keys(cur.as_ref().map(|a| a.cli)) {
             send_key = send_key.item(label, format!("key:{key}")).enabled(live && !is_ro_fork);
         }
+        let mut function_keys = Menu::new("Function Keys");
+        for number in 1..=12 {
+            function_keys = function_keys.item(format!("F{number}"), format!("key:f{number}")).enabled(live && !is_ro_fork);
+        }
+        function_keys = function_keys.separator();
+        for (label, modifier) in [("Shift", "shift"), ("Control", "ctrl"), ("Alt", "alt")] {
+            let mut modified = Menu::new(label);
+            for number in 1..=12 {
+                modified = modified.item(format!("F{number}"), format!("key:{modifier}-f{number}")).enabled(live && !is_ro_fork);
+            }
+            function_keys = function_keys.submenu(modified);
+        }
+        send_key = send_key.separator().submenu(function_keys);
         let is_auto_approve = cur.as_ref().is_some_and(|a| a.auto_approve);
         let is_keep_going = cur.as_ref().is_some_and(|a| a.keep_going);
         let is_full_perms = cur.as_ref().is_some_and(|a| a.full_permissions);
@@ -2851,6 +2859,10 @@ impl ArmadaApp {
                 }
                 Ok(match (ok_msg, answer) {
                     (ActionSaid::Ours(text), _) => text,
+                    (ActionSaid::CodexEffort, ResponseData::Verb(v)) if v.supported && v.applied => olo_kit::words::tr("Effort changed for this session and the next start.").into(),
+                    (ActionSaid::CodexEffort, ResponseData::Verb(v)) if v.supported => olo_kit::words::tr("Effort saved for the next start.").into(),
+                    (ActionSaid::CodexEffort, ResponseData::Verb(v)) => return Err(v.message),
+                    (ActionSaid::CodexEffort, _) => return Err(olo_kit::words::tr("Unexpected reply from the daemon.").into()),
                     // (A stop that waited behind a restart says so: "b-1 stopped, after its
                     // restart finished.")
                     (ActionSaid::Daemons { .. }, ResponseData::Verb(v)) if !v.message.is_empty() => format!("{}.", v.message.replace('`', "")),
@@ -3894,7 +3906,7 @@ impl ArmadaApp {
         } else {
             // (Each part in the person's language; the model's and the effort's own names are
             // the harness's.)
-            let effort = match agent.effort {
+            let effort = match agent.shown_effort() {
                 Some(e) => olo_kit::tr!("{} effort", e.as_str()),
                 None => olo_kit::words::tr("default effort").to_owned(),
             };
@@ -3904,7 +3916,7 @@ impl ArmadaApp {
             };
             format!(
                 "{} · {} · {} · {}{cpu}{}{}",
-                agent.model.as_deref().unwrap_or(olo_kit::words::tr("default")),
+                agent.live_codex_footer().map(|(m, _)| m.as_str()).or(agent.model.as_deref()).unwrap_or(olo_kit::words::tr("default")),
                 effort,
                 session,
                 olo_kit::tr!("{}% ctx", format!("{:.0}", agent.usage.context_pct)),
@@ -4985,6 +4997,8 @@ impl View for ArmadaApp {
             "effort.medium" => self.message(Msg::SetEffort(Effort::Medium), cx),
             "effort.high" => self.message(Msg::SetEffort(Effort::High), cx),
             "effort.xhigh" => self.message(Msg::SetEffort(Effort::XHigh), cx),
+            "effort.persistent" => self.message(Msg::SetEffort(Effort::Persistent), cx),
+            "effort.ultra" => self.message(Msg::SetEffort(Effort::Ultra), cx),
             "effort.max" => self.message(Msg::SetEffort(Effort::Max), cx),
             _ => return false,
         }
@@ -5715,6 +5729,7 @@ impl ArmadaApp {
                     self.active_host_label(),
                     project,
                     self.host_home(),
+                    self.status.as_ref().map_or(0, |s| s.wire),
                     chosen,
                     Arc::new(move |view| {
                         messenger.send(Msg::LeadLaunched(from.clone(), Box::new(view)));
@@ -6875,7 +6890,8 @@ impl ArmadaApp {
             }
             Msg::SetEffort(effort) => {
                 if let Some(a) = self.current_agent() {
-                    self.run_daemon_action(Request::VerbSetEffort { tree_id: a.tree_id, handle: a.handle, effort }, olo_kit::words::tr("Effort updated."), cx);
+                    let said = if a.cli == CliKind::Codex { ActionSaid::CodexEffort } else { ActionSaid::Daemons { otherwise: olo_kit::words::tr("Effort updated.").into() } };
+                    self.run_daemon_action(Request::VerbSetEffort { tree_id: a.tree_id, handle: a.handle, effort }, said, cx);
                 }
             }
             Msg::DismissSelectedBoardEntries => {
@@ -9029,7 +9045,7 @@ fn own_line_in(agent: &AgentView, project_root: Option<&str>) -> (String, bool) 
             } else {
                 parts.push(agent_state_word(agent).to_owned());
             }
-            if let Some(effort) = agent.effort {
+            if let Some(effort) = agent.shown_effort() {
                 parts.push(effort.as_str().to_owned());
             }
             if agent.usage.context_pct > 0.0 {
@@ -9255,6 +9271,44 @@ mod tree_rows {
             assert_eq!(drawn.iter().filter(|(text, _, _)| text == label).count(), 2, "{label:?} should be painted in the row and heading: {drawn:?}");
         }
         window.close();
+    }
+
+    #[test]
+    fn the_effort_menu_offers_only_levels_the_host_reads() {
+        use olo_kit::MenuItem;
+        let _lint = olo_kit::lint::Lint::new();
+        let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 680.0), |cx| ArmadaApp::with_config(None, ClientConfig::default(), cx));
+        let menus = ask_with_guard(&window, Duration::from_secs(60), |app, _| {
+            let mut builder = agent("builder", AgentState::Idle);
+            builder.cli = CliKind::Codex;
+            builder.model = Some("gpt-6.3-astra".into());
+            app.selected_agent = Some(builder.handle.clone());
+            app.agents = vec![builder];
+            let mut status = ordered_status();
+            [status.wire, olo_armada_proto::WIRE_LEVEL].map(|wire| {
+                status.wire = wire;
+                app.status = Some(status.clone());
+                app.agent_menu()
+                    .items
+                    .into_iter()
+                    .find_map(|item| match item {
+                        MenuItem::Submenu(menu) if menu.title == "Effort" => Some(
+                            menu.items
+                                .into_iter()
+                                .filter_map(|row| match row {
+                                    MenuItem::Action(a) => Some(a.command),
+                                    _ => None,
+                                })
+                                .collect::<Vec<_>>(),
+                        ),
+                        _ => None,
+                    })
+                    .unwrap()
+            })
+        });
+        window.close();
+        assert_eq!(menus[0], ["effort.low", "effort.medium", "effort.high", "effort.xhigh", "effort.max"]);
+        assert_eq!(menus[1], ["effort.low", "effort.medium", "effort.high", "effort.xhigh", "effort.persistent", "effort.max", "effort.ultra"]);
     }
 
     #[test]

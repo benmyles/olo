@@ -4041,6 +4041,37 @@ and push"). Building beside the checks only slows them now.
   upgrade. A program's behaviour with a service away is worth a run of
   its own.
 
+### Codex 0.177.1 on GPT 6.3 Astra (2026-12-11)
+
+- A Codex agent gets the context window in Codex’s own model catalog.
+  On 2026-12-11 `codex debug models` listed 272,000 tokens by default
+  and at most 872,000 for GPT 6.3 Astra and GPT 6.2 Astra alike. The
+  [API model page](https://developers.openai.com/api/docs/models/gpt-6.3-astra)
+  lists 1,050,000 for the API. Don’t use that number for a Codex session.
+- Run long commands with `oa job run TREE NAME --slot build -- COMMAND`
+  when they need the build slot. Two `oa job wait` commands in separate
+  tool calls exited 143 together during a turn. Linux `sigwaitinfo`
+  identified the parent Codex process as the sender of SIGTERM. The
+  daemon job continued. Check `oa job show JOB_ID` and wait again. We
+  couldn't establish what triggered Codex to end both commands. In
+  Codex 0.177.1, `thread/backgroundTerminals/clean` reaches
+  `terminate_all_processes(true)` in `core/src/unified_exec/process_manager.rs`.
+  The pipe code in `utils/pty/src/pipe.rs` sends SIGTERM to each process
+  group. The session record showed no turn end or interruption.
+- Wait for the selected effort to appear after a key. Codex sometimes
+  repaints the previous effort first. Its footer can end with a folder,
+  “Ready” or the conversation title. Ultra draws `»` at the prompt.
+  The live screen fixtures in `crates/agent-screen/tests/fixtures` use
+  `~/work/demo` in place of the working folder.
+- Shift-Up stops at Max. For Ultra, open `/model`, choose the current
+  model, then More reasoning and Ultra. Use `s` for this session. Enter
+  can write the account default. F2 showed one startup warning for
+  Armada’s `--dangerously-bypass-hook-trust` flag.
+- The rate-limit fixture comes from Codex’s
+  [0.177.1 popup snapshot](https://github.com/openai/codex/blob/rust-v0.177.1/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__rate_limit_switch_prompt_popup.snap).
+  Its first and last descriptions wrap under their own columns. The
+  second choice still keeps the current model.
+
 ### Codex's faster-model picker (2026-12-11)
 
 - Codex 0.177.1 draws "Giving this request a little extra thought",

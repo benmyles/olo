@@ -1570,7 +1570,7 @@ impl ArmadaEngine {
             }
             // (Its rules before them, where its harness was given them no other way as it
             // started and they haven't gone yet this run; out of quota, not: they wait too.)
-            let (text, rules) = if out_of_quota { (handed_over(&items), false) } else { self.with_rules_due(&key, &stored.agent_id, handed_over(&items)) };
+            let (text, rules) = if out_of_quota { (handed_over(&items), false) } else { self.with_rules_due(&key, stored, handed_over(&items)) };
             (text, items.into_iter().map(|i| i.id).collect(), false, rules, None)
         };
         // (Where no reader can see it taken, Pi's and a command's, given once written, as

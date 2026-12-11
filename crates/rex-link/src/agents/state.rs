@@ -244,7 +244,7 @@ pub fn doing_line(screen_text: &str) -> Option<String> {
     // Codex known to be at work with a long message in its field was
     // said to be doing "← for agents · ? for shortcuts", its footer. A
     // code review, 2026-11-27.)
-    let above = match above.iter().rposition(|l| l.starts_with('›')) {
+    let above = match above.iter().rposition(|l| l.starts_with(['›', '»'])) {
         Some(field) if field > 0 => &above[..field],
         _ => above,
     };

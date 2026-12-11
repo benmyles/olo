@@ -18,7 +18,17 @@ pub type OnLeadLaunched = Arc<dyn Fn(AgentView) + Send + Sync>;
 
 const HARNESSES: [(CliKind, &str); 4] = [(CliKind::Claude, "Claude Code (claude)"), (CliKind::Codex, "Codex (codex)"), (CliKind::Antigravity, "Antigravity (agy)"), (CliKind::Pi, "Pi (pi)")];
 
-const EFFORTS: [(Effort, &str); 5] = [(Effort::Low, "Low"), (Effort::Medium, "Medium"), (Effort::High, "High"), (Effort::XHigh, "XHigh"), (Effort::Max, "Max")];
+pub(crate) fn effort_label(effort: Effort) -> &'static str {
+    match effort {
+        Effort::Low => "Low",
+        Effort::Medium => "Medium",
+        Effort::High => "High",
+        Effort::XHigh => "XHigh",
+        Effort::Persistent => "Persistent",
+        Effort::Max => "Max",
+        Effort::Ultra => "Ultra",
+    }
+}
 
 /// A harness's models to choose from: its own default (whatever the CLI on the host is set
 /// to: the app doesn't claim to know which), the ids it is known to take, and a field for
@@ -33,7 +43,9 @@ pub(crate) fn model_presets(cli: CliKind) -> &'static [(&'static str, Option<&'s
             ("claude-haiku-5-5", Some("claude-haiku-5-5")),
             ("Other…", Some("")),
         ],
-        CliKind::Codex => &[("The CLI’s default", None), ("gpt-6.2-sol", Some("gpt-6.2-sol")), ("gpt-6.2-astra", Some("gpt-6.2-astra")), ("Other…", Some(""))],
+        CliKind::Codex => {
+            &[("The CLI’s default", None), ("gpt-6.3-astra", Some("gpt-6.3-astra")), ("gpt-6.2-sol", Some("gpt-6.2-sol")), ("gpt-6.2-astra", Some("gpt-6.2-astra")), ("Other…", Some(""))]
+        }
         CliKind::Antigravity | CliKind::Pi => &[("The CLI’s default", None), ("Other…", Some(""))],
         CliKind::Command => &[("The CLI’s default", None)],
     }
@@ -49,9 +61,10 @@ pub struct LaunchLeadDialog {
     handle: Child<TextField>,
     cwd: Child<TextField>,
     home: String,
+    wire: u32,
     model: Child<TextField>,
     cli_idx: usize,
-    effort_idx: usize,
+    effort: Effort,
     model_idx: usize,
     full_permissions: bool,
     auto_approve: bool,
@@ -79,14 +92,15 @@ pub enum LaunchLeadMsg {
 
 impl LaunchLeadDialog {
     /// Open the dialog in the chosen project, with `cli` selected if given.
-    pub fn open(conn: Arc<ArmadaConn>, host_label: String, project: TreeSummary, home: String, cli: Option<CliKind>, on_launched: OnLeadLaunched) -> WindowHandle<Self> {
+    pub fn open(conn: Arc<ArmadaConn>, host_label: String, project: TreeSummary, home: String, wire: u32, cli: Option<CliKind>, on_launched: OnLeadLaunched) -> WindowHandle<Self> {
         // (Fixed: it follows what it shows down as well as up, a model of the person's own
         // being one more row.)
         let opts = WindowOptions { fixed: true, ..WindowOptions::new("Launch Lead Agent", 560.0, 320.0).dialog().child() };
-        open_window(opts, move |cx| Self::new(conn, host_label, project, home, cli, on_launched, cx))
+        open_window(opts, move |cx| Self::new(conn, host_label, project, home, wire, cli, on_launched, cx))
     }
 
-    fn new(conn: Arc<ArmadaConn>, host_label: String, project: TreeSummary, home: String, cli: Option<CliKind>, on_launched: OnLeadLaunched, cx: &mut Cx<Self>) -> Self {
+    #[allow(clippy::too_many_arguments)]
+    fn new(conn: Arc<ArmadaConn>, host_label: String, project: TreeSummary, home: String, wire: u32, cli: Option<CliKind>, on_launched: OnLeadLaunched, cx: &mut Cx<Self>) -> Self {
         let handle = cx.new_view(|_| TextField::new().name("Lead Handle").hint("lead").with_text("lead"));
         let folder = if project.root_cwd.is_empty() { &home } else { &project.root_cwd };
         let cwd = cx.new_view(|_| TextField::new().name("Working Directory").hint("A folder on the host").with_text(crate::projects::shown_path(folder, &home).into_owned()).may_shorten());
@@ -108,9 +122,10 @@ impl LaunchLeadDialog {
             handle,
             cwd,
             home,
+            wire,
             model,
             cli_idx: cli.and_then(|c| HARNESSES.iter().position(|(h, _)| *h == c)).unwrap_or(0),
-            effort_idx: 4, // Max
+            effort: Effort::Max,
             model_idx: 0,
             full_permissions: false,
             auto_approve: false,
@@ -171,7 +186,7 @@ impl LaunchLeadDialog {
         }
 
         let cli = self.selected_cli();
-        let effort = EFFORTS.get(self.effort_idx).map(|(e, _)| *e);
+        let effort = Effort::choices_at(cli, model.as_deref(), self.wire).contains(&self.effort).then_some(self.effort);
         let cwd = match cwd.as_str() {
             "~" if !self.home.is_empty() => self.home.clone(),
             path if path.starts_with("~/") && !self.home.is_empty() => format!("{}/{}", self.home.trim_end_matches('/'), &path[2..]),
@@ -219,7 +234,9 @@ impl View for LaunchLeadDialog {
                 cx.invalidate();
             }
             LaunchLeadMsg::SelectEffort(i) => {
-                self.effort_idx = i;
+                if let Some(effort) = Effort::choices_at(self.selected_cli(), self.resolved_model(cx).as_deref(), self.wire).get(i) {
+                    self.effort = *effort;
+                }
                 cx.invalidate();
             }
             LaunchLeadMsg::SelectModelPreset(i) => {
@@ -270,8 +287,8 @@ impl View for LaunchLeadDialog {
             LaunchLeadMsg::Changed => {
                 if self.error.is_some() {
                     self.error = None;
-                    cx.invalidate();
                 }
+                cx.invalidate();
             }
             LaunchLeadMsg::Cancel => cx.close_window(),
         }
@@ -282,7 +299,12 @@ impl View for LaunchLeadDialog {
         let div_x = divider_for(&["Project:", "Lead Handle:", "Working Dir:", "Harness:", "Model:"]);
         let cli = self.selected_cli();
         let cli_opts: Vec<SharedString> = HARNESSES.iter().map(|(_, lbl)| SharedString::from(*lbl)).collect();
-        let eff_opts: Vec<SharedString> = EFFORTS.iter().map(|(_, lbl)| SharedString::from(*lbl)).collect();
+        let efforts = Effort::choices_at(cli, self.resolved_model(cx).as_deref(), self.wire);
+        if !efforts.contains(&self.effort) {
+            self.effort = Effort::Max;
+        }
+        let effort_idx = efforts.iter().position(|e| *e == self.effort).unwrap_or_default();
+        let eff_opts: Vec<SharedString> = efforts.iter().map(|e| SharedString::from(effort_label(*e))).collect();
         let model_opts: Vec<SharedString> = model_presets(cli).iter().map(|(lbl, _)| SharedString::from(*lbl)).collect();
 
         // Box interior width at 560px dialog = 560 - 2*WINDOW_INSET(12) - 2*BBox_pad(12) = 512px.
@@ -321,7 +343,7 @@ impl View for LaunchLeadDialog {
                     .gap(px(m::SPACING))
                     .w_full()
                     .child(MenuField::new("lead-cli", cli_opts, self.cli_idx).label("Harness:").divider(div_x).width(harness_w).on_change(cx.msg_with(|i: &usize| LaunchLeadMsg::SelectCli(*i))))
-                    .child(MenuField::new("lead-effort", eff_opts, self.effort_idx).label("Effort:").width(effort_w).on_change(cx.msg_with(|i: &usize| LaunchLeadMsg::SelectEffort(*i)))),
+                    .child(MenuField::new("lead-effort", eff_opts, effort_idx).label("Effort:").width(effort_w).on_change(cx.msg_with(|i: &usize| LaunchLeadMsg::SelectEffort(*i)))),
             )
             .child(MenuField::new("lead-model", model_opts, self.model_idx).label("Model:").divider(div_x).width(inner_w).on_change(cx.msg_with(|i: &usize| LaunchLeadMsg::SelectModelPreset(*i))));
         if self.is_custom_model() {
@@ -434,7 +456,7 @@ mod tests {
             ("/home/zoe2/src/website", "/home/zoe2/src/website"),
         ] {
             let project = TreeSummary { root_cwd: path.into(), ..project("website", "Website", 0) };
-            let window = LaunchLeadDialog::open(conn.clone(), "build-box".into(), project, status(true).home, None, Arc::new(|_| {}));
+            let window = LaunchLeadDialog::open(conn.clone(), "build-box".into(), project, status(true).home, olo_armada_proto::WIRE_LEVEL, None, Arc::new(|_| {}));
             let until = Instant::now() + LAUNCH_HANG_GUARD;
             let at = loop {
                 let nodes = olo_kit::lint::nodes(&window);

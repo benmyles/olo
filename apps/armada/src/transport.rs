@@ -771,7 +771,7 @@ impl ArmadaConn {
         // channel of its own this one replaces.)
         // (It draws a pin for its agent, asked: `pin_draw`.)
         let draws = vec![olo_armada_proto::presence::DRAWS_PIN.to_owned()];
-        let header = serde_json::to_string(&Presenting { user: Some(user.clone()), via: None, replaces, draws, scoped_pty: true }).map_err(|e| e.to_string())?;
+        let header = serde_json::to_string(&Presenting { wire: olo_armada_proto::WIRE_LEVEL, user: Some(user.clone()), via: None, replaces, draws, scoped_pty: true }).map_err(|e| e.to_string())?;
         let stream = match self {
             #[cfg(unix)]
             Self::LocalUnix { sock_path, .. } => local_stream(sock_path, format!("{PRESENT_HEADER} {header}\n"))?,

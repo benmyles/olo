@@ -152,6 +152,7 @@
 <p class="pg-head" aria-hidden="true"><span class="ph-long">Chapter 3 · Terminals, Remote Machines and Coding Agents</span><span class="ph-short">Chapter 3</span></p><div class="pg-body">
 <h3 id="manual/s-16-agents-under-your-tab">Persistent Agent Trees, Approvals and Vaults</h3>
 <p>In <b>Olo Agent Armada</b>, an agent fleet runs under <code>olo-armadad</code> on the host with durable SQLite WAL lineage, structured approvals, daemon-owned jobs with counted resource slots <span class="nw">(<code>oa slot set build 4</code>),</span> and a shared <b>Tree Status Board</b>. <code>oa watch TREE --json</code> waits without polling; <b>Auto Approve</b>, <b>Keep It Going</b> and <b>Full Permissions</b> work across <b>Claude Code</b>, <b>Codex</b>, <b>Antigravity</b> and <b>Pi</b>.</p>
+<p>Choose <code>gpt-6.3-astra</code> in Launch Lead or Agent ▸ Advanced.</p>
 <figure class="mfig" id="fig-3-2"><pre class="listing" aria-label="Terminal listing showing oa tree up, oa watch, oa job run and oa screen start."><span class="p">$</span> oa tree up website --stagger-ms 2000
 <span class="p">$</span> oa watch website --role lead --json
 <span class="p">$</span> oa job run website landing-gate \

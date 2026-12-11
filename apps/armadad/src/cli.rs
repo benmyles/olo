@@ -122,7 +122,7 @@ AGENTS:
                [--kind K] [--account A] [--tag T]… [--env KEY=VALUE]… [--deny-tool NAME]…
                [--token-pool on|off] [--full-permissions] [--auto-approve] [--keep-going] [--start]
                [-- FLAG…]
-                                                 Save an agent's entry (--start: and start it). Each --tag,
+                                                 Add --start to start the agent. Each --tag,
                                                  --env and --deny-tool given is kept. An env value is never
                                                  shown again: oa agent show names the variable. What follows
                                                  -- is given to its harness as written, after the daemon's
@@ -152,11 +152,11 @@ AGENTS:
                                                  Pi has none.
   oa assist TREE HANDLE [--account-mcp on|off]   The account's MCP connectors (Slack, Calendar, its servers), from
                                                  its next start: off by default; on is a person's alone
-  oa assist TREE HANDLE [--message TEXT] [--model ID|default] [--token-pool on|off]
+  oa assist TREE HANDLE [--message TEXT] [--model ID|default] [--effort LEVEL|default] [--token-pool on|off]
              [--keep-going-after MINUTES] [--keep-going-row N]
              [--auto-approve-after SECONDS] [--kept-prompt no|yes|leave]
                                                  Keep It Going's words (empty: the default) and, at its next
-                                                 start, its model and the Token Pool: never restarts it
+                                                 start, its model, effort and Token Pool. Leaves it running
                                                  (the Token Pool turned on by a person alone)
   oa start TREE HANDLE                           Start or verified-resume an agent
   oa stop TREE HANDLE [--tree]                   Stop agent (never auto-prunes)
@@ -225,7 +225,7 @@ INBOX, MESSAGING & APPROVALS:
   oa answer TREE HANDLE QUESTION_ID TEXT|--file PATH
                                                  Answer standing or queued question
   oa slow-menu TREE HANDLE --keep-waiting|--switch-faster
-  oa key TREE HANDLE KEY                         Send a named key (enter, esc, shift-left, y, 2, ctrl-c...)
+  oa key TREE HANDLE KEY                         Send a named key (enter, esc, shift-left, f2, ctrl-f12...)
   oa hook claude                                 Run by Claude Code's hooks the daemon gives it (not by hand):
                                                  the report on stdin, to the daemon, 1.5 s at most; always exits 0
   oa hook claude-wait                            Claude Code's waiting hook (not by hand): held by the daemon while
@@ -233,7 +233,8 @@ INBOX, MESSAGING & APPROVALS:
 
 UNIFIED VERBS:
   oa verb TREE HANDLE compact                    Compact conversation (refuses mid-turn/on-box)
-  oa verb TREE HANDLE set-effort LEVEL           Set effort & persist to manifest (honest if unsupported)
+  oa verb TREE HANDLE set-effort LEVEL           Save effort and apply it live where supported
+                                                 GPT 6.3 Astra takes low, medium, high, xhigh, persistent, max or ultra
   oa verb TREE HANDLE context                    Read structured token/context/cache usage
 
 SLOTS, LOCKS AND JOBS (the skill says when to use which, with a worked line for each):
@@ -889,6 +890,11 @@ fn show_agent(reply: RpcReply, target: ShowTarget<'_>, json_out: bool) -> i32 {
     println!("  folder:  {}", a.cwd);
     if let Some(m) = a.model.as_deref().filter(|m| !m.is_empty()) {
         println!("  model:   {m}{}", a.effort.map(|e| format!(" ({} effort)", e.as_str())).unwrap_or_default());
+    } else if let Some(effort) = a.effort {
+        println!("  effort:  {}", effort.as_str());
+    }
+    if let Some((model, effort)) = a.live_codex_footer() {
+        println!("  running: {model} {effort}");
     }
     if let Some(p) = &a.parent_handle {
         println!("  lead:    {p}");
@@ -986,6 +992,30 @@ fn show_agent(reply: RpcReply, target: ShowTarget<'_>, json_out: bool) -> i32 {
 /// said so (it may have been taken all the same, and them with it: taken away, its agent
 /// was told of files that weren't there).
 fn send_with_files(sock: &Path, env: &RpcEnvelope, put: Vec<String>) -> Result<olo_armada_proto::RpcReply, String> {
+    // An older daemon rejects new enum values and silently ignores the
+    // entire effort field of an assist. Check before it can apply half an edit.
+    let new_level = |effort| matches!(effort, Some(Effort::Persistent | Effort::Ultra));
+    let needs_update = match &env.request {
+        Request::VerbSetEffort { effort, .. } => new_level(Some(*effort)),
+        Request::AgentSetAdvanced { effort, .. } => effort.is_some(),
+        Request::AgentUpsert { manifest, .. } => new_level(manifest.effort),
+        Request::TreeCreate { manifest } => manifest.agents.iter().any(|a| new_level(a.effort)) || manifest.templates.iter().any(|t| new_level(t.effort)),
+        _ => false,
+    };
+    if needs_update {
+        let status = unix_rpc(sock, &RpcEnvelope { id: env.id, caller: env.caller.clone(), request: Request::DaemonStatus })?;
+        if !status.ok {
+            return Ok(status);
+        }
+        let Some(ResponseData::DaemonStatus(host)) = status.data else { return Err("The host did not send its Armada version.".into()) };
+        if host.wire < olo_armada_proto::ASTRA_EFFORTS_WIRE {
+            return Ok(olo_armada_proto::RpcReply::err(
+                env.id,
+                "host_too_old",
+                "This host’s Armada is older than Persistent, Ultra and oa assist --effort. Update Olo Agent Armada on the host and try again.",
+            ));
+        }
+    }
     let reply = unix_rpc(sock, env);
     let (tree, handle, what, shows) = match &env.request {
         Request::Send { selector, .. } => {
@@ -1653,7 +1683,10 @@ pub(crate) fn parse_request(args: &[String]) -> Result<Request, String> {
             let mut m = AgentManifest::minimal(tree_id, &handle, cli, &cwd);
             m.role = Some("lead".into());
             m.model = flag_val(args, "--model");
-            m.effort = flag_val(args, "--effort").and_then(|s| Effort::parse(&s));
+            if args.last().is_some_and(|a| a == "--effort") {
+                return Err("oa lead launch --effort needs a level".into());
+            }
+            m.effort = flag_val(args, "--effort").as_deref().map(parse_effort).transpose()?;
             m.policy.full_permissions = args.iter().any(|x| x == "--full-permissions");
             m.policy.auto_approve = args.iter().any(|x| x == "--auto-approve");
             m.policy.keep_going = args.iter().any(|x| x == "--keep-going");
@@ -1665,16 +1698,23 @@ pub(crate) fn parse_request(args: &[String]) -> Result<Request, String> {
             // (The settings that take effect without a restart, through the request the app's
             // Advanced… window uses: `--message` alone with them.)
             let (model, token_pool) = (flag_val(args, "--model"), flag_val(args, "--token-pool"));
+            let effort = flag_val(args, "--effort");
+            if args.iter().any(|a| a == "--effort") && effort.is_none() {
+                return Err("oa assist --effort needs a level or default".into());
+            }
+            if let Some(level) = effort.as_deref().filter(|e| *e != "default") {
+                parse_effort(level)?;
+            }
             let number = |flag: &str, unit: &str| -> Result<Option<u32>, String> {
                 flag_val(args, flag).map(|v| v.trim_end_matches(unit).parse::<u32>().map_err(|_| format!("{flag} takes a whole number, not `{v}`"))).transpose()
             };
             let (after, row, approve_after) = (number("--keep-going-after", "m")?, number("--keep-going-row", "")?, number("--auto-approve-after", "s")?);
             let kept_prompt = flag_val(args, "--kept-prompt").map(|v| olo_armada_proto::KeptPrompt::parse(&v).ok_or("--kept-prompt takes no, yes or leave")).transpose()?;
             let switches = ["--auto-approve", "--keep-going", "--full-permissions", "--account-mcp"].iter().any(|f| args.iter().any(|x| x == f));
-            let settings = model.is_some() || token_pool.is_some() || after.is_some() || row.is_some() || approve_after.is_some() || kept_prompt.is_some();
+            let settings = model.is_some() || effort.is_some() || token_pool.is_some() || after.is_some() || row.is_some() || approve_after.is_some() || kept_prompt.is_some();
             if settings || (!switches && flag_val(args, "--message").is_some()) {
                 if switches {
-                    return Err("give --model, --token-pool, --keep-going-after, --keep-going-row, --auto-approve-after and --kept-prompt apart from --auto-approve, --keep-going, --full-permissions and --account-mcp: one `oa assist` each".into());
+                    return Err("give --model, --effort, --token-pool, --keep-going-after, --keep-going-row, --auto-approve-after and --kept-prompt apart from --auto-approve, --keep-going, --full-permissions and --account-mcp: one `oa assist` each".into());
                 }
                 let allow_token_pool = match token_pool.as_deref() {
                     None => None,
@@ -1685,6 +1725,7 @@ pub(crate) fn parse_request(args: &[String]) -> Result<Request, String> {
                     handle,
                     keep_going_message: flag_val(args, "--message"),
                     model: model.map(|m| if m == "default" { String::new() } else { m }),
+                    effort,
                     allow_token_pool,
                     keep_going_after_minutes: after,
                     keep_going_in_a_row: row,
@@ -1923,7 +1964,8 @@ pub(crate) fn parse_request(args: &[String]) -> Result<Request, String> {
             match a(3) {
                 Some("compact") => Ok(Request::VerbCompact { tree_id, handle }),
                 Some("set-effort") => {
-                    let eff = a(4).and_then(Effort::parse).ok_or("missing/invalid effort level")?;
+                    let eff = a(4).ok_or("set-effort needs low, medium, high, xhigh, persistent, max or ultra")?;
+                    let eff = parse_effort(eff)?;
                     Ok(Request::VerbSetEffort { tree_id, handle, effort: eff })
                 }
                 Some("context") => Ok(Request::VerbContext { tree_id, handle }),
@@ -2438,6 +2480,10 @@ fn env_given(pairs: &[String]) -> Result<std::collections::BTreeMap<String, Stri
     Ok(env)
 }
 
+fn parse_effort(value: &str) -> Result<Effort, String> {
+    Effort::parse(value).ok_or_else(|| format!("Unknown effort `{value}`. Choose low, medium, high, xhigh, persistent, max or ultra."))
+}
+
 /// `oa agent add TREE HANDLE [OPTION…] [-- FLAG…]` (`args` from TREE on): an agent's whole
 /// entry. Each `--tag`, `--env` and `--deny-tool` is kept (a second `--tag` was dropped
 /// without a word), an option it doesn't take is refused by name, and what follows `--` is
@@ -2463,7 +2509,7 @@ fn agent_add(args: &[String]) -> Result<Request, String> {
     };
     let mut m = AgentManifest::minimal(tree_id, handle, cli, once("--cwd").unwrap_or_else(|| ".".into()));
     m.model = once("--model");
-    m.effort = once("--effort").map(|e| Effort::parse(&e).ok_or_else(|| format!("--effort takes low, medium, high, xhigh or max, not `{e}`"))).transpose()?;
+    m.effort = once("--effort").as_deref().map(parse_effort).transpose()?;
     m.parent_handle = once("--parent");
     m.role = once("--role");
     m.kind = once("--kind");
@@ -2490,6 +2536,10 @@ fn agent_set(args: &[String]) -> Result<Request, String> {
     let [tree_id, handle, options @ ..] = words else { return Err(USAGE.into()) };
     if tree_id.starts_with("--") || handle.starts_with("--") {
         return Err(USAGE.into());
+    }
+    if let Some(flag) = options.iter().find(|arg| matches!(arg.as_str(), "--effort" | "--model")) {
+        let value = if flag == "--effort" { "LEVEL" } else { "ID" };
+        return Err(format!("Use `oa assist {tree_id} {handle} {flag} {value}` for the next start. Give default to clear it."));
     }
     let given = options_given(options, &[], &["--env", "--unset-env", "--deny-tool", "--allow-tool", "--tag", "--untag"], &[])?;
     if given.many.is_empty() && flags.is_none() {
@@ -2745,7 +2795,7 @@ fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool, sorted_p
                 } else if a.account_mcp {
                     badges.push_str(" [ACCOUNT MCP]");
                 }
-                let eff = a.effort.map(|e| e.as_str()).unwrap_or("-");
+                let eff = a.shown_effort().map(|e| e.as_str()).unwrap_or("-");
                 let rss_mb = a.resources.rss_bytes / (1024 * 1024);
                 if let Some(r) = &a.refused {
                     badges.push_str(&format!(" [REFUSED {}]", r.count));
@@ -3436,6 +3486,14 @@ mod tests {
             let args: Vec<String> = ["assist", "site", "b-1"].iter().chain(rest).map(|s| (*s).to_owned()).collect();
             parse_request(&args)
         };
+        for name in ["medium", "persistent", "ultra", "default"] {
+            let request = assist(&["--model", "gpt-6.3-astra", "--effort", name]).unwrap();
+            assert!(matches!(request, Request::AgentSetAdvanced { model: Some(m), effort: Some(e), .. } if m == "gpt-6.3-astra" && e == name));
+        }
+        assert!(assist(&["--effort", "unknown"]).is_err());
+        assert!(assist(&["--effort"]).is_err());
+        let set = ["site", "b-1", "--effort", "medium"].map(String::from);
+        assert!(agent_set(&set).unwrap_err().contains("oa assist site b-1 --effort"));
         match assist(&["--keep-going-after", "5", "--keep-going-row", "4", "--auto-approve-after", "30s", "--kept-prompt", "yes"]) {
             Ok(Request::AgentSetAdvanced {
                 keep_going_after_minutes: Some(5),
@@ -3448,6 +3506,38 @@ mod tests {
         }
         for unread in [&["--kept-prompt", "maybe"][..], &["--keep-going-after", "soon"], &["--auto-approve-after", "-1"], &["--auto-approve", "on", "--kept-prompt", "no"]] {
             assert!(assist(unread).is_err(), "{unread:?} was taken");
+        }
+    }
+
+    #[test]
+    fn oa_explains_effort_on_an_older_host_before_it_can_apply_half_an_edit() {
+        use std::io::{BufRead as _, Write as _};
+        let dir = crate::test_dir::TestDir::new("host-wire");
+        let sock = dir.join("d.sock");
+        let daemon = std::os::unix::net::UnixListener::bind(&sock).unwrap();
+        for line in ["verb site qa set-effort persistent", "assist site qa --effort ultra", "assist site qa --model gpt-6.3-astra --effort high"] {
+            let listener = daemon.try_clone().unwrap();
+            let server = std::thread::spawn(move || {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut line = String::new();
+                std::io::BufReader::new(&stream).read_line(&mut line).unwrap();
+                let rpc: RpcEnvelope = serde_json::from_str(&line).unwrap();
+                let status = serde_json::from_value(serde_json::json!({
+                    "version":"old", "protocol_version":1, "pid":1, "user":"kim", "home":"/home/kim",
+                    "uptime_secs":1, "trees":1, "live_agents":1, "connected_users":1
+                }))
+                .unwrap();
+                let reply = olo_armada_proto::RpcReply::ok(rpc.id, ResponseData::DaemonStatus(status));
+                writeln!(stream, "{}", serde_json::to_string(&reply).unwrap()).unwrap();
+                rpc.request
+            });
+            let request = parse_request(&line.split_whitespace().map(String::from).collect::<Vec<_>>()).unwrap();
+            let envelope = RpcEnvelope { id: 1, caller: CallerContext::default(), request };
+            let answer = send_with_files(&sock, &envelope, Vec::new()).unwrap();
+            assert!(matches!(server.join().unwrap(), Request::DaemonStatus));
+            assert_eq!(answer.error_code.as_deref(), Some("host_too_old"));
+            let message = answer.error.unwrap();
+            assert!(message.contains("Persistent") && message.contains("Ultra") && message.contains("Update"));
         }
     }
 

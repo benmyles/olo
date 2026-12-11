@@ -823,6 +823,7 @@ mod tests {
                 };
                 // (As a daemon of before pins' pictures says it: no `pins`.)
                 let status = olo_armada_proto::DaemonStatus {
+                    wire: 0,
                     version: "0.9".into(),
                     protocol_version: 1,
                     pid: 1,

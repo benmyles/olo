@@ -227,7 +227,7 @@ async fn connection(mut client: TcpStream, peer: SocketAddr, shared: Arc<Shared>
 /// request once its head has come.
 const HANDSHAKE_WITHIN: Duration = Duration::from_secs(20);
 const BODY_WITHIN: Duration = Duration::from_secs(60);
-const BODY_MOST: usize = 64 << 20;
+pub(crate) const BODY_MOST: usize = 64 << 20;
 
 /// A client connection open (`relay::Exact::opened`) until this goes, as
 /// it does however the connection ends.
@@ -345,7 +345,7 @@ async fn request(shared: Arc<Shared>, host: &str, req: hyper::Request<hyper::bod
         }
     }
     // Under way until its answer has gone (an upgrade waits for it).
-    let underway = crate::drain::Underway::new(&shared);
+    let underway = crate::drain::Underway::request(&shared, host == "chatgpt.com" && path == "/backend-api/codex/responses");
     // (No more than `BODY_MOST`: twice what Anthropic takes.)
     let body = match tokio::time::timeout(BODY_WITHIN, http_body_util::Limited::new(body, BODY_MOST).collect()).await {
         Ok(Ok(b)) => b.to_bytes(),
@@ -467,7 +467,7 @@ async fn through(shared: &Shared, host: &str, path: &str, query: Option<&str>, m
     // (On a client of the sign-in's own: ChatGPT's HTTP/2 would carry two
     // sign-ins' requests on one connection.)
     let url = format!("{}{path}{}", shared.upstream_origin(host), query.map(|q| format!("?{q}")).unwrap_or_default());
-    let mut req = shared.own_client(&own_key(&headers)).request(method, &url);
+    let mut req = shared.own_client(own_key(&headers), host == "chatgpt.com" && path == "/backend-api/codex/responses").request(method, &url);
     for (k, v) in headers.iter().filter(|(k, _)| !hop(k.as_str())) {
         req = req.header(k, v);
     }

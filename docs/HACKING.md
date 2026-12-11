@@ -12767,7 +12767,7 @@ is a struct field and a BBox: Ask, Weather (its
 assistant, Astra 6 at Medium by default: "Weather (apps/weather)"), and
 Emoji (the emoji picker's ⌘↩, low effort by default: it's asked while
 the person waits); Weather's sits in the left column with Ask. `AI_MODELS` is OpenAI's current Codex
-models (Astra 6, the default; Sol 6.1, Terra 6.1, Luna 6), reached
+models (Astra 6 by default, Astra 6.3, Sol 6.1, Terra 6.1 and Luna 6), reached
 through the Token Pool's gateway (`http://127.0.0.1:{OLO_POOL_PORT or
 17891}/codex`) and its Codex accounts. A model no longer listed (a
 Claude model chosen before they were dropped) is read as the default
@@ -26044,9 +26044,10 @@ pair flow (`~/src/shiftup-v2`, `scripts/pair.py`), adapted:
   agent escalate` (its brief), and `tools/dev/pair last builder` shows
   its screen. `--session-id` is given at start and again at resume, so
   the same pi session goes on.
-- `tools/dev/pair builder start --model gpt-6.2-sol` (or `gpt-6.2-astra`)
-  is one `olo agent start codex --model
-  gpt-6.2-sol --effort max --no-auto
+- `tools/dev/pair builder start --model gpt-6.3-astra` starts a Codex
+  builder at high effort. The older choices are `gpt-6.2-sol` and
+  `gpt-6.2-astra`. The command runs `olo agent start codex --model
+  gpt-6.3-astra --effort high --no-auto
   --dangerously-bypass-approvals-and-sandbox --desktop none --cwd
   /home/ben/src/olo … -- -c project_doc_max_bytes=262144 --disable
   multi_agent --disable multi_agent_v2 --disable memories --disable
@@ -39846,6 +39847,49 @@ skill says it once.
   (`terminals`); `ui-lint` has "Armada's No Project" and the New
   Project, Rename Project and Launch Lead dialogs (`--open
   new-project`, `rename-project`, `launch-lead`).
+
+### GPT 6.3 Astra in Codex (2026-12-11)
+
+Launch Lead and Agent ▸ Advanced share the Codex model list. To change
+an existing agent for its next start, use
+`oa assist site builder --model gpt-6.3-astra --effort high`. Either
+option takes `default` to remove the override. People can edit these
+settings. Agents can edit agents below them. The named project lead
+can also edit its own settings. `oa agent add` on an existing handle
+keeps its conversation but replaces the whole entry.
+
+Agent ▸ Effort and `oa verb site builder set-effort high` save the next
+start’s effort. At an empty Codex prompt, Armada also checks the current
+model, key bindings and each redraw. Codex 0.177.1 steps through Low,
+Medium, High, XHigh, Persistent and Max. Ultra needs the model picker.
+Armada uses its session key so the account keeps its own default.
+If the picker stops early, Armada backs out of each menu it recognizes.
+If someone types or the screen changes unexpectedly, Armada leaves
+the keyboard alone and holds messages for an empty prompt.
+A working or stopped agent takes the saved level on its next start.
+A dialog blocks the verb. The reply says whether Codex confirmed the
+live change. `oa agent show` gives the saved model and the last live
+footer separately. `oa key site builder f2` opens warnings. Send Key
+also offers F1 through F12 with Shift, Control or Alt.
+
+Wire level 4 carries Persistent and Ultra. Older apps and `oa` read
+Max in their place in replies and pushes. An older client rejects
+the whole agent list if one entry names an effort it doesn’t know.
+When an older client writes back a whole manifest, the daemon keeps
+those levels wherever the client sent Max and names each agent or kind
+it kept. An explicit `oa verb` or `oa agent add` can still set Max.
+On a host below level 4, the app hides the two levels. Update Armada
+on the host to use them or to set an effort with `oa assist`.
+
+The Token Pool routes `gpt-6.3-astra` through Codex. It reads the account
+windows and any model windows by metered feature. A Responses request can
+wait between events for hours. Its HTTP client keeps the connection
+timeout and waits for data until completion or disconnect. TCP probes
+and HTTP/2 pings check the connection while the response is quiet. An
+unanswered HTTP/2 ping ends the connection after 30 seconds. During an
+upgrade the old process keeps each active response until it ends.
+Preferences ▸ AI also offers Astra 6.3. Its Responses requests send Max
+as `max`. The other models keep their existing mapping.
 
 ### What a harness says of itself, and its boxes (2026-12-07)
 

@@ -27,6 +27,8 @@ pub use access::LEADS_TALK_MOST;
 mod auto_answer;
 #[path = "activity.rs"]
 pub mod activity;
+#[path = "codex_effort.rs"]
+mod codex_effort;
 #[path = "codex_wait.rs"]
 mod codex_wait;
 #[path = "elevation.rs"]
@@ -797,6 +799,7 @@ enum Delivering {
 /// ([`ArmadaEngine::hold_run`]).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum RunWork {
+    Effort,
     Start,
     Stop,
     /// A restart (`spawn_rolling_restart`) or a tree's restore swapping its account: its
@@ -812,6 +815,7 @@ pub(crate) enum RunWork {
 impl RunWork {
     fn said(self) -> &'static str {
         match self {
+            RunWork::Effort => "a change of effort",
             RunWork::Start => "its start",
             RunWork::Stop => "another stop",
             RunWork::Restart => "its restart",
@@ -1601,7 +1605,7 @@ impl ArmadaEngine {
             });
         }
         while let Ok(push) = rx.recv() {
-            let Ok(json) = serde_json::to_string(&push) else { continue };
+            let Ok(json) = serde_json::to_string(&push.for_wire(0)) else { continue };
             if std::io::Write::write_all(&mut out, format!("{json}\n").as_bytes()).is_err() {
                 break;
             }
@@ -2532,7 +2536,7 @@ impl ArmadaEngine {
                                 // (A brief is another's words too, a lead's: none of its
                                 // lines begins as the daemon's own. Its run's rules before
                                 // it, where they go by what is first typed.)
-                                let (text, rules) = eng.with_rules_due(&key, &stored.agent_id, olo_armada_proto::quote_daemon_lines(&brief_text).into_owned());
+                                let (text, rules) = eng.with_rules_due(&key, &stored, olo_armada_proto::quote_daemon_lines(&brief_text).into_owned());
                                 if eng.submit(&sess, &text, None).is_err() && rules {
                                     eng.rules_due_again(&key);
                                 }
@@ -3098,6 +3102,15 @@ impl ArmadaEngine {
         let pty_id = live.as_ref().map(|s| s.pty_id.clone());
         let pid = live.as_ref().filter(|s| s.is_alive()).map(|s| s.pid);
         let mut view = self.db.to_agent_view(stored, pty_id, pid);
+        if pid.is_some() && view.cli == CliKind::Codex {
+            view.lineage.codex_footer = self.with_run(&(view.tree_id.clone(), view.handle.clone()), |run| run.codex_wait.footer.clone());
+            if let Some(saved) = view.effort {
+                let current = view.live_codex_footer().and_then(|(_, level)| olo_armada_proto::Effort::parse(level)).or_else(|| view.lineage.started_with.as_ref().and_then(|s| s.effort));
+                view.restart_pending |= current != Some(saved);
+            } else {
+                view.restart_pending |= view.lineage.started_with.as_ref().is_some_and(|s| s.effort.is_some());
+            }
+        }
         view.elevation = live.filter(|s| s.is_alive()).and_then(|s| self.elevation.view(&view.tree_id, &view.handle, s.run));
         view.delivers_natively = delivers_natively(&stored.manifest);
         view.start_waits = self.start_waits.lock().unwrap_or_else(|e| e.into_inner()).get(&(stored.manifest.tree_id.clone(), stored.manifest.handle.clone())).map(|waiting| waiting.wait.clone());
@@ -3336,6 +3349,7 @@ impl ArmadaEngine {
         }
         // (Its kind's template may name one.)
         settle_model(&mut manifest.model)?;
+        codex_effort::validate(&manifest, manifest.effort)?;
         // (Who set Keep It Going's words is the daemon's to say, whatever the manifest
         // claims: kept where the words are those it had, else whoever sends these.)
         let before = self.db.get_agent(&manifest.tree_id, &manifest.handle).ok().map(|a| a.manifest.policy);
@@ -3899,11 +3913,40 @@ impl ArmadaEngine {
             access::refuse_path_limits(&agent.policy.path_acl, &format!("The manifest of `{}/{}`", manifest.tree_id, agent.handle))?;
         }
         let maker = self.resolve_caller_agent(caller)?;
-        let before = if let Some(me) = &maker {
+        if let Some(me) = &maker {
             self.require_project_owner(me, &manifest.tree_id)?;
-            let before = self.db.get_tree(&manifest.tree_id).map_err(dbe)?;
-            self.prepare_lead_manifest(&mut manifest, &before, me, caller)?;
-            Some(before)
+        }
+        let before = match self.db.get_tree(&manifest.tree_id) {
+            Ok(tree) => Some(tree),
+            Err(crate::db::DbError::NotFound(_)) if maker.is_none() => None,
+            Err(e) => return Err(dbe(e)),
+        };
+        // An older client exports both Astra levels as Max. Restore them
+        // before expanding templates or comparing a lead's edits.
+        let mut kept = Vec::new();
+        if caller.wire.is_some_and(|level| level < olo_armada_proto::ASTRA_EFFORTS_WIRE)
+            && let Some(old) = &before
+        {
+            use olo_armada_proto::Effort;
+            let mut preserve = |what: &str, name: &str, incoming: &mut Option<Effort>, saved: Option<Effort>| {
+                if *incoming == Some(Effort::Max)
+                    && let Some(level @ (Effort::Persistent | Effort::Ultra)) = saved
+                {
+                    *incoming = saved;
+                    kept.push(format!("{what} `{name}` at {}", level.as_str()));
+                }
+            };
+            for agent in &mut manifest.agents {
+                let saved = old.agents.iter().find(|a| a.handle == agent.handle).and_then(|a| a.effort);
+                preserve("agent", &agent.handle, &mut agent.effort, saved);
+            }
+            for kind in &mut manifest.templates {
+                let saved = old.templates.iter().find(|k| k.name == kind.name).and_then(|k| k.effort);
+                preserve("kind", &kind.name, &mut kind.effort, saved);
+            }
+        }
+        if let (Some(me), Some(before)) = (&maker, &before) {
+            self.prepare_lead_manifest(&mut manifest, before, me, caller)?;
         } else {
             for agent in &mut manifest.agents {
                 agent.tree_id = manifest.tree_id.clone();
@@ -3913,11 +3956,11 @@ impl ArmadaEngine {
                     agent.apply_template(template);
                 }
             }
-            None
-        };
+        }
         for agent in &mut manifest.agents {
             check_handle(&agent.handle)?;
             settle_model(&mut agent.model)?;
+            codex_effort::validate(agent, agent.effort)?;
             self.refuse_box_answers(agent)?;
         }
         // (A name another project has is refused, as a project made or renamed by name
@@ -3925,14 +3968,14 @@ impl ArmadaEngine {
         // name is new, a project's made or changed (`oa tree create FILE` renamed one to
         // another's); one written back with its own name passes, two of a name from
         // before too.)
-        let stored = self.db.get_tree(&manifest.tree_id).ok().map(|t| t.name);
-        if stored.as_deref() != Some(manifest.name.as_str())
+        let stored = before.as_ref().map(|t| t.name.as_str());
+        if stored != Some(manifest.name.as_str())
             && let Some(other) = self.db.tree_name_taken(&manifest.name, &manifest.tree_id).map_err(dbe)?
         {
             return Err(projects::name_taken(&other));
         }
-        if let (Some(before), Some(me)) = (before, maker) {
-            self.db.apply_lead_manifest(&before, &manifest, &me.agent_id).map_err(dbe)?;
+        if let (Some(before), Some(me)) = (&before, maker) {
+            self.db.apply_lead_manifest(before, &manifest, &me.agent_id).map_err(dbe)?;
         } else {
             self.db.upsert_tree(&manifest).map_err(dbe)?;
             for agent in &manifest.agents {
@@ -3947,6 +3990,10 @@ impl ArmadaEngine {
         let what = serde_json::json!({ "did": did, "name": manifest.name, "folder": manifest.root_cwd, "from_manifest": true });
         self.person_acted_on_project(&manifest.tree_id, &by, &line, what);
         self.projects_changed();
+        if !kept.is_empty() {
+            let message = format!("Applied the manifest. This client shows Persistent and Ultra as Max. Kept {}. Update the client to change these levels in a manifest.", kept.join(", "));
+            return Ok(ResponseData::Verb(VerbResult { supported: true, applied: true, message, effective_effort: None, context_before: None, context_after: None }));
+        }
         Ok(ResponseData::TreeManifest(self.db.get_tree(&manifest.tree_id).map_err(dbe)?))
     }
 
@@ -4697,15 +4744,22 @@ impl ArmadaEngine {
 
             Request::VerbSetEffort { tree_id, handle, effort } => {
                 let mut ag = self.db.get_agent(&tree_id, &handle).map_err(dbe)?;
+                codex_effort::validate(&ag.manifest, Some(effort))?;
+                if ag.manifest.cli == CliKind::Codex {
+                    return self.set_codex_effort(&ag, effort);
+                }
                 let allows_mid_turn = ag.manifest.cli == CliKind::Claude;
                 if ag.state.on_box() || (matches!(ag.state, AgentState::Working) && !allows_mid_turn) {
-                    return Err(("busy_or_on_box".into(), format!("cannot change effort on `{handle}` while state is `{}`", ag.state.short_label())));
+                    return Err((
+                        "busy_or_on_box".into(),
+                        format!("Cannot change effort while `{handle}` is {}. Use `oa assist {tree_id} {handle} --effort {}` for its next start.", ag.state.short_label(), effort.as_str()),
+                    ));
                 }
                 let Some(cmd) = set_effort_command(ag.manifest.cli, effort) else {
                     return Ok(ResponseData::Verb(VerbResult {
                         supported: false,
                         applied: false,
-                        message: format!("live set-effort is not supported by `{}` (update manifest & restart instead)", ag.manifest.cli.as_str()),
+                        message: format!("`{}` has no live effort control. Use `oa assist {tree_id} {handle} --effort {}` for its next start", ag.manifest.cli.as_str(), effort.as_str()),
                         effective_effort: ag.manifest.effort,
                         context_before: None,
                         context_after: None,
@@ -6102,7 +6156,7 @@ impl ArmadaEngine {
                 }
             }
 
-            Request::AgentSetAdvanced { tree_id, handle, keep_going_message, model, allow_token_pool, keep_going_after_minutes, keep_going_in_a_row, auto_approve_after_secs, kept_prompt } => {
+            Request::AgentSetAdvanced { tree_id, handle, keep_going_message, model, effort, allow_token_pool, keep_going_after_minutes, keep_going_in_a_row, auto_approve_after_secs, kept_prompt } => {
                 if self.is_persons_terminal(&tree_id, &handle) {
                     return Err(("persons_terminal".into(), format!("`{handle}` is a person’s terminal: it has none of an agent’s settings")));
                 }
@@ -6115,6 +6169,7 @@ impl ArmadaEngine {
                 within("Keep It Going’s most in a row", keep_going_in_a_row, 1, olo_armada_proto::KEEP_GOING_MOST_IN_A_ROW, "times")?;
                 within("Auto Approve’s countdown", auto_approve_after_secs, 0, olo_armada_proto::AUTO_APPROVE_MOST_SECS, "seconds")?;
                 let mut ag = self.db.get_agent(&tree_id, &handle).map_err(dbe)?;
+                let before = ag.manifest.clone();
                 let by = self.set_by(caller)?;
                 let mut changed = serde_json::Map::new();
                 if let Some(words) = keep_going_message {
@@ -6132,6 +6187,25 @@ impl ArmadaEngine {
                     if model != ag.manifest.model {
                         changed.insert("model".into(), serde_json::json!(model));
                         ag.manifest.model = model;
+                        if effort.is_none() && codex_effort::validate(&ag.manifest, ag.manifest.effort).is_err() {
+                            ag.manifest.effort = None;
+                            changed.insert("effort".into(), serde_json::Value::Null);
+                        }
+                    }
+                }
+                if let Some(level) = effort {
+                    let selected = if level == "default" {
+                        None
+                    } else {
+                        Some(
+                            olo_armada_proto::Effort::parse(&level)
+                                .ok_or_else(|| ("invalid_effort".into(), format!("Unknown effort `{level}`. Use `oa assist {tree_id} {handle} --effort default` to clear it.")))?,
+                        )
+                    };
+                    codex_effort::validate(&ag.manifest, selected)?;
+                    if selected != ag.manifest.effort {
+                        changed.insert("effort".into(), serde_json::json!(selected));
+                        ag.manifest.effort = selected;
                     }
                 }
                 if let Some(pool) = allow_token_pool
@@ -6158,9 +6232,21 @@ impl ArmadaEngine {
                     policy.kept_prompt = v;
                 }
                 if !changed.is_empty() {
-                    // (Never restarted for it: its view says `restart_pending` until it starts
-                    // again, by the person's own Restart.)
-                    self.db.save_agent(&mut ag).map_err(dbe)?;
+                    // An agent can finish a turn while its lead edits the next start.
+                    // Keep the current state, usage and conversation when saving the entry.
+                    let mut conflict = false;
+                    ag = self
+                        .db
+                        .update_agent(&tree_id, &handle, |current| {
+                            conflict = current.agent_id != ag.agent_id || current.manifest != before;
+                            if !conflict {
+                                current.manifest = ag.manifest;
+                            }
+                        })
+                        .map_err(dbe)?;
+                    if conflict {
+                        return Err(("agent_changed".into(), format!("The settings for `{handle}` changed. Check `oa agent show {tree_id} {handle}` and try again.")));
+                    }
                     // (Which, in words, said in Activity's People: "changed b-api’s model and
                     // Auto Approve’s countdown".)
                     let named: Vec<&str> = changed.keys().map(|k| advanced_named(k)).collect();
@@ -6861,6 +6947,7 @@ impl ArmadaEngine {
         // (Kept from before models were checked as they were set: asked again here, and an
         // empty one is none, never `--model ""`.)
         settle_model(&mut stored.manifest.model)?;
+        codex_effort::validate(&stored.manifest, stored.manifest.effort)?;
         // (What its own folder's settings bring that runs as the account, read before its
         // harness runs, never under a lock agents share: its start's line (ARMADA-HOST-21).
         // Codex's, the account's own hooks and plugins too.)
@@ -6875,7 +6962,7 @@ impl ArmadaEngine {
         });
         // (Its rules, each harness its own way, with no turn spent on them: `RulesArg`. Where
         // its way can't be used, they go with the first prompt the daemon types in its run.)
-        let rules = hooks::agent_rules(&self.state_dir, &stored.agent_id, self.is_handle_tree_lead(&stored.manifest.tree_id, &stored.manifest.handle));
+        let rules = hooks::agent_rules(&self.state_dir, &stored.agent_id, stored.manifest.cli, self.is_handle_tree_lead(&stored.manifest.tree_id, &stored.manifest.handle));
         // (The account's Codex settings, read once a start: whether they give its developer
         // instructions, below; its permissions and servers, further on.)
         let mut codex_account = (stored.manifest.cli == CliKind::Codex).then(|| crate::harness::CodexAccount::of(&store.codex));
@@ -7189,6 +7276,7 @@ impl ArmadaEngine {
         stored.lineage.started_with = Some(olo_armada_proto::StartedWith {
             entry_changed: false,
             model: stored.manifest.model.clone(),
+            effort: stored.manifest.effort,
             allow_token_pool: stored.manifest.policy.allow_token_pool,
             own_server: stored.manifest.cli == CliKind::Codex,
             hook_secs: if stored.manifest.cli == CliKind::Claude && no_hooks.is_none() { hooks::CLAUDE_PERMISSION_HOOK_SECS } else { 0 },
@@ -7876,6 +7964,7 @@ impl ArmadaEngine {
         let (sockets_in_logins, cut_off) = self.endpoints.standing();
         let rel = self.host_sync.release();
         DaemonStatus {
+            wire: olo_armada_proto::WIRE_LEVEL,
             version: env!("CARGO_PKG_VERSION").into(),
             protocol_version: PROTOCOL_VERSION,
             pid: std::process::id(),
@@ -8537,6 +8626,7 @@ fn advanced_named(key: &str) -> &'static str {
     match key {
         "keep_going_message" => "Keep It Going’s words",
         "model" => "model",
+        "effort" => "effort",
         "allow_token_pool" => "use of the Token Pool",
         "keep_going_after_minutes" => "Keep It Going’s wait",
         "keep_going_in_a_row" => "Keep It Going’s most in a row",
@@ -9047,11 +9137,12 @@ impl ArmadaEngine {
     #[inline(never)]
     fn refuse_agent_road(&self, caller: &CallerContext, req: &Request) -> Result<(), (String, String)> {
         match req {
-            Request::SendKey { tree_id, handle, .. }
-            | Request::AnswerQuestion { tree_id, handle, .. }
-            | Request::SlowMenuAction { tree_id, handle, .. }
-            | Request::VerbCompact { tree_id, handle }
-            | Request::VerbSetEffort { tree_id, handle, .. } => self.refuse_agent_at_persons_dialog(caller, tree_id, handle),
+            Request::SendKey { tree_id, handle, .. } | Request::AnswerQuestion { tree_id, handle, .. } | Request::SlowMenuAction { tree_id, handle, .. } | Request::VerbCompact { tree_id, handle } => {
+                self.refuse_agent_at_persons_dialog(caller, tree_id, handle)
+            }
+            Request::VerbSetEffort { tree_id, handle, effort } => self
+                .refuse_agent_at_persons_dialog(caller, tree_id, handle)
+                .map_err(|(code, why)| (code, format!("{why} Use `oa assist {tree_id} {handle} --effort {}` for the next start.", effort.as_str()))),
             _ => Ok(()),
         }
     }
@@ -9930,7 +10021,7 @@ for i in range(0, len(args), 2):
             let (mut stream, served) = std::os::unix::net::UnixStream::pair().unwrap();
             stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
             let served = Serving::start(eng, served, olo_armada_proto::Principal::Operator, true);
-            let header = olo_armada_proto::presence::Presenting { user: Some(user.clone()), via, replaces, draws, scoped_pty };
+            let header = olo_armada_proto::presence::Presenting { wire: 0, user: Some(user.clone()), via, replaces, draws, scoped_pty };
             stream.write_all(format!("PRESENT {}\n", serde_json::to_string(&header).unwrap()).as_bytes()).unwrap();
             let mut reader = std::io::BufReader::new(stream.try_clone().unwrap());
             let conn = match next_push(&mut reader) {
@@ -10205,7 +10296,7 @@ for i in range(0, len(args), 2):
         let (mut agent, served) = std::os::unix::net::UnixStream::pair().unwrap();
         agent.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
         let serving = Serving::start(&eng, served, principal, false);
-        let header = serde_json::to_string(&olo_armada_proto::presence::Presenting { user: Some(sam.clone()), via: None, replaces: None, draws: Vec::new(), scoped_pty: false }).unwrap();
+        let header = serde_json::to_string(&olo_armada_proto::presence::Presenting { wire: 0, user: Some(sam.clone()), via: None, replaces: None, draws: Vec::new(), scoped_pty: false }).unwrap();
         std::io::Write::write_all(&mut agent, format!("PRESENT {header}\n").as_bytes()).unwrap();
         let mut refused = String::new();
         std::io::BufRead::read_line(&mut std::io::BufReader::new(agent.try_clone().unwrap()), &mut refused).unwrap();
@@ -10220,6 +10311,7 @@ for i in range(0, len(args), 2):
         nameless.set_read_timeout(Some(Duration::from_millis(200))).unwrap();
         let serving = Serving::start(&eng, served, olo_armada_proto::Principal::Operator, true);
         let header = serde_json::to_string(&olo_armada_proto::presence::Presenting {
+            wire: 0,
             user: Some(UserIdentity { handle: String::new(), display_name: String::new(), ..sam.clone() }),
             via: None,
             replaces: None,
@@ -14598,7 +14690,7 @@ for i in range(0, len(args), 2):
         assert!(!stopped.ok);
         assert!(!olo.join("qa-chrome.typed").exists());
 
-        // Honest set-effort reports unsupported for Codex/Command.
+        // A terminal has no effort setting.
         let verb = eng.handle(RpcEnvelope { id: 18, caller, request: Request::VerbSetEffort { tree_id: "proj".into(), handle: "tool".into(), effort: Effort::Max } });
         let Some(ResponseData::Verb(v)) = verb.data else { panic!("{:?}", verb.error) };
         assert!(!v.supported);
@@ -14791,6 +14883,92 @@ for i in range(0, len(args), 2):
         });
         assert_eq!(claimed.error_code.as_deref(), Some("vault_forbidden"));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_older_armada_still_lists_the_project_and_reads_effort_pushes() {
+        use olo_armada_proto::{Effort, WIRE_LEVEL};
+        use std::io::{BufRead as _, Write as _};
+
+        // v2026.12.11.2's effort enum and the field of AgentView that reads it.
+        #[derive(serde::Deserialize, Debug, PartialEq)]
+        #[serde(rename_all = "snake_case")]
+        enum OldEffort {
+            Low,
+            Medium,
+            High,
+            XHigh,
+            Max,
+        }
+        #[derive(serde::Deserialize)]
+        struct OldAgent {
+            handle: String,
+            effort: Option<OldEffort>,
+        }
+        let (eng, _dir) = two_projects();
+        let mut tree = eng.db.get_tree("website").unwrap();
+        tree.owner_role_handle = Some("lead".into());
+        tree.templates.push(olo_armada_proto::KindTemplate {
+            name: "research".into(),
+            cli: Some(CliKind::Codex),
+            model: Some("gpt-6.3-astra".into()),
+            effort: Some(Effort::Ultra),
+            ..Default::default()
+        });
+        eng.db.upsert_tree(&tree).unwrap();
+        for (name, level) in [("lead", Effort::Persistent), ("qa", Effort::Persistent), ("b-2", Effort::Ultra)] {
+            eng.db
+                .update_agent("website", name, |a| {
+                    a.manifest.cli = CliKind::Codex;
+                    a.manifest.model = Some("gpt-6.3-astra".into());
+                    a.manifest.effort = Some(level);
+                })
+                .unwrap();
+        }
+        let lead = FromItsRun::start(&eng, "website", "lead");
+        let call = |wire, request| {
+            let mut conn = lead.daemon();
+            let envelope = RpcEnvelope { id: 7, caller: CallerContext::default(), request };
+            writeln!(conn, "{}", envelope.line_at(wire).unwrap()).unwrap();
+            let mut answer = String::new();
+            std::io::BufReader::new(&conn).read_line(&mut answer).unwrap();
+            let reply = serde_json::from_str::<RpcReply>(&answer).unwrap();
+            assert!(reply.ok, "{:?}", reply.error);
+            reply.data.unwrap()
+        };
+        let list = |wire| {
+            let data = call(wire, Request::AgentList { tree_id: Some("website".into()), tag: None, include_screens: false });
+            serde_json::to_value(data).unwrap()["data"].take()
+        };
+        let latest = list(WIRE_LEVEL);
+        assert!(serde_json::from_value::<Vec<OldAgent>>(latest.clone()).is_err());
+        let current = serde_json::from_value::<Vec<olo_armada_proto::AgentView>>(latest).unwrap();
+        let older = serde_json::from_value::<Vec<OldAgent>>(list(3)).unwrap();
+        let who = call(3, Request::WhoAmI { harness_session_id: None, pid: None, agent_hint: None });
+        assert!(matches!(who, ResponseData::WhoAmI { agent: Some(a), .. } if a.effort == Some(Effort::Max)));
+        let export = |wire| {
+            let ResponseData::TreeManifest(tree) = call(wire, Request::TreeExport { tree_id: "website".into() }) else { panic!("no manifest") };
+            tree
+        };
+        let old = export(3);
+        assert!(old.agents.iter().all(|a| a.effort == Some(Effort::Max)) && old.templates[0].effort == Some(Effort::Max));
+        let saved = export(WIRE_LEVEL);
+        let apply = Request::TreeCreate { manifest: old.clone() };
+        let ResponseData::Verb(result) = call(3, apply.clone()) else { panic!("no notice of the levels kept") };
+        assert!(["lead", "qa", "b-2", "research", "persistent", "ultra"].iter().all(|name| result.message.contains(name)));
+        assert_eq!(export(WIRE_LEVEL), saved);
+        call(WIRE_LEVEL, apply);
+        assert_eq!(export(WIRE_LEVEL), old);
+        assert_eq!(older.len(), 3);
+        for (name, level) in [("qa", Effort::Persistent), ("b-2", Effort::Ultra)] {
+            let agent = current.iter().find(|a| a.handle == name).unwrap();
+            assert_eq!(agent.effort, Some(level));
+            assert_eq!(older.iter().find(|a| a.handle == name).unwrap().effort, Some(OldEffort::Max));
+            let push = ServerPush::AgentUpdated(agent.clone());
+            let legacy = serde_json::to_value(push.clone().for_wire(3)).unwrap();
+            assert_eq!(serde_json::from_value::<OldAgent>(legacy["data"].clone()).unwrap().effort, Some(OldEffort::Max));
+            assert!(matches!(push.for_wire(WIRE_LEVEL), ServerPush::AgentUpdated(a) if a.effort == Some(level)));
+        }
     }
 
     /// An app or `oa` older than the shared Vault calls it the lead's: through a real
@@ -15825,8 +16003,9 @@ done
         // (Each agent's own: they name its own folder in the daemon's state, by its whole
         // path, as the one `files` puts its long messages and what people send it in.)
         let rules_of = |handle: &str| {
-            let id = eng.db.get_agent("site", handle).unwrap().agent_id;
-            let rules = hooks::agent_rules(&eng.state_dir, &id, eng.is_handle_tree_lead("site", handle));
+            let agent = eng.db.get_agent("site", handle).unwrap();
+            let id = agent.agent_id;
+            let rules = hooks::agent_rules(&eng.state_dir, &id, agent.manifest.cli, eng.is_handle_tree_lead("site", handle));
             let own = files::agent_files_dir(&eng, &id).unwrap().display().to_string();
             assert!(rules.contains(&format!("your own folder in the daemon's state, {own}, where")), "{handle}'s rules don't name {own} as its own: {rules}");
             let pins = files::agent_pins_dir(&eng, &id).unwrap().display().to_string();
@@ -15880,6 +16059,7 @@ done
         // Codex, its conversation begun now: its project's lead.
         lead("cx");
         let rules = rules_of("cx");
+        assert!(rules.contains("oa job run") && rules.contains("oa job show"), "{rules}");
         assert!(rules.contains(peers), "{rules}");
         assert_eq!(developer(&start("cx")).as_deref(), Some(rules.as_str()), "Codex wasn't given its rules as developer instructions");
         let began = eng.db.get_agent("site", "cx").unwrap().lineage.begun_with_rules.expect("its conversation wasn't marked begun with its rules");
@@ -17369,6 +17549,7 @@ exec cat"#;
                     handle: "b-1".into(),
                     keep_going_message: Some(words.into()),
                     model: None,
+                    effort: None,
                     allow_token_pool: None,
                     keep_going_after_minutes: None,
                     keep_going_in_a_row: None,
@@ -17440,6 +17621,7 @@ exec cat"#;
                     handle: handle.into(),
                     keep_going_message: None,
                     model: model.map(str::to_owned),
+                    effort: None,
                     allow_token_pool: pool,
                     keep_going_after_minutes: None,
                     keep_going_in_a_row: None,
@@ -21601,6 +21783,7 @@ exec cat > "$PWD/keys""#;
                     handle: "b-1".into(),
                     keep_going_message: None,
                     model: None,
+                    effort: None,
                     allow_token_pool: None,
                     keep_going_after_minutes: None,
                     keep_going_in_a_row: None,
@@ -22024,6 +22207,16 @@ exec cat > "$PWD/keys""#;
         let mut later = with_keys.clone();
         later["params"]["a_later_field"] = serde_json::json!([1, 2]);
         assert!(serde_json::from_value::<Request>(later).is_ok(), "a line with a field the daemon doesn't know wasn't read");
+
+        for handle in ["kitty", "plain"] {
+            for name in ["f2", "shift-f1", "ctrl-f12", "alt-f5"] {
+                let reply = pressed(handle, name);
+                assert!(reply.ok, "{handle} {name}: {:?}", reply.error);
+            }
+            let f2 = if handle == "kitty" { "^[[Q" } else { "^[OQ" };
+            shows(handle, &format!("{f2}^[[1;2P^[[24;5~^[[15;3~"), "function keys as the terminal requested");
+        }
+        assert!(!pressed("plain", "f13").ok);
 
         for handle in ["kitty", "plain"] {
             if let Some(sess) = eng.ptys.get("site", handle) {

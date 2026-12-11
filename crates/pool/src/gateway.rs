@@ -275,6 +275,10 @@ pub struct SignedInAs {
     pub separate: bool,
 }
 
+/// An account or sign-in and whether its requests can wait indefinitely between events.
+type ClientKey = (String, bool);
+type AccountClient = Arc<olo_net::PerNetwork<reqwest::Client>>;
+
 pub struct Shared {
     pub pool: Mutex<Pool>,
     store: Mutex<Option<Store>>,
@@ -322,8 +326,8 @@ pub struct Shared {
     capturing: Mutex<Option<String>>,
     /// Each account's own HTTP client (`client_for`), and the latest few
     /// sign-ins' own whose requests pass through (`own_client`).
-    clients: Mutex<HashMap<String, Arc<olo_net::PerNetwork<reqwest::Client>>>>,
-    own_clients: Mutex<std::collections::VecDeque<(String, Arc<olo_net::PerNetwork<reqwest::Client>>)>>,
+    clients: Mutex<HashMap<ClientKey, AccountClient>>,
+    own_clients: Mutex<std::collections::VecDeque<(ClientKey, AccountClient)>>,
     /// Each account's own HTTP/1.1 connections to Claude, for requests
     /// passed on exactly as they came (`relay`).
     exact: Arc<crate::relay::Exact>,
@@ -1018,20 +1022,21 @@ impl Shared {
             }
         }
         self.jars.lock().unwrap().remove(id);
-        self.clients.lock().unwrap().remove(id);
+        self.clients.lock().unwrap().retain(|(account, _), _| account != id);
         self.exact.forget(id);
     }
 
     /// The HTTP client for requests passed through on sign-in `key`'s own
     /// (`intercept::own_key`): one of its own, the latest eight kept (a
     /// sign-in renewed is another).
-    pub fn own_client(&self, key: &str) -> reqwest::Client {
+    pub(crate) fn own_client(&self, key: String, responses: bool) -> reqwest::Client {
+        let key = (key, responses);
         let mut own = self.own_clients.lock().unwrap();
-        if let Some(at) = own.iter().position(|(k, _)| k == key) {
+        if let Some(at) = own.iter().position(|(k, _)| *k == key) {
             let kept = own.remove(at).expect("found");
             own.push_back(kept);
         } else {
-            own.push_back((key.to_owned(), Arc::new(olo_net::PerNetwork::new(new_client))));
+            own.push_back((key, Arc::new(olo_net::PerNetwork::new(move || http_client(responses)))));
             if own.len() > 8 {
                 own.pop_front();
             }
@@ -1048,7 +1053,11 @@ impl Shared {
     /// connection ever carries two accounts' requests (a client has one
     /// account), for the network there is now.
     pub fn client_for(&self, id: &str) -> reqwest::Client {
-        let made = self.clients.lock().unwrap().entry(id.to_owned()).or_insert_with(|| Arc::new(olo_net::PerNetwork::new(new_client))).clone();
+        self.request_client(id, false)
+    }
+
+    fn request_client(&self, id: &str, responses: bool) -> reqwest::Client {
+        let made = self.clients.lock().unwrap().entry((id.to_owned(), responses)).or_insert_with(|| Arc::new(olo_net::PerNetwork::new(move || http_client(responses)))).clone();
         made.get()
     }
 
@@ -3097,6 +3106,8 @@ struct Ctx {
 pub fn router(shared: Arc<Shared>, port: u16) -> Router {
     Router::new()
         .route("/claude/v1/{*rest}", any(claude))
+        // A long conversation can already exceed axum’s 2 MiB default at submission.
+        .route("/codex/v1/responses", any(codex_responses).layer(axum::extract::DefaultBodyLimit::max(crate::intercept::BODY_MOST)))
         .route("/codex/v1/{*rest}", any(codex))
         .route("/agy/{*rest}", any(agy))
         .route("/pool/status", get(status))
@@ -3199,6 +3210,10 @@ async fn claude(State(ctx): State<Ctx>, Path(rest): Path<String>, RawQuery(q): R
     proxy(ctx, Provider::Claude, rest, q, method, headers, body).await
 }
 
+async fn codex_responses(State(ctx): State<Ctx>, RawQuery(q): RawQuery, method: Method, headers: HeaderMap, body: Bytes) -> Response {
+    codex(State(ctx), Path("responses".into()), RawQuery(q), method, headers, body).await
+}
+
 async fn codex(State(ctx): State<Ctx>, Path(rest): Path<String>, RawQuery(q): RawQuery, method: Method, headers: HeaderMap, body: Bytes) -> Response {
     if ctx.shared.is_hosted() {
         return not_by_address();
@@ -3219,17 +3234,31 @@ async fn agy() -> Response {
 /// Answers pass as they came, never decoded on the way (the pool reads a
 /// decoded copy itself), and nothing asked for that the client didn't.
 fn new_client() -> reqwest::Client {
+    http_client(false)
+}
+
+fn http_client(responses: bool) -> reqwest::Client {
+    http_builder(responses).build().expect("HTTP client")
+}
+
+fn http_builder(responses: bool) -> reqwest::ClientBuilder {
     olo_pqc::tls::install_default();
-    reqwest::Client::builder()
-        .redirect(reqwest::redirect::Policy::none())
-        .connect_timeout(Duration::from_secs(20))
-        .read_timeout(Duration::from_secs(15 * 60))
-        .no_gzip()
-        .no_brotli()
-        .no_deflate()
-        .no_zstd()
-        .build()
-        .expect("HTTP client")
+    let builder = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).connect_timeout(Duration::from_secs(20));
+    // A persistent response can be quiet for hours, even before its first byte.
+    let builder = if responses {
+        // One transport check per connection, independent of the number of streams.
+        // TCP also covers HTTP/1.1 and a route that disappeared without a close.
+        builder
+            .http2_keep_alive_interval(Duration::from_secs(45))
+            .http2_keep_alive_timeout(Duration::from_secs(30))
+            .http2_keep_alive_while_idle(true)
+            .tcp_keepalive(Duration::from_secs(45))
+            .tcp_keepalive_interval(Duration::from_secs(15))
+            .tcp_keepalive_retries(3)
+    } else {
+        builder.read_timeout(Duration::from_secs(15 * 60))
+    };
+    builder.no_gzip().no_brotli().no_deflate().no_zstd()
 }
 
 /// Why a reset credit is claimed: a request of a model family no account
@@ -3383,7 +3412,7 @@ async fn proxy(ctx: Ctx, provider: Provider, rest: String, query: Option<String>
     }
     // Under way until its answer has gone (an upgrade waits for it), as a
     // request through the clients' proxy is (`intercept`).
-    let underway = crate::drain::Underway::new(&ctx.shared);
+    let underway = crate::drain::Underway::request(&ctx.shared, provider == Provider::Codex && rest == "responses");
     let (parts, body) = serve(ctx.shared, provider, rest, query, method, headers, Default::default(), body).await.into_parts();
     Response::from_parts(parts, axum::body::Body::new(crate::drain::Counted { inner: body, underway }))
 }
@@ -3934,7 +3963,7 @@ pub async fn serve_host(
                     Err(e) => Err(Sent::Other(e.to_string())),
                 }
             } else {
-                let mut req = s.client_for(&id).request(method.clone(), &url);
+                let mut req = s.request_client(&id, provider == Provider::Codex && rest == "responses").request(method.clone(), &url);
                 let mut signed = false;
                 for (k, v) in headers.iter() {
                     match k.as_str() {
@@ -4594,7 +4623,7 @@ async fn relay_socket(s: Arc<Shared>, turns: Turns, on: hyper::upgrade::OnUpgrad
         if active.is_some() {
             return true; // The current turn can still be interrupted.
         }
-        let guard = crate::drain::Underway::new(&s);
+        let guard = crate::drain::Underway::request(&s, true);
         let current = {
             let p = s.pool.lock().unwrap();
             p.still(&turns.id, turns.revision, turns.identity) && p.account(&turns.id).is_some_and(|a| schedule::eligible(a, Provider::Codex, &turns.family, now(), true))
@@ -4651,7 +4680,7 @@ async fn relay_socket(s: Arc<Shared>, turns: Turns, on: hyper::upgrade::OnUpgrad
             let (bytes, stop) = reader.read_while(&buf[..n], |m| {
                 match said(m) {
                     Said::Began(model) => {
-                        active.lock().unwrap().get_or_insert_with(|| crate::drain::Underway::new(&s));
+                        active.lock().unwrap().get_or_insert_with(|| crate::drain::Underway::request(&s, true));
                         turn = Some(s.begin_turn(&turns, &model));
                     }
                     Said::Ended(status, v) => {
@@ -4797,10 +4826,16 @@ impl Shared {
                     let scope = limit.to_ascii_lowercase().replace('-', "_");
                     windows.retain_mut(|w| {
                         let name = format!("{scope}/{}", w.name);
-                        let Some(known) = a.windows.iter().find(|known| known.name == name) else { return false };
+                        if let Some(known) = a.windows.iter().find(|known| known.name == name) {
+                            w.models.clone_from(&known.models);
+                            w.label.clone_from(&known.label);
+                        } else if let Some(title) = event["limit_name"].as_str().filter(|t| !t.trim().is_empty()) {
+                            w.models.push(upstream::codex_family(title));
+                            w.label = format!("{title} {}", w.label);
+                        } else {
+                            return false;
+                        }
                         w.name = name;
-                        w.models.clone_from(&known.models);
-                        w.label.clone_from(&known.label);
                         true
                     });
                 }
@@ -6215,6 +6250,57 @@ mod tests {
         assert_eq!(s.keep(Duration::from_secs(5)), Ok(()));
         let p = s.snapshot();
         assert!(p.save_error.is_none() && p.error.is_none(), "{:?} {:?}", p.save_error, p.error);
+    }
+
+    // Poll a real HTTP/2 peer through the response headers. Keep its socket
+    // open but stop polling it, so it can no longer answer PING frames.
+    #[ignore = "live: the Token Pool, real processes and sockets"]
+    #[tokio::test]
+    async fn a_lost_http2_peer_ends_the_response_and_releases_the_drain() {
+        use hyper_util::rt::{TokioExecutor, TokioIo};
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let peer = async {
+            let (socket, _) = listener.accept().await.unwrap();
+            let service = hyper::service::service_fn(|_: hyper::Request<hyper::body::Incoming>| async {
+                let events = futures_util::stream::pending::<Result<Bytes, std::io::Error>>();
+                Response::builder().header("content-type", "text/event-stream").body(axum::body::Body::from_stream(events))
+            });
+            hyper::server::conn::http2::Builder::new(TokioExecutor::new()).serve_connection(TokioIo::new(socket), service).await
+        };
+        tokio::pin!(peer);
+        let mut saved = Saved::default();
+        saved.accounts.push(Account::new("a".into(), "Dana".into(), Provider::Codex));
+        saved.credentials.insert("a".into(), Credential { access: "dana".into(), refresh: None, expires_at: None, account_id: None });
+        let shared = Shared::new(saved, None, Upstreams::fake(&format!("http://{address}")), || {});
+        // The loopback peer speaks cleartext HTTP/2, without TLS negotiation.
+        shared.clients.lock().unwrap().insert(("a".into(), true), Arc::new(olo_net::PerNetwork::new(|| http_builder(true).http2_prior_knowledge().build().unwrap())));
+        let mut headers = HeaderMap::new();
+        headers.insert("host", address.to_string().parse().unwrap());
+        let request = proxy(
+            Ctx { shared: shared.clone(), port: address.port() },
+            Provider::Codex,
+            "responses".into(),
+            None,
+            Method::POST,
+            headers,
+            Bytes::from_static(br#"{"model":"gpt-6.3-astra","stream":true}"#),
+        );
+        let response = tokio::select! {
+            result = &mut peer => panic!("upstream closed before the response: {result:?}"),
+            answer = request => answer,
+        };
+        assert_eq!(response.status(), StatusCode::OK);
+        shared.drain.begin();
+        assert!(shared.drain.busy());
+        // The 120 seconds are virtual. Allow for the 45 seconds before a
+        // PING and another 30 for the missing reply, with the socket open.
+        tokio::time::pause();
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX);
+        let result = tokio::time::timeout(Duration::from_secs(120), body).await.expect("no error after a lost HTTP/2 peer");
+        assert!(result.is_err());
+        assert!(!shared.drain.busy());
     }
 
     /// A token endpoint of a test's own, for one request: it says when

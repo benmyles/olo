@@ -702,6 +702,12 @@ impl PtySession {
         self.checked_input(bytes, InputCheck::Stamp(stamp))
     }
 
+    /// Paste without Return only while the observed screen and human input still match.
+    pub fn paste_seen(&self, text: &str, stamp: InputScreenStamp) -> io::Result<bool> {
+        let bytes = if self.input_modes().2 { format!("\x1b[200~{text}\x1b[201~").into_bytes() } else { text.as_bytes().to_vec() };
+        self.checked_input(bytes, InputCheck::Stamp(stamp))
+    }
+
     /// Send daemon input if the screen at the writer still permits it.
     pub fn write_checked_input(&self, bytes: Vec<u8>, allows: ScreenAllowsInput) -> io::Result<bool> {
         self.checked_input(bytes, InputCheck::Screen(allows))

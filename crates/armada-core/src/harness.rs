@@ -464,7 +464,7 @@ fn codex_last_error(lines: &[&str]) -> Option<String> {
     let top = lines[..bottom].iter().rposition(rule)?;
     let at = lines[..top].iter().rposition(|l| l.starts_with('■'))?;
     let after = &lines[at + 1..top];
-    if after.iter().any(|l| l.trim_start().starts_with(['›', '•', '└', '─', '▸', '■'])) {
+    if after.iter().any(|l| l.trim_start().starts_with(['›', '»', '•', '└', '─', '▸', '■'])) {
         return None;
     }
     let words: Vec<&str> = std::iter::once(lines[at].trim_start_matches('■')).chain(after.iter().copied().take_while(|l| !l.trim().is_empty())).map(str::trim).collect();
@@ -1752,13 +1752,17 @@ pub fn named_key_bytes(key: &str) -> Result<Vec<u8>, String> {
         "ctrl-w" => vec![0x17],
         "ctrl-z" => vec![0x1a],
         _ if trimmed.len() == 1 && trimmed.is_ascii() => trimmed.as_bytes().to_vec(),
-        _ => return Err(format!("unsupported key name `{trimmed}` (use enter, esc, tab, up/down/left/right, shift-left, ctrl-c, a key with ctrl-, shift- or alt- before it such as ctrl-enter, or single ASCII char)")),
+        _ => {
+            return Err(format!(
+                "Unsupported key name `{trimmed}`. Use enter, esc, tab, an arrow key, f1 through f12 or a single ASCII character. Add ctrl-, shift- or alt- before a key to send it with a modifier."
+            ));
+        }
     };
     Ok(bytes)
 }
 
-/// A named key with modifiers that [`named_key_bytes`]'s table hasn't (`ctrl-enter`,
-/// `shift-enter`, `alt-enter`, `ctrl-shift-tab`): its modifiers, then a key by Olo's
+/// A function key or a key with modifiers that [`named_key_bytes`]'s table hasn't
+/// (`ctrl-enter`, `shift-enter`, `alt-enter`, `ctrl-shift-tab`): a key by Olo's
 /// terminals' names (`enter`, `tab`, `escape`, `up`, `f5`, `a`, …; `esc`, `return` and
 /// `bs` as the table takes them), for the terminal's own encoder to put as its program
 /// asked (`PtySession::pressed`). None for anything else.
@@ -1775,7 +1779,7 @@ pub fn modified_key(key: &str) -> Option<olo_armada_proto::PtyKey> {
         other => other,
     };
     let mut pressed = olo_armada_proto::PtyKey { at: 0, len: 0, key: name.to_owned(), shift: false, ctrl: false, alt: false, repeat: false, text: String::new() };
-    if parts.is_empty() {
+    if parts.is_empty() && !matches!(name, "f1" | "f2" | "f3" | "f4" | "f5" | "f6" | "f7" | "f8" | "f9" | "f10" | "f11" | "f12") {
         return None;
     }
     for part in parts {
@@ -2530,7 +2534,7 @@ pub fn compact_command(cli: CliKind) -> Option<&'static str> {
 pub fn set_effort_command(cli: CliKind, effort: Effort) -> Option<String> {
     match cli {
         CliKind::Claude => Some(format!("/effort {}\r", effort.as_str())),
-        CliKind::Codex => None, // Codex requires restart flag `-c model_reasoning_effort=...` rather than live slash command
+        CliKind::Codex => None, // The daemon checks each redraw as it steps through Codex’s effort levels.
         CliKind::Antigravity => Some(format!("/effort {}\r", effort.as_str())),
         CliKind::Pi => Some(format!("/thinking {}\r", effort.as_str())),
         CliKind::Command => None,

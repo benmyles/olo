@@ -4,6 +4,9 @@ use std::io::Write as _;
 
 const HANG_GUARD_SECS: u64 = 75;
 const SNAPSHOT: &str = include_str!("../../../../agent-screen/tests/fixtures/codex-0.177.1-faster-model.snap");
+// Codex rust-v0.177.1, tui/src/chatwidget/snapshots, rate_limit_switch_prompt_popup
+// and safety_buffering_retry_prompt. The Astra menus below came from the live TUI.
+const WRAPPED_LIMIT: &str = include_str!("../../../../agent-screen/tests/fixtures/codex-0.177.1-rate-limit-switch.snap");
 const LIMIT: &str = include_str!("../../../../agent-screen/tests/fixtures/codex-0.174.0-rate-limit-switch.txt");
 const LIMIT_NO_FOOTER: &str =
     "  Approaching rate limits\n  Switch to gpt-6-luna for lower credit usage?\n› 1. Switch to gpt-6-luna\n  2. Keep current model\n  3. Keep current model (never show again)\n";
@@ -19,6 +22,7 @@ if "--version" in sys.argv:
     sys.exit(0)
 assert Path(os.environ["HOME"]).resolve() == Path.cwd().parent / "home"
 assert Path(os.environ["CODEX_HOME"]).resolve() == Path.cwd().parent / "codex"
+Path("start-effort").write_text(next((arg for arg in sys.argv if arg.startswith("model_reasoning_effort=")), "default"))
 tty.setraw(0)
 mode = "prompt"
 draft = bytearray()
@@ -51,7 +55,10 @@ while True:
         mode = command
         if mode == "quit":
             sys.exit(0)
-        if mode == "prompt":
+        if mode == "effort":
+            effort = "xhigh"
+            draw(Path("astra").read_text())
+        elif mode == "prompt":
             prompt()
         elif mode == "working":
             draw("• Working (1s • esc to interrupt)\n" + composer())
@@ -76,6 +83,33 @@ while True:
     if not key:
         sys.exit(0)
     keys.write(key)
+    if mode == "effort":
+        if key == b"\x1b" and effort == "models":
+            mode = "prompt"
+            draw(Path("back").read_text())
+            continue
+        if key == b"\x1b[1;2A":
+            draw(Path("astra").read_text())
+            effort = "persistent"
+        elif key == b"\x1b[1;2B":
+            effort = "max"
+        else:
+            next_screen = {
+                ("persistent", b"/model"): "slash-model",
+                ("xhigh", b"/model"): "slash-model",
+                ("efforts", b"\x1b"): "models",
+                ("slash-model", b"\r"): "models",
+                ("models", b"\r"): "efforts",
+                ("efforts", b"6"): "more",
+                ("more", b"\x1b[B"): "select-ultra",
+                ("select-ultra", b"s"): "ultra",
+            }
+            effort = next_screen.get((effort, key), "unexpected")
+        if effort in ("persistent", "max"):
+            draw(Path("astra").read_text().replace("xhigh", effort))
+        else:
+            draw(Path(effort).read_text())
+        continue
     if mode == "hold-draft":
         if key == b"2":
             draft.extend(key)
@@ -112,7 +146,7 @@ impl CodexWaitPty {
         std::fs::write(work.join("prompt"), prompt).unwrap();
         std::fs::write(work.join("menu"), menu).unwrap();
         let eng = ArmadaEngine::open_in(dir.join("state"), dir.join("daemon"), home, "dana".into(), run).unwrap();
-        eng.db.upsert_tree(&serde_json::from_value(serde_json::json!({"tree_id": "site", "name": "Site", "root_cwd": work})).unwrap()).unwrap();
+        eng.db.upsert_tree(&serde_json::from_value(serde_json::json!({"tree_id": "site", "name": "Site", "root_cwd": work, "owner_role_handle": "lead"})).unwrap()).unwrap();
         let fake = write_fake_script(&work, "fake", FAKE_CODEX);
         eng.agy_auth.override_cli(cli, fake);
         let mut lead = AgentManifest::minimal("site", "lead", CliKind::Codex, work.to_string_lossy());
@@ -120,6 +154,10 @@ impl CodexWaitPty {
         eng.db.upsert_agent(&lead).unwrap();
         let mut manifest = AgentManifest::minimal("site", "builder", cli, work.to_string_lossy());
         manifest.parent_handle = Some("lead".into());
+        if cli == CliKind::Codex {
+            manifest.model = Some("gpt-6.3-astra".into());
+            manifest.effort = Some(Effort::XHigh);
+        }
         manifest.policy.allow_token_pool = false;
         manifest.policy.auto_approve = auto_approve;
         manifest.policy.auto_approve_after_secs = 1;
@@ -258,6 +296,124 @@ fn faster_model_snapshot() -> &'static str {
     SNAPSHOT.split_once("\n---\n").unwrap().1
 }
 
+fn astra_at_prompt() -> CodexWaitPty {
+    let rig = CodexWaitPty::new(CliKind::Codex, false, LIMIT, false);
+    until("the original composer", HANG_GUARD_SECS, &|| matches!(rig.state(), AgentState::Idle));
+    for name in ["astra", "back", "slash-model", "models", "efforts", "more", "select-ultra", "ultra"] {
+        let source = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("../agent-screen/tests/fixtures/codex-0.177.1-{name}.txt"));
+        std::fs::copy(source, rig.dir.join("work").join(name)).unwrap();
+    }
+    rig.draw("effort");
+    until("the Astra footer", HANG_GUARD_SECS, &|| rig.visible(|s| s.contains("GPT-6.3-Astra xhigh")));
+    rig
+}
+
+#[test]
+fn an_incomplete_ultra_picker_returns_to_the_prompt_before_the_next_message() {
+    let rig = astra_at_prompt();
+    // The first two screens match, but this account has no More reasoning entry.
+    let path = rig.dir.join("work/efforts");
+    let menu = std::fs::read_to_string(&path).unwrap();
+    std::fs::write(path, menu.lines().filter(|l| !l.contains("More reasoning")).collect::<Vec<_>>().join("\n")).unwrap();
+    let r = ask(&rig.eng, &CallerContext::operator(), Request::VerbSetEffort { tree_id: "site".into(), handle: "builder".into(), effort: Effort::Ultra });
+    assert!(matches!(r.data, Some(ResponseData::Verb(ref result)) if !result.applied));
+    assert_eq!(rig.agent_view().effort, Some(Effort::Ultra));
+    assert_eq!(rig.keys(), b"/model\r\r\x1b\x1b");
+    assert!(rig.visible(|s| super::super::codex_wait::may_paste(s, s)));
+    rig.send("Check the totals.");
+    until("the next message reached the empty composer", HANG_GUARD_SECS, &|| rig.keys().ends_with(b"\r") && kept_ids(&rig.eng, "builder").is_empty());
+    assert!(String::from_utf8_lossy(&rig.keys()).contains("Check the totals."));
+}
+
+#[test]
+fn codex_changes_effort_only_at_an_empty_prompt_and_keeps_it_for_restart() {
+    let rig = astra_at_prompt();
+    let set = |effort| {
+        let r = ask(&rig.eng, &CallerContext::operator(), Request::VerbSetEffort { tree_id: "site".into(), handle: "builder".into(), effort });
+        let Some(ResponseData::Verb(result)) = r.data else { panic!("{:?}", r.error) };
+        assert!(result.supported);
+        assert_eq!(rig.agent_view().effort, Some(effort));
+        result
+    };
+    for level in [Effort::Persistent, Effort::Ultra, Effort::Max] {
+        let result = set(level);
+        assert!(result.applied, "{result:?} {:?}", rig.keys());
+        assert_eq!(result.effective_effort, Some(level));
+        assert_eq!(rig.agent_view().shown_effort(), Some(level));
+        assert!(!rig.agent_view().restart_pending);
+    }
+    let sent = rig.keys();
+    assert_eq!(sent, b"\x1b[1;2A/model\r\r6\x1b[Bs\x1b[1;2B");
+    rig.draw("working");
+    until("the agent is busy", HANG_GUARD_SECS, &|| matches!(rig.state(), AgentState::Working));
+    let result = set(Effort::High);
+    assert!(!result.applied && rig.agent_view().restart_pending);
+    assert_eq!(rig.all_queued_bytes(), sent);
+}
+
+#[test]
+fn codex_takes_the_effort_saved_while_busy_or_stopped_on_its_next_start() {
+    let rig = CodexWaitPty::new(CliKind::Codex, false, LIMIT, false);
+    let lead = agent_caller(&rig.eng, "site", "lead");
+    let args = rig.dir.join("work/start-effort");
+    let stop = || {
+        let reply = ask(&rig.eng, &lead, Request::AgentStop { tree_id: "site".into(), handle: "builder".into(), tree_subtree: false });
+        assert!(reply.ok, "{:?}", reply.error);
+        std::fs::remove_file(&args).unwrap();
+    };
+    let start = |expected: &str| {
+        let reply = ask(&rig.eng, &lead, Request::AgentStart { tree_id: "site".into(), handle: "builder".into() });
+        assert!(reply.ok, "{:?}", reply.error);
+        until("Codex started with the saved entry", HANG_GUARD_SECS, &|| args.exists() && matches!(rig.state(), AgentState::Idle));
+        assert_eq!(std::fs::read_to_string(&args).unwrap(), expected);
+    };
+    let set = |effort| {
+        let r = ask(&rig.eng, &lead, Request::VerbSetEffort { tree_id: "site".into(), handle: "builder".into(), effort });
+        let Some(ResponseData::Verb(result)) = r.data else { panic!("{:?}", r.error) };
+        assert!(result.supported && !result.applied);
+        assert_eq!(rig.agent_view().effort, Some(effort));
+    };
+    let assist = |handle: &str, effort: &str| {
+        ask(
+            &rig.eng,
+            &lead,
+            Request::AgentSetAdvanced {
+                tree_id: "site".into(),
+                handle: handle.into(),
+                keep_going_message: None,
+                model: Some("gpt-6.3-astra".into()),
+                effort: Some(effort.into()),
+                allow_token_pool: None,
+                keep_going_after_minutes: None,
+                keep_going_in_a_row: None,
+                auto_approve_after_secs: None,
+                kept_prompt: None,
+            },
+        )
+    };
+    until("Codex at rest", HANG_GUARD_SECS, &|| matches!(rig.state(), AgentState::Idle));
+    rig.draw("working");
+    until("Codex at work", HANG_GUARD_SECS, &|| matches!(rig.state(), AgentState::Working));
+    set(Effort::Medium);
+    assert!(rig.agent_view().restart_pending);
+    assert!(rig.all_queued_bytes().is_empty());
+    stop();
+    start("model_reasoning_effort=\"medium\"");
+    stop();
+    set(Effort::Ultra);
+    start("model_reasoning_effort=\"ultra\"");
+    assert!(assist("lead", "low").ok);
+    assert!(!assist("builder", "made-up").ok);
+    assert!(assist("builder", "persistent").ok);
+    assert!(rig.agent_view().restart_pending);
+    stop();
+    start("model_reasoning_effort=\"persistent\"");
+    assert!(assist("builder", "default").ok);
+    assert!(rig.agent_view().restart_pending);
+    stop();
+    start("default");
+}
+
 #[test]
 fn codex_faster_model_keeps_messages_until_the_picker_closes() {
     for auto_approve in [false, true] {
@@ -310,7 +466,7 @@ fn codex_faster_model_changed_words_get_no_key() {
 
 #[test]
 fn codex_rate_limit_keeps_the_model_and_delivers_the_waiting_message() {
-    for (auto_approve, menu) in [(false, LIMIT), (true, LIMIT_NO_FOOTER)] {
+    for (auto_approve, menu) in [(false, LIMIT), (true, LIMIT_NO_FOOTER), (false, WRAPPED_LIMIT.split_once("\n---\n").unwrap().1)] {
         let rig = CodexWaitPty::new(CliKind::Codex, auto_approve, menu, false);
         // This fixture leaves menus open until told to close them.
         rig.eng.hold_clock();

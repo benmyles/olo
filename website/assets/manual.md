@@ -252,6 +252,8 @@ For local and remote agent fleets alike, **Olo Agent Armada** (`olo-armada`, `ol
 
 In **Olo Agent Armada**, an agent fleet runs under `olo-armadad` on the host with durable SQLite WAL lineage, structured approvals, daemon-owned jobs with counted resource slots (`oa slot set build 4`), and a shared **Tree Status Board**. `oa watch TREE --json` waits without polling; **Auto Approve**, **Keep It Going** and **Full Permissions** work across **Claude Code**, **Codex**, **Antigravity** and **Pi**.
 
+Choose `gpt-6.3-astra` in Launch Lead or Agent ▸ Advanced.
+
 ```
 $ oa tree up website --stagger-ms 2000
 $ oa watch website --role lead --json

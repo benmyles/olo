@@ -39,10 +39,22 @@ The daemon's checks (which socket answers whom, what an agent may ask of it) are
 | Harness | CLI value | Session resume & native flags | Effort / Thinking verb | Compact verb |
 |---|---|---|---|---|
 | **Claude Code** | `claude` | `--resume <id>`, `--session-id <id>`, `--effort <level>` | `/effort <level>` (live) + manifest | `/compact` |
-| **Codex** | `codex` | `codex resume <id>`, `-m <model>`, `-c model_reasoning_effort=<level>` | Manifest / restart (reported honestly) | `/compact` |
+| **Codex** | `codex` | `codex resume <id>`, `-m <model>`, `-c model_reasoning_effort=<level>` | Saves for the next start and checks the live footer at an empty prompt | `/compact` |
 | **Antigravity** | `agy` | `--resume <id>`, `--model <model>`, `--effort <level>` | Manifest / CLI flag (reported honestly) | Reported honestly if unsupported |
 | **Pi** | `pi` | `--session-id <id>`, `--fork <id>`, `--model <provider/id>`, `--thinking <level>`, `--exclude-tools` | `/thinking <level>` (live) + manifest | `/compact` |
 | **Command** | `command` | Supervised non-agent shell/tool command in a PTY | N/A | N/A |
+
+For GPT 6.3 Astra, use `--cli codex --model gpt-6.3-astra`. Codex 0.177.1 offers
+`low`, `medium`, `high`, `xhigh`, `persistent`, `max` and `ultra`. Persistent can
+work for hours. The F2 warning count in the footer does not mean the agent needs an answer.
+Use `oa key TREE HANDLE f2` to open the warnings if you are the project lead.
+
+`oa verb TREE HANDLE set-effort high` saves the level for the next start. At an
+empty prompt Armada also tries to change the current session. Check `applied`
+and `oa agent show TREE HANDLE`. The model line gives the saved setting and
+the running line gives the last footer Armada read. If Codex is busy or stopped,
+the change waits for the next start. If a dialog needs an answer, leave it alone
+and use `oa assist TREE HANDLE --effort high` to change only the next start.
 
 All 4 harnesses share:
 - **The conversation it is in, and its resume proven:** `olo-armadad` backs up the conversation before a resume (the newest two of each kept), starts the harness with the recorded id, and calls the resume proven (`resume_verified`) only on the harness's own word: Claude Code's `SessionStart` from its own process, the conversation Codex's or Antigravity's run holds open at its first turn's end. Where the harness went on elsewhere, `resume_mismatch` is raised. The record follows the agent's own `/clear` and `/resume` (`conversation_changed` events; the ones left kept, `oa session list`); and Claude Code's `/branch` where its harness says both halves of it; what can't be proven (a `/fork`, any other fork) marks it `[CONVERSATION UNSURE]`, and its start is refused until a person runs `oa session use TREE HANDLE ID|--fresh`. An agent never chooses its own conversation: `oa session use`, `list` and `import` are a person's.
@@ -142,11 +154,11 @@ oa agent set <TREE_ID> <HANDLE> [--env KEY=VALUE]… [--unset-env KEY]… [--den
 # The named lead can edit itself. Other agents can edit agents below them.
 oa lead launch <TREE_ID> --cli <claude|codex|agy|pi> --cwd /path [--handle lead] [--model M] [--effort E] [--full-permissions] [--auto-approve] [--keep-going]
 oa assist <TREE_ID> <HANDLE> [--auto-approve on|off] [--keep-going on|off] [--full-permissions on|off] [--account-mcp off]   # --account-mcp on: a person's alone
-# Keep It Going's words, and for its next start its model and the Token Pool (the app's
-# Agent ▸ Advanced…): never restarts it; its view says restart_pending while it runs with
-# others. The words "" are the default. The Token Pool is turned on by a person alone; an
-# agent can change these for agents below it. The named lead can edit itself too.
-oa assist <TREE_ID> <HANDLE> [--message "Finish the list, then the docs."] [--model ID|default] [--token-pool on|off]
+# Set the model, effort or Token Pool for the next start. The daemon leaves the
+# current run alone. Use default to clear a model or effort override and "" for
+# Keep It Going’s default message. Agents can change settings on agents below them.
+# A project’s named lead can edit its own settings too. Only people can turn on the Token Pool.
+oa assist <TREE_ID> <HANDLE> [--message "Finish the list, then the docs."] [--model ID|default] [--effort LEVEL|default] [--token-pool on|off]
 # Keep It Going's wait (minutes of quiet, 1-240; 2 as it comes) and its most in a row while
 # the agent does nothing for them (1-100; 3), then it rests ([KEEP RESTED 3] in `oa list`)
 # until the agent works or is told something. Auto Approve's countdown before it answers
@@ -175,7 +187,7 @@ oa prune <TREE_ID> <HANDLE> [--yes]                        # A stopped agent and
                                                            # with --json nothing is asked: the list alone, and only --yes prunes)
 oa read <TREE_ID> <HANDLE> [--lines 80] [--raw]
 oa verb <TREE_ID> <HANDLE> compact
-oa verb <TREE_ID> <HANDLE> set-effort <low|medium|high|xhigh|max>
+oa verb <TREE_ID> <HANDLE> set-effort <low|medium|high|xhigh|persistent|max|ultra>
 oa verb <TREE_ID> <HANDLE> context --json
 oa wait-state <TREE_ID> <HANDLE> <working|waiting-for-lead|waiting-for-checks|waiting-for-lane:NAME>
 oa status-note <TREE_ID> <HANDLE> "short sidebar note"
@@ -328,9 +340,9 @@ oa tell <TREE_ID>/<HANDLE> "Review findings attached" [--file PATH] [--reply-to 
 # alone, a person any; else "no such message for you", exit 1.
 oa inbox <TREE_ID> <HANDLE> --id <ID> [--json]
 
-# Send a named key (esc, ctrl-c, enter, tab, shift-tab, up, down, left, right, shift-left, space, backspace) to unblock menus
+# Send a named key (esc, ctrl-c, enter, tab, shift-tab, up, down, left, right, shift-left, space, backspace, f1 through f12) to unblock menus
 # (the app's Agent ▸ Send Key and Agent ▸ Interrupt, which is esc to a harness, ctrl-c to a program),
-# or any key with ctrl-, shift- or alt- before it (ctrl-enter, shift-enter, alt-enter, ctrl-up), put as
+# or any key with ctrl-, shift- or alt- before it (ctrl-enter, shift-enter, alt-f2, ctrl-f12), put as
 # the program asked to be told it: by the kitty keyboard protocol's flags it pushed, else xterm's bytes.
 # An agent's key, answer, verb or menu choice is refused at a person's dialog (`persons_dialog`) and
 # at an agent out of quota till its reset (`out_of_quota`): a person's message, or the reset, moves it
@@ -357,6 +369,11 @@ Three things, each for its own need. Reach for the first that fits:
 - **A slot** (`oa slot exec`): a heavy command you wait for here and now (a build, a test run), where several agents share the machine. A slot has N places; a command runs once it has its places, in turn, and gives them back as it ends, however it ends.
 - **A lock** (`oa lock exec`): a command that must be the only one of its kind (landing on `main`, a live test that owns a port). A lock is a slot of one place, made the moment it is first asked for. Its name is the host's, as a host slot's is: every tree's agents share it, so name a lock for what it guards (`olo-main-landing`, `port-8443`), never a word another tree may use for something else (`landing`).
 - **A job** (`oa job run`): a command the daemon runs for you in your project, which outlives your turn (a long suite, a release). Its log is kept, you are told when it ends, and anyone may wait for it. It takes its own slot and lock.
+
+In Codex, use `oa job run` for long commands. Codex 0.177.1 can send
+SIGTERM to commands left running after a tool call returns, even during a
+turn. If `oa job wait` exits 143, check `oa job show JOB_ID`. If it still
+runs, wait again or follow its log. Starting a second job repeats the work.
 
 ```bash
 oa slot exec build -- jato test -p billing                 # in turn with every other agent's builds; exits with its code

@@ -98,6 +98,9 @@ pub struct DirEntryInfo {
 /// Daemon status & hold info.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DaemonStatus {
+    /// The highest wire level this host understands. Older hosts omit it.
+    #[serde(default)]
+    pub wire: u32,
     pub version: String,
     pub protocol_version: u32,
     pub pid: u32,
@@ -1207,6 +1210,9 @@ pub enum Request {
         keep_going_message: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         model: Option<String>,
+        /// An effort name for the next start, or "default" to remove the override.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        effort: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         allow_token_pool: Option<bool>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2097,7 +2103,18 @@ pub struct RpcEnvelope {
 /// `vault_client_too_old`). 3: it knows Activity's People items
 /// ([`crate::activity::ActivityKind::People`]): one below it is sent none (it would list
 /// each as an item it can't say, and count them).
-pub const WIRE_LEVEL: u32 = 3;
+/// Level 4 can read Persistent and Ultra in an agent list, manifest or push.
+pub const WIRE_LEVEL: u32 = 4;
+
+pub const ASTRA_EFFORTS_WIRE: u32 = 4;
+
+// The old enum rejects the whole reply on an unknown effort. Change only
+// the outgoing copy. The stored entry and the running agent keep their level.
+fn legacy_effort(level: &mut Option<Effort>) {
+    if matches!(level, Some(Effort::Persistent | Effort::Ultra)) {
+        *level = Some(Effort::Max);
+    }
+}
 
 /// The least level of the wire Activity's People items are sent to.
 pub const PEOPLE_ITEMS_WIRE: u32 = 3;
@@ -2303,6 +2320,31 @@ impl RpcReply {
         {
             events.retain(|e| e.kind.read_by_every_build());
         }
+        if level < ASTRA_EFFORTS_WIRE {
+            match self.data.as_mut() {
+                Some(ResponseData::WhoAmI { agent: Some(a), .. } | ResponseData::Agent(a)) => legacy_effort(&mut a.effort),
+                Some(ResponseData::Agents(agents)) => {
+                    for a in agents {
+                        legacy_effort(&mut a.effort);
+                    }
+                }
+                Some(ResponseData::Events { standing_boxes, waiting_for_lead, .. }) => {
+                    for a in standing_boxes.iter_mut().chain(waiting_for_lead) {
+                        legacy_effort(&mut a.effort);
+                    }
+                }
+                Some(ResponseData::TreeManifest(tree)) => {
+                    for a in &mut tree.agents {
+                        legacy_effort(&mut a.effort);
+                    }
+                    for template in &mut tree.templates {
+                        legacy_effort(&mut template.effort);
+                    }
+                }
+                Some(ResponseData::Verb(result)) => legacy_effort(&mut result.effective_effort),
+                _ => {}
+            }
+        }
         self
     }
 
@@ -2452,6 +2494,16 @@ pub enum ServerPush {
 }
 
 impl ServerPush {
+    /// A presence connection names its reader. Raw subscriptions predate wire levels.
+    pub fn for_wire(mut self, level: u32) -> Self {
+        if level < ASTRA_EFFORTS_WIRE
+            && let Self::AgentUpdated(agent) = &mut self
+        {
+            legacy_effort(&mut agent.effort);
+        }
+        self
+    }
+
     /// Serializes this push as one JSON line. When `compact_pty` is true, `PtyOutput`
     /// sends its bytes as a standard base64 string (about 4N/3 bytes plus fixed fields)
     /// instead of a JSON array of numbers. Legacy apps and raw `SUBSCRIBE_PUSH` streams

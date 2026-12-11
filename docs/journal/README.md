@@ -4,6 +4,14 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 (images are stored with Git LFS; run `git lfs pull` after cloning).
 `tools/journal_html.py` builds the whole of it as one page to share.
 
+## 2026-12-12
+
+### GPT 6.3 Astra in Launch Lead Agent
+
+*00:13* — Choose gpt-6.3-astra to see all seven Codex efforts. Persistent lets Codex work for hours. Use Agent ▸ Effort to change the level after launch.
+
+![GPT 6.3 Astra in Launch Lead Agent](2026-12-12/001341-gpt-6-3-astra-in-launch-lead-agent.png)
+
 ## 2026-12-11
 
 ### Armada explains how to retry elevation

@@ -539,6 +539,20 @@ pub struct AutoAnswer {
 }
 
 impl AgentView {
+    pub fn live_codex_footer(&self) -> Option<&(String, String)> {
+        self.lineage.codex_footer.as_deref().filter(|_| self.cli == CliKind::Codex && self.has_pty && self.state.is_live())
+    }
+
+    pub fn shown_effort(&self) -> Option<Effort> {
+        if let Some((_, effort)) = self.live_codex_footer() {
+            return Effort::parse(effort);
+        }
+        if self.cli == CliKind::Codex && self.has_pty && self.state.is_live() && self.restart_pending {
+            return self.lineage.started_with.as_ref().and_then(|s| s.effort);
+        }
+        self.effort
+    }
+
     /// Whether this view is older than `shown`, one of the same agent: news already passed,
     /// to be let go where views are ordered (a push that waited behind a list read after
     /// it, or one the daemon sent late, put a working terminal back to "Starting").

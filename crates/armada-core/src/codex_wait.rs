@@ -24,7 +24,10 @@ pub(super) fn output_mentions_model_menu(bytes: &[u8]) -> bool {
 pub(super) struct WaitPicker {
     blank_input: Option<u64>,
     sent: Option<Sent>,
-    default_keys: Option<bool>,
+    pub(super) default_keys: Option<bool>,
+    pub(super) setting_effort: bool,
+    pub(super) wait_for_prompt: bool,
+    pub(super) footer: Option<Box<(String, String)>>,
     rate_limit_left: bool,
 }
 
@@ -48,7 +51,7 @@ impl WaitPicker {
     }
 
     pub(super) fn holds_input(&self) -> bool {
-        self.sent.is_some() || self.rate_limit_left
+        self.setting_effort || self.wait_for_prompt || self.sent.is_some() || self.rate_limit_left
     }
 }
 
@@ -73,7 +76,7 @@ fn cursor_after_digit(screen: &str, cursor: Option<(u16, u16)>) -> bool {
     if !(top..=bottom).contains(&row) {
         return false;
     }
-    screen.lines().nth(row).is_some_and(|line| line.trim() == "› 2" && line.chars().position(|c| c == '2').is_some_and(|col| col + 1 == usize::from(x)))
+    screen.lines().nth(row).is_some_and(|line| matches!(line.trim(), "› 2" | "» 2") && line.chars().position(|c| c == '2').is_some_and(|col| col + 1 == usize::from(x)))
 }
 
 impl ArmadaEngine {
@@ -92,7 +95,18 @@ impl ArmadaEngine {
 
     pub(super) fn watch_codex_model_menu(&self, stored: &mut StoredAgent, sess: &PtySession, screen: &str, cursor: Option<(u16, u16)>, stamp: InputScreenStamp) -> Option<AgentState> {
         let id = (stored.manifest.tree_id.clone(), stored.manifest.handle.clone());
-        let (mut pending, rate_limit_left, default_keys) = self.with_run(&id, |run| (run.codex_wait.sent, run.codex_wait.rate_limit_left, run.codex_wait.default_keys));
+        let footer = olo_agent_screen::codex_model_now(screen);
+        let (mut pending, rate_limit_left, default_keys) = self.with_run(&id, |run| {
+            if run.codex_wait.wait_for_prompt && may_paste(screen, screen) {
+                run.codex_wait.wait_for_prompt = false;
+            }
+            if let Some(footer) = footer
+                && !run.codex_wait.setting_effort
+            {
+                run.codex_wait.footer = Some(Box::new(footer));
+            }
+            (run.codex_wait.sent, run.codex_wait.rate_limit_left, run.codex_wait.default_keys)
+        });
         let rate_limit = codex_rate_limit_switch(screen);
         let faster = if rate_limit.is_none() { codex_faster_model_picker(screen) } else { None };
         if rate_limit.is_some() || faster.is_some() {

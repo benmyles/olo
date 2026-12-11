@@ -94,17 +94,36 @@ pub enum Effort {
     Medium,
     High,
     XHigh,
+    Persistent,
     Max,
+    Ultra,
 }
 
 impl Effort {
+    /// Show only levels the host can read.
+    pub fn choices_at(cli: CliKind, model: Option<&str>, wire: u32) -> &'static [Self] {
+        Self::choices(cli, model.filter(|_| wire >= crate::ASTRA_EFFORTS_WIRE))
+    }
+
+    /// Codex steps through the list in this order. Ultra needs its model picker.
+    pub fn choices(cli: CliKind, model: Option<&str>) -> &'static [Self] {
+        use Effort::*;
+        if cli == CliKind::Codex && model.is_some_and(|name| name.eq_ignore_ascii_case("gpt-6.3-astra")) {
+            &[Low, Medium, High, XHigh, Persistent, Max, Ultra]
+        } else {
+            &[Low, Medium, High, XHigh, Max]
+        }
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Low => "low",
             Self::Medium => "medium",
             Self::High => "high",
             Self::XHigh => "xhigh",
+            Self::Persistent => "persistent",
             Self::Max => "max",
+            Self::Ultra => "ultra",
         }
     }
 
@@ -114,7 +133,9 @@ impl Effort {
             "med" | "medium" => Some(Self::Medium),
             "high" => Some(Self::High),
             "xhigh" | "extra_high" => Some(Self::XHigh),
+            "persistent" => Some(Self::Persistent),
             "max" => Some(Self::Max),
+            "ultra" => Some(Self::Ultra),
             _ => None,
         }
     }
@@ -201,6 +222,8 @@ impl SetBy {
 /// Pool): what a view's `restart_pending` compares with.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StartedWith {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effort: Option<Effort>,
     /// Its entry's environment, denied tools or flags changed since this run started
     /// ([`crate::Request::AgentSetEntry`], or the entry saved again): its next start takes
     /// them, and its view says `restart_pending` meanwhile.
@@ -794,6 +817,9 @@ fn default_retention_days() -> u32 {
 /// Durable harness conversation lineage & fork status for an agent node.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SessionLineage {
+    /// Model and effort last seen in this run's Codex footer. A menu can hide it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub codex_footer: Option<Box<(String, String)>>,
     #[serde(default)]
     pub conversation_id: Option<String>,
     #[serde(default)]
