@@ -13,6 +13,41 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 08:56 UTC, 2026-12-11: the release's two failing tests fixed (a window regrabbed mid-glide stays where it is dropped; Armada installs its crash handler first)
+
+- The run for v2026.12.11 (Ben's RL2, "Release Now") stopped at its
+  suite on 21f26c62f with 2 tests failing. Nothing was published.
+- `drag_guide_keys_and_drop_in_auto_tiling` failed 9 of 20 runs on main
+  under the suite's load. The cause was in the compositor, not the test.
+  Escape sends a dragged window gliding back to its tile. A second grab
+  during that glide redirected it, and after Auto-Tiling placed the
+  dropped window, the unfinished glide moved it again. The drop point
+  was also worked out from the drawn frame, which lags the pointer.
+  `4d39fe970`, builder-15, Codex.
+  - A move keeps the real pointer or touch position for the drop. Escape
+    still puts the window back where the drag began.
+  - Auto-Tiling stops the window's glide when it takes over the drop.
+  - `ListWindows` reports `settling` while a window glides or waits for
+    a tiling round's move, and drag_guide.rs waits for that answer
+    instead of a frame holding still over three polls. Every reader of
+    `settling` (the tilter fuzz driver, ui-lint, the armada-* checks,
+    olo-screen's waits) now waits through those moves too.
+  - Test
+    `regrabbing_during_escape_glide_uses_the_pointer_drop_and_stays_placed`
+    grabs the window during its return glide and drops it on its own
+    tile, then on the other one. It failed with each half of the old
+    behavior put back. After the fix: 20 of 20 under the same load, and
+    app_server's whole suite (306) twice.
+- `every_program_installs_it_first` failed because Elevate (`f43d85bc7`,
+  request 148) checked `--elevation-payload-digests` before
+  `olo_crash::install()` in Armada's main. The crash handler is now
+  installed first, and the digest command still prints exactly the two
+  digests the release's verifier reads. `ca65f7561`, pr-agent-2, Codex.
+- Nothing before the release's suite runs crates/crash's tests: the
+  pre-push hook builds the release and checks the journal, layouts and
+  idle cost, and the lead's 33 lanes are Armada's host-setup machine
+  tests.
+
 ### 07:45 UTC, 2026-12-11: the website no longer says agents are sandboxed
 
 - Found by pr-agent-2's audit for request 151: the Armada page said
