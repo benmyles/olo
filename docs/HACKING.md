@@ -2036,7 +2036,10 @@ and offers actions; where it is dropped picks the type and the action.
   begun takes the press that began it with it (`WindowCx::start_drag`
   lets go of what's pressed, unclicked: the display takes the release,
   and a later release over what was pressed clicked it, a banner opened
-  by a press on its Delete taken off onto it). Where
+  by a press on its Delete taken off onto it). Tracker prepares the
+  fractional scale's drag bitmap while drawing the item
+  (`dnd::prepare_picture`). The drag buffer uses a whole scale, so it
+  can need a different bitmap from the one shown in the folder. Where
   what's dragged is a picture itself (a screenshot out of its
   notification), `dnd::picture_of(&rgba, scale, edge)` makes it the
   picture under the pointer: 128 points at most on its long side, a few

@@ -324,6 +324,7 @@ pub fn layout_item(cell: Bounds<Pixels>, label: &str, look: Look, link: bool) ->
 #[allow(clippy::too_many_arguments)]
 pub fn paint_item(window: &mut Painter, l: &ItemLayout, icon: &str, small: Option<&crate::thumbs::Thumb>, selected: bool, desktop: bool, label: bool, broken: bool, p: &Palette) {
     agent::record(window, agent::Node { role: "ListItem", name: Some(l.name.clone()), bounds: l.hit(), enabled: true, clickable: true, selected: Some(selected), ..Default::default() });
+    olo_kit::dnd::prepare_picture(icon, f32::from(l.icon.size.width), window.scale_factor());
     if let Some(small) = small {
         // The picture itself (a video's frame), small: at its own size,
         // a texture pixel a device pixel; a tiny one whole times that,

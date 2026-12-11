@@ -25,7 +25,8 @@ def wait_for(what, read):
     raise TimeoutError(f"Tracker drag hang guard expired waiting for {what}")
 
 
-def check(scratch, enter_only):
+def check(scratch, case):
+    scale = 1.5 if case == "icon" else 1
     home, runtime, desktops = (scratch / part for part in ("h", "r", "d"))
     for path in (home, runtime, desktops, home / "Source", home / "Target"):
         path.mkdir(mode=0o700)
@@ -86,7 +87,7 @@ module["main"]()
 
     desktop_env = desktops / name / "env.json"
     try:
-        ts("start", "1280x800", "--light", "--scale", 1, "--home", home, "--owner", os.getpid())
+        ts("start", f"{round(1280 * scale)}x{round(800 * scale)}", "--light", "--scale", scale, "--home", home, "--owner", os.getpid())
         pocket = json.loads(desktop_env.read_text())
         assert pocket["HOME"] == str(home) and pocket["DBUS_SESSION_BUS_ADDRESS"].startswith(f"unix:path={scratch}/")
         pid = int(ts("run", "WAYLAND_DEBUG=1", "olo-tracker", source, target).split()[-1])
@@ -133,17 +134,37 @@ module["main"]()
         target_surface = pair["Target"]["surface"]
         end = frame["x"] + frame["width"] * 0.6, frame["y"] + frame["height"] * 0.7
 
+        def sample(at, bounds, name):
+            from PIL import Image
+
+            path = scratch / f"{name}.png"
+            assert compositor("screenshot", path=str(path), pointer=True).get("type") == "ok"
+            rect = tuple(round((at[axis % 2] + value) * scale) for axis, value in enumerate(bounds))
+            with Image.open(path) as save:
+                return save.convert("RGB").crop(rect)
+
         def drag(filename, option, *, late_option=None, enter_only=False):
             origin, dest = source / filename, target / filename
             payload = filename.encode()
             origin.write_bytes(payload)
             start = wait_for(filename, lambda: file_position(filename))
+            if case == "icon":
+                # Wait for the file's icon to have pixels, above its name.
+                def source_picture():
+                    art = sample(start, (-12, -24, 12, -4), "source")
+                    return any(hi - lo > 30 for lo, hi in art.getextrema())
+
+                wait_for("the file icon to be drawn", source_picture)
+                ghost_area = (-20, -44, 20, -15)
+                before = sample(end, ghost_area, "before")
             offset = wire.stat().st_size
             send(move((start[0] - 1, start[1])), move(start))
             send(alt(option), button(True))
             try:
                 send(move((start[0] + 12, start[1])))
-                wait_for("Tracker to start the drag", lambda: "start_drag(" in trace(offset))
+                started = wait_for("Tracker to start the drag", lambda: re.search(r"\.start_drag\([^\n]+", trace(offset)))
+                if case == "icon":
+                    assert re.search(r", wl_surface#\d+, \d+\)", started[0]), f"the 1.5× drag sent no icon: {started[0]}"
                 send(move(end))
                 offer = wait_for("the drag entering the target", lambda: re.search(
                     rf"wl_data_device#\d+\.enter\(\d+, wl_surface#{target_surface},.*wl_data_offer#(\d+)\)", trace(offset)))[1]
@@ -153,6 +174,10 @@ module["main"]()
                 else:
                     send(move((end[0] + 2, end[1])))
                     wait_for("the target window to accept the file", lambda: re.search(rf"wl_data_offer#{offer}\.action\([12]\)", trace(offset)))
+                if case == "icon":
+                    from PIL import ImageChops
+
+                    wait_for("the drag image above the cursor", lambda: ImageChops.difference(before, sample(end, ghost_area, "drag")).getbbox())
                 if late_option is not None:
                     send(alt(late_option))
             finally:
@@ -174,7 +199,7 @@ module["main"]()
                 stream.seek(offset)
                 return stream.read()
 
-        if not enter_only:
+        if case == "modifiers":
             results = [
                 drag("Option.txt", True),
                 drag("Plain.txt", False),
@@ -182,21 +207,36 @@ module["main"]()
             ]
             assert results == [True, True, True], f"Option copy, plain move, Option pressed after entering: {results}"
             print("Tracker copied with Option held, moved on the next drag, and copied when Option was pressed over the target.")
-        assert drag("NoMotionAfterEnter.txt", False, enter_only=True)
-        print("Tracker took the file at the point it entered, before any further motion.")
+        elif case == "enter":
+            assert drag("NoMotionAfterEnter.txt", False, enter_only=True)
+            print("Tracker took the file at the point it entered, before any further motion.")
+        else:
+            assert drag("DragIcon.txt", False, enter_only=True)
+            print("Tracker sent an icon surface at 1.5× and the compositor drew it above the cursor.")
     finally:
         if desktop_env.exists():
             ts("stop")
 
 
-if __name__ == "__main__":
-    if sys.argv[1:] not in ([], ["--enter-only"]):
-        sys.exit("Usage: test-tracker-dnd [--enter-only]")
+def run(case):
     scratch = Path(tempfile.mkdtemp(prefix="track-dnd-", dir=os.environ["TMPDIR"]))
     try:
-        check(scratch, enter_only="--enter-only" in sys.argv)
+        check(scratch, case)
     except Exception:
         print(f"Tracker fixture logs: {scratch}", file=sys.stderr)
         raise
     else:
         shutil.rmtree(scratch)
+
+
+if __name__ == "__main__":
+    match sys.argv[1:]:
+        case []:
+            for case in ("modifiers", "enter", "icon"):
+                run(case)
+        case ["--enter-only"]:
+            run("enter")
+        case ["--icon-only"]:
+            run("icon")
+        case _:
+            sys.exit("Usage: test-tracker-dnd [--enter-only | --icon-only]")

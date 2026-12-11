@@ -8563,3 +8563,9 @@ spot on the destination, followed by an offer refused at the window's
 last pointer position. The kit now sends the enter position with the
 offer. The same test covers releasing over the destination after its
 enter reply, with no further motion.
+
+At 1.5× the drag could start without an image even when the file icon
+was already drawn. Tracker warmed the icon cache with size zero on
+press, and the drag then asked for a whole-scale bitmap absent from the
+cache. At 1× and 2× the displayed icon already used that size. Tracker
+now queues the bitmap at the drag size as each draggable item is drawn.

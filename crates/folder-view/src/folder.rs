@@ -1817,12 +1817,6 @@ impl FolderWin {
                 }
             }
         }
-        if let Some(i) = hit
-            && let Some(e) = self.entries.get(i)
-        {
-            // The icon's picture ready by the time a drag starts.
-            let _ = olo_kit::icons::bitmap(items::icon_of(e), 0);
-        }
         self.press = Some(Press { at: pos, button: e.button, item: hit, was_selected, on_label, mods: e.modifiers, dragging: false, opens });
         cx.invalidate();
     }
@@ -3378,11 +3372,13 @@ impl FolderWin {
 pub fn name_cell(cell: &mut Cell, g: &mut Painter, e: &Entry, text: bool) {
     let b = cell.bounds;
     let icon = Bounds { origin: point(b.left() + px(m::CELL_INSET), b.center().y - px(items::MINI / 2.0)), size: size(px(items::MINI), px(items::MINI)) };
+    let name = items::icon_of(e);
+    olo_kit::dnd::prepare_picture(name, items::MINI, g.scale_factor());
     if e.broken {
-        olo_kit::icons::paint_faded(g, icon, items::icon_of(e), 0.5);
+        olo_kit::icons::paint_faded(g, icon, name, 0.5);
         items::paint_broken(g, icon);
     } else {
-        olo_kit::icons::paint(g, icon, items::icon_of(e));
+        olo_kit::icons::paint(g, icon, name);
     }
     if crate::backups::backed_up(&e.path) {
         items::paint_mark(g, icon, e.label(), &theme::palette());

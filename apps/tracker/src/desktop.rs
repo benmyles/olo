@@ -698,9 +698,6 @@ impl Desktop {
                 }
             }
         }
-        if let Some(it) = hit.and_then(|i| self.item(i)) {
-            let _ = olo_kit::icons::bitmap(it.icon, 0);
-        }
         let _ = mods;
         self.press = Some(Press { at: pos, button: e.button, item: hit, was_selected, ctrl, shift, dragging: false, opens });
         cx.invalidate();

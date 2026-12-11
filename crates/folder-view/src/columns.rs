@@ -502,7 +502,9 @@ impl FolderWin {
             olo_kit::agent::Node { role: "ListItem", name: Some(e.name.clone().into()), bounds: r, enabled: true, clickable: true, selected: Some(selected), ..Default::default() },
         );
         let icon = Bounds { origin: point(r.left() + px(m::CELL_INSET), r.center().y - px(items::MINI / 2.0)), size: size(px(items::MINI), px(items::MINI)) };
-        icons::paint(g, icon, items::icon_of(e));
+        let name = items::icon_of(e);
+        olo_kit::dnd::prepare_picture(name, items::MINI, g.scale_factor());
+        icons::paint(g, icon, name);
         if crate::backups::backed_up(&e.path) {
             items::paint_mark(g, icon, e.label(), &p);
         }
