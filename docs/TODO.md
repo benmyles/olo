@@ -13,6 +13,86 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 05:45 UTC, 2026-12-11: Agent Screens in the project tree (request 143)
+
+- **Ben's request 143 (21:11 UTC on 2026-12-10):** an agent's screens
+  are shown in the project tree, under the agent or terminal that
+  started and owns them (`0b78f69b6` and `9bfec79cd`, builder-15,
+  Codex).
+  - **Where a screen sits:** under its owner, matched by the exact tree
+    and agent id, never by handle. Each row shows a monitor mark, the
+    screen's title and "W × H · running" or "stopped", and a stopped
+    screen is dimmed. Running screens come first.
+  - **One stopped rule:** stopped screens are hidden or shown with
+    stopped agents, by the same Show, and counted in its line. A folded
+    agent says how many screens it has. The filter finds a screen by its
+    name or its owner's, and `state:running` or `state:stopped` matches
+    screens too. A Running facet appears only where screens exist.
+  - **Choosing a screen** opens it on Agent Screens ▸ Live, selected and
+    in view there. Choosing an agent row while Agent Screens is shown
+    goes back to the Agent tab. Leaving the tab ends Take Control, as
+    the pane already did when it was hidden.
+  - **One menu:** a screen row's right-click menu is Agent Screens' own
+    (Stop, Delete…, Take Control…). Each action checks that the screen
+    is still the same host's, project's and run's before acting.
+  - **On a quarter tile or smaller**, a chosen screen opens alone, with
+    a Show Screens back control to the list, and the list keeps the
+    selection when you go back.
+  - **Counted once:** a terminal's running screen and the stopped
+    account copy of the same screen are shown and counted as one.
+  - **`oa list --json`** gives each agent and terminal its `screens`
+    (id, name, size, running or stopped). The wire's `include_screens`
+    is left out unless asked, so older daemons and clients read the
+    reply as before.
+  - **The layout lint** has an "Armada's Screens" case: two kept stopped
+    screens are made in the lint's own made-up home, with no desktop
+    started.
+- **Found by that case, and fixed with it** (`d80791fc4`, `5ab1402b9`,
+  `d1066b005`, `8a7a11453`, builder-15):
+  - **The lint's tab walker** read a window's tab strips in one look. A
+    strip inside a page (the screen pane's History, Stats and Passwords)
+    was then pressed at its old place while another page was shown, so
+    it failed as "another tab still shown". This was on main too, unseen
+    until a case showed a screen. It now walks one strip at a time and
+    reads a strip inside a page again once its page is back. A self-test
+    of nested strips is red on the old walk.
+  - **A stopped screen's empty History, and the Passwords tab's Vault
+    words in German and Russian,** ran past their box in a horizontal
+    half or third. In a short pane the header is compact, and History's,
+    Stats' and Passwords' messages share one placeholder that scrolls
+    within its tab.
+  - **The screen pane speaks the person's language:** its state line and
+    owner, Take Control and its other labels, the History and Stats
+    tabs' words, and its alerts, in all 13 catalogs. The control button
+    keeps the width of its widest translated label. Stats says an
+    earlier day by `olo_kit::when::date_and_time` (the catalog's month
+    and day, Deskbar's clock). The History filter's "Time" stays
+    English, as the catalogs' word is a clock's time. "Passwords" keeps
+    its name.
+- **Tests:**
+  - a running screen's owner is the same in the push and in `oa list`;
+  - screens nest under both kinds of owner and follow the tree's stopped
+    and fold rules;
+  - choosing a screen opens its exact run on Live, and its menu's
+    actions keep their target;
+  - on a quarter tile a screen opens from the tree and from the list,
+    and the list keeps its selection going back;
+  - a terminal's running screen is counted once;
+  - a daemon without `include_screens` reads the new request;
+  - a stopped screen's Stats and Passwords tabs open when pressed;
+  - its empty History fits a short pane (red: 48 pt over), and the
+    Passwords words in German and Russian fit a horizontal third (red: 5
+    pt over);
+  - an earlier day in Stats, with both clocks, and the Stop refusal's
+    advice.
+  - Counts: olo-armada 287 passed, olo-armada-core 349, olo-armada-proto
+    35, olo-armadad 90, olo-kit 210, olo-kit-base 89, olo-screen-pane
+    131.
+- **Pictures:** light, dark and night at 1, 1.5 and 2. The tree with
+  screens running, stopped shown, folded, filtered, on Live and its
+  menu, and the six tiles at both sizes. A quarter tile from the tree
+  and from the list, both ways.
+
 ### 04:25 UTC, 2026-12-11: Antigravity's background task rows are no longer read as a question
 
 - **Found by the lead at 23:22 UTC on 2026-12-10:** an Antigravity
