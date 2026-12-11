@@ -19463,8 +19463,7 @@ Fedora, each step with Arch's own tools (2026-12-11: "we need to
 maintain feature parity with the original"; `olo_doctor::distro`). The
 Installer installs Olo and puts it on the login screen's session menu
 (SDDM's, on CachyOS), with Arch's names for what it needs
-(`olo_doctor::needs::ARCH_PACKAGES`, through PackageKit's alpm
-backend), and offers Olo's login screen and boot splash as on Fedora;
+(`olo_doctor::needs::ARCH_PACKAGES`), and offers Olo's login screen and boot splash as on Fedora;
 RPM Fusion is Fedora's alone and isn't offered (Arch's repositories
 have what it adds). Where Fedora's tool or name differs, Arch's is used:
 
@@ -19472,9 +19471,17 @@ have what it adds). Where Fedora's tool or name differs, Arch's is used:
   kernel's headers, `{pkgbase}-headers`, from the `pkgbase` file Arch's
   kernels keep beside their modules; NVIDIA's `nvidia-open-dkms` with
   them; Plymouth's two-step plugin is in `plymouth`; SELinux's tools are
-  never needed), and PackageKit itself, where it's missing, installed
-  with `pacman -S --needed` (`olo_system::packages::bootstrap`), as
-  Fedora's with dnf.
+  never needed), installed, removed and updated with pacman
+  (`olo_system::packages::install`, `remove`, `update`: `-S --needed`,
+  `-Rs`), where Fedora's go through PackageKit. PackageKit's alpm
+  backend reads `Architecture = auto` as `x86_64` alone, where
+  CachyOS's pacman also takes the processor's levels, so it refuses
+  every CachyOS build for `x86_64_v3` and `x86_64_v4` ("package
+  architecture is not valid", for the package asked for and every
+  installed one the change touches). It still answers what's installed
+  and what's waiting, and is put in place where it's missing with
+  `pacman -S --needed` (`olo_system::packages::bootstrap`), as Fedora's
+  with dnf.
 - **Start-up images** made by `mkinitcpio -P` (`limine-mkinitcpio`
   where Limine starts the computer; dracut wherever it's installed), its
   progress read from its words (`fix::initramfs_progress`). Arch's

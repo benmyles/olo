@@ -57,7 +57,7 @@ With no login screen installed at all, Olo’s own is chosen for you.
 
 ### On Arch Linux and CachyOS
 
-The same Installer runs on Arch Linux and systems built from it, such as CachyOS and EndeavourOS. It installs what Olo needs by Arch’s package names through PackageKit (installing PackageKit with `pacman` first, if it isn’t there) and adds Olo to your login screen’s session menu (SDDM’s, on CachyOS). Olo’s own login screen and boot splash are offered as on Fedora, made with Arch’s tools (`mkinitcpio`, and GRUB’s or Limine’s settings); RPM Fusion is Fedora’s and isn’t needed. Olo Doctor offers the same fixes it does on Fedora. OS Updates, which works through Fedora’s DNF, isn’t offered.
+The same Installer runs on Arch Linux and systems built from it, such as CachyOS and EndeavourOS. It installs what Olo needs by Arch’s package names with `pacman` and adds Olo to your login screen’s session menu (SDDM’s, on CachyOS). Olo’s own login screen and boot splash are offered as on Fedora, made with Arch’s tools (`mkinitcpio`, and GRUB’s or Limine’s settings); RPM Fusion is Fedora’s and isn’t needed. Olo Doctor offers the same fixes it does on Fedora. OS Updates, which works through Fedora’s DNF, isn’t offered.
 
 ### Download Olo Agent Armada (Standalone Linux AppImage)
 

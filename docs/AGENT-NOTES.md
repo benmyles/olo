@@ -5606,6 +5606,17 @@ their host's"):
   found before a run, by resolving them on this computer). Ask the daemon itself before trusting a
   name: Resolve over D-Bus from the system Python (`dbus` and `gi` are
   there; no `pkcon` on CachyOS), filter 4 for installed.
+- **PackageKit there resolves but can't install.** Its alpm backend
+  (1.4.1, `pk-alpm-config.c`) turns `Architecture = auto` into
+  `uname -m` alone; CachyOS's patched pacman takes `auto` to include
+  `x86_64_v3`/`x86_64_v4`. Installing `just` (only the `x86_64_v4`
+  build is offered) failed with a list of every installed v4 package
+  "…: package architecture is not valid (300)". An explicit
+  `Architecture = x86_64,x86_64_v3,x86_64_v4` for PackageKit isn't a
+  way round: it puts the whole value into the mirrors' `$arch`. So Olo
+  installs with pacman on Arch. Try one without changing anything:
+  `PackageKitGlib` from the system Python, `install_packages` with the
+  SIMULATE flag.
 - **The release built on Fedora runs here unchanged** (v2026.12.10.2:
   `ldd` of every binary, and a whole desktop in a test session from
   its `bin`). For a test session from an unpacked release, link its
