@@ -354,6 +354,8 @@ pub enum InboxKind {
     /// A message sent by a person or an agent (`oa send`, `oa tell`, the bar).
     #[default]
     Message,
+    /// The person's first message to the replacement harness of the same agent.
+    HarnessHandover,
     /// A reminder: a standing instruction set by those who direct the agent.
     Reminder,
     /// Keep It Going's nudge to go on.

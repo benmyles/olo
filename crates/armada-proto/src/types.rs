@@ -231,6 +231,9 @@ pub struct StartedWith {
     pub entry_changed: bool,
     #[serde(default)]
     pub model: Option<String>,
+    /// The last model named in a turn written by this run’s harness.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reported_model: Option<String>,
     #[serde(default)]
     pub allow_token_pool: bool,
     /// Codex: this run had a background server of its own (`--no-daemon`), never the

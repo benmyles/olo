@@ -32,10 +32,14 @@ pub struct HarnessSettings {
 pub struct HarnessPreview {
     pub agent_id: String,
     pub source: HarnessSettings,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_reported_model: Option<String>,
     pub target: HarnessSettings,
     pub running: bool,
     pub restart_now: bool,
     pub auto_approve_off: bool,
+    #[serde(default)]
+    pub allow_rules_off: usize,
     pub token_pool_off: bool,
     pub account_connectors_off: bool,
     pub account_connectors_always: bool,

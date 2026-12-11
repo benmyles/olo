@@ -2141,6 +2141,7 @@ impl Request {
     pub fn held_before_answer(&self) -> std::time::Duration {
         match self {
             Request::PinSource { ask: crate::pin_source::SourceAsk::Run, .. } => std::time::Duration::from_secs(crate::pin_source::SOURCE_RUN_HELD_MOST_SECS),
+            Request::AgentHarnessChange { confirmed, .. } if confirmed.changes_harness() => std::time::Duration::from_secs(180),
             _ => std::time::Duration::ZERO,
         }
     }

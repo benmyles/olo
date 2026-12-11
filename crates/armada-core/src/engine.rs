@@ -37,6 +37,8 @@ pub mod files;
 mod follow;
 #[path = "change_harness.rs"]
 mod change_harness;
+#[path = "handover_copy.rs"]
+mod handover_copy;
 #[path = "home_files.rs"]
 pub mod home_files;
 #[path = "hooks.rs"]
@@ -1692,6 +1694,9 @@ impl ArmadaEngine {
     fn try_save_look(&self, look: &StoredAgent, read: &mut LookRead) -> Result<StoredAgent, crate::db::DbError> {
         let ended = matches!(look.state, AgentState::Exited { .. } | AgentState::Done);
         let saved = self.db.update_agent(&look.manifest.tree_id, &look.manifest.handle, |now| {
+            if now.agent_id != look.agent_id || now.manifest.cli != look.manifest.cli {
+                return;
+            }
             if now.state == read.state || (ended && now.state != AgentState::Stopped) {
                 now.state = look.state.clone();
             }
@@ -1717,6 +1722,11 @@ impl ArmadaEngine {
                 now.lineage.transcript_path = look.lineage.transcript_path.clone().or_else(|| now.lineage.transcript_path.take());
                 // (Only ever seen to have begun here: a hook's word that it did stands.)
                 now.lineage.fresh_unconfirmed &= look.lineage.fresh_unconfirmed;
+                if let Some(with) = now.lineage.started_with.as_mut()
+                    && let Some(model) = look.lineage.started_with.as_ref().and_then(|look| look.reported_model.as_ref())
+                {
+                    with.reported_model = Some(model.clone());
+                }
             }
         });
         let now = saved?;
@@ -2719,7 +2729,7 @@ impl ArmadaEngine {
                         // is said too.)
                         if turn_finished && stored.lineage.conversation_id.is_none() && matches!(stored.manifest.cli, CliKind::Codex | CliKind::Antigravity | CliKind::Pi) {
                             let found = if stored.manifest.cli == CliKind::Pi {
-                                Finding::Unknowable("Pi’s sessions aren’t read on this host".into())
+                                Finding::Unknowable("this Pi run wasn’t given a session ID".into())
                             } else {
                                 eng.look_for_conversation(&stored, sess.pid, &proc_snap.descendant_pids)
                             };
@@ -2767,6 +2777,12 @@ impl ArmadaEngine {
                                 stored.lineage.step_count = stored.lineage.step_count.saturating_add(1);
                             }
                             let tp = stored.lineage.transcript_path.as_deref().map(std::path::Path::new);
+                            if let Some(path) = tp
+                                && let Some(with) = stored.lineage.started_with.as_mut()
+                                && let Some(model) = crate::harness::reported_model(stored.manifest.cli, path)
+                            {
+                                with.reported_model = Some(model);
+                            }
                             // (Its last words from its transcript, where they are there by now;
                             // where it has a transcript and they aren't yet, the turn's end waits a
                             // moment for them rather than be told with the screen's lines. Claude
@@ -3039,7 +3055,7 @@ impl ArmadaEngine {
                             _ => String::new(),
                         };
                         let sig = format!(
-                            "{:?}|{:.1}|{:.1}|{}|{:?}|{:?}|{asked}|{:?}|{:?}|{}|{}",
+                            "{:?}|{:.1}|{:.1}|{}|{:?}|{:?}|{asked}|{:?}|{:?}|{}|{}|{:?}",
                             view.state.short_label(),
                             view.usage.context_pct,
                             view.resources.cpu_pct,
@@ -3050,6 +3066,7 @@ impl ArmadaEngine {
                             view.auto_answer.as_ref().map(|a| (&a.approval_id, a.request, a.yes)),
                             view.codex_wait_menu_dismissals,
                             view.codex_rate_limit_keeps,
+                            view.lineage.started_with.as_ref().and_then(|with| with.reported_model.as_deref()),
                         );
                         if last_broadcast_sig.get(&key).map(String::as_str) != Some(sig.as_str()) {
                             last_broadcast_sig.insert(key, sig);
@@ -6856,6 +6873,7 @@ impl ArmadaEngine {
         // The last run may have ended without an explicit stop. Retire its
         // request before the new run can ask for messages on its socket.
         self.db.retire_drain_notice(tree_id, handle).map_err(dbe)?;
+        let handover_pending = self.db.handover_pending(tree_id, handle).map_err(dbe)?;
 
         // (A conversation the daemon named as it started it last and that never began, its
         // start having ended at its first question (a folder to trust, a sign-in), is none
@@ -6929,9 +6947,12 @@ impl ArmadaEngine {
         }
         stored.lineage.resume_verified = false;
 
-        // For fresh Claude sessions, generate a deterministic UUID and pass `--session-id`
-        // so the daemon ALWAYS knows the exact conversation UUID from t=0!
-        let fresh_claude_id = if resume_id.is_none() && stored.manifest.cli == CliKind::Claude { Some(new_id()) } else { None };
+        // Claude Code and Pi can be given a fresh ID. A Pi entry whose flags select
+        // its own session or disable persistence keeps its chosen behavior.
+        let names_pi_session = stored.manifest.cli == CliKind::Pi && stored.manifest.flags.iter().any(|flag| {
+            matches!(flag.split('=').next().unwrap_or(flag), "--session-id" | "--session" | "-s" | "--resume" | "-r" | "--continue" | "-c" | "--fork" | "--no-session")
+        });
+        let fresh_session_id = (resume_id.is_none() && matches!(stored.manifest.cli, CliKind::Claude | CliKind::Pi) && !names_pi_session).then(new_id);
         // (Kept from before models were checked as they were set: asked again here, and an
         // empty one is none, never `--model ""`.)
         settle_model(&mut stored.manifest.model)?;
@@ -6990,7 +7011,7 @@ impl ArmadaEngine {
             Some(folder) => crate::harness::RulesArg::Folder(folder),
             None => crate::harness::RulesArg::None,
         };
-        let mut argv = crate::harness::build_spawn_argv_given(&stored.manifest, resume_id.as_deref(), fresh_claude_id.as_deref(), given);
+        let mut argv = crate::harness::build_spawn_argv_given(&stored.manifest, resume_id.as_deref(), fresh_session_id.as_deref(), given);
         // (Claude Code's own hooks, given for this start alone, in the one `--settings` it
         // is passed: see `hooks`. What its last run's said is no longer its.)
         let mut no_hooks = None;
@@ -7027,7 +7048,7 @@ impl ArmadaEngine {
         let marks = RunMarks {
             hooked: stored.manifest.cli == CliKind::Claude && no_hooks.is_none(),
             rules_due: rules_by_message,
-            asked: resume_id.clone().or_else(|| fresh_claude_id.clone()),
+            asked: resume_id.clone().or_else(|| fresh_session_id.clone()),
             codex_wait: codex_wait::WaitPicker::with_default_keys(codex_picker_keys),
             ..RunMarks::new()
         };
@@ -7164,7 +7185,7 @@ impl ArmadaEngine {
         }
         env.insert(ENV_TREE.into(), tree_id.to_owned());
         env.insert(ENV_AGENT.into(), handle.to_owned());
-        let session_token = resume_id.clone().or_else(|| fresh_claude_id.clone()).unwrap_or_else(new_id);
+        let session_token = resume_id.clone().or_else(|| fresh_session_id.clone()).unwrap_or_else(new_id);
         env.insert(ENV_SESSION.into(), session_token.clone());
         env.insert("HOME".into(), self.home_dir.to_string_lossy().to_string());
         // (Its runtime folder is its own: its screens are kept there.)
@@ -7247,7 +7268,7 @@ impl ArmadaEngine {
         self.run_screens_told(&stored.agent_id);
 
         // Queue declared brief_text / brief_path as the first prompt once the harness reaches Idle!
-        if resume_id.is_none() {
+        if resume_id.is_none() && !handover_pending {
             // (A brief named by a file was read when a person named it: the daemon reads no
             // file an agent names.)
             let brief_opt = stored.manifest.brief_text.clone();
@@ -7265,6 +7286,7 @@ impl ArmadaEngine {
             entry_changed: false,
             model: stored.manifest.model.clone(),
             effort: stored.manifest.effort,
+            reported_model: None,
             allow_token_pool: stored.manifest.policy.allow_token_pool,
             own_server: stored.manifest.cli == CliKind::Codex,
             hook_secs: if stored.manifest.cli == CliKind::Claude && no_hooks.is_none() { hooks::CLAUDE_PERMISSION_HOOK_SECS } else { 0 },
@@ -7304,9 +7326,9 @@ impl ArmadaEngine {
         }
 
         stored.state = AgentState::Starting;
-        if let Some(cid) = fresh_claude_id {
+        if let Some(cid) = fresh_session_id {
             stored.lineage.conversation_id = Some(cid.clone());
-            stored.lineage.conversation_cli = Some(CliKind::Claude);
+            stored.lineage.conversation_cli = Some(stored.manifest.cli);
             stored.lineage.cli_session_id = Some(cid);
             stored.lineage.fresh_unconfirmed = true;
         } else {
@@ -7972,7 +7994,7 @@ impl ArmadaEngine {
             monitor_heartbeat_ms: self.monitor_heartbeat_ms.load(Ordering::Relaxed),
             monitor_at_rest: self.monitor_at_rest.load(Ordering::Relaxed),
             ordered_views: true,
-            change_harness: false,
+            change_harness: true,
             files: true,
             projects: true,
             path_limits_unkept: Vec::new(),
@@ -9349,7 +9371,7 @@ pub(crate) mod tests {
     #[path = "codex_wait_tests.rs"]
     mod codex_wait_tests;
     use super::*;
-    use olo_armada_proto::{AuthLevel, BoardSection, CliKind, Effort, PresenceEntry, TreeManifest, UserIdentity, UserProfile, WaitState};
+    use olo_armada_proto::{AuthLevel, BoardSection, CliKind, Effort, InboxKind, PresenceEntry, TreeManifest, UserIdentity, UserProfile, WaitState};
 
     /// A request of agent `handle`'s of `tree`, as its own socket (its current run's) takes it:
     /// one is opened for it where it has none (an agent asks only while a run of it is open).
@@ -19798,6 +19820,170 @@ done"#;
         let reply = ask(&eng, &lead, Request::TreeCreate { manifest });
         assert_eq!(reply.error_code.as_deref(), Some("forbidden"));
         assert!(reply.error.as_deref().is_some_and(|why| why.contains("person’s terminal")));
+    }
+
+    #[test]
+    fn taking_over_keeps_the_agent_and_gives_the_persons_handover_first() {
+        use olo_armada_proto::harness_change::{HarnessChoice, HarnessEffort};
+        const HANDOVER_HANG_GUARD: u64 = 75;
+        const REPLACEMENT: &str = r#"#!/usr/bin/python3 -u
+import json, os, sys, tty
+open('pi-argv', 'w').write(json.dumps(sys.argv[1:]))
+tty.setraw(0)
+sys.stdout.write('\x1b[2J\x1b[H' + '\r\n'*32 + 'Pi ready\r\n> \r\nEnter to send\r\n')
+buf = b''
+while chunk := os.read(0, 4096):
+    buf += chunk
+    while b'\r' in buf:
+        line, buf = buf.split(b'\r', 1)
+        with open('pi-input', 'ab', buffering=0) as file:
+            file.write(line.replace(b'\n', b' ') + b'\n')
+"#;
+        let (eng, dir) = test_engine();
+        let cwd = with_fake_claude(&eng, &dir, "exec sleep 3600", Default::default(), vec![]);
+        let gate = cwd.join("finish-job");
+        struct End<'a>(&'a Arc<ArmadaEngine>, PathBuf);
+        impl Drop for End<'_> {
+            fn drop(&mut self) {
+                let _ = std::fs::write(&self.1, "");
+                let _ = ask(self.0, &CallerContext::operator(), Request::AgentStop { tree_id: "site".into(), handle: "b-1".into(), tree_subtree: false });
+            }
+        }
+        let _end = End(&eng, gate.clone());
+        let operator = person("dana");
+        let call = |request| ask(&eng, &operator, request);
+        eng.agy_auth.override_cli(CliKind::Pi, write_fake_script(&dir, "fake-pi", REPLACEMENT));
+        eng.db.update_agent("site", "b-1", |a| {
+            a.manifest.model = Some("claude-entry-model".into());
+            a.manifest.effort = Some(Effort::Max);
+            a.manifest.policy.auto_approve = true;
+            a.manifest.policy.keep_going = true;
+            a.manifest.policy.allow_token_pool = true;
+            a.manifest.brief_text = Some("A launch brief from before the handover".into());
+        }).unwrap();
+        let mut child = AgentManifest::minimal("site", "child", CliKind::Claude, cwd.to_string_lossy());
+        child.parent_handle = Some("b-1".into());
+        assert!(call(Request::AgentUpsert { manifest: child, start_now: false }).ok);
+        assert!(call(Request::AgentStart { tree_id: "site".into(), handle: "b-1".into() }).ok);
+        let old = eng.db.get_agent("site", "b-1").unwrap();
+        let id = old.lineage.conversation_id.clone().unwrap();
+        let native = crate::harness::claude_transcript(&eng.home_dir, &old.manifest.cwd, &id);
+        std::fs::create_dir_all(native.parent().unwrap()).unwrap();
+        std::fs::write(&native, concat!(
+            "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"Review the storefront.\"}}\n",
+            "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-run-model\",\"content\":\"The product cards are ready.\"}}\n",
+        )).unwrap();
+        let child = eng.db.get_agent("site", "child").unwrap();
+        eng.db.set_wait_cursor(&old.agent_id, &child.agent_id, "site", 12, false).unwrap();
+        eng.db.set_role_cursor("site", "b-1", 37).unwrap();
+        let folder = eng.agent_dir(&old.agent_id, files::AGENT_FILES).unwrap();
+        std::fs::write(folder.join("review-notes.txt"), "Carry this file").unwrap();
+        let pin: Request = serde_json::from_value(serde_json::json!({"method":"pin_set","params":{"tree_id":"site","name":"notes","owner":"b-1","view":{"blocks":[{"type":"text","text":"Review notes"}]}}})).unwrap();
+        assert!(call(pin).ok);
+        assert!(call(Request::BoardAdd { tree_id: "site".into(), section: BoardSection::Doing, text: "Review cards".into(), owner: Some("b-1".into()) }).ok);
+        let envelope = MessageEnvelope::Human { user: operator.user.clone().unwrap(), place: None };
+        eng.db.add_inbox_entry("site", "b-1", "Standing test instruction", &envelope, true, InboxKind::Reminder, None).unwrap();
+        eng.db.add_inbox_entry("site", "b-1", "Queued before the switch", &envelope, false, InboxKind::Message, None).unwrap();
+        let from_agent = agent_caller(&eng, "site", "b-1");
+        let job = ask(&eng, &from_agent, Request::JobRun {
+            tree_id: "site".into(), name: "finish-review".into(),
+            command: vec!["/bin/sh".into(), "-c".into(), "while [ ! -f finish-job ]; do sleep 0.05; done; echo review-finished".into()],
+            cwd: cwd.to_string_lossy().into_owned(), lock_name: None, slot_name: None, output_path: None,
+            retry_on_capacity: false, quiet: false, no_tty: false,
+        });
+        let Some(ResponseData::Job(job)) = job.data else { panic!("{job:?}") };
+        until("the old run’s own job starts", HANDOVER_HANG_GUARD, &|| eng.db.get_job(&job.job_id).unwrap().unwrap().status == olo_armada_proto::JobStatus::Running);
+
+        let choice = HarnessChoice { cli: CliKind::Pi, model: Some("test-model".into()), effort: HarnessEffort::Keep };
+        let preview = Request::AgentHarnessPreview { tree_id: "site".into(), handle: "b-1".into(), choice: choice.clone() };
+        assert!(!ask(&eng, &from_agent, preview.clone()).ok, "the agent was allowed to request its own takeover");
+        let reply = call(preview);
+        let Some(ResponseData::HarnessPreview(confirmed)) = reply.data else { panic!("{reply:?}") };
+        assert!(confirmed.auto_approve_off && confirmed.token_pool_off);
+        assert_eq!(confirmed.target.effort, None);
+        let change = Request::AgentHarnessChange { tree_id: "site".into(), handle: "b-1".into(), choice, confirmed, restart_now: false };
+        assert!(!ask(&eng, &from_agent, change.clone()).ok, "the agent was allowed to confirm its own takeover");
+        let changed = call(change);
+        assert!(changed.ok, "{:?}", changed.error);
+        let new = eng.db.get_agent("site", "b-1").unwrap();
+        assert_eq!(new.agent_id, old.agent_id);
+        assert_eq!(new.manifest.cli, CliKind::Pi);
+        assert_eq!(new.manifest.parent_handle, old.manifest.parent_handle);
+        assert!(new.manifest.policy.keep_going && !new.manifest.policy.auto_approve && !new.manifest.policy.allow_token_pool);
+        assert_eq!(eng.db.get_agent("site", "child").unwrap().manifest.parent_handle.as_deref(), Some("b-1"));
+        assert_eq!(eng.db.list_pins("site").unwrap()[0].owner, "b-1");
+        assert_eq!(eng.db.list_board("site").unwrap()[0].owner.as_deref(), Some("b-1"));
+        assert_eq!(std::fs::read_to_string(folder.join("review-notes.txt")).unwrap(), "Carry this file");
+        assert_eq!(eng.db.wait_cursor(&new.agent_id, &child.agent_id).unwrap(), Some(12));
+        assert_eq!(eng.db.get_role_cursor("site", "b-1").unwrap(), 37);
+        assert_eq!(eng.db.get_job(&job.job_id).unwrap().unwrap().status, olo_armada_proto::JobStatus::Running);
+        let left = new.lineage.left.last().expect("the old conversation stays in the lineage");
+        assert_eq!((&left.id, left.cli), (&id, Some(CliKind::Claude)));
+        let plain = std::fs::read_to_string(left.plain_copy.as_ref().unwrap()).unwrap();
+        assert!(plain.contains("Review the storefront.") && plain.contains("The product cards are ready."), "{plain}");
+        assert_ne!(new.lineage.conversation_id.as_ref(), Some(&id), "the replacement inherited the old session ID");
+        let reply = call(Request::SessionUse { tree_id: "site".into(), handle: "b-1".into(), conversation_id: Some(id.clone()), conversation_cli: Some(CliKind::Claude) });
+        assert_eq!(reply.error_code.as_deref(), Some("foreign_conversation"));
+        assert_eq!(eng.db.list_inbox("site", "b-1", true).unwrap()[0].body, "Standing test instruction");
+
+        std::fs::write(gate, "").unwrap();
+        let inputs = || std::fs::read_to_string(cwd.join("pi-input")).unwrap_or_default();
+        until("the replacement gets handover, inbox, and the running job’s result", HANDOVER_HANG_GUARD, &|| {
+            let text = inputs();
+            text.contains("Queued before the switch") && text.contains("review-finished")
+        });
+        let args = std::fs::read_to_string(cwd.join("pi-argv")).unwrap();
+        assert!(!args.contains(&id), "{args}");
+        let input = inputs();
+        let first = input.lines().next().unwrap();
+        assert!(first.contains("Message from dana") && first.contains("harness handover") && first.contains("claude-run-model"), "{input}");
+        assert!(first.contains(native.to_str().unwrap()) && first.contains(left.plain_copy.as_ref().unwrap()), "{input}");
+        assert_eq!(input.matches("Standing test instruction").count(), 1, "{input}");
+        assert!(!first.contains("Queued before the switch") && !input.contains("A launch brief from before the handover"), "{input}");
+    }
+
+    #[test]
+    fn a_codex_model_change_saves_or_restarts_the_same_conversation() {
+        use olo_armada_proto::harness_change::{HarnessChoice, HarnessEffort};
+        const MODEL_CHANGE_HANG_GUARD: u64 = 75;
+        let (eng, dir) = test_engine();
+        let log = fake_codex(&eng, &dir, "yes", false);
+        let operator = person("kim");
+        let call = |request| ask(&eng, &operator, request);
+        let cwd = dir.join("work");
+        std::fs::create_dir_all(&cwd).unwrap();
+        let mut agent = AgentManifest::minimal("t", "coder", CliKind::Codex, cwd.to_string_lossy());
+        agent.policy.allow_token_pool = false;
+        let id = olo_armada_proto::new_id();
+        agent.conversation_id = Some(id.clone());
+        let path = dir.join("home/.codex/sessions").join(format!("rollout-{id}.jsonl"));
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, format!("{}\n", serde_json::json!({"type":"session_meta","payload":{"id":id,"cwd":cwd}}))).unwrap();
+        assert!(call(Request::AgentUpsert { manifest: agent.clone(), start_now: true }).ok);
+        let run = eng.ptys.get("t", "coder").unwrap();
+        until("the first Codex launch arguments are saved", MODEL_CHANGE_HANG_GUARD, &|| !codex_runs(&log).is_empty());
+        let choose = |model: &str, restart_now| {
+            let choice = HarnessChoice { cli: CliKind::Codex, model: Some(model.into()), effort: HarnessEffort::Keep };
+            let preview = call(Request::AgentHarnessPreview { tree_id: "t".into(), handle: "coder".into(), choice: choice.clone() });
+            let Some(ResponseData::HarnessPreview(confirmed)) = preview.data else { panic!("{preview:?}") };
+            assert!(confirmed.restart_now);
+            let reply = call(Request::AgentHarnessChange { tree_id: "t".into(), handle: "coder".into(), choice, confirmed, restart_now });
+            assert!(reply.ok, "{:?}", reply.error);
+        };
+        choose("next-start-model", false);
+        assert_eq!(eng.ptys.get("t", "coder").unwrap().pty_id, run.pty_id);
+        assert_eq!(eng.db.get_agent("t", "coder").unwrap().manifest.model.as_deref(), Some("next-start-model"));
+        choose("restart-model", true);
+        until("the replacement Codex records its arguments", MODEL_CHANGE_HANG_GUARD, &|| codex_runs(&log).len() == 2);
+        let args = codex_runs(&log).pop().unwrap();
+        assert!(args.iter().any(|arg| arg == "resume") && args.iter().any(|arg| arg == &id), "{args:?}");
+        assert!(args.windows(2).any(|pair| pair == ["--model", "restart-model"]), "{args:?}");
+        assert_ne!(eng.ptys.get("t", "coder").unwrap().pty_id, run.pty_id);
+        let mut wrong = agent;
+        wrong.cli = CliKind::Claude;
+        let upsert = call(Request::AgentUpsert { manifest: wrong, start_now: false });
+        assert_eq!(upsert.error_code.as_deref(), Some("use_harness_change"));
+        assert!(call(Request::AgentStop { tree_id: "t".into(), handle: "coder".into(), tree_subtree: false }).ok);
     }
 
     /// A Codex start (H1, R1, C8, ARMADA-HOST-21): its own folder trusted whatever it brings,

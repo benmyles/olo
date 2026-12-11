@@ -1116,7 +1116,7 @@ pub fn build_spawn_argv_given(manifest: &AgentManifest, resume_id: Option<&str>,
             if manifest.policy.full_permissions {
                 argv.push("--approve".into());
             }
-            if let Some(id) = resume_id {
+            if let Some(id) = resume_id.or(fresh_session_id) {
                 argv.extend(["--session-id".into(), id.to_owned()]);
             }
             if let Some(m) = given_model(manifest) {
@@ -1187,19 +1187,8 @@ pub fn probe_conversation(cli: CliKind, store: &Store, cwd: &str, conversation_i
             }
         }
         CliKind::Pi => {
-            // Pi stores sessions as JSONL files under `$PI_CODING_AGENT_SESSION_DIR`,
-            // `$PI_CODING_AGENT_DIR/sessions`, or `~/.pi/agent/sessions`.
-            let candidates = [
-                std::env::var_os("PI_CODING_AGENT_SESSION_DIR").map(PathBuf::from),
-                std::env::var_os("PI_CODING_AGENT_DIR").map(|d| PathBuf::from(d).join("sessions")),
-                Some(home.join(".pi/agent/sessions")),
-                Some(home.join(".pi/sessions")),
-            ];
-            for root in candidates.into_iter().flatten() {
-                if let Some(p) = find_file_containing(&root, conversation_id, "jsonl") {
-                    take(&mut probe, p);
-                    break;
-                }
+            if let Some(path) = crate::conversations::pi_record(store, conversation_id) {
+                take(&mut probe, path);
             }
         }
         CliKind::Command => {}
@@ -1525,6 +1514,29 @@ pub fn preview(words: &str) -> String {
 /// while its words were awaited: a resumed conversation's is hundreds of MB.)
 const WORDS_LOOK_MAX: u64 = 64 << 20;
 const WORDS_LOOK_FIRST: u64 = 1 << 20;
+
+/// The latest model named by the harness in the conversation’s own record.
+/// The launcher’s requested model and synthetic messages are not proof.
+pub(crate) fn reported_model(cli: CliKind, path: &Path) -> Option<String> {
+    let mut model = None;
+    let _ = lines_from_end(path, RECORD_LOOK_BYTES, |line| {
+        if !line.contains("\"model\"") {
+            return false;
+        }
+        let Ok(record) = serde_json::from_str::<serde_json::Value>(line) else { return false };
+        let named = match (cli, record["type"].as_str()) {
+            (CliKind::Claude, Some("assistant")) if record["isApiErrorMessage"].as_bool() != Some(true) => record.pointer("/message/model"),
+            (CliKind::Codex, Some("turn_context")) => record.pointer("/payload/model"),
+            (CliKind::Pi, Some("message")) if record.pointer("/message/role").and_then(serde_json::Value::as_str) == Some("assistant") => record.pointer("/message/model"),
+            _ => None,
+        };
+        model = named.and_then(serde_json::Value::as_str)
+            .filter(|id| !id.is_empty() && id.len() <= 128 && id.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'/' | b':')))
+            .map(str::to_owned);
+        model.is_some()
+    });
+    model
+}
 
 /// `path`'s lines from its end, the last first, as far back as `max` bytes, to `take` until
 /// it says it has what it wants. Only whole lines: one cut where the reading stopped is

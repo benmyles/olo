@@ -1,10 +1,12 @@
 //! A person's change to a coding agent's launch settings.
 
+use std::path::PathBuf;
+
 use olo_armada_proto::harness_change::{HarnessChoice, HarnessEffort, HarnessPreview, HarnessSettings, supports_effort};
-use olo_armada_proto::{AgentState, CallerContext, CliKind, Request, ResponseData};
+use olo_armada_proto::{AgentState, CallerContext, CliKind, ConversationChange, InboxKind, MessageEnvelope, Request, ResponseData, UserIdentity, now_ms};
 use serde_json::json;
 
-use super::{ArmadaEngine, RunWork, settle_model};
+use super::{ArmadaEngine, RunHeld, RunWork, settle_model};
 use crate::db::StoredAgent;
 
 type Refusal = (String, String);
@@ -43,7 +45,7 @@ impl ArmadaEngine {
                     return Err(refused("harness_preview_changed", "The agent or its settings changed. Review the change again."));
                 }
                 if preview.changes_harness() {
-                    return Err(refused("harness_change_unavailable", "This host cannot start a different harness for an existing agent."));
+                    return self.take_over(caller, &actor, agent, &preview, &mut held);
                 }
                 if restart_now {
                     if !preview.restart_now {
@@ -52,6 +54,9 @@ impl ArmadaEngine {
                     if let Some(why) = self.start_asks(&mut agent) {
                         return Err(why);
                     }
+                    let id = agent.lineage.conversation_id.as_deref().or(agent.manifest.conversation_id.as_deref())
+                        .ok_or_else(|| refused("harness_next_start", "This agent has no conversation to resume."))?;
+                    self.its_conversation(&agent, &self.store_of(&agent.manifest), id)?;
                     self.withdraw_start(&mut held);
                     self.stop_run_held(&tree_id, &handle, agent.manifest.cli, &agent.state);
                 }
@@ -98,7 +103,7 @@ impl ArmadaEngine {
         };
         let policy = &manifest.policy;
         if different {
-            if !policy.deny_tools.is_empty() || policy.sandbox.is_some() || crate::harness::flags_name_a_mode(cli, &manifest.flags) {
+            if !policy.deny_tools.is_empty() || !policy.deny_commands.is_empty() || policy.sandbox.is_some() || crate::harness::flags_name_a_mode(cli, &manifest.flags) {
                 return Err(refused("launch_restriction", "The old entry names explicit tool or permission restrictions. Review them before changing to a harness that may be unable to enforce them."));
             }
         } else if manifest.flags.iter().any(|flag| {
@@ -109,16 +114,17 @@ impl ArmadaEngine {
         }
         let running = self.ptys.get(&manifest.tree_id, &manifest.handle).is_some_and(|s| s.is_alive());
         let waiting = self.start_waits.lock().unwrap_or_else(|e| e.into_inner()).contains_key(&(manifest.tree_id.clone(), manifest.handle.clone()));
+        let restart_now = !different && resume_with_model(cli) && choice.model.is_some() && agent.lineage.unsure.is_none()
+            && (agent.lineage.conversation_id.is_some() || manifest.conversation_id.is_some());
         Ok(HarnessPreview {
             agent_id: agent.agent_id.clone(),
             source: HarnessSettings { cli, model: manifest.model.clone(), effort: manifest.effort },
+            source_reported_model: agent.lineage.started_with.as_ref().and_then(|start| start.reported_model.clone()),
             target: HarnessSettings { cli: choice.cli, model: choice.model, effort },
             running: running || waiting,
-            restart_now: !different
-                && resume_with_model(cli)
-                && agent.lineage.unsure.is_none()
-                && (agent.lineage.conversation_id.is_some() || manifest.conversation_id.is_some()),
+            restart_now,
             auto_approve_off: different && policy.auto_approve && !choice.cli.auto_approve_answers(),
+            allow_rules_off: if different && !choice.cli.auto_approve_answers() { policy.auto_allow.len() } else { 0 },
             token_pool_off: different && policy.allow_token_pool && crate::pool::provider_of(choice.cli).is_none(),
             account_connectors_off: different && policy.account_mcp && choice.cli == CliKind::Pi,
             account_connectors_always: different && !crate::harness::account_mcp_switch(choice.cli),
@@ -126,12 +132,159 @@ impl ArmadaEngine {
         })
     }
 
+    fn take_over(
+        &self, caller: &CallerContext, actor: &super::activity::Actor, mut old: StoredAgent, preview: &HarnessPreview, held: &mut RunHeld<'_>,
+    ) -> Result<ResponseData, Refusal> {
+        let (tree, handle) = (old.manifest.tree_id.clone(), old.manifest.handle.clone());
+        let dbe = |e: crate::db::DbError| e.refusal();
+        if self.db.handover_pending(&tree, &handle).map_err(dbe)? {
+            return Err(refused("handover_waiting", "The previous handover is still waiting. Start the agent and let it receive that message first."));
+        }
+        if let Some(refusal) = self.start_asks(&mut old) {
+            return Err(refusal);
+        }
+        self.handover_source(&old)?;
+        self.withdraw_start(held);
+        self.stop_run_held(&tree, &handle, old.manifest.cli, &old.state);
+        let at = now_ms();
+        self.pending_briefs.lock().unwrap_or_else(|e| e.into_inner()).remove(&(tree.clone(), handle.clone()));
+        let old = self.db.update_agent(&tree, &handle, |ag| ag.state = AgentState::Stopped).map_err(dbe)?;
+        self.told(&old);
+
+        let stopped = |(code, words): Refusal| (code, format!("{handle} is stopped. {words}"));
+        let record = self.handover_source(&old).map_err(stopped)?;
+        let copy = record.as_ref().map(|(_, path)| super::files::write_handover_copy(self, &old.agent_id, old.manifest.cli, path))
+            .transpose().map_err(|e| stopped(refused("handover_copy", format!("Couldn’t write the readable transcript: {e}."))))?;
+        let reminders = self.db.list_inbox(&tree, &handle, true).map_err(dbe).map_err(stopped)?;
+        let reminders: Vec<_> = reminders.into_iter().filter(|item| item.kind == InboxKind::Reminder).collect();
+        let body = handover_words(&old, at, record.as_ref().map(|(_, path)| path), copy.as_ref(), &reminders);
+        let ids: Vec<_> = reminders.into_iter().map(|item| item.id).collect();
+        let claim = MessageEnvelope::Human {
+            user: caller.user.clone().unwrap_or_else(|| UserIdentity {
+                handle: "operator".into(), display_name: "Operator".into(), email: String::new(),
+                auth_level: olo_armada_proto::AuthLevel::LocalPeer { uid: caller.peer_uid.unwrap_or(0) },
+            }),
+            place: None,
+        };
+        let envelope = self.verified_envelope(caller, &claim, None).map_err(stopped)?;
+        let source_launch = json!({
+            "flags": old.manifest.flags,
+            "env": old.manifest.env.iter().filter(|(key, _)| source_env(key)).collect::<std::collections::BTreeMap<_, _>>(),
+            "provider_account": old.manifest.provider_account,
+            "allow_rules": if preview.allow_rules_off > 0 { old.manifest.policy.auto_allow.as_slice() } else { &[] },
+        });
+        let (new, handover) = self.db.commit_handover(&old, &envelope, &body, &source_launch, |new| {
+            let manifest = &mut new.manifest;
+            let cli = manifest.cli;
+            let mut lineage = std::mem::take(&mut new.lineage);
+            for left in &mut lineage.left {
+                left.cli.get_or_insert(cli);
+            }
+            lineage.conversation_id = record.as_ref().map(|(id, _)| id.clone());
+            lineage.transcript_path = record.as_ref().map(|(_, path)| path.to_string_lossy().into_owned());
+            lineage.begin_afresh(ConversationChange::Harness, at, cli);
+            if let (Some(last), Some((path, _))) = (lineage.left.last_mut(), &copy) {
+                last.plain_copy = Some(path.to_string_lossy().into_owned());
+            }
+            new.lineage.left = lineage.left;
+            new.lineage.prior_session_ids = lineage.prior_session_ids;
+            new.lineage.opened_by_person = lineage.opened_by_person;
+            manifest.cli = preview.target.cli;
+            manifest.model.clone_from(&preview.target.model);
+            manifest.effort = preview.target.effort;
+            manifest.conversation_id = None;
+            manifest.flags.clear();
+            manifest.env.retain(|key, _| !source_env(key));
+            manifest.provider_account = None;
+            if preview.auto_approve_off {
+                manifest.policy.auto_approve = false;
+            }
+            if preview.allow_rules_off > 0 {
+                manifest.policy.auto_allow.clear();
+            }
+            if preview.token_pool_off {
+                manifest.policy.allow_token_pool = false;
+            }
+            if preview.account_connectors_off {
+                manifest.policy.account_mcp = false;
+            }
+            new.usage = Default::default();
+            new.resources = Default::default();
+        }, &ids).map_err(dbe).map_err(stopped)?;
+        self.keep_long_text(&tree, &handle, &handover);
+        self.mark_kept(&tree, &handle);
+        self.told(&new);
+        self.harness_changed(caller, actor, &new, preview);
+        self.start_held(&tree, &handle, caller, held, actor).map(ResponseData::Agent).map_err(|(code, why)| {
+            (code, format!("{handle}'s harness was changed. The handover is kept for its next start. {why}"))
+        })
+    }
+
+    fn handover_source(&self, old: &StoredAgent) -> Result<Option<(String, PathBuf)>, Refusal> {
+        let cli = old.manifest.cli;
+        let id = old.lineage.conversation_id.as_ref().or(old.manifest.conversation_id.as_ref());
+        let store = self.store_of(&old.manifest);
+        if let Some(id) = id {
+            if old.lineage.conversation_cli.is_some_and(|owner| owner != cli) {
+                return Err(refused("foreign_conversation", "The recorded conversation belongs to another harness. Choose this agent’s current conversation first."));
+            }
+            if old.lineage.fresh_unconfirmed && !crate::harness::probe_conversation(cli, &store, &old.manifest.cwd, id).found {
+                return Ok(None);
+            }
+            let path = self.its_conversation(old, &store, id)?;
+            if !path.extension().is_some_and(|ext| ext == "jsonl") {
+                return Err(refused("handover_transcript", "This conversation’s readable native transcript is unavailable. Keep the old harness until it is available."));
+            }
+            return Ok(Some((id.clone(), path)));
+        }
+        if old.last_message.is_some() || old.lineage.step_count > 0 || matches!(old.state, AgentState::Working) {
+            return Err(refused("handover_transcript", "The daemon could not identify the agent’s current conversation. Choose it with oa session use or Advanced… ▸ Conversation before changing its harness."));
+        }
+        Ok(None)
+    }
+
     fn harness_changed(&self, caller: &CallerContext, actor: &super::activity::Actor, agent: &StoredAgent, preview: &HarnessPreview) {
         let tree = &agent.manifest.tree_id;
         let handle = &agent.manifest.handle;
-        let name = |settings: &HarnessSettings| format!("{} ({})", settings.cli.display_name(), settings.model.as_deref().unwrap_or("CLI default"));
-        let detail = json!({ "did": "changed_harness_or_model", "from": preview.source, "to": preview.target });
-        self.person_acted(tree, handle, actor, None, &format!("changed {handle} from {} to {}", name(&preview.source), name(&preview.target)), detail.clone());
+        let from_model = preview.source_reported_model.as_deref().map(str::to_owned).unwrap_or_else(|| format!("entry model {}", preview.source.model.as_deref().unwrap_or("CLI default")));
+        let to_model = preview.target.model.as_deref().unwrap_or("CLI default");
+        let detail = json!({ "did": "changed_harness_or_model", "from": preview.source, "reported_model": preview.source_reported_model, "to": preview.target });
+        self.person_acted(tree, handle, actor, None,
+            &format!("changed {handle} from {} ({from_model}) to {} ({to_model})", preview.source.cli.display_name(), preview.target.cli.display_name()), detail.clone());
         let _ = self.db.record_audit(caller.user.as_ref(), "agent_harness_change", &format!("{tree}/{handle}"), detail);
     }
+}
+
+fn handover_words(
+    old: &StoredAgent, at: i64, native: Option<&PathBuf>, copy: Option<&(PathBuf, u64)>, reminders: &[olo_armada_proto::InboxItem],
+) -> String {
+    use std::fmt::Write as _;
+
+    let manifest = &old.manifest;
+    let handle = &manifest.handle;
+    let cli = manifest.cli.display_name();
+    let model = native.and_then(|path| crate::harness::reported_model(manifest.cli, path))
+        .or_else(|| old.lineage.started_with.as_ref().and_then(|start| start.reported_model.clone()))
+        .map(|model| format!(" ({model})"))
+        .unwrap_or_else(|| manifest.model.as_deref().map(|model| format!(" (entry model {model})")).unwrap_or_default());
+    let time = jiff::Timestamp::from_millisecond(at).map(|ts| ts.strftime("%Y-%m-%d %H:%M UTC").to_string()).unwrap_or_else(|_| at.to_string());
+    let mut text = format!("You are taking over as {handle} from its {cli} run{model}, which ended by {time}.\n");
+    if let (Some(native), Some((copy, bytes))) = (native, copy) {
+        let _ = writeln!(text, "Native transcript ({bytes} bytes): {}", native.display());
+        let _ = writeln!(text, "Plain-text copy: {}", copy.display());
+        text.push_str("Read the transcript in full, in parts if needed. Get up to speed and continue the work.\n");
+    } else {
+        text.push_str("The previous run left no transcript. Review the project and continue the work.\n");
+    }
+    let older: Vec<_> = old.lineage.left.iter().filter_map(|left| left.transcript_path.as_deref()).collect();
+    if !older.is_empty() {
+        let _ = writeln!(text, "Earlier transcripts: {}", older.join(", "));
+    }
+    if !reminders.is_empty() {
+        text.push_str("\nStanding reminders\n");
+        for reminder in reminders {
+            let _ = writeln!(text, "\nFrom {}\n{}", super::deliver::sender_words(&reminder.envelope), reminder.body);
+        }
+    }
+    text
 }

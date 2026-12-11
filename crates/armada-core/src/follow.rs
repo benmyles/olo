@@ -772,7 +772,7 @@ impl ArmadaEngine {
     /// afresh) at its next start. See `Request::SessionUse`.
     pub(super) fn session_use(&self, caller: &CallerContext, tree_id: &str, handle: &str, chosen: Option<String>, chosen_cli: Option<CliKind>) -> Result<ResponseData, (String, String)> {
         let dbe = |e: crate::db::DbError| e.refusal();
-        let _held = self.hold_run(tree_id, handle, RunWork::Choose);
+        let mut held = self.hold_run_queued(tree_id, handle, RunWork::Choose);
         let stored = self.db.get_agent(tree_id, handle).map_err(dbe)?;
         let cli = stored.manifest.cli;
         if let Some(id) = chosen.as_deref() {
@@ -784,6 +784,9 @@ impl ArmadaEngine {
         if let Some(sess) = self.ptys.get(tree_id, handle).filter(|s| s.is_alive()) {
             return Err(("running".into(), format!("`{handle}` is running (pid {}): stop it first to choose its conversation", sess.pid)));
         }
+        if self.db.handover_pending(tree_id, handle).map_err(dbe)? {
+            return Err(("handover_waiting".into(), "Start the agent and let it receive its handover before choosing a conversation.".into()));
+        }
         let store = self.store_of(&stored.manifest);
         let transcript = match &chosen {
             None => None,
@@ -791,6 +794,7 @@ impl ArmadaEngine {
         };
         // (A person's alone, as `access` says: who, and how the host knew them.)
         let by = self.acting(caller)?;
+        self.withdraw_start(&mut held);
         let from = stored.lineage.conversation_id.clone();
         let at = now_ms();
         let now = self
@@ -843,7 +847,7 @@ impl ArmadaEngine {
     /// Conversation `id` as one `stored` may be in, checked by its harness's record: its
     /// record where the agent's harness finds it; refused where it isn't of its folder's,
     /// or is another agent's now.
-    fn its_conversation(&self, stored: &StoredAgent, store: &Store, id: &str) -> Result<PathBuf, (String, String)> {
+    pub(super) fn its_conversation(&self, stored: &StoredAgent, store: &Store, id: &str) -> Result<PathBuf, (String, String)> {
         let refused = |why: String| Err(("not_its_conversation".to_owned(), why));
         if !plain_id(id) {
             return refused(format!("`{id}` isn't a conversation's id"));
@@ -856,14 +860,13 @@ impl ArmadaEngine {
                     return refused(format!("Claude Code has no conversation {id} of {cwd}: its record would be {}", record.display()));
                 }
             }
-            CliKind::Codex | CliKind::Antigravity => match crate::conversations::owner(stored.manifest.cli, store, cwd, id) {
+            CliKind::Codex | CliKind::Antigravity | CliKind::Pi => match crate::conversations::owner(stored.manifest.cli, store, cwd, id) {
                 Owner::Its => {}
                 Owner::Another { folders, .. } => {
                     return refused(format!("{id} is of {} by its record, not of {cwd}", folders.iter().map(|f| f.display().to_string()).collect::<Vec<_>>().join(" and ")));
                 }
                 Owner::Unknown { why, .. } => return refused(format!("{id} couldn't be checked as {cwd}'s: {why}")),
             },
-            CliKind::Pi => return refused("Pi's sessions aren't read on this host: none can be chosen".into()),
             CliKind::Command => return refused("a terminal has no conversation".into()),
         }
         if let Some(other) = self.in_it_now(stored, id) {

@@ -1547,6 +1547,11 @@ impl Db {
     /// [`Db::add_inbox_entry`], with what an entry that isn't a plain message is ([`EntryOf`]).
     #[allow(clippy::too_many_arguments)]
     pub fn add_entry_of(&self, tree_id: &str, handle: &str, body: &str, envelope: &MessageEnvelope, pinned: bool, kind: InboxKind, given: Option<DeliveryRoad>, of: &EntryOf) -> Result<InboxItem, DbError> {
+        Self::add_entry_in(&self.conn.lock().unwrap(), tree_id, handle, body, envelope, pinned, kind, given, of)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn add_entry_in(c: &Connection, tree_id: &str, handle: &str, body: &str, envelope: &MessageEnvelope, pinned: bool, kind: InboxKind, given: Option<DeliveryRoad>, of: &EntryOf) -> Result<InboxItem, DbError> {
         let created_at = now_ms();
         let item = InboxItem {
             id: new_id(),
@@ -1569,7 +1574,6 @@ impl Db {
             files: of.files.clone(),
             about: of.about.clone(),
         };
-        let c = self.conn.lock().unwrap();
         // (Its place in the queue is its row's: entries made in one millisecond keep the
         // order they were made in, `ORDER BY created_at, rowid`.)
         c.execute(
@@ -1611,6 +1615,43 @@ impl Db {
         Ok(())
     }
 
+    /// Save the replacement and its first message together. Standing reminders the
+    /// message includes stay pinned. Their old queue entries are kept for reference
+    /// and stop waiting to be given separately.
+    pub(super) fn commit_handover(
+        &self, agent: &StoredAgent, envelope: &MessageEnvelope, body: &str,
+        source_launch: &serde_json::Value, replace: impl FnOnce(&mut StoredAgent), reminders: &[String],
+    ) -> Result<(StoredAgent, InboxItem), DbError> {
+        let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let tx = write_tx(&c)?;
+        let (tree, handle) = (agent.manifest.tree_id.as_str(), agent.manifest.handle.as_str());
+        let mut now = read_agent(&tx, tree, handle)?;
+        if now.agent_id != agent.agent_id || now.manifest.cli != agent.manifest.cli || now.lineage.conversation_id != agent.lineage.conversation_id || now.lineage.unsure != agent.lineage.unsure {
+            return Err(DbError::Exists("the agent’s conversation changed while it stopped. Review its conversation and try again".into()));
+        }
+        tx.execute(
+            "INSERT INTO previous_harness_launch(agent_id, harness, launch_json) VALUES(?1, ?2, ?3)
+             ON CONFLICT(agent_id, harness) DO UPDATE SET launch_json=excluded.launch_json",
+            params![now.agent_id, now.manifest.cli.as_str(), serde_json::to_string(source_launch)?],
+        )?;
+        let item = Self::add_entry_in(&tx, tree, handle, body, envelope, false, InboxKind::HarnessHandover, None, &EntryOf::default())?;
+        for id in reminders {
+            tx.execute(
+                "UPDATE inbox SET delivered_at = ?1 WHERE tree_id = ?2 AND agent_handle = ?3 AND kind = 'reminder' AND delivered_at IS NULL AND (id = ?4 OR reminder_of = ?4)",
+                params![item.created_at, tree, handle, id],
+            )?;
+        }
+        replace(&mut now);
+        now.updated_at = write_agent(&tx, &now, self.save_time())?;
+        tx.commit()?;
+        Ok((now, item))
+    }
+
+    pub(super) fn handover_pending(&self, tree: &str, handle: &str) -> Result<bool, DbError> {
+        let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        Ok(c.prepare_cached("SELECT 1 FROM inbox WHERE tree_id = ?1 AND agent_handle = ?2 AND kind = 'harness_handover' AND (delivered_at IS NULL OR handing = 1)")?.exists(params![tree, handle])?)
+    }
+
     /// Record a road that passed over the queue without marking any message as given.
     pub(super) fn note_inbox_deferral(&self, tree_id: &str, handle: &str, reason: KeptBecause) -> Result<(), DbError> {
         let reason = serde_json::to_string(&reason)?;
@@ -1636,8 +1677,15 @@ impl Db {
         // wait mostly nothing is. `may` is asked under the lock alone: it counts what it
         // allows.)
         let look = |c: &Connection| -> Result<Option<Vec<InboxItem>>, DbError> {
-            let mut stmt = c.prepare_cached(&format!("SELECT {INBOX_COLUMNS} FROM inbox WHERE tree_id = ?1 AND agent_handle = ?2 AND delivered_at IS NULL ORDER BY created_at ASC, rowid ASC"))?;
-            let kept = stmt.query_map(params![tree_id, handle], |r| inbox_row(r, unknown_sender))?.collect::<Result<Vec<_>, _>>()?;
+            let mut kept = queued_inbox(c, tree_id, handle)?;
+            if let Some(first) = kept.first().filter(|first| first.kind == InboxKind::HarnessHandover) {
+                // Its own turn. Another road must wait until the first has
+                // handed it over, or has put it back for another try.
+                if first.delivered_at.is_some() {
+                    return Ok(None);
+                }
+                kept.truncate(1);
+            }
             Ok(kept.iter().any(&of).then_some(kept))
         };
         let Some((tx, kept)) = look_lock_look(&c, look)? else { return Ok(Vec::new()) };
@@ -1763,8 +1811,12 @@ impl Db {
 
     pub fn list_undelivered_inbox(&self, tree_id: &str, handle: &str) -> Result<Vec<InboxItem>, DbError> {
         let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
-        let mut stmt = c.prepare(&format!("SELECT {INBOX_COLUMNS} FROM inbox WHERE tree_id = ?1 AND agent_handle = ?2 AND delivered_at IS NULL ORDER BY created_at ASC, rowid ASC"))?;
-        let rows = stmt.query_map(params![tree_id, handle], |r| inbox_row(r, unknown_sender))?.collect::<Result<Vec<_>, _>>()?;
+        // Keep the other rows visible for the inbox and the receipt. A road
+        // taking items still waits at a handover that is being given.
+        let mut rows = queued_inbox(&c, tree_id, handle)?;
+        if rows.first().is_some_and(|item| item.delivered_at.is_some()) {
+            rows.remove(0);
+        }
         Ok(rows)
     }
 
@@ -2890,9 +2942,24 @@ fn board_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<BoardEntry> {
 /// The inbox's columns as [`inbox_row`] reads them.
 const INBOX_COLUMNS: &str = "id, tree_id, agent_handle, pinned, body, envelope_json, created_at, delivered_at, consumed_at, last_given_at, edited_at, kind, via, reminder_of, after_compaction, words_by, files, about, kept_because";
 
+fn queued_inbox(c: &Connection, tree: &str, handle: &str) -> Result<Vec<InboxItem>, DbError> {
+    let sql = format!(
+        "SELECT {INBOX_COLUMNS} FROM inbox WHERE tree_id = ?1 AND agent_handle = ?2
+           AND (delivered_at IS NULL OR (kind = 'harness_handover' AND handing = 1))
+           ORDER BY created_at ASC, rowid ASC"
+    );
+    let mut stmt = c.prepare_cached(&sql)?;
+    let mut items = stmt.query_map(params![tree, handle], |r| inbox_row(r, unknown_sender))?.collect::<Result<Vec<_>, _>>()?;
+    if let Some(at) = items.iter().position(|item| item.kind == InboxKind::HarnessHandover) {
+        items[..=at].rotate_right(1);
+    }
+    Ok(items)
+}
+
 fn inbox_kind_str(kind: InboxKind) -> &'static str {
     match kind {
         InboxKind::Message | InboxKind::Unknown => "message",
+        InboxKind::HarnessHandover => "harness_handover",
         InboxKind::Reminder => "reminder",
         InboxKind::KeepGoing => "keep_going",
         InboxKind::JobEnded => "job_ended",
@@ -3250,6 +3317,12 @@ fn init_tables(c: &Connection) -> Result<(), rusqlite::Error> {
             updated_at INTEGER NOT NULL,
             pruned INTEGER NOT NULL DEFAULT 0,
             PRIMARY KEY (tree_id, handle)
+        );
+        CREATE TABLE IF NOT EXISTS previous_harness_launch (
+            agent_id TEXT NOT NULL REFERENCES agents(agent_id) ON DELETE CASCADE,
+            harness TEXT NOT NULL,
+            launch_json TEXT NOT NULL,
+            PRIMARY KEY (agent_id, harness)
         );
         CREATE TABLE IF NOT EXISTS events (
             seq INTEGER PRIMARY KEY AUTOINCREMENT,
