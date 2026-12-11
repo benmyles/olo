@@ -13,6 +13,75 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 14:23 UTC, 2026-12-11: A MacBook Pro 14" (M1 Pro) under Fedora Asahi: its keyboard's top row, its graphics, its power modes and its trackpad (pull requests #11 to #14)
+
+- Four stacked pull requests from one contributor, who runs Olo on a
+  MacBook Pro 14" (M1 Pro) under Fedora Asahi Remix 44: the
+  contributor's four commits from `b31f3a71b` to `515fe80d1` kept as
+  they are, merged in `2e84c277e`, with a follow-up for each from
+  pr-agent-2, Codex (`71aad3fed`, `f39af6698`, `faf750d89`,
+  `95fb194c6`), and a fix in front (`062519da0`: the two failures of the
+  unit layout lint that request 154's part B left on main, About's
+  Repository field cut and a stale settings index). Each pull request's
+  code was read for anything hostile before it was built or run, and
+  none was found.
+  - **The keyboard's top row (#11).** A MacBook's own keyboard on Apple
+    silicon has the Magic Keyboards' row. Its moon key (F6) sent the
+    sleep key, which suspended the computer, and its Fn key and "F-keys
+    first" setting did nothing. app_server now treats it as it treats a
+    Magic Keyboard: the moon is Do Not Disturb, and the row and the
+    Globe key follow Preferences. The keyboard is known by its bus (SPI
+    on M1, the SoC's own on M2 and later), read once when the device is
+    added, and the answer belongs to that input device until it is
+    removed. The follow-up keeps that answer per device: a USB keyboard
+    that reports the same vendor and product IDs keeps its ordinary
+    sleep key. The 13" Pros, whose row is a Touch Bar, are left out.
+    Preferences ▸ Keyboard ▸ Keyboards shows a MacBook's own keyboard
+    first, as Built-in Keyboard, with its F-keys setting; the Globe
+    key's setting, one for every Apple keyboard, is shown once.
+  - **Graphics (#12).** The Mac's GPU and its display controller are on
+    no PCI bus, so both were "GPU GPU", the controller listed as a
+    second GPU. They are now named from the device tree ("Apple GPU",
+    "Apple display controller"). The follow-up identifies the controller
+    by its `apple,display-subsystem` compatible, where the pull request
+    had guessed it from a missing render node. Display and Terminal list
+    only the GPUs that draw; Power lists the controller as Display.
+  - **Power modes (#13).** `apple-cpufreq` offers no energy preference,
+    so Low Latency (Fastest) wrote what Adaptive Performance did. Where
+    a driver offers no preference, Fastest now picks the performance
+    governor; Intel's and AMD's active drivers keep theirs. The
+    follow-up decides by the preferences offered rather than by the
+    driver's name. Power ▸ Current hardware state shows the governor
+    where there is no preference. The pull request's notes for agents
+    were rewritten to keep only facts about that Mac.
+  - **The trackpad (#14).** The touch filter matched only "Apple MTP",
+    so Preferences offered it on the M1's "Apple SPI Trackpad" while the
+    pad was left alone. The filter now covers that pad with a palm model
+    of its own: on a recording of the contributor's hands, Olo's MacBook
+    model (made on M2 pads) caught 12 of 33 palms, because resting palms
+    there are mostly the size of a fingertip; the M1's model catches all
+    33 and takes none of the 69 fingers, and none of 200 made-up still
+    fingertips. The follow-up keeps a trained M1 model in a field of its
+    own (`spi_palm_model`), so an older Olo never runs M1 weights on an
+    M2 pad. It sorts contacts that start together by tracking ID before
+    training holds every fifth back, so the weights come out the same
+    each run; the regenerated model still catches 33 of 33 palms and
+    keeps 69 of 69 fingers. A pad outside Olo's filter now says that
+    libinput's palm rejection handles it, and hides the palm model and
+    click settings that don't apply.
+  - pr-agent-2: app_server 312, olo-system 187, olo-palm 17,
+    olo-protocol 92, Preferences 75, Terminal 118, the kit's base 89 and
+    olo-xdg 48 tests passed; the unit layout lint 47 passed; the whole
+    pre-push run passed on the final commit; the live lint of Keyboards,
+    Display, Power and Touchpad at 1×, 1.5× and 2×, English and German,
+    0 errors. Not run: on an M1 itself (the contributor tested there),
+    and app_server on aarch64 (its sysroot lacks libudev; olo-protocol
+    and olo-palm built there). My run on the landed code: the same eight
+    crates' tests, 940 passed, 0 failed, and the unit layout lint, 47
+    passed; the live lint of Preferences' Keyboard, Display, Power and
+    Touchpad at 1×, 1.5× and 2×, 0 errors in English and German. I read
+    every line and every picture.
+
 ### 13:35 UTC, 2026-12-11: Calendar's close QA: guests' changes, dates in the person's own order, and a check for text cut in fields (request 154, part B)
 
 - The second part of request 154: a close QA of all of Calendar after
