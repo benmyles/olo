@@ -104,6 +104,11 @@ pub enum Request {
     /// Chrome), comes forward, from whatever workspace. For launchers run
     /// without a click to take a token from (a link opened from a shell).
     ActivationToken,
+    /// An activation token for a new toplevel of the running program.
+    /// Its output and workspace are the launcher's when this is asked.
+    LaunchActivationToken {
+        pid: i32,
+    },
     /// BeOS "minimize": hide the window; Deskbar shows it greyed out.
     Minimize {
         id: WindowId,
@@ -908,6 +913,10 @@ pub enum Reply {
     },
     ActivationToken {
         token: String,
+    },
+    LaunchActivationToken {
+        token: String,
+        display: String,
     },
     Windows {
         windows: Vec<WindowInfo>,

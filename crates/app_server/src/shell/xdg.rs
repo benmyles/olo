@@ -1249,7 +1249,17 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             self.place_over_parent(surface);
             self.place_alert(surface);
             self.place_under_pointer(surface);
-            self.place_on_app_workspace(surface);
+            let launch = window.meta().launch_place.borrow_mut().take();
+            if let Some((display, workspace)) = launch {
+                let to = self.space.outputs().find(|o| o.name() == display).cloned();
+                if let Some(to) = to {
+                    self.move_to_display_workspace(window, &to, workspace);
+                } else {
+                    self.move_to_workspace(window, workspace);
+                }
+            } else {
+                self.place_on_app_workspace(surface);
+            }
             self.place_by_app_pin(surface);
             self.place_beside_deskbar(surface);
             // New (not one coming back as it was): it glows a moment, if asked.

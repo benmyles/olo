@@ -760,6 +760,16 @@ impl<BackendData: Backend> AnvilState<BackendData> {
 /// ([`Request::ActivationToken`](olo_protocol::Request::ActivationToken)).
 struct IssuedToken;
 
+/// The place an explicit new-window launch came from.
+struct LaunchPlace {
+    pid: i32,
+    output: String,
+    workspace: u32,
+}
+
+const LAUNCH_TOKEN_LIFETIME: Duration = Duration::from_secs(10);
+const MAX_LAUNCH_TOKENS: usize = 64;
+
 /// Marks a token one of Olo's programs asked for with its user's input
 /// (a notification's banner clicked), noted as it's made: the banner is
 /// gone by the time the app it hands the token to uses it, and a gone
@@ -774,10 +784,30 @@ impl<BackendData: Backend> AnvilState<BackendData> {
     /// about to be started. Anyone who can reach the IPC socket can raise
     /// windows anyway (`Request::Activate`).
     pub fn issue_activation_token(&mut self) -> String {
+        self.activation_token_with(None)
+    }
+
+    pub fn issue_launch_token(&mut self, pid: i32) -> Option<(String, String)> {
+        let display = self.socket_name.clone().filter(|_| pid > 0)?;
+        let output = self.active_output()?;
+        self.xdg_activation_state.retain_tokens(|_, data| {
+            data.user_data.get::<LaunchPlace>().is_none() || data.timestamp.elapsed() < LAUNCH_TOKEN_LIFETIME
+        });
+        if self.xdg_activation_state.tokens().filter(|(_, data)| data.user_data.get::<LaunchPlace>().is_some()).count() >= MAX_LAUNCH_TOKENS {
+            return None;
+        }
+        let place = LaunchPlace { pid, output: output.name(), workspace: self.showing(&output) };
+        Some((self.activation_token_with(Some(place)), display))
+    }
+
+    fn activation_token_with(&mut self, place: Option<LaunchPlace>) -> String {
         // Unused ones don't pile up.
         self.xdg_activation_state.retain_tokens(|_, data| data.timestamp.elapsed() < Duration::from_secs(60));
         let data = XdgActivationTokenData::default();
         data.user_data.insert_if_missing(|| IssuedToken);
+        if let Some(place) = place {
+            data.user_data.insert_if_missing(|| place);
+        }
         let (token, _) = self.xdg_activation_state.create_external_token(data);
         token.to_string()
     }
@@ -798,7 +828,21 @@ impl<BackendData: Backend> XdgActivationHandler for AnvilState<BackendData> {
         true
     }
 
-    fn request_activation(&mut self, _token: XdgActivationToken, token_data: XdgActivationTokenData, surface: WlSurface) {
+    fn request_activation(&mut self, token: XdgActivationToken, token_data: XdgActivationTokenData, surface: WlSurface) {
+        if let Some(place) = token_data.user_data.get::<LaunchPlace>() {
+            if token_data.timestamp.elapsed() < LAUNCH_TOKEN_LIFETIME
+                && surface.client().and_then(|c| client_pid(&c, &self.display_handle)) == Some(place.pid)
+                && let Some(window) = self.window_for_surface(&surface).or_else(|| {
+                    self.parked.0.borrow().iter().find(|w| w.wl_surface().is_some_and(|s| *s == surface)).cloned()
+                })
+                && !window.meta().placed.get()
+                && window.0.toplevel().is_some_and(|t| t.parent().is_none())
+            {
+                self.xdg_activation_state.remove_token(&token);
+                *window.meta().launch_place.borrow_mut() = Some((place.output.clone(), place.workspace));
+            }
+            return;
+        }
         // A window comes forward only when the user just did something in
         // the app that asks (the token carries a recent input serial from
         // the focused client), or when one of our own programs asks: Olo

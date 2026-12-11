@@ -403,7 +403,8 @@ fn main() {
         // A Chrome running on the profile: the link handed to it.
         if let Some(dir) = &dir {
             let argv: Vec<std::ffi::OsString> = std::iter::once(chrome.clone().into_os_string()).chain(chrome_args(&args, on_screen()).into_iter().map(Into::into)).collect();
-            if singleton::hand_over(dir, &argv, token.as_deref()) {
+            let new_window = args.is_empty() || args.iter().any(|a| a == "--new-window" || a.starts_with("--app="));
+            if singleton::hand_over(dir, &argv, token.as_deref(), new_window) {
                 return;
             }
         }

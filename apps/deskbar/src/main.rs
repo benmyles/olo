@@ -356,6 +356,18 @@ impl Chosen {
 /// of its own, is still the person's display's: `on_a_screen`.) Off the
 /// UI thread: each screen's app_server is asked.
 fn launch_unless_on_a_screen(what: Chosen) {
+    // Olo's Chrome launcher gives a newly opened window this display's
+    // activation token, even if the running browser is on a screen.
+    let routed = match &what {
+        Chosen::Ours { bin, .. } => *bin == "olo-chrome",
+        Chosen::Entry(entry) => entry.command().and_then(|command| {
+            command.split_whitespace().next().and_then(|path| std::path::Path::new(path).file_name()).map(|name| name == "olo-chrome")
+        }) == Some(true),
+    };
+    if routed {
+        what.another("google-chrome");
+        return;
+    }
     let _ = std::thread::Builder::new().name("on-a-screen".into()).spawn(move || match on_a_screen(&what) {
         Some((screen, app, ids)) => tell(Msg::Effect(Effect::OnScreen { what: Box::new(what), app, screen: screen.name, label: screen.label, ids })),
         None => what.launch(),

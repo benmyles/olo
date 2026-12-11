@@ -36,7 +36,10 @@ use wayland_client::{
     delegate_noop,
     protocol::{wl_buffer, wl_compositor, wl_output, wl_registry, wl_shm, wl_shm_pool, wl_surface},
 };
-use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
+use wayland_protocols::xdg::{
+    activation::v1::client::xdg_activation_v1,
+    shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base},
+};
 
 struct ServerGuard {
     child: Child,
@@ -220,6 +223,7 @@ struct ClientState {
     compositor: Option<wl_compositor::WlCompositor>,
     shm: Option<wl_shm::WlShm>,
     wm: Option<xdg_wm_base::XdgWmBase>,
+    activation: Option<xdg_activation_v1::XdgActivationV1>,
     outputs: Vec<wl_output::WlOutput>,
     configured: HashMap<ObjectId, usize>,
     configured_sizes: HashMap<ObjectId, (i32, i32)>,
@@ -228,7 +232,7 @@ struct ClientState {
 
 impl ClientState {
     fn new(bind_output: bool) -> Self {
-        Self { bind_output, compositor: None, shm: None, wm: None, outputs: Vec::new(), configured: HashMap::new(), configured_sizes: HashMap::new(), sync_done: 0 }
+        Self { bind_output, compositor: None, shm: None, wm: None, activation: None, outputs: Vec::new(), configured: HashMap::new(), configured_sizes: HashMap::new(), sync_done: 0 }
     }
 }
 
@@ -239,6 +243,7 @@ impl Dispatch<wl_registry::WlRegistry, ()> for ClientState {
                 "wl_compositor" => app.compositor = Some(registry.bind(name, version.min(4), qh, ())),
                 "wl_shm" => app.shm = Some(registry.bind(name, 1, qh, ())),
                 "xdg_wm_base" => app.wm = Some(registry.bind(name, version.min(2), qh, ())),
+                "xdg_activation_v1" => app.activation = Some(registry.bind(name, 1, qh, ())),
                 "wl_output" if app.bind_output => app.outputs.push(registry.bind(name, version.min(4), qh, ())),
                 _ => {}
             }
@@ -277,6 +282,7 @@ delegate_noop!(ClientState: ignore wl_shm_pool::WlShmPool);
 delegate_noop!(ClientState: ignore wl_buffer::WlBuffer);
 delegate_noop!(ClientState: ignore wl_surface::WlSurface);
 delegate_noop!(ClientState: ignore wl_output::WlOutput);
+delegate_noop!(ClientState: ignore xdg_activation_v1::XdgActivationV1);
 impl Dispatch<xdg_toplevel::XdgToplevel, ()> for ClientState {
     fn event(app: &mut Self, toplevel: &xdg_toplevel::XdgToplevel, event: xdg_toplevel::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         if let xdg_toplevel::Event::Configure { width, height, .. } = event {
@@ -462,6 +468,53 @@ fn a_windows_replayed_geometry_is_fitted_to_its_agent_screen() {
     pump_until(&conn, &mut queue, &mut app, Instant::now() + CONFIGURE_HANG_GUARD, "the first configure for the arriving window", |s| s.configured.contains_key(&xdg.id()));
     let (_, expected) = server.output_logical_size();
     assert_eq!(app.configured_sizes[&toplevel.id()], expected);
+}
+
+#[test]
+fn launch_workspace_token_places_only_one_new_window_of_its_program() {
+    const LAUNCH_HANG_GUARD: Duration = Duration::from_secs(75);
+    let server = TestServer::start("1280x800");
+    let (conn, mut queue, mut app) = connect_client(&server, false);
+    let old = TestWindow::new(&server.guard.dir, "Open document", 160, 120, &conn, &mut app, &mut queue);
+    let activation = app.activation.clone().unwrap();
+    let switch = |index| assert!(matches!(server.request(&Request::SwitchWorkspace { index, output: None }), Reply::Ok));
+    let issue = |pid| match server.request(&Request::LaunchActivationToken { pid }) {
+        Reply::LaunchActivationToken { token, display } => {
+            assert_eq!(server.wayland_socket.file_name().unwrap(), display.as_str());
+            token
+        }
+        reply => panic!("launch token refused: {reply:?}"),
+    };
+    switch(1);
+    let pid = i32::try_from(std::process::id()).unwrap();
+    let token = issue(pid);
+    let foreign = issue(pid + 1);
+    switch(0);
+
+    activation.activate(token.clone(), &old.surface);
+    let qh = queue.handle();
+    let compositor = app.compositor.clone().unwrap();
+    let wm = app.wm.clone().unwrap();
+    let mut windows = Vec::new();
+    for (title, token, expected_workspace) in [
+        ("Wrong program", &foreign, 0),
+        ("Launched document", &token, 1),
+        ("Repeat token", &token, 0),
+    ] {
+        let surface = compositor.create_surface(&qh, ());
+        let xdg = wm.get_xdg_surface(&surface, &qh, ());
+        let toplevel = xdg.get_toplevel(&qh, ());
+        toplevel.set_title(title.into());
+        surface.commit();
+        pump_until(&conn, &mut queue, &mut app, Instant::now() + LAUNCH_HANG_GUARD, "the launched window's first configure", |s| s.configured.contains_key(&xdg.id()));
+        activation.activate(token.clone(), &surface);
+        surface.attach(Some(&old.buffer), 0, 0);
+        surface.commit();
+        sync_with_deadline(&conn, &mut queue, &mut app, LAUNCH_HANG_GUARD, "the launched window's first picture");
+        let opened = server.list_windows().into_iter().find(|w| w.title == title).expect("the launched window mapped");
+        assert_eq!(opened.workspace, expected_workspace, "{title}");
+        windows.push((surface, xdg, toplevel));
+    }
 }
 
 #[test]

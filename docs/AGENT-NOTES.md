@@ -7360,6 +7360,17 @@ above is of the days before). What met:
   cleanly on a side that binds no `wl_output` (using
   `wp_fractional_scale_v1`), and handles keymap re-sends cleanly as
   typing alternates between the two desktops.
+- **Chrome's singleton and the place of a new window (request 150):**
+  on stock `3d8871fb2` a two-window split left `where PID` on the
+  desktop. Launching the same profile from the screen opened on the
+  desktop. With one visible window, `olo-screen take` moved both
+  Chrome connections and `where PID` named the screen. The same
+  desktop launch then opened there. Chrome 159 on Wayland acknowledged
+  configure, sent `xdg_activation_v1.activate(token, surface)`, then
+  attached its first buffer. The singleton passes the token as an argument.
+  The running process keeps its original Wayland environment. To check the
+  other output, start app_server’s headless `Record` IPC before launching
+  Chrome and inspect the recorded frames.
 - **Fedora `PackageKit` DNF5 backend empty-sack wedge (2026-12-03):**
   when `packagekitd` has idled out (5 min `ShutdownTimeout`) and a
   `dnf` transaction finishes, RPM's `notify_packagekit.so` (`tsm_post`)

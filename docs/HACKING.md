@@ -25895,7 +25895,8 @@ person's moves). `moving::move_windows` groups the windows by program:
   (`wlproxy/src/client/split.rs`), leaving the program's other windows
   where they are (and Deskbar's `on_a_screen` checks `opens_here(pid)`
   via `where PID` so choosing the app in Deskbar opens a new window
-  where the program's own connection is). A proxy from before `version`
+  where the program's own connection is). Olo's Chrome launches use
+  the launcher’s display and workspace. A proxy from before `version`
   2 refuses a single-window move (`OLD_PROXY`) and says to quit and
   reopen the program once.
 
@@ -25908,6 +25909,17 @@ original compositor restores its saved size and place.
 Live fits the captured output to the picture well. The Wayland subsurface,
 image outline and hit testing use that rectangle. Live clips the control
 overlay to the well. Local GPU frames use the compositor’s buffer directly.
+
+For a new Chrome window in a running Chrome profile, `olo-chrome` asks
+its launcher’s app_server for an activation token with the output,
+workspace and browser PID. It tells the browser’s proxy the token’s
+origin and sends the token through Chrome’s singleton. The compositor
+accepts the token once, on a new toplevel from that PID. The proxy waits
+for the activation request that names the new surface before it sends
+the first buffer. Menus and dialogs with a parent use the parent’s
+connection. After a whole move, a window with no launch location opens
+with Chrome on the screen until the program comes home. That includes
+links opened by another program without a token.
 
 A moved kit app is started with `OLO_MOVED` (claimed as it starts), so it
 never hands itself to a copy already running there (`instance::forward`

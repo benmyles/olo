@@ -643,6 +643,7 @@ impl<B: Backend + 'static> AnvilState<B> {
                 | Request::PointerDisplay
                 | Request::PowerStatus
                 | Request::ActivationToken
+                | Request::LaunchActivationToken { .. }
                 | Request::Timings { .. }
                 | Request::HoldLoop { .. }
                 | Request::Frames
@@ -697,6 +698,10 @@ impl<B: Backend + 'static> AnvilState<B> {
                 Reply::ArrangementUndo { undo, redo }
             }
             Request::ActivationToken => Reply::ActivationToken { token: self.issue_activation_token() },
+            Request::LaunchActivationToken { pid } => match self.issue_launch_token(pid) {
+                Some((token, display)) => Reply::LaunchActivationToken { token, display },
+                None => Reply::Error { message: "This display cannot issue a launch location.".into() },
+            },
             Request::Activate { id } => match self.window_by_id(id) {
                 Some(w) => {
                     self.restore_window(&w);

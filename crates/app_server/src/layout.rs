@@ -631,6 +631,10 @@ impl<B: Backend + 'static> AnvilState<B> {
         if window.meta().placed.get() || window.meta().returning.borrow().is_some() || window.meta().pip.get() {
             return;
         }
+        if window.meta().launch_place.borrow().is_some() {
+            self.fit_first_screen_configure(surface, &window);
+            return;
+        }
         let Some(p) = self.take_placement(&window) else {
             self.fit_first_screen_configure(surface, &window);
             return;
@@ -675,6 +679,10 @@ impl<B: Backend + 'static> AnvilState<B> {
         }
         // Claimed at its first commit, or (its title came later) now.
         let claimed = meta.returning.borrow_mut().take();
+        if meta.launch_place.borrow().is_some() {
+            self.layout.extend(claimed);
+            return true;
+        }
         let Some(p) = claimed.or_else(|| self.take_placement(&window)) else { return true };
         // An app started again whose windows are pinned (the window
         // menu's Pin ▸): its pin is where it goes, on the display and
