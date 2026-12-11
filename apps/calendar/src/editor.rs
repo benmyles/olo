@@ -12,7 +12,7 @@ use olo_calendar::event::{Answer, GuestEdit, When};
 use olo_kit::{
     Bounds, Child, Cx, Element, FontWeight, InteractiveElement as _, IntoElement as _, KeyDownEvent, Messenger, ParentElement as _, ScrollHandle, SharedString, Styled as _, View, WindowHandle,
     WindowOptions, agent, canvas, div, metrics as m, point, px, style, theme,
-    widgets::{Button, CheckBox, MenuField, ScrollView, StringView, TextControl, TextField, TextFieldEvent, button_row, button_width, text_field},
+    widgets::{Button, CheckBox, MenuField, ScrollView, StringView, TextControl, TextField, TextFieldEvent, button_row, button_width, divider_for, text_field},
 };
 
 use crate::{
@@ -479,6 +479,7 @@ impl View for Editor {
     fn body(&mut self, cx: &mut Cx<Self>) -> Element {
         let p = theme::palette();
         let existing = self.target != Target::New;
+        let divider = DIVIDER.max(divider_for(&["Title:", "Where:", "Calendar:", "Starts:", "Ends:", "Repeats:", "Until:", "Reminder:", "Going:", "Invite:", "Notes:"]));
         let row = || div().w_full().flex().flex_row().items_center().gap(px(m::TIGHT));
         let names: Vec<SharedString> = self.calendars.iter().map(|c| SharedString::from(c.1.clone())).collect();
         let mut col = div()
@@ -495,37 +496,37 @@ impl View for Editor {
                     cx.send(Edit::Cancel);
                 }
             }))
-            .child(TextControl::new(cx, &self.title).label("Title:").divider(DIVIDER))
-            .child(TextControl::new(cx, &self.location).label("Where:").divider(DIVIDER))
+            .child(TextControl::new(cx, &self.title).label("Title:").divider(divider))
+            .child(TextControl::new(cx, &self.location).label("Where:").divider(divider))
             // (An event there stays in its calendar.)
             .child(
                 MenuField::new("event-calendar", names, self.calendar)
                     .label("Calendar:")
-                    .divider(DIVIDER)
-                    .width(DIVIDER + DAY_FIELD)
+                    .divider(divider)
+                    .width(divider + DAY_FIELD)
                     .enabled(!existing && self.calendars.len() > 1)
                     .on_change(cx.msg_with(|i: &usize| Edit::Calendar(*i))),
             )
-            .child(div().pl(px(DIVIDER)).child(CheckBox::new("All day", self.all_day).id("all-day").enabled(self.editable).on_toggle(cx.msg_with(|on: &bool| Edit::AllDay(*on)))));
-        let mut starts = row().child(TextControl::new(cx, &self.start_day).label("Starts:").divider(DIVIDER).width(DIVIDER + DAY_FIELD));
-        let mut ends = row().child(TextControl::new(cx, &self.end_day).label("Ends:").divider(DIVIDER).width(DIVIDER + DAY_FIELD));
+            .child(div().pl(px(divider)).child(CheckBox::new("All day", self.all_day).id("all-day").enabled(self.editable).on_toggle(cx.msg_with(|on: &bool| Edit::AllDay(*on)))));
+        let mut starts = row().child(TextControl::new(cx, &self.start_day).label("Starts:").divider(divider).width(divider + DAY_FIELD));
+        let mut ends = row().child(TextControl::new(cx, &self.end_day).label("Ends:").divider(divider).width(divider + DAY_FIELD));
         if !self.all_day {
             starts = starts.child(TextControl::new(cx, &self.start_time).width(TIME_FIELD));
             ends = ends.child(TextControl::new(cx, &self.end_time).width(TIME_FIELD));
         }
         col = col.child(starts).child(ends);
         if let Some(clock) = &self.clock {
-            col = col.child(div().pl(px(DIVIDER)).child(StringView::new(olo_kit::tr!("Times in {}.", clock)).small(true).dim(true).height(m::LABEL_ROW)));
+            col = col.child(div().pl(px(divider)).child(StringView::new(olo_kit::tr!("Times in {}.", clock)).small(true).dim(true).height(m::LABEL_ROW)));
         }
         let repeats: Vec<SharedString> = self.repeats.iter().map(|r| SharedString::from(r.name())).collect();
-        col = col.child(MenuField::new("event-repeat", repeats, self.repeat).label("Repeats:").divider(DIVIDER).width(DIVIDER + DAY_FIELD).enabled(self.editable).on_change(cx.msg_with(|i: &usize| Edit::Repeat(*i))));
+        col = col.child(MenuField::new("event-repeat", repeats, self.repeat).label("Repeats:").divider(divider).width(divider + DAY_FIELD).enabled(self.editable).on_change(cx.msg_with(|i: &usize| Edit::Repeat(*i))));
         if !matches!(self.repeats[self.repeat], Repeat::Never | Repeat::Other(_)) {
-            col = col.child(TextControl::new(cx, &self.until).label("Until:").divider(DIVIDER).width(DIVIDER + DAY_FIELD));
+            col = col.child(TextControl::new(cx, &self.until).label("Until:").divider(divider).width(divider + DAY_FIELD));
         }
         let reminders: Vec<SharedString> = REMINDERS.iter().map(|r| SharedString::from(r.1)).collect();
         // (One it has that isn't offered shows as the nearest longer.)
         let reminder = REMINDERS.iter().position(|r| r.0 == self.reminder).or_else(|| REMINDERS.iter().position(|r| r.0 >= self.reminder)).unwrap_or(0);
-        col = col.child(MenuField::new("event-reminder", reminders, reminder).label("Reminder:").divider(DIVIDER).width(DIVIDER + DAY_FIELD).enabled(self.editable || self.invitation.is_some()).on_change(cx.msg_with(|i: &usize| Edit::Reminder(*i))));
+        col = col.child(MenuField::new("event-reminder", reminders, reminder).label("Reminder:").divider(divider).width(divider + DAY_FIELD).enabled(self.editable || self.invitation.is_some()).on_change(cx.msg_with(|i: &usize| Edit::Reminder(*i))));
         // An invitation: what the person answers, and who else is asked.
         if let Some(going) = self.going {
             let unanswered = self.invitation.as_ref().is_some_and(|invitation| invitation.answer == Answer::NotYet);
@@ -533,12 +534,12 @@ impl View for Editor {
             let at = choices.iter().position(|(answer, _)| *answer == going).unwrap_or(0);
             let offered = choices.iter().map(|(_, name)| SharedString::from(*name)).collect();
             let chosen = cx.msg_with(move |i: &usize| choices.get(*i).map_or(Edit::KeepGoing, |&(answer, _)| Edit::Going(answer)));
-            col = col.child(MenuField::new("event-going", offered, at).label("Going:").divider(DIVIDER).width(DIVIDER + DAY_FIELD).on_change(chosen));
+            col = col.child(MenuField::new("event-going", offered, at).label("Going:").divider(divider).width(divider + DAY_FIELD).on_change(chosen));
         }
         // Who's invited, where that's the person's to say (saving it is
         // what invites them), and what each has answered.
         if let Some(invite) = &self.invite {
-            col = col.child(TextControl::new(cx, invite).label("Invite:").divider(DIVIDER));
+            col = col.child(TextControl::new(cx, invite).label("Invite:").divider(divider));
         }
         if !self.guests.is_empty() {
             col = col.child(self.guest_list());
@@ -546,7 +547,7 @@ impl View for Editor {
         // Notes: several lines, in a scroll view (its bar while they
         // overflow), its frame the keyboard's while they have it.
         let notes_focused = self.notes.read(cx).is_focused();
-        col = col.child(div().w_full().flex().flex_row().child(div().w(px(DIVIDER)).flex_shrink_0().child(StringView::new("Notes:"))).child(div().flex_1().min_w_0().h(px(NOTES)).child(
+        col = col.child(div().w_full().flex().flex_row().child(div().w(px(divider)).flex_shrink_0().child(StringView::new("Notes:"))).child(div().flex_1().min_w_0().h(px(NOTES)).child(
             ScrollView::new(&self.notes_scroll).auto_hide(true).focused(notes_focused).background(p.document_background).child(
                 // (All of the box takes a click, as a text view's does: below
                 // the text, the caret goes to its end. The field alone is as
@@ -562,7 +563,7 @@ impl View for Editor {
             ),
         )));
         if let Some(wrong) = &self.wrong {
-            col = col.child(div().pl(px(DIVIDER)).child(StringView::new(wrong.clone()).wrap(true).color(style::c(p.failure))));
+            col = col.child(div().pl(px(divider)).child(StringView::new(wrong.clone()).wrap(true).color(style::c(p.failure))));
         }
         let wide = button_width("Cancel", false).max(button_width("Save", false)).max(button_width("Delete", false));
         let mut buttons = div().w_full().mt(px(m::TIGHT)).flex().flex_row().items_center();
