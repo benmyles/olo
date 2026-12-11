@@ -2113,15 +2113,18 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             self.retile(window, tile);
             return;
         }
+        // A step of a glide can already fit while its destination no
+        // longer does. Compare the fit with where the glide will end.
+        let destination = || self.glide_goal(window).map(|(frame, _)| frame).or_else(|| self.heading_frame(window));
         // (Zoomed to a part: that part of the room as it is now.)
         if let Some(frame) = self.part_zoom_frame(window) {
-            if self.heading_frame(window) != Some(frame) {
+            if destination() != Some(frame) {
                 self.set_frame(window, frame, false);
             }
             return;
         }
         if let Some(z) = Self::zoomed_along(window) {
-            let (Some(area), Some(frame)) = (self.zoom_area(window), self.heading_frame(window)) else { return };
+            let (Some(area), Some(frame)) = (self.zoom_area(window), destination()) else { return };
             let fitted = zoom_along(frame, area, z.axis);
             if fitted != frame {
                 self.set_frame(window, fitted, false);

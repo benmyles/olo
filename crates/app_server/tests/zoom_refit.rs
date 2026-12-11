@@ -18,10 +18,13 @@ use std::{
     },
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
+    sync::mpsc,
+    thread::{self, JoinHandle},
     time::{Duration, Instant},
 };
 
-use olo_protocol::{Reply, Request, WindowInfo};
+use olo_protocol::{Frame, Reply, Request, WindowInfo};
+use tempfile::TempDir;
 use wayland_client::{
     Connection, Dispatch, EventQueue, QueueHandle, delegate_noop,
     protocol::{wl_buffer, wl_callback, wl_compositor, wl_registry, wl_shm, wl_shm_pool, wl_surface},
@@ -31,7 +34,8 @@ use wayland_protocols_wlr::layer_shell::v1::client::{zwlr_layer_shell_v1, zwlr_l
 
 struct Server {
     child: Child,
-    dir: PathBuf,
+    log_writer: Option<JoinHandle<()>>,
+    dir: TempDir,
     wayland: PathBuf,
     ipc: PathBuf,
 }
@@ -40,19 +44,20 @@ impl Drop for Server {
     fn drop(&mut self) {
         let _ = self.child.kill();
         let _ = self.child.wait();
-        let _ = std::fs::remove_dir_all(&self.dir);
+        if let Some(writer) = self.log_writer.take() {
+            let _ = writer.join();
+        }
     }
 }
 
 impl Server {
     fn start() -> Self {
-        let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
-        let dir = PathBuf::from("/var/tmp").join(format!("olo-zoom-refit-test-{}-{stamp}", std::process::id()));
-        std::fs::DirBuilder::new().mode(0o700).create(&dir).expect("scratch dir under /var/tmp");
-        let (runtime, home) = (dir.join("runtime"), dir.join("home"));
+        let dir = tempfile::Builder::new().prefix("zr.").tempdir().expect("a private zoom refit directory");
+        let (runtime, home) = (dir.path().join("r"), dir.path().join("h"));
         std::fs::DirBuilder::new().mode(0o700).create(&runtime).unwrap();
         std::fs::DirBuilder::new().mode(0o700).create(&home).unwrap();
-        let log = dir.join("stderr.log");
+        let log = dir.path().join("app_server.log");
+        let mut log_file = File::create(&log).unwrap();
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_olo-app-server"));
         cmd.args(["--headless", "1280x800"])
             .env_clear()
@@ -63,40 +68,62 @@ impl Server {
             .env("XDG_STATE_HOME", home.join(".local/state"))
             .env("XDG_DATA_HOME", home.join(".local/share"))
             .env("OLO_REALTIME", "0")
+            .env("RUST_LOG", "info")
             // Test compositors draw in software, never on the person's GPU.
             .env("OLO_HEADLESS_RENDERER", "software")
             .env("LIBGL_ALWAYS_SOFTWARE", "1")
             .env("GALLIUM_DRIVER", "llvmpipe")
             .env("LP_NUM_THREADS", "2")
-            .stdout(Stdio::null())
-            .stderr(Stdio::from(File::create(&log).unwrap()));
+            .stdout(Stdio::piped())
+            .stderr(Stdio::from(log_file.try_clone().unwrap()));
         if let Some(mesa) = ["/usr/share/glvnd/egl_vendor.d/50_mesa.json", "/etc/glvnd/egl_vendor.d/50_mesa.json"].into_iter().find(|p| Path::new(p).is_file()) {
             cmd.env("__EGL_VENDOR_LIBRARY_FILENAMES", mesa);
         }
-        let child = cmd.spawn().expect("spawn headless olo-app-server");
-        let mut server = Server { child, dir, wayland: PathBuf::new(), ipc: PathBuf::new() };
-        let deadline = Instant::now() + Duration::from_secs(15);
-        loop {
-            if let Ok(Some(status)) = server.child.try_wait() {
-                panic!("olo-app-server exited early ({status}):\n{}", std::fs::read_to_string(&log).unwrap_or_default());
+        let mut child = cmd.spawn().expect("spawn headless olo-app-server");
+        let stdout = child.stdout.take().unwrap();
+        let (ready, listening) = mpsc::sync_channel(1);
+        let log_writer = thread::spawn(move || {
+            let mut ready = Some(ready);
+            for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+                let _ = writeln!(log_file, "{line}");
+                if line.contains("IPC listening")
+                    && let Some(ready) = ready.take()
+                {
+                    let _ = ready.send(());
+                }
             }
-            let names: Vec<PathBuf> = std::fs::read_dir(&runtime).map(|d| d.flatten().map(|e| e.path()).collect()).unwrap_or_default();
-            let name = |p: &PathBuf| p.file_name().unwrap().to_string_lossy().into_owned();
-            let wl = names.iter().find(|p| name(p).starts_with("wayland-") && !name(p).ends_with(".lock"));
-            let ipc = names.iter().find(|p| name(p).starts_with("olo-wayland-") && name(p).ends_with(".sock"));
-            if let (Some(wl), Some(ipc)) = (wl, ipc)
-                && matches!(ask(ipc, &Request::Ping), Ok(Reply::Pong { .. }))
-            {
-                (server.wayland, server.ipc) = (wl.clone(), ipc.clone());
-                return server;
-            }
-            assert!(Instant::now() < deadline, "olo-app-server's sockets never came:\n{}", std::fs::read_to_string(&log).unwrap_or_default());
-            std::thread::sleep(Duration::from_millis(20));
-        }
+        });
+        // The runtime directory starts empty, so the server takes its
+        // first display name. Wait for its listener before connecting.
+        let server = Server { child, log_writer: Some(log_writer), dir, wayland: runtime.join("wayland-1"), ipc: runtime.join("olo-wayland-1.sock") };
+        listening.recv_timeout(Duration::from_secs(15)).unwrap_or_else(|e| panic!("wait for the app_server IPC listener ({e}):\n{}", std::fs::read_to_string(&log).unwrap_or_default()));
+        assert!(matches!(server.request(&Request::Ping), Reply::Pong { .. }));
+        server
     }
 
     fn request(&self, req: &Request) -> Reply {
-        ask(&self.ipc, req).expect("ipc request")
+        self.requests(&[req]).pop().expect("ipc reply")
+    }
+
+    fn requests(&self, requests: &[&Request]) -> Vec<Reply> {
+        let mut stream = UnixStream::connect(&self.ipc).expect("connect to IPC");
+        stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        stream.set_write_timeout(Some(Duration::from_secs(5))).unwrap();
+        let mut batch = Vec::new();
+        for req in requests {
+            writeln!(batch, "{}", serde_json::to_string(req).unwrap()).unwrap();
+        }
+        // One write queues all requests for the same IPC dispatch.
+        assert_eq!(stream.write(&batch).unwrap(), batch.len(), "send the IPC batch");
+        let mut reader = BufReader::new(stream);
+        requests
+            .iter()
+            .map(|_| {
+                let mut line = String::new();
+                reader.read_line(&mut line).expect("read IPC reply");
+                serde_json::from_str(line.trim()).unwrap_or_else(|e| panic!("bad reply {line:?}: {e}"))
+            })
+            .collect()
     }
 
     fn margin(&self) -> i32 {
@@ -107,26 +134,6 @@ impl Server {
     fn window(&self) -> WindowInfo {
         let Reply::Windows { windows } = self.request(&Request::ListWindows) else { panic!("no windows") };
         windows.into_iter().find(|w| w.app_id == "olo.test.zoom-refit").expect("the test window")
-    }
-
-    /// The test window's frame once it stops changing, as (x, y, width,
-    /// height).
-    fn settled_frame(&self) -> (i32, i32, i32, i32) {
-        let read = || {
-            let f = self.window().frame.expect("on screen");
-            (f.x, f.y, f.width, f.height)
-        };
-        let deadline = Instant::now() + Duration::from_secs(5);
-        let mut last = read();
-        loop {
-            std::thread::sleep(Duration::from_millis(100));
-            let now = read();
-            if now == last {
-                return now;
-            }
-            assert!(Instant::now() < deadline, "the window's frame never settled: {now:?}");
-            last = now;
-        }
     }
 
     /// The display's room for windows inside the margins: where a window
@@ -143,15 +150,6 @@ impl Server {
         assert_eq!(scale.fract(), 0.0, "the test draws at a whole scale");
         scale as i32
     }
-}
-
-fn ask(path: &Path, req: &Request) -> std::io::Result<Reply> {
-    let mut stream = UnixStream::connect(path)?;
-    stream.set_read_timeout(Some(Duration::from_secs(5)))?;
-    writeln!(stream, "{}", serde_json::to_string(req).unwrap())?;
-    let mut line = String::new();
-    BufReader::new(stream).read_line(&mut line)?;
-    serde_json::from_str(line.trim()).map_err(|e| std::io::Error::other(format!("bad reply {line:?}: {e}")))
 }
 
 /// A client that answers configures only when told to (`answer`): an
@@ -249,6 +247,31 @@ struct Window {
 /// Room for a buffer of the whole display at scale 2.
 const POOL: usize = 2560 * 1600 * 4;
 
+/// Wait for a protocol event with a hang guard.
+fn pump_until(queue: &mut EventQueue<Client>, client: &mut Client, what: &str, done: impl Fn(&Client) -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        queue.flush().expect("flush Wayland requests");
+        queue.dispatch_pending(client).expect("dispatch Wayland events");
+        if done(client) {
+            return;
+        }
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        assert!(!remaining.is_zero(), "wait for {what}");
+        if let Some(guard) = queue.prepare_read() {
+            let mut fd = libc::pollfd { fd: guard.connection_fd().as_raw_fd(), events: libc::POLLIN, revents: 0 };
+            // SAFETY: fd describes one descriptor held open by the guard.
+            let n = unsafe { libc::poll(&mut fd, 1, remaining.as_millis().max(1) as i32) };
+            if n > 0 {
+                guard.read().expect("read Wayland events");
+            } else if n < 0 {
+                let e = std::io::Error::last_os_error();
+                assert_eq!(e.kind(), std::io::ErrorKind::Interrupted, "poll Wayland events: {e}");
+            }
+        }
+    }
+}
+
 impl Window {
     fn open(server: &Server) -> Self {
         let conn = Connection::from_socket(UnixStream::connect(&server.wayland).expect("connect")).expect("wayland connection");
@@ -256,14 +279,14 @@ impl Window {
         let qh = queue.handle();
         let _registry = conn.display().get_registry(&qh, ());
         let mut client = Client::default();
-        while client.compositor.is_none() || client.shm.is_none() || client.wm.is_none() || client.layers.is_none() {
-            queue.blocking_dispatch(&mut client).expect("globals");
-        }
+        let _registered = conn.display().sync(&qh, ());
+        pump_until(&mut queue, &mut client, "the Wayland registry round trip", |c| c.synced == 1);
+        assert!(client.compositor.is_some() && client.shm.is_some() && client.wm.is_some() && client.layers.is_some(), "the server's required Wayland globals");
         let surface = client.compositor.as_ref().unwrap().create_surface(&qh, ());
         let xdg = client.wm.as_ref().unwrap().get_xdg_surface(&surface, &qh, ());
         let toplevel = xdg.get_toplevel(&qh, ());
         toplevel.set_app_id("olo.test.zoom-refit".into());
-        let path = server.dir.join("shm.bin");
+        let path = server.dir.path().join("shm.bin");
         let file = OpenOptions::new().read(true).write(true).create(true).truncate(true).open(&path).unwrap();
         file.set_len(POOL as u64).unwrap();
         let pool = client.shm.as_ref().unwrap().create_pool(file.as_fd(), POOL as i32, &qh, ());
@@ -276,24 +299,8 @@ impl Window {
         w
     }
 
-    /// Wait (with a deadline) for the compositor's events until `done`.
     fn pump_until(&mut self, what: &str, done: impl Fn(&Client) -> bool) {
-        let deadline = Instant::now() + Duration::from_secs(5);
-        loop {
-            self.queue.flush().expect("flush");
-            self.queue.dispatch_pending(&mut self.client).expect("dispatch");
-            if done(&self.client) {
-                return;
-            }
-            assert!(Instant::now() < deadline, "timed out waiting for {what}");
-            if let Some(guard) = self.queue.prepare_read() {
-                let mut pfd = libc::pollfd { fd: guard.connection_fd().as_raw_fd(), events: libc::POLLIN, revents: 0 };
-                // SAFETY: one valid pollfd for the connection's fd.
-                if unsafe { libc::poll(&mut pfd, 1, 50) } > 0 {
-                    guard.read().expect("read");
-                }
-            }
-        }
+        pump_until(&mut self.queue, &mut self.client, what, done);
     }
 
     /// A round trip: every event the compositor has sent is in.
@@ -315,21 +322,21 @@ impl Window {
         self.draw(&surface, (w, h));
     }
 
-    /// Answer every configure as it comes, until none has come for a
-    /// while: the window drawn where it ends.
-    fn settle(&mut self) {
+    /// Answer every configure until ListWindows says the compositor has
+    /// finished moving and the client has drawn what it asked for.
+    fn settle(&mut self, server: &Server) -> Frame {
         let deadline = Instant::now() + Duration::from_secs(5);
-        let mut quiet = Instant::now();
         loop {
             self.sync();
             if !self.client.unanswered.is_empty() {
                 self.answer();
-                quiet = Instant::now();
-            } else if quiet.elapsed() > Duration::from_millis(300) {
-                return;
+            } else {
+                let w = server.window();
+                if !w.settling {
+                    return w.frame.expect("the settled window is on screen");
+                }
             }
-            assert!(Instant::now() < deadline, "configures never stopped coming");
-            std::thread::sleep(Duration::from_millis(20));
+            assert!(Instant::now() < deadline, "wait for the zoomed window to settle");
         }
     }
 
@@ -370,56 +377,75 @@ impl Window {
     }
 }
 
-#[test]
-fn a_zoomed_window_slow_to_answer_ends_at_the_rooms_size() {
+/// Deskbar returns before the client answers the width it was asked
+/// for when Deskbar folded. The latest configure must put it back.
+fn deskbar_returns_before_the_client_draws(horizontal_only: bool) {
     let server = Server::start();
     let mut window = Window::open(&server);
     let bar = window.deskbar(200);
 
-    // Zoomed beside Deskbar, drawn at the room's size.
-    window.toplevel.set_maximized();
-    window.sync();
-    window.answer();
-    let zoomed = server.zoom_area();
-    let frame = server.window().frame.expect("on screen");
-    assert_eq!((frame.width, frame.height), zoomed, "zoomed beside Deskbar at first");
+    if horizontal_only {
+        let reply = server.request(&Request::RunShortcut { id: "zoom-horizontal".into(), window: Some(server.window().id) });
+        assert!(matches!(reply, Reply::Ok), "{reply:?}");
+    } else {
+        window.toplevel.set_maximized();
+    }
+    let before = window.settle(&server);
+    let room = server.zoom_area();
+    assert_eq!(before.width, room.0, "the zoom first fits beside the expanded Deskbar");
+    if !horizontal_only {
+        assert_eq!(before.height, room.1);
+    }
+    let drawn = window.drawn;
 
-    // Deskbar folds away: the window is asked for the whole width, and
-    // doesn't answer yet...
     window.fold(&bar, 30);
-    assert!(server.zoom_area().0 > zoomed.0, "Deskbar's room given to the windows");
-    assert!(!window.client.unanswered.is_empty(), "asked for the wider room");
-    // ...and Deskbar comes back before it does: it still drew the size
-    // beside Deskbar, but was last asked the wider one, so it must be
-    // asked again.
+    assert!(server.zoom_area().0 > room.0, "Deskbar gives the room back");
+    let wider = window.client.unanswered.last().expect("the folded Deskbar prompts a wider configure");
+    assert!(wider.1.0 > drawn.0, "the configure asks for the wider room");
+    assert_eq!(window.drawn, drawn, "the client still has its old buffer attached");
+
     window.fold(&bar, 200);
-    assert_eq!(server.zoom_area(), zoomed);
-    window.answer();
-    let frame = server.window().frame.expect("on screen");
-    assert_eq!((frame.width, frame.height), zoomed, "left at the size of a room that's gone");
+    assert_eq!(server.zoom_area(), room);
+    // `fold` committed the new buffer and completed a Wayland round trip.
+    // The returned width must already have reached the client.
+    let restored = window.client.unanswered.last().expect("Deskbar's return prompts another configure");
+    assert_eq!(restored.1, drawn, "Deskbar's return asks for the restored width");
+    assert_eq!(window.settle(&server), before, "the client finishes drawing beside Deskbar");
 }
 
-/// The same for a window zoomed along one axis (Zoom Horizontally): it
-/// fills the room's width, and must end at the width it had before
-/// Deskbar folded away and back. (A window zoomed to a part needs no
-/// test of its own: centred in the room, it moves as the room changes,
-/// and its frame differs from the room's part even at its old size.)
+#[test]
+fn a_zoomed_window_slow_to_answer_ends_at_the_rooms_size() {
+    deskbar_returns_before_the_client_draws(false);
+}
+
 #[test]
 fn a_window_zoomed_along_one_axis_slow_to_answer_ends_where_it_was() {
+    deskbar_returns_before_the_client_draws(true);
+}
+
+#[test]
+fn a_part_zoom_during_a_margin_change_glides_to_the_new_fit() {
     let server = Server::start();
     let mut window = Window::open(&server);
-    let bar = window.deskbar(200);
-
     let id = server.window().id;
-    let reply = server.request(&Request::RunShortcut { id: "zoom-horizontal".into(), window: Some(id) });
-    assert!(matches!(reply, Reply::Ok), "{reply:?}");
-    window.settle();
-    let before = server.settled_frame();
+    let Reply::Settings { settings: original, .. } = server.request(&Request::GetSettings) else { panic!("no settings") };
+    let mut narrow = original.clone();
+    narrow.tiling.margin += 40;
+    let narrowed = Request::SetSettings { settings: narrow };
+    let zoom = Request::RunShortcut { id: "zoom-75".into(), window: Some(id) };
+    assert!(matches!(server.request(&narrowed), Reply::Ok));
+    assert!(matches!(server.request(&zoom), Reply::Ok));
+    let expected = window.settle(&server);
 
-    window.fold(&bar, 30);
-    assert!(!window.client.unanswered.is_empty(), "asked for the wider room");
-    window.fold(&bar, 200);
-    window.answer();
-    let after = server.settled_frame();
-    assert_eq!(after, before, "left at the width of a room that's gone");
+    // Keep the narrow part's frame as the floating window's own, then
+    // restore the bigger room. A new part zoom will glide outward.
+    assert!(matches!(server.request(&Request::Place { id, frame: expected }), Reply::Ok));
+    assert!(matches!(server.request(&Request::SetSettings { settings: original }), Reply::Ok));
+    assert_eq!(window.settle(&server), expected);
+
+    // Both operations reach the compositor in the same dispatch. The
+    // part zoom starts a glide. Changing the margin back refits it before
+    // it advances, while its current frame already fits the smaller room.
+    assert!(matches!(server.requests(&[&zoom, &narrowed]).as_slice(), [Reply::Ok, Reply::Ok]));
+    assert_eq!(window.settle(&server), expected, "the glide must finish at the changed room's part");
 }
