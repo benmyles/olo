@@ -4124,6 +4124,9 @@ Impossible de rechercher des appareils.
 Couldn’t Inspect {}
 Impossible d’inspecter {}
 
+Couldn’t Paste the Picture
+Impossible de coller l’image
+
 Couldn’t Read Project
 Impossible de lire le projet
 
@@ -9579,6 +9582,9 @@ Plus
 More Menus
 Autres menus
 
+More files: {}
+Autres fichiers : {}
+
 More main windows
 Plus de fenêtres principales
 
@@ -13551,6 +13557,9 @@ Supprimer l’état et les journaux d’Olo Agent Armada
 Remove Pasted Files…
 Retirer les fichiers collés…
 
+Remove Picture
+Retirer l’image
+
 Remove Pin
 Retirer l’épingle
 
@@ -17270,6 +17279,9 @@ Les messages du téléphone se sont arrêtés ({}).
 
 The picture on the desktop when {} is chosen. Backgrounds changes the desktop’s after, a workspace at a time.
 L’image du bureau quand {} est choisi. Fonds d’écran change ensuite celle du bureau, un espace de travail à la fois.
+
+The picture couldn’t be saved to attach it ({}).
+Impossible d’enregistrer l’image pour la joindre ({}).
 
 The pin stays as it is, and {} can set a command again.
 L’épingle reste telle quelle, et {} peut de nouveau définir une commande.

@@ -4124,6 +4124,9 @@ No se pudieron buscar dispositivos.
 Couldn’t Inspect {}
 No se pudo inspeccionar {}
 
+Couldn’t Paste the Picture
+No se pudo pegar la imagen
+
 Couldn’t Read Project
 No se pudo leer el proyecto
 
@@ -9579,6 +9582,9 @@ Más
 More Menus
 Más menús
 
+More files: {}
+Más archivos: {}
+
 More main windows
 Más ventanas principales
 
@@ -13551,6 +13557,9 @@ Eliminar el estado y los registros de Olo Agent Armada
 Remove Pasted Files…
 Quitar archivos pegados…
 
+Remove Picture
+Quitar imagen
+
 Remove Pin
 Quitar pin
 
@@ -17270,6 +17279,9 @@ Los mensajes del teléfono se detuvieron ({}).
 
 The picture on the desktop when {} is chosen. Backgrounds changes the desktop’s after, a workspace at a time.
 La imagen del escritorio cuando se elige {}. Fondos cambia luego la del escritorio, un espacio de trabajo cada vez.
+
+The picture couldn’t be saved to attach it ({}).
+No se pudo guardar la imagen para adjuntarla ({}).
 
 The pin stays as it is, and {} can set a command again.
 El pin se queda como está, y {} puede volver a poner un comando.

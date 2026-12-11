@@ -4124,6 +4124,9 @@ Non è stato possibile cercare i dispositivi.
 Couldn’t Inspect {}
 Impossibile ispezionare {}
 
+Couldn’t Paste the Picture
+Impossibile incollare l’immagine
+
 Couldn’t Read Project
 Impossibile leggere il progetto
 
@@ -9579,6 +9582,9 @@ Altro
 More Menus
 Altri menu
 
+More files: {}
+Altri file: {}
+
 More main windows
 Più finestre principali
 
@@ -13551,6 +13557,9 @@ Rimuovi lo stato e i log di Olo Agent Armada
 Remove Pasted Files…
 Rimuovi file incollati…
 
+Remove Picture
+Rimuovi immagine
+
 Remove Pin
 Rimuovi pin
 
@@ -17270,6 +17279,9 @@ Ricezione dei messaggi dal telefono interrotta ({}).
 
 The picture on the desktop when {} is chosen. Backgrounds changes the desktop’s after, a workspace at a time.
 L’immagine della scrivania quando scegli {}. In Sfondi puoi cambiarla in seguito per ogni spazio di lavoro.
+
+The picture couldn’t be saved to attach it ({}).
+Impossibile salvare l’immagine per allegarla ({}).
 
 The pin stays as it is, and {} can set a command again.
 Il pin resta com’è, e {} può impostare di nuovo un comando.

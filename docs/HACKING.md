@@ -3414,7 +3414,16 @@ it.
   well (`TextControl` does). `set_colors` colours parts of its text from
   the text (a search's filters), `selection`/`set_selection`,
   `select_all_text`, `set_hint` and `focus` for its owner. A right
-  press gives Cut, Copy, Paste and Select All. `multiline(enter_sends)`
+  press gives Cut, Copy, Paste and Select All. A field with
+  `window_takes_files()` leaves Paste of files, or of a picture copied
+  without text, to its window: ⌘V passes on to the window's Edit ▸
+  Paste, and its right-click Paste sends the window the `paste`
+  command. Text still pastes into the field. `text_field::
+  attachment_types()` gives the types the window should read with
+  `clipboard::paste_as`: files first, since file managers offer the
+  paths as text too, then a picture when no text comes with it, so a
+  spreadsheet's cells still paste as text (Telegram's composer).
+  `multiline(enter_sends)`
   makes it several lines wrapped to its width (up and down keep their
   column; Home and End are the line's; ⌘Home and ⌘End the text's;
   ⇧Return and ⌥Return a new line; Return too unless `enter_sends`,
@@ -32636,7 +32645,24 @@ A Telegram client of Olo's own: MTProto in process through grammers
   replies, pictures, reactions) from what was last painted, so painting
   needs no pointer. The composer is a multi-line `TextField` (Return
   sends, ⇧Return makes a line) under what's being answered or edited
-  and the files going with it; the draft is kept per chat and saved to
+  and the files going with it. Files come from Attach Files (⌘O), a
+  drop on the window, or Edit ▸ Paste (⌘V, in the composer or out of
+  it): copied files are attached as they are, and a picture copied
+  without text (a screenshot, a browser's Copy Image) is written on a
+  worker to a folder of its own in `pasted/`, in Telegram's private
+  cache, where pictures older than a day are removed, as in `voice/`.
+  A PNG, JPEG or WebP goes as a photo, as a dropped one does. Each file
+  going is a tile over the field (`conv::tiles`, on the field's own
+  ground and edge), its kind and size read once as it's staged
+  (`conv::Staged`): a picture's is a square of the picture itself, cut
+  to its middle and made on a worker at the tile's size in device
+  pixels (`Tg::thumbs`, keyed by the scale), with no name (a pasted one
+  has none of its own; another's is in its tip); another file's shows
+  its kind's icon, its name and its size, as wide as 184 points and as
+  narrow as 128 (the name cut at a word, whole in its tip) so all of
+  them show; past that, the last place says how many more there are.
+  Each has a dark remove disc in its corner, read on a picture and on
+  white alike. The draft is kept per chat and saved to
   Telegram on leaving it. `bubble` lays out and paints a message:
   replies, forwards, photos and video frames, voice notes' waveforms,
   files, stickers, polls, link previews, reactions, read ticks, and
