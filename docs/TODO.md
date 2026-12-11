@@ -13,6 +13,43 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 04:25 UTC, 2026-12-11: Antigravity's background task rows are no longer read as a question
+
+- **Found by the lead at 23:22 UTC on 2026-12-10:** an Antigravity
+  builder ran a background command whose text held `printf ' Enter to
+  select ·`, and the daemon raised `question_needed` ("Antigravity is
+  asking something with no answers to choose from") with no box on its
+  screen. Request 144 had taught the reader the shape of the task box
+  under the input field, but the chooser and dialog checks still read
+  the screen's last rows whole, task rows included (`5cc8a7f39`,
+  pr-agent-2, Codex).
+  - **One reader of the foreground:**
+    `olo_agent_screen::foreground_rows` leaves out an Antigravity
+    screen's trailing task rows and their lower rule, by the one reading
+    of the box's shape (`agy_trailing_task_box`). The field's rule and
+    the footer below the box stay in. Claude Code and Codex are read as
+    before.
+  - **Every look takes it:** the state's chooser foot, folder trust,
+    tool approval and its fragments, the question and the look further
+    up, the survey, the quota line, the sign-in screen, API errors and
+    usage. In the daemon, the same goes for a person's dialog, the trust
+    box and its mark before a key is sent, a compaction line, and an
+    unread question's words and choices. Rex's agent pane reads trust, a
+    box's question and usage the same way.
+  - **A real chooser or approval above the task box** still reads as
+    Blocked, with its own question and choices.
+- **Tests** with forced reds (the task rows put back in the reading):
+  - an empty field over a task row holding "Enter to select", "esc to
+    cancel", "Do you want to proceed?", "❯ 1. Yes" and "↑/↓ Navigate" is
+    Idle and at its prompt, with no question and no approval;
+  - a real approval over the same task box keeps its question and both
+    choices;
+  - a stand-in Antigravity showing that task row stays Idle, raises no
+    `question_needed`, and is typed a message, while a person's draft
+    over the box still holds the next one.
+  - Counts: olo-agent-screen 51 passed, olo-armada-core 349,
+    olo-rex-link 72.
+
 ### 04:14 UTC, 2026-12-11: Chrome on an Agent Screen no longer stops at the search engine choice (another project's report)
 
 - **Another project's lead reported it at 03:52 UTC:** on a new Agent
