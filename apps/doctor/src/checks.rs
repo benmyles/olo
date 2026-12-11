@@ -5935,6 +5935,25 @@ fn fan_profile(roots: &Roots, r: &mut Report) {
     // asked after the profiles became three, and "cool" as kept before
     // reads as Cooler, so the service went unchecked: a test found it,
     // 2026-11-19.)
+    // Not installed: the power modes can't choose the fans' profile, and
+    // Preferences shows no fan menu. It came only with the power modes'
+    // own first install, so an ASUS PX13 whose follower was there before
+    // Olo could set its fans was never offered it (2026-12-12).
+    if !state.installed && roots.bin.join(crate::fans::PROGRAM).is_file() {
+        let mut steps = crate::fans::steps_with(olo_system::fans::Profile::Cool, &roots.bin, &places, &*roots.units);
+        // (The follower writes the profile the mode wants, at once.)
+        if roots.fs.join(olo_system::gpu_tuning::FOLLOWER_UNIT_PATH.trim_start_matches('/')).is_file() {
+            steps.push(Step::Unit { name: olo_system::gpu_tuning::FOLLOWER_SERVICE.into(), action: UnitAction::Restart });
+        }
+        r.findings.push(Finding {
+            id: "fans:missing".into(),
+            severity: Severity::Advice,
+            title: "The power modes can't set the fans".into(),
+            detail: "Olo can run this computer's fans ahead of the heat, with a profile for each power mode (Preferences ▸ Power), so the processor isn't slowed for heat under load. Its fan service (olo-fans) isn't installed. The fix installs it, and the power modes then choose its profile.".into(),
+            fix: Some(Fix { label: "Install the Fan Service".into(), root: true, steps }),
+        });
+        return;
+    }
     if !state.installed || !state.profile.ours() {
         return;
     }
@@ -7758,7 +7777,12 @@ mod tests {
         w(places.fan(), "status:\t\tenabled\nspeed:\t\t2880\nlevel:\t\tauto\n");
         w(places.fan_control(), "Y\n");
         w(roots.bin.join(crate::fans::PROGRAM), "the program");
-        assert!(ids(&scan(&roots)).is_empty());
+        // The service isn't installed: offered, the power modes to choose
+        // its profile.
+        let r = scan(&roots);
+        assert_eq!(ids(&r), ["fans:missing"]);
+        let f = r.find("fans:missing").unwrap();
+        assert!(f.fix.as_ref().unwrap().steps.iter().any(|s| matches!(s, Step::CopyFile { to, .. } if *to == places.program())));
         // Cool, as Preferences puts it there, the service running.
         w(places.program(), "the program");
         w(places.unit(), crate::fans::UNIT);

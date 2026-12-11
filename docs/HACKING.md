@@ -18409,7 +18409,12 @@ Coolest full by 64 °C). Then it sleeps until the profile's file, the
 power mode (`platform_profile`'s POLLPRI: a new mode puts the firmware's
 curves back) or a wake from sleep (logind) asks again. Its unit no
 longer needs `/proc/acpi/ibm/fan`; Olo Doctor installs it on either kind
-of computer, with no driver option on an ASUS. The strengths are a
+of computer, with no driver option on an ASUS. Where fans can be set and
+the service isn't installed, Doctor says so ("The power modes can't set
+the fans", `fans:missing`): it came only with the power modes' own first
+install, so the PX13, whose follower was there before Olo could set its
+fans, was never offered it (2026-12-12). Its fix restarts the follower,
+which writes the profile the mode wants. The strengths are a
 design, not yet measured under load on the PX13. `olo-fans --status`
 shows each fan's curve now and what each strength would give.
 
