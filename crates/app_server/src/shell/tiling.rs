@@ -2093,10 +2093,17 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         if window.meta().fullscreen.get() {
             return;
         }
+        // Compared with where it is heading (`heading_frame`), not with
+        // what it last drew: an app slow to answer (Spotify behind other
+        // windows, a frame callback a second) still drew the size it had
+        // before it was last asked, so Deskbar folded away and back
+        // within that time found it "already" at the room's size, asked
+        // nothing, and it went on to draw the folded room's width, under
+        // Deskbar for good.
         // (Zoomed first: a tiled window can be zoomed, and stays so.)
         if self.is_zoomed(window) {
             if let Some(area) = self.zoom_area(window)
-                && self.space.element_geometry(window) != Some(area)
+                && self.heading_frame(window) != Some(area)
             {
                 self.zoom_window(window);
             }
@@ -2108,13 +2115,13 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         }
         // (Zoomed to a part: that part of the room as it is now.)
         if let Some(frame) = self.part_zoom_frame(window) {
-            if self.space.element_geometry(window) != Some(frame) {
+            if self.heading_frame(window) != Some(frame) {
                 self.set_frame(window, frame, false);
             }
             return;
         }
         if let Some(z) = Self::zoomed_along(window) {
-            let (Some(area), Some(frame)) = (self.zoom_area(window), self.space.element_geometry(window)) else { return };
+            let (Some(area), Some(frame)) = (self.zoom_area(window), self.heading_frame(window)) else { return };
             let fitted = zoom_along(frame, area, z.axis);
             if fitted != frame {
                 self.set_frame(window, fitted, false);
