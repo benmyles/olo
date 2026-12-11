@@ -1750,8 +1750,8 @@ const COMPACTED_LINES: usize = 20;
 /// Code 2.1.339 writes "∷ Conversation compacted (ctrl+o to see the summary)", and
 /// "⎿  Compacted (ctrl+o …)" under the `/compact` that asked: neither was read, so its
 /// reminders were never given again, 2026-12-08.)
-fn shows_compaction(text: &str) -> bool {
-    text.lines().rev().filter(|l| !l.trim().is_empty()).take(COMPACTED_LINES).any(|l| {
+fn shows_compaction(lines: &[&str]) -> bool {
+    lines.iter().rev().filter(|l| !l.trim().is_empty()).take(COMPACTED_LINES).any(|l| {
         let raw = l.trim();
         let t = raw.trim_start_matches(['✻', '✓', '•', 'ℹ', '⚡', '∷', ' ']).to_ascii_lowercase();
         t.starts_with("conversation compacted")
@@ -1766,12 +1766,13 @@ fn shows_compaction(text: &str) -> bool {
 /// Classify live terminal screen text into a rich typed [`AgentState`], plus whether
 /// a harness compaction status line was just observed on screen.
 pub fn classify_screen(cli: CliKind, screen_text: &str, prev_state: &AgentState) -> (AgentState, bool) {
-    let all_lines: Vec<&str> = screen_text.lines().collect();
+    let agent = screen_agent(cli);
+    let all_lines = agent.map_or_else(|| screen_text.lines().collect(), |kind| olo_agent_screen::foreground_rows(kind, screen_text));
     let tail_start = all_lines.len().saturating_sub(10);
 
     // (A harness's own line that it compacted, never prose; never a command's: what a
     // command shows is its program's, and any program may print those words.)
-    let compacted = cli != CliKind::Command && shows_compaction(screen_text);
+    let compacted = cli != CliKind::Command && shows_compaction(&all_lines);
 
     // Error states strictly scoped to harness error/status lines (bottom 10 lines or explicit error prefixes)
     // so builder output or log greps 25 rows up NEVER trip false Quota/Capacity/Auth states!
@@ -1964,7 +1965,7 @@ pub fn classify_screen(cli: CliKind, screen_text: &str, prev_state: &AgentState)
     // a person's draft under it, for one. Pi's alone, which the shared reader doesn't
     // know, is read by the old chrome, its choices only those it shows.
     let read = match screen_agent(cli) {
-        Some(agent) => olo_agent_screen::parse_folder_trust(screen_text)
+        Some(agent) => olo_agent_screen::parse_folder_trust_for(agent, screen_text)
             .map(|trust| trust_box(&trust, screen_text))
             .or_else(|| olo_agent_screen::parse_approval(agent, screen_text).map(|asked| approval_box(&asked, screen_text))),
         None => extract_approval_box(screen_text),
@@ -1978,7 +1979,7 @@ pub fn classify_screen(cli: CliKind, screen_text: &str, prev_state: &AgentState)
             && prev.tool.as_deref() == Some(TRUST_TOOL)
             && approval.command.is_none()
             && prev.command.is_some()
-            && choices_shown(prev, screen_text).is_some()
+            && choices_shown_in(prev, &all_lines).is_some()
         {
             return (AgentState::WaitingApproval(prev.clone()), compacted);
         }
@@ -2009,7 +2010,7 @@ pub fn classify_screen(cli: CliKind, screen_text: &str, prev_state: &AgentState)
     // choices, and a later one is never taken for an earlier.)
     if let AgentState::WaitingApproval(prev) = prev_state
         && prev.tool.as_deref() == Some(TRUST_TOOL)
-        && (choices_shown(prev, screen_text).is_some() || stands_in_part(&prev.choices.iter().map(|c| c.label.as_str()).collect::<Vec<_>>(), screen_text))
+        && (choices_shown_in(prev, &all_lines).is_some() || stands_in_part(&prev.choices.iter().map(|c| c.label.as_str()).collect::<Vec<_>>(), &all_lines.join("\n")))
     {
         return (AgentState::WaitingApproval(prev.clone()), compacted);
     }
@@ -2026,14 +2027,15 @@ pub fn classify_screen(cli: CliKind, screen_text: &str, prev_state: &AgentState)
                 };
                 // (Its answers as it shows them; where it shows none that can be read, it
                 // says so, and where to answer: never answers made up for it.)
-                let options = extract_numbered_options(screen_text);
+                let foreground = all_lines.join("\n");
+                let options = extract_numbered_options(&foreground);
                 let prompt = if options.is_empty() {
                     format!(
                         "{} is asking something with no answers to choose from: a person answers in its terminal; an agent reads its screen with `oa read TREE HANDLE` and answers with `oa answer`",
                         agent_kind.name()
                     )
                 } else {
-                    tail_summary(screen_text, 8)
+                    tail_summary(&foreground, 8)
                 };
                 (AgentState::WaitingQuestion(QuestionBox { question_id: qid, prompt, options, queued: false, raised_at: now_ms(), dialog: None }), compacted)
             }
@@ -2310,13 +2312,15 @@ pub fn approval_box(asked: &olo_agent_screen::ApprovalPrompt, screen: &str) -> A
 /// dialog at the top of a tall terminal (Claude Code's first screen) has blank rows under
 /// it, and its choices were "no longer on its screen" (2026-12-08).
 pub fn choices_shown(box_: &ApprovalBox, screen: &str) -> Option<usize> {
+    choices_shown_in(box_, &screen.lines().collect::<Vec<_>>())
+}
+
+pub(crate) fn choices_shown_in(box_: &ApprovalBox, lines: &[&str]) -> Option<usize> {
     if box_.choices.is_empty() {
         return None;
     }
-    let mut lines: Vec<&str> = screen.lines().collect();
-    while lines.last().is_some_and(|l| l.trim().is_empty()) {
-        lines.pop();
-    }
+    let end = lines.iter().rposition(|l| !l.trim().is_empty())? + 1;
+    let lines = &lines[..end];
     let foot = &lines[lines.len().saturating_sub(box_.choices.len() * 3 + 8)..];
     let mut from = 0;
     let mut marked = Vec::new();

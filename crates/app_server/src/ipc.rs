@@ -643,6 +643,7 @@ impl<B: Backend + 'static> AnvilState<B> {
                 | Request::PointerDisplay
                 | Request::PowerStatus
                 | Request::ActivationToken
+                | Request::LaunchActivationToken { .. }
                 | Request::Timings { .. }
                 | Request::HoldLoop { .. }
                 | Request::Frames
@@ -651,6 +652,10 @@ impl<B: Backend + 'static> AnvilState<B> {
                 // (Input wakes the displays it changes: `synthetic_input`.)
                 | Request::Synthetic { .. }
                 | Request::InsertText { .. }
+                | Request::ScreenFillBegin { .. }
+                | Request::ScreenFillReady { .. }
+                | Request::ScreenFillChunk { .. }
+                | Request::ScreenFillEnd { .. }
                 | Request::PressKeys { .. }
         );
         if !asks {
@@ -693,6 +698,10 @@ impl<B: Backend + 'static> AnvilState<B> {
                 Reply::ArrangementUndo { undo, redo }
             }
             Request::ActivationToken => Reply::ActivationToken { token: self.issue_activation_token() },
+            Request::LaunchActivationToken { pid } => match self.issue_launch_token(pid) {
+                Some((token, display)) => Reply::LaunchActivationToken { token, display },
+                None => Reply::Error { message: "This display cannot issue a launch location.".into() },
+            },
             Request::Activate { id } => match self.window_by_id(id) {
                 Some(w) => {
                     self.restore_window(&w);
@@ -1341,6 +1350,10 @@ impl<B: Backend + 'static> AnvilState<B> {
                 Reply::Ok
             }
             Request::InsertText { text } => return self.insert_text(text, conn),
+            Request::ScreenFillBegin { window } => self.screen_fill_begin(window),
+            Request::ScreenFillReady { guard } => self.screen_fill_ready(&guard),
+            Request::ScreenFillChunk { guard, mut text } => self.screen_fill_chunk(&guard, &mut text),
+            Request::ScreenFillEnd { guard } => self.screen_fill_end(&guard),
             Request::PressKeys { keys } => return self.press_keys(keys, conn),
             Request::StartScreenSaver => {
                 self.start_screen_saver(true);

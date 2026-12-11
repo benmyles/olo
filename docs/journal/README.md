@@ -4,6 +4,56 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 (images are stored with Git LFS; run `git lfs pull` after cloning).
 `tools/journal_html.py` builds the whole of it as one page to share.
 
+## 2026-12-11
+
+### A Chrome window on an Agent Screen
+
+*07:09*
+
+![A Chrome window on an Agent Screen](2026-12-11/070927-a-chrome-window-on-an-agent-screen.png)
+
+### Check the field and window before filling from the Vault
+
+*06:45* — Armada shows the focused field and its full window title before it enables Type It. The narrow sheet sits beside the Agent Screen.
+
+![Check the field and window before filling from the Vault](2026-12-11/064549-check-the-field-and-window-before-filling-from-t.png)
+
+### Check the window before filling a Vault field
+
+*05:50* — Focus the field on the Agent Screen and choose Check Focused Field. Armada shows the field and window before enabling Type It. The fill stops if the keyboard moves to another window.
+
+![Check the window before filling a Vault field](2026-12-11/055020-check-the-window-before-filling-a-vault-field.png)
+
+### Copy an agent or terminal reference in Armada
+
+*04:55* — Right-click an agent or terminal in the project tree and choose Copy Reference. The copied line includes the project, handle and agent ID. Edit ▸ Copy also works while the project tree has the keyboard.
+
+![Copy an agent or terminal reference in Armada](2026-12-11/045522-copy-an-agent-or-terminal-reference-in-armada.png)
+
+### Olo Agent Armada shows screens in the project tree
+
+*03:43* — Screens appear under the agent or terminal that started them. Choosing a screen opens it in Agent Screens. Show reveals stopped screens in the same tree.
+
+![Olo Agent Armada shows screens in the project tree](2026-12-11/034358-olo-agent-armada-shows-screens-in-the-project-tr.png)
+
+### Armada: temporary sudo for one run
+
+*02:07* — The Actions menu offers five elevation lengths. An elevated run shows its deadline, a sidebar key and End Now.
+
+![Armada: temporary sudo for one run](2026-12-11/020711-armada-temporary-sudo-for-one-run.png)
+
+### Olo Agent Armada uploads files and folders
+
+*02:05* — Drop files and folders on the host’s File Manager, paste files copied in Tracker, or choose Files ▸ Upload…. Armada shows files sent and bytes left. It asks what to do with names already taken before it sends file data.
+
+![Olo Agent Armada uploads files and folders](2026-12-11/020537-olo-agent-armada-uploads-files-and-folders.png)
+
+### Armada: live terminals show a green dot and running status
+
+*00:17* — Personal terminals now show a green dot while live in the sidebar, header, and Fleet, while active agents keep the turning ring. The sub-line reads running in the project's root folder (term-1) and running in docs when opened in a subfolder (term-docs). Requests 146 and 147.
+
+![Armada: live terminals show a green dot and running status](2026-12-11/001724-armada-live-terminals-show-a-green-dot-and-runni.png)
+
 ## 2026-12-10
 
 ### Doctor: Ubuntu packages Olo needs
@@ -11,11 +61,41 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *22:21* — Where Olo's Ubuntu package installed it, Doctor reads dpkg's record and names each needed package that isn't installed, with apt's command on a line of its own (OLO_DOCTOR_DEMO=ubuntu).
 
 ![Doctor: Ubuntu packages Olo needs](2026-12-10/222134-doctor-ubuntu-packages-olo-needs.png)
+### Olo Agent Armada: project sidebar filter, tree folding, and stopped-row hiding
+
+*23:40* — The project sidebar adds a compact filter field and Filter menu above the tree, hides stopped agents by default with a hidden-count strip below the list, and lets parents fold with disclosure latches while hoisting warning and error marks from hidden descendants. Agent Screens uses the same filter control and hides stopped screens by default.
+
+![Olo Agent Armada: project sidebar filter, tree folding, and stopped-row hiding](2026-12-10/234029-olo-agent-armada-project-sidebar-filter-tree-fol.png)
+
+### Armada: Activity tab split pane with item previews
+
+*23:33* — The Activity tab now shares Status's resizable split pane and divider, with its own saved height and collapsed state and automatic give-way in short windows. Selecting an item previews it whole by kind: pictures fit 1:1 to the room left by their full note, code and text files show the note in the body face above a scrollable reader, non-text files show a single sunken card, pins draw live as in Agent Pins, jobs show their ended status and ANSI-stripped tail with Show in Jobs, and questions, approvals, decisions, and person actions show their full words and localized responses (request 98).
+
+![Armada: Activity tab split pane with item previews](2026-12-10/233332-armada-activity-tab-split-pane-with-item-preview.png)
+
+### Armada: host pieces follow the daemon release
+
+*23:30* — Main-window Update bar under the menu bar listing host pieces behind the daemon release (Agent Screens and Token Pool, from and to) with an Update button that opens Set Up Again. On short tiles the bar moves into the menu bar's right side; when every piece matches the app release it hides unless the Olo session reports a newer desktop release.
+
+![Armada: host pieces follow the daemon release](2026-12-10/233048-armada-host-pieces-follow-the-daemon-release.png)
+
+### Deskbar in any corner, or as a row along the top or bottom edge
+
+*21:50* — Preferences ▸ Deskbar ▸ Place moves Deskbar to any corner (Top Right, Top Left, Bottom Right, Bottom Left) or into a full-width row along the top or bottom edge. In a corner, windows stop beside the column and bottom corners stack upward; along an edge, the row reserves that edge and lays out the tile, active workspace applications, tray well, and clock in one strip. Folding stays at the top right, where the folded button covers no window. Desktop icons, Trash, notification banners, and the window drag guide follow Deskbar's place. 2×, light.
+
+![Deskbar in any corner, or as a row along the top or bottom edge](2026-12-10/215052-deskbar-in-any-corner-or-as-a-row-along-the-top-.png)
+
 ### About Olo: release summaries, Deskbar opens Software Update, and fork monitoring
 
 *19:57* — Clicking Deskbar's upgrade icon opens About Olo with Software Update in view and starts no install. Software Update shows the 1 to 3 sentence release summary under the available release, shows the chosen release's summary under Release when different, and includes the summary in Install and Go Back alerts. A new Get releases from a fork check box lets users monitor a GitHub fork and switch back to official releases at any time. Requests 106, 107 and 108.
 
 ![About Olo: release summaries, Deskbar opens Software Update, and fork monitoring](2026-12-10/195750-about-olo-release-summaries-deskbar-opens-softwa.png)
+
+### Armada: message bar history
+
+*19:45* — Earlier and later arrow buttons step through messages this person sent from each bar (Agent, Status, and Agent Pins), with Option+Up/Down and Edit menu commands, restoring any unsent draft at the newest end and noting when a recalled message had files attached.
+
+![Armada: message bar history](2026-12-10/194527-armada-message-bar-history.png)
 
 ### Dragging a window shows a bottom-right key guide instead of screen hotspots
 

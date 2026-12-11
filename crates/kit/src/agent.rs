@@ -9,7 +9,7 @@
 use std::{path::PathBuf, time::Duration};
 
 use olo_interface::{Bounds, Pixels, SharedString, WindowCx, px};
-use olo_kit_base::commands::{self, FrameMark, FrameTimes, Menus, Query, UiNode, WindowReview, WindowTree};
+use olo_kit_base::commands::{self, FieldLabel, FrameMark, FrameTimes, Menus, Query, UiNode, WindowReview, WindowTree};
 
 pub use olo_interface::agent::Node;
 
@@ -153,6 +153,34 @@ fn trees() -> Vec<WindowTree> {
     })
 }
 
+fn field_labels(surface: u32) -> Option<Vec<FieldLabel>> {
+    olo_interface::ask_windows(WAIT, move |cx| {
+        if cx.surface_id() != Some(surface) {
+            return None;
+        }
+        cx.flush_now();
+        if !cx.is_window_active() {
+            return None;
+        }
+        let viewport = Bounds { origin: olo_interface::point(px(0.), px(0.)), size: cx.viewport_size() };
+        let fields = cx
+            .agent_nodes()
+            .into_iter()
+            .filter_map(|n| {
+                let shown = n.clip.map_or(n.bounds, |clip| n.bounds.intersect(&clip)).intersect(&viewport);
+                (n.enabled && matches!(n.role, "TextInput" | "PasswordInput" | "MultilineTextInput") && shown.size.width > px(0.) && shown.size.height > px(0.)).then(|| FieldLabel {
+                    role: n.role.into(),
+                    name: n.name.map(|name| name.trim().to_owned()),
+                    focused: n.focused,
+                })
+            })
+            .collect();
+        Some(fields)
+    })
+    .into_iter()
+    .next()
+}
+
 fn frames() -> Vec<FrameTimes> {
     // (Through each window's looper, so how long the answer takes is how
     // long the app would keep a person waiting.)
@@ -205,6 +233,9 @@ fn answer(query: Query) {
     match query {
         Query::Tree(reply) => {
             let _ = reply.send(trees());
+        }
+        Query::FieldLabels(surface, reply) => {
+            let _ = reply.send(field_labels(surface));
         }
         // app_server's keyboard hints: the windows it names by surface,
         // what can be picked in each.

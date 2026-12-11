@@ -899,6 +899,7 @@ fn bench_history_1000_actions_and_frame_at_release() {
                 args: args.clone(),
                 result: None,
                 error: (i % 50 == 49).then(|| "window did not respond in time".to_owned()),
+                ..Default::default()
             };
             serde_json::to_writer(&mut f, &action).unwrap();
             writeln!(f).unwrap();

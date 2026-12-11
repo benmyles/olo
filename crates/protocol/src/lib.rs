@@ -34,6 +34,7 @@ pub mod power_button;
 pub mod power_mode;
 pub mod recording;
 pub mod rescue;
+pub mod screen_fill;
 pub mod services;
 pub mod sharing;
 pub mod shortcuts;
@@ -103,6 +104,11 @@ pub enum Request {
     /// Chrome), comes forward, from whatever workspace. For launchers run
     /// without a click to take a token from (a link opened from a shell).
     ActivationToken,
+    /// An activation token for a new toplevel of the running program.
+    /// Its output and workspace are the launcher's when this is asked.
+    LaunchActivationToken {
+        pid: i32,
+    },
     /// BeOS "minimize": hide the window; Deskbar shows it greyed out.
     Minimize {
         id: WindowId,
@@ -701,6 +707,22 @@ pub enum Request {
     InsertText {
         text: String,
     },
+    /// Pin the actual keyboard focus to this window without sending any text.
+    ScreenFillBegin {
+        window: WindowId,
+    },
+    /// Verify the pinned surface and prepare its Wayland text input.
+    ScreenFillReady {
+        guard: String,
+    },
+    /// Dispatch one character to the pinned Wayland text input in this turn.
+    ScreenFillChunk {
+        guard: String,
+        text: screen_fill::SecretText,
+    },
+    ScreenFillEnd {
+        guard: String,
+    },
     /// Press `keys` together and let them go (evdev codes, as a keyboard
     /// sends them: through the keyboard profile, so ⌘ is the person's
     /// command key), into whatever has the keyboard once the asking
@@ -866,6 +888,16 @@ pub enum TouchPhase {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Reply {
     Ok,
+    ScreenFillStarted {
+        guard: String,
+    },
+    ScreenFillReady {
+        ready: bool,
+    },
+    ScreenFillDispatched,
+    ScreenFillRefused {
+        reason: screen_fill::Refusal,
+    },
     /// [`Request::HeldModifiers`]: the keys as pressed (Super is `logo`).
     HeldModifiers {
         ctrl: bool,
@@ -881,6 +913,10 @@ pub enum Reply {
     },
     ActivationToken {
         token: String,
+    },
+    LaunchActivationToken {
+        token: String,
+        display: String,
     },
     Windows {
         windows: Vec<WindowInfo>,
@@ -1971,6 +2007,7 @@ pub struct Settings {
     pub security: SecuritySettings,
     pub ai: AiSettings,
     /// Deskbar's live widgets (Preferences ▸ Deskbar).
+    #[serde(default = "deskbar::DeskbarSettings::deserialized_omitted")]
     pub deskbar: deskbar::DeskbarSettings,
 }
 

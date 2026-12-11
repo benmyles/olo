@@ -117,6 +117,9 @@ Não foi possível ler /etc/hosts: {}
 1 account
 1 conta
 
+1 action
+1 ação
+
 1 couldn’t be cloned
 1 não pôde ser clonado
 
@@ -125,6 +128,9 @@ Não foi possível ler /etc/hosts: {}
 
 1 extent
 1 extensão
+
+1 failed
+1 falhou
 
 1 hour
 1 hora
@@ -143,6 +149,9 @@ Não foi possível ler /etc/hosts: {}
 
 1 request today
 1 solicitação hoje
+
+1 screen
+1 tela
 
 1 second
 1 segundo
@@ -471,6 +480,12 @@ Linha pontilhada
 A file Set Up didn’t write is at a path Set Up uses, so Set Up left it as it is.
 Em um caminho que a configuração usa há um arquivo que ela não escreveu, por isso a configuração o deixou como está.
 
+A file chosen for replacement changed. Start the upload again.
+Um arquivo a substituir mudou. Reinicie o envio.
+
+A file’s SHA-256 did not match. Start the upload again.
+O SHA-256 de um arquivo não confere. Reinicie o envio.
+
 A finger ({} so far)
 Um dedo ({} até agora)
 
@@ -530,6 +545,9 @@ Uma mudança precisa do programa auxiliar do Olo nos dois hosts, compilado para 
 
 A name can't have a slash, start with a dot or a dash, or end in .lock.
 O nome não pode conter barra, começar com ponto ou hífen nem terminar em .lock.
+
+A name was taken during the upload. Start the upload again to choose what to do.
+Um nome passou a ser usado durante o envio. Reinicie para escolher o que fazer.
 
 A name, without “/”.
 Um nome sem “/”.
@@ -650,6 +668,9 @@ Um pequeno programa do Olo, colocado em cada host pelo Olo Rex Client, envia lá
 
 A synced account’s sign-in moves to {}: its Token Pool keeps and renews it from then on, and this computer’s stops using it, because a sign-in can be renewed by one pool only. To use an account here again, sign in here again.
 O login de uma conta sincronizada passa para {}: o Token Pool de lá o guarda e renova a partir de então, e o deste computador para de usá-lo, porque um login só pode ser renovado por um pool. Para usar uma conta aqui de novo, entre aqui novamente.
+
+A temporary upload item changed.
+Um item temporário do envio mudou.
 
 A terminal job that stays busy for a minute or more is lowered too. Turning this off puts back batch scheduling and idle I/O; the nice value stays until the program ends.
 Tarefas do terminal ocupadas há pelo menos um minuto também perdem prioridade. Ao desativar, o escalonamento e a prioridade de E/S voltam ao normal. O valor de nice aumentado dura até o programa terminar.
@@ -773,6 +794,12 @@ Conta…
 Action
 Ação
 
+Actions
+Ações
+
+Actions a Minute
+Ações por minuto
+
 Activity
 Atividade
 
@@ -782,11 +809,17 @@ Monitor de Atividade
 Activity Monitor doesn't change {}.
 O Monitor de Atividade não altera {}.
 
+Activity Preview
+Prévia de atividade
+
 Activity couldn’t be read: {}
 Não foi possível ler a atividade: {}
 
 Actual Size
 Tamanho real
+
+Actual Size ({} × {})
+Tamanho real ({} × {})
 
 Adapter:
 Adaptador:
@@ -983,6 +1016,9 @@ Ajustar tamanho
 Adjust Size…
 Ajustar tamanho…
 
+Admin SSH Key for {}
+Chave SSH de administrador para {}
+
 Administrator Commands
 Comandos de administrador
 
@@ -1060,6 +1096,18 @@ Telas de agente
 Agent Screens Aren’t Set Up on {}
 As telas de agente não estão configuradas em {}
 
+Agent Screens waiting for running screens to stop: {}. Running screens were not interrupted.
+Telas de agente aguarda as telas ativas pararem: {}. Nenhuma tela ativa foi interrompida.
+
+Agent Screens waits for running screens to stop: {}.
+Telas de agente aguarda as telas ativas pararem: {}.
+
+Agent Screens will update automatically once {} stops. Running screens were not interrupted.
+Telas de agente será atualizado automaticamente assim que {} parar. Nenhuma tela ativa foi interrompida.
+
+Agent Screens:
+Telas de agente:
+
 Agent Settings
 Ajustes dos agentes
 
@@ -1083,6 +1131,9 @@ Agente iniciado.
 
 Agent stopped.
 Agente parado.
+
+Agent: {}
+Agente: {}
 
 Agents
 Agentes
@@ -1162,6 +1213,9 @@ Todos
 All Actions
 Todas as ações
 
+All Agents Are Stopped
+Todos os agentes estão parados
+
 All Apps
 Todos os apps
 
@@ -1192,6 +1246,9 @@ Todos os programas
 All Repositories
 Todos os repositórios
 
+All Screens Are Stopped
+Todas as telas estão paradas
+
 All Set
 Tudo pronto
 
@@ -1215,6 +1272,9 @@ Todas as linhas ao redor da selecionada. {}
 
 All of Olo’s {} words are in {}.
 As {} palavras do Olo estão disponíveis em {}.
+
+All screens are stopped.
+Todas as telas estão paradas.
 
 All these settings are for the whole computer: a change asks for an administrator’s password, and is made at once.
 Todos estes ajustes valem para o computador inteiro: uma alteração pede a senha de um administrador e vale na hora.
@@ -1258,6 +1318,9 @@ Permita no celular
 Allow programs on “{}” to sign in with your SSH keys? A terminal there asks, through {}.
 Permitir que programas em “{}” entrem usando suas chaves SSH? Um terminal de lá solicitou isso pelo {}.
 
+Allow rule
+Regra de permissão
+
 Allow the terminals you type in on “{}” to sign in with your SSH keys? Its terminal “{}” asks, through {}, from {}.
 Permitir que os terminais em “{}” nos quais você digita entrem usando suas chaves SSH? O terminal “{}” de lá solicitou isso pelo {}, a partir de {}.
 
@@ -1290,6 +1353,9 @@ Permitir que “{}” use {}{}? Se escolher Sempre, o acesso continuará permiti
 
 Allowed with {}
 Permitido com {}
+
+Along the Bottom
+Ao longo da base
 
 Along the Top
 Ao longo do topo
@@ -1447,6 +1513,9 @@ Uma conta já pode responder de novo.
 An account is moved from a host reached over SSH, with another such host connected to move it to.
 Uma conta é movida de um host acessado por SSH para outro host desse tipo que esteja conectado.
 
+An admin SSH key is needed
+É necessária uma chave SSH de administrador
+
 An administrator’s password is needed.
 É preciso informar a senha de administrador.
 
@@ -1461,6 +1530,9 @@ Um agente inicia uma tela quando precisa de um app gráfico ou de um navegador (
 
 An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and you watch it here, live, and can take it over. Name one below to start one of your own, in no project.
 Um agente inicia uma tela quando precisa de um app gráfico ou de um navegador (olo-screen start), e você a acompanha aqui, ao vivo, e pode assumir o controle. Dê um nome abaixo para iniciar uma sua, fora de qualquer projeto.
+
+An agent starts a screen with olo-screen start, or name one below.
+Um agente inicia uma tela com olo-screen start, ou dê um nome abaixo.
 
 An agent’s screens are filled from its project’s Vault.
 As telas de um agente são preenchidas pelo Cofre do seu projeto.
@@ -1485,6 +1557,27 @@ Antes de emparelhar um iPhone, escolha Apresentar como viva-voz no Olo Doctor. D
 
 An item archived leaves the list and the tab’s count, and is kept here till you bring it back.
 Um item arquivado sai da lista e da contagem da aba, e fica guardado aqui até você trazê-lo de volta.
+
+An upload contains more than 128 folder levels. Upload a folder farther down the tree.
+Há mais de 128 níveis de pastas. Envie uma pasta mais abaixo na hierarquia.
+
+An upload entry has no parent folder. Choose the files again.
+Falta a pasta superior de um item a enviar. Escolha os arquivos novamente.
+
+An upload name exceeds 255 bytes. Shorten the name and try again.
+Um nome passa de 255 bytes. Encurte-o e tente novamente.
+
+An upload path contains an invalid name. Choose the files again.
+Um caminho contém um nome inválido. Escolha os arquivos novamente.
+
+An upload path exceeds 4,096 bytes. Shorten its folder or file names.
+Um caminho passa de 4096 bytes. Encurte os nomes de suas pastas ou arquivos.
+
+An upload record is too long. Shorten its folder or file names.
+Um registro de envio é longo demais. Encurte os nomes de suas pastas ou arquivos.
+
+An upload specifies invalid file permissions. Choose the files again.
+O envio indica permissões inválidas. Escolha os arquivos novamente.
 
 And I/O under
 E E/S abaixo de
@@ -1549,6 +1642,30 @@ Responder a perguntas na paleta de comandos
 
 Answer sent.
 Resposta enviada.
+
+Answered
+Respondida
+
+Answered by Auto Approve
+Respondida pela Aprovação automática
+
+Answered by Auto Approve, {}
+Respondida pela Aprovação automática, {}
+
+Answered by an allow rule
+Respondida por uma regra de permissão
+
+Answered by an allow rule, {}
+Respondida por uma regra de permissão, {}
+
+Answered by {}
+Respondida por {}
+
+Answered by {}, {}
+Respondida por {}, {}
+
+Answered {}
+Respondida {}
 
 Answered “{}”.
 Respondido “{}”.
@@ -1697,6 +1814,9 @@ Alguns apps aguardam dados de login.
 
 Apps get the microphone's sound as it is.
 Os apps recebem o som do microfone sem alterações.
+
+Apr
+abr.
 
 Archive
 Arquivar
@@ -1908,6 +2028,9 @@ Consultando o Telegram…
 Asking for Olo’s latest release
 Consultando a versão mais recente do Olo
 
+Asking for Olo’s release
+Consultando versão do Olo
+
 Asking how Rex is set up there
 Verificando como o Rex está configurado lá
 
@@ -2025,6 +2148,9 @@ Anexar um arquivo ou link
 Attach what's on the clipboard
 Anexar o que está na área de transferência
 
+Attached files: {}
+Arquivos anexados: {}
+
 Attaching terminal stream…
 Conectando fluxo do terminal…
 
@@ -2033,6 +2159,9 @@ Anexos
 
 Attach…
 Anexar…
+
+Aug
+ago.
 
 Auth Code:
 Código de auth.:
@@ -2342,6 +2471,9 @@ Antes
 Before import {}.{}
 Antes da importação {}.{}
 
+Before the first action.
+Antes da primeira ação.
+
 Begin
 Começar
 
@@ -2468,8 +2600,14 @@ Para mover uma conta, os dois hosts precisam estar no Olo Rex Client.
 Bottom Half
 Metade inferior
 
+Bottom Left
+Inferior esquerdo
+
 Bottom Left Quarter
 Quarto inferior esquerdo
+
+Bottom Right
+Inferior direito
 
 Bottom Right Quarter
 Quarto inferior direito
@@ -2987,6 +3125,12 @@ Verificando…
 Checks that the daemon socket responds to “oa status --json” and is ready to accept connections.
 Verifica se o socket do daemon responde a “oa status --json” e está pronto para aceitar conexões.
 
+Choice {}
+Opção {}
+
+Choices
+Opções
+
 Choose
 Escolher
 
@@ -2995,6 +3139,9 @@ Selecionar tudo
 
 Choose Another Folder…
 Escolher outra pasta…
+
+Choose Conversation…
+Escolher conversa…
 
 Choose Manage Token Pool… to sign in to a Claude or ChatGPT account. The programs set to use the pool share it.
 Escolha Gerenciar Token Pool… para entrar numa conta do Claude ou do ChatGPT. Os programas configurados para usar o pool a compartilham.
@@ -3005,6 +3152,9 @@ Desmarcar tudo
 Choose None of These {n}
 one: Desmarcar {n} item
 other: Desmarcar estes {n} itens
+
+Choose SSH Key…
+Escolher chave SSH…
 
 Choose Selected
 Escolher a selecionada
@@ -3033,6 +3183,9 @@ Selecione um backup para ver o conteúdo antes de importar.
 
 Choose a chat from the list to start messaging.
 Escolha uma conversa na lista para enviar mensagens.
+
+Choose a folder to upload into.
+Escolha uma pasta de destino.
 
 Choose a host to connect it, disconnect it or manage it.
 Escolha um host para conectar, desconectar ou gerenciar.
@@ -3070,8 +3223,14 @@ Escolha a aparência e o som desses alertas em Notificações.
 Choose how they look and sound in Notifications.
 Escolha a aparência e o som em Notificações.
 
+Choose one item alone to preview it.
+Escolha apenas um item para ver a prévia.
+
 Choose the accounts of this computer’s Token Pool to sync.
 Escolha as contas do Token Pool deste computador para sincronizar.
+
+Choose the files or folders to upload.
+Escolha os arquivos ou as pastas para enviar.
 
 Choose what to scan:
 Escolha o que analisar:
@@ -3222,6 +3381,9 @@ Limpar ambas as notificações
 Clear Browsing Data
 Limpar dados de navegação
 
+Clear Filter
+Limpar filtro
+
 Clear History
 Limpar histórico
 
@@ -3231,11 +3393,17 @@ Limpar histórico…
 Clear Scrollback
 Limpar histórico de rolagem
 
+Clear Search
+Limpar busca
+
 Clear copied secrets after:
 Limpar segredos copiados após:
 
 Clear sky
 Céu limpo
+
+Clear the history of “{}”{}? This permanently deletes its actions and recorded frames.
+Limpar o histórico de “{}”{}? As ações e os quadros gravados serão apagados definitivamente.
 
 Clear {n} Notifications
 one: Limpar {n} notificação
@@ -3676,6 +3844,12 @@ Connection lost {n} minutes ago.
 one: Conexão perdida há {n} minuto.
 other: Conexão perdida há {n} minutos.
 
+Connection lost: {}
+Conexão perdida: {}
+
+Connection to host screen lost.
+Conexão com a tela do host perdida.
+
 Connection:
 Conexão:
 
@@ -3732,6 +3906,9 @@ Resfriamento
 
 Copied
 Copiado
+
+Copied a reference to {}.
+Referência a {} copiada.
 
 Copied from {0}’s terminal: {1} characters
 one: Copiado do terminal de {0}: {1} caractere
@@ -3965,6 +4142,12 @@ Não foi possível alterar este cofre no 1Password. {}
 Couldn’t clone
 Não foi possível clonar
 
+Couldn’t confirm elevation
+Não foi possível confirmar a elevação
+
+Couldn’t confirm that elevation ended
+Não foi possível confirmar o fim da elevação
+
 Couldn’t copy the file from the host.
 Não foi possível copiar o arquivo do host.
 
@@ -4046,6 +4229,9 @@ Não foi possível abrir {}: {}.
 Couldn’t paste the picture.
 Não foi possível colar a imagem.
 
+Couldn’t preview this file: {}.
+Não foi possível mostrar a prévia deste arquivo: {}.
+
 Couldn’t reach the login keyring: {}
 Não foi possível acessar o chaveiro de sessão: {}
 
@@ -4115,6 +4301,9 @@ Não foi possível iniciar
 Couldn’t sync this account. {}
 Não foi possível sincronizar esta conta. {}
 
+Couldn’t take control: {}
+Não foi possível assumir o controle: {}
+
 Couldn’t take the approval back: {}
 Não foi possível revogar a autorização: {}
 
@@ -4138,6 +4327,9 @@ Não foi possível enviar “{}”: {}.
 
 Couldn’t use sudo as {}
 Não foi possível usar o sudo como {}
+
+Couldn’t verify this screen’s latest activity before stopping it. Try again once its history can be read.
+Não foi possível verificar a última atividade desta tela antes de pará-la. Tente novamente quando for possível ler o histórico.
 
 Couldn’t write the shared copy: {}
 Não foi possível gravar a cópia compartilhada: {}
@@ -4271,6 +4463,9 @@ Servidores DNS:
 DSL
 DSL
 
+Daemon
+Daemon
+
 Daemon & CLI:
 Daemon e CLI:
 
@@ -4321,6 +4516,9 @@ Dia
 
 Days:
 Dias:
+
+Dec
+dez.
 
 Decided
 Decidido
@@ -4614,8 +4812,14 @@ Deskbar
 Deskbar clock
 Relógio da Deskbar
 
+Deskbar folds only at the top right, where it covers no window.
+A Deskbar só se recolhe no canto superior direito, onde não cobre nenhuma janela.
+
 Deskbar shows: {}
 A Deskbar mostra: {}
+
+Deskbar:
+Deskbar:
 
 Deskbar: a {} widget measured “{}”, which this computer hasn't; it measures {} instead.
 Deskbar: um widget de {} media “{}”, indisponível neste computador. Agora mede {}.
@@ -4715,6 +4919,9 @@ Desconectar o Google Drive ({})? O DiskBackup vai parar de fazer backups nesse D
 
 Disconnected
 Desconectado
+
+Disconnected · {}
+Desconectado · {}
 
 Disconnected.
 Desconectado.
@@ -4818,6 +5025,9 @@ Dismiss {n} items?
 one: Descartar 1 item?
 other: Descartar {n} itens?
 
+Dismissed
+Dispensado
+
 Dismissed {n} items.
 one: 1 item descartado.
 other: {n} itens descartados.
@@ -4903,6 +5113,9 @@ Concluir exercícios
 
 Done {}
 Concluída: {}
+
+Done.
+Concluído.
 
 Done: {}
 Concluída: {}
@@ -5192,6 +5405,12 @@ Cada indicador é atualizado na Deskbar. Clique nele para abrir o app correspond
 Each window takes half of the room left, round in a spiral.
 Cada janela ocupa metade do espaço restante, girando em espiral.
 
+Earlier Message
+Mensagem anterior
+
+Earlier message
+Mensagem anterior
+
 Edge
 Borda
 
@@ -5261,6 +5480,15 @@ Qualquer AirPod
 Eject
 Ejetar
 
+Elevate
+Elevar permissões
+
+Elevated
+Elevado
+
+Elevation confirmed
+Elevação confirmada
+
 Elixir
 Elixir
 
@@ -5287,6 +5515,9 @@ Vazio
 
 Empty Trash
 Esvaziar lixeira
+
+Empty file.
+Arquivo vazio.
 
 Empty the Collector
 Esvaziar o coletor
@@ -5315,11 +5546,20 @@ Criptografar com uma frase secreta
 End
 Encerrar
 
+End Elevation
+Encerrar elevação
+
+End Now
+Encerrar agora
+
 End Session
 Encerrar sessão
 
 End Test
 Encerrar teste
+
+End elevation for {} before elevating another run.
+Encerre a elevação de {} antes de elevar outra execução.
 
 Ended
 Terminou
@@ -5622,6 +5862,12 @@ Verificada a presença de todos os dados necessários em {}.
 Exit code
 Código de saída
 
+Exit code {}
+Código de saída {}
+
+Exited
+Encerrado
+
 Exited ({})
 Encerrado ({})
 
@@ -5654,6 +5900,9 @@ Exportar vídeo…
 
 Export cancelled.
 Exportação cancelada.
+
+Exporting… {}%
+Exportando… {}%
 
 Export…
 Exportar…
@@ -5757,6 +6006,9 @@ Failed {n} minutes ago
 one: Falhou há {n} minuto
 other: Falhou há {n} minutos
 
+Failed: {}
+Falhou: {}
+
 Fan Out
 Abrir em leque
 
@@ -5808,6 +6060,9 @@ Favorecer o app em primeiro plano após cada tecla e clique
 Favoured
 Preferencial
 
+Feb
+fev.
+
 Fedora
 Fedora
 
@@ -5831,6 +6086,9 @@ Pés
 
 Fetching Chrome
 Baixando o Chrome
+
+Fetching Olo {}
+Baixando Olo {}
 
 Fetching Olo’s release
 Baixando a versão do Olo
@@ -5858,6 +6116,12 @@ Quinta pasta
 
 File
 Arquivo
+
+File Removed
+Arquivo removido
+
+File manager
+Gerenciador de arquivos
 
 File manager: {}, {}
 Gerenciador de arquivos: {}, {}
@@ -5900,6 +6164,9 @@ Preencher senha…
 
 Filter
 Filtrar
+
+Filter…
+Filtrar…
 
 Find
 Buscar
@@ -5969,6 +6236,9 @@ Dedos em rolagem
 
 Fingers taken for palms
 Dedos confundidos com palmas
+
+Finishing Upload…
+Finalizando envio…
 
 Finishing sending a pack: {} of {}
 Concluindo o envio do pacote: {} de {}
@@ -6108,8 +6378,14 @@ Limites de pasta removidos.
 Folder taken
 Pasta ocupada
 
+Folder trust
+Confiança da pasta
+
 Folder:
 Pasta:
+
+Folder: {}
+Pasta: {}
 
 Folders and files, separated by commas: ~/ is your home folder, **/ anywhere, * any name.
 Separe pastas e arquivos por vírgulas. ~/ indica sua pasta pessoal, **/ qualquer pasta e * qualquer nome.
@@ -6123,6 +6399,9 @@ Pastas por nome, arquivos por data
 Folders kept in step
 Pastas sincronizadas
 
+Follow Live
+Acompanhar ao vivo
+
 Follow the Look
 Seguir a aparência
 
@@ -6135,8 +6414,23 @@ Fonte
 For
 Por
 
+For 1 Hour
+Por 1 hora
+
+For 15 Minutes
+Por 15 minutos
+
+For 4 Hours
+Por 4 horas
+
+For 5 Minutes
+Por 5 minutos
+
 For Every Link
 Para cada link
+
+For a Day
+Por um dia
 
 For ever
 Para sempre
@@ -6672,6 +6966,9 @@ Endereço de hardware: {}
 Hardware address:
 Endereço de hardware:
 
+Harness
+Programa
+
 Harness:
 Programa:
 
@@ -6765,6 +7062,9 @@ Retido por compilações
 Held by the server
 Retido pelo servidor
 
+Helper
+Auxiliar
+
 Here
 Aqui
 
@@ -6788,6 +7088,9 @@ Ocultar lista
 
 Hide Others
 Ocultar outras
+
+Hide Preview
+Ocultar prévia
 
 Hide Sidebar
 Ocultar barra lateral
@@ -6878,6 +7181,9 @@ Status do host:
 
 Host deprovisioned and restored cleanly.
 Host desprovisionado e restaurado sem pendências.
+
+Host is disconnected
+O host está desconectado
 
 Host {} Account
 Conta {} do host
@@ -7078,6 +7384,9 @@ Em uso
 In Use for Internet Traffic
 Em uso para tráfego de internet
 
+In a corner, windows stop beside it. Along the top or the bottom, it keeps that edge from windows.
+Em um canto, as janelas param ao lado dela. Ao longo do topo ou da base, ela mantém essa borda livre de janelas.
+
 In a row, at most:
 Seguidas, no máximo:
 
@@ -7197,6 +7506,9 @@ Incluir senhas e logins, protegidos por uma senha
 
 Includes {}. Built {}. Your windows stay open.
 Inclui {}. Compilado {}. Suas janelas continuarão abertas.
+
+Includes {}. Choose one item alone to preview it.
+Inclui {}. Escolha apenas um item para ver a prévia.
 
 Includes {}. Installing it restarts the window server. Olo's windows stay open, but {} will close.
 Inclui {}. A instalação reinicia o servidor de janelas. As janelas do Olo continuarão abertas, mas {} será fechado.
@@ -7348,6 +7660,12 @@ Instalando {}…
 Installing…
 Instalando…
 
+Installs Olo’s host helper for {} into ~/.local/share/olo/rex-link as {} (verified by SHA-256).
+Instala o auxiliar de host do Olo para {} em ~/.local/share/olo/rex-link como {} (verificado por SHA-256).
+
+Installs Olo’s host helper into ~/.local/share/olo/rex-link as {} (verified by SHA-256).
+Instala o auxiliar de host do Olo em ~/.local/share/olo/rex-link como {} (verificado por SHA-256).
+
 Installs the systemd service (KillMode=process, SIGURG hot-upgrade), starts it, and waits for the daemon to answer.
 Instala o serviço systemd (KillMode=process, atualização a quente por SIGURG), inicia-o e espera o daemon responder.
 
@@ -7434,6 +7752,9 @@ Não funcionou.
 
 It downloads {}
 Baixa {}
+
+It ended before it started.
+Terminou antes de começar.
 
 It ended without writing anything.
 Terminou sem escrever nada.
@@ -7569,6 +7890,9 @@ A senha de app não está no chaveiro. Remova a conta e adicione-a novamente.
 
 Its box is taller than its terminal, so it can’t be answered here: answer it in the terminal below.
 A caixa dele é mais alta que o terminal dele, então não dá para responder aqui: responda no terminal abaixo.
+
+Its box was taller than its terminal shows.
+A caixa era mais alta do que o terminal exibe.
 
 Its check’s reason for the latest, below: {}. {} lists the rest.
 Motivo da verificação para o último, abaixo: {}. {} lista os demais.
@@ -7761,6 +8085,9 @@ Está esperando a vez: poderá ser executado de novo quando terminar.
 JSON
 JSON
 
+Jan
+jan.
+
 Japanese
 Japonês
 
@@ -7815,8 +8142,14 @@ Diário
 Judged
 Avaliados
 
+Jul
+jul.
+
 Julia
 Julia
+
+Jun
+jun.
 
 Just This Time
 Só desta vez
@@ -7829,6 +8162,9 @@ Kache
 
 Kache: Build Cache
 Kache: cache de compilação
+
+Keep Both
+Manter ambos
 
 Keep HDR on for {}?
 Manter o HDR ativado em {}?
@@ -7988,6 +8324,9 @@ Salvo neste computador e reaplicado a cada inicialização.
 
 Kept in step with network time servers.
 Sincronizado com os servidores de horário da rede.
+
+Kept message
+Mensagem retida
 
 Kept on this computer.
 Salvo neste computador.
@@ -8157,6 +8496,21 @@ Last clean-up
 Last day
 Último dia
 
+Last lines on screen
+Últimas linhas na tela
+
+Last seen archived
+Visto pela última vez como arquivado
+
+Last seen running
+Visto pela última vez em execução
+
+Last seen stopped
+Visto pela última vez como parado
+
+Last update failed: {}.
+A última atualização falhou: {}.
+
 Last used
 Último uso
 
@@ -8169,8 +8523,20 @@ Recentemente
 Latency
 Latência
 
+Later Message
+Mensagem seguinte
+
+Later message
+Mensagem seguinte
+
 Later: until more is waiting
 Adiar até haver mais itens pendentes
+
+Latest
+Última ação
+
+Latest:
+Última ação:
 
 Launch Lead Agent
 Iniciar agente líder
@@ -8493,6 +8859,9 @@ Carga
 Load average
 Carga média
 
+Loading picture…
+Carregando imagem…
+
 Local
 Local
 
@@ -8690,6 +9059,9 @@ A conexão com o host caiu
 
 Lost the connection to {}
 A conexão com {} caiu
+
+Lost when the host’s Olo Agent Armada restarted.
+Perdido quando o Olo Agent Armada do host reiniciou.
 
 Lost, by its count
 Perdidos, segundo o servidor
@@ -8898,6 +9270,9 @@ Mapeado
 Mappings
 Mapeamentos
 
+Mar
+mar.
+
 Mark
 Marca
 
@@ -8939,6 +9314,9 @@ Corresponder a:
 
 Max
 Máx.
+
+May
+mai.
 
 Maybe
 Talvez
@@ -9387,6 +9765,18 @@ Mover {} para outro host
 Move {} to {}
 Mover {} para {}
 
+Moved to Blocked
+Movido para “Bloqueado”
+
+Moved to Decisions
+Movido para “Decisões”
+
+Moved to Doing
+Movido para “Em andamento”
+
+Moved to Up Next
+Movido para “A seguir”
+
 Moved to {}
 Movido para {}
 
@@ -9804,6 +10194,9 @@ Não
 No Accounts in the Pool
 Nenhuma conta no pool
 
+No Agent Matches
+Nenhum agente corresponde
+
 No Agent Screens
 Nenhuma tela de agente
 
@@ -9827,6 +10220,9 @@ Nenhum grupo
 
 No Guesses Found
 Nenhuma sugestão encontrada
+
+No Item Selected
+Nenhum item selecionado
 
 No Job Chosen
 Nenhum job escolhido
@@ -9915,6 +10311,9 @@ Nenhum host SSH ainda
 No Saved Groups
 Nenhum grupo salvo
 
+No Screen Matches
+Nenhuma tela corresponde
+
 No Screen Selected
 Nenhuma tela selecionada
 
@@ -9948,8 +10347,20 @@ Nenhuma conta no pool. Abra o Token Pool para adicionar uma.
 No accounts yet.
 Nenhuma conta ainda.
 
+No action selected.
+Nenhuma ação selecionada.
+
+No actions match.
+Nenhuma ação corresponde.
+
+No actions yet
+Ainda não há ações
+
 No active SSH authentication request.
 Nenhuma solicitação ativa de autenticação SSH.
+
+No admin SSH account has been chosen.
+Nenhuma conta SSH de administrador foi escolhida.
 
 No agent selected.
 Nenhum agente selecionado.
@@ -10065,6 +10476,9 @@ Nenhuma linha corresponde.
 No matching entries
 Nenhuma entrada correspondente
 
+No matching screens.
+Nenhuma tela correspondente.
+
 No messages with {} yet. What you write below goes as a text message from your phone.
 Ainda não há mensagens com {}. O que você escrever abaixo será enviado por SMS pelo seu celular.
 
@@ -10083,6 +10497,9 @@ Nenhuma versão mais recente em {}.
 No notes.
 Sem notas.
 
+No numbered name is available. Rename the conflicting item and try again.
+Nenhum nome numerado está disponível. Renomeie o item em conflito e tente novamente.
+
 No one on Telegram is called {}.
 Ninguém no Telegram se chama {}.
 
@@ -10100,6 +10517,9 @@ Configure um celular em Telefone ou uma conta do Google ou Fastmail para o Mail 
 
 No phone paired
 Nenhum celular emparelhado
+
+No picture from then
+Não há imagem desse momento
 
 No pool
 Sem pool
@@ -10226,6 +10646,9 @@ Nenhum selecionado
 
 None connected to Olo yet.
 Nenhum conectado ao Olo ainda.
+
+None failed
+Nenhuma falhou
 
 None found
 Nenhum encontrado
@@ -10497,6 +10920,9 @@ Chave não confiável. Interrompendo…
 Not working: {}.
 Não funciona: {}.
 
+Note
+Nota
+
 Notes
 Notas
 
@@ -10563,6 +10989,12 @@ Nada encontrado
 Nothing found by that name or address.
 Nenhum resultado com esse nome ou endereço.
 
+Nothing has been done on this screen yet.
+Ainda não aconteceu nada nesta tela.
+
+Nothing has been done on this screen yet. Its actions show here as an agent takes them.
+Ainda não aconteceu nada nesta tela. As ações do agente aparecem aqui conforme ele as executa.
+
 Nothing has changed yet.
 Nada mudou ainda.
 
@@ -10595,6 +11027,9 @@ Até lá, nada é salvo.
 
 Nothing is saved while Armada can’t read its settings.
 Nada é salvo enquanto o Armada não conseguir ler suas configurações.
+
+Nothing matches “{}”.
+Nada corresponde a “{}”.
 
 Nothing matches.
 Nada corresponde.
@@ -10704,6 +11139,9 @@ Nada foi enviado: {}
 Nothing was synced to {}.
 Nada foi sincronizado com {}.
 
+Nothing was uploaded. Every name was already taken.
+Nada foi enviado. Todos os nomes já estavam em uso.
+
 Nothing was written in that time.
 Nada foi escrito nesse período.
 
@@ -10724,6 +11162,9 @@ Notificações
 
 Notifications: Inbox
 Notificações: caixa de entrada
+
+Nov
+nov.
 
 Now
 Agora
@@ -10785,6 +11226,9 @@ Atualizações do sistema
 Objective-C
 Objective-C
 
+Oct
+out.
+
 Off
 Desativado
 
@@ -10814,6 +11258,9 @@ Uma vez por dia, os backups antigos são excluídos e o espaço exclusivo deles 
 
 Oldest first
 Mais antigos primeiro
+
+Oldest kept message
+Mensagem retida mais antiga
 
 Olo
 Olo
@@ -11025,6 +11472,27 @@ O Olo busca uma versão mais recente a cada hora.
 Olo looks for a newer release two minutes after it starts, then every hour.
 O Olo busca uma versão mais recente dois minutos após iniciar e depois a cada hora.
 
+Olo on this host ({}) keeps every agent’s screens in the account’s folder. Downloads Olo (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+O Olo neste host ({}) guarda as telas de todos os agentes na pasta da conta. Baixa o Olo (verificado por soma de verificação, sem papéis de parede nem Chrome) em ~/.local/share/olo/desktop como {}. Nada é substituído enquanto houver uma tela ativa.
+
+Olo on this host ({}) keeps every agent’s screens in the account’s folder. Downloads Olo {} (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+O Olo neste host ({}) guarda as telas de todos os agentes na pasta da conta. Baixa o Olo {} (verificado por soma de verificação, sem papéis de parede nem Chrome) em ~/.local/share/olo/desktop como {}. Nada é substituído enquanto houver uma tela ativa.
+
+Olo on this host ({}) keeps every agent’s screens in the account’s folder. Downloads Olo’s latest release (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+O Olo neste host ({}) guarda as telas de todos os agentes na pasta da conta. Baixa a versão mais recente do Olo (verificada pela soma de verificação, sem papéis de parede nem Chrome) em ~/.local/share/olo/desktop como {}. Nada é substituído enquanto houver uma tela em execução.
+
+Olo on this host keeps every agent’s screens in the account’s folder.
+O Olo neste host guarda as telas de todos os agentes na pasta da conta.
+
+Olo on this host keeps every agent’s screens in the account’s folder. Downloads Olo (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+O Olo neste host guarda as telas de todos os agentes na pasta da conta. Baixa o Olo (verificado por soma de verificação, sem papéis de parede nem Chrome) em ~/.local/share/olo/desktop como {}. Nada é substituído enquanto houver uma tela ativa.
+
+Olo on this host keeps every agent’s screens in the account’s folder. Downloads Olo {} (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+O Olo neste host guarda as telas de todos os agentes na pasta da conta. Baixa o Olo {} (verificado por soma de verificação, sem papéis de parede nem Chrome) em ~/.local/share/olo/desktop como {}. Nada é substituído enquanto houver uma tela ativa.
+
+Olo on this host keeps every agent’s screens in the account’s folder. Downloads Olo’s latest release (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+O Olo neste host guarda as telas de todos os agentes na pasta da conta. Baixa a versão mais recente do Olo (verificada pela soma de verificação, sem papéis de parede nem Chrome) em ~/.local/share/olo/desktop como {}. Nada é substituído enquanto houver uma tela em execução.
+
 Olo runs on this computer: there is nothing to install on it.
 O Olo roda neste computador: não há nada para instalar nele.
 
@@ -11039,6 +11507,9 @@ O Olo atualiza assim que a compilação terminar. Suas janelas continuarão aber
 
 Olo will download it (about {} MB), install it and reload in place.
 O Olo vai baixá-la (cerca de {} MB), instalar e reiniciar no mesmo estado.
+
+Olo {} is available: update this computer first
+Olo {} disponível: atualize este computador primeiro
 
 Olo {} is on the host
 Olo {} está no host
@@ -11322,6 +11793,9 @@ Em:
 Open
 Abrir
 
+Open About Olo’s Software Update to update this computer to Olo {} before updating hosts.
+Abra Atualização de software em Sobre o Olo para atualizar este computador para Olo {} antes dos hosts.
+
 Open Bluetooth…
 Abrir Bluetooth…
 
@@ -11484,6 +11958,9 @@ Abrindo o backup…
 Opening the pool’s accounts…
 Abrindo as contas do pool…
 
+Opening {}…
+Abrindo {}…
+
 Opening…
 Abrindo…
 
@@ -11513,6 +11990,9 @@ Opcional
 
 Optional — defaults to hostname
 Opcional — o padrão é o nome do host
+
+Options
+Opções
 
 Opus 5.5
 Opus 5.5
@@ -11609,6 +12089,9 @@ Sobrescrever os dados antigos com zeros (lento)
 
 Owner
 Responsável
+
+Owner: {}
+Responsável: {}
 
 PDF…
 PDF…
@@ -11792,6 +12275,9 @@ Senha
 
 Password Generator
 Gerador de senhas
+
+Password Item:
+Item de senhas:
 
 Password lock
 Bloqueio por senha
@@ -12032,11 +12518,17 @@ Partes no disco
 Pin
 Fixar
 
+Pin Removed
+Pin removido
+
 Pin as Main
 Fixar como principal
 
 Pin it as the main window, or let it go
 Fixar como janela principal, ou soltar
+
+Pin “{}” Removed
+Pin “{}” removido
 
 Pinch to zoom
 Juntar ou afastar os dedos para ampliar
@@ -12191,6 +12683,9 @@ Preferências
 Preferences…
 Preferências…
 
+Preparing Upload…
+Preparando envio…
+
 Presence
 Presença
 
@@ -12220,6 +12715,12 @@ Pressione {} para continuar: {}.
 
 Press 🌐 alone to show emoji
 Pressionar apenas 🌐 para mostrar emojis
+
+Pressed “{}”
+Pressionou “{}”
+
+Pressed “{}” on the pin “{}”
+Pressionou “{}” no pin “{}”
 
 Pressure
 Pressão
@@ -12413,6 +12914,9 @@ Provedor ocupado · nova tentativa em {} s
 Provider:
 Provedor:
 
+Provider: {}
+Provedor: {}
+
 Providers
 Provedores
 
@@ -12576,6 +13080,9 @@ Ler e alterar a área de transferência
 Read every byte the backups chosen need back from where they’re kept, and check each piece, as a restore would
 Reler cada byte necessário aos backups selecionados e verificar cada parte, como em uma restauração
 
+Read from the screen (the harness’s hook didn’t report it).
+Lido da tela (o hook do harness não o informou).
+
 Read just now
 Lido agora mesmo
 
@@ -12612,8 +13119,14 @@ Lendo seu repositório de senhas
 Reading battery…
 Lendo dados da bateria…
 
+Reading file…
+Lendo arquivo…
+
 Reading hardware…
 Lendo dados do hardware…
+
+Reading last lines…
+Lendo últimas linhas…
 
 Reading power modes…
 Lendo modos de energia…
@@ -12632,6 +13145,9 @@ Lendo o relógio…
 
 Reading the folder…
 Lendo a pasta…
+
+Reading the history…
+Lendo o histórico…
 
 Reading the index again
 Relendo o índice
@@ -12702,11 +13218,20 @@ Reconectar
 Reconnect Local Clients
 Reconectar clientes locais
 
+Reconnect to it in Olo Rex Client to see this screen again.
+Reconecte o host no Olo Rex Client para voltar a ver esta tela.
+
 Reconnecting (try {})…
 Reconectando (tentativa {})…
 
+Reconnecting to {}…
+Reconectando a {}…
+
 Reconnecting. {}
 Reconectando. {}
+
+Reconnecting…
+Reconectando…
 
 Record
 Gravar
@@ -13030,6 +13555,21 @@ Remover “{}” do host?
 Remove “{}”?
 Remover “{}”?
 
+Removed from Blocked
+Removido de “Bloqueado”
+
+Removed from Decisions
+Removido de “Decisões”
+
+Removed from Doing
+Removido de “Em andamento”
+
+Removed from Up Next
+Removido de “A seguir”
+
+Removed from the host. Saved as {}.
+Removido do host. Salvo como {}.
+
 Removed from this computer
 Removido deste computador
 
@@ -13132,6 +13672,9 @@ Substituir iguais
 Replace and find again
 Substituir e buscar de novo
 
+Replace applies to files only. It skips the other conflicts.
+Substituir vale só para arquivos. Os outros conflitos são ignorados.
+
 Replace the one-time code of your login {} with the one this page shows?
 Substituir o código de uso único do login {} pelo código desta página?
 
@@ -13227,6 +13770,9 @@ Redimensionar…
 
 Resolution:
 Resolução:
+
+Response
+Resposta
 
 Responsiveness
 Tempo de resposta
@@ -13359,6 +13905,9 @@ Retomar atualizações
 
 Resumed another conversation
 Retomou outra conversa
+
+Resumed conversation {}
+Conversa {} retomada
 
 Resumes at its next start
 Retomada no próximo início
@@ -13531,6 +14080,12 @@ Executando há
 Running for {}
 Em execução há {}
 
+Running now
+Em execução
+
+Running only
+Somente em execução
+
 Running sudo as {}
 Executando sudo como {}
 
@@ -13561,6 +14116,9 @@ Executa como {}: {}
 
 Runs command directly.
 Executa o comando diretamente.
+
+Runs every {} s
+Executa a cada {} s
 
 Runs on
 Executa em
@@ -13871,6 +14429,12 @@ Gravações de tela
 Screen Saver
 Protetor de tela
 
+Screen is blank.
+A tela está em branco.
+
+Screen name is too long (at most {} bytes).
+O nome da tela é longo demais (máximo de {} bytes).
+
 Screens
 Telas
 
@@ -13931,6 +14495,9 @@ Buscar: nome, comando, user:, state:, kind:
 Search: names, CVEs, kind:, severity:, repo:
 Buscar: nomes, CVEs, kind:, severity:, repo:
 
+Search: words, kind:, result:, since:
+Buscar: palavras, kind:, result:, since:
+
 Search: words, program:, level:, since:
 Buscar: palavras, program:, level:, since:
 
@@ -13951,6 +14518,9 @@ Seção
 
 Section:
 Seção:
+
+Section: {}
+Seção: {}
 
 Secure Note
 Nota segura
@@ -14011,6 +14581,9 @@ Selecione um arquivo salvo para abri-lo.
 
 Select a transaction to see what it did to each package.
 Selecione uma transação para ver o que aconteceu com cada pacote.
+
+Select an item above to preview its file, pin, question, job or words here.
+Selecione um item acima para ver aqui o arquivo, pin, pergunta, job ou texto.
 
 Select an item to read it whole.
 Selecione um item para lê-lo inteiro.
@@ -14094,6 +14667,9 @@ Reenviados
 Sent again by the server
 Reenviados pelo servidor
 
+Sent as harness command
+Enviado como comando do harness
+
 Sent to {} at {}, with {}.
 Enviado para {} às {}, com {}.
 
@@ -14102,6 +14678,9 @@ Enviado para {} às {}.
 
 Sent.
 Enviado.
+
+Sep
+set.
 
 Separated by spaces
 Separados por espaços
@@ -14187,11 +14766,17 @@ Configurar
 Set Up Again
 Configurar de novo
 
+Set Up Again installs the matching host helper and updates Agent Screens.
+Configurar de novo instala o auxiliar de host correspondente e atualiza Telas de agente.
+
 Set Up Again…
 Configurar de novo…
 
 Set Up Agent Screens
 Configurar telas de agentes
+
+Set Up Agent Screens on this host again to export non-adjacent actions.
+Configure o Agent Screens novamente neste host para exportar ações não consecutivas.
 
 Set Up Agent Screens on “{}” again to clear a screen’s history from here.
 Para limpar o histórico de uma tela daqui, escolha “Configurar telas de agentes” de novo para “{}”.
@@ -14291,6 +14876,9 @@ Definido para todo o computador por {}{}.
 
 Set up ({} looks).
 Configurado ({} leituras).
+
+Set up a dedicated Armada host to use elevation.
+Configure um host dedicado ao Armada para elevar permissões.
 
 Set up this host or open Hosts… above to connect.
 Configure este host ou abra Hosts… acima para se conectar.
@@ -14454,6 +15042,9 @@ O mais curto
 Show
 Mostrar
 
+Show Agent
+Mostrar agente
+
 Show Agent Tree
 Mostrar a árvore de agentes
 
@@ -14544,6 +15135,9 @@ Mostrar recuperação aqui
 Show Ruler
 Mostrar régua
 
+Show Screens
+Mostrar telas
+
 Show Shortcuts
 Mostrar atalhos
 
@@ -14552,6 +15146,9 @@ Mostrar barra lateral
 
 Show Source
 Mostrar código-fonte
+
+Show Stopped
+Mostrar parados
 
 Show Toolbars
 Mostrar barras de ferramentas
@@ -14571,6 +15168,9 @@ Mostrar ícones no menu da Deskbar
 Show in Activity Monitor
 Mostrar no Monitor de Atividade
 
+Show in Agent Pins
+Mostrar em Pins dos agentes
+
 Show in Context
 Mostrar no contexto
 
@@ -14579,6 +15179,12 @@ Mostrar no gerenciador de arquivos
 
 Show in Folder
 Mostrar na pasta
+
+Show in Jobs
+Mostrar em Jobs
+
+Show in Olo Rex Client
+Mostrar no Olo Rex Client
 
 Show in Tracker
 Mostrar no Tracker
@@ -14594,6 +15200,9 @@ Mostrar no AirPlay
 
 Show on All Workspaces
 Mostrar em todos os espaços de trabalho
+
+Show on Status
+Mostrar em Status
 
 Show on all workspaces
 Mostrar em todos os espaços de trabalho
@@ -14636,6 +15245,9 @@ Mostrar:
 
 Showing its code
 Mostrando o código
+
+Showing the first {} of {}. Save the file to read the rest.
+Mostrando os primeiros {} de {}. Salve o arquivo para ler o restante.
 
 Showing the forecast from {}.
 Mostrando a previsão de {}.
@@ -14826,6 +15438,9 @@ Habilidades
 Skills: {}
 Habilidades: {}
 
+Skip
+Pular
+
 Skip all harness approval prompts. Restarts gracefully when idle and resumes.
 Pula todas as confirmações de aprovação do harness. Reinicia com cuidado quando ocioso e retoma.
 
@@ -14930,6 +15545,9 @@ Licença de software
 
 Software Update
 Atualização de software
+
+Software Update…
+Atualização de software…
 
 Sol 6.1
 Sol 6.1
@@ -15069,6 +15687,9 @@ Recomeçar…
 Start Project (Up)
 Iniciar projeto (Up)
 
+Start Screen
+Iniciar tela
+
 Start Terminal Here
 Abrir terminal aqui
 
@@ -15087,6 +15708,9 @@ Início ou fim da linha
 Start the Agent
 Iniciar agente
 
+Start the agent before elevating it.
+Inicie o agente antes de elevar as permissões.
+
 Start this step over
 Recomeçar esta etapa
 
@@ -15098,6 +15722,9 @@ Começar com “A fazer” e “Em andamento”
 
 Started
 Iniciado
+
+Started a new conversation
+Nova conversa iniciada
 
 Started before pool settings changed · restart recommended
 Iniciado antes de os ajustes do pool mudarem · reinício recomendado
@@ -15233,6 +15860,9 @@ Parar após esta etapa
 Stop All
 Parar tudo
 
+Stop Controlling
+Liberar controle
+
 Stop Ignoring
 Voltar a monitorar
 
@@ -15294,14 +15924,23 @@ Stop {n} Screens
 one: Parar {n} tela
 other: Parar {n} telas
 
+Stop {} before updating Agent Screens.
+Pare {} antes de atualizar Telas de agente.
+
 Stop {} of {} Screens
 Parar {} de {} telas
 
 Stop {} to choose its conversation.
 Pare {} para escolher a conversa.
 
+Stop {} to update Agent Screens without interrupting running sessions.
+Pare {} para atualizar Telas de agente sem interromper sessões ativas.
+
 Stop “{}” updating itself?
 Parar a atualização automática de “{}”?
+
+Stop “{}”{}? The agent’s programs close and unsaved work is lost. Start Screen opens it again with its history.
+Parar “{}”{}? Os programas do agente serão fechados e o trabalho não salvo será perdido. Iniciar tela a reabre com seu histórico.
 
 Stopped
 Parado
@@ -15378,6 +16017,9 @@ Para seu daemon de usuário do Olo Agent Armada sem tocar no rex.service nem no 
 
 Store
 Armazenamento
+
+Stream closed: {}
+Transmissão encerrada: {}
 
 Stretch the charge and keep everyday work responsive.
 Estender a carga mantendo ágil o trabalho do dia a dia.
@@ -15661,6 +16303,12 @@ Revogar
 Take Back…
 Retirar…
 
+Take Control
+Assumir controle
+
+Take Control…
+Assumir o controle…
+
 Take Screenshot
 Capturar tela
 
@@ -15678,6 +16326,9 @@ Assumir ou devolver o controle
 
 Taken
 Sugestões aceitas
+
+Taking Control…
+Assumindo controle…
 
 Tap
 Toque
@@ -15931,6 +16582,9 @@ A nova compilação
 The Rex server isn’t connected.
 O servidor Rex não está conectado.
 
+The SSH agent has no keys to try for {}.
+O agente SSH não tem chaves para testar com {}.
+
 The SSH keys that sign in to {} will sign in to {} too.
 As chaves SSH que entram em {} também vão entrar em {}.
 
@@ -16118,6 +16772,12 @@ Taxa de acertos do dia, vagas ocupadas no pool e compilações e acertos nas úl
 The default words, under a line that names no one.
 As palavras padrão, sob uma linha que não nomeia ninguém.
 
+The destination changed during the upload. Check these names on the host: {}.
+O destino mudou durante o envio. Confira estes nomes no host: {}.
+
+The destination folder changed. Open it and start the upload again.
+A pasta de destino mudou. Abra-a e reinicie o envio.
+
 The device couldn't be disconnected.
 Não foi possível desconectar o dispositivo.
 
@@ -16193,6 +16853,15 @@ O host fechou a linha pela qual conta a este app o que acontece.
 The host couldn’t be asked: {}
 Não foi possível consultar o host: {}
 
+The host couldn’t finish the upload. {}
+O host não conseguiu concluir o envio. {}
+
+The host couldn’t read an upload record. Start the upload again.
+O host não conseguiu ler um registro de envio. Reinicie o envio.
+
+The host did not return a live run for elevation.
+O host não retornou uma execução ativa para receber os privilégios.
+
 The host didn’t answer
 O host não respondeu
 
@@ -16214,6 +16883,15 @@ O host não disse que tipo de computador é.
 The host didn’t show its terminal.
 O host não mostrou o terminal dele.
 
+The host expected a choice for the upload. Start the upload again.
+O host esperava uma escolha. Reinicie o envio.
+
+The host expected the list of files to upload. Start the upload again.
+O host esperava a lista de arquivos. Reinicie o envio.
+
+The host lost the connection while finishing the upload. Check the folder for the uploaded files.
+A conexão caiu ao terminar o envio. Confira os arquivos na pasta.
+
 The host ran it again but didn’t say as what.
 O host o executou de novo, mas não disse como qual job.
 
@@ -16222,6 +16900,9 @@ O host lê seu histórico uma vez após uma atualização, para listá-lo aqui: 
 
 The host said nothing for {} seconds.
 O host não respondeu por {} segundos.
+
+The host sent an unexpected upload answer. Start the upload again.
+O host respondeu de forma inesperada. Reinicie o envio.
 
 The host stopped telling of its screens.
 O host parou de contar sobre suas telas.
@@ -16524,6 +17205,18 @@ A borda direita
 The screen
 A tela
 
+The screen couldn’t be started: {}
+Não foi possível iniciar a tela: {}
+
+The screen or its connection changed. Try again.
+A tela ou sua conexão mudou. Tente novamente.
+
+The screenshot couldn’t be made: {}
+Não foi possível fazer a captura de tela: {}
+
+The screenshot “{}” is saved.
+A captura de tela “{}” foi salva.
+
 The server answered {}{}.
 O servidor respondeu {}{}.
 
@@ -16626,11 +17319,29 @@ As duas senhas são diferentes.
 The upgrade to Fedora {} is downloaded and waits for the computer to restart.
 A atualização para o Fedora {} já foi baixada e aguarda a reinicialização do computador.
 
+The upload contains a repeated or reserved name. Rename the item and try again.
+O envio contém um nome repetido ou reservado. Renomeie o item e tente novamente.
+
+The upload lists its roots out of order. Choose the files again.
+Os itens do nível superior estão fora de ordem. Escolha os arquivos novamente.
+
 The upload said no folder of its own.
 O envio não informou em que pasta ficou.
 
+The upload’s temporary file changed.
+O arquivo temporário do envio mudou.
+
+The upload’s temporary folder changed.
+A pasta temporária do envio mudou.
+
 The user session's systemd didn't answer.
 O systemd da sessão de usuário não respondeu.
+
+The video couldn’t be made: {}
+Não foi possível criar o vídeo: {}
+
+The video “{}” is saved.
+O vídeo “{}” foi salvo.
 
 The voice message couldn’t be recorded ({}).
 Não foi possível gravar a mensagem de voz ({}).
@@ -16824,8 +17535,17 @@ Este touchpad
 This account has a two-step password.
 Esta conta usa uma senha de verificação em duas etapas.
 
+This action exceeded the host’s size limit and can’t be shown here.
+Esta ação excedeu o limite de tamanho do host e não pode ser mostrada aqui.
+
 This backup was made by a newer Olo.
 Este backup foi feito em uma versão mais recente do Olo.
+
+This build doesn’t carry Armada’s elevation files. Use a release.
+Esta compilação não inclui os arquivos de elevação do Armada. Use uma versão publicada.
+
+This build of Olo Agent Armada carries no Token Pool for a host of this kind ({}).
+Esta compilação do Olo Agent Armada não inclui Token Pool para este tipo de host ({}).
 
 This build of Olo Agent Armada carries no helper for a host of this kind ({}).
 Esta versão do Olo Agent Armada não traz auxiliar para um host deste tipo ({}).
@@ -16871,6 +17591,9 @@ Esta tela não informa modos disponíveis.
 
 This event
 Este evento
+
+This file was removed from the host and wasn’t saved on this computer.
+Este arquivo foi removido do host e não foi salvo neste computador.
 
 This folder has {n} Codex rules files
 one: Esta pasta tem {n} arquivo de regras do Codex
@@ -16955,11 +17678,32 @@ Este host não é acessado via SSH: não é possível consultar nem alterar sua 
 This host only supports exporting a contiguous range of actions. Select adjacent actions or update Olo on the host to export a filtered subset.
 Este host só exporta um intervalo contínuo de ações. Selecione ações adjacentes ou atualize o Olo no host para exportar um subconjunto filtrado.
 
+This host runs Olo {} for Agent Screens. Updating keeps each agent’s screens apart in its own folder.
+Este host usa Olo {} para Telas de agente. Atualizar mantém as telas de cada agente separadas em sua própria pasta.
+
+This host runs Olo {} for Agent Screens. Updating to {} brings it in step with the daemon.
+Este host usa Olo {} para Telas de agente. Atualizar para {} o alinha com o daemon.
+
+This host runs Olo {} for Agent Screens. Updating to {} keeps each agent’s screens apart in its own folder.
+Este host usa Olo {} para Telas de agente. Atualizar para {} mantém as telas de cada agente separadas em sua própria pasta.
+
+This host runs Olo {}, newer than this app ({})
+Este host executa Olo {}, mais recente que este app ({})
+
+This host runs Olo {}, newer than this app ({}). Update this computer before updating this host.
+Este host executa Olo {}, mais recente que este app ({}). Atualize este computador antes de atualizar este host.
+
+This host runs Olo {}, which is newer than this app ({}). Running Set Up will replace the daemon with an older build.
+Este host executa Olo {}, mais recente que este app ({}). Executar Configurar substituirá o daemon por uma versão anterior.
+
 This host runs an older Olo Agent Armada: there, other agents of a project use only what its lead shares with them. Set the host up again to update it and share its Vault with every agent.
 Este host executa um Olo Agent Armada mais antigo: lá, os outros agentes de um projeto usam só o que o agente líder compartilha com eles. Configure o host de novo para atualizá-lo e compartilhar o cofre dele com todos os agentes.
 
 This host’s Olo Agent Armada is older
 O Olo Agent Armada deste host é mais antigo
+
+This host’s Olo Agent Armada is older. Update it to upload files.
+O Olo Agent Armada deste host é antigo. Atualize-o para enviar arquivos.
 
 This host’s Olo Agent Armada is older: only files are shown. To update it, choose {}.
 O Olo Agent Armada deste host é mais antigo: só os arquivos são mostrados. Para atualizá-lo, escolha {}.
@@ -17027,6 +17771,10 @@ Esta compilação do kernel ainda não foi verificada: o módulo do Olo fica de 
 This keyboard has no backlight.
 Este teclado não tem iluminação.
 
+This message had {n} files attached; only its words are filled in.
+one: Esta mensagem tinha {n} arquivo anexado; apenas o texto foi preenchido.
+other: Esta mensagem tinha {n} arquivos anexados; apenas o texto foi preenchido.
+
 This page is from a sign-in that is no longer waited for. Close it, and begin again in Token Pool.
 Esta página é de um login que não é mais aguardado. Feche-a e comece de novo no Token Pool.
 
@@ -17035,6 +17783,12 @@ Esta página mostra um código de uso único para {}. A qual login quer adicion�
 
 This picture can’t be shown: {}.
 Esta imagem não pode ser exibida: {}.
+
+This picture is {} (too large to preview here). Save it to open it.
+Esta imagem tem {} (grande demais para prévia aqui). Salve-a para abrir.
+
+This pin is no longer pinned in this project.
+Este pin não está mais fixado neste projeto.
 
 This project’s Vault has no password to type yet.
 O Cofre deste projeto ainda não tem senha para digitar.
@@ -17065,6 +17819,18 @@ A entrada desta etapa iria para o sudo, que pede uma senha aqui.
 
 This touchpad doesn't report pressure, so it is left to libinput.
 Este touchpad não informa a pressão. O libinput cuida dos toques.
+
+This upload exceeds 16 TiB. Upload the files in smaller groups.
+O envio passa de 16 TiB. Envie os arquivos em grupos menores.
+
+This upload has more than 100,000 items. Upload the folder in smaller groups.
+Há mais de 100.000 itens. Envie a pasta em grupos menores.
+
+This upload has more than 32 MiB of path names. Upload the folder in smaller groups.
+Os nomes de caminhos passam de 32 MiB. Envie a pasta em grupos menores.
+
+This upload needs {}. The destination has {} free and keeps {} free. Free some space or wait for another upload to finish.
+O envio precisa de {}. O destino tem {} livres e reserva {}. Libere espaço ou aguarde outro envio terminar.
 
 This will {} and {}.
 A operação vai {} e {}.
@@ -17243,6 +18009,9 @@ Tarefas:
 To:
 Para:
 
+To: {}
+Para: {}
+
 Today
 Hoje
 
@@ -17266,6 +18035,9 @@ O Token Pool pede a {} que aguarde até uma das cotas ser renovada.
 
 Token Pool can’t read its record of your clients’ settings
 O Token Pool não consegue ler o registro dos ajustes dos seus clientes
+
+Token Pool could not hand over while requests were in flight and was left running. Press Update once those requests finish.
+O Token Pool não pôde transferir o serviço com solicitações em andamento e continuou em execução. Clique em Atualizar quando terminarem.
 
 Token Pool couldn’t be opened: {}
 Não foi possível abrir o Token Pool: {}
@@ -17354,8 +18126,14 @@ Ferramentas
 Top Half
 Metade superior
 
+Top Left
+Superior esquerdo
+
 Top Left Quarter
 Quarto superior esquerdo
+
+Top Right
+Superior direito
 
 Top Right Quarter
 Quarto superior direito
@@ -17410,6 +18188,9 @@ TrackPoint
 
 Tracker
 Tracker
+
+Tracker couldn’t show it: {}
+O Tracker não conseguiu mostrá-lo: {}
 
 Tracker's Open With ▸ offers these for this kind, in this order.
 O menu Abrir com do Tracker oferece estes apps para este tipo, nesta ordem.
@@ -17909,17 +18690,32 @@ Próximas
 Update
 Atualizar
 
+Update Agent Screens
+Atualizar Telas de agente
+
+Update Agent Screens ({} → {})
+Atualizar Telas de agente ({} → {})
+
+Update Agent Screens (→ {})
+Atualizar Telas de agente (→ {})
+
 Update Interval
 Intervalo de atualização
 
 Update Now
 Atualizar agora
 
+Update Olo host helper
+Atualizar auxiliar de host do Olo
+
 Update Olo on the host to attach files to a pin.
 Atualize o Olo no host para anexar arquivos a um pin.
 
 Update Olo on the host to place pins.
 Atualize o Olo no host para posicionar pins.
+
+Update Olo on this host to export non-adjacent actions.
+Atualize o Olo neste host para exportar ações não consecutivas.
 
 Update Olo on {}
 Atualize o Olo em {}
@@ -17960,6 +18756,9 @@ Atualizar habilidades
 Update These {}…
 Atualizar estes {}…
 
+Update Token Pool
+Atualizar Token Pool
+
 Update asks Rex’s repository for a newer version, and installs it if there is one.
 Atualizar consulta o repositório do Rex por uma versão mais recente e a instala se houver.
 
@@ -17968,6 +18767,9 @@ Atualização disponível
 
 Update every:
 Atualizar a cada:
+
+Update failed: {} ({})
+Falha na atualização: {} ({})
 
 Update hands over to the new one: nothing it’s answering is cut.
 Atualizar passa o trabalho para o novo: nada do que ele está respondendo é cortado.
@@ -17984,6 +18786,12 @@ Atualizar o olo-armadad e o comando “oa”
 Update the power service in Olo Doctor to use these policies.
 Atualize o serviço de energia no Olo Doctor para usar estas políticas.
 
+Update this host: {}
+Atualizar este host: {}
+
+Update waiting for running screens to stop ({}): {}
+Atualização aguardando telas ativas ({}): {}
+
 Updated
 Atualizado
 
@@ -17996,11 +18804,53 @@ Atualizado {} · {}
 Updates
 Atualizações
 
+Updates Agent Screens ({} → {}) into ~/.local/share/olo/desktop as {} (checked against its checksum, without wallpapers or Chrome). Nothing is replaced while a screen is running.
+Atualiza Telas de agente ({} → {}) em ~/.local/share/olo/desktop como {} (verificado por soma de verificação, sem papéis de parede nem Chrome). Nada é substituído enquanto houver uma tela ativa.
+
+Updates Agent Screens in ~/.local/share/olo/desktop as {} (checked against its checksum, without wallpapers or Chrome). Nothing is replaced while a screen is running.
+Atualiza Telas de agente em ~/.local/share/olo/desktop como {} (verificado por soma de verificação, sem papéis de parede nem Chrome). Nada é substituído enquanto houver uma tela ativa.
+
+Updates Agent Screens to {} in ~/.local/share/olo/desktop as {} (checked against its checksum, without wallpapers or Chrome). Nothing is replaced while a screen is running.
+Atualiza Telas de agente para {} em ~/.local/share/olo/desktop como {} (verificado por soma de verificação, sem papéis de parede nem Chrome). Nada é substituído enquanto houver uma tela ativa.
+
+Updates Token Pool on this host ({} → {}) as {} using in-place handover so running requests finish without interruption. Accounts and sign-ins are kept as they are.
+Atualiza Token Pool neste host ({} → {}) como {} por transferência direta para que as solicitações em andamento terminem sem interrupção. Contas e logins são preservados.
+
+Updates Token Pool on this host as {} using in-place handover so running requests finish without interruption. Accounts and sign-ins are kept as they are.
+Atualiza Token Pool neste host como {} por transferência direta para que as solicitações em andamento terminem sem interrupção. Contas e logins são preservados.
+
+Updates Token Pool on this host to {} as {} using in-place handover so running requests finish without interruption. Accounts and sign-ins are kept as they are.
+Atualiza Token Pool neste host para {} como {} por transferência direta para que as solicitações em andamento terminem sem interrupção. Contas e logins são preservados.
+
 Updates are downloaded and wait for the computer to restart: they’re installed then.
 As atualizações já foram baixadas. Elas serão instaladas quando o computador reiniciar.
 
 Update…
 Atualizar…
+
+Updating Agent Screens brings it in step with the daemon.
+Atualizar Telas de agente o alinha com o daemon.
+
+Updating Agent Screens enables taking control and stopping screens cleanly.
+Atualizar Telas de agente permite assumir o controle e parar telas corretamente.
+
+Updating Agent Screens in the background…
+Atualizando Telas de agente em segundo plano…
+
+Updating Agent Screens keeps each agent’s screens apart in its own folder.
+Atualizar Telas de agente mantém as telas de cada agente separadas em sua própria pasta.
+
+Updating Agent Screens to {} brings it in step with the daemon.
+Atualizar Telas de agente para {} o alinha com o daemon.
+
+Updating Agent Screens to {} enables taking control and stopping screens cleanly.
+Atualizar Telas de agente para {} permite assumir o controle e parar telas corretamente.
+
+Updating Agent Screens to {} keeps each agent’s screens apart in its own folder.
+Atualizar Telas de agente para {} mantém as telas de cada agente separadas em sua própria pasta.
+
+Updating {}…
+Atualizando {}…
 
 Updating…
 Atualizando…
@@ -18032,17 +18882,50 @@ Os pacotes do Fedora {} serão baixados enquanto você trabalha e instalados na 
 Upload
 Upload
 
+Upload Files and Folders
+Enviar arquivos e pastas
+
+Upload Name Conflicts
+Conflitos de nomes no envio
+
+Upload Queued
+Envio na fila
+
 Upload at most:
 Limite de upload:
 
+Upload failed. {}
+Não foi possível enviar. {}
+
 Upload stopped, but {} already in {}’s folder couldn’t be taken away: Agent ▸ Remove Pasted Files… removes them.
 Envio parado, mas {} já na pasta de {} não puderam ser removidos: Agent ▸ Remover arquivos colados… os remove.
+
+Upload stopped.
+Envio interrompido.
 
 Upload stopped: nothing of it is left on the host.
 Envio parado: nada dele ficou no host.
 
 Uploaded to {}’s folder (another agent is shown now, so nothing was typed): {}
 Enviado para a pasta de {} (outro agente está sendo mostrado agora, então nada foi digitado): {}
+
+Uploading Olo’s host helper failed.
+Falha ao enviar o auxiliar de host do Olo.
+
+Uploading Olo’s host helper…
+Enviando auxiliar de host do Olo…
+
+Uploading Olo’s screen helper failed.
+Falha ao enviar o auxiliar de telas do Olo.
+
+Uploading Olo’s screen helper…
+Enviando o auxiliar de telas do Olo…
+
+Uploading Token Pool failed.
+Falha ao enviar o Token Pool.
+
+Uploading Token Pool…
+Enviando Token Pool…
 
 Uploading binary over SSH failed.
 O envio do binário por SSH falhou.
@@ -18067,6 +18950,9 @@ Enviando…
 
 Uploads the olo-armadad this app carries for the host’s machine into a new folder of yours alone; then root copies it into a new folder of its own, checks the copy against its SHA-256 checksum, installs /usr/local/bin/olo-armadad from it, and links /usr/local/bin/oa.
 Envia o olo-armadad que este app traz para a máquina do host a uma pasta nova só sua; depois o root o copia para uma pasta nova própria, confere a cópia com sua soma SHA-256, instala /usr/local/bin/olo-armadad a partir dela e liga /usr/local/bin/oa.
+
+Upload…
+Enviar…
 
 Uptime:
 Ligado há:
@@ -18136,6 +19022,12 @@ Usar crédito de renovação…
 
 Use a key already in Passwords
 Usar uma chave já salva no Passwords
+
+Use an Armada release for this host’s architecture.
+Use uma versão do Armada para a arquitetura deste host.
+
+Use an SSH key from your SSH agent or Olo Passwords for an admin account on {}. Use the key from Set Up, or ask the host admin to authorize your key and verify sudo -n true.
+Use uma chave do agente SSH ou do Olo Senhas para uma conta de administrador em {}. Use a chave da configuração ou peça ao administrador que autorize sua chave e verifique sudo -n true.
 
 Use any account with sudo access (e.g. admin@build-server or ubuntu@203.0.113.7).
 Use qualquer conta com acesso sudo (ex.: admin@build-server ou ubuntu@203.0.113.7).
@@ -18317,6 +19209,9 @@ O processador está decodificando o vídeo. {}
 View
 Exibir
 
+View Screens
+Ver telas
+
 View Source
 Ver código-fonte
 
@@ -18380,8 +19275,14 @@ Aguardando
 Waiting for Ethernet
 Aguardando Ethernet
 
+Waiting for Your Choice…
+Aguardando sua escolha…
+
 Waiting for a key from Olo Passwords
 Aguardando uma chave do Olo Passwords
+
+Waiting for an answer
+Aguardando resposta
 
 Waiting for another fix to finish…
 Aguardando outra correção terminar…
@@ -18400,6 +19301,9 @@ Aguardando…
 
 Waiting for power
 Aguardando alimentação
+
+Waiting for running screens to stop: {}. Stop them to update without interrupting running sessions.
+Aguardando as telas ativas pararem: {}. Pare-as para atualizar sem interromper sessões ativas.
 
 Waiting for the host
 Aguardando o host
@@ -18443,6 +19347,9 @@ Aguardando {} e mais {}
 Waiting for {} sign-in URL from host…
 Aguardando a URL de login do {} vinda do host…
 
+Waiting for {} to stop
+Aguardando {} parar
+
 Waiting for {}…
 Aguardando {}…
 
@@ -18451,6 +19358,9 @@ Aguardando autorização de “{}”. Ative as permissões deste computador nos 
 
 Waiting now
 Aguardando agora
+
+Waiting on you
+Aguardando você
 
 Waiting: {}
 Aguardando: {}
@@ -18956,6 +19866,10 @@ Com isto ativado, um programa acordado enquanto os processadores estão ocupados
 With this on, a program woken while the processors are busy runs at once instead of waiting up to a millisecond for the kernel’s next tick (full preemption).
 Com isto ativado, um programa acordado enquanto os processadores estão ocupados roda na hora em vez de esperar até um milissegundo pelo próximo tick do kernel (full preemption).
 
+With {n} files attached
+one: Com 1 arquivo anexado
+other: Com {n} arquivos anexados
+
 Withdrawn by {}
 Retirado por {}
 
@@ -19102,6 +20016,15 @@ Você não tem permissão para ver o conteúdo desta pasta.
 
 You don’t have permission to read it in 1Password.
 Você não tem permissão para ler este item no 1Password.
+
+You have control
+Você tem o controle
+
+You have control of this screen’s pointer and keys.
+Você controla o ponteiro e o teclado desta tela.
+
+You have control — {}
+Você tem o controle: {}
 
 You signed in as {}, not as {}.
 Você entrou como {}, não como {}.
@@ -19435,6 +20358,12 @@ e mais {}
 answered
 respondido
 
+answered by Auto Approve
+respondida pela Aprovação automática
+
+answered by an allow rule
+respondida por uma regra de permissão
+
 answered by {}
 respondida por {}
 
@@ -19467,6 +20396,9 @@ na hora
 
 at {}
 às {}
+
+at {},{}
+em {},{}
 
 auto approving
 aprovando automaticamente
@@ -19809,6 +20741,9 @@ não é texto na linha {} coluna {}
 it can’t be read as a PNG or a JPEG
 não pode ser lida como PNG nem como JPEG
 
+it can’t be read as a picture
+não pode ser lido como imagem
+
 it changed as it was read ({} of {})
 ele mudou enquanto era lido ({} de {})
 
@@ -19835,6 +20770,9 @@ alguém a controla: ela precisa ser devolvida primeiro
 
 it is bigger than a pin’s picture can be
 é maior do que a imagem de um pin pode ser
+
+it is bigger than an inline preview allows
+é maior do que a prévia permite
 
 it is no longer on the host
 ela não está mais no host
@@ -20185,6 +21123,9 @@ na bateria
 on battery: it waits for power
 na bateria: aguardando alimentação
 
+on host {}
+em {}
+
 on this computer
 neste computador
 
@@ -20196,6 +21137,9 @@ em {}
 
 on {} at {}
 em {} às {}
+
+once
+uma vez
 
 one a day for ever
 um por dia, sem prazo
@@ -20347,8 +21291,14 @@ restaurando
 root, with sudo as {}
 root, com sudo como {}
 
+running
+em execução
+
 running again
 em execução de novo
+
+running in {}
+em execução em {}
 
 sav, sv2
 sav, sv2
@@ -20401,6 +21351,9 @@ o ssh, o git e outros programas usam as chaves SSH do Passwords, com autorizaç�
 ssh://you@host or host.ts.net
 ssh://you@host ou host.ts.net
 
+started, pid {}
+iniciado, PID {}
+
 starting
 iniciando
 
@@ -20421,6 +21374,9 @@ O sudo exige uma senha neste host
 
 sudo typed at a shell asks in a window of Olo’s, where Touch ID and a security key answer too. A command with no terminal, as an agent’s, always asks there.
 Ao digitar sudo em um shell, uma janela do Olo pede a senha, e o Touch ID e uma chave de segurança também respondem ali. Um comando sem terminal, como o de um agente, sempre pede ali.
+
+sudo without a password · {} min left · ends {}
+sudo sem senha · {} min restantes · termina às {}
 
 systemd is required on the target host
 O systemd é necessário no host de destino
@@ -20587,6 +21543,9 @@ a solicitação falhou
 the rest didn’t come: {}
 o resto não chegou: {}
 
+the saved copy changed since it was sent
+a cópia salva mudou desde o envio
+
 the screen
 a tela
 
@@ -20622,6 +21581,9 @@ o servidor de janelas
 
 the {} didn't get going: {}
 não foi possível iniciar {}: {}
+
+then “{}” in front
+depois, “{}” em primeiro plano
 
 there isn’t one for {}
 não há um para {}
@@ -20699,6 +21661,9 @@ o limite da chave no tomorrow.io foi atingido por enquanto{}
 too large; not read
 grande demais; não lido
 
+took {} ms
+levou {} ms
+
 turned off
 desativado
 
@@ -20737,6 +21702,9 @@ até {} dpi
 
 up to {} today
 até {} hoje
+
+up {}
+em execução há {}
 
 update the host first
 atualize o host primeiro
@@ -20878,6 +21846,10 @@ other: {n} processos em segundo plano com prioridade reduzida
 one: {n} evento encontrado
 other: {n} eventos encontrados
 
+{n} Items Selected
+one: {n} item selecionado
+other: {n} itens selecionados
+
 {n} Jobs Selected
 one: {n} job selecionado
 other: {n} jobs selecionados
@@ -20914,9 +21886,16 @@ other: {n} contas adicionadas.
 one: {n} conta atualizada.
 other: {n} contas atualizadas.
 
+{n} actions
+other: {n} ações
+
 {n} agent screens are running. Click to watch them.
 one: {n} tela de agente em execução. Clique para acompanhar.
 other: {n} telas de agente em execução. Clique para acompanhar.
+
+{n} agents
+one: {n} agente
+other: {n} agentes
 
 {n} agents are cut off from the daemon: their sockets were removed and couldn’t be made again. Start them again.
 one: {n} agente está isolado do daemon: os sockets dele foram removidos e não puderam ser criados de novo. Inicie-o de novo.
@@ -21001,6 +21980,9 @@ other: {n} etapas anteriores concluídas — clique em “Tentar de novo” para
 {n} events
 one: {n} evento
 other: {n} eventos
+
+{n} failed
+other: {n} falharam
 
 {n} files
 one: {n} arquivo
@@ -21114,6 +22096,14 @@ other: {n} mantidas
 one: {n} trava
 other: {n} travas
 
+{n} messages are held behind an unknown screen.
+one: {n} mensagem retida atrás de uma tela desconhecida.
+other: {n} mensagens retidas atrás de uma tela desconhecida.
+
+{n} messages were held behind an unknown screen.
+one: {n} mensagem ficou retida atrás de uma tela desconhecida.
+other: {n} mensagens ficaram retidas atrás de uma tela desconhecida.
+
 {n} minutes
 one: {n} minuto
 other: {n} minutos
@@ -21129,6 +22119,10 @@ other: Mais {n} linhas não são mostradas: não é oferecido para copiar.
 {n} more waiting
 one: mais {n} aguardando
 other: mais {n} aguardando
+
+{n} need you
+one: {n} precisa de você
+other: {n} precisam de você
 
 {n} new items in Activity
 one: {n} item novo em Atividade
@@ -21298,9 +22292,25 @@ other: {n} compartilhamentos, incluindo controle. Clique para parar.
 one: {n} vaga
 other: {n} vagas
 
+{n} stopped screens are hidden. Choose Show Stopped to list them.
+one: {n} tela parada está oculta. Escolha Mostrar parados para exibi-la.
+other: {n} telas paradas estão ocultas. Escolha Mostrar parados para exibi-las.
+
+{n} stopped, hidden
+one: {n} parado, oculto
+other: {n} parados, ocultos
+
+{n} stopped, hidden.
+one: {n} parado, oculto.
+other: {n} parados, ocultos.
+
 {n} sync changes to review
 one: {n} alteração para revisar na sincronização
 other: {n} alterações para revisar na sincronização
+
+{n} terminals
+one: {n} terminal
+other: {n} terminais
 
 {n} times
 one: {n} vez
@@ -21337,6 +22347,10 @@ other: {n} semanas
 {n} were already there.
 one: {n} já estava lá.
 other: {n} já estavam lá.
+
+{n} working
+one: {n} trabalhando
+other: {n} trabalhando
 
 {}  ·  Set up with nothing
 {}  ·  Sem comando de configuração
@@ -21394,6 +22408,12 @@ other: {n} já estavam lá.
 
 {} ({})
 {} ({})
+
+{} ({}) could not sign in. {}
+{} ({}) não conseguiu entrar. {}
+
+{} ({}) signed in. The account could not run sudo without a password.
+{} ({}) entrou. A conta não conseguiu executar sudo sem senha.
 
 {} A workspace starts with this; choose its own from Deskbar's tray.
 {} Cada espaço de trabalho começa assim. Escolha um próprio na bandeja da Deskbar.
@@ -21488,6 +22508,9 @@ Configurações de {}…
 {} accounts
 {} contas
 
+{} ago
+há {}
+
 {} ago · click a graph for another moment
 há {} · clique em um gráfico para ver outro momento
 
@@ -21544,6 +22567,9 @@ Ficaram na lixeira: {} e mais {}.
 
 {} asks: {}
 {} pergunta: {}
+
+{} at most
+no máximo {}
 
 {} at {}
 {} às {}
@@ -21697,6 +22723,9 @@ esforço {}
 
 {} failed as it started (exit {}).
 {} falhou ao iniciar (saída {}).
+
+{} failed: {}. Press Update to try again.
+{} falhou: {}. Clique em Atualizar para tentar novamente.
 
 {} files at once is more than Olo Agent Armada pastes ({} at most).
 {} arquivos de uma vez é mais do que o Olo Agent Armada cola ({} no máximo).
@@ -22220,6 +23249,9 @@ há {} minutos
 {} of {} to change
 {} de {} para alterar
 
+{} of {} · {}
+{} de {} · {}
+
 {} on Workspace {}
 {} no espaço de trabalho {}
 
@@ -22406,6 +23438,9 @@ Ficou na lixeira: {}.
 {} updates selected
 {} atualizações selecionadas
 
+{} upload names are already taken.
+{} nomes deste envio já estão em uso.
+
 {} uses the Token Pool from its next request.
 {} usa o Token Pool a partir da próxima solicitação.
 
@@ -22471,6 +23506,9 @@ Ficou na lixeira: {}.
 
 {} words a minute · {}% right
 {} palavras por minuto · {}% de acerto
+
+{} {}, {}
+{1} de {0}, {2}
 
 {} {}, {} there
 {} {}, {} nesse local
@@ -22959,6 +23997,9 @@ Não é possível excluir “{}”. O 1Password o mantém em todas as contas.
 “{}” can’t be read: it wasn’t attached.
 “{}” não dá para ler: não foi anexado.
 
+“{}” changed while it was read. Start the upload again.
+“{}” mudou durante a leitura. Reinicie o envio.
+
 “{}” couldn't be imported. {}
 Não foi possível importar “{}”. {}
 
@@ -23019,6 +24060,15 @@ Não foi possível colocar “{}” no lugar: {} A cópia está em “{}” e n�
 “{}” is a folder: attach the files in it.
 “{}” é uma pasta: anexe os arquivos que estão nela.
 
+“{}” is a link. Remove it from the selection and upload again.
+“{}” é um link. Retire-o da seleção e envie novamente.
+
+“{}” is a special file. Remove it from the selection and upload again.
+“{}” é um arquivo especial. Retire-o da seleção e envie novamente.
+
+“{}” is already taken.
+“{}” já está em uso.
+
 “{}” is an enterprise network.
 “{}” é uma rede corporativa.
 
@@ -23039,6 +24089,9 @@ Não foi possível colocar “{}” no lugar: {} A cópia está em “{}” e n�
 
 “{}” is no longer in the Vault: choose another.
 “{}” não está mais no Cofre: escolha outro.
+
+“{}” is no longer pinned in this project.
+“{}” não está mais fixado neste projeto.
 
 “{}” is on the agent screen “{}”.\n\nA window it opens now opens there. Bring Here moves all of its windows to your screen, the ones the agent is using too.
 “{}” está na tela de agente “{}”.\n\nUma janela que ele abrir agora abre lá. Trazer para cá move todas as janelas dele para a sua tela, inclusive as que o agente está usando.
@@ -23205,3 +24258,42 @@ other: … e mais {n} linhas
 
 ✓ {}: told {}
 ✓ {}: {} foi avisado
+
+Check Focused Field
+Verificar campo em foco
+
+Check the focused field again.
+Verifique novamente o campo em foco.
+
+Checking the focused field…
+Verificando o campo em foco…
+
+The field “{}” in “{}” (window {}).
+O campo “{}” em “{}” (janela {}).
+
+Focus the field on the screen, then check it here.
+Coloque o foco no campo da tela e confira-o aqui.
+
+Sent {} characters to the checked window.
+{} caracteres enviados à janela verificada.
+
+The screen stopped answering. The last character may have reached the window.
+A tela parou de responder. O último caractere pode ter chegado à janela.
+
+This field cannot receive guarded text.
+Este campo não aceita entrada protegida.
+
+Typing into the checked field…
+Digitando no campo verificado…
+
+An unnamed field in “{}” (window {}).
+Um campo sem nome em “{}” (janela {}).
+
+Update Olo on the host to use guarded fills.
+Atualize o Olo no host para usar o preenchimento protegido.
+
+{} Confirmed characters: {}.
+{} Caracteres confirmados: {}.
+
+Press Esc to close the pop-up, then fill again.
+Pressione Esc para fechar a janela pop-up e preencha o campo novamente.

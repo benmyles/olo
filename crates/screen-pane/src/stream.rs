@@ -644,6 +644,9 @@ pub struct HostCapabilities {
     /// `"control-lock"`: the host's agents honour a person's Take Control (an older
     /// helper's ignore it, so it isn't offered).
     pub control_lock: bool,
+    /// `"screens-state"`: the host's `olo-screen` honours `OLO_SCREENS_STATE` so each
+    /// agent keeps its screens in its own folder instead of the account's.
+    pub screens_state: bool,
 }
 
 #[derive(Deserialize)]
@@ -681,6 +684,7 @@ impl HostCapabilities {
             clear_expected: has(&["clear-expected", "clear_expected"]),
             delete_expected: has(&["delete-expected", "delete_expected"]),
             control_lock: has(&["control-lock", "control_lock"]),
+            screens_state: has(&["screens-state", "screens_state"]),
         })
     }
 
@@ -713,6 +717,7 @@ impl HostCapabilities {
             clear_expected: caps.clear_expected,
             delete_expected: caps.delete_expected,
             control_lock: caps.can_control,
+            screens_state: false,
         }
     }
 
@@ -2057,7 +2062,7 @@ fn run_session(
             break;
         }
         if let Some(err) = protocol_error {
-            let msg = format!("Stream closed: {err}");
+            let msg = olo_kit::tr!("Stream closed: {}", err);
             ctrl.push_event(LiveEvent::Failed(msg.clone()));
             ctrl.push_event(LiveEvent::Status(LiveStatus::Disconnected(msg)));
             break;
@@ -2077,8 +2082,8 @@ fn run_session(
             continue;
         }
         let msg = match io_error {
-            Some(e) => format!("Connection lost: {e}"),
-            None => "Connection to host screen lost.".to_owned(),
+            Some(e) => olo_kit::tr!("Connection lost: {}", e),
+            None => olo_kit::tr!("Connection to host screen lost.").to_owned(),
         };
         ctrl.push_event(LiveEvent::Failed(msg.clone()));
         ctrl.push_event(LiveEvent::Status(LiveStatus::Disconnected(msg)));
@@ -3780,7 +3785,7 @@ mod tests {
     }
 
     fn action_line(at: u64, ms: u64, kind: &str, args: &[&str]) -> String {
-        serde_json::to_string(&Action { at, ms, kind: kind.into(), args: args.iter().map(|s| (*s).to_owned()).collect(), result: None, error: None }).unwrap()
+        serde_json::to_string(&Action { at, ms, kind: kind.into(), args: args.iter().map(|s| (*s).to_owned()).collect(), result: None, error: None, ..Default::default() }).unwrap()
     }
 
     fn scratch_dir(tag: &str) -> PathBuf {

@@ -15,6 +15,8 @@ olo-sync.workspace = true
 olo-kit.workspace = true
 olo-theme.workspace = true
 olo-protocol.workspace = true
+olo-screen-fill-wire.workspace = true
+zeroize = "1"
 olo-xdg.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -25,3 +27,6 @@ png = "0.18"
 olo-video.workspace = true
 # Pictures out of videos (video-frame).
 olo-preview.workspace = true
+
+[dev-dependencies]
+olo-armada-core.workspace = true

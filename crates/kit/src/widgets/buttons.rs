@@ -934,6 +934,7 @@ fn paint_button(g: &mut Painter, r: Bounds<Pixels>, s: ControlState, label: &str
         // Neon on the Move window's, 2026-11-25).
         let ring = px(DEFAULT_RING);
         let outer = style::snap(g, Bounds::from_corners(point(r.left() - ring, r.top() - ring), point(r.right() + ring, r.bottom() + ring)));
+        crate::review::frame(g, outer);
         style::fill_rect(g, outer, fade(style::shade(&p, bg, 1.06)));
         let near = if p.mode == olo_theme::ThemeMode::Dark { style::well_rim(&p, 1.3) } else { style::shade(&p, bg, 1.3) };
         style::bevel(g, outer, fade(near), fade(style::c(p.shine)));

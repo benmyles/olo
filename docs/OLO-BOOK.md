@@ -900,6 +900,12 @@ it may. Its file rules (the Trash, a copy's name, progress and
 Stop) are `olo-files'`, so a job you run says and does what Tracker's
 would.
 
+An Open panel can confirm files and folders together with
+`FilePanel::open(dir).multiple().with_folders("Upload")`. Double-click
+enters a folder. The confirmation button sends the selected paths to
+the caller. Use `file_panel::show_here` to open it over the window that
+asked for it.
+
 **What every app does the same way** (HACKING.md, "What every app
 does the same way"): one process an app (`instance::forward` first in
 `main`, `instance::listen` in `run`), menus with the standard items

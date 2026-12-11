@@ -12,6 +12,18 @@ X11-only programs aren't supported. Don't add X11 code, features or
 dependencies; programs that can do either (Chrome, GTK, Qt) are started
 as Wayland clients (e.g. Chrome's `--ozone-platform=wayland`).
 
+## Writing in Olo
+
+Follow the [writing rule in CLAUDE.md](../CLAUDE.md#olo-rules-for-agents)
+for prose in code, catalogs, docs and messages. Apply the
+[humanizer skill](../.claude/skills/humanizer/SKILL.md) in embedded mode
+before review. Check the finished text against the source so facts,
+commands and names stay accurate. The lead reads the prose during review.
+
+The project carries [humanizer 4.0.0](https://github.com/blader/humanizer/tree/a32f24407364c74c812b43c15926d638bee1e072)
+under the MIT license. Claude Code reads it from `.claude/skills`.
+Codex reaches the same file through `.agents/skills`.
+
 ## The responsiveness rule (applies to everything)
 
 **Nothing may ever block the UI.** BeOS was famous for staying responsive
@@ -2457,7 +2469,8 @@ week's a day, then a date), `when::day` a conversation's day heading
 ("Today", "Yesterday", "Monday", "October 12") in the person's words
 (`when::day_en` in English, for a conversation copied as text or an
 agent), `when::day_at` one set in a sentence, said whole ("today at
-1:05 PM", "yesterday at …", "Monday at …"), `when::time` in the
+1:05 PM", "yesterday at …", "Monday at …"), and `when::date_and_time`
+today's clock time or a localized month, day and time. `when::time` uses the
 Deskbar clock's 12- or 24-hour style, which `when::twenty_four_hour()`
 says: kept by the kit's watch of the settings, the windows drawn again
 when it changes, so a body reads it for nothing
@@ -5475,7 +5488,10 @@ it.
   where the column is too short for `rest` and `min` both (a
   horizontal third: "Tiling layouts"), `shown` is 0 and `gave_way()`
   true, and the view leaves the divider out; taller again, it is back
-  as it was. Agents read a Splitter (its height, or "hidden").
+  as it was. Agents read a Splitter (its height, or "hidden"). Armada
+  shares this pattern across two panes through `board::split_heights`
+  and `board::split_under`: Status's List/Board reader (`status_split`)
+  and Activity's preview pane (`activity_split`).
 - `widgets::light(Light)`, `light_of(light, across)`, `busy_of(across)`
   (`widgets/light.rs`): a status light before a line of words that
   says how a thing stands, 8 points across (`LIGHT`), in the look's
@@ -19455,6 +19471,10 @@ build in memory at a time); names it `vYYYY.MM.DD`, "Olo YYYY.MM.DD" (a second o
 `.2`, "(update 2)"); publishes it at HEAD's full hash as the latest,
 VERSION in the notes put in as the release's own; sends again what
 didn't go up whole (three tries) and checks GitHub's size of each.
+To update the pins in `tools/release-image/pinned-download.sh`, take
+rustup-init's SHA-256 from its Rust release archive's `.sha256` file
+and each AppImage runtime's SHA-256 from the asset digest of its tagged
+GitHub release.
 Where its containers run is chosen by trying, each try a real run of
 the image the release is built on (`tools/release-image`'s `FROM`)
 with a time limit of its own (`OLO_RELEASE_TRY_LIMIT`, 600 s: a pull on
@@ -25911,9 +25931,31 @@ person's moves). `moving::move_windows` groups the windows by program:
   (`wlproxy/src/client/split.rs`), leaving the program's other windows
   where they are (and Deskbar's `on_a_screen` checks `opens_here(pid)`
   via `where PID` so choosing the app in Deskbar opens a new window
-  where the program's own connection is). A proxy from before `version`
+  where the program's own connection is). Olo's Chrome launches use
+  the launcher’s display and workspace. A proxy from before `version`
   2 refuses a single-window move (`OLD_PROXY`) and says to quit and
   reopen the program once.
+
+If the replayed geometry exceeds the screen’s usable area, app_server
+asks the client to shrink in the first configure. For clients that omit
+geometry, app_server checks the size at the first buffer. It puts a window
+whose minimum size exceeds the output at the top left so the tab stays
+reachable. The display clips the rest. When the window returns, the
+original compositor restores its saved size and place.
+Live fits the captured output to the picture well. The Wayland subsurface,
+image outline and hit testing use that rectangle. Live clips the control
+overlay to the well. Local GPU frames use the compositor’s buffer directly.
+
+For a new Chrome window in a running Chrome profile, `olo-chrome` asks
+its launcher’s app_server for an activation token with the output,
+workspace and browser PID. It tells the browser’s proxy the token’s
+origin and sends the token through Chrome’s singleton. The compositor
+accepts the token once, on a new toplevel from that PID. The proxy waits
+for the activation request that names the new surface before it sends
+the first buffer. Menus and dialogs with a parent use the parent’s
+connection. After a whole move, a window with no launch location opens
+with Chrome on the screen until the program comes home. That includes
+links opened by another program without a token.
 
 A moved kit app is started with `OLO_MOVED` (claimed as it starts), so it
 never hands itself to a copy already running there (`instance::forward`
@@ -26532,8 +26574,11 @@ sign-in on a page is the page's, with no "Sign in to Chrome?" sheet,
 which took the keys meant for the page: an agent's report, 2026-11-24),
 `--no-default-browser-check` and What's New turned off (added to any
 `--disable-features` given: Chrome heeds the last; it opened a tab in
-front of the page asked for);
-the person's own first Chrome still shows them Google's terms. Without it, it offers to
+front of the page asked for). On these screens,
+`--disable-search-engine-choice-screen` keeps Chrome's search engine
+choice dialog from taking the page's keys (another project's report,
+2026-12-11). The person's own first Chrome can still show Google's terms
+and offer a search engine choice. If Chrome is missing, Olo offers to
 download it in a window on the kit (an `AlertFrame` with the
 installer icon: the offer, the download's `StatusBar` with Cancel, or
 why it failed with Try Again; Return and Escape as an alert's; 54 MB
@@ -27277,8 +27322,68 @@ journal and highlights every line in it.
 ## Deskbar (apps/deskbar)
 
 The Olo menu, the tray and the running applications, in the top-right
-corner of every display (a layer surface each, namespace `deskbar`, no
-keyboard: its menus take the keys as they open), on olo-kit. One
+corner of every display unless it's put elsewhere (a layer surface
+each, namespace `deskbar`, no keyboard: its menus take the keys as they
+open), on olo-kit.
+
+**Where it is** (`deskbar.place`, a `deskbar::Spot`; Preferences ▸
+Deskbar ▸ Place, shown first in that pane): a column in any corner, or
+a row along the top or the bottom, as BeOS's could be put. `open_bar`
+reads the saved spot from `olo_kit::settings::current()` and opens rows
+at `BAR_ROW` (`initial_bar_height`). Moving Deskbar reuses the same
+layer surface (`set_layer_place`: anchors from `Spot::anchor`, exclusive
+zone `metrics::DESKBAR_ROW_HEIGHT` for a row), and `WaylandWindow::resize`
+preserves compositor-owned axes on stretched layer surfaces
+(`keep_stretched_layer_axes`) so an async resize during reload or a
+corner-to-row switch cannot clobber the display width.
+- *A column* stops windows beside it (`usable_area_with_deskbar`, which
+  ignores any layer surface with `ExclusiveZone::Exclusive(_)` so rows
+  never trim horizontal width at fractional scales or on transition
+  frames). When Deskbar moves to a new spot on a display or a row first
+  takes its edge (`deskbar_spot_was`, `clear_floating_of_deskbar`), any
+  floating window whose frame Deskbar now covers moves clear beside the
+  column or above/below the row (shrinking to fit the usable area only
+  when the display lacks room), while untouched windows stay put, folds
+  and Deskbar restarts at the same spot keep the last known spot without
+  moving windows, and windows dragged under Deskbar afterwards are left
+  where the person put them; tiled and zoomed windows refit via
+  `tiling_space_changed`. Its
+  edge line sits on the side facing the desktop. Deskbar
+  folds only at the top right (`Spot::can_fold`), where its folded
+  button sits in the tab row's empty end and covers no window: elsewhere
+  the tile omits the `>>` fold button (`fold_button_rect`), `⌃⌘D` does
+  nothing (`toggle_deskbar_folded`), Command Palette disables `Hide
+  Deskbar` with that reason (`deskbar_fold_item`), Preferences ▸ Deskbar
+  ▸ Place shows that note, and `normalize_folded` clears `folded` on
+  load or when moving a folded Deskbar off the top right. At the bottom
+  it stacks upward as BeOS's did: the foot widgets, the applications and
+  the tray's widgets, then the tray, then the tile in the corner. Where
+  the tray and the tile go hangs on the height of what's over them, so
+  `draw_bar` places them by what the last frame measured (`over_tray`)
+  and redraws in the same frame when that changed. Widget hover cards
+  open toward the desktop from each spot (`widget_card_place`: left on
+  right corners, right on left corners, below on a top row, above-end on
+  a bottom row).
+- *A row* (`BAR_ROW` tall, as wide as its display) has the tile at its
+  left, the active workspace's applications as buttons sharing the
+  middle (`row_team_rects`, separated by `metrics::TIGHT`, clamped on
+  narrow frames, up to `ROW_BUTTON_MAX`), and the tray's icons in a
+  20 pt well (`ROW_WELL_H`) before a `WIDTH`-wide clock (`ROW_CLOCK_W`)
+  so `show_seconds` and localized dates fit without clipping. A row
+  does not fold and shows no widgets or other workspaces.
+- `place` is an `Option`: `DeskbarSettings::default()` sets
+  `Some(Spot::TopRight)` so Preferences' Defaults and Revert reset it,
+  while JSON omitting `"place"` (or `"deskbar"`) deserializes as `None`
+  so `keep_omitted_rex_settings` keeps app_server's current place for
+  older clients and `load_settings` normalizes saved files on load
+  (`normalize_loaded_settings`). Notifications move to the top right
+  while Deskbar is in the bottom right (`follow_deskbar`, through
+  `olo_kit_base::settings::watch`). Tracker routes Deskbar moves from
+  its `settings::watch` through `Hub` (`ToHub::Deskbar`,
+  `desktop::set_deskbar_spot`) so recreated desktop windows update too;
+  the grid avoids `desktop::room`, and the Trash stays in the screen's
+  bottom-right corner (`trash_cell`) except when Deskbar occupies that
+  corner (`BottomRight` or `Bottom`). One
 model (`Deskbar`: app_server's windows, workspaces and displays as
 events say, the tray's status, other programs' tray items and launcher
 badges) behind a lock (`Model`), kept by the app's looper (`Hub`:
@@ -39214,7 +39319,16 @@ touching it:
   A release's files for it (`tools/release.sh`): the app as an AppImage
   (`Olo-Agent-Armada-x86_64.AppImage`), and the daemon and `oa` for
   hosts, static, for both machines (`olo-armadad-linux-{x86_64,aarch64}`,
-  `oa-linux-{x86_64,aarch64}`). There is no macOS client: the workflow
+  `oa-linux-{x86_64,aarch64}`). The standalone AppImage targets `x86_64`
+  Wayland desktops with `glibc` 2.39 or newer (Ubuntu 24.04, Debian 13,
+  Fedora 40): on `x86_64` GNU Linux only, `apps/armada/build.rs` passes
+  `-Wl,--wrap=NAME` and `apps/armada/src/glibc_compat.rs` routes the six
+  glibc 2.43 `libm` symbols (`acosf`, `acoshf`, `asinf`, `atan2f`,
+  `coshf`, `sinhf`) to `NAME@GLIBC_2.2.5`. `tools/glibc-floor-check`
+  keeps the 2.39 floor in one place, runs inside
+  `tools/package-armada-appimage.sh` before packing (exiting 3 with each
+  offending symbol), and `tools/release.sh` stops the release on exit 3.
+  There is no macOS client: the workflow
   that should build one (`.github/workflows/agent-armada-release.yml`)
   has never passed (docs/TODO.md, AF-REAL).
 
@@ -40076,7 +40190,9 @@ typed road is what is left where none is open
     beside the agent's socket (`[ -e "${OLO_ARMADA_SOCK%/*}/m" ] ||
     exit 0; exec … hook claude`), made (`O_EXCL`, `O_NOFOLLOW`, 0600)
     while something is kept and taken away when nothing is: a tool call
-    with nothing kept costs one shell.
+    with nothing kept costs one shell. A report with a non-null
+    `agent_id` comes from a subagent or teammate. Its tool's end keeps
+    the messages queued for the agent's own conversation.
   - *Its turn's end*: `Stop` answers with the messages as its
     `additionalContext` (`{"hookSpecificOutput":{"hookEventName":
     "Stop","additionalContext":…}}`) and the turn goes on with them;
@@ -40085,6 +40201,11 @@ typed road is what is left where none is open
     `{"decision":"block"}`: it goes on too, but Claude Code draws it
     "Stop hook reported a problem" and gives it to the model as a
     blocking error (AGENT-NOTES).
+    Claude Code uses `SubagentStop` for a subagent's turn. Armada's
+    conversation hooks act only on reports from the agent itself.
+    Permission requests, refusals and questions from its subagents still
+    belong to the run, so the agent's usual approval rules and the
+    person's answers apply.
   - *At rest at its prompt*: the waiting hook, `oa hook claude-wait`
     (`asyncRewake`, a day's timeout, on `SessionStart` and `Stop`).
     The daemon holds it on its connection's own thread
@@ -40275,6 +40396,9 @@ typed road is what is left where none is open
   `queued_for_step` kept for its next tool's end or its turn's end;
   `stored_in_inbox` kept, and why.
   `not_submitted` is never said of a message.
+  If a subagent's tool ends while a message is queued, its inbox entry
+  records `kept_because: subagent_hook`. The eventual `message_given`
+  event keeps that reason with the affected message ID in `deferred`.
 - **One quiet line.** A message given is one event, `message_given`
   (`via`, `msg_ids`, `kinds`, `from`, `first_words`; "b-1 was given a
   message from sam, a person (and 2 more), at a tool's end: first
@@ -40574,13 +40698,35 @@ and what each person did (People, ARMADA-HOST-7 part 2: below).
   activity_sort`, beside the Jobs view's) for every project and filter.
   The row the keyboard is on (else the first selected) stays selected
   through a sort: the list is asked on till it comes, and it is shown
-  there (`ActivityPane.resort`); with none selected the list shows from
-  its top; a
+  there (`ActivityPane.resort`), with the preview following it; with none
+  selected the list shows from its top; a
   `MenuField` filter (All, Files, Pins, Wants You, Agents & Jobs,
   People, Archived); the count right-aligned on the heading ("3 new ·
   41": unseen, or seen since the tab was shown; what people did is
   drawn new, never counted). An answered item says "answered by sam"
-  where a person answered. Its footer: Save, Save All, Open, Show in Folder
+  where a person answered. Under the list sits **a resizable preview
+  pane** (`apps/armada/src/activity_preview.rs`) using the same kit
+  `Split` and `split_divider` pattern as Status's reader
+  (`board::split_heights`, `board::split_under`), with its own height and
+  collapsed state kept in `SavedWindowState.activity_split` apart from
+  `status_split` and toggled by `View ▸ Hide Preview / Show Preview`. It
+  gives way in a short window (`gave_way()`, keeping at least three list
+  rows above it) and returns when the window grows taller. With nothing
+  selected it stays open (matching Status's reader) and shows the sunken
+  "No Item Selected" empty well; with several items selected it shows how
+  many items and files are selected while footer and context actions
+  apply to all. With one item selected it previews it by kind without
+  truncating notes at 240 characters: a sent file draws a picture
+  pixel-for-pixel (click opens full size in `PictureWindow`), shows UTF-8
+  text in a scrollable `TextView`, or displays a sunken card with its
+  kind icon, name, size, kind, saved status and full note; a pin draws
+  its live box through `preview_pin_box` (identical to Agent Pins) or a
+  removed notice; an approval, question, decision, person's action or
+  agent event fetches its full untruncated words and recorded answer via
+  `Request::ActivityDetail` (gated by `DaemonStatus.activity_detail`,
+  with live standing fallback for open boxes); a job shows its ended
+  status, ANSI-stripped last lines from `open_job_log`, and a "Show in
+  Jobs" button. Its footer: Save, Save All, Open, Show in Folder
   (files, saved in Downloads ▸ Olo Agent Armada ▸ HOST, checked
   against size and SHA-256, never runnable: `saving.rs`), Archive, and
   Remove File… (asked once for all), then "Checked HH:MM" (in the
@@ -40622,6 +40768,33 @@ and what each person did (People, ARMADA-HOST-7 part 2: below).
   same in its line). Files with no words are a
   message too: Send is on for them, and the daemon says them by their
   names where words would be (the event, a quiet line: `files_named`).
+- **The message bar's history** (`message_row.rs`, request 115): a pair
+  of `ArrowButton`s (`Earlier message`, `Later message`) beside `Attach…`
+  steps through what this person sent from this bar (the Agent tab's to
+  the agent shown; Status's and Agent Pins' in this project), backed by
+  the daemon's `inbox` (`Request::MessageHistory`, `DaemonStatus::message_history`,
+  up to `MESSAGE_HISTORY_MAX` = 100 entries per bar, filtered by the
+  calling person's handle and `inbox.from_bar`, excluding pin presses
+  and empty file-only sends, collapsing consecutive duplicate texts,
+  refused to agents). History lasts as long as the daemon keeps a
+  project's messages (its retention, 30 days unless changed); messages
+  sent before this build are found by their place line (using the shared
+  `PLACE_*_TAB` constants in `olo-armada-proto`). On an older daemon
+  the app asks no `MessageHistory` and keeps what this session sends in
+  memory; nothing new is written to disk on the client. Stepping only
+  fills and focuses the field, restores the unsent draft past the newest
+  entry, keeps edits made to recalled entries until the bar is left or a
+  message is sent, and shows a small line above the bar when a recalled
+  message had files attached. A refresh reply that arrives while browsing
+  is kept aside without re-asking on draws and applied once browsing
+  ends. `Edit ▸ Earlier Message` and `Edit ▸ Later Message` carry the
+  shortcuts (`Alt+Up`/`Down` on Mac, `Ctrl+Alt+Up`/`Down` on Windows,
+  `Cmd+Up`/`Down` on BeOS); plain `Up` steps back when the field is
+  empty (only the message bar opts into `TextField::pass_empty_up_down`)
+  and moves the caret once the field has text. Where keeping the pair
+  would squeeze the field below `HISTORY_FIELD_MIN_W` (110 pt, at the
+  window's least width or narrow wide-language layouts), the pair gives
+  way while the shortcuts and `Edit` menu items stay active.
 
 **A person's message can carry files** (`Send { files }`), named bare
 (no `/`, not `.` or `..`, not empty, at most 20) in the agent's own
@@ -41061,6 +41234,45 @@ Seen on Codex 0.174 against `tools/dev/mock-openai` and on Antigravity
   merged: the run trusts its own folder alone, and nothing is saved.
   Where its manifest gives `--settings` of its own, none are added.
   Antigravity has no hooks for one run (`--settings` refuses `hooks`).
+- **Antigravity's feedback survey answered with Skip, and unknown screens
+  holding messages reported** (agy-survey, request 144): when a turn ends,
+  Antigravity sometimes replaces its ruled input box with its feedback
+  survey (`How's the CLI experience so far? Help us improve:` / `[1] Good
+  [2] Fine  [3] Bad  [0] Skip`). Because its input box is gone, `classify`
+  reads `Idle` and `at_prompt` is false, so kept messages sit behind
+  `KeptBecause::NoPrompt`. `olo_agent_screen::parse_survey(Agent::Antigravity,
+  screen)` matches only those exact lines when `agy_input_box` is absent and
+  only Antigravity's own footer chrome sits under them (an answer quoting
+  the survey above its live prompt, or in bulleted/markdown prose, returns
+  `None`). When Antigravity draws a background task box (`● [HH:MM:SS] …
+  running` / `done` / `failed` between rules directly above a `N task(s) ·
+  /tasks` footer) under its input box, `agy_input_box` stops at the rule
+  above the task box so an empty field is still read as empty (not as a
+  person's draft), real drafts containing dashes remain intact, and footer
+  hints are read below the task box. The dialog readers skip the background
+  task rows, so a command containing `Enter to select` or a numbered choice
+  cannot block delivery. A chooser drawn above the task box still holds the
+  keyboard. The watch loop (`ArmadaEngine::agy_survey_look`) sends `0`
+  (Skip, never sending feedback) once per showing after re-checking a fresh
+  full screen, records one `daemon_notice` with no Activity item, and falls
+  back to Esc once if `0` leaves the survey on screen for 3 subsequent
+  looks (`AGY_SURVEY_ESC_AFTER`). Dismissal re-arms only on positive
+  non-survey foreground evidence. Applies to Antigravity alone; Pi, Codex,
+  and Claude Code are untouched. For any harness read by the shared reader
+  (Antigravity, Codex, Claude Code), when kept messages wait for
+  `UNKNOWN_SCREEN_TRIES` (100) consecutive watch-loop delivery tries behind
+  an unrecognized screen (not working, not at prompt, no known box or
+  person dialog), `deliver::kept_on_unknown_screen` raises one
+  `daemon_notice` (`unknown_screen_hold: true`, waking `oa wait` as
+  `asking`, with a bounded redacted screen tail stripped for non-lead
+  subagents in `access::narrow`) and sends one daemon inbox message
+  (`InboxKind::AgentScreenStalled`, skipped for plain-command leads) to the
+  agent's lead with `oa read` and `oa key ... esc` commands; agents with no
+  lead get a person-facing Activity item (`no_lead: true`), shown as `Open`
+  while the stall stands and `AsItStood` once the agent moves (held
+  `msg_ids` delivered, prompt back, or a later delivery, state, or lifecycle
+  event). Re-arms only
+  after the agent moves (prompt seen, working, or a message delivered).
 - **A message by its id: `oa inbox TREE ME --id ID`**
   (`Request::InboxGet`, `ResponseData::InboxEntry`): who sent it, its
   words whole, when it was kept, when and by which road it was given,
@@ -41685,7 +41897,7 @@ key a command on each key set, and none the desktop's
 (`app_keys`'s `one_key_presses_one_command_on_each_key_set`).
 Stage 2 browses: list, go in and out, Back and Forward, the four views,
 hidden files, Edit Location (⇧⌘G), and open a file (a copy, below).
-What changes files is stage 3's, Find stage 4's.
+Request 145 adds uploads from the desktop. Find is stage 4's.
 
 **The stream** (`olo_armada_proto::folders`): `FOLDERS {header}` on the
 daemon's socket, `AUTH TOKEN FOLDERS` and the header over QUIC,
@@ -41761,14 +41973,56 @@ program's own, `new_view_id`), the hosts' changes to every window.
 an older daemon) and what a view asks (open, go in, hidden files, Go
 To, a line said).
 
+**Uploading to the host** (Files ▸ Upload…, Edit ▸ Paste of copied
+files, or a file drop on the view or a folder). The file panel's
+`FilePanel::with_folders` lets the Upload button confirm files and
+folders in one selection. Double-click still enters a folder.
+The worker walks the chosen trees, including empty folders. A link
+or special file stops the selection and the app names its path.
+The pane shows files and bytes sent and bytes left. Stop cancels
+the current upload or takes it off the host's queue. A daemon that
+omits `DaemonStatus.home_upload` keeps browsing available and dims
+Upload and file Paste with the reason. It refuses drops at negotiation.
+
+Uploads share the terminal paste's FILES byte pump and use the
+`HomePut` ask. The same operator check as `HomeGet` refuses agent
+sockets. The daemon pins the destination with `Home::find` before it
+takes the manifest. The manifest limits are 100,000 entries, 128
+levels, 255 bytes per name, 4,096 bytes per path, 32 MiB of path names
+and 16 TiB of payload. The daemon refuses an over-limit manifest before
+it receives any payload. It checks available space on the destination
+file system and keeps 512 MiB free. It asks once about names already
+taken. Replace applies to existing regular files being replaced by
+regular files. Keep Both adds “ 2” before the extension, Skip leaves
+conflicts alone, and Stop ends the batch.
+
+The daemon stages each root under a temporary sibling name. Every
+file is created with the account's umask and the source's execute
+bits, and its SHA-256 must match. It records the temporary names and
+file identities in its state before receiving bytes. On startup and
+before a new upload it removes only recorded temporary items whose
+identities still match, and skips records held by live uploads.
+Once all files are verified, TAKEN authorizes publication. If a root
+fails to publish, the daemon takes back the roots already published
+and restores any files Replace put aside. The destination is as it
+was before publication, including any name that arrived in the meantime.
+A stopped upload or a broken stream before TAKEN removes the staging.
+If the daemon dies between renames, some roots can remain published
+and it removes the remaining recorded staging at its next start.
+If the final answer is lost after TAKEN, the app asks the person to
+check the folder. The folder stream's
+Follow brings in the final names and the view selects them as they
+appear. A drop into a closed child can open that folder if the
+original view is still in place.
+
 **The view in a pane** (`FolderWin::in_pane`, `InPane { within,
-within_full, changes, host }`): no menu bar, title or agent path of its
+within_full, changes, incoming_files, host }`): no menu bar, title or agent path of its
 own (the app's Files menu is `pane_menu("Files", "files:")`, its
 commands sent on as `files:CMD`); Home goes to `within`; an address
 outside it is refused in words; what would leave the pane (a window,
 Terminal, Get Info, Find, the Desktop, the places) is never offered,
-and what changes files only where `changes` is (stage 3); nothing is
-dragged out of one that changes nothing (`drags_out`: a press on a row
+and upload input is enabled by `incoming_files`. Nothing is dragged
+out of one that changes nothing (`drags_out`: a press on a row
 that moves draws a band, as past the rows), its paths being
 `armada://…`, which nothing it would be dropped on knows; closing it
 asks the app (`FolderAsk::Closed`). A listing whose folder fails
@@ -42117,6 +42371,51 @@ flags for options too (`-- --model x` set its model).
 - **Tested** by `armada-core`'s tests of who may and what is held (a
   person, a lead, a builder, the agent itself), of `restart_pending`,
   and of the values never told; and by `oa`'s of the parsing.
+
+### Temporary sudo for one run (request 148, 2026-12-11)
+
+Actions ▾ in the Agent banner and the Agent menu offer the five Deskbar
+approval lengths. The host must use Set Up’s dedicated account and system
+service. The app uses Set Up’s verified SSH sign-in and `sudo -n true` check
+with the person’s SSH agent or Olo Passwords. An admin session installs only
+the helper and sudoers library carried by the app, with a SHA-256 check as
+root. The release build rejects the proof clock and checks that the app reports
+the two hashes it carries.
+
+The sudoers rule uses an account-scoped group provider. The root helper checks
+that the calling stock sudo process is under the selected `agent-init`, with
+its original process and daemon identities. One run may hold elevation on the
+host at a time. A daemon reload that re-executes with the same PID and hands
+over the same run keeps its grant. A daemon stop ends that grant. When the
+daemon starts again, the banner clears as it reads the root service and
+Activity records the end. Choosing a length again sets a new deadline from now.
+End Now, root timer expiry and reboot remove the grant. Commands already
+running as root can finish. Each agent still shares the host account and can
+affect its other processes.
+
+The root socket accepts local connections so stock sudo can ask about a run.
+One accepted client that sends nothing can delay the next check by up to 250
+ms. The plugin’s own query is bounded to 250 ms and denies on failure. A busy
+or unavailable helper can make a currently elevated command fail closed. The
+admin’s sudo never loads the account-scoped library.
+
+The daemon records grant, reset and end in Activity and the audit log. It tells
+a live harness in its own line. A plain command or a person’s terminal gets the
+banner without injected input. While the banner is visible, a one-shot timer
+redraws it at the next minute of time left.
+
+### Copy Reference (request 119, 2026-12-11)
+
+The Agent menu and the project tree's agent and terminal row menus
+offer Copy Reference in their last group.
+Edit ▸ Copy uses the selected row when the tree has the keyboard.
+Armada writes one English line to the clipboard with `TREE/HANDLE`, its
+project, harness or terminal, full ID, and the command
+`oa agent show TREE/HANDLE`. A remote reference includes its host's
+displayed name. `oa agent show ID` finds that exact record in the list
+the daemon already lets the caller see. The two-word `TREE HANDLE`
+form still works. Reference arguments for `oa read`, `oa last` and
+`oa wait` are a follow-up.
 
 ### Tested for real (`tools/dev/armada-live`, 2026-12-08)
 
@@ -42895,6 +43194,7 @@ in it is a fixture, a demo or a painted stand-in):
   keys while nobody is connected, the daemon's checks of who asks (each
   probed from inside an agent's run), a host in a confined container,
   and an agent's screen through the relay are among them.
+
 - **No sandbox: each run under an init of its own, known by its socket**
   (Ben, 2026-12-08, S1 and S2, ARMADA-HOST-15, which took out the
   sandboxes of 2026-12-06; `armada-pty/src/init.rs`, `tree.rs`;
@@ -44501,14 +44801,14 @@ in it is a fixture, a demo or a painted stand-in):
   every value in the line is cleaned (`said_in_line`: no line end, no
   brackets, bounded). A plain program (`CliKind::Command`: a script, a
   REPL) is given the words alone, no line before them; the event and the
-  receipt still say who sent it. A message is marked by the daemon as its sender's whatever was
-  claimed: an agent's as itself (`Peer`, or `Relayed` with the person it
-  passes on), **a person's as that person** (`verified_envelope`:
-  `Human` with the user the connection carries, never the message's own:
-  through Rex, the bridge's stamp of who signed in; on the person's own
-  socket, which every agent's sandbox hides, what their app or `oa`
-  says; a person claiming `Relayed` is refused, "only an agent passes on
-  a person's words"). **What is kept and told of the person is who they
+  receipt still say who sent it. The daemon uses `verified_envelope` to
+  mark an agent's message as `Peer`, or as `Relayed` when it passes on a
+  person's words. It marks a person's message as `Human` with the
+  identity from the connection. The Rex bridge supplies the signed-in
+  user. On the local operator socket, the app or `oa` supplies the
+  identity, and the daemon refuses connections from agent runs. If a
+  person claims `Relayed`, the daemon answers "only an agent passes on a
+  person's words". **What is kept and told of the person is who they
   are, never how to reach or prove them** (`UserIdentity::as_told`): the
   envelope is `human`, with their handle, display name and how the host
   knows them (the level's kind: `verified_key`, `claimed_handle`,
@@ -44839,6 +45139,53 @@ in it is a fixture, a demo or a painted stand-in):
   from the foot always, an agent just started showed only empty rows
   under an alert). Scrolled back, no more rows are left out than there
   are lines above: the wheel reaches the oldest line.
+  **Pipelined terminal typing, scoped pushes and live terminal status**
+  (requests 146 and 147):
+  - `pty_writer` pipelines typed keys over a persistent full-duplex
+    `RpcPipe` (`ArmadaConn::open_rpc_pipe`: local Unix socket, persistent
+    QUIC bi-stream, or SSH `stdio-bridge` exec channel). Each `PtyInput`
+    carries a monotonic `seq` under the writer's id; replies acknowledge
+    `seq`s in order while unacknowledged `seq`s stay queued. When the
+    pipe breaks or the oldest unacknowledged reply exceeds the
+    RTT-derived wait (`clamp(max(6 * srtt, 4 * srtt + 1 s), 2 s, 10 s)`,
+    with a 4 s floor while the first reply on a newly opened remote
+    bridge is pending), `pty_writer` opens a fresh pipe and resends
+    every unacknowledged `seq` in order (the daemon drops duplicates by
+    `(writer, seq)`). `OrderedLink` also keeps one persistent QUIC RPC
+    stream and enforces its `wait` timeout on all three transports.
+  - `RemoteSshStdio` applies Rex's link settings: `TCP_NODELAY`, TCP
+    connect RTT measurement (`opened_in`), an adaptive SSH channel window
+    (`next_window`, 16 KiB to 2 MiB, starting at 64 KiB when RTT is at
+    least 20 ms), and zlib compression on far hosts.
+  - Apps set `Presenting::scoped_pty = true` on their presence channel.
+    For scoped channels, `Engine::to_agent_viewers` sends agent
+    `PtyOutput` and `PtyResized` only to channels attached to that agent
+    via `Request::PtyAttach { present: Some(conn), view_seq }` (detached
+    via `Request::PtyDetach { present, view_seq }` on agent switch or
+    disconnect). Each agent attach/detach increments the window's
+    monotonic `view_seq`, and `AgentViewers` ignores any request with
+    `view_seq <= last_seq` on that channel while moving the channel off
+    its previous agent on attach, so out-of-order RPCs across separate
+    connections cannot drop the currently shown terminal. `serve_presence`
+    encodes `ServerPush::PtyOutput::bytes` as base64
+    (`ServerPush::to_json_line(true)`, about 4/3 the byte count plus
+    fixed JSON framing). Older apps and raw `SUBSCRIBE_PUSH` still get
+    every agent's PTY pushes as JSON integer arrays.
+  - `PUSH_QUEUE_CAP` is 512. When a presence channel's push queue fills,
+    the sender collects the full channel under the push lock and evicts
+    it after releasing every lock, shutting down its socket so
+    `serve_presence` exits cleanly. The client sees EOF, reconnects,
+    re-attaches, and redraws from a fresh terminal snapshot.
+  - Live personal terminals (`role == TERMINAL_ROLE`) show a green dot
+    (`StatusMark::Healthy`) in the sidebar, agent header, and Fleet
+    while the daemon keeps its `AgentState` unchanged. Their sub-line
+    reads `"running"` in the project's root folder and
+    `"running in FOLDER"` (the folder's last component) in any other
+    folder, with `"running · "` as the typing prefix. Stopped, done,
+    exited-0, and `Unknown` terminals stay grey (`StatusMark::Off`),
+    non-zero exits and cut-off runs show red (`StatusMark::Error`), and
+    Fleet omits live terminals from its turning overlay list so live
+    terminals schedule no animation frames.
   **A person's "/" line is the harness's own command** (Ben,
   2026-12-08): one line beginning with "/" ("/compact", "/model
   sonnet") is given as typed, with no line before it, since a harness
@@ -45047,11 +45394,15 @@ in it is a fixture, a demo or a painted stand-in):
   is selected for the person: an entry gone is selected no more, and
   none is chosen in its place (what is selected is what a message is
   said to be about). Under the List and the Board, **the selected items
-  whole** in the kit's `Split` (its height and whether it's away kept
-  with the window, `status_split`): a read-only `TextView` to read,
+  whole** in the kit's `Split` (one shared pattern, `board::split_heights`
+  and `board::split_under`, used by both Status's reader `status_split`
+  and Activity's preview pane `activity_split`, each saved independently
+  in `SavedWindowState` and toggled by `View ▸ Hide Preview / Show
+  Preview`): a read-only `TextView` to read,
   select and copy (Tab reaches it), under a quiet line of where the item
   is, whose, and who changed it when; several, each under its own such
-  line, in the List's order; none, "Select an item to read it whole." It
+  line, in the List's order; none, "Select an item to read it whole."
+  Both splits stay open on empty selection until collapsed or too short. It
   gives way first: in a tile too short for the view's least (the List's
   heading and three rows, the Board's headings and a card) it isn't
   shown, and is back as the window grows. The person's row to add an
@@ -45834,6 +46185,65 @@ in it is a fixture, a demo or a painted stand-in):
     the last `PART_LEFT` (two minutes: a live transfer writes at least
     once a `STALL`) is taken, each file is checked against its row by
     id as it goes, and a database that can't be read sweeps nothing.
+- **Project sidebar search, filters, stopped-row hiding, and folding**
+  (`apps/armada/src/sidebar_filter.rs`, requests 104, 110, 120, 136,
+  and 143). The tree runs filtering, stopped-row hiding, ancestor
+  keeping, and fold summaries over agents, terminals, screens and file
+  managers (`RowKind`, `RowKey`, `TreeRowInput`, `build_tree_view`).
+  `agent_matches_words` and `agent_matches_query` are exposed within the
+  crate for request 105's command palette.
+  - *Shared compact filter control (`filter_row`):* One 24 pt row
+    combining `olo_kit::search::SearchField` (`"Filter…"`) and a raised
+    Filter menu button (`ComboBox`) so it fits cleanly down to
+    `SIDEBAR_MIN` (204 pt) and Agent Screens' 216 pt column in all 13
+    languages. Uses the same `olo_kit::search` query language as Status
+    ▸ Jobs (`state:`, `harness:`, `tag:` when tags exist, `-exclusions`,
+    `"quoted phrases"`). `Edit ▸ Find…` (⌘F) focuses the active tab's
+    search field (Jobs, Agent Screens) when it has one, else the
+    sidebar's; `Edit ▸ Copy`, `Paste`, and `Select All` (and their
+    shortcut keys) act on the focused search field via `edit_field`,
+    enabled by its selection and text, and never send bytes to the
+    agent's terminal; `Down` in the field moves focus into the list once
+    suggestions are closed; `Escape` closes suggestions, then clears,
+    then blurs.
+  - *Stopped rows hidden by default:* `!agent.state.is_live()`
+    (`Stopped`, `Exited`, `Done`) for agents and terminals and
+    `state != Running && !controlled` for Agent Screens are hidden by
+    default (`sidebar_show_stopped`, `screens_show_stopped`, saved
+    independently in `SavedWindowState` across project switches and
+    restarts; search text resets on project switch). Idle agents count
+    as running. A running child keeps its stopped parent visible so the
+    tree stays connected; a shown agent or screen stays visible when it
+    stops until another is chosen. Hidden counts are always shown
+    (`"{n} stopped, hidden"` with `Show` under the tree, and in Agent
+    Screens' header and all-stopped empty state). `Select All` on Agent
+    Screens selects visible rows only. Tab badges always count the whole
+    project, never filtered rows.
+  - The initial `ScreenList` and subsequent
+    `ScreensUpdated` pushes supply the project, owner handle and qualified
+    screen ID. Running screens go first under their agent or personal
+    terminal. Show lists all matching stopped screens individually, and
+    folding their owner counts them in its summary. Choosing a screen
+    opens its Live pane (History if stopped), including when the Screens
+    tab's own filter would hide the row. Both row menus use the same Stop,
+    Delete and Take Control actions. Taking control requires the menu
+    command or the pane's own control. In a quarter with room for only
+    the screen or the list, choosing either row opens the screen alone.
+    Show Screens returns to the list and keeps the row selected.
+  - *Tree folding:* Parent rows with visible children draw
+    `style::latch` at row start (leaf rows have no latch and no gap).
+    Clicking the latch folds or expands without stealing selection or
+    terminal focus; Option-click folds or expands the entire subtree;
+    `Left`/`Right` fold, expand, or move between parent and child;
+    `View ▸ Collapse All` and `Expand All` act on the active project.
+    Folded parents summarize hidden descendants (`"{n} agents, {n}
+    working, {n} need you · {n} stopped, hidden"`) and hoist warning or
+    error marks from hidden descendants. Folding over the selected agent
+    keeps it shown in the Agent tab and lights its folded parent row;
+    jumping to a folded agent (`choose_agent`) unfolds its ancestors.
+    Active search queries temporarily open folded branches containing
+    matches and restore saved folds when cleared. Folds persist per
+    `(host, project)` in `SavedWindowState`.
 - **Agent Screens** (`screens_tab.rs`, `screens_host.rs`; the daemon's
   `screens.rs`). A host's screens are Olo's real Agent Screens. The app
   puts Olo's helper for hosts under the account (`crates/rex-link-carried`
@@ -45851,7 +46261,104 @@ in it is a fixture, a demo or a painted stand-in):
   is the account's (the daemon's own, unset where it has none), a
   harness's sign-in and locks among it. A manifest that gives an agent
   an `XDG_STATE_HOME` of its own keeps its screens under that; a
-  person's terminal's are the account's. The daemon lists them with the agent's own `olo-screen list`,
+  person's terminal's are the account's. Each screen in the account's
+  folder is listed once in `all_screens`: a screen running in a
+  person's terminal's run is listed under that terminal as running
+  (replacing its stopped account entry), and every other screen in the
+  account's folder is listed once, stopped, as no one's ("Not in a
+  project"). `oa list --json` asks for each agent and terminal's
+  `screens` array. Its entries have `screen_id`, `name`, `state`
+  (`running` or `stopped`), `width` and `height`. The daemon joins its
+  screen list to the returned agents by project ID and owner handle.
+  Older daemons ignore the new request field and omit the array.
+  **The daemon checks that the installed `olo-screen` honours
+  `OLO_SCREENS_STATE`** (`screens::ScreenManager::tool_caps`, a single
+  cached probe shared with `types_from_input`, keyed by file length and
+  mtime). If the installed desktop bundle predates `5fcf3ed2f`
+  (2026-12-08) and lacks `OLO_SCREENS_STATE`, the daemon fails closed
+  for per-agent screens: `bin_dir()` returns `None` so stale
+  `desktop/bin` stays off agents' `PATH`, `list_for` returns empty so
+  account screens are never duplicated under every agent, and
+  `run_for`/`create_for`/`stop_for`/`paste_secret_for` refuse with a
+  plain-words error naming the installed build. `olo-rex-link screen
+  --protocol` advertises `"screens-state"` only when `bin/olo-screen`
+  carries `OLO_SCREENS_STATE`, and reports the helper's own release
+  (`release`, `release_version`). `ScreensTab` shows an update prompt
+  card (naming the installed Olo version, target release, and the
+  isolation reason in one sentence) when Agent Screens lack
+  `"screens-state"`, `can_control`, `stop_expected`, or lag the daemon's
+  release, naming any running screens that hold the update and never
+  offering to reload a running screen.
+  `list_for`/`run_for`/`helper_for`/`create_for`/`stop_for`/`paste_secret_for`
+  take one `AgentRunScreens<'a>` value built once in `engine.rs` and
+  explicitly pass the agent's `OLO_SCREENS_STATE` environment so runs
+  handed over from older daemons isolate too.
+- **Every piece on a host follows Armada's release `X` (`host_sync.rs`,
+  `update_bar.rs`, `host_setup.rs`, `tools/dev/host-upgrade`)** (Ben,
+  2026-12-10, request 142). Release builds stamp `OLO_RELEASE_TAG` and
+  `OLO_RELEASE_VERSION` at compile time (`crates/armada-proto/src/release.rs`);
+  dev builds set `is_release: false` in `DaemonStatus` so a dev or test
+  daemon downloads nothing and marks nothing pending for a release
+  mismatch. On every release upgrade of a host (Set Up Again…, daemon
+  start or `SIGURG` hot-upgrade, or `tools/dev/host-upgrade`), all six
+  host pieces follow release `X` (exact `--tag X` via
+  `olo_release::by_tag_or_version`, never falling back to `latest`):
+  daemon + `oa`, `olo-rex-link` helper, Token Pool (`olo-pool-host`),
+  Agent Screens (`~/.local/share/olo/desktop`), Olo-marked skills
+  (`~/.claude/skills` and `~/.agents/skills`, leaving user-authored
+  skills untouched), and host wiring.
+  - **Safe Token Pool handover (`apps/pool/src/remote.rs`,
+    `crates/pool/src/host.rs`, `tools/dev/host-upgrade`).** While
+    `olo-pool-host` runs (`own=1`), upgrading sends `{"do":"upgrade"}`
+    for in-place socket handover so running agent requests finish
+    without interruption and accounts/sign-ins stay untouched. On any
+    handover error or deferral (exit 6), the previous symlink is
+    restored and the upgrade exits non-zero without ever sending
+    `{"do":"stop"}` or running `systemctl --user restart`.
+    `tools/dev/host-upgrade` verifies the new pool answers status within
+    its 10 s guard and fails loudly if it does not.
+  - **Daemon catch-up worker (`crates/armada-core/src/host_sync.rs`).**
+    Starts on a background thread on the account's own daemon after
+    `armadad-accept` listens, cancels cleanly on stop or `SIGURG`, and
+    exposes `host_pieces` + `pending_updates` in `DaemonStatus`,
+    `ServerPush::HostPiecesUpdated`, and `oa status --json`. It
+    refreshes Olo-marked skills, selects only the helper whose `screen
+    --protocol` reports release `X` (never newest by mtime; with none
+    matching `X`, records `NeedsHelper`), and runs `<helper> screen
+    install --tag X --no-chrome` (never `--under-screens`). When any
+    screen runs (exit 4 / `"held"`), it records `Held { screens }`,
+    watches both agent runs and `$XDG_RUNTIME_DIR/olo-screens` via the
+    shared inotify descriptor (`Endpoints::watch_account_screens`),
+    parks on a condvar with zero timers, and retries automatically only
+    when the holding screens stop. A `Failed` install records one
+    `WantsYou` Activity item and never auto-retries until `X` changes
+    or an operator triggers `Request::HostSyncRetry`. Successful
+    catch-up emits one quiet `HostUpdate` Activity item naming every
+    piece that moved (excluded from `unseen` and `news`).
+  - **Main-window Update bar (`apps/armada/src/update_bar.rs`).**
+    Shown across the window directly under the menu bar (or in the menu
+    bar's right side on short tiles below `settings_notice::ROW_UNDER`)
+    whenever any installed piece lags this app's release `X`, naming
+    each behind piece `from → to` with human release names
+    (`v2026.12.10.3`), never raw hashes, and routing to Set Up Again…
+    (when Daemon, Helper, or Token Pool need updating) or directly to
+    Agent Screens (when only Agent Screens lag the host's daemon, or
+    **View Screens** when held by running screens). Comparisons use
+    numerical release ordering (`compare_release_tags`) whenever both
+    sides carry release names (falling back to build hashes only on dev
+    builds), so an older app never offers to downgrade a newer host:
+    when the host runs `Y > X`, the bar says `"This host runs Olo Y,
+    newer than this app (X)"` (with **Software Update…** only where a
+    `Heard` file exists), Set Up Again skips helper/pool/Agent Screens
+    downgrades, and Confirm warns if replacing a newer daemon. When the host matches `X` on an Olo
+    desktop and `olo-session`'s `Heard` file
+    (`$XDG_RUNTIME_DIR/olo/upgrade-releases-$WAYLAND_DISPLAY.json`,
+    watched via `olo_kit::watch::watch`, zero polling) reports a newer
+    `Y > X`, the bar says `"Olo Y is available: update this computer
+    first"` and opens About Olo's Software Update (`olo-preferences
+    about`); standalone desktops show nothing of `Y`. Hidden when
+    everything is current. The daemon lists each agent's screens with
+  `olo-screen list`,
   watches each run's `olo-screens` folder (inotify, `IN_DONT_FOLLOW`) and
   pushes `ScreensUpdated`, which the app merges into the tab
   (`ScreensTab::screens_listed`). The app views one through
@@ -45871,14 +46378,14 @@ in it is a fixture, a demo or a painted stand-in):
   again before anything is refused for it** (Ben, 2026-12-07: a screen
   that couldn't be stopped on a host just set up). The helper answers
   `screen --protocol` with five things it can do before Set Up Agent
-  Screens, and eleven after (six are read off the `olo-screen` the
-  set-up puts). The tab keeps one answer for the host
-  (`HostProtocolCache`, `ScreensPane::caps`) that every screen shown
-  shares (`StreamScreenSource::with_host_cache`); builds no screen's
-  source before the helper is `Ready` (one built from the answer of a
-  helper still being put kept "can't stop" for good); and asks again
-  when a set-up ends however it ended, on reconnecting, when the
-  helper is put, and when the host's `installed` changes. A Stop,
+  Screens, and twelve after (seven are read off the `olo-screen` the
+  set-up puts, including `"screens-state"`). The tab keeps one answer
+  for the host (`HostProtocolCache`, `ScreensPane::caps`) that every
+  screen shown shares (`StreamScreenSource::with_host_cache`); builds no
+  screen's source before the helper is `Ready` (one built from the
+  answer of a helper still being put kept "can't stop" for good); and
+  asks again when a set-up ends however it ended, on reconnecting, when
+  the helper is put, and when the host's `installed` changes. A Stop,
   Delete, Clear History or an export of actions apart that the answer
   says the host can't do asks the host once more first
   (`StreamScreenSource::capabilities_for`: not if the answer came
@@ -45886,8 +46393,10 @@ in it is a fixture, a demo or a painted stand-in):
   (`ScreenSource::remedy`, `Remedy::SetUpAgentScreens`: "Set Up Agent
   Screens on “HOST” again to stop a screen from here."; Rex keeps
   "Update Olo …"). Take Control is off with that reason in its tip
-  while the host can't, and **Set Up Again** is in the foot then (not
-  while a set-up runs, nor with no connection). The app follows each running agent's screens
+  while the host can't, and the tab shows its **Update Agent Screens**
+  prompt card when any of `can_control`, `stop_expected`, or
+  `screens_state` is missing or the bundle lags the daemon's release
+  (not while a set-up runs, nor with no connection). The app follows each running agent's screens
   as it follows the account's (`screens_follow_agents`: one `screen
   follow` through the relay a run, stopped when the run is no longer
   listed), for what the daemon's listing doesn't say: when each was
@@ -45906,8 +46415,38 @@ in it is a fixture, a demo or a painted stand-in):
   The helper is under `~/.local/share/olo`, the account's (an agent can
   change it, as it can anything of the account's). A screen is its
   agent's from its start: one of the account's is never given to an
-  agent, and a password is typed with `olo-screen type NAME --stdin`,
-  in the agent's run for an agent's.
+  agent. A Vault fill runs in the screen's own context.
+
+  **Guarded fills.** `oa screen fill NAME ITEM_ID [FIELD] --window ID
+  FIND` and the person's `oa screen paste-secret` need a FIND using
+  `--name`, `--role`, or `--match ROLE:TEXT`. The helper pins the
+  compositor's exact keyboard surface while it checks the field's label,
+  editable state and focus. On Agent Screens, `olo-chrome` starts Chrome
+  with `--force-renderer-accessibility` so guarded FIND and `olo-screen
+  tree` can read its page fields through AT-SPI. The Armada sheet shows
+  the field and window before enabling Type It. A preview gives that person a one-use ticket
+  for that screen. If you used Take Control to focus the field, choose
+  Stop Controlling before filling. The daemon checks the pin before
+  opening the Vault or running the person's `op` reference. Each
+  character goes through the pinned surface's active Wayland text input.
+  The compositor checks it in its input loop. A grab or pop-up can stop
+  dispatch. Losing focus,
+  locking or replacing the window ends the guard. A refusal exits `3`
+  with a fixed reason and the count the compositor confirmed it
+  dispatched. `--json` gives the reason code in `reason` and the count in
+  `confirmed`. When the compositor loses a reply, the last character's
+  delivery is unknown. When the CLI loses the daemon's whole reply,
+  `confirmed` is `null`. Older daemons, helpers and compositors refuse
+  guarded fills.
+  `olo-screen type NAME --stdin` types
+  plain text through the ordinary keyboard route.
+
+  A dialog drawn inside the same window can take focus after the field
+  check. The compositor checks the Wayland surface. The fill's action
+  record stores its time, actor, kind and outcome. The host audit also
+  records the Vault item and field or the person's `op` reference, and
+  includes refused requests. A recorded frame can
+  still show the window title or whatever the program drew into the field.
   **The tab lists the project shown's screens** (Ben, 2026-12-10: "the
   agent screens tab should scope the screens to those in the project
   not all projects"): its agents' (the `tree_id` the daemon gives each

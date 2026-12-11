@@ -232,9 +232,12 @@ pub fn pane(g: &mut Painter, b: Bounds<Pixels>) {
     });
 }
 
-/// `b` is a control's frame, round its agent rect (a text field's well):
-/// what the eye goes by in a row of controls.
+/// `b` is a control's painted frame around its agent rect, such as a text
+/// field's well or a default button's ring.
 pub fn frame(g: &mut Painter, b: Bounds<Pixels>) {
+    if !recording(g) {
+        return;
+    }
     with_parts(g, |parts, clip| {
         if let Some(r) = shown(b, clip) {
             parts.frames.push(r);

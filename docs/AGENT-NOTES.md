@@ -1700,6 +1700,14 @@ each costing a run of the build:
   (`olo_kit::lint::nodes`, role and name): the first such failure here
   said in one line what two guesses had not.
 
+### Drops on a folder view embedded in another app (2026-12-11)
+
+The kit asks the window's main view for `takes_drops`, `drop_over` and
+`dropped` (`crates/interface/src/dispatch.rs`). Armada forwards them to
+its embedded folder view when its host supports uploads. Calling
+`FolderWin::drop_over` in isolation can pass even if a real drag from
+Tracker never reaches it.
+
 ### `libc` lacks a syscall's number on one target, and a build that is allowed to fail says so only in a warning (2026-12-01)
 
 The Token Pool app carries `olo-pool-host` built for x86_64 and aarch64
@@ -7370,6 +7378,17 @@ above is of the days before). What met:
   cleanly on a side that binds no `wl_output` (using
   `wp_fractional_scale_v1`), and handles keymap re-sends cleanly as
   typing alternates between the two desktops.
+- **Chrome's singleton and the place of a new window (request 150):**
+  on stock `3d8871fb2` a two-window split left `where PID` on the
+  desktop. Launching the same profile from the screen opened on the
+  desktop. With one visible window, `olo-screen take` moved both
+  Chrome connections and `where PID` named the screen. The same
+  desktop launch then opened there. Chrome 159 on Wayland acknowledged
+  configure, sent `xdg_activation_v1.activate(token, surface)`, then
+  attached its first buffer. The singleton passes the token as an argument.
+  The running process keeps its original Wayland environment. To check the
+  other output, start app_server’s headless `Record` IPC before launching
+  Chrome and inspect the recorded frames.
 - **Fedora `PackageKit` DNF5 backend empty-sack wedge (2026-12-03):**
   when `packagekitd` has idled out (5 min `ShutdownTimeout`) and a
   `dnf` transaction finishes, RPM's `notify_packagekit.so` (`tsm_post`)
@@ -8379,3 +8398,44 @@ above is of the days before). What met:
   account's default has no Token Pool and asks none (HACKING, "A daemon
   that isn't the account's own has no Token Pool");
   `OLO_ARMADA_POOL_SOCK` names one for it.
+- **Host piece lockstep and release stamping (2026-12-10, host-sync).**
+  Release builds pass `OLO_RELEASE_TAG` and `OLO_RELEASE_VERSION` into
+  Cargo so `olo-armadad`, `olo-armada`, `olo-rex-link`, and
+  `olo-pool-host` know their exact release `X` (dev builds leave both
+  unset and set `DaemonStatus::is_release = false`, so dev/test daemons
+  never download release archives or mark release-mismatch updates
+  pending). `tools/dev/host-upgrade` now also upgrades the host's
+  `olo-pool-host` (using safe in-place `{"do":"upgrade"}` handover that
+  restores the previous symlink on any error or deferral without ever
+  stopping/restarting the running pool) and Olo-marked Armada skills
+  alongside `olo-rex-link`, `olo-armadad`, and Agent Screens. For
+  remote hosts under `olo-agent-armada`, Set Up Again… installs the
+  new daemon, helper, Token Pool (when installed), and Agent Screens
+  with `--tag X --no-chrome`, and the upgraded release daemon also
+  catches up Skills and Agent Screens automatically on start (parking
+  on inotify + condvar while any screen runs and completing when it
+  stops). Scratch integration tests in `apps/armadad/tests/host_sync.rs`
+  enable the worker on a non-default `OLO_ARMADA_STATE_DIR` via
+  `OLO_ARMADA_TEST_HOST_SYNC=1` + `OLO_ARMADA_TEST_RELEASE_TAG` against
+  stand-in helpers and never touch the live account, pool, or screens.
+- **A host's installed `~/.local/share/olo/desktop` bundle can lag
+  `olo-armadad` and break per-agent screen isolation (2026-12-10,
+  screens-shared).** `olo-armadad` isolates each agent's screens by
+  setting `OLO_SCREENS_STATE`, which `olo-screen` started honouring in
+  `5fcf3ed2f` (2026-12-08 09:29 UTC). A host whose dedicated account
+  (`olo-agent-armada`) still has an earlier bundle (such as
+  `2026.12.07-084b6a61`) runs a `olo-screen` that ignores
+  `OLO_SCREENS_STATE` and always reads `$HOME/.local/state/olo/screens`.
+  `olo-armadad` now checks `bin/olo-screen` for `OLO_SCREENS_STATE` and
+  fails closed when absent, `olo-rex-link screen --protocol` reports
+  `"screens-state"` only when supported, and Manage Host / Set Up Again
+  plans **Update Agent Screens** (`olo-rex-link screen install
+  --no-chrome` as the target account). To bring a host up to date once a
+  release carrying `5fcf3ed2f` (and this change) is published: stop any
+  running screens on that account (including agent screens under
+  `~/.local/state/olo-armada/run/r/*/olo-screens`, which `screen
+  install` now checks before replacing `olo-app-server`), then run
+  Manage Host ▸ Update (or Agent Screens ▸ Set Up Again), or as the
+  dedicated account run its `olo-rex-link screen install --no-chrome`.
+  `tools/dev/host-upgrade` updates only the calling user's `$HOME`, not
+  `olo-agent-armada`'s desktop bundle.

@@ -15,11 +15,11 @@ use smithay::{
             protocol::{wl_output, wl_seat, wl_surface::WlSurface},
         },
     },
-    utils::{IsAlive, Logical, Point, Serial},
+    utils::{IsAlive, Logical, Point, Rectangle, Serial, Size},
     wayland::{
         compositor::{self, with_states},
         seat::WaylandFocus,
-        shell::xdg::{Configure, PopupSurface, PositionerState, ToplevelCachedState, ToplevelSurface, XdgShellHandler, XdgShellState},
+        shell::xdg::{Configure, PopupSurface, PositionerState, SurfaceCachedState, ToplevelCachedState, ToplevelSurface, XdgShellHandler, XdgShellState},
     },
 };
 use tracing::{trace, warn};
@@ -97,6 +97,7 @@ impl<BackendData: Backend> XdgShellHandler for AnvilState<BackendData> {
     }
 
     fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
+        self.screen_fill_surface_gone(surface.wl_surface());
         // A clipboard tool's window, done: the keyboard back where it was.
         if let Some(i) = self.clipboard_helpers.iter().position(|(w, _)| w.0.toplevel().is_some_and(|t| t == &surface)) {
             let (helper, before) = self.clipboard_helpers.remove(i);
@@ -153,7 +154,11 @@ impl<BackendData: Backend> XdgShellHandler for AnvilState<BackendData> {
 
         self.unconstrain_popup(&surface);
 
-        if let Err(err) = self.popups.track_popup(PopupKind::from(surface)) {
+        let popup = PopupKind::from(surface);
+        if let Ok(root) = find_popup_root_surface(&popup) {
+            self.screen_fill_surface_gone(&root);
+        }
+        if let Err(err) = self.popups.track_popup(popup) {
             warn!("Failed to track popup: {}", err);
         }
         self.timings.within(|| "a new popup".into(), t);
@@ -506,6 +511,7 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
             return;
         }
         let Ok(grab) = self.popups.grab_popup(root, kind, &seat, serial) else { return };
+        self.screen_fill_cancel();
         // A menu's first popup (not a submenu): a generation of its own
         // (`MenuBook`), and what has the keyboard now gets it back when the
         // menu goes; what a menu put away for it, or one just gone, would
@@ -631,6 +637,13 @@ fn kept_in(frame: smithay::utils::Rectangle<i32, smithay::utils::Logical>, area:
     let x = frame.loc.x.min(area.loc.x + area.size.w - frame.size.w).max(area.loc.x);
     let y = frame.loc.y.min(area.loc.y + area.size.h - frame.size.h).max(area.loc.y);
     smithay::utils::Point::from((x, y))
+}
+
+/// The largest part of the requested size that fits, subject to the
+/// application's minimum. A window larger even at its minimum is anchored
+/// at the output's start and the output clips what extends past it.
+fn screen_window_size(wanted: Size<i32, Logical>, room: Size<i32, Logical>, minimum: Size<i32, Logical>) -> Size<i32, Logical> {
+    (wanted.w.min(room.w).max(minimum.w), wanted.h.min(room.h).max(minimum.h)).into()
 }
 
 /// Whether a menu about to be asked for, of `new` (the surface it is
@@ -1167,11 +1180,49 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             return;
         }
         let area = self.window_output(&window).and_then(|o| self.usable_area(&o));
-        let (Some(frame), Some(area)) = (self.space.element_geometry(&window), area) else { return };
+        let (Some(mut frame), Some(area)) = (self.space.element_geometry(&window), area) else { return };
+        if crate::power::unattended() && super::tiling::resizable(&window)
+            && (frame.size.w > area.size.w || frame.size.h > area.size.h)
+        {
+            let min = with_states(surface, |s| s.cached_state.get::<SurfaceCachedState>().current().min_size);
+            let limit = window.inner_size(area.size);
+            let content = window.content_size();
+            let fit = screen_window_size(content, limit, min);
+            if fit != content {
+                frame.size = window.outer_size(fit);
+                frame.loc = kept_in(frame, area);
+                self.set_frame(&window, frame, false);
+                return;
+            }
+        }
         let at = kept_in(frame, area);
         if at != frame.loc {
             self.space.relocate_element(&window, at);
         }
+    }
+
+    /// The proxy replays window geometry before the first empty commit.
+    /// On a fresh screen ask for the part that fits before attaching any
+    /// content. Other new windows get the same bounds with no size hint
+    /// until they draw. A returning window on its own display keeps its place.
+    pub(crate) fn fit_first_screen_configure(&self, surface: &WlSurface, window: &WindowElement) {
+        if !crate::power::unattended() {
+            return;
+        }
+        let Some(toplevel) = window.0.toplevel().filter(|t| !t.is_initial_configure_sent()) else { return };
+        let Some(area) = self.window_output(window).and_then(|output| self.usable_area(&output)) else { return };
+        let room = window.inner_size(area.size);
+        let cached = with_states(surface, |s| *s.cached_state.get::<SurfaceCachedState>().current());
+        let resize = super::tiling::sizes_resizable(cached.min_size, cached.max_size);
+        toplevel.with_pending_state(|state| {
+            state.bounds = Some(room);
+            if resize && state.size.is_none() && let Some(Rectangle { size, .. }) = cached.geometry {
+                let fitted = screen_window_size(size, room, cached.min_size);
+                if fitted != size {
+                    state.size = Some(fitted);
+                }
+            }
+        });
     }
 
     pub(crate) fn place_on_content(&mut self, surface: &WlSurface, window: &WindowElement) {
@@ -1198,7 +1249,17 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             self.place_over_parent(surface);
             self.place_alert(surface);
             self.place_under_pointer(surface);
-            self.place_on_app_workspace(surface);
+            let launch = window.meta().launch_place.borrow_mut().take();
+            if let Some((display, workspace)) = launch {
+                let to = self.space.outputs().find(|o| o.name() == display).cloned();
+                if let Some(to) = to {
+                    self.move_to_display_workspace(window, &to, workspace);
+                } else {
+                    self.move_to_workspace(window, workspace);
+                }
+            } else {
+                self.place_on_app_workspace(surface);
+            }
             self.place_by_app_pin(surface);
             self.place_beside_deskbar(surface);
             // New (not one coming back as it was): it glows a moment, if asked.

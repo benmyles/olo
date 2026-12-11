@@ -281,6 +281,7 @@ dependencies = [
  "cosmic-text",
  "drm-ffi 0.9.1",
  "fast_image_resize",
+ "getrandom 0.3.4",
  "half",
  "image",
  "input",
@@ -310,6 +311,7 @@ dependencies = [
  "tracing-subscriber",
  "wayland-client",
  "wayland-protocols 0.32.13",
+ "wayland-protocols-wlr",
  "wayland-scanner",
  "xkbcommon 0.8.0",
  "zeroize",
@@ -7359,6 +7361,7 @@ dependencies = [
  "olo-rex-link-carried",
  "olo-rex-term",
  "olo-rex-vt",
+ "olo-screen-fill-wire",
  "olo-screen-pane",
  "olo-sync",
  "olo-theme",
@@ -7388,9 +7391,11 @@ dependencies = [
  "jiff",
  "libc",
  "olo-agent-screen",
+ "olo-armada-elevation-wire",
  "olo-armada-proto",
  "olo-armada-pty",
  "olo-rex-vt",
+ "olo-screen-fill-wire",
  "olo-ssh-sign",
  "olo-sync",
  "olo-watch",
@@ -7405,11 +7410,26 @@ dependencies = [
 ]
 
 [[package]]
-name = "olo-armada-proto"
+name = "olo-armada-elevation-wire"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "olo-armada-host-identity",
+]
+
+[[package]]
+name = "olo-armada-host-identity"
+version = "0.1.0"
+
+[[package]]
+name = "olo-armada-proto"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "libc",
+ "olo-armada-host-identity",
  "olo-protocol",
+ "olo-screen-fill-wire",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
@@ -7447,6 +7467,7 @@ dependencies = [
  "olo-crash",
  "olo-pqc",
  "olo-pty",
+ "olo-screen-fill-wire",
  "olo-sync",
  "quinn",
  "rustls",
@@ -8625,6 +8646,7 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "libc",
+ "olo-armada-proto",
  "olo-crash",
  "olo-kit",
  "olo-system",
@@ -8797,11 +8819,13 @@ name = "olo-protocol"
 version = "0.1.0"
 dependencies = [
  "olo-color",
+ "olo-screen-fill-wire",
  "olo-theme",
  "olo-xdg",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+ "zeroize",
 ]
 
 [[package]]
@@ -9044,10 +9068,12 @@ name = "olo-screen"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "olo-armada-core",
  "olo-crash",
  "olo-kit",
  "olo-preview",
  "olo-protocol",
+ "olo-screen-fill-wire",
  "olo-screen-pane",
  "olo-sync",
  "olo-theme",
@@ -9058,6 +9084,7 @@ dependencies = [
  "serde_json",
  "tracing",
  "zbus",
+ "zeroize",
 ]
 
 [[package]]
@@ -9066,6 +9093,13 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "zstd 0.14.3",
+]
+
+[[package]]
+name = "olo-screen-fill-wire"
+version = "0.1.0"
+dependencies = [
+ "serde",
 ]
 
 [[package]]
@@ -9082,6 +9116,7 @@ dependencies = [
  "olo-protocol",
  "olo-rex-link",
  "olo-screen-codec",
+ "olo-screen-fill-wire",
  "olo-sync",
  "olo-theme",
  "olo-video",

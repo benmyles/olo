@@ -104,7 +104,7 @@ This chapter covers the basics of Olo’s desktop: window tabs and menu bars, **
 
 The desktop itself belongs to Tracker, holding your disks, your Home folder and any files you keep within reach.
 
-At the top right of every display sits Deskbar: the **Olo** menu (your apps and any AppImages in `~/AppImages`), a clock showing upcoming Calendar events, a tray for network, battery, volume, notifications, upgrades and **Olo Doctor**, optional live system meters and App Glances, and each workspace’s open windows. Need full width? Press ⌃⌘D to fold Deskbar into its corner, and again whenever you want it back.
+At the top right of every display sits Deskbar: the **Olo** menu (your apps and any AppImages in `~/AppImages`), a clock showing upcoming Calendar events, a tray for network, battery, volume, notifications, upgrades and **Olo Doctor**, optional live system meters and App Glances, and each workspace’s open windows. Need full width? Press ⌃⌘D to fold it away (at the top right, where it covers no window), and again whenever you want it back. **Preferences ▸ Deskbar ▸ Place** puts it in another corner, or as a row along the top or bottom edge.
 
 ![Full Olo desktop shown reduced with coding agents running beside Tracker previewing a picture, Calendar in Month view, desktop icons and Deskbar with live meters at the top right.](img/desktop-1920.webp)
 *Figure 1-1. The Olo desktop at work, shown reduced, with numbered callouts to its main landmarks*
@@ -240,7 +240,7 @@ For local work, **Terminal** keeps its shells inside a separate daemon (`olo-ter
 ![Olo Agent Armada showing a tree of agents with status markers, beside the Status Board’s Fleet view, each agent a ship with what it is doing under its name.](img/agent-armada-1to1-2x.webp)
 *Figure 3-1. Olo Agent Armada: a live multi-harness fleet (Claude Code, Codex, Antigravity, Pi) with status markers, Approvals, Status Board, Vault, Providers and Remote Agent Screens*
 
-For local and remote agent fleets alike, **Olo Agent Armada** (`olo-armada`, `olo-armadad`, and the `oa` CLI) connects over SSH and post-quantum CNSA 2.0 QUIC using in-memory `op://` SSH keys from Olo Passwords or 1Password, keeping persistent agent trees alive on the host across sleeps, reloads and network changes. Run it inside Olo Desktop or standalone on any Linux Wayland desktop (`Olo-Agent-Armada-x86_64.AppImage`).
+For local and remote agent fleets alike, **Olo Agent Armada** (`olo-armada`, `olo-armadad`, and the `oa` CLI) connects over SSH and post-quantum CNSA 2.0 QUIC using in-memory `op://` SSH keys from Olo Passwords or 1Password, keeping persistent agent trees alive on the host across sleeps, reloads and network changes. Run it inside Olo Desktop or standalone (`Olo-Agent-Armada-x86_64.AppImage`), which needs x86_64 Linux, Wayland, and glibc 2.39 or newer (Ubuntu 24.04, Debian 13, Fedora 40).
 
 > **Try This:** Safe `/fork` and verified resume
 >
@@ -431,7 +431,7 @@ Open **Preferences ▸ Display** to arrange monitors on a map: drag any display
 
 *Page 25*
 
-**Deskbar** watches Olo’s GitHub releases and offers each new version right inside its tray. Click Upgrade and Olo replaces the running desktop in place: your windows stay open and your terminals keep running, **Token Pool** hands its open streams over without a gap, **Olo Agent Armada** reconnects cleanly to your persistent trees, and a **DiskBackup** run picks up where it stopped, in the new version.
+**Deskbar** watches Olo’s GitHub releases and offers each new version right inside its tray. Click Upgrade and Olo replaces the running desktop in place: your windows stay open and your terminals keep running, **Token Pool** hands its open streams over without a gap, **Olo Agent Armada** reconnects cleanly to your persistent trees, and a **DiskBackup** run picks up where it stopped, in the new version. When a connected **Olo Agent Armada** host lags your release, an Update bar appears under Armada’s menu bar naming each piece to update (Daemon, Token Pool, Agent Screens, Helper, Skills); Token Pool hands over in place without dropping requests, and Agent Screens wait for running screens to stop.
 
 ![Olo Doctor’s summary, “1 critical, 3 problems, 5 recommendations and 5 suggestions. 26 things looked at; 11 are fine, 1 ignored.”, above its first finding, “Critical: The last backup isn’t whole”.](img/app-doctor-light-2x.webp)
 *Figure 5-3. Olo Doctor’s summary: one critical finding, three problems, five recommendations and five suggestions*

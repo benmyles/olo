@@ -8,14 +8,15 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use olo_armada_proto::{
-    AgentManifest, AgentState, AgyLoginState, AuthLevel, BoardSection, CallerContext, CliKind, DEFAULT_HOST_USER, ENV_AGENT, ENV_SESSION, ENV_TREE, Effort, MessageEnvelope, Request, ResponseData, RpcEnvelope, RpcReply,
-    TargetSelector, TreeManifest, UserIdentity, VaultFieldPayload, WaitState, new_id, now_ms,
+    AgentManifest, AgentState, AgyLoginState, AuthLevel, BoardSection, CallerContext, CliKind, DEFAULT_HOST_USER, ENV_AGENT, ENV_SESSION, ENV_TREE, Effort, MessageEnvelope, Request, ResponseData,
+    RpcEnvelope, RpcReply, ScreenFillDestination, TargetSelector, TreeManifest, UserIdentity, VaultFieldPayload, WaitState, new_id, now_ms,
 };
 use olo_armada_proto::activity::{ActivityKind, ActivitySort, ActivitySortBy, ActivityState};
+use olo_screen_fill_wire::{Find as FillFind, REFUSED_EXIT as FILL_REFUSED, Refusal as FillRefusal, Report as FillReport};
 
 use crate::provision::{format_authorized_key, setup_host};
 use crate::quic_server::run_quic_bridge;
-use crate::server::{default_socket_path, default_state_dir, run_daemon, unix_rpc};
+use crate::server::{RpcFailure, default_socket_path, default_state_dir, run_daemon, unix_rpc, unix_rpc_tracked};
 use crate::stdio_bridge::run_stdio_bridge;
 
 /// `oa --help`, its numbers from the rules they are said of ([`olo_armada_core::temp::RUNS_DAYS`],
@@ -91,8 +92,9 @@ PERSISTENT AGENT TREE (a project by its manifest):
                                                  Restore paused/drained agents (resumes via message unless swapped)
 
 AGENTS:
-  oa list [--tree TREE] [--tag TAG]              List agents with state, CPU/RAM, context% & notes
-  oa agent show TREE HANDLE                      One agent whole: what auto mode refused it this turn too
+  oa list [--tree TREE] [--tag TAG] [--json]      List agents with state, CPU/RAM, context% & notes
+                                                 JSON includes each agent and terminal's screens
+  oa agent show TREE HANDLE | TREE/HANDLE | ID   One agent whole: what auto mode refused it this turn too
   oa agent add TREE HANDLE --cli CLI --cwd DIR [--model M] [--effort E] [--parent P] [--role R]
                [--kind K] [--account A] [--tag T]… [--env KEY=VALUE]… [--deny-tool NAME]…
                [--token-pool on|off] [--full-permissions] [--auto-approve] [--keep-going] [--start]
@@ -364,9 +366,16 @@ REMOTE TOKEN POOL & AGENT SCREENS:
         a real Olo screen on this host (Agent Screens, set up from the app); started by an
         agent it is that agent's. Drive it with olo-screen (look, tree, click, type, run: olo-screen --help).
         An agent lists its own; a person every project's and the account's, or one project's with --tree
-  oa screen stop NAME... | oa screen assign NAME [HANDLE] | oa screen paste-secret TREE HANDLE NAME op://...
+  oa screen stop NAME... | oa screen assign NAME [HANDLE]
         stop: each screen named, one refused not stopping the rest (deleting one is olo-screen delete NAME)
-  oa screen vault NAME | oa screen fill NAME ITEM_ID [FIELD]     an item of the project's Vault typed into the screen
+  oa screen vault NAME
+  oa screen fill NAME ITEM_ID [FIELD] --window ID FIND
+  oa screen paste-secret TREE HANDLE NAME op://... --window ID FIND
+        FIND is --name TEXT, --role ROLE, both flags, or --match ROLE:TEXT.
+        The field must have the keyboard. Refusals exit 3 and report confirmed characters.
+        With --json, reason is a fixed code and confirmed is the character count.
+        If the daemon's reply is lost, confirmed is null.
+        A dialog drawn inside the same window can take focus after the field check.
 
 A PROJECT'S VAULT (EVERY AGENT OF THE PROJECT READS AND USES WHAT IS IN IT):
   oa vault list TREE                             What is in the project's Vault, and who added it
@@ -505,13 +514,25 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
     if clean[0] != "daemon" && clean.iter().any(|w| w == "--allow-sudo") {
         eprintln!("note: --allow-sudo does nothing now: an agent may use sudo as the host account may");
     }
-    let req = match parse_request(&clean) {
-        Ok(r) => r,
+    let guarded_fill = clean[0] == "screen" && matches!(clean.get(1).map(String::as_str), Some("fill" | "paste-secret"));
+    let (mut req, show) = match if clean[0] == "agent" && clean.get(1).is_some_and(|part| part == "show") {
+        ShowTarget::parse(&clean[2..]).map(|target| (target.request(), Some(target)))
+    } else {
+        parse_request(&clean).map(|req| (req, None))
+    } {
+        Ok(parsed) => parsed,
+        Err(e) if guarded_fill && e == FillRefusal::FindRequired.words() => return print_screen_fill(FillReport::refused(FillRefusal::FindRequired), json_out),
         Err(e) => {
             eprintln!("error: {e}");
             return 2;
         }
     };
+    if json_out
+        && clean[0] == "list"
+        && let Request::AgentList { include_screens, .. } = &mut req
+    {
+        *include_screens = true;
+    }
 
     let sock = match crate::server::client_socket_path() {
         Ok(sock) => sock,
@@ -566,7 +587,13 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
         _ => Vec::new(),
     };
     let env = RpcEnvelope { id: 1, caller, request: req };
-    match send_with_files(&sock, &env, put).map(|mut reply| {
+    let reply = if guarded_fill {
+        let wait = env.request.answered_within();
+        unix_rpc_tracked(&sock, &env, olo_armada_proto::WIRE_LEVEL, wait)
+    } else {
+        send_with_files(&sock, &env, put).map_err(RpcFailure::BeforeRequest)
+    };
+    match reply.map(|mut reply| {
         if let Some(ResponseData::Events { standing_boxes, waiting_for_lead, events, .. }) = reply.data.as_mut().filter(|_| !watched.is_empty()) {
             standing_boxes.retain(|a| watched.contains(&a.handle));
             waiting_for_lead.retain(|a| watched.contains(&a.handle));
@@ -574,12 +601,20 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
         }
         reply
     }) {
-        Ok(reply) if reply.ok && clean.len() >= 4 && clean[0] == "agent" && clean[1] == "show" => show_agent(reply, &clean[2], &clean[3], json_out),
         Ok(reply) if reply.ok && !json_out && clean.first().map(String::as_str) == Some("project") => {
             show_projects(reply.data);
             0
         }
         Ok(reply) => {
+            if reply.ok && let Some(target) = show {
+                return show_agent(reply, target, json_out);
+            }
+            if let Some(ResponseData::ScreenFillReport(report)) = &reply.data {
+                return print_screen_fill(*report, json_out);
+            }
+            if guarded_fill && reply.error_code.as_deref() == Some("invalid_json") {
+                return print_screen_fill(FillReport::refused(FillRefusal::Unsupported), json_out);
+            }
             if json_out {
                 println!("{}", serde_json::to_string_pretty(&reply).unwrap_or_default());
                 return if reply.ok { 0 } else { 1 };
@@ -616,7 +651,15 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
             }
             0
         }
-        Err(e) => {
+        Err(RpcFailure::AfterRequest(_)) if guarded_fill => {
+            if json_out {
+                println!("{}", serde_json::json!({ "confirmed": null, "reason": FillRefusal::DeliveryUnknown }));
+            } else {
+                eprintln!("The daemon stopped answering. The number of characters sent is unknown.");
+            }
+            FILL_REFUSED
+        }
+        Err(RpcFailure::BeforeRequest(e) | RpcFailure::AfterRequest(e)) => {
             if json_out {
                 println!("{}", serde_json::json!({ "ok": false, "error": e }));
             } else {
@@ -625,6 +668,17 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
             1
         }
     }
+}
+
+fn print_screen_fill(report: FillReport, json: bool) -> i32 {
+    if json {
+        println!("{}", serde_json::json!(report));
+    } else if let Some(reason) = report.reason {
+        eprintln!("{} Confirmed characters: {}.", reason.words(), report.confirmed);
+    } else {
+        println!("Dispatched {} character(s) to the chosen window.", report.confirmed);
+    }
+    if report.reason.is_some() { FILL_REFUSED } else { 0 }
 }
 
 /// A Codex agent's sandbox, as `oa agent show` says it (codex-no-sandbox): none, and what its
@@ -682,14 +736,65 @@ fn show_projects(data: Option<ResponseData>) {
     }
 }
 
-/// `oa agent show TREE HANDLE`: of its tree's agents (`reply`'s), the one, whole, and what
-/// auto mode refused it this turn, each call with its reason. With `--json`, the reply as
-/// every command's is, its `data` the agent's (`agent`, as a start's or a fork's answer),
-/// or the error of one that isn't there.
-fn show_agent(reply: RpcReply, tree: &str, handle: &str, json_out: bool) -> i32 {
+fn elevation_end(seconds: i64) -> String {
+    let end = seconds.saturating_mul(1000);
+    format!("{} {}", day_of(end), clock_of(end))
+}
+
+/// The agent named by `oa agent show`, selected from the daemon's authorized list.
+enum ShowTarget<'a> {
+    Handle { tree: &'a str, handle: &'a str },
+    Id(&'a str),
+}
+
+impl<'a> ShowTarget<'a> {
+    fn parse(words: &'a [String]) -> Result<Self, String> {
+        const USAGE: &str = "usage: oa agent show TREE HANDLE, TREE/HANDLE or ID";
+        match words {
+            [reference, ..] if reference.contains(char::is_whitespace)
+                || (reference.contains('/') && words.len() > 1) =>
+            {
+                Err("Give TREE/HANDLE or the ID by itself.".into())
+            }
+            [reference] => match reference.split_once('/') {
+                Some((tree, handle)) if !tree.is_empty() && !handle.is_empty() && !handle.contains('/') => Ok(Self::Handle { tree, handle }),
+                None if olo_armada_proto::is_full_id(reference) => Ok(Self::Id(reference)),
+                _ => Err(USAGE.into()),
+            },
+            [tree, handle] => Ok(Self::Handle { tree, handle }),
+            _ => Err(USAGE.into()),
+        }
+    }
+
+    fn request(&self) -> Request {
+        // (The daemon scopes the list to the caller's project as it already does for oa list.)
+        let tree_id = match self {
+            Self::Handle { tree, .. } => Some((*tree).to_owned()),
+            Self::Id(_) => None,
+        };
+        Request::AgentList { tree_id, tag: None, include_screens: false }
+    }
+
+    fn matches(&self, agent: &olo_armada_proto::AgentView) -> bool {
+        match self {
+            Self::Handle { tree, handle } => agent.tree_id == *tree && agent.handle == *handle,
+            Self::Id(id) => agent.agent_id.eq_ignore_ascii_case(id),
+        }
+    }
+
+    fn missing(&self) -> String {
+        match self {
+            Self::Handle { tree, handle } => format!("no agent `{handle}` in `{tree}`"),
+            Self::Id(id) => format!("no agent with ID `{id}`"),
+        }
+    }
+}
+
+/// Show the whole agent, including what auto mode refused this turn.
+fn show_agent(reply: RpcReply, target: ShowTarget<'_>, json_out: bool) -> i32 {
     let found = match reply.data {
-        Some(ResponseData::Agents(list)) => list.into_iter().find(|a| a.handle == handle).ok_or(("not_found", format!("no agent `{handle}` in `{tree}`"))),
-        _ => Err(("bad_reply", format!("the daemon didn’t answer with the agents of `{tree}`"))),
+        Some(ResponseData::Agents(list)) => list.into_iter().find(|a| target.matches(a)).ok_or_else(|| ("not_found", target.missing())),
+        _ => Err(("bad_reply", "the daemon didn’t answer with a list of agents".into())),
     };
     if json_out {
         let said = match found {
@@ -706,7 +811,8 @@ fn show_agent(reply: RpcReply, tree: &str, handle: &str, json_out: bool) -> i32 
             return 1;
         }
     };
-    println!("{}/{}  {}  {}", a.tree_id, a.handle, a.cli.as_str(), a.state.short_label());
+    let (tree, handle) = (&a.tree_id, &a.handle);
+    println!("{tree}/{handle}  {}  {}", a.cli.as_str(), a.state.short_label());
     // (Out of quota: whose its menu is, first, where it stands; till when, as its harness
     // says it.)
     if let AgentState::QuotaExhausted { detail, reset_at, .. } = &a.state {
@@ -716,6 +822,9 @@ fn show_agent(reply: RpcReply, tree: &str, handle: &str, json_out: bool) -> i32 
         let menu = if a.state.limit_menu_stands() { "its menu is yours to answer, in its terminal (an agent may stop it, never answer it): " } else { "" };
         println!("  {menu}out of quota{till}");
         println!("    {}", detail.lines().next().unwrap_or_default());
+    }
+    if let Some(elevation) = &a.elevation {
+        println!("  elevated: sudo without a password until {} UTC", elevation_end(elevation.until_epoch_secs));
     }
     println!("  folder:  {}", a.cwd);
     if let Some(m) = a.model.as_deref().filter(|m| !m.is_empty()) {
@@ -1470,12 +1579,8 @@ pub(crate) fn parse_request(args: &[String]) -> Result<Request, String> {
             }
             _ => Err("usage: oa tree list|create|get|export|up|adopt|pause|drain|restore".into()),
         },
-        Some("list") => Ok(Request::AgentList { tree_id: flag_val(args, "--tree"), tag: flag_val(args, "--tag") }),
-        // (Its tree's agents, of which `show_agent` shows the one.)
-        Some("agent") if a(1) == Some("show") => {
-            a(3).ok_or("usage: oa agent show TREE HANDLE")?;
-            Ok(Request::AgentList { tree_id: Some(a(2).ok_or("usage: oa agent show TREE HANDLE")?.into()), tag: None })
-        }
+        Some("list") => Ok(Request::AgentList { tree_id: flag_val(args, "--tree"), tag: flag_val(args, "--tag"), include_screens: false }),
+        Some("agent") if a(1) == Some("show") => Ok(ShowTarget::parse(&args[2..])?.request()),
         Some("agent") if a(1) == Some("add") || a(1) == Some("upsert") => agent_add(&args[2..]),
         Some("agent") if a(1) == Some("set") => agent_set(&args[2..]),
         Some("lead") if a(1) == Some("launch") => {
@@ -2015,16 +2120,22 @@ pub(crate) fn parse_request(args: &[String]) -> Result<Request, String> {
             }
             Some("stop") => Ok(Request::ScreenStop { screen_id: a(2).ok_or("missing SCREEN_ID")?.into() }),
             Some("assign") => Ok(Request::ScreenAssign { screen_id: a(2).ok_or("missing SCREEN_ID")?.into(), agent_handle: a(3).map(str::to_owned) }),
-            Some("paste-secret") => Ok(Request::ScreenPasteSecret {
+            Some("paste-secret") => Ok(Request::ScreenGuardedPasteSecret {
                 tree_id: a(2).ok_or("missing TREE")?.into(),
                 handle: a(3).ok_or("missing HANDLE")?.into(),
                 screen_id: a(4).ok_or("missing SCREEN_ID")?.into(),
                 op_ref: a(5).ok_or("missing op:// REF")?.into(),
-                secret_value: None,
+                find: FillFind::parse(&args[6..]).map_err(|why| why.words().to_owned())?,
             }),
             Some("vault") => Ok(Request::ScreenVaultList { screen_id: a(2).ok_or("missing SCREEN_ID")?.into() }),
             Some("fill") => {
-                Ok(Request::ScreenVaultFill { screen_id: a(2).ok_or("missing SCREEN_ID")?.into(), item_id: a(3).ok_or("missing ITEM_ID")?.into(), field: a(4).unwrap_or("password").into() })
+                let field = a(4).filter(|arg| !arg.starts_with("--"));
+                Ok(Request::ScreenGuardedVaultFill {
+                    screen_id: a(2).ok_or("missing SCREEN_ID")?.into(),
+                    item_id: a(3).ok_or("missing ITEM_ID")?.into(),
+                    field: field.unwrap_or("password").into(),
+                    destination: ScreenFillDestination::Find(FillFind::parse(&args[4 + usize::from(field.is_some())..]).map_err(|why| why.words().to_owned())?),
+                })
             }
             _ => Err("usage: oa screen list|start|stop|assign|paste-secret|vault|fill (a screen is driven with olo-screen: olo-screen --help)".into()),
         },
@@ -2368,8 +2479,34 @@ fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool, sorted_p
             // (Asleep with no agent alive to watch: its heartbeat is as old as that, and
             // said so, not as a number that reads like a watch that stopped.)
             let monitor = if st.monitor_at_rest { "monitor at rest".to_owned() } else { format!("monitor_hb={hb_age_ms}ms ago") };
-            println!("olo-armadad {} (pid {}, user {}, uptime {}s, {monitor})", st.version, st.pid, st.user, st.uptime_secs);
+            let rel_label = match (&st.is_release, &st.release_tag) {
+                (true, Some(tag)) => format!(" release {tag}"),
+                (false, _) => " (dev build)".to_owned(),
+                _ => String::new(),
+            };
+            println!("olo-armadad {}{rel_label} (pid {}, user {}, uptime {}s, {monitor})", st.version, st.pid, st.user, st.uptime_secs);
             println!("  trees: {}, live agents: {}, connected users: {}", st.trees, st.live_agents, st.connected_users);
+            if let Some(hp) = &st.host_pieces {
+                let sc = if hp.screens.installed {
+                    hp.screens.release.as_deref().unwrap_or("installed")
+                } else {
+                    "not installed"
+                };
+                let pool = if hp.pool.installed {
+                    hp.pool.release.as_deref().unwrap_or("installed")
+                } else {
+                    "not installed"
+                };
+                println!("  agent screens: {sc}, token pool: {pool}");
+                for p in &hp.pending_updates {
+                    let span = match (&p.from, &p.to) {
+                        (Some(f), Some(t)) if f != t => format!(" {f} → {t}"),
+                        (None, Some(t)) => format!(" → {t}"),
+                        _ => String::new(),
+                    };
+                    println!("  pending update: {}{span} ({})", p.name, p.reason);
+                }
+            }
             if let Some(waits) = st.waits_held {
                 println!("  waits held: {waits} (oa wait)");
             }
@@ -2520,6 +2657,9 @@ fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool, sorted_p
                 if a.lineage.is_fork {
                     badges.push_str(" [FORK RO]");
                 }
+                if let Some(elevation) = &a.elevation {
+                    badges.push_str(&format!(" [ELEVATED until {} UTC]", elevation_end(elevation.until_epoch_secs)));
+                }
                 if a.full_permissions {
                     badges.push_str(" [FULL]");
                 }
@@ -2580,6 +2720,15 @@ fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool, sorted_p
         ResponseData::Conversations(list) => print_conversations(list),
         ResponseData::Waited(waited) => crate::cli_wait::print_waited("TREE", waited),
         ResponseData::Last(h) => crate::cli_wait::print_happening("TREE", h),
+        ResponseData::HostPieces(hp) => {
+            if hp.pending_updates.is_empty() {
+                println!("host pieces current");
+            } else {
+                for p in &hp.pending_updates {
+                    println!("{}: {}", p.name, p.reason);
+                }
+            }
+        }
         ResponseData::ReadOutput { text, .. } => println!("{text}"),
         ResponseData::Receipts(rs) => {
             for r in rs {
@@ -2597,6 +2746,9 @@ fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool, sorted_p
         ResponseData::Inbox(items) => {
             for it in items {
                 println!("{} {} {}", if it.pinned { "[REMINDER]" } else { "          " }, it.id, it.body);
+                if let Some(why) = it.kept_because {
+                    println!("           waited: {}", why.said());
+                }
                 // (What was selected where a person sent it from, as the agent was told it.)
                 if let Some(about) = &it.about {
                     println!("           {about}");
@@ -2619,6 +2771,9 @@ fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool, sorted_p
                 (None, _) => "not given yet".to_owned(),
             };
             println!("{} · from {} · kept {} · {given}", it.id, olo_armada_proto::said_by(&it.envelope), ago(it.created_at));
+            if let Some(why) = it.kept_because {
+                println!("waited: {}", why.said());
+            }
             if let Some(about) = &it.about {
                 println!("{about}");
             }
@@ -2716,6 +2871,54 @@ fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool, sorted_p
             let unseen = if page.marked { format!(", {} not seen", page.unseen_here) } else { String::new() };
             println!("{} listed of {}{unseen}{more}", page.items.len(), page.total);
         }
+        ResponseData::ActivityDetail(detail) => {
+            use olo_armada_proto::activity::{DetailAnswer, DetailAnsweredBy};
+            if let Some(press) = &detail.pin_press {
+                println!("pressed “{}” on pin “{}”", press.action, press.title);
+                for (k, v) in &press.fields {
+                    println!("{k}: {v}");
+                }
+            }
+            if let Some(stalled) = &detail.unknown_screen {
+                println!("{} kept behind an unknown screen", if stalled.kept == 1 { "1 message".into() } else { format!("{} messages", stalled.kept) });
+                if !stalled.first_words.is_empty() {
+                    println!("first kept message: {}", stalled.first_words);
+                }
+                if !stalled.screen_tail.is_empty() {
+                    println!("screen:\n{}", stalled.screen_tail);
+                } else if stalled.screen_blank {
+                    println!("screen: (blank)");
+                }
+            }
+            if !detail.body.is_empty() {
+                println!("{}", detail.body);
+            }
+            if let Some(cmd) = &detail.command {
+                println!("command: {cmd}");
+            }
+            if let Some(ans) = &detail.answer {
+                let said = match ans {
+                    DetailAnswer::Text { text } => text.clone(),
+                    DetailAnswer::Yes => "yes".into(),
+                    DetailAnswer::No => "no".into(),
+                    DetailAnswer::Choice { index } => format!("choice {index}"),
+                    DetailAnswer::Dismissed => "dismissed".into(),
+                    DetailAnswer::MovedTo { section } => format!("moved to {}", section.label()),
+                    DetailAnswer::PinPressed { action } => format!("pressed “{action}”"),
+                    DetailAnswer::GotIt => "got it".into(),
+                    DetailAnswer::ResumedConversation { conversation } => format!("resumed {conversation}"),
+                    DetailAnswer::NewConversation => "started a new conversation".into(),
+                    DetailAnswer::Unknown => "answered".into(),
+                };
+                match &detail.answered_by {
+                    Some(DetailAnsweredBy::Person { name, .. }) => println!("answer: {said} (by {name})"),
+                    Some(DetailAnsweredBy::Agent { handle }) => println!("answer: {said} (by {handle})"),
+                    Some(DetailAnsweredBy::AutoApprove) => println!("answer: {said} (by Auto Approve)"),
+                    Some(DetailAnsweredBy::AllowRule) => println!("answer: {said} (by Allow rule)"),
+                    _ => println!("answer: {said}"),
+                }
+            }
+        }
         ResponseData::Deliveries(items) => {
             if items.is_empty() {
                 println!("nothing sent (an agent sends a file to the person with: oa file send PATH --note TEXT)");
@@ -2783,6 +2986,10 @@ fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool, sorted_p
                 println!("typed into {pasted_into} of {screen_id}");
             }
         }
+        ResponseData::ScreenFillReport(report) => {
+            print_screen_fill(*report, false);
+        }
+        ResponseData::ScreenFillTarget(_) => {}
         ResponseData::AgyAuthStatus(st) => {
             if st.signed_in {
                 println!("Antigravity: signed in as {} (method={}, direct — outside Token Pool)", st.email.as_deref().unwrap_or("authenticated"), st.auth_method.as_deref().unwrap_or("oauth"));

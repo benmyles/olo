@@ -9,12 +9,12 @@ use std::collections::{HashMap, HashSet};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
+use olo_armada_proto::activity::{act, activity_of};
 use olo_armada_proto::{
-    AgentManifest, AgentState, AgentView, ArmadaEvent, BoardEntry, BoardSection, DeliveryRoad, EventKind, InboxItem, InboxKind, JobRecord, MessageEnvelope, QueuedNotification, RemoteScreenInfo, ResourceStats, SessionLineage,
-    SlotInfo, TreeManifest, TreeSummary, UsageStats, UserIdentity, UserProfile, VaultItemSummary, WaitState, new_id, now_ms,
+    AgentManifest, AgentState, AgentView, ArmadaEvent, BoardEntry, BoardSection, DeliveryRoad, EventKind, InboxItem, InboxKind, JobRecord, KeptBecause, MessageEnvelope, QueuedNotification,
+    RemoteScreenInfo, ResourceStats, SessionLineage, SlotInfo, TreeManifest, TreeSummary, UsageStats, UserIdentity, UserProfile, VaultItemSummary, WaitState, new_id, now_ms,
 };
 use olo_sync::Mutex;
-use olo_armada_proto::activity::{act, activity_of};
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 
 /// How long a write waits for another connection's write to end (SQLite's busy timeout)
@@ -752,6 +752,7 @@ impl Db {
             tree_id: a.manifest.tree_id.clone(),
             parent_handle: a.manifest.parent_handle.clone(),
             role: a.manifest.role.clone(),
+            screens: None,
             tags: a.manifest.tags.clone(),
             // (The names alone: a value may be a provider's key.)
             env_names: a.manifest.env.keys().cloned().collect(),
@@ -779,6 +780,7 @@ impl Db {
             auto_approve: a.manifest.policy.auto_approve && a.manifest.cli.auto_approve_answers(),
             kept_off: kept_off(a),
             keep_going: a.manifest.policy.keep_going,
+            elevation: None,
             full_permissions: a.manifest.policy.full_permissions,
             sandbox: crate::harness::codex_sandbox_of(&a.manifest),
             auto_mode: Some(crate::harness::auto_mode(&a.manifest).is_some()),
@@ -1087,22 +1089,48 @@ impl Db {
             .collect())
     }
 
+    /// The `approval_resolved` event for `approval_id` after `after_seq` (Auto Approve,
+    /// allow rule, or an agent's answer, which has no `act_key` of a person's). Uses
+    /// `idx_events_agent_seq` where `agent_id` is present, else `idx_events_tree_seq`,
+    /// bounded to the next 50 events so it never scans a large history.
+    pub fn approval_resolution(&self, tree_id: &str, agent_id: Option<&str>, after_seq: u64, approval_id: &str) -> Result<Option<ArmadaEvent>, DbError> {
+        let kind = serde_json::to_string(&EventKind::ApprovalResolved).unwrap_or_else(|_| "\"approval_resolved\"".into());
+        let rows: Vec<ArmadaEvent> = {
+            let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(aid) = agent_id {
+                let mut stmt = c.prepare_cached(
+                    "SELECT seq, ts, tree_id, agent_id, handle, kind, summary, payload_json, last_message FROM events
+                     WHERE agent_id = ?1 AND seq > ?2 ORDER BY seq ASC LIMIT 50",
+                )?;
+                stmt.query_map(params![aid, after_seq as i64], event_of)?.collect::<Result<Vec<_>, _>>()?
+            } else {
+                let mut stmt = c.prepare_cached(
+                    "SELECT seq, ts, tree_id, agent_id, handle, kind, summary, payload_json, last_message FROM events
+                     WHERE tree_id = ?1 AND seq > ?2 AND kind = ?3 ORDER BY seq ASC LIMIT 50",
+                )?;
+                stmt.query_map(params![tree_id, after_seq as i64, kind], event_of)?.collect::<Result<Vec<_>, _>>()?
+            }
+        };
+        Ok(rows.into_iter().find(|ev| ev.tree_id == tree_id && ev.kind == EventKind::ApprovalResolved && ev.payload.get("approval_id").and_then(|v| v.as_str()) == Some(approval_id)))
+    }
+
     /// The tree's agents as a list of what happened needs them: each one's handle, its lead,
     /// its role, its state, what it waits for, its last words; never its whole record.
     pub fn agents_now(&self, tree_id: &str) -> Result<Vec<AgentNow>, DbError> {
-        type Raw = (String, Option<String>, Option<String>, String, String, Option<String>, Option<i64>);
+        type Raw = (String, String, Option<String>, Option<String>, String, String, Option<String>, Option<i64>);
         let raw: Vec<Raw> = {
             let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
             let mut stmt = c.prepare_cached(
-                "SELECT handle, json_extract(manifest_json, '$.parent_handle'), json_extract(manifest_json, '$.role'), state_json, wait_state_json, last_message,
+                "SELECT agent_id, handle, json_extract(manifest_json, '$.parent_handle'), json_extract(manifest_json, '$.role'), state_json, wait_state_json, last_message,
                         json_extract(lineage_json, '$.unsure.at_ms')
                  FROM agents WHERE tree_id = ?1 AND pruned = 0",
             )?;
-            stmt.query_map(params![tree_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?)))?.collect::<Result<Vec<_>, _>>()?
+            stmt.query_map(params![tree_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?)))?.collect::<Result<Vec<_>, _>>()?
         };
         Ok(raw
             .into_iter()
-            .map(|(handle, parent, role, state, wait, last_message, unsure_at_ms)| AgentNow {
+            .map(|(agent_id, handle, parent, role, state, wait, last_message, unsure_at_ms)| AgentNow {
+                agent_id,
                 handle,
                 parent,
                 role,
@@ -1370,6 +1398,7 @@ impl Db {
             edited_at: None,
             kind,
             via: given,
+            kept_because: None,
             reminder_of: of.reminder_of.clone(),
             after_compaction: of.after_compaction,
             words_by: of.words_by.clone(),
@@ -1380,8 +1409,8 @@ impl Db {
         // (Its place in the queue is its row's: entries made in one millisecond keep the
         // order they were made in, `ORDER BY created_at, rowid`.)
         c.execute(
-            "INSERT INTO inbox(id, tree_id, agent_handle, pinned, body, envelope_json, created_at, delivered_at, consumed_at, kind, via, reminder_of, after_compaction, words_by, files, about)
-             VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, NULL, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
+            "INSERT INTO inbox(id, tree_id, agent_handle, pinned, body, envelope_json, created_at, delivered_at, consumed_at, kind, via, reminder_of, after_compaction, words_by, files, about, from_bar)
+             VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, NULL, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
             params![
                 item.id,
                 item.tree_id,
@@ -1397,10 +1426,19 @@ impl Db {
                 if item.after_compaction { 1 } else { 0 },
                 item.words_by.as_ref().map(serde_json::to_string).transpose()?,
                 (!item.files.is_empty()).then(|| serde_json::to_string(&item.files)).transpose()?,
-                item.about
+                item.about,
+                of.from_bar
             ],
         )?;
         Ok(item)
+    }
+
+    /// Record a road that passed over the queue without marking any message as given.
+    pub(super) fn note_inbox_deferral(&self, tree_id: &str, handle: &str, reason: KeptBecause) -> Result<(), DbError> {
+        let reason = serde_json::to_string(&reason)?;
+        let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        c.execute("UPDATE inbox SET kept_because = ?3 WHERE tree_id = ?1 AND agent_handle = ?2 AND delivered_at IS NULL AND kept_because IS NOT ?3", params![tree_id, handle, reason])?;
+        Ok(())
     }
 
     /// What a road takes from the head of `handle`'s queue, marked as given by it in the
@@ -1490,6 +1528,61 @@ impl Db {
         Ok(found)
     }
 
+    /// Of `ids`, those still in `inbox` and not yet delivered or consumed.
+    pub fn undelivered_inbox_ids(&self, ids: &[String]) -> Result<std::collections::HashSet<String>, DbError> {
+        let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let mut stmt = c.prepare_cached("SELECT 1 FROM inbox WHERE id = ?1 AND delivered_at IS NULL AND consumed_at IS NULL")?;
+        let mut kept = std::collections::HashSet::new();
+        for id in ids {
+            if stmt.query_row(params![id], |_| Ok(())).optional()?.is_some() {
+                kept.insert(id.clone());
+            }
+        }
+        Ok(kept)
+    }
+
+    /// Latest event sequence number for each `agent_id` among events showing the agent moved
+    /// past a stall (delivery, state change, turn end, box, exit, restart, or a newer
+    /// unknown-screen stall). Scans `idx_events_agent_seq` in descending order.
+    pub fn latest_agent_move_seqs(&self, agent_ids: &[String]) -> Result<HashMap<String, u64>, DbError> {
+        const KINDS: &[EventKind] = &[
+            EventKind::MessageGiven,
+            EventKind::MessageConsumed,
+            EventKind::AgentStarted,
+            EventKind::AgentExited,
+            EventKind::StateChanged,
+            EventKind::AgentIdle,
+            EventKind::AgentDone,
+            EventKind::ApprovalNeeded,
+            EventKind::QuestionNeeded,
+            EventKind::ResumeMismatch,
+            EventKind::CutOff,
+        ];
+        let kind_json: Vec<String> = KINDS.iter().map(serde_json::to_string).collect::<Result<_, _>>()?;
+        let daemon_notice = serde_json::to_string(&EventKind::DaemonNotice)?;
+        let marks: Vec<String> = (0..kind_json.len()).map(|i| format!("?{}", i + 2)).collect();
+        let dn_idx = kind_json.len() + 2;
+        let sql = format!(
+            "SELECT seq FROM events WHERE agent_id = ?1 \
+             AND (kind IN ({}) OR (kind = ?{dn_idx} AND json_extract(payload_json, '$.unknown_screen_hold') = 1)) \
+             ORDER BY seq DESC LIMIT 1",
+            marks.join(",")
+        );
+        let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let mut stmt = c.prepare_cached(&sql)?;
+        let mut out = HashMap::new();
+        for agent_id in agent_ids {
+            let mut values: Vec<rusqlite::types::Value> = Vec::with_capacity(kind_json.len() + 2);
+            values.push(agent_id.clone().into());
+            values.extend(kind_json.iter().cloned().map(rusqlite::types::Value::from));
+            values.push(daemon_notice.clone().into());
+            if let Some(seq) = stmt.query_row(rusqlite::params_from_iter(values), |r| r.get::<_, i64>(0)).optional()? {
+                out.insert(agent_id.clone(), seq as u64);
+            }
+        }
+        Ok(out)
+    }
+
     pub fn list_undelivered_inbox(&self, tree_id: &str, handle: &str) -> Result<Vec<InboxItem>, DbError> {
         let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
         let mut stmt = c.prepare(&format!("SELECT {INBOX_COLUMNS} FROM inbox WHERE tree_id = ?1 AND agent_handle = ?2 AND delivered_at IS NULL ORDER BY created_at ASC, rowid ASC"))?;
@@ -1513,6 +1606,102 @@ impl Db {
         let mut stmt = c.prepare(&sql)?;
         let rows = stmt.query_map(params![tree_id, handle], |r| inbox_row(r, unknown_sender))?.collect::<Result<Vec<_>, _>>()?;
         Ok(rows)
+    }
+
+    /// Past messages sent by `sender` from `place` in `tree_id` (for
+    /// [`olo_armada_proto::MessageBarPlace::Agent`], to `handle`), oldest first, up to `limit`
+    /// (clamped to [`olo_armada_proto::MESSAGE_HISTORY_MAX`]). Pin button presses
+    /// (`from_bar = 'pin_press'`, or legacy untagged rows carrying the daemon's press wording)
+    /// and empty file-only bodies are excluded, and consecutive identical texts collapse to
+    /// the newest entry.
+    pub fn list_message_history(
+        &self,
+        tree_id: &str,
+        place: olo_armada_proto::MessageBarPlace,
+        handle: Option<&str>,
+        sender: &str,
+        limit: usize,
+    ) -> Result<Vec<olo_armada_proto::SentMessage>, DbError> {
+        let limit = limit.clamp(1, olo_armada_proto::MESSAGE_HISTORY_MAX);
+        if sender.trim().is_empty() {
+            return Ok(Vec::new());
+        }
+        let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let mut out: Vec<olo_armada_proto::SentMessage> = Vec::new();
+        let mut push_row = |body: String, files: Option<String>| -> bool {
+            if body.trim().is_empty() {
+                return false;
+            }
+            if out.last().is_some_and(|prev| prev.text == body) {
+                return false;
+            }
+            let files_count = files.and_then(|s| serde_json::from_str::<Vec<olo_armada_proto::EntryFile>>(&s).ok()).map_or(0, |v| u32::try_from(v.len()).unwrap_or(u32::MAX));
+            out.push(olo_armada_proto::SentMessage { text: body, files: files_count });
+            out.len() >= limit
+        };
+        match place {
+            olo_armada_proto::MessageBarPlace::Agent => {
+                let Some(handle) = handle.filter(|h| !h.is_empty()) else { return Ok(Vec::new()) };
+                let mut stmt = c.prepare(
+                    "SELECT body, files FROM inbox \
+                     WHERE tree_id = ?1 AND agent_handle = ?2 AND kind = 'message' \
+                       AND json_extract(envelope_json, '$.envelope') = 'human' \
+                       AND json_extract(envelope_json, '$.user.handle') = ?3 \
+                       AND (from_bar = ?4 OR (from_bar IS NULL AND json_extract(envelope_json, '$.place') = ?5)) \
+                     ORDER BY created_at DESC, rowid DESC",
+                )?;
+                let mut rows = stmt.query(params![tree_id, handle, sender, place.as_str(), olo_armada_proto::PLACE_AGENT_TAB])?;
+                while let Some(row) = rows.next()? {
+                    if push_row(row.get(0)?, row.get(1)?) {
+                        break;
+                    }
+                }
+            }
+            olo_armada_proto::MessageBarPlace::Status => {
+                let status_like = format!("{}%", olo_armada_proto::PLACE_STATUS_TAB_PREFIX);
+                let mut stmt = c.prepare(
+                    "SELECT body, files FROM inbox \
+                     WHERE tree_id = ?1 AND kind = 'message' \
+                       AND json_extract(envelope_json, '$.envelope') = 'human' \
+                       AND json_extract(envelope_json, '$.user.handle') = ?2 \
+                       AND (from_bar = ?3 OR (from_bar IS NULL AND ( \
+                           json_extract(envelope_json, '$.place') = ?4 \
+                           OR json_extract(envelope_json, '$.place') LIKE ?5 \
+                       ))) \
+                     ORDER BY created_at DESC, rowid DESC",
+                )?;
+                let mut rows = stmt.query(params![tree_id, sender, place.as_str(), olo_armada_proto::PLACE_STATUS_TAB, status_like])?;
+                while let Some(row) = rows.next()? {
+                    if push_row(row.get(0)?, row.get(1)?) {
+                        break;
+                    }
+                }
+            }
+            olo_armada_proto::MessageBarPlace::Pins => {
+                let press_start = format!("{PIN_PRESS_PREFIX}%");
+                let press_waiting = format!("%{PIN_PRESS_WAITING}%");
+                let press_legacy_hint = format!("%{PIN_PRESS_LEGACY_HINT}%)");
+                let mut stmt = c.prepare(
+                    "SELECT body, files FROM inbox \
+                     WHERE tree_id = ?1 AND kind = 'message' \
+                       AND json_extract(envelope_json, '$.envelope') = 'human' \
+                       AND json_extract(envelope_json, '$.user.handle') = ?2 \
+                       AND (from_bar = ?3 OR (from_bar IS NULL \
+                           AND json_extract(envelope_json, '$.place') = ?4 \
+                           AND NOT (body LIKE ?5 AND (body LIKE ?6 OR body LIKE ?7)) \
+                       )) \
+                     ORDER BY created_at DESC, rowid DESC",
+                )?;
+                let mut rows = stmt.query(params![tree_id, sender, place.as_str(), olo_armada_proto::PLACE_PINS_TAB, press_start, press_waiting, press_legacy_hint])?;
+                while let Some(row) = rows.next()? {
+                    if push_row(row.get(0)?, row.get(1)?) {
+                        break;
+                    }
+                }
+            }
+        }
+        out.reverse();
+        Ok(out)
     }
 
     /// How many messages agents `a` and `b` (each a project and a handle) were sent by each
@@ -2398,6 +2587,15 @@ fn forget_marked_pruned(c: &Connection) -> Result<(), DbError> {
     Ok(())
 }
 
+/// `inbox.from_bar` tag for pin button presses so they never appear in Agent Pins bar history.
+pub(crate) const PIN_PRESS_FROM_BAR: &str = "pin_press";
+/// Leading text of a daemon-generated pin press message (`Request::PinAction`).
+pub(crate) const PIN_PRESS_PREFIX: &str = "Your pin “";
+/// Current instruction sentence of a daemon-generated pin press message (`Request::PinAction`).
+pub(crate) const PIN_PRESS_WAITING: &str = " The person sees it waiting at the button.";
+/// Pre-pin-feedback trailing hint prefix of legacy untagged pin press messages.
+pub(crate) const PIN_PRESS_LEGACY_HINT: &str = " (Set what it shows with: oa pin data ";
+
 /// What an entry that isn't a plain message is, as its line says it
 /// (`deliver::sender_line`): the reminder it gives again and why, whose words Keep It
 /// Going's nudge is in; or a reminder set and kept, never handed over of itself.
@@ -2416,6 +2614,9 @@ pub struct EntryOf {
     /// A person's message: the daemon's line of what was selected where they sent it from
     /// (`InboxItem::about`).
     pub about: Option<String>,
+    /// Which message bar sent this entry (`"agent"`, `"status"`, `"pins"`, `"pin_press"`, or
+    /// none for CLI/agent messages), for [`Db::list_message_history`].
+    pub from_bar: Option<String>,
 }
 
 /// The board's columns as [`board_row`] reads them.
@@ -2438,8 +2639,7 @@ fn board_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<BoardEntry> {
 }
 
 /// The inbox's columns as [`inbox_row`] reads them.
-const INBOX_COLUMNS: &str =
-    "id, tree_id, agent_handle, pinned, body, envelope_json, created_at, delivered_at, consumed_at, last_given_at, edited_at, kind, via, reminder_of, after_compaction, words_by, files, about";
+const INBOX_COLUMNS: &str = "id, tree_id, agent_handle, pinned, body, envelope_json, created_at, delivered_at, consumed_at, last_given_at, edited_at, kind, via, reminder_of, after_compaction, words_by, files, about, kept_because";
 
 fn inbox_kind_str(kind: InboxKind) -> &'static str {
     match kind {
@@ -2451,6 +2651,8 @@ fn inbox_kind_str(kind: InboxKind) -> &'static str {
         InboxKind::BoardDismissed => "board_dismissed",
         InboxKind::JobAsking => "job_asking",
         InboxKind::PressUnanswered => "press_unanswered",
+        InboxKind::AgentScreenStalled => "agent_screen_stalled",
+        InboxKind::Elevation => "elevation",
     }
 }
 
@@ -2493,6 +2695,18 @@ fn init_schema(c: &Connection) -> Result<(), rusqlite::Error> {
     if !has("about")? {
         c.execute_batch("ALTER TABLE inbox ADD COLUMN about TEXT")?;
     }
+    // (Which message bar sent an entry: `"agent"`, `"status"`, `"pins"`, `"pin_press"`, or
+    // NULL for CLI/older rows; request 115.)
+    if !has("from_bar")? {
+        c.execute_batch("ALTER TABLE inbox ADD COLUMN from_bar TEXT")?;
+    }
+    if !has("kept_because")? {
+        c.execute_batch("ALTER TABLE inbox ADD COLUMN kept_because TEXT")?;
+    }
+    c.execute_batch(
+        "CREATE INDEX IF NOT EXISTS idx_inbox_agent_created ON inbox(tree_id, agent_handle, created_at DESC) WHERE kind = 'message';
+         CREATE INDEX IF NOT EXISTS idx_inbox_tree_created ON inbox(tree_id, created_at DESC) WHERE kind = 'message';",
+    )?;
     // (What each event is to a tree's Activity, written with it: ARMADA-HOST-2 B. An older
     // database's events are read for it once, after the daemon has started answering, a step
     // at a time (`Db::fill_activity_step`): here only the columns are made and where that
@@ -2743,6 +2957,7 @@ pub struct PinRun {
 /// An agent as a list of what happened needs it ([`Db::agents_now`]).
 #[derive(Clone, Debug)]
 pub struct AgentNow {
+    pub agent_id: String,
     pub handle: String,
     pub parent: Option<String>,
     pub role: Option<String>,
@@ -2951,6 +3166,7 @@ fn inbox_row(r: &rusqlite::Row<'_>, unreadable: impl FnOnce() -> MessageEnvelope
     let via: Option<String> = r.get(12)?;
     let words_by: Option<String> = r.get(15)?;
     let files: Option<String> = r.get(16)?;
+    let kept_because: Option<String> = r.get(18)?;
     Ok(InboxItem {
         id: r.get(0)?,
         tree_id: r.get(1)?,
@@ -2965,6 +3181,7 @@ fn inbox_row(r: &rusqlite::Row<'_>, unreadable: impl FnOnce() -> MessageEnvelope
         edited_at: r.get(10)?,
         kind: serde_json::from_value(serde_json::Value::String(kind)).unwrap_or(InboxKind::Unknown),
         via: via.and_then(|v| serde_json::from_value(serde_json::Value::String(v)).ok()),
+        kept_because: kept_because.and_then(|why| serde_json::from_str(&why).ok()),
         reminder_of: r.get(13)?,
         after_compaction: r.get::<_, i64>(14)? != 0,
         words_by: words_by.and_then(|w| serde_json::from_str(&w).ok()),
