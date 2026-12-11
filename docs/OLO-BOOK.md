@@ -900,6 +900,12 @@ it may. Its file rules (the Trash, a copy's name, progress and
 Stop) are `olo-files'`, so a job you run says and does what Tracker's
 would.
 
+An Open panel can confirm files and folders together with
+`FilePanel::open(dir).multiple().with_folders("Upload")`. Double-click
+enters a folder. The confirmation button sends the selected paths to
+the caller. Use `file_panel::show_here` to open it over the window that
+asked for it.
+
 **What every app does the same way** (HACKING.md, "What every app
 does the same way"): one process an app (`instance::forward` first in
 `main`, `instance::listen` in `run`), menus with the standard items
@@ -1379,8 +1385,10 @@ their screen).
   View { .. })`, then `assert_clean`). A test that presses what a
   window drew opens it with `olo_kit::open_window` under a `Lint`
   (no display), finds the node in `olo_kit::lint::nodes(&window)`,
-  and queues the press on its looper (`cx.headless_button`), with
-  whatever else must land before the next frame in the same step.
+  and queues the press on its looper (`cx.headless_button`;
+  `cx.headless_button_with` for one with Shift, ⌘ or Ctrl held, as a
+  list's multiple selection reads them), with whatever else must land
+  before the next frame in the same step.
 - `tools/dev/ui-lint`: the same of every app, live, each in a session
   of its own (the pre-push hook runs it).
 - Changing something global (a metric, hinting, how a control draws)?

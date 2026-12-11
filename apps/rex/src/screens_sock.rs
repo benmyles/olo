@@ -1837,7 +1837,7 @@ impl ScreensService {
         let mut ctx = self.resolve_connected_host_pinned(host_key, host_instance_id, expected_conn_id)?;
         self.wait_fresh_snapshot(&mut ctx, deadline).await?;
         let proto = self.ensure_protocol(&ctx.target, deadline).await.map_err(|m| truncate_utf8(&m, MAX_ERROR_LEN))?;
-        let has_cap = proto.proto >= 1 && proto.capabilities.iter().any(|c| c == "clear-expected" || c == "clear_expected");
+        let has_cap = proto.proto >= 1 && proto.capabilities.iter().any(|c| c == "clear-expected" || c == "clear_expected") && proto.capabilities.iter().any(|c| c == "history-purge");
         if !has_cap {
             return Err(format!("Update Olo on “{}” to clear a screen’s history from here.", ctx.label));
         }
@@ -4887,7 +4887,7 @@ impl ScreensService {
             Ok(p) => p,
             Err(message) => return RexSockResponse::Error { message: truncate_utf8(&message, MAX_ERROR_LEN) },
         };
-        let has_cap = proto.proto >= 1 && proto.capabilities.iter().any(|c| c == "clear-expected" || c == "clear_expected");
+        let has_cap = proto.proto >= 1 && proto.capabilities.iter().any(|c| c == "clear-expected" || c == "clear_expected") && proto.capabilities.iter().any(|c| c == "history-purge");
         if !has_cap {
             return RexSockResponse::Error { message: format!("Update Olo on “{}” to clear a screen’s history from here.", ctx.label) };
         }
@@ -4957,7 +4957,7 @@ impl ScreensService {
             Ok(p) => p,
             Err(message) => return RexSockResponse::Error { message: truncate_utf8(&message, MAX_ERROR_LEN) },
         };
-        let has_cap = proto.proto >= 1 && proto.capabilities.iter().any(|c| c == "delete-expected" || c == "delete_expected");
+        let has_cap = proto.proto >= 1 && proto.capabilities.iter().any(|c| c == "delete-expected" || c == "delete_expected") && proto.capabilities.iter().any(|c| c == "history-purge");
         if !has_cap {
             return RexSockResponse::Error { message: format!("Update Olo on “{}” to delete a screen from here.", ctx.label) };
         }
@@ -5445,7 +5445,7 @@ mod tests {
                         if args.first().map(String::as_str) == Some("--protocol") {
                             Ok(CommandExecOutput {
                                 status: Some(0),
-                                stdout: r#"{"proto":1,"commands":["follow","stream","history-stream","export"],"capabilities":["control-ack","control-lock","warning-status","history-frame-error","history-snapshot-done","export-part-ranges","stop-expected","stop-expected-started","delete-expected","clear-expected","discontiguous_part"]}"#.to_owned(),
+                                stdout: r#"{"proto":1,"commands":["follow","stream","history-stream","export"],"capabilities":["control-ack","control-lock","warning-status","history-frame-error","history-snapshot-done","export-part-ranges","stop-expected","stop-expected-started","delete-expected","clear-expected","history-purge","discontiguous_part"]}"#.to_owned(),
                                 stderr: String::new(),
                                 truncated: false,
                             })
@@ -5855,7 +5855,7 @@ mod tests {
                         } else {
                             Ok(CommandExecOutput {
                                 status: Some(0),
-                                stdout: r#"{"proto":1,"commands":["follow","stream","history-stream","export"],"capabilities":["control-ack","control-lock","stop-expected","stop-expected-started","delete-expected","clear-expected"]}"#.into(),
+                                stdout: r#"{"proto":1,"commands":["follow","stream","history-stream","export"],"capabilities":["control-ack","control-lock","stop-expected","stop-expected-started","delete-expected","clear-expected","history-purge"]}"#.into(),
                                 stderr: String::new(),
                                 truncated: false,
                             })
@@ -7140,7 +7140,7 @@ mod tests {
                     "installed": "2026.11.27",
                     "default_on_host": true,
                     "can_control": true,
-                    "capabilities": ["control-ack", "control-lock", "stop-expected", "stop-expected-started", "clear-expected", "delete-expected"],
+                    "capabilities": ["control-ack", "control-lock", "stop-expected", "stop-expected-started", "clear-expected", "delete-expected", "history-purge"],
                     "screens": [{
                         "name": "qa",
                         "state": "running",
@@ -8233,6 +8233,7 @@ mod tests {
             stop_expected: true,
             stop_expected_started: true,
             clear_expected: true,
+            history_purge: true,
             ..Default::default()
         };
         let pane_opener = Arc::new(crate::activity_screens::HubStreamOpener::new(svc.clone(), rt.clone(), "dev", id, Some(cid1), Some(1000), Some(12345)));

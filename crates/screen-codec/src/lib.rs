@@ -12,6 +12,8 @@
 
 use std::io::{Read as _, Write as _};
 
+#[cfg(target_os = "linux")]
+pub mod history_files;
 pub mod olof;
 pub mod tiles;
 

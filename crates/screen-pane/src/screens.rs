@@ -480,6 +480,23 @@ fn is_controller_exe(exe: &Path) -> bool {
     std::env::current_exe().ok().and_then(|me| me.file_name().map(|m| m == raw || m == clean)).unwrap_or(false)
 }
 
+/// What `olo-screen` answers an action on screen `name` while the person
+/// controls it (Take Control). A program that reads the helper's words
+/// knows the refusal by [`says_controlled`], kept beside it.
+pub fn controlled_answer(name: &str) -> String {
+    format!(
+        "the person is controlling screen {name} (Agent Screens' Take Control): nothing was done. Wait until they hand it back (olo-screen wait {name} --free), then look at it again before going on: they may have changed what's on it."
+    )
+}
+
+/// Whether `words`, a helper's refusal, say that someone controls the
+/// screen: [`controlled_answer`], or the control lock's own refusals
+/// (`try_acquire_control`, a stop that met a Take Control just begun).
+/// Agent Screens says such a refusal in its own words.
+pub fn says_controlled(words: &str) -> bool {
+    ["is controlling screen", "is controlling this screen", "controlling or acting on this screen", "is being controlled"].iter().any(|said| words.contains(said))
+}
+
 /// Whether the person is controlling screen `name` now (a viewer that
 /// took it over and has since gone doesn't count).
 pub fn controlled(name: &str) -> bool {
@@ -1103,19 +1120,23 @@ pub fn archive(name: &str, on: bool) -> Result<(), String> {
     crate::history::set_archived(name, on)
 }
 
-/// Delete screen `name` and everything it kept (its history,
-/// recordings, stats and Chrome profile), to the Trash; stopped first if
-/// it runs.
+/// Stop the screen, erase its history, then move its remaining files to Trash.
 pub fn delete(name: &str) -> Result<(), String> {
-    let _life = lock_lifecycle_in(&dir(), name)?;
+    let rt_dir = dir();
+    let state_root = crate::history::root_dir();
+    let _life = lock_lifecycle_in(&rt_dir, name)?;
     if !all().iter().any(|(n, _)| n == name) {
         return Err(format!("there's no screen {name:?} (olo-screen list)"));
     }
-    if get(name).is_ok() {
-        stop_locked(&dir(), name, None)?;
+    match inspect_screen_in(&rt_dir, name) {
+        InspectScreen::Running(screen) => stop_resolved_screen_locked(&rt_dir, &screen, None)?,
+        InspectScreen::Error(error) => return Err(error),
+        InspectScreen::Stopped => {}
     }
-    let _ = std::fs::remove_file(dir().join(format!("{name}.owner.json")));
-    crate::history::trash(name)
+    purge_stopped_history(&rt_dir, &state_root, name, None)?;
+    crate::history::trash_in(&state_root, name)?;
+    let _ = std::fs::remove_file(rt_dir.join(format!("{name}.owner.json")));
+    Ok(())
 }
 
 /// Strict sequential parser for `--expected-started SECONDS`,
@@ -1214,6 +1235,7 @@ pub(crate) fn delete_if_stopped_expected_in(rt_dir: &Path, state_root: &Path, na
     if !crate::history::has_screen_marker_in(state_root, name)? {
         return Err(format!("there's no screen {name:?} (olo-screen list)"));
     }
+    purge_stopped_history(rt_dir, state_root, name, expected_last_used)?;
     crate::history::trash_in(state_root, name)?;
     let _ = std::fs::remove_file(rt_dir.join(format!("{name}.owner.json")));
     Ok(())
@@ -1240,6 +1262,9 @@ pub(crate) fn clear_history_if_stopped_in(rt_dir: &Path, state_root: &Path, name
 pub(crate) fn clear_history_if_stopped_expected_in(rt_dir: &Path, state_root: &Path, name: &str, expected_started: Option<u64>, expected_last_used: Option<u64>) -> Result<(), String> {
     let _life = lock_lifecycle_in(rt_dir, name)?;
     match inspect_screen_in(rt_dir, name) {
+        InspectScreen::Running(screen) if expected_started.is_none() || (expected_started != Some(0) && expected_started == Some(screen.started)) => {
+            return Err(olo_screen_codec::history_files::STOP_TO_CLEAR.into());
+        }
         InspectScreen::Running(_) => return Err(format!("{name} was started again since you asked")),
         InspectScreen::Error(e) => return Err(e),
         InspectScreen::Stopped => {}
@@ -1249,8 +1274,46 @@ pub(crate) fn clear_history_if_stopped_expected_in(rt_dir: &Path, state_root: &P
     {
         return Err(format!("{name} was started again since you asked"));
     }
+    purge_stopped_history(rt_dir, state_root, name, expected_last_used)
+}
+
+fn purge_stopped_history(rt_dir: &Path, state_root: &Path, name: &str, expected_last_used: Option<u64>) -> Result<(), String> {
+    use olo_screen_codec::history_files::{self, ClearError};
+    use std::os::{fd::AsFd as _, unix::fs::OpenOptionsExt as _};
+    let runtime =
+        std::fs::OpenOptions::new().read(true).custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC).open(rt_dir).map_err(|e| format!("couldn't open screen runtime folder: {e}"))?;
+    let clean_runtime = || history_files::clear_runtime(runtime.as_fd(), name);
+    let screen = match crate::history::open_screen_dir_fd(state_root, name) {
+        Ok(screen) => screen,
+        Err(error) => {
+            if std::fs::symlink_metadata(state_root.join(name)).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) {
+                check_expected_last_used(state_root, name, expected_last_used)?;
+                return clean_runtime().map_err(|e| format!("couldn't clear {name}'s runtime pictures: {e}"));
+            }
+            return Err(error);
+        }
+    };
+    let _recorder = history_files::lock_recorder(screen.as_fd())
+        .map_err(|e| if e.kind() == std::io::ErrorKind::WouldBlock { "The screen's recorder is still stopping. Try again.".to_owned() } else { format!("couldn't lock {name}'s recorder: {e}") })?;
+    let stamp = history_files::action_stamp(screen.as_fd()).map_err(|e| format!("couldn't check {name}'s activity: {e}"))?;
     check_expected_last_used(state_root, name, expected_last_used)?;
-    crate::history::clear_in(state_root, name)
+    history_files::clear(screen.as_fd(), stamp, || {}, clean_runtime).map_err(|e| match e {
+        ClearError::NewerActivity => format!("{name} has newer activity since you asked"),
+        ClearError::Files(e) => format!("couldn't clear {name}'s history: {e}"),
+    })
+}
+
+/// Hold the lifecycle lock while a CLI command saves a picture that Clear
+/// History owns. A live capture also checks that its session still owns the name.
+pub fn with_history_picture<T>(name: &str, live: Option<&Screen>, save: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
+    let rt = dir();
+    let _life = lock_lifecycle_in(&rt, name)?;
+    if let Some(live) = live
+        && !matches!(inspect_screen_in(&rt, name), InspectScreen::Running(ref screen) if screen.pid == live.pid && screen.started == live.started)
+    {
+        return Err(format!("screen {name} ended or started again before the picture was saved"));
+    }
+    save()
 }
 
 fn config_path() -> PathBuf {
@@ -1514,13 +1577,10 @@ pub fn recorder_lock(name: &str) -> PathBuf {
 /// The lock on screen `name`'s recorder, if nobody has it: the recorder
 /// takes it for its life (and is the only one); anyone else lets it go
 /// at once, having learnt that none runs.
-pub fn take_recorder_lock(name: &str) -> Option<std::fs::File> {
-    use std::os::fd::AsRawFd as _;
-    let path = recorder_lock(name);
-    std::fs::create_dir_all(path.parent()?).ok()?;
-    let file = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(path).ok()?;
-    // SAFETY: flock on a descriptor of ours, never waiting.
-    (unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0).then_some(file)
+pub fn take_recorder_lock(name: &str) -> Option<std::os::fd::OwnedFd> {
+    use std::os::fd::AsFd as _;
+    let screen = crate::history::open_screen_dir_fd(&crate::history::root_dir(), name).ok()?;
+    olo_screen_codec::history_files::lock_recorder(screen.as_fd()).ok()
 }
 
 /// A running screen with no recorder gets one (as an agent acts on it:
@@ -1607,6 +1667,9 @@ pub struct Removed(pub PathBuf);
 impl Drop for Removed {
     fn drop(&mut self) {
         let _ = std::fs::remove_file(&self.0);
+        let mut part = self.0.clone().into_os_string();
+        part.push(".part");
+        let _ = std::fs::remove_file(part);
     }
 }
 
@@ -1619,7 +1682,7 @@ fn sweep_recorder_frames() {
     let running: Vec<String> = list().into_iter().map(|s| s.name).collect();
     for e in rd.flatten() {
         let file = e.file_name().to_string_lossy().into_owned();
-        if let Some(screen) = file.strip_prefix("record-").and_then(|f| f.strip_suffix(".rgba"))
+        if let Some(screen) = file.strip_prefix("record-").and_then(|f| f.strip_suffix(".rgba").or_else(|| f.strip_suffix(".rgba.part")))
             && !running.iter().any(|r| r == screen)
         {
             let _ = std::fs::remove_file(e.path());
@@ -2450,8 +2513,23 @@ mod tests {
         assert!(clear_history_if_stopped_expected_in(&rt, &state, "qa", Some(1700), Some(9000)).unwrap_err().contains("started again"));
 
         // Matching `(Some(0), Some(9000))` succeeds cleanly!
+        std::fs::create_dir(state.join("qa/pictures")).unwrap();
+        std::fs::create_dir(rt.join("views")).unwrap();
+        for (path, bytes) in [("qa/frames-9000.olof", b"OLOFRM1\n".as_slice()), ("qa/pictures/9000-after.png", b"\x89PNG\r\n\x1a\n"), ("qa/pictures/9000-look.jpg.part", b"\xff\xd8\xff")] {
+            std::fs::write(state.join(path), bytes).unwrap();
+        }
+        let managed = ["qa-history-2.png", "qa-history-3.png.part", ".qa-history-1.png.102-4.part", "views/record-qa.rgba", "views/record-qa.rgba.part"];
+        for path in managed.into_iter().chain(["qa-other-history-2.png"]) {
+            std::fs::write(rt.join(path), b"picture").unwrap();
+        }
         clear_history_if_stopped_expected_in(&rt, &state, "qa", Some(0), Some(9000)).unwrap();
         assert!(crate::history::last_used_fast_in(&state, "qa").is_none());
+        assert!(!state.join("qa/frames-9000.olof").exists());
+        assert!(!state.join("qa/pictures").exists());
+        for path in managed {
+            assert!(!rt.join(path).exists(), "{path}");
+        }
+        assert!(rt.join("qa-other-history-2.png").is_file());
 
         // Now screen is truly empty: `expected_last_used = Some(9000)` refuses ("changed"),
         // whereas `Some(0)` matches empty cleanly!

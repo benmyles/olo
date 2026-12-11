@@ -30,8 +30,24 @@ fn local(unix: i64) -> DateTime<Local> {
 
 /// "1:05 PM" or "13:05".
 pub fn time(unix: i64, h24: bool) -> String {
-    let t = local(unix);
+    clock_time(&local(unix), h24)
+}
+
+fn clock_time(t: &DateTime<Local>, h24: bool) -> String {
     if h24 { t.format("%H:%M").to_string() } else { t.format("%-I:%M %p").to_string() }
+}
+
+/// A compact timestamp. Today is shown as a clock time. Other days
+/// include the localized month and day.
+pub fn date_and_time(unix: i64, now: i64, h24: bool) -> String {
+    let t = local(unix);
+    let at = clock_time(&t, h24);
+    if t.date_naive() == local(now).date_naive() {
+        return at;
+    }
+    const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    let month = crate::words::tr(MONTHS[t.month0() as usize]);
+    crate::tr!("{} {}, {}", month, t.day(), at)
 }
 
 /// A chat row's time: today's as a time, this week's as a day, this
@@ -126,5 +142,14 @@ mod tests {
         assert!(day_at(now, now, true).starts_with("today at "));
         assert!(short(now, now, true).contains(':'));
         assert_eq!(short(now - 3 * 86_400, now, true).len(), 3);
+    }
+
+    #[test]
+    fn timestamp_includes_the_day_only_when_it_differs() {
+        let moment = Local.with_ymd_and_hms(2026, 12, 9, 14, 2, 0).single().unwrap().timestamp();
+        let tomorrow = Local.with_ymd_and_hms(2026, 12, 10, 12, 0, 0).single().unwrap().timestamp();
+        assert_eq!(date_and_time(moment, moment, true), "14:02");
+        assert_eq!(date_and_time(moment, tomorrow, true), "Dec 9, 14:02");
+        assert_eq!(date_and_time(moment, tomorrow, false), "Dec 9, 2:02 PM");
     }
 }

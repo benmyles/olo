@@ -131,6 +131,13 @@ const OWNER_ACTIONS: &[&str] = &[
 /// Owned raw file descriptor closed automatically on drop.
 pub(crate) struct OwnedFd(i32);
 
+impl std::os::fd::AsFd for OwnedFd {
+    fn as_fd(&self) -> std::os::fd::BorrowedFd<'_> {
+        // SAFETY: self owns the descriptor for the duration of the borrow.
+        unsafe { std::os::fd::BorrowedFd::borrow_raw(self.raw()) }
+    }
+}
+
 impl OwnedFd {
     pub(crate) fn new(fd: i32) -> Self {
         Self(fd)
@@ -716,7 +723,7 @@ fn clear_dir_fd_contents(dir_fd: &OwnedFd) {
 /// Scan `base_fd` for stale operation directories matching `prefix` whose
 /// `.owner.lock` is unlocked (meaning the owning helper crashed or was killed),
 /// and reclaim them safely relative to `base_fd` (Finding 18).
-fn reclaim_stale_temp_dirs(base_fd: &OwnedFd, prefix: &str) {
+fn reclaim_stale_temp_dirs(base_fd: &OwnedFd, matches: impl Fn(&[u8]) -> bool) {
     use std::ffi::CStr;
     // SAFETY: fresh open file description on `base_fd` so btrfs sees all current entries.
     let fresh = unsafe { libc::openat(base_fd.raw(), c".".as_ptr(), libc::O_RDONLY | libc::O_DIRECTORY | libc::O_CLOEXEC) };
@@ -728,7 +735,6 @@ fn reclaim_stale_temp_dirs(base_fd: &OwnedFd, prefix: &str) {
         unsafe { libc::close(fresh) };
         return;
     }
-    let prefix_bytes = prefix.as_bytes();
     loop {
         let ent = unsafe { libc::readdir(dp) };
         if ent.is_null() {
@@ -736,7 +742,7 @@ fn reclaim_stale_temp_dirs(base_fd: &OwnedFd, prefix: &str) {
         }
         let name = unsafe { CStr::from_ptr((*ent).d_name.as_ptr()) };
         let bytes = name.to_bytes();
-        if !bytes.starts_with(prefix_bytes) {
+        if !matches(bytes) {
             continue;
         }
         // SAFETY: open candidate child relative to `base_fd` without following symlinks.
@@ -785,7 +791,7 @@ impl TrustedTempDir {
         // SAFETY: `geteuid()` has no preconditions.
         let uid = unsafe { libc::geteuid() };
         let base_fd = open_or_create_private_dir_fd(base)?;
-        reclaim_stale_temp_dirs(&base_fd, reclaim_prefix);
+        reclaim_stale_temp_dirs(&base_fd, |name| name.starts_with(reclaim_prefix.as_bytes()));
 
         let pid = std::process::id();
         for _ in 0..32 {
@@ -1501,6 +1507,17 @@ pub(crate) fn host_cli_honors_lifecycle_lock() -> Result<bool, String> {
     probe_installed_cli_cap(&[b".lifecycle.lock"], "lifecycle-lock", None)
 }
 
+fn host_cli_purges_history() -> bool {
+    probe_installed_cli_cap(&[olo_screen_codec::history_files::STOP_TO_CLEAR.as_bytes()], "history-purge", None).is_ok_and(|yes| yes)
+}
+
+/// Strict installed-CLI check for per-agent screens state (`OLO_SCREENS_STATE`,
+/// added in `5fcf3ed2f`, 2026-12-08): older `olo-screen` builds ignore the
+/// variable and read/write the account's `~/.local/state/olo/screens`.
+pub(crate) fn host_cli_honors_screens_state() -> Result<bool, String> {
+    probe_installed_cli_cap(&[b"OLO_SCREENS_STATE"], "screens-state", None)
+}
+
 /// Verify whether the host's installed `bin/olo-screen` honors `olo-rex-link`
 /// helper PIDs and `NAME.control.lock` leases (used inside `screen stream`).
 /// Fails closed if `bin/olo-screen` is absent in production; allows an absent
@@ -1735,6 +1752,28 @@ fn fail(why: impl std::fmt::Display) -> ! {
     std::process::exit(1);
 }
 
+/// Release tag/version stamped into this `olo-rex-link` binary at build time
+/// (or a test override when `OLO_ALLOW_TEST_SCREEN_CAPS=1`).
+fn helper_release() -> Option<String> {
+    if std::env::var("OLO_ALLOW_TEST_SCREEN_CAPS").ok().as_deref() == Some("1")
+        && let Ok(v) = std::env::var("OLO_TEST_HELPER_RELEASE")
+    {
+        let trimmed = v.trim();
+        if !trimmed.is_empty() {
+            return Some(trimmed.to_owned());
+        }
+    }
+    if let Some(tag) = option_env!("OLO_RELEASE_TAG").map(str::trim).filter(|s| !s.is_empty()) {
+        return Some(tag.to_owned());
+    }
+    let ver = option_env!("OLO_RELEASE_VERSION").map(str::trim).filter(|s| !s.is_empty())?;
+    let base = match ver.rsplit_once('-') {
+        Some((head, tail)) if !head.is_empty() && tail.len() >= 6 && tail.bytes().all(|b| b.is_ascii_hexdigit()) => head,
+        _ => ver,
+    };
+    Some(if base.starts_with('v') { base.to_owned() } else { format!("v{base}") })
+}
+
 pub fn run(args: Vec<String>) -> ! {
     match args.first().map(String::as_str) {
         None | Some("--help" | "-h" | "help") => {
@@ -1755,12 +1794,25 @@ pub fn run(args: Vec<String>) -> ! {
                 caps.push("stop-expected-started");
                 caps.push("delete-expected");
                 caps.push("clear-expected");
+                if host_cli_purges_history() {
+                    caps.push("history-purge");
+                }
             }
-            say(json!({
+            if host_cli_honors_screens_state().is_ok_and(|yes| yes) {
+                caps.push("screens-state");
+            }
+            let mut proto = json!({
                 "proto": PROTO,
                 "commands": ["follow", "stream", "history-stream", "export"],
                 "capabilities": caps,
-            }));
+            });
+            if let Some(rel) = helper_release() {
+                proto["release"] = json!(rel);
+            }
+            if let Some(ver) = option_env!("OLO_RELEASE_VERSION").map(str::trim).filter(|s| !s.is_empty()) {
+                proto["release_version"] = json!(ver);
+            }
+            say(proto);
             std::process::exit(0);
         }
         Some("install") => install(&args[1..]),
@@ -3100,7 +3152,7 @@ fn check_expected_started_state(name: &str, verb: GuardedVerb, expected: Expecte
             }
         }
         GuardedVerb::ClearHistory => match (running_started, expected.expected_started) {
-            (Some(_), None | Some(0)) => {
+            (Some(_), Some(0)) => {
                 return Err(GuardedError::Stale(format!("{name} was started again since you asked")));
             }
             (Some(live_started), Some(exp_started)) if live_started != Some(exp_started) => {
@@ -3744,6 +3796,7 @@ fn stop_screen_in_process(rt: &LockedRuntime, state: StopStateTarget<'_>, name: 
     unlink_at_ignore_enoent(&rt.dir_fd, &format!("{name}.owner.json"));
     if let Ok(views_fd) = open_verified_subdir(&rt.path, "views") {
         unlink_at_ignore_enoent(&views_fd, &format!("record-{name}.rgba"));
+        unlink_at_ignore_enoent(&views_fd, &format!("record-{name}.rgba.part"));
     }
     cleanup_stale_control_with_lock(rt, name, control_lock);
 
@@ -3946,207 +3999,47 @@ fn trash_screen_pinned_with_hooks(
     Err(GuardedError::Other("couldn't reserve a Trash entry name".into()))
 }
 
-fn actions_meta_at(dir_fd: &OwnedFd, file_name: &str) -> Result<Option<ActionsMetaSnap>, GuardedError> {
-    match open_regular_at(dir_fd, file_name) {
-        Ok((_f, m)) => Ok(Some((m.dev(), m.ino(), m.len(), m.mtime(), m.mtime_nsec()))),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(GuardedError::Other(format!("couldn't verify {file_name}: {e}"))),
-    }
+fn clear_history_pinned_with_hook(
+    state_dir_fd: &OwnedFd,
+    name: &str,
+    expected_actions_meta: Option<Option<ActionsMetaSnap>>,
+    before_actions: impl FnOnce(),
+    clear_runtime: impl FnOnce() -> io::Result<()>,
+) -> Result<(), GuardedError> {
+    use olo_screen_codec::history_files::{self, ClearError};
+    use std::os::fd::AsFd as _;
+    let _recorder = history_files::lock_recorder(state_dir_fd.as_fd()).map_err(|e| {
+        if e.kind() == io::ErrorKind::WouldBlock {
+            GuardedError::Other("The screen's recorder is still stopping. Try again.".into())
+        } else {
+            GuardedError::Other(format!("couldn't lock {name}'s recorder: {e}"))
+        }
+    })?;
+    let expected_actions_meta = match expected_actions_meta {
+        Some(stamp) => stamp,
+        None => history_files::action_stamp(state_dir_fd.as_fd()).map_err(|e| GuardedError::Other(format!("couldn't check {name}'s activity: {e}")))?,
+    };
+    history_files::clear(state_dir_fd.as_fd(), expected_actions_meta, before_actions, clear_runtime).map_err(|e| match e {
+        ClearError::NewerActivity => GuardedError::Stale(format!("{name} has newer activity since you asked")),
+        ClearError::Files(e) => GuardedError::Other(format!("couldn't clear {name}'s history: {e}")),
+    })
 }
 
-/// Stage `frames-*.olof` and `actions.jsonl` into a private temporary subdirectory
-/// inside `state_dir_fd` BEFORE unlinking anything, rolling back EVERY staged
-/// file on any error or `actions.jsonl` mismatch so Clear NEVER returns exit `75`
-/// or exit `1` after already deleting recordings (Item 5 / Findings 4, 14 & 17).
-fn clear_history_pinned_with_hook(state_dir_fd: &OwnedFd, name: &str, expected_actions_meta: Option<Option<ActionsMetaSnap>>, before_commit: impl FnOnce()) -> Result<(), GuardedError> {
-    use std::ffi::{CStr, CString};
-    static CLEAR_STAGE_SEQ: AtomicU64 = AtomicU64::new(0);
-    const BATCH_LIMIT: usize = 256;
+fn reclaim_screen_scratch(base: &Path, label: &str, name: &str) {
+    let Ok(base) = open_verified_owned_dir(base, false) else { return };
+    let prefix = format!("{label}-{name}-");
+    reclaim_stale_temp_dirs(&base, |entry| {
+        let Some(tail) = entry.strip_prefix(prefix.as_bytes()) else { return false };
+        let mut fields = tail.split(|&b| b == b'-');
+        (0..3).all(|_| fields.next().is_some_and(|f| !f.is_empty() && f.iter().all(u8::is_ascii_digit))) && fields.next().is_none()
+    });
+}
 
-    let pid = std::process::id();
-    let (stage_name, stage_cname, stage_fd) = loop {
-        let seq = CLEAR_STAGE_SEQ.fetch_add(1, Ordering::Relaxed);
-        let cand = format!(".clear-stage-{pid}-{seq}");
-        let ccand = CString::new(cand.as_str()).map_err(|_| GuardedError::Other("invalid clear stage name".into()))?;
-        // SAFETY: create private staging dir exclusively inside pinned `state_dir_fd`.
-        if unsafe { libc::mkdirat(state_dir_fd.raw(), ccand.as_ptr(), 0o700) } != 0 {
-            let err = io::Error::last_os_error();
-            if err.kind() == io::ErrorKind::AlreadyExists {
-                continue;
-            }
-            return Err(GuardedError::Other(format!("couldn't stage history clear for {name:?}: {err}")));
-        }
-        let raw = unsafe { libc::openat(state_dir_fd.raw(), ccand.as_ptr(), libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC) };
-        if raw < 0 {
-            let err = io::Error::last_os_error();
-            unsafe { libc::unlinkat(state_dir_fd.raw(), ccand.as_ptr(), libc::AT_REMOVEDIR) };
-            return Err(GuardedError::Other(format!("couldn't open clear stage dir for {name:?}: {err}")));
-        }
-        break (cand, ccand, OwnedFd::new(raw));
-    };
-
-    let mut staged_frames: Vec<String> = Vec::new();
-    let mut staged_actions = false;
-
-    let rollback = |frames: &[String], actions_moved: bool| {
-        if actions_moved {
-            let _ = renameat2_noreplace(&stage_fd, "actions.jsonl", state_dir_fd, "actions.jsonl");
-        }
-        for fname in frames {
-            let _ = renameat2_noreplace(&stage_fd, fname, state_dir_fd, fname);
-        }
-        unsafe {
-            libc::unlinkat(state_dir_fd.raw(), stage_cname.as_ptr(), libc::AT_REMOVEDIR);
-        }
-    };
-
-    // Phase 1: Move all `frames-*.olof` into `stage_fd` (never deleting yet!).
-    loop {
-        // SAFETY: fresh open file description on pinned `state_dir_fd` so btrfs sees all current entries.
-        let fresh = unsafe { libc::openat(state_dir_fd.raw(), c".".as_ptr(), libc::O_RDONLY | libc::O_DIRECTORY | libc::O_CLOEXEC) };
-        if fresh < 0 {
-            let err = io::Error::last_os_error();
-            rollback(&staged_frames, false);
-            return Err(GuardedError::Other(format!("couldn't list screen {name:?}: {err}")));
-        }
-        // SAFETY: `fresh` is a valid directory fd now owned by `dp`.
-        let dp = unsafe { libc::fdopendir(fresh) };
-        if dp.is_null() {
-            let err = io::Error::last_os_error();
-            unsafe { libc::close(fresh) };
-            rollback(&staged_frames, false);
-            return Err(GuardedError::Other(format!("couldn't list screen {name:?}: {err}")));
-        }
-        let mut batch: Vec<String> = Vec::new();
-        let mut hit_limit = false;
-        let mut readdir_err: Option<io::Error> = None;
-        loop {
-            // SAFETY: clear thread-local `errno` before `readdir` to distinguish errors from EOF (Finding 17).
-            unsafe {
-                *libc::__errno_location() = 0;
-            }
-            // SAFETY: `dp` is a valid open `DIR*`.
-            let ent = unsafe { libc::readdir(dp) };
-            if ent.is_null() {
-                let err_code = unsafe { *libc::__errno_location() };
-                if err_code != 0 {
-                    readdir_err = Some(io::Error::from_raw_os_error(err_code));
-                }
-                break;
-            }
-            // SAFETY: `d_name` is NUL-terminated.
-            let cname = unsafe { CStr::from_ptr((*ent).d_name.as_ptr()) };
-            let b = cname.to_bytes();
-            if b.starts_with(b"frames-") && b.ends_with(b".olof") {
-                let Ok(s) = std::str::from_utf8(b) else {
-                    readdir_err = Some(io::Error::new(io::ErrorKind::InvalidData, "non-UTF8 frame filename"));
-                    break;
-                };
-                batch.push(s.to_owned());
-                if batch.len() >= BATCH_LIMIT {
-                    hit_limit = true;
-                    break;
-                }
-            }
-        }
-        // SAFETY: closes `dp` and `fresh`.
-        unsafe { libc::closedir(dp) };
-        if let Some(err) = readdir_err {
-            rollback(&staged_frames, false);
-            return Err(GuardedError::Other(format!("couldn't list screen {name:?}: {err}")));
-        }
-        if batch.is_empty() {
-            break;
-        }
-        for entry in batch {
-            // Reject subdirectories pretending to be `frames-*.olof` (preserves EISDIR behavior & rolls back!).
-            let Ok(centry) = CString::new(entry.as_str()) else {
-                rollback(&staged_frames, false);
-                return Err(GuardedError::Other(format!("invalid frame entry {entry:?}")));
-            };
-            let mut st: libc::stat = unsafe { std::mem::zeroed() };
-            if unsafe { libc::fstatat(state_dir_fd.raw(), centry.as_ptr(), &mut st, libc::AT_SYMLINK_NOFOLLOW) } != 0 {
-                let err = io::Error::last_os_error();
-                if err.kind() == io::ErrorKind::NotFound {
-                    continue;
-                }
-                rollback(&staged_frames, false);
-                return Err(GuardedError::Other(format!("couldn't clear {entry}: {err}")));
-            }
-            if (st.st_mode & libc::S_IFMT) == libc::S_IFDIR {
-                rollback(&staged_frames, false);
-                return Err(GuardedError::Other(format!("couldn't clear {entry}: Is a directory")));
-            }
-            match renameat2_noreplace(state_dir_fd, &entry, &stage_fd, &entry) {
-                Ok(()) => staged_frames.push(entry),
-                Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
-                Err(e) => {
-                    rollback(&staged_frames, false);
-                    return Err(GuardedError::Other(format!("couldn't stage {entry} into {stage_name}: {e}")));
-                }
-            }
-        }
-        if !hit_limit {
-            break;
-        }
-    }
-
-    before_commit();
-
-    // Phase 2: Verify `actions.jsonl` has not changed BEFORE moving it, then move
-    // `actions.jsonl` into `stage_fd` and re-verify it AFTER moving it; roll back
-    // ALL staged frames (and `actions.jsonl`) on any mismatch so Clear NEVER exits
-    // 75 after deleting recordings!
-    if let Some(want_meta) = expected_actions_meta {
-        match actions_meta_at(state_dir_fd, "actions.jsonl") {
-            Ok(cur) if cur == want_meta => {}
-            Ok(_) => {
-                rollback(&staged_frames, false);
-                return Err(GuardedError::Stale(format!("{name} has newer activity since you asked")));
-            }
-            Err(e) => {
-                rollback(&staged_frames, false);
-                return Err(e);
-            }
-        }
-    }
-
-    match renameat2_noreplace(state_dir_fd, "actions.jsonl", &stage_fd, "actions.jsonl") {
-        Ok(()) => staged_actions = true,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-        Err(e) => {
-            rollback(&staged_frames, false);
-            return Err(GuardedError::Other(format!("couldn't stage actions.jsonl: {e}")));
-        }
-    }
-
-    if let Some(want_meta) = expected_actions_meta {
-        let cur_staged = if staged_actions {
-            match actions_meta_at(&stage_fd, "actions.jsonl") {
-                Ok(m) => m,
-                Err(e) => {
-                    rollback(&staged_frames, true);
-                    return Err(e);
-                }
-            }
-        } else {
-            None
-        };
-        if cur_staged != want_meta {
-            rollback(&staged_frames, staged_actions);
-            return Err(GuardedError::Stale(format!("{name} has newer activity since you asked")));
-        }
-    }
-
-    // Phase 3: Commit — unlink everything inside `stage_fd` and remove `stage_fd`.
-    if staged_actions {
-        unlink_at_ignore_enoent(&stage_fd, "actions.jsonl");
-    }
-    for fname in &staged_frames {
-        unlink_at_ignore_enoent(&stage_fd, fname);
-    }
-    unsafe {
-        libc::unlinkat(state_dir_fd.raw(), stage_cname.as_ptr(), libc::AT_REMOVEDIR);
+fn clear_history_runtime(runtimes: &[LockedRuntime], name: &str) -> io::Result<()> {
+    use std::os::fd::AsFd as _;
+    for rt in runtimes {
+        olo_screen_codec::history_files::clear_runtime(rt.dir_fd.as_fd(), name)?;
+        reclaim_screen_scratch(&rt.path.join("views"), "stream", name);
     }
     Ok(())
 }
@@ -4172,6 +4065,9 @@ fn run_guarded_action_with_hook(paths: &GuardedPaths<'_>, verb: GuardedVerb, nam
     // Item 9 (Finding 25): check already-proved state / `expected_started`
     // mismatches BEFORE opening `actions.jsonl`!
     check_expected_started_state(name, verb, expected, running.as_ref().map(|(_, s, _)| s.started))?;
+    if verb == GuardedVerb::ClearHistory && running.is_some() {
+        return Err(GuardedError::Other(olo_screen_codec::history_files::STOP_TO_CLEAR.into()));
+    }
 
     // Pin `state_root` and `state_root/name` ONCE BEFORE checking activity so
     // the look and act operate on the exact same directory inode (Items 7 & 8).
@@ -4227,11 +4123,6 @@ fn run_guarded_action_with_hook(paths: &GuardedPaths<'_>, verb: GuardedVerb, nam
 
     check_expected_last_used(name, expected.expected_last_used, actual_last_used)?;
 
-    // Verb-specific rules AFTER all expectations have been checked (Finding 25).
-    if verb == GuardedVerb::ClearHistory && running.is_some() {
-        return Err(GuardedError::Other(format!("screen {name} is running: stop it first")));
-    }
-
     // Item 8: require a regular-file screen marker (`screen.json` or `actions.jsonl`)
     // in BOTH Delete and ClearHistory (matching `screen_follow.rs`).
     if matches!(verb, GuardedVerb::Delete | GuardedVerb::ClearHistory) {
@@ -4277,10 +4168,11 @@ fn run_guarded_action_with_hook(paths: &GuardedPaths<'_>, verb: GuardedVerb, nam
             let Some(ref rfd) = state_root_fd else {
                 return Err(GuardedError::Stale(format!("{name} was removed since you asked")));
             };
-            let Some((_, expected_dev_ino)) = state_dir_pinned else {
+            let Some((ref dfd, expected_dev_ino)) = state_dir_pinned else {
                 return Err(GuardedError::Stale(format!("{name} was removed since you asked")));
             };
-            // Move to Trash FIRST (via staging rename); unlink stale owner markers only after move succeeds.
+            clear_history_pinned_with_hook(dfd, name, actions_meta_snapshot, || {}, || clear_history_runtime(&locked_rts, name))?;
+            // Remove owner markers after Trash receives the folder.
             trash_screen_pinned_with_hooks(paths.state_root, rfd, expected_dev_ino, paths.trash_root, name, || {}, |_| None)?;
             for rt in &locked_rts {
                 unlink_at_ignore_enoent(&rt.dir_fd, &format!("{name}.owner.json"));
@@ -4292,7 +4184,7 @@ fn run_guarded_action_with_hook(paths: &GuardedPaths<'_>, verb: GuardedVerb, nam
             let Some((ref dfd, _)) = state_dir_pinned else {
                 return Err(GuardedError::Stale(format!("{name} was removed since you asked")));
             };
-            clear_history_pinned_with_hook(dfd, name, actions_meta_snapshot, || {})?;
+            clear_history_pinned_with_hook(dfd, name, actions_meta_snapshot, || {}, || clear_history_runtime(&locked_rts, name))?;
             drop(control_locks);
             Ok(None)
         }
@@ -4320,7 +4212,15 @@ fn run_guarded_action_cli(parsed: GuardedAction) -> ! {
             eprintln!("olo screen: warning: stopped {}, but couldn't record stop in history: {rec_err}", parsed.name);
             std::process::exit(0);
         }
-        Ok(None) => std::process::exit(0),
+        Ok(None) => {
+            if matches!(parsed.verb, GuardedVerb::ClearHistory | GuardedVerb::Delete) {
+                let disk = disk_scratch_base();
+                reclaim_screen_scratch(&disk.join("views"), "stream", &parsed.name);
+                let exports = std::env::var_os("OLO_SCREEN_EXPORT_TMPDIR").filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(|| disk.join("exports"));
+                reclaim_screen_scratch(&exports, "export", &parsed.name);
+            }
+            std::process::exit(0)
+        }
         Err(e) => exit_guarded_error(e),
     }
 }
@@ -4623,7 +4523,7 @@ fn install(args: &[String]) -> ! {
     // all the same; an archive given is always put.
     let (here, _) = read_installed_meta(&prefix);
     let wanted = match (&ask.from, &ask.tag, args.iter().any(|a| a == "--again")) {
-        (None, Some(tag), false) => olo_release::by_tag(tag).ok().map(|r| r.version),
+        (None, Some(tag), false) => olo_release::by_tag_or_version(tag).ok().map(|r| r.version),
         (None, None, false) => olo_release::latest().ok().map(|r| r.version),
         _ => None,
     };
@@ -4709,10 +4609,64 @@ fn default(args: &[String]) -> ! {
     std::process::exit(0);
 }
 
-/// The screens that run on the Olo under `prefix`, by name.
+/// Running screens inside Armada agent runs under `armada_state/run/r/*/olo-screens`,
+/// verified live via `screen_pid_running` so `screen install` never overwrites
+/// `olo-app-server` out from under a running agent screen.
+fn running_agent_screens_in(armada_state: &Path) -> Vec<String> {
+    let mut found = Vec::new();
+    let runs_dir = armada_state.join("run/r");
+    let Ok(runs) = std::fs::read_dir(&runs_dir) else { return found };
+    for run in runs.flatten() {
+        let Ok(ft) = run.file_type() else { continue };
+        if !ft.is_dir() {
+            continue;
+        }
+        let run_name = run.file_name().to_string_lossy().into_owned();
+        let screens_dir = run.path().join("olo-screens");
+        let Ok(entries) = std::fs::read_dir(&screens_dir) else { continue };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().is_none_or(|x| x != "json") {
+                continue;
+            }
+            let fname = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            if fname.ends_with("-settings.json") || fname.ends_with(".owner.json") {
+                continue;
+            }
+            let Some(disk) = read_runtime_screen(&path) else { continue };
+            if valid_name(&disk.name) && screen_pid_running(&disk.name, disk.pid) {
+                found.push(format!("{}@{run_name}", disk.name));
+            }
+        }
+    }
+    found.sort();
+    found.dedup();
+    found
+}
+
+/// The screens that run on the Olo under `prefix`, by name: both the account's own
+/// and any running inside Armada agents' runtime folders.
 fn running_screens(prefix: &Path) -> Vec<String> {
     let listed = Command::new(prefix.join("bin/olo-screen")).arg("list").output().ok().and_then(|o| serde_json::from_slice::<serde_json::Value>(&o.stdout).ok()).unwrap_or_default();
-    listed.as_array().into_iter().flatten().filter(|s| s["state"] == "running").filter_map(|s| s["name"].as_str().map(str::to_owned)).collect()
+    let mut names: Vec<String> = listed.as_array().into_iter().flatten().filter(|s| s["state"] == "running").filter_map(|s| s["name"].as_str().map(str::to_owned)).collect();
+    let mut armada_states = vec![home().join(".local/state/olo-armada")];
+    if let Some(xdg) = std::env::var_os("XDG_STATE_HOME").map(PathBuf::from).filter(|p| p.is_absolute()) {
+        let candidate = xdg.join("olo-armada");
+        if !armada_states.contains(&candidate) {
+            armada_states.push(candidate);
+        }
+    }
+    if let Some(given) = std::env::var_os("OLO_ARMADA_STATE_DIR").map(PathBuf::from).filter(|p| p.is_absolute())
+        && !armada_states.contains(&given)
+    {
+        armada_states.push(given);
+    }
+    for state in armada_states {
+        names.extend(running_agent_screens_in(&state));
+    }
+    names.sort();
+    names.dedup();
+    names
 }
 
 fn remove() -> ! {
@@ -4855,13 +4809,24 @@ fn put_chrome(prefix: &Path, lacking: &[String]) -> Option<String> {
     }
 }
 
+pub(crate) fn read_installed_tag(prefix_dir: &Path) -> Option<String> {
+    if !prefix_dir.join("bin/olo-screen").is_file() {
+        return None;
+    }
+    let bytes = read_bounded_regular(&prefix_dir.join("share/olo/release.json"), 64 * 1024)?;
+    let v: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
+    v["tag"].as_str().map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned)
+}
+
 fn status() -> serde_json::Value {
     let prefix = prefix();
     let (installed, committed) = read_installed_meta(&prefix);
+    let installed_tag = read_installed_tag(&prefix);
     let readiness = host_readiness(&prefix, installed.as_deref());
     let chrome = std::fs::read_link(home().join(".local/share/olo/chrome/current")).ok().map(|p| p.to_string_lossy().into_owned());
     let mut v = json!({
         "installed": installed,
+        "installed_tag": installed_tag,
         "prefix": prefix,
         "programs": readiness.programs,
         // (All of it: Olo, the Chrome it runs and the font put with it.
@@ -5541,6 +5506,11 @@ mod tests {
         assert!(matches!(probe_last_used_at(&dfd2), LastUsedProbe::Value { last_used: 10_000, .. }));
 
         // --- 3. Guarded DELETE holds NAME.lifecycle.lock across look -> act ---
+        std::fs::create_dir(s2_dir.join("pictures")).unwrap();
+        std::fs::write(s2_dir.join("pictures/10000-after.png"), b"\x89PNG\r\n\x1a\n").unwrap();
+        std::fs::write(s2_dir.join("frames-10000.olof"), b"OLOFRM1\n").unwrap();
+        std::fs::create_dir(s2_dir.join("google-chrome")).unwrap();
+        std::fs::write(s2_dir.join("google-chrome/Preferences"), b"{}\n").unwrap();
         let (nb_tx3, nb_rx3) = mpsc::channel::<bool>();
         let mut nb_tx3 = Some(nb_tx3);
         let mut contender3: Option<std::thread::JoinHandle<()>> = None;
@@ -5561,7 +5531,11 @@ mod tests {
         });
         assert_eq!(res3, Ok(None));
         contender3.unwrap().join().unwrap();
-        assert!(trash_root.join("files/s2").is_dir());
+        let trashed = trash_root.join("files/s2");
+        assert!(trashed.join("google-chrome/Preferences").is_file());
+        for path in ["pictures", "frames-10000.olof", "actions.jsonl"] {
+            assert!(!trashed.join(path).exists(), "{path} reached Trash");
+        }
         assert_eq!(std::fs::read_to_string(s2_dir.join("title")).unwrap().trim(), "Reborn");
 
         let _ = std::fs::remove_dir_all(&base);
@@ -5827,16 +5801,25 @@ mod tests {
         std::fs::write(cdir.join("actions.jsonl"), "{\"at\":5000,\"ms\":10,\"kind\":\"click\"}\n").unwrap();
         std::fs::write(cdir.join("frames-0000000000000001.olof"), b"FRAME1").unwrap();
         std::fs::write(cdir.join("frames-0000000000000002.olof"), b"FRAME2").unwrap();
+        std::fs::create_dir(cdir.join("pictures")).unwrap();
+        std::fs::write(cdir.join("pictures/12-after.png"), b"PICTURE").unwrap();
         let dfd = open_verified_subdir(&state_root, "clr_race").unwrap();
         let LastUsedProbe::Value { meta: snap, .. } = probe_last_used_at(&dfd) else { panic!("expected Value") };
         let cdir_hook = cdir.clone();
-        let res_clr = clear_history_pinned_with_hook(&dfd, "clr_race", Some(Some(snap)), || {
-            let mut f = std::fs::OpenOptions::new().append(true).open(cdir_hook.join("actions.jsonl")).unwrap();
-            writeln!(f, "{{\"at\":6000,\"ms\":10,\"kind\":\"click\"}}").unwrap();
-        });
+        let res_clr = clear_history_pinned_with_hook(
+            &dfd,
+            "clr_race",
+            Some(Some(snap)),
+            || {
+                let mut f = std::fs::OpenOptions::new().append(true).open(cdir_hook.join("actions.jsonl")).unwrap();
+                writeln!(f, "{{\"at\":6000,\"ms\":10,\"kind\":\"click\"}}").unwrap();
+            },
+            || Ok(()),
+        );
         assert!(matches!(res_clr, Err(GuardedError::Stale(_))), "Item 5: concurrent append during Clear must return Stale, got {res_clr:?}");
         assert_eq!(std::fs::read(cdir.join("frames-0000000000000001.olof")).unwrap(), b"FRAME1", "Item 5: frame 1 must be rolled back!");
         assert_eq!(std::fs::read(cdir.join("frames-0000000000000002.olof")).unwrap(), b"FRAME2", "Item 5: frame 2 must be rolled back!");
+        assert_eq!(std::fs::read(cdir.join("pictures/12-after.png")).unwrap(), b"PICTURE", "Clear must restore pictures when the activity stamp changes");
         assert!(cdir.join("actions.jsonl").exists(), "Item 5: actions.jsonl must survive rollback!");
 
         // 4. Item 5 & 7: Control lock is RETAINED across Stop (`after_check` proves EWOULDBLOCK on control.lock!),
@@ -6194,5 +6177,43 @@ mod tests {
         let _ = child_b.wait();
         assert!(err_b.is_err(), "agy-r1 F5: missing session_start_ticks must fail closed, got {err_b:?}");
         assert!(still_alive, "agy-r1 F5: missing session_start_ticks silently SIGKILL'd supervisor without scanning descendants!");
+    }
+
+    /// `running_agent_screens_in` must detect live `olo-session` screens inside Armada
+    /// agent run directories (`run/r/*/olo-screens`) so `screen install` refuses to replace
+    /// `olo-app-server` out from under a running agent screen unless `--under-screens`.
+    #[test]
+    fn running_agent_screens_detects_live_session_in_run_dir() {
+        use std::os::unix::process::CommandExt as _;
+        let base = std::env::temp_dir().join(format!("olo-rex-running-agent-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let run_screens = base.join("run/r/run42/olo-screens");
+        std::fs::create_dir_all(&run_screens).unwrap();
+        let mut fake = Command::new("/bin/sleep")
+            .arg0("olo-session")
+            .arg("60")
+            .env("OLO_SCREEN", "shot")
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let pid = fake.id() as i32;
+        std::fs::write(
+            run_screens.join("shot.json"),
+            format!(r#"{{"name":"shot","wayland_display":"wayland-0","olo_socket":"{}/shot.sock","pid":{pid},"width":1280,"height":800,"scale":1.0}}"#, run_screens.display()),
+        )
+        .unwrap();
+        // A stale entry with a dead PID must not be reported as running.
+        std::fs::write(
+            run_screens.join("dead.json"),
+            format!(r#"{{"name":"dead","wayland_display":"wayland-0","olo_socket":"{}/dead.sock","pid":99999999,"width":1280,"height":800,"scale":1.0}}"#, run_screens.display()),
+        )
+        .unwrap();
+        let found = running_agent_screens_in(&base);
+        let _ = fake.kill();
+        let _ = fake.wait();
+        let _ = std::fs::remove_dir_all(&base);
+        assert_eq!(found, vec!["shot@run42".to_owned()]);
     }
 }

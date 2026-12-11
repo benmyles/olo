@@ -762,6 +762,13 @@ fn wl_output_version(version: u32) -> u32 {
 }
 
 impl WaylandClient {
+    /// The callback runs on the same Wayland queue that forwards pointer input.
+    pub(crate) fn after_input(&self, reply: std::sync::mpsc::Sender<()>) {
+        let state = self.0.borrow();
+        state.connection.display().sync(&state.globals.qh, reply);
+        let _ = state.connection.flush();
+    }
+
     pub(crate) fn new() -> Self {
         // Olo: a compositor restarting in place (an upgrade) is back
         // within a second or two; a program re-executing to reconnect
@@ -1434,6 +1441,14 @@ impl Dispatch<wl_buffer::WlBuffer, ExternalRelease> for WaylandClientStatePtr {
 
 impl Dispatch<WlCallback, ()> for WaylandClientStatePtr {
     fn event(_: &mut WaylandClientStatePtr, _: &wl_callback::WlCallback, _: wl_callback::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
+}
+
+impl Dispatch<WlCallback, std::sync::mpsc::Sender<()>> for WaylandClientStatePtr {
+    fn event(_: &mut Self, _: &WlCallback, event: wl_callback::Event, reply: &std::sync::mpsc::Sender<()>, _: &Connection, _: &QueueHandle<Self>) {
+        if let wl_callback::Event::Done { .. } = event {
+            let _ = reply.send(());
+        }
+    }
 }
 
 impl Dispatch<WlCallback, ObjectId> for WaylandClientStatePtr {

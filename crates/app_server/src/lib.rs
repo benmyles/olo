@@ -61,6 +61,7 @@ pub mod private;
 pub mod realtime;
 pub mod rescue;
 pub mod saver;
+mod screen_fill;
 pub mod screenshot;
 pub mod scroll;
 pub mod security_key;

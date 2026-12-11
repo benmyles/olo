@@ -23,6 +23,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use olo_armada_proto::{RemoteScreenInfo, now_ms};
+use olo_armada_pty::SuperviseAnswer;
+use olo_screen_fill_wire::{Find, MAX_INPUT_BYTES, REFUSED_EXIT, Refusal, Report, Target};
 use olo_sync::Mutex;
 
 use crate::db::Db;
@@ -32,10 +34,57 @@ use crate::endpoints::Supervisor;
 /// (a vault's sync of each) runs the host's program once.
 const LISTED_FOR: Duration = Duration::from_millis(800);
 
-/// What `olo-screen` says of itself where it takes typed text from its input (`type NAME
-/// --stdin`): looked for in the program before a password is given to it, since one from
-/// before would type the words "--stdin".
-const TYPES_FROM_INPUT: &[u8] = b"type NAME --stdin";
+/// An older helper never sees a secret pipe or a guarded command.
+const GUARDED_FILL: &[u8] = olo_screen_fill_wire::CAPABILITY.as_bytes();
+
+/// What `olo-screen` carries since commit `5fcf3ed2f` (2026-12-08) when it reads per-agent
+/// screen state from `OLO_SCREENS_STATE` (`olo_xdg::screens_state_dir`): looked for before
+/// putting it on an agent's PATH or listing/driving an agent's screens, since an older build
+/// ignores the variable and reads and writes the account's `~/.local/state/olo/screens`.
+const ISOLATES_AGENT_SCREENS: &[u8] = b"OLO_SCREENS_STATE";
+
+/// What the host's installed `olo-screen` binary supports, read in one pass over the file.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct ToolCaps {
+    guarded_fill: bool,
+    isolates_agent_screens: bool,
+}
+
+/// Inspect `program` (`desktop/bin/olo-screen`) once for the markers we depend on.
+fn inspect_program(program: &Path) -> ToolCaps {
+    let Ok(bytes) = std::fs::read(program) else { return ToolCaps::default() };
+    let has = |needle: &[u8]| bytes.windows(needle.len()).any(|w| w == needle);
+    ToolCaps { guarded_fill: has(GUARDED_FILL), isolates_agent_screens: has(ISOLATES_AGENT_SCREENS) }
+}
+
+/// Installed `(tag, version)` metadata under `prefix/share/olo` (`release.json` + `version`).
+pub fn installed_tag_and_version(prefix: &Path) -> (Option<String>, Option<String>) {
+    if !prefix.join("bin/olo-screen").is_file() {
+        return (None, None);
+    }
+    let share = prefix.join("share/olo");
+    let file_version = std::fs::read_to_string(share.join("version")).ok().map(|s| s.trim().to_owned()).filter(|s| !s.is_empty());
+    let record: Option<serde_json::Value> = std::fs::read(share.join("release.json")).ok().and_then(|b| serde_json::from_slice(&b).ok());
+    let tag = record.as_ref().and_then(|v| v["tag"].as_str()).map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned);
+    let rec_version = record.as_ref().and_then(|v| v["version"].as_str()).map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned);
+    (tag, file_version.or(rec_version))
+}
+
+/// Human-readable installed release name under `prefix` (`v2026.12.07`, never a raw commit hash).
+pub fn installed_release_name(prefix: &Path) -> Option<String> {
+    let (tag, version) = installed_tag_and_version(prefix);
+    olo_armada_proto::release::format_release_name(tag.as_deref(), version.as_deref())
+}
+
+/// One running agent's execution context as [`ScreenManager`] sees it: its run supervisor,
+/// runtime folder, per-agent screens state folder, environment overrides, and handle.
+pub struct AgentRunScreens<'a> {
+    pub supervisor: &'a Supervisor,
+    pub run: &'a Path,
+    pub screens_state: &'a Path,
+    pub screens_env: &'a [(String, String)],
+    pub handle: &'a str,
+}
 
 pub struct ScreenManager {
     db: Arc<Db>,
@@ -44,8 +93,8 @@ pub struct ScreenManager {
     /// The runtime folder the host's screens are kept in ([`runtime_dir`]).
     runtime: PathBuf,
     listed: Mutex<Option<(Instant, Vec<RemoteScreenInfo>)>>,
-    /// Whether the program there types from its input, by the file it was asked of.
-    types_from_input: Mutex<Option<((u64, std::time::SystemTime), bool)>>,
+    /// What the installed `olo-screen` supports, cached by `(len, modified)`.
+    tool_caps: Mutex<Option<((u64, std::time::SystemTime), ToolCaps)>>,
 }
 
 /// The runtime folder of the account the daemon runs as, for the account's screens: the
@@ -207,27 +256,78 @@ fn desktop_prefix(home: &Path) -> PathBuf {
     std::env::var_os("OLO_HOST_DESKTOP").filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(|| home.join(".local/share/olo/desktop"))
 }
 
-/// Whether Agent Screens are set up on this host for the account of home `home`
-/// ([`ScreenManager::bin_dir`]'s test, with no manager).
+/// Whether Agent Screens are set up on this host for the account of home `home` and new
+/// enough to keep each agent's screens in its own folder ([`ScreenManager::bin_dir`]'s test,
+/// with no manager).
 pub fn set_up(home: &Path) -> bool {
-    desktop_prefix(home).join("bin/olo-screen").is_file()
+    let program = desktop_prefix(home).join("bin/olo-screen");
+    program.is_file() && inspect_program(&program).isolates_agent_screens
 }
 
 impl ScreenManager {
     /// The host's screens, kept in runtime folder `runtime` (the account's: [`runtime_dir`]).
     pub fn new(db: Arc<Db>, home_dir: &Path, runtime: PathBuf) -> Self {
         let prefix = desktop_prefix(home_dir);
-        Self { db, prefix, runtime, listed: Mutex::new(None), types_from_input: Mutex::new(None) }
+        Self { db, prefix, runtime, listed: Mutex::new(None), tool_caps: Mutex::new(None) }
     }
 
     fn program(&self) -> PathBuf {
         self.prefix.join("bin/olo-screen")
     }
 
+    /// Prefix where Olo's Agent Screens bundle lives (`~/.local/share/olo/desktop` or `OLO_HOST_DESKTOP`).
+    pub fn prefix(&self) -> &Path {
+        &self.prefix
+    }
+
+    /// Whether `bin/olo-screen` exists under [`Self::prefix`].
+    pub fn installed(&self) -> bool {
+        self.program().is_file()
+    }
+
+    /// Installed `(tag, version)` metadata under [`Self::prefix`].
+    pub fn installed_meta(&self) -> (Option<String>, Option<String>) {
+        installed_tag_and_version(&self.prefix)
+    }
+
+    /// Drop cached listings and capability probes (for example after an Agent Screens update).
+    pub fn invalidate_caches(&self) {
+        *self.listed.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        *self.tool_caps.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    }
+
+    /// Plain-words refusal when an installed `olo-screen` predates per-agent screen
+    /// isolation, or `None` when it is absent or current.
+    pub fn stale_installed(&self) -> Option<String> {
+        (self.program().is_file() && !self.isolates_agent_screens()).then(|| self.stale_agent_screens_refusal())
+    }
+
+    /// Check that Agent Screens are installed and new enough to keep each agent's screens
+    /// in its own folder, returning the plain-words refusal otherwise.
+    pub fn require_agent_screens(&self) -> Result<(), String> {
+        if !self.program().is_file() {
+            return Err("Agent Screens aren’t set up on this host yet: open Olo Agent Armada’s Agent Screens tab and choose Set Up Agent Screens.".into());
+        }
+        if !self.isolates_agent_screens() {
+            return Err(self.stale_agent_screens_refusal());
+        }
+        Ok(())
+    }
+
+    /// Plain-words refusal when the installed Olo on this host predates per-agent screen
+    /// isolation and would read and write the account's folder instead.
+    pub fn stale_agent_screens_refusal(&self) -> String {
+        match installed_release_name(&self.prefix) {
+            Some(ver) => format!("Olo on this host ({ver}) keeps every agent's screens in the account's folder: press Update in Olo Agent Armada (or Agent Screens \u{25b8} Update)"),
+            None => "Olo on this host keeps every agent's screens in the account's folder: press Update in Olo Agent Armada (or Agent Screens \u{25b8} Update)".into(),
+        }
+    }
+
     /// Olo's programs on this host, for an agent's PATH (`olo-screen`, and what it runs
-    /// on a screen: `olo-chrome`); none until Agent Screens are set up here.
+    /// on a screen: `olo-chrome`); none until Agent Screens are set up here with a build
+    /// that keeps each agent's screens in its own folder.
     pub fn bin_dir(&self) -> Option<PathBuf> {
-        self.program().is_file().then(|| self.prefix.join("bin"))
+        (self.program().is_file() && self.isolates_agent_screens()).then(|| self.prefix.join("bin"))
     }
 
     /// The runtime folder the host's screens are kept in, for what the daemon runs (an
@@ -247,7 +347,12 @@ impl ScreenManager {
         let path = std::env::join_paths(std::iter::once(self.prefix.join("bin")).chain(std::env::split_paths(&path))).unwrap_or(path);
         // (Nothing of the daemon's goes with it, a screen it starts living on: `fds::command`.)
         let mut tool = olo_armada_proto::fds::command(program);
-        tool.args(args).env("PATH", path).env("XDG_RUNTIME_DIR", &self.runtime).stdin(Stdio::null());
+        tool.args(args)
+            .env("PATH", path)
+            .env("XDG_RUNTIME_DIR", &self.runtime)
+            .env_remove("OLO_SCREENS_STATE")
+            .env_remove("OLO_SCREENS_STATE_FOR")
+            .stdin(Stdio::null());
         Ok(tool)
     }
 
@@ -301,17 +406,10 @@ impl ScreenManager {
     }
 
     /// `olo-screen` with `args`, run in an agent's run by its supervisor, its screens
-    /// kept in the agent's runtime folder `run`; given `stdin` on its input.
-    fn run_for(&self, sup: &Supervisor, run: &Path, args: &[&str], stdin: Option<&str>) -> Result<String, String> {
-        let program = self.program();
-        if !program.is_file() {
-            return Err("Agent Screens aren’t set up on this host yet: open Olo Agent Armada’s Agent Screens tab and choose Set Up Agent Screens.".into());
-        }
-        let mut argv = vec![program.to_string_lossy().into_owned()];
-        argv.extend(args.iter().map(|a| (*a).to_owned()));
-        let path = format!("{}:/usr/local/bin:/usr/bin:/bin", self.prefix.join("bin").display());
-        let env = vec![("XDG_RUNTIME_DIR".to_owned(), run.to_string_lossy().into_owned()), ("PATH".to_owned(), path)];
-        let said = sup.run(&argv, &env, stdin, Duration::from_secs(60))?;
+    /// kept in the agent's runtime folder and state environment (`ctx`); given `stdin`
+    /// on its input.
+    fn run_for(&self, ctx: &AgentRunScreens<'_>, args: &[&str], stdin: Option<&str>) -> Result<String, String> {
+        let said = self.call_for(ctx, args, stdin)?;
         if said.code == 0 {
             return Ok(said.stdout);
         }
@@ -319,10 +417,20 @@ impl ScreenManager {
         Err(if why.is_empty() { format!("olo-screen {} failed", args.first().copied().unwrap_or("")) } else { why })
     }
 
+    fn call_for(&self, ctx: &AgentRunScreens<'_>, args: &[&str], stdin: Option<&str>) -> Result<SuperviseAnswer, String> {
+        self.require_agent_screens()?;
+        let program = self.program();
+        let mut argv = vec![program.to_string_lossy().into_owned()];
+        argv.extend(args.iter().map(|a| (*a).to_owned()));
+        let path = format!("{}:/usr/local/bin:/usr/bin:/bin", self.prefix.join("bin").display());
+        let mut env = vec![("XDG_RUNTIME_DIR".to_owned(), ctx.run.to_string_lossy().into_owned()), ("PATH".to_owned(), path)];
+        env.extend(ctx.screens_env.iter().cloned());
+        ctx.supervisor.run(&argv, &env, stdin, Duration::from_secs(60))
+    }
+
     /// What runs Olo's helper for hosts (`olo-rex-link-ID-ARCH`, as the app put it under
-    /// the account) in an agent's run, its screens kept in the runtime folder `run`:
-    /// `screen ARGS`, as the agent's own are there.
-    pub fn helper_for(&self, run: &Path, home: &Path, helper: &str, args: &[String]) -> Result<RunInRun, String> {
+    /// the account) in an agent's run (`ctx`): `screen ARGS`, as the agent's own are there.
+    pub fn helper_for(&self, ctx: &AgentRunScreens<'_>, home: &Path, helper: &str, args: &[String]) -> Result<RunInRun, String> {
         if helper.is_empty() || helper.contains("..") || !helper.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b)) {
             return Err("that isn't Olo's helper".into());
         }
@@ -336,57 +444,52 @@ impl ScreenManager {
         let mut argv = vec![program.to_string_lossy().into_owned(), "screen".to_owned()];
         argv.extend(args.iter().cloned());
         let path = format!("{}:/usr/local/bin:/usr/bin:/bin", self.prefix.join("bin").display());
-        Ok((argv, vec![("XDG_RUNTIME_DIR".to_owned(), run.to_string_lossy().into_owned()), ("PATH".to_owned(), path)]))
+        let mut env = vec![("XDG_RUNTIME_DIR".to_owned(), ctx.run.to_string_lossy().into_owned()), ("PATH".to_owned(), path)];
+        env.extend(ctx.screens_env.iter().cloned());
+        Ok((argv, env))
     }
 
-    /// The screens of the agent `handle` whose run's supervisor is `sup` and runtime
-    /// folder `run`, each named `NAME@RUN` (its name, and the run's folder).
-    pub fn list_for(&self, sup: &Supervisor, run: &Path, screens_state: &Path, handle: &str) -> Vec<RemoteScreenInfo> {
-        let Some(run_name) = run.file_name().map(|n| n.to_string_lossy().into_owned()) else { return Vec::new() };
-        let Ok(out) = self.run_for(sup, run, &["list"], None) else { return Vec::new() };
+    /// The screens of the agent described by `ctx`, each named `NAME@RUN` (its name, and
+    /// the run's folder). Returns empty when the installed `olo-screen` predates per-agent
+    /// screen isolation, so the account's screens are never listed as any agent's.
+    pub fn list_for(&self, ctx: &AgentRunScreens<'_>) -> Vec<RemoteScreenInfo> {
+        if !self.isolates_agent_screens() {
+            return Vec::new();
+        }
+        let Some(run_name) = ctx.run.file_name().map(|n| n.to_string_lossy().into_owned()) else { return Vec::new() };
+        let Ok(out) = self.run_for(ctx, &["list"], None) else { return Vec::new() };
         let said: Vec<serde_json::Value> = serde_json::from_str(&out).unwrap_or_default();
         said.iter()
             .filter_map(|s| {
                 let mut info = listed_screen(s)?;
                 info.screen_id = format!("{}@{run_name}", info.screen_id);
-                info.assigned_agent = Some(handle.to_owned());
-                info.runtime = Some(run.to_string_lossy().into_owned());
-                info.screens_state = Some(screens_state.to_string_lossy().into_owned());
+                info.assigned_agent = Some(ctx.handle.to_owned());
+                info.runtime = Some(ctx.run.to_string_lossy().into_owned());
+                info.screens_state = Some(ctx.screens_state.to_string_lossy().into_owned());
                 Some(info)
             })
             .collect()
     }
 
-    /// A screen started for an agent, in its run, and a program run on it if one was
-    /// asked for. Its name as the agent knows it.
-    pub fn create_for(&self, sup: &Supervisor, run: &Path, name: &str, width: u32, height: u32, initial_command: Option<Vec<String>>) -> Result<String, String> {
+    /// A screen started for an agent, in its run (`ctx`), and a program run on it if one
+    /// was asked for. Its name as the agent knows it.
+    pub fn create_for(&self, ctx: &AgentRunScreens<'_>, name: &str, width: u32, height: u32, initial_command: Option<Vec<String>>) -> Result<String, String> {
         let name = screen_name(name);
         if name.is_empty() {
             return Err("a screen needs a name (letters, digits, - and _)".into());
         }
         let size = format!("{}x{}", width.clamp(640, 3840), height.clamp(400, 2160));
-        self.run_for(sup, run, &["start", &name, "--size", &size], None)?;
+        self.run_for(ctx, &["start", &name, "--size", &size], None)?;
         if let Some(command) = initial_command.filter(|c| !c.is_empty()) {
             let mut args = vec!["run", name.as_str()];
             args.extend(command.iter().map(String::as_str));
-            self.run_for(sup, run, &args, None)?;
+            self.run_for(ctx, &args, None)?;
         }
         Ok(name)
     }
 
-    pub fn stop_for(&self, sup: &Supervisor, run: &Path, name: &str) -> Result<(), String> {
-        self.run_for(sup, run, &["stop", name], None).map(|_| ())
-    }
-
-    /// [`paste_secret`](Self::paste_secret), on an agent's screen, in its run.
-    pub fn paste_secret_for(&self, sup: &Supervisor, run: &Path, name: &str, secret_value: &str) -> Result<(), String> {
-        if secret_value.is_empty() {
-            return Err("empty secret".into());
-        }
-        if !self.types_from_input() {
-            return Err("not supported: the Olo on this host is from before passwords could be typed into a screen. Set up Agent Screens again from Olo Agent Armada’s Agent Screens tab.".into());
-        }
-        self.run_for(sup, run, &["type", name, "--stdin"], Some(secret_value)).map(|_| ())
+    pub fn stop_for(&self, ctx: &AgentRunScreens<'_>, name: &str) -> Result<(), String> {
+        self.run_for(ctx, &["stop", name], None).map(|_| ())
     }
 
     pub fn get(&self, screen_id: &str) -> Option<RemoteScreenInfo> {
@@ -433,48 +536,85 @@ impl ScreenManager {
         Ok(info)
     }
 
-    /// Whether the host's `olo-screen` takes what it types from its input.
-    fn types_from_input(&self) -> bool {
+    /// Capabilities of the host's installed `olo-screen`, cached by `(len, modified)`.
+    fn tool_caps(&self) -> ToolCaps {
         let program = self.program();
-        let Ok(meta) = std::fs::metadata(&program) else { return false };
+        let Ok(meta) = std::fs::metadata(&program) else { return ToolCaps::default() };
         let key = (meta.len(), meta.modified().unwrap_or(std::time::UNIX_EPOCH));
-        let mut known = self.types_from_input.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some((of, yes)) = &*known
+        let mut known = self.tool_caps.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((of, caps)) = &*known
             && *of == key
         {
-            return *yes;
+            return *caps;
         }
-        let yes = std::fs::read(&program).is_ok_and(|bytes| bytes.windows(TYPES_FROM_INPUT.len()).any(|w| w == TYPES_FROM_INPUT));
-        *known = Some((key, yes));
-        yes
+        let caps = inspect_program(&program);
+        *known = Some((key, caps));
+        caps
     }
 
-    /// Type a secret into what has the keyboard on a screen, as a person's keys. It goes
-    /// to the host's program by its input: on no command line, in no environment, in no
-    /// history of the screen's, and never back to whoever asked. What it was typed into,
-    /// in words.
-    pub fn paste_secret(&self, screen_id: &str, secret_value: &str) -> Result<String, String> {
-        if secret_value.is_empty() {
-            return Err("empty secret".into());
+    /// Whether the host's `olo-screen` honours `OLO_SCREENS_STATE` to keep each agent's
+    /// screens in its own folder.
+    pub fn isolates_agent_screens(&self) -> bool {
+        self.tool_caps().isolates_agent_screens
+    }
+
+    pub(crate) fn fill_target(&self, ctx: Option<&AgentRunScreens<'_>>, name: &str, find: Option<&Find>, actor: Option<&str>) -> Result<Target, Report> {
+        let probe = serde_json::json!({ "find": find, "actor": actor }).to_string();
+        self.call_guarded_fill(ctx, &["fill-target", name, &probe], None)
+    }
+
+    pub(crate) fn fill_ready(&self, ctx: Option<&AgentRunScreens<'_>>, name: &str, guard: &str, actor: &str) -> Result<(), Report> {
+        let pin = serde_json::json!({ "guard": guard, "actor": actor }).to_string();
+        self.call_guarded_fill::<Report>(ctx, &["fill-ready", name, &pin], None).map(|_| ())
+    }
+
+    pub(crate) fn fill_end(&self, ctx: Option<&AgentRunScreens<'_>>, name: &str, guard: &str) {
+        let _ = self.call_guarded_fill::<Report>(ctx, &["fill-end", name, guard], None);
+    }
+
+    pub(crate) fn fill_guarded(&self, ctx: Option<&AgentRunScreens<'_>>, name: &str, guard: &str, actor: &str, secret: &str) -> Report {
+        if secret.is_empty() || secret.len() > MAX_INPUT_BYTES || secret.chars().any(char::is_control) {
+            self.fill_end(ctx, name, guard);
+            return Report::refused(Refusal::InvalidInput);
         }
-        let info = self.get(screen_id).ok_or_else(|| format!("screen `{screen_id}` not found"))?;
-        if !info.running {
-            return Err(format!("screen `{screen_id}` is stopped"));
+        let pin = serde_json::json!({ "guard": guard, "actor": actor }).to_string();
+        match self.call_guarded_fill(ctx, &["fill-guarded", name, &pin], Some(secret)) {
+            Ok(report) => report,
+            Err(report) => {
+                self.fill_end(ctx, name, guard);
+                report
+            }
         }
-        if !self.types_from_input() {
-            return Err("not supported: the Olo on this host is from before passwords could be typed into a screen. Set up Agent Screens again from Olo Agent Armada’s Agent Screens tab.".into());
+    }
+
+    /// Only known exit codes and typed replies cross the daemon boundary.
+    /// Never relay stderr from a process that has handled a secret.
+    fn call_guarded_fill<T: serde::de::DeserializeOwned>(&self, ctx: Option<&AgentRunScreens<'_>>, args: &[&str], secret: Option<&str>) -> Result<T, Report> {
+        let unsupported = || Report::refused(Refusal::Unsupported);
+        if !self.tool_caps().guarded_fill || ctx.is_some() && self.require_agent_screens().is_err() {
+            return Err(unsupported());
         }
-        let mut child = self.tool(&["type", screen_id, "--stdin"])?.stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn().map_err(|e| format!("olo-screen: {e}"))?;
-        if let Some(mut input) = child.stdin.take() {
-            let _ = input.write_all(secret_value.as_bytes());
+        let lost = || if secret.is_some() { Report::refused(Refusal::DeliveryUnknown) } else { unsupported() };
+        let (code, stdout) = if let Some(ctx) = ctx {
+            let said = self.call_for(ctx, args, secret).map_err(|_| lost())?;
+            (said.code, said.stdout.into_bytes())
+        } else {
+            let mut cmd = self.tool(args).map_err(|_| unsupported())?;
+            if secret.is_some() {
+                cmd.stdin(Stdio::piped());
+            }
+            let mut child = cmd.stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|_| unsupported())?;
+            if let (Some(secret), Some(mut input)) = (secret, child.stdin.take()) {
+                let _ = input.write_all(secret.as_bytes());
+            }
+            let said = child.wait_with_output().map_err(|_| lost())?;
+            (said.status.code().unwrap_or(-1), said.stdout)
+        };
+        match code {
+            0 => serde_json::from_slice(&stdout).map_err(|_| lost()),
+            REFUSED_EXIT => Err(serde_json::from_slice::<Report>(&stdout).ok().filter(|r| r.reason.is_some()).unwrap_or_else(lost)),
+            _ => Err(lost()),
         }
-        let out = child.wait_with_output().map_err(|e| format!("olo-screen: {e}"))?;
-        if !out.status.success() {
-            // (Its own words: they name the screen and why, never what was to be typed.)
-            let said = String::from_utf8_lossy(&out.stderr).trim().to_owned();
-            return Err(if said.is_empty() { "the screen didn’t take it".to_owned() } else { said });
-        }
-        Ok(format!("the focused field of {}", info.name))
     }
 }
 
@@ -531,8 +671,9 @@ pub(crate) mod tests {
         std::fs::create_dir_all(&kept).unwrap();
         let script = format!(
             r#"#!/bin/sh
-# (olo-screen type NAME --stdin: the words the daemon looks for.)
-kept='{kept}'
+# (olo-screen type NAME --stdin and OLO_SCREENS_STATE: the words the daemon looks for.)
+kept="${{OLO_SCREENS_STATE:-{kept}}}"
+mkdir -p "$kept"
 case "$1" in
   list)
     printf '['; sep=''

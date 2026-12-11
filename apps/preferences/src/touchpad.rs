@@ -307,19 +307,22 @@ fn touchpad(ui: &mut Ui, t: &TouchpadSettings, asked: bool, pad: Option<&InputDe
     );
 }
 
-/// The kind of pad `pad` is, for its palm model (`olo_palm::Kind`).
-fn palm_kind(pad: Option<&InputDeviceInfo>) -> olo_palm::Kind {
-    if pad.is_some_and(|p| p.kind == olo_protocol::touchpad::DeviceKind::Thinkpad) { olo_palm::Kind::ThinkPad } else { olo_palm::Kind::MacBook }
-}
-
 fn touch(ui: &mut Ui, t: &TouchpadSettings, pad: Option<&InputDeviceInfo>) {
     let f = t.filter.clone();
-    let kind = palm_kind(pad);
+    let recognised = pad.and_then(olo_palm::Kind::for_device);
+    let uses_libinput = pad.is_some() && recognised.is_none();
+    let kind = recognised.unwrap_or(olo_palm::Kind::MacBook);
+    let model = kind.saved_model(&f);
+    let trained = model.is_some();
     // A ThinkPad's pad: no hover, no size, its click its own: palms only.
     let pressure_pad = kind.sized();
     ui.columns(
         |ui| {
-            ui.bbox(if pressure_pad { "Palms and Hovering Fingers" } else { "Palms" }, |ui| {
+            ui.bbox(if pressure_pad && !uses_libinput { "Palms and Hovering Fingers" } else { "Palms" }, |ui| {
+                if uses_libinput {
+                    ui.note("This touchpad uses libinput's palm rejection.");
+                    return;
+                }
                 if pressure_pad {
                     ui.check("Ignore hovering fingers and palms", f.enabled, |s, v| tuned(s, |t| t.filter.enabled = v));
                 } else {
@@ -331,22 +334,14 @@ fn touch(ui: &mut Ui, t: &TouchpadSettings, pad: Option<&InputDeviceInfo>) {
                 }
                 ui.enabled_if(f.enabled, |ui| {
                     if !pressure_pad {
-                        let trained = f.palm_model.as_ref().is_some_and(|m| olo_palm::Kind::of_model(m) == kind);
                         ui.check("Tell palms apart with a palm model too", f.use_palm_model, |s, v| tuned(s, |t| t.filter.use_palm_model = v));
-                        ui.note(model_status(f.palm_model.as_ref(), f.use_palm_model, kind));
+                        ui.note(model_status(model, f.use_palm_model, kind));
                         let (palm_size, press) = (f.palm_size, f.click_press);
                         ui.row(|ui| {
                             ui.button(if trained { "Train Again…" } else { "Train for Your Palm…" }, move |_, cx| {
                                 crate::palm_trainer::open(palm_size, press, cx);
                             });
-                            ui.enabled_if(trained, |ui| {
-                                ui.button(
-                                    "Forget My Model",
-                                    ui.edit_click(|s| {
-                                        s.touchpad.filter.palm_model = None;
-                                    }),
-                                )
-                            });
+                            ui.enabled_if(trained, |ui| ui.button("Forget My Model", ui.edit_click(move |s| kind.save_model(&mut s.touchpad.filter, None))));
                         });
                         return;
                     }
@@ -364,23 +359,15 @@ fn touch(ui: &mut Ui, t: &TouchpadSettings, pad: Option<&InputDeviceInfo>) {
                     // is a palm regardless.
                     // Olo's own model until the person trains theirs (on by
                     // default: it's made from real hands).
-                    let trained = f.palm_model.as_ref().is_some_and(|m| olo_palm::Kind::of_model(m) == kind);
                     ui.check("Tell palms apart with a palm model", f.use_palm_model, |s, v| tuned(s, |t| t.filter.use_palm_model = v));
-                    ui.note(model_status(f.palm_model.as_ref(), f.use_palm_model, kind));
+                    ui.note(model_status(model, f.use_palm_model, kind));
                     let (palm_size, press) = (f.palm_size, f.click_press);
                     ui.row(|ui| {
                         // The trainer: full screen, driven from the keyboard.
                         ui.button(if trained { "Train Again…" } else { "Train for Your Palm…" }, move |_, cx| {
                             crate::palm_trainer::open(palm_size, press, cx);
                         });
-                        ui.enabled_if(trained, |ui| {
-                            ui.button(
-                                "Forget My Model",
-                                ui.edit_click(|s| {
-                                    s.touchpad.filter.palm_model = None;
-                                }),
-                            )
-                        });
+                        ui.enabled_if(trained, |ui| ui.button("Forget My Model", ui.edit_click(move |s| kind.save_model(&mut s.touchpad.filter, None))));
                     });
                     let palm = f.palm_size as f32;
                     ui.slider(
@@ -396,13 +383,13 @@ fn touch(ui: &mut Ui, t: &TouchpadSettings, pad: Option<&InputDeviceInfo>) {
             });
         },
         |ui| {
-            ui.bbox("Click", |ui| {
-                // (A ThinkPad's click is its own button: nothing to set.)
-                if !pressure_pad {
-                    ui.note("Its click is its own: a resting palm can't press.");
-                    return;
-                }
-                {
+            if !uses_libinput {
+                ui.bbox("Click", |ui| {
+                    // (A ThinkPad's click is its own button: nothing to set.)
+                    if !pressure_pad {
+                        ui.note("Its click is its own: a resting palm can't press.");
+                        return;
+                    }
                     let mut names: Vec<SharedString> = CLICK_PRESSURES.iter().map(|(n, _, _)| SharedString::from(*n)).collect();
                     let i = match CLICK_PRESSURES.iter().position(|(_, p, r)| *p == f.click_press && *r == f.click_release) {
                         Some(i) => i,
@@ -412,8 +399,7 @@ fn touch(ui: &mut Ui, t: &TouchpadSettings, pad: Option<&InputDeviceInfo>) {
                         }
                     };
                     // (On the panel's one divider, as wide as its box, as
-                    // every pop-up of the panel's: Opus's review,
-                    // 2026-11-29.)
+                    // every pop-up of the panel's.)
                     let width = popup_width(ui);
                     ui.enabled_if(f.enabled && f.palm_proof_click, |ui| {
                         ui.menu(
@@ -431,8 +417,8 @@ fn touch(ui: &mut Ui, t: &TouchpadSettings, pad: Option<&InputDeviceInfo>) {
                     if let Some((press, release)) = pad.and_then(|p| p.driver_click) {
                         ui.note(olo_kit::tr!("The pad clicks at {}/{} (all contacts together); with a palm on it, Olo counts the click only if the fingers press that hard alone.", press, release));
                     }
-                }
-            });
+                });
+            }
             ui.bbox("While Typing", |ui| {
                 ui.check("Ignore the touchpad while typing", t.disable_while_typing, |s, v| tuned(s, |t| t.disable_while_typing = v));
                 ui.enabled_if(t.disable_while_typing, |ui| {
@@ -701,16 +687,18 @@ fn one_mouse(ui: &mut Ui, d: &InputDeviceInfo) {
 /// Which palm model the filter uses on a `kind` of pad (each kind its
 /// own), and how the person's did when it was trained.
 fn model_status(trained: Option<&olo_protocol::touchpad::PalmModel>, on: bool, kind: olo_palm::Kind) -> String {
-    // (Trained on another kind of pad: not this one's.)
-    let trained = trained.filter(|m| olo_palm::Kind::of_model(m) == kind);
     match trained {
         _ if !on && kind.sized() => olo_kit::words::tr("Off: palms are told apart by their size alone.").into(),
         _ if !on => olo_kit::words::tr("Off: palms are what the touchpad says they are.").into(),
         None => {
             let own = kind.base_model();
+            let name = match kind {
+                olo_palm::Kind::MacBookSpi => olo_kit::words::tr("MacBook trackpad (M1)").to_string(),
+                _ => kind.name().to_owned(),
+            };
             olo_kit::tr!(
                 "In use: Olo's own for a {}, made from {} touches of real hands on one; it caught {}% of palms and took {}% of fingers for palms. Train for Your Palm fits it to yours.",
-                kind.name(),
+                name,
                 own.contacts,
                 format!("{:.0}", own.palms_caught * 100.0),
                 format!("{:.0}", own.fingers_lost * 100.0)

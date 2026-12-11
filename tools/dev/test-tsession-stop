@@ -1,0 +1,101 @@
+#!/usr/bin/python3
+"""Check that stopping one headless desktop leaves another's window running.
+
+Use the dev builds of app_server and olo-calendar.
+"""
+import json
+import os
+import select
+import shutil
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import time
+
+ROOT = Path(__file__).resolve().parents[2]
+TSESSION = ROOT / "tools/dev/tsession"
+TARGET = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target")).resolve()
+HANG_GUARD = 90
+scratch = Path(tempfile.mkdtemp(prefix="tsstop-", dir=os.environ["TMPDIR"]))
+name = scratch.name
+
+
+def ts(desk, *args):
+    shim = """
+import runpy, sys
+script, base, runtime, *args = sys.argv[1:]
+module = runpy.run_path(script)
+module["main"].__globals__.update(BASE=base, RUNTIME=runtime, OLD_BASES=[])
+sys.argv = [script, *args]
+module["main"]()
+"""
+    home, runtime, base = (desk / part for part in ("h", "r", "d"))
+    env = {
+        "PATH": f"{TARGET / 'debug'}:/usr/bin:/bin",
+        "HOME": str(home), "XDG_RUNTIME_DIR": str(runtime), "TMPDIR": str(desk),
+        "XDG_STATE_HOME": str(home / "state"), "XDG_CONFIG_HOME": str(home / "config"),
+        "XDG_CACHE_HOME": str(home / "cache"), "DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={desk / 'no-system-bus'}",
+        "TZ": "UTC", "LC_ALL": "C.UTF-8", "LC_TIME": "C.UTF-8", "LANG": "C.UTF-8",
+        "USER": "dana", "LOGNAME": "dana", "OLO_DATA": str(ROOT / "data"),
+        "CARGO_TARGET_DIR": str(TARGET), "TSESSION_PROFILE": "debug", "TSESSION_TREE_ONLY": "1",
+        "OLO_CALENDAR_DEMO": "1", "OLO_POOL_PORT": "0", "OLO_POOL_PROXY_PORT": "0",
+    }
+    try:
+        result = subprocess.run(
+            ["/usr/bin/python3", "-c", shim, str(TSESSION), str(base), str(runtime), *args],
+            env=env, capture_output=True, text=True, timeout=HANG_GUARD,
+        )
+    except subprocess.TimeoutExpired as e:
+        raise RuntimeError(f"tsession {args[0]} subprocess hang guard expired") from e
+    if result.returncode:
+        raise RuntimeError(f"tsession {args[0]}: {result.stderr.strip()}")
+    return result.stdout
+
+
+def info(desk):
+    return desk / "d" / name / "env.json"
+
+
+def windows(desk):
+    return json.loads(ts(desk, "ipc", name, '{"type":"list_windows"}'))["windows"]
+
+
+def start(desk):
+    for part in ("h", "r", "d"):
+        (desk / part).mkdir(parents=True, mode=0o700)
+    ts(desk, "start", name, "1280x800", "--light", "--scale", "1", "--home", str(desk / "h"), "--owner", "none")
+    pid = int(ts(desk, "run", name, "olo-calendar").split()[-1])
+    until = time.monotonic() + HANG_GUARD
+    while time.monotonic() < until:
+        if any(w.get("pid") == pid and w.get("content") and not w.get("settling") for w in windows(desk)):
+            return pid
+        time.sleep(0.05)
+    raise TimeoutError("test desktop's first frame hang guard expired")
+
+
+def main():
+    a, b = (scratch / part for part in ("a", "b"))
+    try:
+        first, second = start(a), start(b)
+        left, right = (json.loads(info(desk).read_text()) for desk in (a, b))
+        assert left["OLO_TEST_DESKTOP"] == right["OLO_TEST_DESKTOP"] == name
+        assert left["WAYLAND_DISPLAY"] == right["WAYLAND_DISPLAY"]
+        assert left["XDG_RUNTIME_DIR"] != right["XDG_RUNTIME_DIR"]
+        assert left["XDG_CONFIG_HOME"] != right["XDG_CONFIG_HOME"]
+        with os.fdopen(os.pidfd_open(first), "rb") as left_pid, os.fdopen(os.pidfd_open(second), "rb") as right_pid:
+            ts(a, "stop", name)
+            exited, _, _ = select.select([left_pid, right_pid], [], [], 0)
+            assert left_pid in exited, "the first desktop's app is still running"
+            assert right_pid not in exited, "stopping the first desktop closed the second desktop's app"
+        assert any(w.get("pid") == second for w in windows(b)), "the second desktop lost its app window"
+        print("Stopping one desktop left the other desktop's app running.")
+    finally:
+        for desk in (a, b):
+            if info(desk).exists():
+                ts(desk, "stop", name)
+        shutil.rmtree(scratch)
+
+
+if __name__ == "__main__":
+    main()

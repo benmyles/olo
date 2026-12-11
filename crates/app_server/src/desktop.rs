@@ -90,6 +90,8 @@ pub struct WindowMeta {
     /// commit (so its first configure has the old size) and taken when it
     /// first shows.
     pub returning: std::cell::RefCell<Option<crate::layout::Placement>>,
+    /// Output and workspace recorded when a new-window launch was made.
+    pub launch_place: RefCell<Option<(String, u32)>>,
     /// Put back where it was: left there at its first size, though it
     /// hangs off the screen, as long as its tab is on it.
     pub put_back: Cell<bool>,
@@ -290,6 +292,7 @@ impl WindowElement {
             restored_depth: Cell::new(None),
             owner: std::cell::RefCell::new(None),
             returning: std::cell::RefCell::new(None),
+            launch_place: RefCell::new(None),
             put_back: Cell::new(false),
             slot: Cell::new(0),
             was: Cell::new(0),
@@ -387,11 +390,27 @@ pub fn load_settings() -> Settings {
         }),
         Err(_) => Settings::default(),
     };
-    adopt_old_app_ids(&mut settings);
+    normalize_loaded_settings(&mut settings);
+    settings
+}
+
+fn pointer_theme_id(id: &str) -> &str {
+    if olo_xdg::cursors::valid_id(id) { id } else { "" }
+}
+
+fn normalize_loaded_settings(settings: &mut Settings) {
+    adopt_old_app_ids(settings);
     settings.tiling.upgrade();
     settings.migrate();
-    keep_looks_current(&mut settings);
-    settings
+    keep_looks_current(settings);
+    // Normalize omitted `deskbar.place` from older settings files to an
+    // explicit Spot so Preferences' Revert resets cleanly back to TopRight,
+    // and clear `folded` anywhere except TopRight.
+    settings.deskbar.place = Some(settings.deskbar.spot());
+    settings.deskbar.normalize_folded();
+    // A file from before the pointer could be chosen: Olo's own, said, so
+    // that Preferences' Revert resets to it.
+    settings.appearance.pointer = Some(pointer_theme_id(settings.appearance.pointer()).to_owned());
 }
 
 /// A theme or wallpaper that has gone, named in `settings`, as what's
@@ -425,14 +444,18 @@ fn adopt_old_app_ids(settings: &mut Settings) {
 
 pub(crate) fn save_settings(settings: &Settings) {
     let path = config_path();
+    if let Err(e) = write_settings(&path, settings) {
+        warn!(path = %path.display(), "could not save settings: {e}");
+    }
+}
+
+fn write_settings(path: &std::path::Path, settings: &Settings) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
-        let _ = std::fs::create_dir_all(dir);
+        std::fs::create_dir_all(dir)?;
     }
     let tmp = path.with_extension("json.tmp");
-    let ok = serde_json::to_vec_pretty(settings).ok().and_then(|data| std::fs::write(&tmp, data).ok()).and_then(|_| std::fs::rename(&tmp, &path).ok());
-    if ok.is_none() {
-        warn!(path = %path.display(), "could not save settings");
-    }
+    std::fs::write(&tmp, serde_json::to_vec_pretty(settings)?)?;
+    std::fs::rename(&tmp, path)
 }
 
 /// A display's saved entry with what `config` sets.
@@ -508,6 +531,24 @@ fn keep_brightness(settings: &mut Settings, current: &Settings) {
 /// honoring an explicit `false` (including Preferences' Defaults) and
 /// defaulting first-load to `false`.
 fn keep_omitted_rex_settings(settings: &mut Settings, current: &Settings) {
+    if settings.chrome.omitted.0 {
+        settings.chrome.use_installed = current.chrome.use_installed;
+        settings.chrome.omitted.0 = false;
+    }
+    // The key that drags windows from anywhere, from a client built before it.
+    if settings.keyboard.drag_windows.is_none() {
+        settings.keyboard.drag_windows = current.keyboard.drag_windows;
+    }
+    // The pointer's theme, from a client built before it could be chosen.
+    let pointer = settings.appearance.pointer.as_deref().unwrap_or_else(|| current.appearance.pointer());
+    settings.appearance.pointer = Some(pointer_theme_id(pointer).to_owned());
+    // Deskbar's place, from a client built before it could move.
+    if settings.deskbar.place.is_none() {
+        settings.deskbar.place = Some(current.deskbar.spot());
+    }
+    // Deskbar folds only at TopRight: moving a folded Deskbar elsewhere
+    // unfolds it and saved state never keeps `folded = true` off TopRight.
+    settings.deskbar.normalize_folded();
     if settings.rex.notify_minded_subagents_omitted.0 {
         settings.rex.notify_minded_subagents = current.rex.notify_minded_subagents;
         settings.rex.notify_minded_subagents_omitted.0 = false;
@@ -845,11 +886,13 @@ impl<B: Backend + 'static> AnvilState<B> {
             info.least = Some([least.w, least.h]);
             // (And one not drawn at all yet, a window just opened: on its
             // way to its first frame, not a window shrunk to nothing.)
-            info.settling = match w.0.underlying_surface() {
-                smithay::desktop::WindowSurface::Wayland(t) => {
-                    crate::shell::settling(t) || !smithay::backend::renderer::utils::with_renderer_surface_state(t.wl_surface(), |s| s.buffer().is_some()).unwrap_or(false)
-                }
-            };
+            info.settling = self.gliding(w)
+                || self.round_moving(w)
+                || match w.0.underlying_surface() {
+                    smithay::desktop::WindowSurface::Wayland(t) => {
+                        crate::shell::settling(t) || !smithay::backend::renderer::utils::with_renderer_surface_state(t.wl_surface(), |s| s.buffer().is_some()).unwrap_or(false)
+                    }
+                };
             // As screenshots find it: where the element draws from, then
             // past the tab and border.
             info.content = Some(if w.decorated() {
@@ -2418,6 +2461,16 @@ impl<B: Backend + 'static> AnvilState<B> {
 
     // ---- settings ------------------------------------------------------
 
+    pub(crate) fn set_chrome_choice(&mut self, use_installed: bool) -> std::io::Result<()> {
+        let settings = self.rescue.as_mut().map_or(&mut self.settings, |r| &mut r.real);
+        let mut updated = settings.clone();
+        updated.chrome = olo_protocol::ChromeSettings { use_installed, ..Default::default() };
+        write_settings(&config_path(), &updated)?;
+        settings.chrome = updated.chrome;
+        self.ipc.broadcast(Event::SettingsChanged { settings: self.told_settings() });
+        Ok(())
+    }
+
     /// A client's settings (Preferences'): applied and saved; in Olo
     /// Rescue, the person's own changed and saved, applied as it ends.
     pub fn set_settings(&mut self, mut settings: Settings) {
@@ -2493,6 +2546,9 @@ impl<B: Backend + 'static> AnvilState<B> {
         if icons_changed {
             crate::twitcher::theme_changed();
         }
+        if settings.appearance.pointer() != self.settings.appearance.pointer() {
+            self.choose_pointer(settings.appearance.pointer().to_owned());
+        }
         if settings.tiling.default_mode != self.settings.tiling.default_mode
             || settings.tiling.layout != self.settings.tiling.layout
             || settings.tiling.main_place != self.settings.tiling.main_place
@@ -2550,6 +2606,43 @@ impl<B: Backend + 'static> AnvilState<B> {
         self.update_appearance(true);
         // (The presence sensor watched only while a setting wants it.)
         self.presence_settings();
+    }
+
+    pub(crate) fn start_pointer_worker(&mut self) {
+        use smithay::reexports::calloop::channel;
+        let (worker, results) = match crate::cursor::ThemeWorker::start() {
+            Ok(pair) => pair,
+            Err(e) => {
+                warn!("could not start the cursor theme worker: {e}");
+                return;
+            }
+        };
+        let inserted = self.handle.insert_source(results, |event, _, state| {
+            if let channel::Event::Msg((generation, look)) = event
+                && state.cursor_worker.as_ref().is_some_and(|w| w.generation == generation)
+            {
+                crate::cursor::set_look(look);
+                if B::IS_SESSION {
+                    crate::toolkits::publish(state.settings.appearance.clone());
+                }
+                state.backend_data.wake(None);
+            }
+        });
+        if let Err(e) = inserted {
+            warn!("could not receive cursor themes: {e}");
+            return;
+        }
+        self.cursor_worker = Some(worker);
+        let wanted = self.settings.appearance.pointer().to_owned();
+        if !wanted.is_empty() {
+            self.choose_pointer(wanted);
+        }
+    }
+
+    fn choose_pointer(&mut self, theme: String) {
+        if let Some(worker) = &mut self.cursor_worker {
+            worker.request(theme);
+        }
     }
 
     /// Resolve Auto theme and the night-light schedule against the clock.
@@ -2691,6 +2784,152 @@ mod settings_tests {
         s.keyboard.terminal_apps = ["tabula.terminal", "olo.terminal", "foot"].map(String::from).to_vec();
         adopt_old_app_ids(&mut s);
         assert_eq!(s.keyboard.terminal_apps, ["olo.terminal", "foot"]);
+    }
+
+    #[test]
+    fn deskbar_place_survives_a_client_that_predates_it() {
+        use olo_protocol::deskbar::Spot;
+        let mut current = Settings::default();
+        current.deskbar.place = Some(Spot::Bottom);
+        let set = |wire: serde_json::Value| {
+            let olo_protocol::Request::SetSettings { settings: mut s } = serde_json::from_value(serde_json::json!({ "type": "set_settings", "settings": wire })).unwrap() else {
+                panic!("expected SetSettings");
+            };
+            keep_omitted_rex_settings(&mut s, &current);
+            s.deskbar.spot()
+        };
+        // An older Deskbar folding itself away sends its settings without the place: Deskbar stays where it was put.
+        let mut old = serde_json::to_value(&current).unwrap();
+        old["deskbar"].as_object_mut().unwrap().remove("place");
+        old["deskbar"]["folded"] = serde_json::json!(true);
+        assert_eq!(set(old), Spot::Bottom);
+        // A newer Preferences moving it: moved.
+        let mut moved = serde_json::to_value(&current).unwrap();
+        moved["deskbar"]["place"] = serde_json::json!("top-left");
+        assert_eq!(set(moved), Spot::TopLeft);
+    }
+
+    /// A cursor theme chosen stays chosen when a program built before the
+    /// choice existed saves the settings (Tracker grouping its windows,
+    /// Deskbar folding: every kit app writes the whole settings back),
+    /// while Olo's own chosen, Preferences' Defaults and Revert from a
+    /// settings file from before it reset it.
+    #[test]
+    fn pointer_theme_survives_a_client_that_predates_it() {
+        let mut current = Settings::default();
+        current.appearance.pointer = Some("Adwaita".into());
+        let set = |wire: serde_json::Value| {
+            let olo_protocol::Request::SetSettings { settings: mut s } = serde_json::from_value(serde_json::json!({ "type": "set_settings", "settings": wire })).unwrap() else {
+                panic!("expected SetSettings");
+            };
+            keep_omitted_rex_settings(&mut s, &current);
+            s.appearance.pointer.expect("kept or chosen")
+        };
+        let mut old = serde_json::to_value(&current).unwrap();
+        old["appearance"].as_object_mut().unwrap().remove("pointer");
+        assert_eq!(set(old), "Adwaita");
+        let mut olo = serde_json::to_value(&current).unwrap();
+        olo["appearance"]["pointer"] = serde_json::json!("");
+        assert_eq!(set(olo), "");
+        assert_eq!(set(serde_json::to_value(Settings::default()).unwrap()), "");
+        let mut loaded_old: Settings = serde_json::from_str(r#"{"appearance":{"glow_seconds":5}}"#).unwrap();
+        assert_eq!(loaded_old.appearance.pointer, None);
+        normalize_loaded_settings(&mut loaded_old);
+        assert_eq!(set(serde_json::to_value(&loaded_old).unwrap()), "");
+    }
+
+    #[test]
+    fn deskbar_place_defaults_and_revert_reset_while_older_client_keeps_place() {
+        use olo_protocol::deskbar::Spot;
+        let mut current = Settings::default();
+        current.deskbar.place = Some(Spot::Bottom);
+
+        // An older payload that omits the whole `deskbar` object keeps current place.
+        let olo_protocol::Request::SetSettings { settings: mut omitted_obj } = serde_json::from_value(serde_json::json!({ "type": "set_settings", "settings": {} })).unwrap() else {
+            panic!("expected SetSettings");
+        };
+        assert_eq!(omitted_obj.deskbar.place, None);
+        keep_omitted_rex_settings(&mut omitted_obj, &current);
+        assert_eq!(omitted_obj.deskbar.place, Some(Spot::Bottom));
+
+        // Preferences' Defaults sends `Settings::default().deskbar`: must reset Bottom -> TopRight.
+        let mut defaults = Settings::default();
+        let defaults_wire = serde_json::to_value(&defaults).unwrap();
+        let olo_protocol::Request::SetSettings { settings: mut defaults_in } = serde_json::from_value(serde_json::json!({ "type": "set_settings", "settings": defaults_wire })).unwrap() else {
+            panic!("expected SetSettings");
+        };
+        keep_omitted_rex_settings(&mut defaults_in, &current);
+        assert_eq!(defaults_in.deskbar.place, Some(Spot::TopRight));
+        keep_omitted_rex_settings(&mut defaults, &current);
+        assert_eq!(defaults.deskbar.place, Some(Spot::TopRight));
+
+        // Preferences' Revert from an older app_server.json without `place`:
+        // normalize_loaded_settings makes `initial.deskbar.place` explicit so Revert resets Bottom -> TopRight.
+        let mut loaded_old: Settings = serde_json::from_str(r#"{"deskbar":{"folded":false}}"#).unwrap();
+        assert_eq!(loaded_old.deskbar.place, None);
+        normalize_loaded_settings(&mut loaded_old);
+        assert_eq!(loaded_old.deskbar.place, Some(Spot::TopRight));
+        let revert_wire = serde_json::to_value(&loaded_old).unwrap();
+        let olo_protocol::Request::SetSettings { settings: mut revert_in } = serde_json::from_value(serde_json::json!({ "type": "set_settings", "settings": revert_wire })).unwrap() else {
+            panic!("expected SetSettings");
+        };
+        keep_omitted_rex_settings(&mut revert_in, &current);
+        assert_eq!(revert_in.deskbar.place, Some(Spot::TopRight));
+    }
+
+    #[test]
+    fn deskbar_unfolds_when_loaded_or_moved_off_top_right() {
+        use olo_protocol::deskbar::Spot;
+
+        // Older settings files saying `folded: true` stay folded only at TopRight.
+        for (wire, spot, expect_folded) in [
+            ("top-right", Spot::TopRight, true),
+            ("top-left", Spot::TopLeft, false),
+            ("bottom-right", Spot::BottomRight, false),
+            ("bottom-left", Spot::BottomLeft, false),
+            ("top", Spot::Top, false),
+            ("bottom", Spot::Bottom, false),
+        ] {
+            let json = format!(r#"{{"deskbar":{{"place":"{wire}","folded":true}}}}"#);
+            let mut loaded: Settings = serde_json::from_str(&json).unwrap();
+            normalize_loaded_settings(&mut loaded);
+            assert_eq!(loaded.deskbar.place, Some(spot));
+            assert_eq!(loaded.deskbar.folded, expect_folded, "loaded folded for {spot:?}");
+        }
+
+        // Moving a folded TopRight Deskbar to any other spot unfolds it so saved
+        // settings never persist `folded: true` where folding is off.
+        let mut current = Settings::default();
+        current.deskbar.place = Some(Spot::TopRight);
+        current.deskbar.folded = true;
+        for spot in Spot::ALL {
+            let mut moved = current.clone();
+            moved.deskbar.place = Some(spot);
+            keep_omitted_rex_settings(&mut moved, &current);
+            assert_eq!(moved.deskbar.folded, spot == Spot::TopRight, "moved folded for {spot:?}");
+        }
+    }
+
+    #[test]
+    fn drag_key_survives_a_client_that_predates_it() {
+        let mut current = Settings::default();
+        current.keyboard.drag_windows = Some(olo_protocol::DragKey::Alt);
+        let set = |wire: serde_json::Value| {
+            let olo_protocol::Request::SetSettings { settings: mut s } = serde_json::from_value(serde_json::json!({ "type": "set_settings", "settings": wire })).unwrap() else {
+                panic!("expected SetSettings");
+            };
+            keep_omitted_rex_settings(&mut s, &current);
+            s.keyboard.drag_key()
+        };
+        // An older Preferences changing the key repeat sends its settings without it: Alt still drags windows.
+        let mut old = serde_json::to_value(&current).unwrap();
+        old["keyboard"].as_object_mut().unwrap().remove("drag_windows");
+        old["keyboard"]["repeat_delay_ms"] = serde_json::json!(250);
+        assert_eq!(set(old), olo_protocol::DragKey::Alt);
+        // A newer one turning it off: off.
+        let mut off = serde_json::to_value(&current).unwrap();
+        off["keyboard"]["drag_windows"] = serde_json::json!("off");
+        assert_eq!(set(off), olo_protocol::DragKey::Off);
     }
 
     #[test]

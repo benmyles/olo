@@ -1,47 +1,32 @@
 //! Days and times as To-Do says them: when a to-do is due ("Today",
 //! "Tomorrow, 3:00 PM", "Fri, Nov 21"), its reminder, and its places'
-//! headings. (The names of days and months are English, as Calendar's
-//! are: docs/TODO.md, days and times in every language.)
+//! headings.
 
 use jiff::{
     Zoned,
     civil::{Date, Time},
 };
 use olo_calendar::event::When;
-use olo_kit::tr;
+use olo_kit::{tr, widgets::month::Day};
 
-const WEEKDAYS: [&str; 7] = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-const MONTHS: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-
-fn weekday(d: Date) -> &'static str {
-    WEEKDAYS[d.weekday().to_monday_zero_offset() as usize]
+pub fn kit_day(d: Date) -> Day {
+    Day::new(i32::from(d.year()), d.month() as u8, d.day() as u8)
 }
 
 pub fn short_weekday(d: Date) -> &'static str {
-    &weekday(d)[..3]
+    kit_day(d).weekday_name(true)
 }
 
-/// "Nov 28" ("Nov 28, 2027" in another year).
 pub fn short_date(d: Date, today: Date) -> String {
-    if d.year() == today.year() { format!("{} {}", short_month(d), d.day()) } else { format!("{} {}, {}", short_month(d), d.day(), d.year()) }
+    kit_day(d).date(true, d.year() != today.year())
 }
 
-fn month(d: Date) -> &'static str {
-    MONTHS[(d.month() - 1) as usize]
-}
-
-fn short_month(d: Date) -> &'static str {
-    &month(d)[..3]
-}
-
-/// A day's name ("Saturday"), for a heading beside its number.
 pub fn weekday_of(d: Date) -> &'static str {
-    weekday(d)
+    kit_day(d).weekday_name(false)
 }
 
-/// "Thursday, November 19".
 pub fn long_day(d: Date) -> String {
-    format!("{}, {} {}", weekday(d), month(d), d.day())
+    format!("{}, {}", weekday_of(d), kit_day(d).date(false, false))
 }
 
 /// "14:05", or "2:05 PM" ("2 PM" on the hour).
@@ -68,8 +53,8 @@ pub fn day(d: Date, today: Date) -> String {
         0 => olo_kit::words::tr("Today").into(),
         1 => olo_kit::words::tr("Tomorrow").into(),
         -1 => olo_kit::words::tr("Yesterday").into(),
-        _ if d.year() == today.year() => format!("{}, {} {}", short_weekday(d), short_month(d), d.day()),
-        _ => format!("{} {}, {}", short_month(d), d.day(), d.year()),
+        _ if d.year() == today.year() => format!("{}, {}", short_weekday(d), short_date(d, today)),
+        _ => kit_day(d).date(true, true),
     }
 }
 
@@ -103,8 +88,8 @@ pub fn day_heading(d: Date, today: Date) -> String {
         0 => olo_kit::words::tr("Today").into(),
         1 => olo_kit::words::tr("Tomorrow").into(),
         -1 => olo_kit::words::tr("Yesterday").into(),
-        _ if d.year() == today.year() => format!("{}, {} {}", weekday(d), month(d), d.day()),
-        _ => format!("{}, {} {}, {}", weekday(d), month(d), d.day(), d.year()),
+        _ if d.year() == today.year() => long_day(d),
+        _ => kit_day(d).said(),
     }
 }
 
@@ -122,7 +107,7 @@ pub fn due(due: &When, now: &Zoned, h24: bool) -> String {
 
 /// A day as it's typed in a field: "Nov 21, 2026".
 pub fn day_field(d: Date) -> String {
-    format!("{} {}, {}", short_month(d), d.day(), d.year())
+    kit_day(d).date(true, true)
 }
 
 /// The reminders offered for a to-do due at a time: none, then seconds

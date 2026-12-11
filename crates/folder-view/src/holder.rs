@@ -29,6 +29,12 @@ pub enum JobKind {
     Delete,
 }
 
+/// Files offered to a pane whose holder copies them to another host.
+pub enum IncomingFiles {
+    Paths(Vec<PathBuf>),
+    Named { name: String, data: Vec<u8> },
+}
+
 /// What a folder view (or what it shares with the app) asks of the app.
 pub enum FolderAsk {
     /// A window said what it shows now ([`crate::publish`]).
@@ -58,6 +64,9 @@ pub enum FolderAsk {
     Rename { win: Option<u64>, path: PathBuf, name: String },
     /// A file operation, run in the background.
     Job { kind: JobKind, sources: Vec<PathBuf>, dest: Option<PathBuf>, origin: Option<u64> },
+    /// A copy from this desktop, with the displayed location and exact drop
+    /// destination captured at the time of the paste or drop.
+    Incoming { win: u64, from: PathBuf, dest: PathBuf, files: IncomingFiles },
     /// A clipboard paste or content drop into a remote `rex://` folder, run as
     /// a tracked background job with live progress and Stop support (zero UI copy).
     RemoteSave { dir: PathBuf, save: PendingRemoteSave, origin: Option<u64> },

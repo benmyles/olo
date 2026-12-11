@@ -478,6 +478,12 @@ pub const APP_KEYS: &[AppKey] = &[
     k("armada.copy", Some("olo.armada"), "terminal.copy", "Copy", &["Cmd+C"], &["Ctrl+Shift+C"], &["Alt+C"]),
     k("armada.paste", Some("olo.armada"), "terminal.paste", "Paste", &["Cmd+V"], &["Ctrl+Shift+V"], &["Alt+V"]),
     k("armada.select-all", Some("olo.armada"), "terminal.select_all", "Select All", &["Cmd+A"], &["Ctrl+Shift+A"], &["Alt+A"]),
+    k("armada.find", Some("olo.armada"), "edit.find", "Find", &["Cmd+F"], &["Ctrl+Shift+F"], &["Alt+F"]),
+    // (The message bar's history: Option+Up/Down on Mac, Ctrl+Alt+Up/Down on Windows where
+    // Alt+Up is Open Parent and bare Ctrl is the terminal's, Cmd+Up/Down on BeOS where Alt
+    // is the command key.)
+    k("armada.message-earlier", Some("olo.armada"), "message.earlier", "Earlier message", &["Alt+Up"], &["Ctrl+Alt+Up"], &["Cmd+Up"]),
+    k("armada.message-later", Some("olo.armada"), "message.later", "Later message", &["Alt+Down"], &["Ctrl+Alt+Down"], &["Cmd+Down"]),
     // (Agent ▸ Interrupt: a turn stopped with the terminal locked.)
     k("armada.interrupt", Some("olo.armada"), "agent.interrupt", "Interrupt", &["Cmd+Period"], &["Ctrl+Shift+Period"], &["Alt+Period"]),
     // (Its terminals' text, as Terminal's and Rex's: Ctrl with Shift under the Windows
@@ -487,6 +493,7 @@ pub const APP_KEYS: &[AppKey] = &[
     k("armada.default-size", Some("olo.armada"), "term.default-size", "Text at its own size", &["Cmd+0"], &["Ctrl+Shift+0"], &["Alt+0"]),
     k("screen.control", Some("olo.screen"), "control", "Take or give back control", &["Cmd+K"], &["Ctrl+K"], &["Alt+K"]),
     k("screen.export", Some("olo.screen"), "export", "Export Video", &["Cmd+E"], &["Ctrl+E"], &["Alt+E"]),
+    k("screen.screenshot", Some("olo.screen"), "screenshot", "Take Screenshot", &["Cmd+Shift+E"], &["Ctrl+Shift+E"], &["Alt+Shift+E"]),
     k("screen.tab-live", Some("olo.screen"), "tab-live", "Live", &["Cmd+1"], &["Ctrl+1"], &["Alt+1"]),
     k("screen.tab-history", Some("olo.screen"), "tab-history", "History", &["Cmd+2"], &["Ctrl+2"], &["Alt+2"]),
     k("screen.tab-stats", Some("olo.screen"), "tab-stats", "Stats", &["Cmd+3"], &["Ctrl+3"], &["Alt+3"]),

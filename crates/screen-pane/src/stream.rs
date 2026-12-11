@@ -641,9 +641,14 @@ pub struct HostCapabilities {
     /// `"delete-expected"`: atomic locked `screen delete NAME --expected-started <u64>
     /// --expected-last-used <u64>` under `NAME.lifecycle.lock` (Agy-review R1 #11).
     pub delete_expected: bool,
+    /// `"history-purge"`: clear and delete erase retained screen pictures.
+    pub history_purge: bool,
     /// `"control-lock"`: the host's agents honour a person's Take Control (an older
     /// helper's ignore it, so it isn't offered).
     pub control_lock: bool,
+    /// `"screens-state"`: the host's `olo-screen` honours `OLO_SCREENS_STATE` so each
+    /// agent keeps its screens in its own folder instead of the account's.
+    pub screens_state: bool,
 }
 
 #[derive(Deserialize)]
@@ -680,7 +685,9 @@ impl HostCapabilities {
             stop_expected: has(&["stop-expected", "stop_expected"]),
             clear_expected: has(&["clear-expected", "clear_expected"]),
             delete_expected: has(&["delete-expected", "delete_expected"]),
+            history_purge: has(&["history-purge"]),
             control_lock: has(&["control-lock", "control_lock"]),
+            screens_state: has(&["screens-state", "screens_state"]),
         })
     }
 
@@ -712,7 +719,9 @@ impl HostCapabilities {
             stop_expected: caps.stop_expected,
             clear_expected: caps.clear_expected,
             delete_expected: caps.delete_expected,
+            history_purge: caps.history_purge,
             control_lock: caps.can_control,
+            screens_state: false,
         }
     }
 
@@ -745,6 +754,7 @@ impl HostCapabilities {
         caps.stop_expected = self.stop_expected;
         caps.clear_expected = self.clear_expected;
         caps.delete_expected = self.delete_expected;
+        caps.history_purge = self.history_purge;
     }
 
     /// Build [`PaneCapabilities`] for a screen on a host with these probed
@@ -2057,7 +2067,7 @@ fn run_session(
             break;
         }
         if let Some(err) = protocol_error {
-            let msg = format!("Stream closed: {err}");
+            let msg = olo_kit::tr!("Stream closed: {}", err);
             ctrl.push_event(LiveEvent::Failed(msg.clone()));
             ctrl.push_event(LiveEvent::Status(LiveStatus::Disconnected(msg)));
             break;
@@ -2077,8 +2087,8 @@ fn run_session(
             continue;
         }
         let msg = match io_error {
-            Some(e) => format!("Connection lost: {e}"),
-            None => "Connection to host screen lost.".to_owned(),
+            Some(e) => olo_kit::tr!("Connection lost: {}", e),
+            None => olo_kit::tr!("Connection to host screen lost.").to_owned(),
         };
         ctrl.push_event(LiveEvent::Failed(msg.clone()));
         ctrl.push_event(LiveEvent::Status(LiveStatus::Disconnected(msg)));
@@ -3654,14 +3664,15 @@ impl ScreenSource for StreamScreenSource {
 
     fn clear_history_expected(&self, expected_started: Option<u64>, expected_last_used: Option<u64>) -> Result<(), String> {
         require_valid_name(&*self.opener, &self.id.name)?;
+        let caps = self.capabilities_for(|c| c.history_purge && c.clear_expected);
+        if !caps.history_purge || ((expected_started.is_some() || expected_last_used.is_some()) && !caps.clear_expected) {
+            return Err(self.refused(crate::source::Refusal::ClearHistory));
+        }
         // Astra #1: prefer the host service's live protocol-checked guarded clear.
         if let Some(res) = self.opener.clear_history_guarded(&self.id.name, expected_started, expected_last_used) {
             res?;
             self.info.lock().unwrap_or_else(|e| e.into_inner()).last_used_ms = None;
             return Ok(());
-        }
-        if (expected_started.is_some() || expected_last_used.is_some()) && !self.capabilities_for(|c| c.clear_expected).clear_expected {
-            return Err(self.refused(crate::source::Refusal::ClearHistory));
         }
         let mut args = vec!["history".to_owned(), self.id.name.clone(), "--clear".to_owned()];
         if let Some(started) = expected_started {
@@ -3700,7 +3711,8 @@ impl ScreenSource for StreamScreenSource {
     }
 
     fn delete_expected(&self, expected_started: Option<u64>, expected_last_used: Option<u64>) -> Result<(), String> {
-        if (expected_started.is_some() || expected_last_used.is_some()) && !self.capabilities_for(|c| c.delete_expected).delete_expected {
+        let caps = self.capabilities_for(|c| c.history_purge && c.delete_expected);
+        if !caps.history_purge || ((expected_started.is_some() || expected_last_used.is_some()) && !caps.delete_expected) {
             return Err(self.refused(crate::source::Refusal::Delete));
         }
         let mut args = vec!["delete".to_owned(), self.id.name.clone()];
@@ -3780,7 +3792,7 @@ mod tests {
     }
 
     fn action_line(at: u64, ms: u64, kind: &str, args: &[&str]) -> String {
-        serde_json::to_string(&Action { at, ms, kind: kind.into(), args: args.iter().map(|s| (*s).to_owned()).collect(), result: None, error: None }).unwrap()
+        serde_json::to_string(&Action { at, ms, kind: kind.into(), args: args.iter().map(|s| (*s).to_owned()).collect(), result: None, error: None, ..Default::default() }).unwrap()
     }
 
     fn scratch_dir(tag: &str) -> PathBuf {
@@ -4778,7 +4790,8 @@ mod tests {
 
         let mut info = remote_info("qa");
         info.state = ScreenState::Stopped;
-        let src = StreamScreenSource::new(info, opener.clone());
+        let caps = HostCapabilities::parse_protocol_json(AFTER_SET_UP).unwrap();
+        let src = StreamScreenSource::with_host_cache(info, opener.clone(), Arc::new(HostProtocolCache::fixed(caps)));
 
         // Refused start surfaces the helper's exact words.
         assert_eq!(src.start().unwrap_err(), "olo-screen: screen qa is already running");
@@ -5700,7 +5713,7 @@ mod tests {
     /// What a host's helper says before Agent Screens is set up there, and after:
     /// the six read off its installed `bin/olo-screen` (`olo-rex-link screen --protocol`).
     const BEFORE_SET_UP: &str = r#"{"proto":1,"commands":["follow","stream","history-stream","export"],"capabilities":["control-ack","warning-status","history-frame-error","history-snapshot-done","export-part-ranges"]}"#;
-    const AFTER_SET_UP: &str = r#"{"proto":1,"commands":["follow","stream","history-stream","export"],"capabilities":["control-ack","warning-status","history-frame-error","history-snapshot-done","export-part-ranges","discontiguous_part","control-lock","stop-expected","stop-expected-started","delete-expected","clear-expected"]}"#;
+    const AFTER_SET_UP: &str = r#"{"proto":1,"commands":["follow","stream","history-stream","export"],"capabilities":["control-ack","warning-status","history-frame-error","history-snapshot-done","export-part-ranges","discontiguous_part","control-lock","stop-expected","stop-expected-started","delete-expected","clear-expected","history-purge"]}"#;
 
     /// Ben's (2026-12-07): screens shown while their host said five capabilities (Olo
     /// Agent Armada asked before Agent Screens was set up there) refused every Stop
@@ -5782,7 +5795,7 @@ mod tests {
         assert_eq!(old_src.delete_expected(Some(0), Some(0)).unwrap_err(), "Update Olo on “lab-box” to delete a screen from here.");
         assert_eq!(*old_opener.cmd_calls.lock().unwrap(), vec![vec!["--protocol"], vec!["--protocol"]], "must not run clear/delete without capability");
 
-        let full_proto = r#"{"proto":1,"commands":["follow","stream"],"capabilities":["stop-expected","clear-expected","delete-expected"]}"#;
+        let full_proto = r#"{"proto":1,"commands":["follow","stream"],"capabilities":["stop-expected","clear-expected","delete-expected","history-purge"]}"#;
         let full_opener = MockOpener::with_commands(vec![
             Ok(CommandOutput { status: 0, stdout: full_proto.into(), stderr: String::new() }),
             Ok(CommandOutput { status: 0, stdout: String::new(), stderr: String::new() }),

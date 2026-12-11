@@ -13,6 +13,17 @@ Each note: what to do, then why (what happened), then how to apply it.
 
 ## Running and testing
 
+For Calendar RSVP tests, give the test desktop its own bus and set
+`OLO_CALENDAR_ACCOUNTS` and `OLO_CALENDAR_SECRETS` to fixture paths.
+Use different loopback URLs in the CalDAV account records to exercise
+several accounts. `OLO_CALENDAR_SERVER` sends all accounts to one URL.
+Use the calendar resource's href and the displayed start time with
+`olo-calendar --show HREF START` to select an occurrence deterministically.
+The wire check can then compare the original recurrence ID with the
+`DTSTART` of a moved occurrence. A server that rewrites a PUT can return
+a weak ETag. Comparing PARTSTAT before and after Refresh exposed the
+old time between showing the submitted text and reading the stored copy.
+
 - **Run test programs with `tsession run`, never `eval "$(tsession env
   …)"`.** A failed start left Ben's display set in the shell, and what
   ran next opened on his screen. Start what you test with `tsession run
@@ -53,6 +64,11 @@ Each note: what to do, then why (what happened), then how to apply it.
 - **`olo-screen stop` leaves processes behind.** After stopping a
   screen, end what had that screen's `OLO_SCREEN` by PID. A screen's
   Terminal once overwrote Ben's `windows.json`.
+- Default action screenshots and `olo-screen look NAME` pictures are in
+  the screen's state folder under `pictures/`. `history NAME --look N`
+  without an output path writes a PNG in the runtime folder. Stop the
+  screen before clearing its history. Clear History removes both kinds
+  of Olo-kept picture.
 - **An `olo-screen` older than 2026-11-16's, given an
   `XDG_RUNTIME_DIR` of its own, ends every other Agent Screen on the
   computer.** Its `start` and `stop` end "strays", the screen sessions
@@ -798,6 +814,15 @@ Learned making shortcuts of two parts (2026-11-20):
   item wanted is at the field's centre plus its offset from the current
   one, in points (`tsession click` takes points).
 
+### Geometry in a Wayland commit
+
+Smithay applies the cached surface state, runs the post-commit hooks,
+and then calls `CompositorHandler::commit` (`transaction.rs`). app_server
+refreshes `Window` geometry with `Window::on_commit` in `commit_inner`.
+Reading the window's geometry in a post-commit hook gives the previous
+buffer's size. That made top and left resizes place a window one commit
+behind (pull request #19, 2026-12-11).
+
 ### A program with no network, without root
 
 `unshare -rn PROGRAM` runs it in a network of its own with only
@@ -1438,6 +1463,21 @@ given it after (`the_status_line_at`); a connection it never answers on is to
 `test_dir::nowhere()`, a socket in a test's folder never made (the guard refused eight
 sockets at `/nonexistent/…`, in six tests and a helper, and two tests' folders of their own;
 two more in Armada's German test went there with them).
+
+In the German Out of Quota fixture at 2×, six new decisions took the Status
+badge from 4 to 10 and added an Activity badge. The 618 × 357-content quarter
+folded its tabs into Bereich while Agent Screens was selected. The old Activity
+point (565, 83) fell outside that field. The old Agent point (74, 83) opened its
+menu. To reproduce the two lint errors, send the decisions between the Screens
+and Activity steps and wait for the tree to report Bereich at the same size.
+The synthetic input reply confirms what app_server sent. The lint's
+`tree_after_input` asks the app for the state after its Wayland queue has taken
+that input. A plain tree request can reach the window looper earlier.
+
+`list_windows` can report a window before its first buffer, when `place`
+still refuses it. `chord-check` waits for both fixture windows' frames and
+checks the placement replies before testing Zoom.
+
 Still run builds and tests from a script that unsets `OLO_ARMADA_SOCK`, `OLO_ARMADA_AGENT`,
 `OLO_ARMADA_TREE` and `OLO_ARMADA_SESSION`: the release build has no guard.
 `oa slot exec build -- CMD` is itself a client of the host's daemon, found by
@@ -1699,6 +1739,14 @@ each costing a run of the build:
 - Where a wait for a window's words gives up, print what it does show
   (`olo_kit::lint::nodes`, role and name): the first such failure here
   said in one line what two guesses had not.
+
+### Drops on a folder view embedded in another app (2026-12-11)
+
+The kit asks the window's main view for `takes_drops`, `drop_over` and
+`dropped` (`crates/interface/src/dispatch.rs`). Armada forwards them to
+its embedded folder view when its host supports uploads. Calling
+`FolderWin::drop_over` in isolation can pass even if a real drag from
+Tracker never reaches it.
 
 ### `libc` lacks a syscall's number on one target, and a build that is allowed to fail says so only in a warning (2026-12-01)
 
@@ -3980,6 +4028,25 @@ and push"). Building beside the checks only slows them now.
   upgrade. A program's behaviour with a service away is worth a run of
   its own.
 
+### Codex's faster-model picker (2026-12-11)
+
+- Codex 0.177.1 draws "Giving this request a little extra thought",
+  followed by "If you'd rather not wait, retry with a faster model.
+  It may be less capable of handling complex requests." The choices
+  are "Retry with a faster model", "Dismiss and keep waiting" and
+  "Learn more". The footer says "No action is required. Codex will
+  keep waiting, and this menu will close when the response is ready."
+  The PTY fixture comes from Codex's
+  `codex_tui__chatwidget__tests__safety_buffering_retry_prompt.snap`.
+  [Picker snapshot](https://github.com/openai/codex/blob/68bee04c62461278e97c4b88a9b04770aaa8539b/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__safety_buffering_retry_prompt.snap)
+- The default `2` shortcut selects and accepts row 2 in one keypress.
+  After the picker closes, the same key puts a digit in the
+  composer. Escape at the composer can interrupt the turn. Custom
+  list bindings run before Codex's digit shortcuts, so a setting
+  that binds `2` to Accept can choose the highlighted row.
+  [Digit and list key handling](https://github.com/openai/codex/blob/68bee04c62461278e97c4b88a9b04770aaa8539b/codex-rs/tui/src/bottom_pane/list_selection_view.rs#L1444-L1511)
+  [Composer Escape handling](https://github.com/openai/codex/blob/68bee04c62461278e97c4b88a9b04770aaa8539b/codex-rs/tui/src/bottom_pane/mod.rs#L1085-L1104)
+
 ### Codex's hooks and our agents (2026-11-21)
 
 - **A new or changed hook in `~/.codex/hooks.json` stops an
@@ -4322,6 +4389,13 @@ Learned on the second pass (2026-11-20):
   `olo-debug-help` skill (`tools/dev/agy-help BRIEF.md`: a Claude Opus
   5.5 at `xhigh` in a child tab, an agy until 2026-11-29, read with
   `tools/dev/agents peek help-FOLDER`).
+- **Stopping separate test desktops**: Calendar QA's two rigs shared a
+  name and each used `wayland-0` in a separate runtime. Stopping one
+  ended the other's app because `tsession` matched the test label.
+  It now checks the client's config or runtime folder as well as its
+  display. If the sockets have gone or changed owners, only the config
+  folder identifies clients beyond the recorded groups.
+  `tools/dev/test-tsession-stop` checks the two-desktop case.
 - **Notifications in a test session**: `tsession start NAME --session`
   has no notification service; run `olo-notifications --bus
   "$DBUS_SESSION_BUS_ADDRESS"` in it (`tsession run`). They show at the
@@ -4605,6 +4679,39 @@ Learned on the second pass (2026-11-20):
 - systemd-oomd here watches `system.slice` and each slice of the
   person's manager for pressure (80%, 20 s); not the manager's own
   group, nor the login session's scope. Swap: nothing watched.
+
+## A MacBook Pro 14" (M1 Pro) under Fedora Asahi Remix (2026-12-11)
+
+What its hardware is and what Olo does with it: HACKING, "A MacBook
+Pro 14" (M1 Pro, 2021: J314s)". What met an agent working on it:
+
+- The Installer on that Mac did not include Jato. Its 75 GB root was
+  97% full. A dev build of app_server and Preferences used 4.6 GB, and
+  `target/debug/incremental` had grown to 8.5 GB.
+  `CARGO_INCREMENTAL=0` prevents Cargo from writing incremental caches.
+  The machine's owner clears space when the build needs more.
+- Headless Preferences reads the machine's `/sys` for its governor,
+  turbo state and graphics cards. `tsession click` takes points.
+- The recording in `crates/palm/data` read the trackpad through the
+  logged-in person's device ACL and left it available to the session.
+  Make a new recording only when the person at the machine asks.
+- The SMC power sensors report microwatts and the temperature sensors
+  report millidegrees. `macsmc_hwmon`'s `power1_input` (Total System
+  Power) read 49.24 W during a build at load 9.5.
+- The pre-commit hook runs rustfmt on each staged Rust file. Rustfmt
+  follows `mod` declarations and can leave another file changed and
+  unstaged. Formatting `crates/protocol/src/lib.rs` also formatted
+  `updates.rs` on this Mac.
+- **The trackpad's y runs from its top edge (−7363) to its bottom
+  (163)**, the M2 pads' way round: palms resting while typing (the
+  pad's top corners) sat near −6900, a heel on the bottom edge near
+  −650. A palm can rest with no pressure for hundreds of milliseconds
+  before it presses: the filter and the trainer judge a contact from
+  its first press, so a replay must too.
+- **A reused test binary can read data from the checkout that built
+  it.** The olo-xdg icon test finds the `data/` folder beside its binary
+  and compares it with the files in the current checkout. A binary
+  reused from another checkout may compare the two checkouts' icons.
 
 ## Working with the repository
 
@@ -7365,6 +7472,17 @@ above is of the days before). What met:
   cleanly on a side that binds no `wl_output` (using
   `wp_fractional_scale_v1`), and handles keymap re-sends cleanly as
   typing alternates between the two desktops.
+- **Chrome's singleton and the place of a new window (request 150):**
+  on stock `3d8871fb2` a two-window split left `where PID` on the
+  desktop. Launching the same profile from the screen opened on the
+  desktop. With one visible window, `olo-screen take` moved both
+  Chrome connections and `where PID` named the screen. The same
+  desktop launch then opened there. Chrome 159 on Wayland acknowledged
+  configure, sent `xdg_activation_v1.activate(token, surface)`, then
+  attached its first buffer. The singleton passes the token as an argument.
+  The running process keeps its original Wayland environment. To check the
+  other output, start app_server’s headless `Record` IPC before launching
+  Chrome and inspect the recorded frames.
 - **Fedora `PackageKit` DNF5 backend empty-sack wedge (2026-12-03):**
   when `packagekitd` has idled out (5 min `ShutdownTimeout`) and a
   `dnf` transaction finishes, RPM's `notify_packagekit.so` (`tsm_post`)
@@ -7565,14 +7683,26 @@ above is of the days before). What met:
   already made, signal it: it hands its terminals over and re-executes
   the new build, agents kept (`oa daemon status` says `uptime 2s`). Only
   the seeded daemon: never the host's own service.
-- **Armada's lint seed has no Agent Screens (2026-12-09).** The host
-  `tools/dev/armada-lint seed` makes isn't set up for them: its Screens
-  tab says "Agent Screens Aren't Set Up on This Computer", and no
-  screen's pane is drawn there, by the lint or for a picture. A layout
-  that needs one (the pane's head at a width, a screen beside or under
-  Fill Password…) is driven in a test, with a stub `ScreenSource` (the
-  `Stopped` of `screens_tab.rs`'s tests), and read from the window's
-  tree.
+- **Armada's lint seed has no Agent Screens (2026-12-09), and a
+  stand-in gives it some (2026-12-10).** The host `tools/dev/armada-lint
+  seed` makes isn't set up for them: its Screens tab says "Agent Screens
+  Aren't Set Up on This Computer". Olo counts as installed there when
+  `$HOME/.local/share/olo/desktop/bin/olo-screen` is a file and
+  `share/olo/version` beside it exists; a shell script there answering
+  `list` (and `stop`, `delete`) is enough for the tab to list agents'
+  screens, and the account's are the `screen.json` files under
+  `$HOME/.local/state/olo/screens/NAME/` (read by the host's helper,
+  not the script). Real agent screens can't be started from a seed made
+  under an agent's `TMPDIR`: the screen's socket path comes to about
+  120 bytes, over the 107 a Unix socket takes, and the daemon refuses
+  (`sockets_fit`). The daemon runs the script once an agent run, with
+  that run's `XDG_RUNTIME_DIR`, so the script answers by `basename
+  "$XDG_RUNTIME_DIR"` (the run id each refusal names) to give each
+  agent screens of its own (screens-project, request 112). A selected
+  agent screen's pane then says it isn't running, as there is none to
+  watch; what the pane draws for a live one is still driven in a test,
+  with a stub `ScreenSource` (the `Stopped` of `screens_tab.rs`'s tests),
+  and read from the window's tree.
 - **What the Armada app asks its daemon, seen on its socket
   (2026-12-05).** No log says which requests a window sends; `strace
   -f -qq -p APP -e trace=sendto -s 600 -o FILE` does, for a test app
@@ -7756,12 +7886,16 @@ above is of the days before). What met:
   guest's own outgoing UDP (its DNS, dnf) goes out on ephemeral sockets
   bound to 0.0.0.0, which expire. In a test, `setsid CMD &` forks where
   the shell's child leads its group, so `$!` is a process already gone:
-  run the stand-in owner plainly. This host's `build` slot takes four
-  holders (`oa slot list`: `held=N/4`), so holding it doesn't make two
-  runs of your own wait for each other: start the next release-sized run
-  when the last one has ended (its own exit), not when the slot takes it.
-  A suite's run queued "behind" a release's dry run, 2026-12-08, got the
-  slot at once and was starting a second 96 GB machine with 89 GB free.
+  run the stand-in owner plainly. This host's `build` slot takes many
+  holders (`oa slot list`: 4 on 2026-12-08, `2/32 held` on 2026-12-10),
+  so holding it doesn't make two runs of your own wait for each other:
+  start the next release-sized run when the last one has ended (its own
+  exit), not when the slot takes it. A suite's run queued "behind" a
+  release's dry run, 2026-12-08, got the slot at once and was starting a
+  second 96 GB machine with 89 GB free. The same of forced reds, which
+  change the tree's sources for a run: queued while a check of the same
+  tree still built (2026-12-10), they ran beside it, their faults in the
+  files it compiled. Run them in the same script, after the check.
 - **An Armada fixture made by hand, and the SSH fallback (2026-12-07).**
   An account made with `useradd` rather than by Set Up doesn't linger:
   when its last login ended (the app's own connection is one), logind
@@ -8358,3 +8492,44 @@ above is of the days before). What met:
   account's default has no Token Pool and asks none (HACKING, "A daemon
   that isn't the account's own has no Token Pool");
   `OLO_ARMADA_POOL_SOCK` names one for it.
+- **Host piece lockstep and release stamping (2026-12-10, host-sync).**
+  Release builds pass `OLO_RELEASE_TAG` and `OLO_RELEASE_VERSION` into
+  Cargo so `olo-armadad`, `olo-armada`, `olo-rex-link`, and
+  `olo-pool-host` know their exact release `X` (dev builds leave both
+  unset and set `DaemonStatus::is_release = false`, so dev/test daemons
+  never download release archives or mark release-mismatch updates
+  pending). `tools/dev/host-upgrade` now also upgrades the host's
+  `olo-pool-host` (using safe in-place `{"do":"upgrade"}` handover that
+  restores the previous symlink on any error or deferral without ever
+  stopping/restarting the running pool) and Olo-marked Armada skills
+  alongside `olo-rex-link`, `olo-armadad`, and Agent Screens. For
+  remote hosts under `olo-agent-armada`, Set Up Again… installs the
+  new daemon, helper, Token Pool (when installed), and Agent Screens
+  with `--tag X --no-chrome`, and the upgraded release daemon also
+  catches up Skills and Agent Screens automatically on start (parking
+  on inotify + condvar while any screen runs and completing when it
+  stops). Scratch integration tests in `apps/armadad/tests/host_sync.rs`
+  enable the worker on a non-default `OLO_ARMADA_STATE_DIR` via
+  `OLO_ARMADA_TEST_HOST_SYNC=1` + `OLO_ARMADA_TEST_RELEASE_TAG` against
+  stand-in helpers and never touch the live account, pool, or screens.
+- **A host's installed `~/.local/share/olo/desktop` bundle can lag
+  `olo-armadad` and break per-agent screen isolation (2026-12-10,
+  screens-shared).** `olo-armadad` isolates each agent's screens by
+  setting `OLO_SCREENS_STATE`, which `olo-screen` started honouring in
+  `5fcf3ed2f` (2026-12-08 09:29 UTC). A host whose dedicated account
+  (`olo-agent-armada`) still has an earlier bundle (such as
+  `2026.12.07-084b6a61`) runs a `olo-screen` that ignores
+  `OLO_SCREENS_STATE` and always reads `$HOME/.local/state/olo/screens`.
+  `olo-armadad` now checks `bin/olo-screen` for `OLO_SCREENS_STATE` and
+  fails closed when absent, `olo-rex-link screen --protocol` reports
+  `"screens-state"` only when supported, and Manage Host / Set Up Again
+  plans **Update Agent Screens** (`olo-rex-link screen install
+  --no-chrome` as the target account). To bring a host up to date once a
+  release carrying `5fcf3ed2f` (and this change) is published: stop any
+  running screens on that account (including agent screens under
+  `~/.local/state/olo-armada/run/r/*/olo-screens`, which `screen
+  install` now checks before replacing `olo-app-server`), then run
+  Manage Host ▸ Update (or Agent Screens ▸ Set Up Again), or as the
+  dedicated account run its `olo-rex-link screen install --no-chrome`.
+  `tools/dev/host-upgrade` updates only the calling user's `$HOME`, not
+  `olo-agent-armada`'s desktop bundle.

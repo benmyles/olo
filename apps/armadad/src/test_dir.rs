@@ -1,17 +1,22 @@
-//! A test's own folder, removed as it is dropped: when its test passes and when it fails (a
-//! panic's unwinding drops it too), so none is left standing in `/var/tmp`; a failed test's
-//! is kept, and its path said, only with `OLO_KEEP_TEST_DIRS=1`. Its name is random, so no
-//! test removes a folder it didn't make. It is its path wherever one is asked.
+//! Removes a test's scratch directory when the fixture is dropped, even after
+//! a panic. During a panic with `OLO_KEEP_TEST_DIRS=1`, it keeps the directory
+//! and prints its path. A random name gives each fixture its own directory.
 
 use std::path::{Path, PathBuf};
 
 pub(crate) struct TestDir(PathBuf);
 
 impl TestDir {
-    /// `/var/tmp/olo-oa-KIND-` and 12 random hex digits, made.
+    /// Use a short name under `OLO_ARMADAD_TEST_TMPDIR` so the daemon's Unix
+    /// socket fits under the runner's scratch directory.
     pub(crate) fn new(kind: &str) -> TestDir {
         let id = olo_armada_proto::new_id();
-        let dir = TestDir(PathBuf::from(format!("/var/tmp/olo-oa-{kind}-{}", &id[id.len() - 12..])));
+        let nonce = &id[id.len() - 12..];
+        let path = match std::env::var_os("OLO_ARMADAD_TEST_TMPDIR") {
+            Some(root) => PathBuf::from(root).join(format!("oa-{nonce}")),
+            None => PathBuf::from(format!("/var/tmp/olo-oa-{kind}-{nonce}")),
+        };
+        let dir = TestDir(path);
         std::fs::create_dir_all(&dir.0).unwrap();
         dir
     }

@@ -6,10 +6,10 @@
 //! answers from it: each window's looper is asked, and says what it has.
 //! Its frame times too, and the menu commands the app takes.
 
-use std::{path::PathBuf, time::Duration};
+use std::{path::PathBuf, time::{Duration, Instant}};
 
 use olo_interface::{Bounds, Pixels, SharedString, WindowCx, px};
-use olo_kit_base::commands::{self, FrameMark, FrameTimes, Menus, Query, UiNode, WindowReview, WindowTree};
+use olo_kit_base::commands::{self, FieldLabel, FrameMark, FrameTimes, Menus, Query, UiNode, WindowReview, WindowTree};
 
 pub use olo_interface::agent::Node;
 
@@ -147,10 +147,42 @@ fn whole_name(name: Option<String>, at: Bounds<Pixels>, cuts: &mut [(Bounds<Pixe
 /// Every window's tree. (Each looper shows what changed first, so the
 /// tree is the window as it would be drawn now.)
 fn trees() -> Vec<WindowTree> {
-    olo_interface::ask_windows(WAIT, |cx| {
+    trees_within(WAIT)
+}
+
+fn trees_within(wait: Duration) -> Vec<WindowTree> {
+    olo_interface::ask_windows(wait, |cx| {
         cx.flush_now();
         Some(tree(cx))
     })
+}
+
+fn field_labels(surface: u32) -> Option<Vec<FieldLabel>> {
+    olo_interface::ask_windows(WAIT, move |cx| {
+        if cx.surface_id() != Some(surface) {
+            return None;
+        }
+        cx.flush_now();
+        if !cx.is_window_active() {
+            return None;
+        }
+        let viewport = Bounds { origin: olo_interface::point(px(0.), px(0.)), size: cx.viewport_size() };
+        let fields = cx
+            .agent_nodes()
+            .into_iter()
+            .filter_map(|n| {
+                let shown = n.clip.map_or(n.bounds, |clip| n.bounds.intersect(&clip)).intersect(&viewport);
+                (n.enabled && matches!(n.role, "TextInput" | "PasswordInput" | "MultilineTextInput") && shown.size.width > px(0.) && shown.size.height > px(0.)).then(|| FieldLabel {
+                    role: n.role.into(),
+                    name: n.name.map(|name| name.trim().to_owned()),
+                    focused: n.focused,
+                })
+            })
+            .collect();
+        Some(fields)
+    })
+    .into_iter()
+    .next()
 }
 
 fn frames() -> Vec<FrameTimes> {
@@ -205,6 +237,24 @@ fn answer(query: Query) {
     match query {
         Query::Tree(reply) => {
             let _ = reply.send(trees());
+        }
+        Query::TreeAfterInput(reply) => {
+            let guard = commands::INPUT_TREE_HANG_GUARD;
+            let deadline = Instant::now() + guard;
+            let answer = olo_interface::wait_for_display_input(guard).then(|| trees_within(deadline.saturating_duration_since(Instant::now())));
+            let _ = reply.send(answer);
+        }
+        Query::WindowPicture(surface, reply) => {
+            let windows = olo_interface::ask_windows(WAIT, move |cx| {
+                (cx.surface_id() == Some(surface)).then(|| {
+                    cx.flush_now();
+                    cx.window_id()
+                })
+            });
+            let _ = reply.send(windows.first().is_some_and(|&id| olo_interface::wait_for_window_picture(id, Duration::from_millis(400))));
+        }
+        Query::FieldLabels(surface, reply) => {
+            let _ = reply.send(field_labels(surface));
         }
         // app_server's keyboard hints: the windows it names by surface,
         // what can be picked in each.

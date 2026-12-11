@@ -16,6 +16,7 @@ path = "src/bin/oa.rs"
 [dependencies]
 olo-crash.workspace = true
 olo-armada-proto.workspace = true
+olo-screen-fill-wire.workspace = true
 olo-armada-pty.workspace = true
 olo-armada-core.workspace = true
 olo-pqc = { workspace = true, features = ["tls"] }

@@ -1149,17 +1149,19 @@ where
     }
     let local = at - area.loc;
     if size > 1.0 {
-        let Some(shape) = crate::cursor::pictured(status) else { return Vec::new() };
-        let image = crate::cursor::image(shape, scale * size);
+        let Some(icon) = crate::cursor::pictured(status) else { return Vec::new() };
+        let (buffer, image) = crate::cursor::buffer(icon, scale * size);
         let corner = local.to_physical(scale) - Point::from((f64::from(image.hotspot.0), f64::from(image.hotspot.1)));
-        let side = image.size as i32;
-        return picture(renderer, corner, &crate::cursor::buffer(shape, scale * size), (side, side), None, Kind::Unspecified).map(CustomRenderElements::Overlay).into_iter().collect();
+        return picture(renderer, corner, &buffer, (image.size.0 as i32, image.size.1 as i32), None, Kind::Unspecified).map(CustomRenderElements::Overlay).into_iter().collect();
     }
-    let shape = crate::cursor::named(status).unwrap_or(crate::cursor::Shape::SystemDefault);
     let mut pointer = crate::drawing::PointerElement::default();
-    pointer.set_buffer(crate::cursor::buffer(shape, scale), crate::cursor::image(shape, scale).size as i32);
+    let named = crate::cursor::named(status).map(|icon| crate::cursor::buffer(icon, scale));
+    if let Some((buffer, image)) = named.as_ref() {
+        pointer.set_buffer(buffer.clone(), image);
+    }
     pointer.set_status(status.clone());
-    let location = (local - crate::cursor::hotspot(status).to_f64()).to_physical(scale).to_i32_round();
+    let hotspot = crate::cursor::hotspot(status, scale, named.as_ref().map(|(_, image)| image.as_ref()));
+    let location = (local.to_physical(scale) - hotspot).to_i32_round();
     pointer.render_elements(renderer, location, scale.into(), 1.0)
 }
 
@@ -1167,14 +1169,20 @@ where
 /// its picture with its top left at the buffer's, its hotspot where the
 /// session says, at `scale` (the built-in cursor for a named shape, else
 /// the client's surface).
-pub fn cursor_picture<R>(renderer: &mut R, scale: f64, status: &smithay::input::pointer::CursorImageStatus) -> Vec<CustomRenderElements<R>>
+pub fn cursor_picture<R>(
+    renderer: &mut R,
+    scale: f64,
+    status: &smithay::input::pointer::CursorImageStatus,
+    named: Option<&(MemoryRenderBuffer, std::sync::Arc<crate::cursor::Image>)>,
+) -> Vec<CustomRenderElements<R>>
 where
     R: Renderer + ImportAll + ImportMem,
     R::TextureId: smithay::backend::renderer::Texture + Clone + Send + 'static,
 {
-    let shape = crate::cursor::named(status).unwrap_or(crate::cursor::Shape::SystemDefault);
     let mut pointer = crate::drawing::PointerElement::default();
-    pointer.set_buffer(crate::cursor::buffer(shape, scale), crate::cursor::image(shape, scale).size as i32);
+    if let Some((buffer, image)) = named {
+        pointer.set_buffer(buffer.clone(), image);
+    }
     pointer.set_status(status.clone());
     pointer.render_elements(renderer, Point::<i32, Physical>::from((0, 0)), scale.into(), 1.0)
 }

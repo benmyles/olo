@@ -3,6 +3,7 @@
 use jiff::civil::{Date, DateTime, Time};
 
 pub use olo_kit::widgets::month::{Day, MONTHS, WEEKDAYS};
+use olo_kit::widgets::month::{DateOrder, date_order};
 
 pub fn day_of(d: Date) -> Day {
     Day::new(d.year() as i32, d.month() as u8, d.day() as u8)
@@ -12,71 +13,60 @@ pub fn date_of(d: Day) -> Date {
     jiff::civil::date(d.year as i16, d.month as i8, d.day as i8)
 }
 
-pub fn month_name(d: Date) -> &'static str {
-    MONTHS[(d.month() as usize + 11) % 12]
-}
-
 pub fn weekday_name(d: Date) -> &'static str {
-    WEEKDAYS[d.weekday().to_monday_zero_offset() as usize]
+    day_of(d).weekday_name(false)
 }
 
-/// "November 2026".
-pub fn month_year(d: Date) -> String {
-    format!("{} {}", month_name(d), d.year())
+pub fn weekday_short(d: Date) -> &'static str {
+    day_of(d).weekday_name(true)
 }
 
-/// "Wednesday, November 18, 2026".
+pub fn weekday_initial(d: Date) -> &'static str {
+    let short = weekday_short(d);
+    &short[..short.chars().next().map_or(0, char::len_utf8)]
+}
+
 pub fn long_day(d: Date) -> String {
     day_of(d).said()
 }
 
-/// A month's short name: "Nov".
-fn short_month(d: Date) -> &'static str {
-    &month_name(d)[..3]
+pub fn named_day(d: Date, short: bool, year: bool) -> String {
+    let day = day_of(d);
+    format!("{}, {}", day.weekday_name(short), day.date(short, year))
 }
 
-/// "November 2026", "Nov 2026": longest first, for a place with less
-/// room.
 pub fn month_forms(d: Date) -> Vec<String> {
-    vec![month_year(d), format!("{} {}", short_month(d), d.year())]
+    let day = day_of(d);
+    vec![day.month_year(false), day.month_year(true)]
 }
 
-/// "Wednesday, November 18, 2026", "Wed, Nov 18, 2026", "Nov 18, 2026",
-/// "Nov 18": longest first.
 pub fn day_forms(d: Date) -> Vec<String> {
-    vec![
-        long_day(d),
-        format!("{}, {} {}, {}", &weekday_name(d)[..3], short_month(d), d.day(), d.year()),
-        format!("{} {}, {}", short_month(d), d.day(), d.year()),
-        format!("{} {}", short_month(d), d.day()),
-    ]
+    let day = day_of(d);
+    vec![long_day(d), named_day(d, true, true), day.date(true, true), day.date(true, false)]
 }
 
-/// [`days_span`], then with short months, then without the year
-/// ("Nov 16 – 22"): longest first.
 pub fn span_forms(first: Date, last: Date) -> Vec<String> {
-    let (a, b) = (short_month(first), short_month(last));
-    let short = if first.year() != last.year() {
-        format!("{a} {}, {} – {b} {}, {}", first.day(), first.year(), last.day(), last.year())
-    } else if first.month() != last.month() {
-        format!("{a} {} – {b} {}, {}", first.day(), last.day(), last.year())
-    } else {
-        format!("{a} {} – {}, {}", first.day(), last.day(), last.year())
-    };
-    let shortest = if first.month() != last.month() { format!("{a} {} – {b} {}", first.day(), last.day()) } else { format!("{a} {} – {}", first.day(), last.day()) };
-    vec![days_span(first, last), short, shortest]
+    let other_year = first.year() != last.year();
+    vec![days_span(first, last), span(first, last, true, true), span(first, last, true, other_year)]
 }
 
-/// "November 16 – 22, 2026", "November 30 – December 6, 2026",
-/// "December 28, 2026 – January 3, 2027".
 pub fn days_span(first: Date, last: Date) -> String {
-    if first.year() != last.year() {
-        format!("{} {}, {} – {} {}, {}", month_name(first), first.day(), first.year(), month_name(last), last.day(), last.year())
-    } else if first.month() != last.month() {
-        format!("{} {} – {} {}, {}", month_name(first), first.day(), month_name(last), last.day(), last.year())
-    } else {
-        format!("{} {} – {}, {}", month_name(first), first.day(), last.day(), last.year())
+    span(first, last, false, true)
+}
+
+fn span(first: Date, last: Date, short: bool, year: bool) -> String {
+    let (first, last) = (day_of(first), day_of(last));
+    let order = date_order();
+    if first.year == last.year && first.month == last.month && order != DateOrder::YearMonthDay {
+        let month = first.month_name(short);
+        return match (order, year) {
+            (DateOrder::MonthDayYear, true) => olo_kit::tr!("{2} {0} – {1}, {3}", first.day, last.day, month, last.year),
+            (DateOrder::MonthDayYear, false) => olo_kit::tr!("{2} {0} – {1}", first.day, last.day, month),
+            (_, true) => olo_kit::tr!("{0} – {1} {2} {3}", first.day, last.day, month, last.year),
+            (_, false) => olo_kit::tr!("{0} – {1} {2}", first.day, last.day, month),
+        };
     }
+    format!("{} – {}", first.date(short, year && first.year != last.year), last.date(short, year))
 }
 
 /// "14:05", or "2:05 PM" ("2 PM" on the hour).
@@ -96,7 +86,7 @@ pub fn hour(h: i8, h24: bool) -> String {
 /// "14:00 – 15:30", for an event on one day; with the days where it's on
 /// more than one, or all day.
 pub fn when(start: DateTime, end: DateTime, all_day: bool, h24: bool) -> String {
-    let short = |d: Date| format!("{} {} {}", &weekday_name(d)[..3], &month_name(d)[..3], d.day());
+    let short = |d: Date| format!("{} {}", weekday_short(d), day_of(d).date(true, false));
     if all_day {
         let last = end.date().yesterday().unwrap_or(end.date()).max(start.date());
         return if last == start.date() { olo_kit::tr!("{}, all day", short(last)) } else { format!("{} – {}", short(start.date()), short(last)) };
@@ -114,9 +104,28 @@ mod tests {
     use jiff::civil::date;
 
     #[test]
+    fn german_week_title_marks_both_days() {
+        const CASE: &str = "OLO_CALENDAR_TEST_GERMAN_WEEK";
+        if std::env::var_os(CASE).is_none() {
+            let out = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "words::tests::german_week_title_marks_both_days", "--nocapture"])
+                .env(CASE, "1")
+                .env("LC_ALL", "de_DE.UTF-8")
+                .env("LC_TIME", "en_US.UTF-8")
+                .env("LANG", "en_US.UTF-8")
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+            return;
+        }
+        olo_kit::words::set("de");
+        let forms = span_forms(date(2026, 12, 7), date(2026, 12, 13));
+        assert_eq!(forms, ["7.–13. Dezember 2026", "7.–13. Dez. 2026", "7.–13. Dez."]);
+    }
+
+    #[test]
     fn said() {
         let d = date(2026, 11, 18);
-        assert_eq!((month_year(d), long_day(d)), ("November 2026".to_owned(), "Wednesday, November 18, 2026".to_owned()));
         assert_eq!(date_of(day_of(d)), d);
         assert_eq!(days_span(date(2026, 11, 16), date(2026, 11, 22)), "November 16 – 22, 2026");
         assert_eq!(days_span(date(2026, 11, 30), date(2026, 12, 6)), "November 30 – December 6, 2026");

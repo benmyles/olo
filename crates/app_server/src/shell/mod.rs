@@ -265,6 +265,7 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
                 window.0.on_commit();
 
                 if &root == surface {
+                    place_resized_window(&mut self.space, surface, &window);
                     // Drawn since it came to the front of its group: it
                     // shows (`Decoration::fronting`).
                     if window.decorated() && groups::drew_while_fronting(&mut window.decoration()) {
@@ -290,6 +291,9 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
                     // calling unfullscreen_request, so drop our fullscreen
                     // flag and output slot too.
                     let (appeared, unmapped) = shown_transition(surface);
+                    if unmapped {
+                        self.screen_fill_surface_gone(surface);
+                    }
                     if appeared {
                         if window.meta().refit_on_map.replace(false) {
                             self.refit(&window);
@@ -536,6 +540,46 @@ pub struct SurfaceData {
     pub resize_state: ResizeState,
     /// The size the window was last kept on screen at.
     pub fitted: Option<Size<i32, Logical>>,
+}
+
+// Smithay runs post-commit hooks before CompositorHandler::commit.
+// Window::on_commit refreshes the geometry, so place the resized window
+// after it runs. Use the new size to hold the opposite edges in place.
+fn place_resized_window(space: &mut Space<WindowElement>, surface: &WlSurface, window: &WindowElement) {
+    let resize = with_states(surface, |states| {
+        match states.data_map.get::<RefCell<SurfaceData>>()?.borrow().resize_state {
+            ResizeState::Resizing(data) => Some((data, None)),
+            ResizeState::WaitingForFinalAck(released, _) | ResizeState::WaitingForCommit(released) => Some((released.resize, Some(released.location))),
+            ResizeState::NotResizing => None,
+        }
+    });
+    let Some((resize, anchored_at)) = resize else { return };
+    let Some(loc) = space.element_location(window) else { return };
+    let moved_after_release = anchored_at.is_some_and(|at| at != loc);
+
+    let mut new_loc = loc;
+    if !moved_after_release && resize.edges.intersects(ResizeEdge::TOP_LEFT) {
+        let size = window.0.geometry().size;
+        if resize.edges.intersects(ResizeEdge::LEFT) {
+            new_loc.x = resize.initial_window_location.x + resize.initial_window_size.w - size.w;
+        }
+        if resize.edges.intersects(ResizeEdge::TOP) {
+            new_loc.y = resize.initial_window_location.y + resize.initial_window_size.h - size.h;
+        }
+        if loc != new_loc {
+            space.relocate_element(window, new_loc);
+        }
+    }
+    if anchored_at.is_some_and(|at| at != new_loc) {
+        with_states(surface, |states| {
+            let mut data = states.data_map.get::<RefCell<SurfaceData>>().unwrap().borrow_mut();
+            if moved_after_release {
+                data.resize_state = ResizeState::NotResizing;
+            } else if let ResizeState::WaitingForFinalAck(released, _) | ResizeState::WaitingForCommit(released) = &mut data.resize_state {
+                released.location = new_loc;
+            }
+        });
+    }
 }
 
 /// When a window first takes a size, or the app resizes it, slide it so

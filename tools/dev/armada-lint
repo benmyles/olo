@@ -47,7 +47,7 @@
 # its agents, board, jobs, vault and pins), `empty` (no project yet: what a host just set
 # up shows), or `terminals` (Website, and the tree an app from before ARMADA-HOST-12 made
 # for terminals opened with no project, holding one: the project "Terminals" of a host
-# updated since).
+# updated since), or `screens` (two stopped screen records owned by the lead).
 #
 # The seed is a made-up person's, "dana", the same every run: its daemon, its `oa`
 # calls and the app it runs are given USER and LOGNAME, so nothing it shows (the status
@@ -142,6 +142,10 @@ else
   place_sockets || OLO_ARMADA_SOCK="$state/armadad.sock"
 fi
 export OLO_ARMADA_SOCK
+if [ "${ARMADA_LINT_SEED:-full}" = screens ]; then
+  export OLO_HOST_DESKTOP="$HOME/.local/share/olo/desktop" XDG_STATE_HOME="$HOME/.local/state"
+  unset OLO_SCREENS_STATE OLO_SCREENS_STATE_FOR
+fi
 ended() {
   # (Run by hand with no ARMADA_BIN, its oa is the one beside the PATH's olo-armada, which
   # an installed desktop may not have: said, not left silent with the jobs running.)
@@ -517,6 +521,44 @@ if [ "$holds" = empty ]; then
 fi
 # (Every agent and terminal is in a project, made first.)
 oa project create Website --folder "$cwd"
+if [ "$holds" = screens ]; then
+  # Use kept screen records so the tree and the Screens tab have rows
+  # without starting a screen session on each lint worker.
+  desktop="$HOME/.local/share/olo/desktop"
+  if [ "$failed" -ne 0 ] || ! mkdir -p "$desktop/bin" "$desktop/share/olo" ||
+     ! [ -x "$bin/olo-screen" ] || ! ln -s "$(realpath "$bin/olo-screen")" "$desktop/bin/olo-screen"; then
+    echo "armada-lint: the screen fixture needs the tree's olo-screen build" >&2
+    ended "$daemon"
+    exit 1
+  fi
+  oa agent add website lead --cli command --role lead --cwd "$cwd" --start -- /bin/sleep 3600
+  if [ "$failed" -ne 0 ] || ! "$host/oa" list --tree website --json |
+    /usr/bin/python3 -c '
+import json, pathlib, re, sys
+agent, = json.load(sys.stdin)["data"]["data"]
+agent_id = agent["agent_id"]
+assert agent["handle"] == "lead" and re.fullmatch(r"[0-9a-f-]{36}", agent_id)
+root = pathlib.Path(sys.argv[1], "agents", agent_id, "xdg-state", "olo", "screens")
+for name, title in (("storefront", "Storefront"), ("review", "Review notes")):
+    folder = root / name
+    folder.mkdir(parents=True)
+    (folder / "screen.json").write_text(json.dumps(dict(width=1440, height=900, scale=1.0, sound=False)))
+    (folder / "title").write_text(title)
+' "$state" ||
+     ! "$host/oa" status --json | /usr/bin/python3 -c 'import json, sys; print(json.load(sys.stdin)["data"]["data"]["version"])' >"$desktop/share/olo/version" ||
+     ! "$host/oa" screen list --json | /usr/bin/python3 -c '
+import json, sys
+screens = json.load(sys.stdin)["data"]["data"]
+assert {(s["name"], s["assigned_agent"], s["running"]) for s in screens} == {("Storefront", "lead", False), ("Review notes", "lead", False)}
+'; then
+    echo "armada-lint: its daemon did not list the two kept screens" >&2
+    ended "$daemon"
+    exit 1
+  fi
+  [ "${1:-}" = seed ] && { trap - INT TERM HUP; echo "$daemon"; exit 0; }
+  "$bin/olo-armada" --tab screens --show-stopped "$@"
+  exit $?
+fi
 if [ "$holds" = terminals ]; then
   printf '{"tree_id":"terminals","name":"terminals","root_cwd":"%s"}\n' "$HOME" >"$state/terminals.json"
   oa tree create "$state/terminals.json"
