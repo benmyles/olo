@@ -695,6 +695,7 @@ impl ArmadaEngine {
                 *screen_id = None;
                 Ok(())
             }
+            Request::VaultShare { .. } => Err(("vault_share_is_a_persons".into(), "Only people can change Vault sharing.".into())),
 
             // A person's alone: signing in, the pool, the skills, profiles and presence, the host's
             // folders, terminals' input, colours and what their programs copied, making trees
@@ -710,6 +711,9 @@ impl ArmadaEngine {
             | Request::FsList { .. }
             | Request::PathLimitsRemove
             | Request::HostSyncRetry
+            | Request::VaultActivate
+            | Request::VaultImportPrivate(_)
+            | Request::VaultRemoveMany { .. }
             | Request::TempClean { .. }
             | Request::MessageHistory { .. }
             | Request::ProfileGet { .. }

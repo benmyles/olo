@@ -66,6 +66,8 @@ mod sent_about;
 mod slot_size;
 #[path = "vault_keys.rs"]
 mod vault_keys;
+#[path = "vault_requests.rs"]
+mod vault_requests;
 #[path = "waits.rs"]
 mod waits;
 
@@ -79,7 +81,8 @@ use crate::harness::{
 use crate::jobs::JobRunner;
 use crate::redact::redact_text;
 use crate::screens::ScreenManager;
-use crate::vault::VaultCrypto;
+use crate::vault_backend::{self, Backend};
+use crate::vault_store::{FieldUse, VaultAccess};
 
 pub(crate) const PUSH_QUEUE_CAP: usize = 512;
 
@@ -279,7 +282,7 @@ pub struct ArmadaEngine {
     pub screens: Arc<ScreenManager>,
     screen_fill_previews: Mutex<Vec<ScreenFillPreview>>,
     pub agy_auth: Arc<AgyAuthManager>,
-    pub vault_crypto: Arc<VaultCrypto>,
+    pub(crate) vault: vault_backend::Vault,
     /// Each running agent's own sockets.
     pub endpoints: crate::endpoints::Endpoints,
     /// The people's app runs' keys channels.
@@ -1098,7 +1101,7 @@ impl ArmadaEngine {
         let jobs = Arc::new(JobRunner::new(db.clone(), state_dir.clone(), push_subs.clone(), ptys.clone()));
         let screens = Arc::new(ScreenManager::new(db.clone(), &home_dir, runtime));
         let agy_auth = Arc::new(AgyAuthManager::new(state_dir.clone(), home_dir.clone()));
-        let vault_crypto = Arc::new(VaultCrypto::open(&state_dir).map_err(std::io::Error::other)?);
+        let (vault, vault_wake) = vault_backend::Vault::open(&state_dir, &home_dir, db.vault_was_moved()?)?;
         let endpoints = crate::endpoints::Endpoints::new(&agents, &state_dir);
         let people = presence::People::new(push_subs.clone());
         let host_sync = Arc::new(crate::host_sync::HostSync::new(&home_dir, &state_dir));
@@ -1112,7 +1115,7 @@ impl ArmadaEngine {
             screens,
             screen_fill_previews: Mutex::new(Vec::new()),
             agy_auth,
-            vault_crypto,
+            vault,
             endpoints,
             keys: crate::keys::KeysRegistry::default(),
             files: files::Files::default(),
@@ -1220,6 +1223,7 @@ impl ArmadaEngine {
         }
         engine.vault_became_shared_once();
         engine.settle_old_terminals(true);
+        vault_backend::worker(&engine, vault_wake)?;
         engine.start_pty_monitor_thread();
         Ok(engine)
     }
@@ -5222,7 +5226,8 @@ impl ArmadaEngine {
                 Ok(ResponseData::AgyLoginSession(sess))
             }
 
-            req @ (Request::VaultList { .. } | Request::VaultImport { .. } | Request::VaultRemove { .. } | Request::VaultGrant { .. } | Request::VaultRevoke { .. } | Request::VaultRead { .. }) => {
+            Request::VaultImportPrivate(item) => self.vault_request(caller, item.with_share(olo_armada_proto::VaultShare::Off)),
+            req @ (Request::VaultList { .. } | Request::VaultImport { .. } | Request::VaultRemove { .. } | Request::VaultRemoveMany { .. } | Request::VaultActivate | Request::VaultShare { .. } | Request::VaultGrant { .. } | Request::VaultRevoke { .. } | Request::VaultRead { .. }) => {
                 self.vault_request(caller, req)
             }
             // (Answered before this, by `handle`: `files::request`.)
@@ -6424,140 +6429,6 @@ impl ArmadaEngine {
     /// a thread is given). A project's Vault is every agent's of it: any of them lists it,
     /// adds to it and reads it (`access` holds each to its own project); an item is removed
     /// by a person, or by the agent that added it.
-    #[inline(never)]
-    fn vault_request(&self, caller: &CallerContext, req: Request) -> Result<ResponseData, (String, String)> {
-        let dbe = |e: crate::db::DbError| e.refusal();
-        match req {
-            Request::VaultList { tree_id, from_shell, .. } => {
-                let mut snap = self.build_vault_snapshot(&tree_id).map_err(dbe)?;
-                // (Said once to a person's `oa vault list`; an agent was told in its events,
-                // and its shell isn't told again.)
-                if from_shell {
-                    if self.resolve_caller_agent(caller)?.is_none() {
-                        snap.became_shared = self.db.vault_became_shared_for_shell(&tree_id).map_err(dbe)?;
-                    } else if let Some(became) = snap.became_shared.as_mut() {
-                        became.shell_told = true;
-                    }
-                }
-                Ok(ResponseData::VaultSnapshot(snap))
-            }
-
-            Request::VaultImport { tree_id, title, category, url, username, source_op_ref, fields } => {
-                // (An app or `oa` that calls the Vault the lead's: a person adding there
-                // believes one agent will read what every agent of the project can.)
-                if caller.wire.is_some_and(|wire| wire < olo_armada_proto::VAULT_SHARED_WIRE) {
-                    return Err(("vault_client_too_old".into(), "This host’s Vault is now shared with every agent of a project. Update Olo Agent Armada on this computer to add to it.".into()));
-                }
-                let caller_agent = self.resolve_caller_agent(caller)?;
-                // (Where it came from is a person's word: an agent's would stand in the tab as
-                // "imported from" a store it never read.)
-                if caller_agent.is_some() && source_op_ref.as_deref().is_some_and(|s| !s.trim().is_empty()) {
-                    return Err(("vault_forbidden".into(), "Importing from Passwords or 1Password is a person’s to do: add the item with `oa vault add`.".into()));
-                }
-                if title.trim().is_empty() {
-                    return Err(("invalid_request".into(), "An item in the Vault needs a title.".into()));
-                }
-                let item_id = olo_armada_proto::short_id("vi");
-                let field_keys: Vec<String> = fields.iter().map(|f| f.key.clone()).collect();
-                let sealed = self.vault_crypto.seal_fields(&tree_id, &item_id, &fields).map_err(|e| ("vault_crypto".into(), e))?;
-                drop(fields);
-                let created_by =
-                    caller_agent.as_ref().map(|a| a.manifest.handle.clone()).or_else(|| caller.user.as_ref().map(|u| u.handle.clone()).filter(|h| !h.trim().is_empty())).unwrap_or_else(|| "a person".into());
-                let summary = self
-                    .db
-                    .upsert_vault_item(
-                        &item_id,
-                        &tree_id,
-                        title.trim(),
-                        if category.trim().is_empty() { "LOGIN" } else { category.trim() },
-                        url.as_deref().filter(|s| !s.trim().is_empty()),
-                        username.as_deref().filter(|s| !s.trim().is_empty()),
-                        source_op_ref.as_deref().filter(|s| !s.trim().is_empty()),
-                        &field_keys,
-                        &sealed,
-                        (&created_by, caller_agent.as_ref().map(|a| a.agent_id.as_str())),
-                    )
-                    .map_err(dbe)?;
-                let _ = self.db.record_audit(
-                    caller.user.as_ref(),
-                    if summary.source_op_ref.is_some() { "vault_import" } else { "vault_add" },
-                    &format!("{tree_id}/{item_id}"),
-                    serde_json::json!({ "title": summary.title, "by": created_by, "source_op_ref": summary.source_op_ref, "fields": field_keys }),
-                );
-                if let Ok(snap) = self.build_vault_snapshot(&tree_id) {
-                    self.broadcast(ServerPush::VaultUpdated(snap));
-                }
-                Ok(ResponseData::VaultItem(summary))
-            }
-
-            Request::VaultRemove { tree_id, item_id } => {
-                let caller_agent = self.resolve_caller_agent(caller)?;
-                let stored = self.db.get_vault_item(&tree_id, &item_id).map_err(|_| ("not_found".to_owned(), format!("This project’s Vault has no item `{item_id}`.")))?;
-                // (An item others use isn't taken away by another agent's mistake: a person
-                // removes any; an agent, what it added, known by its id, not its name.)
-                if let Some(me) = &caller_agent
-                    && stored.created_by_agent.as_deref() != Some(me.agent_id.as_str())
-                {
-                    return Err((
-                        "vault_forbidden".into(),
-                        format!("`{}` may remove only what it added: “{}” was added by {}.", me.manifest.handle, stored.summary.title, stored.summary.created_by),
-                    ));
-                }
-                if !self.db.remove_vault_item(&tree_id, &item_id).map_err(dbe)? {
-                    return Err(("not_found".into(), format!("This project’s Vault has no item `{item_id}`.")));
-                }
-                let by = caller_agent.as_ref().map(|a| a.manifest.handle.clone());
-                let _ = self.db.record_audit(caller.user.as_ref(), "vault_remove", &format!("{tree_id}/{item_id}"), serde_json::json!({ "title": stored.summary.title, "agent": by }));
-                if let Ok(snap) = self.build_vault_snapshot(&tree_id) {
-                    self.broadcast(ServerPush::VaultUpdated(snap));
-                }
-                Ok(ResponseData::Ok)
-            }
-
-            // (An older sender's, from when an item was shared with one agent at a time.)
-            Request::VaultGrant { .. } | Request::VaultRevoke { .. } => Err((
-                "vault_shares_gone".into(),
-                "There are no shares in this host’s Vault any more: what is in a project’s Vault, every agent of it can use. (This app or `oa` is older than the host: update it.)".into(),
-            )),
-
-            Request::VaultRead { tree_id, item_id, field, .. } => {
-                let caller_agent = self.resolve_caller_agent(caller)?;
-                let stored = self.db.get_vault_item(&tree_id, &item_id).map_err(|_| ("not_found".to_owned(), format!("This project’s Vault has no item `{item_id}`.")))?;
-                let fields = self.vault_crypto.unseal_fields(&tree_id, &item_id, &stored.sealed_fields).map_err(|e| ("vault_crypto".into(), e))?;
-                // (A private SSH key is used through the agent's SSH agent, never read.)
-                let fields = Self::without_private_keys(fields);
-                // (Who read what, kept: a password an agent has read, it may still have once
-                // the item is removed, and this says which agents to think of.)
-                if let Some(me) = &caller_agent {
-                    let _ = self.db.record_audit(None, "vault_read", &format!("{tree_id}/{item_id}"), serde_json::json!({ "agent": me.manifest.handle, "field": field }));
-                }
-                if let Some(req_field) = field {
-                    let mut found = vault_keys::field_named(fields, &req_field).ok_or_else(|| {
-                        (
-                            "vault_field_forbidden".into(),
-                            format!(
-                                "“{}” has no field `{req_field}`, or it is an SSH key (an SSH key in the Vault is used by `ssh` and `git` through the agent’s SSH agent, and never read)",
-                                stored.summary.title
-                            ),
-                        )
-                    })?;
-                    Ok(ResponseData::VaultSecret(VaultSecretValue {
-                        item_id: stored.summary.item_id,
-                        title: stored.summary.title,
-                        field: std::mem::take(&mut found.key),
-                        value: std::mem::take(&mut found.value),
-                    }))
-                } else {
-                    let mut summary = stored.summary;
-                    summary.field_keys = fields.iter().map(|f| f.key.clone()).collect();
-                    Ok(ResponseData::VaultItemDetail(VaultItemDetail { item: summary, fields }))
-                }
-            }
-            // (Only those `dispatch` hands over come here.)
-            _ => Err(("invalid_request".into(), "not a vault request".into())),
-        }
-    }
-
     /// Agent Screens' requests (`dispatch`'s, kept out of its frame): an agent's screens run
     /// in its run, the account's in none.
     #[inline(never)]
@@ -6650,16 +6521,19 @@ impl ArmadaEngine {
                 let Some((tree_id, _)) = self.screen_owner(&screen_id) else {
                     return Ok(ResponseData::VaultSnapshot(VaultSnapshot { shared_with_project: true, ..VaultSnapshot::default() }));
                 };
-                Ok(ResponseData::VaultSnapshot(self.build_vault_snapshot(&tree_id).map_err(dbe)?))
+                Ok(ResponseData::VaultSnapshot(self.build_vault_snapshot(&tree_id, self.resolve_caller_agent(caller)?.is_some())?))
             }
 
             Request::ScreenGuardedVaultFill { screen_id, item_id, field, destination } => {
                 let (tree_id, _) = self.screen_owner(&screen_id).ok_or_else(|| ("screen_unassigned".to_owned(), "The chosen screen has no project Vault.".into()))?;
+                let agent = self.resolve_caller_agent(caller)?;
+                let access = VaultAccess {
+                    agent: agent.is_some(),
+                    reported_actor: agent.as_ref().map(|a| a.manifest.handle.clone()).or_else(|| caller.user.as_ref().map(|u| u.handle.clone())).unwrap_or_else(|| "a person".into()),
+                };
                 self.guarded_screen_fill(caller, &screen_id, destination, || {
-                    let stored = self.db.get_vault_item(&tree_id, &item_id).map_err(|_| ("not_found".into(), "The chosen Vault item is missing.".into()))?;
-                    let fields = self.vault_crypto.unseal_fields(&tree_id, &item_id, &stored.sealed_fields).map_err(|_| ("vault_crypto".into(), "Could not open the Vault item.".into()))?;
-                    let mut found = vault_keys::field_named(Self::without_private_keys(fields), &field)
-                        .ok_or_else(|| ("vault_field_forbidden".into(), "The chosen Vault field is missing or is an SSH key.".into()))?;
+                    let mut detail = self.read_vault(&tree_id, &item_id, Some(&field), &access, FieldUse::Fill)?;
+                    let mut found = detail.fields.pop().ok_or_else(|| ("vault_field_forbidden".into(), "The chosen Vault field is missing.".into()))?;
                     Ok(std::mem::take(&mut found.value))
                 })
             }
@@ -8247,24 +8121,15 @@ impl ArmadaEngine {
         }
     }
 
-    /// Project `tree_id`'s Vault, as everyone the Vault lets has it: every agent of the
-    /// project, and people.
-    fn build_vault_snapshot(&self, tree_id: &str) -> Result<VaultSnapshot, crate::db::DbError> {
-        Ok(VaultSnapshot {
-            tree_id: tree_id.to_owned(),
-            owner_handle: self.tree_owner_handle(tree_id),
-            items: self.db.list_vault_items(tree_id)?,
-            shared_with_project: true,
-            became_shared: self.db.vault_became_shared(tree_id)?,
-        })
-    }
-
     /// The update that made each project's Vault every agent's of it, made once: for each
     /// project with items, how many only its lead could use then (and of them, how many were
     /// SSH keys, which sign where a password is only read) is counted and kept; then said
     /// in an event in the project (`DaemonNotice`, which every build reads), raised once.
     fn vault_became_shared_once(&self) {
-        if !self.db.vault_sharing_recorded().unwrap_or(true) {
+        let backend = self.vault.backend.read().unwrap();
+        if let Backend::Legacy(crypto) = &*backend
+            && !self.db.vault_sharing_recorded().unwrap_or(true)
+        {
             let mut projects: Vec<(String, u32, u32)> = Vec::new();
             for (tree, item, leads_alone) in self.db.vault_items_before_sharing().unwrap_or_default() {
                 if projects.last().is_none_or(|p| p.0 != tree) {
@@ -8272,7 +8137,7 @@ impl ArmadaEngine {
                 }
                 let key = || {
                     let sealed = self.db.get_vault_item(&tree, &item).ok();
-                    sealed.and_then(|s| self.vault_crypto.unseal_fields(&tree, &item, &s.sealed_fields).ok()).is_some_and(|fields| fields.iter().any(|f| olo_ssh_sign::looks_like_private_key(&f.value)))
+                    sealed.and_then(|s| crypto.unseal_fields(&tree, &item, &s.sealed_fields).ok()).is_some_and(|fields| fields.iter().any(|f| olo_ssh_sign::looks_like_private_key(&f.value)))
                 };
                 if let Some(counted) = projects.last_mut().filter(|_| leads_alone) {
                     counted.1 += 1;
@@ -8661,12 +8526,22 @@ fn keep_going_by(policy: &olo_armada_proto::AgentPolicy, before: Option<&olo_arm
 }
 
 /// SHA-256 of this daemon's executable, read once ([`DaemonStatus::build_sha256`]).
-fn own_build_sha256() -> Option<String> {
+pub(crate) fn own_build_sha256() -> Option<String> {
     use sha2::Digest as _;
     static SUM: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
     SUM.get_or_init(|| {
-        let bytes = std::fs::read(std::env::current_exe().ok()?).ok()?;
-        Some(sha2::Sha256::digest(&bytes).iter().map(|b| format!("{b:02x}")).collect())
+        // The installed name may already point to a newer build.
+        let mut file = std::fs::File::open("/proc/self/exe").ok()?;
+        let mut hash = sha2::Sha256::new();
+        let mut buffer = [0; 65536];
+        loop {
+            let n = std::io::Read::read(&mut file, &mut buffer).ok()?;
+            if n == 0 {
+                break;
+            }
+            hash.update(&buffer[..n]);
+        }
+        Some(hash.finalize().iter().map(|b| format!("{b:02x}")).collect())
     })
     .clone()
 }
@@ -13087,6 +12962,7 @@ for i in range(0, len(args), 2):
                 id: 3,
                 caller: CallerContext::operator(),
                 request: Request::VaultImport {
+                    share: Default::default(),
                     tree_id: "website".into(),
                     title: format!("Item {n}"),
                     category: "login".into(),
@@ -13905,6 +13781,7 @@ for i in range(0, len(args), 2):
             id: 2,
             caller: CallerContext::operator(),
             request: Request::VaultImport {
+                share: Default::default(),
                 tree_id: "website".into(),
                 title: "Deploy key".into(),
                 category: "SSH_KEY".into(),
@@ -14660,6 +14537,8 @@ for i in range(0, len(args), 2):
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    include!("vault_engine_tests.rs");
+
     /// A project and its agents (`lead`, `qa`, `b-2`), and another project (`shop`, its
     /// `clerk`), each agent with its sockets open.
     fn two_projects() -> (Arc<ArmadaEngine>, TestDir) {
@@ -14683,7 +14562,7 @@ for i in range(0, len(args), 2):
         let added = eng.handle(RpcEnvelope {
             id: 2,
             caller: caller.clone(),
-            request: Request::VaultImport { tree_id: tree_id.into(), title: title.into(), category: "LOGIN".into(), url: None, username: None, source_op_ref: None, fields },
+            request: Request::VaultImport { share: Default::default(), tree_id: tree_id.into(), title: title.into(), category: "LOGIN".into(), url: None, username: None, source_op_ref: None, fields },
         });
         match added.data {
             Some(ResponseData::VaultItem(item)) => Ok(item.item_id),
@@ -14815,7 +14694,7 @@ for i in range(0, len(args), 2):
 
         let remove = |caller: &CallerContext| eng.handle(RpcEnvelope { id: 4, caller: caller.clone(), request: Request::VaultRemove { tree_id: "website".into(), item_id: item.clone() } });
         let refused = remove(&b2);
-        assert_eq!(refused.error.as_deref(), Some("`b-2` may remove only what it added: “Staging admin” was added by qa."));
+        assert!(refused.error.is_some_and(|e| e.contains("`b-2`") && e.contains("Staging admin") && e.contains("qa")), "the refusal should name the caller, item and creator");
         // (Pruned and made again under its name: another agent.)
         assert!(eng.handle(RpcEnvelope { id: 5, caller: CallerContext::operator(), request: Request::AgentPrune { tree_id: "website".into(), handle: "qa".into(), agent_id: None } }).ok);
         let mut again = AgentManifest::minimal("website", "qa", CliKind::Codex, "/var/tmp");
@@ -14834,6 +14713,7 @@ for i in range(0, len(args), 2):
             id: 8,
             caller: b2.clone(),
             request: Request::VaultImport {
+                share: Default::default(),
                 tree_id: "website".into(),
                 title: "From Passwords".into(),
                 category: "LOGIN".into(),
@@ -14955,7 +14835,7 @@ for i in range(0, len(args), 2):
             std::io::BufReader::new(&conn).read_line(&mut answer).unwrap();
             serde_json::from_str(&answer).unwrap()
         };
-        let add = Request::VaultImport { tree_id: "website".into(), title: "Staging".into(), category: "LOGIN".into(), url: None, username: None, source_op_ref: None, fields: vec![vault_field("password", "p")] };
+        let add = Request::VaultImport { share: Default::default(), tree_id: "website".into(), title: "Staging".into(), category: "LOGIN".into(), url: None, username: None, source_op_ref: None, fields: vec![vault_field("password", "p")] };
         for older in [None, Some(1)] {
             let refused = call(&add, older);
             assert_eq!(
@@ -15005,7 +14885,7 @@ for i in range(0, len(args), 2):
         // share in force with qa, one that has ended, and the update not yet made.
         {
             let db = crate::db::Db::open(state.join("armada.db")).unwrap();
-            let crypto = VaultCrypto::open(&state).unwrap();
+            let crypto = crate::VaultCrypto::open(&state).unwrap();
             for handle in ["lead", "qa"] {
                 let mut m = AgentManifest::minimal("site", handle, CliKind::Codex, "/var/tmp");
                 m.parent_handle = (handle != "lead").then(|| "lead".into());

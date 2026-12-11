@@ -946,6 +946,9 @@ Add an account in Preferences
 Add an account to the pool
 プールにアカウントを追加してください
 
+Add items for yourself or share them with this project’s agents.
+自分用の項目を追加したり、プロジェクトのエージェントと共有したりできます。
+
 Add lunch tomorrow at noon
 明日の正午に昼食の予定を追加
 
@@ -1098,6 +1101,9 @@ Agent Screens Aren’t Set Up on This Computer
 
 Agent Screens Aren’t Set Up on {}
 {} にエージェント画面が設定されていません
+
+Agent Screens can use items shared with their project.
+エージェント画面ではプロジェクトと共有された項目を使えます。
 
 Agent Screens waiting for running screens to stop: {}. Running screens were not interrupted.
 エージェント画面は実行中の画面の停止を待っています: {}。実行中の画面は中断されませんでした。
@@ -1881,6 +1887,9 @@ Armadaは読み込めなかった設定を{}として別にし、これから設
 
 Armada renames the file it can’t read to {}, beside it, and saves its settings from now on: This Computer and what you’ve changed since it started. Rename the file back to use it again.
 Armadaは読み込めないファイルの名前を同じ場所で{}に変え、これから設定を保存します：このコンピューターと、起動してから変更した内容です。もう一度使うには、ファイルの名前を元に戻してください。
+
+Armada will move the Vault. Backups made before the move may still contain the old key.
+Armada が保管庫を移行します。移行前のバックアップには以前の鍵が残っている場合があります。
 
 Arranging
 配置
@@ -3241,6 +3250,9 @@ Choose a key that root accepts there. If none works, add your public key to /roo
 Choose a network to join it.
 接続するネットワークを選んでください。
 
+Choose a password from this project’s Vault.
+プロジェクトの保管庫からパスワードを選んでください。
+
 Choose a port to open it, or a forward to stop or keep it.
 ポートを選ぶと開けます。転送を選ぶと停止や保持ができます。
 
@@ -3252,6 +3264,9 @@ Choose a to-do to see its details.
 
 Choose a widget to change it, or add one.
 変更するウィジェットを選ぶか、新しく追加してください。
+
+Choose an admin SSH account to set up the Vault.
+保管庫を設定する管理者の SSH アカウントを選んでください。
 
 Choose an agent from the list on the left, or launch the project’s lead to get started.
 左のリストからエージェントを選ぶか、プロジェクトのリードを起動して始めます。
@@ -4344,6 +4359,9 @@ Couldn’t send it. {}
 
 Couldn’t send this account’s changes. {}
 このアカウントの変更を送信できませんでした。{}
+
+Couldn’t set up the Vault. {}
+保管庫を設定できませんでした。{}
 
 Couldn’t show it: {}.
 表示できませんでした：{}。
@@ -5614,6 +5632,9 @@ Encrypt it with a passphrase
 End
 終了
 
+End Date and Time
+終了日時
+
 End Elevation
 昇格を終了
 
@@ -5631,6 +5652,9 @@ End Test
 
 End Them
 すべて終了
+
+End Vault Share
+保管庫の共有終了
 
 End elevation for {} before elevating another run.
 別の実行の権限を昇格する前に、{}の昇格を終了してください。
@@ -5677,6 +5701,9 @@ Enter Full Screen
 Enter a username, a password, or both.
 ユーザー名、パスワード、またはその両方を入力してください。
 
+Enter a valid date and time in the future.
+有効な未来の日時を入力してください。
+
 Enter an SSH address for a user with sudo access (e.g. admin@build-server).
 sudo 権限のあるユーザーの SSH アドレスを入力してください（例：admin@build-server）。
 
@@ -5694,6 +5721,9 @@ Enter secret…
 
 Enter sudo password
 sudo パスワードを入力
+
+Enter the local date and time as YYYY-MM-DD HH:MM.
+現地の日時を YYYY-MM-DD HH:MM 形式で入力してください。
 
 Enter the password for “{}” to unlock it.
 「{}」のパスワードを入力してロックを解除してください。
@@ -6811,6 +6841,9 @@ Give compilers and linkers only spare memory
 Give it a name.
 名前を付けてください。
 
+Give the Vault its own account to protect the files that hold its passwords and keys.
+保管庫専用のアカウントを作り、パスワードや鍵を保存するファイルを保護します。
+
 Give the item a title.
 項目にタイトルを付けてください。
 
@@ -7450,6 +7483,9 @@ Import into the Vault
 Import {n} Items
 other: {n} 項目を読み込む
 
+Imported items stay in your password store.
+取り込んだ項目はパスワードストアにも残ります。
+
 Imported the key.
 鍵をインポートしました。
 
@@ -8056,14 +8092,47 @@ Its folder’s developer instructions stand; Olo Agent Armada’s rules go with 
 Its harness says it is in this one
 プログラムはこの会話にいると伝えています
 
+Moving the Vault
+保管庫を移行中
+
+New items are shared with this project’s agents.
+新しい項目はプロジェクトのエージェントと共有されます。
+
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 起動するChromeの選択を保存できませんでした。もう一度試すか、「Olo独自のものをダウンロード」を選んでください。
 
 Olo saved your choice but couldn’t start the installed Chrome.
 選択を保存しましたが、インストール済みのChromeを起動できませんでした。
 
+Remove Items
+項目を削除
+
+Remove Items…
+項目を削除…
+
+Remove {} Vault items?
+保管庫から {} 件の項目を削除しますか？
+
+Removed the selected Vault items.
+選択した項目を保管庫から削除しました。
+
+Removing this account permanently deletes the Vault’s passwords and keys on this host.
+このアカウントを削除すると、このホストの保管庫にあるパスワードと鍵も完全に削除されます。
+
 Saving which Chrome to start…
 起動するChromeの選択を保存しています…
+
+Setting up the Vault service…
+保管庫サービスを設定中…
+
+Share For
+共有期間
+
+Share with project’s agents
+プロジェクトのエージェントと共有
+
+The Vault service and its passwords and keys stay on this host.
+保管庫サービスと保管庫内のパスワードと鍵はこのホストに残ります。
 
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 画面の履歴と画像を削除します。Chrome のプロファイルと残りのファイルはホストのゴミ箱に移します。
@@ -12804,6 +12873,12 @@ Pointer
 
 Pointer:
 ポインター:
+
+The selected items will be removed from the project’s Vault.
+選択した項目をプロジェクトの保管庫から削除します。
+
+This app carries no Armada host program for {}.
+このアプリには {} 用の Armada ホストプログラムが含まれていません。
 
 This theme is unavailable. Olo’s pointer is the fallback.
 このテーマは利用できません。読み込めない場合は Olo 標準のポインターを使います。
@@ -18592,6 +18667,9 @@ Try it
 Try the Phone Again
 電話に再接続
 
+Try the Vault again after the host’s service is running.
+ホストでサービスが起動したら、保管庫をもう一度開いてください。
+
 Trying each setting on it: {} of {}…
 各設定をテスト中：{} / {}…
 
@@ -18952,11 +19030,17 @@ Unsafe shutdowns
 Unsupported CPU architecture ({})
 対応していない CPU アーキテクチャ（{}）
 
+Until Tomorrow
+明日まで
+
 Until Turned Off
 オフにするまで
 
 Until this finishes, {} stays stopped.
 これが終わるまで、{}は停止したままです。
+
+Until {}
+{}まで
 
 Until:
 終了:
@@ -19098,6 +19182,9 @@ Update it to see its files.
 
 Update olo-armadad and the “oa” command
 olo-armadad と “oa” コマンドを更新
+
+Update the Vault service to match this host’s Armada daemon.
+保管庫サービスをこのホストの Armada デーモンと同じバージョンに更新してください。
 
 Update the power service in Olo Doctor to use these policies.
 この制御を使うには、Olo Doctorで電源サービスを更新してください。
@@ -19357,6 +19444,9 @@ Use an SSH key from your SSH agent or Olo Passwords for an admin account on this
 Use an SSH key from your SSH agent or Olo Passwords for an admin account on {}. Use the key from Set Up, or ask the host admin to authorize your key and verify sudo -n true.
 {} の管理者アカウント用に、SSH エージェントまたは Olo パスワードの SSH 鍵を使用してください。セットアップ時の鍵を使うか、ホスト管理者に鍵の承認と sudo -n true の確認を依頼してください。
 
+Use an admin account on this host’s SSH address.
+このホストの SSH アドレスで管理者アカウントを使ってください。
+
 Use any account with sudo access (e.g. admin@build-server or ubuntu@203.0.113.7).
 sudo 権限のある任意のアカウントを使ってください（例：admin@build-server、ubuntu@203.0.113.7）。
 
@@ -19494,6 +19584,9 @@ Vault Info…
 
 Vault Passwords
 パスワード
+
+Vault Service Unavailable
+保管庫サービスを利用できません
 
 Vault:
 保管庫:

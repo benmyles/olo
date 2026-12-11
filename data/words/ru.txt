@@ -958,6 +958,9 @@ Add an account in Preferences
 Add an account to the pool
 Добавьте учётную запись в пул
 
+Add items for yourself or share them with this project’s agents.
+Добавляйте элементы для себя или делитесь ими с агентами проекта.
+
 Add lunch tomorrow at noon
 Добавить обед завтра в полдень
 
@@ -1116,6 +1119,9 @@ Agent Screens Aren’t Set Up on This Computer
 
 Agent Screens Aren’t Set Up on {}
 Экраны агентов не настроены на {}
+
+Agent Screens can use items shared with their project.
+На экранах агентов доступны элементы, общие для их проекта.
 
 Agent Screens waiting for running screens to stop: {}. Running screens were not interrupted.
 Экраны агентов ждут остановки работающих экранов: {}. Работающие экраны не были прерваны.
@@ -1905,6 +1911,9 @@ Armada отложила настройки, которые не смогла п�
 
 Armada renames the file it can’t read to {}, beside it, and saves its settings from now on: This Computer and what you’ve changed since it started. Rename the file back to use it again.
 Armada переименует файл, который не может прочитать, в {} рядом с ним и с этого момента сохраняет свои настройки: Этот компьютер и то, что вы изменили с момента запуска. Чтобы снова использовать файл, верните ему прежнее имя.
+
+Armada will move the Vault. Backups made before the move may still contain the old key.
+Armada перенесёт сейф. В старых резервных копиях может остаться прежний ключ.
 
 Arranging
 Расстановка
@@ -3295,6 +3304,9 @@ Choose a key that root accepts there. If none works, add your public key to /roo
 Choose a network to join it.
 Выберите сеть для подключения.
 
+Choose a password from this project’s Vault.
+Выберите пароль из сейфа проекта.
+
 Choose a port to open it, or a forward to stop or keep it.
 Выберите порт, чтобы открыть его, или перенаправление, чтобы остановить или сохранить его.
 
@@ -3306,6 +3318,9 @@ Choose a to-do to see its details.
 
 Choose a widget to change it, or add one.
 Выберите виджет для настройки или добавьте новый.
+
+Choose an admin SSH account to set up the Vault.
+Выберите учётную запись администратора SSH для настройки сейфа.
 
 Choose an agent from the list on the left, or launch the project’s lead to get started.
 Выберите агента в списке слева или запустите ведущего агента проекта, чтобы начать.
@@ -4419,6 +4434,9 @@ Couldn’t send it. {}
 
 Couldn’t send this account’s changes. {}
 Не удалось отправить изменения этой учётной записи. {}
+
+Couldn’t set up the Vault. {}
+Не удалось настроить сейф. {}
 
 Couldn’t show it: {}.
 Не удалось показать: {}.
@@ -5716,6 +5734,9 @@ Encrypt it with a passphrase
 End
 Конец
 
+End Date and Time
+Дата и время окончания
+
 End Elevation
 Отозвать права
 
@@ -5733,6 +5754,9 @@ End Test
 
 End Them
 Завершить все
+
+End Vault Share
+Окончание доступа к сейфу
 
 End elevation for {} before elevating another run.
 Отзовите права у {}, прежде чем повысить права другого запуска.
@@ -5779,6 +5803,9 @@ Enter Full Screen
 Enter a username, a password, or both.
 Введите имя пользователя, пароль или и то и другое.
 
+Enter a valid date and time in the future.
+Введите корректные дату и время в будущем.
+
 Enter an SSH address for a user with sudo access (e.g. admin@build-server).
 Введите SSH-адрес пользователя с доступом к sudo (например, admin@build-server).
 
@@ -5796,6 +5823,9 @@ Enter secret…
 
 Enter sudo password
 Введите пароль sudo
+
+Enter the local date and time as YYYY-MM-DD HH:MM.
+Введите местные дату и время в формате YYYY-MM-DD HH:MM.
 
 Enter the password for “{}” to unlock it.
 Введите пароль, чтобы открыть «{}».
@@ -6934,6 +6964,9 @@ Give compilers and linkers only spare memory
 Give it a name.
 Введите название.
 
+Give the Vault its own account to protect the files that hold its passwords and keys.
+Выделите сейфу отдельную учётную запись для защиты файлов с паролями и ключами.
+
 Give the item a title.
 Дайте элементу название.
 
@@ -7576,6 +7609,9 @@ few: Импортировать {n} элемента
 many: Импортировать {n} элементов
 other: Импортировать {n} элемента
 
+Imported items stay in your password store.
+Импортированные элементы остаются в менеджере паролей.
+
 Imported the key.
 Ключ импортирован.
 
@@ -8191,14 +8227,47 @@ Its folder’s developer instructions stand; Olo Agent Armada’s rules go with 
 Its harness says it is in this one
 Его программа сообщает, что находится в этой
 
+Moving the Vault
+Перенос сейфа
+
+New items are shared with this project’s agents.
+Новые элементы доступны агентам проекта.
+
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 Olo не удалось сохранить ваш выбор Chrome. Повторите попытку или выберите «Скачать копию Olo».
 
 Olo saved your choice but couldn’t start the installed Chrome.
 Olo сохранил ваш выбор, но не смог запустить установленный Chrome.
 
+Remove Items
+Удалить элементы
+
+Remove Items…
+Удалить элементы…
+
+Remove {} Vault items?
+Удалить элементы из сейфа ({})?
+
+Removed the selected Vault items.
+Выбранные элементы удалены из сейфа.
+
+Removing this account permanently deletes the Vault’s passwords and keys on this host.
+При удалении этой учётной записи все пароли и ключи из сейфа на этом хосте будут удалены навсегда.
+
 Saving which Chrome to start…
 Сохранение выбранной версии Chrome…
+
+Setting up the Vault service…
+Настройка службы сейфа…
+
+Share For
+Открыть доступ на
+
+Share with project’s agents
+Поделиться с агентами проекта
+
+The Vault service and its passwords and keys stay on this host.
+Служба сейфа, пароли и ключи останутся на этом хосте.
 
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 История и снимки экрана будут удалены. Профиль Chrome и остальные файлы попадут в корзину на хосте.
@@ -12951,6 +13020,12 @@ Pointer
 
 Pointer:
 Указатель:
+
+The selected items will be removed from the project’s Vault.
+Выбранные элементы будут удалены из сейфа проекта.
+
+This app carries no Armada host program for {}.
+В этом приложении нет программы хоста Armada для {}.
 
 This theme is unavailable. Olo’s pointer is the fallback.
 Эта тема недоступна. Если её не удастся загрузить, Olo использует свой указатель.
@@ -18823,6 +18898,9 @@ Try it
 Try the Phone Again
 Повторить запрос к телефону
 
+Try the Vault again after the host’s service is running.
+Повторите попытку после запуска службы на хосте.
+
 Trying each setting on it: {} of {}…
 Проверка каждого варианта: {} из {}…
 
@@ -19183,11 +19261,17 @@ Unsafe shutdowns
 Unsupported CPU architecture ({})
 Неподдерживаемая архитектура процессора ({})
 
+Until Tomorrow
+До завтра
+
 Until Turned Off
 До отключения
 
 Until this finishes, {} stays stopped.
 Пока это не закончится, {} остаётся остановленным.
+
+Until {}
+До {}
 
 Until:
 До:
@@ -19329,6 +19413,9 @@ Update it to see its files.
 
 Update olo-armadad and the “oa” command
 Обновить olo-armadad и команду «oa»
+
+Update the Vault service to match this host’s Armada daemon.
+Обновите службу сейфа до версии демона Armada на этом хосте.
 
 Update the power service in Olo Doctor to use these policies.
 Для этих политик обновите службу питания через Olo Doctor.
@@ -19588,6 +19675,9 @@ Use an SSH key from your SSH agent or Olo Passwords for an admin account on this
 Use an SSH key from your SSH agent or Olo Passwords for an admin account on {}. Use the key from Set Up, or ask the host admin to authorize your key and verify sudo -n true.
 Используйте ключ из агента SSH или «Паролей Olo» для учётной записи администратора на {}. Возьмите ключ, использованный при настройке, или попросите администратора разрешить ваш ключ и проверить sudo -n true.
 
+Use an admin account on this host’s SSH address.
+Используйте учётную запись администратора по SSH-адресу этого хоста.
+
 Use any account with sudo access (e.g. admin@build-server or ubuntu@203.0.113.7).
 Используйте любую учётную запись с доступом к sudo (например, admin@build-server или ubuntu@203.0.113.7).
 
@@ -19725,6 +19815,9 @@ Vault Info…
 
 Vault Passwords
 Пароли
+
+Vault Service Unavailable
+Служба сейфа недоступна
 
 Vault:
 Сейф:

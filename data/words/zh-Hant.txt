@@ -946,6 +946,9 @@ Add an account in Preferences
 Add an account to the pool
 請在池中加入一個帳號
 
+Add items for yourself or share them with this project’s agents.
+新增自己使用的項目，或與專案代理共享。
+
 Add lunch tomorrow at noon
 新增明天中午的午餐行程
 
@@ -1098,6 +1101,9 @@ Agent Screens Aren’t Set Up on This Computer
 
 Agent Screens Aren’t Set Up on {}
 {} 上未設定代理螢幕
+
+Agent Screens can use items shared with their project.
+代理螢幕可使用與所屬專案共享的項目。
 
 Agent Screens waiting for running screens to stop: {}. Running screens were not interrupted.
 代理螢幕正等待執行中的螢幕停止：{}。執行中的螢幕未被中斷。
@@ -1881,6 +1887,9 @@ Armada 已將無法讀取的設定另存為 {}，並從現在起儲存其設定�
 
 Armada renames the file it can’t read to {}, beside it, and saves its settings from now on: This Computer and what you’ve changed since it started. Rename the file back to use it again.
 Armada 會將無法讀取的檔案在原位置重新命名為 {}，並從現在起儲存其設定：這台電腦以及啟動後你所做的變更。若要再次使用該檔案，請將它改回原名。
+
+Armada will move the Vault. Backups made before the move may still contain the old key.
+Armada 將搬移保險庫。搬移前的備份可能仍含有舊金鑰。
 
 Arranging
 排列
@@ -3241,6 +3250,9 @@ Choose a key that root accepts there. If none works, add your public key to /roo
 Choose a network to join it.
 選擇要加入的網路。
 
+Choose a password from this project’s Vault.
+從專案保險庫選擇密碼。
+
 Choose a port to open it, or a forward to stop or keep it.
 選擇連接埠以開啟它，或選擇轉送項目以停止或保留它。
 
@@ -3252,6 +3264,9 @@ Choose a to-do to see its details.
 
 Choose a widget to change it, or add one.
 選擇要更改的小工具，也可以新增新的。
+
+Choose an admin SSH account to set up the Vault.
+選擇管理員 SSH 帳號以設定保險庫。
 
 Choose an agent from the list on the left, or launch the project’s lead to get started.
 從左側清單中選擇一個代理，或啟動專案的主導代理以開始。
@@ -4344,6 +4359,9 @@ Couldn’t send it. {}
 
 Couldn’t send this account’s changes. {}
 無法傳送此帳號的更改。{}
+
+Couldn’t set up the Vault. {}
+無法設定保險庫。{}
 
 Couldn’t show it: {}.
 無法顯示：{}。
@@ -5614,6 +5632,9 @@ Encrypt it with a passphrase
 End
 結束
 
+End Date and Time
+結束日期和時間
+
 End Elevation
 結束提權
 
@@ -5631,6 +5652,9 @@ End Test
 
 End Them
 全部結束
+
+End Vault Share
+結束保險庫共享
 
 End elevation for {} before elevating another run.
 請先結束 {} 的提權，再提升其他執行的權限。
@@ -5677,6 +5701,9 @@ Enter Full Screen
 Enter a username, a password, or both.
 請輸入使用者名稱、密碼，或兩者都輸入。
 
+Enter a valid date and time in the future.
+請輸入有效的未來日期和時間。
+
 Enter an SSH address for a user with sudo access (e.g. admin@build-server).
 輸入一個有 sudo 權限的使用者的 SSH 位址（例如 admin@build-server）。
 
@@ -5694,6 +5721,9 @@ Enter secret…
 
 Enter sudo password
 輸入 sudo 密碼
+
+Enter the local date and time as YYYY-MM-DD HH:MM.
+請以 YYYY-MM-DD HH:MM 格式輸入當地日期和時間。
 
 Enter the password for “{}” to unlock it.
 輸入「{}」的密碼以解鎖。
@@ -6811,6 +6841,9 @@ Give compilers and linkers only spare memory
 Give it a name.
 請為其命名。
 
+Give the Vault its own account to protect the files that hold its passwords and keys.
+為保險庫建立專用帳號，以保護存放密碼和金鑰的檔案。
+
 Give the item a title.
 請為項目取個標題。
 
@@ -7450,6 +7483,9 @@ Import into the Vault
 Import {n} Items
 other: 匯入 {n} 個項目
 
+Imported items stay in your password store.
+匯入的項目仍會保留在你的密碼儲存空間中。
+
 Imported the key.
 已匯入金鑰。
 
@@ -8056,14 +8092,47 @@ Its folder’s developer instructions stand; Olo Agent Armada’s rules go with 
 Its harness says it is in this one
 它的程式說它在這個對話中
 
+Moving the Vault
+正在搬移保險庫
+
+New items are shared with this project’s agents.
+新項目會與專案代理共享。
+
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 Olo 無法儲存你選擇的 Chrome 版本。請重試，或選擇「下載 Olo 自己的副本」。
 
 Olo saved your choice but couldn’t start the installed Chrome.
 Olo 已儲存你的選擇，但無法啟動已安裝的 Chrome。
 
+Remove Items
+移除項目
+
+Remove Items…
+移除項目…
+
+Remove {} Vault items?
+移除 {} 個保險庫項目？
+
+Removed the selected Vault items.
+已移除選取的保險庫項目。
+
+Removing this account permanently deletes the Vault’s passwords and keys on this host.
+移除此帳號會永久刪除此主機保險庫中的密碼和金鑰。
+
 Saving which Chrome to start…
 正在儲存要啟動的 Chrome 版本…
+
+Setting up the Vault service…
+正在設定保險庫服務…
+
+Share For
+共享時間
+
+Share with project’s agents
+與專案代理共享
+
+The Vault service and its passwords and keys stay on this host.
+保險庫服務和其中的密碼及金鑰會保留在此主機上。
 
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 螢幕的歷史紀錄和擷取畫面將被刪除。Chrome 設定檔和其他檔案將移至主機的垃圾桶。
@@ -12804,6 +12873,12 @@ Pointer
 
 Pointer:
 指標：
+
+The selected items will be removed from the project’s Vault.
+選取的項目將從專案保險庫中移除。
+
+This app carries no Armada host program for {}.
+此應用程式未包含適用於 {} 的 Armada 主機程式。
 
 This theme is unavailable. Olo’s pointer is the fallback.
 此主題無法使用。無法載入時，Olo 會使用內建的指標。
@@ -18592,6 +18667,9 @@ Try it
 Try the Phone Again
 重新連線手機
 
+Try the Vault again after the host’s service is running.
+主機服務啟動後，請再試一次。
+
 Trying each setting on it: {} of {}…
 正在逐項試用設定：{} / {}…
 
@@ -18952,11 +19030,17 @@ Unsafe shutdowns
 Unsupported CPU architecture ({})
 不支援的 CPU 架構（{}）
 
+Until Tomorrow
+到明天
+
 Until Turned Off
 直到手動關閉
 
 Until this finishes, {} stays stopped.
 完成之前，{} 會保持停止。
+
+Until {}
+到 {}
 
 Until:
 截止：
@@ -19098,6 +19182,9 @@ Update it to see its files.
 
 Update olo-armadad and the “oa” command
 更新 olo-armadad 和「oa」命令
+
+Update the Vault service to match this host’s Armada daemon.
+請將保險庫服務更新至與此主機上的 Armada 背景程式相同的版本。
 
 Update the power service in Olo Doctor to use these policies.
 請在 Olo Doctor 中更新電源服務以使用這些策略。
@@ -19357,6 +19444,9 @@ Use an SSH key from your SSH agent or Olo Passwords for an admin account on this
 Use an SSH key from your SSH agent or Olo Passwords for an admin account on {}. Use the key from Set Up, or ask the host admin to authorize your key and verify sudo -n true.
 請為 {} 的管理員帳戶使用 SSH 代理或 Olo 密碼中的 SSH 金鑰。使用設定主機時的金鑰，或請主機管理員授權您的金鑰並驗證 sudo -n true。
 
+Use an admin account on this host’s SSH address.
+請使用此主機 SSH 位址上的管理員帳號。
+
 Use any account with sudo access (e.g. admin@build-server or ubuntu@203.0.113.7).
 使用任何有 sudo 權限的帳號（例如 admin@build-server 或 ubuntu@203.0.113.7）。
 
@@ -19494,6 +19584,9 @@ Vault Info…
 
 Vault Passwords
 密碼
+
+Vault Service Unavailable
+保險庫服務無法使用
 
 Vault:
 保險庫：

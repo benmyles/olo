@@ -950,6 +950,9 @@ Ajoutez un compte dans les Préférences
 Add an account to the pool
 Ajoutez un compte au pool
 
+Add items for yourself or share them with this project’s agents.
+Ajoutez des éléments pour votre usage ou partagez-les avec les agents du projet.
+
 Add lunch tomorrow at noon
 Ajouter un déjeuner demain à midi
 
@@ -1104,6 +1107,9 @@ Les écrans d’agents ne sont pas configurés sur cet ordinateur
 
 Agent Screens Aren’t Set Up on {}
 Les écrans d’agents ne sont pas configurés sur {}
+
+Agent Screens can use items shared with their project.
+Les écrans d’agents peuvent utiliser les éléments partagés avec leur projet.
 
 Agent Screens waiting for running screens to stop: {}. Running screens were not interrupted.
 Écrans d’agents attend l’arrêt des écrans actifs : {}. Aucun écran actif n’a été interrompu.
@@ -1889,6 +1895,9 @@ Armada a mis de côté les réglages qu’il ne pouvait pas lire sous le nom {},
 
 Armada renames the file it can’t read to {}, beside it, and saves its settings from now on: This Computer and what you’ve changed since it started. Rename the file back to use it again.
 Armada renomme le fichier qu’il ne peut pas lire en {}, à côté, et enregistre ses réglages dès maintenant : Cet ordinateur et ce que vous avez modifié depuis son ouverture. Redonnez au fichier son nom pour l’utiliser à nouveau.
+
+Armada will move the Vault. Backups made before the move may still contain the old key.
+Armada déplacera le coffre. Les sauvegardes antérieures peuvent encore contenir l’ancienne clé.
 
 Arranging
 Disposition
@@ -3259,6 +3268,9 @@ Choisissez une clé acceptée par root là-bas. Si aucune ne fonctionne, ajoutez
 Choose a network to join it.
 Choisissez un réseau pour vous y connecter.
 
+Choose a password from this project’s Vault.
+Choisissez un mot de passe dans le coffre du projet.
+
 Choose a port to open it, or a forward to stop or keep it.
 Choisissez un port pour l’ouvrir, ou une redirection pour l’arrêter ou la garder.
 
@@ -3270,6 +3282,9 @@ Sélectionnez une tâche pour en voir les détails.
 
 Choose a widget to change it, or add one.
 Choisissez un widget pour le modifier, ou ajoutez-en un.
+
+Choose an admin SSH account to set up the Vault.
+Choisissez un compte SSH administrateur pour configurer le coffre.
 
 Choose an agent from the list on the left, or launch the project’s lead to get started.
 Choisissez un agent dans la liste à gauche, ou lancez l’agent principal du projet pour commencer.
@@ -4369,6 +4384,9 @@ Impossible de l’envoyer. {}
 
 Couldn’t send this account’s changes. {}
 Impossible d’envoyer les modifications de ce compte. {}
+
+Couldn’t set up the Vault. {}
+Impossible de configurer le coffre. {}
 
 Couldn’t show it: {}.
 Impossible de l’afficher : {}.
@@ -5648,6 +5666,9 @@ Le chiffrer avec une phrase secrète
 End
 Fin
 
+End Date and Time
+Date et heure de fin
+
 End Elevation
 Mettre fin à l’élévation
 
@@ -5665,6 +5686,9 @@ Arrêter le test
 
 End Them
 Tout arrêter
+
+End Vault Share
+Fin du partage du coffre
 
 End elevation for {} before elevating another run.
 Mettez fin à l’élévation de {} avant d’élever une autre exécution.
@@ -5711,6 +5735,9 @@ Plein écran
 Enter a username, a password, or both.
 Saisissez un nom d’utilisateur, un mot de passe, ou les deux.
 
+Enter a valid date and time in the future.
+Saisissez une date et une heure valides dans le futur.
+
 Enter an SSH address for a user with sudo access (e.g. admin@build-server).
 Saisissez l’adresse SSH d’un utilisateur ayant l’accès sudo (p. ex. admin@build-server).
 
@@ -5728,6 +5755,9 @@ Saisir le secret…
 
 Enter sudo password
 Saisissez le mot de passe sudo
+
+Enter the local date and time as YYYY-MM-DD HH:MM.
+Saisissez la date et l’heure locales au format YYYY-MM-DD HH:MM.
 
 Enter the password for “{}” to unlock it.
 Saisissez le mot de passe de « {} » pour le déverrouiller.
@@ -6852,6 +6882,9 @@ Ne donner aux compilateurs et éditeurs de liens que la mémoire libre
 Give it a name.
 Donnez-lui un nom.
 
+Give the Vault its own account to protect the files that hold its passwords and keys.
+Donnez au coffre son propre compte pour protéger les fichiers de mots de passe et de clés.
+
 Give the item a title.
 Donnez un titre à l’élément.
 
@@ -7492,6 +7525,9 @@ Import {n} Items
 one: Importer {n} élément
 other: Importer {n} éléments
 
+Imported items stay in your password store.
+Les éléments importés restent dans votre gestionnaire de mots de passe.
+
 Imported the key.
 Clé importée.
 
@@ -8101,14 +8137,47 @@ Les instructions de développeur de son dossier restent ; les règles d’Olo 
 Its harness says it is in this one
 Son programme dit être dans celle-ci
 
+Moving the Vault
+Déplacement du coffre
+
+New items are shared with this project’s agents.
+Les nouveaux éléments sont partagés avec les agents du projet.
+
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 Olo n’a pas pu enregistrer votre choix de Chrome. Réessayez ou choisissez « Télécharger celui d’Olo ».
 
 Olo saved your choice but couldn’t start the installed Chrome.
 Olo a enregistré votre choix, mais n’a pas pu lancer le Chrome installé.
 
+Remove Items
+Retirer les éléments
+
+Remove Items…
+Retirer les éléments…
+
+Remove {} Vault items?
+Retirer {} éléments du coffre ?
+
+Removed the selected Vault items.
+Les éléments sélectionnés ont été retirés du coffre.
+
+Removing this account permanently deletes the Vault’s passwords and keys on this host.
+La suppression de ce compte efface définitivement les mots de passe et les clés du coffre sur cet hôte.
+
 Saving which Chrome to start…
 Enregistrement du choix de Chrome…
+
+Setting up the Vault service…
+Configuration du service du coffre…
+
+Share For
+Partager pendant
+
+Share with project’s agents
+Partager avec les agents du projet
+
+The Vault service and its passwords and keys stay on this host.
+Le service du coffre, ses mots de passe et ses clés restent sur cet hôte.
 
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 L’historique et les images de l’écran seront effacés. Son profil Chrome et ses autres fichiers iront dans la corbeille de l’hôte.
@@ -12853,6 +12922,12 @@ Pointeur
 
 Pointer:
 Pointeur :
+
+The selected items will be removed from the project’s Vault.
+Les éléments sélectionnés seront retirés du coffre du projet.
+
+This app carries no Armada host program for {}.
+Cette application ne contient aucun programme hôte Armada pour {}.
 
 This theme is unavailable. Olo’s pointer is the fallback.
 Ce thème est indisponible. Olo utilise son propre pointeur par défaut.
@@ -18669,6 +18744,9 @@ Essayez
 Try the Phone Again
 Réessayer le téléphone
 
+Try the Vault again after the host’s service is running.
+Réessayez quand le service du coffre aura démarré sur l’hôte.
+
 Trying each setting on it: {} of {}…
 Essai de chaque réglage dessus : {} sur {}…
 
@@ -19029,11 +19107,17 @@ Arrêts non sûrs
 Unsupported CPU architecture ({})
 Architecture de processeur non prise en charge ({})
 
+Until Tomorrow
+Jusqu’à demain
+
 Until Turned Off
 Jusqu’à désactivation
 
 Until this finishes, {} stays stopped.
 Tant que ce n’est pas fini, {} reste arrêté.
+
+Until {}
+Jusqu’à {}
 
 Until:
 Jusqu’à :
@@ -19175,6 +19259,9 @@ Mettez-le à jour pour voir ses fichiers.
 
 Update olo-armadad and the “oa” command
 Mettre à jour olo-armadad et la commande « oa »
+
+Update the Vault service to match this host’s Armada daemon.
+Mettez à jour le service du coffre pour utiliser la même version que le démon Armada de cet hôte.
 
 Update the power service in Olo Doctor to use these policies.
 Mettez à jour le service d’alimentation dans Olo Doctor pour utiliser ces modes.
@@ -19434,6 +19521,9 @@ Utilisez une clé de votre agent SSH ou de Mots de passe Olo pour un compte admi
 Use an SSH key from your SSH agent or Olo Passwords for an admin account on {}. Use the key from Set Up, or ask the host admin to authorize your key and verify sudo -n true.
 Utilisez une clé de votre agent SSH ou de Mots de passe Olo pour un compte administrateur sur {}. Utilisez la clé de configuration ou demandez à l’administrateur d’autoriser votre clé et de vérifier sudo -n true.
 
+Use an admin account on this host’s SSH address.
+Utilisez un compte administrateur sur l’adresse SSH de cet hôte.
+
 Use any account with sudo access (e.g. admin@build-server or ubuntu@203.0.113.7).
 Utilisez n’importe quel compte ayant l’accès sudo (p. ex. admin@build-server ou ubuntu@203.0.113.7).
 
@@ -19571,6 +19661,9 @@ Infos du coffre…
 
 Vault Passwords
 Mots de passe
+
+Vault Service Unavailable
+Service du coffre indisponible
 
 Vault:
 Coffre :

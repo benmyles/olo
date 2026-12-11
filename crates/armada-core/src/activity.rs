@@ -1715,6 +1715,9 @@ fn event_item(ev: &ArmadaEvent, now: &Now) -> Option<ActivityItem> {
                 ..base(ev, ActivityKind::Agent)
             })
         }
+        EventKind::DaemonNotice if ev.payload.get("vault_share_expired").is_some() || ev.payload.get("vault_share_refused").is_some() => {
+            Some(ActivityItem { line: ev.summary.clone(), target: ActivityTarget::Unknown, state: ActivityState::AsItStood, ..base(ev, ActivityKind::Agent) })
+        }
         // (Host piece catch-up: held, failed, or missing helper asks the person; a completed
         // upgrade is one quiet item naming every piece that moved.)
         EventKind::DaemonNotice if ev.payload.get("host_update").and_then(|v| v.as_str()).is_some() => {

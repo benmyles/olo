@@ -8,7 +8,7 @@ use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
 use std::path::Path;
 use std::time::Duration;
 
-use olo_armada_proto::{VaultFieldPayload, VaultItemDetail, VaultItemSummary, now_ms};
+use olo_armada_proto::{VaultFieldPayload, VaultItemDetail, VaultItemSummary, VaultShare, now_ms};
 use olo_ssh_sign::{looks_like_private_key, private_key, public_blob};
 use olo_sync::Mutex;
 use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
@@ -23,12 +23,18 @@ use crate::vault::{VaultCrypto, field_named, without_private_keys};
 pub enum VaultError {
     #[error("The Vault item is missing.")]
     Missing,
+    #[error("This Vault item is not shared with the project’s agents.")]
+    Unshared,
+    #[error("An agent can remove only items it added.")]
+    NotCreator,
     #[error("The Vault item has no readable field with that name.")]
     Field,
     #[error("The Vault item has no such SSH key.")]
     SshKey,
     #[error("{0}")]
     Invalid(&'static str),
+    #[error("{0}")]
+    Move(String),
     #[error("Vault encryption failed.")]
     Crypto,
     #[error("Vault signing failed.")]
@@ -106,7 +112,10 @@ impl VaultStore {
                 tree TEXT NOT NULL, reported_actor TEXT NOT NULL, item TEXT NOT NULL, field TEXT NOT NULL
             );
             CREATE TABLE IF NOT EXISTS moves (snapshot BLOB PRIMARY KEY, receipt TEXT NOT NULL);
-            CREATE TABLE IF NOT EXISTS moved_rows (origin BLOB PRIMARY KEY);",
+            CREATE TABLE IF NOT EXISTS moved_rows (origin BLOB PRIMARY KEY);
+            CREATE INDEX IF NOT EXISTS items_expiring
+                ON items (CAST(json_extract(summary, '$.share.until') AS INTEGER))
+                WHERE json_type(summary, '$.share.until') = 'integer';",
         )?;
         let has_items: bool = db.query_row("SELECT EXISTS (SELECT 1 FROM items)", [], |row| row.get(0))?;
         let crypto = if has_items { VaultCrypto::from_key(VaultCrypto::load_key(dir)?) } else { VaultCrypto::open(dir).map_err(|_| VaultError::Crypto)? };
@@ -114,12 +123,19 @@ impl VaultStore {
         Ok(Self { db: Mutex::new(db), crypto })
     }
 
-    pub fn list(&self, tree: &str) -> Result<Vec<VaultItemSummary>, VaultError> {
+    pub fn list(&self, tree: &str, agent: bool, at: i64) -> Result<Vec<VaultItemSummary>, VaultError> {
         let db = self.db.lock().unwrap();
+        Self::listed(&db, tree, agent, at)
+    }
+
+    fn listed(db: &Connection, tree: &str, agent: bool, at: i64) -> Result<Vec<VaultItemSummary>, VaultError> {
         let mut statement = db.prepare("SELECT summary FROM items WHERE tree = ?1")?;
         let mut items = Vec::<VaultItemSummary>::new();
         for row in statement.query_map([tree], |row| row.get::<_, String>(0))? {
-            items.push(serde_json::from_str(&row?)?);
+            let item: VaultItemSummary = serde_json::from_str(&row?)?;
+            if !agent || item.share.allows(at) {
+                items.push(item);
+            }
         }
         items.sort_by(|a, b| b.updated_at.cmp(&a.updated_at).then_with(|| a.title.cmp(&b.title)));
         Ok(items)
@@ -133,19 +149,70 @@ impl VaultStore {
         Ok(item)
     }
 
-    pub fn remove(&self, tree: &str, item: &str) -> Result<bool, VaultError> {
+    pub fn remove_many(&self, tree: &str, ids: &[String], creator: Option<&str>) -> Result<(), VaultError> {
         let db = self.db.lock().unwrap();
-        Ok(db.execute("DELETE FROM items WHERE tree = ?1 AND id = ?2", [tree, item])? == 1)
+        let tx = write_tx(&db)?;
+        for id in ids {
+            let added_by: Option<String> = tx
+                .query_row("SELECT creator FROM items WHERE tree = ?1 AND id = ?2", [tree, id], |row| row.get(0))
+                .optional()?
+                .ok_or(VaultError::Missing)?;
+            if creator.is_some() && creator != added_by.as_deref() {
+                return Err(VaultError::NotCreator);
+            }
+            tx.execute("DELETE FROM items WHERE tree = ?1 AND id = ?2", [tree, id])?;
+        }
+        tx.commit()?;
+        Ok(())
     }
 
-    pub fn creator(&self, tree: &str, item: &str) -> Result<Option<String>, VaultError> {
+    pub fn share_many(&self, tree: &str, ids: &[String], share: VaultShare, actor: &str, at: i64) -> Result<(), VaultError> {
+        if matches!(share, VaultShare::Until(end) if end <= at) {
+            return Err(VaultError::Invalid("Choose a time in the future."));
+        }
         let db = self.db.lock().unwrap();
-        db.query_row("SELECT creator FROM items WHERE tree = ?1 AND id = ?2", [tree, item], |row| row.get(0)).optional()?.ok_or(VaultError::Missing)
+        let tx = write_tx(&db)?;
+        for id in ids {
+            let mut summary = Self::summary(&tx, tree, id)?;
+            summary.share = share;
+            save_summary(&tx, &summary)?;
+            audit(&tx, "share_changed", tree, id, "", actor)?;
+        }
+        tx.commit()?;
+        Ok(())
     }
 
-    pub fn ssh_keys(&self, tree: &str) -> Result<Vec<(Vec<u8>, String, String)>, VaultError> {
-        let items = self.list(tree)?;
+    pub fn expire(&self, at: i64) -> Result<(Vec<VaultItemSummary>, Option<i64>), VaultError> {
         let db = self.db.lock().unwrap();
+        let tx = write_tx(&db)?;
+        let expired = {
+            let mut statement = tx.prepare(
+                "SELECT summary FROM items WHERE json_type(summary, '$.share.until') = 'integer'
+                 AND CAST(json_extract(summary, '$.share.until') AS INTEGER) <= ?1",
+            )?;
+            let rows = statement.query_map([at], |r| r.get::<_, String>(0))?.collect::<Result<Vec<_>, _>>()?;
+            let mut expired = Vec::with_capacity(rows.len());
+            for row in rows {
+                let mut item: VaultItemSummary = serde_json::from_str(&row)?;
+                item.share = VaultShare::Off;
+                save_summary(&tx, &item)?;
+                audit(&tx, "share_expired", &item.tree_id, &item.item_id, "", "Vault service")?;
+                expired.push(item);
+            }
+            expired
+        };
+        let next = tx.query_row(
+            "SELECT MIN(CAST(json_extract(summary, '$.share.until') AS INTEGER)) FROM items
+             WHERE json_type(summary, '$.share.until') = 'integer'",
+            [], |r| r.get(0),
+        )?;
+        tx.commit()?;
+        Ok((expired, next))
+    }
+
+    pub fn ssh_keys(&self, tree: &str, at: i64) -> Result<Vec<(Vec<u8>, String, String)>, VaultError> {
+        let db = self.db.lock().unwrap();
+        let items = Self::listed(&db, tree, true, at)?;
         let mut keys = Vec::new();
         for item in items {
             let fields = match self.fields(&db, tree, &item.item_id) {
@@ -162,8 +229,9 @@ impl VaultStore {
         Ok(keys)
     }
 
-    pub fn read(&self, tree: &str, item: &str, field: Option<&str>, reported_actor: &str, use_for: FieldUse) -> Result<VaultItemDetail, VaultError> {
+    pub fn read(&self, tree: &str, item: &str, field: Option<&str>, access: &VaultAccess, use_for: FieldUse, at: i64) -> Result<VaultItemDetail, VaultError> {
         let db = self.db.lock().unwrap();
+        Self::check_share(&db, tree, item, access, at)?;
         let (mut summary, fields) = self.fields(&db, tree, item)?;
         let fields = without_private_keys(fields);
         let fields = match field {
@@ -173,14 +241,15 @@ impl VaultStore {
         summary.field_keys = fields.iter().map(|f| f.key.clone()).collect();
         let tx = write_tx(&db)?;
         for field in &fields {
-            audit(&tx, use_for.audit(), tree, item, &field.key, reported_actor)?;
+            audit(&tx, use_for.audit(), tree, item, &field.key, &access.reported_actor)?;
         }
         tx.commit()?;
         Ok(VaultItemDetail { item: summary, fields })
     }
 
-    pub fn ssh_sign(&self, tree: &str, item: &str, blob: &[u8], data: &[u8], flags: u32, reported_actor: &str) -> Result<Vec<u8>, VaultError> {
+    pub fn ssh_sign(&self, (tree, item): (&str, &str), blob: &[u8], data: &[u8], flags: u32, reported_actor: &str, at: i64) -> Result<Vec<u8>, VaultError> {
         let db = self.db.lock().unwrap();
+        Self::check_share(&db, tree, item, &VaultAccess { agent: true, reported_actor: reported_actor.to_owned() }, at)?;
         let (_, fields) = self.fields(&db, tree, item)?;
         for field in fields.iter().filter(|f| looks_like_private_key(&f.value)) {
             let Ok(key) = private_key(&field.value) else { continue };
@@ -192,6 +261,22 @@ impl VaultStore {
             return Ok(signature);
         }
         Err(VaultError::SshKey)
+    }
+
+    fn summary(db: &Connection, tree: &str, item: &str) -> Result<VaultItemSummary, VaultError> {
+        let json: String = db
+            .query_row("SELECT summary FROM items WHERE tree = ?1 AND id = ?2", [tree, item], |row| row.get(0))
+            .optional()?
+            .ok_or(VaultError::Missing)?;
+        Ok(serde_json::from_str(&json)?)
+    }
+
+    fn check_share(db: &Connection, tree: &str, item: &str, access: &VaultAccess, at: i64) -> Result<(), VaultError> {
+        if access.agent && !Self::summary(db, tree, item)?.share.allows(at) {
+            audit(db, "share_refused", tree, item, "", &access.reported_actor)?;
+            return Err(VaultError::Unshared);
+        }
+        Ok(())
     }
 
     fn fields(&self, db: &Connection, tree: &str, item: &str) -> Result<(VaultItemSummary, Vec<VaultFieldPayload>), VaultError> {
@@ -243,6 +328,17 @@ impl VaultStore {
         tx.commit()?;
         Ok(snapshot)
     }
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct VaultAccess {
+    pub reported_actor: String,
+    pub agent: bool,
+}
+
+fn save_summary(db: &Connection, item: &VaultItemSummary) -> Result<(), VaultError> {
+    db.execute("UPDATE items SET summary = ?1 WHERE tree = ?2 AND id = ?3", params![serde_json::to_string(item)?, item.tree_id, item.item_id])?;
+    Ok(())
 }
 
 fn insert(db: &Connection, item: &VaultItemSummary, creator: Option<&str>, sealed: &[u8]) -> Result<(), VaultError> {

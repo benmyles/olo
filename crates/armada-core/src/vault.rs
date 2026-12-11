@@ -1,10 +1,11 @@
 //! Vault fields are encrypted with XChaCha20-Poly1305. The project and item identify the
 //! ciphertext, and the account that owns a Vault keeps its key in a `0600` file.
 //!
-//! The running daemon still uses the legacy Vault in `$STATE_DIR`. Agents that run as its
-//! account can read its key and database. The private service in [`crate::vault_store`]
-//! keeps a separate database, key and audit log. Its migration code verifies data there
-//! before removing the legacy store. Activation requires the separate control account.
+//! On a configured host, the Vault service owns the key, database and audit log. The
+//! daemon and the agents share a UID and have the same access to its socket. The service
+//! applies project sharing to the identity the daemon reports. Its database and keys
+//! stay in the service's account. A legacy host still keeps its Vault in the daemon's
+//! state directory until an administrator approves Set Up.
 
 use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Write};

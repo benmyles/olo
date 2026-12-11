@@ -1663,6 +1663,41 @@ impl HostDeprovisionWizard {
         (!self.this_computer).then_some(self.host_label.as_str())
     }
 
+    fn preview_host() -> HostEntry {
+        HostEntry {
+            id: "box".into(),
+            label: "build-box".into(),
+            address: "dana@build-box.invalid".into(),
+            ssh_key_op_ref: None,
+            ssh_auth: SshAuth::Auto,
+            socket_path: None,
+            admin_address: None,
+            setup_mode: None,
+            ssh_keys: false,
+            agents_sudo: Default::default(),
+            agents_sudo_kept: false,
+            containers_declined: false,
+        }
+    }
+
+    /// Exercise both removal confirmations without inspecting a host. There is
+    /// no saved request for begin_execute to run.
+    pub fn open_confirm_preview(remove: bool) {
+        let host = Self::preview_host();
+        let opts = WindowOptions { fixed: true, ..WindowOptions::new(olo_kit::tr!("Deprovision {}", host.shown_label()), WIZARD_WIDTH, 120.0).dialog().child() };
+        open_window(opts, move |cx| {
+            let mut this = Self::new(host, false, Arc::new(|_| {}), cx);
+            this.remove_data_and_user = remove;
+            let probe = Box::new(crate::host_setup::parse_deprovision_probe(
+                "OS=Linux\nARCH=x86_64\nDISTRO=Fedora Linux 44\nUSER=dana\nHOME=/home/dana\nHAS_SUDO=1\nNOPASS_SUDO=1\nSYS_UNIT=1\nUSR_LOCAL_FD=1\nDED_USER=1", false,
+            ));
+            let request = this.build_request(cx).unwrap();
+            let steps = crate::host_setup::plan_deprovision(&probe, &request).unwrap();
+            this.stage = DeprovStage::Confirm { probe, steps };
+            this
+        });
+    }
+
     pub fn open(host: HostEntry, can_remove_entry: bool, on_complete: OnDeprovisionComplete) {
         let title = deprovision_title(crate::HostName::of(Some(&host)).in_sentence());
         // (Fixed: it follows what it shows down as well as up. One the person can size is
@@ -2022,7 +2057,14 @@ impl HostDeprovisionWizard {
                 "warning",
                 WARNING_AMBER,
                 if removes_user || removes_state { "Stops running agents and deletes Olo Agent Armada data" } else { "Stops running agents and removes Olo Agent Armada" },
-                vec![StringView::new(warn_detail).small(true).dim(true).wrap(true).into_element()],
+                vec![
+                    StringView::new(warn_detail).small(true).dim(true).wrap(true).into_element(),
+                    StringView::new(if removes_user {
+                        "Removing this account permanently deletes the Vault’s passwords and keys on this host."
+                    } else {
+                        "The Vault service and its passwords and keys stay on this host."
+                    }).small(true).wrap(true).into_element(),
+                ],
                 None,
             );
             col = col.child(warn_banner);
@@ -2424,20 +2466,7 @@ mod tests {
     #[test]
     fn removing_a_hosts_entry_goes_back_at_return_and_at_escape() {
         let _lint = olo_kit::lint::Lint::new();
-        let host = HostEntry {
-            id: "box".into(),
-            label: "build-box".into(),
-            address: "dana@build-box.invalid".into(),
-            ssh_key_op_ref: None,
-            ssh_auth: SshAuth::Auto,
-            socket_path: None,
-            admin_address: None,
-            setup_mode: None,
-            ssh_keys: false,
-            agents_sudo: Default::default(),
-            agents_sudo_kept: false,
-            containers_declined: false,
-        };
+        let host = HostDeprovisionWizard::preview_host();
         let window = olo_kit::open_window(WindowOptions::new("Deprovision build-box", WIZARD_WIDTH, 500.0), move |cx| HostDeprovisionWizard::new(host, true, Arc::new(|_| {}), cx));
         let probe = Box::new(crate::host_setup::parse_deprovision_probe("", false));
         for key in ["enter", "escape"] {

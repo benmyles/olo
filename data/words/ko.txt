@@ -946,6 +946,9 @@ Add an account in Preferences
 Add an account to the pool
 풀에 계정을 추가하세요
 
+Add items for yourself or share them with this project’s agents.
+항목을 추가하고 프로젝트 에이전트와 공유할지 선택하세요.
+
 Add lunch tomorrow at noon
 내일 정오에 점심 일정 추가
 
@@ -1098,6 +1101,9 @@ Agent Screens Aren’t Set Up on This Computer
 
 Agent Screens Aren’t Set Up on {}
 {}에 에이전트 화면이 설정되지 않음
+
+Agent Screens can use items shared with their project.
+에이전트 화면은 프로젝트와 공유된 항목을 사용할 수 있습니다.
 
 Agent Screens waiting for running screens to stop: {}. Running screens were not interrupted.
 에이전트 화면이 실행 중인 화면이 멈추기를 기다립니다: {}. 실행 중인 화면은 중단되지 않았습니다.
@@ -1881,6 +1887,9 @@ Armada가 읽지 못한 설정을 {}(으)로 따로 두었고 지금부터 설�
 
 Armada renames the file it can’t read to {}, beside it, and saves its settings from now on: This Computer and what you’ve changed since it started. Rename the file back to use it again.
 Armada는 읽을 수 없는 파일의 이름을 같은 위치에서 {}(으)로 바꾸고 지금부터 설정을 저장합니다: 이 컴퓨터와 시작한 뒤 바꾼 내용입니다. 파일을 다시 쓰려면 이름을 원래대로 바꾸세요.
+
+Armada will move the Vault. Backups made before the move may still contain the old key.
+Armada가 금고를 옮깁니다. 이전 백업에는 기존 키가 남아 있을 수 있습니다.
 
 Arranging
 배치
@@ -3241,6 +3250,9 @@ Choose a key that root accepts there. If none works, add your public key to /roo
 Choose a network to join it.
 연결할 네트워크를 선택하세요.
 
+Choose a password from this project’s Vault.
+이 프로젝트의 금고에서 암호를 선택하세요.
+
 Choose a port to open it, or a forward to stop or keep it.
 포트를 선택하면 열 수 있고, 포워딩을 선택하면 중지하거나 유지할 수 있습니다.
 
@@ -3252,6 +3264,9 @@ Choose a to-do to see its details.
 
 Choose a widget to change it, or add one.
 변경할 위젯을 선택하거나 새 위젯을 추가하세요.
+
+Choose an admin SSH account to set up the Vault.
+금고를 설정할 관리자 SSH 계정을 선택하세요.
 
 Choose an agent from the list on the left, or launch the project’s lead to get started.
 왼쪽 목록에서 에이전트를 선택하거나, 프로젝트의 리드를 실행해 시작하세요.
@@ -4344,6 +4359,9 @@ Couldn’t send it. {}
 
 Couldn’t send this account’s changes. {}
 이 계정의 변경 사항을 보낼 수 없습니다. {}
+
+Couldn’t set up the Vault. {}
+금고를 설정할 수 없습니다. {}
 
 Couldn’t show it: {}.
 표시할 수 없습니다: {}.
@@ -5614,6 +5632,9 @@ Encrypt it with a passphrase
 End
 종료
 
+End Date and Time
+종료 날짜 및 시간
+
 End Elevation
 권한 상승 종료
 
@@ -5631,6 +5652,9 @@ End Test
 
 End Them
 모두 종료
+
+End Vault Share
+금고 공유 종료
 
 End elevation for {} before elevating another run.
 다른 실행의 권한을 높이기 전에 {}의 권한 상승을 종료하세요.
@@ -5677,6 +5701,9 @@ Enter Full Screen
 Enter a username, a password, or both.
 사용자 이름이나 암호, 또는 둘 다 입력하세요.
 
+Enter a valid date and time in the future.
+유효한 미래 날짜와 시간을 입력하세요.
+
 Enter an SSH address for a user with sudo access (e.g. admin@build-server).
 sudo 권한이 있는 사용자의 SSH 주소를 입력하세요(예: admin@build-server).
 
@@ -5694,6 +5721,9 @@ Enter secret…
 
 Enter sudo password
 sudo 암호 입력
+
+Enter the local date and time as YYYY-MM-DD HH:MM.
+현지 날짜와 시간을 YYYY-MM-DD HH:MM 형식으로 입력하세요.
 
 Enter the password for “{}” to unlock it.
 ‘{}’의 잠금을 해제하려면 암호를 입력하세요.
@@ -6811,6 +6841,9 @@ Give compilers and linkers only spare memory
 Give it a name.
 이름을 입력하세요.
 
+Give the Vault its own account to protect the files that hold its passwords and keys.
+금고 전용 계정을 만들어 암호와 키를 담은 파일을 보호하세요.
+
 Give the item a title.
 항목에 제목을 붙이세요.
 
@@ -7450,6 +7483,9 @@ Import into the Vault
 Import {n} Items
 other: 항목 {n}개 가져오기
 
+Imported items stay in your password store.
+가져온 항목은 암호 저장소에도 그대로 남습니다.
+
 Imported the key.
 키를 가져왔습니다.
 
@@ -8056,14 +8092,47 @@ Its folder’s developer instructions stand; Olo Agent Armada’s rules go with 
 Its harness says it is in this one
 프로그램이 이 대화에 있다고 합니다
 
+Moving the Vault
+금고 이동 중
+
+New items are shared with this project’s agents.
+새 항목은 프로젝트 에이전트와 공유됩니다.
+
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 Olo가 Chrome 선택을 저장하지 못했습니다. 다시 시도하거나 ‘Olo 자체 사본 다운로드’를 선택하세요.
 
 Olo saved your choice but couldn’t start the installed Chrome.
 선택을 저장했지만 설치된 Chrome을 실행하지 못했습니다.
 
+Remove Items
+항목 제거
+
+Remove Items…
+항목 제거…
+
+Remove {} Vault items?
+금고 항목 {}개를 제거할까요?
+
+Removed the selected Vault items.
+선택한 금고 항목을 제거했습니다.
+
+Removing this account permanently deletes the Vault’s passwords and keys on this host.
+이 계정을 제거하면 이 호스트의 금고에 있는 암호와 키가 영구 삭제됩니다.
+
 Saving which Chrome to start…
 실행할 Chrome 선택을 저장하는 중…
+
+Setting up the Vault service…
+금고 서비스 설정 중…
+
+Share For
+공유 기간
+
+Share with project’s agents
+프로젝트 에이전트와 공유
+
+The Vault service and its passwords and keys stay on this host.
+금고 서비스와 저장된 암호 및 키는 이 호스트에 그대로 남습니다.
 
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 화면 기록과 사진이 삭제됩니다. Chrome 프로필과 나머지 파일은 호스트의 휴지통으로 이동합니다.
@@ -12804,6 +12873,12 @@ Pointer
 
 Pointer:
 포인터:
+
+The selected items will be removed from the project’s Vault.
+선택한 항목이 프로젝트 금고에서 제거됩니다.
+
+This app carries no Armada host program for {}.
+이 앱에는 {}용 Armada 호스트 프로그램이 없습니다.
 
 This theme is unavailable. Olo’s pointer is the fallback.
 이 테마를 사용할 수 없습니다. 테마를 불러올 수 없으면 Olo 포인터를 씁니다.
@@ -18592,6 +18667,9 @@ Try it
 Try the Phone Again
 휴대전화 다시 시도
 
+Try the Vault again after the host’s service is running.
+호스트에서 서비스가 실행된 뒤에 다시 시도하세요.
+
 Trying each setting on it: {} of {}…
 각 설정을 시험하는 중: {} / {}…
 
@@ -18952,11 +19030,17 @@ Unsafe shutdowns
 Unsupported CPU architecture ({})
 지원하지 않는 CPU 아키텍처({})
 
+Until Tomorrow
+내일까지
+
 Until Turned Off
 직접 끌 때까지
 
 Until this finishes, {} stays stopped.
 이 작업이 끝날 때까지 {}은(는) 중지된 상태로 있습니다.
+
+Until {}
+{}까지
 
 Until:
 종료 시각:
@@ -19098,6 +19182,9 @@ Update it to see its files.
 
 Update olo-armadad and the “oa” command
 olo-armadad와 “oa” 명령 업데이트
+
+Update the Vault service to match this host’s Armada daemon.
+금고 서비스를 이 호스트의 Armada 데몬과 같은 버전으로 업데이트하세요.
 
 Update the power service in Olo Doctor to use these policies.
 이 정책을 사용하려면 Olo Doctor에서 전원 서비스를 업데이트하세요.
@@ -19357,6 +19444,9 @@ Use an SSH key from your SSH agent or Olo Passwords for an admin account on this
 Use an SSH key from your SSH agent or Olo Passwords for an admin account on {}. Use the key from Set Up, or ask the host admin to authorize your key and verify sudo -n true.
 {}의 관리자 계정에 SSH 에이전트 또는 Olo 암호의 SSH 키를 사용하세요. 설정에 사용한 키를 사용하거나 호스트 관리자에게 키 승인과 sudo -n true 확인을 요청하세요.
 
+Use an admin account on this host’s SSH address.
+이 호스트의 SSH 주소에 있는 관리자 계정을 사용하세요.
+
 Use any account with sudo access (e.g. admin@build-server or ubuntu@203.0.113.7).
 sudo 권한이 있는 아무 계정이나 쓰세요(예: admin@build-server 또는 ubuntu@203.0.113.7).
 
@@ -19494,6 +19584,9 @@ Vault Info…
 
 Vault Passwords
 비밀번호
+
+Vault Service Unavailable
+금고 서비스를 사용할 수 없음
 
 Vault:
 금고:

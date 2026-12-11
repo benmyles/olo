@@ -950,6 +950,9 @@ Add an account in Preferences
 Add an account to the pool
 पूल में एक खाता जोड़ें
 
+Add items for yourself or share them with this project’s agents.
+अपने लिए आइटम जोड़ें या उन्हें प्रोजेक्ट के एजेंटों के साथ साझा करें।
+
 Add lunch tomorrow at noon
 कल दोपहर 12 बजे भोजन का कार्यक्रम जोड़ें
 
@@ -1104,6 +1107,9 @@ Agent Screens Aren’t Set Up on This Computer
 
 Agent Screens Aren’t Set Up on {}
 {} पर एजेंट स्क्रीन सेट अप नहीं हैं
+
+Agent Screens can use items shared with their project.
+एजेंट स्क्रीन अपने प्रोजेक्ट के साथ साझा आइटम इस्तेमाल कर सकती हैं।
 
 Agent Screens waiting for running screens to stop: {}. Running screens were not interrupted.
 एजेंट स्क्रीन चल रही स्क्रीन के बंद होने की प्रतीक्षा कर रहा है: {}. चल रही स्क्रीन बाधित नहीं हुईं.
@@ -1889,6 +1895,9 @@ Armada ने जो सेटिंग नहीं पढ़ पाया, उ
 
 Armada renames the file it can’t read to {}, beside it, and saves its settings from now on: This Computer and what you’ve changed since it started. Rename the file back to use it again.
 Armada जिस फ़ाइल को नहीं पढ़ पाता, उसका नाम उसी जगह {} कर देता है और अब से अपनी सेटिंग सहेजता है: यह कंप्यूटर और शुरू होने के बाद आपने जो बदला। फ़ाइल को फिर से इस्तेमाल करने के लिए उसका पुराना नाम वापस रखें।
+
+Armada will move the Vault. Backups made before the move may still contain the old key.
+Armada तिजोरी स्थानांतरित करेगा। पुराने बैकअप में उसकी पुरानी कुंजी रह सकती है।
 
 Arranging
 व्यवस्थित करना
@@ -3259,6 +3268,9 @@ Choose a key that root accepts there. If none works, add your public key to /roo
 Choose a network to join it.
 जुड़ने के लिए नेटवर्क चुनें।
 
+Choose a password from this project’s Vault.
+इस प्रोजेक्ट की तिजोरी से पासवर्ड चुनें।
+
 Choose a port to open it, or a forward to stop or keep it.
 किसी पोर्ट को खोलने के लिए उसे चुनें, या किसी फ़ॉरवर्ड को रोकने या रखने के लिए उसे चुनें।
 
@@ -3270,6 +3282,9 @@ Choose a to-do to see its details.
 
 Choose a widget to change it, or add one.
 बदलने के लिए विजेट चुनें या नया जोड़ें।
+
+Choose an admin SSH account to set up the Vault.
+तिजोरी सेट अप करने के लिए व्यवस्थापक का SSH खाता चुनें।
 
 Choose an agent from the list on the left, or launch the project’s lead to get started.
 बाईं सूची से कोई एजेंट चुनें, या शुरू करने के लिए प्रोजेक्ट का लीड एजेंट चलाएँ।
@@ -4369,6 +4384,9 @@ Couldn’t send it. {}
 
 Couldn’t send this account’s changes. {}
 इस खाते के बदलाव नहीं भेज सके। {}
+
+Couldn’t set up the Vault. {}
+तिजोरी सेट अप नहीं हो सकी। {}
 
 Couldn’t show it: {}.
 दिखाया नहीं जा सका: {}।
@@ -5648,6 +5666,9 @@ Encrypt it with a passphrase
 End
 समाप्त करें
 
+End Date and Time
+अंतिम तारीख और समय
+
 End Elevation
 बढ़ी अनुमति समाप्त करें
 
@@ -5665,6 +5686,9 @@ End Test
 
 End Them
 सभी बंद करें
+
+End Vault Share
+तिजोरी साझा करने का अंतिम समय
 
 End elevation for {} before elevating another run.
 दूसरे रन की अनुमति बढ़ाने से पहले {} की बढ़ी अनुमति समाप्त करें।
@@ -5711,6 +5735,9 @@ Enter Full Screen
 Enter a username, a password, or both.
 उपयोगकर्ता नाम, पासवर्ड या दोनों डालें।
 
+Enter a valid date and time in the future.
+भविष्य की मान्य तारीख और समय डालें।
+
 Enter an SSH address for a user with sudo access (e.g. admin@build-server).
 sudo वाले उपयोगकर्ता का SSH पता लिखें (जैसे admin@build-server)।
 
@@ -5728,6 +5755,9 @@ Enter secret…
 
 Enter sudo password
 sudo पासवर्ड लिखें
+
+Enter the local date and time as YYYY-MM-DD HH:MM.
+स्थानीय तारीख और समय YYYY-MM-DD HH:MM प्रारूप में डालें।
 
 Enter the password for “{}” to unlock it.
 “{}” खोलने का पासवर्ड लिखें।
@@ -6852,6 +6882,9 @@ Give compilers and linkers only spare memory
 Give it a name.
 इसे नाम दें।
 
+Give the Vault its own account to protect the files that hold its passwords and keys.
+पासवर्ड और कुंजियों की फ़ाइलें सुरक्षित रखने के लिए तिजोरी का अलग खाता बनाएँ।
+
 Give the item a title.
 आइटम को शीर्षक दें।
 
@@ -7492,6 +7525,9 @@ Import {n} Items
 one: {n} आइटम आयात करें
 other: {n} आइटम आयात करें
 
+Imported items stay in your password store.
+इंपोर्ट किए गए आइटम आपके पासवर्ड स्टोर में रहते हैं।
+
 Imported the key.
 कुंजी आयात की गई।
 
@@ -8101,14 +8137,47 @@ Its folder’s developer instructions stand; Olo Agent Armada’s rules go with 
 Its harness says it is in this one
 इसका प्रोग्राम कहता है कि यह इसी में है
 
+Moving the Vault
+तिजोरी स्थानांतरित हो रही है
+
+New items are shared with this project’s agents.
+नए आइटम प्रोजेक्ट के एजेंटों के साथ साझा होते हैं।
+
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 Olo आपका Chrome का चुनाव सहेज नहीं सका। फिर कोशिश करें या «Olo की अपनी डाउनलोड करें» चुनें।
 
 Olo saved your choice but couldn’t start the installed Chrome.
 Olo ने आपका चुनाव सहेज लिया, लेकिन इंस्टॉल किया हुआ Chrome नहीं चला सका।
 
+Remove Items
+आइटम हटाएँ
+
+Remove Items…
+आइटम हटाएँ…
+
+Remove {} Vault items?
+तिजोरी से {} आइटम हटाएँ?
+
+Removed the selected Vault items.
+तिजोरी से चुने हुए आइटम हटा दिए गए।
+
+Removing this account permanently deletes the Vault’s passwords and keys on this host.
+यह खाता हटाने पर इस होस्ट की तिजोरी के पासवर्ड और कुंजियाँ हमेशा के लिए मिट जाएँगे।
+
 Saving which Chrome to start…
 Chrome का चुनाव सहेजा जा रहा है…
+
+Setting up the Vault service…
+तिजोरी सेवा सेट अप हो रही है…
+
+Share For
+इतने समय के लिए साझा करें
+
+Share with project’s agents
+प्रोजेक्ट के एजेंटों के साथ साझा करें
+
+The Vault service and its passwords and keys stay on this host.
+तिजोरी सेवा, उसके पासवर्ड और कुंजियाँ इस होस्ट पर बने रहेंगे।
 
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 स्क्रीन का इतिहास और तस्वीरें मिट जाएँगी। उसका Chrome प्रोफ़ाइल और बाकी फ़ाइलें होस्ट की रद्दी में जाएँगी।
@@ -12853,6 +12922,12 @@ Pointer
 
 Pointer:
 पॉइंटर:
+
+The selected items will be removed from the project’s Vault.
+चुने हुए आइटम प्रोजेक्ट की तिजोरी से हट जाएँगे।
+
+This app carries no Armada host program for {}.
+इस ऐप में {} के लिए Armada होस्ट प्रोग्राम नहीं है।
 
 This theme is unavailable. Olo’s pointer is the fallback.
 यह थीम उपलब्ध नहीं है। Olo का अपना पॉइंटर इसका विकल्प है।
@@ -18669,6 +18744,9 @@ Try it
 Try the Phone Again
 फ़ोन से फिर कोशिश करें
 
+Try the Vault again after the host’s service is running.
+होस्ट पर सेवा शुरू हो जाने पर तिजोरी फिर खोलें।
+
 Trying each setting on it: {} of {}…
 हर सेटिंग आज़मा रहे हैं: {} / {}…
 
@@ -19029,11 +19107,17 @@ Unsafe shutdowns
 Unsupported CPU architecture ({})
 असमर्थित CPU आर्किटेक्चर ({})
 
+Until Tomorrow
+कल तक
+
 Until Turned Off
 बंद करने तक
 
 Until this finishes, {} stays stopped.
 यह पूरा होने तक {} रुका रहेगा।
+
+Until {}
+{} तक
 
 Until:
 तब तक:
@@ -19175,6 +19259,9 @@ Update it to see its files.
 
 Update olo-armadad and the “oa” command
 olo-armadad और “oa” कमांड अपडेट करें
+
+Update the Vault service to match this host’s Armada daemon.
+तिजोरी सेवा को इस होस्ट के Armada डेमन के संस्करण में अपडेट करें।
 
 Update the power service in Olo Doctor to use these policies.
 इन नीतियों के लिए Olo Doctor में पावर सेवा अपडेट करें।
@@ -19434,6 +19521,9 @@ Use an SSH key from your SSH agent or Olo Passwords for an admin account on this
 Use an SSH key from your SSH agent or Olo Passwords for an admin account on {}. Use the key from Set Up, or ask the host admin to authorize your key and verify sudo -n true.
 {} पर व्यवस्थापक खाते के लिए अपने SSH एजेंट या Olo पासवर्ड की SSH कुंजी का उपयोग करें। सेटअप की कुंजी का उपयोग करें या होस्ट व्यवस्थापक से अपनी कुंजी अधिकृत करने और sudo -n true जाँचने को कहें।
 
+Use an admin account on this host’s SSH address.
+इस होस्ट के SSH पते पर व्यवस्थापक का खाता इस्तेमाल करें।
+
 Use any account with sudo access (e.g. admin@build-server or ubuntu@203.0.113.7).
 sudo वाला कोई भी खाता इस्तेमाल करें (जैसे admin@build-server या ubuntu@203.0.113.7)।
 
@@ -19571,6 +19661,9 @@ Vault Info…
 
 Vault Passwords
 पासवर्ड
+
+Vault Service Unavailable
+तिजोरी सेवा उपलब्ध नहीं है
 
 Vault:
 तिजोरी:

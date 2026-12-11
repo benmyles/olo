@@ -42946,81 +42946,46 @@ form still works. Reference arguments for `oa read`, `oa last` and
 
 ### Vault and host accounts
 
-The Vault service uses `olo-agent-armada-vault` and keeps its database, key
-and audit log under `/var/lib/olo-agent-armada-vault` (0700). The service
-logs the actor name the daemon supplies. The current daemon still uses its
-legacy database and key. The new service's socket is private to the Vault
-account until Set Up can establish a separate control identity. Single-UID
-hosts remain supported in legacy mode, including containers. The rollout
-must test both modes, with privileged setup exercised in guests.
+The Vault service runs as `olo-agent-armada-vault` and keeps its database,
+key and audit log in `/var/lib/olo-agent-armada-vault` (0700). Two named-user
+ACL entries let the daemon's UID traverse the runtime directory and
+connect to the Unix socket. Each side checks the other's UID. An agent
+connecting directly under the same UID gets the daemon's protocol access and can
+supply its own actor type and project. The service keeps its files out of
+that UID's reach and records reads, fills and signatures under the actor
+name supplied in the request. The service signs with private keys inside
+its own process and returns only the signature. It handles one connection
+at a time. An idle client under the daemon UID can delay other requests
+until the 30-second socket timeout.
 
-The protected host design keeps the following account boundaries.
+People use the Vault through Armada. The daemon sends each agent's project
+and caller type to the service. A project's agents can list and use its
+shared items. A share can end at a chosen time. People can use unshared
+items and change sharing.
 
-- Root owns the system units, programs, UID registry and project launcher.
-  The control UID owns the daemon state. Each project UID owns its home,
-  checkout, worktrees and run scratch under `~/tmp`. Runtime directories
-  keep the operator, project and Vault sockets separate. The daemon uses
-  `SO_PEERCRED` and the registry to distinguish operators from projects.
-- Only the control UID can ask the root launcher. It supplies a registered
-  project UID and run reference. The launcher builds its own environment
-  and starts the fixed `agent-init` program. It clears groups and drops
-  its privileges before reading the workload arguments, environment or
-  working directory. A guest test tries requests from other callers and
-  requests for UID 0, the operator, the Vault, the control UID and an
-  unregistered UID. Each request must end without starting a child.
-- A local operator uses their enrolled desktop login. The remote app and
-  `oa` connect through SSH as an operator, with public keys enrolled by
-  the administrator. Set Up tests the connection before saving the new
-  address. A terminal opened inside a project runs as that project, even
-  when a person types in it. `oa` there has the project's agent permissions.
-  Person-only commands run from the app or from an operator shell.
-- Preserve approved project folders and worktrees at their absolute paths
-  where the new owner can use them safely. The migration brings only each
-  kept conversation into its project's home. Claude Code uses the path to
-  find its transcript. Codex uses its session JSONL under `CODEX_HOME`.
-  Antigravity uses its database, WAL and transcript, and Pi uses its
-  session file. The existing resume check must confirm the same
-  conversation ID where the harness supports it. Preflight flags cases it
-  cannot prove, including Pi and an Antigravity conversation whose
-  database names a folder that must move.
-- Preflight lists known worktrees, scratch roots, files and pins. It copies
-  approved paths or transfers an exclusive project directory after
-  checking its entries without following links. Daemon state keeps file
-  and pin indexes, and each project gets access to its published files.
-  An unassigned path, including a directory under `/var/tmp`, stays in
-  place and is named in the report. The report shows overlapping paths,
-  shared Git directories, refs, staged changes, dirty files and untracked
-  work. Overlapping projects need distinct destinations before Set Up
-  applies anything. The source stays intact until the copies verify.
-- Podman, Agent Screens, the writable Jato cache and direct harness
-  sign-ins belong to each project. Olo installs its skills in the
-  project's home. The Token Pool retains its own credentials and serves
-  projects through its provider proxy. The daemon keeps jobs, slots and
-  locks in its own state and starts workloads with their project UID.
-  Preflight accounts for the peak space needed on each filesystem for
-  independent Git data, caches and staged copies while the original data
-  still exists. Set Up refuses to drain agents if that peak will not fit.
+The Vault tab offers Set Up on legacy hosts. One administrator approval
+creates the account and starts its systemd service. Set Up enables the
+move once the service is ready. The daemon verifies the
+moved items against a durable receipt, overwrites the deleted rows with
+SQLite’s `secure_delete`, truncates the WAL and unlinks the old key.
+Repacking the whole database with `VACUUM` would block event writers.
+The Vault tab shows progress. A restart can resume the move. If the
+service is unavailable at startup, the daemon retries after one second
+and doubles the delay up to a minute. A host where the person skips
+Set Up keeps its legacy Vault.
 
-On a headless host, the person reviews the preflight, resolves any path
-overlaps and authorizes the root step over the existing admin SSH
-connection. On an Olo desktop the authorization uses polkit. Set Up stages
-the bulk copy while the old daemon runs, lets jobs finish and drains agents
-at safe points. It stops the old runs for the final copy, verification and
-socket switch. Running processes keep their original Unix identity. After
-cutover, Armada resumes each agent under its new UID using the saved
-conversation. The person signs in again where a harness uses a direct
-account. A guest run with comparable data is needed to estimate the
-interruption.
+The service reports its running executable’s SHA-256 on startup. If the
+host daemon has a different build, the Vault tab offers Update. The same
+administrator step replaces the service executable and restarts the unit
+with its existing data. Update also works when the service cannot answer.
+Removing Armada with the dedicated daemon account stops and disables the
+Vault service, removes its files and account, and deletes the Vault on
+that host before the daemon UID can be reused. Keeping the account keeps
+the Vault service and its data.
 
-Vault migration commits a receipt in the service only after it reopens the
-moved items and compares their fields and project counts. The daemon then
-removes the old rows, compacts SQLite, truncates the WAL and unlinks the old
-key. A lost receipt or a restart can repeat the move without duplicating
-items. Backups made earlier may still contain the old key. A daemon from
-before the move shows an empty legacy Vault. The moved items stay in the
-service and reappear after the next upgrade. If a rollback added new legacy
-items, the next upgrade imports them without replacing any item already in
-the service.
+Backups made before the move may still have the old key. Rolling back to
+an older daemon shows an empty legacy Vault. The moved items reappear on
+upgrade, and any items added during rollback move as new items.
 
 ### Tested for real (`tools/dev/armada-live`, 2026-12-08)
 

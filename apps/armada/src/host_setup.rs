@@ -5373,6 +5373,10 @@ fi"##
             if !preview {
                 cmds.push("set -eu".into());
             }
+            if *delete_home {
+                cmds.push(format!("daemon_user='{u}'"));
+                cmds.push(include_str!("vault_remove.sh").into());
+            }
             // (Its lingering first: its own services, its Token Pool among them, end with it.)
             cmds.push(format!("loginctl disable-linger '{u}' 2>/dev/null || true"));
             cmds.push(format!("pkill -TERM -u '{u}' 2>/dev/null || true"));
@@ -5502,6 +5506,67 @@ fn elevation_step(runner: &Runner, fixed: &str, bytes: Option<&[u8]>) -> Result<
         let detail = output.stderr.trim();
         Err(crate::elevation::Failure::Host(if detail.is_empty() { output.stdout.trim().to_owned() } else { detail.to_owned() }))
     }
+}
+
+/// Stage the binary Armada carries, then run one root step on the selected host.
+pub(crate) fn set_up_vault(host: Option<&HostEntry>, admin: Option<&crate::elevation::Credentials>, status: &olo_armada_proto::DaemonStatus) -> Result<bool, String> {
+    let local = host.is_none_or(HostEntry::is_local);
+    let arch = status.arch.as_deref().unwrap_or(std::env::consts::ARCH);
+    let binary = find_local_armadad_binary(arch).ok_or_else(|| olo_kit::tr!("This app carries no Armada host program for {}.", arch).to_string())?;
+    let digest = file_sha256_hex(&binary)?;
+    let cap = std::fs::metadata(&binary).map_err(|e| e.to_string())?.len() + 1;
+    let daemon = sh_escape(&status.user);
+    let script = format!(
+        r#"set -eu
+export PATH={SYSTEM_PATH}
+umask 077
+r=$(mktemp -d /var/tmp/olo-armada-vault-install.XXXXXX)
+trap 'rm -rf "$r"' EXIT
+if [ "$reader" = 0 ]; then
+  timeout 120 head -c {cap} -- "$src" > "$r/olo-armadad"
+else
+  account=$(id -nu "$reader")
+  timeout 120 runuser -u "$account" -- cat -- "$src" | head -c {cap} > "$r/olo-armadad"
+fi
+printf '%s  %s\n' '{digest}' "$r/olo-armadad" | sha256sum -c -
+chmod 0700 "$r/olo-armadad"
+"$r/olo-armadad" vault-provision '{daemon}'"#
+    );
+    if local {
+        // SAFETY: geteuid has no preconditions.
+        let uid = unsafe { libc::geteuid() };
+        let script = format!("reader={uid}\nsrc='{}'\n{script}", sh_escape(&binary.to_string_lossy()));
+        let output = Command::new("/usr/bin/pkexec").args(["--disable-internal-agent", "/bin/sh", "-c", &script]).output().map_err(|e| e.to_string())?;
+        if output.status.code() == Some(126) {
+            return Ok(false);
+        }
+        if !output.status.success() {
+            let why = String::from_utf8_lossy(&output.stderr);
+            return Err(why.trim().to_owned());
+        }
+        return Ok(true);
+    }
+    let host = host.unwrap();
+    let admin = admin.ok_or_else(|| olo_kit::words::tr("Choose an admin SSH account to set up the Vault.").to_owned())?;
+    let (user, name, port) = parse_ssh_address(&admin.admin);
+    let (_, expected, expected_port) = parse_ssh_address(&host.address);
+    if user.is_empty() || name != expected || port != expected_port {
+        return Err(olo_kit::words::tr("Use an admin account on this host’s SSH address.").into());
+    }
+    let target = SetupTarget::Remote { address: admin.admin.clone(), auth: admin.auth.clone() };
+    let (runner, _) = connect_runner(&target, None).map_err(|failure| format!("{}\n{}", failure.title, failure.output))?;
+    let bytes = std::fs::read(binary).map_err(|e| e.to_string())?;
+    let output = runner.exec(&remote_upload_script(), Some(&bytes), Duration::from_secs(120), |_| {})?;
+    let printed = output.stdout.clone();
+    check_ok(output).map_err(|(said, why)| format!("{said}\n{why}"))?;
+    let root = format!("reader=${{SUDO_UID:-0}}\nsrc=\"$d/olo-armadad\"\n{script}");
+    let root = install_from_upload_script(&printed, &root).ok_or_else(|| olo_kit::words::tr("The upload said no folder of its own.").to_owned())?;
+    let result = runner.exec(&format!("sudo -n /bin/sh -c '{}'", sh_escape(&root)), None, Duration::from_secs(180), |_| {});
+    if let Some(dir) = printed.lines().map(str::trim).rfind(|line| !line.is_empty()) {
+        let _ = runner.exec(&format!("rm -f -- '{}/olo-armadad' && rmdir -- '{}'", sh_escape(dir), sh_escape(dir)), None, Duration::from_secs(10), |_| {});
+    }
+    check_ok(result?).map_err(|(said, why)| format!("{said}\n{why}"))?;
+    Ok(true)
 }
 
 #[cfg(test)]
@@ -7584,7 +7649,7 @@ if [ "$n" -lt 20 ]; then echo activating; else echo active; fi"#,
         fn start_vm(distribution: &str, tag: &str) -> Self {
             Self::known_hosts();
             let name = format!("t{}-{tag}", std::process::id());
-            let dir = PathBuf::from(format!("/var/tmp/olo-armada-host-test-{}-{tag}", std::process::id()));
+            let dir = std::env::temp_dir().join(format!("olo-armada-host-test-{}-{tag}", std::process::id()));
             let _ = std::fs::remove_dir_all(&dir);
             std::fs::create_dir_all(&dir).unwrap();
             // (Ports free when asked, which another may take before the VM binds them: the
@@ -7963,7 +8028,8 @@ if [ "$n" -lt 20 ]; then echo activating; else echo active; fi"#,
         format!("{}\n{}\n{}", failure.title, failure.detail, failure.output)
     }
 
-    /// Install the Vault in a guest. The checks use the actual Unix account and systemd unit.
+    /// Move a running daemon's legacy Vault in a Fedora guest. An unrelated account
+    /// must reach neither the service socket nor the files behind it.
     #[test]
     #[ignore = "live: a Fedora 44 VM with OLO_ARMADA_TEST_VM=fedora44, provisioning runs only in the guest"]
     fn the_vault_provisioner_starts_a_service_private_to_its_account() {
@@ -7972,49 +8038,18 @@ if [ "$n" -lt 20 ]; then echo activating; else echo active; fi"#,
         let binary = std::fs::read(tree_daemon()).unwrap();
         let (uploaded, out) = host.sh_in("install -m 0755 -o sam /dev/null /home/sam/vault-fixture; cat > /home/sam/vault-fixture", Some(&binary));
         assert!(uploaded, "uploading the test build failed:\n{out}");
-        let (ok, out) = host.sh(
-            r#"set -eu
-if runuser -u sam -- /home/sam/vault-fixture vault-provision; then exit 1; fi
-if /home/sam/vault-fixture vault-provision; then exit 2; fi
-install -m 0755 -o root /home/sam/vault-fixture /usr/local/bin/olo-armadad
-/usr/local/bin/olo-armadad vault-provision
-systemd-analyze verify /etc/systemd/system/olo-agent-armada-vault.service
-systemctl is-active olo-agent-armada-vault.service
-owners=$(stat -c '%U:%a' /var/lib/olo-agent-armada-vault /var/lib/olo-agent-armada-vault/vault.key /run/olo-agent-armada-vault /run/olo-agent-armada-vault/vault.sock)
-test "$owners" = 'olo-agent-armada-vault:700
-olo-agent-armada-vault:600
-olo-agent-armada-vault:700
-olo-agent-armada-vault:600'
-runuser -u sam -- python3 - <<'PY'
-from pathlib import Path
-import socket
-for path in ("/var/lib/olo-agent-armada-vault/vault.db", "/var/lib/olo-agent-armada-vault/vault.key"):
-    try:
-        Path(path).open("rb")
-    except PermissionError:
-        continue
-    raise SystemExit("an ordinary account opened Vault state")
-with socket.socket(socket.AF_UNIX) as client:
-    try:
-        client.connect("/run/olo-agent-armada-vault/vault.sock")
-    except PermissionError:
-        pass
-    else:
-        raise SystemExit("an ordinary account reached the Vault socket")
-PY
-python3 - <<'PY'
-import json, socket, struct
-with socket.socket(socket.AF_UNIX) as client:
-    client.settimeout(15)
-    client.connect("/run/olo-agent-armada-vault/vault.sock")
-    message = json.dumps({"version": 1, "request": {"List": {"tree": "fixture"}}}).encode()
-    client.sendall(struct.pack(">I", len(message)) + message)
-    reader = client.makefile("rb")
-    size, = struct.unpack(">I", reader.read(4))
-    assert json.loads(reader.read(size)) == {"List": []}
-PY
-"#,
-        );
+        if let Some(path) = std::env::var_os("OLO_ARMADA_RELEASED_DAEMON") {
+            let old = std::fs::read(path).unwrap();
+            let (ok, out) = host.sh_in("install -m 0755 -o sam /dev/null /home/sam/vault-old; cat > /home/sam/vault-old", Some(&old));
+            assert!(ok, "uploading the older daemon failed:\n{out}");
+        }
+        let removal = |remove_data_and_user| {
+            let probe = parse_deprovision_probe("OS=Linux\nUID=0\nDED_USER=1\nUSR_LOCAL_FD=1\nUSR_LOCAL_OF=1", false);
+            let req = DeprovisionRequest { host_id: "guest".into(), label: "Test Host".into(), target: host.request().target, remove_data_and_user };
+            plan_deprovision(&probe, &req).unwrap().iter().map(|step| render_deprovision_script(&step.action, false)).collect::<Vec<_>>().join("\n")
+        };
+        let script = include_str!("vault_cutover_test.sh").replace("# KEEP_DEDICATED_USER", &removal(false)).replace("# REMOVE_DEDICATED_USER", &removal(true));
+        let (ok, out) = host.sh(&script);
         assert!(ok, "Vault provisioning or isolation failed:\n{out}");
         assert!(out.contains("An administrator must approve") && out.contains("needs the root-owned Armada host program"), "unexpected refusal:\n{out}");
     }
@@ -8463,6 +8498,7 @@ esac
             let app = connect();
             let private = std::fs::read_to_string(&deploy).unwrap();
             let imported = app.call(Request::VaultImport {
+                share: Default::default(),
                 tree_id: "work".into(),
                 title: "Deploy key".into(),
                 category: "SSH_KEY".into(),

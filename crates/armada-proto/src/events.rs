@@ -1743,6 +1743,37 @@ impl std::fmt::Debug for VaultFieldPayload {
     }
 }
 
+/// Whether an agent in the project may use an item.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum VaultShare {
+    #[default]
+    On,
+    Off,
+    Until(i64),
+}
+
+impl VaultShare {
+    pub fn allows(self, at: i64) -> bool {
+        match self {
+            Self::On => true,
+            Self::Off => false,
+            Self::Until(end) => at < end,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum VaultStorage {
+    #[default]
+    Unknown,
+    Legacy,
+    Moving,
+    Service,
+    Unavailable,
+}
+
 /// An item of a project's Vault, as it is listed (never a field's value).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VaultItemSummary {
@@ -1767,6 +1798,8 @@ pub struct VaultItemSummary {
     /// project's lead could then, and which wasn't kept).
     #[serde(default)]
     pub added_by_agent: bool,
+    #[serde(default)]
+    pub share: VaultShare,
 }
 
 /// A project's Vault: what every agent of the project can read and use.
@@ -1785,6 +1818,11 @@ pub struct VaultSnapshot {
     /// What the update that made it so changed for this project, where it had items then.
     #[serde(default)]
     pub became_shared: Option<BecameShared>,
+    #[serde(default)]
+    pub storage: VaultStorage,
+    /// The Vault service runs a different build from the host daemon.
+    #[serde(default)]
+    pub service_update: bool,
 }
 
 /// What the update that made a project's Vault every agent's changed for it.

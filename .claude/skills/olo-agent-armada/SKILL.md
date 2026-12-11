@@ -1,6 +1,6 @@
 ---
 name: olo-agent-armada
-description: Operate and orchestrate persistent multi-agent fleets with Olo Agent Armada (`oa` CLI and `olo-armadad`) across all 4 supported harnesses (`claude`, `codex`, `agy`, and `pi`), plus daemon-owned jobs, counted resource slots, Tree Status Board, remote Host Token Pool management, direct host Antigravity (`agy`) sign-in, remote Host Agent Screens, and a project's Vault (passwords and SSH keys every agent of the project can read and use). Use whenever managing agent trees, verifying resumes, handling `/fork` safely, running daemon jobs, signing in to Antigravity on a host, or driving `olo-armadad` on a host.
+description: Operate and orchestrate persistent multi-agent fleets with Olo Agent Armada (`oa` CLI and `olo-armadad`) across all 4 supported harnesses (`claude`, `codex`, `agy`, and `pi`), plus daemon-owned jobs, counted resource slots, Tree Status Board, remote Host Token Pool management, direct host Antigravity (`agy`) sign-in, remote Host Agent Screens, and project Vaults with shared passwords and SSH keys. Use when managing agent trees, verifying resumes, handling `/fork` safely, running daemon jobs, signing in to Antigravity on a host, or driving `olo-armadad` on a host.
 ---
 <!-- Kept up to date by Olo; changes here are replaced. Delete this line to keep your own version. -->
 
@@ -900,15 +900,15 @@ not on a timer, and remove it when it is no longer true.
 ### Remote Host Token Pool, a Project's Vault, Direct Antigravity (`agy`) Sign-In & Remote Agent Screens
 All four are built into `oa` and the `Olo Agent Armada` desktop client (on Olo Desktop and standalone on Linux Wayland):
 ```bash
-# A project's Vault: every agent of the project reads and uses what is in it, and adds to it
-# (sealed at rest; typed into Agent Screens). What you add, every agent of the project can read.
+# Agents can use the items shared with their project and can add shared items.
 oa vault list <TREE_ID> --json
 printf '%s' "$SECRET" | oa vault add <TREE_ID> "Staging Admin" --username qa@ex.com --password-stdin --url https://staging.ex.com
-oa vault get <TREE_ID> <ITEM_ID> --field password          # any field of any item in your project's Vault
+oa vault get <TREE_ID> <ITEM_ID> --field password          # a field of an item you can use
 # An SSH key in the Vault is never read (`--field private_key_public` gives its public key): your
-# `ssh` and `git` sign with it through your own SSH agent (`SSH_AUTH_SOCK`), the daemon signing.
+# `ssh` and `git` use it through your run's SSH agent (`SSH_AUTH_SOCK`).
 oa vault rm <TREE_ID> <ITEM_ID>                            # what you added (a person removes any item)
-oa vault import <TREE_ID> "op://Work/Staging Stripe"       # a person's, at the host: from their Olo Passwords or 1Password
+oa vault import <TREE_ID> "op://Work/Staging Stripe"        # a person imports from Passwords or 1Password; use --private to keep sharing off
+oa vault share <TREE_ID> <ITEM_ID>... --for 1h              # a person shares items for an hour; --off stops sharing
 
 # Providers (Token Pool on/off per harness + Direct Account Sign-In; auto-restarts & resumes live agents)
 oa provider list --json
@@ -959,8 +959,8 @@ A screen's name is letters, digits, `-` and `_`. **An agent's screens run in its
 state in its own folder, `OLO_SCREENS_STATE`) and are its own from their start (`oa screen start`, or `olo-screen start` there, which is the same); each
 counts against its `max_screens`. A screen is never given to another agent afterwards (`oa screen
 assign` is refused): start one for it instead.
-> **The Vault is the project's:** every agent of a project reads any item of its Vault, adds to it, and signs with its SSH keys; an agent of another project has none of it. You remove what you added (`oa vault rm`), a person anything. It is not a wall: you run as the host's account, which can read what the Vault keeps. Never put a password on a command line (`--password-stdin`), in a file or in a message: read it where you use it. Each read, add, removal, fill and signature is in the host's audit log.
-> **Agent Screen vault flow:** what is filled into an agent's screen comes from its project's Vault, read again at every fill: an item removed is gone at once. The Vault is sealed on disk.
+> Run `oa vault list` to see this project's shared items. You can remove items you added. People can use all items and change sharing. On hosts with the Vault service, the service keeps the database and keys in its own account and logs reads, fills and signatures. Older hosts share the whole project Vault. Use `--password-stdin` to add a password. Read it at the point of use and keep it out of commands, files and messages.
+> An agent of another project gets none of this project's Vault. The daemon checks sharing on every read, fill and signature. **Never connect to the Vault service's socket yourself.** The daemon and agents run as one account. The service treats any program that connects as that account as the daemon. No request can read an SSH private key.
 > **Who you are:** the daemon knows you by the socket you reach it on (your run's own, which answers only your run's processes), never by what a request says (`OLO_ARMADA_AGENT`, a person's name): what you write on the board is put down to you.
 > **Secrets typed into a screen:** Focus the field first. Give `--window ID` from `olo-screen windows` and `--name`, `--role`, or `--match ROLE:TEXT` from the field's label or role. The check requires one visible, enabled, editable match with the keyboard. The compositor checks the same window before it dispatches each character. A refusal exits `3` and gives the confirmed count. A dialog drawn inside the same window can take focus after the field check. History keeps the fill's time, actor, kind and outcome. Screen recordings can still show what the screen drew. An agent fills its own screen from the project Vault. `paste-secret` opens a reference with the host account's `op` for a person. `olo-screen type --stdin` takes plain text.
 > **Safe Antigravity switching:** `oa agy login` and the desktop sign-in dialog run `agy` in a private `0700` staging home without Token Pool proxy env vars, and only replace `$HOME/.gemini/antigravity-cli/antigravity-oauth-token` (`0600`, atomic rename) after Google returns a valid token. Cancelling leaves any existing sign-in untouched.

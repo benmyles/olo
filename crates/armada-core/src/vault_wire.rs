@@ -1,14 +1,91 @@
 //! Versioned messages between the Armada daemon and the Vault service. This module takes
 //! an established connection. The service entry point decides which connections to give it.
 
+use std::fs::{self, OpenOptions};
 use std::io::{self, Read, Write};
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+use std::os::unix::net::UnixStream;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
 
-use olo_armada_proto::{VaultFieldPayload, VaultItemDetail, VaultItemSummary};
+use olo_armada_proto::{VaultFieldPayload, VaultItemDetail, VaultItemSummary, VaultShare, now_ms};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use zeroize::Zeroizing;
 
 use crate::db::StoredVaultItem;
-use crate::vault_store::{FieldUse, MoveReceipt, VaultError, VaultStore};
+use crate::vault_store::{FieldUse, MoveReceipt, VaultAccess, VaultError, VaultStore};
+
+pub const CONFIG: &str = "/etc/olo-armada/vault.json";
+pub const ACTIVE_CONFIG: &str = "/etc/olo-armada/vault-active.json";
+pub const SOCKET: &str = "/run/olo-agent-armada-vault/vault.sock";
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Installation {
+    pub daemon_uid: u32,
+    pub vault_uid: u32,
+    pub state_dir: PathBuf,
+}
+
+impl Installation {
+    pub fn read() -> io::Result<Option<Self>> {
+        Self::read_at(Path::new(CONFIG))
+    }
+
+    pub fn active() -> io::Result<Option<Self>> {
+        Self::read_at(Path::new(ACTIVE_CONFIG))
+    }
+
+    fn read_at(path: &Path) -> io::Result<Option<Self>> {
+        let parent = path.parent().unwrap();
+        match fs::symlink_metadata(parent) {
+            Ok(meta) if meta.is_dir() && meta.uid() == 0 && meta.mode() & 0o022 == 0 => {}
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+            _ => return Err(io::Error::new(io::ErrorKind::PermissionDenied, "The Vault configuration directory must belong to root.")),
+        }
+        let file = match OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(path) {
+            Ok(file) => file,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(e),
+        };
+        let meta = file.metadata()?;
+        if !meta.is_file() || meta.uid() != 0 || meta.mode() & 0o022 != 0 || meta.len() > 16384 {
+            return Err(io::Error::new(io::ErrorKind::PermissionDenied, "The Vault configuration file must belong to root."));
+        }
+        let installation: Self = serde_json::from_reader(file).map_err(io::Error::other)?;
+        if installation.daemon_uid == 0 || installation.vault_uid == 0 || installation.daemon_uid == installation.vault_uid || !installation.state_dir.is_absolute() {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "The Vault service needs a separate account from the daemon."));
+        }
+        Ok(Some(installation))
+    }
+
+    pub fn connect(&self) -> io::Result<UnixStream> {
+        #[cfg(test)]
+        let stream = UnixStream::connect(self.state_dir.join("v.sock"))?;
+        #[cfg(not(test))]
+        let stream = UnixStream::connect(SOCKET)?;
+        if peer_uid(&stream)? != self.vault_uid {
+            return Err(io::Error::new(io::ErrorKind::PermissionDenied, "The Vault socket belongs to the wrong account."));
+        }
+        stream.set_read_timeout(Some(Duration::from_secs(15)))?;
+        stream.set_write_timeout(Some(Duration::from_secs(15)))?;
+        Ok(stream)
+    }
+}
+
+pub fn peer_uid(stream: &UnixStream) -> io::Result<u32> {
+    use std::os::fd::AsRawFd;
+    let mut info = libc::ucred { pid: 0, uid: 0, gid: 0 };
+    let mut len = size_of::<libc::ucred>() as libc::socklen_t;
+    // SAFETY: the kernel writes at most len bytes into info and updates len.
+    let ret = unsafe { libc::getsockopt(stream.as_raw_fd(), libc::SOL_SOCKET, libc::SO_PEERCRED, (&mut info as *mut libc::ucred).cast(), &mut len) };
+    if ret != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    if len as usize != size_of::<libc::ucred>() {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "Could not verify the Vault peer’s UID."));
+    }
+    Ok(info.uid)
+}
 
 const VERSION: u16 = 1;
 // A legacy item includes a ciphertext encoded as a JSON byte array. Allow up to four times
@@ -25,26 +102,29 @@ struct Message {
 
 #[derive(Serialize, Deserialize)]
 pub enum Call {
-    List { tree: String },
+    List { tree: String, #[serde(default)] agent: bool },
     Add { item: VaultItemSummary, creator: Option<String>, fields: Vec<VaultFieldPayload> },
-    Creator { tree: String, item: String },
-    Remove { tree: String, item: String },
-    Read { tree: String, item: String, field: Option<String>, reported_actor: String, use_for: FieldUse },
+    RemoveMany { tree: String, items: Vec<String>, creator: Option<String> },
+    ShareMany { tree: String, items: Vec<String>, share: VaultShare, reported_actor: String },
+    Read { tree: String, item: String, field: Option<String>, access: VaultAccess, use_for: FieldUse },
     SshKeys { tree: String },
     SshSign { tree: String, item: String, blob: Vec<u8>, data: Vec<u8>, flags: u32, reported_actor: String },
     Move { rows: usize },
+    Expire,
+    Check,
 }
 
 #[derive(Serialize, Deserialize)]
 pub enum Reply {
+    Build(Option<String>),
     List(Vec<VaultItemSummary>),
     Added(VaultItemSummary),
-    Creator(Option<String>),
-    Removed(bool),
+    Ok,
     Read(VaultItemDetail),
     SshKeys(Vec<(Vec<u8>, String, String)>),
     Signature(Vec<u8>),
     Moved(MoveReceipt),
+    Expired { items: Vec<VaultItemSummary>, next: Option<i64> },
     Refused { code: String, message: String },
 }
 
@@ -98,21 +178,24 @@ pub fn move_legacy(mut stream: impl Read + Write, key: Zeroizing<[u8; 32]>, rows
     }
     match read_frame(&mut stream)? {
         Reply::Moved(receipt) => Ok(receipt),
+        Reply::Refused { message, .. } => Err(VaultError::Move(message)),
         _ => Err(VaultError::Invalid("The Vault service did not confirm the move. The old Vault is intact.")),
     }
 }
 
 pub fn serve_one(store: &VaultStore, mut stream: impl Read + Write) -> io::Result<()> {
-    serve_with_move_limit(store, &mut stream, MAX_MOVE_BYTES)
+    serve_with_move_limit(store, &mut stream, MAX_MOVE_BYTES, now_ms)
 }
 
-fn serve_with_move_limit(store: &VaultStore, mut stream: impl Read + Write, move_limit: usize) -> io::Result<()> {
+pub(crate) fn serve_with_move_limit(store: &VaultStore, mut stream: impl Read + Write, move_limit: usize, clock: impl FnOnce() -> i64) -> io::Result<()> {
     let Message { version, request } = read_frame(&mut stream)?;
     let answer =
-        if version == VERSION { answer(store, &mut stream, request, move_limit) } else { Err(VaultError::Invalid("The Vault service and the Armada daemon use different protocol versions.")) };
+        if version == VERSION { answer(store, &mut stream, request, move_limit, clock()) } else { Err(VaultError::Invalid("The Vault service and the Armada daemon use different protocol versions.")) };
     let reply = answer.unwrap_or_else(|error| {
         let code = match error {
             VaultError::Missing => "not_found",
+            VaultError::Unshared => "vault_unshared",
+            VaultError::NotCreator => "vault_forbidden",
             VaultError::Field => "vault_field_forbidden",
             VaultError::SshKey => "vault_key_missing",
             _ => "vault_service_error",
@@ -122,15 +205,30 @@ fn serve_with_move_limit(store: &VaultStore, mut stream: impl Read + Write, move
     write_frame(&mut stream, &reply)
 }
 
-fn answer(store: &VaultStore, stream: &mut impl Read, request: Call, move_limit: usize) -> Result<Reply, VaultError> {
+fn answer(store: &VaultStore, stream: &mut impl Read, request: Call, move_limit: usize, at: i64) -> Result<Reply, VaultError> {
     Ok(match request {
-        Call::List { tree } => Reply::List(store.list(&tree)?),
+        Call::List { tree, agent } => Reply::List(store.list(&tree, agent, at)?),
         Call::Add { item, creator, fields } => Reply::Added(store.add(item, creator.as_deref(), &fields)?),
-        Call::Creator { tree, item } => Reply::Creator(store.creator(&tree, &item)?),
-        Call::Remove { tree, item } => Reply::Removed(store.remove(&tree, &item)?),
-        Call::Read { tree, item, field, reported_actor, use_for } => Reply::Read(store.read(&tree, &item, field.as_deref(), &reported_actor, use_for)?),
-        Call::SshKeys { tree } => Reply::SshKeys(store.ssh_keys(&tree)?),
-        Call::SshSign { tree, item, blob, data, flags, reported_actor } => Reply::Signature(store.ssh_sign(&tree, &item, &blob, &data, flags, &reported_actor)?),
+        Call::RemoveMany { tree, mut items, creator } => {
+            items.sort_unstable();
+            items.dedup();
+            store.remove_many(&tree, &items, creator.as_deref())?;
+            Reply::Ok
+        }
+        Call::ShareMany { tree, mut items, share, reported_actor } => {
+            items.sort_unstable();
+            items.dedup();
+            store.share_many(&tree, &items, share, &reported_actor, at)?;
+            Reply::Ok
+        }
+        Call::Read { tree, item, field, access, use_for } => Reply::Read(store.read(&tree, &item, field.as_deref(), &access, use_for, at)?),
+        Call::SshKeys { tree } => Reply::SshKeys(store.ssh_keys(&tree, at)?),
+        Call::SshSign { tree, item, blob, data, flags, reported_actor } => Reply::Signature(store.ssh_sign((&tree, &item), &blob, &data, flags, &reported_actor, at)?),
+        Call::Check => Reply::Build(crate::engine::own_build_sha256()),
+        Call::Expire => {
+            let (items, next) = store.expire(at)?;
+            Reply::Expired { items, next }
+        }
         Call::Move { rows } => {
             if rows > MAX_ITEMS_IN_MOVE {
                 return Err(VaultError::Invalid("The old Vault has too many items to move in one request."));
@@ -229,15 +327,16 @@ mod tests {
         assert!(!old.join(KEY_FILE).exists());
         assert!(db.list_vault_items("site").unwrap().is_empty());
         assert!(db.list_vault_items("docs").unwrap().is_empty());
-        assert_eq!(store.list("site").unwrap().len(), 1);
+        assert_eq!(store.list("site", false, now_ms()).unwrap().len(), 1);
+        assert_ne!(db.create_project("Site", "/workspace").unwrap(), "site", "a new project inherited an orphaned Vault");
 
         let rolled_back = VaultCrypto::open(&old).unwrap();
         old_item(&db, &rolled_back, "docs", "login", "Rollback login", field("password", "another-fixture-password"));
         drop(rolled_back);
         db.move_legacy_vault(migrate).unwrap();
-        assert_eq!(store.list("docs").unwrap().len(), 2);
+        assert_eq!(store.list("docs", false, now_ms()).unwrap().len(), 2);
         let response = with_service(&store, |client| {
-            ask(client, Call::Read { tree: "docs".into(), item: "login".into(), field: Some("password".into()), reported_actor: "kim".into(), use_for: FieldUse::Fill }).unwrap()
+            ask(client, Call::Read { tree: "docs".into(), item: "login".into(), field: Some("password".into()), access: VaultAccess { reported_actor: "kim".into(), agent: false }, use_for: FieldUse::Fill }).unwrap()
         });
         assert!(matches!(response, Reply::Read(item) if item.fields[0].value == "fixture-password"));
     }
@@ -255,8 +354,8 @@ mod tests {
         assert!(db.get_vault_item("a", "valid").is_ok());
         assert!(db.get_vault_item("z", "invalid").is_ok());
         assert!(old.join(KEY_FILE).is_file());
-        assert!(store.list("a").unwrap().is_empty());
-        assert!(store.list("z").unwrap().is_empty());
+        assert!(store.list("a", false, now_ms()).unwrap().is_empty());
+        assert!(store.list("z", false, now_ms()).unwrap().is_empty());
     }
 
     #[test]
@@ -273,7 +372,7 @@ mod tests {
         server.set_read_timeout(Some(HANG_GUARD)).unwrap();
         let limit = 32 + 4 + serde_json::to_vec(&row).unwrap().len() + 4;
         std::thread::scope(|scope| {
-            let server = scope.spawn(|| serve_with_move_limit(&store, server, limit));
+            let server = scope.spawn(|| serve_with_move_limit(&store, server, limit, now_ms));
             write_frame(&mut client, &Message { version: VERSION, request: Call::Move { rows: 2 } }).unwrap();
             client.write_all(&*VaultCrypto::load_key(&old).unwrap()).unwrap();
             write_frame(&mut client, &row).unwrap();
@@ -284,7 +383,7 @@ mod tests {
             assert!(matches!(answer, Reply::Refused { message, .. } if message == "The old Vault exceeds the byte limit for a move."));
             server.join().unwrap().unwrap();
         });
-        assert!(store.list("docs").unwrap().is_empty());
+        assert!(store.list("docs", false, now_ms()).unwrap().is_empty());
     }
 
     #[test]
@@ -303,7 +402,7 @@ mod tests {
         assert!(db.move_legacy_vault(|key, rows| with_service(&store, |client| move_legacy(client, key, rows))).is_err());
         assert!(db.list_vault_items("docs").unwrap().is_empty());
         assert!(old.join(KEY_FILE).is_file());
-        assert_eq!(store.list("docs").unwrap().len(), 1);
+        assert_eq!(store.list("docs", false, now_ms()).unwrap().len(), 1);
 
         drop(reading);
         drop(reader);
@@ -329,7 +428,7 @@ mod tests {
         let expect = olo_ssh_sign::sign(&key, data, 0).unwrap();
         let sign = Call::SshSign { tree: "site".into(), item: "deploy".into(), blob, data: data.to_vec(), flags: 0, reported_actor: "kim".into() };
         assert!(matches!(with_service(&store, |client| ask(client, sign).unwrap()), Reply::Signature(s) if s == expect));
-        let read = Call::Read { tree: "site".into(), item: "deploy".into(), field: None, reported_actor: "kim".into(), use_for: FieldUse::Read };
+        let read = Call::Read { tree: "site".into(), item: "deploy".into(), field: None, access: VaultAccess { reported_actor: "kim".into(), agent: false }, use_for: FieldUse::Read };
         let result = with_service(&store, |client| ask(client, read).unwrap());
         assert!(matches!(result, Reply::Read(item) if item.fields.len() == 1 && item.fields[0].key == "private_key_public" && item.fields[0].value.starts_with("ssh-ed25519 ")));
 
@@ -337,5 +436,52 @@ mod tests {
         let mut rows = audit.prepare("SELECT operation, tree, reported_actor, item, field FROM audit ORDER BY seq").unwrap();
         let events = rows.query_map([], |r| Ok([r.get::<_, String>(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?])).unwrap().collect::<rusqlite::Result<Vec<_>>>().unwrap();
         assert_eq!(events, [["ssh_sign", "site", "kim", "deploy", "private_key"], ["read", "site", "kim", "deploy", "private_key_public"]]);
+    }
+
+    #[test]
+    fn an_expiring_share_stops_agent_reads_fills_and_cached_ssh_keys_at_the_deadline() {
+        let test = scratch();
+        let old = test.join("old");
+        let db = Db::open(old.join("armada.db")).unwrap();
+        let pem = ssh_pem();
+        let crypto = VaultCrypto::open(&old).unwrap();
+        old_item(&db, &crypto, "site", "deploy", "Deploy key", field("private_key", &pem));
+        old_item(&db, &crypto, "site", "login", "Staging login", field("password", "fixture-password"));
+        let store = VaultStore::open(&test.join("new")).unwrap();
+        db.move_legacy_vault(|key, rows| with_service(&store, |client| move_legacy(client, key, rows))).unwrap();
+        let deadline = 200;
+        let before = deadline - 1;
+        let ids = vec!["deploy".into(), "login".into()];
+        let agent = VaultAccess { agent: true, reported_actor: "kim".into() };
+        let person = VaultAccess { agent: false, reported_actor: "Dana".into() };
+        let turn_off = Call::ShareMany { tree: "site".into(), items: ids.clone(), share: VaultShare::Off, reported_actor: "Dana".into() };
+        assert!(matches!(with_service(&store, |client| ask(client, turn_off).unwrap()), Reply::Ok));
+        assert!(store.list("site", true, 100).unwrap().is_empty());
+        store.share_many("site", &ids, VaultShare::On, "Dana", 100).unwrap();
+        assert!(matches!(store.share_many("site", &["login".into(), "missing".into()], VaultShare::Off, "Dana", 100), Err(VaultError::Missing)));
+        assert_eq!(store.list("site", true, 100).unwrap().len(), 2, "a failed batch left the first item unshared");
+        store.share_many("site", &ids, VaultShare::Until(deadline), "Dana", 100).unwrap();
+        assert_eq!(store.expire(before).unwrap(), (Vec::new(), Some(deadline)));
+        let (blob, _, _) = store.ssh_keys("site", before).unwrap().pop().unwrap();
+        let sign = |at| store.ssh_sign(("site", "deploy"), &blob, b"fixture challenge", 0, "kim", at);
+        assert!(sign(before).is_ok());
+        assert!(matches!(sign(deadline), Err(VaultError::Unshared)));
+        assert!(store.ssh_keys("site", deadline).unwrap().is_empty());
+        assert!(store.list("site", true, deadline).unwrap().is_empty());
+        for purpose in [FieldUse::Read, FieldUse::Fill] {
+            let read = |who, at| store.read("site", "login", Some("password"), who, purpose, at);
+            assert_eq!(read(&agent, before).unwrap().fields[0].value, "fixture-password");
+            assert!(matches!(read(&agent, deadline), Err(VaultError::Unshared)));
+            assert_eq!(read(&person, deadline).unwrap().fields[0].value, "fixture-password");
+        }
+        assert!(matches!(store.read("docs", "login", None, &agent, FieldUse::Read, before), Err(VaultError::Missing)));
+        let (expired, next) = store.expire(deadline).unwrap();
+        assert_eq!(expired.len(), 2);
+        assert_eq!(next, None);
+        assert_eq!(store.expire(deadline).unwrap(), (Vec::new(), None));
+        assert!(matches!(store.remove_many("site", &["login".into(), "missing".into()], None), Err(VaultError::Missing)));
+        assert_eq!(store.list("site", false, deadline).unwrap().len(), 2, "a failed batch deleted the first item");
+        store.remove_many("site", &ids, None).unwrap();
+        assert!(store.list("site", false, deadline).unwrap().is_empty());
     }
 }

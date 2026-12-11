@@ -67,7 +67,7 @@ use std::sync::Arc;
 
 use olo_armada_proto::{
     AgentState, AgentView, AgyAuthStatus, AuthLevel, BoardEntry, BoardSection, CliKind, DaemonStatus, Effort, JobRecord, JobStatus, MessageEnvelope, PoolStatus, PresenceEntry, ProviderConfigInfo,
-    RemoteScreenInfo, Request, ResponseData, ServerPush, SkillsStand, LockInfo, SlotInfo, TargetSelector, TreeSummary, UserIdentity, UserProfile, VaultItemSummary, VaultSnapshot,
+    RemoteScreenInfo, Request, ResponseData, ServerPush, SkillsStand, LockInfo, SlotInfo, TargetSelector, TreeSummary, UserIdentity, UserProfile, VaultItemSummary, VaultShare, VaultSnapshot, VaultStorage,
 };
 use olo_kit::{
     Bounds, Child, Cx, Element, FontWeight, Hsla, InteractiveElement as _, IntoElement, Menu, MenuBar, MouseButton, Painter, ParentElement as _, PathBuilder, Pixels, SharedString, Styled as _, View,
@@ -256,6 +256,7 @@ enum ConfirmAction {
         /// What the question says of it ([`crate::vault_tab::removal_said`]).
         said: &'static str,
     },
+    RemoveVaultItems { tree_id: String, item_ids: Vec<String> },
     /// Stopped screens and everything each kept, to the host's Trash: each by its name and
     /// the name it is shown by.
     DeleteScreens { targets: crate::screens_tab::ScreenTargets },
@@ -344,6 +345,7 @@ enum Msg {
     /// names them (`Request::PathLimitsRemove`).
     RemovePathLimits,
     OpenDeprovisionWizard,
+    OpenDeprovisionPreview(bool),
     HostsUpdated(Vec<HostEntry>, Option<String>, LocalUserConfig, bool),
     HostSaved(HostEntry, LocalUserConfig),
     HostDeprovisioned(String),
@@ -520,6 +522,12 @@ enum Msg {
     Arrival(olo_kit_base::notify::NoteEvent),
     /// The selection of the Vault tab's table changed.
     VaultPicked,
+    VaultSetUp,
+    VaultSetUpWith(String, elevation::Credentials),
+    VaultSetUpDone(String, Result<bool, String>),
+    VaultRetry,
+    VaultShareChoice(crate::vault_tab::ShareChoice),
+    VaultShareAt { host: String, tree: String, items: Vec<String>, share: VaultShare },
     /// A row's own menu asked for in the Vault tab's table.
     VaultContext(usize, olo_kit::Point<olo_kit::Pixels>),
     /// A tree's jobs and the daemon's slots, as just asked for.
@@ -622,7 +630,7 @@ struct ProjectLeft {
     board: Vec<BoardEntry>,
     jobs: Vec<JobRecord>,
     vault: VaultSnapshot,
-    selected_vault_item: Option<String>,
+    selected_vault_items: Vec<String>,
     pins: Vec<olo_armada_proto::PinInfo>,
     /// The screens selected on Agent Screens.
     screens: crate::screens_tab::ScreensKept,
@@ -859,6 +867,7 @@ struct ArmadaApp {
     /// English title, and ascending ([`ArmadaApp::sorted`]).
     table_sorts: std::collections::BTreeMap<String, (String, bool)>,
     vault_pane: crate::vault_tab::VaultPane,
+    vault_setting_up: Option<String>,
     /// The tree's Agent Pins, and what the person has put in their controls.
     pins: Vec<olo_armada_proto::PinInfo>,
     pins_pane: crate::pins::PinsPane,
@@ -867,7 +876,7 @@ struct ArmadaApp {
     /// The Activity tab's ([`activity_tab`]), and the desktop notes of what arrives.
     activity: crate::activity_tab::ActivityPane,
     arrivals: crate::arrivals::Arrivals,
-    selected_vault_item: Option<String>,
+    selected_vault_items: Vec<String>,
     /// The item and field the fill sheet shows chosen, by the item's id and the field's key:
     /// what is typed is what was shown. (By their places in the lists, a share that ended
     /// while the sheet was open moved the next item into the first one's place, and a field
@@ -1204,7 +1213,8 @@ impl ArmadaApp {
             settings_notice_shown: false,
             save_failed: None,
             arrivals: Default::default(),
-            selected_vault_item: None,
+            selected_vault_items: Vec::new(),
+            vault_setting_up: None,
             fill_choice: None,
             fill_chosen_title: String::new(),
             fill_offered: Vec::new(),
@@ -1309,6 +1319,8 @@ impl ArmadaApp {
                 "setup-confirm" => Some(Msg::OpenSetupConfirmPreview(false)),
                 "setup-confirm-older" => Some(Msg::OpenSetupConfirmPreview(true)),
                 "deprovision" => Some(Msg::OpenDeprovisionWizard),
+                "deprovision-confirm" => Some(Msg::OpenDeprovisionPreview(true)),
+                "deprovision-keep" => Some(Msg::OpenDeprovisionPreview(false)),
                 // (A file manager over the host's home, shown: for the layout lint and pictures.)
                 "files" => Some(Msg::NewFileManager),
                 // (The Vault's Add, for the lint and pictures: on the project the host's first
@@ -1938,7 +1950,7 @@ impl ArmadaApp {
             board: std::mem::take(&mut self.board),
             jobs: std::mem::take(&mut self.jobs),
             vault: std::mem::take(&mut self.vault),
-            selected_vault_item: self.selected_vault_item.take(),
+            selected_vault_items: std::mem::take(&mut self.selected_vault_items),
             pins: std::mem::take(&mut self.pins),
             screens: self.screens_pane.keep(),
         };
@@ -1973,7 +1985,7 @@ impl ArmadaApp {
         self.selected_board_entries.clear();
         self.jobs = back.jobs;
         self.vault = back.vault;
-        self.selected_vault_item = back.selected_vault_item;
+        self.selected_vault_items = back.selected_vault_items;
         self.vault_changed();
         // (As they were, not through `pins_came`: with the chosen project's pins not read
         // yet, it would take what is attached to them off as if each pin were removed.)
@@ -2231,9 +2243,6 @@ impl ArmadaApp {
         self.vault_changed();
         self.last_updated = current_hhmm();
         self.close_gone_advanced();
-        if self.selected_vault_item.as_ref().is_none_or(|id| !self.vault.items.iter().any(|i| &i.item_id == id)) {
-            self.selected_vault_item = self.vault.items.first().map(|i| i.item_id.clone());
-        }
         // (An entry gone is selected no more; nothing is selected for the person: what is
         // selected is what a message from Status's bar is said to be about.)
         let board = &self.board;
@@ -5662,6 +5671,7 @@ impl ArmadaApp {
                     }),
                 );
             }
+            Msg::OpenDeprovisionPreview(remove) => HostDeprovisionWizard::open_confirm_preview(remove),
             Msg::OpenDeprovisionWizard => {
                 let host = self.config.active_host_id.as_deref().and_then(|id| self.config.hosts.iter().find(|h| h.id == id)).or_else(|| self.config.hosts.first()).cloned();
                 if let Some(h) = host {
@@ -6052,9 +6062,9 @@ impl ArmadaApp {
                 if self.active_tree.as_deref() != Some(item.tree_id.as_str()) {
                     return;
                 }
-                let said = crate::vault_tab::VaultReach::of(&self.vault).landed(&item.title, imported);
+                let said = crate::vault_tab::VaultReach::of(&self.vault).landed(&item, imported);
                 self.say(said, false, cx);
-                self.selected_vault_item = Some(item.item_id.clone());
+                self.selected_vault_items = vec![item.item_id.clone()];
                 self.vault.items.retain(|i| i.item_id != item.item_id);
                 self.vault.items.push(item);
                 self.vault_changed();
@@ -6064,12 +6074,20 @@ impl ArmadaApp {
                 cx.invalidate();
             }
             Msg::RemoveSelectedVaultItem => {
-                let Some(item_id) = self.selected_vault_item.clone() else { return };
-                if let Some(it) = self.vault.items.iter().find(|i| i.item_id == item_id).cloned() {
-                    let said = crate::vault_tab::removal_said(&it);
-                    self.pending_confirm = Some(ConfirmAction::RemoveVaultItem { item_id: it.item_id, title: it.title, said });
-                    cx.invalidate();
+                if self.pending_confirm.is_some() || self.sheet != InlineSheet::None {
+                    return;
                 }
+                let Some(tree_id) = self.active_tree.clone() else { return };
+                match self.selected_vault_items.as_slice() {
+                    [] => return,
+                    [item_id] => {
+                        let Some(it) = self.vault.items.iter().find(|i| i.item_id == *item_id) else { return };
+                        let said = crate::vault_tab::removal_said(it);
+                        self.pending_confirm = Some(ConfirmAction::RemoveVaultItem { item_id: it.item_id.clone(), title: it.title.clone(), said });
+                    }
+                    many => self.pending_confirm = Some(ConfirmAction::RemoveVaultItems { tree_id, item_ids: many.to_vec() }),
+                }
+                cx.invalidate();
             }
             Msg::ScreenFillItems(asked, got) => {
                 if self.fill_out == Some(asked) {
@@ -6675,7 +6693,7 @@ impl ArmadaApp {
                 }
                 ServerPush::VaultUpdated(vault) => {
                     let tree = vault.tree_id.clone();
-                    if self.active_tree.as_deref() == Some(tree.as_str()) {
+                    if self.active_tree.as_deref().unwrap_or_default() == tree {
                         self.vault = vault;
                         self.vault_changed();
                         cx.invalidate();
@@ -7021,6 +7039,28 @@ impl ArmadaApp {
             Msg::ArrivalsDue => self.arrivals_due(cx),
             Msg::Arrival(event) => self.arrival_event(event, cx),
             Msg::VaultPicked => self.vault_picked(cx),
+            Msg::VaultSetUp => self.vault_set_up(cx),
+            Msg::VaultSetUpWith(host, keys) if self.host_key() == host => self.run_vault_setup(Some(keys), cx),
+            Msg::VaultSetUpWith(_, _) => {}
+            Msg::VaultSetUpDone(host, result) if self.vault_setting_up.as_ref() == Some(&host) => {
+                self.vault_setting_up = None;
+                if self.host_key() == host {
+                    match result {
+                        Ok(true) => self.message(Msg::VaultRetry, cx),
+                        Ok(false) => {}
+                        Err(why) => self.say(olo_kit::tr!("Couldn’t set up the Vault. {}", olo_kit::words::of_said(&why)), true, cx),
+                    }
+                }
+                cx.invalidate();
+            }
+            Msg::VaultSetUpDone(_, _) => {}
+            Msg::VaultRetry => self.run_daemon_action(Request::VaultActivate, "", cx),
+            Msg::VaultShareChoice(choice) => self.choose_vault_share(choice, cx),
+            Msg::VaultShareAt { host, tree, items, share } => {
+                if self.host_key() == host {
+                    self.run_daemon_action(Request::VaultShare { tree_id: tree, item_ids: items, share }, "", cx);
+                }
+            }
             Msg::VaultContext(row, at) => self.vault_context(row, at, cx),
             Msg::JobsLoaded(tree_id, jobs, slots, locks) => {
                 self.jobs_answered(cx);
@@ -7071,6 +7111,10 @@ impl ArmadaApp {
                         if let Some(tid) = self.active_tree.clone() {
                             self.run_daemon_action(Request::VaultRemove { tree_id: tid, item_id }, olo_kit::tr!("Removed “{}” from the Vault.", title), cx);
                         }
+                    }
+                    ConfirmAction::RemoveVaultItems { tree_id, item_ids } => {
+                        let said = olo_kit::words::tr("Removed the selected Vault items.");
+                        self.run_daemon_action(Request::VaultRemoveMany { tree_id, item_ids }, said, cx);
                     }
                     ConfirmAction::DeleteScreens { targets } => self.screens_delete(targets, cx),
                     ConfirmAction::CancelJobs { jobs } => {
@@ -7254,6 +7298,11 @@ impl ArmadaApp {
         let (title, detail, confirm_label): (String, String, SharedString) = match (tab, action) {
             (MainTab::Vault, ConfirmAction::RemoveVaultItem { title, said, .. }) => (olo_kit::tr!("Remove “{}” from the Vault?", title), (*said).to_owned(), "Remove Item".into()),
 
+            (MainTab::Vault, ConfirmAction::RemoveVaultItems { item_ids, .. }) => (
+                olo_kit::tr!("Remove {} Vault items?", item_ids.len()),
+                olo_kit::words::tr("The selected items will be removed from the project’s Vault.").to_owned(),
+                "Remove Items".into(),
+            ),
             (MainTab::Board, ConfirmAction::CancelJobs { jobs }) => match jobs.as_slice() {
                 [(_, name)] => (
                     olo_kit::tr!("Cancel the job {}?", name).to_owned(),
@@ -8963,13 +9012,9 @@ fn fetch_snapshot_until(conn: &Arc<ArmadaConn>, requested_tree: Option<String>, 
         Ok(ResponseData::AgyAuthStatus(a)) => a,
         _ => AgyAuthStatus::default(),
     };
-    let vault = if let Some(tid) = active_tree.clone() {
-        match call(Request::VaultList { tree_id: tid, agent_handle: None, from_shell: false }) {
-            Ok(ResponseData::VaultSnapshot(v)) => v,
-            _ => VaultSnapshot::default(),
-        }
-    } else {
-        VaultSnapshot::default()
+    let vault = match call(Request::VaultList { tree_id: active_tree.clone().unwrap_or_default(), agent_handle: None, from_shell: false }) {
+        Ok(ResponseData::VaultSnapshot(v)) => v,
+        _ => VaultSnapshot::default(),
     };
     let screens = match call(Request::ScreenList) {
         Ok(ResponseData::Screens(s)) => s,
@@ -11011,6 +11056,7 @@ mod tree_rows {
                 created_at: 1,
                 updated_at: 1,
                 added_by_agent: false,
+                share: VaultShare::On,
             }];
             app.vault_changed();
             cx.invalidate();

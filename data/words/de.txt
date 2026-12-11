@@ -950,6 +950,9 @@ Fügen Sie in den Einstellungen ein Konto hinzu
 Add an account to the pool
 Konto zum Pool hinzufügen
 
+Add items for yourself or share them with this project’s agents.
+Fügen Sie Objekte für sich hinzu oder teilen Sie sie mit den Agenten dieses Projekts.
+
 Add lunch tomorrow at noon
 Morgen um 12 Uhr Mittagessen eintragen
 
@@ -1104,6 +1107,9 @@ Agenten-Bildschirme sind auf diesem Computer nicht eingerichtet
 
 Agent Screens Aren’t Set Up on {}
 Agenten-Bildschirme sind auf {} nicht eingerichtet
+
+Agent Screens can use items shared with their project.
+Agenten-Bildschirme können freigegebene Objekte ihres Projekts nutzen.
 
 Agent Screens waiting for running screens to stop: {}. Running screens were not interrupted.
 Agenten-Bildschirme warten darauf, dass laufende Bildschirme beendet werden: {}. Laufende Bildschirme wurden nicht unterbrochen.
@@ -1889,6 +1895,9 @@ Armada hat die Einstellungen, die es nicht lesen konnte, als {} beiseitegelegt u
 
 Armada renames the file it can’t read to {}, beside it, and saves its settings from now on: This Computer and what you’ve changed since it started. Rename the file back to use it again.
 Armada benennt die Datei, die es nicht lesen kann, in {} daneben um und sichert seine Einstellungen von jetzt an: Dieser Computer und was Sie seit dem Start geändert haben. Benennen Sie die Datei zurück, um sie wieder zu verwenden.
+
+Armada will move the Vault. Backups made before the move may still contain the old key.
+Armada verschiebt den Tresor. Frühere Sicherungen können noch den alten Schlüssel enthalten.
 
 Arranging
 Anordnen
@@ -3259,6 +3268,9 @@ Wählen Sie einen Schlüssel, den root dort akzeptiert. Falls keiner funktionier
 Choose a network to join it.
 Wählen Sie ein Netzwerk, um ihm beizutreten.
 
+Choose a password from this project’s Vault.
+Wählen Sie ein Passwort aus dem Tresor dieses Projekts.
+
 Choose a port to open it, or a forward to stop or keep it.
 Wählen Sie einen Port, um ihn zu öffnen, oder eine Weiterleitung, um sie zu stoppen oder zu behalten.
 
@@ -3270,6 +3282,9 @@ Wählen Sie eine Aufgabe aus, um ihre Details zu sehen.
 
 Choose a widget to change it, or add one.
 Wählen Sie ein Widget, um es zu ändern, oder fügen Sie eines hinzu.
+
+Choose an admin SSH account to set up the Vault.
+Wählen Sie ein SSH-Administratorkonto, um den Tresor einzurichten.
 
 Choose an agent from the list on the left, or launch the project’s lead to get started.
 Wählen Sie links einen Agenten aus oder starten Sie den Leitagenten des Projekts, um zu beginnen.
@@ -4369,6 +4384,9 @@ Konnte nicht gesendet werden. {}
 
 Couldn’t send this account’s changes. {}
 Die Änderungen dieses Kontos konnten nicht gesendet werden. {}
+
+Couldn’t set up the Vault. {}
+Der Tresor konnte nicht eingerichtet werden. {}
 
 Couldn’t show it: {}.
 Konnte nicht gezeigt werden: {}.
@@ -5648,6 +5666,9 @@ Mit einer Passphrase verschlüsseln
 End
 Ende
 
+End Date and Time
+Enddatum und Uhrzeit
+
 End Elevation
 Sudo-Berechtigung beenden
 
@@ -5665,6 +5686,9 @@ Test beenden
 
 End Them
 Alle beenden
+
+End Vault Share
+Ende der Tresorfreigabe
 
 End elevation for {} before elevating another run.
 Beenden Sie die Sudo-Berechtigung für {}, bevor Sie einen anderen Lauf freigeben.
@@ -5711,6 +5735,9 @@ Vollbild
 Enter a username, a password, or both.
 Geben Sie einen Benutzernamen, ein Passwort oder beides ein.
 
+Enter a valid date and time in the future.
+Geben Sie ein gültiges Datum mit Uhrzeit in der Zukunft ein.
+
 Enter an SSH address for a user with sudo access (e.g. admin@build-server).
 Geben Sie eine SSH-Adresse für einen Benutzer mit sudo-Zugriff ein (z. B. admin@build-server).
 
@@ -5728,6 +5755,9 @@ Geheimnis eingeben …
 
 Enter sudo password
 sudo-Passwort eingeben
+
+Enter the local date and time as YYYY-MM-DD HH:MM.
+Geben Sie das Datum und die Ortszeit als YYYY-MM-DD HH:MM ein.
 
 Enter the password for “{}” to unlock it.
 Geben Sie das Passwort für „{}“ ein, um es zu entsperren.
@@ -6852,6 +6882,9 @@ Compilern und Linkern nur freien Speicher geben
 Give it a name.
 Geben Sie ihm einen Namen.
 
+Give the Vault its own account to protect the files that hold its passwords and keys.
+Richten Sie ein eigenes Konto für den Tresor ein, um seine Passwort- und Schlüsseldateien zu schützen.
+
 Give the item a title.
 Geben Sie dem Objekt einen Titel.
 
@@ -7492,6 +7525,9 @@ Import {n} Items
 one: {n} Objekt importieren
 other: {n} Objekte importieren
 
+Imported items stay in your password store.
+Importierte Objekte bleiben in Ihrem Passwortspeicher.
+
 Imported the key.
 Der Schlüssel wurde importiert.
 
@@ -8101,14 +8137,47 @@ Die Entwickleranweisungen seines Ordners gelten; die Regeln von Olo Agent Armada
 Its harness says it is in this one
 Sein Programm sagt, es sei in dieser
 
+Moving the Vault
+Tresor wird verschoben
+
+New items are shared with this project’s agents.
+Neue Objekte werden für die Projektagenten freigegeben.
+
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 Olo konnte Ihre Chrome-Auswahl nicht speichern. Versuchen Sie es erneut oder wählen Sie „Eigene Kopie laden“.
 
 Olo saved your choice but couldn’t start the installed Chrome.
 Olo hat Ihre Auswahl gespeichert, konnte das installierte Chrome aber nicht starten.
 
+Remove Items
+Objekte entfernen
+
+Remove Items…
+Objekte entfernen …
+
+Remove {} Vault items?
+{} Objekte im Tresor entfernen?
+
+Removed the selected Vault items.
+Die ausgewählten Objekte im Tresor wurden entfernt.
+
+Removing this account permanently deletes the Vault’s passwords and keys on this host.
+Wenn Sie dieses Konto entfernen, werden die Passwörter und Schlüssel im Tresor auf diesem Host dauerhaft gelöscht.
+
 Saving which Chrome to start…
 Chrome-Auswahl wird gespeichert…
+
+Setting up the Vault service…
+Tresordienst wird eingerichtet …
+
+Share For
+Teilen für
+
+Share with project’s agents
+Mit den Projektagenten teilen
+
+The Vault service and its passwords and keys stay on this host.
+Der Tresordienst bleibt mit allen Passwörtern und Schlüsseln auf diesem Host erhalten.
 
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 Der Bildschirmverlauf und die Bilder werden gelöscht. Das Chrome-Profil und die übrigen Dateien kommen auf dem Host in den Papierkorb.
@@ -12853,6 +12922,12 @@ Zeiger
 
 Pointer:
 Zeiger:
+
+The selected items will be removed from the project’s Vault.
+Die ausgewählten Objekte werden aus dem Projekttresor entfernt.
+
+This app carries no Armada host program for {}.
+Diese App enthält kein Armada-Hostprogramm für {}.
 
 This theme is unavailable. Olo’s pointer is the fallback.
 Dieses Thema ist nicht verfügbar. Olo verwendet ersatzweise den eigenen Zeiger.
@@ -18669,6 +18744,9 @@ Ausprobieren
 Try the Phone Again
 Telefon erneut versuchen
 
+Try the Vault again after the host’s service is running.
+Versuchen Sie es erneut, sobald der Tresordienst auf dem Host läuft.
+
 Trying each setting on it: {} of {}…
 Jede Einstellung wird daran ausprobiert: {} von {} …
 
@@ -19029,11 +19107,17 @@ Unsichere Abschaltungen
 Unsupported CPU architecture ({})
 Nicht unterstützte CPU-Architektur ({})
 
+Until Tomorrow
+Bis morgen
+
 Until Turned Off
 Bis zum Ausschalten
 
 Until this finishes, {} stays stopped.
 Bis dies abgeschlossen ist, bleibt {} gestoppt.
+
+Until {}
+Bis {}
 
 Until:
 Bis:
@@ -19175,6 +19259,9 @@ Aktualisieren Sie es, um seine Dateien zu sehen.
 
 Update olo-armadad and the “oa” command
 olo-armadad und den Befehl „oa“ aktualisieren
+
+Update the Vault service to match this host’s Armada daemon.
+Aktualisieren Sie den Tresordienst auf die Version des Armada-Daemons auf diesem Host.
 
 Update the power service in Olo Doctor to use these policies.
 Aktualisieren Sie den Energiedienst in Olo Doctor, um diese Modi zu nutzen.
@@ -19434,6 +19521,9 @@ Verwenden Sie einen SSH-Schlüssel aus Ihrem SSH-Agenten oder aus Olo Passwörte
 Use an SSH key from your SSH agent or Olo Passwords for an admin account on {}. Use the key from Set Up, or ask the host admin to authorize your key and verify sudo -n true.
 Verwenden Sie einen SSH-Schlüssel aus Ihrem SSH-Agenten oder aus Olo Passwörter für ein Administratorkonto auf {}. Verwenden Sie den Schlüssel aus der Einrichtung oder bitten Sie den Host-Administrator, Ihren Schlüssel zuzulassen und sudo -n true zu prüfen.
 
+Use an admin account on this host’s SSH address.
+Verwenden Sie ein Administratorkonto an der SSH-Adresse dieses Hosts.
+
 Use any account with sudo access (e.g. admin@build-server or ubuntu@203.0.113.7).
 Verwenden Sie ein beliebiges Konto mit sudo-Zugriff (z. B. admin@build-server oder ubuntu@203.0.113.7).
 
@@ -19571,6 +19661,9 @@ Tresor-Info …
 
 Vault Passwords
 Passwörter
+
+Vault Service Unavailable
+Tresordienst nicht verfügbar
 
 Vault:
 Tresor:

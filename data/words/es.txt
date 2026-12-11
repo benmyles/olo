@@ -950,6 +950,9 @@ Añade una cuenta en Preferencias
 Add an account to the pool
 Añade una cuenta al pool
 
+Add items for yourself or share them with this project’s agents.
+Añade elementos para ti o compártelos con los agentes del proyecto.
+
 Add lunch tomorrow at noon
 Añadir comida mañana a mediodía
 
@@ -1104,6 +1107,9 @@ Las pantallas de agentes no están configuradas en este ordenador
 
 Agent Screens Aren’t Set Up on {}
 Las pantallas de agentes no están configuradas en {}
+
+Agent Screens can use items shared with their project.
+Las pantallas de agentes pueden usar los elementos compartidos con su proyecto.
 
 Agent Screens waiting for running screens to stop: {}. Running screens were not interrupted.
 Pantallas de agentes espera a que se detengan las pantallas activas: {}. No se interrumpió ninguna pantalla activa.
@@ -1889,6 +1895,9 @@ Armada apartó los ajustes que no podía leer como {} y guarda sus ajustes desde
 
 Armada renames the file it can’t read to {}, beside it, and saves its settings from now on: This Computer and what you’ve changed since it started. Rename the file back to use it again.
 Armada cambia el nombre del archivo que no puede leer a {}, a su lado, y guarda sus ajustes desde ahora: Este ordenador y lo que has cambiado desde que se abrió. Devuélvele su nombre al archivo para volver a usarlo.
+
+Armada will move the Vault. Backups made before the move may still contain the old key.
+Armada trasladará la bóveda. Las copias de seguridad anteriores pueden conservar la clave antigua.
 
 Arranging
 Organizar
@@ -3259,6 +3268,9 @@ Elige una clave que root acepte allí. Si ninguna funciona, añade tu clave púb
 Choose a network to join it.
 Elige una red para conectarte a ella.
 
+Choose a password from this project’s Vault.
+Elige una contraseña de la bóveda del proyecto.
+
 Choose a port to open it, or a forward to stop or keep it.
 Elige un puerto para abrirlo, o un reenvío para detenerlo o conservarlo.
 
@@ -3270,6 +3282,9 @@ Selecciona una tarea para ver sus detalles.
 
 Choose a widget to change it, or add one.
 Elige un widget para cambiarlo o añade uno.
+
+Choose an admin SSH account to set up the Vault.
+Elige una cuenta SSH de administrador para configurar la bóveda.
 
 Choose an agent from the list on the left, or launch the project’s lead to get started.
 Elige un agente de la lista de la izquierda o inicia el agente líder del proyecto para empezar.
@@ -4369,6 +4384,9 @@ No se pudo enviar. {}
 
 Couldn’t send this account’s changes. {}
 No se pudieron enviar los cambios de esta cuenta. {}
+
+Couldn’t set up the Vault. {}
+No se pudo configurar la bóveda. {}
 
 Couldn’t show it: {}.
 No se pudo mostrar: {}.
@@ -5648,6 +5666,9 @@ Cifrarlo con una frase de contraseña
 End
 Fin
 
+End Date and Time
+Fecha y hora de finalización
+
 End Elevation
 Terminar elevación
 
@@ -5665,6 +5686,9 @@ Terminar la prueba
 
 End Them
 Terminar todos
+
+End Vault Share
+Fin del uso compartido de la bóveda
 
 End elevation for {} before elevating another run.
 Termina la elevación de {} antes de elevar otra ejecución.
@@ -5711,6 +5735,9 @@ Pantalla completa
 Enter a username, a password, or both.
 Introduce un nombre de usuario, una contraseña o ambos.
 
+Enter a valid date and time in the future.
+Introduce una fecha y hora futuras válidas.
+
 Enter an SSH address for a user with sudo access (e.g. admin@build-server).
 Introduce la dirección SSH de un usuario con acceso sudo (p. ej., admin@build-server).
 
@@ -5728,6 +5755,9 @@ Escribe el secreto…
 
 Enter sudo password
 Introduce la contraseña de sudo
+
+Enter the local date and time as YYYY-MM-DD HH:MM.
+Introduce la fecha y hora locales en formato YYYY-MM-DD HH:MM.
 
 Enter the password for “{}” to unlock it.
 Escribe la contraseña de «{}» para desbloquearlo.
@@ -6852,6 +6882,9 @@ Dar a compiladores y enlazadores solo la memoria libre
 Give it a name.
 Ponle un nombre.
 
+Give the Vault its own account to protect the files that hold its passwords and keys.
+Dale a la bóveda su propia cuenta para proteger los archivos con contraseñas y claves.
+
 Give the item a title.
 Pon un título al elemento.
 
@@ -7492,6 +7525,9 @@ Import {n} Items
 one: Importar {n} elemento
 other: Importar {n} elementos
 
+Imported items stay in your password store.
+Los elementos importados permanecen en tu almacén de contraseñas.
+
 Imported the key.
 Se importó la clave.
 
@@ -8101,14 +8137,47 @@ Las instrucciones de desarrollador de su carpeta se mantienen; las reglas de Olo
 Its harness says it is in this one
 Su programa dice que está en esta
 
+Moving the Vault
+Trasladando la bóveda
+
+New items are shared with this project’s agents.
+Los elementos nuevos se comparten con los agentes del proyecto.
+
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 Olo no pudo guardar tu elección de Chrome. Vuelve a intentarlo o elige «Descargar la de Olo».
 
 Olo saved your choice but couldn’t start the installed Chrome.
 Olo guardó tu elección, pero no pudo abrir el Chrome instalado.
 
+Remove Items
+Quitar elementos
+
+Remove Items…
+Quitar elementos…
+
+Remove {} Vault items?
+¿Quitar {} elementos de la bóveda?
+
+Removed the selected Vault items.
+Se quitaron los elementos seleccionados de la bóveda.
+
+Removing this account permanently deletes the Vault’s passwords and keys on this host.
+Si eliminas esta cuenta, las contraseñas y las claves de la bóveda de este equipo se borrarán de forma permanente.
+
 Saving which Chrome to start…
 Guardando la elección de Chrome…
+
+Setting up the Vault service…
+Configurando el servicio de la bóveda…
+
+Share For
+Compartir durante
+
+Share with project’s agents
+Compartir con los agentes del proyecto
+
+The Vault service and its passwords and keys stay on this host.
+El servicio de la bóveda, sus contraseñas y sus claves se conservarán en este equipo.
 
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 Se borrarán el historial y las imágenes de la pantalla. Su perfil de Chrome y los demás archivos irán a la papelera del servidor.
@@ -12853,6 +12922,12 @@ Puntero
 
 Pointer:
 Puntero:
+
+The selected items will be removed from the project’s Vault.
+Se quitarán los elementos seleccionados de la bóveda del proyecto.
+
+This app carries no Armada host program for {}.
+Esta aplicación no incluye el programa anfitrión de Armada para {}.
 
 This theme is unavailable. Olo’s pointer is the fallback.
 Este tema no está disponible. Olo usa su propio puntero como alternativa.
@@ -18669,6 +18744,9 @@ Pruébalo
 Try the Phone Again
 Volver a probar el teléfono
 
+Try the Vault again after the host’s service is running.
+Vuelve a abrir la bóveda cuando se inicie el servicio en el equipo anfitrión.
+
 Trying each setting on it: {} of {}…
 Probando cada ajuste con ella: {} de {}…
 
@@ -19029,11 +19107,17 @@ Apagados inseguros
 Unsupported CPU architecture ({})
 Arquitectura de CPU no compatible ({})
 
+Until Tomorrow
+Hasta mañana
+
 Until Turned Off
 Hasta que se desactive
 
 Until this finishes, {} stays stopped.
 Hasta que esto termine, {} sigue detenido.
+
+Until {}
+Hasta {}
 
 Until:
 Hasta:
@@ -19175,6 +19259,9 @@ Actualízalo para ver sus archivos.
 
 Update olo-armadad and the “oa” command
 Actualizar olo-armadad y el comando «oa»
+
+Update the Vault service to match this host’s Armada daemon.
+Actualiza el servicio de la bóveda a la versión del demonio de Armada de este equipo.
 
 Update the power service in Olo Doctor to use these policies.
 Actualiza el servicio de energía en Olo Doctor para utilizar estos modos.
@@ -19434,6 +19521,9 @@ Usa una clave de tu agente SSH o de Contraseñas de Olo para una cuenta de admin
 Use an SSH key from your SSH agent or Olo Passwords for an admin account on {}. Use the key from Set Up, or ask the host admin to authorize your key and verify sudo -n true.
 Usa una clave de tu agente SSH o de Contraseñas de Olo para una cuenta de administrador en {}. Usa la clave de Configurar o pide al administrador que autorice tu clave y verifique sudo -n true.
 
+Use an admin account on this host’s SSH address.
+Usa una cuenta de administrador en la dirección SSH de este equipo.
+
 Use any account with sudo access (e.g. admin@build-server or ubuntu@203.0.113.7).
 Usa cualquier cuenta con acceso sudo (p. ej., admin@build-server o ubuntu@203.0.113.7).
 
@@ -19571,6 +19661,9 @@ Información de la bóveda…
 
 Vault Passwords
 Contraseñas
+
+Vault Service Unavailable
+Servicio de la bóveda no disponible
 
 Vault:
 Bóveda:

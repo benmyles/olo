@@ -417,7 +417,8 @@ impl Db {
         // terminals, whose events are kept) would have its history shown as its own.)
         // (Read once, every id named anywhere: an error is said, never taken as every id
         // used, which would look for a free one for good.)
-        let named = ["trees", "agents", "events", "notifications", "inbox", "pins", "deliveries", "board", "jobs", "vault_items", "vault_grants", "vault_became_shared", "cursors", "activity_marks"].map(|table| format!("SELECT tree_id FROM {table}")).join(" UNION ");
+        let mut named = ["trees", "agents", "events", "notifications", "inbox", "pins", "deliveries", "board", "jobs", "vault_items", "vault_grants", "vault_became_shared", "cursors", "activity_marks"].map(|table| format!("SELECT tree_id FROM {table}")).join(" UNION ");
+        named.push_str(" UNION SELECT value FROM daemon_meta WHERE key GLOB 'vault_project:*'");
         let used: std::collections::HashSet<String> = c.prepare(&named)?.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
         let tree_id = olo_armada_proto::project::project_id(name, |id| used.contains(id));
         let manifest: TreeManifest = serde_json::from_value(serde_json::json!({ "tree_id": tree_id, "name": name, "root_cwd": root_cwd }))?;
@@ -472,7 +473,7 @@ impl Db {
     /// and queued notices stay in their tables, for retention to take); named "Terminals"
     /// where it holds terminals. Any other tree, or one that holds something, is left as it
     /// is, whoever asks. Under one lock, looked at and changed together.
-    pub fn settle_old_terminals(&self) -> Result<OldTerminals, DbError> {
+    pub fn settle_old_terminals(&self, has_service_vault: bool) -> Result<OldTerminals, DbError> {
         use olo_armada_proto::project::{OLD_TERMINALS, OLD_TERMINALS_NAME};
         enum Settle {
             Name,
@@ -486,7 +487,7 @@ impl Db {
             let name: Option<String> = c.query_row("SELECT name FROM trees WHERE tree_id = ?1", params![OLD_TERMINALS], |r| r.get(0)).optional()?;
             let Some(name) = name.filter(|n| n == OLD_TERMINALS || n == OLD_TERMINALS_NAME) else { return Ok(None) };
             let held = count(c, "agents")? + count(c, "vault_items")? + count(c, "pins")? + count(c, "board")? + count(c, "jobs")? + count(c, "deliveries")?;
-            Ok(match (held > 0, name == OLD_TERMINALS_NAME) {
+            Ok(match (held > 0 || has_service_vault, name == OLD_TERMINALS_NAME) {
                 (true, true) => None,
                 (true, false) => Some(Settle::Name),
                 (false, _) => Some(Settle::Sweep),
@@ -568,6 +569,11 @@ impl Db {
             params![tree, next.name, next.root_cwd, serde_json::to_string(&header)?, now_ms()])?;
         tx.commit()?;
         Ok(())
+    }
+
+    pub(crate) fn has_tree(&self, tree: &str) -> Result<bool, DbError> {
+        let db = self.conn.lock().unwrap();
+        Ok(db.query_row("SELECT EXISTS (SELECT 1 FROM trees WHERE tree_id = ?1)", [tree], |row| row.get(0))?)
     }
 
     pub fn list_trees(&self) -> Result<Vec<TreeSummary>, DbError> {
@@ -2492,7 +2498,9 @@ impl Db {
                 if receipt != expected {
                     return Err(VaultError::Invalid("The Vault service did not confirm the old items. The old Vault is intact."));
                 }
-                let db = self.conn.lock().unwrap();
+                // Keep the move's durability settings local to this connection.
+                let db = Connection::open(&self.path)?;
+                db.busy_timeout(BUSY_WAIT)?;
                 db.pragma_update(None, "secure_delete", "ON")?;
                 db.pragma_update(None, "synchronous", "FULL")?;
                 let tx = write_tx(&db)?;
@@ -2501,32 +2509,54 @@ impl Db {
                 if current != receipt {
                     return Err(VaultError::Invalid("The old Vault changed during the move. The old Vault is intact."));
                 }
+                // Keep those project IDs reserved even after their Vault rows are removed.
+                tx.execute("INSERT OR IGNORE INTO daemon_meta (key, value) SELECT 'vault_project:' || tree_id, tree_id FROM vault_items", [])?;
                 tx.execute("DELETE FROM vault_grants", [])?;
                 tx.execute("DELETE FROM vault_items", [])?;
                 tx.execute("INSERT OR REPLACE INTO daemon_meta (key, value) VALUES (?1, '1')", [CLEANUP])?;
                 tx.commit()?;
             }
-            let db = self.conn.lock().unwrap();
+            let db = Connection::open(&self.path)?;
+            db.busy_timeout(BUSY_WAIT)?;
+            db.pragma_update(None, "secure_delete", "ON")?;
+            db.pragma_update(None, "synchronous", "FULL")?;
             if !legacy_vault_rows(&db)?.is_empty() {
                 return Err(VaultError::Invalid("The old Vault changed during cleanup. The old key was kept."));
             }
-            checkpoint_vault_move(&db)?;
-            db.execute_batch("VACUUM")?;
+            // secure_delete overwrote the deleted records. Truncate the WAL without
+            // holding up other writers to repack the entire event history.
             checkpoint_vault_move(&db)?;
             if let Err(e) = std::fs::remove_file(dir.join(KEY_FILE))
                 && e.kind() != std::io::ErrorKind::NotFound
             {
                 return Err(e.into());
             }
+        } else if !cleanup_pending {
+            self.set_meta(CLEANUP, Some("1"))?;
         }
         std::fs::File::open(dir)?.sync_all()?;
         Ok(())
     }
 
-    pub fn remove_vault_item(&self, tree_id: &str, item_id: &str) -> Result<bool, DbError> {
-        let c = self.conn.lock().unwrap();
-        let _ = c.execute("DELETE FROM vault_grants WHERE tree_id = ?1 AND item_id = ?2", params![tree_id, item_id])?;
-        Ok(c.execute("DELETE FROM vault_items WHERE tree_id = ?1 AND item_id = ?2", params![tree_id, item_id])? > 0)
+    pub(crate) fn vault_was_moved(&self) -> Result<bool, DbError> {
+        Ok(self.get_meta("vault_service_cutover")?.is_some())
+    }
+
+    pub(crate) fn remove_vault_items(&self, tree: &str, items: &[String], creator: Option<(&str, &str)>) -> Result<(), (String, String)> {
+        let db = self.conn.lock().unwrap();
+        let dbe = |e: rusqlite::Error| DbError::from(e).refusal();
+        let tx = write_tx(&db).map_err(dbe)?;
+        for item in items {
+            let (title, by, by_agent): (String, String, Option<String>) = tx
+                .query_row("SELECT title, created_by, created_by_agent FROM vault_items WHERE tree_id = ?1 AND item_id = ?2", [tree, item], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+                .optional().map_err(dbe)?.ok_or_else(|| ("not_found".into(), format!("This project’s Vault has no item `{item}`.")))?;
+            if let Some((id, handle)) = creator && by_agent.as_deref() != Some(id) {
+                return Err(("vault_forbidden".into(), format!("`{handle}` may remove only what it added. {by} added “{title}”.")));
+            }
+            tx.execute("DELETE FROM vault_grants WHERE tree_id = ?1 AND item_id = ?2", [tree, item]).map_err(dbe)?;
+            tx.execute("DELETE FROM vault_items WHERE tree_id = ?1 AND item_id = ?2", [tree, item]).map_err(dbe)?;
+        }
+        tx.commit().map_err(dbe)
     }
 
     /// Whether the update that made every project's Vault its agents' has been made here
@@ -2646,6 +2676,7 @@ fn vault_item_of(r: &rusqlite::Row<'_>) -> rusqlite::Result<VaultItemSummary> {
         created_at: r.get(9)?,
         updated_at: r.get(10)?,
         added_by_agent: r.get::<_, Option<String>>("created_by_agent")?.is_some(),
+        share: Default::default(),
     })
 }
 
@@ -3593,7 +3624,7 @@ mod tests {
         db.upsert_tree(&serde_json::from_value(serde_json::json!({ "tree_id": old, "name": old, "root_cwd": "/var/tmp" })).unwrap()).unwrap();
         db.upsert_agent(&AgentManifest::minimal(old, "term-1", olo_armada_proto::CliKind::Command, "/var/tmp")).unwrap();
         let meanwhile = written_meanwhile(&path, &format!("DELETE FROM agents WHERE tree_id = '{old}'"));
-        let settled = db.settle_old_terminals();
+        let settled = db.settle_old_terminals(false);
         meanwhile.join().unwrap();
         assert!(matches!(settled, Ok(OldTerminals::Gone { .. })), "{settled:?}");
 

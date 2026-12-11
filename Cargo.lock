@@ -7466,6 +7466,7 @@ dependencies = [
  "image",
  "libc",
  "olo-armada-core",
+ "olo-armada-elevation-wire",
  "olo-armada-proto",
  "olo-armada-pty",
  "olo-crash",

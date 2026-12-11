@@ -950,6 +950,9 @@ Voeg een account toe in Voorkeuren
 Add an account to the pool
 Voeg een account toe aan de pool
 
+Add items for yourself or share them with this project’s agents.
+Voeg items voor jezelf toe of deel ze met de projectagenten.
+
 Add lunch tomorrow at noon
 Plan morgen om twaalf uur een lunch
 
@@ -1104,6 +1107,9 @@ Agentschermen zijn niet ingesteld op deze computer
 
 Agent Screens Aren’t Set Up on {}
 Agentschermen zijn niet ingesteld op {}
+
+Agent Screens can use items shared with their project.
+Agentschermen kunnen items gebruiken die met hun project zijn gedeeld.
 
 Agent Screens waiting for running screens to stop: {}. Running screens were not interrupted.
 Agentschermen wacht tot actieve schermen stoppen: {}. Actieve schermen zijn niet onderbroken.
@@ -1889,6 +1895,9 @@ Armada heeft de instellingen die het niet kon lezen opzijgezet als {} en bewaart
 
 Armada renames the file it can’t read to {}, beside it, and saves its settings from now on: This Computer and what you’ve changed since it started. Rename the file back to use it again.
 Armada geeft het bestand dat het niet kan lezen de naam {}, ernaast, en bewaart zijn instellingen vanaf nu: Deze computer en wat je hebt gewijzigd sinds het werd geopend. Geef het bestand zijn naam terug om het weer te gebruiken.
+
+Armada will move the Vault. Backups made before the move may still contain the old key.
+Armada verplaatst de kluis. Oudere back-ups kunnen de oude sleutel nog bevatten.
 
 Arranging
 Schikken
@@ -3259,6 +3268,9 @@ Kies een sleutel die root daar accepteert. Werkt er geen, voeg dan uw publieke s
 Choose a network to join it.
 Kies een netwerk om verbinding te maken.
 
+Choose a password from this project’s Vault.
+Kies een wachtwoord uit de projectkluis.
+
 Choose a port to open it, or a forward to stop or keep it.
 Kies een poort om die te openen, of een doorsturing om die te stoppen of te bewaren.
 
@@ -3270,6 +3282,9 @@ Selecteer een taak om de details te bekijken.
 
 Choose a widget to change it, or add one.
 Kies een widget om die te wijzigen of voeg er een toe.
+
+Choose an admin SSH account to set up the Vault.
+Kies een SSH-beheerdersaccount om de kluis in te stellen.
 
 Choose an agent from the list on the left, or launch the project’s lead to get started.
 Kies links een agent, of start de hoofdagent van het project om te beginnen.
@@ -4369,6 +4384,9 @@ Verzenden is mislukt. {}
 
 Couldn’t send this account’s changes. {}
 Wijzigingen van dit account verzenden is mislukt. {}
+
+Couldn’t set up the Vault. {}
+De kluis kon niet worden ingesteld. {}
 
 Couldn’t show it: {}.
 Kon het niet tonen: {}.
@@ -5648,6 +5666,9 @@ Versleutelen met een wachtzin
 End
 Beëindigen
 
+End Date and Time
+Einddatum en -tijd
+
 End Elevation
 Verhoging beëindigen
 
@@ -5665,6 +5686,9 @@ Test beëindigen
 
 End Them
 Alle beëindigen
+
+End Vault Share
+Einde van delen uit de kluis
 
 End elevation for {} before elevating another run.
 Beëindig de verhoging voor {} voordat je een andere run verhoogt.
@@ -5711,6 +5735,9 @@ Volledig scherm
 Enter a username, a password, or both.
 Voer een gebruikersnaam, een wachtwoord of allebei in.
 
+Enter a valid date and time in the future.
+Voer een geldige toekomstige datum en tijd in.
+
 Enter an SSH address for a user with sudo access (e.g. admin@build-server).
 Voer het SSH-adres in van een gebruiker met sudo-toegang (bijv. admin@build-server).
 
@@ -5728,6 +5755,9 @@ Geheim invoeren…
 
 Enter sudo password
 Voer het sudo-wachtwoord in
+
+Enter the local date and time as YYYY-MM-DD HH:MM.
+Voer de lokale datum en tijd in als YYYY-MM-DD HH:MM.
 
 Enter the password for “{}” to unlock it.
 Typ het wachtwoord voor ‘{}’ om te ontgrendelen.
@@ -6852,6 +6882,9 @@ Compilers en linkers alleen vrij geheugen geven
 Give it a name.
 Geef het een naam.
 
+Give the Vault its own account to protect the files that hold its passwords and keys.
+Geef de kluis een eigen account om bestanden met wachtwoorden en sleutels te beschermen.
+
 Give the item a title.
 Geef het item een titel.
 
@@ -7492,6 +7525,9 @@ Import {n} Items
 one: {n} item importeren
 other: {n} items importeren
 
+Imported items stay in your password store.
+Geïmporteerde items blijven in je wachtwoordopslag.
+
 Imported the key.
 Sleutel geïmporteerd.
 
@@ -8101,14 +8137,47 @@ De ontwikkelaarsinstructies van zijn map blijven gelden; de regels van Olo Agent
 Its harness says it is in this one
 Het programma zegt dat het in dit gesprek is
 
+Moving the Vault
+Kluis wordt verplaatst
+
+New items are shared with this project’s agents.
+Nieuwe items worden gedeeld met de projectagenten.
+
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 Olo kon uw Chrome-keuze niet opslaan. Probeer het opnieuw of kies ‘Olo’s eigen downloaden’.
 
 Olo saved your choice but couldn’t start the installed Chrome.
 Olo heeft uw keuze opgeslagen, maar kon de geïnstalleerde Chrome niet starten.
 
+Remove Items
+Items verwijderen
+
+Remove Items…
+Items verwijderen…
+
+Remove {} Vault items?
+{} kluisitems verwijderen?
+
+Removed the selected Vault items.
+De geselecteerde kluisitems zijn verwijderd.
+
+Removing this account permanently deletes the Vault’s passwords and keys on this host.
+Als je dit account verwijdert, worden de wachtwoorden en sleutels in de kluis op deze host definitief gewist.
+
 Saving which Chrome to start…
 Chrome-keuze opslaan…
+
+Setting up the Vault service…
+Kluisdienst wordt ingesteld…
+
+Share For
+Delen voor
+
+Share with project’s agents
+Delen met projectagenten
+
+The Vault service and its passwords and keys stay on this host.
+De kluisdienst en de bijbehorende wachtwoorden en sleutels blijven op deze host staan.
 
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 De geschiedenis en afbeeldingen van het scherm worden verwijderd. Het Chrome-profiel en de overige bestanden gaan naar de prullenmand op de host.
@@ -12853,6 +12922,12 @@ Aanwijzer
 
 Pointer:
 Aanwijzer:
+
+The selected items will be removed from the project’s Vault.
+De geselecteerde items worden uit de projectkluis verwijderd.
+
+This app carries no Armada host program for {}.
+Deze app bevat geen Armada-hostprogramma voor {}.
 
 This theme is unavailable. Olo’s pointer is the fallback.
 Dit thema is niet beschikbaar. Olo gebruikt dan zijn eigen aanwijzer.
@@ -18669,6 +18744,9 @@ Uitproberen
 Try the Phone Again
 Opnieuw verbinden met de telefoon
 
+Try the Vault again after the host’s service is running.
+Probeer het opnieuw zodra de dienst op de host draait.
+
 Trying each setting on it: {} of {}…
 Instellingen uitproberen: {} van {}…
 
@@ -19029,11 +19107,17 @@ Onveilige uitschakelingen
 Unsupported CPU architecture ({})
 Niet-ondersteunde CPU-architectuur ({})
 
+Until Tomorrow
+Tot morgen
+
 Until Turned Off
 Tot uitschakelen
 
 Until this finishes, {} stays stopped.
 Tot dit klaar is, blijft {} gestopt.
+
+Until {}
+Tot {}
 
 Until:
 Tot:
@@ -19175,6 +19259,9 @@ Werk het bij om de bestanden te zien.
 
 Update olo-armadad and the “oa” command
 olo-armadad en de opdracht ‘oa’ bijwerken
+
+Update the Vault service to match this host’s Armada daemon.
+Werk de kluisdienst bij naar de versie van de Armada-daemon op deze host.
 
 Update the power service in Olo Doctor to use these policies.
 Werk de energiedienst bij in Olo Doctor om deze regels te gebruiken.
@@ -19434,6 +19521,9 @@ Gebruik een sleutel uit uw SSH-agent of Olo Wachtwoorden voor een beheerdersacco
 Use an SSH key from your SSH agent or Olo Passwords for an admin account on {}. Use the key from Set Up, or ask the host admin to authorize your key and verify sudo -n true.
 Gebruik een sleutel uit uw SSH-agent of Olo Wachtwoorden voor een beheerdersaccount op {}. Gebruik de sleutel van de installatie of vraag de beheerder uw sleutel toe te staan en sudo -n true te controleren.
 
+Use an admin account on this host’s SSH address.
+Gebruik een beheerdersaccount op het SSH-adres van deze host.
+
 Use any account with sudo access (e.g. admin@build-server or ubuntu@203.0.113.7).
 Gebruik een willekeurig account met sudo-toegang (bijv. admin@build-server of ubuntu@203.0.113.7).
 
@@ -19571,6 +19661,9 @@ Kluisinformatie…
 
 Vault Passwords
 Wachtwoorden
+
+Vault Service Unavailable
+Kluisdienst niet beschikbaar
 
 Vault:
 Kluis:

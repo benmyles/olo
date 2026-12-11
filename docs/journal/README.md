@@ -56,6 +56,18 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Telegram shows attachments above the message](2026-12-11/230105-telegram-shows-attachments-above-the-message.png)
 
+### Armada shares selected Vault items
+
+*22:36* — The Shared column shows which items agents can use and when timed shares end. Share and Remove act on the selected rows. The import sheet shares new items by default.
+
+![Armada shares selected Vault items](2026-12-11/223603-armada-shares-selected-vault-items.png)
+
+### Armada moves the Vault into its own account
+
+*22:36* — The Vault tab offers Set Up on a legacy host. An administrator approves once and Armada moves the project items to the Vault service.
+
+![Armada moves the Vault into its own account](2026-12-11/223602-armada-moves-the-vault-into-its-own-account.png)
+
 ### Switch touch on each display
 
 *22:26* — Select a display in Preferences to switch its touch screen on or off. The second display in this test desktop has a touch screen of its own.

@@ -950,6 +950,9 @@ Aggiungi un account nelle Preferenze
 Add an account to the pool
 Aggiungi un account al pool
 
+Add items for yourself or share them with this project’s agents.
+Aggiungi elementi per te o condividili con gli agenti del progetto.
+
 Add lunch tomorrow at noon
 Aggiungi un pranzo domani a mezzogiorno
 
@@ -1104,6 +1107,9 @@ Gli schermi agente non sono configurati su questo computer
 
 Agent Screens Aren’t Set Up on {}
 Gli schermi agente non sono configurati su {}
+
+Agent Screens can use items shared with their project.
+Gli schermi agente possono usare gli elementi condivisi con il loro progetto.
 
 Agent Screens waiting for running screens to stop: {}. Running screens were not interrupted.
 Schermi agente attende la chiusura degli schermi attivi: {}. Nessuno schermo attivo è stato interrotto.
@@ -1889,6 +1895,9 @@ Armada ha messo da parte come {} le impostazioni che non riusciva a leggere e sa
 
 Armada renames the file it can’t read to {}, beside it, and saves its settings from now on: This Computer and what you’ve changed since it started. Rename the file back to use it again.
 Armada rinomina il file che non riesce a leggere in {}, accanto, e salva le sue impostazioni da ora in poi: Questo computer e ciò che hai cambiato da quando è stato aperto. Ridai al file il suo nome per usarlo di nuovo.
+
+Armada will move the Vault. Backups made before the move may still contain the old key.
+Armada sposterà la cassaforte. I backup precedenti possono ancora contenere la vecchia chiave.
 
 Arranging
 Disposizione
@@ -3259,6 +3268,9 @@ Scegli una chiave accettata da root su quell’host. Se nessuna funziona, aggiun
 Choose a network to join it.
 Scegli una rete per connetterti.
 
+Choose a password from this project’s Vault.
+Scegli una password dalla cassaforte del progetto.
+
 Choose a port to open it, or a forward to stop or keep it.
 Scegli una porta per aprirla, o un inoltro per interromperlo o conservarlo.
 
@@ -3270,6 +3282,9 @@ Seleziona un’attività per vederne i dettagli.
 
 Choose a widget to change it, or add one.
 Scegli un widget da modificare o aggiungine uno.
+
+Choose an admin SSH account to set up the Vault.
+Scegli un account SSH amministratore per configurare la cassaforte.
 
 Choose an agent from the list on the left, or launch the project’s lead to get started.
 Scegli un agente dall’elenco a sinistra, o avvia l’agente principale del progetto per iniziare.
@@ -4369,6 +4384,9 @@ Invio non riuscito. {}
 
 Couldn’t send this account’s changes. {}
 Impossibile inviare le modifiche di questo account. {}
+
+Couldn’t set up the Vault. {}
+Impossibile configurare la cassaforte. {}
 
 Couldn’t show it: {}.
 Impossibile mostrarlo: {}.
@@ -5648,6 +5666,9 @@ Cifra con una frase segreta
 End
 Termina
 
+End Date and Time
+Data e ora di fine
+
 End Elevation
 Termina l’elevazione
 
@@ -5665,6 +5686,9 @@ Termina test
 
 End Them
 Termina tutti
+
+End Vault Share
+Fine condivisione cassaforte
 
 End elevation for {} before elevating another run.
 Termina l’elevazione di {} prima di elevarne un’altra.
@@ -5711,6 +5735,9 @@ Attiva schermo intero
 Enter a username, a password, or both.
 Inserisci un nome utente, una password o entrambi.
 
+Enter a valid date and time in the future.
+Inserisci una data e un’ora future valide.
+
 Enter an SSH address for a user with sudo access (e.g. admin@build-server).
 Inserisci l’indirizzo SSH di un utente con accesso sudo (es. admin@build-server).
 
@@ -5728,6 +5755,9 @@ Inserisci segreto…
 
 Enter sudo password
 Inserisci la password di sudo
+
+Enter the local date and time as YYYY-MM-DD HH:MM.
+Inserisci data e ora locali nel formato YYYY-MM-DD HH:MM.
 
 Enter the password for “{}” to unlock it.
 Inserisci la password di “{}” per sbloccarlo.
@@ -6852,6 +6882,9 @@ Dai a compilatori e linker solo la memoria libera
 Give it a name.
 Assegna un nome.
 
+Give the Vault its own account to protect the files that hold its passwords and keys.
+Assegna un account alla cassaforte per proteggere i file di password e chiavi.
+
 Give the item a title.
 Dai un titolo all’elemento.
 
@@ -7492,6 +7525,9 @@ Import {n} Items
 one: Importa {n} elemento
 other: Importa {n} elementi
 
+Imported items stay in your password store.
+Gli elementi importati restano nel tuo gestore di password.
+
 Imported the key.
 Chiave importata.
 
@@ -8101,14 +8137,47 @@ Le istruzioni per sviluppatori della sua cartella restano; le regole di Olo Agen
 Its harness says it is in this one
 Il suo programma dice di essere in questa
 
+Moving the Vault
+Spostamento della cassaforte
+
+New items are shared with this project’s agents.
+I nuovi elementi sono condivisi con gli agenti del progetto.
+
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 Olo non è riuscito a salvare la tua scelta di Chrome. Riprova o scegli «Scarica quella di Olo».
 
 Olo saved your choice but couldn’t start the installed Chrome.
 Olo ha salvato la tua scelta, ma non è riuscito ad avviare il Chrome installato.
 
+Remove Items
+Rimuovi elementi
+
+Remove Items…
+Rimuovi elementi…
+
+Remove {} Vault items?
+Rimuovere {} elementi dalla cassaforte?
+
+Removed the selected Vault items.
+Gli elementi selezionati sono stati rimossi dalla cassaforte.
+
+Removing this account permanently deletes the Vault’s passwords and keys on this host.
+Se rimuovi questo account, le password e le chiavi della cassaforte su questo host verranno eliminate definitivamente.
+
 Saving which Chrome to start…
 Salvataggio della scelta di Chrome…
+
+Setting up the Vault service…
+Configurazione del servizio cassaforte…
+
+Share For
+Condividi per
+
+Share with project’s agents
+Condividi con gli agenti del progetto
+
+The Vault service and its passwords and keys stay on this host.
+Il servizio della cassaforte, le password e le chiavi restano su questo host.
 
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 La cronologia e le immagini dello schermo verranno eliminate. Il profilo Chrome e gli altri file andranno nel cestino dell’host.
@@ -12853,6 +12922,12 @@ Puntatore
 
 Pointer:
 Puntatore:
+
+The selected items will be removed from the project’s Vault.
+Gli elementi selezionati saranno rimossi dalla cassaforte del progetto.
+
+This app carries no Armada host program for {}.
+Questa app non include un programma host Armada per {}.
 
 This theme is unavailable. Olo’s pointer is the fallback.
 Questo tema non è disponibile. In alternativa Olo usa il proprio puntatore.
@@ -18669,6 +18744,9 @@ Prova
 Try the Phone Again
 Riprova con il telefono
 
+Try the Vault again after the host’s service is running.
+Riprova quando il servizio cassaforte sarà in esecuzione sull’host.
+
 Trying each setting on it: {} of {}…
 Prova delle impostazioni: {} di {}…
 
@@ -19029,11 +19107,17 @@ Spegnimenti non sicuri
 Unsupported CPU architecture ({})
 Architettura CPU non supportata ({})
 
+Until Tomorrow
+Fino a domani
+
 Until Turned Off
 Fino alla disattivazione
 
 Until this finishes, {} stays stopped.
 Finché non termina, {} resta fermo.
+
+Until {}
+Fino a {}
 
 Until:
 Fino a:
@@ -19175,6 +19259,9 @@ Aggiornalo per vederne i file.
 
 Update olo-armadad and the “oa” command
 Aggiorna olo-armadad e il comando «oa»
+
+Update the Vault service to match this host’s Armada daemon.
+Aggiorna il servizio della cassaforte alla versione del demone Armada di questo host.
 
 Update the power service in Olo Doctor to use these policies.
 Aggiorna il servizio di alimentazione in Olo Doctor per usare questi criteri.
@@ -19434,6 +19521,9 @@ Usa una chiave del tuo agente SSH o di Password di Olo per un account amministra
 Use an SSH key from your SSH agent or Olo Passwords for an admin account on {}. Use the key from Set Up, or ask the host admin to authorize your key and verify sudo -n true.
 Usa una chiave del tuo agente SSH o di Password di Olo per un account amministratore su {}. Usa la chiave di configurazione o chiedi all’amministratore di autorizzarla e verificare sudo -n true.
 
+Use an admin account on this host’s SSH address.
+Usa un account amministratore all’indirizzo SSH di questo host.
+
 Use any account with sudo access (e.g. admin@build-server or ubuntu@203.0.113.7).
 Usa qualsiasi account con accesso sudo (es. admin@build-server o ubuntu@203.0.113.7).
 
@@ -19571,6 +19661,9 @@ Informazioni sulla cassaforte…
 
 Vault Passwords
 Password
+
+Vault Service Unavailable
+Servizio cassaforte non disponibile
 
 Vault:
 Cassaforte:

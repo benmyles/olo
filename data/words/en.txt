@@ -314,6 +314,7 @@ Add a repository: its packages and updates come with Fedora’s. Add only ones y
 Add an App…
 Add an account in Preferences
 Add an account to the pool
+Add items for yourself or share them with this project’s agents.
 Add lunch tomorrow at noon
 Add one in Olo Rex Client or in Preferences ▸ Olo Rex Client.
 Add the host you want to move to and connect to it, then come back.
@@ -365,6 +366,7 @@ Agent Screen “{}” is waiting for a code
 Agent Screens
 Agent Screens Aren’t Set Up on This Computer
 Agent Screens Aren’t Set Up on {}
+Agent Screens can use items shared with their project.
 Agent Screens waiting for running screens to stop: {}. Running screens were not interrupted.
 Agent Screens waits for running screens to stop: {}.
 Agent Screens will update automatically once {} stops. Running screens were not interrupted.
@@ -626,6 +628,7 @@ Armada kept the model at Codex’s rate-limit menu.
 Armada may not write in its folder.
 Armada put the settings it couldn’t read aside as {}, and saves its settings from now on.
 Armada renames the file it can’t read to {}, beside it, and saves its settings from now on: This Computer and what you’ve changed since it started. Rename the file back to use it again.
+Armada will move the Vault. Backups made before the move may still contain the old key.
 Arranging
 Arrived out of order
 As BeOS R5 drew its icons: flat faces in its 8-bit colours, black outlines.
@@ -1079,10 +1082,12 @@ Choose a host to connect it, disconnect it or manage it.
 Choose a job in the list to see how it went and what it wrote.
 Choose a key that root accepts there. If none works, add your public key to /root/.ssh/authorized_keys on that machine, then try again.
 Choose a network to join it.
+Choose a password from this project’s Vault.
 Choose a port to open it, or a forward to stop or keep it.
 Choose a setting, then play the original or its sound: switching goes on from the same place.
 Choose a to-do to see its details.
 Choose a widget to change it, or add one.
+Choose an admin SSH account to set up the Vault.
 Choose an agent from the list on the left, or launch the project’s lead to get started.
 Choose every update
 Choose how these alerts look and sound in Notifications.
@@ -1447,6 +1452,7 @@ Couldn’t save {}: {}.
 Couldn’t save “{}”: {}
 Couldn’t send it. {}
 Couldn’t send this account’s changes. {}
+Couldn’t set up the Vault. {}
 Couldn’t show it: {}.
 Couldn’t sign out ({}).
 Couldn’t start
@@ -1870,12 +1876,14 @@ Encode With
 Encode on:
 Encrypt it with a passphrase
 End
+End Date and Time
 End Elevation
 End It
 End Now
 End Session
 End Test
 End Them
+End Vault Share
 End elevation for {} before elevating another run.
 Ended
 Ended the test (process {}): its slots go back to the pool.
@@ -1891,12 +1899,14 @@ Enrolling didn’t finish.
 Enrolling your {}
 Enter Full Screen
 Enter a username, a password, or both.
+Enter a valid date and time in the future.
 Enter an SSH address for a user with sudo access (e.g. admin@build-server).
 Enter an SSH address such as user@host or user@host:2222.
 Enter an op://VAULT/ITEM/private key reference.
 Enter owner/name or a github.com/owner/name address.
 Enter secret…
 Enter sudo password
+Enter the local date and time as YYYY-MM-DD HH:MM.
 Enter the password for “{}” to unlock it.
 Enter the path to your SSH private key file (e.g. ~/.ssh/id_ed25519).
 Enter the path to your SSH private key file.
@@ -2269,6 +2279,7 @@ Give a Rex host a Token Pool of its own, with the same accounts, so Claude Code
 Give a new key
 Give compilers and linkers only spare memory
 Give it a name.
+Give the Vault its own account to protect the files that hold its passwords and keys.
 Give the item a title.
 Give your SSH keys and clipboard only to\na host you trust as much as this computer.
 Give your SSH keys only to a host you trust as much as this computer.
@@ -2482,6 +2493,7 @@ Import WireGuard…
 Import from Passwords…
 Import into the Vault
 Import {n} Items
+Imported items stay in your password store.
 Imported the key.
 Imported {}{}{}. Apps that are open take some settings when they next start.{}
 Imported “{}” into the Vault.
@@ -2684,9 +2696,20 @@ Its folder becomes {}; its branch stays as it is.
 Its folder’s MCP servers (.mcp.json): held off, with the account’s
 Its folder’s developer instructions stand; Olo Agent Armada’s rules go with its first message
 Its harness says it is in this one
+Moving the Vault
+New items are shared with this project’s agents.
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 Olo saved your choice but couldn’t start the installed Chrome.
+Remove Items
+Remove Items…
+Remove {} Vault items?
+Removed the selected Vault items.
+Removing this account permanently deletes the Vault’s passwords and keys on this host.
 Saving which Chrome to start…
+Setting up the Vault service…
+Share For
+Share with project’s agents
+The Vault service and its passwords and keys stay on this host.
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 Its id, for oa, is made from its name.
 Its id, for oa, stays {}.
@@ -4267,6 +4290,8 @@ Point with a palm at the edge
 Point with your hand resting low
 Pointer
 Pointer:
+The selected items will be removed from the project’s Vault.
+This app carries no Armada host program for {}.
 This theme is unavailable. Olo’s pointer is the fallback.
 Olo updates the cursors it draws as soon as the theme loads. Restart apps that draw their own cursors.
 Polish
@@ -6196,6 +6221,7 @@ Try Voice Processing
 Try again now.
 Try it
 Try the Phone Again
+Try the Vault again after the host’s service is running.
 Trying each setting on it: {} of {}…
 Tuned for {}
 Tuned for:
@@ -6316,8 +6342,10 @@ Unread notifications put a blue dot beside their app.
 Unreaped for
 Unsafe shutdowns
 Unsupported CPU architecture ({})
+Until Tomorrow
 Until Turned Off
 Until this finishes, {} stays stopped.
+Until {}
 Until:
 Untouched
 Unwritten at most
@@ -6365,6 +6393,7 @@ Update hands over to the new one: nothing it’s answering is cut.
 Update installs it, with Rex’s installer.
 Update it to see its files.
 Update olo-armadad and the “oa” command
+Update the Vault service to match this host’s Armada daemon.
 Update the power service in Olo Doctor to use these policies.
 Update this host: {}
 Update waiting for running screens to stop ({}): {}
@@ -6451,6 +6480,7 @@ Use a key already in Passwords
 Use an Armada release for this host’s architecture.
 Use an SSH key from your SSH agent or Olo Passwords for an admin account on this computer. Use the key from Set Up, or ask the host admin to authorize your key and verify sudo -n true.
 Use an SSH key from your SSH agent or Olo Passwords for an admin account on {}. Use the key from Set Up, or ask the host admin to authorize your key and verify sudo -n true.
+Use an admin account on this host’s SSH address.
 Use any account with sudo access (e.g. admin@build-server or ubuntu@203.0.113.7).
 Use as:
 Use login user in place
@@ -6497,6 +6527,7 @@ Vault 8
 Vault 9
 Vault Info…
 Vault Passwords
+Vault Service Unavailable
 Vault:
 Vaults
 Verify Olo Agent Armada is completely removed

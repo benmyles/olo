@@ -950,6 +950,9 @@ Adicione uma conta nas Preferências
 Add an account to the pool
 Adicione uma conta ao pool
 
+Add items for yourself or share them with this project’s agents.
+Adicione itens para você ou compartilhe-os com os agentes do projeto.
+
 Add lunch tomorrow at noon
 Marcar almoço amanhã ao meio-dia
 
@@ -1104,6 +1107,9 @@ As telas de agente não estão configuradas neste computador
 
 Agent Screens Aren’t Set Up on {}
 As telas de agente não estão configuradas em {}
+
+Agent Screens can use items shared with their project.
+As telas de agente podem usar itens compartilhados com o projeto.
 
 Agent Screens waiting for running screens to stop: {}. Running screens were not interrupted.
 Telas de agente aguarda as telas ativas pararem: {}. Nenhuma tela ativa foi interrompida.
@@ -1889,6 +1895,9 @@ O Armada deixou de lado como {} as configurações que não conseguia ler e salv
 
 Armada renames the file it can’t read to {}, beside it, and saves its settings from now on: This Computer and what you’ve changed since it started. Rename the file back to use it again.
 O Armada renomeia o arquivo que não consegue ler para {}, ao lado dele, e salva suas configurações a partir de agora: Este computador e o que você mudou desde que ele abriu. Devolva o nome ao arquivo para usá-lo de novo.
+
+Armada will move the Vault. Backups made before the move may still contain the old key.
+O Armada moverá o cofre. Backups anteriores podem guardar a chave antiga.
 
 Arranging
 Organização
@@ -3259,6 +3268,9 @@ Escolha uma chave aceita pelo root lá. Se nenhuma funcionar, adicione sua chave
 Choose a network to join it.
 Escolha uma rede para se conectar.
 
+Choose a password from this project’s Vault.
+Escolha uma senha no cofre do projeto.
+
 Choose a port to open it, or a forward to stop or keep it.
 Escolha uma porta para abri-la, ou um encaminhamento para pará-lo ou mantê-lo.
 
@@ -3270,6 +3282,9 @@ Selecione uma tarefa para ver os detalhes.
 
 Choose a widget to change it, or add one.
 Escolha um widget para editá-lo ou adicione um novo.
+
+Choose an admin SSH account to set up the Vault.
+Escolha uma conta SSH de administrador para configurar o cofre.
 
 Choose an agent from the list on the left, or launch the project’s lead to get started.
 Escolha um agente na lista à esquerda ou inicie o agente líder do projeto para começar.
@@ -4369,6 +4384,9 @@ Não foi possível enviar. {}
 
 Couldn’t send this account’s changes. {}
 Não foi possível enviar as alterações desta conta. {}
+
+Couldn’t set up the Vault. {}
+Não foi possível configurar o cofre. {}
 
 Couldn’t show it: {}.
 Não foi possível mostrar: {}.
@@ -5648,6 +5666,9 @@ Criptografar com uma frase secreta
 End
 Encerrar
 
+End Date and Time
+Data e hora de término
+
 End Elevation
 Encerrar elevação
 
@@ -5665,6 +5686,9 @@ Encerrar teste
 
 End Them
 Encerrar todos
+
+End Vault Share
+Fim do compartilhamento do cofre
 
 End elevation for {} before elevating another run.
 Encerre a elevação de {} antes de elevar outra execução.
@@ -5711,6 +5735,9 @@ Entrar em tela cheia
 Enter a username, a password, or both.
 Digite um nome de usuário, uma senha ou ambos.
 
+Enter a valid date and time in the future.
+Digite uma data e uma hora válidas no futuro.
+
 Enter an SSH address for a user with sudo access (e.g. admin@build-server).
 Digite o endereço SSH de um usuário com acesso sudo (ex.: admin@build-server).
 
@@ -5728,6 +5755,9 @@ Digite o segredo…
 
 Enter sudo password
 Digite a senha do sudo
+
+Enter the local date and time as YYYY-MM-DD HH:MM.
+Digite a data e a hora locais no formato YYYY-MM-DD HH:MM.
 
 Enter the password for “{}” to unlock it.
 Digite a senha de “{}” para desbloquear.
@@ -6852,6 +6882,9 @@ Dar a compiladores e linkers só a memória livre
 Give it a name.
 Dê um nome.
 
+Give the Vault its own account to protect the files that hold its passwords and keys.
+Dê ao cofre uma conta própria para proteger os arquivos com senhas e chaves.
+
 Give the item a title.
 Dê um título ao item.
 
@@ -7492,6 +7525,9 @@ Import {n} Items
 one: Importar {n} item
 other: Importar {n} itens
 
+Imported items stay in your password store.
+Os itens importados permanecem no seu gerenciador de senhas.
+
 Imported the key.
 A chave foi importada.
 
@@ -8101,14 +8137,47 @@ As instruções de desenvolvedor da pasta dele continuam valendo; as regras do O
 Its harness says it is in this one
 O programa diz que está nesta
 
+Moving the Vault
+Movendo o cofre
+
+New items are shared with this project’s agents.
+Os novos itens são compartilhados com os agentes do projeto.
+
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 O Olo não conseguiu salvar sua escolha do Chrome. Tente de novo ou selecione «Baixar a do Olo».
 
 Olo saved your choice but couldn’t start the installed Chrome.
 O Olo salvou sua escolha, mas não conseguiu abrir o Chrome instalado.
 
+Remove Items
+Remover itens
+
+Remove Items…
+Remover itens…
+
+Remove {} Vault items?
+Remover {} itens do cofre?
+
+Removed the selected Vault items.
+Os itens selecionados foram removidos do cofre.
+
+Removing this account permanently deletes the Vault’s passwords and keys on this host.
+Se você remover esta conta, as senhas e chaves do cofre neste host serão excluídas permanentemente.
+
 Saving which Chrome to start…
 Salvando a escolha do Chrome…
+
+Setting up the Vault service…
+Configurando o serviço do cofre…
+
+Share For
+Compartilhar por
+
+Share with project’s agents
+Compartilhar com os agentes do projeto
+
+The Vault service and its passwords and keys stay on this host.
+O serviço do cofre, suas senhas e chaves permanecem neste host.
 
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 O histórico e as imagens da tela serão apagados. O perfil do Chrome e os outros arquivos vão para a lixeira do host.
@@ -12853,6 +12922,12 @@ Ponteiro
 
 Pointer:
 Ponteiro:
+
+The selected items will be removed from the project’s Vault.
+Os itens selecionados serão removidos do cofre do projeto.
+
+This app carries no Armada host program for {}.
+Este aplicativo não inclui o programa de host do Armada para {}.
 
 This theme is unavailable. Olo’s pointer is the fallback.
 Este tema não está disponível. Olo usa o próprio ponteiro como alternativa.
@@ -18669,6 +18744,9 @@ Testar
 Try the Phone Again
 Tentar conectar o celular novamente
 
+Try the Vault again after the host’s service is running.
+Tente acessar o cofre novamente quando o serviço estiver em execução no host.
+
 Trying each setting on it: {} of {}…
 Testando os ajustes: {} de {}…
 
@@ -19029,11 +19107,17 @@ Desligamentos inesperados
 Unsupported CPU architecture ({})
 Arquitetura de CPU sem suporte ({})
 
+Until Tomorrow
+Até amanhã
+
 Until Turned Off
 Até desativar
 
 Until this finishes, {} stays stopped.
 Até isto terminar, {} fica parado.
+
+Until {}
+Até {}
 
 Until:
 Até:
@@ -19175,6 +19259,9 @@ Atualize-o para ver os arquivos dele.
 
 Update olo-armadad and the “oa” command
 Atualizar o olo-armadad e o comando “oa”
+
+Update the Vault service to match this host’s Armada daemon.
+Atualize o serviço do cofre para a versão do daemon do Armada neste host.
 
 Update the power service in Olo Doctor to use these policies.
 Atualize o serviço de energia no Olo Doctor para usar estas políticas.
@@ -19434,6 +19521,9 @@ Use uma chave do agente SSH ou do Olo Senhas para uma conta de administrador nes
 Use an SSH key from your SSH agent or Olo Passwords for an admin account on {}. Use the key from Set Up, or ask the host admin to authorize your key and verify sudo -n true.
 Use uma chave do agente SSH ou do Olo Senhas para uma conta de administrador em {}. Use a chave da configuração ou peça ao administrador que autorize sua chave e verifique sudo -n true.
 
+Use an admin account on this host’s SSH address.
+Use uma conta de administrador no endereço SSH deste host.
+
 Use any account with sudo access (e.g. admin@build-server or ubuntu@203.0.113.7).
 Use qualquer conta com acesso sudo (ex.: admin@build-server ou ubuntu@203.0.113.7).
 
@@ -19571,6 +19661,9 @@ Informações do cofre…
 
 Vault Passwords
 Senhas
+
+Vault Service Unavailable
+Serviço do cofre indisponível
 
 Vault:
 Cofre:
