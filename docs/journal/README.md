@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-11
 
+### Switch touch on each display
+
+*22:26* — Select a display in Preferences to switch its touch screen on or off. The second display in this test desktop has a touch screen of its own.
+
+![Switch touch on each display](2026-12-11/222629-switch-touch-on-each-display.png)
+
 ### Telegram link previews fit their text
 
 *21:13* — The fourth row of a link preview could run past the card (left). It now ends with an ellipsis, and the preview measures the rows it shows (right).

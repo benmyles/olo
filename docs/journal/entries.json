@@ -1175,4 +1175,5 @@
 ,{"time": "2026-12-11T20:12:51", "title": "Launch Lead with an absolute folder", "caption": "The previous folder format shown with Dana's made-up home.", "image": "2026-12-11/201251-launch-lead-with-an-absolute-folder.png"}
 ,{"time": "2026-12-11T20:12:51", "title": "Launch Lead shows the folder from home", "caption": "Armada displays ~/src/website and expands it when the person launches the lead.", "image": "2026-12-11/201251-launch-lead-shows-the-folder-from-home.png"}
 ,{"time": "2026-12-11T21:13:27", "title": "Telegram link previews fit their text", "caption": "The fourth row of a link preview could run past the card (left). It now ends with an ellipsis, and the preview measures the rows it shows (right).", "image": "2026-12-11/211327-telegram-link-previews-fit-their-text.png"}
+,{"time": "2026-12-11T22:26:29", "title": "Switch touch on each display", "caption": "Select a display in Preferences to switch its touch screen on or off. The second display in this test desktop has a touch screen of its own.", "image": "2026-12-11/222629-switch-touch-on-each-display.png"}
 ]
