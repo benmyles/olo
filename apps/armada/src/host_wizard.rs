@@ -83,6 +83,11 @@ enum AuthKind {
     KeyFile,
 }
 
+pub(crate) fn elevation_auth_labels() -> Vec<SharedString> {
+    let labels = AuthKind::labels();
+    vec![labels[AuthKind::Agent.index()].clone(), labels[AuthKind::OpRef.index()].clone()]
+}
+
 impl AuthKind {
     const ALL: [AuthKind; 4] = [AuthKind::Auto, AuthKind::Agent, AuthKind::OpRef, AuthKind::KeyFile];
 

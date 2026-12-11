@@ -991,7 +991,8 @@ began=$(date +%s)
 suite_pid=$!
 (
     t=$(date +%s) rc=0
-    IN="jato build --release --workspace" in_image -e "OLO_RELEASE_TAG=$TAG" -e "OLO_RELEASE_VERSION=$VERSION" > "$WORK/release-build.out" 2>&1 || rc=$?
+    IN='jato build --manifest-path tools/armada-elevation/Cargo.toml --release --locked --target-dir target/elevation && OLO_ARMADA_ELEVATION_PAYLOADS="$PWD/target/elevation/release" jato build --release --workspace' \
+        in_image -e "OLO_RELEASE_TAG=$TAG" -e "OLO_RELEASE_VERSION=$VERSION" > "$WORK/release-build.out" 2>&1 || rc=$?
     echo "$rc $(($(date +%s) - t))" > "$WORK/release-build.rc"
 ) &
 release_pid=$!

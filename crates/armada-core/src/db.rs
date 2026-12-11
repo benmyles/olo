@@ -779,6 +779,7 @@ impl Db {
             auto_approve: a.manifest.policy.auto_approve && a.manifest.cli.auto_approve_answers(),
             kept_off: kept_off(a),
             keep_going: a.manifest.policy.keep_going,
+            elevation: None,
             full_permissions: a.manifest.policy.full_permissions,
             sandbox: crate::harness::codex_sandbox_of(&a.manifest),
             auto_mode: Some(crate::harness::auto_mode(&a.manifest).is_some()),
@@ -2650,6 +2651,7 @@ fn inbox_kind_str(kind: InboxKind) -> &'static str {
         InboxKind::JobAsking => "job_asking",
         InboxKind::PressUnanswered => "press_unanswered",
         InboxKind::AgentScreenStalled => "agent_screen_stalled",
+        InboxKind::Elevation => "elevation",
     }
 }
 

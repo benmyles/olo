@@ -1787,6 +1787,29 @@ async fn try_auth_key_file(
     Ok(AuthenticatedKeyInfo { openssh_pubkey: openssh, fingerprint: fp })
 }
 
+/// Public fingerprints only, using the same sockets as Set Up's SSH sign-in.
+pub(crate) fn elevation_agent_keys() -> Result<Vec<String>, String> {
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|e| e.to_string())?;
+    Ok(runtime.block_on(async {
+        let mut found = Vec::new();
+        for socket in discover_agent_sockets() {
+            let Ok(mut agent) = AgentClient::connect_uds(&socket).await else { continue };
+            let Ok(identities) = agent.request_identities().await else { continue };
+            for identity in identities {
+                let fingerprint = match identity {
+                    AgentIdentity::PublicKey { key, .. } => key.fingerprint(HashAlg::Sha256),
+                    AgentIdentity::Certificate { certificate, .. } => russh::keys::PublicKey::from(certificate.public_key().clone()).fingerprint(HashAlg::Sha256),
+                }
+                .to_string();
+                if !found.contains(&fingerprint) {
+                    found.push(fingerprint);
+                }
+            }
+        }
+        found
+    }))
+}
+
 #[cfg(unix)]
 async fn try_auth_agent(handle: &mut russh::client::Handle<SshClientHandler>, ssh_user: &str, rsa_hash: Option<HashAlg>, only_fp: Option<&str>) -> Result<AuthenticatedKeyInfo, String> {
     let sockets = discover_agent_sockets();

@@ -8,6 +8,7 @@ license.workspace = true
 [dependencies]
 base64 = "0.22"
 libc = "0.2"
+olo-armada-host-identity = { path = "../armada-host-identity" }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

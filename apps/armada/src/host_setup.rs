@@ -26,7 +26,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use base64::Engine as _;
-use olo_armada_proto::DEFAULT_HOST_USER;
+use olo_armada_proto::{DEFAULT_HOST_USER, INSTALL_BIN_PATH, SERVICE_NAME};
+
+const PASSWORDLESS_SUDO: &str = "sudo -n true";
 use olo_host_setup::BRUSH;
 use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
@@ -35,7 +37,6 @@ use crate::config::{AgentsSudo, HostEntry, LocalUserConfig, SshAuth};
 use crate::transport::{ArmadaConn, ExecOutput, LinePath, SYSTEM_PATH, SshClientHandler, connect_and_auth_ssh, default_host_label, parse_ssh_address, sh_escape, ssh_exec};
 
 const RELEASE_DOWNLOAD_BASE: &str = "https://github.com/benmyles/olo/releases/latest/download";
-const INSTALL_BIN_PATH: &str = "/usr/local/bin/olo-armadad";
 const INSTALL_CLI_PATH: &str = "/usr/local/bin/oa";
 const SYSTEM_RECEIPT_PATH: &str = "/etc/olo-agent-armada/provision-receipt.json";
 
@@ -2571,7 +2572,14 @@ echo "USER=$(id -un 2>/dev/null || true)"
 echo "HOME=$HOME"
 echo "UID=$(id -u 2>/dev/null || echo 1000)"
 echo "HAS_SUDO=$(command -v sudo >/dev/null 2>&1 && echo 1 || echo 0)"
-echo "NOPASS_SUDO=$(sudo -n true >/dev/null 2>&1 && echo 1 || echo 0)"
+echo "NOPASS_SUDO=$({PASSWORDLESS_SUDO} >/dev/null 2>&1 && echo 1 || echo 0)"
+if [ -x /usr/local/libexec/olo-armada/elevationd ]; then
+  if [ "$(id -u)" = 0 ]; then
+    /usr/local/libexec/olo-armada/elevationd sweep >/dev/null 2>&1 || true
+  else
+    sudo -n /usr/local/libexec/olo-armada/elevationd sweep >/dev/null 2>&1 || true
+  fi
+fi
 echo "SSH_SERVER_IP=$(printf '%s' "${{SSH_CONNECTION:-}}" | awk '{{print $3}}')"
 if command -v curl >/dev/null 2>&1; then
   echo "FETCHER=curl"
@@ -4008,10 +4016,10 @@ exit 1"#,
                 cmds.push("trap 'rm -f \"$tmp\"' EXIT".into());
                 cmds.push(format!("printf '%s' '{b64}' | base64 -d > \"$tmp\""));
             }
-            cmds.push("install -m 0644 \"$tmp\" \\\n  /etc/systemd/system/olo-armadad.service \\\n  && rm -f \"$tmp\"".into());
+            cmds.push(format!("install -m 0644 \"$tmp\" \\\n  /etc/systemd/system/{SERVICE_NAME} \\\n  && rm -f \"$tmp\""));
             // (A unit that hit its start limit refuses a start until the two minutes are
             // over: its count is cleared, so a host being mended starts at once.)
-            cmds.push("systemctl daemon-reload \\\n  && { systemctl reset-failed olo-armadad.service 2>/dev/null || true; } \\\n  && systemctl enable --now olo-armadad.service".into());
+            cmds.push(format!("systemctl daemon-reload \\\n  && {{ systemctl reset-failed {SERVICE_NAME} 2>/dev/null || true; }} \\\n  && systemctl enable --now {SERVICE_NAME}"));
             cmds.push(if preview { daemon_status_cmd(user, true) } else { await_daemon_script(user, true) });
             cmds.join("\n")
         }
@@ -5000,7 +5008,7 @@ echo "USER=$(id -un 2>/dev/null || true)"
 echo "HOME=$HOME"
 echo "UID=$(id -u 2>/dev/null || echo 1000)"
 echo "HAS_SUDO=$(command -v sudo >/dev/null 2>&1 && echo 1 || echo 0)"
-echo "NOPASS_SUDO=$(sudo -n true >/dev/null 2>&1 && echo 1 || echo 0)"
+echo "NOPASS_SUDO=$({PASSWORDLESS_SUDO} >/dev/null 2>&1 && echo 1 || echo 0)"
 echo "SYS_UNIT=$([ -e /etc/systemd/system/olo-armadad.service ] && echo 1 || echo 0)"
 echo "TPL_UNIT=$([ -e /etc/systemd/system/olo-armadad@.service ] && echo 1 || echo 0)"
 echo "SYS_ACTIVE=$(systemctl is-active olo-armadad.service >/dev/null 2>&1 && echo 1 || echo 0)"
@@ -5410,6 +5418,85 @@ fn run_deprovision_step(runner: &Runner, probe: &HostProbe, action: &Deprovision
     let out = if needs_root { runner.exec_as_root(probe, &script, sudo_pw, None, Duration::from_secs(30), &mut emit) } else { runner.exec(&script, None, Duration::from_secs(30), &mut emit) }
         .map_err(|e| (olo_kit::words::tr("Command execution failed.").into(), olo_kit::words::of_said(&e)))?;
     check_ok(out)
+}
+
+/// Use Set Up's SSH runner against the same host as the people's connection.
+/// The caller supplies a key source only. This road has no password fallback.
+pub(crate) fn elevation_admin(host: &HostEntry, admin: &str, auth: &SshAuth, payload: crate::elevation::Payload) -> Result<ElevationAdmin, crate::elevation::Failure> {
+    use crate::elevation::Failure;
+    const GROUP: &str = "/usr/local/libexec/olo-armada/elevation-group.so";
+    let (user, name, port) = parse_ssh_address(admin);
+    let (_, own_name, own_port) = parse_ssh_address(&host.address);
+    let same_host = if host.is_local() { matches!(name.as_str(), "localhost" | "127.0.0.1" | "::1") } else { name == own_name && port == own_port };
+    if user.is_empty() || user == DEFAULT_HOST_USER || !same_host {
+        return Err(Failure::Admin(olo_kit::words::tr("Use a separate admin account on this host’s SSH address.").into()));
+    }
+    let keys = match auth {
+        SshAuth::Agent { key_fingerprint: None } => crate::transport::elevation_agent_keys()
+            .map_err(Failure::Admin)?
+            .into_iter()
+            .map(|fingerprint| (fingerprint.clone(), SshAuth::Agent { key_fingerprint: Some(fingerprint) }))
+            .collect::<Vec<_>>(),
+        SshAuth::Agent { key_fingerprint: Some(fingerprint) } => vec![(fingerprint.clone(), auth.clone())],
+        SshAuth::OpRef { .. } => vec![(olo_kit::words::tr("Olo Passwords").into(), auth.clone())],
+        _ => return Err(Failure::Admin(olo_kit::words::tr("Choose the SSH agent or Olo Passwords.").into())),
+    };
+    if keys.is_empty() {
+        return Err(Failure::Admin(olo_kit::tr!("The SSH agent has no keys to try for {}.", user).to_string()));
+    }
+    let mut failures = Vec::new();
+    for (key, auth) in keys {
+        let target = SetupTarget::Remote { address: admin.to_owned(), auth };
+        let (runner, _) = match connect_runner(&target, None) {
+            Ok(connected) => connected,
+            Err(failure) => {
+                failures.push(olo_kit::tr!("{} ({}) could not sign in. {}", user, key, failure.output).to_string());
+                continue;
+            }
+        };
+        let sudo = runner.exec(PASSWORDLESS_SUDO, None, Duration::from_secs(60), |_| {}).map_err(Failure::Host)?;
+        if sudo.exit_code != 0 {
+            failures.push(olo_kit::tr!("{} ({}) signed in. The account could not run sudo without a password.", user, key).to_string());
+            break;
+        }
+        let files = format!("sudo -n /bin/sh -c 'test -x {ELEVATION_ENTRY} && test -f {GROUP} && sha256sum {ELEVATION_ENTRY} {GROUP}'");
+        let installed = runner.exec(&files, None, Duration::from_secs(60), |_| {}).map_err(Failure::Host)?;
+        let mut sums = installed.stdout.lines().filter_map(|line| line.split_ascii_whitespace().next());
+        let same_files = installed.exit_code == 0 && sums.next() == Some(payload.helper_sha256) && sums.next() == Some(payload.plugin_sha256);
+        if !same_files {
+            let install = sh_escape(include_str!("../../../tools/armada-elevation/install.sh"));
+            for (operation, digest, bytes) in
+                [("helper", payload.helper_sha256, Some(payload.helper)), ("plugin", payload.plugin_sha256, Some(payload.plugin)), ("activate", payload.helper_sha256, None)]
+            {
+                let second = if operation == "activate" { payload.plugin_sha256 } else { "" };
+                let line = format!("sudo -n /bin/sh -c '{install}' -- {operation} {digest} {second}");
+                elevation_step(&runner, &line, bytes)?;
+            }
+        }
+        return Ok(ElevationAdmin(runner));
+    }
+    Err(Failure::Admin(failures.join("\n")))
+}
+
+const ELEVATION_ENTRY: &str = "/usr/local/libexec/olo-armada/elevationd";
+
+pub(crate) struct ElevationAdmin(Runner);
+
+impl ElevationAdmin {
+    pub(crate) fn grant(&self, run: &olo_armada_proto::ElevationRun) -> Result<(), crate::elevation::Failure> {
+        let olo_armada_proto::ElevationRun { pid, start, run, generation, minutes } = run;
+        elevation_step(&self.0, &format!("sudo -n {ELEVATION_ENTRY} grant {pid} {start} {run} {minutes} {generation}"), None)
+    }
+}
+
+fn elevation_step(runner: &Runner, fixed: &str, bytes: Option<&[u8]>) -> Result<(), crate::elevation::Failure> {
+    let output = runner.exec(fixed, bytes, Duration::from_secs(60), |_| {}).map_err(crate::elevation::Failure::Host)?;
+    if output.exit_code == 0 {
+        Ok(())
+    } else {
+        let detail = output.stderr.trim();
+        Err(crate::elevation::Failure::Host(if detail.is_empty() { output.stdout.trim().to_owned() } else { detail.to_owned() }))
+    }
 }
 
 #[cfg(test)]

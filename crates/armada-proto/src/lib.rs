@@ -30,6 +30,8 @@ pub mod wire;
 
 pub use about::{ABOUT_ID_MAX, BoardViewShown, MESSAGE_HISTORY_MAX, MessageBarPlace, PLACE_AGENT_TAB, PLACE_PINS_TAB, PLACE_STATUS_TAB, PLACE_STATUS_TAB_PREFIX, SentAbout, SentMessage};
 pub use brings::*;
+pub mod elevation;
+pub use elevation::*;
 pub use events::*;
 pub use state::*;
 pub use types::*;
@@ -42,8 +44,7 @@ pub const PROTOCOL_VERSION: u32 = 1;
 /// ALPN identifier for CNSA 2.0 QUIC connections to `olo-armadad`.
 pub const QUIC_ALPN: &[u8] = b"olo-armada/1";
 
-/// Default Linux host user name created by `olo-armadad` host setup.
-pub const DEFAULT_HOST_USER: &str = "olo-agent-armada";
+pub use olo_armada_host_identity::{DEFAULT_HOST_USER, INSTALL_BIN_PATH, SERVICE_NAME};
 
 /// The role of an agent that is a terminal: a shell of the account's own, opened by a
 /// person, with nothing to resume once it has ended.

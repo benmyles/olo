@@ -388,6 +388,8 @@ pub struct AgentView {
     pub keep_going: bool,
     #[serde(default)]
     pub full_permissions: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub elevation: Option<crate::ElevationView>,
     /// Its harness's sandbox, where a person chose one (Codex's: its policy's or its own
     /// flags', `harness::codex_sandbox_of`); none where it has none (codex-no-sandbox) or Full
     /// Permissions or Codex's bypass flag sets it aside, and from a daemon from before.

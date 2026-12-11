@@ -387,6 +387,8 @@ pub enum InboxKind {
     /// is kept, the redacted last lines of its screen, and how to inspect or dismiss it.
     /// (A build before it keeps one as a kind it doesn't know, as above.)
     AgentScreenStalled,
+    /// The daemon reports a grant, a change of its deadline or its end.
+    Elevation,
     /// A kind this build doesn't know, from a newer daemon.
     #[serde(other)]
     Unknown,

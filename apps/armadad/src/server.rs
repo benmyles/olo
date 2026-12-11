@@ -527,6 +527,7 @@ pub fn run_daemon(state_dir: PathBuf, sock_path: PathBuf) -> Result<(), String> 
     // (Keep installed host pieces in step with a release daemon on a background worker, after
     // the daemon already answers connections.)
     engine.start_host_sync();
+    engine.start_elevation();
 
     loop {
         engine.ptys.serve_spawns();

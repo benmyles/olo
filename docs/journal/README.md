@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-11
 
+### Armada: temporary sudo for one run
+
+*02:07* — The Actions menu offers five elevation lengths. An elevated run shows its deadline, a sidebar key and End Now.
+
+![Armada: temporary sudo for one run](2026-12-11/020711-armada-temporary-sudo-for-one-run.png)
+
 ### Olo Agent Armada uploads files and folders
 
 *02:05* — Drop files and folders on the host’s File Manager, paste files copied in Tracker, or choose Files ▸ Upload…. Armada shows files sent and bytes left. It asks what to do with names already taken before it sends file data.

@@ -785,6 +785,9 @@ Konto …
 Action
 Aktion
 
+Actions
+Aktionen
+
 Activity
 Aktivität
 
@@ -997,6 +1000,9 @@ Größe anpassen
 
 Adjust Size…
 Größe anpassen …
+
+Admin SSH Key for {}
+Admin-SSH-Schlüssel für {}
 
 Administrator Commands
 Administratorbefehle
@@ -1491,6 +1497,9 @@ Ein Konto kann wieder antworten.
 
 An account is moved from a host reached over SSH, with another such host connected to move it to.
 Ein Konto wird von einem über SSH erreichbaren Host auf einen anderen verbundenen SSH-Host verschoben.
+
+An admin SSH key is needed
+Ein Admin-SSH-Schlüssel ist erforderlich
 
 An administrator’s password is needed.
 Das Passwort eines Administrators wird benötigt.
@@ -3120,6 +3129,9 @@ Choose None of These {n}
 one: Nichts davon auswählen
 other: Keines dieser {n} auswählen
 
+Choose SSH Key…
+SSH-Schlüssel wählen …
+
 Choose Selected
 Ausgewählten wählen
 
@@ -4090,6 +4102,12 @@ Dieser Tresor konnte in 1Password nicht geändert werden. {}
 
 Couldn’t clone
 Klonen fehlgeschlagen
+
+Couldn’t confirm elevation
+Sudo-Berechtigung konnte nicht bestätigt werden
+
+Couldn’t confirm that elevation ended
+Das Ende der Sudo-Berechtigung konnte nicht bestätigt werden
 
 Couldn’t copy the file from the host.
 Die Datei konnte nicht vom Host kopiert werden.
@@ -5408,6 +5426,15 @@ Ein beliebiger AirPod
 Eject
 Auswerfen
 
+Elevate
+Sudo erlauben
+
+Elevated
+Sudo erlaubt
+
+Elevation confirmed
+Sudo-Berechtigung bestätigt
+
 Elixir
 Elixir
 
@@ -5465,11 +5492,20 @@ Mit einer Passphrase verschlüsseln
 End
 Ende
 
+End Elevation
+Sudo-Berechtigung beenden
+
+End Now
+Jetzt beenden
+
 End Session
 Sitzung beenden
 
 End Test
 Test beenden
+
+End elevation for {} before elevating another run.
+Beenden Sie die Sudo-Berechtigung für {}, bevor Sie einen anderen Lauf freigeben.
 
 Ended
 Beendet
@@ -6312,8 +6348,23 @@ Schrift
 For
 Für
 
+For 1 Hour
+Für 1 Stunde
+
+For 15 Minutes
+Für 15 Minuten
+
+For 4 Hours
+Für 4 Stunden
+
+For 5 Minutes
+Für 5 Minuten
+
 For Every Link
 Für jede Verbindung
+
+For a Day
+Für einen Tag
 
 For ever
 Für immer
@@ -10200,6 +10251,9 @@ Noch keine Konten.
 No active SSH authentication request.
 Keine aktive SSH-Authentifizierungsanfrage.
 
+No admin SSH account has been chosen.
+Es wurde kein SSH-Administratorkonto ausgewählt.
+
 No agent selected.
 Kein Agent ausgewählt.
 
@@ -12092,6 +12146,9 @@ Passwort
 
 Password Generator
 Passwortgenerator
+
+Password Item:
+Passworteintrag:
 
 Password lock
 Passwortsperre
@@ -14664,6 +14721,9 @@ Für den ganzen Computer festgelegt von {}{}.
 Set up ({} looks).
 Eingerichtet ({} Aussehen).
 
+Set up a dedicated Armada host to use elevation.
+Richten Sie einen dedizierten Armada-Host ein, um sudo zu erlauben.
+
 Set up this host or open Hosts… above to connect.
 Richten Sie diesen Host ein oder öffnen Sie oben „Hosts …“, um eine Verbindung herzustellen.
 
@@ -15482,6 +15542,9 @@ Zeilenanfang oder -ende
 
 Start the Agent
 Agent starten
+
+Start the agent before elevating it.
+Starten Sie den Agenten zuerst.
 
 Start this step over
 Diesen Schritt neu beginnen
@@ -16336,6 +16399,9 @@ Der neue Build
 The Rex server isn’t connected.
 Der Rex-Server ist nicht verbunden.
 
+The SSH agent has no keys to try for {}.
+Der SSH-Agent hat keine Schlüssel für {}.
+
 The SSH keys that sign in to {} will sign in to {} too.
 Die SSH-Schlüssel, die sich an {} anmelden, melden sich dann auch an {} an.
 
@@ -16609,6 +16675,9 @@ Der Host konnte den Upload nicht abschließen. {}
 
 The host couldn’t read an upload record. Start the upload again.
 Der Host konnte einen Upload-Eintrag nicht lesen. Starten Sie den Upload erneut.
+
+The host did not return a live run for elevation.
+Der Host hat keinen laufenden Agenten für die Rechteerhöhung gemeldet.
 
 The host didn’t answer
 Der Host hat nicht geantwortet
@@ -17267,6 +17336,9 @@ Dieses Konto hat ein zweistufiges Passwort.
 
 This backup was made by a newer Olo.
 Dieses Backup stammt von einem neueren Olo.
+
+This build doesn’t carry Armada’s elevation files. Use a release.
+Dieser Build enthält Armadas Dateien für die Rechteerhöhung nicht. Verwenden Sie eine veröffentlichte Version.
 
 This build of Olo Agent Armada carries no Token Pool for a host of this kind ({}).
 Dieser Build von Olo Agent Armada enthält keinen Token Pool für einen Host dieses Typs ({}).
@@ -18740,6 +18812,12 @@ Rücksetz-Guthaben verwenden …
 
 Use a key already in Passwords
 Einen Schlüssel aus Passwords verwenden
+
+Use an Armada release for this host’s architecture.
+Verwenden Sie eine Armada-Version für die Architektur dieses Hosts.
+
+Use an SSH key from your SSH agent or Olo Passwords for an admin account on {}. Use the key from Set Up, or ask the host admin to authorize your key and verify sudo -n true.
+Verwenden Sie einen SSH-Schlüssel aus Ihrem SSH-Agenten oder aus Olo Passwörter für ein Administratorkonto auf {}. Verwenden Sie den Schlüssel aus der Einrichtung oder bitten Sie den Host-Administrator, Ihren Schlüssel zuzulassen und sudo -n true zu prüfen.
 
 Use any account with sudo access (e.g. admin@build-server or ubuntu@203.0.113.7).
 Verwenden Sie ein beliebiges Konto mit sudo-Zugriff (z. B. admin@build-server oder ubuntu@203.0.113.7).
@@ -21066,6 +21144,9 @@ sudo verlangt auf diesem Host ein Passwort
 sudo typed at a shell asks in a window of Olo’s, where Touch ID and a security key answer too. A command with no terminal, as an agent’s, always asks there.
 Wird sudo in einer Shell eingegeben, fragt ein Fenster von Olo, in dem auch Touch ID und ein Sicherheitsschlüssel antworten. Ein Befehl ohne Terminal, etwa der eines Agenten, fragt immer dort.
 
+sudo without a password · {} min left · ends {}
+Sudo ohne Passwort · noch {} Min. · bis {}
+
 systemd is required on the target host
 Auf dem Ziel-Host ist systemd erforderlich
 
@@ -22081,6 +22162,12 @@ other: {n} arbeiten
 
 {} ({})
 {} ({})
+
+{} ({}) could not sign in. {}
+{} ({}) konnte sich nicht anmelden. {}
+
+{} ({}) signed in. The account could not run sudo without a password.
+{} ({}) hat sich angemeldet. Das Konto konnte sudo nicht ohne Passwort ausführen.
 
 {} A workspace starts with this; choose its own from Deskbar's tray.
 {} Eine Arbeitsfläche beginnt damit; wählen Sie ihre eigene in der Statusleiste der Deskbar.

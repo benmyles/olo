@@ -48,6 +48,9 @@ cd "$(dirname "$0")/.."
 OUT=${1:-target/dist}
 ARCH=$(uname -m)
 VERSION="${OLO_RELEASE_VERSION:-$(date -u +%Y.%m.%d)-$(git rev-parse --short=8 HEAD)}"
+if [ -x target/release/olo-armada ]; then
+    sh tools/verify-armada-elevation.sh target/release/olo-armada target/elevation/release
+fi
 STAGE="$OUT/stage"
 rm -rf "$STAGE"
 mkdir -p "$STAGE/olo/bin" "$STAGE/olo/share/olo/themes" "$STAGE/olo/system"

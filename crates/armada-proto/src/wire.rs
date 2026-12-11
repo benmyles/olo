@@ -113,6 +113,10 @@ pub struct DaemonStatus {
     #[serde(default)]
     pub arch: Option<String>,
     #[serde(default)]
+    pub system_elevation: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub elevation_holder: Option<crate::ElevationHolder>,
+    #[serde(default)]
     pub upgrade_hold_until: Option<i64>,
     #[serde(default)]
     pub upgrade_hold_reason: Option<String>,
@@ -871,6 +875,20 @@ pub enum Request {
     PathLimitsRemove,
     /// The account's temporary folder: how much it holds and what its cleaning does.
     /// Answered [`ResponseData::Temp`]. (A daemon from before refuses it.)
+    ElevationPrepare {
+        tree_id: String,
+        handle: String,
+        minutes: u32,
+    },
+    ElevationFinish {
+        generation: u64,
+        completed: bool,
+    },
+    ElevationEnd {
+        tree_id: String,
+        handle: String,
+        generation: u64,
+    },
     TempUsage,
     /// From now on, what is unused for `days` in the rest of the temporary folder is removed
     /// (0: kept), and it is cleaned now: a person's to ask. Answered [`ResponseData::Temp`],
@@ -2095,6 +2113,7 @@ pub enum ResponseData {
         queued_notifications: Vec<QueuedNotification>,
     },
     DaemonStatus(DaemonStatus),
+    ElevationRun(crate::ElevationRun),
     /// What [`Request::PathLimitsRemove`] took them out of, as `oa status` named each.
     PathLimitsRemoved {
         named: Vec<String>,

@@ -26,6 +26,8 @@ pub use access::LEADS_TALK_MOST;
 mod auto_answer;
 #[path = "activity.rs"]
 pub mod activity;
+#[path = "elevation.rs"]
+mod elevation;
 #[path = "files.rs"]
 pub mod files;
 #[path = "follow.rs"]
@@ -258,6 +260,8 @@ impl AgentViewers {
 /// Live runtime engine behind `olo-armadad`.
 pub struct ArmadaEngine {
     pub db: Arc<Db>,
+    elevation: elevation::Elevation,
+    elevation_end: Mutex<()>,
     pub ptys: Arc<PtyManager>,
     pub jobs: Arc<JobRunner>,
     /// The presence channels each job's terminal is attached to, by job id (`PtyAttach` with
@@ -1084,6 +1088,8 @@ impl ArmadaEngine {
         let host_sync = Arc::new(crate::host_sync::HostSync::new(&home_dir, &state_dir));
 
         let engine = Arc::new(Self {
+            elevation: elevation::Elevation::load(&db, &user_name),
+            elevation_end: Mutex::new(()),
             db,
             ptys,
             jobs,
@@ -3054,6 +3060,7 @@ impl ArmadaEngine {
         let pty_id = live.as_ref().map(|s| s.pty_id.clone());
         let pid = live.as_ref().filter(|s| s.is_alive()).map(|s| s.pid);
         let mut view = self.db.to_agent_view(stored, pty_id, pid);
+        view.elevation = live.filter(|s| s.is_alive()).and_then(|s| self.elevation.view(&view.tree_id, &view.handle, s.run));
         view.delivers_natively = delivers_natively(&stored.manifest);
         view.start_waits = self.start_waits.lock().unwrap_or_else(|e| e.into_inner()).get(&(stored.manifest.tree_id.clone(), stored.manifest.handle.clone())).map(|waiting| waiting.wait.clone());
         view.keep_going_rested = self.keep_going_rested(stored);
@@ -3192,6 +3199,13 @@ impl ArmadaEngine {
             };
         }
         let mut request = env.request;
+        if matches!(&request, Request::ElevationPrepare { .. } | Request::ElevationFinish { .. } | Request::ElevationEnd { .. }) {
+            return match self.elevation_request(&env.caller, request) {
+                Ok(response) => RpcReply::ok(id, response),
+                Err((code, message)) => RpcReply::err(id, code, message),
+            };
+        }
+
         let who = match self.who(&env.caller) {
             Ok(who) => who,
             Err((code, msg)) => return RpcReply::err(id, code, msg),
@@ -3844,6 +3858,7 @@ impl ArmadaEngine {
             }
 
             Request::DaemonStatus => Ok(ResponseData::DaemonStatus(self.daemon_status_for(caller))),
+            Request::ElevationPrepare { .. } | Request::ElevationFinish { .. } | Request::ElevationEnd { .. } => unreachable!("elevation dispatched by handle"),
             // (The kinds of pin this build makes: the same for everyone, and nothing of theirs.)
             Request::PinKinds => Ok(ResponseData::PinKinds(
                 olo_armada_proto::pin_kinds::all()
@@ -7705,6 +7720,8 @@ impl ArmadaEngine {
             uptime_secs: self.started_at.elapsed().as_secs(),
             build_sha256: own_build_sha256(),
             arch: Some(std::env::consts::ARCH.to_owned()),
+            system_elevation: self.elevation.supported(),
+            elevation_holder: self.elevation.holder(),
             upgrade_hold_until: hold_until,
             upgrade_hold_reason: hold_reason,
             trees: trees.len(),
@@ -11808,6 +11825,24 @@ for i in range(0, len(args), 2):
     pub(crate) fn short_test_dir(kind: &str) -> TestDir {
         let id = new_id();
         TestDir(PathBuf::from("/var/tmp").join(format!("olo-{kind}-{}", &id[id.len() - 12..])))
+    }
+
+    #[test]
+    fn elevation_rpc_is_refused_to_agents_and_the_people_need_a_dedicated_system_host() {
+        let id = new_id();
+        let dir = TestDir(std::env::temp_dir().join(format!("ole-{}", &id[id.len() - 12..])));
+        let run = dir.join("run");
+        std::os::unix::fs::DirBuilderExt::mode(std::fs::DirBuilder::new().recursive(true), 0o700).create(&run).unwrap();
+        let engine = ArmadaEngine::open_in(dir.join("state"), dir.join("armadad.sock"), dir.join("home"), "dana".into(), run).unwrap();
+        for request in [
+            Request::ElevationPrepare { tree_id: "fixture".into(), handle: "lead".into(), minutes: 5 },
+            Request::ElevationFinish { generation: 1, completed: true },
+            Request::ElevationEnd { tree_id: "fixture".into(), handle: "lead".into(), generation: 1 },
+        ] {
+            let ask = |caller| engine.handle(RpcEnvelope { id: 1, caller, request: request.clone() });
+            assert_eq!(ask(CallerContext::agent("lead")).error_code.as_deref(), Some("elevate_is_a_persons"));
+            assert_eq!(ask(CallerContext::operator()).error_code.as_deref(), Some("elevation_host"));
+        }
     }
 
     pub(super) fn test_engine() -> (Arc<ArmadaEngine>, TestDir) {

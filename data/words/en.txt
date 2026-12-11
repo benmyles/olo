@@ -259,6 +259,7 @@ Accounts:
 Account’s limit: asks to switch model
 Account…
 Action
+Actions
 Activity
 Activity Monitor
 Activity Monitor doesn't change {}.
@@ -330,6 +331,7 @@ Addresses can’t be looked up: {}
 Add…
 Adjust Size
 Adjust Size…
+Admin SSH Key for {}
 Administrator Commands
 Advanced…
 After
@@ -494,6 +496,7 @@ Always light
 Always on Top
 An account can answer again.
 An account is moved from a host reached over SSH, with another such host connected to move it to.
+An admin SSH key is needed
 An administrator’s password is needed.
 An agent is at rest here
 An agent is working here
@@ -1033,6 +1036,7 @@ Choose Conversation…
 Choose Manage Token Pool… to sign in to a Claude or ChatGPT account. The programs set to use the pool share it.
 Choose None
 Choose None of These {n}
+Choose SSH Key…
 Choose Selected
 Choose These {n}
 Choose This Folder
@@ -1354,6 +1358,8 @@ Couldn’t be installed
 Couldn’t be set
 Couldn’t change this vault in 1Password. {}
 Couldn’t clone
+Couldn’t confirm elevation
+Couldn’t confirm that elevation ended
 Couldn’t copy the file from the host.
 Couldn’t delete it in 1Password. {}
 Couldn’t delete this vault from 1Password. {}
@@ -1790,6 +1796,9 @@ Effort:
 Eighth folder
 Either AirPod
 Eject
+Elevate
+Elevated
+Elevation confirmed
 Elixir
 Email
 Email Account
@@ -1809,8 +1818,11 @@ Encode With
 Encode on:
 Encrypt it with a passphrase
 End
+End Elevation
+End Now
 End Session
 End Test
+End elevation for {} before elevating another run.
 Ended
 Ended the test (process {}): its slots go back to the pool.
 Ended the test (process {}, made up).
@@ -2089,7 +2101,12 @@ Follow the Look
 Follows Other Mice below. Recommended for it: {}.
 Font
 For
+For 1 Hour
+For 15 Minutes
+For 4 Hours
+For 5 Minutes
 For Every Link
+For a Day
 For ever
 For finding out why
 For one agent, turn it on in Olo Rex Client’s Agents menu, or in a pane’s, a tab’s or an Activity row’s menu.
@@ -3383,6 +3400,7 @@ No accounts in the pool. Choose Manage Token Pool… to sign in to one.
 No accounts in the pool. Open Token Pool to add one.
 No accounts yet.
 No active SSH authentication request.
+No admin SSH account has been chosen.
 No agent selected.
 No agents
 No agents in this project.
@@ -4014,6 +4032,7 @@ Passphrase:
 Passport
 Password
 Password Generator
+Password Item:
 Password lock
 Password:
 Passwordless sudo is off for {}. Used once and never saved.
@@ -4868,6 +4887,7 @@ Set by {}, and given under a line saying whose words they are.
 Set date and time automatically
 Set for the whole computer by {}{}.
 Set up ({} looks).
+Set up a dedicated Armada host to use elevation.
 Set up this host or open Hosts… above to connect.
 Set up with
 Set up with:
@@ -5141,6 +5161,7 @@ Start and Stop
 Start or end of the document
 Start or end of the line
 Start the Agent
+Start the agent before elevating it.
 Start this step over
 Start typing
 Start with To Do and Doing
@@ -5424,6 +5445,7 @@ The Look’s Own
 The MTU is a number of bytes.
 The New Build
 The Rex server isn’t connected.
+The SSH agent has no keys to try for {}.
 The SSH keys that sign in to {} will sign in to {} too.
 The Theme’s Own
 The Token Pool couldn’t be put there: {}
@@ -5514,6 +5536,7 @@ The host closed the line it tells this app what happens on.
 The host couldn’t be asked: {}
 The host couldn’t finish the upload. {}
 The host couldn’t read an upload record. Start the upload again.
+The host did not return a live run for elevation.
 The host didn’t answer
 The host didn’t open the line it tells this app what happens on.
 The host didn’t run it again.
@@ -5733,6 +5756,7 @@ This SSH key can’t be authorized on olo-agent-armada
 This Touchpad
 This account has a two-step password.
 This backup was made by a newer Olo.
+This build doesn’t carry Armada’s elevation files. Use a release.
 This build of Olo Agent Armada carries no Token Pool for a host of this kind ({}).
 This build of Olo Agent Armada carries no helper for a host of this kind ({}).
 This computer
@@ -6220,6 +6244,8 @@ Use a Phone Number
 Use a QR Code
 Use a Reset Credit…
 Use a key already in Passwords
+Use an Armada release for this host’s architecture.
+Use an SSH key from your SSH agent or Olo Passwords for an admin account on {}. Use the key from Set Up, or ask the host admin to authorize your key and verify sudo -n true.
 Use any account with sudo access (e.g. admin@build-server or ubuntu@203.0.113.7).
 Use login user in place
 Use the Usual Order
@@ -6989,6 +7015,7 @@ sudo needs your password to run this{}:
 sudo rejected the password. Check your sudo password and try again.
 sudo requires a password on this host
 sudo typed at a shell asks in a window of Olo’s, where Touch ID and a security key answer too. A command with no terminal, as an agent’s, always asks there.
+sudo without a password · {} min left · ends {}
 systemd is required on the target host
 tags
 taken as at least {}% busy
@@ -7283,6 +7310,8 @@ your own picture
 {} ({} packets)
 {} ({} to {})
 {} ({})
+{} ({}) could not sign in. {}
+{} ({}) signed in. The account could not run sudo without a password.
 {} A workspace starts with this; choose its own from Deskbar's tray.
 {} About a microsecond each, on the {}.
 {} Activity Monitor can do it once you give it full access, with an administrator's password.

@@ -781,6 +781,9 @@ Account…
 Action
 アクション
 
+Actions
+操作
+
 Activity
 アクティビティ
 
@@ -993,6 +996,9 @@ Adjust Size
 
 Adjust Size…
 サイズを調整…
+
+Admin SSH Key for {}
+{}の管理者 SSH 鍵
 
 Administrator Commands
 管理者コマンド
@@ -1485,6 +1491,9 @@ An account can answer again.
 
 An account is moved from a host reached over SSH, with another such host connected to move it to.
 アカウントは、SSHで接続するホストから、接続済みの別のSSHホストへ移動します。
+
+An admin SSH key is needed
+管理者の SSH 鍵が必要です
 
 An administrator’s password is needed.
 管理者のパスワードが必要です。
@@ -3103,6 +3112,9 @@ Choose None
 Choose None of These {n}
 other: この{n}件の選択を解除
 
+Choose SSH Key…
+SSH 鍵を選択…
+
 Choose Selected
 選択したものを選ぶ
 
@@ -4065,6 +4077,12 @@ Couldn’t change this vault in 1Password. {}
 
 Couldn’t clone
 クローン失敗
+
+Couldn’t confirm elevation
+権限の昇格を確認できませんでした
+
+Couldn’t confirm that elevation ended
+昇格の終了を確認できませんでした
 
 Couldn’t copy the file from the host.
 ホストからファイルをコピーできませんでした。
@@ -5374,6 +5392,15 @@ Either AirPod
 Eject
 取り出す
 
+Elevate
+権限を昇格
+
+Elevated
+権限昇格中
+
+Elevation confirmed
+権限の昇格を確認しました
+
 Elixir
 Elixir
 
@@ -5431,11 +5458,20 @@ Encrypt it with a passphrase
 End
 終了
 
+End Elevation
+昇格を終了
+
+End Now
+今すぐ終了
+
 End Session
 セッションを終了
 
 End Test
 テストを終了
+
+End elevation for {} before elevating another run.
+別の実行の権限を昇格する前に、{}の昇格を終了してください。
 
 Ended
 終了
@@ -6271,8 +6307,23 @@ Font
 For
 対象
 
+For 1 Hour
+1時間
+
+For 15 Minutes
+15分間
+
+For 4 Hours
+4時間
+
+For 5 Minutes
+5分間
+
 For Every Link
 すべての接続で使用
+
+For a Day
+1日間
 
 For ever
 無期限
@@ -10153,6 +10204,9 @@ No accounts yet.
 No active SSH authentication request.
 処理待ちのSSH認証要求はありません。
 
+No admin SSH account has been chosen.
+管理者の SSH アカウントが選択されていません。
+
 No agent selected.
 エージェントが選択されていません。
 
@@ -12045,6 +12099,9 @@ Password
 
 Password Generator
 パスワード生成
+
+Password Item:
+パスワード項目:
 
 Password lock
 パスワードロック
@@ -14608,6 +14665,9 @@ Set for the whole computer by {}{}.
 Set up ({} looks).
 設定済み（{}回読み取り）。
 
+Set up a dedicated Armada host to use elevation.
+権限を昇格するには、Armada 専用ホストを設定してください。
+
 Set up this host or open Hosts… above to connect.
 接続するには、このホストを設定するか、上の「ホスト…」を開いてください。
 
@@ -15426,6 +15486,9 @@ Start or end of the line
 
 Start the Agent
 エージェントを起動
+
+Start the agent before elevating it.
+権限を昇格する前にエージェントを起動してください。
 
 Start this step over
 この手順をやり直す
@@ -16276,6 +16339,9 @@ The New Build
 The Rex server isn’t connected.
 Rexサーバーに接続していません。
 
+The SSH agent has no keys to try for {}.
+SSH エージェントに {} で試せる鍵がありません。
+
 The SSH keys that sign in to {} will sign in to {} too.
 {}にサインインするSSH鍵で、{}にもサインインできるようになります。
 
@@ -16545,6 +16611,9 @@ The host couldn’t finish the upload. {}
 
 The host couldn’t read an upload record. Start the upload again.
 ホストでアップロードの項目を読み取れませんでした。アップロードをやり直してください。
+
+The host did not return a live run for elevation.
+ホストから、権限を付与できる実行中のエージェントが返されませんでした。
 
 The host didn’t answer
 ホストから応答がありませんでした
@@ -17202,6 +17271,9 @@ This account has a two-step password.
 
 This backup was made by a newer Olo.
 このバックアップは新しいバージョンのOloで作成されています。
+
+This build doesn’t carry Armada’s elevation files. Use a release.
+このビルドには Armada の権限昇格用ファイルが含まれていません。リリース版を使用してください。
 
 This build of Olo Agent Armada carries no Token Pool for a host of this kind ({}).
 この Olo Agent Armada ビルドにはこの種類のホスト（{}）向けの Token Pool が含まれていません。
@@ -18663,6 +18735,12 @@ Use a Reset Credit…
 
 Use a key already in Passwords
 Passwordsに保存済みのキーを使う
+
+Use an Armada release for this host’s architecture.
+このホストのアーキテクチャに対応する Armada リリースを使用してください。
+
+Use an SSH key from your SSH agent or Olo Passwords for an admin account on {}. Use the key from Set Up, or ask the host admin to authorize your key and verify sudo -n true.
+{} の管理者アカウント用に、SSH エージェントまたは Olo パスワードの SSH 鍵を使用してください。セットアップ時の鍵を使うか、ホスト管理者に鍵の承認と sudo -n true の確認を依頼してください。
 
 Use any account with sudo access (e.g. admin@build-server or ubuntu@203.0.113.7).
 sudo 権限のある任意のアカウントを使ってください（例：admin@build-server、ubuntu@203.0.113.7）。
@@ -20971,6 +21049,9 @@ sudo requires a password on this host
 sudo typed at a shell asks in a window of Olo’s, where Touch ID and a security key answer too. A command with no terminal, as an agent’s, always asks there.
 シェルでsudoを入力すると、Oloのウィンドウでパスワードを尋ねます。Touch IDやセキュリティキーでも応答できます。エージェントのコマンドなど、端末のないコマンドは常にそこで尋ねます。
 
+sudo without a password · {} min left · ends {}
+パスワードなしの sudo · 残り{}分 · {}に終了
+
 systemd is required on the target host
 対象のホストには systemd が必要です
 
@@ -21852,6 +21933,12 @@ other: {n} 作業中
 
 {} ({})
 {}（{}）
+
+{} ({}) could not sign in. {}
+{}（{}）はサインインできませんでした。{}
+
+{} ({}) signed in. The account could not run sudo without a password.
+{}（{}）はサインインしました。このアカウントではパスワードなしで sudo を実行できませんでした。
 
 {} A workspace starts with this; choose its own from Deskbar's tray.
 {} 新しいワークスペースはこの設定で始まります。Deskbarのトレイで個別に変更できます。

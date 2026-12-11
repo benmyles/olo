@@ -686,6 +686,11 @@ fn show_projects(data: Option<ResponseData>) {
 /// auto mode refused it this turn, each call with its reason. With `--json`, the reply as
 /// every command's is, its `data` the agent's (`agent`, as a start's or a fork's answer),
 /// or the error of one that isn't there.
+fn elevation_end(seconds: i64) -> String {
+    let end = seconds.saturating_mul(1000);
+    format!("{} {}", day_of(end), clock_of(end))
+}
+
 fn show_agent(reply: RpcReply, tree: &str, handle: &str, json_out: bool) -> i32 {
     let found = match reply.data {
         Some(ResponseData::Agents(list)) => list.into_iter().find(|a| a.handle == handle).ok_or(("not_found", format!("no agent `{handle}` in `{tree}`"))),
@@ -716,6 +721,9 @@ fn show_agent(reply: RpcReply, tree: &str, handle: &str, json_out: bool) -> i32 
         let menu = if a.state.limit_menu_stands() { "its menu is yours to answer, in its terminal (an agent may stop it, never answer it): " } else { "" };
         println!("  {menu}out of quota{till}");
         println!("    {}", detail.lines().next().unwrap_or_default());
+    }
+    if let Some(elevation) = &a.elevation {
+        println!("  elevated: sudo without a password until {} UTC", elevation_end(elevation.until_epoch_secs));
     }
     println!("  folder:  {}", a.cwd);
     if let Some(m) = a.model.as_deref().filter(|m| !m.is_empty()) {
@@ -2545,6 +2553,9 @@ fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool, sorted_p
                 let mut badges = String::new();
                 if a.lineage.is_fork {
                     badges.push_str(" [FORK RO]");
+                }
+                if let Some(elevation) = &a.elevation {
+                    badges.push_str(&format!(" [ELEVATED until {} UTC]", elevation_end(elevation.until_epoch_secs)));
                 }
                 if a.full_permissions {
                     badges.push_str(" [FULL]");

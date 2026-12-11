@@ -785,6 +785,9 @@ Account…
 Action
 Actie
 
+Actions
+Acties
+
 Activity
 Activiteit
 
@@ -997,6 +1000,9 @@ Grootte aanpassen
 
 Adjust Size…
 Grootte aanpassen…
+
+Admin SSH Key for {}
+SSH-beheersleutel voor {}
 
 Administrator Commands
 Beheerdersopdrachten
@@ -1491,6 +1497,9 @@ Een account kan weer antwoorden.
 
 An account is moved from a host reached over SSH, with another such host connected to move it to.
 Een account wordt verplaatst van een via SSH bereikte host naar een andere verbonden SSH-host.
+
+An admin SSH key is needed
+Een SSH-beheersleutel is nodig
 
 An administrator’s password is needed.
 Hiervoor is een beheerderswachtwoord nodig.
@@ -3120,6 +3129,9 @@ Choose None of These {n}
 one: Selectie van {n} onderdeel opheffen
 other: Selectie van deze {n} onderdelen opheffen
 
+Choose SSH Key…
+SSH-sleutel kiezen…
+
 Choose Selected
 Selectie kiezen
 
@@ -4090,6 +4102,12 @@ Deze kluis wijzigen in 1Password is mislukt. {}
 
 Couldn’t clone
 Klonen mislukt
+
+Couldn’t confirm elevation
+Verhoging kon niet worden bevestigd
+
+Couldn’t confirm that elevation ended
+Het einde van de verhoging kon niet worden bevestigd
 
 Couldn’t copy the file from the host.
 Kan het bestand niet van de host kopiëren.
@@ -5408,6 +5426,15 @@ Een van beide AirPods
 Eject
 Uitwerpen
 
+Elevate
+Rechten verhogen
+
+Elevated
+Verhoogd
+
+Elevation confirmed
+Verhoging bevestigd
+
 Elixir
 Elixir
 
@@ -5465,11 +5492,20 @@ Versleutelen met een wachtzin
 End
 Beëindigen
 
+End Elevation
+Verhoging beëindigen
+
+End Now
+Nu beëindigen
+
 End Session
 Sessie beëindigen
 
 End Test
 Test beëindigen
+
+End elevation for {} before elevating another run.
+Beëindig de verhoging voor {} voordat je een andere run verhoogt.
 
 Ended
 Beëindigd
@@ -6312,8 +6348,23 @@ Lettertype
 For
 Voor
 
+For 1 Hour
+1 uur
+
+For 15 Minutes
+15 minuten
+
+For 4 Hours
+4 uur
+
+For 5 Minutes
+5 minuten
+
 For Every Link
 Voor elke verbinding
+
+For a Day
+Een dag
 
 For ever
 Onbeperkt
@@ -10200,6 +10251,9 @@ Nog geen accounts.
 No active SSH authentication request.
 Geen actief SSH-authenticatieverzoek.
 
+No admin SSH account has been chosen.
+Er is geen SSH-beheeraccount gekozen.
+
 No agent selected.
 Geen agent geselecteerd.
 
@@ -12092,6 +12146,9 @@ Wachtwoord
 
 Password Generator
 Wachtwoordgenerator
+
+Password Item:
+Wachtwoorditem:
 
 Password lock
 Wachtwoordvergrendeling
@@ -14664,6 +14721,9 @@ Voor de hele computer ingesteld door {}{}.
 Set up ({} looks).
 Ingesteld ({} metingen).
 
+Set up a dedicated Armada host to use elevation.
+Stel een aparte Armada-host in om rechten te verhogen.
+
 Set up this host or open Hosts… above to connect.
 Stel deze host in of open hierboven Hosts… om verbinding te maken.
 
@@ -15482,6 +15542,9 @@ Begin of einde van de regel
 
 Start the Agent
 Agent starten
+
+Start the agent before elevating it.
+Start de agent voordat je de rechten verhoogt.
 
 Start this step over
 Deze stap opnieuw beginnen
@@ -16336,6 +16399,9 @@ De nieuwe build
 The Rex server isn’t connected.
 De Rex-server is niet verbonden.
 
+The SSH agent has no keys to try for {}.
+De SSH-agent heeft geen sleutels om te proberen voor {}.
+
 The SSH keys that sign in to {} will sign in to {} too.
 De SSH-sleutels die zich aanmelden op {} melden zich ook aan op {}.
 
@@ -16609,6 +16675,9 @@ De host kon de upload niet afronden. {}
 
 The host couldn’t read an upload record. Start the upload again.
 De host kon een uploadvermelding niet lezen. Start de upload opnieuw.
+
+The host did not return a live run for elevation.
+De host heeft geen actieve uitvoering teruggegeven om rechten aan te verlenen.
 
 The host didn’t answer
 De host antwoordde niet
@@ -17267,6 +17336,9 @@ Dit account heeft een wachtwoord voor tweestapsverificatie.
 
 This backup was made by a newer Olo.
 Deze back-up is gemaakt met een nieuwere versie van Olo.
+
+This build doesn’t carry Armada’s elevation files. Use a release.
+Deze build bevat de bestanden voor rechtenverhoging van Armada niet. Gebruik een uitgebrachte versie.
 
 This build of Olo Agent Armada carries no Token Pool for a host of this kind ({}).
 Deze build van Olo Agent Armada bevat geen Token Pool voor dit soort host ({}).
@@ -18740,6 +18812,12 @@ Vernieuwingstegoed gebruiken…
 
 Use a key already in Passwords
 Een al in Passwords bewaarde sleutel gebruiken
+
+Use an Armada release for this host’s architecture.
+Gebruik een Armada-versie voor de architectuur van deze host.
+
+Use an SSH key from your SSH agent or Olo Passwords for an admin account on {}. Use the key from Set Up, or ask the host admin to authorize your key and verify sudo -n true.
+Gebruik een sleutel uit je SSH-agent of Olo Wachtwoorden voor een beheerdersaccount op {}. Gebruik de sleutel van de installatie of vraag de beheerder je sleutel toe te staan en sudo -n true te controleren.
 
 Use any account with sudo access (e.g. admin@build-server or ubuntu@203.0.113.7).
 Gebruik een willekeurig account met sudo-toegang (bijv. admin@build-server of ubuntu@203.0.113.7).
@@ -21066,6 +21144,9 @@ sudo vraagt op deze host om een wachtwoord
 sudo typed at a shell asks in a window of Olo’s, where Touch ID and a security key answer too. A command with no terminal, as an agent’s, always asks there.
 Als u sudo in een shell typt, vraagt een venster van Olo erom; daar antwoorden Touch ID en een beveiligingssleutel ook. Een opdracht zonder terminal, zoals die van een agent, vraagt altijd daar.
 
+sudo without a password · {} min left · ends {}
+sudo zonder wachtwoord · nog {} min · eindigt om {}
+
 systemd is required on the target host
 systemd is vereist op de doelhost
 
@@ -22081,6 +22162,12 @@ other: {n} bezig
 
 {} ({})
 {} ({})
+
+{} ({}) could not sign in. {}
+{} ({}) kon niet inloggen. {}
+
+{} ({}) signed in. The account could not run sudo without a password.
+{} ({}) is ingelogd. Het account kon sudo niet zonder wachtwoord uitvoeren.
 
 {} A workspace starts with this; choose its own from Deskbar's tray.
 {} Elk werkblad begint hiermee. Kies per werkblad een eigen instelling via het systeemvak van de Deskbar.

@@ -793,6 +793,9 @@ Account…
 Action
 Действие
 
+Actions
+Действия
+
 Activity
 Активность
 
@@ -1005,6 +1008,9 @@ Adjust Size
 
 Adjust Size…
 Изменить размер…
+
+Admin SSH Key for {}
+Ключ SSH администратора для {}
 
 Administrator Commands
 Команды администратора
@@ -1503,6 +1509,9 @@ An account can answer again.
 
 An account is moved from a host reached over SSH, with another such host connected to move it to.
 Учётная запись переносится с узла, доступного по SSH, на другой такой же подключённый узел.
+
+An admin SSH key is needed
+Требуется ключ SSH администратора
 
 An administrator’s password is needed.
 Нужен пароль администратора.
@@ -3154,6 +3163,9 @@ few: Снять выделение ({n})
 many: Снять выделение ({n})
 other: Снять выделение ({n})
 
+Choose SSH Key…
+Выбрать ключ SSH…
+
 Choose Selected
 Выбрать выделенную
 
@@ -4140,6 +4152,12 @@ Couldn’t change this vault in 1Password. {}
 
 Couldn’t clone
 Не удалось клонировать
+
+Couldn’t confirm elevation
+Не удалось подтвердить повышение прав
+
+Couldn’t confirm that elevation ended
+Не удалось подтвердить отзыв прав
 
 Couldn’t copy the file from the host.
 Не удалось скопировать файл с узла.
@@ -5476,6 +5494,15 @@ Either AirPod
 Eject
 Извлечь
 
+Elevate
+Повысить права
+
+Elevated
+Права повышены
+
+Elevation confirmed
+Повышение прав подтверждено
+
 Elixir
 Elixir
 
@@ -5533,11 +5560,20 @@ Encrypt it with a passphrase
 End
 Конец
 
+End Elevation
+Отозвать права
+
+End Now
+Отозвать сейчас
+
 End Session
 Завершить сеанс
 
 End Test
 Завершить тест
+
+End elevation for {} before elevating another run.
+Отзовите права у {}, прежде чем повысить права другого запуска.
 
 Ended
 Завершено
@@ -6394,8 +6430,23 @@ Font
 For
 В течение
 
+For 1 Hour
+На 1 час
+
+For 15 Minutes
+На 15 минут
+
+For 4 Hours
+На 4 часа
+
+For 5 Minutes
+На 5 минут
+
 For Every Link
 Для всех соединений
+
+For a Day
+На сутки
 
 For ever
 Бессрочно
@@ -10294,6 +10345,9 @@ No accounts yet.
 No active SSH authentication request.
 Нет активных запросов аутентификации SSH.
 
+No admin SSH account has been chosen.
+Учётная запись администратора SSH не выбрана.
+
 No agent selected.
 Агент не выбран.
 
@@ -12186,6 +12240,9 @@ Password
 
 Password Generator
 Генератор паролей
+
+Password Item:
+Запись в хранилище:
 
 Password lock
 Блокировка паролем
@@ -14776,6 +14833,9 @@ Set for the whole computer by {}{}.
 Set up ({} looks).
 Настроено (образцов лица: {}).
 
+Set up a dedicated Armada host to use elevation.
+Настройте выделенный хост Armada для повышения прав.
+
 Set up this host or open Hosts… above to connect.
 Настройте этот хост или откройте «Хосты…» выше, чтобы подключиться.
 
@@ -15594,6 +15654,9 @@ Start or end of the line
 
 Start the Agent
 Запустить агента
+
+Start the agent before elevating it.
+Запустите агента, прежде чем повышать его права.
 
 Start this step over
 Повторить этот шаг
@@ -16456,6 +16519,9 @@ The New Build
 The Rex server isn’t connected.
 Сервер Rex не подключён.
 
+The SSH agent has no keys to try for {}.
+У агента SSH нет ключей, которые можно проверить для {}.
+
 The SSH keys that sign in to {} will sign in to {} too.
 Ключи SSH, которые входят на {}, будут входить и на {}.
 
@@ -16737,6 +16803,9 @@ The host couldn’t finish the upload. {}
 
 The host couldn’t read an upload record. Start the upload again.
 Хост не смог прочитать запись загрузки. Начните загрузку заново.
+
+The host did not return a live run for elevation.
+Хост не сообщил об активном запуске, которому можно повысить права.
 
 The host didn’t answer
 Хост не ответил
@@ -17397,6 +17466,9 @@ This account has a two-step password.
 
 This backup was made by a newer Olo.
 Копия создана в более новой версии Olo.
+
+This build doesn’t carry Armada’s elevation files. Use a release.
+В этой сборке нет файлов Armada для повышения прав. Используйте выпущенную версию.
 
 This build of Olo Agent Armada carries no Token Pool for a host of this kind ({}).
 В этой сборке Olo Agent Armada нет Token Pool для хоста этого типа ({}).
@@ -18894,6 +18966,12 @@ Use a Reset Credit…
 
 Use a key already in Passwords
 Использовать ключ из Passwords
+
+Use an Armada release for this host’s architecture.
+Используйте выпуск Armada для архитектуры этого хоста.
+
+Use an SSH key from your SSH agent or Olo Passwords for an admin account on {}. Use the key from Set Up, or ask the host admin to authorize your key and verify sudo -n true.
+Используйте ключ из агента SSH или «Паролей Olo» для учётной записи администратора на {}. Возьмите ключ, использованный при настройке, или попросите администратора разрешить ваш ключ и проверить sudo -n true.
 
 Use any account with sudo access (e.g. admin@build-server or ubuntu@203.0.113.7).
 Используйте любую учётную запись с доступом к sudo (например, admin@build-server или ubuntu@203.0.113.7).
@@ -21256,6 +21334,9 @@ sudo requires a password on this host
 sudo typed at a shell asks in a window of Olo’s, where Touch ID and a security key answer too. A command with no terminal, as an agent’s, always asks there.
 Когда sudo набирают в оболочке, пароль спрашивает окно Olo, где отвечают также Touch ID и ключ безопасности. Команда без терминала, например команда агента, всегда спрашивает там.
 
+sudo without a password · {} min left · ends {}
+sudo без пароля · осталось {} мин · до {}
+
 systemd is required on the target host
 На целевом хосте нужен systemd
 
@@ -22539,6 +22620,12 @@ other: {n} работают
 
 {} ({})
 {} ({})
+
+{} ({}) could not sign in. {}
+{} ({}) не удалось войти. {}
+
+{} ({}) signed in. The account could not run sudo without a password.
+{} ({}) вошёл в систему. Учётная запись не смогла выполнить sudo без пароля.
 
 {} A workspace starts with this; choose its own from Deskbar's tray.
 {} Это начальная раскладка. Свою для каждого пространства можно выбрать в лотке Deskbar.

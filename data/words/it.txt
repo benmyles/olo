@@ -785,6 +785,9 @@ Account…
 Action
 Azione
 
+Actions
+Azioni
+
 Activity
 Attività
 
@@ -997,6 +1000,9 @@ Regola dimensioni
 
 Adjust Size…
 Regola dimensioni…
+
+Admin SSH Key for {}
+Chiave SSH amministrativa per {}
 
 Administrator Commands
 Comandi da amministratore
@@ -1491,6 +1497,9 @@ Un account può tornare a rispondere.
 
 An account is moved from a host reached over SSH, with another such host connected to move it to.
 Un account viene spostato da un host raggiunto via SSH verso un altro host dello stesso tipo connesso.
+
+An admin SSH key is needed
+Serve una chiave SSH amministrativa
 
 An administrator’s password is needed.
 Serve una password di amministratore.
@@ -3120,6 +3129,9 @@ Choose None of These {n}
 one: Deseleziona {n} elemento
 other: Deseleziona questi {n} elementi
 
+Choose SSH Key…
+Scegli chiave SSH…
+
 Choose Selected
 Scegli la selezionata
 
@@ -4090,6 +4102,12 @@ Impossibile modificare questa cassaforte in 1Password. {}
 
 Couldn’t clone
 Impossibile clonare
+
+Couldn’t confirm elevation
+Impossibile confermare l’elevazione
+
+Couldn’t confirm that elevation ended
+Impossibile confermare la fine dell’elevazione
 
 Couldn’t copy the file from the host.
 Impossibile copiare il file dall’host.
@@ -5408,6 +5426,15 @@ Uno dei due AirPods
 Eject
 Espelli
 
+Elevate
+Eleva i privilegi
+
+Elevated
+Privilegi elevati
+
+Elevation confirmed
+Elevazione confermata
+
 Elixir
 Elixir
 
@@ -5465,11 +5492,20 @@ Cifra con una frase segreta
 End
 Termina
 
+End Elevation
+Termina l’elevazione
+
+End Now
+Termina ora
+
 End Session
 Termina sessione
 
 End Test
 Termina test
+
+End elevation for {} before elevating another run.
+Termina l’elevazione di {} prima di elevarne un’altra.
 
 Ended
 Terminato
@@ -6312,8 +6348,23 @@ Carattere
 For
 Per
 
+For 1 Hour
+Per 1 ora
+
+For 15 Minutes
+Per 15 minuti
+
+For 4 Hours
+Per 4 ore
+
+For 5 Minutes
+Per 5 minuti
+
 For Every Link
 Per ogni connessione
+
+For a Day
+Per un giorno
 
 For ever
 Per sempre
@@ -10200,6 +10251,9 @@ Ancora nessun account.
 No active SSH authentication request.
 Nessuna richiesta di autenticazione SSH attiva.
 
+No admin SSH account has been chosen.
+Nessun account SSH amministrativo selezionato.
+
 No agent selected.
 Nessun agente selezionato.
 
@@ -12092,6 +12146,9 @@ Password
 
 Password Generator
 Generatore di password
+
+Password Item:
+Elemento password:
 
 Password lock
 Blocco con password
@@ -14664,6 +14721,9 @@ Impostato per tutto il computer da {}{}.
 Set up ({} looks).
 Configurato ({} rilevamenti).
 
+Set up a dedicated Armada host to use elevation.
+Configura un host dedicato ad Armada per elevare i privilegi.
+
 Set up this host or open Hosts… above to connect.
 Configura questo host o apri Host… qui sopra per connetterti.
 
@@ -15482,6 +15542,9 @@ Inizio o fine della riga
 
 Start the Agent
 Avvia agente
+
+Start the agent before elevating it.
+Avvia l’agente prima di elevarne i privilegi.
 
 Start this step over
 Ricomincia questo passaggio
@@ -16336,6 +16399,9 @@ La nuova build
 The Rex server isn’t connected.
 Il server Rex non è connesso.
 
+The SSH agent has no keys to try for {}.
+L’agente SSH non ha chiavi da provare per {}.
+
 The SSH keys that sign in to {} will sign in to {} too.
 Le chiavi SSH che accedono a {} accederanno anche a {}.
 
@@ -16609,6 +16675,9 @@ L’host non ha potuto completare il caricamento. {}
 
 The host couldn’t read an upload record. Start the upload again.
 L’host non ha potuto leggere una voce del caricamento. Avvia di nuovo il caricamento.
+
+The host did not return a live run for elevation.
+L’host non ha restituito un’esecuzione attiva a cui concedere i privilegi.
 
 The host didn’t answer
 L’host non ha risposto
@@ -17267,6 +17336,9 @@ L’account usa una password per la verifica in due passaggi.
 
 This backup was made by a newer Olo.
 Questo backup è stato creato con una versione più recente di Olo.
+
+This build doesn’t carry Armada’s elevation files. Use a release.
+Questa build non include i file di Armada per la concessione dei privilegi. Usa una versione pubblicata.
 
 This build of Olo Agent Armada carries no Token Pool for a host of this kind ({}).
 Questa build di Olo Agent Armada non include Token Pool per questo tipo di host ({}).
@@ -18740,6 +18812,12 @@ Usa un credito di rinnovo…
 
 Use a key already in Passwords
 Usa una chiave già salvata in Passwords
+
+Use an Armada release for this host’s architecture.
+Usa una versione di Armada per l’architettura di questo host.
+
+Use an SSH key from your SSH agent or Olo Passwords for an admin account on {}. Use the key from Set Up, or ask the host admin to authorize your key and verify sudo -n true.
+Usa una chiave del tuo agente SSH o di Password di Olo per un account amministratore su {}. Usa la chiave di configurazione o chiedi all’amministratore di autorizzarla e verificare sudo -n true.
 
 Use any account with sudo access (e.g. admin@build-server or ubuntu@203.0.113.7).
 Usa qualsiasi account con accesso sudo (es. admin@build-server o ubuntu@203.0.113.7).
@@ -21066,6 +21144,9 @@ Su questo host sudo richiede una password
 sudo typed at a shell asks in a window of Olo’s, where Touch ID and a security key answer too. A command with no terminal, as an agent’s, always asks there.
 sudo digitato in una shell chiede in una finestra di Olo, dove rispondono anche Touch ID e una chiave di sicurezza. Un comando senza terminale, come quello di un agente, chiede sempre lì.
 
+sudo without a password · {} min left · ends {}
+sudo senza password · {} min rimasti · termina alle {}
+
 systemd is required on the target host
 systemd è necessario sull’host di destinazione
 
@@ -22081,6 +22162,12 @@ other: {n} al lavoro
 
 {} ({})
 {} ({})
+
+{} ({}) could not sign in. {}
+{} ({}) non ha potuto accedere. {}
+
+{} ({}) signed in. The account could not run sudo without a password.
+{} ({}) ha eseguito l’accesso. L’account non ha potuto eseguire sudo senza password.
 
 {} A workspace starts with this; choose its own from Deskbar's tray.
 {} Ogni spazio di lavoro parte da questo. Puoi personalizzarlo dall’area di notifica della Deskbar.

@@ -42307,6 +42307,38 @@ flags for options too (`-- --model x` set its model).
   person, a lead, a builder, the agent itself), of `restart_pending`,
   and of the values never told; and by `oa`'s of the parsing.
 
+### Temporary sudo for one run (request 148, 2026-12-11)
+
+Actions ▾ in the Agent banner and the Agent menu offer the five Deskbar
+approval lengths. The host must use Set Up’s dedicated account and system
+service. The app uses Set Up’s verified SSH sign-in and `sudo -n true` check
+with the person’s SSH agent or Olo Passwords. An admin session installs only
+the helper and sudoers library carried by the app, with a SHA-256 check as
+root. The release build rejects the proof clock and checks that the app reports
+the two hashes it carries.
+
+The sudoers rule uses an account-scoped group provider. The root helper checks
+that the calling stock sudo process is under the selected `agent-init`, with
+its original process and daemon identities. One run may hold elevation on the
+host at a time. A daemon reload that re-executes with the same PID and hands
+over the same run keeps its grant. A daemon stop ends that grant. When the
+daemon starts again, the banner clears as it reads the root service and
+Activity records the end. Choosing a length again sets a new deadline from now.
+End Now, root timer expiry and reboot remove the grant. Commands already
+running as root can finish. Each agent still shares the host account and can
+affect its other processes.
+
+The root socket accepts local connections so stock sudo can ask about a run.
+One accepted client that sends nothing can delay the next check by up to 250
+ms. The plugin’s own query is bounded to 250 ms and denies on failure. A busy
+or unavailable helper can make a currently elevated command fail closed. The
+admin’s sudo never loads the account-scoped library.
+
+The daemon records grant, reset and end in Activity and the audit log. It tells
+a live harness in its own line. A plain command or a person’s terminal gets the
+banner without injected input. While the banner is visible, a one-shot timer
+redraws it at the next minute of time left.
+
 ### Tested for real (`tools/dev/armada-live`, 2026-12-08)
 
 Ben, 2026-12-08: "make sure that all the work gets tested for real,
@@ -43084,6 +43116,7 @@ in it is a fixture, a demo or a painted stand-in):
   keys while nobody is connected, the daemon's checks of who asks (each
   probed from inside an agent's run), a host in a confined container,
   and an agent's screen through the relay are among them.
+
 - **No sandbox: each run under an init of its own, known by its socket**
   (Ben, 2026-12-08, S1 and S2, ARMADA-HOST-15, which took out the
   sandboxes of 2026-12-06; `armada-pty/src/init.rs`, `tree.rs`;

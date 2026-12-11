@@ -17,6 +17,7 @@ mod badges;
 mod board;
 mod brings_said;
 mod config;
+mod elevation;
 mod fleet;
 mod file_manager;
 mod file_manager_pane;
@@ -380,6 +381,12 @@ enum Msg {
     Terminal(TerminalEvent),
     /// Unlock the terminal shown (asking first), or lock it again.
     ToggleTerminalLock,
+    ElevationChoose(u32),
+    ElevationPick(elevation::Target),
+    ElevationStart(elevation::Target, elevation::Credentials),
+    ElevationResult(elevation::Target, Result<(), elevation::Failure>),
+    ElevationEnd,
+    ElevationEnded(String, Result<(), String>),
     /// A named key sent to the agent shown through its daemon, with the words of what it
     /// does there (Agent ▸ Interrupt, Agent ▸ Send Key).
     SendKey(String, String),
@@ -677,6 +684,7 @@ struct ArmadaApp {
     counted: HashMap<String, (olo_armada_proto::AutoAnswer, std::time::Instant)>,
     /// A second's tick, only while one of them counts.
     countdown_timer: Option<olo_kit::TimerId>,
+    elevation_timer: Option<(i64, olo_kit::TimerId)>,
     /// What the last call to the host met where it failed ("QUIC read: connection lost"):
     /// state, said while it is true, gone as soon as a call to the host succeeds again, it
     /// pushes news, or the app has connected again. (Said as a toast, it stayed after the
@@ -1066,6 +1074,7 @@ impl ArmadaApp {
             toast_timer: None,
             counted: HashMap::new(),
             countdown_timer: None,
+            elevation_timer: None,
             call_trouble: None,
             term_sync: term_sync::TermSync::default(),
             attached_agent: None,
@@ -2574,6 +2583,51 @@ impl ArmadaApp {
         if self.unlocked_terminals.contains(&self.agent_key(&agent.tree_id, handle)) { Lock::Unlocked(say) } else { Lock::Locked(say) }
     }
 
+    fn elevation_host(&self) -> Option<&HostEntry> {
+        let id = self.connected_host_id.as_deref()?;
+        self.config.hosts.iter().find(|host| host.id == id)
+    }
+
+    fn elevation_menu(&self, menu: Menu, agent: Option<&AgentView>) -> Menu {
+        let held = self.status.as_ref().and_then(|status| status.elevation_holder.as_ref());
+        let reason = elevation::reason(self.status.as_ref(), agent, self.elevation_host());
+        if reason.is_none()
+            && let Some(other) = held.filter(|other| agent.is_none_or(|agent| agent.tree_id != other.tree_id || agent.handle != other.handle))
+        {
+            return menu
+                .item("Elevate", "agent.elevation_unavailable")
+                .enabled(false)
+                .note(olo_kit::tr!("End elevation for {} before elevating another run.", format!("{}/{}", other.tree_id, other.handle)));
+        }
+        elevation::menu(menu, reason, agent.is_some_and(|agent| agent.elevation.is_some()))
+    }
+
+    fn open_elevation_admin(&self, target: elevation::Target, cx: &mut Cx<Self>) {
+        let Some(host) = self.elevation_host().filter(|host| host.id == target.host).cloned() else { return };
+        let tell = cx.messenger();
+        elevation::select_admin(host, move |credentials| {
+            tell.send(Msg::ElevationStart(target.clone(), credentials));
+        });
+    }
+
+    fn elevation_timer(&mut self, visible: Option<(i64, i64)>, cx: &mut Cx<Self>) {
+        if self.elevation_timer.map(|(until, _)| until) == visible.map(|(until, _)| until) {
+            return;
+        }
+        if let Some((_, timer)) = self.elevation_timer.take() {
+            cx.cancel(timer);
+        }
+        if let Some((until, now_ms)) = visible
+            && let Some(delay) = elevation::next_redraw(until, now_ms)
+        {
+            let timer = cx.after_do(delay, |app, cx| {
+                app.elevation_timer = None;
+                cx.invalidate();
+            });
+            self.elevation_timer = Some((until, timer));
+        }
+    }
+
     /// The Agent menu's items for the agent shown, the menu bar's and an agent's row's own.
     fn agent_menu(&self) -> Menu {
         let cur = self.current_agent();
@@ -2612,8 +2666,6 @@ impl ArmadaApp {
             .separator()
             .item("Start / Resume", "agent.start")
             .enabled(has_agent)
-            .item("Stop", "agent.stop")
-            .enabled(has_agent)
             .item("Fork into New Pane", "agent.fork")
             .enabled(has_agent)
             .separator()
@@ -2644,6 +2696,7 @@ impl ArmadaApp {
             lock @ (Lock::Locked(_) | Lock::Unlocked(_)) => lock.menu_item(menu, "agent.toggle_lock"),
             Lock::Open | Lock::Fork | Lock::Ended { .. } => menu.item("Unlock Terminal…", "agent.toggle_lock").enabled(false),
         };
+        let menu = self.elevation_menu(menu, cur.as_ref()).separator().item("Stop", "agent.stop").enabled(live);
         // (Apart, at the foot: what can't be taken back. Off while it runs, as the host
         // refuses it then; asked about each time, Cancel the default.)
         menu.item("Advanced…", "agent.advanced")
@@ -3265,7 +3318,12 @@ impl ArmadaApp {
             // (Who else has its terminal in front of them, before the program's word: in the
             // room the name leaves, giving way before the name does.)
             let here = this.people.on_agent(&agent.tree_id, &agent.handle);
-            let end = badge_bounds.left() - px(6.0);
+            let mut end = badge_bounds.left() - px(6.0);
+            if agent.elevation.is_some() && end - text_x > px(54.0) {
+                let at = Bounds::centered_at(point(end - px(7.0), y1), size(px(14.0), px(14.0)));
+                icons::paint(g, at, "key");
+                end -= px(18.0);
+            }
             let mut name_end = end;
             if !here.is_empty() {
                 let name_w = style::text_width(agent.handle.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::BOLD));
@@ -3316,7 +3374,8 @@ impl ArmadaApp {
             let with = if here.is_empty() { String::new() } else { format!(" {}", olo_kit::tr!("with {}", here.iter().map(|s| s.name.as_ref()).collect::<Vec<&str>>().join(", "))) };
             let state = if stands_in { format!("{} · ", agent_state_word(agent)) } else { String::new() };
             let fold_tag = if row_meta.folded { " (folded)" } else { "" };
-            cell.say(format!("{} {} {state}{}{with}{fold_tag}", agent.handle, badge_text, sub_said));
+            let elevated = if agent.elevation.is_some() { olo_kit::words::tr("Elevated") } else { "" };
+            cell.say(format!("{} {} {elevated} {state}{}{with}{fold_tag}", agent.handle, badge_text, sub_said));
         })
         .no_header()
         .row_height(40.0)
@@ -3664,10 +3723,12 @@ impl ArmadaApp {
 
     fn build_agent_tab(&mut self, cx: &mut Cx<Self>, avail_w: f32, avail_h: f32) -> Element {
         if let Some(id) = self.shown_file_manager().map(|f| f.id) {
+            self.elevation_timer(None, cx);
             return self.build_file_manager_pane(id, cx, avail_w, avail_h);
         }
         let p = theme::palette();
         let Some(agent) = self.current_agent() else {
+            self.elevation_timer(None, cx);
             // (By the page's own width: by the width it is told, folded, it came 16 points of
             // page later than unfolded, found-6.)
             let compact = avail_w - self.page_insets() < 444.0 || avail_h < 280.0;
@@ -3821,16 +3882,20 @@ impl ArmadaApp {
             title_left = title_left.child(people_marks(here, head, style::Align::Right, None));
         }
 
-        let toggle_btn = if is_running { Button::new("Stop").small().on_click(cx.msg(Msg::StopAgent)) } else { Button::new("Start").small().on_click(cx.msg(Msg::StartAgent)) };
-        // (Its words on the baseline of the agent's name, and of the facts beside it in one
-        // line, each centred in a box as tall ([`HEAD_ROW`]): small and centred, they stood a
-        // device pixel above it, three at 2×. The line has the room under it, then the facts'
-        // line's gap, or in one line the card's.)
-        let toggle_btn = toggle_btn.beside(style::PLAIN_SIZE);
-        // (The terminal's lock beside it where the line has room; Agent ▸ Unlock Terminal…
-        // and the terminal's own menu always.)
-        let lock_btn = if avail_w >= 480.0 { self.terminal.read(cx).lock_button() } else { None }
-            .map(|b| b.on_click(cx.msg(Msg::ToggleTerminalLock)).beside(style::PLAIN_SIZE));
+        let actions = match &*self.term_lock.borrow() {
+            lock @ (Lock::Locked(_) | Lock::Unlocked(_)) => lock.menu_item(Menu::new("Actions"), "agent.toggle_lock"),
+            _ => Menu::new("Actions").item("Unlock Terminal…", "agent.toggle_lock").enabled(false),
+        };
+        let mut actions = self.elevation_menu(actions, Some(&agent)).separator();
+        if !is_running {
+            actions = actions.item("Start", "agent.start");
+        }
+        let actions = actions.item("Stop", "agent.stop").enabled(is_running);
+        let view = cx.view_ref();
+        let actions = Button::new("Actions").id("agent-actions").menu().small().beside(style::PLAIN_SIZE).on_click(move |_: &olo_kit::ClickEvent, wcx| {
+            let bounds = wcx.listener_bounds();
+            olo_kit::menu::popup(wcx, actions.clone(), bounds, olo_kit::Corner::BottomLeft, move |command, wcx| view.send(wcx, Msg::RunCommand(command.to_owned())));
+        });
 
         let line1 = div()
             .flex()
@@ -3841,7 +3906,7 @@ impl ArmadaApp {
             .w_full()
             .h(px(if compact_h { 20.0 } else { 22.0 }))
             .child(title_left)
-            .child(div().flex_shrink_0().flex().flex_row().items_center().gap(px(m::TIGHT)).children(lock_btn).child(toggle_btn));
+            .child(div().flex_shrink_0().flex().flex_row().items_center().gap(px(m::TIGHT)).child(actions));
 
         // Fold permission checkboxes away when narrow OR height-constrained; checkboxes stay reachable
         // in the Agent menu (no redundant "Use Agent menu…" hint row taking vertical space).
@@ -3915,6 +3980,30 @@ impl ArmadaApp {
                     // slip.)
                     .children(line3.map(|row| div().w_full().pl(px(under_name)).child(row).into_element()))
             };
+        let countdown = agent.elevation.as_ref().map(|active| (active.until_epoch_secs, olo_armada_proto::now_ms()));
+        self.elevation_timer(countdown, cx);
+        let header_inner = header_inner.children(countdown.map(|(until, now_ms)| {
+            let words = elevation::banner(until, now_ms);
+            let ink = warning_ink_on(p.panel_background, &p);
+            let icon = canvas(move |g, b| {
+                icons::paint_tinted(g, b, "key", ink);
+            })
+            .paint_key(style::key("agent-elevation-key"))
+            .w(px(16.0))
+            .h(px(16.0))
+            .flex_shrink_0();
+            let end = Button::new("End Now").id("end-elevation-now").small().on_click(cx.msg(Msg::ElevationEnd));
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(px(m::TIGHT))
+                .w_full()
+                .child(icon)
+                .child(StringView::new("Elevated").small(true).bold(true).height(m::LABEL_ROW).color(ink))
+                .child(div().flex_1().min_w_0().child(StringView::new(words).small(true).wrap(true).color(ink)))
+                .child(div().flex_shrink_0().child(end))
+        }));
         let header_card = if compact_h { olo_card_compact("agent-head-card", None, None, header_inner) } else { olo_card("agent-head-card", None, None, header_inner) };
 
         // (Tight in a short tab, the kit's own gap: 3 pt under 180 pt with an alert set the
@@ -4668,6 +4757,12 @@ impl View for ArmadaApp {
                 self.message(Msg::SendKey(key, said), cx);
             }
             "agent.toggle_lock" => self.message(Msg::ToggleTerminalLock, cx),
+            "agent.elevation_end" => self.message(Msg::ElevationEnd, cx),
+            command if command.starts_with("agent.elevate.") => {
+                if let Ok(minutes) = command["agent.elevate.".len()..].parse() {
+                    self.message(Msg::ElevationChoose(minutes), cx);
+                }
+            }
             "agent.advanced" => self.message(Msg::OpenAdvanced, cx),
             "agent.keep_going" => {
                 let next = !self.current_agent().is_some_and(|a| a.keep_going);
@@ -5108,6 +5203,9 @@ impl ArmadaApp {
                 self.give_tab_keyboard(cx);
                 if self.tab == MainTab::TokenPool {
                     self.show_first_fault(cx);
+                }
+                if self.tab != MainTab::Agent {
+                    self.elevation_timer(None, cx);
                 }
                 cx.invalidate();
             }
@@ -6086,6 +6184,13 @@ impl ArmadaApp {
                     if self.shown_newer(&view) {
                         return;
                     }
+                    if let Some(status) = self.status.as_mut() {
+                        if view.elevation.is_some() {
+                            status.elevation_holder = Some(olo_armada_proto::ElevationHolder { tree_id: view.tree_id.clone(), handle: view.handle.clone() });
+                        } else if status.elevation_holder.as_ref().is_some_and(|holder| holder.tree_id == view.tree_id && holder.handle == view.handle) {
+                            status.elevation_holder = None;
+                        }
+                    }
                     self.note_countdown(&view);
                     self.keep_counting(cx);
                     // (An agent no longer asking, or a top-level one no longer waiting for
@@ -6379,6 +6484,80 @@ impl ArmadaApp {
                     }
                 }
                 cx.invalidate();
+            }
+            Msg::ElevationChoose(minutes) => {
+                if let (Some(agent), Some(host)) = (self.current_agent(), self.elevation_host().cloned())
+                    && elevation::reason(self.status.as_ref(), Some(&agent), Some(&host)).is_none()
+                {
+                    let target = elevation::Target { host: host.id.clone(), tree: agent.tree_id, handle: agent.handle, minutes };
+                    if let Some(keys) = elevation::Credentials::from_host(&host) {
+                        self.message(Msg::ElevationStart(target, keys), cx);
+                    } else {
+                        self.message(Msg::ElevationResult(target, Err(elevation::Failure::Admin(olo_kit::words::tr("No admin SSH account has been chosen.").into()))), cx);
+                    }
+                }
+            }
+            Msg::ElevationStart(target, keys) => {
+                if let (Some(conn), Some(host), Some(payload)) = (self.conn.clone(), self.elevation_host().filter(|host| host.id == target.host).cloned(), elevation::PAYLOAD) {
+                    let asked = target.clone();
+                    cx.work(
+                        move || {
+                            let admin = crate::host_setup::elevation_admin(&host, &keys.admin, &keys.auth, payload)?;
+                            let request = Request::ElevationPrepare { tree_id: asked.tree, handle: asked.handle, minutes: asked.minutes };
+                            let reply = conn.call(request).map_err(elevation::Failure::Host)?;
+                            let ResponseData::ElevationRun(run) = reply else {
+                                return Err(elevation::Failure::Host("The host did not return a live run for elevation.".into()));
+                            };
+                            let result = admin.grant(&run);
+                            let confirmed = conn.call(Request::ElevationFinish { generation: run.generation, completed: result.is_ok() }).map(|_| ()).map_err(elevation::Failure::Host);
+                            result.and(confirmed)
+                        },
+                        move |result| Msg::ElevationResult(target, result),
+                    );
+                }
+            }
+            Msg::ElevationResult(target, result) => {
+                if self.elevation_host().is_some_and(|host| host.id == target.host) {
+                    match result {
+                        Ok(()) => self.say(olo_kit::words::tr("Elevation confirmed").into(), false, cx),
+                        Err(elevation::Failure::Admin(why)) => {
+                            let host = self.active_host_label();
+                            let guidance = olo_kit::tr!(
+                                "Use an SSH key from your SSH agent or Olo Passwords for an admin account on {}. Use the key from Set Up, or ask the host admin to authorize your key and verify sudo -n true.",
+                                host
+                            );
+                            let detail = format!("{why}\n\n{guidance}");
+                            let tell = cx.messenger();
+                            olo_kit::widgets::alert::open_app_alert(olo_kit::words::tr("An admin SSH key is needed"), "stop", &detail, &["Cancel", "Choose SSH Key…"], move |button| {
+                                if button == Some(1) {
+                                    tell.send(Msg::ElevationPick(target.clone()));
+                                }
+                            });
+                        }
+                        Err(elevation::Failure::Host(why)) => {
+                            olo_kit::widgets::alert::open_app_alert(olo_kit::words::tr("Couldn’t confirm elevation"), "stop", &olo_kit::words::of_said(&why), &["OK"], |_| {});
+                        }
+                    }
+                }
+            }
+            Msg::ElevationPick(target) => self.open_elevation_admin(target, cx),
+            Msg::ElevationEnd => {
+                if let (Some(agent), Some(conn)) = (self.current_agent(), self.conn.clone())
+                    && let Some(active) = agent.elevation
+                {
+                    let host = self.host_key();
+                    cx.work(
+                        move || conn.call(Request::ElevationEnd { tree_id: agent.tree_id, handle: agent.handle, generation: active.generation }).map(|_| ()),
+                        move |result| Msg::ElevationEnded(host, result),
+                    );
+                }
+            }
+            Msg::ElevationEnded(host, result) => {
+                if host == self.host_key()
+                    && let Err(why) = result
+                {
+                    olo_kit::widgets::alert::open_app_alert(olo_kit::words::tr("Couldn’t confirm that elevation ended"), "stop", &olo_kit::words::of_said(&why), &["OK"], |_| {});
+                }
             }
             Msg::ToggleTerminalLock => self.terminal.update(cx, |t, cx| t.toggle_lock(cx)),
             Msg::SendKey(key, said) => {
@@ -8710,6 +8889,22 @@ fn format_tokens(n: u64) -> String {
 }
 
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some("--elevation-payload-digests") {
+        use sha2::{Digest, Sha256};
+        let Some(payload) = elevation::PAYLOAD else {
+            eprintln!("Armada does not carry elevation files");
+            std::process::exit(1);
+        };
+        for (bytes, expected) in [(payload.helper, payload.helper_sha256), (payload.plugin, payload.plugin_sha256)] {
+            let actual: String = Sha256::digest(bytes).iter().map(|byte| format!("{byte:02x}")).collect();
+            if actual != expected {
+                eprintln!("Armada’s embedded elevation file does not match its digest");
+                std::process::exit(1);
+            }
+            println!("{actual}");
+        }
+        return;
+    }
     olo_crash::install();
     assets::register_bundled();
 

@@ -781,6 +781,9 @@ Account…
 Action
 동작
 
+Actions
+동작
+
 Activity
 활동
 
@@ -993,6 +996,9 @@ Adjust Size
 
 Adjust Size…
 크기 조절…
+
+Admin SSH Key for {}
+{} 관리자 SSH 키
 
 Administrator Commands
 관리자 명령
@@ -1485,6 +1491,9 @@ An account can answer again.
 
 An account is moved from a host reached over SSH, with another such host connected to move it to.
 계정은 SSH로 연결하는 호스트에서 연결된 다른 SSH 호스트로 옮겨집니다.
+
+An admin SSH key is needed
+관리자 SSH 키 필요
 
 An administrator’s password is needed.
 관리자 암호가 필요합니다.
@@ -3103,6 +3112,9 @@ Choose None
 Choose None of These {n}
 other: {n}개 모두 선택 해제
 
+Choose SSH Key…
+SSH 키 선택…
+
 Choose Selected
 선택한 항목 선택
 
@@ -4065,6 +4077,12 @@ Couldn’t change this vault in 1Password. {}
 
 Couldn’t clone
 복제할 수 없음
+
+Couldn’t confirm elevation
+권한 상승을 확인할 수 없음
+
+Couldn’t confirm that elevation ended
+권한 상승 종료를 확인할 수 없음
 
 Couldn’t copy the file from the host.
 호스트에서 파일을 복사할 수 없습니다.
@@ -5374,6 +5392,15 @@ Either AirPod
 Eject
 꺼내기
 
+Elevate
+권한 높이기
+
+Elevated
+권한 상승
+
+Elevation confirmed
+권한 상승 확인됨
+
 Elixir
 Elixir
 
@@ -5431,11 +5458,20 @@ Encrypt it with a passphrase
 End
 종료
 
+End Elevation
+권한 상승 종료
+
+End Now
+지금 종료
+
 End Session
 세션 종료
 
 End Test
 테스트 종료
+
+End elevation for {} before elevating another run.
+다른 실행의 권한을 높이기 전에 {}의 권한 상승을 종료하세요.
 
 Ended
 종료
@@ -6271,8 +6307,23 @@ Font
 For
 지속 시간
 
+For 1 Hour
+1시간 동안
+
+For 15 Minutes
+15분 동안
+
+For 4 Hours
+4시간 동안
+
+For 5 Minutes
+5분 동안
+
 For Every Link
 모든 링크에 적용
+
+For a Day
+하루 동안
 
 For ever
 계속
@@ -10153,6 +10204,9 @@ No accounts yet.
 No active SSH authentication request.
 진행 중인 SSH 인증 요청이 없습니다.
 
+No admin SSH account has been chosen.
+관리자 SSH 계정을 선택하지 않았습니다.
+
 No agent selected.
 선택한 에이전트가 없습니다.
 
@@ -12045,6 +12099,9 @@ Password
 
 Password Generator
 암호 생성기
+
+Password Item:
+암호 항목:
 
 Password lock
 암호 잠금
@@ -14608,6 +14665,9 @@ Set for the whole computer by {}{}.
 Set up ({} looks).
 설정됨 (모습 {}개).
 
+Set up a dedicated Armada host to use elevation.
+권한을 높이려면 전용 Armada 호스트를 설정하세요.
+
 Set up this host or open Hosts… above to connect.
 연결하려면 이 호스트를 설정하거나 위의 호스트…를 여세요.
 
@@ -15426,6 +15486,9 @@ Start or end of the line
 
 Start the Agent
 에이전트 시작
+
+Start the agent before elevating it.
+권한을 높이기 전에 에이전트를 시작하세요.
 
 Start this step over
 이 단계 다시 시작
@@ -16276,6 +16339,9 @@ The New Build
 The Rex server isn’t connected.
 Rex 서버가 연결되어 있지 않습니다.
 
+The SSH agent has no keys to try for {}.
+SSH 에이전트에 {}에 시도할 키가 없습니다.
+
 The SSH keys that sign in to {} will sign in to {} too.
 {}에 로그인하는 SSH 키로 {}에도 로그인하게 됩니다.
 
@@ -16545,6 +16611,9 @@ The host couldn’t finish the upload. {}
 
 The host couldn’t read an upload record. Start the upload again.
 호스트에서 업로드 항목을 읽지 못했습니다. 업로드를 다시 시작하세요.
+
+The host did not return a live run for elevation.
+호스트가 권한을 부여할 실행 중인 에이전트를 반환하지 않았습니다.
 
 The host didn’t answer
 호스트가 응답하지 않았습니다
@@ -17202,6 +17271,9 @@ This account has a two-step password.
 
 This backup was made by a newer Olo.
 더 최신 Olo에서 만든 백업입니다.
+
+This build doesn’t carry Armada’s elevation files. Use a release.
+이 빌드에는 Armada의 권한 상승 파일이 없습니다. 출시 버전을 사용하세요.
 
 This build of Olo Agent Armada carries no Token Pool for a host of this kind ({}).
 이 Olo Agent Armada 빌드에는 이 종류의 호스트({})용 Token Pool이 포함되어 있지 않습니다.
@@ -18663,6 +18735,12 @@ Use a Reset Credit…
 
 Use a key already in Passwords
 Passwords에 있는 키 사용
+
+Use an Armada release for this host’s architecture.
+이 호스트의 아키텍처에 맞는 Armada 릴리스를 사용하세요.
+
+Use an SSH key from your SSH agent or Olo Passwords for an admin account on {}. Use the key from Set Up, or ask the host admin to authorize your key and verify sudo -n true.
+{}의 관리자 계정에 SSH 에이전트 또는 Olo 암호의 SSH 키를 사용하세요. 설정에 사용한 키를 사용하거나 호스트 관리자에게 키 승인과 sudo -n true 확인을 요청하세요.
 
 Use any account with sudo access (e.g. admin@build-server or ubuntu@203.0.113.7).
 sudo 권한이 있는 아무 계정이나 쓰세요(예: admin@build-server 또는 ubuntu@203.0.113.7).
@@ -20971,6 +21049,9 @@ sudo requires a password on this host
 sudo typed at a shell asks in a window of Olo’s, where Touch ID and a security key answer too. A command with no terminal, as an agent’s, always asks there.
 셸에서 sudo를 입력하면 Olo의 창에서 암호를 묻고, Touch ID와 보안 키로도 답할 수 있습니다. 에이전트의 명령처럼 터미널이 없는 명령은 항상 그 창에서 묻습니다.
 
+sudo without a password · {} min left · ends {}
+암호 없는 sudo · {}분 남음 · {}에 종료
+
 systemd is required on the target host
 대상 호스트에 systemd가 필요합니다
 
@@ -21852,6 +21933,12 @@ other: {n}개 작업 중
 
 {} ({})
 {} ({})
+
+{} ({}) could not sign in. {}
+{} ({}) 로그인에 실패했습니다. {}
+
+{} ({}) signed in. The account could not run sudo without a password.
+{} ({})에 로그인했습니다. 계정이 암호 없이 sudo를 실행할 수 없었습니다.
 
 {} A workspace starts with this; choose its own from Deskbar's tray.
 {} 새 작업 공간에는 이 설정을 사용합니다. Deskbar 트레이에서 각 작업 공간의 설정을 고르세요.

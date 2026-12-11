@@ -831,6 +831,8 @@ mod tests {
                     uptime_secs: 1,
                     build_sha256: None,
                     arch: None,
+                    system_elevation: false,
+                    elevation_holder: None,
                     upgrade_hold_until: None,
                     upgrade_hold_reason: None,
                     trees: 1,

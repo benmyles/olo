@@ -314,6 +314,7 @@ pub fn sender_line(item: &InboxItem) -> String {
         InboxKind::JobAsking => format!("{}: a job you asked for may be waiting for an answer; id {id}]", olo_armada_proto::OPENS_ARMADA),
         InboxKind::PressUnanswered => format!("{}: a person's press on your pin waits for your answer; id {id}]", olo_armada_proto::OPENS_ARMADA),
         InboxKind::AgentScreenStalled => format!("{}: an agent of yours holds messages on a screen it can't read; id {id}]", olo_armada_proto::OPENS_ARMADA),
+        InboxKind::Elevation => format!("{}: your sudo elevation changed; id {id}]", olo_armada_proto::OPENS_ARMADA),
         InboxKind::Message | InboxKind::Unknown => format!("{OPENS_PERSON}{from}{place}, through Olo Agent Armada; id {id}]"),
     }
 }
@@ -1055,7 +1056,7 @@ impl ArmadaEngine {
         let agent_id = stored.map(|a| a.agent_id);
         let from = match first.kind {
             InboxKind::KeepGoing => "Keep It Going".to_owned(),
-            InboxKind::JobEnded | InboxKind::PinSourceFailed | InboxKind::BoardDismissed | InboxKind::JobAsking | InboxKind::PressUnanswered | InboxKind::AgentScreenStalled => {
+            InboxKind::JobEnded | InboxKind::PinSourceFailed | InboxKind::BoardDismissed | InboxKind::JobAsking | InboxKind::PressUnanswered | InboxKind::AgentScreenStalled | InboxKind::Elevation => {
                 "Olo Agent Armada".to_owned()
             }
             _ => sender_words(&first.envelope),
@@ -1071,6 +1072,7 @@ impl ArmadaEngine {
             InboxKind::JobAsking => "a job asking",
             InboxKind::PressUnanswered => "a reminder of presses unanswered",
             InboxKind::AgentScreenStalled => "word of an agent holding messages on an unknown screen",
+            InboxKind::Elevation => "word of your sudo elevation",
             InboxKind::Message | InboxKind::Unknown => "a message",
         };
         let more = if items.len() > 1 { format!(" (and {} more)", items.len() - 1) } else { String::new() };

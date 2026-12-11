@@ -781,6 +781,9 @@ Account…
 Action
 操作
 
+Actions
+操作
+
 Activity
 活動
 
@@ -993,6 +996,9 @@ Adjust Size
 
 Adjust Size…
 調整大小…
+
+Admin SSH Key for {}
+{} 的管理員 SSH 金鑰
 
 Administrator Commands
 管理員指令
@@ -1485,6 +1491,9 @@ An account can answer again.
 
 An account is moved from a host reached over SSH, with another such host connected to move it to.
 帳號只能從透過 SSH 連線的主機移轉到另一台已連線的同類主機。
+
+An admin SSH key is needed
+需要管理員 SSH 金鑰
 
 An administrator’s password is needed.
 需要管理員密碼。
@@ -3103,6 +3112,9 @@ Choose None
 Choose None of These {n}
 other: 取消選擇這 {n} 項
 
+Choose SSH Key…
+選擇 SSH 金鑰…
+
 Choose Selected
 選擇所選項目
 
@@ -4065,6 +4077,12 @@ Couldn’t change this vault in 1Password. {}
 
 Couldn’t clone
 無法複製
+
+Couldn’t confirm elevation
+無法確認提權
+
+Couldn’t confirm that elevation ended
+無法確認提權已結束
 
 Couldn’t copy the file from the host.
 無法從主機複製檔案。
@@ -5374,6 +5392,15 @@ Either AirPod
 Eject
 退出
 
+Elevate
+提升權限
+
+Elevated
+已提權
+
+Elevation confirmed
+已確認提權
+
 Elixir
 Elixir
 
@@ -5431,11 +5458,20 @@ Encrypt it with a passphrase
 End
 結束
 
+End Elevation
+結束提權
+
+End Now
+立即結束
+
 End Session
 結束工作階段
 
 End Test
 結束測試
+
+End elevation for {} before elevating another run.
+請先結束 {} 的提權，再提升其他執行的權限。
 
 Ended
 結束
@@ -6271,8 +6307,23 @@ Font
 For
 持續時間
 
+For 1 Hour
+1 小時
+
+For 15 Minutes
+15 分鐘
+
+For 4 Hours
+4 小時
+
+For 5 Minutes
+5 分鐘
+
 For Every Link
 用於所有連線
+
+For a Day
+一天
 
 For ever
 永久
@@ -10153,6 +10204,9 @@ No accounts yet.
 No active SSH authentication request.
 目前沒有作用中的 SSH 驗證要求。
 
+No admin SSH account has been chosen.
+尚未選擇管理員 SSH 帳戶。
+
 No agent selected.
 未選擇代理。
 
@@ -12045,6 +12099,9 @@ Password
 
 Password Generator
 密碼生成器
+
+Password Item:
+密碼項目：
 
 Password lock
 密碼鎖
@@ -14608,6 +14665,9 @@ Set for the whole computer by {}{}.
 Set up ({} looks).
 已設定（已登錄 {} 種臉部）。
 
+Set up a dedicated Armada host to use elevation.
+請設定專用 Armada 主機以使用提權。
+
 Set up this host or open Hosts… above to connect.
 要連線，請設定此主機，或開啟上方的「主機…」。
 
@@ -15426,6 +15486,9 @@ Start or end of the line
 
 Start the Agent
 啟動代理程式
+
+Start the agent before elevating it.
+請先啟動代理再提升權限。
 
 Start this step over
 重新開始此步驟
@@ -16276,6 +16339,9 @@ The New Build
 The Rex server isn’t connected.
 尚未連線到 Rex 伺服器。
 
+The SSH agent has no keys to try for {}.
+SSH 代理程式沒有可為 {} 嘗試的金鑰。
+
 The SSH keys that sign in to {} will sign in to {} too.
 能登入 {} 的 SSH 金鑰也將能登入 {}。
 
@@ -16545,6 +16611,9 @@ The host couldn’t finish the upload. {}
 
 The host couldn’t read an upload record. Start the upload again.
 主機無法讀取上傳記錄。請重新上傳。
+
+The host did not return a live run for elevation.
+主機沒有傳回可以提升權限的執行中工作。
 
 The host didn’t answer
 主機沒有回應
@@ -17202,6 +17271,9 @@ This account has a two-step password.
 
 This backup was made by a newer Olo.
 此備份由更新版本的 Olo 建立。
+
+This build doesn’t carry Armada’s elevation files. Use a release.
+此組建不包含 Armada 的提權檔案。請使用正式發布的版本。
 
 This build of Olo Agent Armada carries no Token Pool for a host of this kind ({}).
 此版本 Olo Agent Armada 未包含適用於此類主機（{}）的 Token Pool。
@@ -18663,6 +18735,12 @@ Use a Reset Credit…
 
 Use a key already in Passwords
 使用已存入 Passwords 的金鑰
+
+Use an Armada release for this host’s architecture.
+請使用適用於此主機架構的 Armada 版本。
+
+Use an SSH key from your SSH agent or Olo Passwords for an admin account on {}. Use the key from Set Up, or ask the host admin to authorize your key and verify sudo -n true.
+請為 {} 的管理員帳戶使用 SSH 代理或 Olo 密碼中的 SSH 金鑰。使用設定主機時的金鑰，或請主機管理員授權您的金鑰並驗證 sudo -n true。
 
 Use any account with sudo access (e.g. admin@build-server or ubuntu@203.0.113.7).
 使用任何有 sudo 權限的帳號（例如 admin@build-server 或 ubuntu@203.0.113.7）。
@@ -20971,6 +21049,9 @@ sudo requires a password on this host
 sudo typed at a shell asks in a window of Olo’s, where Touch ID and a security key answer too. A command with no terminal, as an agent’s, always asks there.
 在 Shell 中輸入 sudo 時，會在 Olo 的視窗中詢問，Touch ID 和安全金鑰也可在那裡回應。沒有終端機的指令（例如代理程式的指令）一律在那裡詢問。
 
+sudo without a password · {} min left · ends {}
+sudo 不需密碼 · 剩餘 {} 分鐘 · {} 結束
+
 systemd is required on the target host
 目標主機上需要 systemd
 
@@ -21852,6 +21933,12 @@ other: {n} 個工作中
 
 {} ({})
 {}（{}）
+
+{} ({}) could not sign in. {}
+{}（{}）無法登入。{}
+
+{} ({}) signed in. The account could not run sudo without a password.
+{}（{}）已登入。該帳戶無法在不輸入密碼的情況下執行 sudo。
 
 {} A workspace starts with this; choose its own from Deskbar's tray.
 {} 新工作區會採用這個配置。您可以在 Deskbar 系統匣為各個工作區選擇不同配置。
