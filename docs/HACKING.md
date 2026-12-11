@@ -13866,7 +13866,14 @@ network namespace made later begins with the system's. Where the
 kernel's own `bbr` is BBRv3 already (a kernel built with Google's
 patches: told by what it answers for a socket,
 `olo_net::tcp_info::kernels_bbr_version`), that one is chosen and
-nothing is built. A module built from another source (Olo upgraded)
+nothing is built. Where the kernel comes with a `tcp_bbr3` module of its
+own (under its `kernel/net/ipv4`; Olo's goes in `extra/olo`), `bbr3` is
+chosen and the kernel loads its own: CachyOS's zen kernel has one, and
+its TCP carries Google's patches, so Olo's module didn't even build
+there (`min_tso_segs` became `tso_segs`; an ASUS PX13, 2026-12-12, which
+failed at every start until then). A failed build says the compiler's
+errors (`olo_kmod`'s `why_it_failed`), not only make's last lines,
+which named only the object. A module built from another source (Olo upgraded)
 while the old one is loaded is built at once and loaded from the next
 start: a module can't be changed under the connections that run it. It
 says how it went in `/run/olo-bbr3/status` ("bbr3", "bbr", or "failed: "

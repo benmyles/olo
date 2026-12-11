@@ -235,6 +235,19 @@ pub trait Kernel {
 
 pub struct Running;
 
+/// What a failed build said that tells why: the compiler's errors (up to
+/// three), else make's last four lines. make's alone named only the
+/// object that failed (an ASUS PX13, 2026-12-12: "tcp_bbr3.o] Error 1",
+/// with the compiler's "has no member named 'min_tso_segs'" above it).
+fn why_it_failed(said: &str) -> String {
+    let lines: Vec<&str> = said.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    let errors: Vec<&str> = lines.iter().copied().filter(|l| l.contains(": error:") || l.contains(": fatal error:")).take(3).collect();
+    if !errors.is_empty() {
+        return errors.join(" | ");
+    }
+    lines[lines.len().saturating_sub(4)..].join(" | ")
+}
+
 impl Kernel for Running {
     fn build(&mut self, headers: &Path, dir: &Path) -> Result<(), String> {
         // The kernel's own build system: the one program this runs.
@@ -252,9 +265,7 @@ impl Kernel for Running {
         if out.status.success() {
             return Ok(());
         }
-        let said = String::from_utf8_lossy(&out.stderr);
-        let last: Vec<&str> = said.lines().filter(|l| !l.trim().is_empty()).rev().take(4).collect();
-        Err(format!("the kernel's build failed: {}", last.into_iter().rev().collect::<Vec<_>>().join(" | ")))
+        Err(format!("the kernel's build failed: {}", why_it_failed(&String::from_utf8_lossy(&out.stderr))))
     }
 
     fn load(&mut self, module: &Path) -> Result<(), String> {
@@ -375,6 +386,15 @@ pub fn release() -> String {
 
 #[cfg(test)]
 mod tests {
+    /// A failed build says the compiler's error (the PX13's zen kernel,
+    /// 2026-12-12), not only make's last lines naming the object.
+    #[test]
+    fn a_failed_build_says_the_compilers_error() {
+        let px13 = "warning: the compiler differs from the one used to build the kernel\n  The kernel was built by: gcc 15.2.1\ntcp_bbr3.c:2800:10: error: 'struct tcp_congestion_ops' has no member named 'min_tso_segs'; did you mean 'tso_segs'?\n 2800 |         .min_tso_segs   = bbr_min_tso_segs,\nmake[3]: *** [Makefile.build:290: tcp_bbr3.o] Error 1\nmake[2]: *** [Makefile:2233: .] Error 2\nmake[1]: *** [Makefile:248: __sub-make] Error 2\nmake: *** [Makefile:248: __sub-make] Error 2\n";
+        assert_eq!(super::why_it_failed(px13), "tcp_bbr3.c:2800:10: error: 'struct tcp_congestion_ops' has no member named 'min_tso_segs'; did you mean 'tso_segs'?");
+        assert_eq!(super::why_it_failed("make: *** No rule to make target 'modules'.  Stop.\n"), "make: *** No rule to make target 'modules'.  Stop.");
+    }
+
     use super::*;
 
     const MODULE: Module = Module { name: "olo_test", state: "olo-test", files: &[("Kbuild", "obj-m := olo_test.o\n"), ("olo_test.c", "the source"), ("olo_test.h", "its header")] };
