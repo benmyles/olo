@@ -472,7 +472,9 @@ pub fn audit(text: &str) -> Option<Audit> {
     // Adjacent facts use a middle dot. Look at each clause as well as the
     // whole so an untranslated forecast can still be found in a line of facts.
     let check = |line: &str| {
-        if remembered(&RESOLVED, line) {
+        // A template such as "{}% CPU" can take a leading path as part of
+        // its argument and match a status line that is already translated.
+        if line.starts_with('/') || line.starts_with("~/") || remembered(&RESOLVED, line) {
             None
         } else if remembered(&MISSING, line) {
             Some(Audit::English)
@@ -493,7 +495,7 @@ pub fn audit(text: &str) -> Option<Audit> {
 }
 
 fn audit_data(text: &str) -> bool {
-    if text.starts_with(['/', '~']) || text.contains("://") || text.chars().filter(|c| c.is_alphabetic()).take(2).count() < 2 {
+    if text.starts_with('~') || text.contains("://") || text.chars().filter(|c| c.is_alphabetic()).take(2).count() < 2 {
         return true;
     }
     // Measurements are data. Leave other suffixes for review, including
@@ -802,6 +804,28 @@ macro_rules! tr {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn audit_keeps_paths_and_translated_status_words() {
+        const CASE: &str = "OLO_WORDS_TEST_PATH_STATUS";
+        if std::env::var_os(CASE).is_none() {
+            let out = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "words::tests::audit_keeps_paths_and_translated_status_words", "--nocapture"])
+                .env(CASE, "1")
+                .env("OLO_LINT_WORDS", "1")
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+            return;
+        }
+        set("de");
+        let path = "/Studio/Website";
+        let cpu = crate::tr!("{}% CPU", 0);
+        assert_eq!(cpu, "0 % CPU");
+        let line = format!("{path} · {cpu}");
+        assert_eq!(audit(&line), None, "{line:?} was read as {:?}", of_said(&line));
+        assert_eq!(audit("0% CPU"), Some(Audit::English));
+    }
 
     /// What a catalog costs a program that starts in its language
     /// (`cargo test --release -p olo-kit-base --lib what_a_catalog_costs

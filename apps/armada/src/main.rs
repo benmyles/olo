@@ -3394,7 +3394,7 @@ impl ArmadaApp {
             // At the row's right, quietly: which program the agent is (a terminal's says so).
             // (Where the tree's agents run different programs, or it is a terminal: the
             // same word down every row said nothing.)
-            let badge_text = if this.programs_differ() || agent.role.as_deref() == Some(TERMINAL_ROLE) { program_word(agent) } else { "" };
+            let badge_text = if this.programs_differ() || agent.role.as_deref() == Some(TERMINAL_ROLE) { program_badge(agent) } else { "" };
             let badge_ink = if cell.selected { cell.text_color } else { style::secondary_text(&p) };
             // (On the name's own line: centred itself, the smaller word stood a pixel above it.)
             let badge_bounds =
@@ -3932,7 +3932,7 @@ impl ArmadaApp {
             title_left = title_left.child(ArrowButton::back("Show Agents").on_click(cx.msg(Msg::ShowSidebar)));
         }
         title_left = title_left.child(status_mark_el(agent_state_mark(&agent), p.panel_background)).child(StringView::new(agent.handle.clone()).bold(true).height(HEAD_ROW)).child(armada_pill(
-            program_word(&agent),
+            program_badge(&agent),
             true,
             false,
         ));
@@ -8856,11 +8856,17 @@ fn agent_priority(state: &AgentState) -> u8 {
     }
 }
 
-/// What an agent's row and its heading say it runs: its program, or that it is a terminal
-/// (one word for it in both: the heading said "command" of what the list called a
-/// terminal).
+/// The program key used by the sidebar filter. A terminal has its own key.
 fn program_word(agent: &AgentView) -> &'static str {
     if agent.role.as_deref() == Some(TERMINAL_ROLE) { "terminal" } else { cli_short(agent.cli) }
+}
+
+/// The program label in both the sidebar row and its heading.
+fn program_badge(agent: &AgentView) -> &'static str {
+    match program_word(agent) {
+        "command" => olo_kit::words::tr("Command"),
+        program => program,
+    }
 }
 
 fn cli_short(cli: CliKind) -> &'static str {
