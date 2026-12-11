@@ -13,6 +13,54 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 07:40 UTC, 2026-12-11: a window moved to an Agent Screen stays inside it, and a new Chrome window opens where it was launched (request 150)
+
+- Ben's bug 150 (06:29 UTC): a Chrome window moved from the desktop to
+  an Agent Screen showed "weirdly over the top of it outside the frame
+  bounds" in the live view, and a new Chrome window opened from the
+  desktop appeared on the screen. "new windows should always open in the
+  place they're launched from whether that be the desktop / workspace /
+  agent screen." `1f53b7f47` and `0c97cf99f`, builder-15, Codex.
+  - What stock did, in a test desktop with Chrome 159: when one of two
+    windows moved, a window launched from the screen opened on the
+    desktop. When Chrome's only window moved, all of Chrome went with
+    it, and a window launched from the desktop opened on the screen.
+    Ben's report fits the second case.
+  - A window arriving on a screen is fitted to the screen's usable area
+    in its first configure, before its old buffer is shown. A window
+    that can't shrink that far is put at the top left so its tab stays
+    reachable. On the way back it gets its saved size and place.
+  - The Live view fits the picture to whole pixels inside its well, and
+    the GPU subsurface, its outline and its hit area use that one
+    rectangle. The control overlay is clipped to the well. The
+    standalone viewer gets a compact layout for a horizontal third, with
+    Take Screenshot on Cmd/Ctrl+Shift+E.
+  - A new Chrome window (Deskbar, `olo-chrome --new-window`) asks its
+    own display for a launch token tied to the browser's PID, tells the
+    browser's proxy where the token came from, and hands the token to
+    the running Chrome. The proxy holds the new window's first buffer
+    until Chrome's activation names it, then sends it to that display.
+    The compositor spends the token once, only on a new toplevel of that
+    PID, and puts the window on the workspace it was launched from.
+    Menus and dialogs follow their parent. A token is good for 10 s.
+  - Still open: after a whole move, a window Chrome opens with no launch
+    token (a link from another program) opens with Chrome on the screen
+    until Chrome comes home. HACKING says so. The live view's spill
+    itself did not reproduce in the test desktop, including an oversized
+    fixed-size GTK window at a horizontal third and an odd origin; the
+    fit and clip fixes go in for it.
+  - Tests: the first configure of a replayed 1400 × 880 window on a 960
+    × 640 screen; the Live rectangle inside a short well at an odd
+    origin; the proxy routing two interleaved launches with buffers sent
+    before activation; the compositor spending a token once, for the
+    named PID only. Each was forced to fail first.
+  - Counts: app_server 305, olo-screen-pane 132, olo-protocol 92,
+    olo-screen 45, olo-chrome 32, olo-deskbar 32, olo-wlproxy 12.
+- Found on the way: `drag_guide_keys_and_drop_in_auto_tiling`
+  (app_server) failed 2 of 4 runs on main; it waits for a frame to hold
+  still over three polls instead of a compositor event. It is a bug item
+  of its own.
+
 ### 07:20 UTC, 2026-12-11: A Vault fill that types only into the checked field of the window with the keyboard (Ben's FG1, "Window Guard First")
 
 - **Asked by** ShiftUp V2's lead on the agents' board (04:02 UTC): a
