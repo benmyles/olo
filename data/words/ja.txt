@@ -24024,3 +24024,39 @@ other: … ほか {n} 行
 
 ✓ {}: told {}
 ✓ {}：{}に伝えました
+
+Check Focused Field
+フォーカス中のフィールドを確認
+
+Check the focused field again.
+フォーカス中のフィールドをもう一度確認してください。
+
+Checking the focused field…
+フォーカス中のフィールドを確認しています…
+
+Field “{}” in “{}” (window {}).
+「{}」フィールド（「{}」、ウィンドウ {}）。
+
+Focus the field on the screen, then check it here.
+画面でフィールドにフォーカスを移してから、ここで確認してください。
+
+Sent {} characters to the checked window.
+確認したウィンドウに {} 文字を送信しました。
+
+The screen stopped answering. The last character may have reached the window.
+画面から応答がなくなりました。最後の文字はウィンドウに届いた可能性があります。
+
+This field cannot receive guarded text.
+このフィールドは保護付き入力に対応していません。
+
+Typing into the checked field…
+確認したフィールドに入力しています…
+
+Unnamed field
+名前のないフィールド
+
+Update Olo on the host to use guarded fills.
+保護付き入力を使うには、ホストの Olo を更新してください。
+
+{} Confirmed characters: {}.
+{} 確認済みの文字数: {}。

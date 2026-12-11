@@ -530,9 +530,20 @@ fn stale_olo_screen_fails_closed_and_never_duplicates_account_screens() {
     assert_eq!(err, expected_refusal, "unexpected ScreenStop refusal: {err:?}");
 
     let paste = daemon
-        .ask(Request::ScreenPasteSecret { tree_id: "p".into(), handle: "a".into(), screen_id: target, op_ref: "op://Test/Item/pass".into(), secret_value: Some("test-secret".into()) })
+        .ask(Request::ScreenPasteSecret { tree_id: "p".into(), handle: "a".into(), screen_id: target.clone(), op_ref: "op://Test/Item/pass".into(), secret_value: Some("test-secret".into()) })
         .expect("daemon answers ScreenPasteSecret");
     assert!(!paste.ok, "ScreenPasteSecret succeeded with stale olo-screen");
-    let err = paste.error.as_deref().unwrap_or("");
-    assert_eq!(err, expected_refusal, "unexpected ScreenPasteSecret refusal: {err:?}");
+    assert_eq!(paste.error_code.as_deref(), Some("screen_fill_find_required"));
+
+    // A client using the new tag gets the helper refusal before the
+    // daemon even looks up the Vault item.
+    let reply = daemon
+        .ask(Request::ScreenGuardedVaultFill {
+            screen_id: target,
+            item_id: "missing-fixture-item".into(),
+            field: "password".into(),
+            destination: olo_armada_proto::ScreenFillDestination::Find(olo_screen_fill_wire::Find { window: 1, role: Some("PasswordInput".into()), name: None }),
+        })
+        .expect("daemon answers a guarded fill");
+    assert!(matches!(reply.data, Some(ResponseData::ScreenFillReport(report)) if report.reason == Some(olo_screen_fill_wire::Refusal::Unsupported) && report.confirmed == 0));
 }

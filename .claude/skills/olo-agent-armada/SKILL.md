@@ -908,8 +908,8 @@ oa screen start qa-chrome --assign qa-agy-01               # one for an agent be
 oa screen list --json                                      # yours (a person's: every project's, and the account's)
 oa screen list --tree <TREE_ID>                            # a person's, of one project's agents alone
 oa screen vault <NAME> --json                              # its agent's project's Vault
-oa screen fill <NAME> <ITEM_ID> [username|password]        # typed into the focused field (nothing of it in your transcript)
-oa screen paste-secret <TREE_ID> <HANDLE> <NAME> "op://Vault/Item/password"   # a person's, at the host: refused to an agent
+oa screen fill <NAME> <ITEM_ID> [username|password] --window <ID> --name "Password"
+oa screen paste-secret <TREE_ID> <HANDLE> <NAME> "op://Vault/Item/password" --window <ID> --match "PasswordInput:Password"   # a person's, on the host
 oa screen stop <NAME>...                                    # each named, in turn: one refused doesn't stop the rest
 # Drive it with olo-screen, which is on your PATH (the olo-screens skill; `olo-screen --help`):
 olo-screen run qa-chrome olo-chrome https://staging.example.com
@@ -924,7 +924,7 @@ assign` is refused): start one for it instead.
 > **The Vault is the project's:** every agent of a project reads any item of its Vault, adds to it, and signs with its SSH keys; an agent of another project has none of it. You remove what you added (`oa vault rm`), a person anything. It is not a wall: you run as the host's account, which can read what the Vault keeps. Never put a password on a command line (`--password-stdin`), in a file or in a message: read it where you use it. Each read, add, removal, fill and signature is in the host's audit log.
 > **Agent Screen vault flow:** what is filled into an agent's screen comes from its project's Vault, read again at every fill: an item removed is gone at once. The Vault is sealed on disk.
 > **Who you are:** the daemon knows you by the socket you reach it on (your run's own, which answers only your run's processes), never by what a request says (`OLO_ARMADA_AGENT`, a person's name): what you write on the board is put down to you.
-> **Secrets typed into a screen:** `oa screen fill` and `oa screen paste-secret` type into the field that has the keyboard on the screen (`olo-screen type NAME --stdin`: on no command line, nothing of it answered or kept in the screen's history): what is typed is not printed, logged or returned. Focus the field first (`olo-screen click`). An agent fills its screens from the vault alone (`oa screen fill`): a `paste-secret` reference is read with the account's own `op`, which reaches whatever the account may, so only a person asks for one.
+> **Secrets typed into a screen:** Focus the field first. Give `--window ID` from `olo-screen windows` and `--name`, `--role`, or `--match ROLE:TEXT` from the field's label or role. The check requires one visible, enabled, editable match with the keyboard. The compositor checks the same window before it dispatches each character. A refusal exits `3` and gives the confirmed count. A dialog drawn inside the same window can take focus after the field check. History keeps the fill's time, actor, kind and outcome. Screen recordings can still show what the screen drew. An agent fills its own screen from the project Vault. `paste-secret` opens a reference with the host account's `op` for a person. `olo-screen type --stdin` takes plain text.
 > **Safe Antigravity switching:** `oa agy login` and the desktop sign-in dialog run `agy` in a private `0700` staging home without Token Pool proxy env vars, and only replace `$HOME/.gemini/antigravity-cli/antigravity-oauth-token` (`0600`, atomic rename) after Google returns a valid token. Cancelling leaves any existing sign-in untouched.
 
 ### Host Provisioning & Safe Upgrades

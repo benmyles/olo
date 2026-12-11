@@ -145,6 +145,14 @@ pub struct UiNode {
     pub command: Option<String>,
 }
 
+/// A shown, enabled and editable field. This query carries no values.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FieldLabel {
+    pub role: String,
+    pub name: Option<String>,
+    pub focused: bool,
+}
+
 /// What one window shows.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct WindowTree {
@@ -299,6 +307,7 @@ pub enum Ask {
     MenusWindow(u32),
     InvokeWindow(InvokeIn),
     Tree(bool),
+    FieldLabels(u32),
     Hints(Vec<u32>),
     Focus(u64),
     FocusIn(FocusIn),
@@ -351,6 +360,7 @@ pub enum Query {
     MenusIn(u32, mpsc::Sender<Menus>),
     InvokeIn(InvokeIn, mpsc::Sender<bool>),
     Tree(mpsc::Sender<Vec<WindowTree>>),
+    FieldLabels(u32, mpsc::Sender<Option<Vec<FieldLabel>>>),
     /// The trees of the surfaces with these protocol ids, pickable only.
     Hints(Vec<u32>, mpsc::Sender<Vec<WindowTree>>),
     /// Give the keyboard to the widget with this tree id (in the window
@@ -400,17 +410,19 @@ impl Drop for Listening {
 
 /// The program at the other end of `s`, as "name (pid)".
 fn peer(s: &UnixStream) -> String {
+    let Some(pid) = peer_pid(s) else { return "unknown".into() };
+    let name = std::fs::read_to_string(format!("/proc/{pid}/comm")).unwrap_or_default();
+    format!("{} ({pid})", name.trim())
+}
+
+fn peer_pid(s: &UnixStream) -> Option<i32> {
     use std::os::fd::AsRawFd;
     // SAFETY: an all-zero ucred is valid, and getsockopt writes at most
     // `len` bytes into it.
     let mut cred: libc::ucred = unsafe { std::mem::zeroed() };
     let mut len = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
     let got = unsafe { libc::getsockopt(s.as_raw_fd(), libc::SOL_SOCKET, libc::SO_PEERCRED, (&raw mut cred).cast(), &mut len) };
-    if got != 0 {
-        return "unknown".into();
-    }
-    let name = std::fs::read_to_string(format!("/proc/{}/comm", cred.pid)).unwrap_or_default();
-    format!("{} ({})", name.trim(), cred.pid)
+    (got == 0).then_some(cred.pid)
 }
 
 /// Remove the sockets of apps that died without cleaning up, and the
@@ -484,6 +496,11 @@ pub fn listen(to: impl Fn(Query) + Send + 'static) -> Option<Listening> {
                         let (tx, rx) = mpsc::channel();
                         to(Query::Tree(tx));
                         serde_json::to_string(&rx.recv_timeout(TREE_WAIT).unwrap_or_default())
+                    }
+                    Ok(Ask::FieldLabels(surface)) => {
+                        let (tx, rx) = mpsc::channel();
+                        to(Query::FieldLabels(surface, tx));
+                        serde_json::to_string(&rx.recv_timeout(TREE_WAIT).ok().flatten())
                     }
                     Ok(Ask::Hints(surfaces)) => {
                         let (tx, rx) = mpsc::channel();
@@ -634,6 +651,7 @@ pub fn serve(pid: u32, served: Served) -> std::io::Result<Serving> {
                 Ok(Ask::Path(_)) => serde_json::to_string(&serde_json::json!({ "path": null })),
                 Ok(Ask::About(_)) => serde_json::to_string(&serde_json::json!({ "about": null })),
                 Ok(Ask::Tree(_) | Ask::Hints(_)) => serde_json::to_string(&(served.trees)()),
+                Ok(Ask::FieldLabels(_)) => Ok("null".into()),
                 Err(_) => continue,
             };
             if let Ok(answer) = answer {
@@ -657,8 +675,11 @@ pub fn answered(pid: u32) -> bool {
 
 fn ask(pid: u32, ask: &Ask) -> Option<String> {
     let s = UnixStream::connect(socket_path(pid)).ok()?;
+    if matches!(ask, Ask::FieldLabels(_)) && peer_pid(&s).and_then(|p| u32::try_from(p).ok()) != Some(pid) {
+        return None;
+    }
     s.set_read_timeout(Some(match ask {
-        Ask::Tree(_) | Ask::Review(_) | Ask::ReviewMenus(_) => TREE_WAIT + WAIT,
+        Ask::Tree(_) | Ask::FieldLabels(_) | Ask::Review(_) | Ask::ReviewMenus(_) => TREE_WAIT + WAIT,
         Ask::Move(_) => MOVE_WAIT + WAIT,
         _ => WAIT * 2,
     }))
@@ -755,6 +776,11 @@ pub fn focus_in(pid: u32, surface: u32, node: u64) -> bool {
 /// seconds: call it off the UI thread.
 pub fn tree(pid: u32) -> Option<Vec<WindowTree>> {
     serde_json::from_str(&ask(pid, &Ask::Tree(true))?).ok()
+}
+
+/// The labels and focus of one exact kit surface's editable fields.
+pub fn field_labels(pid: u32, surface: u32) -> Option<Vec<FieldLabel>> {
+    serde_json::from_str(&ask(pid, &Ask::FieldLabels(surface))?).ok().flatten()
 }
 
 /// The file or folder the window with surface `surface` (its protocol

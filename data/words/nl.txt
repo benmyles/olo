@@ -24258,3 +24258,39 @@ Kies een app met ↑↓.
 
 ✓ {}: told {}
 ✓ {}: doorgegeven aan {}
+
+Check Focused Field
+Actief veld controleren
+
+Check the focused field again.
+Controleer het actieve veld opnieuw.
+
+Checking the focused field…
+Actief veld controleren…
+
+Field “{}” in “{}” (window {}).
+Veld ‘{}’ in ‘{}’ (venster {}).
+
+Focus the field on the screen, then check it here.
+Geef het veld op het scherm de focus en controleer het daarna hier.
+
+Sent {} characters to the checked window.
+{} tekens verzonden naar het gecontroleerde venster.
+
+The screen stopped answering. The last character may have reached the window.
+Het scherm reageert niet meer. Het laatste teken kan het venster hebben bereikt.
+
+This field cannot receive guarded text.
+Dit veld ondersteunt beveiligde invoer niet.
+
+Typing into the checked field…
+Typen in het gecontroleerde veld…
+
+Unnamed field
+Naamloos veld
+
+Update Olo on the host to use guarded fills.
+Werk Olo op de host bij voor beveiligd invullen.
+
+{} Confirmed characters: {}.
+{} Bevestigde tekens: {}.

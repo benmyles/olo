@@ -24024,3 +24024,39 @@ other: … 以及另外 {n} 行
 
 ✓ {}: told {}
 ✓ {}：已告知 {}
+
+Check Focused Field
+检查有焦点的字段
+
+Check the focused field again.
+请重新检查有焦点的字段。
+
+Checking the focused field…
+正在检查有焦点的字段…
+
+Field “{}” in “{}” (window {}).
+字段“{}”，位于“{}”（窗口 {}）。
+
+Focus the field on the screen, then check it here.
+先在屏幕上将焦点移到该字段，再在这里检查。
+
+Sent {} characters to the checked window.
+已向检查过的窗口发送 {} 个字符。
+
+The screen stopped answering. The last character may have reached the window.
+屏幕停止响应。最后一个字符可能已送达窗口。
+
+This field cannot receive guarded text.
+此字段不支持受保护的文本输入。
+
+Typing into the checked field…
+正在向已检查的字段输入…
+
+Unnamed field
+未命名字段
+
+Update Olo on the host to use guarded fills.
+请更新主机上的 Olo，以使用受保护的填充。
+
+{} Confirmed characters: {}.
+{} 已确认的字符数：{}。

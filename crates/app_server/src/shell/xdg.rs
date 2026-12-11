@@ -97,6 +97,7 @@ impl<BackendData: Backend> XdgShellHandler for AnvilState<BackendData> {
     }
 
     fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
+        self.screen_fill_surface_gone(surface.wl_surface());
         // A clipboard tool's window, done: the keyboard back where it was.
         if let Some(i) = self.clipboard_helpers.iter().position(|(w, _)| w.0.toplevel().is_some_and(|t| t == &surface)) {
             let (helper, before) = self.clipboard_helpers.remove(i);
@@ -153,7 +154,11 @@ impl<BackendData: Backend> XdgShellHandler for AnvilState<BackendData> {
 
         self.unconstrain_popup(&surface);
 
-        if let Err(err) = self.popups.track_popup(PopupKind::from(surface)) {
+        let popup = PopupKind::from(surface);
+        if let Ok(root) = find_popup_root_surface(&popup) {
+            self.screen_fill_surface_gone(&root);
+        }
+        if let Err(err) = self.popups.track_popup(popup) {
             warn!("Failed to track popup: {}", err);
         }
         self.timings.within(|| "a new popup".into(), t);
@@ -506,6 +511,7 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
             return;
         }
         let Ok(grab) = self.popups.grab_popup(root, kind, &seat, serial) else { return };
+        self.screen_fill_cancel();
         // A menu's first popup (not a submenu): a generation of its own
         // (`MenuBook`), and what has the keyboard now gets it back when the
         // menu goes; what a menu put away for it, or one just gone, would

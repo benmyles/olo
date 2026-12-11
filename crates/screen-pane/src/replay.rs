@@ -1786,7 +1786,7 @@ mod tests {
     use super::*;
 
     fn act(at: u64, ms: u64, kind: &str, args: &[&str], result: Option<serde_json::Value>, error: Option<&str>) -> Action {
-        Action { at, ms, kind: kind.into(), args: args.iter().map(|s| (*s).to_owned()).collect(), result, error: error.map(str::to_owned) }
+        Action { at, ms, kind: kind.into(), args: args.iter().map(|s| (*s).to_owned()).collect(), result, error: error.map(str::to_owned), ..Default::default() }
     }
 
     fn filter(actions: &[Action], query_str: &str, now: u64) -> Vec<usize> {
@@ -1896,7 +1896,7 @@ mod tests {
 
     #[test]
     fn oversized_action_placeholder_preserves_index_and_monotonic_times() {
-        let oversized = Action { at: 0, ms: 0, kind: "oversized".into(), args: vec![], result: None, error: None };
+        let oversized = Action { at: 0, ms: 0, kind: "oversized".into(), args: vec![], result: None, error: None, ..Default::default() };
         assert!(oversized.is_oversized());
         assert_eq!(command(&oversized), "Action too large to show");
         assert!(search_text(&oversized).contains("Action too large to show"));

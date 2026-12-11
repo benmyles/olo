@@ -24732,3 +24732,39 @@ other: … и ещё {n} строки
 
 ✓ {}: told {}
 ✓ {}: передано {}
+
+Check Focused Field
+Проверить поле в фокусе
+
+Check the focused field again.
+Проверьте поле в фокусе ещё раз.
+
+Checking the focused field…
+Проверка поля в фокусе…
+
+Field “{}” in “{}” (window {}).
+Поле «{}» в «{}» (окно {}).
+
+Focus the field on the screen, then check it here.
+Переведите фокус на поле на экране, затем проверьте его здесь.
+
+Sent {} characters to the checked window.
+Символов отправлено в проверенное окно: {}.
+
+The screen stopped answering. The last character may have reached the window.
+Экран перестал отвечать. Последний символ мог попасть в окно.
+
+This field cannot receive guarded text.
+Это поле не поддерживает защищённый ввод.
+
+Typing into the checked field…
+Ввод в проверенное поле…
+
+Unnamed field
+Поле без имени
+
+Update Olo on the host to use guarded fills.
+Для защищённого ввода обновите Olo на хосте.
+
+{} Confirmed characters: {}.
+{} Подтверждено символов: {}.

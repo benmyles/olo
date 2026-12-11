@@ -9,6 +9,7 @@ mod sidebar;
 mod viewer;
 
 pub(crate) use olo_screen_pane::{export, history, moving, record, screens};
+mod screen_fill;
 
 use std::{path::PathBuf, time::Duration};
 
@@ -124,8 +125,8 @@ usage: olo-screen                         open Agent Screens (watch, take contro
                                              mouse-wheel notches (positive: down/right), one at a time
        olo-screen key NAME CHORD…         e.g. Cmd+S, Ctrl+Shift+T, Enter, Esc, Tab, Down
        olo-screen type NAME TEXT          type text (what a US keyboard types)
-       olo-screen type NAME --stdin       type what is on the input (a password: on no command
-                                             line, and nothing of it answered or kept in history)
+       olo-screen type NAME --stdin       type plain text from standard input
+                                           For a Vault secret use oa screen fill --window ID with a FIND.
 
 While the person controls a screen (Agent Screens' Take Control), every
 action on it is refused, doing nothing, until they hand it back: reading
@@ -319,7 +320,7 @@ fn cli(args: &[String]) -> Option<Result<(), String>> {
         && let Some(name) = name.filter(|n| is_a_screen(n))
     {
         let args = if named.is_some() { norm_rest[1..].to_vec() } else { norm_rest.clone() };
-        let action = history::Action { at, ms: history::now_ms().saturating_sub(at), kind: command, args, result: answer, error: result.as_ref().err().cloned() };
+        let action = history::Action { at, ms: history::now_ms().saturating_sub(at), kind: command, args, result: answer, error: result.as_ref().err().cloned(), ..Default::default() };
         history::record(&name, &action);
         // (Its frames kept too, if what kept them has gone.)
         if !matches!(action.kind.as_str(), "start" | "stop" | "delete" | "archive") {
@@ -1794,9 +1795,8 @@ fn run_command(args: &[String]) -> Option<Result<(), String>> {
         })(),
         "type" => (|| {
             let s = screen()?;
-            // (From the input: what must be on no command line, a password. The answer
-            // says how much was typed and nothing of the screen after, whose tree could
-            // say the field's value: it goes in the screen's history.)
+            // The answer says how much was typed. The input and the focused
+            // field's value must stay out of the answer and history.
             if has(rest, "--stdin") {
                 use std::io::Read as _;
                 let mut text = String::new();
@@ -1805,7 +1805,7 @@ fn run_command(args: &[String]) -> Option<Result<(), String>> {
                 if text.is_empty() {
                     return Err("type --stdin was given nothing to type".into());
                 }
-                s.type_text(text)?;
+                s.type_text(text).map_err(|_| "The screen stopped taking standard input text.".to_owned())?;
                 print_json(&json!({ "typed": text.chars().count(), "from": "stdin" }));
                 return Ok(());
             }
@@ -3055,6 +3055,9 @@ fn main() {
     // A session or install from before the rename (Tabula) carries on.
     olo_xdg::legacy::adopt();
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if let Some(code) = screen_fill::command(&args) {
+        std::process::exit(code);
+    }
     if let Some(result) = cli(&args) {
         std::process::exit(match result {
             Ok(()) => 0,

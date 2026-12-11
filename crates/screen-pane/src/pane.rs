@@ -4704,7 +4704,7 @@ mod tests {
         pane.set_source(Some(remote.clone()));
         pane.update_info(info.clone());
 
-        let act3 = history::Action { at: act_at, ms: 50, kind: "click".into(), args: vec!["810".into(), "420".into()], result: None, error: None };
+        let act3 = history::Action { at: act_at, ms: 50, kind: "click".into(), args: vec!["810".into(), "420".into()], result: None, error: None, ..Default::default() };
 
         // A.4: While loading (`LiveStatus::Connecting`), shows `Latest: ACTION · TIME` as soon as known.
         assert_eq!(pane.live_status, LiveStatus::Connecting);
@@ -4715,7 +4715,7 @@ mod tests {
 
         // Agy-review R1 #7: `header_subtitle` uptime & `live_latest_runs` / `"Last seen"` relative times
         // format through `olo_kit::ago::age` (scheduling `holds_until` wakeups while keeping `now_ms` deterministic).
-        let syn_act = history::Action { at: 4_000, ms: 50, kind: "click".into(), args: vec!["10".into(), "20".into()], result: None, error: None };
+        let syn_act = history::Action { at: 4_000, ms: 50, kind: "click".into(), args: vec!["10".into(), "20".into()], result: None, error: None, ..Default::default() };
         assert_eq!(pane.live_latest_runs(Some(&syn_act), 10_000).unwrap().1, "  ·  just now");
         assert_eq!(pane.live_latest_runs(Some(&syn_act), 70_050).unwrap().1, "  ·  1 min ago");
         let up_fmt = |a: Duration| format!("up {}", stats::span(a.as_millis() as u64));

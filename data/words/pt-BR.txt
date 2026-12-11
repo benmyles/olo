@@ -24258,3 +24258,39 @@ other: … e mais {n} linhas
 
 ✓ {}: told {}
 ✓ {}: {} foi avisado
+
+Check Focused Field
+Verificar campo em foco
+
+Check the focused field again.
+Verifique novamente o campo em foco.
+
+Checking the focused field…
+Verificando o campo em foco…
+
+Field “{}” in “{}” (window {}).
+Campo “{}” em “{}” (janela {}).
+
+Focus the field on the screen, then check it here.
+Coloque o foco no campo da tela e confira-o aqui.
+
+Sent {} characters to the checked window.
+{} caracteres enviados à janela verificada.
+
+The screen stopped answering. The last character may have reached the window.
+A tela parou de responder. O último caractere pode ter chegado à janela.
+
+This field cannot receive guarded text.
+Este campo não aceita entrada protegida.
+
+Typing into the checked field…
+Digitando no campo verificado…
+
+Unnamed field
+Campo sem nome
+
+Update Olo on the host to use guarded fills.
+Atualize o Olo no host para usar o preenchimento protegido.
+
+{} Confirmed characters: {}.
+{} Caracteres confirmados: {}.

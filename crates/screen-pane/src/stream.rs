@@ -3785,7 +3785,7 @@ mod tests {
     }
 
     fn action_line(at: u64, ms: u64, kind: &str, args: &[&str]) -> String {
-        serde_json::to_string(&Action { at, ms, kind: kind.into(), args: args.iter().map(|s| (*s).to_owned()).collect(), result: None, error: None }).unwrap()
+        serde_json::to_string(&Action { at, ms, kind: kind.into(), args: args.iter().map(|s| (*s).to_owned()).collect(), result: None, error: None, ..Default::default() }).unwrap()
     }
 
     fn scratch_dir(tag: &str) -> PathBuf {

@@ -24024,3 +24024,39 @@ other: … 외 {n}줄
 
 ✓ {}: told {}
 ✓ {}: {}에게 알렸습니다
+
+Check Focused Field
+포커스가 있는 필드 확인
+
+Check the focused field again.
+포커스가 있는 필드를 다시 확인하세요.
+
+Checking the focused field…
+포커스가 있는 필드를 확인하는 중…
+
+Field “{}” in “{}” (window {}).
+“{}” 필드, “{}” (창 {}).
+
+Focus the field on the screen, then check it here.
+화면에서 필드에 포커스를 맞춘 다음 여기서 확인하세요.
+
+Sent {} characters to the checked window.
+확인한 창으로 문자 {}개를 보냈습니다.
+
+The screen stopped answering. The last character may have reached the window.
+화면이 응답하지 않습니다. 마지막 문자는 창에 도착했을 수 있습니다.
+
+This field cannot receive guarded text.
+이 필드에는 보호된 입력을 보낼 수 없습니다.
+
+Typing into the checked field…
+확인한 필드에 입력하는 중…
+
+Unnamed field
+이름 없는 필드
+
+Update Olo on the host to use guarded fills.
+보호된 입력을 사용하려면 호스트의 Olo를 업데이트하세요.
+
+{} Confirmed characters: {}.
+{} 확인된 문자 수: {}.

@@ -24024,3 +24024,39 @@ other: … 以及另外 {n} 行
 
 ✓ {}: told {}
 ✓ {}：已告知 {}
+
+Check Focused Field
+檢查有焦點的欄位
+
+Check the focused field again.
+請重新檢查有焦點的欄位。
+
+Checking the focused field…
+正在檢查有焦點的欄位…
+
+Field “{}” in “{}” (window {}).
+欄位「{}」，位於「{}」（視窗 {}）。
+
+Focus the field on the screen, then check it here.
+先在螢幕上將焦點移到該欄位，再於此處檢查。
+
+Sent {} characters to the checked window.
+已向檢查過的視窗傳送 {} 個字元。
+
+The screen stopped answering. The last character may have reached the window.
+螢幕停止回應。最後一個字元可能已送達視窗。
+
+This field cannot receive guarded text.
+此欄位不支援受保護的文字輸入。
+
+Typing into the checked field…
+正在向已檢查的欄位輸入…
+
+Unnamed field
+未命名欄位
+
+Update Olo on the host to use guarded fills.
+請更新主機上的 Olo，以使用受保護的填寫。
+
+{} Confirmed characters: {}.
+{} 已確認的字元數：{}。

@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-11
 
+### Check the window before filling a Vault field
+
+*05:50* — Focus the field on the Agent Screen and choose Check Focused Field. Armada shows the field and window before enabling Type It. The fill stops if the keyboard moves to another window.
+
+![Check the window before filling a Vault field](2026-12-11/055020-check-the-window-before-filling-a-vault-field.png)
+
 ### Copy an agent or terminal reference in Armada
 
 *04:55* — Right-click an agent or terminal in the project tree and choose Copy Reference. The copied line includes the project, handle and agent ID. Edit ▸ Copy also works while the project tree has the keyboard.

@@ -24258,3 +24258,39 @@ other: … और {n} पंक्तियाँ
 
 ✓ {}: told {}
 ✓ {}: {} को बताया गया
+
+Check Focused Field
+फ़ोकस वाले फ़ील्ड की जाँच करें
+
+Check the focused field again.
+फ़ोकस वाले फ़ील्ड की दोबारा जाँच करें।
+
+Checking the focused field…
+फ़ोकस वाले फ़ील्ड की जाँच हो रही है…
+
+Field “{}” in “{}” (window {}).
+“{}” फ़ील्ड, “{}” में (विंडो {})।
+
+Focus the field on the screen, then check it here.
+स्क्रीन पर फ़ील्ड को फ़ोकस करें, फिर यहाँ उसकी जाँच करें।
+
+Sent {} characters to the checked window.
+जाँची गई विंडो को {} अक्षर भेजे गए।
+
+The screen stopped answering. The last character may have reached the window.
+स्क्रीन ने जवाब देना बंद कर दिया। अंतिम अक्षर विंडो तक पहुँचा हो सकता है।
+
+This field cannot receive guarded text.
+इस फ़ील्ड में सुरक्षित टेक्स्ट नहीं भेजा जा सकता।
+
+Typing into the checked field…
+जाँचे गए फ़ील्ड में टाइप हो रहा है…
+
+Unnamed field
+बिना नाम का फ़ील्ड
+
+Update Olo on the host to use guarded fills.
+सुरक्षित भराई के लिए होस्ट पर Olo अपडेट करें।
+
+{} Confirmed characters: {}.
+{} पुष्टि किए गए अक्षर: {}।

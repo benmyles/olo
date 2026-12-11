@@ -609,6 +609,10 @@ impl ArmadaEngine {
                 on(&whose)
             }
             Request::ScreenStop { screen_id } | Request::ScreenVaultList { screen_id } | Request::ScreenVaultFill { screen_id, .. } => self.screen_is_for(me, screen_id),
+            Request::ScreenGuardedVaultFill { screen_id, destination: olo_armada_proto::ScreenFillDestination::Find(_), .. } => self.screen_is_for(me, screen_id),
+            Request::ScreenFillTarget { .. } | Request::ScreenGuardedVaultFill { .. } | Request::ScreenGuardedPasteSecret { .. } => {
+                Err(refuse("an agent must name the field on its own screen and fill it from its project’s Vault"))
+            }
             Request::ScreenAssign { .. } => Err(refuse("a screen is its agent’s from when it starts: start one for the agent instead")),
             // (A reference is read with the account's own `op`, which reaches whatever the
             // account may: a person's to ask. An agent's screen is filled from its project's

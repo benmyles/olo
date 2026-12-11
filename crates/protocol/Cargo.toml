@@ -12,3 +12,5 @@ thiserror.workspace = true
 olo-theme.workspace = true
 olo-xdg.workspace = true
 olo-color.workspace = true
+olo-screen-fill-wire.workspace = true
+zeroize = "1"

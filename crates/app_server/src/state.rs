@@ -291,6 +291,7 @@ pub struct AnvilState<BackendData: Backend + 'static> {
     pub key_repeat: crate::key_repeat::KeyRepeat,
     /// Text on its way into the focused field (`insert`).
     pub inserting: crate::insert::Inserting,
+    pub(crate) screen_fill: crate::screen_fill::State,
     pub pressing: crate::insert::Pressing,
     /// Idle, caffeinated mode, brightness (see `power`).
     pub power: crate::power::Power,
@@ -1389,6 +1390,7 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
             tab_tip: Default::default(),
             key_repeat: Default::default(),
             inserting: Default::default(),
+            screen_fill: Default::default(),
             pressing: Default::default(),
             power: crate::power::Power::new(BackendData::IS_SESSION),
             saver: Default::default(),

@@ -8,6 +8,7 @@ license.workspace = true
 [dependencies]
 olo-armada-elevation-wire = { path = "../armada-elevation-wire" }
 olo-armada-proto.workspace = true
+olo-screen-fill-wire.workspace = true
 olo-armada-pty.workspace = true
 olo-agent-screen.workspace = true
 olo-ssh-sign.workspace = true

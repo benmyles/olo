@@ -27,6 +27,7 @@ olo-color.workspace = true
 # HDR wallpapers' half floats.
 half = "2"
 zeroize = "1"
+getrandom = "0.3"
 olo-hvif.workspace = true
 libc = "0.2"
 rustix = { version = "1.0.7", features = ["fs"] }

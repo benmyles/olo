@@ -281,6 +281,7 @@ dependencies = [
  "cosmic-text",
  "drm-ffi 0.9.1",
  "fast_image_resize",
+ "getrandom 0.3.4",
  "half",
  "image",
  "input",
@@ -7360,6 +7361,7 @@ dependencies = [
  "olo-rex-link-carried",
  "olo-rex-term",
  "olo-rex-vt",
+ "olo-screen-fill-wire",
  "olo-screen-pane",
  "olo-sync",
  "olo-theme",
@@ -7393,6 +7395,7 @@ dependencies = [
  "olo-armada-proto",
  "olo-armada-pty",
  "olo-rex-vt",
+ "olo-screen-fill-wire",
  "olo-ssh-sign",
  "olo-sync",
  "olo-watch",
@@ -7426,6 +7429,7 @@ dependencies = [
  "libc",
  "olo-armada-host-identity",
  "olo-protocol",
+ "olo-screen-fill-wire",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
@@ -7463,6 +7467,7 @@ dependencies = [
  "olo-crash",
  "olo-pqc",
  "olo-pty",
+ "olo-screen-fill-wire",
  "olo-sync",
  "quinn",
  "rustls",
@@ -8805,11 +8810,13 @@ name = "olo-protocol"
 version = "0.1.0"
 dependencies = [
  "olo-color",
+ "olo-screen-fill-wire",
  "olo-theme",
  "olo-xdg",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+ "zeroize",
 ]
 
 [[package]]
@@ -9057,6 +9064,7 @@ dependencies = [
  "olo-kit",
  "olo-preview",
  "olo-protocol",
+ "olo-screen-fill-wire",
  "olo-screen-pane",
  "olo-sync",
  "olo-theme",
@@ -9067,6 +9075,7 @@ dependencies = [
  "serde_json",
  "tracing",
  "zbus",
+ "zeroize",
 ]
 
 [[package]]
@@ -9075,6 +9084,13 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "zstd 0.14.3",
+]
+
+[[package]]
+name = "olo-screen-fill-wire"
+version = "0.1.0"
+dependencies = [
+ "serde",
 ]
 
 [[package]]
@@ -9091,6 +9107,7 @@ dependencies = [
  "olo-protocol",
  "olo-rex-link",
  "olo-screen-codec",
+ "olo-screen-fill-wire",
  "olo-sync",
  "olo-theme",
  "olo-video",

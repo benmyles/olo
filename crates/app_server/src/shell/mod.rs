@@ -290,6 +290,9 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
                     // calling unfullscreen_request, so drop our fullscreen
                     // flag and output slot too.
                     let (appeared, unmapped) = shown_transition(surface);
+                    if unmapped {
+                        self.screen_fill_surface_gone(surface);
+                    }
                     if appeared {
                         if window.meta().refit_on_map.replace(false) {
                             self.refit(&window);

@@ -238,6 +238,16 @@ enum InlineSheet {
     FillScreenVault,
 }
 
+#[derive(Default)]
+enum FillTargetState {
+    #[default]
+    Unchecked,
+    Checking,
+    Ready(olo_screen_fill_wire::Target),
+    Typing,
+    Refused(olo_screen_fill_wire::Report),
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum ConfirmAction {
     RemoveVaultItem {
@@ -431,6 +441,9 @@ enum Msg {
     /// A screen's agent's vault, as the daemon gave it for the fill sheet.
     /// The answer to the fill sheet's asking number `.0`.
     ScreenFillItems(u64, Result<(String, VaultSnapshot), String>),
+    CheckFillTarget,
+    FillTargetChecked(u64, Result<olo_screen_fill_wire::Target, olo_screen_fill_wire::Report>),
+    ScreenFillDone(u64, olo_screen_fill_wire::Report),
     /// The fill sheet's field: the item its menu was drawn for, and the field's key there.
     SelectFillVaultField(Option<(String, String)>),
     // (Boxed, as the daemon's pushes below are: a whole snapshot of a host is over a
@@ -872,6 +885,8 @@ struct ArmadaApp {
     /// Which asking of the daemon the open fill sheet's is: an answer to an earlier one,
     /// coming late, is no answer of this sheet's (its error closed the one opened since).
     fill_asked: u64,
+    fill_target: FillTargetState,
+    fill_target_ticket: u64,
 
     terminal: Child<TerminalView>,
     /// Whether something is selected in it ([`TerminalView::selection_flag`]): Edit ▸ Copy
@@ -1174,6 +1189,8 @@ impl ArmadaApp {
             fill_out: None,
             fill_again: false,
             screen_fill: None,
+            fill_target: FillTargetState::default(),
+            fill_target_ticket: 0,
             fill_asked: 0,
             terminal,
             unread_call: None,
@@ -4419,6 +4436,8 @@ impl ArmadaApp {
             self.fill_offered.clear();
             self.fill_choice = None;
             self.fill_again = false;
+            self.fill_target = FillTargetState::Unchecked;
+            self.fill_target_ticket += 1;
         } else if self.screen_fill.as_ref().is_none_or(|(asked, _)| *asked != id) {
             // (Asked again for the screen it was opened for, never another: moved to the one
             // shown now, it typed into the screen that took the first's place.)
@@ -4463,6 +4482,79 @@ impl ArmadaApp {
         self.fill_asked += 1;
         self.fill_out = None;
         self.fill_again = false;
+        self.fill_target = FillTargetState::Unchecked;
+        self.fill_target_ticket += 1;
+    }
+
+    fn check_fill_target(&mut self, cx: &mut Cx<Self>) {
+        if self.sheet != InlineSheet::FillScreenVault || matches!(self.fill_target, FillTargetState::Checking | FillTargetState::Typing) {
+            return;
+        }
+        let (Some(screen), Some(conn)) = (self.current_screen(), self.conn.clone()) else { return };
+        if self.screen_fill.as_ref().is_none_or(|(id, _)| *id != screen.screen_id) {
+            return;
+        }
+        self.fill_target_ticket += 1;
+        let ticket = self.fill_target_ticket;
+        self.fill_target = FillTargetState::Checking;
+        cx.work(
+            move || match conn.call_reply(Request::ScreenFillTarget { screen_id: screen.screen_id }).ok().and_then(|reply| reply.data) {
+                Some(ResponseData::ScreenFillTarget(target)) => Ok(target),
+                Some(ResponseData::ScreenFillReport(report)) => Err(report),
+                _ => Err(olo_screen_fill_wire::Report::refused(olo_screen_fill_wire::Refusal::Unsupported)),
+            },
+            move |result| Msg::FillTargetChecked(ticket, result),
+        );
+        cx.invalidate();
+    }
+
+    fn submit_screen_fill(&mut self, cx: &mut Cx<Self>) {
+        let FillTargetState::Ready(target) = &self.fill_target else { return };
+        let (Some(screen), Some(conn)) = (self.current_screen(), self.conn.clone()) else { return };
+        if self.screen_fill.as_ref().is_none_or(|(id, _)| *id != screen.screen_id) {
+            self.close_fill_sheet();
+            cx.invalidate();
+            return;
+        }
+        let Some((item_id, field)) = self.fill_choice.clone() else { return };
+        if !self.fill_items_for(&screen, true).iter().any(|item| item.item_id == item_id && fill_fields(item).contains(&field)) {
+            self.say(olo_kit::tr!("What was chosen is no longer in the Vault: nothing was typed.").into(), true, cx);
+            cx.invalidate();
+            return;
+        }
+        let request = Request::ScreenGuardedVaultFill { screen_id: screen.screen_id, item_id, field, destination: olo_armada_proto::ScreenFillDestination::Confirmed(target.guard.clone()) };
+        self.fill_target = FillTargetState::Typing;
+        let ticket = self.fill_target_ticket;
+        cx.work(
+            move || match conn.call_reply(request).ok().and_then(|reply| reply.data) {
+                Some(ResponseData::ScreenFillReport(report)) => report,
+                _ => olo_screen_fill_wire::Report::refused(olo_screen_fill_wire::Refusal::DeliveryUnknown),
+            },
+            move |report| Msg::ScreenFillDone(ticket, report),
+        );
+        cx.invalidate();
+    }
+
+    fn fill_target_words(&self) -> (String, bool) {
+        match &self.fill_target {
+            FillTargetState::Unchecked => (olo_kit::tr!("Focus the field on the screen, then check it here.").to_owned(), false),
+            FillTargetState::Checking => (olo_kit::tr!("Checking the focused field…").to_owned(), false),
+            FillTargetState::Ready(target) => {
+                let name = if target.name.is_empty() { olo_kit::tr!("Unnamed field") } else { target.name.as_str() };
+                (olo_kit::tr!("Field “{}” in “{}” (window {}).", name, target.title, target.window), false)
+            }
+            FillTargetState::Typing => (olo_kit::tr!("Typing into the checked field…").to_owned(), false),
+            FillTargetState::Refused(report) => {
+                use olo_screen_fill_wire::Refusal;
+                let why = match report.reason {
+                    Some(Refusal::Unsupported) => olo_kit::tr!("Update Olo on the host to use guarded fills."),
+                    Some(Refusal::NoTextInput) => olo_kit::tr!("This field cannot receive guarded text."),
+                    Some(Refusal::DeliveryUnknown) => olo_kit::tr!("The screen stopped answering. The last character may have reached the window."),
+                    _ => olo_kit::tr!("Check the focused field again."),
+                };
+                (olo_kit::tr!("{} Confirmed characters: {}.", why, report.confirmed), true)
+            }
+        }
     }
 
     /// What Fill Password…'s sheet for `scr` says under its title, and whether it says what
@@ -4489,11 +4581,7 @@ impl ArmadaApp {
         let said = match known {
             None => olo_kit::tr!("Finding what its agent may type…").to_owned(),
             Some(_) if items.is_empty() => olo_kit::tr!("This project’s Vault has no password to type yet.").to_owned(),
-            Some(snap) => format!(
-                "{} {}",
-                crate::vault_tab::VaultReach::of(snap).filling(),
-                olo_kit::tr!("The password is typed into the field that has the keyboard on the screen, and goes through no agent’s terminal.")
-            ),
+            Some(snap) => crate::vault_tab::VaultReach::of(snap).filling().to_owned(),
         };
         (said, false)
     }
@@ -4507,8 +4595,10 @@ impl ArmadaApp {
         let inner = width - (m::CARD_INSET + 2.0) - m::CARD_INSET;
         let mut wrapper = olo_kit::text_system().line_wrapper(style::ui_font(FontWeight::NORMAL), px(style::SMALL_SIZE));
         let lines = 1 + wrapper.wrap_line(&[olo_kit::LineFragment::text(&said)], px(inner)).count();
-        let text = (lines as f32 * style::SMALL_SIZE * style::LINE_HEIGHT).ceil();
-        2.0 * m::STACK + m::LABEL_ROW + text + 2.0 * m::CONTROL_HEIGHT + 3.0 * m::TIGHT
+        let target = self.fill_target_words().0;
+        let target_lines = 1 + wrapper.wrap_line(&[olo_kit::LineFragment::text(&target)], px(inner)).count();
+        let text = ((lines + target_lines) as f32 * style::SMALL_SIZE * style::LINE_HEIGHT).ceil();
+        2.0 * m::STACK + m::LABEL_ROW + text + 3.0 * m::CONTROL_HEIGHT + 5.0 * m::TIGHT
     }
 
     /// Fill Password…'s sheet; `narrow`, in a column of its own beside the screen (its
@@ -4539,7 +4629,11 @@ impl ArmadaApp {
         // (Readable on the sheet's own fill, lifted from the panel: judged on the panel's, it
         // was 4.36:1 on the sheet in dark.)
         said = if wrong { said.color(style::c(olo_theme::readable(p.failure, sheet_fill(p), 4.5))) } else { said.dim(true) };
-        let ready = known.is_some() && drawn.is_some() && f_idx != olo_kit::widgets::NONE_CHOSEN;
+        let ready = known.is_some() && drawn.is_some() && f_idx != olo_kit::widgets::NONE_CHOSEN && matches!(self.fill_target, FillTargetState::Ready(_));
+        let checking = matches!(self.fill_target, FillTargetState::Checking | FillTargetState::Typing);
+        let (target, wrong) = self.fill_target_words();
+        let target = StringView::new(target).small(true).wrap(true);
+        let target = if wrong { target.color(style::c(olo_theme::readable(p.failure, sheet_fill(p), 4.5))) } else { target };
         // (Each row's choice is what it showed, by id: by its place, a share that ended under
         // the open menu had the next item chosen in its place.)
         let ids: Vec<String> = items.iter().map(|i| i.item_id.clone()).collect();
@@ -4569,6 +4663,8 @@ impl ArmadaApp {
             .child(StringView::new(olo_kit::tr!("Type a Password into “{}”", scr.name)).bold(true).cut(true).height(m::LABEL_ROW))
             .child(said)
             .child(controls)
+            .child(target)
+            .child(div().flex().flex_row().w_full().justify_end().child(Button::new("Check Focused Field").enabled(!checking && drawn.is_some()).on_click(cx.msg(Msg::CheckFillTarget))))
             .child(
                 div()
                     .flex()
@@ -5901,6 +5997,24 @@ impl ArmadaApp {
                 }
                 cx.invalidate();
             }
+            Msg::CheckFillTarget => self.check_fill_target(cx),
+            Msg::FillTargetChecked(ticket, result) if ticket == self.fill_target_ticket && self.sheet == InlineSheet::FillScreenVault => {
+                self.fill_target = match result {
+                    Ok(target) => FillTargetState::Ready(target),
+                    Err(report) => FillTargetState::Refused(report),
+                };
+                cx.invalidate();
+            }
+            Msg::ScreenFillDone(ticket, report) if ticket == self.fill_target_ticket && self.sheet == InlineSheet::FillScreenVault => {
+                if report.reason.is_some() {
+                    self.fill_target = FillTargetState::Refused(report);
+                } else {
+                    self.close_fill_sheet();
+                    self.say(olo_kit::tr!("Sent {} characters to the checked window.", report.confirmed), false, cx);
+                }
+                cx.invalidate();
+            }
+            Msg::FillTargetChecked(..) | Msg::ScreenFillDone(..) => {}
             Msg::Attached(from, _, _, _, _) if !self.still_connected_by(&from) => {}
             Msg::Attached(_, n, tree, handle, answer) => {
                 let answer = match answer {
@@ -6819,36 +6933,7 @@ impl ArmadaApp {
                 self.close_fill_sheet();
                 cx.invalidate();
             }
-            Msg::SubmitSheet => {
-                let sheet = self.sheet;
-                self.sheet = InlineSheet::None;
-                match sheet {
-                    InlineSheet::FillScreenVault => {
-                        // (The screen the sheet was opened for, still the one shown.)
-                        let opened_for = self.screen_fill.as_ref().map(|(id, _)| id.clone());
-                        if let Some(scr) = self.current_screen().filter(|s| Some(&s.screen_id) == opened_for.as_ref()) {
-                            // (What the sheet showed chosen, still there to type: never another
-                            // in its place.)
-                            let choice = self.fill_choice.take();
-                            let chosen =
-                                choice.and_then(|(id, field)| self.fill_items_for(&scr, true).iter().find(|i| i.item_id == id).filter(|i| fill_fields(i).contains(&field)).map(|i| (i.clone(), field)));
-                            match chosen {
-                                Some((item, field)) => self.run_daemon_action(
-                                    Request::ScreenVaultFill { screen_id: scr.screen_id, item_id: item.item_id.clone(), field: field.clone() },
-                                    olo_kit::tr!("Typed “{}” ({}) into the screen.", item.title, field),
-                                    cx,
-                                ),
-                                None => {
-                                    self.say(olo_kit::words::tr("What was chosen is no longer in the Vault: nothing was typed.").into(), true, cx);
-                                    cx.invalidate();
-                                }
-                            }
-                        }
-                        self.close_fill_sheet();
-                    }
-                    InlineSheet::None => {}
-                }
-            }
+            Msg::SubmitSheet => self.submit_screen_fill(cx),
             Msg::CancelConfirm => {
                 self.pending_confirm = None;
                 cx.invalidate();

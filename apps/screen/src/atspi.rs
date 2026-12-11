@@ -8,7 +8,7 @@
 //! coordinates: on Wayland a program doesn't know where on screen it is).
 //! Only what is showing is walked, and at most `MAX_NODES` of it.
 
-use olo_kit::commands::{UiNode, WindowTree};
+use olo_kit::commands::{FieldLabel, UiNode, WindowTree};
 use zbus::{blocking::Connection, zvariant::OwnedObjectPath};
 
 const ACCESSIBLE: &str = "org.a11y.atspi.Accessible";
@@ -22,7 +22,9 @@ const MAX_DEPTH: usize = 60;
 
 /// AT-SPI's states (`AtspiStateType`) that matter here, by bit.
 mod state {
+    pub const ACTIVE: u32 = 1;
     pub const CHECKED: u32 = 4;
+    pub const EDITABLE: u32 = 7;
     pub const ENABLED: u32 = 8;
     pub const FOCUSED: u32 = 12;
     pub const SELECTABLE: u32 = 22;
@@ -48,7 +50,11 @@ fn a11y_bus() -> Option<Connection> {
     };
     // A program that doesn't answer (busy, or hung) mustn't hold up the
     // whole tree.
-    zbus::blocking::connection::Builder::address(address.as_str()).ok()?.method_timeout(CALL_TIMEOUT).build().ok()
+    a11y_at(&address)
+}
+
+fn a11y_at(address: &str) -> Option<Connection> {
+    zbus::blocking::connection::Builder::address(address).ok()?.method_timeout(CALL_TIMEOUT).build().ok()
 }
 
 fn call<T: serde::de::DeserializeOwned + zbus::zvariant::Type>(c: &Connection, r: &Ref, iface: &str, method: &str, body: &(impl serde::Serialize + zbus::zvariant::DynamicType)) -> Option<T> {
@@ -117,6 +123,24 @@ fn title_case(name: &str) -> String {
 /// each a tree; None if it isn't on the accessibility bus.
 pub fn trees(pid: u32) -> Option<Vec<WindowTree>> {
     let c = a11y_bus()?;
+    let frames = frames(&c, pid)?;
+    let mut out = Vec::new();
+    for frame in frames {
+        let states: Vec<u32> = call(&c, &frame, ACCESSIBLE, "GetState", &()).unwrap_or_default();
+        if !has(&states, state::SHOWING) && !has(&states, state::VISIBLE) {
+            continue;
+        }
+        let title: String = property(&c, &frame, ACCESSIBLE, "Name").unwrap_or_default();
+        // (Places are from the window's geometry, its content to Olo.)
+        let (_, _, w, h): (i32, i32, i32, i32) = call(&c, &frame, COMPONENT, "GetExtents", &(1u32,)).unwrap_or_default();
+        let mut tree = WindowTree { title, width: w.max(0) as u32, height: h.max(0) as u32, active: has(&states, state::ACTIVE), ..Default::default() };
+        walk(&c, &frame, None, None, 0, &mut tree.nodes);
+        out.push(tree);
+    }
+    Some(out)
+}
+
+fn frames(c: &Connection, pid: u32) -> Option<Vec<Ref>> {
     // The program's own connections to the bus (each AT-SPI program
     // serves its root at the same path), rather than the registry's list
     // of them: the same programs, without asking one more process.
@@ -129,20 +153,52 @@ pub fn trees(pid: u32) -> Option<Vec<WindowTree>> {
         .filter(|n| bus("GetConnectionUnixProcessID", n).and_then(|m| m.body().deserialize::<u32>().ok()) == Some(pid))
         .map(|n| (n, root.clone()))
         .collect();
-    let mut out = Vec::new();
-    for frame in apps.iter().flat_map(|app| children(&c, app)) {
-        let states: Vec<u32> = call(&c, &frame, ACCESSIBLE, "GetState", &()).unwrap_or_default();
-        if !has(&states, state::SHOWING) && !has(&states, state::VISIBLE) {
-            continue;
+    Some(apps.iter().flat_map(|app| children(c, app)).collect())
+}
+
+/// AT-SPI has no surface ID. The caller has already established that
+/// this process has one toplevel on the screen. Require one matching,
+/// active accessibility frame and read its labels and state only.
+pub fn field_labels(address: &str, pid: u32, title: &str) -> Option<Vec<FieldLabel>> {
+    let c = a11y_at(address)?;
+    let mut matched = None;
+    for frame in frames(&c, pid)? {
+        if property::<String>(&c, &frame, ACCESSIBLE, "Name")? == title && matched.replace(frame).is_some() {
+            return None;
         }
-        let title: String = property(&c, &frame, ACCESSIBLE, "Name").unwrap_or_default();
-        // (Places are from the window's geometry, its content to Olo.)
-        let (_, _, w, h): (i32, i32, i32, i32) = call(&c, &frame, COMPONENT, "GetExtents", &(1u32,)).unwrap_or_default();
-        let mut tree = WindowTree { title, width: w.max(0) as u32, height: h.max(0) as u32, active: has(&states, 1), ..Default::default() };
-        walk(&c, &frame, None, None, 0, &mut tree.nodes);
-        out.push(tree);
     }
-    Some(out)
+    let frame = matched?;
+    let states: Vec<u32> = call(&c, &frame, ACCESSIBLE, "GetState", &())?;
+    if !has(&states, state::ACTIVE) || !has(&states, state::SHOWING) {
+        return None;
+    }
+    let mut fields = Vec::new();
+    let mut left = MAX_NODES;
+    field_labels_under(&c, &frame, 0, &mut left, &mut fields)?;
+    Some(fields)
+}
+
+fn field_labels_under(c: &Connection, node: &Ref, depth: usize, left: &mut usize, fields: &mut Vec<FieldLabel>) -> Option<()> {
+    if *left == 0 || depth > MAX_DEPTH {
+        return None;
+    }
+    *left -= 1;
+    let states: Vec<u32> = call(c, node, ACCESSIBLE, "GetState", &())?;
+    if !has(&states, state::SHOWING) {
+        return Some(());
+    }
+    if has(&states, state::EDITABLE) && has(&states, state::ENABLED) && has(&states, state::SENSITIVE) {
+        let name: String = call(c, node, ACCESSIBLE, "GetRoleName", &())?;
+        let (role, _) = role(&name);
+        if matches!(role.as_str(), "TextInput" | "PasswordInput" | "MultilineTextInput") {
+            let name = property::<String>(c, node, ACCESSIBLE, "Name")?;
+            fields.push(FieldLabel { role, name: (!name.is_empty()).then_some(name), focused: has(&states, state::FOCUSED) });
+        }
+    }
+    for child in call::<Vec<Ref>>(c, node, ACCESSIBLE, "GetChildren", &())? {
+        field_labels_under(c, &child, depth + 1, left, fields)?;
+    }
+    Some(())
 }
 
 /// `r` and what it holds, as nodes; `parent` the node it goes under, and

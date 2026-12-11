@@ -12,10 +12,11 @@ use std::time::{Duration, Instant};
 
 use olo_armada_proto::{
     AgentManifest, AgentState, AgentView, AgyLoginState, ArmadaEvent, CallerContext, CliKind, DaemonStatus, DeliveryStatus, ENV_AGENT, ENV_SESSION, ENV_SOCK, ENV_TREE, EventKind, InboxItem,
-    MessageEnvelope, PROTOCOL_VERSION, PoolStatus, ProviderConfigInfo, Request, ResponseData, RpcEnvelope, RpcReply, SendReceipt, ServerPush, SessionLineage, TargetSelector,
+    MessageEnvelope, PROTOCOL_VERSION, PoolStatus, ProviderConfigInfo, Request, ResponseData, RpcEnvelope, RpcReply, ScreenFillDestination, SendReceipt, ServerPush, SessionLineage, TargetSelector,
     VaultItemDetail, VaultSecretValue, VaultSnapshot, VerbResult, WaitState, new_id, now_ms,
 };
 use olo_armada_pty::{ProcTable, PtyEvent, PtyManager, PtySpawnConfig};
+use olo_screen_fill_wire::Refusal as FillRefusal;
 use olo_sync::Mutex;
 
 #[path = "access.rs"]
@@ -274,6 +275,7 @@ pub struct ArmadaEngine {
     /// person: one record a burst ([`Self::job_typing`]).
     job_bursts: Mutex<HashMap<(String, String), TypingBurst>>,
     pub screens: Arc<ScreenManager>,
+    screen_fill_previews: Mutex<Vec<ScreenFillPreview>>,
     pub agy_auth: Arc<AgyAuthManager>,
     pub vault_crypto: Arc<VaultCrypto>,
     /// Each running agent's own sockets.
@@ -1094,6 +1096,7 @@ impl ArmadaEngine {
             ptys,
             jobs,
             screens,
+            screen_fill_previews: Mutex::new(Vec::new()),
             agy_auth,
             vault_crypto,
             endpoints,
@@ -4963,7 +4966,10 @@ impl ArmadaEngine {
             | Request::ScreenStop { .. }
             | Request::ScreenAssign { .. }
             | Request::ScreenVaultList { .. }
-            | Request::ScreenVaultFill { .. }) => self.screen_request(caller, req),
+            | Request::ScreenVaultFill { .. }
+            | Request::ScreenFillTarget { .. }
+            | Request::ScreenGuardedVaultFill { .. }
+            | Request::ScreenGuardedPasteSecret { .. }) => self.screen_request(caller, req),
 
             // --- Per-Harness Provider Pool Mode & Direct Sign-In (`claude`, `codex`, `agy`, `pi`) ---
             Request::ProviderList => Ok(ResponseData::Providers(self.provider_configs())),
@@ -6331,21 +6337,26 @@ impl ArmadaEngine {
     fn screen_request(&self, caller: &CallerContext, req: Request) -> Result<ResponseData, (String, String)> {
         let dbe = |e: crate::db::DbError| e.refusal();
         match req {
-            // --- Direct Secrets-to-Screen Injection (zero transcript leakage!) ---
-            Request::ScreenPasteSecret { tree_id, handle, screen_id, op_ref, secret_value } => {
+            Request::ScreenPasteSecret { .. } | Request::ScreenVaultFill { .. } => Err(("screen_fill_find_required".into(), FillRefusal::FindRequired.words().into())),
+
+            Request::ScreenFillTarget { screen_id } => self.on_fill_screen(&screen_id, |ctx, name| {
+                Ok(match self.screens.fill_target(ctx, name, None, None) {
+                    Ok(mut target) => {
+                        self.keep_screen_fill_preview(caller, &screen_id, &mut target);
+                        ResponseData::ScreenFillTarget(target)
+                    }
+                    Err(report) => ResponseData::ScreenFillReport(report),
+                })
+            }),
+
+            Request::ScreenGuardedPasteSecret { tree_id, handle, screen_id, op_ref, find } => {
                 let ag = self.db.get_agent(&tree_id, &handle).map_err(dbe)?;
                 if ag.manifest.screen_id.as_deref().is_some_and(|s| s != screen_id) {
                     return Err(("screen_pin_violation".into(), format!("agent `{handle}` is pinned to screen `{:?}`, not `{screen_id}`", ag.manifest.screen_id)));
                 }
-                // (`op` as the system installed it: none an agent could have put in its place.)
-                let secret = match secret_value {
-                    Some(v) => v,
-                    None => olo_armada_proto::op_cli::read_secret_with_system_op(&op_ref).map_err(|e| ("op_error".into(), e.to_string()))?,
-                };
-                let pasted_into = self.paste_into_screen(&screen_id, &secret)?;
-                drop(secret);
-                let _ = self.db.record_audit(caller.user.as_ref(), "screen_paste_secret", &screen_id, serde_json::json!({ "agent": handle, "op_ref": op_ref, "pasted_into": pasted_into }));
-                Ok(ResponseData::ScreenSecretPasted { screen_id, pasted_into })
+                self.guarded_screen_fill(caller, &screen_id, ScreenFillDestination::Find(find), || {
+                    olo_armada_proto::op_cli::read_secret_with_system_op(&op_ref).map_err(|_| ("op_error".into(), "Could not read the password reference on this host.".into()))
+                })
             }
 
             // --- Remote Host Agent Screens Viewing & Management ---
@@ -6415,19 +6426,15 @@ impl ArmadaEngine {
                 Ok(ResponseData::VaultSnapshot(self.build_vault_snapshot(&tree_id).map_err(dbe)?))
             }
 
-            Request::ScreenVaultFill { screen_id, item_id, field } => {
-                let (tree_id, handle) = self.screen_owner(&screen_id).ok_or_else(|| ("screen_unassigned".to_owned(), format!("screen `{screen_id}` isn’t an agent’s")))?;
-                let stored = self.db.get_vault_item(&tree_id, &item_id).map_err(|_| ("not_found".to_owned(), format!("This project’s Vault has no item `{item_id}`.")))?;
-                let fields = self.vault_crypto.unseal_fields(&tree_id, &item_id, &stored.sealed_fields).map_err(|e| ("vault_crypto".into(), e))?;
-                // (Any field, a username as much as a password: the sheet offers each, and one
-                // not marked secret was refused. Never a private key, taken out first.)
-                let found = vault_keys::field_named(Self::without_private_keys(fields), &field)
-                    .ok_or_else(|| ("vault_field_forbidden".into(), format!("“{}” has no field `{field}`, or it is an SSH key", stored.summary.title)))?;
-                let pasted_into = self.paste_into_screen(&screen_id, &found.value)?;
-                drop(found);
-                let _ =
-                    self.db.record_audit(caller.user.as_ref(), "screen_vault_fill", &screen_id, serde_json::json!({ "agent": handle, "item_id": item_id, "field": field, "pasted_into": pasted_into }));
-                Ok(ResponseData::ScreenSecretPasted { screen_id, pasted_into })
+            Request::ScreenGuardedVaultFill { screen_id, item_id, field, destination } => {
+                let (tree_id, _) = self.screen_owner(&screen_id).ok_or_else(|| ("screen_unassigned".to_owned(), "The chosen screen has no project Vault.".into()))?;
+                self.guarded_screen_fill(caller, &screen_id, destination, || {
+                    let stored = self.db.get_vault_item(&tree_id, &item_id).map_err(|_| ("not_found".into(), "The chosen Vault item is missing.".into()))?;
+                    let fields = self.vault_crypto.unseal_fields(&tree_id, &item_id, &stored.sealed_fields).map_err(|_| ("vault_crypto".into(), "Could not open the Vault item.".into()))?;
+                    let mut found = vault_keys::field_named(Self::without_private_keys(fields), &field)
+                        .ok_or_else(|| ("vault_field_forbidden".into(), "The chosen Vault field is missing or is an SSH key.".into()))?;
+                    Ok(std::mem::take(&mut found.value))
+                })
             }
             // (Only those `dispatch` hands over come here. Not said: a request may carry a secret.)
             _ => Err(("invalid_request".into(), "not a screen request".into())),
@@ -8267,19 +8274,76 @@ impl ArmadaEngine {
         self.endpoints.get(&tree, &handle).ok_or_else(|| ("not_found".to_owned(), format!("screen `{screen_id}` not found")))
     }
 
-    /// A secret typed into what has the keyboard on a screen (an agent's, in its run);
-    /// what it was typed into, in words.
-    fn paste_into_screen(&self, screen_id: &str, secret: &str) -> Result<String, (String, String)> {
+    fn on_fill_screen<T>(&self, screen_id: &str, work: impl FnOnce(Option<&crate::screens::AgentRunScreens<'_>>, &str) -> Result<T, (String, String)>) -> Result<T, (String, String)> {
         match screen_id.split_once('@') {
             Some((name, _)) => {
                 let ep = self.screen_endpoint(screen_id)?;
                 let run = self.agent_screens_run(&ep)?;
-                self.screens.paste_secret_for(&run.as_ctx(), name, secret).map_err(|e| ("screen_error".to_owned(), e))?;
-                Ok(format!("the focused field of {name}"))
+                work(Some(&run.as_ctx()), name)
             }
-            None => self.screens.paste_secret(screen_id, secret).map_err(|e| ("screen_error".to_owned(), e)),
+            None => work(None, screen_id),
         }
     }
+
+    fn guarded_screen_fill(
+        &self,
+        caller: &CallerContext,
+        screen_id: &str,
+        destination: ScreenFillDestination,
+        open: impl FnOnce() -> Result<String, (String, String)>,
+    ) -> Result<ResponseData, (String, String)> {
+        let actor = self.resolve_caller_agent(caller)?.map(|a| a.manifest.handle).or_else(|| caller.user.as_ref().map(|u| format!("@{}", u.handle))).unwrap_or_else(|| "@person".into());
+        let report = self.on_fill_screen(screen_id, |ctx, name| {
+            let guard = match destination {
+                ScreenFillDestination::Find(find) => match self.screens.fill_target(ctx, name, Some(&find), Some(&actor)) {
+                    Ok(target) => target.guard,
+                    Err(report) => return Ok(report),
+                },
+                ScreenFillDestination::Confirmed(ticket) => match self.use_screen_fill_preview(caller, screen_id, &ticket) {
+                    Some(guard) => guard,
+                    None => return Ok(olo_screen_fill_wire::Report::refused(FillRefusal::FocusChanged)),
+                },
+            };
+            if let Err(report) = self.screens.fill_ready(ctx, name, &guard, &actor) {
+                return Ok(report);
+            }
+            let secret = zeroize::Zeroizing::new(open()?);
+            Ok(self.screens.fill_guarded(ctx, name, &guard, &actor, &secret))
+        })?;
+        let outcome = report.reason.map_or_else(|| serde_json::json!("dispatched"), |reason| serde_json::json!(reason));
+        let _ = self.db.record_audit(caller.user.as_ref(), "screen_fill", screen_id, serde_json::json!({ "actor": actor, "outcome": outcome }));
+        Ok(ResponseData::ScreenFillReport(report))
+    }
+
+    fn keep_screen_fill_preview(&self, caller: &CallerContext, screen_id: &str, target: &mut olo_screen_fill_wire::Target) {
+        let ticket = new_id();
+        let person = caller.user.as_ref().map(|u| u.handle.clone());
+        let guard = std::mem::replace(&mut target.guard, ticket.clone());
+        let now = Instant::now();
+        let mut previews = self.screen_fill_previews.lock().unwrap_or_else(|poison| poison.into_inner());
+        previews.retain(|p| p.until > now && (p.person != person || p.screen_id != screen_id));
+        if previews.len() >= 64 {
+            previews.remove(0);
+        }
+        previews.push(ScreenFillPreview { ticket, person, screen_id: screen_id.into(), guard, until: now + Duration::from_secs(90) });
+    }
+
+    fn use_screen_fill_preview(&self, caller: &CallerContext, screen_id: &str, ticket: &str) -> Option<String> {
+        let person = caller.user.as_ref().map(|u| u.handle.as_str());
+        let mut previews = self.screen_fill_previews.lock().unwrap_or_else(|poison| poison.into_inner());
+        let at = previews.iter().position(|p| p.person.as_deref() == person && p.screen_id == screen_id && p.ticket == ticket && p.until > Instant::now())?;
+        Some(previews.remove(at).guard)
+    }
+}
+
+/// A preview from the helper, which read the field's labels before
+/// issuing it. Only that person and screen may consume the ticket, once.
+struct ScreenFillPreview {
+    ticket: String,
+    person: Option<String>,
+    screen_id: String,
+    guard: String,
+    until: Instant,
 }
 
 /// Owned backing fields for [`crate::screens::AgentRunScreens`], built once per endpoint call.
@@ -14339,7 +14403,7 @@ for i in range(0, len(args), 2):
         assert_eq!((scr.screen_id.as_str(), scr.running), ("qa-chrome", true));
         assert_eq!(std::fs::read_to_string(olo.join("qa-chrome.state")).unwrap().trim(), "running");
 
-        // A secret is typed into it by the host's program's input: on no command line.
+        // An older client cannot type a secret without the window guard.
         let pasted = eng.handle(RpcEnvelope {
             id: 17,
             caller: caller.clone(),
@@ -14351,9 +14415,9 @@ for i in range(0, len(args), 2):
                 secret_value: Some("123456".into()),
             },
         });
-        assert!(pasted.ok, "{:?}", pasted.error);
-        assert_eq!(std::fs::read_to_string(olo.join("qa-chrome.typed")).unwrap(), "123456");
-        assert!(!std::fs::read_to_string(olo.join("argv")).unwrap().contains("123456"), "the secret was on a command line");
+        assert_eq!(pasted.error_code.as_deref(), Some("screen_fill_find_required"));
+        assert!(!olo.join("qa-chrome.typed").exists());
+        assert!(!olo.join("argv").try_exists().unwrap(), "the legacy request must not run the helper's type command");
         // And a stopped screen takes nothing.
         assert!(eng.handle(RpcEnvelope { id: 19, caller: caller.clone(), request: Request::ScreenStop { screen_id: scr.screen_id.clone() } }).ok);
         let stopped = eng.handle(RpcEnvelope {
@@ -14362,7 +14426,7 @@ for i in range(0, len(args), 2):
             request: Request::ScreenPasteSecret { tree_id: "proj".into(), handle: "b-1".into(), screen_id: scr.screen_id, op_ref: "op://Work/2FA/otp".into(), secret_value: Some("654321".into()) },
         });
         assert!(!stopped.ok);
-        assert_eq!(std::fs::read_to_string(olo.join("qa-chrome.typed")).unwrap(), "123456");
+        assert!(!olo.join("qa-chrome.typed").exists());
 
         // Honest set-effort reports unsupported for Codex/Command.
         let verb = eng.handle(RpcEnvelope { id: 18, caller, request: Request::VerbSetEffort { tree_id: "proj".into(), handle: "tool".into(), effort: Effort::Max } });

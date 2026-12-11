@@ -8,10 +8,11 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use olo_armada_proto::{
-    AgentManifest, AgentState, AgyLoginState, AuthLevel, BoardSection, CallerContext, CliKind, DEFAULT_HOST_USER, ENV_AGENT, ENV_SESSION, ENV_TREE, Effort, MessageEnvelope, Request, ResponseData, RpcEnvelope, RpcReply,
-    TargetSelector, TreeManifest, UserIdentity, VaultFieldPayload, WaitState, new_id, now_ms,
+    AgentManifest, AgentState, AgyLoginState, AuthLevel, BoardSection, CallerContext, CliKind, DEFAULT_HOST_USER, ENV_AGENT, ENV_SESSION, ENV_TREE, Effort, MessageEnvelope, Request, ResponseData,
+    RpcEnvelope, RpcReply, ScreenFillDestination, TargetSelector, TreeManifest, UserIdentity, VaultFieldPayload, WaitState, new_id, now_ms,
 };
 use olo_armada_proto::activity::{ActivityKind, ActivitySort, ActivitySortBy, ActivityState};
+use olo_screen_fill_wire::{Find as FillFind, REFUSED_EXIT as FILL_REFUSED, Refusal as FillRefusal, Report as FillReport};
 
 use crate::provision::{format_authorized_key, setup_host};
 use crate::quic_server::run_quic_bridge;
@@ -365,9 +366,15 @@ REMOTE TOKEN POOL & AGENT SCREENS:
         a real Olo screen on this host (Agent Screens, set up from the app); started by an
         agent it is that agent's. Drive it with olo-screen (look, tree, click, type, run: olo-screen --help).
         An agent lists its own; a person every project's and the account's, or one project's with --tree
-  oa screen stop NAME... | oa screen assign NAME [HANDLE] | oa screen paste-secret TREE HANDLE NAME op://...
+  oa screen stop NAME... | oa screen assign NAME [HANDLE]
         stop: each screen named, one refused not stopping the rest (deleting one is olo-screen delete NAME)
-  oa screen vault NAME | oa screen fill NAME ITEM_ID [FIELD]     an item of the project's Vault typed into the screen
+  oa screen vault NAME
+  oa screen fill NAME ITEM_ID [FIELD] --window ID FIND
+  oa screen paste-secret TREE HANDLE NAME op://... --window ID FIND
+        FIND is --name TEXT, --role ROLE, both flags, or --match ROLE:TEXT.
+        The field must have the keyboard. Refusals exit 3 and report confirmed characters.
+        With --json, reason is a fixed code and confirmed is the character count.
+        A dialog drawn inside the same window can take focus after the field check.
 
 A PROJECT'S VAULT (EVERY AGENT OF THE PROJECT READS AND USES WHAT IS IN IT):
   oa vault list TREE                             What is in the project's Vault, and who added it
@@ -506,12 +513,14 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
     if clean[0] != "daemon" && clean.iter().any(|w| w == "--allow-sudo") {
         eprintln!("note: --allow-sudo does nothing now: an agent may use sudo as the host account may");
     }
+    let guarded_fill = clean[0] == "screen" && matches!(clean.get(1).map(String::as_str), Some("fill" | "paste-secret"));
     let (mut req, show) = match if clean[0] == "agent" && clean.get(1).is_some_and(|part| part == "show") {
         ShowTarget::parse(&clean[2..]).map(|target| (target.request(), Some(target)))
     } else {
         parse_request(&clean).map(|req| (req, None))
     } {
         Ok(parsed) => parsed,
+        Err(e) if guarded_fill && e == FillRefusal::FindRequired.words() => return print_screen_fill(FillReport::refused(FillRefusal::FindRequired), json_out),
         Err(e) => {
             eprintln!("error: {e}");
             return 2;
@@ -593,6 +602,12 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
             if reply.ok && let Some(target) = show {
                 return show_agent(reply, target, json_out);
             }
+            if let Some(ResponseData::ScreenFillReport(report)) = &reply.data {
+                return print_screen_fill(*report, json_out);
+            }
+            if guarded_fill && reply.error_code.as_deref() == Some("invalid_json") {
+                return print_screen_fill(FillReport::refused(FillRefusal::Unsupported), json_out);
+            }
             if json_out {
                 println!("{}", serde_json::to_string_pretty(&reply).unwrap_or_default());
                 return if reply.ok { 0 } else { 1 };
@@ -629,6 +644,7 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
             }
             0
         }
+        Err(_) if guarded_fill => print_screen_fill(FillReport::refused(FillRefusal::Unsupported), json_out),
         Err(e) => {
             if json_out {
                 println!("{}", serde_json::json!({ "ok": false, "error": e }));
@@ -638,6 +654,17 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
             1
         }
     }
+}
+
+fn print_screen_fill(report: FillReport, json: bool) -> i32 {
+    if json {
+        println!("{}", serde_json::json!(report));
+    } else if let Some(reason) = report.reason {
+        eprintln!("{} Confirmed characters: {}.", reason.words(), report.confirmed);
+    } else {
+        println!("Dispatched {} character(s) to the chosen window.", report.confirmed);
+    }
+    if report.reason.is_some() { FILL_REFUSED } else { 0 }
 }
 
 /// A Codex agent's sandbox, as `oa agent show` says it (codex-no-sandbox): none, and what its
@@ -2079,16 +2106,22 @@ pub(crate) fn parse_request(args: &[String]) -> Result<Request, String> {
             }
             Some("stop") => Ok(Request::ScreenStop { screen_id: a(2).ok_or("missing SCREEN_ID")?.into() }),
             Some("assign") => Ok(Request::ScreenAssign { screen_id: a(2).ok_or("missing SCREEN_ID")?.into(), agent_handle: a(3).map(str::to_owned) }),
-            Some("paste-secret") => Ok(Request::ScreenPasteSecret {
+            Some("paste-secret") => Ok(Request::ScreenGuardedPasteSecret {
                 tree_id: a(2).ok_or("missing TREE")?.into(),
                 handle: a(3).ok_or("missing HANDLE")?.into(),
                 screen_id: a(4).ok_or("missing SCREEN_ID")?.into(),
                 op_ref: a(5).ok_or("missing op:// REF")?.into(),
-                secret_value: None,
+                find: FillFind::parse(&args[6..]).map_err(|why| why.words().to_owned())?,
             }),
             Some("vault") => Ok(Request::ScreenVaultList { screen_id: a(2).ok_or("missing SCREEN_ID")?.into() }),
             Some("fill") => {
-                Ok(Request::ScreenVaultFill { screen_id: a(2).ok_or("missing SCREEN_ID")?.into(), item_id: a(3).ok_or("missing ITEM_ID")?.into(), field: a(4).unwrap_or("password").into() })
+                let field = a(4).filter(|arg| !arg.starts_with("--"));
+                Ok(Request::ScreenGuardedVaultFill {
+                    screen_id: a(2).ok_or("missing SCREEN_ID")?.into(),
+                    item_id: a(3).ok_or("missing ITEM_ID")?.into(),
+                    field: field.unwrap_or("password").into(),
+                    destination: ScreenFillDestination::Find(FillFind::parse(&args[4 + usize::from(field.is_some())..]).map_err(|why| why.words().to_owned())?),
+                })
             }
             _ => Err("usage: oa screen list|start|stop|assign|paste-secret|vault|fill (a screen is driven with olo-screen: olo-screen --help)".into()),
         },
@@ -2939,6 +2972,10 @@ fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool, sorted_p
                 println!("typed into {pasted_into} of {screen_id}");
             }
         }
+        ResponseData::ScreenFillReport(report) => {
+            print_screen_fill(*report, false);
+        }
+        ResponseData::ScreenFillTarget(_) => {}
         ResponseData::AgyAuthStatus(st) => {
             if st.signed_in {
                 println!("Antigravity: signed in as {} (method={}, direct — outside Token Pool)", st.email.as_deref().unwrap_or("authenticated"), st.auth_method.as_deref().unwrap_or("oauth"));

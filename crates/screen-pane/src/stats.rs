@@ -194,7 +194,7 @@ mod tests {
 
     #[test]
     fn counts_a_minute() {
-        let a = |at: u64| Action { at, ms: 1, kind: "click".into(), args: vec![], result: None, error: None };
+        let a = |at: u64| Action { at, ms: 1, kind: "click".into(), args: vec![], result: None, error: None, ..Default::default() };
         let end = 100 * 60_000 + 30_000;
         let actions = vec![a(10 * 60_000), a(41 * 60_000), a(99 * 60_000 + 1), a(99 * 60_000 + 2), a(100 * 60_000)];
         let (samples, most) = per_minute(&actions, end);
@@ -212,7 +212,7 @@ mod tests {
         assert_eq!(empty_most, 0);
 
         // Oversized placeholder (at == 0) in the middle must not truncate earlier actions.
-        let oversized = Action { at: 0, ms: 0, kind: "oversized".into(), args: vec![], result: None, error: None };
+        let oversized = Action { at: 0, ms: 0, kind: "oversized".into(), args: vec![], result: None, error: None, ..Default::default() };
         let with_oversized = vec![a(41 * 60_000), a(99 * 60_000 + 1), oversized, a(100 * 60_000)];
         let (ov_samples, ov_most) = per_minute(&with_oversized, end);
         assert_eq!(ov_most, 1);

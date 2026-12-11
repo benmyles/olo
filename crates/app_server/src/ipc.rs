@@ -651,6 +651,10 @@ impl<B: Backend + 'static> AnvilState<B> {
                 // (Input wakes the displays it changes: `synthetic_input`.)
                 | Request::Synthetic { .. }
                 | Request::InsertText { .. }
+                | Request::ScreenFillBegin { .. }
+                | Request::ScreenFillReady { .. }
+                | Request::ScreenFillChunk { .. }
+                | Request::ScreenFillEnd { .. }
                 | Request::PressKeys { .. }
         );
         if !asks {
@@ -1341,6 +1345,10 @@ impl<B: Backend + 'static> AnvilState<B> {
                 Reply::Ok
             }
             Request::InsertText { text } => return self.insert_text(text, conn),
+            Request::ScreenFillBegin { window } => self.screen_fill_begin(window),
+            Request::ScreenFillReady { guard } => self.screen_fill_ready(&guard),
+            Request::ScreenFillChunk { guard, mut text } => self.screen_fill_chunk(&guard, &mut text),
+            Request::ScreenFillEnd { guard } => self.screen_fill_end(&guard),
             Request::PressKeys { keys } => return self.press_keys(keys, conn),
             Request::StartScreenSaver => {
                 self.start_screen_saver(true);

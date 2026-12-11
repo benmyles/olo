@@ -2012,6 +2012,31 @@ pub enum Request {
         item_id: String,
         field: String,
     },
+    /// A person's sheet previews the focused field before it asks to type.
+    ScreenFillTarget {
+        screen_id: String,
+    },
+    ScreenGuardedVaultFill {
+        screen_id: String,
+        item_id: String,
+        field: String,
+        destination: ScreenFillDestination,
+    },
+    /// A person's password reference. No secret value goes in the request.
+    ScreenGuardedPasteSecret {
+        tree_id: String,
+        handle: String,
+        screen_id: String,
+        op_ref: String,
+        find: olo_screen_fill_wire::Find,
+    },
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ScreenFillDestination {
+    Find(olo_screen_fill_wire::Find),
+    Confirmed(String),
 }
 
 #[cfg(test)]
@@ -2220,6 +2245,8 @@ pub enum ResponseData {
         screen_id: String,
         pasted_into: String,
     },
+    ScreenFillTarget(olo_screen_fill_wire::Target),
+    ScreenFillReport(olo_screen_fill_wire::Report),
     PoolStatus(PoolStatus),
     Screens(Vec<RemoteScreenInfo>),
     Screen(RemoteScreenInfo),
