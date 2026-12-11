@@ -446,21 +446,26 @@ fn end_resize<BackendData: Backend>(
     if !data.drag_in_rounds() {
         xdg.send_pending_configure();
     }
-    if edges.intersects(ResizeEdge::TOP_LEFT) {
+    let mut anchored_at = data.space.element_location(window);
+    if edges.intersects(ResizeEdge::TOP_LEFT)
+        && let Some(location) = anchored_at.as_mut()
+    {
         let geometry = window.0.geometry();
-        let mut location = data.space.element_location(window).unwrap();
         if edges.intersects(ResizeEdge::LEFT) {
             location.x = initial.0.x + (initial.1.w - geometry.size.w);
         }
         if edges.intersects(ResizeEdge::TOP) {
             location.y = initial.0.y + (initial.1.h - geometry.size.h);
         }
-        data.space.map_element(window.clone(), location, true);
+        data.space.map_element(window.clone(), *location, true);
     }
     with_states(&window.wl_surface().unwrap(), |states| {
         let mut data = states.data_map.get::<RefCell<SurfaceData>>().unwrap().borrow_mut();
-        if let ResizeState::Resizing(resize_data) = data.resize_state {
-            data.resize_state = ResizeState::WaitingForFinalAck(resize_data, serial);
+        if let ResizeState::Resizing(resize) = data.resize_state {
+            data.resize_state = match anchored_at {
+                Some(location) => ResizeState::WaitingForFinalAck(ReleasedResize { resize, location }, serial),
+                None => ResizeState::NotResizing,
+            };
         } else {
             panic!("invalid resize state: {:?}", data.resize_state);
         }
@@ -478,6 +483,14 @@ pub struct ResizeData {
     pub initial_window_size: Size<i32, Logical>,
 }
 
+/// A released resize can place a late buffer while the window stays
+/// where the resize last put it.
+#[derive(Debug, Clone, Copy, Eq, PartialEq)]
+pub struct ReleasedResize {
+    pub resize: ResizeData,
+    pub location: Point<i32, Logical>,
+}
+
 /// State of the resize operation.
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Default)]
 pub enum ResizeState {
@@ -487,9 +500,9 @@ pub enum ResizeState {
     /// The surface is currently being resized.
     Resizing(ResizeData),
     /// The resize has finished, and the surface needs to ack the final configure.
-    WaitingForFinalAck(ResizeData, Serial),
+    WaitingForFinalAck(ReleasedResize, Serial),
     /// The resize has finished, and the surface needs to commit its final state.
-    WaitingForCommit(ResizeData),
+    WaitingForCommit(ReleasedResize),
 }
 
 pub struct PointerResizeSurfaceGrab<BackendData: Backend + 'static> {

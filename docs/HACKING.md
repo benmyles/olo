@@ -7779,14 +7779,13 @@ Terminal into a Terminal group sized by hand with a button held down
 (the pointer grabbed, as after a menu) and checks the group keeps its
 size. The fuzzer sets Dragging a Window to Left Alt in its session.
 `modifier_drag` checks that moves follow the pointer and resizes keep
-the opposite edges in place.
-`modifier_click` presses and releases the right button in one batch, then
-checks that the window stays where it was dropped after a redraw.
-It also has apps resize their own windows (`op_app_resize`: a new
-Terminal tab, closing it, a bigger or smaller text size, on a window
-as it is, zoomed, tiled or as tall as its display) and checks that
-nothing grows past its display or out of the size it was zoomed or
-tiled to; zoomed windows must stay inside the
+the opposite edges in place. `modifier_click` presses and releases the
+right button in one batch, then checks that the window stays where it
+was dropped after a redraw. It also has apps resize their own windows
+(`op_app_resize`: a new Terminal tab, closing it, a bigger or smaller
+text size, on a window as it is, zoomed, tiled or as tall as its
+display) and checks that nothing grows past its display or out of the
+size it was zoomed or tiled to; zoomed windows must stay inside the
 tiling area after every step. Every tiled window on the active display
 is checked against its tile's part (`WindowInfo::part`), reported once
 each, failing with `--tiles` (a frame and tile that part ways jump when
@@ -12482,6 +12481,13 @@ keeps the pointer.
 `nearest_edges` uses the press position in the window. The outer thirds
 select a side or corner. The middle selects the corner of the quadrant
 under the pointer.
+
+For a resize from the top or left, `place_resized_window` holds the
+opposite edges in place using the size of the buffer just committed.
+It runs after Smithay's `Window::on_commit` and keeps the anchor through
+the final commit after release. Relocating the window keeps its stacking
+order. If the window has moved since the resize last placed it, it keeps
+its new location when a late buffer changes its size.
 
 Preferences sends explicit Off when turning the gesture off, including
 through Reset, Defaults, Revert and Undo. A settings update from an older

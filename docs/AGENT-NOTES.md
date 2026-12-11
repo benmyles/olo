@@ -814,6 +814,15 @@ Learned making shortcuts of two parts (2026-11-20):
   item wanted is at the field's centre plus its offset from the current
   one, in points (`tsession click` takes points).
 
+### Geometry in a Wayland commit
+
+Smithay applies the cached surface state, runs the post-commit hooks,
+and then calls `CompositorHandler::commit` (`transaction.rs`). app_server
+refreshes `Window` geometry with `Window::on_commit` in `commit_inner`.
+Reading the window's geometry in a post-commit hook gives the previous
+buffer's size. That made top and left resizes place a window one commit
+behind (pull request #19, 2026-12-11).
+
 ### A program with no network, without root
 
 `unshare -rn PROGRAM` runs it in a network of its own with only

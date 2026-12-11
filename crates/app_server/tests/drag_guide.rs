@@ -755,6 +755,34 @@ fn a_right_click_resize_ends_when_the_client_only_acks_the_release() {
 }
 
 #[test]
+fn a_late_resize_buffer_keeps_the_move_after_release() {
+    let server = TestServer::start("2560x1600");
+    let (mut a, mut b, id, _, _) = open_pair(&server);
+    let before = wait_settled(&server, &mut [&mut a, &mut b], id).content.unwrap();
+    let Frame { x, y, width, height } = before;
+    set_drag_key(&server, DragKey::Alt);
+    a.app.defer_ack = true;
+    let corner = (x + width / 6, y + height / 6);
+    modifier_drag(&server, KEY_LEFT_ALT, BTN_RIGHT, corner, (corner.0 - 40, corner.1 - 30));
+    a.sync("release configure before the move");
+    assert_eq!(a.app.commit_size.take(), Some((width + 40, height + 30)));
+    let final_serial = a.app.configure_serial.take().expect("release configure");
+    assert_eq!(find_win(&server, id).content, Some(before));
+
+    let mid = (x + width / 2, y + height / 2);
+    modifier_drag(&server, KEY_LEFT_ALT, BTN_LEFT, mid, (mid.0 + 80, mid.1 + 55));
+    let moved = Frame { x: x + 80, y: y + 55, ..before };
+    assert_eq!(find_win(&server, id).content, Some(moved));
+
+    a.xdg_surface.ack_configure(final_serial);
+    a.app.defer_ack = false;
+    a.draw(width + 40, height + 30);
+    a.sync("final resize buffer after the move");
+    let expected = Frame { width: width + 40, height: height + 30, ..moved };
+    assert_eq!(find_win(&server, id).content, Some(expected), "the late buffer undid the move");
+}
+
+#[test]
 fn modifier_press_outside_a_dialog_reaches_the_fullscreen_window() {
     let server = TestServer::start("1280x800");
     let mut full = DragWindow::open(&server, "Garden", "example.garden", 420, 300);

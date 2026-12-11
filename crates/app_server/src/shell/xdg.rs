@@ -190,10 +190,10 @@ impl<BackendData: Backend> XdgShellHandler for AnvilState<BackendData> {
                     let mut data = data.borrow_mut();
                     // A client can skip straight to the final configure, as it
                     // does when a resize ends as soon as the button is pressed.
-                    if let ResizeState::WaitingForFinalAck(resize, serial) = data.resize_state
+                    if let ResizeState::WaitingForFinalAck(released, serial) = data.resize_state
                         && configure.serial >= serial
                     {
-                        data.resize_state = ResizeState::WaitingForCommit(resize);
+                        data.resize_state = ResizeState::WaitingForCommit(released);
                     }
                 }
             });
