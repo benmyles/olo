@@ -436,6 +436,21 @@ impl JobsPane {
         &self.list
     }
 
+    /// Put the keyboard in the Jobs view's search field (`Edit ▸ Find…`).
+    pub(crate) fn focus_search(&self, cx: &mut olo_kit::WindowCx) {
+        self.search.update(cx, |s, cx| s.focus(cx));
+    }
+
+    /// Whether the Jobs view's search field currently holds keyboard focus.
+    pub(crate) fn search_focused(&self, cx: &olo_kit::WindowCx) -> bool {
+        self.search.read(cx).is_focused(cx)
+    }
+
+    /// The Jobs view's `SearchField` child, for Edit ▸ Copy/Paste/Select All.
+    pub(crate) fn search_view(&self) -> &Child<SearchField> {
+        &self.search
+    }
+
     /// The rows of the slots' table selected (the app's slots, in their order): what a
     /// message from Status's bar is said to be about, with the job chosen.
     pub(crate) fn selected_slots(&self) -> Vec<usize> {

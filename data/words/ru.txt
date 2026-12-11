@@ -1180,6 +1180,9 @@ All
 All Actions
 Все действия
 
+All Agents Are Stopped
+Все агенты остановлены
+
 All Apps
 Все приложения
 
@@ -1210,6 +1213,9 @@ All Programs
 All Repositories
 Все репозитории
 
+All Screens Are Stopped
+Все экраны остановлены
+
 All Set
 Всё готово
 
@@ -1233,6 +1239,9 @@ All lines around the selected one. {}
 
 All of Olo’s {} words are in {}.
 Все строки Olo ({0}) доступны на языке «{1}».
+
+All screens are stopped.
+Все экраны остановлены.
 
 All these settings are for the whole computer: a change asks for an administrator’s password, and is made at once.
 Все эти настройки действуют для всего компьютера: изменение требует пароля администратора и применяется сразу.
@@ -3318,6 +3327,9 @@ Clear Both Notifications
 
 Clear Browsing Data
 Очистить историю
+
+Clear Filter
+Сбросить фильтр
 
 Clear History
 Очистить историю
@@ -5779,6 +5791,9 @@ Exit code
 Exit code {}
 Код выхода {}
 
+Exited
+Завершён
+
 Exited ({})
 Завершён ({})
 
@@ -6025,6 +6040,9 @@ File
 File Removed
 Файл удалён
 
+File manager
+Файловый менеджер
+
 File manager: {}, {}
 Файловый менеджер: {}, {}
 
@@ -6066,6 +6084,9 @@ Fill Password…
 
 Filter
 Фильтр
+
+Filter…
+Фильтр…
 
 Find
 Найти
@@ -6843,6 +6864,9 @@ Hardware Address: {}
 
 Hardware address:
 Аппаратный адрес:
+
+Harness
+Среда
 
 Harness:
 Программа:
@@ -10033,6 +10057,9 @@ No
 No Accounts in the Pool
 В пуле нет учётных записей
 
+No Agent Matches
+Агенты не найдены
+
 No Agent Screens
 Нет экранов агентов
 
@@ -10146,6 +10173,9 @@ No SSH hosts yet
 
 No Saved Groups
 Нет сохранённых групп
+
+No Screen Matches
+Экраны не найдены
 
 No Screen Selected
 Экран не выбран
@@ -10296,6 +10326,9 @@ No lines match.
 
 No matching entries
 Нет подходящих записей
+
+No matching screens.
+Подходящих экранов нет.
 
 No messages with {} yet. What you write below goes as a text message from your phone.
 Переписки с {} пока нет. Введите сообщение ниже: оно будет отправлено как SMS с вашего телефона.
@@ -10830,6 +10863,9 @@ Nothing is saved until then.
 
 Nothing is saved while Armada can’t read its settings.
 Ничего не сохраняется, пока Armada не может прочитать свои настройки.
+
+Nothing matches “{}”.
+По запросу «{}» ничего не найдено.
 
 Nothing matches.
 Ничего не найдено.
@@ -13837,6 +13873,9 @@ Running for
 Running for {}
 Работает {}
 
+Running only
+Только активные
+
 Running sudo as {}
 Запуск sudo от имени {}
 
@@ -14886,6 +14925,9 @@ Show Sidebar
 
 Show Source
 Показать источник
+
+Show Stopped
+Показать остановленные
 
 Show Toolbars
 Показать панели инструментов
@@ -18877,6 +18919,9 @@ Waiting for “{}” to allow it (its switches for this computer, in its Bluetoo
 Waiting now
 Сейчас ожидает
 
+Waiting on you
+Ждёт вас
+
 Waiting: {}
 Ожидание: {}
 
@@ -21442,6 +21487,12 @@ few: Открыты {n} экрана агентов. Нажмите для пр�
 many: Открыто {n} экранов агентов. Нажмите для просмотра.
 other: Работающие экраны агентов: {n}. Нажмите для просмотра.
 
+{n} agents
+one: {n} агент
+few: {n} агента
+many: {n} агентов
+other: {n} агентов
+
 {n} agents are cut off from the daemon: their sockets were removed and couldn’t be made again. Start them again.
 one: {n} агент отрезан от демона: его сокеты удалены, и создать их заново не удалось. Перезапустите его.
 few: {n} агента отрезаны от демона: их сокеты удалены, и создать их заново не удалось. Перезапустите их.
@@ -21772,6 +21823,12 @@ few: Ещё в очереди: {n}
 many: Ещё в очереди: {n}
 other: Ещё в очереди: {n}
 
+{n} need you
+one: {n} ждёт вас
+few: {n} ждут вас
+many: {n} ждут вас
+other: {n} ждут вас
+
 {n} new items in Activity
 one: {n} новый элемент в «Активности»
 few: {n} новых элемента в «Активности»
@@ -22024,11 +22081,35 @@ few: {n} слота
 many: {n} слотов
 other: {n} слота
 
+{n} stopped screens are hidden. Choose Show Stopped to list them.
+one: Скрыт {n} остановленный экран. Выберите «Показать остановленные», чтобы показать его.
+few: Скрыто {n} остановленных экрана. Выберите «Показать остановленные», чтобы показать их.
+many: Скрыто {n} остановленных экранов. Выберите «Показать остановленные», чтобы показать их.
+other: Скрыто {n} остановленных экранов. Выберите «Показать остановленные», чтобы показать их.
+
+{n} stopped, hidden
+one: {n} остановлен, скрыт
+few: {n} остановлены, скрыты
+many: {n} остановлено, скрыто
+other: {n} остановлено, скрыто
+
+{n} stopped, hidden.
+one: {n} остановлен, скрыт.
+few: {n} остановлены, скрыты.
+many: {n} остановлено, скрыто.
+other: {n} остановлено, скрыто.
+
 {n} sync changes to review
 one: Изменений к проверке при синхронизации: {n}
 few: Изменений к проверке при синхронизации: {n}
 many: Изменений к проверке при синхронизации: {n}
 other: Изменений к проверке при синхронизации: {n}
+
+{n} terminals
+one: {n} терминал
+few: {n} терминала
+many: {n} терминалов
+other: {n} терминалов
 
 {n} times
 one: {n} раз
@@ -22083,6 +22164,12 @@ one: {n} уже была там.
 few: {n} уже были там.
 many: {n} уже были там.
 other: {n} уже были там.
+
+{n} working
+one: {n} работает
+few: {n} работают
+many: {n} работают
+other: {n} работают
 
 {}  ·  Set up with nothing
 {}  ·  Без команды настройки

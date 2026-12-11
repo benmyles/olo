@@ -385,6 +385,7 @@ Align Left
 Align Right
 All
 All Actions
+All Agents Are Stopped
 All Apps
 All Chats
 All Default Keys
@@ -395,6 +396,7 @@ All Metric
 All Preferences
 All Programs
 All Repositories
+All Screens Are Stopped
 All Set
 All Time
 All Vaults
@@ -403,6 +405,7 @@ All agents and shells are quiet.
 All day
 All lines around the selected one. {}
 All of Olo’s {} words are in {}.
+All screens are stopped.
 All these settings are for the whole computer: a change asks for an administrator’s password, and is made at once.
 All time
 All waiting
@@ -1084,6 +1087,7 @@ Clear All Tabs
 Clear All {n} Notifications
 Clear Both Notifications
 Clear Browsing Data
+Clear Filter
 Clear History
 Clear History…
 Clear Scrollback
@@ -1886,6 +1890,7 @@ Everything else's brightness
 Everything it needs looked for, in {}.
 Exit code
 Exit code {}
+Exited
 Exited ({})
 Exited with status {}.
 Expand
@@ -1965,6 +1970,7 @@ Field:
 Fifth folder
 File
 File Removed
+File manager
 File manager: {}, {}
 File system:
 File watchers, linkers and large programs run into the kernel’s own ceilings.
@@ -1979,6 +1985,7 @@ File…
 Fill It In
 Fill Password…
 Filter
+Filter…
 Find
 Find Again
 Find Next
@@ -2238,6 +2245,7 @@ Hard
 Hardware
 Hardware Address: {}
 Hardware address:
+Harness
 Harness:
 Has
 Has failed
@@ -3295,6 +3303,7 @@ Night Mode
 Nix
 No
 No Accounts in the Pool
+No Agent Matches
 No Agent Screens
 No Agent Selected
 No Agent of {} Has a Screen
@@ -3333,6 +3342,7 @@ No Reminders
 No Rex sessions.
 No SSH hosts yet
 No Saved Groups
+No Screen Matches
 No Screen Selected
 No Screens Yet
 No Section
@@ -3383,6 +3393,7 @@ No lead to message in this project: {} starts one.
 No limit
 No lines match.
 No matching entries
+No matching screens.
 No messages with {} yet. What you write below goes as a text message from your phone.
 No mouse is connected. These settings are for any you connect.
 No new notifications
@@ -3561,6 +3572,7 @@ Nothing is pasted into {}.
 Nothing is saved until the file reads again, mended by hand or by the version that wrote it, or until you start fresh.
 Nothing is saved until then.
 Nothing is saved while Armada can’t read its settings.
+Nothing matches “{}”.
 Nothing matches.
 Nothing more today
 Nothing new
@@ -4559,6 +4571,7 @@ Running Rex’s installer as {}
 Running Sessions
 Running for
 Running for {}
+Running only
 Running sudo as {}
 Running systemctl as {}
 Running, started again once
@@ -4904,6 +4917,7 @@ Show Ruler
 Show Shortcuts
 Show Sidebar
 Show Source
+Show Stopped
 Show Toolbars
 Show a window from its tab's menu (right-click its title) or its row in Deskbar: Show on AirPlay. Play a film from Viewer or Tracker: Play On.
 Show banners for:
@@ -6213,6 +6227,7 @@ Waiting for {} sign-in URL from host…
 Waiting for {}…
 Waiting for “{}” to allow it (its switches for this computer, in its Bluetooth settings).
 Waiting now
+Waiting on you
 Waiting: {}
 Waits for Codex until {}
 Waits less than
@@ -7030,6 +7045,7 @@ your own picture
 {n} accounts added.
 {n} accounts updated.
 {n} agent screens are running. Click to watch them.
+{n} agents
 {n} agents are cut off from the daemon: their sockets were removed and couldn’t be made again. Start them again.
 {n} agents carried on where they left off.
 {n} agents need you: an approval, a question or a sign-in
@@ -7085,6 +7101,7 @@ your own picture
 {n} minutes ago
 {n} more lines aren’t shown: it isn’t offered to copy.
 {n} more waiting
+{n} need you
 {n} new items in Activity
 {n} new items on Agent Pins
 {n} new notifications
@@ -7127,7 +7144,11 @@ your own picture
 {n} sessions there.
 {n} shares, control among them. Click to stop them.
 {n} slots
+{n} stopped screens are hidden. Choose Show Stopped to list them.
+{n} stopped, hidden
+{n} stopped, hidden.
 {n} sync changes to review
+{n} terminals
 {n} times
 {n} to come
 {n} to do
@@ -7137,6 +7158,7 @@ your own picture
 {n} waiting in their apps
 {n} weeks
 {n} were already there.
+{n} working
 {}  ·  Set up with nothing
 {}  ·  Set up with {}
 {} (AV1 and VP9)

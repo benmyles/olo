@@ -1168,6 +1168,9 @@ Todos
 All Actions
 Todas as ações
 
+All Agents Are Stopped
+Todos os agentes estão parados
+
 All Apps
 Todos os apps
 
@@ -1198,6 +1201,9 @@ Todos os programas
 All Repositories
 Todos os repositórios
 
+All Screens Are Stopped
+Todas as telas estão paradas
+
 All Set
 Tudo pronto
 
@@ -1221,6 +1227,9 @@ Todas as linhas ao redor da selecionada. {}
 
 All of Olo’s {} words are in {}.
 As {} palavras do Olo estão disponíveis em {}.
+
+All screens are stopped.
+Todas as telas estão paradas.
 
 All these settings are for the whole computer: a change asks for an administrator’s password, and is made at once.
 Todos estes ajustes valem para o computador inteiro: uma alteração pede a senha de um administrador e vale na hora.
@@ -3278,6 +3287,9 @@ Limpar ambas as notificações
 
 Clear Browsing Data
 Limpar dados de navegação
+
+Clear Filter
+Limpar filtro
 
 Clear History
 Limpar histórico
@@ -5703,6 +5715,9 @@ Código de saída
 Exit code {}
 Código de saída {}
 
+Exited
+Encerrado
+
 Exited ({})
 Encerrado ({})
 
@@ -5943,6 +5958,9 @@ Arquivo
 File Removed
 Arquivo removido
 
+File manager
+Gerenciador de arquivos
+
 File manager: {}, {}
 Gerenciador de arquivos: {}, {}
 
@@ -5984,6 +6002,9 @@ Preencher senha…
 
 Filter
 Filtrar
+
+Filter…
+Filtrar…
 
 Find
 Buscar
@@ -6761,6 +6782,9 @@ Endereço de hardware: {}
 
 Hardware address:
 Endereço de hardware:
+
+Harness
+Programa
 
 Harness:
 Programa:
@@ -9939,6 +9963,9 @@ Não
 No Accounts in the Pool
 Nenhuma conta no pool
 
+No Agent Matches
+Nenhum agente corresponde
+
 No Agent Screens
 Nenhuma tela de agente
 
@@ -10052,6 +10079,9 @@ Nenhum host SSH ainda
 
 No Saved Groups
 Nenhum grupo salvo
+
+No Screen Matches
+Nenhuma tela corresponde
 
 No Screen Selected
 Nenhuma tela selecionada
@@ -10202,6 +10232,9 @@ Nenhuma linha corresponde.
 
 No matching entries
 Nenhuma entrada correspondente
+
+No matching screens.
+Nenhuma tela correspondente.
 
 No messages with {} yet. What you write below goes as a text message from your phone.
 Ainda não há mensagens com {}. O que você escrever abaixo será enviado por SMS pelo seu celular.
@@ -10736,6 +10769,9 @@ Até lá, nada é salvo.
 
 Nothing is saved while Armada can’t read its settings.
 Nada é salvo enquanto o Armada não conseguir ler suas configurações.
+
+Nothing matches “{}”.
+Nada corresponde a “{}”.
 
 Nothing matches.
 Nada corresponde.
@@ -13735,6 +13771,9 @@ Executando há
 Running for {}
 Em execução há {}
 
+Running only
+Somente em execução
+
 Running sudo as {}
 Executando sudo como {}
 
@@ -14774,6 +14813,9 @@ Mostrar barra lateral
 
 Show Source
 Mostrar código-fonte
+
+Show Stopped
+Mostrar parados
 
 Show Toolbars
 Mostrar barras de ferramentas
@@ -18723,6 +18765,9 @@ Aguardando autorização de “{}”. Ative as permissões deste computador nos 
 Waiting now
 Aguardando agora
 
+Waiting on you
+Aguardando você
+
 Waiting: {}
 Aguardando: {}
 
@@ -21212,6 +21257,10 @@ other: {n} contas atualizadas.
 one: {n} tela de agente em execução. Clique para acompanhar.
 other: {n} telas de agente em execução. Clique para acompanhar.
 
+{n} agents
+one: {n} agente
+other: {n} agentes
+
 {n} agents are cut off from the daemon: their sockets were removed and couldn’t be made again. Start them again.
 one: {n} agente está isolado do daemon: os sockets dele foram removidos e não puderam ser criados de novo. Inicie-o de novo.
 other: {n} agentes estão isolados do daemon: os sockets deles foram removidos e não puderam ser criados de novo. Inicie-os de novo.
@@ -21432,6 +21481,10 @@ other: Mais {n} linhas não são mostradas: não é oferecido para copiar.
 one: mais {n} aguardando
 other: mais {n} aguardando
 
+{n} need you
+one: {n} precisa de você
+other: {n} precisam de você
+
 {n} new items in Activity
 one: {n} item novo em Atividade
 other: {n} itens novos em Atividade
@@ -21600,9 +21653,25 @@ other: {n} compartilhamentos, incluindo controle. Clique para parar.
 one: {n} vaga
 other: {n} vagas
 
+{n} stopped screens are hidden. Choose Show Stopped to list them.
+one: {n} tela parada está oculta. Escolha Mostrar parados para exibi-la.
+other: {n} telas paradas estão ocultas. Escolha Mostrar parados para exibi-las.
+
+{n} stopped, hidden
+one: {n} parado, oculto
+other: {n} parados, ocultos
+
+{n} stopped, hidden.
+one: {n} parado, oculto.
+other: {n} parados, ocultos.
+
 {n} sync changes to review
 one: {n} alteração para revisar na sincronização
 other: {n} alterações para revisar na sincronização
+
+{n} terminals
+one: {n} terminal
+other: {n} terminais
 
 {n} times
 one: {n} vez
@@ -21639,6 +21708,10 @@ other: {n} semanas
 {n} were already there.
 one: {n} já estava lá.
 other: {n} já estavam lá.
+
+{n} working
+one: {n} trabalhando
+other: {n} trabalhando
 
 {}  ·  Set up with nothing
 {}  ·  Sem comando de configuração

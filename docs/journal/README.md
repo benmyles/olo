@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-10
 
+### Olo Agent Armada: project sidebar filter, tree folding, and stopped-row hiding
+
+*23:40* — The project sidebar adds a compact filter field and Filter menu above the tree, hides stopped agents by default with a hidden-count strip below the list, and lets parents fold with disclosure latches while hoisting warning and error marks from hidden descendants. Agent Screens uses the same filter control and hides stopped screens by default.
+
+![Olo Agent Armada: project sidebar filter, tree folding, and stopped-row hiding](2026-12-10/234029-olo-agent-armada-project-sidebar-filter-tree-fol.png)
+
 ### Armada: Activity tab split pane with item previews
 
 *23:33* — The Activity tab now shares Status's resizable split pane and divider, with its own saved height and collapsed state and automatic give-way in short windows. Selecting an item previews it whole by kind: pictures fit 1:1 to the room left by their full note, code and text files show the note in the body face above a scrollable reader, non-text files show a single sunken card, pins draw live as in Agent Pins, jobs show their ended status and ANSI-stripped tail with Show in Jobs, and questions, approvals, decisions, and person actions show their full words and localized responses (request 98).

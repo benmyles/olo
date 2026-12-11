@@ -1168,6 +1168,9 @@ Alle
 All Actions
 Alle Aktionen
 
+All Agents Are Stopped
+Alle Agenten sind gestoppt
+
 All Apps
 Alle Apps
 
@@ -1198,6 +1201,9 @@ Alle Programme
 All Repositories
 Alle Repositorys
 
+All Screens Are Stopped
+Alle Bildschirme sind gestoppt
+
 All Set
 Alles bereit
 
@@ -1221,6 +1227,9 @@ Alle Zeilen um die ausgewählte. {}
 
 All of Olo’s {} words are in {}.
 Alle {} Wörter von Olo gibt es auf {}.
+
+All screens are stopped.
+Alle Bildschirme sind gestoppt.
 
 All these settings are for the whole computer: a change asks for an administrator’s password, and is made at once.
 Alle diese Einstellungen gelten für den ganzen Computer: Eine Änderung verlangt das Passwort eines Administrators und wird sofort wirksam.
@@ -3278,6 +3287,9 @@ Beide Mitteilungen löschen
 
 Clear Browsing Data
 Browserdaten löschen
+
+Clear Filter
+Filter leeren
 
 Clear History
 Verlauf löschen
@@ -5703,6 +5715,9 @@ Exit-Code
 Exit code {}
 Exit-Code {}
 
+Exited
+Beendet
+
 Exited ({})
 Beendet ({})
 
@@ -5943,6 +5958,9 @@ Ablage
 File Removed
 Datei entfernt
 
+File manager
+Dateimanager
+
 File manager: {}, {}
 Dateimanager: {}, {}
 
@@ -5984,6 +6002,9 @@ Passwort eintragen …
 
 Filter
 Filter
+
+Filter…
+Filtern…
 
 Find
 Suchen
@@ -6761,6 +6782,9 @@ Hardware-Adresse: {}
 
 Hardware address:
 Hardwareadresse:
+
+Harness
+Programm
 
 Harness:
 Programm:
@@ -9939,6 +9963,9 @@ Nein
 No Accounts in the Pool
 Keine Konten im Pool
 
+No Agent Matches
+Kein Agent passt
+
 No Agent Screens
 Keine Agenten-Bildschirme
 
@@ -10052,6 +10079,9 @@ Noch keine SSH-Hosts
 
 No Saved Groups
 Keine gesicherten Gruppen
+
+No Screen Matches
+Kein Bildschirm passt
 
 No Screen Selected
 Kein Bildschirm ausgewählt
@@ -10202,6 +10232,9 @@ Keine Zeilen passen.
 
 No matching entries
 Keine passenden Einträge
+
+No matching screens.
+Keine passenden Bildschirme.
 
 No messages with {} yet. What you write below goes as a text message from your phone.
 Noch keine Nachrichten mit {}. Was Sie unten schreiben, geht als SMS von Ihrem Telefon.
@@ -10736,6 +10769,9 @@ Bis dahin wird nichts gesichert.
 
 Nothing is saved while Armada can’t read its settings.
 Nichts wird gesichert, solange Armada seine Einstellungen nicht lesen kann.
+
+Nothing matches “{}”.
+Nichts passt zu „{}“.
 
 Nothing matches.
 Nichts passt.
@@ -13735,6 +13771,9 @@ Läuft seit
 Running for {}
 Läuft seit {}
 
+Running only
+Nur laufende
+
 Running sudo as {}
 sudo wird als {} ausgeführt
 
@@ -14774,6 +14813,9 @@ Seitenleiste zeigen
 
 Show Source
 Quelltext zeigen
+
+Show Stopped
+Gestoppte zeigen
 
 Show Toolbars
 Symbolleisten zeigen
@@ -18723,6 +18765,9 @@ Warten, bis „{}“ es erlaubt (seine Schalter für diesen Computer in seinen B
 Waiting now
 Wartet gerade
 
+Waiting on you
+Wartet auf Sie
+
 Waiting: {}
 Wartet: {}
 
@@ -21212,6 +21257,10 @@ other: {n} Konten aktualisiert.
 one: Ein Agenten-Bildschirm läuft. Klicken, um ihn anzusehen.
 other: {n} Agenten-Bildschirme laufen. Klicken, um sie anzusehen.
 
+{n} agents
+one: {n} Agent
+other: {n} Agenten
+
 {n} agents are cut off from the daemon: their sockets were removed and couldn’t be made again. Start them again.
 one: {n} Agent ist vom Daemon abgeschnitten: Seine Sockets wurden entfernt und konnten nicht neu angelegt werden. Starten Sie ihn neu.
 other: {n} Agenten sind vom Daemon abgeschnitten: Ihre Sockets wurden entfernt und konnten nicht neu angelegt werden. Starten Sie sie neu.
@@ -21432,6 +21481,10 @@ other: {n} weitere Zeilen werden nicht gezeigt: es wird nicht zum Kopieren angeb
 one: {n} weitere wartet
 other: {n} weitere warten
 
+{n} need you
+one: {n} braucht Sie
+other: {n} brauchen Sie
+
 {n} new items in Activity
 one: {n} neuer Eintrag in der Aktivität
 other: {n} neue Einträge in der Aktivität
@@ -21600,9 +21653,25 @@ other: {n} Freigaben, darunter mit Steuerung. Klicken, um sie zu beenden.
 one: {n} Slot
 other: {n} Slots
 
+{n} stopped screens are hidden. Choose Show Stopped to list them.
+one: {n} gestoppter Bildschirm ist verborgen. Wählen Sie „Gestoppte zeigen“, um ihn anzuzeigen.
+other: {n} gestoppte Bildschirme sind verborgen. Wählen Sie „Gestoppte zeigen“, um sie anzuzeigen.
+
+{n} stopped, hidden
+one: {n} gestoppt, verborgen
+other: {n} gestoppt, verborgen
+
+{n} stopped, hidden.
+one: {n} gestoppt, verborgen.
+other: {n} gestoppt, verborgen.
+
 {n} sync changes to review
 one: {n} Synchronisierungsänderung zu prüfen
 other: {n} Synchronisierungsänderungen zu prüfen
+
+{n} terminals
+one: {n} Terminal
+other: {n} Terminals
 
 {n} times
 one: {n}-mal
@@ -21639,6 +21708,10 @@ other: {n} Wochen
 {n} were already there.
 one: {n} war schon dort.
 other: {n} waren schon dort.
+
+{n} working
+one: {n} arbeitet
+other: {n} arbeiten
 
 {}  ·  Set up with nothing
 {}  ·  Ohne Einrichtung

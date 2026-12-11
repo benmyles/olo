@@ -1168,6 +1168,9 @@ All
 All Actions
 सभी कार्रवाइयाँ
 
+All Agents Are Stopped
+सभी एजेंट रुके हुए हैं
+
 All Apps
 सभी ऐप
 
@@ -1198,6 +1201,9 @@ All Programs
 All Repositories
 सभी रिपॉज़िटरी
 
+All Screens Are Stopped
+सभी स्क्रीन रुकी हुई हैं
+
 All Set
 सब तैयार
 
@@ -1221,6 +1227,9 @@ All lines around the selected one. {}
 
 All of Olo’s {} words are in {}.
 Olo के सभी {0} संदेश {1} में उपलब्ध हैं।
+
+All screens are stopped.
+सभी स्क्रीन रुकी हुई हैं।
 
 All these settings are for the whole computer: a change asks for an administrator’s password, and is made at once.
 ये सभी सेटिंग पूरे कंप्यूटर के लिए हैं: बदलाव के लिए व्यवस्थापक का पासवर्ड चाहिए, और वह तुरंत लागू होता है।
@@ -3278,6 +3287,9 @@ Clear Both Notifications
 
 Clear Browsing Data
 ब्राउज़िंग डेटा मिटाएँ
+
+Clear Filter
+फ़िल्टर साफ़ करें
 
 Clear History
 इतिहास साफ़ करें
@@ -5703,6 +5715,9 @@ Exit code
 Exit code {}
 एग्ज़िट कोड {}
 
+Exited
+समाप्त
+
 Exited ({})
 बाहर निकला ({})
 
@@ -5943,6 +5958,9 @@ File
 File Removed
 फ़ाइल हटा दी गई
 
+File manager
+फ़ाइल प्रबंधक
+
 File manager: {}, {}
 फ़ाइल मैनेजर: {}, {}
 
@@ -5984,6 +6002,9 @@ Fill Password…
 
 Filter
 फ़िल्टर
+
+Filter…
+फ़िल्टर…
 
 Find
 खोजें
@@ -6761,6 +6782,9 @@ Hardware Address: {}
 
 Hardware address:
 हार्डवेयर पता:
+
+Harness
+हार्नेस
 
 Harness:
 प्रोग्राम:
@@ -9939,6 +9963,9 @@ No
 No Accounts in the Pool
 पूल में कोई खाता नहीं
 
+No Agent Matches
+कोई एजेंट मेल नहीं खाता
+
 No Agent Screens
 कोई एजेंट स्क्रीन नहीं
 
@@ -10052,6 +10079,9 @@ No SSH hosts yet
 
 No Saved Groups
 कोई सहेजा समूह नहीं
+
+No Screen Matches
+कोई स्क्रीन मेल नहीं खाती
 
 No Screen Selected
 कोई स्क्रीन नहीं चुनी गई
@@ -10202,6 +10232,9 @@ No lines match.
 
 No matching entries
 कोई मिलती प्रविष्टि नहीं
+
+No matching screens.
+कोई मेल खाती स्क्रीन नहीं।
 
 No messages with {} yet. What you write below goes as a text message from your phone.
 {} के साथ अभी कोई संदेश नहीं है। नीचे लिखा संदेश आपके फ़ोन से SMS के रूप में जाएगा।
@@ -10736,6 +10769,9 @@ Nothing is saved until then.
 
 Nothing is saved while Armada can’t read its settings.
 जब तक Armada अपनी सेटिंग नहीं पढ़ पाता, कुछ भी सहेजा नहीं जाता।
+
+Nothing matches “{}”.
+“{}” से कुछ मेल नहीं खाता।
 
 Nothing matches.
 कुछ मेल नहीं खाता।
@@ -13735,6 +13771,9 @@ Running for
 Running for {}
 {} से चल रहा है
 
+Running only
+केवल चल रहे
+
 Running sudo as {}
 {} के रूप में sudo चल रहा है
 
@@ -14774,6 +14813,9 @@ Show Sidebar
 
 Show Source
 स्रोत दिखाएँ
+
+Show Stopped
+रुके हुए दिखाएँ
 
 Show Toolbars
 टूलबार दिखाएँ
@@ -18723,6 +18765,9 @@ Waiting for “{}” to allow it (its switches for this computer, in its Bluetoo
 Waiting now
 अभी प्रतीक्षा में
 
+Waiting on you
+आपकी प्रतीक्षा में
+
 Waiting: {}
 प्रतीक्षा में: {}
 
@@ -21212,6 +21257,10 @@ other: {n} खाते अपडेट हुए।
 one: {n} एजेंट स्क्रीन चल रही है। देखने के लिए क्लिक करें।
 other: {n} एजेंट स्क्रीन चल रही हैं। देखने के लिए क्लिक करें।
 
+{n} agents
+one: {n} एजेंट
+other: {n} एजेंट
+
 {n} agents are cut off from the daemon: their sockets were removed and couldn’t be made again. Start them again.
 one: {n} एजेंट डेमन से कट गया है: उसके सॉकेट हटा दिए गए और फिर से नहीं बनाए जा सके। उसे फिर से शुरू करें।
 other: {n} एजेंट डेमन से कट गए हैं: उनके सॉकेट हटा दिए गए और फिर से नहीं बनाए जा सके। उन्हें फिर से शुरू करें।
@@ -21432,6 +21481,10 @@ other: {n} और पंक्तियाँ नहीं दिखाई ग�
 one: {n} और प्रतीक्षा में
 other: {n} और प्रतीक्षा में
 
+{n} need you
+one: {n} को आपकी ज़रूरत है
+other: {n} को आपकी ज़रूरत है
+
 {n} new items in Activity
 one: गतिविधि में {n} नया आइटम
 other: गतिविधि में {n} नए आइटम
@@ -21600,9 +21653,25 @@ other: {n} साझाकरण चालू हैं, नियंत्र�
 one: {n} स्लॉट
 other: {n} स्लॉट
 
+{n} stopped screens are hidden. Choose Show Stopped to list them.
+one: {n} रुकी हुई स्क्रीन छिपी है। इसे देखने के लिए रुके हुए दिखाएँ चुनें।
+other: {n} रुकी हुई स्क्रीन छिपी हैं। उन्हें देखने के लिए रुके हुए दिखाएँ चुनें।
+
+{n} stopped, hidden
+one: {n} रुका, छिपा
+other: {n} रुके, छिपे
+
+{n} stopped, hidden.
+one: {n} रुका, छिपा।
+other: {n} रुके, छिपे।
+
 {n} sync changes to review
 one: समीक्षा के लिए सिंक का {n} बदलाव
 other: समीक्षा के लिए सिंक के {n} बदलाव
+
+{n} terminals
+one: {n} टर्मिनल
+other: {n} टर्मिनल
 
 {n} times
 one: {n} बार
@@ -21639,6 +21708,10 @@ other: {n} हफ़्ते
 {n} were already there.
 one: {n} पहले से वहाँ था।
 other: {n} पहले से वहाँ थे।
+
+{n} working
+one: {n} कार्यरत
+other: {n} कार्यरत
 
 {}  ·  Set up with nothing
 {}  ·  कोई सेटअप कमांड नहीं

@@ -1162,6 +1162,9 @@ All
 All Actions
 所有操作
 
+All Agents Are Stopped
+所有智能体均已停止
+
 All Apps
 所有应用
 
@@ -1192,6 +1195,9 @@ All Programs
 All Repositories
 所有仓库
 
+All Screens Are Stopped
+所有屏幕均已停止
+
 All Set
 全部就绪
 
@@ -1215,6 +1221,9 @@ All lines around the selected one. {}
 
 All of Olo’s {} words are in {}.
 Olo 的 {0} 条文案均已译为{1}。
+
+All screens are stopped.
+所有屏幕均已停止。
 
 All these settings are for the whole computer: a change asks for an administrator’s password, and is made at once.
 这些设置都作用于整台电脑：更改需要管理员密码，并会立即生效。
@@ -3258,6 +3267,9 @@ Clear Both Notifications
 
 Clear Browsing Data
 清除浏览数据
+
+Clear Filter
+清除筛选
 
 Clear History
 清除历史记录
@@ -5665,6 +5677,9 @@ Exit code
 Exit code {}
 退出码 {}
 
+Exited
+已退出
+
 Exited ({})
 已退出（{}）
 
@@ -5902,6 +5917,9 @@ File
 File Removed
 文件已移除
 
+File manager
+文件管理器
+
 File manager: {}, {}
 文件管理器：{}，{}
 
@@ -5943,6 +5961,9 @@ Fill Password…
 
 Filter
 筛选
+
+Filter…
+筛选…
 
 Find
 查找
@@ -6720,6 +6741,9 @@ Hardware Address: {}
 
 Hardware address:
 硬件地址：
+
+Harness
+运行环境
 
 Harness:
 程序：
@@ -9892,6 +9916,9 @@ No
 No Accounts in the Pool
 池中没有账户
 
+No Agent Matches
+没有匹配的智能体
+
 No Agent Screens
 没有智能体屏幕
 
@@ -10005,6 +10032,9 @@ No SSH hosts yet
 
 No Saved Groups
 没有已保存的组
+
+No Screen Matches
+没有匹配的屏幕
 
 No Screen Selected
 未选择屏幕
@@ -10155,6 +10185,9 @@ No lines match.
 
 No matching entries
 无匹配项
+
+No matching screens.
+没有匹配的屏幕。
 
 No messages with {} yet. What you write below goes as a text message from your phone.
 尚未与 {} 互发消息。下方输入的内容将由您的手机作为短信发送。
@@ -10689,6 +10722,9 @@ Nothing is saved until then.
 
 Nothing is saved while Armada can’t read its settings.
 在 Armada 无法读取其设置期间，不会保存任何内容。
+
+Nothing matches “{}”.
+没有与“{}”匹配的内容。
 
 Nothing matches.
 没有匹配项。
@@ -13684,6 +13720,9 @@ Running for
 Running for {}
 已运行 {}
 
+Running only
+仅运行中
+
 Running sudo as {}
 正在以 {} 身份运行 sudo
 
@@ -14718,6 +14757,9 @@ Show Sidebar
 
 Show Source
 显示源
+
+Show Stopped
+显示已停止
 
 Show Toolbars
 显示工具栏
@@ -18646,6 +18688,9 @@ Waiting for “{}” to allow it (its switches for this computer, in its Bluetoo
 Waiting now
 正在等待
 
+Waiting on you
+等待您的操作
+
 Waiting: {}
 正在等待：{}
 
@@ -21097,6 +21142,9 @@ other: 已更新 {n} 个账户。
 {n} agent screens are running. Click to watch them.
 other: 有 {n} 个智能体屏幕正在运行。点击查看。
 
+{n} agents
+other: {n} 个智能体
+
 {n} agents are cut off from the daemon: their sockets were removed and couldn’t be made again. Start them again.
 other: {n} 个智能体已与守护进程断开：它们的套接字已被删除，且无法重新创建。请重新启动它们。
 
@@ -21262,6 +21310,9 @@ other: 还有 {n} 行未显示：不提供复制。
 {n} more waiting
 other: 另有 {n} 项正在等待
 
+{n} need you
+other: {n} 个待处理
+
 {n} new items in Activity
 other: “活动”中有 {n} 个新项目
 
@@ -21388,8 +21439,20 @@ other: 有 {n} 项共享，其中包括远程控制。点击停止。
 {n} slots
 other: {n} 个插槽
 
+{n} stopped screens are hidden. Choose Show Stopped to list them.
+other: 已隐藏 {n} 个已停止的屏幕。选择“显示已停止”以列出它们。
+
+{n} stopped, hidden
+other: {n} 个已停止（已隐藏）
+
+{n} stopped, hidden.
+other: {n} 个已停止（已隐藏）。
+
 {n} sync changes to review
 other: 有 {n} 项同步更改待确认
+
+{n} terminals
+other: {n} 个终端
 
 {n} times
 other: {n} 次
@@ -21417,6 +21480,9 @@ other: {n} 周
 
 {n} were already there.
 other: {n} 个已在那里。
+
+{n} working
+other: {n} 个工作中
 
 {}  ·  Set up with nothing
 {}  ·  无初始化命令

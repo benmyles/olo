@@ -45985,6 +45985,56 @@ in it is a fixture, a demo or a painted stand-in):
     the last `PART_LEFT` (two minutes: a live transfer writes at least
     once a `STALL`) is taken, each file is checked against its row by
     id as it goes, and a database that can't be read sweeps nothing.
+- **Project sidebar search, filters, stopped-row hiding, and folding**
+  (`apps/armada/src/sidebar_filter.rs`, requests 104, 110, 120, and
+  136). Filtering, stopped-row hiding, ancestor keeping, and fold
+  summaries run over a row-kind abstraction (`RowKind`, `RowKey`,
+  `TreeRowInput`, `build_tree_view`) rather than `AgentView` alone, so
+  later row kinds (such as an agent's screens under request 143) join
+  the same filter and Show Stopped toggle without a second path.
+  `agent_matches_words` and `agent_matches_query` are exposed within the
+  crate for request 105's command palette.
+  - *Shared compact filter control (`filter_row`):* One 24 pt row
+    combining `olo_kit::search::SearchField` (`"Filter…"`) and a raised
+    Filter menu button (`ComboBox`) so it fits cleanly down to
+    `SIDEBAR_MIN` (204 pt) and Agent Screens' 216 pt column in all 13
+    languages. Uses the same `olo_kit::search` query language as Status
+    ▸ Jobs (`state:`, `harness:`, `tag:` when tags exist, `-exclusions`,
+    `"quoted phrases"`). `Edit ▸ Find…` (⌘F) focuses the active tab's
+    search field (Jobs, Agent Screens) when it has one, else the
+    sidebar's; `Edit ▸ Copy`, `Paste`, and `Select All` (and their
+    shortcut keys) act on the focused search field via `edit_field`,
+    enabled by its selection and text, and never send bytes to the
+    agent's terminal; `Down` in the field moves focus into the list once
+    suggestions are closed; `Escape` closes suggestions, then clears,
+    then blurs.
+  - *Stopped rows hidden by default:* `!agent.state.is_live()`
+    (`Stopped`, `Exited`, `Done`) for agents and terminals and
+    `state != Running && !controlled` for Agent Screens are hidden by
+    default (`sidebar_show_stopped`, `screens_show_stopped`, saved
+    independently in `SavedWindowState` across project switches and
+    restarts; search text resets on project switch). Idle agents count
+    as running. A running child keeps its stopped parent visible so the
+    tree stays connected; a shown agent or screen stays visible when it
+    stops until another is chosen. Hidden counts are always shown
+    (`"{n} stopped, hidden"` with `Show` under the tree, and in Agent
+    Screens' header and all-stopped empty state). `Select All` on Agent
+    Screens selects visible rows only. Tab badges always count the whole
+    project, never filtered rows.
+  - *Tree folding:* Parent rows with visible children draw
+    `style::latch` at row start (leaf rows have no latch and no gap).
+    Clicking the latch folds or expands without stealing selection or
+    terminal focus; Option-click folds or expands the entire subtree;
+    `Left`/`Right` fold, expand, or move between parent and child;
+    `View ▸ Collapse All` and `Expand All` act on the active project.
+    Folded parents summarize hidden descendants (`"{n} agents, {n}
+    working, {n} need you · {n} stopped, hidden"`) and hoist warning or
+    error marks from hidden descendants. Folding over the selected agent
+    keeps it shown in the Agent tab and lights its folded parent row;
+    jumping to a folded agent (`choose_agent`) unfolds its ancestors.
+    Active search queries temporarily open folded branches containing
+    matches and restore saved folds when cleared. Folds persist per
+    `(host, project)` in `SavedWindowState`.
 - **Agent Screens** (`screens_tab.rs`, `screens_host.rs`; the daemon's
   `screens.rs`). A host's screens are Olo's real Agent Screens. The app
   puts Olo's helper for hosts under the account (`crates/rex-link-carried`

@@ -138,6 +138,24 @@ pub struct ScreensPane {
     /// pane took an agent's screen to have done nothing, and every Stop was refused.
     agent_follows: BTreeMap<String, Arc<crate::screens_host::Following>>,
     agent_told: BTreeMap<String, HostScreen>,
+    /// Shared search field over screen names and assigned agents (request 136).
+    search: Child<olo_kit::search::SearchField>,
+    /// Active search query text (kept across reload; reset on project switch).
+    query: String,
+    /// Whether stopped screens are shown in the list (default false; kept per person across
+    /// project switches and restarts, separate from the sidebar's Show Stopped).
+    show_stopped: bool,
+    /// A screen that was chosen and then stopped while shown: stays visible until another
+    /// screen is chosen or the project changes.
+    kept_stopped: Option<String>,
+    /// Total screens in scope (project + account) before stopped-hiding and search.
+    total_screens: usize,
+    /// Total running screens in scope (for the header count).
+    running_total: usize,
+    /// Stopped screens currently hidden because `show_stopped` is false.
+    hidden_stopped: usize,
+    /// Total stopped screens in scope (for the Filter menu count).
+    stopped_total: usize,
 }
 
 impl Drop for ScreensPane {
@@ -151,8 +169,15 @@ impl Drop for ScreensPane {
     }
 }
 
-impl Default for ScreensPane {
-    fn default() -> Self {
+impl ScreensPane {
+    pub(crate) fn new(query: String, show_stopped: bool, cx: &mut Cx<ArmadaApp>) -> Self {
+        let search = olo_kit::search::search_field(cx, "Filter…");
+        search.update(cx, |s, cx| s.set_text(query.clone(), cx));
+        cx.subscribe(&search, |app: &mut ArmadaApp, ev: &olo_kit::search::SearchEvent, cx| {
+            if let olo_kit::search::SearchEvent::Changed = ev {
+                app.message(Msg::Screens(ScreensMsg::Searched), cx);
+            }
+        });
         ScreensPane {
             host: None,
             helper: Helper::NotAsked,
@@ -180,7 +205,101 @@ impl Default for ScreensPane {
             telling: 0,
             agent_follows: BTreeMap::new(),
             agent_told: BTreeMap::new(),
+            search,
+            query,
+            show_stopped,
+            kept_stopped: None,
+            total_screens: 0,
+            running_total: 0,
+            hidden_stopped: 0,
+            stopped_total: 0,
         }
+    }
+
+    /// Reset host-specific state when switching hosts while preserving the person's
+    /// `search` view and `show_stopped` preference.
+    fn reset_for_host(&mut self, host_id: String, cx: &mut Cx<ArmadaApp>) {
+        if let Some(f) = self.following.take() {
+            f.stop();
+        }
+        for f in std::mem::take(&mut self.agent_follows).into_values() {
+            f.stop();
+        }
+        self.telling += 1;
+        self.host = Some(host_id);
+        self.helper = Helper::NotAsked;
+        self.opener = None;
+        self.status = None;
+        self.account.clear();
+        self.screens.clear();
+        self.rows.clear();
+        self.elsewhere = 0;
+        self.picked.clear();
+        self.anchor = None;
+        self.cursor = None;
+        self.before = (Vec::new(), None, None);
+        self.pick_first = true;
+        self.pane = None;
+        self.shown = None;
+        self.shown_source = None;
+        self.caps = Arc::new(HostProtocolCache::new());
+        if let Some(tick) = self.install.take().and_then(|i| i.tick) {
+            cx.cancel(tick);
+        }
+        self.failed = None;
+        self.busy = None;
+        self.want = None;
+        self.agent_told.clear();
+        self.kept_stopped = None;
+        self.total_screens = 0;
+        self.running_total = 0;
+        self.hidden_stopped = 0;
+        self.stopped_total = 0;
+    }
+
+    pub(crate) fn query(&self) -> &str {
+        &self.query
+    }
+
+    pub(crate) fn show_stopped(&self) -> bool {
+        self.show_stopped
+    }
+
+    pub(crate) fn has_any_screens(&self) -> bool {
+        self.total_screens > 0
+    }
+
+    pub(crate) fn focus_search(&self, cx: &mut olo_kit::WindowCx) {
+        self.search.update(cx, |s, cx| s.focus(cx));
+    }
+
+    pub(crate) fn search_focused(&self, cx: &olo_kit::WindowCx) -> bool {
+        self.search.read(cx).is_focused(cx)
+    }
+
+    /// The Agent Screens tab's `SearchField` child, for Edit ▸ Copy/Paste/Select All.
+    pub(crate) fn search_view(&self) -> &Child<olo_kit::search::SearchField> {
+        &self.search
+    }
+
+    #[cfg(test)]
+    pub(crate) fn selected_count(&self) -> usize {
+        self.picked.len()
+    }
+
+    /// A project switch clears the screens search text and any kept-stopped screen while
+    /// preserving the person's `show_stopped` preference.
+    pub(crate) fn project_changed(&mut self, cx: &mut Cx<ArmadaApp>) {
+        self.query.clear();
+        self.search.update(cx, |s, cx| s.set_text("", cx));
+        self.kept_stopped = None;
+    }
+
+    #[cfg(test)]
+    pub(crate) fn seed_ready_for_test(&mut self, account: Vec<HostScreen>) {
+        self.helper = Helper::Ready(HelperSays::default());
+        self.status = Some(HostScreenStatus { installed: Some("0.1.0".into()), ..Default::default() });
+        self.account = account;
     }
 }
 
@@ -213,6 +332,12 @@ pub enum ScreensMsg {
     /// New Screen's screen started, or why not.
     Started(Result<(), String>),
     NameTyped,
+    /// Screens search field changed by typing or clear.
+    Searched,
+    /// Screens search text set from the Filter menu or Clear Filter button.
+    Filtered(String),
+    /// Toggle whether stopped screens are shown in the list.
+    ShowStopped(bool),
 }
 
 /// What is done to the screens selected.
@@ -422,10 +547,7 @@ impl ArmadaApp {
         let (Some(conn), Some(host_id)) = (self.conn.clone(), self.connected_host_id.clone()) else { return };
         if self.screens_pane.host.as_deref() != Some(host_id.as_str()) {
             // (Another host's: its telling stopped, and a count no earlier telling had.)
-            let telling = self.screens_pane.telling + 1;
-            self.screens_pane = ScreensPane::default();
-            self.screens_pane.host = Some(host_id.clone());
-            self.screens_pane.telling = telling;
+            self.screens_pane.reset_for_host(host_id.clone(), cx);
         }
         if !matches!(self.screens_pane.helper, Helper::NotAsked) {
             return;
@@ -745,22 +867,79 @@ impl ArmadaApp {
                 started_by: told.and_then(|t| t.started_by.clone()),
             }
         };
-        let (mut ours, mut none, mut elsewhere) = (Vec::new(), Vec::new(), 0);
+        let (mut ours_all, mut none_all, mut elsewhere) = (Vec::new(), Vec::new(), 0);
         for s in self.screens.iter().filter(|s| s.runtime.is_some()) {
             match s.tree_id.as_deref() {
-                None => none.push(as_listed(s)),
-                Some(t) if Some(t) == tree => ours.push(as_listed(s)),
+                None => none_all.push(as_listed(s)),
+                Some(t) if Some(t) == tree => ours_all.push(as_listed(s)),
                 Some(_) => elsewhere += 1,
             }
         }
         let pane = &mut self.screens_pane;
-        none.extend(pane.account.iter().cloned());
+        none_all.extend(pane.account.iter().cloned());
         let order = |a: &HostScreen, b: &HostScreen| (a.state != HostScreenState::Running).cmp(&(b.state != HostScreenState::Running)).then_with(|| olo_kit_base::files::natural_cmp(&a.name, &b.name));
-        ours.sort_by(order);
-        none.sort_by(order);
+        ours_all.sort_by(order);
+        none_all.sort_by(order);
+
+        let total_screens = ours_all.len() + none_all.len();
+        let running_total = ours_all.iter().chain(&none_all).filter(|s| s.state == HostScreenState::Running).count();
+        let stopped_total = ours_all.iter().chain(&none_all).filter(|s| crate::sidebar_filter::screen_is_stopped(s)).count();
+
+        // A screen already chosen that stops while shown stays visible until another screen
+        // is chosen or the project changes.
+        if let [one] = pane.picked.as_slice() {
+            if let Some(found) = ours_all.iter().chain(&none_all).find(|s| s.name == *one) {
+                if crate::sidebar_filter::screen_is_stopped(found) {
+                    pane.kept_stopped = Some(one.clone());
+                } else if pane.kept_stopped.as_deref() == Some(one.as_str()) {
+                    pane.kept_stopped = None;
+                }
+            } else {
+                pane.kept_stopped = None;
+            }
+        } else if let Some(kept) = pane.kept_stopped.as_deref() {
+            let still_stopped = ours_all.iter().chain(&none_all).any(|s| s.name == kept && crate::sidebar_filter::screen_is_stopped(s));
+            if !still_stopped {
+                pane.kept_stopped = None;
+            }
+        }
+
+        let query = olo_kit::search::Query::parse(&pane.query, &[]);
+        let query_active = !query.is_empty();
+        let show_stopped = pane.show_stopped;
+        let kept_stopped = pane.kept_stopped.clone();
+        let assigned_by_id: HashMap<&str, &str> = self
+            .screens
+            .iter()
+            .filter_map(|s| s.assigned_agent.as_deref().map(|a| (s.screen_id.as_str(), a)))
+            .collect();
+
+        let mut hidden_stopped = 0usize;
+        let filter_group = |all: Vec<HostScreen>, hidden: &mut usize| -> Vec<HostScreen> {
+            let mut out = Vec::with_capacity(all.len());
+            for s in all {
+                let stopped = crate::sidebar_filter::screen_is_stopped(&s);
+                let visible_by_state = show_stopped || !stopped || kept_stopped.as_deref() == Some(s.name.as_str());
+                if !visible_by_state {
+                    *hidden += 1;
+                    continue;
+                }
+                if query_active {
+                    let owner = assigned_by_id.get(s.name.as_str()).copied();
+                    if !crate::sidebar_filter::screen_matches_query(&s.name, s.title.as_deref(), owner, &query) {
+                        continue;
+                    }
+                }
+                out.push(s);
+            }
+            out
+        };
+        let ours = filter_group(ours_all, &mut hidden_stopped);
+        let none = filter_group(none_all, &mut hidden_stopped);
+
         let (mine, apart) = (ours.len(), none.len());
         let mut rows: Vec<ScreenRow> = (0..mine).map(ScreenRow::Screen).collect();
-        if mine == 0 && apart > 0 && tree.is_some() {
+        if mine == 0 && apart > 0 && tree.is_some() && !query_active {
             rows.push(ScreenRow::NoneHere);
         }
         if apart > 0 {
@@ -770,6 +949,10 @@ impl ArmadaApp {
         pane.screens = ours.into_iter().chain(none).collect();
         pane.rows = rows;
         pane.elsewhere = elsewhere;
+        pane.total_screens = total_screens;
+        pane.running_total = running_total;
+        pane.hidden_stopped = hidden_stopped;
+        pane.stopped_total = stopped_total;
         // (Asked for from the Fleet or by New Screen: selected once it is listed here; one
         // of another project's never, and forgotten.)
         if let Some(want) = pane.want.clone() {
@@ -905,9 +1088,51 @@ impl ArmadaApp {
                 }
             }
             ScreensMsg::Selected => {
+                let had_kept = self.screens_pane.kept_stopped.clone();
                 self.screens_pane.take_selection();
-                self.screens_show_selected(cx);
-                cx.invalidate();
+                // If the person moved selection away from a kept stopped screen while Show
+                // Stopped is off, drop the pin and rebuild the list so it hides cleanly.
+                let next_kept = match self.screens_pane.picked.as_slice() {
+                    [one] => self
+                        .screens_pane
+                        .screens
+                        .iter()
+                        .find(|s| s.name == *one && crate::sidebar_filter::screen_is_stopped(s))
+                        .map(|_| one.clone()),
+                    _ => None,
+                };
+                self.screens_pane.kept_stopped = next_kept;
+                if had_kept != self.screens_pane.kept_stopped && !self.screens_pane.show_stopped {
+                    self.screens_listed(cx);
+                } else {
+                    self.screens_show_selected(cx);
+                    cx.invalidate();
+                }
+            }
+            ScreensMsg::Searched => {
+                let text = self.screens_pane.search.read(cx).text(cx).to_owned();
+                if self.screens_pane.query != text {
+                    self.screens_pane.query = text;
+                    self.screens_listed(cx);
+                }
+            }
+            ScreensMsg::Filtered(text) => {
+                self.screens_pane.query = text.clone();
+                self.screens_pane.search.update(cx, |s, cx| s.set_text(text, cx));
+                self.screens_listed(cx);
+            }
+            ScreensMsg::ShowStopped(on) => {
+                if self.screens_pane.show_stopped != on {
+                    self.screens_pane.show_stopped = on;
+                    if !on {
+                        // Keeping whatever stopped screen is currently shown alone; if none
+                        // is selected or several are, nothing stays pinned.
+                        self.screens_pane.kept_stopped = self.screens_pane.selected_name().filter(|name| {
+                            self.screens_pane.screens.iter().any(|s| s.name == *name && crate::sidebar_filter::screen_is_stopped(s))
+                        });
+                    }
+                    self.screens_listed(cx);
+                }
             }
             ScreensMsg::SelectAll => {
                 let rows = self.screens_pane.rows.len();
@@ -1118,7 +1343,6 @@ impl ArmadaApp {
     pub(crate) fn build_screens_tab(&mut self, cx: &mut Cx<Self>, avail_w: f32, avail_h: f32) -> Element {
         self.screens_begin(cx);
         let host = self.active_host_label();
-        let running = self.screens_pane.screens.iter().filter(|s| s.state == HostScreenState::Running).count();
         let mut head = div().flex().flex_row().items_center().gap(px(m::TIGHT)).w_full().flex_shrink_0();
         if self.back_in_page() {
             head = head.child(ArrowButton::back("Show Agents").on_click(cx.msg(Msg::ShowSidebar)));
@@ -1127,8 +1351,14 @@ impl ArmadaApp {
         // (Counted once the host can draw them: a host that isn't set up may still tell
         // of screens another Olo left, and "5 running" over "aren't set up" was both.)
         let ready = matches!(self.screens_pane.helper, Helper::Ready(_)) && self.screens_pane.status.as_ref().is_some_and(|s| s.installed.is_some() && s.not_set_up_reason.is_none());
-        if ready && !self.screens_pane.screens.is_empty() {
-            let count = format!("{} · {}", olo_kit::words::count(running as u64, "1 running", "{n} running"), olo_kit::words::count(self.screens_pane.screens.len() as u64, "1 screen", "{n} screens"));
+        if ready && self.screens_pane.total_screens > 0 {
+            let run_part = olo_kit::words::count(self.screens_pane.running_total as u64, "1 running", "{n} running");
+            let right_part = if self.screens_pane.hidden_stopped > 0 {
+                olo_kit::words::count(self.screens_pane.hidden_stopped as u64, "1 stopped, hidden", "{n} stopped, hidden")
+            } else {
+                olo_kit::words::count(self.screens_pane.total_screens as u64, "1 screen", "{n} screens")
+            };
+            let count = format!("{run_part} · {right_part}");
             head = head.child(div().flex_shrink_0().child(StringView::new(count).small(true).beside(style::PLAIN_SIZE).dim(true).height(m::LABEL_ROW)));
         }
         // (A third of the screen high: what stands in the screens' place has the page to
@@ -1387,6 +1617,32 @@ impl ArmadaApp {
         let pane_w = if beside { beside_w(if filling { FILL_SHEET_W } else { list_w }) } else { page_w };
         let sheet_h = if stacked { sheet_under_h.unwrap_or(0.0) } else { 0.0 };
         let pane_h = if stacked { pane_h_over(sheet_h + m::STACK, 48.0) } else { pane_h_over(0.0, 120.0) };
+        let query_active = !self.screens_pane.query.trim().is_empty();
+        let screens_filter = (self.screens_pane.total_screens > 0).then(|| {
+            let (v_toggle, v_query, v_down) = (cx.view_ref(), cx.view_ref(), cx.view_ref());
+            let show_stopped = self.screens_pane.show_stopped;
+            let list_model = self.screens_pane.list.clone();
+            let first_screen = self.screens_pane.rows.iter().position(|r| matches!(r, ScreenRow::Screen(_)));
+            crate::sidebar_filter::filter_row(
+                "screens",
+                &self.screens_pane.search,
+                self.screens_pane.query.clone(),
+                Rc::default(),
+                show_stopped,
+                self.screens_pane.stopped_total,
+                move |wcx| v_toggle.send(wcx, Msg::Screens(ScreensMsg::ShowStopped(!show_stopped))),
+                move |next, wcx| v_query.send(wcx, Msg::Screens(ScreensMsg::Filtered(next))),
+                move |wcx| {
+                    if let Some(row) = first_screen {
+                        if list_model.state().selected.is_empty() {
+                            list_model.state_mut().select(row);
+                            v_down.send(wcx, Msg::Screens(ScreensMsg::Selected));
+                        }
+                        list_model.focus(wcx);
+                    }
+                },
+            )
+        });
         let shown: Element = match (&self.screens_pane.pane, &selected) {
             (Some(pane), Some(_)) => {
                 pane.update(cx, |p, cx| {
@@ -1396,6 +1652,22 @@ impl ArmadaApp {
                 pane.element()
             }
             _ if self.screens_pane.picked.len() > 1 => self.build_screens_picked(cx, compact),
+            _ if self.screens_pane.screens.is_empty() && query_active => {
+                let mut acts = vec![Button::new("Clear Filter").on_click(cx.msg(Msg::Screens(ScreensMsg::Filtered(String::new())))).into_element()];
+                if self.screens_pane.hidden_stopped > 0 {
+                    acts.push(Button::new("Show Stopped").on_click(cx.msg(Msg::Screens(ScreensMsg::ShowStopped(true)))).into_element());
+                }
+                armada_empty_well_with("agent-screens", "No Screen Matches", olo_kit::tr!("Nothing matches “{}”.", self.screens_pane.query.trim()), compact, 300.0, acts)
+            }
+            _ if self.screens_pane.screens.is_empty() && self.screens_pane.hidden_stopped > 0 => {
+                let detail = olo_kit::words::count(
+                    self.screens_pane.hidden_stopped as u64,
+                    "1 stopped screen is hidden. Choose Show Stopped to list it.",
+                    "{n} stopped screens are hidden. Choose Show Stopped to list them.",
+                );
+                let acts = vec![Button::new("Show Stopped").default(self.page_default()).on_click(cx.msg(Msg::Screens(ScreensMsg::ShowStopped(true)))).into_element()];
+                armada_empty_well_with("agent-screens", "All Screens Are Stopped", detail, compact, 300.0, acts)
+            }
             _ => armada_empty_well(
                 "agent-screens",
                 "No Screen Selected",
@@ -1413,7 +1685,27 @@ impl ArmadaApp {
             (InlineSheet::FillScreenVault, Some(screen)) => Some(self.build_fill_screen_vault_sheet(cx, &theme::palette(), screen, beside)),
             _ => None,
         };
-        let body: Element = if self.screens_pane.screens.is_empty() {
+        let list_with_filter = |filter: Option<Element>, list: Element| -> Element {
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(m::TIGHT))
+                .size_full()
+                .children(filter)
+                .child(div().flex_1().min_h_0().w_full().child(list))
+                .into_element()
+        };
+        let list_or_empty: Element = if self.screens_pane.screens.is_empty() && self.screens_pane.total_screens > 0 {
+            let msg = if query_active {
+                olo_kit::words::tr("No matching screens.")
+            } else {
+                olo_kit::words::tr("All screens are stopped.")
+            };
+            armada_empty_well("agent-screens", msg, "", true)
+        } else {
+            list.into_element()
+        };
+        let body: Element = if self.screens_pane.total_screens == 0 {
             // No screens at all: one thing said, in the middle, not an empty list beside
             // an empty pane. Of the project shown, with how many are other projects'
             // (never which: they are theirs).
@@ -1438,18 +1730,21 @@ impl ArmadaApp {
         } else if beside {
             let left: Element = match fill_sheet.take() {
                 Some(sheet) => div().w(px(FILL_SHEET_W)).flex_shrink_0().h_full().child(sheet).into_element(),
-                None => div().w(px(list_w)).flex_shrink_0().h_full().child(list).into_element(),
+                None => div().w(px(list_w)).flex_shrink_0().h_full().child(list_with_filter(screens_filter, list_or_empty)).into_element(),
             };
             div().flex().flex_row().gap(px(GUTTER)).size_full().child(left).child(div().flex_1().min_w_0().h_full().child(filled(shown))).into_element()
-        } else if (self.screens_pane.rows.len() <= 1 && selected.is_some()) || fill_sheet.is_some() {
+        } else if fill_sheet.is_some() {
             shown
+        } else if self.screens_pane.screens.is_empty() || (self.screens_pane.rows.len() <= 1 && selected.is_some() && !query_active && self.screens_pane.hidden_stopped == 0) {
+            div().flex().flex_col().gap(px(m::TIGHT)).size_full().children(screens_filter).child(div().flex_1().min_h_0().w_full().child(filled(shown))).into_element()
         } else {
             div()
                 .flex()
                 .flex_col()
-                .gap(px(m::SPACING))
+                .gap(px(m::TIGHT))
                 .size_full()
-                .child(div().w_full().h(px(olo_kit::widgets::list_height(2, 2.0 * m::LIST_ROW - 4.0, false))).flex_shrink_0().child(list))
+                .children(screens_filter)
+                .child(div().w_full().h(px(olo_kit::widgets::list_height(2, 2.0 * m::LIST_ROW - 4.0, false))).flex_shrink_0().child(list_or_empty))
                 .child(div().flex_1().min_h_0().w_full().child(shown))
                 .into_element()
         };
@@ -1804,6 +2099,8 @@ mod tests {
             app.screens_pane.helper = Helper::Ready(HelperSays::default());
             app.screens_pane.status = Some(HostScreenStatus { installed: Some("0.1.0".into()), ..Default::default() });
             app.screens_pane.account = vec![screen];
+            // This test inspects a stopped screen's layout; show stopped rows.
+            app.screens_pane.show_stopped = true;
             app.screens_listed(cx);
             let pane = cx.new_view(|cx| ScreenPane::new(Tab::Live, cx));
             let source: Arc<dyn olo_screen_pane::ScreenSource> = Arc::new(Stopped(ScreenId::local("web")));
@@ -1849,6 +2146,8 @@ mod tests {
             app.screens_pane.helper = Helper::Ready(HelperSays::default());
             app.screens_pane.status = Some(HostScreenStatus { installed: Some("0.1.0".into()), ..Default::default() });
             app.screens_pane.account = vec![screen];
+            // This test inspects a stopped screen's layout; show stopped rows.
+            app.screens_pane.show_stopped = true;
             app.screens_listed(cx);
             let pane = cx.new_view(|cx| ScreenPane::new(Tab::Live, cx));
             let source: Arc<dyn olo_screen_pane::ScreenSource> = Arc::new(Stopped(ScreenId::local("web")));
@@ -1973,6 +2272,8 @@ mod tests {
         use crate::projects::test_host::ask;
         let _lint = olo_kit::lint::Lint::new();
         let (window, asked, _dir) = screens_on_a_host(|_| (true, String::new()));
+        // This test exercises stopped screens (api, scratch) alongside running ones; turn Show Stopped on.
+        ask(&window, |app, cx| app.screens_message(ScreensMsg::ShowStopped(true), cx));
         let none = olo_kit::Modifiers::default();
         assert_eq!(rows_shown(&window), ["mail", "shop", "web", "api", "scratch"], "not website's, running first, then the account's");
         assert!(says(&window, "Not in a project"), "no heading over the account's screens");
@@ -2032,6 +2333,8 @@ mod tests {
         use olo_kit::{Modifiers, MouseButton};
         let _lint = olo_kit::lint::Lint::new();
         let (window, _asked, _dir) = screens_on_a_host(|_| (true, String::new()));
+        // This test selects stopped screens (api, scratch) across the heading; turn Show Stopped on.
+        ask(&window, |app, cx| app.screens_message(ScreensMsg::ShowStopped(true), cx));
         let picked = |window: &WindowHandle<ArmadaApp>| ask(window, |app, _| app.screens_pane.picked.iter().map(|id| id.split('@').next().unwrap_or_default().to_owned()).collect::<Vec<_>>());
         let bar = |window: &WindowHandle<ArmadaApp>| -> Vec<(String, bool)> {
             let mut menus = ask(window, |app, cx| app.menus(cx));
@@ -2095,6 +2398,8 @@ mod tests {
             true => (false, "olo-screen: screen shop: its desktop didn't answer in 10 s.\n".into()),
             false => (true, String::new()),
         });
+        // This test deletes stopped screens (api, scratch, s1..s7); turn Show Stopped on.
+        ask(&window, |app, cx| app.screens_message(ScreensMsg::ShowStopped(true), cx));
         let commands = |asked: &Asked| -> Vec<String> {
             asked.lock().unwrap().drain(..).map(|c| ["stop", "delete"].iter().find(|v| c.contains(&format!("'{v}'"))).map_or(c.clone(), |v| format!("{v} {}", ["web", "mail", "shop", "api", "scratch", "s1", "s2", "s3", "s4", "s5", "s6", "s7"].iter().find(|n| c.contains(&format!("'{n}")) ).unwrap_or(&"?")))).collect()
         };
@@ -2135,6 +2440,8 @@ mod tests {
         use crate::projects::test_host::ask;
         let _lint = olo_kit::lint::Lint::new();
         let (window, asked, _dir) = screens_on_a_host(|_| (true, String::new()));
+        // This test deletes stopped screens (api, scratch); turn Show Stopped on.
+        ask(&window, |app, cx| app.screens_message(ScreensMsg::ShowStopped(true), cx));
         let (plain, shift) = (olo_kit::Modifiers::default(), olo_kit::Modifiers { shift: true, ..Default::default() });
         press_row(&window, "api", olo_kit::MouseButton::Left, plain);
         press_row(&window, "scratch", olo_kit::MouseButton::Left, shift);
@@ -2202,7 +2509,8 @@ mod tests {
         };
         press_row(&window, "mail", olo_kit::MouseButton::Left, olo_kit::Modifiers::default());
         press_chord(chord.clone());
-        assert_eq!(picked(&window), ["mail", "shop", "web", "api", "scratch"], "the chord isn't Select All's");
+        // Select All selects visible rows only (stopped api and scratch stay hidden by default).
+        assert_eq!(picked(&window), ["mail", "shop", "web"], "the chord isn't Select All's");
 
         // (mail controlled from this window's own pane: "you", and the chord typed on it.)
         press_row(&window, "mail", olo_kit::MouseButton::Left, olo_kit::Modifiers::default());
@@ -2223,7 +2531,7 @@ mod tests {
         assert_eq!(picked(&window), ["mail"], "the chord selected the list while the screen is controlled");
         assert!(typed.lock().unwrap().iter().any(|e| matches!(e, olo_protocol::SyntheticEvent::Key { key: 30, pressed: true })), "the screen wasn't sent A: {:?}", typed.lock().unwrap());
         select_all();
-        assert_eq!(picked(&window), ["mail", "shop", "web", "api", "scratch"], "Select All chosen from the menu didn't select the list");
+        assert_eq!(picked(&window), ["mail", "shop", "web"], "Select All chosen from the menu didn't select the visible list");
         window.close();
     }
 
@@ -2277,6 +2585,8 @@ mod tests {
         }
         let _lint = olo_kit::lint::Lint::new();
         let (window, _asked, _dir) = screens_on_a_host(|_| (true, String::new()));
+        // Keep the account's stopped screen visible so the empty project row renders above Not in a project.
+        ask(&window, |app, cx| app.screens_message(ScreensMsg::ShowStopped(true), cx));
         let template = olo_kit::words::tr("No screens in {}");
         assert!(["Keine Bildschirme in {}", "{} の画面はありません"].contains(&template), "not in German or Japanese: no catalog in Olo's data? {template}");
         let name = "Zahlungsverkehr Nord";
@@ -2308,5 +2618,83 @@ mod tests {
             }
         }
         window.close();
+    }
+
+    /// Request 136: Agent Screens hides stopped screens by default, says how many are hidden
+    /// in the header and empty state, keeps a chosen screen visible when it stops until
+    /// another is chosen, searches by screen name and assigned agent, excludes hidden stopped
+    /// screens from Select All, and persists Show Stopped separately from the sidebar.
+    #[test]
+    fn screens_hide_stopped_by_default_filter_select_all_and_persist() {
+        use crate::projects::test_host::ask;
+        let _lint = olo_kit::lint::Lint::new();
+        let (window, _asked, _dir) = screens_on_a_host(|_| (true, String::new()));
+
+        // Default: Show Stopped is off; running screens (mail, shop, web) show, stopped (api, scratch) hidden.
+        assert!(!ask(&window, |app, _| app.screens_pane.show_stopped()));
+        assert_eq!(rows_shown(&window), ["mail", "shop", "web"], "stopped screens must be hidden by default");
+        assert!(says(&window, "3 running · 2 stopped, hidden"), "header must report hidden stopped count");
+
+        // Select All selects ONLY the 3 visible running screens, never the 2 hidden stopped ones.
+        ask(&window, |app, cx| app.message(Msg::RunCommand("terminal.select_all".into()), cx));
+        let picked: Vec<String> = ask(&window, |app, _| app.screens_pane.picked.iter().map(|id| id.split('@').next().unwrap_or_default().to_owned()).collect());
+        assert_eq!(picked, ["mail", "shop", "web"], "Select All must never select hidden stopped screens");
+
+        // Search by screen name and by assigned agent narrows the list.
+        ask(&window, |app, cx| {
+            if let Some(s) = app.screens.iter_mut().find(|s| s.name == "shop") {
+                s.assigned_agent = Some("b-checkout".into());
+            }
+            app.screens_message(ScreensMsg::Filtered("b-checkout".into()), cx);
+        });
+        assert_eq!(rows_shown(&window), ["shop"], "search must match assigned agent handle");
+        ask(&window, |app, cx| app.screens_message(ScreensMsg::Filtered("web".into()), cx));
+        assert_eq!(rows_shown(&window), ["web"], "search must match screen name");
+        ask(&window, |app, cx| app.screens_message(ScreensMsg::Filtered(String::new()), cx));
+
+        // Choosing a running screen then stopping it keeps that screen visible until another is chosen.
+        press_row(&window, "web", olo_kit::MouseButton::Left, olo_kit::Modifiers::default());
+        ask(&window, |app, cx| {
+            if let Some(s) = app.screens.iter_mut().find(|s| s.name == "web") {
+                s.running = false;
+            }
+            app.screens_listed(cx);
+        });
+        assert!(rows_shown(&window).contains(&"web".to_owned()), "chosen screen must stay visible when it stops");
+        press_row(&window, "shop", olo_kit::MouseButton::Left, olo_kit::Modifiers::default());
+        assert!(!rows_shown(&window).contains(&"web".to_owned()), "stopped screen must hide once another is chosen");
+
+        // When every screen is stopped, empty state says so with a Show Stopped button.
+        ask(&window, |app, cx| {
+            for s in &mut app.screens {
+                s.running = false;
+            }
+            app.screens_pane.agent_told.clear();
+            app.screens_pane.picked.clear();
+            app.screens_pane.kept_stopped = None;
+            app.screens_listed(cx);
+        });
+        assert!(rows_shown(&window).is_empty());
+        assert!(says(&window, "0 running · 5 stopped, hidden"), "all-stopped header count");
+        assert!(says(&window, "All Screens Are Stopped"), "all-stopped empty state title");
+        assert!(olo_kit::lint::nodes(&window).iter().any(|n| n.role == "Button" && n.name.as_deref() == Some("Show Stopped")), "all-stopped empty state must offer Show Stopped");
+
+        // Turning on Show Stopped reveals all 5 screens and persists across project switch + restart,
+        // independently of sidebar_show_stopped.
+        ask(&window, |app, cx| app.screens_message(ScreensMsg::ShowStopped(true), cx));
+        assert_eq!(rows_shown(&window), ["api", "mail", "shop", "web", "scratch"]);
+        assert!(!ask(&window, |app, _| app.sidebar_show_stopped), "Screens Show Stopped must stay independent of sidebar");
+        ask(&window, |app, cx| app.set_active_tree(Some("billing".into()), cx));
+        assert!(ask(&window, |app, _| app.screens_pane.show_stopped()), "Show Stopped persists across project switch");
+        let saved: SavedWindowState = ask(&window, |app, cx| serde_json::from_str(&app.save_state(cx).unwrap()).unwrap());
+        assert!(saved.screens_show_stopped);
+        assert!(!saved.sidebar_show_stopped);
+        window.close();
+
+        let config = crate::config::ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
+        let restored = olo_kit::open_window(olo_kit::WindowOptions::new("Olo Agent Armada", 1060.0, 680.0), move |cx| ArmadaApp::with_config(Some(saved), config, cx));
+        assert!(ask(&restored, |app, _| app.screens_pane.show_stopped()), "Screens Show Stopped survives restart");
+        assert!(!ask(&restored, |app, _| app.sidebar_show_stopped), "sidebar Show Stopped stays off");
+        restored.close();
     }
 }

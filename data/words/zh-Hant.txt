@@ -1162,6 +1162,9 @@ All
 All Actions
 所有操作
 
+All Agents Are Stopped
+所有代理均已停止
+
 All Apps
 所有應用程式
 
@@ -1192,6 +1195,9 @@ All Programs
 All Repositories
 所有版本庫
 
+All Screens Are Stopped
+所有螢幕均已停止
+
 All Set
 全部就緒
 
@@ -1215,6 +1221,9 @@ All lines around the selected one. {}
 
 All of Olo’s {} words are in {}.
 Olo 的 {0} 條文案均已譯為{1}。
+
+All screens are stopped.
+所有螢幕均已停止。
 
 All these settings are for the whole computer: a change asks for an administrator’s password, and is made at once.
 這些設定都作用於整台電腦：變更需要管理員密碼，並會立即生效。
@@ -3258,6 +3267,9 @@ Clear Both Notifications
 
 Clear Browsing Data
 清除瀏覽資料
+
+Clear Filter
+清除篩選
 
 Clear History
 清除歷史記錄
@@ -5665,6 +5677,9 @@ Exit code
 Exit code {}
 結束代碼 {}
 
+Exited
+已結束
+
 Exited ({})
 已結束（{}）
 
@@ -5902,6 +5917,9 @@ File
 File Removed
 檔案已移除
 
+File manager
+檔案管理員
+
 File manager: {}, {}
 檔案管理器：{}，{}
 
@@ -5943,6 +5961,9 @@ Fill Password…
 
 Filter
 篩選
+
+Filter…
+篩選…
 
 Find
 尋找
@@ -6720,6 +6741,9 @@ Hardware Address: {}
 
 Hardware address:
 硬體位址：
+
+Harness
+執行環境
 
 Harness:
 程式：
@@ -9892,6 +9916,9 @@ No
 No Accounts in the Pool
 池中沒有帳號
 
+No Agent Matches
+沒有相符的代理
+
 No Agent Screens
 沒有代理螢幕
 
@@ -10005,6 +10032,9 @@ No SSH hosts yet
 
 No Saved Groups
 沒有已儲存的群組
+
+No Screen Matches
+沒有相符的螢幕
 
 No Screen Selected
 未選擇螢幕
@@ -10155,6 +10185,9 @@ No lines match.
 
 No matching entries
 沒有符合的項目
+
+No matching screens.
+沒有相符的螢幕。
 
 No messages with {} yet. What you write below goes as a text message from your phone.
 尚未與 {} 互發訊息。下方輸入的內容將由您的手機作為簡訊傳送。
@@ -10689,6 +10722,9 @@ Nothing is saved until then.
 
 Nothing is saved while Armada can’t read its settings.
 在 Armada 無法讀取其設定期間，不會儲存任何內容。
+
+Nothing matches “{}”.
+沒有與「{}」相符的內容。
 
 Nothing matches.
 沒有相符項目。
@@ -13684,6 +13720,9 @@ Running for
 Running for {}
 已執行 {}
 
+Running only
+僅執行中
+
 Running sudo as {}
 正在以 {} 身分執行 sudo
 
@@ -14718,6 +14757,9 @@ Show Sidebar
 
 Show Source
 顯示源
+
+Show Stopped
+顯示已停止
 
 Show Toolbars
 顯示工具列
@@ -18646,6 +18688,9 @@ Waiting for “{}” to allow it (its switches for this computer, in its Bluetoo
 Waiting now
 正在等待
 
+Waiting on you
+等待您的操作
+
 Waiting: {}
 正在等待：{}
 
@@ -21097,6 +21142,9 @@ other: 已更新 {n} 個帳號。
 {n} agent screens are running. Click to watch them.
 other: 有 {n} 個代理螢幕正在執行。點按查看。
 
+{n} agents
+other: {n} 個代理
+
 {n} agents are cut off from the daemon: their sockets were removed and couldn’t be made again. Start them again.
 other: {n} 個代理已與常駐程式斷開：它們的通訊端已被刪除，且無法重新建立。請重新啟動它們。
 
@@ -21262,6 +21310,9 @@ other: 還有 {n} 行未顯示：不提供複製。
 {n} more waiting
 other: 另有 {n} 項正在等待
 
+{n} need you
+other: {n} 個待處理
+
 {n} new items in Activity
 other: 「活動」中有 {n} 個新項目
 
@@ -21388,8 +21439,20 @@ other: 有 {n} 項共享，其中包括遠程控制。點按停止。
 {n} slots
 other: {n} 個插槽
 
+{n} stopped screens are hidden. Choose Show Stopped to list them.
+other: 已隱藏 {n} 個已停止的螢幕。選擇「顯示已停止」以列出它們。
+
+{n} stopped, hidden
+other: {n} 個已停止（已隱藏）
+
+{n} stopped, hidden.
+other: {n} 個已停止（已隱藏）。
+
 {n} sync changes to review
 other: 有 {n} 項同步更改待確認
+
+{n} terminals
+other: {n} 個終端機
 
 {n} times
 other: {n} 次
@@ -21417,6 +21480,9 @@ other: {n} 週
 
 {n} were already there.
 other: {n} 個已在那裡。
+
+{n} working
+other: {n} 個工作中
 
 {}  ·  Set up with nothing
 {}  ·  無設定指令

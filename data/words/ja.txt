@@ -1162,6 +1162,9 @@ All
 All Actions
 すべての操作
 
+All Agents Are Stopped
+すべてのエージェントが停止中
+
 All Apps
 すべてのアプリ
 
@@ -1192,6 +1195,9 @@ All Programs
 All Repositories
 すべてのリポジトリ
 
+All Screens Are Stopped
+すべての画面が停止中
+
 All Set
 設定完了
 
@@ -1215,6 +1221,9 @@ All lines around the selected one. {}
 
 All of Olo’s {} words are in {}.
 Oloの全{0}項目を{1}で利用できます。
+
+All screens are stopped.
+すべての画面が停止中です。
 
 All these settings are for the whole computer: a change asks for an administrator’s password, and is made at once.
 これらの設定はすべてコンピュータ全体に適用されます。変更には管理者のパスワードが必要で、すぐに反映されます。
@@ -3258,6 +3267,9 @@ Clear Both Notifications
 
 Clear Browsing Data
 閲覧履歴データを削除
+
+Clear Filter
+フィルタをクリア
 
 Clear History
 履歴を消去
@@ -5665,6 +5677,9 @@ Exit code
 Exit code {}
 終了コード {}
 
+Exited
+終了
+
 Exited ({})
 終了（{}）
 
@@ -5902,6 +5917,9 @@ File
 File Removed
 ファイルが削除されました
 
+File manager
+ファイルマネージャ
+
 File manager: {}, {}
 ファイルマネージャ: {}、{}
 
@@ -5943,6 +5961,9 @@ Fill Password…
 
 Filter
 フィルター
+
+Filter…
+フィルタ…
 
 Find
 検索
@@ -6720,6 +6741,9 @@ Hardware Address: {}
 
 Hardware address:
 ハードウェアアドレス:
+
+Harness
+ハーネス
 
 Harness:
 プログラム:
@@ -9892,6 +9916,9 @@ No
 No Accounts in the Pool
 プールにアカウントがありません
 
+No Agent Matches
+一致するエージェントなし
+
 No Agent Screens
 エージェント画面はありません
 
@@ -10005,6 +10032,9 @@ SSHホストはまだありません
 
 No Saved Groups
 保存したグループはありません
+
+No Screen Matches
+一致する画面なし
 
 No Screen Selected
 画面が選択されていません
@@ -10155,6 +10185,9 @@ No lines match.
 
 No matching entries
 一致する項目がありません
+
+No matching screens.
+一致する画面がありません。
 
 No messages with {} yet. What you write below goes as a text message from your phone.
 {}とのメッセージはまだありません。下の欄に入力すると、電話からSMSで送信します。
@@ -10689,6 +10722,9 @@ Nothing is saved until then.
 
 Nothing is saved while Armada can’t read its settings.
 Armadaが設定を読み込めない間は何も保存されません。
+
+Nothing matches “{}”.
+「{}」に一致する項目がありません。
 
 Nothing matches.
 一致するものがありません。
@@ -13684,6 +13720,9 @@ Running for
 Running for {}
 稼働時間：{}
 
+Running only
+実行中のみ
+
 Running sudo as {}
 {} としてsudoを実行中
 
@@ -14718,6 +14757,9 @@ Show Sidebar
 
 Show Source
 ソースを表示
+
+Show Stopped
+停止中を表示
 
 Show Toolbars
 ツールバーを表示
@@ -18646,6 +18688,9 @@ Waiting for “{}” to allow it (its switches for this computer, in its Bluetoo
 Waiting now
 現在待機中
 
+Waiting on you
+確認待ち
+
 Waiting: {}
 待機中：{}
 
@@ -21097,6 +21142,9 @@ other: {n}個のアカウントを更新しました。
 {n} agent screens are running. Click to watch them.
 other: エージェント画面が{n}個動作中です。クリックすると様子を見られます。
 
+{n} agents
+other: {n} エージェント
+
 {n} agents are cut off from the daemon: their sockets were removed and couldn’t be made again. Start them again.
 other: エージェント{n}件がデーモンから切り離されています。ソケットが削除され、作り直せませんでした。再起動してください。
 
@@ -21262,6 +21310,9 @@ other: あと {n} 行は表示されていません。コピーはできませ�
 {n} more waiting
 other: ほか{n}件待機中
 
+{n} need you
+other: {n} 確認待ち
+
 {n} new items in Activity
 other: アクティビティに新しい項目が {n} 件
 
@@ -21388,8 +21439,20 @@ other: 操作を許可した共有を含め{n}件の共有中です。クリッ�
 {n} slots
 other: {n}枠
 
+{n} stopped screens are hidden. Choose Show Stopped to list them.
+other: 停止中の画面 {n} 件が非表示です。「停止中を表示」を選ぶと表示されます。
+
+{n} stopped, hidden
+other: {n} 停止中・非表示
+
+{n} stopped, hidden.
+other: {n} 停止中・非表示。
+
 {n} sync changes to review
 other: 確認が必要な同期の変更{n}件
+
+{n} terminals
+other: {n} ターミナル
 
 {n} times
 other: {n}回
@@ -21417,6 +21480,9 @@ other: {n}週間
 
 {n} were already there.
 other: {n}個はすでにありました。
+
+{n} working
+other: {n} 作業中
 
 {}  ·  Set up with nothing
 {}  ·  初期設定なし
