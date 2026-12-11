@@ -1408,9 +1408,7 @@ fn edit_kernel_arguments(root: &Path, adding: Option<&str>, edit: &dyn Fn(&str) 
     if let Ok(text) = std::fs::read_to_string(&grub) {
         // (An argument added goes where it is already, else in
         // GRUB_CMDLINE_LINUX, which every entry gets.)
-        let in_default = adding.is_some_and(|key| {
-            text.lines().any(|l| l.strip_prefix("GRUB_CMDLINE_LINUX_DEFAULT=\"").and_then(|v| v.strip_suffix('"')).is_some_and(|v| has(v, key)))
-        });
+        let in_default = adding.is_some_and(|key| text.lines().any(|l| l.strip_prefix("GRUB_CMDLINE_LINUX_DEFAULT=\"").and_then(|v| v.strip_suffix('"')).is_some_and(|v| has(v, key))));
         let new: Vec<String> = text
             .lines()
             .map(|l| {
@@ -1508,11 +1506,16 @@ fn boot_tools(root: &Path, grub: bool, limine: bool, cmdline: bool) -> Vec<Vec<S
         images = update.ends_with("limine-mkinitcpio");
         tools.push(vec![update]);
     }
-    let ukis = std::fs::read_dir(at("/etc/mkinitcpio.d")).into_iter().flatten().flatten().any(|e| {
-        e.path().extension().is_some_and(|x| x == "preset")
-            && std::fs::read_to_string(e.path()).is_ok_and(|t| t.lines().any(|l| !l.trim_start().starts_with('#') && l.contains("_uki=")))
-    });
-    if cmdline && ukis && !images && !at("/usr/bin/dracut").exists() && let Some(mkinitcpio) = found("/usr/bin/mkinitcpio") {
+    let ukis =
+        std::fs::read_dir(at("/etc/mkinitcpio.d")).into_iter().flatten().flatten().any(|e| {
+            e.path().extension().is_some_and(|x| x == "preset") && std::fs::read_to_string(e.path()).is_ok_and(|t| t.lines().any(|l| !l.trim_start().starts_with('#') && l.contains("_uki=")))
+        });
+    if cmdline
+        && ukis
+        && !images
+        && !at("/usr/bin/dracut").exists()
+        && let Some(mkinitcpio) = found("/usr/bin/mkinitcpio")
+    {
         tools.push(vec![mkinitcpio, "-P".into()]);
     }
     tools

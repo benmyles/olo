@@ -101,7 +101,6 @@ missing_here() {
         [ $# = 0 ] || [[ " $* " == *" ${SECTIONS[$i]} "* ]] || continue
         read -r check package <<< "${NEEDS[$i]}"
         if [ $FAMILY = arch ]; then
-            [ -n "${ARCH_PACKAGE[$check]:-}" ] || fail "tools/needs-arch.txt has no package for $check (tools/needs.txt's): add it there"
             package=${ARCH_PACKAGE[$check]}
             check=${ARCH_CHECK[$check]}
         fi
@@ -129,6 +128,12 @@ case " ${ID:-} ${ID_LIKE:-} " in
     *" arch "*) FAMILY=arch && ok "${PRETTY_NAME:-Arch Linux} on $(uname -m)" ;;
     *) fail "Olo is set up for Fedora and Arch Linux; this is ${PRETTY_NAME:-unknown}" ;;
 esac
+if [ $FAMILY = arch ]; then
+    for need in "${NEEDS[@]}"; do
+        read -r check _ <<< "$need"
+        [ -n "${ARCH_PACKAGE[$check]:-}" ] || fail "tools/needs-arch.txt has no package for $check (tools/needs.txt's): add it there"
+    done
+fi
 case $(uname -m) in
     x86_64 | aarch64) ;;
     *) fail "Olo builds for x86_64 and aarch64; this is $(uname -m)" ;;

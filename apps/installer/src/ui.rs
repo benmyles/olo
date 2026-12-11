@@ -117,14 +117,9 @@ impl Setup {
             // Use an imaginary computer with a stock Fedora or CachyOS.
             // Then the window does not change with the real computer and
             // does not show data about it.
-            Some(_) if std::env::var("OLO_SETUP_DEMO_SYSTEM").as_deref() == Ok("arch") => Computer {
-                arch: true,
-                variant: "CachyOS Linux".into(),
-                user: "sam".into(),
-                home: "/home/sam".into(),
-                free: 212 << 30,
-                ..Computer::default()
-            },
+            Some(_) if std::env::var("OLO_SETUP_DEMO_SYSTEM").as_deref() == Ok("arch") => {
+                Computer { arch: true, variant: "CachyOS Linux".into(), user: "sam".into(), home: "/home/sam".into(), free: 212 << 30, ..Computer::default() }
+            }
             Some(_) => Computer {
                 fedora: Some(45),
                 arch: false,

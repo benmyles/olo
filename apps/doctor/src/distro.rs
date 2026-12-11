@@ -20,13 +20,9 @@ pub enum System {
 /// The system under `fs` ("/"; a test's folder), by `/etc/os-release`'s
 /// ID and ID_LIKE.
 pub fn of(fs: &Path) -> System {
-    let text = std::fs::read_to_string(fs.join("etc/os-release")).or_else(|_| std::fs::read_to_string(fs.join("usr/lib/os-release"))).unwrap_or_default();
-    let value = |key: &str| text.lines().find_map(|l| l.strip_prefix(key)?.strip_prefix('=')).map(|v| v.trim().trim_matches('"').to_owned()).unwrap_or_default();
-    let (id, like) = (value("ID"), value("ID_LIKE"));
-    let ids: Vec<&str> = std::iter::once(id.as_str()).chain(like.split_whitespace()).collect();
-    if ids.contains(&"fedora") {
+    if olo_xdg::apps::is_fedora(fs) {
         System::Fedora
-    } else if ids.contains(&"arch") {
+    } else if olo_xdg::apps::is_arch(fs) {
         System::Arch
     } else {
         System::Other

@@ -133,16 +133,9 @@ where
     }
 }
 
-/// Returns true if a package is for this computer. These packages are
-/// for this computer:
-/// - A package for the architecture of this computer.
-/// - A package for a level of this architecture. The CachyOS
-///   repositories have packages for x86_64_v3 and x86_64_v4, and
-///   PackageKit uses these names.
-/// - A package for all architectures (noarch on Fedora, any on Arch).
-///
-/// A package for a different architecture (i686 on Fedora) is not for
-/// this computer.
+/// Whether a package is for this computer: its architecture, a level of
+/// it (CachyOS's `x86_64_v3`, `x86_64_v4`, as PackageKit names them), or
+/// none (Fedora's `noarch`, Arch's `any`); not another's (`i686`).
 fn native(p: &Package) -> bool {
     let arch = p.id.split(';').nth(2).unwrap_or("");
     let here = std::env::consts::ARCH;
@@ -344,7 +337,11 @@ fn pacman_install(pacman: &Path, names: &[&str], progress: &mut dyn FnMut(Progre
 /// them (`-Rs`); those not installed passed over. Nothing else that
 /// needs them goes: pacman refuses then, and says what needs them.
 fn pacman_remove(pacman: &Path, names: &[&str], progress: &mut dyn FnMut(Progress)) -> Result<()> {
-    let installed: Vec<&str> = names.iter().copied().filter(|n| std::process::Command::new(pacman).args(["-Q", "--", n]).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().is_ok_and(|s| s.success())).collect();
+    let installed: Vec<&str> = names
+        .iter()
+        .copied()
+        .filter(|n| std::process::Command::new(pacman).args(["-Q", "--", n]).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().is_ok_and(|s| s.success()))
+        .collect();
     if installed.is_empty() {
         return Ok(());
     }
@@ -424,10 +421,10 @@ pub fn update(ids: Vec<String>, progress: &mut dyn FnMut(Progress)) -> Result<()
     if ids.is_empty() {
         return Ok(());
     }
-    // (By name with pacman, on Arch: `pacman` says why.)
-    if let Some(pacman) = pacman(Path::new("/")) {
-        let names: Vec<&str> = ids.iter().map(|id| id.split(';').next().unwrap_or(id)).collect();
-        return run_manager(&pacman, "updating", &["-S", "--noconfirm"], &names, progress);
+    // (Never some packages alone on Arch: a partial upgrade, which Arch
+    // doesn't support. Its updates are the whole system's, OS Updates'.)
+    if pacman(Path::new("/")).is_some() {
+        return Err(zbus::Error::Failure("on Arch, packages are updated with the whole system: update it in OS Updates".into()));
     }
     transaction("UpdatePackages", &(ONLY_TRUSTED, ids), progress).map(|_| ())
 }
@@ -500,6 +497,7 @@ pub fn installed(name: &str) -> Option<bool> {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
 
     /// On Arch, software is installed, removed and updated with pacman,
     /// never PackageKit, which refuses CachyOS's builds for the
@@ -542,8 +540,6 @@ mod tests {
         assert!(pacman(&root).is_none(), "Fedora (dnf there) goes through PackageKit");
         let _ = std::fs::remove_dir_all(&root);
     }
-
-    use super::*;
 
     #[test]
     fn ids() {
@@ -637,11 +633,9 @@ mod tests {
         assert!(pk.removed.is_empty());
     }
 
-    /// On CachyOS, PackageKit (alpm) gives x86_64_v4 or any as the
-    /// architecture of a package. The test makes sure of these results:
-    /// - The installed packages stay as they are.
-    /// - The missing packages are installed.
-    /// - A package for a different architecture is ignored.
+    /// CachyOS's packages through PackageKit (alpm), whose architecture is
+    /// a level (`x86_64_v4`) or `any`: those installed left as they are,
+    /// the one missing installed, another architecture's passed over.
     #[test]
     fn cachyos_packages_are_this_computer_s() {
         let here = std::env::consts::ARCH;

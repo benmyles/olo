@@ -39,11 +39,9 @@ pub const OUR_APPS: &[(&str, &str, &str)] = &[
 /// Other systems do not offer these apps ([`offered`]).
 pub const FEDORA_OR_ARCH_ONLY: &[&str] = &["olo-updates"];
 
-/// Returns true if our app `bin` is installed and this system offers it.
-/// The app must be on PATH ([`crate::find_program`]). On a system that is
-/// neither Fedora nor Arch, the app must not be in
-/// [`FEDORA_OR_ARCH_ONLY`]. The Deskbar menu and the command palette show
-/// only these apps.
+/// Whether our app `bin` is installed ([`crate::find_program`]) and
+/// this system offers it (one of [`FEDORA_OR_ARCH_ONLY`] only on Fedora
+/// or Arch): what Deskbar's menu and the palette show.
 pub fn offered(bin: &str) -> bool {
     static KNOWN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     crate::find_program(bin).is_some()
@@ -54,21 +52,20 @@ pub fn offered(bin: &str) -> bool {
             }))
 }
 
-/// The ID and ID_LIKE values of the os-release file under `root`.
+/// The system under `root` and those it's made from (os-release's ID
+/// and ID_LIKE).
 fn os_ids(root: &std::path::Path) -> Vec<String> {
     let text = std::fs::read_to_string(root.join("etc/os-release")).or_else(|_| std::fs::read_to_string(root.join("usr/lib/os-release"))).unwrap_or_default();
     text.lines().filter_map(|l| l.strip_prefix("ID=").or_else(|| l.strip_prefix("ID_LIKE="))).flat_map(|v| v.trim_matches('"').split_whitespace().map(str::to_owned).collect::<Vec<_>>()).collect()
 }
 
-/// Returns true if the system under `root` is Fedora or a system made
-/// from Fedora (a remix). The ID or ID_LIKE value in its os-release file
-/// must contain `fedora`.
+/// Whether the system under `root` is Fedora or made from it (a remix).
 pub fn is_fedora(root: &std::path::Path) -> bool {
     os_ids(root).iter().any(|id| id == "fedora")
 }
 
-/// Returns true if the system under `root` is Arch Linux or a system made
-/// from it (CachyOS, EndeavourOS, Manjaro): its ID or ID_LIKE says `arch`.
+/// Whether the system under `root` is Arch Linux or made from it
+/// (CachyOS, EndeavourOS, Manjaro).
 pub fn is_arch(root: &std::path::Path) -> bool {
     os_ids(root).iter().any(|id| id == "arch")
 }

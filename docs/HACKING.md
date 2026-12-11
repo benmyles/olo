@@ -19473,9 +19473,13 @@ have what it adds). Where Fedora's tool or name differs, Arch's is used:
   kernels keep beside their modules; NVIDIA's `nvidia-open-dkms` with
   them, or on one of CachyOS's own kernels the modules CachyOS builds
   for it, `{pkgbase}-nvidia-open`; Plymouth's two-step plugin is in `plymouth`; SELinux's tools are
-  never needed), installed, removed and updated with pacman
-  (`olo_system::packages::install`, `remove`, `update`: `-S --needed`,
-  `-Rs`), where Fedora's go through PackageKit. PackageKit's alpm
+  never needed), installed and removed with pacman
+  (`olo_system::packages::install`, `remove`: `-S --needed`, `-Rs`),
+  where Fedora's go through PackageKit. Nothing is updated alone:
+  Arch updates the whole system at once, so `packages::update` refuses
+  there, and where Fedora's Doctor offers a newer kernel or firmware
+  (built-in sound with no driver) Arch's names the packages and opens
+  OS Updates, whose `-Syu` is reviewed first. PackageKit's alpm
   backend reads `Architecture = auto` as `x86_64` alone, where
   CachyOS's pacman also takes the processor's levels, so it refuses
   every CachyOS build for `x86_64_v3` and `x86_64_v4` ("package
@@ -19491,9 +19495,9 @@ have what it adds). Where Fedora's tool or name differs, Arch's is used:
   closed to the person (CachyOS's is 700): an image whose age can't be
   read is taken as made.
 - **The boot splash** also puts Plymouth's hook in mkinitcpio's HOOKS
-  (after `systemd`, else `udev`, else `base`) and `splash` on the
-  kernel's command line where they're missing: Fedora's dracut and
-  `rhgb` do both.
+  (`HOOKS=(…)` or `HOOKS="…"`, after `systemd`, else `udev`, else
+  `base`) and `splash` on the kernel's command line where they're
+  missing: Fedora's dracut and `rhgb` do both.
 - **The kernel's command line** in GRUB's defaults, put where the
   argument is already (Arch keeps its own in
   GRUB_CMDLINE_LINUX_DEFAULT), else in GRUB_CMDLINE_LINUX, never both,

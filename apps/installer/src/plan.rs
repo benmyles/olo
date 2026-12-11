@@ -134,8 +134,7 @@ pub fn look() -> Computer {
     let field = |k: &str| os.lines().find_map(|l| l.strip_prefix(&format!("{k}="))).map(|v| v.trim_matches('"').to_owned());
     let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
     let fedora = (field("ID").as_deref() == Some("fedora")).then(|| field("VERSION_ID").and_then(|v| v.parse().ok())).flatten();
-    let ids = [field("ID"), field("ID_LIKE")].into_iter().flatten().collect::<Vec<_>>().join(" ");
-    let arch = fedora.is_none() && ids.split_whitespace().any(|id| id == "arch");
+    let arch = fedora.is_none() && olo_xdg::apps::is_arch(Path::new("/"));
     // SAFETY: statvfs into a zeroed struct.
     let free = unsafe {
         let mut s: libc::statvfs = std::mem::zeroed();

@@ -956,11 +956,12 @@ pub fn splash_steps(fs: &Path, theme: &Path, packages: &dyn Fn(&[&str]) -> Optio
 /// mkinitcpio's settings, where Arch's start-up images are made from.
 const MKINITCPIO_CONF: &str = "etc/mkinitcpio.conf";
 
-/// mkinitcpio's settings under `fs` with Plymouth's hook in its HOOKS,
-/// after the one that starts udev (`systemd`, else `udev`, else `base`)
-/// as Arch's wiki says, before a disk's password is asked (so it's asked
-/// in Plymouth's field); None where it's there already or there are no
-/// settings (or no HOOKS line) to change.
+/// mkinitcpio's settings under `fs` with Plymouth's hook in its HOOKS
+/// (`HOOKS=(…)`, or the older `HOOKS="…"`), after the one that starts
+/// udev (`systemd`, else `udev`, else `base`) as Arch's wiki says, before
+/// a disk's password is asked (so it's asked in Plymouth's field); None
+/// where it's there already or there are no settings (or no HOOKS line)
+/// to change.
 fn with_plymouth_hook(fs: &Path) -> Option<String> {
     // (Whole, as it is: `read` trims.)
     let text = std::fs::read_to_string(fs.join(MKINITCPIO_CONF)).ok()?;
@@ -968,7 +969,13 @@ fn with_plymouth_hook(fs: &Path) -> Option<String> {
     let lines: Vec<String> = text
         .lines()
         .map(|l| {
-            let Some(inner) = l.strip_prefix("HOOKS=(").and_then(|v| v.trim_end().strip_suffix(')')) else { return l.to_owned() };
+            let (inner, open, close) = match l.strip_prefix("HOOKS=(").and_then(|v| v.trim_end().strip_suffix(')')) {
+                Some(inner) => (inner, "(", ")"),
+                None => match l.strip_prefix("HOOKS=\"").and_then(|v| v.trim_end().strip_suffix('"')) {
+                    Some(inner) => (inner, "\"", "\""),
+                    None => return l.to_owned(),
+                },
+            };
             let mut hooks: Vec<&str> = inner.split_whitespace().collect();
             if hooks.contains(&"plymouth") {
                 return l.to_owned();
@@ -976,7 +983,7 @@ fn with_plymouth_hook(fs: &Path) -> Option<String> {
             let after = ["systemd", "udev", "base"].iter().find_map(|h| hooks.iter().position(|x| x == h)).map_or(0, |i| i + 1);
             hooks.insert(after, "plymouth");
             changed = true;
-            format!("HOOKS=({})", hooks.join(" "))
+            format!("HOOKS={open}{}{close}", hooks.join(" "))
         })
         .collect();
     changed.then(|| lines.join("\n") + if text.ends_with('\n') { "\n" } else { "" })
@@ -2905,9 +2912,10 @@ pub const SWAPPINESS_RULE: &str = "# Olo: keep vm.swappiness at 1 (Olo Doctor, K
 /// Whether a udev rule of the system's under `fs` sets vm.swappiness (as
 /// CachyOS's does when its compressed swap starts), other than Olo's.
 fn swappiness_set_by_rule(fs: &Path) -> bool {
-    ["usr/lib/udev/rules.d", "etc/udev/rules.d"].iter().flat_map(|d| std::fs::read_dir(fs.join(d)).into_iter().flatten().flatten()).any(|e| {
-        e.path() != fs.join(SWAPPINESS_RULE_PATH) && read(&e.path()).is_some_and(|t| t.lines().any(|l| !l.trim_start().starts_with('#') && l.contains("SYSCTL{vm.swappiness}")))
-    })
+    ["usr/lib/udev/rules.d", "etc/udev/rules.d"]
+        .iter()
+        .flat_map(|d| std::fs::read_dir(fs.join(d)).into_iter().flatten().flatten())
+        .any(|e| e.path() != fs.join(SWAPPINESS_RULE_PATH) && read(&e.path()).is_some_and(|t| t.lines().any(|l| !l.trim_start().starts_with('#') && l.contains("SYSCTL{vm.swappiness}"))))
 }
 
 /// Programs' own memory moved to swap while there is file cache to drop
@@ -5598,6 +5606,20 @@ fn builtin_sound(roots: &Roots, pcis: &[Pci], r: &mut Report) {
     let kernel = waiting.iter().any(|n| n.starts_with("kernel") || Some(n) == kernel_package.as_ref());
     let (then, fix) = if waiting.is_empty() {
         ("It needs a newer kernel (and linux-firmware with this computer's speaker tuning) than there is yet: Olo Doctor offers it as soon as one comes.".to_string(), None)
+    } else if crate::distro::of(&roots.fs) == crate::distro::System::Arch {
+        // On Arch, never these alone: Arch updates every package together
+        // (a kernel or firmware updated alone runs against libraries
+        // older than it was built with), so OS Updates updates them, with
+        // the rest and pacman's review.
+        (
+            format!(
+                "A newer {} waiting, which may know it ({}): update the whole system in OS Updates{}.",
+                if kernel { "kernel and firmware are" } else { "firmware is" },
+                if waiting.len() > 3 { format!("{} and {} more", waiting[..3].join(", "), waiting.len() - 3) } else { waiting.join(", ") },
+                if kernel { ", then restart to use the new kernel" } else { "" }
+            ),
+            Some(Fix { label: "Open OS Updates".into(), root: false, steps: vec![Step::StartProgram { argv: vec!["olo-updates".into(), "--show".into(), "updates".into()] }] }),
+        )
     } else {
         (
             format!(
@@ -7405,6 +7427,10 @@ mod tests {
         assert!(steps.contains(&Step::WriteFile { path: "/etc/mkinitcpio.conf".into(), content: hooked.into(), mode: 0o644 }), "{steps:?}");
         assert!(steps.contains(&Step::AddKernelArgument { arg: "splash".into(), root: "/".into() }), "{steps:?}");
         assert_eq!(steps.last(), Some(&Step::RebuildInitramfs));
+        // The older way of writing HOOKS, kept as it's written.
+        w("etc/mkinitcpio.conf", "HOOKS=\"base udev autodetect block filesystems\"\n");
+        let steps = look().find(START_UP_SCREEN).unwrap().fix.clone().unwrap().steps;
+        assert!(steps.contains(&Step::WriteFile { path: "/etc/mkinitcpio.conf".into(), content: "HOOKS=\"base udev plymouth autodetect block filesystems\"\n".into(), mode: 0o644 }), "{steps:?}");
         // Its hook there already and `splash` given: neither again.
         w("etc/mkinitcpio.conf", hooked);
         w("proc/cmdline", "root=UUID=1 rw quiet splash\n");
@@ -9036,6 +9062,22 @@ mod tests {
         let sound = r.find("sound:builtin").unwrap();
         assert!(sound.detail.contains("installs kernel, cirrus-audio-firmware; restart afterwards"), "{}", sound.detail);
         assert_eq!(sound.fix.as_ref().unwrap().steps, vec![Step::UpdatePackages { names: vec!["kernel".into(), "cirrus-audio-firmware".into()] }]);
+        // On Arch, never the kernel and firmware alone (a partial upgrade,
+        // which Arch doesn't support): OS Updates, which updates them with
+        // everything else.
+        w("etc/os-release", "ID=cachyos\nID_LIKE=arch\n");
+        w("proc/sys/kernel/osrelease", "7.3.6-zen1-1-zen\n");
+        w("usr/lib/modules/7.3.6-zen1-1-zen/pkgbase", "linux-zen\n");
+        let arch = Roots { updates: Box::new(|| Some(vec!["linux-zen".into(), "firefox".into(), "linux-firmware-cirrus".into()])), ..roots };
+        let sound = scan(&arch).find("sound:builtin").unwrap().clone();
+        assert!(sound.detail.contains("(linux-zen, linux-firmware-cirrus): update the whole system in OS Updates, then restart"), "{}", sound.detail);
+        let fix = sound.fix.unwrap();
+        assert_eq!((fix.label.as_str(), fix.root), ("Open OS Updates", false));
+        assert_eq!(fix.steps, vec![Step::StartProgram { argv: vec!["olo-updates".into(), "--show".into(), "updates".into()] }]);
+        let roots = arch;
+        for f in ["etc/os-release", "proc/sys/kernel/osrelease", "usr/lib/modules/7.3.6-zen1-1-zen/pkgbase"] {
+            std::fs::remove_file(fs.join(f)).unwrap();
+        }
         // Fixed: the rule there and the card allowed to sleep.
         w("etc/udev/rules.d/72-olo-idle-gpu.rules", IDLE_GPU_RULE);
         w(&format!("{pci}/0000:01:00.0/power/control"), "auto\n");

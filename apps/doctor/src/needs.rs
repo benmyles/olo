@@ -44,11 +44,10 @@ pub const PACKAGES: &[&str] = &[
     "google-noto-sans-cjk-vf-fonts",
 ];
 
-/// The same packages, with the names that Arch Linux and the systems
-/// made from it (CachyOS, EndeavourOS) use. The Installer installs these
-/// packages on those systems. The list does not include the Vulkan
-/// driver for the GPU. The system selects that driver for the hardware
-/// (chwd on CachyOS, the installation guide on Arch).
+/// The same, by the names Arch Linux and the systems made from it
+/// (CachyOS, EndeavourOS) give them, as the Installer installs them
+/// there. No GPU's Vulkan driver: the system chose that for its hardware
+/// (CachyOS's chwd; on Arch, its installation guide).
 pub const ARCH_PACKAGES: &[&str] = &[
     "wayland",
     "mesa",

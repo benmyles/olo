@@ -186,8 +186,7 @@ pub fn choose(id: &str, counts: &[Count], enabled: bool, on_choice: impl Fn(&Cho
 const SEPARATOR: &str = "·";
 
 /// The kinds a link or menu item each: none where there's only one (its
-/// link would be All again: OS Updates on Arch, whose updates are all
-/// one kind).
+/// link would be All again).
 fn linked<'a, 'b>(counts: &'b [Count<'a>]) -> &'b [Count<'a>] {
     if counts.len() > 1 { counts } else { &[] }
 }
