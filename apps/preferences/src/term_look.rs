@@ -25,8 +25,9 @@ fn said(size: f32) -> String {
 
 /// The page: `comes` is the size the app's text comes at and `sizes`
 /// what its pop-up offers (the one set among them, where it is none of
-/// those); `of` finds the app's look in the settings.
-pub fn ui(ui: &mut Ui, comes: f32, sizes: &[f32], of: fn(&mut Settings) -> &mut TermLook) {
+/// those); `of` finds the app's look in the settings; `tabs`, what the
+/// app has more of in the Tabs box (Terminal's tinted chosen tab).
+pub fn ui(ui: &mut Ui, comes: f32, sizes: &[f32], of: fn(&mut Settings) -> &mut TermLook, tabs: Option<fn(&mut Ui)>) {
     let look = {
         let mut s = ui.s.clone();
         of(&mut s).clone()
@@ -89,5 +90,8 @@ pub fn ui(ui: &mut Ui, comes: f32, sizes: &[f32], of: fn(&mut Settings) -> &mut 
     ui.bbox("Tabs", |ui| {
         ui.radio("Along the top of the window", !look.side_tabs, move |s| of(s).side_tabs = false);
         ui.radio("Down its side", look.side_tabs, move |s| of(s).side_tabs = true);
+        if let Some(more) = tabs {
+            more(ui);
+        }
     });
 }

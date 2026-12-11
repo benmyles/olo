@@ -5840,6 +5840,9 @@ Le remplir
 Fill Password…
 Saisir un mot de passe…
 
+Fill the chosen tab with its group’s colour
+Remplir l’onglet choisi de la couleur de son groupe
+
 Filter
 Filtrer
 
@@ -6998,6 +7001,9 @@ Importation de {} sur {}…
 
 Import…
 Importer…
+
+In a dimmed shade, so the chosen tab stands out in dark colours. A tab in no group keeps the terminal’s colours.
+Dans une teinte atténuée, pour que l’onglet choisi ressorte avec des couleurs sombres. Un onglet hors groupe garde les couleurs du terminal.
 
 In Downloads ▸ Rex ▸ {}.
 Dans Téléchargements ▸ Rex ▸ {}.
@@ -8167,6 +8173,9 @@ Gauche
 
 Left Arrow
 Flèche gauche
+
+Left empty, the tab shows what runs in it again: its program’s or coding agent’s title.
+Laissé vide, l’onglet montre de nouveau ce qui y tourne : le titre de son programme ou de son agent.
 
 Left Half
 Moitié gauche
@@ -12972,6 +12981,9 @@ Renommer la section
 Rename Session…
 Renommer la session…
 
+Rename Tab
+Renommer l’onglet
+
 Rename Tab…
 Renommer l’onglet…
 
@@ -15436,6 +15448,9 @@ TCP ouvert en
 TCP/IP
 TCP/IP
 
+Tab name
+Nom de l’onglet
+
 TCP’s own, idle
 Celui de TCP, au repos
 
@@ -15777,6 +15792,9 @@ Celles de l’apparence
 
 The MTU is a number of bytes.
 La MTU est un nombre d’octets.
+
+The name the tab “{}” goes by, whatever runs in it:
+Le nom que porte l’onglet « {} », quoi qu’il y tourne :
 
 The New Build
 La nouvelle compilation

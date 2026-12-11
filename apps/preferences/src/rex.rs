@@ -292,7 +292,7 @@ pub fn ui(ui: &mut Ui, page: Page, st: &mut State) {
             notifications(ui);
             typing(ui);
         }
-        Page::Appearance => crate::term_look::ui(ui, olo_protocol::REX_TEXT_SIZE, &olo_protocol::REX_TEXT_SIZES, |s| &mut s.rex.look),
+        Page::Appearance => crate::term_look::ui(ui, olo_protocol::REX_TEXT_SIZE, &olo_protocol::REX_TEXT_SIZES, |s| &mut s.rex.look, None),
         Page::Agents => keep_going(ui),
         Page::Hosts => hosts(ui, st),
         Page::Ports => crate::rex_hosts::ports(ui, st),

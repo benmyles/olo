@@ -5840,6 +5840,9 @@ Preencher
 Fill Password…
 Preencher senha…
 
+Fill the chosen tab with its group’s colour
+Preencher a aba escolhida com a cor do grupo
+
 Filter
 Filtrar
 
@@ -6998,6 +7001,9 @@ Importando {} de {}…
 
 Import…
 Importar…
+
+In a dimmed shade, so the chosen tab stands out in dark colours. A tab in no group keeps the terminal’s colours.
+Em um tom atenuado, para que a aba escolhida se destaque em cores escuras. Uma aba sem grupo mantém as cores do terminal.
 
 In Downloads ▸ Rex ▸ {}.
 Em Downloads ▸ Rex ▸ {}.
@@ -8167,6 +8173,9 @@ Esquerda
 
 Left Arrow
 Seta para a esquerda
+
+Left empty, the tab shows what runs in it again: its program’s or coding agent’s title.
+Se ficar vazio, a aba volta a mostrar o que roda nela: o título do programa ou do agente.
 
 Left Half
 Metade esquerda
@@ -12972,6 +12981,9 @@ Renomear seção
 Rename Session…
 Renomear sessão…
 
+Rename Tab
+Renomear aba
+
 Rename Tab…
 Renomear aba…
 
@@ -15436,6 +15448,9 @@ TCP conectado em
 TCP/IP
 TCP/IP
 
+Tab name
+Nome da aba
+
 TCP’s own, idle
 Do próprio TCP, em repouso
 
@@ -15777,6 +15792,9 @@ Da aparência
 
 The MTU is a number of bytes.
 A MTU é um número de bytes.
+
+The name the tab “{}” goes by, whatever runs in it:
+O nome que a aba “{}” mostra, seja o que for que rode nela:
 
 The New Build
 A nova compilação

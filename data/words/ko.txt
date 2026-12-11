@@ -5803,6 +5803,9 @@ Fill It In
 Fill Password…
 암호 입력…
 
+Fill the chosen tab with its group’s colour
+선택한 탭을 그룹 색으로 채우기
+
 Filter
 필터
 
@@ -6960,6 +6963,9 @@ Importing {} of {}…
 
 Import…
 가져오기…
+
+In a dimmed shade, so the chosen tab stands out in dark colours. A tab in no group keeps the terminal’s colours.
+어두운 색에서도 선택한 탭이 눈에 띄도록 흐린 색조로 채웁니다. 그룹에 없는 탭은 터미널 색을 유지합니다.
 
 In Downloads ▸ Rex ▸ {}.
 다운로드 ▸ Rex ▸ {}에 있습니다.
@@ -8124,6 +8130,9 @@ Left
 
 Left Arrow
 왼쪽 화살표
+
+Left empty, the tab shows what runs in it again: its program’s or coding agent’s title.
+비워 두면 탭은 다시 안에서 실행 중인 것, 즉 프로그램이나 코딩 에이전트의 제목을 보여 줍니다.
 
 Left Half
 왼쪽 절반
@@ -12925,6 +12934,9 @@ Rename Section
 Rename Session…
 세션 이름 바꾸기…
 
+Rename Tab
+탭 이름 바꾸기
+
 Rename Tab…
 탭 이름 바꾸기…
 
@@ -15382,6 +15394,9 @@ TCP 연결 시간
 TCP/IP
 TCP/IP
 
+Tab name
+탭 이름
+
 TCP’s own, idle
 TCP 자체 측정값, 유휴 시
 
@@ -15723,6 +15738,9 @@ The Look’s Own
 
 The MTU is a number of bytes.
 MTU는 바이트 단위의 숫자입니다.
+
+The name the tab “{}” goes by, whatever runs in it:
+안에서 무엇이 실행되든 탭 “{}”에 표시할 이름:
 
 The New Build
 새 빌드

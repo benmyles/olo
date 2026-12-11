@@ -5914,6 +5914,9 @@ Fill It In
 Fill Password…
 Ввести пароль…
 
+Fill the chosen tab with its group’s colour
+Заливать выбранную вкладку цветом её группы
+
 Filter
 Фильтр
 
@@ -7074,6 +7077,9 @@ Importing {} of {}…
 
 Import…
 Импортировать…
+
+In a dimmed shade, so the chosen tab stands out in dark colours. A tab in no group keeps the terminal’s colours.
+Приглушённым оттенком, чтобы выбранная вкладка выделялась в тёмных цветах. Вкладка вне группы сохраняет цвета терминала.
 
 In Downloads ▸ Rex ▸ {}.
 В «Загрузках» ▸ Rex ▸ {}.
@@ -8253,6 +8259,9 @@ Left
 
 Left Arrow
 Стрелка влево
+
+Left empty, the tab shows what runs in it again: its program’s or coding agent’s title.
+Если оставить пустым, вкладка снова показывает то, что в ней выполняется: заголовок программы или агента.
 
 Left Half
 Левая половина
@@ -13066,6 +13075,9 @@ Rename Section
 Rename Session…
 Переименовать сеанс…
 
+Rename Tab
+Переименовать вкладку
+
 Rename Tab…
 Переименовать вкладку…
 
@@ -15544,6 +15556,9 @@ TCP opened in
 TCP/IP
 TCP/IP
 
+Tab name
+Имя вкладки
+
 TCP’s own, idle
 По данным TCP, без нагрузки
 
@@ -15885,6 +15900,9 @@ The Look’s Own
 
 The MTU is a number of bytes.
 MTU — это число байтов.
+
+The name the tab “{}” goes by, whatever runs in it:
+Имя вкладки «{}», что бы в ней ни выполнялось:
 
 The New Build
 Новая сборка

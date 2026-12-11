@@ -2792,6 +2792,10 @@ pub struct TerminalSettings {
     /// sudo typed at a shell asks for its password in a window too (a
     /// command with no terminal, as an agent's, always does).
     pub sudo_window: bool,
+    /// The chosen tab of a group is filled with a dimmed shade of the
+    /// group's colour, not the terminal's ground (Preferences ▸ Terminal
+    /// ▸ Appearance; on by default).
+    pub tint_chosen_tab: bool,
 }
 
 impl TerminalSettings {
@@ -2816,6 +2820,7 @@ impl Default for TerminalSettings {
             keep_going_says: Self::KEEP_GOING_SAYS.into(),
             look: TermLook::default(),
             sudo_window: true,
+            tint_chosen_tab: true,
         }
     }
 }

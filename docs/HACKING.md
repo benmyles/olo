@@ -4527,7 +4527,16 @@ it.
   name, color, filled, hovered)` and `chip_width` draw a label anywhere
   else (Terminal's pane heads). `.closed()`: what's under the strip
   isn't the chosen tab's (Terminal's Tile All Tabs, every tab's pane),
-  so the chosen tab stays closed, the line running under it. A tab with
+  so the chosen tab stays closed, the line running under it. `.tint_chosen(true)`: a chosen tab in a group is filled with its
+  group's colour mixed into the content's (`TINT_DARK`, 32%, on a dark
+  ground; `TINT_LIGHT`, 20%, on a light one), its title in the
+  content's ink where that reads at 4.5:1, else moved toward white or
+  black until it does (`chosen_folder`). A dark terminal's ground is
+  near the strip's, so the plain chosen tab was hard to pick out in a
+  dark look (Derek, 2026-12-11). A tab in no group keeps the content's
+  colours. Terminal turns it on from Preferences ▸ Terminal ▸
+  Appearance ▸ Tabs (`TerminalSettings::tint_chosen_tab`, on by
+  default). A tab with
   `faded: Some(why)` is left out of something the window shows
   (Terminal's Hide When Tiled): its icon and title drawn at
   `STRIP_FADED` (0.45), and agents read `why` in its name ("…, hidden
@@ -22139,6 +22148,14 @@ side** (the strip's `.side()`; also the last item of a tab's context
 menu), with the column's width (drag its edge) in `terminal.json` as
 `side_width`; switching keeps every window its size and gives the grid
 the difference.
+
+**Rename Tab…** (a tab's context menu, and Tabs ▸) gives a tab a name
+of the person's (`Tab::own_title`), shown over every title a program
+or a coding agent sets, and in the window's title. Its window has the
+name in a field, selected, with the title the tab would have without
+it as the hint. Left empty, the tab follows what runs in it again.
+The name is kept with the window (`SavedWindow::own_titles`), so it
+survives a reload, a restart and a move to an agent screen.
 
 **Its settings are its pane's** (Preferences ▸ Terminal: General,
 Appearance, Coding Agents, GitHub; "Preferences: panels and the apps'

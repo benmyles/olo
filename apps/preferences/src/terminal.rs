@@ -7,7 +7,8 @@
 //!   a repository's worktrees; brush's suggestions from Olo's model
 //!   (complete.rs); sudo's password asked for in a window.
 //! - **Appearance**: the text and its colours, where a window's tabs
-//!   are (`term_look`; Terminal's Settings menu, until then).
+//!   are and whether the chosen one takes its group's colour
+//!   (`term_look`; Terminal's Settings menu, until then).
 //! - **Coding Agents**: whether they are told about the repositories in
 //!   their tab's group, keep their tab's title current, are told to use
 //!   Agent Screens, and what Keep It Going types to one that has stopped.
@@ -49,7 +50,7 @@ pub fn ui(ui: &mut Ui, page: Page) {
             });
             crate::complete::ui(ui);
         }
-        Page::Appearance => crate::term_look::ui(ui, olo_protocol::TERMINAL_TEXT_SIZE, &olo_protocol::TERMINAL_TEXT_SIZES, |s| &mut s.terminal.look),
+        Page::Appearance => crate::term_look::ui(ui, olo_protocol::TERMINAL_TEXT_SIZE, &olo_protocol::TERMINAL_TEXT_SIZES, |s| &mut s.terminal.look, Some(tint_chosen_tab)),
         Page::Agents => coding_agents(ui),
     }
 }
@@ -63,12 +64,21 @@ pub fn reset(page: Page, settings: &mut Settings, from: &Settings) {
             t.worktrees.clone_from(&f.worktrees);
             t.sudo_window = f.sudo_window;
         }
-        Page::Appearance => t.look.clone_from(&f.look),
+        Page::Appearance => {
+            t.look.clone_from(&f.look);
+            t.tint_chosen_tab = f.tint_chosen_tab;
+        }
         Page::Agents => {
             (t.agent_context, t.agent_titles, t.agent_screens) = (f.agent_context, f.agent_titles, f.agent_screens);
             t.keep_going_says.clone_from(&f.keep_going_says);
         }
     }
+}
+
+/// Under where the tabs go: the chosen tab in its group's colour.
+fn tint_chosen_tab(ui: &mut Ui) {
+    ui.check("Fill the chosen tab with its group’s colour", ui.s.terminal.tint_chosen_tab, |s, v| s.terminal.tint_chosen_tab = v);
+    ui.note("In a dimmed shade, so the chosen tab stands out in dark colours. A tab in no group keeps the terminal’s colours.");
 }
 
 fn worktrees(ui: &mut Ui) {

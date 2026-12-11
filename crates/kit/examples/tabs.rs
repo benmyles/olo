@@ -1,7 +1,7 @@
 //! The kit's tab strip (`widgets::TabStrip`): along the top and down the
 //! side, with two groups in the look's group colours
 //! (`Palette::group_colors`), tabs in none, the chosen one open onto the
-//! content. Click a tab to choose it, × or the middle button to close it
+//! content, in its group's colour where it has one (`TABS_PLAIN=1`: not). Click a tab to choose it, × or the middle button to close it
 //! (it comes back), + for another. And a tab view (`widgets::TabView`)
 //! in the same look, with more tabs than fit at their ease; and one with
 //! counts (`TabView::badges`) of one figure, two and "99+", in amber and in
@@ -46,7 +46,10 @@ impl Tabs {
             .collect();
         let groups = vec![StripGroup { name: "olo".into(), color: style::c(p.group_color(0).fill) }, StripGroup { name: "shiftup".into(), color: style::c(p.group_color(5).fill) }];
         let (fill, ink) = (style::c(p.terminal.background), style::c(p.terminal.foreground));
-        TabStrip::new(id.to_owned(), tabs, self.active).groups(groups).content(fill, ink).on_action(cx.msg_with(|a: &StripAction| Msg::Act(*a)))
+        // (The chosen tab of a group in its colour, as Terminal has it;
+        // TABS_PLAIN=1: in the content's alone.)
+        let tint = std::env::var_os("TABS_PLAIN").is_none();
+        TabStrip::new(id.to_owned(), tabs, self.active).groups(groups).content(fill, ink).tint_chosen(tint).on_action(cx.msg_with(|a: &StripAction| Msg::Act(*a)))
     }
 }
 
