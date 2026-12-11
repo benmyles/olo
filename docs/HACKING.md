@@ -26515,8 +26515,11 @@ sign-in on a page is the page's, with no "Sign in to Chrome?" sheet,
 which took the keys meant for the page: an agent's report, 2026-11-24),
 `--no-default-browser-check` and What's New turned off (added to any
 `--disable-features` given: Chrome heeds the last; it opened a tab in
-front of the page asked for);
-the person's own first Chrome still shows them Google's terms. Without it, it offers to
+front of the page asked for). On these screens,
+`--disable-search-engine-choice-screen` keeps Chrome's search engine
+choice dialog from taking the page's keys (another project's report,
+2026-12-11). The person's own first Chrome can still show Google's terms
+and offer a search engine choice. If Chrome is missing, Olo offers to
 download it in a window on the kit (an `AlertFrame` with the
 installer icon: the offer, the download's `StatusBar` with Cancel, or
 why it failed with Try Again; Return and Escape as an alert's; 54 MB
