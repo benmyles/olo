@@ -153,8 +153,8 @@ const KEYBOARD_PICTURE: f32 = 64.0;
 fn known_keyboard(ui: &mut Ui, model: &'static olo_protocol::keyboards::Model, name: &str, globe: &mut bool) {
     use olo_kit::{canvas, widgets::StringView};
     let mut facts = vec![format!("{} {}", model.maker, model.model)];
-    facts.push(if model.keypad { olo_kit::words::tr("full size, with a numeric keypad").into() } else { "compact".into() });
-    facts.push(model.connection.to_owned());
+    facts.push(if model.keypad { olo_kit::words::tr("full size, with a numeric keypad") } else { olo_kit::words::tr("compact") }.into());
+    facts.push(olo_kit::words::tr(model.connection).to_owned());
     let picture = canvas(move |g, b| {
         let at = olo_kit::style::snap_centred(g, b.center(), KEYBOARD_PICTURE, KEYBOARD_PICTURE);
         olo_kit::icons::paint(g, at, model.icon);

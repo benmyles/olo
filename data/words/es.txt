@@ -2121,6 +2121,27 @@ Al empezar
 At the time it's due
 Al vencer
 
+At this density, text is hinted so its stems and baseline fall on whole pixels, crisp without colour fringes.
+A esta densidad, se ajustan los trazos y la línea base del texto a píxeles enteros. Así el texto queda nítido y sin bordes de color.
+
+At {} pixels per inch, each pixel's red, green and blue stripes are drawn separately, as ClearType does: a third of a pixel's sharpness across.
+A {} píxeles por pulgada, se dibujan por separado las franjas roja, verde y azul de cada píxel, como en ClearType. La precisión horizontal es de un tercio de píxel.
+
+At {} pixels per inch, pixels are too small to see: text is drawn exactly as designed, as macOS does on Retina displays.
+A {} píxeles por pulgada, los píxeles son demasiado pequeños para distinguirlos. El texto se dibuja tal como se diseñó, como en las pantallas Retina de macOS.
+
+At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels, crisp without colour fringes.
+A {} píxeles por pulgada, se ajustan los trazos y la línea base del texto a píxeles enteros. Así el texto queda nítido y sin bordes de color.
+
+At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels; not drawn per stripe, as it's turned so its stripes run down.
+A {} píxeles por pulgada, se ajustan los trazos y la línea base del texto a píxeles enteros. La pantalla está girada y las franjas quedan en vertical, así que no se dibujan por separado.
+
+At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels; not drawn per stripe, as its pixels have no stripes to draw with.
+A {} píxeles por pulgada, se ajustan los trazos y la línea base del texto a píxeles enteros. Los píxeles carecen de franjas que se puedan dibujar por separado.
+
+At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels; not drawn per stripe, as the order of its colour stripes isn't known.
+A {} píxeles por pulgada, se ajustan los trazos y la línea base del texto a píxeles enteros. No se conoce el orden de las franjas de color, así que no se dibujan por separado.
+
 At {}. Give it the code from {}?
 En {}. ¿Darle el código de {}?
 
@@ -2674,6 +2695,9 @@ Las compilaciones siguen sin la caché hasta que se inicie.
 
 Built from source
 Compilado desde el código fuente
+
+Built in:
+Integrada:
 
 Built incrementally
 Compilado de forma incremental
@@ -3249,6 +3273,9 @@ Elegido por alguien
 
 Chosen for the whole computer and kept across restarts. It’s the computer’s, not this account’s, so choosing asks for an administrator’s password.
 Se elige para todo el ordenador y se conserva entre reinicios. Es del ordenador, no de esta cuenta, así que al elegir se pide la contraseña de un administrador.
+
+Chosen in Preferences.
+Elegido en Preferencias.
 
 Chosen or Not
 Elegido o no
@@ -5046,6 +5073,9 @@ Nombre visible
 
 Display Name:
 Nombre visible:
+
+Display Panel
+Panel de pantalla
 
 Display {}: {}. Click to go to another display.
 Pantalla {}: {}. Haz clic para ir a otra pantalla.
@@ -14089,6 +14119,9 @@ Rotar el mosaico
 Rotate the tiles back
 Rotar el mosaico al revés
 
+Rotation:
+Rotación:
+
 Round trip
 Ida y vuelta
 
@@ -14435,6 +14468,9 @@ Guardando…
 Scala
 Scala
 
+Scale:
+Escala:
+
 Scan
 Analizar
 
@@ -14566,6 +14602,9 @@ Segunda
 
 Second folder
 Segunda carpeta
+
+Second:
+Segunda:
 
 Secondary click (three: middle)
 Clic secundario (tres: central)
@@ -15311,6 +15350,9 @@ Mostrando el pronóstico de {}.
 
 Shown
 Mostrado
+
+Shown at 2× or more: text is drawn exactly as designed, as on Retina displays.
+A 2× o más, el texto se dibuja tal como se diseñó, como en las pantallas Retina.
 
 Shows notifications and keeps them for later.
 Muestra notificaciones y las guarda para después.
@@ -16087,6 +16129,9 @@ Prolonga la autonomía y mantiene la fluidez en las tareas cotidianas.
 Strikeout
 Tachado
 
+Stripes:
+Franjas:
+
 Strong
 Fuerte
 
@@ -16416,6 +16461,9 @@ Lista de tareas
 
 Teal
 Verde azulado
+
+Technology:
+Tecnología:
 
 Telegram
 Telegram
@@ -18567,6 +18615,9 @@ La gestión de energía USB puede dormirlo, y entonces pierde el primer movimien
 USB receiver
 Receptor USB
 
+USB-C, or Bluetooth when paired
+USB-C o Bluetooth tras el emparejamiento
+
 UV index
 Índice UV
 
@@ -19226,6 +19277,9 @@ Bóveda 9
 
 Vault Info…
 Información de la bóveda…
+
+Vault Passwords
+Contraseñas
 
 Vault:
 Bóveda:
@@ -20558,6 +20612,9 @@ cargando, lleno en {}
 
 command
 comando
+
+compact
+compacto
 
 compile going on
 compilación en curso
@@ -22465,6 +22522,9 @@ other: {n} trabajando
 
 {} ({} a minute)
 {} ({} por minuto)
+
+{} ({} driver) draws {}
+{} (controlador {}) dibuja {}
 
 {} ({} more)
 {} ({} más)

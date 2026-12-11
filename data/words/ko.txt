@@ -2113,6 +2113,27 @@ At the start
 At the time it's due
 마감 시간에
 
+At this density, text is hinted so its stems and baseline fall on whole pixels, crisp without colour fringes.
+이 픽셀 밀도에서는, 힌팅을 적용해 글자의 획과 기준선을 픽셀 경계에 맞춥니다. 색 번짐 없이 글자가 선명해집니다.
+
+At {} pixels per inch, each pixel's red, green and blue stripes are drawn separately, as ClearType does: a third of a pixel's sharpness across.
+인치당 {}픽셀에서는 ClearType과 같이 픽셀의 빨강, 초록, 파랑 줄무늬를 따로 그립니다. 가로 방향으로 3분의 1픽셀까지 세밀하게 그릴 수 있습니다.
+
+At {} pixels per inch, pixels are too small to see: text is drawn exactly as designed, as macOS does on Retina displays.
+인치당 {}픽셀에서는 개별 픽셀이 눈에 띄지 않을 만큼 작습니다. macOS의 Retina 디스플레이처럼 글자를 설계한 모양 그대로 그립니다.
+
+At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels, crisp without colour fringes.
+인치당 {}픽셀에서는, 힌팅을 적용해 글자의 획과 기준선을 픽셀 경계에 맞춥니다. 색 번짐 없이 글자가 선명해집니다.
+
+At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels; not drawn per stripe, as it's turned so its stripes run down.
+인치당 {}픽셀에서는, 힌팅을 적용해 글자의 획과 기준선을 픽셀 경계에 맞춥니다. 회전으로 색 줄무늬가 세로 방향이 되어 따로 그리지 않습니다.
+
+At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels; not drawn per stripe, as its pixels have no stripes to draw with.
+인치당 {}픽셀에서는, 힌팅을 적용해 글자의 획과 기준선을 픽셀 경계에 맞춥니다. 픽셀에 색 줄무늬가 없어 줄무늬별로 그리지 않습니다.
+
+At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels; not drawn per stripe, as the order of its colour stripes isn't known.
+인치당 {}픽셀에서는, 힌팅을 적용해 글자의 획과 기준선을 픽셀 경계에 맞춥니다. 색 줄무늬의 순서를 알 수 없어 따로 그리지 않습니다.
+
 At {}. Give it the code from {}?
 위치: {0}. {1}에서 받은 코드를 전달할까요?
 
@@ -2661,6 +2682,9 @@ Builds go on without the cache until it starts.
 
 Built from source
 소스에서 빌드됨
+
+Built in:
+내장:
 
 Built incrementally
 증분 빌드
@@ -3231,6 +3255,9 @@ Chosen by someone
 
 Chosen for the whole computer and kept across restarts. It’s the computer’s, not this account’s, so choosing asks for an administrator’s password.
 컴퓨터 전체에 적용되며 재시작 후에도 유지됩니다. 이 계정만의 설정이 아니므로 변경하려면 관리자 암호가 필요합니다.
+
+Chosen in Preferences.
+환경설정에서 선택했습니다.
 
 Chosen or Not
 선택 여부 무관
@@ -5013,6 +5040,9 @@ Display Name
 
 Display Name:
 표시 이름:
+
+Display Panel
+디스플레이 패널
 
 Display {}: {}. Click to go to another display.
 디스플레이 {}: {}. 클릭하면 다른 디스플레이로 이동합니다.
@@ -14038,6 +14068,9 @@ Rotate the tiles
 Rotate the tiles back
 타일 반대로 회전
 
+Rotation:
+회전:
+
 Round trip
 왕복 시간
 
@@ -14380,6 +14413,9 @@ Saving…
 Scala
 Scala
 
+Scale:
+배율:
+
 Scan
 검사
 
@@ -14511,6 +14547,9 @@ Second
 
 Second folder
 두 번째 폴더
+
+Second:
+두 번째:
 
 Secondary click (three: middle)
 보조 클릭 (세 손가락은 가운데 클릭)
@@ -15255,6 +15294,9 @@ Showing the forecast from {}.
 
 Shown
 표시됨
+
+Shown at 2× or more: text is drawn exactly as designed, as on Retina displays.
+2× 이상에서는 Retina 디스플레이처럼 글자를 설계한 모양 그대로 그립니다.
 
 Shows notifications and keeps them for later.
 알림을 표시하고 나중에 볼 수 있도록 보관합니다.
@@ -16027,6 +16069,9 @@ Stretch the remaining charge while keeping everyday work responsive.
 Strikeout
 취소선
 
+Stripes:
+색 줄무늬:
+
 Strong
 강함
 
@@ -16356,6 +16401,9 @@ Task List
 
 Teal
 청록색
+
+Technology:
+패널 방식:
 
 Telegram
 Telegram
@@ -18490,6 +18538,9 @@ USB 절전 기능이 기기를 재우면 손을 다시 움직일 때 첫 움직�
 USB receiver
 USB 수신기
 
+USB-C, or Bluetooth when paired
+USB-C 또는 페어링한 뒤 Bluetooth
+
 UV index
 자외선 지수
 
@@ -19149,6 +19200,9 @@ Vault 9
 
 Vault Info…
 금고 정보…
+
+Vault Passwords
+비밀번호
 
 Vault:
 금고:
@@ -20475,6 +20529,9 @@ charging, full in {}
 
 command
 명령
+
+compact
+소형
 
 compile going on
 개 컴파일 진행 중
@@ -22236,6 +22293,9 @@ other: {n}개 작업 중
 
 {} ({} a minute)
 {} (분당 {})
+
+{} ({} driver) draws {}
+{}({} 드라이버)가 그리는 화면: {}
 
 {} ({} more)
 {} ({} 증가)

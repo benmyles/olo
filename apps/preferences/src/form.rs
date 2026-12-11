@@ -414,12 +414,23 @@ impl<'a, 'b, 'c> Ui<'a, 'b, 'c> {
     }
 
     pub fn check(&mut self, label: impl Into<SharedString>, on: bool, set: impl Fn(&mut Settings, bool) + 'static) {
+        self.check_box(label, on, false, set);
+    }
+
+    pub fn check_wrapped(&mut self, label: impl Into<SharedString>, on: bool, set: impl Fn(&mut Settings, bool) + 'static) {
+        self.check_box(label, on, true, set);
+    }
+
+    fn check_box(&mut self, label: impl Into<SharedString>, on: bool, wrap: bool, set: impl Fn(&mut Settings, bool) + 'static) {
         let set = Rc::new(set);
         let probe = set.clone();
         self.probe(move |s| probe(s, on));
         let label: SharedString = label.into();
         let (run, name) = self.step(Some(&label), false);
         let mut c = CheckBox::new(label, on).enabled(self.enabled).on_toggle(self.edit_as(run, name, move |s, v| set(s, v)));
+        if wrap {
+            c = c.wrap();
+        }
         // (In a row, as tall as the menu or field beside it, so their
         // middles are one: 20 points against 24, the label sat a pixel off
         // the menu's at 1.25× and 1.75×.)

@@ -131,6 +131,8 @@ pub(crate) struct WindowCore {
     pub(crate) gfx: Gfx,
     /// The window's content, in points.
     pub(crate) size: Size<Pixels>,
+    /// The width a wrapping Frame gives to the views inside it.
+    pub(crate) content_width: Option<Pixels>,
     pub(crate) title: SharedString,
     pub(crate) surface_id: Option<u32>,
     /// The display it's on, in points, if that's known.
@@ -693,6 +695,7 @@ impl WindowCore {
             menu: false,
             gfx,
             size: opened.size,
+            content_width: None,
             title,
             surface_id: opened.surface_id,
             display: opened.display,
@@ -2141,6 +2144,20 @@ impl<'a> WindowCx<'a> {
     /// `main_view`): what its `WindowHandle` reaches.
     pub fn set_main_view<V: View>(&mut self, view: &Child<V>) {
         self.core.main_view = Some(view.id());
+    }
+
+    /// Tell the views inside a Frame how much width it gives them when
+    /// it scrolls. None gives them the window's full width again.
+    pub fn set_content_width(&mut self, width: Option<Pixels>) {
+        if self.core.content_width == width {
+            return;
+        }
+        self.core.content_width = width;
+        let root = self.core.root_view;
+        let readers: Vec<_> = self.core.views.iter().filter(|(id, slot)| Some(*id) != root && slot.reads_size).map(|(id, _)| id).collect();
+        for id in readers {
+            self.core.invalidate_view(id);
+        }
     }
 
     /// Gives the window's own view a command by name (a menu's, the

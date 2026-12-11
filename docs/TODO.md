@@ -13,6 +13,88 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 15:15 UTC, 2026-12-11: German labels fit their windows, DiskBackup's Files tab stops changing size, and a German lint before each push
+
+- builder-15, Codex (`feeecbd2a`). Two German lint runs on 2026-12-11
+  failed on windows their own work hadn't touched. Every fault was
+  already on main, so English runs had never seen it.
+  - **Preferences.** Power's long check box ("App im Vordergrund nach
+    jeder Taste und jedem Klick bevorzugen") wraps inside its box
+    instead of running 11 pt past it. The fix is in the shared Power
+    form, so it also covers Olo Doctor ▸ Power and the GPUs pane. Sound
+    puts Output over Input in one column, with Voice Processing and
+    Starting Up in the other, and Try It… gets a row of its own. Olo
+    Doctor ▸ Performance (its Laufwerke tab) and Token Pool ▸ AI keep
+    the height their content needs (680 and 688 pt). Display measures
+    its labels in the shown language and is 1,000 pt wide, which still
+    fits the smallest screen's 1,094. The Windows pane opens titled
+    "Fenster".
+  - **Weather, OS Updates and Terminal.** In a tile too narrow for its
+    range tabs, Weather shows the range as a pop-up menu, as it already
+    did in a short tile. OS Updates wraps its Fedora heading and
+    repository summary. Terminal's Group menu (Rex shares it) says "In
+    Fenster verschieben", where it repeated the menu's own word.
+  - **DiskBackup, in German, changed size in a loop.** Its Files tab
+    switched between 720 × 617 and 734 × 736 pt. When the content was
+    too tall, the Frame widened the window for a 14 pt scroll bar. The
+    view counted the bar's width as its own, chose two columns, needed
+    less height, and the bar went away; then it chose one column again.
+    Views inside a fitted Frame now read the width inside its bar
+    (`Cx::viewport_size`; `WindowCx::viewport_size` is still the
+    window's), and the Files tab opens 760 pt wide so its exclusions fit
+    in two columns. The German DiskBackup lint, which never finished,
+    now checks 26 states, five tabs, three scales and two looks (780
+    page reviews). A new kit test grows a fitted window past the
+    screen's height and checks that the view keeps its width beside the
+    bar. Without the fix it failed on the first resize.
+  - **English words in German panes.** Display's labels (Scale,
+    Rotation, Technology, Stripes), its Graphics rows ("Built in:",
+    "Second:", "draws …"), the notes under Text, and the Magic
+    Keyboard's connection in Keyboard ▸ Keyboards now have entries in
+    all 13 catalogs. The display's panel is "Display Panel" in English,
+    where the catalog's "Panel" meant something else in German. Agent
+    Screens' tab is "Vault Passwords" in English and "Passwörter" in
+    German, because the app name "Passwords" keeps its own entry.
+  - **A German lint before each push.** `tools/hooks/ui-lint` also runs
+    Preferences' every-panel lint in German, with every Reset showing.
+    Before a push, the live lint also checks the affected entries in
+    German, tiled on a 1920 × 1200 screen at 1.5×. A change to the
+    German catalog checks every entry. Three kit tests now compare
+    translated names, so the suite passes in German too.
+  - builder-15's checks: the unit layout lint, 49 passed (48 with German
+    set for the whole run); `tools/dev/test-changed`, 707 fast and 12
+    live tests in nine packages; clippy; the journal (1,163 entries) and
+    the words self-test. The live lint of the 14 affected entries passed
+    in English and German at 1×, 1.5× and 2×, and 154 runs in the other
+    eleven catalogs cleared Spanish Sound, French Display, French and
+    Hindi Power, and Japanese and Dutch Updates.
+  - My run on `feeecbd2a`: DiskBackup 5, Preferences 75, OS Updates 8,
+    Weather 28, the interface kit 107, the kit 214, the screen pane 133
+    and olo-xdg 48 tests passed, and the unit layout lint passed 49 (its
+    German Preferences run included). The live lint of Weather, OS
+    Updates, Terminal, DiskBackup, Armada's Screens and Preferences'
+    Sound, Display, Power, Keyboard, Windows, AI, Olo Doctor and Agent
+    Screens panes, tiled at 1×, 1.5× and 2×, found 0 errors in English
+    and in German. I read every line and every picture.
+- **Found in review, for later.**
+  - In flight, builder-15's next item: English and cut words still left
+    in German windows. They include every Preferences pane's window
+    title but Windows', Display's three pop-up menus, Weather's cut card
+    titles and its English forecast lines and weekdays, a button in OS
+    Updates, and Agent Screens' Passwörter tab. The German word for the
+    display's panel should be "Panel", not "Bildschirm" (the Display
+    pane's own name). The item adds a lint that fails when a German run
+    shows English.
+  - Mail's dates show English weekdays in every language: `when::short`
+    formats them with Chrono's `%a`. Calendar's
+    `month::Day::weekday_name` reads the catalogs.
+  - Olo has no number format by language: German shows "8.8 mm" and
+    "4.7°C" with a point where German writes a comma.
+  - The Russian live lint of Keyboard ▸ Shortcuts finds Save As and
+    Command Key 4 pt apart at their right edges. DiskBackup's stopped
+    state shows a small baseline difference between its headline and
+    Restore.
+
 ### 14:23 UTC, 2026-12-11: A MacBook Pro 14" (M1 Pro) under Fedora Asahi: its keyboard's top row, its graphics, its power modes and its trackpad (pull requests #11 to #14)
 
 - Four stacked pull requests from one contributor, who runs Olo on a

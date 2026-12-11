@@ -130,7 +130,10 @@ fn ui_lint_every_panel() {
         crate::form::EVERY_RESET.store(every_reset, std::sync::atomic::Ordering::Relaxed);
         let (w, h) = panel.design();
         // (As Preferences opens it: following what it shows.)
-        let options = WindowOptions::new(panel.title(), w, h).fits_content();
+        let options = WindowOptions::new(panel.window_title(), w, h).fits_content();
+        if panel == Panel::Windows {
+            assert_eq!(options.title.as_ref(), olo_kit::words::tr("Windows"));
+        }
         // Room kept for what the lint doesn't draw (Telegram's sign-in:
         // a QR code to scan, and the code and password steps; a finger
         // being enrolled in Touch ID: what to do, a progress bar and

@@ -2121,6 +2121,27 @@ Aan het begin
 At the time it's due
 Op de vervaltijd
 
+At this density, text is hinted so its stems and baseline fall on whole pixels, crisp without colour fringes.
+Bij deze pixeldichtheid, lijnt hinting de letterstreken en de basislijn uit op hele pixels. Zo blijft de tekst scherp en zonder kleurranden.
+
+At {} pixels per inch, each pixel's red, green and blue stripes are drawn separately, as ClearType does: a third of a pixel's sharpness across.
+Bij {} pixels per inch worden de rode, groene en blauwe stroken van elke pixel apart getekend, zoals met ClearType. De horizontale nauwkeurigheid is een derde van een pixel.
+
+At {} pixels per inch, pixels are too small to see: text is drawn exactly as designed, as macOS does on Retina displays.
+Bij {} pixels per inch zijn afzonderlijke pixels te klein om te zien. Tekst wordt precies getekend zoals ontworpen, net als op Retina-schermen onder macOS.
+
+At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels, crisp without colour fringes.
+Bij {} pixels per inch, lijnt hinting de letterstreken en de basislijn uit op hele pixels. Zo blijft de tekst scherp en zonder kleurranden.
+
+At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels; not drawn per stripe, as it's turned so its stripes run down.
+Bij {} pixels per inch, lijnt hinting de letterstreken en de basislijn uit op hele pixels. Door de rotatie lopen de stroken verticaal en worden ze niet apart getekend.
+
+At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels; not drawn per stripe, as its pixels have no stripes to draw with.
+Bij {} pixels per inch, lijnt hinting de letterstreken en de basislijn uit op hele pixels. De pixels hebben geen kleurstroken om apart te tekenen.
+
+At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels; not drawn per stripe, as the order of its colour stripes isn't known.
+Bij {} pixels per inch, lijnt hinting de letterstreken en de basislijn uit op hele pixels. De volgorde van de kleurstroken is onbekend, dus worden ze niet apart getekend.
+
 At {}. Give it the code from {}?
 Op {}. De code van {} doorgeven?
 
@@ -2674,6 +2695,9 @@ Builds gaan zonder cache door totdat deze is gestart.
 
 Built from source
 Gebouwd vanuit broncode
+
+Built in:
+Ingebouwd:
 
 Built incrementally
 Incrementeel gebouwd
@@ -3249,6 +3273,9 @@ Handmatig gekozen
 
 Chosen for the whole computer and kept across restarts. It’s the computer’s, not this account’s, so choosing asks for an administrator’s password.
 De keuze geldt voor de hele computer en blijft na herstarten bewaard. Om die te wijzigen is een beheerderswachtwoord nodig.
+
+Chosen in Preferences.
+Gekozen in Voorkeuren.
 
 Chosen or Not
 Gekozen of niet
@@ -5046,6 +5073,9 @@ Weergavenaam
 
 Display Name:
 Weergavenaam:
+
+Display Panel
+Schermpaneel
 
 Display {}: {}. Click to go to another display.
 Scherm {}: {}. Klik om naar een ander scherm te gaan.
@@ -14089,6 +14119,9 @@ Tegels draaien
 Rotate the tiles back
 Tegels terugdraaien
 
+Rotation:
+Rotatie:
+
 Round trip
 Retourtijd
 
@@ -14435,6 +14468,9 @@ Opslaan…
 Scala
 Scala
 
+Scale:
+Schaal:
+
 Scan
 Scannen
 
@@ -14566,6 +14602,9 @@ Tweede
 
 Second folder
 Tweede map
+
+Second:
+Tweede:
 
 Secondary click (three: middle)
 Secundaire klik (drie vingers: middelklik)
@@ -15311,6 +15350,9 @@ Weersverwachting van {}.
 
 Shown
 Getoond
+
+Shown at 2× or more: text is drawn exactly as designed, as on Retina displays.
+Bij 2× of meer wordt tekst getekend zoals ontworpen, net als op Retina-schermen.
 
 Shows notifications and keeps them for later.
 Toont meldingen en bewaart ze voor later.
@@ -16087,6 +16129,9 @@ Langer werken op de resterende acculading, terwijl dagelijkse taken vlot blijven
 Strikeout
 Doorhalen
 
+Stripes:
+Kleurstroken:
+
 Strong
 Sterk
 
@@ -16416,6 +16461,9 @@ Takenlijst
 
 Teal
 Groenblauw
+
+Technology:
+Technologie:
 
 Telegram
 Telegram
@@ -18567,6 +18615,9 @@ USB-energiebeheer kan het apparaat in slaapstand zetten. De eerste beweging van 
 USB receiver
 USB-ontvanger
 
+USB-C, or Bluetooth when paired
+USB-C of Bluetooth na koppeling
+
 UV index
 UV-index
 
@@ -19226,6 +19277,9 @@ Kluis 9
 
 Vault Info…
 Kluisinformatie…
+
+Vault Passwords
+Wachtwoorden
 
 Vault:
 Kluis:
@@ -20558,6 +20612,9 @@ bezig met opladen, vol over {}
 
 command
 opdracht
+
+compact
+compact
 
 compile going on
 compilatie bezig
@@ -22465,6 +22522,9 @@ other: {n} bezig
 
 {} ({} a minute)
 {} ({} per minuut)
+
+{} ({} driver) draws {}
+{} ({}-stuurprogramma) tekent {}
 
 {} ({} more)
 {} (nog {})

@@ -398,7 +398,7 @@ impl Tab {
             Tab::Live => "Live",
             Tab::History => "History",
             Tab::Stats => "Stats",
-            Tab::Passwords => "Passwords",
+            Tab::Passwords => "Vault Passwords",
         }
     }
 }

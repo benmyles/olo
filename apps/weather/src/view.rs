@@ -299,13 +299,13 @@ fn main_area(w: &mut Weather, width: f32, height: f32, cx: &mut Cx<Weather>) -> 
     // below.)
     let above = HEADER + rows * CARD_H + (rows - 1.0) * olo_kit::widgets::dashboard::GAP + m::TIGHT + NEXT_H.min(next_hour_height(&next_hour_sentence(&[], None), width)) + m::SPACING;
     let next = next_hour(&f, &units, now, width);
-    let tabs: Rc<[olo_kit::SharedString]> = Rc::from(vec![olo_kit::words::tr("Rest of Today").into(), "Next 3 Days".into(), "Next 7 Days".into()]);
+    let tabs: Rc<[olo_kit::SharedString]> = Rc::from(vec!["Rest of Today".into(), "Next 3 Days".into(), "Next 7 Days".into()]);
     let tab = w.settings.tab.min(2);
+    let tab_view = TabView::new("weather-range", tabs.clone(), tab);
     let (mut sections, chart, axis) = tab_content(w, &place, &f, tab, now);
-    // A short window (a quarter of a screen, a third of its height): all
-    // of it scrolls as one, the range a pop-up over the chart (its axis
-    // still kept in sight once the chart reaches the top).
-    if height - above < CHART_LEAST {
+    // In a short window or one too narrow for the range names, use the
+    // range pop-up and scroll the forecast together with its summary.
+    if height - above < CHART_LEAST || width - 2.0 * m::WINDOW_INSET < tab_view.whole_width() {
         let range = div()
             .w_full()
             .flex()
@@ -340,7 +340,7 @@ fn main_area(w: &mut Weather, width: f32, height: f32, cx: &mut Cx<Weather>) -> 
         olo_kit::widgets::timeline::AXIS_HEIGHT,
         div().w_full().pr(px(m::TIGHT)).child(axis),
     );
-    let tab_view = TabView::new("weather-range", tabs, tab).on_select(cx.listener(|v: &mut Weather, i: &usize, cx| v.set_tab(*i, cx))).child(div().size_full().child(scroller));
+    let tab_view = tab_view.on_select(cx.listener(|v: &mut Weather, i: &usize, cx| v.set_tab(*i, cx))).child(div().size_full().child(scroller));
     div()
         .size_full()
         .flex()

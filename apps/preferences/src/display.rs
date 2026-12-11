@@ -208,9 +208,9 @@ pub fn ui(ui: &mut Ui, outputs: &[OutputInfo], power: Option<&PowerStatus>, serv
 /// A pop-up menu that does something other than change the settings;
 /// its field `field` wide, if given (`popup_width`).
 #[allow(clippy::too_many_arguments)]
-fn menu(ui: &mut Ui, id: String, names: Vec<String>, selected: usize, label: &str, divider: f32, field: Option<f32>, on: impl Fn(usize) + 'static) {
+fn menu(ui: &mut Ui, id: String, names: Vec<String>, selected: usize, label: &'static str, divider: f32, field: Option<f32>, on: impl Fn(usize) + 'static) {
     let names = names.into_iter().map(SharedString::from).collect();
-    let mut f = MenuField::new(id, names, selected).label(SharedString::from(label.to_owned())).divider(divider).enabled(ui.enabled()).on_change(move |i, _| on(*i));
+    let mut f = MenuField::new(id, names, selected).label(label).divider(divider).enabled(ui.enabled()).on_change(move |i, _| on(*i));
     if let Some(field) = field {
         f = f.width(popup_width(label, divider, field));
     }
@@ -281,7 +281,7 @@ fn panel(ui: &mut Ui, outputs: &[OutputInfo], power: Option<&PowerStatus>, serve
     let Some(o) = outputs.iter().find(|o| st.selected.as_deref() == Some(&o.name)).cloned() else {
         return;
     };
-    let label_w = 90.0;
+    let label_w = olo_kit::widgets::divider_for(&["Resolution:", "Refresh rate:", "Scale:", "Rotation:", "Use as:", "Technology:", "Stripes:", "Text:", "Show sRGB:"]).max(90.0);
     let title = shown_name(&o, outputs);
     // The display's settings, and beside them its panel: what it is and
     // how Olo draws for it (side by side, so a laptop's short screen has
@@ -306,10 +306,10 @@ fn panel(ui: &mut Ui, outputs: &[OutputInfo], power: Option<&PowerStatus>, serve
             }
             cx.notify();
         });
-        let tabs: Vec<SharedString> = ["Panel", "Colour"].into_iter().map(SharedString::from).collect();
+        let tabs: Vec<SharedString> = ["Display Panel", "Colour"].into_iter().map(SharedString::from).collect();
         vec![TabView::new(format!("display-side-{}", o.name), tabs, tab).grows().on_select(pick).child(div().flex_1().flex().flex_col().gap(px(m::SPACING)).children(items)).into_element()]
     } else {
-        ui.collect(|ui| ui.bbox("Panel", |ui| panel_box(ui, &o, label_w, server, field)))
+        ui.collect(|ui| ui.bbox("Display Panel", |ui| panel_box(ui, &o, label_w, server, field)))
     };
     // (Narrower than the two need, beside Deskbar at 2×: the panel's box
     // under the display's, scrolled only down; side by side, scrolled
@@ -513,7 +513,7 @@ fn display_box(ui: &mut Ui, o: &OutputInfo, outputs: &[OutputInfo], power: Optio
     // it comes, within its range.
     if let Some(vrr) = o.vrr {
         let (name, to) = (o.name.clone(), server.clone());
-        let check = CheckBox::new("Variable refresh rate", vrr).id(format!("vrr-{}", o.name)).on_toggle(move |on, _| to.configure_output(&name, OutputConfig { vrr: Some(*on), ..Default::default() }));
+        let check = CheckBox::new("Variable refresh rate", vrr).wrap().id(format!("vrr-{}", o.name)).on_toggle(move |on, _| to.configure_output(&name, OutputConfig { vrr: Some(*on), ..Default::default() }));
         ui.add(div().pl(px(label_w)).child(check));
     }
 
@@ -570,11 +570,20 @@ fn display_box(ui: &mut Ui, o: &OutputInfo, outputs: &[OutputInfo], power: Optio
         let server = server.clone();
         // The note under the fields' text, the check box under the fields.
         let left = if o.main {
-            div().pl(px(m::TEXT_INSET)).child(StringView::new("Main display: the desktop is here.").dim(true)).into_element()
+            div().pl(px(m::TEXT_INSET)).child(StringView::new("Main display: the desktop is here.").dim(true).wrap(true)).into_element()
         } else {
-            CheckBox::new("Make this the main display", false).on_toggle(make_main).into_element()
+            CheckBox::new("Make this the main display", false).wrap().on_toggle(make_main).into_element()
         };
-        ui.add(div().flex().flex_row().items_center().pl(px(label_w)).child(div().flex_1().child(left)).child(Button::new("Identify").on_click(move |_, _| server.identify_outputs())));
+        ui.add(
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(px(m::SPACING))
+                .pl(px(label_w))
+                .child(div().flex_1().min_w_0().child(left))
+                .child(Button::new("Identify").on_click(move |_, _| server.identify_outputs())),
+        );
     }
 
     // Each display whose brightness app_server can set (the built-in
@@ -662,7 +671,7 @@ fn panel_box(ui: &mut Ui, o: &OutputInfo, label_w: f32, server: &Server, field: 
             server2.configure_output(&name, OutputConfig { text, ..Default::default() });
         });
         // Why, under the fields' text.
-        ui.add(div().pl(px(label_w + m::TEXT_INSET)).child(StringView::new(panel.text_why.clone()).dim(true).wrap(true)));
+        ui.add(div().pl(px(label_w + m::TEXT_INSET)).child(StringView::new(olo_kit::words::of_said(&panel.text_why)).dim(true).wrap(true)));
     })(ui);
 }
 
@@ -909,13 +918,14 @@ fn graphics(ui: &mut Ui, outputs: &[OutputInfo], st: &mut State) {
             // (Label and value laid out alike, as paragraphs: their first
             // lines level however the value wraps.)
             let shown: Vec<String> = outputs.iter().filter(|o| g.connectors.contains(&o.name)).map(|o| shown_name(o, outputs)).collect();
-            let what = if shown.is_empty() { olo_kit::tr!("nothing now (its ports: {})", if g.connectors.is_empty() { "none".into() } else { g.connectors.join(", ") }) } else { shown.join(", ") };
+            let what = if shown.is_empty() { olo_kit::tr!("nothing now (its ports: {})", if g.connectors.is_empty() { olo_kit::words::tr("none").into() } else { g.connectors.join(", ") }) } else { shown.join(", ") };
+            let label = if g.boot { "Built in:" } else { "Second:" };
             ui.add(
                 div()
                     .flex()
                     .flex_row()
-                    .child(div().w(px(label_w + m::TEXT_INSET)).flex_shrink_0().child(StringView::new(format!("{}:", if g.boot { "Built in" } else { "Second" })).wrap(true)))
-                    .child(div().flex_1().min_w_0().child(StringView::new(format!("{} ({} driver) draws {what}", g.name, g.driver)).wrap(true))),
+                    .child(div().w(px(label_w + m::TEXT_INSET)).flex_shrink_0().child(StringView::new(label).wrap(true)))
+                    .child(div().flex_1().min_w_0().child(StringView::new(olo_kit::tr!("{} ({} driver) draws {}", g.name, g.driver, what)).wrap(true))),
             );
         }
         ui.add(

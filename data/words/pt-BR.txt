@@ -2121,6 +2121,27 @@ No início
 At the time it's due
 No vencimento
 
+At this density, text is hinted so its stems and baseline fall on whole pixels, crisp without colour fringes.
+Nesta densidade, o hinting alinha os traços e a linha de base do texto a pixels inteiros. O texto fica nítido, sem franjas de cor.
+
+At {} pixels per inch, each pixel's red, green and blue stripes are drawn separately, as ClearType does: a third of a pixel's sharpness across.
+A {} pixels por polegada, as faixas vermelha, verde e azul de cada pixel são desenhadas separadamente, como no ClearType. A precisão horizontal é de um terço de pixel.
+
+At {} pixels per inch, pixels are too small to see: text is drawn exactly as designed, as macOS does on Retina displays.
+A {} pixels por polegada, os pixels são pequenos demais para serem distinguidos. O texto é desenhado como foi projetado, assim como nas telas Retina do macOS.
+
+At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels, crisp without colour fringes.
+A {} pixels por polegada, o hinting alinha os traços e a linha de base do texto a pixels inteiros. O texto fica nítido, sem franjas de cor.
+
+At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels; not drawn per stripe, as it's turned so its stripes run down.
+A {} pixels por polegada, o hinting alinha os traços e a linha de base do texto a pixels inteiros. Com a rotação, as faixas ficam na vertical e não são desenhadas separadamente.
+
+At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels; not drawn per stripe, as its pixels have no stripes to draw with.
+A {} pixels por polegada, o hinting alinha os traços e a linha de base do texto a pixels inteiros. Os pixels não têm faixas para desenhar separadamente.
+
+At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels; not drawn per stripe, as the order of its colour stripes isn't known.
+A {} pixels por polegada, o hinting alinha os traços e a linha de base do texto a pixels inteiros. A ordem das faixas de cor é desconhecida, por isso não são desenhadas separadamente.
+
 At {}. Give it the code from {}?
 Em {}. Fornecer o código de {}?
 
@@ -2674,6 +2695,9 @@ As compilações continuam sem o cache até que ele inicie.
 
 Built from source
 Compilado do código-fonte
+
+Built in:
+Integrada:
 
 Built incrementally
 Compilado de forma incremental
@@ -3249,6 +3273,9 @@ Escolhido por alguém
 
 Chosen for the whole computer and kept across restarts. It’s the computer’s, not this account’s, so choosing asks for an administrator’s password.
 A escolha vale para todas as contas deste computador e é mantida após reiniciar. Para alterá-la, informe a senha de administrador.
+
+Chosen in Preferences.
+Escolhido nas Preferências.
 
 Chosen or Not
 Escolhido ou não
@@ -5046,6 +5073,9 @@ Nome de exibição
 
 Display Name:
 Nome de exibição:
+
+Display Panel
+Painel da tela
 
 Display {}: {}. Click to go to another display.
 Tela {}: {}. Clique para ir a outra tela.
@@ -14089,6 +14119,9 @@ Girar os blocos
 Rotate the tiles back
 Girar os blocos ao contrário
 
+Rotation:
+Rotação:
+
 Round trip
 Ida e volta
 
@@ -14435,6 +14468,9 @@ Salvando…
 Scala
 Scala
 
+Scale:
+Escala:
+
 Scan
 Analisar
 
@@ -14566,6 +14602,9 @@ Segunda
 
 Second folder
 Segunda pasta
+
+Second:
+Segunda:
 
 Secondary click (three: middle)
 Clique secundário (três dedos: meio)
@@ -15311,6 +15350,9 @@ Mostrando a previsão de {}.
 
 Shown
 Visíveis
+
+Shown at 2× or more: text is drawn exactly as designed, as on Retina displays.
+A 2× ou mais, o texto é desenhado como foi projetado, assim como nas telas Retina.
 
 Shows notifications and keeps them for later.
 Mostra notificações e as guarda para depois.
@@ -16087,6 +16129,9 @@ Fazer a carga restante durar mais, mantendo as tarefas do dia a dia rápidas.
 Strikeout
 Tachado
 
+Stripes:
+Faixas:
+
 Strong
 Forte
 
@@ -16416,6 +16461,9 @@ Lista de tarefas
 
 Teal
 Verde-azulado
+
+Technology:
+Tecnologia:
 
 Telegram
 Telegram
@@ -18567,6 +18615,9 @@ A economia de energia USB pode suspender o dispositivo. Ao voltar a mover a mão
 USB receiver
 Receptor USB
 
+USB-C, or Bluetooth when paired
+USB-C ou Bluetooth após o pareamento
+
 UV index
 Índice UV
 
@@ -19226,6 +19277,9 @@ Cofre 9
 
 Vault Info…
 Informações do cofre…
+
+Vault Passwords
+Senhas
 
 Vault:
 Cofre:
@@ -20558,6 +20612,9 @@ carregando, carga completa em {}
 
 command
 comando
+
+compact
+compacto
 
 compile going on
 compilação em andamento
@@ -22465,6 +22522,9 @@ other: {n} trabalhando
 
 {} ({} a minute)
 {} ({} por minuto)
+
+{} ({} driver) draws {}
+{} (driver {}) desenha {}
 
 {} ({} more)
 {} (mais {})

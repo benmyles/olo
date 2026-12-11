@@ -2137,6 +2137,27 @@ At the start
 At the time it's due
 В назначенный срок
 
+At this density, text is hinted so its stems and baseline fall on whole pixels, crisp without colour fringes.
+При такой плотности, хинтинг выравнивает штрихи и базовую линию текста по целым пикселям. Текст остаётся чётким, без цветных ореолов.
+
+At {} pixels per inch, each pixel's red, green and blue stripes are drawn separately, as ClearType does: a third of a pixel's sharpness across.
+При {} пикселях на дюйм красные, зелёные и синие полосы каждого пикселя рисуются отдельно, как в ClearType. Точность по горизонтали составляет треть пикселя.
+
+At {} pixels per inch, pixels are too small to see: text is drawn exactly as designed, as macOS does on Retina displays.
+При {} пикселях на дюйм отдельные пиксели слишком малы, чтобы их различить. Текст рисуется точно по контурам шрифта, как в macOS на дисплеях Retina.
+
+At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels, crisp without colour fringes.
+При {} пикселях на дюйм, хинтинг выравнивает штрихи и базовую линию текста по целым пикселям. Текст остаётся чётким, без цветных ореолов.
+
+At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels; not drawn per stripe, as it's turned so its stripes run down.
+При {} пикселях на дюйм, хинтинг выравнивает штрихи и базовую линию текста по целым пикселям. После поворота полосы идут вертикально, поэтому они не рисуются отдельно.
+
+At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels; not drawn per stripe, as its pixels have no stripes to draw with.
+При {} пикселях на дюйм, хинтинг выравнивает штрихи и базовую линию текста по целым пикселям. У пикселей нет полос, которые можно нарисовать отдельно.
+
+At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels; not drawn per stripe, as the order of its colour stripes isn't known.
+При {} пикселях на дюйм, хинтинг выравнивает штрихи и базовую линию текста по целым пикселям. Порядок цветных полос неизвестен, поэтому они не рисуются отдельно.
+
 At {}. Give it the code from {}?
 Сайт: {0}. Передать ему код от {1}?
 
@@ -2700,6 +2721,9 @@ Builds go on without the cache until it starts.
 
 Built from source
 Собрано из исходного кода
+
+Built in:
+Встроенная:
 
 Built incrementally
 Инкрементальная сборка
@@ -3285,6 +3309,9 @@ Chosen by someone
 
 Chosen for the whole computer and kept across restarts. It’s the computer’s, not this account’s, so choosing asks for an administrator’s password.
 Выбор действует на весь компьютер и сохраняется при перезапуске. Для изменения нужен пароль администратора.
+
+Chosen in Preferences.
+Выбрано в настройках.
 
 Chosen or Not
 Выбрано или нет
@@ -5112,6 +5139,9 @@ Display Name
 
 Display Name:
 Отображаемое имя:
+
+Display Panel
+Панель дисплея
 
 Display {}: {}. Click to go to another display.
 Экран {}: {}. Нажмите, чтобы перейти на другой экран.
@@ -14191,6 +14221,9 @@ Rotate the tiles
 Rotate the tiles back
 Повернуть плитки обратно
 
+Rotation:
+Поворот:
+
 Round trip
 Время отклика
 
@@ -14545,6 +14578,9 @@ Saving…
 Scala
 Scala
 
+Scale:
+Масштаб:
+
 Scan
 Сканировать
 
@@ -14676,6 +14712,9 @@ Second
 
 Second folder
 Вторая папка
+
+Second:
+Вторая:
 
 Secondary click (three: middle)
 Правая кнопка (три пальца — средняя)
@@ -15423,6 +15462,9 @@ Showing the forecast from {}.
 
 Shown
 Показано
+
+Shown at 2× or more: text is drawn exactly as designed, as on Retina displays.
+При 2× и выше текст рисуется точно по контурам шрифта, как на дисплеях Retina.
 
 Shows notifications and keeps them for later.
 Показывает уведомления и сохраняет их на потом.
@@ -16207,6 +16249,9 @@ Stretch the remaining charge while keeping everyday work responsive.
 Strikeout
 Зачёркнутый
 
+Stripes:
+Полосы:
+
 Strong
 Стойкий
 
@@ -16536,6 +16581,9 @@ Task List
 
 Teal
 Бирюзовый
+
+Technology:
+Технология:
 
 Telegram
 Telegram
@@ -18721,6 +18769,9 @@ USB power management may put it to sleep, and then it loses the first movement w
 USB receiver
 USB-приёмник
 
+USB-C, or Bluetooth when paired
+USB-C или Bluetooth после сопряжения
+
 UV index
 УФ-индекс
 
@@ -19380,6 +19431,9 @@ Vault 9
 
 Vault Info…
 Сведения о сейфе…
+
+Vault Passwords
+Пароли
 
 Vault:
 Сейф:
@@ -20724,6 +20778,9 @@ charging, full in {}
 
 command
 команда
+
+compact
+компактная
 
 compile going on
 компиляция выполняется
@@ -22929,6 +22986,9 @@ other: {n} работают
 
 {} ({} a minute)
 {} ({} в минуту)
+
+{} ({} driver) draws {}
+{} (драйвер {}) рисует {}
 
 {} ({} more)
 {} (на {} больше)

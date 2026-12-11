@@ -2121,6 +2121,27 @@ All’inizio
 At the time it's due
 All’ora della scadenza
 
+At this density, text is hinted so its stems and baseline fall on whole pixels, crisp without colour fringes.
+A questa densità, l’hinting allinea i tratti e la linea di base del testo a pixel interi. Il testo rimane nitido e senza frange colorate.
+
+At {} pixels per inch, each pixel's red, green and blue stripes are drawn separately, as ClearType does: a third of a pixel's sharpness across.
+A {} pixel per pollice, le strisce rossa, verde e blu di ogni pixel vengono disegnate separatamente, come con ClearType. La precisione orizzontale è di un terzo di pixel.
+
+At {} pixels per inch, pixels are too small to see: text is drawn exactly as designed, as macOS does on Retina displays.
+A {} pixel per pollice i singoli pixel sono troppo piccoli per essere visibili. Il testo viene disegnato come è stato progettato, come sugli schermi Retina di macOS.
+
+At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels, crisp without colour fringes.
+A {} pixel per pollice, l’hinting allinea i tratti e la linea di base del testo a pixel interi. Il testo rimane nitido e senza frange colorate.
+
+At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels; not drawn per stripe, as it's turned so its stripes run down.
+A {} pixel per pollice, l’hinting allinea i tratti e la linea di base del testo a pixel interi. La rotazione dispone le strisce in verticale, quindi non vengono disegnate separatamente.
+
+At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels; not drawn per stripe, as its pixels have no stripes to draw with.
+A {} pixel per pollice, l’hinting allinea i tratti e la linea di base del testo a pixel interi. I pixel non hanno strisce da disegnare separatamente.
+
+At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels; not drawn per stripe, as the order of its colour stripes isn't known.
+A {} pixel per pollice, l’hinting allinea i tratti e la linea di base del testo a pixel interi. L’ordine delle strisce di colore non è noto, quindi non vengono disegnate separatamente.
+
 At {}. Give it the code from {}?
 Su {}. Fornire il codice ricevuto da {}?
 
@@ -2674,6 +2695,9 @@ Le build proseguono senza cache finché non si avvia.
 
 Built from source
 Compilato da sorgenti
+
+Built in:
+Integrata:
 
 Built incrementally
 Compilato in modo incrementale
@@ -3249,6 +3273,9 @@ Scelto da qualcuno
 
 Chosen for the whole computer and kept across restarts. It’s the computer’s, not this account’s, so choosing asks for an administrator’s password.
 La scelta vale per tutto il computer e viene mantenuta al riavvio. Per cambiarla serve una password di amministratore.
+
+Chosen in Preferences.
+Scelto nelle Preferenze.
 
 Chosen or Not
 Scelto o no
@@ -5046,6 +5073,9 @@ Nome visualizzato
 
 Display Name:
 Nome visualizzato:
+
+Display Panel
+Pannello dello schermo
 
 Display {}: {}. Click to go to another display.
 Schermo {}: {}. Fai clic per passare a un altro schermo.
@@ -14089,6 +14119,9 @@ Ruota i riquadri
 Rotate the tiles back
 Ruota i riquadri al contrario
 
+Rotation:
+Rotazione:
+
 Round trip
 Andata e ritorno
 
@@ -14435,6 +14468,9 @@ Salvataggio…
 Scala
 Scala
 
+Scale:
+Scala:
+
 Scan
 Analizza
 
@@ -14566,6 +14602,9 @@ Seconda
 
 Second folder
 Seconda cartella
+
+Second:
+Seconda:
 
 Secondary click (three: middle)
 Clic secondario (tre dita: centrale)
@@ -15311,6 +15350,9 @@ Previsioni fornite da {}.
 
 Shown
 Visibili
+
+Shown at 2× or more: text is drawn exactly as designed, as on Retina displays.
+A 2× o più, il testo viene disegnato come è stato progettato, come sugli schermi Retina.
 
 Shows notifications and keeps them for later.
 Mostra le notifiche e le conserva per dopo.
@@ -16087,6 +16129,9 @@ Prolunga la carica residua mantenendo reattive le attività quotidiane.
 Strikeout
 Barrato
 
+Stripes:
+Strisce:
+
 Strong
 Forte
 
@@ -16416,6 +16461,9 @@ Elenco attività
 
 Teal
 Verde petrolio
+
+Technology:
+Tecnologia:
 
 Telegram
 Telegram
@@ -18567,6 +18615,9 @@ Il risparmio energetico USB può sospendere il dispositivo, che al risveglio per
 USB receiver
 Ricevitore USB
 
+USB-C, or Bluetooth when paired
+USB-C o Bluetooth dopo l’abbinamento
+
 UV index
 Indice UV
 
@@ -19226,6 +19277,9 @@ Cassaforte 9
 
 Vault Info…
 Informazioni sulla cassaforte…
+
+Vault Passwords
+Password
 
 Vault:
 Cassaforte:
@@ -20558,6 +20612,9 @@ in carica, completa tra {}
 
 command
 comando
+
+compact
+compatta
 
 compile going on
 compilazione in corso
@@ -22465,6 +22522,9 @@ other: {n} al lavoro
 
 {} ({} a minute)
 {} ({} al minuto)
+
+{} ({} driver) draws {}
+{} (driver {}) disegna {}
 
 {} ({} more)
 {} (altri {})
