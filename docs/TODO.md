@@ -13,6 +13,35 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 09:30 UTC, 2026-12-11: Armada dismisses Codex's faster-model menu with one 2 (request 153)
+
+- Ben (07:31 UTC): "sometimes codex shows this stupid menu to ask if we
+  want to fallback to a slower model. we NEVER want to fallback and
+  armada should always just automatically dismiss these", and (07:37
+  UTC) "a single 2 is all that is needed to dismiss". `1401d57a9`,
+  builder-15, Codex.
+  - When a Codex agent shows Codex 0.177.1's whole picker ("Giving this
+    request a little extra thought", its three choices and its footer,
+    word for word), Armada presses `2` ("Dismiss and keep waiting") once
+    for each time it appears, whether Auto Approve is on or off. Never
+    Escape: once the picker has closed, Escape can interrupt the turn.
+  - While the picker is drawn, even in part, messages, reminders and
+    Keep It Going wait (`kept_because: codex_wait_menu`), and an agent's
+    `oa key` is refused. A person's keys still reach the terminal.
+  - The key is written only if the screen and the person's input are as
+    they were when it was read. Where Codex closed the picker just as
+    the `2` arrived and the digit landed in an empty composer, Armada
+    sends one Backspace, and only while the composer holds exactly that
+    `2` with the cursor after it and nobody has typed since.
+  - A changed picker, a custom Codex keymap (account, profile, system or
+    the project's own `.codex/config.toml`, read as Codex reads them and
+    nothing outside them), Codex's usage-limit model menu and other
+    harnesses get no key: they stay as before, a person's.
+  - The count of dismissals is kept per agent across restarts, in `oa
+    agent show` and under the Activity list for the chosen agent.
+  - Codex messages are now typed with the screen checked at the moment
+    of writing, for the paste and its Return each.
+
 ### 09:18 UTC, 2026-12-11: Clear History refuses a running screen in words, and Clear and Delete leave no pictures behind (ShiftUp V2's report)
 
 - ShiftUp V2's lead reported two Agent Screens faults on 2026-12-11
