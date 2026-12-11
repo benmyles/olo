@@ -33,6 +33,10 @@ use crate::{power::is_internal, state::{AnvilState, Backend}};
 const STEP: f32 = 0.01;
 const RAMP: Duration = Duration::from_millis(30);
 
+/// A window kept across a turn: itself, its frame before, and where the
+/// turn put it.
+type Kept = (crate::shell::WindowElement, smithay::utils::Rectangle<i32, smithay::utils::Logical>, Option<smithay::utils::Point<i32, smithay::utils::Logical>>);
+
 /// The sensors this computer has, and what they're doing.
 #[derive(Default, Debug)]
 pub struct Sensors {
@@ -45,6 +49,15 @@ pub struct Sensors {
     /// The rotation the accelerometer set for the built-in display, in
     /// tablet mode (None: the person's own).
     pub turned: Option<u16>,
+    /// The windows on the built-in display as they were before it turned
+    /// from landscape to portrait or back (`kept_landscape`: which it
+    /// was): each window's frame then, and where it was put by the turn.
+    /// Turned back, a window still where the turn put it goes back to
+    /// its frame (the PX13's owner, 2026-12-12: "when I went into
+    /// portrait mode and came back to landscape, my windows were all
+    /// still in portrait mode").
+    kept: Vec<Kept>,
+    kept_landscape: bool,
     /// The light, lux, while it's read.
     pub lux: Option<f32>,
     /// The light's fade under way: the level it's at, and the one it's
@@ -137,10 +150,12 @@ impl<B: Backend> AnvilState<B> {
                 if let Some(stop) = self.sensors.tilt_stop.take() {
                     stop.store(true, Ordering::Relaxed);
                 }
-                // (Back to the person's own rotation.)
+                // (Back to the person's own rotation, and the windows'
+                // frames as they were in it.)
                 if self.sensors.turned.take().is_some() {
                     self.turn_panel();
                 }
+                self.sensors.kept.clear();
             }
             _ => {}
         }
@@ -180,13 +195,44 @@ impl<B: Backend> AnvilState<B> {
     /// The built-in display given the rotation it's to have now (the
     /// accelerometer's in tablet mode, else the person's), and everything
     /// on it fitted again, as a rotation chosen in Preferences is.
+    ///
+    /// A turn between landscape and portrait keeps the frames of the
+    /// windows the arrangement doesn't fit (`arranged`), and the turn back
+    /// gives them back, to those still where the turn put them.
     fn turn_panel(&mut self) {
         let Some(output) = self.space.outputs().find(|o| is_internal(&o.name())).cloned() else { return };
         let before = self.space.output_geometry(&output);
+        let was_landscape = before.is_none_or(|g| g.size.w >= g.size.h);
         self.apply_output_settings(&output);
         self.backend_data.reset_buffers(&output);
         self.space.map_output(&output, before.map(|g| g.loc).unwrap_or_default());
+        let after = self.space.output_geometry(&output);
+        let landscape = after.is_none_or(|g| g.size.w >= g.size.h);
+        if landscape == was_landscape {
+            self.outputs_resized();
+            return;
+        }
+        let back = !self.sensors.kept.is_empty() && self.sensors.kept_landscape == landscape;
+        if !back {
+            // (Kept as they are before the turn moves them.)
+            let on = |r: smithay::utils::Rectangle<i32, smithay::utils::Logical>| before.is_some_and(|g| g.overlaps(r));
+            let kept: Vec<_> = self.space.elements().filter(|w| !self.arranged(w)).filter_map(|w| self.space.element_geometry(w).filter(|r| on(*r)).map(|r| (w.clone(), r, None))).collect();
+            self.sensors.kept = kept;
+            self.sensors.kept_landscape = was_landscape;
+        }
         self.outputs_resized();
+        if back {
+            for (w, frame, put) in std::mem::take(&mut self.sensors.kept) {
+                if self.space.elements().any(|e| *e == w) && !self.arranged(&w) && self.space.element_location(&w) == put {
+                    self.set_frame(&w, frame, false);
+                }
+            }
+        } else {
+            for i in 0..self.sensors.kept.len() {
+                let at = self.space.element_location(&self.sensors.kept[i].0);
+                self.sensors.kept[i].2 = at;
+            }
+        }
     }
 
     /// The light, as it changed.

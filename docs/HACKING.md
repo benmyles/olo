@@ -18399,7 +18399,12 @@ from a test: `--status` and its unit tests only.
 `olo-fans` runs no controller there: for Cool, Cooler and Coolest it
 puts the firmware's own curve for the mode back (`pwmN_enable` 2),
 reads it, and gives the firmware an earlier one
-(`olo_system::fans::earlier`; `enable` 1); for Auto, and as it ends, it
+(`olo_system::fans::earlier`; `enable` 1). Every fan's own is read
+before any is given (`give_curves`): putting one fan's own back turns
+every fan's given curve off where the power modes are the firmware's
+(asus-wmi's `throttle_thermal_policy`), and given one after the other,
+the PX13's first fan went back to its own as the second's was read
+(2026-12-12). For Auto, and as it ends, it
 puts the firmware's own back. The first point is the firmware's, so an
 idle computer is as quiet; each point after it comes 2 °C a strength
 sooner, its speed raised toward full by a third a strength, more at
@@ -18681,7 +18686,12 @@ display dark.
   (`Sensors::turned`, used by `apply_output_settings` for the built-in
   display), never saved: unfolded, the person's own rotation is back.
   The display is placed again as a rotation chosen in Preferences is
-  (`outputs_resized`).
+  (`outputs_resized`). A turn between landscape and portrait keeps the
+  frames of the windows the arrangement doesn't fit (`arranged`), and
+  the turn back gives each its frame again, unless the person moved it
+  meanwhile (the PX13's owner, 2026-12-12: "when I went into portrait
+  mode and came back to landscape, my windows were all still in
+  portrait mode").
 - **The light** is read every 2 s while the display is lit (not
   dimmed, asleep or switched off at the bottom of its brightness). The
   level is a curve of the light, 20% in the dark to full by daylight,
