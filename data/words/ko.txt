@@ -24094,5 +24094,8 @@ This occurrence is no longer on the calendar.
 This calendar is no longer available.
 이 캘린더는 더 이상 사용할 수 없습니다.
 
-The server accepted the reply, but Calendar couldn’t confirm it. Calendar will refresh.
-서버가 응답을 받았습니다. 캘린더에서 확인할 수 없어 새로 고침합니다.
+The server accepted the change. Calendar will refresh to confirm it.
+서버가 변경을 받았습니다. 캘린더를 새로 고쳐 확인합니다.
+
+The reminder changed since it was saved.
+저장한 뒤에 미리 알림이 변경되었습니다.

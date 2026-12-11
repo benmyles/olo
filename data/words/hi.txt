@@ -24328,5 +24328,8 @@ This occurrence is no longer on the calendar.
 This calendar is no longer available.
 यह कैलेंडर अब उपलब्ध नहीं है।
 
-The server accepted the reply, but Calendar couldn’t confirm it. Calendar will refresh.
-सर्वर ने जवाब स्वीकार किया। कैलेंडर इसकी पुष्टि नहीं कर सका और फिर से डेटा पढ़ेगा।
+The server accepted the change. Calendar will refresh to confirm it.
+सर्वर ने बदलाव स्वीकार किया। कैलेंडर पुष्टि के लिए फिर से डेटा पढ़ेगा।
+
+The reminder changed since it was saved.
+सहेजने के बाद रिमाइंडर बदल गया है।

@@ -24328,5 +24328,8 @@ Esta ocorrência não está mais no calendário.
 This calendar is no longer available.
 Este calendário não está mais disponível.
 
-The server accepted the reply, but Calendar couldn’t confirm it. Calendar will refresh.
-O servidor aceitou a resposta. O Calendário não conseguiu confirmá-la e vai atualizar os dados.
+The server accepted the change. Calendar will refresh to confirm it.
+O servidor aceitou a alteração. O Calendário vai atualizar os dados para confirmá-la.
+
+The reminder changed since it was saved.
+O lembrete mudou desde que foi salvo.

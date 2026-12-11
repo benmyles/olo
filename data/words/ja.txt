@@ -24094,5 +24094,8 @@ This occurrence is no longer on the calendar.
 This calendar is no longer available.
 このカレンダーは利用できなくなりました。
 
-The server accepted the reply, but Calendar couldn’t confirm it. Calendar will refresh.
-サーバーは回答を受け付けました。カレンダーで確認できなかったため、最新の情報を取得します。
+The server accepted the change. Calendar will refresh to confirm it.
+サーバーは変更を受け付けました。カレンダーで最新の情報を取得して確認します。
+
+The reminder changed since it was saved.
+保存した後にリマインダーが変更されました。

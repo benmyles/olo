@@ -8,7 +8,7 @@
 //! person is one of them, Going holds their reply until Save.
 
 use jiff::civil::{Date, DateTime};
-use olo_calendar::event::{Answer, When};
+use olo_calendar::event::{Answer, GuestEdit, When};
 use olo_kit::{
     Bounds, Child, Cx, Element, FontWeight, InteractiveElement as _, IntoElement as _, KeyDownEvent, Messenger, ParentElement as _, ScrollHandle, SharedString, Styled as _, View, WindowHandle,
     WindowOptions, agent, canvas, div, metrics as m, point, px, style, theme,
@@ -192,6 +192,7 @@ pub struct Editor {
     repeats: Vec<Repeat>,
     repeat: usize,
     reminder: Option<i64>,
+    initial_reminder: Option<i64>,
     today: Date,
     h24: bool,
     month_first: bool,
@@ -284,6 +285,7 @@ impl Editor {
                 repeats,
                 repeat,
                 reminder: d.reminder,
+                initial_reminder: d.reminder,
                 today: o.today,
                 h24: o.h24,
                 month_first: o.month_first,
@@ -438,8 +440,12 @@ impl View for Editor {
             }
             Edit::Going(_) | Edit::KeepGoing => return,
             Edit::Save if !self.editable => {
-                if let Some((invitation, answer)) = self.invitation.clone().zip(self.going).filter(|(invitation, answer)| invitation.answer != *answer) {
-                    self.to_main.send(Msg::Reply(Box::new(invitation), answer));
+                if let Some(invitation) = self.invitation.clone() {
+                    let answer = self.going.filter(|answer| *answer != invitation.answer);
+                    let reminder = (self.reminder != self.initial_reminder).then_some(self.reminder);
+                    if answer.is_some() || reminder.is_some() {
+                        self.to_main.send(Msg::SaveGuest(Box::new(invitation), GuestEdit { answer, reminder }));
+                    }
                 }
                 cx.close_window();
                 return;
@@ -516,7 +522,7 @@ impl View for Editor {
         let reminders: Vec<SharedString> = REMINDERS.iter().map(|r| SharedString::from(r.1)).collect();
         // (One it has that isn't offered shows as the nearest longer.)
         let reminder = REMINDERS.iter().position(|r| r.0 == self.reminder).or_else(|| REMINDERS.iter().position(|r| r.0 >= self.reminder)).unwrap_or(0);
-        col = col.child(MenuField::new("event-reminder", reminders, reminder).label("Reminder:").divider(DIVIDER).width(DIVIDER + DAY_FIELD).enabled(self.editable).on_change(cx.msg_with(|i: &usize| Edit::Reminder(*i))));
+        col = col.child(MenuField::new("event-reminder", reminders, reminder).label("Reminder:").divider(DIVIDER).width(DIVIDER + DAY_FIELD).enabled(self.editable || self.invitation.is_some()).on_change(cx.msg_with(|i: &usize| Edit::Reminder(*i))));
         // An invitation: what the person answers, and who else is asked.
         if let Some(going) = self.going {
             let unanswered = self.invitation.as_ref().is_some_and(|invitation| invitation.answer == Answer::NotYet);

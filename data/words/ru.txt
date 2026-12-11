@@ -24802,5 +24802,8 @@ This occurrence is no longer on the calendar.
 This calendar is no longer available.
 Этот календарь больше недоступен.
 
-The server accepted the reply, but Calendar couldn’t confirm it. Calendar will refresh.
-Сервер принял ответ. Календарь не смог его подтвердить и обновит данные.
+The server accepted the change. Calendar will refresh to confirm it.
+Сервер принял изменение. Календарь обновит данные, чтобы его подтвердить.
+
+The reminder changed since it was saved.
+Напоминание изменилось после сохранения.

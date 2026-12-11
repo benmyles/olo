@@ -307,7 +307,7 @@ Olo ships 24 native apps built on the same kit, so menus, keys, scrolling and da
 
 **StyledEdit** handles everyday writing: styled prose, Markdown, highlighted code, tables, pictures, a ruler, Page View, spell-checking and printing. It opens Word, OpenDocument and RTF files as new documents, and **File ▸ Export** writes them back out, or as Markdown, HTML or PDF. Just like BeOS’s StyledEdit, it keeps its styles in the file’s extended attributes, so the text itself stays plain; ⌘B, ⌘I and ⌘U work as you expect.
 
-**Calendar** shows Google, Fastmail and CalDAV calendars in Day, Week, Month and Agenda. Drag an event to move it. To reply to an invitation, set **Going** and click **Save**. For a repeating invitation, choose **Only This One** or **All of Them**. The assistant drafts events for you to approve. Upcoming events appear under **Deskbar**’s clock.
+**Calendar** brings Google, Fastmail and CalDAV calendars (Nextcloud, iCloud or any standard server) into Day, Week, Month and Agenda views backed by lossless iCalendar storage. Drag events to move them, or let its assistant draft an event that waits for your click. To reply to an invitation, set **Going** and click **Save**. For a repeating invitation, choose **Only This One** or **All of Them**. Upcoming events appear right under **Deskbar**’s clock.
 
 ![Calendar’s sidebar list of calendars: Family in orange, Holidays in purple, Personal in green and Work in blue, each ticked.](img/app-calendar-light-2x.webp)
 *Figure 4-1. Calendar’s four calendars, each in its own colour, ticked to show in the week*

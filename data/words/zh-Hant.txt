@@ -24094,5 +24094,8 @@ This occurrence is no longer on the calendar.
 This calendar is no longer available.
 此行事曆已無法使用。
 
-The server accepted the reply, but Calendar couldn’t confirm it. Calendar will refresh.
-伺服器已接受回覆。行事曆無法確認回覆，將重新讀取資料。
+The server accepted the change. Calendar will refresh to confirm it.
+伺服器已接受變更。行事曆將重新讀取資料以確認變更。
+
+The reminder changed since it was saved.
+提醒在儲存後已變更。

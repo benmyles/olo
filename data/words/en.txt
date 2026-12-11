@@ -8030,4 +8030,5 @@ Only This One
 You aren’t among this event’s guests.
 This occurrence is no longer on the calendar.
 This calendar is no longer available.
-The server accepted the reply, but Calendar couldn’t confirm it. Calendar will refresh.
+The server accepted the change. Calendar will refresh to confirm it.
+The reminder changed since it was saved.

@@ -165,7 +165,7 @@ impl Kept {
     }
 
     /// Put an attendee's reply and keep the server's confirmed calendar data.
-    pub fn reply(&mut self, server: &Server, href: &str, change: impl FnOnce(&mut Component) -> Result<Vec<crate::event::ReplyStatus>, Error>) -> Result<Vec<crate::event::ReplyStatus>, Error> {
+    pub fn reply(&mut self, server: &Server, href: &str, change: impl FnOnce(&mut Component) -> Result<Vec<crate::event::GuestUndo>, Error>) -> Result<Vec<crate::event::GuestUndo>, Error> {
         let item = self.items.get(href).ok_or(Error::Gone)?;
         let mut cal = ical::parse(&item.ics).into_iter().next().ok_or_else(|| Error::Answer("what's kept of it can't be read".into()))?;
         let before = change(&mut cal)?;
@@ -337,7 +337,7 @@ mod tests {
         kept.sync(&server).unwrap();
         let href = kept.items.keys().next().unwrap().clone();
         let rewritten = invited.replace("NEEDS-ACTION", "TENTATIVE");
-        let reply = |answer| move |cal: &mut Component| event::reply(cal, address, None, false, answer, &jiff::tz::TimeZone::UTC).map_err(|why| Error::Answer(why.into()));
+        let reply = |answer| move |cal: &mut Component| event::update_guest(cal, address, None, false, event::GuestEdit { answer: Some(answer), reminder: None }, &jiff::tz::TimeZone::UTC).map_err(|why| Error::Answer(why.into()));
         there.rewrite_next_put(rewritten.clone());
         there.asked();
         kept.reply(&server, &href, reply(Answer::Yes)).unwrap();

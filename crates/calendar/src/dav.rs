@@ -39,7 +39,7 @@ pub enum Error {
     Answer(String),
     /// The current event does not allow this reply.
     ReplyUnavailable(&'static str),
-    /// The server accepted the reply, but its stored copy could not be read.
+    /// The server accepted the change and the stored copy is unreadable.
     ReplyUnconfirmed,
 }
 
@@ -54,7 +54,7 @@ impl std::fmt::Display for Error {
             Error::Network(why) => write!(f, "the server couldn't be reached: {why}"),
             Error::Answer(why) => write!(f, "the server's answer couldn't be read: {why}"),
             Error::ReplyUnavailable(why) => f.write_str(why),
-            Error::ReplyUnconfirmed => write!(f, "the server accepted the reply, but its stored copy could not be read"),
+            Error::ReplyUnconfirmed => write!(f, "the server accepted the change and its stored copy could not be read"),
         }
     }
 }

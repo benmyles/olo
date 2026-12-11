@@ -24328,5 +24328,8 @@ Esta instancia ya no está en el calendario.
 This calendar is no longer available.
 Este calendario ya no está disponible.
 
-The server accepted the reply, but Calendar couldn’t confirm it. Calendar will refresh.
-El servidor aceptó la respuesta. Calendario no pudo confirmarla y se actualizará.
+The server accepted the change. Calendar will refresh to confirm it.
+El servidor aceptó el cambio. Calendario se actualizará para confirmarlo.
+
+The reminder changed since it was saved.
+El recordatorio ha cambiado desde que se guardó.

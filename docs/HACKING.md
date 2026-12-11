@@ -29288,14 +29288,17 @@ answered", ", declined", ", maybe") and in `--print`'s `"going"`.
 Change Going in the event window and click Save. Cancel and closing
 the window discard the choice. Edit ▸ Reply ▸ Yes, Maybe, No applies
 the same reply from the selected event (`answer:yes`, `answer:maybe`,
-`answer:no`). For a repeating event, Only This One creates or updates
+`answer:no`). A guest can also change their reminder. Save sends both
+changes together when Going and Reminder have changed.
+For a repeating event, Only This One creates or updates
 the `VEVENT` with the original `RECURRENCE-ID`. All of Them changes
 the master and the overrides that include this calendar account as
 a guest. Only This One is the default. A guest can change their own
 status under RFC 6638. Splitting a series rewrites its recurrence and
-creates another event, which require the organizer's authority.
+creates another event, both of which need the organizer's authority.
 
-A reply changes the account's own `ATTENDEE` `PARTSTAT`. A conditional
+A reply changes the account's own `ATTENDEE` `PARTSTAT`. A reminder
+changes a `VALARM` in that same account's copy. A conditional
 PUT protects changes made elsewhere, and Calendar reads the stored
 event from the server before showing the result. The server delivers
 the reply where it supports scheduling. If the PUT succeeds and the

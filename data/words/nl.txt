@@ -24328,5 +24328,8 @@ Deze afspraak staat niet meer in de agenda.
 This calendar is no longer available.
 Deze agenda is niet meer beschikbaar.
 
-The server accepted the reply, but Calendar couldn’t confirm it. Calendar will refresh.
-De server heeft het antwoord geaccepteerd. Agenda kon het antwoord niet bevestigen en haalt de gegevens opnieuw op.
+The server accepted the change. Calendar will refresh to confirm it.
+De server heeft de wijziging geaccepteerd. Agenda haalt de gegevens opnieuw op om de wijziging te bevestigen.
+
+The reminder changed since it was saved.
+De herinnering is na het opslaan gewijzigd.

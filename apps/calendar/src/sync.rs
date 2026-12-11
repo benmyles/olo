@@ -12,7 +12,7 @@ use jiff::civil::Date;
 use olo_calendar::{
     account::{self, Account, Provider, Secret},
     dav::{self, same_href},
-    event::{self, Answer, ReplyStatus, When},
+    event::{self, GuestEdit, GuestUndo, When},
     standin::Standin,
     store::Kept,
 };
@@ -156,15 +156,15 @@ pub enum Job {
 }
 
 pub enum Reply {
-    Set { id: Option<When>, only_this: bool, answer: Answer },
-    Restore(Vec<ReplyStatus>),
+    Set { id: Option<When>, only_this: bool, edit: GuestEdit },
+    Restore(Vec<GuestUndo>),
 }
 
 /// `job` done on `kept`'s server, then here: the calendar as it is after
 /// (saved), and how it went. Changed somewhere else meanwhile, nothing
 /// was written and the calendar is as that change left it
 /// (`dav::Error::Changed`). Blocking.
-pub fn write(source: &Source, mut kept: Kept, job: Job, zone: &jiff::tz::TimeZone) -> (Cal, Result<Vec<ReplyStatus>, dav::Error>) {
+pub fn write(source: &Source, mut kept: Kept, job: Job, zone: &jiff::tz::TimeZone) -> (Cal, Result<Vec<GuestUndo>, dav::Error>) {
     let Some(secret) = &source.secret else { return (Cal::read(kept), Err(dav::Error::SignIn)) };
     let server = account::connect(&source.account, secret);
     let result = match job {
@@ -173,8 +173,8 @@ pub fn write(source: &Source, mut kept: Kept, job: Job, zone: &jiff::tz::TimeZon
         Job::Reply(href, reply) => kept.reply(&server, &href, |cal| {
             let address = &source.account.address;
             match reply {
-                Reply::Set { id, only_this, answer } => event::reply(cal, address, id.as_ref(), only_this, answer, zone),
-                Reply::Restore(statuses) => event::restore_reply(cal, address, &statuses, zone),
+                Reply::Set { id, only_this, edit } => event::update_guest(cal, address, id.as_ref(), only_this, edit, zone),
+                Reply::Restore(statuses) => event::restore_guest(cal, address, &statuses, zone),
             }.map_err(dav::Error::ReplyUnavailable)
         }),
         Job::Remove(href) => kept.remove(&server, &href).map(|()| Vec::new()),

@@ -39,7 +39,7 @@ use std::{
 };
 
 use jiff::{Zoned, civil::Date, tz::TimeZone};
-use olo_calendar::{dav, event::{Answer, ReplyStatus}};
+use olo_calendar::{dav, event::{GuestEdit, GuestUndo}};
 use olo_kit::{
     Cx, Element, ScrollHandle, View, WindowOptions,
     due::Due,
@@ -192,7 +192,7 @@ pub enum Msg {
     Asked(Option<usize>),
     /// Something written to a calendar's server (its account, the
     /// calendar as it is now), and how it went.
-    Wrote(String, Arc<Cal>, Result<Vec<ReplyStatus>, dav::Error>, Option<u64>, Option<ReplyStep>),
+    Wrote(String, Arc<Cal>, Result<Vec<GuestUndo>, dav::Error>, Option<u64>, Option<ReplyStep>),
     /// Show this occurrence (its event's address, its start on the
     /// person's clock): a reminder's Show.
     Reveal(String, jiff::civil::DateTime),
@@ -201,7 +201,7 @@ pub enum Msg {
     Move(Key, jiff::civil::DateTime),
     /// Its end dragged, let go: it ends then, starting when it did.
     Stretch(Key, jiff::civil::DateTime),
-    Reply(Box<editor::Invitation>, Answer),
+    SaveGuest(Box<editor::Invitation>, GuestEdit),
     /// What a search found (answer `n`).
     Found(u64, model::Found),
     /// The assistant's answer, as it comes.
@@ -246,7 +246,7 @@ enum Back {
     /// The new event with this UID, gone again (its address isn't known
     /// until it's written).
     RemoveNew(String),
-    Reply { account: String, href: String, statuses: Vec<ReplyStatus> },
+    Reply { account: String, href: String, statuses: Vec<GuestUndo> },
 }
 
 #[derive(Debug, Clone)]
@@ -330,7 +330,7 @@ enum Waiting {
     Save(editor::Saving, Option<u64>, String),
     /// A repeating event's occurrence: only it, or all.
     DeleteWhich(editor::Target, Option<u64>, String),
-    Reply(editor::Invitation, Answer),
+    GuestSave(editor::Invitation, GuestEdit),
 }
 
 pub struct Calendar {
@@ -838,7 +838,7 @@ impl Calendar {
                 self.writing_for = for_;
                 self.delete_event(target, c == 2, cx);
             }
-            (Some(Waiting::Reply(invitation, answer)), Some(scope @ (1 | 2))) => self.write_reply(invitation, answer, scope == 2, cx),
+            (Some(Waiting::GuestSave(invitation, edit)), Some(scope @ (1 | 2))) => self.write_guest_save(invitation, edit, scope == 2, cx),
             (Some(Waiting::Save(_, Some(id), _) | Waiting::DeleteWhich(_, Some(id), _)), _) => self.set_proposal(id, assistant::State::Cancelled),
             _ => {}
         }
@@ -1122,33 +1122,38 @@ impl Calendar {
             }
         }
     }
-    fn ask_reply(&mut self, invitation: editor::Invitation, answer: Answer, cx: &mut Cx<Self>) {
+    fn ask_guest_save(&mut self, invitation: editor::Invitation, edit: GuestEdit, cx: &mut Cx<Self>) {
         if invitation.id.is_none() {
-            return self.write_reply(invitation, answer, false, cx);
+            return self.write_guest_save(invitation, edit, false, cx);
         }
         let title = if invitation.title.trim().is_empty() { olo_kit::words::tr("This event").to_owned() } else { format!("“{}”", invitation.title.trim()) };
-        let asking = Waiting::Reply(invitation, answer);
+        let asking = Waiting::GuestSave(invitation, edit);
         if self.waiting.is_some() {
             self.asking_next.push_back(asking);
             return;
         }
         self.waiting = Some(asking);
         let chosen = cx.msg_with(|choice: &Option<usize>| Msg::Asked(*choice));
+        let question = if edit.answer.is_some() && edit.reminder.is_none() {
+            olo_kit::tr!("{} repeats. Reply to only this one, or all of them?", title)
+        } else {
+            olo_kit::tr!("{} repeats. Change only this one, or every one of them?", title)
+        };
         olo_kit::widgets::open_alert(
-            cx, "Calendar", "warning",
-            &olo_kit::tr!("{} repeats. Reply to only this one, or all of them?", title),
+            cx, "Calendar", "warning", &question,
             &["Cancel", "All of Them", "Only This One"],
             chosen,
         );
     }
 
-    fn write_reply(&mut self, invitation: editor::Invitation, answer: Answer, only_this: bool, cx: &mut Cx<Self>) {
+    fn write_guest_save(&mut self, invitation: editor::Invitation, edit: GuestEdit, only_this: bool, cx: &mut Cx<Self>) {
         let Some(cal) = self.book.cals.iter().position(|cal| cal.kept.account == invitation.account && cal.kept.href == invitation.calendar) else {
             olo_kit::widgets::open_alert(cx, "Calendar", "stop", "This calendar is no longer available.", &["OK"], |_, _| {});
             return;
         };
-        self.naming = Some((olo_kit::words::tr("Reply to").to_owned(), olo_kit::undo::Purpose::Do));
-        self.write(cal, sync::Job::Reply(invitation.href, sync::Reply::Set { id: invitation.id, only_this, answer }), cx);
+        let verb = if edit.answer.is_some() { "Reply to" } else { "Change" };
+        self.naming = Some((olo_kit::words::tr(verb).to_owned(), olo_kit::undo::Purpose::Do));
+        self.write(cal, sync::Job::Reply(invitation.href, sync::Reply::Set { id: invitation.id, only_this, edit }), cx);
     }
 
     fn invitation(&self, shown: &Shown) -> Option<editor::Invitation> {
@@ -1990,7 +1995,7 @@ impl View for Calendar {
             }
             Msg::Move(key, start) => return self.move_event(&key, start, cx),
             Msg::Stretch(key, end) => return self.stretch_event(&key, end, cx),
-            Msg::Reply(invitation, answer) => return self.ask_reply(*invitation, answer, cx),
+            Msg::SaveGuest(invitation, edit) => return self.ask_guest_save(*invitation, edit, cx),
             Msg::Assistant(a) => match a {
                 assistant::Asked::Model(n, model) => match &mut self.answering {
                     Some(asking) if asking.n == n => asking.model = model,
@@ -2178,7 +2183,7 @@ impl View for Calendar {
                 {
                     match next {
                         Waiting::Save(saving, for_, _) => self.save_asked(saving, for_, cx),
-                        Waiting::Reply(invitation, answer) => self.ask_reply(invitation, answer, cx),
+                        Waiting::GuestSave(invitation, edit) => self.ask_guest_save(invitation, edit, cx),
                         Waiting::DeleteWhich(target, for_, _) => {
                             let title = match &target {
                                 editor::Target::Existing { cal, href, .. } => {
@@ -2247,7 +2252,7 @@ impl View for Calendar {
                     }
                     Err(dav::Error::ReplyUnconfirmed) => {
                         self.sync(&account, cx);
-                        olo_kit::widgets::open_alert(cx, "Calendar", "warning", "The server accepted the reply, but Calendar couldn’t confirm it. Calendar will refresh.", &["OK"], |_, _| {});
+                        olo_kit::widgets::open_alert(cx, "Calendar", "warning", "The server accepted the change. Calendar will refresh to confirm it.", &["OK"], |_, _| {});
                     }
                     Err(dav::Error::Changed) => {
                         olo_kit::widgets::open_alert(
@@ -2366,7 +2371,7 @@ impl View for Calendar {
                 };
                 let Some(invitation) = self.selected_invitation() else { return false };
                 if invitation.answer != answer {
-                    self.ask_reply(invitation, answer, cx);
+                    self.ask_guest_save(invitation, GuestEdit { answer: Some(answer), reminder: None }, cx);
                 }
             }
             c if c.starts_with("mode:") => match Mode::ALL.into_iter().find(|m| m.name().eq_ignore_ascii_case(&c[5..])) {

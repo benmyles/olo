@@ -12,11 +12,11 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Calendar asks which meetings to reply to](2026-12-11/113051-calendar-asks-which-meetings-to-reply-to.png)
 
-### Calendar reply before Save was required
+### Calendar replied before Save
 
 *11:30* — Choosing No sent the reply immediately, so Cancel could no longer discard it.
 
-![Calendar reply before Save was required](2026-12-11/113051-calendar-reply-before-save-was-required.png)
+![Calendar replied before Save](2026-12-11/113051-calendar-reply-before-save-was-required.png)
 
 ### Codex picker dismissals in Activity
 
