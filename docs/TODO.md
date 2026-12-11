@@ -13,6 +13,97 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 19:06 UTC, 2026-12-11: Olo's polkit agent works where polkit's helper isn't setuid (pull request #23)
+
+- An outside contributor's pull request #23 lets Olo's polkit agent
+  authenticate through polkit's own helper socket,
+  `/run/polkit/agent-helper.socket`, which polkit 127 and later start
+  where `polkit-agent-helper-1` isn't setuid root. Arch, CachyOS and
+  Ubuntu 26.04 ship it so, and our Arch and Ubuntu guests showed every
+  password prompt failing on main without it; Fedora 44 keeps the setuid
+  helper. It is merged with its reviewed head `e15bd405f` kept
+  (`193977da2`), and pr-agent-2, Codex, follows it with `6a955d580` and
+  `972692270`.
+  - **What it does.** The agent runs `polkit-agent-helper-1` only where
+    it is a regular file owned by root with the setuid bit, and
+    otherwise connects to polkit's socket. Either way it sends the user
+    and the cookie and answers PAM's prompts as before. Fedora 44's
+    SELinux policy blocks the helper the socket starts, so the setuid
+    helper comes first wherever there is one.
+  - **Our follow-up, for what the code read found.** Before anything is
+    sent, the socket's peer must be root (`SO_PEERCRED`); where it
+    isn't, nothing is sent and the dialog says "The authentication
+    helper is unavailable." The connection and the conversation run on a
+    worker, off the dialog's looper, and Cancel or closing the dialog
+    ends them: the helper's process is killed and waited for, or the
+    socket is shut down. A helper that stops or says FAILURE before any
+    answer, or sends a line the agent doesn't know, is reported as
+    unavailable, not as a wrong password, so the dialog doesn't ask
+    again in a loop. A line sent to the helper refuses a newline or a
+    NUL, and the answers and the cookie are cleared from memory once
+    sent. `OLO_POLKIT_HELPER` is honoured only in the agent's self-test.
+    The new message is in all 13 catalogs. HACKING's polkit section is
+    rewritten, and AGENT-NOTES has Fedora 44's SELinux finding.
+  - **Long messages wrap** (`972692270`). Ubuntu's guest showed a long
+    PAM error cut off at the dialog's right edge. Now an error or a note
+    wraps above the buttons, a prompt too long for the label column goes
+    above the answer field, and the window takes the height the kit lays
+    out. The title, "Authentication Required", goes through the catalogs
+    ("Authentifizierung erforderlich"). `ui_lint_long_pam_messages` puts
+    a long error, a long note and a long prompt, each parsed from a
+    helper line, through the dialog's own answer field at every lint
+    scale in both themes.
+  - The tests: polkit's `helper_through_polkits_socket`,
+    `an_unexpected_peer_gets_no_handshake`,
+    `a_setuid_program_is_used_even_when_the_socket_is_listening`,
+    `a_program_without_setuid_cannot_replace_a_missing_socket`,
+    `a_helper_that_stops_without_a_pam_verdict_reports_unavailable`,
+    `cancel_closes_a_socket_while_an_answer_is_waiting_to_write` and
+    `dropping_the_handle_cancels_a_connection_in_progress`, each waiting
+    under a named hang guard.
+  - pr-agent-2: in a Fedora 44 guest, both helper paths passed, with a
+    wrong password and a retry, Cancel, and a virtual fingerprint
+    reader; the dialog's pictures, among them the unavailable helper's
+    message; and, for the wrapping, the long error, note and prompt in
+    light, dark and night at 1×, 1.5× and 2× (27 pictures) and German at
+    2×, the old binary's cut-off line beside the new one in the journal.
+  - arch-vm, in an Arch guest with polkit 128 and its socket-only
+    helper, in Sway's active local seat (on `2d195df72`, the same helper
+    code): a right password, a wrong one and a retry, Cancel (the
+    command not run), and the unavailable message with the socket
+    stopped all passed.
+  - My run on `972692270`: olo-system 194 tests passed, 0 failed, the 11
+    polkit tests among them; the polkit agent's
+    `ui_lint_long_pam_messages` passed; clippy for olo-system and the
+    polkit agent warns on no line this adds; the journal check passed. I
+    read every line, twice where it opens the helper and checks the
+    peer, and looked at every picture.
+- **Found in review, for later.** The kit's `ConversationField`, which
+  the Deskbar's approval dialog and the Terminal's sudo dialog still
+  use, keeps a long PAM prompt beside its field and doesn't wrap a long
+  error, as the polkit dialog did before `972692270`.
+
+### 18:49 UTC, 2026-12-11: a machine test failed by armada-vm's 5-minute limit, and its serial log was gone
+
+- **Found in the pre-push run of `e1cabce47` (the German words), for the
+  item on tests judged by the clock.** One of 33 machine-test lanes,
+  `host_setup::tests::the_lingering_step_waits_for_a_logind_slow_to_answer`,
+  failed before its test began: "armada-vm: t…-logind didn't answer on
+  SSH in 5 minutes: see …/serial.log". The host was at its busiest then
+  (16 lanes, two guest builds, a review run, and Jato's install waiting
+  for all 32 build places). The lane passed in every batch before it
+  today, and alone on the same test build after it. Two faults in
+  `tools/dev/armada-vm`:
+  - It gives a guest a fixed 5 minutes to answer on SSH, which is a test
+    failed by the clock. It should follow the guest: wait while QEMU
+    runs and its serial console still moves, fail at once when QEMU
+    exits, and keep the clock only as a named hang guard long enough
+    that load can't reach it.
+  - The failure names the guest's `serial.log`, but taking the guest
+    down removes its folder, so the log it names is gone. A guest that
+    didn't come up should keep its serial log, and the message should
+    say where.
+
 ### 18:19 UTC, 2026-12-11: Display, Weather, OS Updates and Agent Screens' Passwords tab in German, and a lint that finds English shown in a German run
 
 - builder-15, Codex, translates what was still English in four windows
