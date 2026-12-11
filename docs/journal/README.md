@@ -17,6 +17,7 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *11:30* — Choosing No sent the reply immediately, so Cancel could no longer discard it.
 
 ![Calendar replied before Save](2026-12-11/113051-calendar-reply-before-save-was-required.png)
+
 ### Move and resize with Left Alt or Super
 
 *11:22* — Choose a key in Preferences ▸ Windows. Hold it and drag inside a window with an Olo frame. Drag with the left button to move the window or with the right button to resize it.

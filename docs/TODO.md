@@ -13,6 +13,44 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 12:15 UTC, 2026-12-11: move or resize a window by dragging inside it with Left Alt or Super held (pull request #8)
+
+- An outside contributor's pull request #8 adds a choice to Preferences
+  ▸ Windows ▸ Dragging a Window: Off (the default), Left Alt or Super.
+  With the key held, a drag inside a window with an Olo frame moves it
+  with the left button, or resizes it with the right from the nearest
+  edge or corner. The contributor's `d41147acc` is merged as it was
+  reviewed, and `893724774` (pr-agent-2, Codex) follows it.
+  - The review asked for four changes before it could go in. The
+    contributor's version set one global flag for a press, so every
+    window under the pointer became a frame. It took every button, the
+    tab's own actions too: Shift-drag on a tab moved the whole window
+    instead of sliding the tab. It took right Alt, which AltGr needs.
+    Reset, Defaults and Revert left the key on, and an agent's synthetic
+    press went round the shared handler.
+  - Now app_server starts the move or resize grab itself, from the
+    press's own target, for a left or right press on a framed window's
+    content. Popups, fullscreen windows, the lock screen and an active
+    grab keep their presses. The grab clears the pointer's focus first,
+    so the app gets neither the press nor the release. Preferences,
+    HACKING and the User's Guide say so: apps don't get left or right
+    clicks made with the key held. That matters most for Super, which is
+    ⌘.
+  - Preferences sends an explicit Off through Reset, Defaults, Revert
+    and Undo. A client built before the setting sends none, and
+    app_server keeps its value.
+  - pr-agent-2: 614 tests passed in the five changed packages, 0 failed.
+    Each of the five new tests failed on the contributor's version. Live
+    in a headless session: a Super drag, Escape, a second grab, a plain
+    Super tap and a reload. The Windows pane's lint: 0 errors in
+    English, German and Russian. My run: app_server 310, Preferences 75,
+    the protocol 92 and olo-xdg 48 passed, 0 failed, the new tests among
+    them. The Windows pane's lint: 0 errors in English and German.
+- Found while checking it, written up as items: German Preferences panes
+  that overflow or don't fit (Power, Sound, Olo Doctor ▸ Performance,
+  Token Pool ▸ AI); the German Windows pane keeps its English title; and
+  a German run of the pre-push lint that didn't finish in DiskBackup.
+
 ### 12:02 UTC, 2026-12-11: Calendar replies wait for Save, and ask before answering a whole series
 
 - Ben (07:55 UTC): changing Going to No on one event answered every
