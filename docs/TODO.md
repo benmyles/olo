@@ -13,6 +13,48 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 01:05 UTC, 2026-12-11: a Claude Code agent's messages stay in its own conversation, never its subagents'
+
+- **Messages are no longer lost to a lead's subagents** (`17b66c891`,
+  Codex). Reported by another project's lead on this host: while its
+  read-only subagent ran in the background, six of the lead's messages
+  were handed to the subagent, a person's standing reminder among them.
+  The daemon marked each one as given, and the lead never saw them.
+  - **The fault:** Claude Code runs a subagent's tools with the agent's
+    own hooks. Its report says whose tool it was (`agent_id`), but
+    Armada's tool-end road (`PostToolUse`) never looked: it handed
+    whatever was kept to any tool's end. The conversation tracking
+    already ignored such reports; the delivery didn't.
+  - **The mend:**
+    - A report with a non-null `agent_id` hands nothing. The messages
+      stay kept for the agent's own next tool end, its turn's end, or
+      its prompt, and the inbox entry says why it waited (`kept_because:
+      subagent_hook`). The `message_given` event that finally gives it
+      names the message and that reason (`deferred`).
+    - A subagent's `Stop`, `UserPromptSubmit`, `SessionStart` and
+      `StopFailure` act for nothing: they can't hand messages, count a
+      stop, put the agent at rest or end its turn. Claude Code gives a
+      subagent's own turn `SubagentStop`, which Armada doesn't take.
+    - A subagent's boxes stay the run's: `PermissionRequest`,
+      `PermissionDenied` and a question's `PreToolUse` are answered as
+      before, by a person, Auto Approve or an allow rule. A box is never
+      left unanswerable.
+    - Codex's hooks are unchanged.
+    - Every agent is told at its start, and the skill says, that a
+      subagent shares its `oa`: `oa wait`, `oa inbox` and a lead's loop
+      stay in its own conversation.
+  - **Tests,** each seen failing on the code before:
+    - a subagent's tool end hands nothing, and the agent's next one
+      hands the same message once;
+    - the inbox says why it waited, and the event that gives it keeps
+      the reason;
+    - a subagent's `Stop`, `UserPromptSubmit`, `SessionStart` and
+      `StopFailure` leave the agent's messages and turn alone.
+  - **My run:** armada-core's and armada-proto's unit tests whole on the
+    commit.
+  - It reaches a host with the next release; the other project's lead is
+    told then.
+
 ### 00:45 UTC, 2026-12-11: the release image checks what it downloads
 
 - **Releases no longer run or ship a download unchecked** (`cf02828ba`,
