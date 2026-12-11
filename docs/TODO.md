@@ -13,6 +13,56 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 16:10 UTC, 2026-12-11: olo-chrome offers the Chrome already installed on the computer, and Preferences has a Google Chrome pane (pull request #15)
+
+- An outside contributor's pull request #15. On a computer with Google's
+  own Chrome package (`/opt/google/chrome`), olo-chrome looked only for
+  its own copy and offered a download. Now, where Olo has no copy of its
+  own, it says Chrome is installed and offers Cancel, Download Olo's Own
+  and Use Installed Chrome (Return). The choice is a setting, and
+  Preferences ▸ Google Chrome (General, then Default Apps) shows it as
+  two radio buttons, each saying what it means for updates and Olo
+  Passwords. The installed Chrome starts with Olo's profile defaults but
+  without Olo Passwords and without Olo's daily update. The
+  contributor's `82418433f` is merged as it was reviewed (`8932443a5`),
+  followed by pr-agent-2, Codex (`0892652a8`, `2fa78a6c2`), and a merge
+  of main (`f68f69b09`).
+  - The review asked for four changes. The launcher saved the choice by
+    writing all of Olo's settings back, so it could undo a change made
+    meanwhile elsewhere. A client built before the setting turned it off
+    whenever it saved. A failed save still started Chrome, and nothing
+    said so. In a profile both copies use, Olo turned Chrome's own
+    password saving off or on by a marker file, whatever the person had
+    set since.
+  - Now the launcher asks app_server to change that one setting
+    (`Request::SetChromeChoice`), and Chrome starts only once it is
+    saved. A failed save says so and changes nothing. app_server keeps
+    the choice when an older client leaves it out. Olo records the two
+    password defaults it writes, with a stamp of the Preferences file it
+    wrote them to, and removes them on a switch only where that stamp
+    still matches. Chrome rewrites the file whenever it runs, so after
+    any use the stamp rarely matches. The pane says so: "If Chrome
+    doesn't offer to save passwords there, turn saving on in Google
+    Password Manager ▸ Settings", in all 13 catalogs. Both launchers are
+    checked for their execute bits.
+  - pr-agent-2: 564 tests passed in app_server, olo-chrome, Preferences,
+    the protocol and olo-xdg, 0 failed. The pre-push checks passed on
+    its tip, and the unit layout lint passed 47. Pictures of the offer
+    and the pane in English and German, light, dark and night, at 1×,
+    1.5× and 2×, with a failed save, Chrome not installed and the
+    installed copy chosen. On the merge with main, the settings index
+    came out unchanged and the unit layout lint passed.
+  - My run on the merge (`f68f69b09`): app_server 313, olo-chrome 36,
+    Preferences 75, the protocol 92 and olo-xdg 48 tests passed, 0
+    failed, and the unit layout lint passed 49. The Google Chrome pane's
+    live lint, tiled at 1×, 1.5× and 2×, found 0 errors in English and
+    German. I read every line and looked at every picture, and redid the
+    merge to check it adds nothing of its own.
+- **Found in review, for later.** The Chrome choice's app_server test
+  sits in `crates/app_server/tests/drag_guide.rs`
+  (`the_chrome_choice_survives_older_clients_and_reports_a_failed_save`);
+  it belongs with the settings tests.
+
 ### 15:15 UTC, 2026-12-11: German labels fit their windows, DiskBackup's Files tab stops changing size, and a German lint before each push
 
 - builder-15, Codex (`feeecbd2a`). Two German lint runs on 2026-12-11
