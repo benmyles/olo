@@ -10890,9 +10890,26 @@ suspend the computer on it (the keyboard is tagged `power-switch`), so
 app_server holds logind's `handle-suspend-key` for the session and
 makes a Magic Keyboard's Do Not Disturb (by hand, as Deskbar's menu,
 a moon on screen), any other keyboard's sleep key suspending as logind
-would have. `OLO_KEYBOARDS_DEMO=1` lists the layout lint's
-made-up keyboards (a laptop's and the A2520), to look at headless;
-`ui_lint_keyboards_tab` lints the tab with them.
+would have. A MacBook's own keyboard on Apple silicon has the same row
+and gets the same (a MacBook Pro 14", M1 Pro, 2026-12-11: its moon
+key, F6, sent the sleep key, which Olo took to suspend the computer;
+its Fn key and "F-keys first" were the Magic Keyboards' only): hid-apple
+gives every Apple keyboard on the SPI bus (M1: "Apple SPI Keyboard")
+or the SoC's own (M2 and later, through the DockChannel: "Apple MTP
+keyboard") the Magic Keyboards' table, all but the 13" Pros', whose
+row is a Touch Bar (`hidinput_apple_event`; fnmode 3, Asahi's
+default, is 1 for an Apple keyboard). app_server knows these
+keyboards as each comes (`apple_keys::has_apple_row`: the Magic
+Keyboards by their ids, a MacBook's by its bus, read from
+`/sys/class/input/eventN/device/id/bustype` once, as the ids of a
+MacBook's own are the machine's and may be some USB product's too),
+and `Reply::Keyboards::fn_row` names them for Preferences, which shows
+a MacBook's own first, as Built-in Keyboard, in a box of its own with
+the row's settings. "Press 🌐 alone to show emoji" is one setting for
+every Apple keyboard, so it is shown once, in the first box with the
+row; "Use F1, F2, etc. as standard function keys" is each keyboard's. `OLO_KEYBOARDS_DEMO=1` lists the layout lint's
+made-up keyboards (a MacBook's own and the A2520, both with the row),
+to look at headless; `ui_lint_keyboards_tab` lints the tab with them.
 
 **The power button** (Preferences ▸ Keyboard ▸ Power Button, Ben
 2026-11-08; `olo_protocol::power_button`, app_server's
@@ -14468,7 +14485,13 @@ primary GPU (the one the computer started on) and copied. A second
 GPU's own displays are composed at 8-bit (10-bit there is untried).
 Windows' buffers from another GPU are copied to the one that shows
 them (below). Display's Graphics box (two or more GPUs,
-`Request::Gpus`: `olo_system::gpus`) says what each drives.
+`Request::Gpus`: `olo_system::gpus`) says what each drives. A display
+controller with no GPU of its own (an Apple silicon Mac's `apple-drm`,
+beside its GPU `asahi`: no render node, no PCI ids) is no second GPU:
+`GpuInfo::scanout_only`, left out of the box and of Terminal's summary.
+A card on no PCI bus is named from its device tree's `compatible`
+("Apple GPU", "Apple display controller"); both of that Mac's were
+"GPU GPU" before (2026-12-11), each listed as "Second".
 
 ### A window drawn by one GPU, shown by another
 
@@ -14708,7 +14731,16 @@ A custom distribution or administrator mapping is respected. TuneD's
 asynchronous writes. The follower releases Intel's global minimum
 before setting the maximum, reads the result back and records refused
 writes. Generic CPUFreq drivers use a demand-based governor when
-available.
+available, and Fastest the performance governor: with no energy
+preference to write (apple-cpufreq, acpi-cpufreq) Fastest wrote what
+Balanced did, schedutil with turbo on, on a MacBook Pro 14" (M1 Pro,
+2026-12-11). tuned's `throughput-performance` sets the same governor.
+The cores still idle under it; what it changes is that a core running
+anything runs at its top clock (within the mode's ceiling), with no
+ramp. Preferences ▸ Power's "Current hardware state" shows the governor
+where there is no preference ("Turbo on, ceiling 100%, performance").
+`cpu_tuning`'s `apple_silicons_three_presets_differ` keeps the three
+apart on a stand-in of that Mac's policies.
 
 `/run/olo-gpu-follow.json` records the applied mode, supply, CPU floor
 and ceiling, GPU requests, deferred devices, drives and errors. A sleeping
@@ -14915,8 +14947,17 @@ real hands on that pad, decision timing, and training and judging rules
 by the pad's button). A model says its kind (`PalmModel::kind`; "" is a
 MacBook's), and a person's trained one runs only on its own kind
 (`Kind::model`); `score`, `train_from` and `lua` take a model's size from
-the model. The MacBook's (`Kind::MacBook`) is as above. The ThinkPad's
-(`Kind::ThinkPad`) goes by what its firmware says of a contact (now,
+the model. The MacBook's (`Kind::MacBook`) is as above. An M1
+MacBook's (`Kind::MacBookSpi`, "macbook-spi": "Apple SPI Trackpad") has
+the MacBook's features and a model of its own, the MacBook's trained
+by `make_macbook_spi_model` on a MacBook Pro 14"'s capture
+(`data/macbook-m1-pro-2026-12-11.json`) and on still fingertips made
+for what it doesn't show: a resting palm there is mostly the size of a
+fingertip and presses less than a pointing finger, and the M2's model
+caught a third of its palms (docs/TOUCHPAD.md, "An M1 MacBook's
+trackpad"); the
+plugin gives it that model by its name (`SPI_PADS`, `spi_model`). The
+ThinkPad's (`Kind::ThinkPad`) goes by what its firmware says of a contact (now,
 ever, how often, at once), its speed and force, and its age (8
 features, 6 hidden units), judged from its first report; it is made by
 `make_thinkpad_model` from Ben's captures in `crates/palm/data` (each
@@ -18132,6 +18173,70 @@ Monitor's Fans card and Doctor's finding were looked at the same way
 in each state (2026-11-12: a driver that takes no levels, kept and
 not; the service stopped; running and silent; a level held; a level
 refused), the card at 1×, 1.5× and 2×.
+
+## A MacBook Pro 14" (M1 Pro, 2021: J314s)
+
+Read from one on 2026-12-11 (`apple,j314s`, `apple,t6000`), Fedora
+Asahi Remix 44, kernel 7.3.4-401.asahi, asahi-audio 4.1. What it has,
+and what Olo does with each:
+
+- **Processors**: 10 cores in three clusters, each a cpufreq policy of
+  `apple-cpufreq`: 2 Icestorm (E) at 600–2064 MHz (policy0, capacity
+  485) and 2 × 4 Firestorm (P) at 600–3036 MHz (policy2, policy6,
+  capacity 1024), whose 3132, 3168 and 3228 MHz are boost frequencies
+  (`scaling_boost_frequencies`), off while cpufreq's `boost` is 0. No
+  energy preference, no platform profile: Olo's modes set the governor
+  and `boost` (Battery Saver schedutil with boost off, Adaptive
+  Performance schedutil with it on, Low Latency the performance
+  governor: "Power modes", below), once Olo Doctor has set up the power
+  service (`power-modes:missing`); without it the mode is TuneD's
+  through tuned-ppd (its performance profile was in force when read).
+- **Graphics**: the GPU (`asahi`, card1) has no displays; the display
+  controller (`apple-drm`, card2) has eDP-1 and HDMI-A-1. Neither has
+  PCI ids: Olo names them from the device tree ("Each display on its
+  own GPU"). The panel is
+  3024 × 1890 at 120 Hz (below the notch: `appledrm.show_notch=N`),
+  302 × 189 mm, no EDID through sysfs (make and model "Unknown"), no HDR
+  offered. Its backlight is `apple-panel-bl` (platform, 0–500).
+- **Keyboard**: "Apple SPI Keyboard", SPI (bus 001c), 05ac:0342, through
+  `hid-apple` (fnmode 3); its top row is the Magic Keyboards' (F6 the
+  moon: "Keyboard profiles"). Its light is the LED `kbd_backlight`
+  (0–255), with no key of its own on the row: Preferences ▸ Keyboard's
+  slider. The lid and the power button: "Apple SMC power/lid events".
+- **Trackpad**: "Apple SPI Trackpad", 05ac:0342 through `hid_magicmouse`:
+  125.6 × 77.6 mm (x −5896…6416 at 98 units/mm, y −7363…163 at 97),
+  per-contact pressure (0–6000, resolution 1) and size (0–5000), 16
+  slots; its firmware makes the click (BTN_LEFT). libinput's quirk is
+  the MTP pad's (touch size 150:130, palms 1600). Olo's touch filter
+  covers it with a palm model of its own (`Kind::MacBookSpi`; Olo's
+  MacBook model caught 12 of its 33 recorded palms, its own all of them
+  and no finger: docs/TOUCHPAD.md, "An M1 MacBook's trackpad").
+- **Sound**: `macaudio` (MacBook Pro J314) with six TAS2764 amplifiers;
+  asahi-audio's DSP (`j314-convolver`) and speakersafetyd run the
+  speakers, `j314-mic` the microphones; the headphone jack is its own
+  input device.
+- **Battery**: `macsmc-battery` (bq40z651, 69.3 Wh designed, 53.1 Wh
+  now, 505 cycles); `charge_control_end_threshold` (80 or 100) and
+  `charge_control_start_threshold`, which UPower offers, so Preferences
+  ▸ Power's charge limit works. Four USB-C ports (`tps6598x`), the
+  charger `macsmc-ac`.
+- **Fans and sensors**: `macsmc_hwmon`: two fans (1200–5779 and
+  1200–6241 rpm, off at rest), read only (`fan*_target` too), so Olo
+  Fans and Preferences ▸ Power's fan profile don't apply (they need
+  `/proc/acpi/ibm/fan`); Activity Monitor shows both, with the SMC's
+  temperatures and power (system, AC input, 3.8 V rail, heat pipe), the
+  battery's and the six amplifiers'.
+- **Sleep**: s2idle only (`/sys/power/mem_sleep`).
+- **Radios**: Wi-Fi BCM4387 (`brcmfmac`, firmware 20.96.31), which the
+  Wi-Fi and Bluetooth healer covers (its `DRIVERS`); Bluetooth through
+  `hci_bcm4377`.
+- **Camera**: the FaceTime HD camera (`apple-isp`), no infrared one (no
+  face unlock). Touch ID works only with macOS.
+- **What it has that doesn't work here**: the ambient light sensor
+  (`iio_aop_als`: its calibration, `apple/aop-als-cal.bin`, isn't among
+  the firmware this installation extracted) and the video decoder
+  (`apple/avd-fw-v3-t0.bin`, not shipped). The lid's angle is an IIO
+  device (`aop-sensors-las`), which Olo doesn't read.
 
 ## Realtime threads and the kept core (`olo_app::realtime`, `olo_xdg::realtime`, `olo_system::cores`)
 

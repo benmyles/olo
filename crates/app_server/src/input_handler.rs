@@ -133,9 +133,10 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             }
             return KeyAction::None;
         }
-        // A Magic Keyboard: its top row (F-keys first, if chosen for it),
-        // its Do Not Disturb key, its Globe key alone (apple_keys.rs).
-        let key = if evt.device().usb_id().is_some_and(crate::apple_keys::is_magic_keyboard) {
+        // A keyboard with Apple's row (a Magic Keyboard, a MacBook's own):
+        // its top row (F-keys first, if chosen for it), its Do Not
+        // Disturb key, its Globe key alone (apple_keys.rs).
+        let key = if !self.apple_row_ids.is_empty() && evt.device().usb_id().is_some_and(|id| self.apple_row_ids.contains(&id)) {
             let pressed = evt.state() == KeyState::Pressed;
             if self.globe.feed(key, pressed, std::time::Instant::now()) && self.settings.keyboard.globe_emoji {
                 self.spawn_program("olo-emoji-picker", &["--toggle"]);
@@ -1671,6 +1672,16 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             info!(name = device.name(), "a security key's keyboard: its touches type nothing on their own");
             self.security_key_ids.push(id);
         }
+        // A keyboard with Apple's row: known by its ids from now on (its
+        // bus read here, once, not as each key comes).
+        if device.has_capability(DeviceCapability::Keyboard)
+            && let Some(id) = device.usb_id()
+            && !self.apple_row_ids.contains(&id)
+            && crate::apple_keys::has_apple_row(std::path::Path::new("/sys"), &device.id(), id)
+        {
+            info!(name = device.name(), "a keyboard with Apple's top row: its Do Not Disturb key is Olo's");
+            self.apple_row_ids.push(id);
+        }
         let dh = &self.display_handle;
         if device.has_capability(DeviceCapability::TabletTool) {
             self.seat.tablet_seat().add_wp_tablet(dh, &TabletDescriptor::from(&device));
@@ -2713,7 +2724,10 @@ fn toggle_deskbar_folded(deskbar: &mut olo_protocol::deskbar::DeskbarSettings) -
 
 #[cfg(test)]
 mod deliverable_tests {
-    use olo_protocol::{SyntheticEvent as S, TouchPhase as P, deskbar::{DeskbarSettings, Spot}};
+    use olo_protocol::{
+        SyntheticEvent as S, TouchPhase as P,
+        deskbar::{DeskbarSettings, Spot},
+    };
 
     #[test]
     fn toggle_deskbar_only_folds_at_top_right() {

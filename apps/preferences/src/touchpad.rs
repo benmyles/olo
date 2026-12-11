@@ -309,7 +309,11 @@ fn touchpad(ui: &mut Ui, t: &TouchpadSettings, asked: bool, pad: Option<&InputDe
 
 /// The kind of pad `pad` is, for its palm model (`olo_palm::Kind`).
 fn palm_kind(pad: Option<&InputDeviceInfo>) -> olo_palm::Kind {
-    if pad.is_some_and(|p| p.kind == olo_protocol::touchpad::DeviceKind::Thinkpad) { olo_palm::Kind::ThinkPad } else { olo_palm::Kind::MacBook }
+    match pad.map(|p| p.kind) {
+        Some(DeviceKind::Thinkpad) => olo_palm::Kind::ThinkPad,
+        Some(DeviceKind::AppleSpi) => olo_palm::Kind::MacBookSpi,
+        _ => olo_palm::Kind::MacBook,
+    }
 }
 
 fn touch(ui: &mut Ui, t: &TouchpadSettings, pad: Option<&InputDeviceInfo>) {

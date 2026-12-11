@@ -11,6 +11,11 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *12:34* — The event editor uses the session’s date order and Olo’s month and weekday names. The menus line up below the longest label. A guest can remove their own invitation again.
 
 ![Regional dates in Calendar](2026-12-11/123429-regional-dates-in-calendar.png)
+### Touchpad: an M1 MacBook's trackpad gets the touch filter and a palm model of its own
+
+*11:54* — The touch filter now covers the M1's Apple SPI Trackpad, which Preferences offered it on while the pad was left alone. On a recording of hands on a MacBook Pro 14" (M1 Pro) Olo's MacBook model, made on M2 pads, caught 12 of 33 palms (resting palms there are mostly the size of a fingertip); the M1's own model, trained on that recording, catches all 33 and takes none of the 69 fingers. The Touch tab names the model in use.
+
+![Touchpad: an M1 MacBook's trackpad gets the touch filter and a palm model of its own](2026-12-11/115436-touchpad-an-m1-macbook-s-trackpad-gets-the-touch.png)
 
 ### Calendar asks which meetings to reply to
 
@@ -29,6 +34,17 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *11:22* — Choose a key in Preferences ▸ Windows. Hold it and drag inside a window with an Olo frame. Drag with the left button to move the window or with the right button to resize it.
 
 ![Move and resize with Left Alt or Super](2026-12-11/112206-move-and-resize-with-left-alt-or-super.png)
+### Power ▸ Current hardware state on an Apple silicon Mac
+
+*10:18* — On a MacBook Pro 14" (M1 Pro) the CPU row shows the governor, as there is no energy preference to show (Low Latency is now the performance governor there, Adaptive Performance schedutil), and the GPU and the display controller are told apart: Apple, Display. Both were "GPU" before.
+
+![Power ▸ Current hardware state on an Apple silicon Mac](2026-12-11/101843-power-current-hardware-state-on-an-apple-silicon.png)
+
+### Keyboard ▸ Keyboards: a MacBook's own keyboard
+
+*10:16* — A MacBook's built-in keyboard (here an M1 Pro's, "Apple SPI Keyboard") has the Magic Keyboards' top row: it now has its own box, first, with its F-keys setting; the Globe key's setting, one for every Apple keyboard, is shown once.
+
+![Keyboard ▸ Keyboards: a MacBook's own keyboard](2026-12-11/101612-keyboard-keyboards-a-macbook-s-own-keyboard.png)
 
 ### Codex picker dismissals in Activity
 

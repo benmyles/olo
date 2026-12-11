@@ -4658,6 +4658,63 @@ Learned on the second pass (2026-11-20):
   person's manager for pressure (80%, 20 s); not the manager's own
   group, nor the login session's scope. Swap: nothing watched.
 
+## A MacBook Pro 14" (M1 Pro) under Fedora Asahi Remix (2026-12-11)
+
+What its hardware is and what Olo does with it: HACKING, "A MacBook
+Pro 14" (M1 Pro, 2021: J314s)". What met an agent working on it:
+
+- **No jato, a full disk.** An install of Olo from its Installer has no
+  jato: build with `cargo` (the pinned nightly), the packages changed
+  only. Its 75 GB root was 97% full: a dev build of app_server and
+  Preferences took 4.6 GB, `target/debug/incremental` alone had grown to
+  8.5 GB. `CARGO_INCREMENTAL=0` writes no incremental cache; the
+  workspace's release build may not fit until the owner clears what is
+  theirs to clear.
+- **A headless Preferences reads the real `/sys`.** `tsession run NAME
+  target/debug/olo-preferences power` (or `display`) shows this
+  computer's governor, turbo and cards with no root and nothing changed:
+  how the Mac's "GPU GPU" was seen. `tsession click NAME X Y` takes
+  points, not pixels.
+- **Its input devices are readable without root**: the person at the
+  seat has an ACL on `/dev/input/event*` (logind's `uaccess`). A
+  read-only recorder (`struct input_event` is 24 bytes on aarch64:
+  `qqHHi`) records the trackpad and keyboard without grabbing them:
+  never `EVIOCGRAB`, or the session loses them while it runs.
+- **What the SMC's sensors say is in microwatts and millidegrees**:
+  `macsmc_hwmon`'s `power1_input` ("Total System Power") read 49.24 W
+  under a build (load 9.5), which is no reading at rest: a reading
+  meant for rest waits until `top` shows the processors idle.
+- **The pre-commit hook formats more than is staged, and lints
+  elsewhere.** It runs the pinned rustfmt on each staged `.rs` file
+  whole, and rustfmt follows the file's `mod` lines: a commit of
+  `crates/protocol/src/lib.rs` formats `updates.rs` too (main holds it
+  unformatted) and leaves it changed, unstaged: put it back after.
+  It stops at a file staged in part: to commit one item of several in a
+  file, copy the whole working file aside, make the working copy what
+  is staged while committing (`git show :PATH > PATH`), then copy the
+  saved file back whole. Putting back only one's own other lines drops
+  what another session wrote in the file meanwhile: it dropped another
+  session's section of HACKING.md once. With unstaged changes
+  to what the lint builds (`.cargo/config.toml` counts), its layout lint
+  always runs in a checkout of its own (`/var/tmp/olo-precommit/tree`)
+  with `olo-kit/lint`, a second build of the kits, which this disk had
+  no room for: `OLO_SKIP_UI_LINT=1`, saying why in the message, and the
+  lint of the window changed run in place.
+- **The trackpad's y runs from its top edge (−7363) to its bottom
+  (163)**, the M2 pads' way round: palms resting while typing (the
+  pad's top corners) sat near −6900, a heel on the bottom edge near
+  −650. A palm can rest with no pressure for hundreds of milliseconds
+  before it presses: the filter and the trainer judge a contact from
+  its first press, so a replay must too.
+- **Another session may be editing the same checkout.** Mid-bundle,
+  cursor files changed under this one and app_server stopped building
+  in place. Their files aren't touched: a change is checked in a
+  checkout of HEAD with only its own files (`git worktree add --detach
+  /var/tmp/…/tree HEAD`, the diff applied, a local
+  `.cargo/config.toml` copied in so the flags match), built with
+  `CARGO_TARGET_DIR` set to the main `target` so nothing already built
+  is built again; the worktree is removed after.
+
 ## Working with the repository
 
 - **A shell script isn't edited while it runs.** bash reads a script

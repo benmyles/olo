@@ -1083,7 +1083,10 @@ impl<B: Backend + 'static> AnvilState<B> {
                 }
             }
             Request::InputDevices => Reply::InputDevices { devices: self.backend_data.input_devices() },
-            Request::Keyboards => Reply::Keyboards { names: self.backend_data.keyboards() },
+            Request::Keyboards => {
+                let all = self.backend_data.keyboards();
+                Reply::Keyboards { fn_row: all.iter().filter(|(_, row)| *row).map(|(n, _)| n.clone()).collect(), names: all.into_iter().map(|(n, _)| n).collect() }
+            }
             Request::Gpus => {
                 let now = self.backend_data.render_node();
                 let priorities = self.backend_data.queue_priorities();
@@ -1092,6 +1095,7 @@ impl<B: Backend + 'static> AnvilState<B> {
                     .map(|g| olo_protocol::GpuInfo {
                         rendering: now.is_some() && (g.render == now || g.card == now),
                         queue_priority: priorities.iter().find(|(card, _)| Some(card) == g.card.as_ref()).map(|(_, highest)| *highest),
+                        scanout_only: g.render.is_none(),
                         pci: g.pci,
                         name: g.name,
                         driver: g.driver,
