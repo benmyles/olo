@@ -13,6 +13,57 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 00:45 UTC, 2026-12-11: the release image checks what it downloads
+
+- **Releases no longer run or ship a download unchecked** (`cf02828ba`,
+  Codex). Found in the review of pull request 7, whose new Ubuntu image
+  copied the pattern from ours.
+  - **The fault:** `tools/release-image/Dockerfile` piped
+    `https://sh.rustup.rs` into `sh`, and fetched the AppImage runtime
+    from the moving `continuous` release, checking neither. The
+    runtime's bytes become the start of every Olo Agent Armada AppImage
+    we publish. `tools/package-armada-appimage.sh` fetched the same
+    moving file into its cache.
+  - **The mend:**
+    - `tools/release-image/pinned-download.sh` holds each pin in one
+      place: rustup-init 1.28.2 for x86_64 and the AppImage Type-2
+      runtime of tag `20251108`, with their SHA-256 hashes. It fetches
+      over HTTPS only and checks the hash before a file is moved into
+      place. A mismatch names the file and both hashes, and leaves
+      nothing behind.
+    - The image runs rustup-init from that file with the same toolchain,
+      targets and components as before.
+    - The packager checks the exact runtime bytes it puts in the
+      AppImage, wherever they came from (the image's copy, a given file
+      or its cache). It fetches the pinned one again where the cache
+      doesn't match, and exits 4 if it can't. `tools/release.sh` stops
+      the release on that exit, as it does on the glibc floor's.
+    - HACKING says where a new hash comes from when a pin is moved.
+  - **Other downloads looked at:** the Fedora images and packages come
+    from Fedora's registry and keys. The release machine's image is
+    already checked against Fedora's signed sums. The nightly toolchain
+    comes through rustup's own manifests, and crates through
+    `Cargo.lock`'s checksums. None is fetched unchecked.
+  - **The builder's proof:**
+    - The image was built in the account's podman service, where `rustc
+      -V` said `1.102.0-nightly (5f4effd57 2026-11-13)`.
+    - An Olo Agent Armada AppImage was packed with it, and its runtime
+      answered `--appimage-version`.
+    - A wrong hash for either file stopped the image's build at that
+      step, naming the file.
+    - A runtime with three bytes added, given to the packager, left no
+      AppImage.
+  - **My run:**
+    - Both pins equal the hashes their makers publish: rust-lang's
+      `.sha256` for rustup-init 1.28.2, and GitHub's asset digests for
+      runtime tag `20251108`.
+    - The script fetched and checked both files.
+    - A file with a byte added failed `check` (exit 1). A pin changed by
+      one digit failed `fetch` (exit 1), and left neither the file nor
+      its part behind.
+  - Pull request 7's Ubuntu image takes the same script when it is
+    integrated.
+
 ### 23:41 UTC, 2026-12-10: pull request 5 lands (Deskbar in any corner, or as a row along the top or bottom edge)
 
 - **Pull request 5 lands: Preferences ▸ Deskbar ▸ Place puts Deskbar in
