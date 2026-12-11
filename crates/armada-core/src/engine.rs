@@ -35,6 +35,8 @@ mod elevation;
 pub mod files;
 #[path = "follow.rs"]
 mod follow;
+#[path = "change_harness.rs"]
+mod change_harness;
 #[path = "home_files.rs"]
 pub mod home_files;
 #[path = "hooks.rs"]
@@ -813,6 +815,8 @@ pub(crate) enum RunWork {
     /// A person choosing the conversation it resumes (`oa session use`, `oa session import`):
     /// no start of it meanwhile.
     Choose,
+    /// The person's confirmed settings or takeover, including any stop and start.
+    ChangeHarness,
     /// Its removal (`oa prune`): from the look that it isn't running to its record gone.
     Remove,
 }
@@ -826,6 +830,7 @@ impl RunWork {
             RunWork::Stop => "another stop",
             RunWork::Restart => "its restart",
             RunWork::Choose => "a person's choice of its conversation",
+            RunWork::ChangeHarness => "a person's change of harness or model",
             RunWork::Remove => "its removal",
         }
     }
@@ -3319,6 +3324,7 @@ impl ArmadaEngine {
             self.authorize(&who, &mut request)?;
             // (What agents sent, beside `dispatch`, whose frame is at the stack's limit already.)
             match request {
+                req @ (Request::AgentHarnessPreview { .. } | Request::AgentHarnessChange { .. }) => self.harness_request(&env.caller, req),
                 req @ (Request::DeliveryList { .. } | Request::DeliveryRemove { .. } | Request::PastedList { .. } | Request::PastedRemove { .. }) => files::request(self, &env.caller, req),
                 req @ (Request::ActivityList { .. } | Request::ActivityMark { .. } | Request::ActivityDetail { .. }) => activity::request(self, &who, &env.caller, req),
                 request => self.dispatch(&env.caller, request),
@@ -3380,6 +3386,7 @@ impl ArmadaEngine {
     fn agent_upsert(&self, caller: &CallerContext, mut manifest: AgentManifest, start_now: bool) -> Result<ResponseData, (String, String)> {
         let dbe = |e: crate::db::DbError| e.refusal();
         check_handle(&manifest.handle)?;
+        let mut held = self.hold_run_queued(&manifest.tree_id, &manifest.handle, RunWork::ChangeHarness);
         access::refuse_path_limits(&manifest.policy.path_acl, &format!("The manifest of `{}/{}`", manifest.tree_id, manifest.handle))?;
         // (As its asker sent it: a kind's template's is the project's, kept as one from
         // before is.)
@@ -3460,7 +3467,8 @@ impl ArmadaEngine {
         }
         self.name_first_lead(&manifest);
         if start_now {
-            return match self.start_agent_internal(&manifest.tree_id, &manifest.handle, caller) {
+            self.withdraw_start(&mut held);
+            return match self.start_held(&manifest.tree_id, &manifest.handle, caller, &held, &self.acting(caller)?) {
                 Err((code, why)) if code == "already_running" => Err((code, format!("saved, not started: {why}"))),
                 started => Ok(ResponseData::Agent(started?)),
             };
@@ -4004,6 +4012,17 @@ impl ArmadaEngine {
             codex_effort::validate(agent, agent.effort)?;
             self.refuse_box_answers(agent)?;
         }
+        let mut handles: Vec<_> = manifest.agents.iter().map(|agent| agent.handle.as_str()).collect();
+        handles.sort_unstable();
+        handles.dedup();
+        let _held: Vec<_> = handles.into_iter().map(|handle| self.hold_run_queued(&manifest.tree_id, handle, RunWork::ChangeHarness)).collect();
+        for agent in &manifest.agents {
+            match self.db.get_agent(&manifest.tree_id, &agent.handle) {
+                Ok(existing) => crate::db::check_harness_change(&existing.manifest, agent).map_err(dbe)?,
+                Err(crate::db::DbError::NotFound(_)) => {}
+                Err(e) => return Err(dbe(e)),
+            }
+        }
         // (A name another project has is refused, as a project made or renamed by name
         // is: two of one name can't be told apart in a list of names. Checked where the
         // name is new, a project's made or changed (`oa tree create FILE` renamed one to
@@ -4096,6 +4115,7 @@ impl ArmadaEngine {
 
             Request::DaemonStatus => Ok(ResponseData::DaemonStatus(self.daemon_status_for(caller))),
             Request::ElevationPrepare { .. } | Request::ElevationFinish { .. } | Request::ElevationEnd { .. } => unreachable!("elevation dispatched by handle"),
+            Request::AgentHarnessPreview { .. } | Request::AgentHarnessChange { .. } => unreachable!("harness changes dispatched by handle"),
             // (The kinds of pin this build makes: the same for everyone, and nothing of theirs.)
             Request::PinKinds => Ok(ResponseData::PinKinds(
                 olo_armada_proto::pin_kinds::all()
@@ -4417,13 +4437,8 @@ impl ArmadaEngine {
                     let held = self.hold_run(&tree_id, &h, RunWork::Stop);
                     // (Nor started again at its turn's end by a restart deferred till then: it
                     // takes what changed at its next start.)
-                    self.pending_restarts.lock().unwrap_or_else(|e| e.into_inner()).remove(&(tree_id.clone(), h.clone()));
                     let (cli, state) = self.db.get_agent(&tree_id, &h).map(|ag| (ag.manifest.cli, ag.state)).unwrap_or((CliKind::Command, AgentState::Unknown { reason: String::new() }));
-                    if let Some(sess) = self.ptys.remove(&tree_id, &h) {
-                        self.end_taken_out(&sess, cli, &state);
-                        self.run_ended(&tree_id, &h);
-                    }
-                    self.endpoints.retire(&tree_id, &h);
+                    self.stop_run_held(&tree_id, &h, cli, &state);
                     self.db.retire_drain_notice(&tree_id, &h).map_err(dbe)?;
                     if let Ok(mut ag) = self.db.get_agent(&tree_id, &h) {
                         ag.state = AgentState::Stopped;
@@ -4517,7 +4532,7 @@ impl ArmadaEngine {
                 }
                 self.session_import(caller, &tree_id, &handle, cli, &source_home, &conversation_id, &source_cwd, target_cwd)
             }
-            Request::SessionUse { tree_id, handle, conversation_id } => self.session_use(caller, &tree_id, &handle, conversation_id),
+            Request::SessionUse { tree_id, handle, conversation_id, conversation_cli } => self.session_use(caller, &tree_id, &handle, conversation_id, conversation_cli),
             Request::SessionList { tree_id, handle } => self.session_list(&tree_id, &handle),
 
             // --- Messaging, Inbox & Approvals ---
@@ -6640,10 +6655,13 @@ impl ArmadaEngine {
     /// from before that wait is put back as the hold ends ([`RunHeld::withdrawn`]).
     pub(crate) fn hold_run(&self, tree_id: &str, handle: &str, work: RunWork) -> RunHeld<'_> {
         let mut held = self.hold_run_queued(tree_id, handle, work);
-        held.withdrawn = self.start_waits.lock().unwrap_or_else(|e| e.into_inner()).remove(&held.key).map(|waiting| waiting.was);
+        self.withdraw_start(&mut held);
         held
     }
 
+    fn withdraw_start(&self, held: &mut RunHeld<'_>) {
+        held.withdrawn = self.start_waits.lock().unwrap_or_else(|e| e.into_inner()).remove(&held.key).map(|waiting| waiting.was);
+    }
     /// [`Self::hold_run`], a start waiting left as it is.
     fn hold_run_queued(&self, tree_id: &str, handle: &str, work: RunWork) -> RunHeld<'_> {
         let key = (tree_id.to_owned(), handle.to_owned());
@@ -6672,6 +6690,16 @@ impl ArmadaEngine {
         let by = self.acting(caller)?;
         let held = self.hold_run(tree_id, handle, RunWork::Start);
         self.start_held(tree_id, handle, caller, &held, &by)
+    }
+
+    /// Stop this run under its hold, without changing the agent's durable records.
+    fn stop_run_held(&self, tree: &str, handle: &str, cli: CliKind, state: &AgentState) {
+        self.pending_restarts.lock().unwrap_or_else(|e| e.into_inner()).remove(&(tree.to_owned(), handle.to_owned()));
+        if let Some(sess) = self.ptys.remove(tree, handle) {
+            self.end_taken_out(&sess, cli, state);
+            self.run_ended(tree, handle);
+        }
+        self.endpoints.retire(tree, handle);
     }
 
     /// Ends `sess`, a run of `cli`'s just taken out of the registry ([`end_run`]), known
@@ -6873,6 +6901,11 @@ impl ArmadaEngine {
         // changed, and resuming it would go on with that work in this folder. Refused and
         // forgotten, said. One whose record can't be checked is resumed, and that is said.
         // ARMADA-HOST-17.)
+        if let Some(owner) = stored.lineage.conversation_cli.filter(|owner| *owner != stored.manifest.cli)
+            && (stored.lineage.conversation_id.is_some() || stored.manifest.conversation_id.is_some())
+        {
+            return Err(("foreign_conversation".into(), format!("The recorded conversation belongs to {}. Choose a conversation for {} before starting {handle}.", owner.display_name(), stored.manifest.cli.display_name())));
+        }
         if let Some(cid) = stored.lineage.conversation_id.clone().or_else(|| stored.manifest.conversation_id.clone())
             && stored.manifest.cli != CliKind::Command
         {
@@ -7273,6 +7306,7 @@ impl ArmadaEngine {
         stored.state = AgentState::Starting;
         if let Some(cid) = fresh_claude_id {
             stored.lineage.conversation_id = Some(cid.clone());
+            stored.lineage.conversation_cli = Some(CliKind::Claude);
             stored.lineage.cli_session_id = Some(cid);
             stored.lineage.fresh_unconfirmed = true;
         } else {
@@ -7938,6 +7972,7 @@ impl ArmadaEngine {
             monitor_heartbeat_ms: self.monitor_heartbeat_ms.load(Ordering::Relaxed),
             monitor_at_rest: self.monitor_at_rest.load(Ordering::Relaxed),
             ordered_views: true,
+            change_harness: false,
             files: true,
             projects: true,
             path_limits_unkept: Vec::new(),
@@ -19518,7 +19553,7 @@ done"#;
         eng.db.update_agent("site", "cx", |a| a.lineage.unsure = None).unwrap();
         held_now();
         assert!(start().start_waits.is_some());
-        let chose = eng.handle(RpcEnvelope { id: 7, caller: CallerContext::operator(), request: Request::SessionUse { tree_id: "site".into(), handle: "cx".into(), conversation_id: None } });
+        let chose = eng.handle(RpcEnvelope { id: 7, caller: CallerContext::operator(), request: Request::SessionUse { tree_id: "site".into(), handle: "cx".into(), conversation_id: None, conversation_cli: None } });
         assert!(chose.ok, "{:?}", chose.error);
         assert_eq!(left(), (AgentState::Stopped, None), "a person's choice of its conversation left it starting");
     }

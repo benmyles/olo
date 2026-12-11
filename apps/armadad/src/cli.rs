@@ -1809,7 +1809,7 @@ pub(crate) fn parse_request(args: &[String]) -> Result<Request, String> {
             if fresh == chosen.is_some() {
                 return Err("give the conversation's ID, or --fresh for none: one of them".into());
             }
-            Ok(Request::SessionUse { tree_id: a(2).ok_or("missing TREE")?.into(), handle: a(3).ok_or("missing HANDLE")?.into(), conversation_id: chosen })
+            Ok(Request::SessionUse { tree_id: a(2).ok_or("missing TREE")?.into(), handle: a(3).ok_or("missing HANDLE")?.into(), conversation_id: chosen, conversation_cli: None })
         }
         Some("session") if a(1) == Some("list") => Ok(Request::SessionList { tree_id: a(2).ok_or("missing TREE")?.into(), handle: a(3).ok_or("missing HANDLE")?.into() }),
         Some("session") if a(1) == Some("import") => Ok(Request::SessionImport {
@@ -2861,6 +2861,7 @@ fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool, sorted_p
             }
         }
         ResponseData::Conversations(list) => print_conversations(list),
+        ResponseData::HarnessPreview(_) => {}
         ResponseData::Waited(waited) => crate::cli_wait::print_waited("TREE", waited),
         ResponseData::Last(h) => crate::cli_wait::print_happening("TREE", h),
         ResponseData::HostPieces(hp) => {

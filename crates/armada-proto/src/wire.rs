@@ -138,6 +138,9 @@ pub struct DaemonStatus {
     /// the time the agent was read at: a client keeps what it was told last.)
     #[serde(default)]
     pub ordered_views: bool,
+    /// The host can preview and apply a person's harness or model change.
+    #[serde(default)]
+    pub change_harness: bool,
     /// It takes files both ways ([`crate::files`]): a person's put in an agent's folder,
     /// and an agent's to the people of its tree. (None from a daemon older:
     /// the app asks it for neither.)
@@ -1123,6 +1126,22 @@ pub enum Request {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         account_mcp: Option<bool>,
     },
+    /// The settings and consequences a person sees before approving the change.
+    AgentHarnessPreview {
+        tree_id: String,
+        handle: String,
+        choice: crate::harness_change::HarnessChoice,
+    },
+    /// Apply the preview if it still describes the change. Cross-harness changes start a
+    /// fresh conversation, with the handover as its first message.
+    AgentHarnessChange {
+        tree_id: String,
+        handle: String,
+        choice: crate::harness_change::HarnessChoice,
+        confirmed: crate::harness_change::HarnessPreview,
+        #[serde(default)]
+        restart_now: bool,
+    },
     /// Import an existing harness session into an agent manifest and prepare verified resume.
     SessionImport {
         tree_id: String,
@@ -1142,6 +1161,9 @@ pub enum Request {
         handle: String,
         #[serde(default)]
         conversation_id: Option<String>,
+        /// The selected history row's harness. Older clients send just the ID.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        conversation_cli: Option<CliKind>,
     },
     /// `handle`'s conversations ([`crate::ConversationInfo`]): the one it resumes, those it
     /// left, and those its harness's record says were begun from either. A person's to ask.
@@ -2194,6 +2216,7 @@ pub fn wire_of(line: &str) -> u32 {
 #[serde(tag = "kind", content = "data", rename_all = "snake_case")]
 pub enum ResponseData {
     Ok,
+    HarnessPreview(crate::harness_change::HarnessPreview),
     /// An agent's conversations (`SessionList`).
     Conversations(Vec<crate::ConversationInfo>),
     /// What the hook that reported is to print for its harness (Auto Approve's allowance

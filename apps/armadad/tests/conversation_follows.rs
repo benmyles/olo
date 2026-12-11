@@ -260,7 +260,7 @@ impl Daemon {
     }
 
     fn use_conversation(&self, id: Option<&str>) -> AgentView {
-        let Some(ResponseData::Agent(a)) = self.ok(Request::SessionUse { tree_id: "t".into(), handle: "a".into(), conversation_id: id.map(str::to_owned) }).data else { panic!("no agent") };
+        let Some(ResponseData::Agent(a)) = self.ok(Request::SessionUse { tree_id: "t".into(), handle: "a".into(), conversation_id: id.map(str::to_owned), conversation_cli: None }).data else { panic!("no agent") };
         a
     }
 }
@@ -343,7 +343,7 @@ fn an_unproven_change_is_a_persons_to_choose_in_one_step() {
     let listed: Vec<(&str, bool, bool, Option<&str>)> = listed.iter().map(|c| (c.id.as_str(), c.current, c.reported, c.first_words.as_deref())).collect();
     assert_eq!(listed, [("c0ffee00-0000-4000-8000-000000000001", true, false, Some("plum")), ("f0f00000-0000-4000-8000-000000000002", false, true, Some("fig"))]);
     // (Never chosen under a running harness, which goes on writing the one it is in.)
-    let running = d.ask(Request::SessionUse { tree_id: "t".into(), handle: "a".into(), conversation_id: Some("f0f00000-0000-4000-8000-000000000002".into()) }).unwrap();
+    let running = d.ask(Request::SessionUse { tree_id: "t".into(), handle: "a".into(), conversation_id: Some("f0f00000-0000-4000-8000-000000000002".into()), conversation_cli: None }).unwrap();
     assert_eq!(running.error_code.as_deref(), Some("running"), "{:?}", running.error);
 
     d.stop_agent();
@@ -364,7 +364,7 @@ fn an_unproven_change_is_a_persons_to_choose_in_one_step() {
     b.parent_handle = Some("lead".into());
     b.policy.allow_token_pool = false;
     d.ok(Request::AgentUpsert { manifest: b, start_now: false });
-    let theirs = d.ask(Request::SessionUse { tree_id: "t".into(), handle: "b".into(), conversation_id: Some("c0ffee00-0000-4000-8000-000000000001".into()) }).unwrap();
+    let theirs = d.ask(Request::SessionUse { tree_id: "t".into(), handle: "b".into(), conversation_id: Some("c0ffee00-0000-4000-8000-000000000001".into()), conversation_cli: None }).unwrap();
     assert_eq!(theirs.error_code.as_deref(), Some("not_its_conversation"), "{:?}", theirs.error);
 
     // (A person chooses: the one its harness named.)

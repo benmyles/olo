@@ -44,6 +44,8 @@ pub enum DbError {
     Exists(String),
     #[error("The project changed. Export the manifest again before editing it.")]
     ProjectChanged,
+    #[error("Change the harness of {tree}/{handle} with `oa agent harness {tree} {handle} --cli {cli}` or Change Harness or Model… in the app")]
+    HarnessChange { tree: String, handle: String, cli: &'static str },
 }
 
 impl From<rusqlite::Error> for DbError {
@@ -62,8 +64,20 @@ impl DbError {
     /// from any other code: each says the words, `oa` ending 1. An older one says `busy`
     /// as it says `db_error`.)
     pub fn refusal(&self) -> (String, String) {
-        (if matches!(self, DbError::Busy) { "busy" } else { "db_error" }.to_owned(), self.to_string())
+        let code = match self {
+            Self::Busy => "busy",
+            Self::HarnessChange { .. } => "use_harness_change",
+            _ => "db_error",
+        };
+        (code.to_owned(), self.to_string())
     }
+}
+
+pub(super) fn check_harness_change(previous: &AgentManifest, new: &AgentManifest) -> Result<(), DbError> {
+    if previous.cli == new.cli {
+        return Ok(());
+    }
+    Err(DbError::HarnessChange { tree: new.tree_id.clone(), handle: new.handle.clone(), cli: new.cli.as_str() })
 }
 
 /// A job archived, and one not, as the jobs' indexes and their queries say it (the same
@@ -642,21 +656,24 @@ impl Db {
 
     fn put_agent_on(&self, c: &Connection, manifest: &AgentManifest, made: SessionLineage, only_new: bool) -> Result<StoredAgent, DbError> {
         let now = self.save_time();
-        type ExistingAgentRow = (String, String, String, Option<String>, String, String, String, Option<String>, Option<String>, u64, u64);
+        type ExistingAgentRow = (String, String, String, Option<String>, String, String, String, Option<String>, Option<String>, String, u64, u64);
         let existing: Option<ExistingAgentRow> = c
             .query_row(
-                "SELECT agent_id, state_json, wait_state_json, status_note, lineage_json, usage_json, resources_json, last_message, refused_json, codex_wait_menu_dismissals, codex_rate_limit_keeps
+                "SELECT agent_id, state_json, wait_state_json, status_note, lineage_json, usage_json, resources_json, last_message, refused_json, manifest_json, codex_wait_menu_dismissals, codex_rate_limit_keeps
                  FROM agents WHERE tree_id = ?1 AND handle = ?2",
                 params![manifest.tree_id, manifest.handle],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?, r.get(8)?, r.get::<_, i64>(9)?.max(0) as u64, r.get::<_, i64>(10)?.max(0) as u64)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?, r.get(8)?, r.get(9)?, r.get::<_, i64>(10)?.max(0) as u64, r.get::<_, i64>(11)?.max(0) as u64)),
             )
             .optional()?;
         if only_new && existing.is_some() {
             return Err(DbError::Exists(format!("agent `{}/{}`", manifest.tree_id, manifest.handle)));
         }
+        if let Some(row) = &existing {
+            check_harness_change(&serde_json::from_str(&row.9)?, manifest)?;
+        }
 
         let (agent_id, state, wait_state, status_note, mut lineage, usage, resources, last_message, refused, codex_wait_menu_dismissals, codex_rate_limit_keeps) = match existing {
-            Some((id, st, ws, note, lin, usg, res, lm, refused, count, keeps)) => (
+            Some((id, st, ws, note, lin, usg, res, lm, refused, _, count, keeps)) => (
                 id,
                 serde_json::from_str(&st).unwrap_or_default(),
                 serde_json::from_str(&ws).unwrap_or_default(),

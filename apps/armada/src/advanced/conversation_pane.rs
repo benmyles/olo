@@ -111,6 +111,7 @@ fn standing(c: &ConversationInfo, now: i64, h24: bool) -> String {
             ConversationChange::Fork => olo_kit::tr!("Left for a branch {}", at(ms)).to_owned(),
             ConversationChange::Person => olo_kit::tr!("Left as a person chose another {}", at(ms)).to_owned(),
             ConversationChange::Import => olo_kit::tr!("Left for an imported one {}", at(ms)).to_owned(),
+            ConversationChange::Harness => olo_kit::tr!("Left {}", at(ms)).to_owned(),
             ConversationChange::Other => olo_kit::tr!("Left {}", at(ms)).to_owned(),
         }
     } else if c.derived_via.as_deref() == Some("clear") {
@@ -178,7 +179,7 @@ impl AdvancedWindow {
         self.busy = true;
         self.said = None;
         let afresh = chosen.is_none();
-        let request = Request::SessionUse { tree_id: self.agent.tree_id.clone(), handle: self.agent.handle.clone(), conversation_id: chosen };
+        let request = Request::SessionUse { tree_id: self.agent.tree_id.clone(), handle: self.agent.handle.clone(), conversation_id: chosen, conversation_cli: None };
         let conn = self.conn.clone();
         let messenger = cx.messenger();
         olo_kit::app_kit::pool::run(move || {

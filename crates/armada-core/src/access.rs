@@ -715,6 +715,8 @@ impl ArmadaEngine {
             | Request::VaultImportPrivate(_)
             | Request::VaultRemoveMany { .. }
             | Request::TempClean { .. }
+            | Request::AgentHarnessPreview { .. }
+            | Request::AgentHarnessChange { .. }
             | Request::MessageHistory { .. }
             | Request::ProfileGet { .. }
             | Request::ProfileSave { .. }
