@@ -4,6 +4,20 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 (images are stored with Git LFS; run `git lfs pull` after cloning).
 `tools/journal_html.py` builds the whole of it as one page to share.
 
+## 2026-12-11
+
+### Terminal: Rename Tab…
+
+*16:43* — A tab's context menu and Tabs ▸ have Rename Tab…: a name of the person's, over the program's and an agent's title. Left empty, the tab follows what runs in it again.
+
+![Terminal: Rename Tab…](2026-12-11/164300-terminal-rename-tab.png)
+
+### Terminal: the chosen tab in its group's colour
+
+*16:43* — In dark colours a terminal's ground sits a shade off the tab strip, so the chosen tab hardly stood out. A group's chosen tab is now filled with a dimmed shade of its colour, the line along the strip's foot running under it (Preferences ▸ Terminal ▸ Appearance ▸ Tabs, on by default).
+
+![Terminal: the chosen tab in its group's colour](2026-12-11/164300-terminal-the-chosen-tab-in-its-group-s-colour.png)
+
 ## 2026-12-10
 
 ### Armada: the closed project picker counts what other projects need
