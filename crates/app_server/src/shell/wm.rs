@@ -33,9 +33,8 @@ use crate::{
 const BTN_LEFT: u32 = 0x110;
 const BTN_RIGHT: u32 = 0x111;
 
-/// The edges a resize from anywhere in a window takes, where the pointer
-/// is in it: in a third along each side, that side; in the middle, the
-/// corner of the quarter it's in (as Openbox's and KDE's do).
+/// Use the outer thirds to pick a side or corner. In the centre, use the
+/// corner in the pointer's quadrant.
 fn nearest_edges(geo: Rectangle<i32, Logical>, at: Point<f64, Logical>) -> ResizeEdge {
     let fx = ((at.x - f64::from(geo.loc.x)) / f64::from(geo.size.w.max(1))).clamp(0.0, 1.0);
     let fy = ((at.y - f64::from(geo.loc.y)) / f64::from(geo.size.h.max(1))).clamp(0.0, 1.0);
@@ -135,25 +134,6 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             return;
         }
 
-        // With the key that drags windows held, anywhere on it: the left
-        // button moves it, the right resizes it from the nearest edge or
-        // corner (as KDE's and Xfce's do).
-        if super::element::DRAG_ANYWHERE.load(std::sync::atomic::Ordering::Relaxed) && !super::autotile::fullscreen(window) {
-            match button {
-                BTN_LEFT => self.start_move(seat, window, serial),
-                BTN_RIGHT => {
-                    // (Where the pointer is on it, as its last motion said,
-                    // in its own terms: the pointer itself is locked while
-                    // its button is handled here, and asking it would wait
-                    // on itself.)
-                    let at = window.decoration().pointer;
-                    let edges = nearest_edges(window.geometry(), at);
-                    self.start_resize(seat, window, serial, edges);
-                }
-                _ => {}
-            }
-            return;
-        }
         match (button, hover) {
             (BTN_LEFT, Part::Close | Part::Zoom) => window.decoration().pressed = hover,
             (BTN_RIGHT, Part::Tab) => self.window_menu(window),
@@ -188,6 +168,36 @@ impl<BackendData: Backend> AnvilState<BackendData> {
                 self.start_resize(seat, window, serial, edges);
             }
             _ => {}
+        }
+    }
+
+    /// Use the press's actual client target after repointing. The grab
+    /// clears pointer focus before dispatch so the app receives no click.
+    pub(crate) fn begin_content_drag(&mut self, button: u32, serial: Serial) {
+        if !matches!(button, BTN_LEFT | BTN_RIGHT) || !self.keymap.drag_key_held(self.settings.keyboard.drag_key()) || self.lock.locked() {
+            return;
+        }
+        let pointer = self.pointer.clone();
+        if pointer.is_grabbed() {
+            return;
+        }
+        let Some((PointerFocusTarget::WlSurface(surface), origin)) = pointer.current_focus_at() else { return };
+        let mut root = surface.clone();
+        while let Some(parent) = smithay::wayland::compositor::get_parent(&root) {
+            root = parent;
+        }
+        // A subsurface leads to its toplevel. A popup is a separate
+        // surface tree and has no window of its own here.
+        let Some(window) = self.window_for_surface(&root).filter(|w| w.decorated() && !super::autotile::fullscreen(w) && w.meta().placed.get()) else { return };
+        let Some(geometry) = self.space.element_geometry(&window) else { return };
+        let location = pointer.current_location();
+        let start_data = PointerGrabStartData { focus: Some((PointerFocusTarget::WlSurface(surface), origin)), button, location };
+        if button == BTN_LEFT {
+            self.begin_pointer_move(&pointer, window, start_data, serial);
+        } else {
+            let edges = nearest_edges(geometry, location);
+            self.glide_finish(&window);
+            self.begin_pointer_resize(&pointer, window, start_data, serial, edges);
         }
     }
 

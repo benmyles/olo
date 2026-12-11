@@ -3840,7 +3840,7 @@ impl Default for TouchpadSettings {
 pub enum DragKey {
     #[default]
     Off,
-    /// Either Alt key.
+    /// Left Alt. Right Alt can act as AltGr.
     Alt,
     /// The Super key (⌘ on a Mac's keyboard, the Windows key).
     Super,
@@ -3853,7 +3853,7 @@ impl DragKey {
     pub fn name(self) -> &'static str {
         match self {
             DragKey::Off => "Off",
-            DragKey::Alt => "Alt",
+            DragKey::Alt => "Left Alt",
             DragKey::Super => "Super (⌘, the Windows key)",
         }
     }

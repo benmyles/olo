@@ -357,7 +357,10 @@ impl Prefs {
 
     fn message(&mut self, msg: Msg) {
         match msg {
-            Msg::Settings(s) => {
+            Msg::Settings(mut s) => {
+                // Undo must send Off when the previous settings omitted the
+                // field, or the server keeps the key the user just chose.
+                s.keyboard.drag_windows.get_or_insert(olo_protocol::DragKey::Off);
                 // The first copy is also what Revert goes back to.
                 if self.settings.is_none() {
                     for w in &self.windows {

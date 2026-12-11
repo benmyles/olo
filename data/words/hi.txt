@@ -5207,9 +5207,6 @@ Drag a window by its tab and let go in a place, or press its letter, to put it t
 Drag a window by its tab and press a letter from the guide to place it or swap it with another window. Escape puts it back.
 किसी विंडो को उसके टैब से खींचते समय गाइड का कोई अक्षर दबाकर उसे किसी जगह पर रखें या दूसरी विंडो से बदलें। Escape उसे वापस रख देता है।
 
-Drag from anywhere with:
-कहीं से भी खींचने के लिए:
-
 Drag with:
 खींचने का तरीका:
 
@@ -7146,8 +7143,8 @@ Hold duration:
 Hold it there…
 वहीं रखें…
 
-Hold the key and drag anywhere in a window: the left button moves it, the right button resizes it from the nearest edge or corner.
-कुंजी दबाए रखें और विंडो में कहीं भी खींचें: बायाँ बटन उसे खिसकाता है, दायाँ बटन सबसे पास के किनारे या कोने से उसका आकार बदलता है।
+Hold the key and drag inside a window with an Olo frame. The left button moves it and the right button resizes it. Apps don't get left or right clicks made with the key held.
+कुंजी दबाए रखें और Olo फ़्रेम वाली विंडो के अंदर खींचें। बायाँ बटन विंडो को खिसकाता है और दायाँ बटन उसका आकार बदलता है। कुंजी दबाए रखने पर ऐप को बाएँ या दाएँ बटन के क्लिक नहीं मिलते।
 
 Hold the microphone button down while you speak, or click it to record until you click Send.
 बोलते समय माइक्रोफ़ोन बटन दबाए रखें। या एक बार क्लिक करके रिकॉर्ड करें और पूरा होने पर “भेजें” पर क्लिक करें।
@@ -8627,6 +8624,9 @@ Leaving zombies
 
 Left
 बाएँ
+
+Left Alt
+बायाँ Alt
 
 Left Arrow
 बायाँ तीर

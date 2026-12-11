@@ -27,10 +27,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-use olo_protocol::{Frame, ImageFormat, Reply, Request, SnapInfo, SyntheticEvent, Tile, WindowInfo};
+use olo_protocol::{DragKey, Frame, ImageFormat, Reply, Request, SnapInfo, SyntheticEvent, Tile, WindowInfo};
 use wayland_client::{
     Connection, Dispatch, EventQueue, QueueHandle, delegate_noop,
-    protocol::{wl_buffer, wl_compositor, wl_output, wl_registry, wl_shm, wl_shm_pool, wl_surface},
+    protocol::{wl_buffer, wl_compositor, wl_output, wl_pointer, wl_registry, wl_seat, wl_shm, wl_shm_pool, wl_surface},
 };
 use wayland_protocols::xdg::{
     decoration::zv1::client::{zxdg_decoration_manager_v1, zxdg_toplevel_decoration_v1},
@@ -38,6 +38,11 @@ use wayland_protocols::xdg::{
 };
 
 const BTN_LEFT: u32 = 0x110;
+const BTN_RIGHT: u32 = 0x111;
+const BTN_MIDDLE: u32 = 0x112;
+const KEY_LEFT_ALT: u32 = 56;
+const KEY_RIGHT_ALT: u32 = 100;
+const KEY_LEFT_SHIFT: u32 = 42;
 const KEY_ESC: u32 = 1;
 const KEY_Q: u32 = 16;
 const KEY_W: u32 = 17;
@@ -228,6 +233,8 @@ struct ClientState {
     shm: Option<wl_shm::WlShm>,
     wm: Option<xdg_wm_base::XdgWmBase>,
     deco: Option<zxdg_decoration_manager_v1::ZxdgDecorationManagerV1>,
+    pointer: Option<wl_pointer::WlPointer>,
+    pressed_buttons: Vec<u32>,
     pending_size: Option<(i32, i32)>,
     commit_size: Option<(i32, i32)>,
     configured: u64,
@@ -236,7 +243,7 @@ struct ClientState {
 
 impl ClientState {
     fn new() -> Self {
-        Self { compositor: None, shm: None, wm: None, deco: None, pending_size: None, commit_size: None, configured: 0, sync_done: 0 }
+        Self { compositor: None, shm: None, wm: None, deco: None, pointer: None, pressed_buttons: Vec::new(), pending_size: None, commit_size: None, configured: 0, sync_done: 0 }
     }
 }
 
@@ -248,6 +255,10 @@ impl Dispatch<wl_registry::WlRegistry, ()> for ClientState {
                 "wl_shm" => app.shm = Some(registry.bind(name, 1, qh, ())),
                 "xdg_wm_base" => app.wm = Some(registry.bind(name, version.min(2), qh, ())),
                 "zxdg_decoration_manager_v1" => app.deco = Some(registry.bind(name, 1, qh, ())),
+                "wl_seat" => {
+                    let seat: wl_seat::WlSeat = registry.bind(name, version.min(5), qh, ());
+                    app.pointer = Some(seat.get_pointer(qh, ()));
+                }
                 _ => {}
             }
         }
@@ -294,8 +305,17 @@ delegate_noop!(ClientState: ignore wl_shm_pool::WlShmPool);
 delegate_noop!(ClientState: ignore wl_buffer::WlBuffer);
 delegate_noop!(ClientState: ignore wl_surface::WlSurface);
 delegate_noop!(ClientState: ignore wl_output::WlOutput);
+delegate_noop!(ClientState: ignore wl_seat::WlSeat);
 delegate_noop!(ClientState: ignore zxdg_decoration_manager_v1::ZxdgDecorationManagerV1);
 delegate_noop!(ClientState: ignore zxdg_toplevel_decoration_v1::ZxdgToplevelDecorationV1);
+
+impl Dispatch<wl_pointer::WlPointer, ()> for ClientState {
+    fn event(app: &mut Self, _: &wl_pointer::WlPointer, event: wl_pointer::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let wl_pointer::Event::Button { button, state: wayland_client::WEnum::Value(wl_pointer::ButtonState::Pressed), .. } = event {
+            app.pressed_buttons.push(button);
+        }
+    }
+}
 
 fn pump_until(conn: &Connection, queue: &mut EventQueue<ClientState>, app: &mut ClientState, deadline: Instant, desc: &str, mut done: impl FnMut(&ClientState) -> bool) {
     loop {
@@ -516,6 +536,113 @@ fn tap_key(server: &TestServer, key: u32) {
 
 fn release_left(server: &TestServer) {
     server.synth(vec![SyntheticEvent::Button { button: BTN_LEFT, pressed: false }]);
+}
+
+fn set_drag_key(server: &TestServer, key: DragKey) {
+    let Reply::Settings { mut settings } = server.request(&Request::GetSettings) else { panic!("expected settings") };
+    settings.keyboard.drag_windows = Some(key);
+    assert!(matches!(server.request(&Request::SetSettings { settings }), Reply::Ok));
+}
+
+fn modifier_drag(server: &TestServer, key: u32, button: u32, from: (i32, i32), to: (i32, i32)) {
+    server.synth(vec![
+        SyntheticEvent::Move { x: f64::from(from.0), y: f64::from(from.1) },
+        SyntheticEvent::Key { key, pressed: true },
+        SyntheticEvent::Button { button, pressed: true },
+        SyntheticEvent::Move { x: f64::from(to.0), y: f64::from(to.1) },
+        SyntheticEvent::Button { button, pressed: false },
+        SyntheticEvent::Key { key, pressed: false },
+    ]);
+}
+
+#[test]
+fn modifier_drag_uses_the_contents_buttons_and_leaves_altgr_available() {
+    let server = TestServer::start("2560x1600");
+    let (mut a, mut b, id, _, _) = open_pair(&server);
+    let placed = wait_settled(&server, &mut [&mut a, &mut b], id);
+    let Frame { x, y, width, height } = placed.content.unwrap();
+    let point = (x + width / 2, y + height / 2);
+    let to = (point.0 + 45, point.1 + 30);
+    let frame = placed.frame.unwrap();
+    set_drag_key(&server, DragKey::Off);
+    modifier_drag(&server, KEY_LEFT_ALT, BTN_LEFT, point, to);
+    set_drag_key(&server, DragKey::Alt);
+    modifier_drag(&server, KEY_RIGHT_ALT, BTN_LEFT, point, to);
+    modifier_drag(&server, KEY_LEFT_ALT, BTN_MIDDLE, point, to);
+    sync_client(&a.conn, &mut a.queue, &mut a.app, "ordinary pointer presses");
+    assert_eq!(a.app.pressed_buttons, [BTN_LEFT, BTN_LEFT, BTN_MIDDLE]);
+    assert_eq!(find_win(&server, id).frame.unwrap(), frame);
+
+    modifier_drag(&server, KEY_LEFT_ALT, BTN_LEFT, point, to);
+    let moved = wait_settled(&server, &mut [&mut a, &mut b], id);
+    let moved_frame = moved.frame.unwrap();
+    assert_eq!((moved_frame.x - frame.x, moved_frame.y - frame.y), (45, 30));
+    let Frame { x, y, width, height } = moved.content.unwrap();
+    let edge_x = f64::from(x + width * 3 / 4);
+    let edge_y = f64::from(y + height / 2);
+    server.synth(vec![
+        SyntheticEvent::Move { x: edge_x, y: edge_y },
+        SyntheticEvent::Key { key: KEY_LEFT_ALT, pressed: true },
+        SyntheticEvent::Button { button: BTN_RIGHT, pressed: true },
+        SyntheticEvent::Move { x: edge_x + 55.0, y: edge_y },
+    ]);
+    sync_client(&a.conn, &mut a.queue, &mut a.app, "resize configure");
+    assert_eq!(a.app.pressed_buttons, [BTN_LEFT, BTN_LEFT, BTN_MIDDLE]);
+    wait_until(&server, &mut [&mut a, &mut b], "right drag resized the content", |s| (find_win(s, id).content.unwrap().width == width + 55).then_some(()));
+    server.synth(vec![
+        SyntheticEvent::Button { button: BTN_RIGHT, pressed: false },
+        SyntheticEvent::Key { key: KEY_LEFT_ALT, pressed: false },
+    ]);
+    assert_eq!(wait_settled(&server, &mut [&mut a, &mut b], id).content.unwrap().width, width + 55);
+}
+
+#[test]
+fn modifier_press_outside_a_dialog_reaches_the_fullscreen_window() {
+    let server = TestServer::start("1280x800");
+    let mut full = DragWindow::open(&server, "Garden", "example.garden", 420, 300);
+    full.toplevel.set_fullscreen(None);
+    wait_until(&server, &mut [&mut full], "fullscreen window", |s| s.list_windows().into_iter().find(|w| w.title == "Garden" && w.fullscreen));
+    let mut dialog = DragWindow::open(&server, "Notes", "example.notes", 250, 180);
+    dialog.toplevel.set_min_size(250, 180);
+    dialog.toplevel.set_max_size(250, 180);
+    dialog.surface.commit();
+    let before = wait_until(&server, &mut [&mut full, &mut dialog], "dialog in front of fullscreen", |s| {
+        s.list_windows().into_iter().find(|w| w.title == "Notes" && w.focused && w.tab_frame.is_some()).and_then(|w| w.frame)
+    });
+    let point = (24, 24);
+    assert!(point.0 < before.x || point.0 >= before.x + before.width || point.1 < before.y || point.1 >= before.y + before.height);
+    set_drag_key(&server, DragKey::Alt);
+    modifier_drag(&server, KEY_LEFT_ALT, BTN_LEFT, point, (point.0 + 60, point.1 + 60));
+    sync_client(&full.conn, &mut full.queue, &mut full.app, "fullscreen receives its press");
+    assert_eq!(full.app.pressed_buttons, [BTN_LEFT]);
+    assert_eq!(server.list_windows().into_iter().find(|w| w.title == "Notes").unwrap().frame, Some(before));
+}
+
+#[test]
+fn modifier_on_tab_keeps_shift_slide() {
+    let server = TestServer::start("2560x1600");
+    set_drag_key(&server, DragKey::Alt);
+    let (mut a, mut b, id, _, _) = open_pair(&server);
+    let before = wait_settled(&server, &mut [&mut a, &mut b], id);
+    let tab = before.tab_frame.unwrap();
+    let x = f64::from(tab.x) + f64::from(tab.width) / 2.0;
+    let y = f64::from(tab.y) + f64::from(tab.height) / 2.0;
+    server.synth(vec![
+        SyntheticEvent::Move { x, y },
+        SyntheticEvent::Key { key: KEY_LEFT_SHIFT, pressed: true },
+        SyntheticEvent::Key { key: KEY_LEFT_ALT, pressed: true },
+        SyntheticEvent::Button { button: BTN_LEFT, pressed: true },
+    ]);
+    server.ping();
+    server.synth(vec![SyntheticEvent::Move { x: x + 60.0, y }]);
+    let after = find_win(&server, id);
+    assert_eq!(after.frame, before.frame, "Shift still slides the tab along its frame");
+    assert!(after.tab_frame.unwrap().x > tab.x, "the tab moved right");
+    server.synth(vec![
+        SyntheticEvent::Button { button: BTN_LEFT, pressed: false },
+        SyntheticEvent::Key { key: KEY_LEFT_ALT, pressed: false },
+        SyntheticEvent::Key { key: KEY_LEFT_SHIFT, pressed: false },
+    ]);
 }
 
 fn approx_part(got: Option<[f32; 4]>, want: (f32, f32, f32, f32)) -> bool {

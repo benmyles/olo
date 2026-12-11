@@ -528,13 +528,12 @@ impl Keymap {
         self.is_held(&[LEFTALT, RIGHTALT])
     }
 
-    /// The key that moves and resizes a window from anywhere in it
-    /// (`KeyboardSettings::drag_windows`) physically held, whatever the
-    /// profile makes of it for apps.
+    /// Whether the configured drag key is held after the device's key
+    /// swap. Leave right Alt available for AltGr.
     pub fn drag_key_held(&self, key: olo_protocol::DragKey) -> bool {
         match key {
             olo_protocol::DragKey::Off => false,
-            olo_protocol::DragKey::Alt => self.alt(),
+            olo_protocol::DragKey::Alt => self.is_held(&[LEFTALT]),
             olo_protocol::DragKey::Super => self.is_held(&[LEFTMETA, RIGHTMETA]),
         }
     }

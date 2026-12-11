@@ -858,18 +858,6 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         self.pointer_button(evt.button_code(), wl_pointer::ButtonState::from(evt.state()), evt.time());
     }
 
-    /// A press with the key that drags windows held (Preferences ▸
-    /// Keyboard): the window under the pointer is all frame for this
-    /// press (`shell::DRAG_ANYWHERE`, cleared by the caller once the press
-    /// is handled). Whether it armed.
-    fn arm_drag_anywhere(&mut self, pressed: bool) -> bool {
-        let on = pressed && !self.lock.locked() && self.keymap.drag_key_held(self.settings.keyboard.drag_key());
-        if on {
-            crate::shell::DRAG_ANYWHERE.store(true, std::sync::atomic::Ordering::Relaxed);
-        }
-        on
-    }
-
     /// A pointer button pressed or let go: a mouse's, a touchpad's, or a
     /// finger on the touch screen being the pointer.
     fn pointer_button(&mut self, button: u32, state: wl_pointer::ButtonState, time: InputTime) {
@@ -885,7 +873,6 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             return;
         }
 
-        let anywhere = self.arm_drag_anywhere(state == wl_pointer::ButtonState::Pressed);
         if wl_pointer::ButtonState::Pressed == state {
             self.repoint();
             self.show_click();
@@ -896,13 +883,11 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             // A ⌘-click: letting go of ⌘ after isn't a tap of it.
             self.keymap.command_used();
             self.update_keyboard_focus(self.pointer.current_location(), serial);
+            self.begin_content_drag(button, serial);
         };
         let pointer = self.pointer.clone();
         pointer.button(self, &ButtonEvent { button, state: state.try_into().unwrap(), serial, time });
         pointer.frame(self);
-        if anywhere {
-            crate::shell::DRAG_ANYWHERE.store(false, std::sync::atomic::Ordering::Relaxed);
-        }
         // Handed to the program under the pointer: followed to the display.
         if state == wl_pointer::ButtonState::Pressed
             && let Some(surface) = pointer.current_focus().and_then(|focus| focus.wl_surface().map(std::borrow::Cow::into_owned))
@@ -2004,35 +1989,8 @@ impl<BackendData: Backend> AnvilState<BackendData> {
                 self.spring_pointer();
             }
             S::Button { button, pressed } => {
-                // (As a real press: a group of shortcuts that waits is
-                // let go of.)
-                if pressed {
-                    self.chord_let_go();
-                }
-                if self.overview_button(button, pressed) || self.twitch_button(button, pressed) {
-                    return;
-                }
-                let anywhere = self.arm_drag_anywhere(pressed);
-                if pressed {
-                    self.repoint();
-                    // (An agent's clicks shown too: its demo's.)
-                    self.show_click();
-                    // (As a person's click: letting go of Super after
-                    // isn't a tap of it, so it opens no palette.)
-                    self.keymap.command_used();
-                    self.update_keyboard_focus(pointer.current_location(), serial);
-                }
-                let state = if pressed { smithay::backend::input::ButtonState::Pressed } else { smithay::backend::input::ButtonState::Released };
-                pointer.button(self, &ButtonEvent { button, state, serial, time });
-                pointer.frame(self);
-                if anywhere {
-                    crate::shell::DRAG_ANYWHERE.store(false, std::sync::atomic::Ordering::Relaxed);
-                }
-                // (An agent's click is followed to the display as a
-                // person's is: `pointer_button`.)
-                if pressed && let Some(surface) = pointer.current_focus().and_then(|focus| focus.wl_surface().map(std::borrow::Cow::into_owned)) {
-                    self.follow_to_display(crate::felt::What::Click, &surface, time);
-                }
+                let state = if pressed { wl_pointer::ButtonState::Pressed } else { wl_pointer::ButtonState::Released };
+                self.pointer_button(button, state, time);
             }
             // (A synthetic power key: a headless session's, for tests,
             // which never restarts the computer; the session's is dropped.)

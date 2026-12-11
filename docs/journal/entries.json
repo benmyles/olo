@@ -1153,4 +1153,5 @@
 ,{"time": "2026-12-11T09:03:39", "title": "Codex picker dismissals in Activity", "caption": "Activity shows how many times Armada dismissed the selected agent’s faster-model picker. In this fixture, sketches has two dismissals.", "image": "2026-12-11/090339-codex-picker-dismissals-in-activity.png"}
 ,{"time": "2026-12-11T11:30:51", "title": "Calendar replied before Save", "caption": "Choosing No sent the reply immediately, so Cancel could no longer discard it.", "image": "2026-12-11/113051-calendar-reply-before-save-was-required.png"}
 ,{"time": "2026-12-11T11:30:51", "title": "Calendar asks which meetings to reply to", "caption": "Save opens the choice for a repeating invitation. Only This One replies to the selected meeting.", "image": "2026-12-11/113051-calendar-asks-which-meetings-to-reply-to.png"}
+,{"time": "2026-12-11T11:22:06", "title": "Move and resize with Left Alt or Super", "caption": "Choose a key in Preferences ▸ Windows. Hold it and drag inside a window with an Olo frame. Drag with the left button to move the window or with the right button to resize it.", "image": "2026-12-11/112206-move-and-resize-with-left-alt-or-super.png"}
 ]

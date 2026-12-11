@@ -5,7 +5,7 @@ use smithay::{
     desktop::{PopupKeyboardGrab, PopupKind, PopupPointerGrab, PopupUngrabStrategy, Space, Window, WindowSurfaceType, find_popup_root_surface, get_popup_toplevel_coords, layer_map_for_output},
     input::{
         Seat,
-        pointer::{Focus, MotionEvent},
+        pointer::{Focus, GrabStartData as PointerGrabStartData, MotionEvent, PointerHandle},
     },
     output::Output,
     reexports::{
@@ -845,6 +845,11 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             return;
         }
 
+        self.begin_pointer_resize(&pointer, window, start_data, serial, edges);
+    }
+
+    pub(super) fn begin_pointer_resize(&mut self, pointer: &PointerHandle<Self>, window: WindowElement, start_data: PointerGrabStartData<Self>, serial: Serial, edges: ResizeEdge) {
+        let Some(surface) = window.0.toplevel() else { return };
         let geometry = window.0.geometry();
         let loc = self.space.element_location(&window).unwrap();
         let (initial_window_location, initial_window_size) = (loc, geometry.size);
@@ -945,10 +950,6 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             return;
         }
 
-        // (Zoomed, it unzooms once the pointer has moved it: a click
-        // leaves it as it is, `PointerMoveSurfaceGrab::started`.)
-        let mut initial_window_location = self.space.element_location(&window).unwrap();
-
         // Moved with a press on another of its app's windows (a tab torn
         // off its strip, now a window under the pointer): from here, not
         // from where that press was.
@@ -960,9 +961,14 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         };
         if !pressed_on_it {
             start_data.location = pointer.current_location();
-            initial_window_location = self.space.element_location(&window).unwrap_or(initial_window_location);
         }
+        self.begin_pointer_move(&pointer, window, start_data, serial);
+    }
 
+    pub(super) fn begin_pointer_move(&mut self, pointer: &PointerHandle<Self>, window: WindowElement, start_data: PointerGrabStartData<Self>, serial: Serial) {
+        // The grab unzooms once the pointer moves past the drag threshold.
+        // Pressing and releasing a zoomed window leaves it zoomed.
+        let Some(initial_window_location) = self.space.element_location(&window) else { return };
         // Taken in hand: no longer on its way to a tile it was asked into.
         self.unfollow(&window);
         window.meta().moved_on_purpose.set(true);
