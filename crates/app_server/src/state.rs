@@ -569,6 +569,12 @@ impl<BackendData: Backend> SeatHandler for AnvilState<BackendData> {
     type PointerFocus = PointerFocusTarget;
     type TouchFocus = PointerFocusTarget;
 
+    fn touch_down_keeps_initial_focus(&self) -> bool {
+        // Each contact keeps the surface under its own down, including
+        // a second app on another touch display.
+        false
+    }
+
     fn seat_state(&mut self) -> &mut SeatState<AnvilState<BackendData>> {
         &mut self.seat_state
     }

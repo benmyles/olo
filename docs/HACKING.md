@@ -14916,8 +14916,9 @@ both report slot zero, and a single-touch device can omit the slot.
 
 One panel's fingers can scroll or pinch through the pointer. A finger
 on another panel cannot join that gesture. A surface that takes native
-Wayland touch on the other panel can still get its own touches. Olo's
-single emulated pointer stays with the first panel until its gesture
+Wayland touch on the other panel can still get its own touches. Each
+Wayland touch keeps the surface under its down through motion and up.
+Olo's single emulated pointer stays with the first panel until its gesture
 ends. If a device or display goes away, an emulated drag lets go without
 making a tap. A native cancellation ends the seat's Wayland touches.
 
