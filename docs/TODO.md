@@ -13,6 +13,33 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 23:42 UTC, 2026-12-11: The layout lint's session stop waits for a killed process instead of two seconds
+
+- A pre-push run failed at 23:15 UTC with "tsession: still running after
+  SIGKILL: [2094753]", and no layout finding. `tools/dev/tsession`'s
+  `end()` sent SIGKILL and gave up two seconds later if `/proc` still
+  listed the process. On a busy machine the kernel can take longer than
+  that to finish a killed process, so the stop failed by the clock.
+- After the three-second TERM grace, `end()` now sends SIGKILL to the
+  whole batch through pidfds and waits on those pidfds under one named
+  hang guard (`KILL_HANG_GUARD`, 75 s). It looks again for new
+  descendants after each batch. If the guard runs out, the failure names
+  each survivor with its `/proc` state and command line. The two
+  private-bus start paths are one, and both the bus and the compositor's
+  start wait for their sockets or an early exit under `START_HANG_GUARD`
+  (75 s) instead of 50 and 300 fixed attempts.
+- builder-20, Codex: `d1195f9b4`. Test: `tools/dev/test-tsession-stop`
+  stops a child that ignores TERM and exits four seconds after the kill
+  step (the old stop failed there; the new one returns only once it has
+  exited), a child left stopped under a shortened guard (the failure
+  names its PID, state `T` and command), and a private bus that takes
+  six seconds to start, beside the two-desktop isolation check.
+  builder-20 forced both reds against the old script. My own run on
+  `d1195f9b4` passed all four.
+- Audited and left: `tsession review`'s socket timeout and retries, and
+  `ui-lint`'s guards, bound missing replies and already count time held;
+  no other cutoff on killed processes was found.
+
 ### 23:16 UTC, 2026-12-11: Elevating an agent works after Armada's daemon was updated (ELEV)
 
 - Ben's report: Elevate on an agent answered "Couldn't confirm
