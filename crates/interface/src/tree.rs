@@ -1074,11 +1074,11 @@ fn measure_text(text: &mut TextNode, text_style: &TextStyle, rem_size: Pixels, t
         lines.iter_mut().for_each(WrappedLine::set_to_read);
     }
     // Clamped short of the rows it takes (each line's rows counted again
-    // unclamped: the line cache keeps a clamped layout under the
-    // unclamped one's key).
+    // unclamped: what was laid out holds only the rows it shows).
+    // (Lines past the clamp are left out whole.)
     if !truncated && let (Some(clamp), Some(width)) = (text_style.line_clamp, wrap_width) {
         let rows: usize = lines.iter().map(|l| l.unwrapped_layout.compute_wrap_boundaries(&l.text, width, None).len() + 1).sum();
-        truncated = rows > clamp;
+        truncated = rows > clamp || lines.len() < whole.split('\n').count();
     }
     let mut size: Size<Pixels> = Size::default();
     for line in &lines {

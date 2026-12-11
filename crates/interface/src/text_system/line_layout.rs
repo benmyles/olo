@@ -576,7 +576,10 @@ impl LineLayoutCache {
         Text: AsRef<str>,
         SharedString: From<Text>,
     {
-        let key = &CacheKeyRef { text: text.as_ref(), font_size, runs, wrap_width, force_width: None } as &dyn AsCacheKeyRef;
+        // (Its rows at most are in the key: a layout cut to two rows had been
+        // handed to whoever asked for the same text uncut, and the other way
+        // round.)
+        let key = &CacheKeyRef { text: text.as_ref(), font_size, runs, wrap_width, force_width: None, max_lines } as &dyn AsCacheKeyRef;
 
         let current_frame = self.current_frame.upgradable_read();
         if let Some(layout) = current_frame.wrapped_lines.get(key) {
@@ -595,7 +598,7 @@ impl LineLayoutCache {
             let unwrapped_layout = self.layout_line::<&SharedString>(&text, font_size, runs, None);
             let wrap_boundaries = if let Some(wrap_width) = wrap_width { unwrapped_layout.compute_wrap_boundaries(text.as_ref(), wrap_width, max_lines) } else { SmallVec::new() };
             let layout = Arc::new(WrappedLineLayout { unwrapped_layout, wrap_boundaries, wrap_width });
-            let key = Arc::new(CacheKey { text, font_size, runs: SmallVec::from(runs), wrap_width, force_width: None });
+            let key = Arc::new(CacheKey { text, font_size, runs: SmallVec::from(runs), wrap_width, force_width: None, max_lines });
 
             let mut current_frame = self.current_frame.write();
             current_frame.wrapped_lines.insert(key.clone(), layout.clone());
@@ -610,7 +613,7 @@ impl LineLayoutCache {
         Text: AsRef<str>,
         SharedString: From<Text>,
     {
-        let key = &CacheKeyRef { text: text.as_ref(), font_size, runs, wrap_width: None, force_width } as &dyn AsCacheKeyRef;
+        let key = &CacheKeyRef { text: text.as_ref(), font_size, runs, wrap_width: None, force_width, max_lines: None } as &dyn AsCacheKeyRef;
 
         let current_frame = self.current_frame.upgradable_read();
         if let Some(layout) = current_frame.lines.get(key) {
@@ -643,7 +646,7 @@ impl LineLayoutCache {
                 }
             }
 
-            let key = Arc::new(CacheKey { text, font_size, runs: SmallVec::from(runs), wrap_width: None, force_width });
+            let key = Arc::new(CacheKey { text, font_size, runs: SmallVec::from(runs), wrap_width: None, force_width, max_lines: None });
             let layout = Arc::new(layout);
             current_frame.lines.insert(key.clone(), layout.clone());
             current_frame.used_lines.push(key);
@@ -672,6 +675,7 @@ struct CacheKey {
     runs: SmallVec<[FontRun; 1]>,
     wrap_width: Option<Pixels>,
     force_width: Option<Pixels>,
+    max_lines: Option<usize>,
 }
 
 #[derive(Copy, Clone, PartialEq, Eq, Hash)]
@@ -681,6 +685,7 @@ struct CacheKeyRef<'a> {
     runs: &'a [FontRun],
     wrap_width: Option<Pixels>,
     force_width: Option<Pixels>,
+    max_lines: Option<usize>,
 }
 
 impl PartialEq for dyn AsCacheKeyRef + '_ {
@@ -699,7 +704,7 @@ impl Hash for dyn AsCacheKeyRef + '_ {
 
 impl AsCacheKeyRef for CacheKey {
     fn as_cache_key_ref(&self) -> CacheKeyRef<'_> {
-        CacheKeyRef { text: &self.text, font_size: self.font_size, runs: self.runs.as_slice(), wrap_width: self.wrap_width, force_width: self.force_width }
+        CacheKeyRef { text: &self.text, font_size: self.font_size, runs: self.runs.as_slice(), wrap_width: self.wrap_width, force_width: self.force_width, max_lines: self.max_lines }
     }
 }
 

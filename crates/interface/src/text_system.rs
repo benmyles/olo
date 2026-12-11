@@ -605,10 +605,18 @@ impl WindowTextSystem {
 
         let mut lines = SmallVec::new();
         let mut line_start = 0;
-        let mut max_wrap_lines = line_clamp.unwrap_or(usize::MAX);
-        let mut wrapped_lines = 0;
+        // Rows laid out so far: each line's first and its wraps. Once
+        // `line_clamp` of them are, the lines after are left out (they
+        // had each been given rows of their own, and the count of rows
+        // left went below nothing when a line came back with more wraps
+        // than it was allowed).
+        let mut rows = 0usize;
 
         let mut process_line = |line_text: SharedString| {
+            let rows_left = line_clamp.map(|clamp| clamp.saturating_sub(rows));
+            if rows_left == Some(0) {
+                return;
+            }
             font_runs.clear();
             let line_end = line_start + line_text.len();
 
@@ -660,8 +668,8 @@ impl WindowTextSystem {
                 run_start += run_len_within_line;
             }
 
-            let layout = self.line_layout_cache.layout_wrapped_line(&line_text, font_size, &font_runs, wrap_width, Some(max_wrap_lines - wrapped_lines));
-            wrapped_lines += layout.wrap_boundaries.len();
+            let layout = self.line_layout_cache.layout_wrapped_line(&line_text, font_size, &font_runs, wrap_width, rows_left);
+            rows += 1 + layout.wrap_boundaries.len();
 
             lines.push(WrappedLine { layout, decoration_runs, text: line_text });
 
@@ -1174,6 +1182,30 @@ mod olo_shaping_speed {
                 assert_eq!(a, b, "{family}: {row}");
             }
         }
+    }
+
+    /// Olo: text cut to so many rows keeps to them, whatever was laid
+    /// out before it. The line cache once handed a link preview's
+    /// description, cut to four rows, the layout of the same text uncut,
+    /// and Telegram crashed counting the rows left; text with line breaks
+    /// also took a row a line past its limit.
+    #[test]
+    fn a_clamp_keeps_to_its_rows() {
+        let ts = WindowTextSystem::new(TextSystem::standalone());
+        let font = crate::font("Noto Sans");
+        let words = "a long paragraph of words that wraps onto many rows at this width";
+        let text: SharedString = format!("{words}\n{words}\n{words}").into();
+        let run = vec![TextRun { len: text.len(), font, color: crate::black(), background_color: None, underline: None, strikethrough: None, size: None }];
+        let rows = |clamp: Option<usize>| -> usize {
+            let lines = ts.shape_text(text.clone(), px(12.0), &run, Some(px(120.0)), clamp).unwrap();
+            lines.iter().map(|l| l.wrap_boundaries().len() + 1).sum()
+        };
+        let all = rows(None);
+        assert!(all > 6, "the text wraps: {all} rows");
+        for clamp in [1, 2, 4] {
+            assert_eq!(rows(Some(clamp)), clamp, "cut to {clamp} after the whole was laid out");
+        }
+        assert_eq!(rows(None), all, "uncut after it was laid out cut");
     }
 
     /// Olo: how long shaping takes, a screen of log rows in the UI face
