@@ -13,6 +13,74 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 23:16 UTC, 2026-12-11: Elevating an agent works after Armada's daemon was updated (ELEV)
+
+- Ben's report: Elevate on an agent answered "Couldn't confirm
+  elevation: the selected run has ended or is not an Armada run". The
+  root helper recognised a run's init by comparing its program with the
+  installed `olo-armadad` by device and inode. Set Up's update renames a
+  new file over the installed one, so every run started before the
+  update failed that check until it was restarted.
+- A fresh init still matches by inode. An init from an earlier install
+  now passes when its program is an unlinked, root-owned, executable
+  file that others can't write, on the install's device and mount, whose
+  kernel name is the install path with exactly one " (deleted)" after
+  it, with every directory up to `/` root's and not writable by others,
+  in the helper's own mount namespace
+  (`tools/armada-elevation/src/bin/elevation/run.rs`). The parent, start
+  time, account, `agent-init` argument and both pidfds are checked as
+  before. A refusal now says "This run couldn't be verified. Restart the
+  agent and try again.", in the 13 languages.
+- builder-18, Codex: `e53288002`. Tests: an init that outlives two
+  replacements is still verified, and a wrong start, parent or account,
+  a writable install directory or an ended run is refused (with the
+  inode-only rule restored it failed at the first replacement); a
+  program that only claims the installed name, and a file literally
+  named `olo-armadad (deleted)`, are refused before and after they're
+  unlinked (stripping the suffix twice let one through and failed). In a
+  Fedora 44 guest with the release build of the helper and the sudo
+  plugin, an init that outlived two daemon replacements and a fresh one
+  each got a grant, ran `sudo -n id -u`, and ended it.
+- Not mended yet: on an atomic Fedora host `/usr/local` is a link to
+  `/var/usrlocal`, so a run that outlived an update is still refused
+  there until it is restarted (ELEV-2, queued for builder-18).
+- I read `run.rs` line by line and looked at the alert in English and
+  German, light, dark and night, at 1×, 1.5× and 2×.
+
+### 23:16 UTC, 2026-12-11: Each touch screen works its own display, and two can be used at once (pull request #26)
+
+- An outside contributor's pull request #26. Olo sent every touch
+  screen's fingers to one display (the built-in one, else the first),
+  and two panels that both reported slot zero shared one contact. A
+  touch device now names its display with the udev property `WL_OUTPUT`;
+  without it the built-in display is used, as before. Each contact keeps
+  the display and the surface under its own down until it lifts. Fingers
+  on two panels get Wayland touch ids of their own, a single-touch panel
+  that reports no slot included
+  (`crates/app_server/src/touch_screens.rs`).
+  - One panel's fingers can scroll or pinch through Olo's pointer; a
+    finger on the other panel can't join that gesture, and a native
+    touch surface there still gets its touches. When a panel or its
+    display goes away, a drag lets go without making a tap, and a native
+    cancel ends the seat's Wayland touches.
+  - Preferences ▸ Display offers Touch screen on each display that has
+    one, and an open pane follows a panel plugged in or removed.
+- The contributor's head `f12a9f26d` is merged as it is (`46ba52106`),
+  followed by pr-agent-2's (Codex) eight commits, `8619d4169` to
+  `85b013732`. Three of them mend our copy of Smithay: `new_touch` took
+  the protocol object list before the contact state, the reverse of
+  delivery (a lock-order panic in a dev session when a client bound
+  `wl_touch` and then got a finger); a touch slot is now let go after
+  its up frame; and a cancel ends every contact still held.
+- Tests (`touch_input_tests.rs`, each in a process of its own): each
+  panel owns its touch switch and its pointer gesture; native touch on
+  one panel survives the other panel's pointer and is cancelled after a
+  frame; native contacts on two panels get distinct ids without slots.
+  23 touch tests passed, and `tools/dev/test-changed` passed 505.
+- I read every line and looked at Display's pictures with one and two
+  touch screens, in English and German, light, dark and night, at 1×,
+  1.5× and 2×.
+
 ### 23:01 UTC, 2026-12-11: A dev session no longer panics at its first page flip on Arch and Ubuntu seats (DRM lock order)
 
 - Olo's dev build of app_server panicked on its first page flip after a
