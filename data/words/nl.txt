@@ -12686,6 +12686,9 @@ Aanwijzen met uw hand laag op het touchpad
 Pointer
 Aanwijzer
 
+Pointer:
+Aanwijzer:
+
 Polish
 Pools
 

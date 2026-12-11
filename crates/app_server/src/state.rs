@@ -1491,6 +1491,9 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
                 crate::shell::deco::set_title_chars(settings.tab_title_chars);
                 crate::desktop::set_unread_fade(settings.unread_dot_fade());
                 olo_xdg::themes::set(settings.appearance.icons());
+                // (Before the first frame: the cursor theme's files, a few
+                // dozen small reads, none for Olo's own.)
+                crate::cursor::set_look(crate::cursor::Look::load(settings.appearance.pointer()));
                 crate::realtime::keep_core(settings.keep_core);
                 settings
             },

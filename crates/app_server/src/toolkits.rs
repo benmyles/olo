@@ -8,7 +8,7 @@
 //!   the portals read): the colour scheme, the GTK theme (the look's,
 //!   `toolkit::gtk_theme_name`), the accent, Olo's fonts hinted as the
 //!   kit hints them, Olo's icons and pointer (`icon_theme.rs`,
-//!   `xcursor.rs`), and BeOS's
+//!   `xcursor.rs`; the pointer's size its theme's), and BeOS's
 //!   close-left, zoom-right title buttons in
 //!   `org.gnome.desktop.wm.preferences`.
 //! - The look's GTK 3 themes, light and dark, in `~/.local/share/themes`
@@ -139,12 +139,12 @@ fn publish_now(a: &Appearance) {
         // Olo's icons in the look's icon set, and its pointer for
         // programs that draw their own (icon_theme.rs, xcursor.rs).
         if let Some(data) = &dirs.0
-            && let Err(e) = crate::icon_theme::write(&data.join("icons"), a.icons())
+            && let Err(e) = crate::icon_theme::write(&data.join("icons"), a.icons(), a.pointer())
         {
             warn!("could not write the icon theme: {e}");
         }
         // (The same olo-portal serves through the portal's Settings.)
-        let settings = toolkit::desktop_settings(&a.look, &a.custom_key(), a.effective_theme, crate::icon_theme::THEME, crate::xcursor::SIZE);
+        let settings = toolkit::desktop_settings(&a.look, &a.custom_key(), a.effective_theme, crate::icon_theme::THEME, olo_xdg::cursors::size_of(a.pointer()));
         let paths: Vec<String> = settings.iter().map(|s| s.path()).collect();
         use olo_system::dconf::Setting::{Int, Str};
         let keys: Vec<(&str, olo_system::dconf::Setting<'_>)> = settings

@@ -404,6 +404,9 @@ fn normalize_loaded_settings(settings: &mut Settings) {
     // and clear `folded` anywhere except TopRight.
     settings.deskbar.place = Some(settings.deskbar.spot());
     settings.deskbar.normalize_folded();
+    // A file from before the pointer could be chosen: Olo's own, said, so
+    // that Preferences' Revert resets to it.
+    settings.appearance.pointer = Some(settings.appearance.pointer().to_owned());
 }
 
 /// A theme or wallpaper that has gone, named in `settings`, as what's
@@ -531,6 +534,10 @@ fn keep_omitted_rex_settings(settings: &mut Settings, current: &Settings) {
     // The key that drags windows from anywhere, from a client built before it.
     if settings.keyboard.drag_windows.is_none() {
         settings.keyboard.drag_windows = current.keyboard.drag_windows;
+    }
+    // The pointer's theme, from a client built before it could be chosen.
+    if settings.appearance.pointer.is_none() {
+        settings.appearance.pointer = Some(current.appearance.pointer().to_owned());
     }
     // Deskbar's place, from a client built before it could move.
     if settings.deskbar.place.is_none() {
@@ -876,11 +883,13 @@ impl<B: Backend + 'static> AnvilState<B> {
             info.least = Some([least.w, least.h]);
             // (And one not drawn at all yet, a window just opened: on its
             // way to its first frame, not a window shrunk to nothing.)
-            info.settling = self.gliding(w) || self.round_moving(w) || match w.0.underlying_surface() {
-                smithay::desktop::WindowSurface::Wayland(t) => {
-                    crate::shell::settling(t) || !smithay::backend::renderer::utils::with_renderer_surface_state(t.wl_surface(), |s| s.buffer().is_some()).unwrap_or(false)
-                }
-            };
+            info.settling = self.gliding(w)
+                || self.round_moving(w)
+                || match w.0.underlying_surface() {
+                    smithay::desktop::WindowSurface::Wayland(t) => {
+                        crate::shell::settling(t) || !smithay::backend::renderer::utils::with_renderer_surface_state(t.wl_surface(), |s| s.buffer().is_some()).unwrap_or(false)
+                    }
+                };
             // As screenshots find it: where the element draws from, then
             // past the tab and border.
             info.content = Some(if w.decorated() {
@@ -2534,6 +2543,9 @@ impl<B: Backend + 'static> AnvilState<B> {
         if icons_changed {
             crate::twitcher::theme_changed();
         }
+        if settings.appearance.pointer() != self.settings.appearance.pointer() {
+            self.choose_pointer(settings.appearance.pointer().to_owned());
+        }
         if settings.tiling.default_mode != self.settings.tiling.default_mode
             || settings.tiling.layout != self.settings.tiling.layout
             || settings.tiling.main_place != self.settings.tiling.main_place
@@ -2591,6 +2603,32 @@ impl<B: Backend + 'static> AnvilState<B> {
         self.update_appearance(true);
         // (The presence sensor watched only while a setting wants it.)
         self.presence_settings();
+    }
+
+    /// The pointer as `Appearance::pointer` has it: the cursor theme's
+    /// files found on a worker (a few dozen small reads, `cursor::Look`),
+    /// then drawn from the next frame on, if it is still the one chosen.
+    /// Other programs' copy of it is written with the look
+    /// (`toolkits::publish`).
+    fn choose_pointer(&mut self, theme: String) {
+        use smithay::reexports::calloop::channel;
+        let (found, look) = channel::channel::<crate::cursor::Look>();
+        let inserted = self.handle.insert_source(look, |event, _, state| {
+            if let channel::Event::Msg(look) = event
+                && look.theme == state.settings.appearance.pointer()
+            {
+                info!(theme = look.theme, "the pointer");
+                crate::cursor::set_look(look);
+                state.backend_data.wake(None);
+            }
+        });
+        if let Err(e) = inserted {
+            warn!("no way to hear of the pointer's theme: {e}");
+            return;
+        }
+        if let Err(e) = std::thread::Builder::new().name("pointer".into()).spawn(move || drop(found.send(crate::cursor::Look::load(&theme)))) {
+            warn!("no thread to read the pointer's theme: {e}");
+        }
     }
 
     /// Resolve Auto theme and the night-light schedule against the clock.
@@ -2757,6 +2795,35 @@ mod settings_tests {
         assert_eq!(set(moved), Spot::TopLeft);
     }
 
+    /// A cursor theme chosen stays chosen when a program built before the
+    /// choice existed saves the settings (Tracker grouping its windows,
+    /// Deskbar folding: every kit app writes the whole settings back),
+    /// while Olo's own chosen, Preferences' Defaults and Revert from a
+    /// settings file from before it reset it.
+    #[test]
+    fn pointer_theme_survives_a_client_that_predates_it() {
+        let mut current = Settings::default();
+        current.appearance.pointer = Some("Adwaita".into());
+        let set = |wire: serde_json::Value| {
+            let olo_protocol::Request::SetSettings { settings: mut s } = serde_json::from_value(serde_json::json!({ "type": "set_settings", "settings": wire })).unwrap() else {
+                panic!("expected SetSettings");
+            };
+            keep_omitted_rex_settings(&mut s, &current);
+            s.appearance.pointer.expect("kept or chosen")
+        };
+        let mut old = serde_json::to_value(&current).unwrap();
+        old["appearance"].as_object_mut().unwrap().remove("pointer");
+        assert_eq!(set(old), "Adwaita");
+        let mut olo = serde_json::to_value(&current).unwrap();
+        olo["appearance"]["pointer"] = serde_json::json!("");
+        assert_eq!(set(olo), "");
+        assert_eq!(set(serde_json::to_value(Settings::default()).unwrap()), "");
+        let mut loaded_old: Settings = serde_json::from_str(r#"{"appearance":{"glow_seconds":5}}"#).unwrap();
+        assert_eq!(loaded_old.appearance.pointer, None);
+        normalize_loaded_settings(&mut loaded_old);
+        assert_eq!(set(serde_json::to_value(&loaded_old).unwrap()), "");
+    }
+
     #[test]
     fn deskbar_place_defaults_and_revert_reset_while_older_client_keeps_place() {
         use olo_protocol::deskbar::Spot;
@@ -2774,9 +2841,7 @@ mod settings_tests {
         // Preferences' Defaults sends `Settings::default().deskbar`: must reset Bottom -> TopRight.
         let mut defaults = Settings::default();
         let defaults_wire = serde_json::to_value(&defaults).unwrap();
-        let olo_protocol::Request::SetSettings { settings: mut defaults_in } =
-            serde_json::from_value(serde_json::json!({ "type": "set_settings", "settings": defaults_wire })).unwrap()
-        else {
+        let olo_protocol::Request::SetSettings { settings: mut defaults_in } = serde_json::from_value(serde_json::json!({ "type": "set_settings", "settings": defaults_wire })).unwrap() else {
             panic!("expected SetSettings");
         };
         keep_omitted_rex_settings(&mut defaults_in, &current);

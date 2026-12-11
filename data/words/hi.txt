@@ -12686,6 +12686,9 @@ Point with your hand resting low
 Pointer
 पॉइंटर
 
+Pointer:
+पॉइंटर:
+
 Polish
 पोलिश
 

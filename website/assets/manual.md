@@ -416,6 +416,7 @@ In **Preferences ▸ Appearance**, choose Light, Dark or Automatic, which switc
 | Warmth | 2500 K to 6000 K |
 | Shift gradually | 1 minute to 3 hours |
 | Window title size | 10 pt to 16 pt |
+| Pointer | Olo’s own, or a cursor theme installed on the computer, such as GNOME’s Adwaita |
 
 *Table 5-1. Appearance settings in Preferences ▸ Appearance*
 

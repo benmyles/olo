@@ -46,6 +46,7 @@ pub const PREFERENCE_SETTINGS: &[Setting] = &[
     Setting { panel: "appearance", tab: "", group: "Night Mode", name: "Warmth", role: "Slider" },
     Setting { panel: "appearance", tab: "", group: "", name: "Window title size", role: "Slider" },
     Setting { panel: "appearance", tab: "", group: "", name: "Longest window title", role: "Slider" },
+    Setting { panel: "appearance", tab: "", group: "", name: "Pointer", role: "ComboBox" },
     Setting { panel: "appearance", tab: "", group: "", name: "Show icons in the Deskbar menu", role: "CheckBox" },
     Setting { panel: "appearance", tab: "", group: "", name: "Glow new windows for", role: "CheckBox" },
     Setting { panel: "backgrounds", tab: "", group: "", name: "Workspace", role: "ComboBox" },

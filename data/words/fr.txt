@@ -12686,6 +12686,9 @@ Pointer la main posée en bas
 Pointer
 Pointeur
 
+Pointer:
+Pointeur :
+
 Polish
 Polonais
 

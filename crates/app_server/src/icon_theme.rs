@@ -102,11 +102,12 @@ const ICONS: &[(&str, &str, &str)] = &[
 
 const CONTEXTS: [(&str, &str); 6] = [("places", "Places"), ("mimetypes", "MimeTypes"), ("devices", "Devices"), ("apps", "Applications"), ("status", "Status"), ("actions", "Actions")];
 
-/// The theme's `index.theme` for look `look`: every size and context, and
-/// what it was written from (the look, Olo's data folder, the drawings as
-/// they are, the cursors' version: it is written again only when one
+/// The theme's `index.theme` for look `look` and pointer `pointer`
+/// (`Appearance::pointer`): every size and context, and what it was
+/// written from (the look, Olo's data folder, the drawings as they are,
+/// the cursors' version and theme: it is written again only when one
 /// changes).
-fn index(look: &str) -> String {
+fn index(look: &str, pointer: &str) -> String {
     let dirs: Vec<String> = olo_xdg::ICON_SIZES.iter().flat_map(|px| CONTEXTS.iter().map(move |(c, _)| format!("{px}x{px}/{c}"))).collect();
     // (Where Olo's pictures are, too: an install elsewhere is linked to
     // afresh.)
@@ -115,7 +116,7 @@ fn index(look: &str) -> String {
     let mut text = format!(
         "[Icon Theme]\nName={THEME}\nComment=Olo's icons and pointer, written by Olo\nInherits=Adwaita,hicolor\nDirectories={}\nX-Olo-Look={look}\nX-Olo-Data={from}\nX-Olo-Drawn={drawn:x}\nX-Olo-Cursors={}\n",
         dirs.join(","),
-        crate::xcursor::VERSION
+        cursors_stamp(pointer)
     );
     for px in olo_xdg::ICON_SIZES {
         for (c, context) in CONTEXTS {
@@ -125,20 +126,29 @@ fn index(look: &str) -> String {
     text
 }
 
+/// What the cursors were written from: their version, and the cursor
+/// theme chosen, if one is.
+fn cursors_stamp(pointer: &str) -> String {
+    match pointer {
+        "" => crate::xcursor::VERSION.to_string(),
+        theme => format!("{} {theme}", crate::xcursor::VERSION),
+    }
+}
+
 /// Write the theme under `icons` (`~/.local/share/icons`) for look
-/// `look`, unless it is there as it would be.
-pub fn write(icons: &Path, look: &str) -> io::Result<()> {
+/// `look` and pointer `pointer`, unless it is there as it would be.
+pub fn write(icons: &Path, look: &str, pointer: &str) -> io::Result<()> {
     let dir = icons.join(THEME);
     let index_path = dir.join("index.theme");
-    let text = index(look);
+    let text = index(look, pointer);
     let before = std::fs::read_to_string(&index_path).unwrap_or_default();
     if before == text {
         return Ok(());
     }
     // The cursors only when they changed (they take drawing).
-    let cursors = format!("X-Olo-Cursors={}\n", crate::xcursor::VERSION);
+    let cursors = format!("X-Olo-Cursors={}\n", cursors_stamp(pointer));
     if !before.contains(&cursors) || !dir.join("cursors").is_dir() {
-        crate::xcursor::write_cursors(&dir.join("cursors"))?;
+        crate::xcursor::write_cursors(&dir.join("cursors"), pointer, &olo_xdg::cursors::icon_dirs())?;
     }
     for px in olo_xdg::ICON_SIZES {
         // (One of Olo's icons goes by several names: rendered once.)
@@ -198,7 +208,7 @@ mod tests {
         std::fs::write(&old, "a picture").unwrap();
         std::os::unix::fs::symlink(&old, theme.join("48x48/places/folder.png")).unwrap();
         let t = std::time::Instant::now();
-        write(&dir, olo_xdg::themes::CLASSIC).unwrap();
+        write(&dir, olo_xdg::themes::CLASSIC, "").unwrap();
         println!("the icon theme written in {:.0} ms", t.elapsed().as_secs_f64() * 1e3);
         assert_eq!(std::fs::read_to_string(&old).unwrap(), "a picture");
         let index = std::fs::read_to_string(theme.join("index.theme")).unwrap();
@@ -214,12 +224,12 @@ mod tests {
         // As it would be: left alone.
         let t = std::time::Instant::now();
         let written = std::fs::metadata(&file).unwrap().modified().unwrap();
-        write(&dir, olo_xdg::themes::CLASSIC).unwrap();
+        write(&dir, olo_xdg::themes::CLASSIC, "").unwrap();
         println!("found as it would be in {:.2} ms", t.elapsed().as_secs_f64() * 1e3);
         assert_eq!(std::fs::metadata(&file).unwrap().modified().unwrap(), written);
         // Another look: the same drawings in its colours.
         let other = olo_xdg::themes::ICON_SETS.iter().find(|t| t.id != olo_xdg::themes::CLASSIC).unwrap().id;
-        write(&dir, other).unwrap();
+        write(&dir, other, "").unwrap();
         assert!(std::fs::read_to_string(theme.join("index.theme")).unwrap().contains(&format!("X-Olo-Look={other}\n")));
         assert_ne!(std::fs::read(&file).unwrap(), classic, "{other}'s folder is the classic one");
         std::fs::remove_dir_all(&dir).unwrap();

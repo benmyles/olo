@@ -42,6 +42,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Google Chrome: start the one installed on this computer](2026-12-11/123138-google-chrome-start-the-one-installed-on-this-co.png)
 
+### Pointer: a cursor theme instead of Olo's own
+
+*12:11* — Preferences ▸ Appearance ▸ Pointer lists Olo and every Xcursor theme installed (here Adwaita, Breeze Dark, Breeze Light), and the pointer changes at once. Below, at 2×, two times enlarged: Olo's own arrow and resize cursor, Adwaita's, and Breeze Light's arrow and corner resize. A theme's cursor is drawn at the size nearest 24 points for the scale, one pixel to a screen pixel.
+
+![Pointer: a cursor theme instead of Olo's own](2026-12-11/121102-pointer-a-cursor-theme-instead-of-olo-s-own.png)
+
 ### Touchpad: an M1 MacBook's trackpad gets the touch filter and a palm model of its own
 
 *11:54* — The touch filter now covers the M1's Apple SPI Trackpad, which Preferences offered it on while the pad was left alone. On a recording of hands on a MacBook Pro 14" (M1 Pro) Olo's MacBook model, made on M2 pads, caught 12 of 33 palms (resting palms there are mostly the size of a fingertip); the M1's own model, trained on that recording, catches all 33 and takes none of the 69 fingers. The Touch tab names the model in use.

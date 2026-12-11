@@ -25,9 +25,12 @@ use smithay::{
 
 pub static CLEAR_COLOR_FULLSCREEN: Color32F = Color32F::new(0.0, 0.0, 0.0, 0.0);
 
+/// A built-in cursor's buffer, its size in pixels and the points it
+/// covers.
+type Builtin = (MemoryRenderBuffer, (i32, i32), (i32, i32));
+
 pub struct PointerElement {
-    /// A built-in cursor and its size in pixels.
-    buffer: Option<(MemoryRenderBuffer, i32)>,
+    buffer: Option<Builtin>,
     status: CursorImageStatus,
 }
 
@@ -42,10 +45,10 @@ impl PointerElement {
         self.status = status;
     }
 
-    /// The built-in cursor to draw for a named status: `pixels` square,
-    /// covering [`crate::cursor::SIZE`] logical pixels.
-    pub fn set_buffer(&mut self, buffer: MemoryRenderBuffer, pixels: i32) {
-        self.buffer = Some((buffer, pixels));
+    /// The built-in cursor to draw for a named status: `image`'s
+    /// pixels in `buffer`, covering its points (`cursor::buffer`).
+    pub fn set_buffer(&mut self, buffer: MemoryRenderBuffer, image: &crate::cursor::Image) {
+        self.buffer = Some((buffer, (image.size.0 as i32, image.size.1 as i32), image.points));
     }
 }
 
@@ -77,13 +80,13 @@ where
         match &self.status {
             CursorImageStatus::Hidden => vec![],
             CursorImageStatus::Named(_) => {
-                if let Some((buffer, pixels)) = self.buffer.as_ref() {
-                    // One buffer pixel per screen pixel, at any scale.
-                    let src = smithay::utils::Rectangle::from_size((*pixels as f64, *pixels as f64).into());
-                    let size = crate::cursor::SIZE as i32;
+                if let Some((buffer, pixels, points)) = self.buffer.as_ref() {
+                    // One buffer pixel per screen pixel, at any scale (the
+                    // picture covers whole points there).
+                    let src = smithay::utils::Rectangle::from_size((pixels.0 as f64, pixels.1 as f64).into());
                     vec![
                         PointerRenderElement::<R>::from(
-                            MemoryRenderBufferRenderElement::from_buffer(renderer, location.to_f64(), buffer, None, Some(src), Some((size, size).into()), Kind::Cursor)
+                            MemoryRenderBufferRenderElement::from_buffer(renderer, location.to_f64(), buffer, None, Some(src), Some((*points).into()), Kind::Cursor)
                                 .expect("Lost system pointer buffer"),
                         )
                         .into(),

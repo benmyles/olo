@@ -3195,8 +3195,8 @@ impl AnvilState<UdevData> {
 
         // The built-in cursor this pointer shows, at this screen's scale.
         let pointer_scale = output.current_scale().fractional_scale();
-        let shape = crate::cursor::named(&self.cursor_status).unwrap_or(crate::cursor::Shape::SystemDefault);
-        let pointer_image = (crate::cursor::buffer(shape, pointer_scale), crate::cursor::image(shape, pointer_scale).size as i32);
+        let icon = crate::cursor::named(&self.cursor_status).unwrap_or(smithay::input::pointer::CursorIcon::Default);
+        let pointer_image = crate::cursor::buffer(icon, pointer_scale);
 
         // The pointer drawn where it will be at this frame's vblank
         // (`cursor::Track`), kept on this display.
@@ -3397,7 +3397,7 @@ fn render_surface<'a>(
     space: &Space<WindowElement>,
     output: &Output,
     pointer_location: Point<f64, Logical>,
-    pointer_image: &(MemoryRenderBuffer, i32),
+    pointer_image: &(MemoryRenderBuffer, std::sync::Arc<crate::cursor::Image>),
     pointer_element: &mut PointerElement,
     dnd_icon: &Option<DndIcon>,
     cursor_status: &mut CursorImageStatus,
@@ -3417,11 +3417,11 @@ fn render_surface<'a>(
     let mut custom_elements: Vec<CustomRenderElements<_>> = Vec::new();
 
     if output_geometry.to_f64().contains(pointer_location) {
-        let cursor_hotspot = crate::cursor::hotspot(cursor_status);
+        let cursor_hotspot = crate::cursor::hotspot(cursor_status, scale.x);
         let cursor_pos = pointer_location - output_geometry.loc.to_f64();
 
         // set cursor
-        pointer_element.set_buffer(pointer_image.0.clone(), pointer_image.1);
+        pointer_element.set_buffer(pointer_image.0.clone(), &pointer_image.1);
 
         // draw the cursor as relevant
         {
@@ -3437,7 +3437,7 @@ fn render_surface<'a>(
             pointer_element.set_status(if pointer_hidden { CursorImageStatus::Hidden } else { cursor_status.clone() });
         }
 
-        custom_elements.extend(pointer_element.render_elements(renderer, (cursor_pos - cursor_hotspot.to_f64()).to_physical(scale).to_i32_round(), scale, 1.0));
+        custom_elements.extend(pointer_element.render_elements(renderer, (cursor_pos - cursor_hotspot).to_physical(scale).to_i32_round(), scale, 1.0));
 
         // draw the dnd icon if applicable
         {

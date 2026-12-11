@@ -12686,6 +12686,9 @@ Muovi il puntatore con la mano appoggiata in basso
 Pointer
 Puntatore
 
+Pointer:
+Puntatore:
+
 Polish
 Polacco
 

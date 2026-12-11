@@ -3303,9 +3303,26 @@ pub struct Appearance {
     pub glow_new_windows: bool,
     /// For how long (seconds).
     pub glow_seconds: u32,
+    /// The pointer: empty for Olo's own (Haiku's cursors, drawn at every
+    /// scale), else an installed cursor theme by its folder's name
+    /// ("Adwaita", GNOME's; `olo_xdg::cursors::themes` lists them). A
+    /// theme that isn't there draws Olo's own. `None` from a client built
+    /// before it (app_server keeps its own), read as Olo's own:
+    /// [`Self::pointer`].
+    #[serde(default = "omitted_pointer", skip_serializing_if = "Option::is_none")]
+    pub pointer: Option<String>,
+}
+
+fn omitted_pointer() -> Option<String> {
+    None
 }
 
 impl Appearance {
+    /// The cursor theme chosen ([`Self::pointer`]): empty for Olo's own.
+    pub fn pointer(&self) -> &str {
+        self.pointer.as_deref().unwrap_or_default()
+    }
+
     /// The palette everything draws with now.
     pub fn palette(&self) -> olo_theme::Palette {
         self.palette_of(&self.look, self.effective_theme)
@@ -3424,6 +3441,7 @@ impl Default for Appearance {
             colors: String::new(),
             glow_new_windows: false,
             glow_seconds: 5,
+            pointer: Some(String::new()),
         }
     }
 }
