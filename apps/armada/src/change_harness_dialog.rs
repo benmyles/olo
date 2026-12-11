@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use olo_armada_proto::harness_change::{HarnessChoice, HarnessEffort, HarnessPreview, HarnessSettings, supports_effort};
 use olo_armada_proto::{AgentView, CliKind, Effort, ProviderConfigInfo, Request, ResponseData};
-use olo_kit::widgets::{Button, MenuField, StringView, TextControl, TextField, TextFieldEvent, button_row, divider_for, inline_error};
+use olo_kit::widgets::{Button, DEFAULT_RING, MenuField, StringView, TextControl, TextField, TextFieldEvent, button_row, button_width, divider_for, inline_error};
 use olo_kit::{Child, Cx, Element, IntoElement as _, ParentElement as _, SharedString, Styled as _, View, WindowOptions, div, metrics as m, open_window, px, tr};
 
 use crate::{launch_lead_dialog::model_presets, transport::ArmadaConn};
@@ -40,7 +40,9 @@ impl HarnessDialog {
     pub(crate) fn open(conn: Arc<ArmadaConn>, agent: AgentView, providers: &[ProviderConfigInfo]) {
         let available: Vec<_> = [CliKind::Claude, CliKind::Codex, CliKind::Antigravity, CliKind::Pi]
             .into_iter().filter(|cli| providers.iter().any(|info| info.cli == *cli && info.cli_available)).collect();
-        let opts = WindowOptions { fixed: true, ..WindowOptions::new(TITLE, 544.0, 1.0).dialog().child() };
+        let footer = ["Back", "Cancel", "At Next Start", "Restart Now"].into_iter().map(|label| button_width(label, false)).sum::<f32>()
+            + 3.0 * (m::SPACING + 2.0) + 2.0 * (m::WINDOW_INSET + DEFAULT_RING);
+        let opts = WindowOptions { fixed: true, ..WindowOptions::new(TITLE, 544.0_f32.max(footer), 1.0).dialog().child() };
         open_window(opts, move |cx| {
             let cli = available.iter().position(|cli| *cli == agent.cli).unwrap_or(0);
             let custom = cx.new_view(|_| TextField::new().name("Custom Model").hint("As its harness names it"));
@@ -169,7 +171,7 @@ impl HarnessDialog {
         }
         let back = Button::new("Back").enabled(!self.busy).on_click(cx.msg(Msg::Back)).into_element();
         let choice = |name, restart| Button::new(name).enabled(!self.busy).on_click(cx.msg(Msg::Confirm { restart })).into_element();
-        let mut actions = vec![back, cancel];
+        let mut actions = vec![cancel];
         if different {
             actions.push(choice("Change Harness", false));
         } else {
@@ -178,7 +180,10 @@ impl HarnessDialog {
                 actions.push(choice("Restart Now", true));
             }
         }
-        block.child(button_row().children(actions)).into_element()
+        block.child(
+            div().flex().flex_row().items_center().justify_between().gap(px(m::SPACING))
+                .child(back).child(button_row().children(actions)),
+        ).into_element()
     }
 
     fn fields(&self, cx: &mut Cx<Self>) -> Element {
