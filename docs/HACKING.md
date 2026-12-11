@@ -4532,7 +4532,9 @@ it.
   ground; `TINT_LIGHT`, 20%, on a light one; more, up to 60%, until
   it stands 1.15:1 off the ground: yellow on white), its title in the
   content's ink where that reads at 4.5:1, else moved toward white or
-  black until it does (`chosen_folder`). A dark terminal's ground is
+  black until it does (`chosen_folder`). Not the content's colour, a
+  tinted tab doesn't open onto it: the line along the foot (or down
+  the side strip's edge) runs under it, as with `.closed()`. A dark terminal's ground is
   near the strip's, so the plain chosen tab was hard to pick out in a
   dark look (Derek, 2026-12-11). A tab in no group keeps the content's
   colours. Terminal turns it on from Preferences ▸ Terminal ▸

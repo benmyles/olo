@@ -1364,12 +1364,22 @@ const TINT_OFF: f32 = 1.15;
 const TINT_MOST: f32 = 0.6;
 
 impl TabStrip {
+    /// The group colour tab `i` is tinted with when chosen, if it is.
+    fn tint_of(&self, i: usize) -> Option<Hsla> {
+        self.tint.then(|| self.tabs.get(i).and_then(|t| t.group)).flatten().and_then(|g| self.groups.get(g)).map(|g| g.color)
+    }
+
+    /// Tab `i` chosen is tinted ([`TabStrip::tint_chosen`]).
+    fn tinted(&self, i: usize) -> bool {
+        self.tint_of(i).is_some()
+    }
+
     /// The folder tab `i` is drawn as when chosen: in the content's
     /// colours, or with [`TabStrip::tint_chosen`] and a group, those
     /// mixed with its colour (the ink kept where it reads on that, else
     /// moved toward white or black until it does).
     fn chosen_folder(&self, f: Folder, i: usize) -> Folder {
-        let Some(color) = self.tint.then(|| self.tabs.get(i).and_then(|t| t.group)).flatten().and_then(|g| self.groups.get(g)).map(|g| g.color) else { return f };
+        let Some(color) = self.tint_of(i) else { return f };
         // (More of a pale colour on a light ground, yellow's on white,
         // until it stands off the ground.)
         let base = if luminance(f.front) < 0.2 { TINT_DARK } else { TINT_LIGHT };
@@ -1588,7 +1598,10 @@ fn paint_top(g: &mut Painter, s: &TabStrip, full: Bounds<Pixels>, l: &Layout, un
         }
     };
     let chosen = (s.active < n && !lifted(s.active)).then(|| l.slots[s.active]);
-    match chosen.filter(|_| !s.closed) {
+    // (A tinted tab isn't the content's colour, so it doesn't open onto
+    // it: the line runs under it, as when closed.)
+    let open = !s.closed && !s.tinted(s.active);
+    match chosen.filter(|_| open) {
         Some(r) => {
             foot(g, dev(g, full.left()), dev(g, r.left()) + hair);
             foot(g, dev(g, r.right()) - hair, dev(g, full.right()));
@@ -1598,7 +1611,7 @@ fn paint_top(g: &mut Painter, s: &TabStrip, full: Bounds<Pixels>, l: &Layout, un
     if let Some(r) = chosen {
         let c = s.chosen_folder(Folder::of(s.content), s.active);
         folder(g, r, c.front, c.front_light, c.front_shadow, f.outline, sh);
-        if s.closed {
+        if !open {
             foot(g, dev(g, r.left()), dev(g, r.right()));
         }
         crate::review::own_grid(g, r);
@@ -1644,13 +1657,14 @@ fn paint_side(g: &mut Painter, s: &TabStrip, full: Bounds<Pixels>, l: &Layout, u
     let icons = |r: Bounds<Pixels>| r.size.width >= px(72.0);
     // The edge along its right, but beside the chosen row.
     let chosen = (s.active < n && !lifted(s.active)).then(|| l.slots[s.active]);
+    let open = !s.closed && !s.tinted(s.active);
     let edge = |g: &mut Painter, y0: f32, y1: f32| {
         if y1 > y0 {
             let x = dev(g, rx);
             style::fill_rect(g, Bounds::from_corners(point(px((x - hair) / sc), px(y0 / sc)), point(px(x / sc), px(y1 / sc))), f.outline);
         }
     };
-    match chosen.filter(|_| !s.closed) {
+    match chosen.filter(|_| open) {
         Some(r) => {
             edge(g, dev(g, full.top()), dev(g, r.top()));
             edge(g, dev(g, r.bottom()), dev(g, full.bottom()));
@@ -1679,9 +1693,9 @@ fn paint_side(g: &mut Painter, s: &TabStrip, full: Bounds<Pixels>, l: &Layout, u
             // (To the edge's outer side, its outlines meeting the edge's
             // ends: it opens onto the content.)
             let c = s.chosen_folder(Folder::of(s.content), i);
-            let open = Bounds::from_corners(row.origin, point(px(dev(g, rx) / sc), row.bottom()));
-            side_folder(g, open, c.front, c.front_light, c.front_shadow, f.outline, false, sh);
-            if s.closed {
+            let room = Bounds::from_corners(row.origin, point(px(dev(g, rx) / sc), row.bottom()));
+            side_folder(g, room, c.front, c.front_light, c.front_shadow, f.outline, false, sh);
+            if !open {
                 edge(g, dev(g, row.top()), dev(g, row.bottom()));
             }
             (c.front, c.front_ink)
