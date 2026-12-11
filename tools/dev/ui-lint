@@ -1002,8 +1002,9 @@ def startup_windows(argv):
     if "--open" not in argv:
         return 1
     dialog = argv[argv.index("--open") + 1]
-    # Armada shows the fixture's Install Skills refusal inline on Providers.
-    return 1 if argv[0] == "olo-armada" and dialog.startswith("install-skills-") else 2
+    # Files adds a File Manager row to Armada's sidebar. The Install Skills
+    # fixture shows its refusal inline on Providers.
+    return 1 if argv[0] == "olo-armada" and (dialog == "files" or dialog.startswith("install-skills-")) else 2
 
 
 # What each reason a tab wasn't looked at is called, as the lint says it.
@@ -2974,8 +2975,8 @@ def looks_self_test(scratch, missing):
             return sample
         g["windows_of"] = windows
         found = stand("s", me, expected=startup_windows(["olo-armada", "--open", "new-dialog"]))
-        inline = startup_windows(["olo-armada", "--open", "install-skills-claude"])
-        checks.append(("the startup dialog appears after the main window and confirms its first frame", found is None and len(samples) == 12 and inline == 1))
+        inline = [startup_windows(["olo-armada", "--open", dialog]) for dialog in ("install-skills-claude", "files")]
+        checks.append(("the startup dialog appears after the main window and confirms its first frame", found is None and len(samples) == 12 and inline == [1, 1]))
 
         # Another move can start as soon as the arranged tile is drawn.
         ready = dict(f, x=64)
