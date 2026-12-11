@@ -285,8 +285,8 @@ pub struct GuestUndo {
 
 #[derive(Debug, Clone, PartialEq)]
 struct AlarmEdit {
-    was: Option<Component>,
-    now: Option<Component>,
+    was: Vec<(usize, Component)>,
+    now: Vec<i64>,
 }
 
 fn reply_line(event: &Component, address: &str) -> Option<usize> {
@@ -333,38 +333,40 @@ fn relative_alarm(alarm: &Component) -> Option<i64> {
     duration(&trigger.value)?.checked_neg()
 }
 
+fn relative_reminders(event: &Component) -> impl Iterator<Item = i64> + '_ {
+    event.children.iter().filter_map(relative_alarm)
+}
+
+fn take_relative_alarms(event: &mut Component) -> Vec<(usize, Component)> {
+    let mut relative = Vec::new();
+    for (at, alarm) in std::mem::take(&mut event.children).into_iter().enumerate() {
+        if relative_alarm(&alarm).is_some() {
+            relative.push((at, alarm));
+        } else {
+            event.children.push(alarm);
+        }
+    }
+    relative
+}
+
 fn set_reminder(event: &mut Component, wants: Option<i64>) -> Option<AlarmEdit> {
-    let at = event.children.iter().position(|alarm| relative_alarm(alarm).is_some());
-    let was = at.map(|i| event.children[i].clone());
-    if was.as_ref().and_then(relative_alarm) == wants {
+    if relative_reminders(event).eq(wants) {
         return None;
     }
-    let now = wants.map(|before| {
-        let mut alarm = was.clone().unwrap_or_else(|| {
+    let was = take_relative_alarms(event);
+    if let Some(before) = wants {
+        let (at, mut alarm) = was.first().cloned().unwrap_or_else(|| {
             let mut alarm = Component::new("VALARM");
             alarm.lines.push(Line::new("ACTION", "DISPLAY"));
             alarm.lines.push(Line::text("DESCRIPTION", &event.text("SUMMARY").unwrap_or_else(|| "Reminder".to_owned())));
-            alarm
+            (event.children.len(), alarm)
         });
         let mut trigger = alarm.get("TRIGGER").cloned().unwrap_or_else(|| Line::new("TRIGGER", ""));
         trigger.value = duration_text(before.saturating_neg());
         alarm.set(trigger);
-        alarm
-    });
-    replace_alarm(event, at, now.clone());
-    Some(AlarmEdit { was, now })
-}
-
-fn replace_alarm(event: &mut Component, at: Option<usize>, with: Option<Component>) {
-    match (at, with) {
-        (Some(at), Some(alarm)) => event.children[at] = alarm,
-        (Some(at), None) => { event.children.remove(at); }
-        (None, Some(alarm)) => {
-            let at = event.children.iter().position(|alarm| relative_alarm(alarm).is_some()).unwrap_or(event.children.len());
-            event.children.insert(at, alarm);
-        }
-        (None, None) => {}
+        event.children.insert(at, alarm);
     }
+    Some(AlarmEdit { was, now: wants.into_iter().collect() })
 }
 
 fn update_guest_component(event: &mut Component, line: usize, edit: GuestEdit) -> Option<GuestUndo> {
@@ -454,17 +456,22 @@ pub fn restore_guest(cal: &mut Component, address: &str, statuses: &[GuestUndo],
     let lines = statuses.iter().map(|status| {
         let at = reply_component(cal, status.id.as_ref(), viewer).filter(|&at| !cancelled(&cal.children[at])).ok_or(OCCURRENCE_GONE)?;
         let line = reply_line(&cal.children[at], address).ok_or(NOT_INVITED)?;
-        let alarm = status.alarm.as_ref().and_then(|edit| edit.now.as_ref()).map(|value| {
-            cal.children[at].children.iter().position(|alarm| alarm == value).ok_or(ALARM_CHANGED)
-        }).transpose()?;
-        Ok((at, line, alarm, status))
+        if let Some(edit) = &status.alarm
+            && !relative_reminders(&cal.children[at]).eq(edit.now.iter().copied())
+        {
+            return Err(ALARM_CHANGED);
+        }
+        Ok((at, line, status))
     }).collect::<Result<Vec<_>, &'static str>>()?;
-    Ok(lines.into_iter().filter_map(|(at, line, alarm_at, status)| {
+    Ok(lines.into_iter().filter_map(|(at, line, status)| {
         let event = &mut cal.children[at];
         let answer = status.answer.and_then(|answer| set_reply(&mut event.lines[line], answer));
         let alarm = status.alarm.as_ref().map(|edit| {
-            replace_alarm(event, alarm_at, edit.was.clone());
-            AlarmEdit { was: edit.now.clone(), now: edit.was.clone() }
+            let was = take_relative_alarms(event);
+            for (at, alarm) in &edit.was {
+                event.children.insert((*at).min(event.children.len()), alarm.clone());
+            }
+            AlarmEdit { was, now: relative_reminders(event).collect() }
         });
         (answer.is_some() || alarm.is_some()).then(|| GuestUndo { id: status.id.clone(), answer, alarm })
     }).collect())
@@ -1251,6 +1258,17 @@ ACTION:DISPLAY
 TRIGGER;RELATED=END:-PT20M
 DESCRIPTION:Before the end
 END:VALARM
+BEGIN:VALARM
+ACTION:EMAIL
+TRIGGER:-PT30M
+DESCRIPTION:Email a copy
+ATTENDEE:mailto:ana@example.org
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+TRIGGER;VALUE=DATE-TIME:20261120T122000Z
+DESCRIPTION:At a date
+END:VALARM
 END:VEVENT
 END:VCALENDAR";
         let mut cal = ical::parse(text).remove(0);
@@ -1264,13 +1282,22 @@ END:VCALENDAR";
         assert_eq!(one.text("SEQUENCE").as_deref(), Some("2"));
         assert_eq!(one.children[0].text("TRIGGER").as_deref(), Some("-PT15M"));
         assert_eq!(one.children[0].text("X-KEEP").as_deref(), Some("reminder metadata"));
-        assert_eq!(one.children[1], master.children[1]);
+        assert_eq!(one.children[1..], [master.children[1].clone(), master.children[3].clone()]);
         assert_eq!(Person::read(one.get("ATTENDEE").unwrap()).answer, Answer::Maybe);
         one.set(Line::text("LOCATION", "New room"));
         restore_guest(&mut cal, guest, &undo, &zone).unwrap();
         assert_eq!(cal.children[1].children, master.children);
         assert_eq!(cal.children[1].text("LOCATION").as_deref(), Some("New room"));
         assert_eq!(cal.children[1].get("ATTENDEE"), master.get("ATTENDEE"));
+
+        let undo = update_guest(&mut cal, guest, Some(&when), true, GuestEdit { answer: None, reminder: Some(None) }, &zone).unwrap();
+        assert_eq!(cal.children[1].children, [master.children[1].clone(), master.children[3].clone()]);
+        let redo = restore_guest(&mut cal, guest, &undo, &zone).unwrap();
+        assert_eq!(cal.children[1].children, master.children);
+        cal.children[1].children[2].set(Line::new("TRIGGER", "-PT45M"));
+        let changed = cal.clone();
+        assert_eq!(restore_guest(&mut cal, guest, &redo, &zone), Err(ALARM_CHANGED));
+        assert_eq!(cal, changed);
     }
 
     /// An event changed is written back into the component it came from:

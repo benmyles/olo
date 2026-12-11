@@ -29297,14 +29297,17 @@ a guest. Only This One is the default. A guest can change their own
 status under RFC 6638. Splitting a series rewrites its recurrence and
 creates another event, both of which need the organizer's authority.
 
-A reply changes the account's own `ATTENDEE` `PARTSTAT`. A reminder
-changes a `VALARM` in that same account's copy. A conditional
-PUT protects changes made elsewhere, and Calendar reads the stored
-event from the server before showing the result. The server delivers
-the reply where it supports scheduling. If the PUT succeeds and the
-read fails, Calendar reports that it couldn't confirm the reply and
-refreshes. Undo and Redo change the previous reply statuses on the
-current event while preserving later changes to its other properties.
+A reply changes the account's own `ATTENDEE` `PARTSTAT`. Changing the
+reminder keeps one alarm relative to the start in that account's copy,
+or none if the guest chose None. Alarms at a date or relative to the
+end stay. A conditional PUT protects changes made elsewhere, and
+Calendar reads the stored event from the server before showing the
+result. The server delivers the reply where it supports scheduling.
+If the PUT succeeds and the read fails, Calendar reports that it
+couldn't confirm the change and refreshes. Undo and Redo restore
+participation and alarms on the current event. They compare the
+relative alarms by their times, so a server can rewrite the alarm's
+text without preventing Undo.
 The event's window lists the guests (`editor::Guest`,
 `guest_list`): who asked first, then the person, then the others by
 name, each with a mark for their answer (a check, a cross:

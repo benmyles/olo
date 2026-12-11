@@ -353,6 +353,45 @@ mod tests {
         assert_eq!(there.get("work", "a.ics").as_deref(), Some(fresh.as_str()));
     }
 
+    #[test]
+    fn undo_of_guest_reply_restores_an_alarm_rewritten_on_save() {
+        use crate::event::{self, Answer, GuestEdit};
+        let address = "ana@example.org";
+        let zone = jiff::tz::TimeZone::UTC;
+        let there = Standin::start(address, "fixture");
+        there.add_calendar("work", "Work", None);
+        let invited = ics("a", "Review").replace("END:VEVENT", concat!(
+            "ORGANIZER:mailto:sam@example.org\r\n",
+            "ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:ana@example.org\r\n",
+            "BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT5M\r\n",
+            "DESCRIPTION:Read the notes\r\nX-KEEP:original alarm\r\nEND:VALARM\r\nEND:VEVENT",
+        ));
+        there.put("work", "a.ics", &invited);
+        let server = Server::new(there.auth());
+        let mut kept = Kept::new("ana", &server.calendars(&there.url()).unwrap()[0]);
+        kept.sync(&server).unwrap();
+        let href = kept.items.keys().next().unwrap().clone();
+        let rewritten = invited.replace("NEEDS-ACTION", "ACCEPTED").replace("-PT5M", "-P0DT0H15M0S")
+            .replace("Read the notes", "This is an event reminder");
+        there.rewrite_next_put(rewritten);
+        let error = |why: &'static str| Error::Answer(why.into());
+        let undo = kept.reply(&server, &href, |cal| event::update_guest(
+            cal, address, None, false, GuestEdit { answer: Some(Answer::Yes), reminder: Some(Some(900)) }, &zone,
+        ).map_err(error)).unwrap();
+        let event = &kept.events()[0].event;
+        assert_eq!((event.attendees[0].answer, event.alarms.as_slice()), (Answer::Yes, &[900][..]));
+        assert!(kept.items[&href].ics.contains("This is an event reminder"));
+
+        there.asked();
+        kept.reply(&server, &href, |cal| event::restore_guest(cal, address, &undo, &zone).map_err(error)).unwrap();
+        assert_eq!(there.asked(), ["PUT /cal/work/a.ics", "REPORT /cal/work/"]);
+        let event = &kept.events()[0].event;
+        assert_eq!((event.attendees[0].answer, event.alarms.as_slice()), (Answer::NotYet, &[300][..]));
+        let restored = ical::parse(&there.get("work", "a.ics").unwrap());
+        let before = ical::parse(&invited);
+        assert_eq!(restored[0].children[0].children, before[0].children[0].children);
+    }
+
     /// A calendar is read whole the first time, then only what changed:
     /// another device's changes, additions and removals come in, and the
     /// requests show nothing else was asked for.
