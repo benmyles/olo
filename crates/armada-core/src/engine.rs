@@ -9961,15 +9961,18 @@ for i in range(0, len(args), 2):
         shell.role = Some(olo_armada_proto::TERMINAL_ROLE.into());
         assert!(upsert(shell.clone()).ok);
         assert!(eng.db.list_inbox("website", "w", false).unwrap().is_empty(), "the pruned worker's message waits for the person's shell of its name");
-        // (Its mark kept, both ways, as its manifest changes.)
-        assert!(upsert(worker).ok);
+        // (Its mark kept as its entry changes, and upsert cannot turn a terminal into a coding agent.)
+        let mut edited_shell = shell.clone();
+        edited_shell.role = None;
+        assert!(upsert(edited_shell).ok);
         assert!(eng.db.get_agent("website", "w").unwrap().lineage.opened_by_person, "a person's terminal lost its mark as its manifest changed");
+        assert_eq!(upsert(worker).error_code.as_deref(), Some("use_harness_change"));
         let mut harness = AgentManifest::minimal("website", "h", CliKind::Claude, &cwd);
         harness.parent_handle = Some("lead".into());
         assert!(upsert(harness).ok);
         let mut made_shell = shell;
         made_shell.handle = "h".into();
-        assert!(upsert(made_shell).ok);
+        assert_eq!(upsert(made_shell).error_code.as_deref(), Some("use_harness_change"));
         assert!(!eng.db.get_agent("website", "h").unwrap().lineage.opened_by_person, "a harness became a person's terminal as its manifest changed");
         let _ = std::fs::remove_dir_all(dir);
     }
@@ -19947,6 +19950,7 @@ while chunk := os.read(0, 4096):
         use olo_armada_proto::harness_change::{HarnessChoice, HarnessEffort};
         const MODEL_CHANGE_HANG_GUARD: u64 = 75;
         let (eng, dir) = test_engine();
+        project(&eng, "t");
         let log = fake_codex(&eng, &dir, "yes", false);
         let operator = person("kim");
         let call = |request| ask(&eng, &operator, request);
@@ -19977,12 +19981,19 @@ while chunk := os.read(0, 4096):
         until("the replacement Codex records its arguments", MODEL_CHANGE_HANG_GUARD, &|| codex_runs(&log).len() == 2);
         let args = codex_runs(&log).pop().unwrap();
         assert!(args.iter().any(|arg| arg == "resume") && args.iter().any(|arg| arg == &id), "{args:?}");
-        assert!(args.windows(2).any(|pair| pair == ["--model", "restart-model"]), "{args:?}");
+        assert!(args.windows(2).any(|pair| pair == ["-m", "restart-model"]), "{args:?}");
         assert_ne!(eng.ptys.get("t", "coder").unwrap().pty_id, run.pty_id);
         let mut wrong = agent;
         wrong.cli = CliKind::Claude;
-        let upsert = call(Request::AgentUpsert { manifest: wrong, start_now: false });
+        let upsert = call(Request::AgentUpsert { manifest: wrong.clone(), start_now: false });
         assert_eq!(upsert.error_code.as_deref(), Some("use_harness_change"));
+        let mut reg = eng.db.get_tree("t").unwrap();
+        let original_name = reg.name.clone();
+        reg.name = "A name from the refused manifest".into();
+        reg.agents = vec![wrong];
+        let apply = call(Request::TreeCreate { manifest: reg });
+        assert_eq!(apply.error_code.as_deref(), Some("use_harness_change"));
+        assert_eq!(eng.db.get_tree("t").unwrap().name, original_name);
         assert!(call(Request::AgentStop { tree_id: "t".into(), handle: "coder".into(), tree_subtree: false }).ok);
     }
 

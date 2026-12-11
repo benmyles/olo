@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use olo_armada_proto::harness_change::{HarnessChoice, HarnessEffort, HarnessPreview, HarnessSettings, supports_effort};
-use olo_armada_proto::{AgentState, CallerContext, CliKind, ConversationChange, InboxKind, MessageEnvelope, Request, ResponseData, UserIdentity, now_ms};
+use olo_armada_proto::{AgentState, CallerContext, CliKind, ConversationChange, InboxItem, MessageEnvelope, Request, ResponseData, UserIdentity, now_ms};
 use serde_json::json;
 
 use super::{ArmadaEngine, RunHeld, RunWork, settle_model};
@@ -148,17 +148,28 @@ impl ArmadaEngine {
         self.stop_run_held(&tree, &handle, old.manifest.cli, &old.state);
         let at = now_ms();
         self.pending_briefs.lock().unwrap_or_else(|e| e.into_inner()).remove(&(tree.clone(), handle.clone()));
-        let old = self.db.update_agent(&tree, &handle, |ag| ag.state = AgentState::Stopped).map_err(dbe)?;
+        let mut old = self.db.update_agent(&tree, &handle, |ag| ag.state = AgentState::Stopped).map_err(dbe)?;
         self.told(&old);
 
         let stopped = |(code, words): Refusal| (code, format!("{handle} is stopped. {words}"));
         let record = self.handover_source(&old).map_err(stopped)?;
         let copy = record.as_ref().map(|(_, path)| super::files::write_handover_copy(self, &old.agent_id, old.manifest.cli, path))
             .transpose().map_err(|e| stopped(refused("handover_copy", format!("Couldn’t write the readable transcript: {e}."))))?;
-        let reminders = self.db.list_inbox(&tree, &handle, true).map_err(dbe).map_err(stopped)?;
-        let reminders: Vec<_> = reminders.into_iter().filter(|item| item.kind == InboxKind::Reminder).collect();
-        let body = handover_words(&old, at, record.as_ref().map(|(_, path)| path), copy.as_ref(), &reminders);
-        let ids: Vec<_> = reminders.into_iter().map(|item| item.id).collect();
+        // Older lineages often have only an ID. Recover their exact paths while
+        // the source's store and working folder are still known.
+        let store = self.store_of(&old.manifest);
+        let paths: Vec<_> = old.lineage.left.iter().map(|left| {
+            left.transcript_path.clone().or_else(|| {
+                if left.cli.is_some_and(|cli| cli != old.manifest.cli) {
+                    return None;
+                }
+                self.its_conversation(&old, &store, &left.id).ok().map(|p| p.to_string_lossy().into_owned())
+            })
+        }).collect();
+        for (left, path) in old.lineage.left.iter_mut().zip(&paths) {
+            left.transcript_path.clone_from(path);
+        }
+        let body = handover_words(&old, at, record.as_ref().map(|(_, path)| path), copy.as_ref());
         let claim = MessageEnvelope::Human {
             user: caller.user.clone().unwrap_or_else(|| UserIdentity {
                 handle: "operator".into(), display_name: "Operator".into(), email: String::new(),
@@ -177,8 +188,9 @@ impl ArmadaEngine {
             let manifest = &mut new.manifest;
             let cli = manifest.cli;
             let mut lineage = std::mem::take(&mut new.lineage);
-            for left in &mut lineage.left {
+            for (left, path) in lineage.left.iter_mut().zip(paths) {
                 left.cli.get_or_insert(cli);
+                left.transcript_path = path;
             }
             lineage.conversation_id = record.as_ref().map(|(id, _)| id.clone());
             lineage.transcript_path = record.as_ref().map(|(_, path)| path.to_string_lossy().into_owned());
@@ -210,7 +222,7 @@ impl ArmadaEngine {
             }
             new.usage = Default::default();
             new.resources = Default::default();
-        }, &ids).map_err(dbe).map_err(stopped)?;
+        }).map_err(dbe).map_err(stopped)?;
         self.keep_long_text(&tree, &handle, &handover);
         self.mark_kept(&tree, &handle);
         self.told(&new);
@@ -256,7 +268,7 @@ impl ArmadaEngine {
 }
 
 fn handover_words(
-    old: &StoredAgent, at: i64, native: Option<&PathBuf>, copy: Option<&(PathBuf, u64)>, reminders: &[olo_armada_proto::InboxItem],
+    old: &StoredAgent, at: i64, native: Option<&PathBuf>, copy: Option<&(PathBuf, u64)>,
 ) -> String {
     use std::fmt::Write as _;
 
@@ -280,6 +292,12 @@ fn handover_words(
     if !older.is_empty() {
         let _ = writeln!(text, "Earlier transcripts: {}", older.join(", "));
     }
+    text
+}
+
+pub(super) fn with_reminders(mut text: String, reminders: &[&InboxItem]) -> String {
+    use std::fmt::Write as _;
+
     if !reminders.is_empty() {
         text.push_str("\nStanding reminders\n");
         for reminder in reminders {

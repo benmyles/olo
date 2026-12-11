@@ -1620,25 +1620,28 @@ impl Db {
     /// and stop waiting to be given separately.
     pub(super) fn commit_handover(
         &self, agent: &StoredAgent, envelope: &MessageEnvelope, body: &str,
-        source_launch: &serde_json::Value, replace: impl FnOnce(&mut StoredAgent), reminders: &[String],
+        source_launch: &serde_json::Value, replace: impl FnOnce(&mut StoredAgent),
     ) -> Result<(StoredAgent, InboxItem), DbError> {
         let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
         let tx = write_tx(&c)?;
         let (tree, handle) = (agent.manifest.tree_id.as_str(), agent.manifest.handle.as_str());
         let mut now = read_agent(&tx, tree, handle)?;
-        if now.agent_id != agent.agent_id || now.manifest.cli != agent.manifest.cli || now.lineage.conversation_id != agent.lineage.conversation_id || now.lineage.unsure != agent.lineage.unsure {
-            return Err(DbError::Exists("the agent’s conversation changed while it stopped. Review its conversation and try again".into()));
+        if now.agent_id != agent.agent_id || now.manifest != agent.manifest || now.lineage.conversation_id != agent.lineage.conversation_id || now.lineage.unsure != agent.lineage.unsure {
+            return Err(DbError::Exists("the agent’s entry or conversation changed while it stopped. Review it and try again".into()));
         }
         tx.execute(
             "INSERT INTO previous_harness_launch(agent_id, harness, launch_json) VALUES(?1, ?2, ?3)
              ON CONFLICT(agent_id, harness) DO UPDATE SET launch_json=excluded.launch_json",
             params![now.agent_id, now.manifest.cli.as_str(), serde_json::to_string(source_launch)?],
         )?;
-        let item = Self::add_entry_in(&tx, tree, handle, body, envelope, false, InboxKind::HarnessHandover, None, &EntryOf::default())?;
-        for id in reminders {
+        let reminders = read_inbox(&tx, tree, handle, true)?;
+        let reminders: Vec<_> = reminders.iter().filter(|item| item.kind == InboxKind::Reminder).collect();
+        let body = super::change_harness::with_reminders(body.to_owned(), &reminders);
+        let item = Self::add_entry_in(&tx, tree, handle, &body, envelope, false, InboxKind::HarnessHandover, None, &EntryOf::default())?;
+        for reminder in reminders {
             tx.execute(
                 "UPDATE inbox SET delivered_at = ?1 WHERE tree_id = ?2 AND agent_handle = ?3 AND kind = 'reminder' AND delivered_at IS NULL AND (id = ?4 OR reminder_of = ?4)",
-                params![item.created_at, tree, handle, id],
+                params![item.created_at, tree, handle, reminder.id],
             )?;
         }
         replace(&mut now);
@@ -1827,15 +1830,7 @@ impl Db {
     }
 
     pub fn list_inbox(&self, tree_id: &str, handle: &str, pinned_only: bool) -> Result<Vec<InboxItem>, DbError> {
-        let c = self.conn.lock().unwrap();
-        let sql = if pinned_only {
-            format!("SELECT {INBOX_COLUMNS} FROM inbox WHERE tree_id = ?1 AND agent_handle = ?2 AND pinned = 1 ORDER BY created_at ASC, rowid ASC")
-        } else {
-            format!("SELECT {INBOX_COLUMNS} FROM inbox WHERE tree_id = ?1 AND agent_handle = ?2 ORDER BY pinned DESC, created_at DESC, rowid DESC LIMIT 200")
-        };
-        let mut stmt = c.prepare(&sql)?;
-        let rows = stmt.query_map(params![tree_id, handle], |r| inbox_row(r, unknown_sender))?.collect::<Result<Vec<_>, _>>()?;
-        Ok(rows)
+        read_inbox(&self.conn.lock().unwrap(), tree_id, handle, pinned_only)
     }
 
     /// Past messages sent by `sender` from `place` in `tree_id` (for
@@ -2941,6 +2936,16 @@ fn board_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<BoardEntry> {
 
 /// The inbox's columns as [`inbox_row`] reads them.
 const INBOX_COLUMNS: &str = "id, tree_id, agent_handle, pinned, body, envelope_json, created_at, delivered_at, consumed_at, last_given_at, edited_at, kind, via, reminder_of, after_compaction, words_by, files, about, kept_because";
+
+fn read_inbox(c: &Connection, tree: &str, handle: &str, pinned_only: bool) -> Result<Vec<InboxItem>, DbError> {
+    let sql = if pinned_only {
+        format!("SELECT {INBOX_COLUMNS} FROM inbox WHERE tree_id = ?1 AND agent_handle = ?2 AND pinned = 1 ORDER BY created_at ASC, rowid ASC")
+    } else {
+        format!("SELECT {INBOX_COLUMNS} FROM inbox WHERE tree_id = ?1 AND agent_handle = ?2 ORDER BY pinned DESC, created_at DESC, rowid DESC LIMIT 200")
+    };
+    let mut stmt = c.prepare(&sql)?;
+    Ok(stmt.query_map(params![tree, handle], |r| inbox_row(r, unknown_sender))?.collect::<Result<Vec<_>, _>>()?)
+}
 
 fn queued_inbox(c: &Connection, tree: &str, handle: &str) -> Result<Vec<InboxItem>, DbError> {
     let sql = format!(
