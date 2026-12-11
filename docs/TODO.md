@@ -13,6 +13,64 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 13:35 UTC, 2026-12-11: Calendar's close QA: guests' changes, dates in the person's own order, and a check for text cut in fields (request 154, part B)
+
+- The second part of request 154: a close QA of all of Calendar after
+  part A's reply fixes. builder-15, Codex, 18 commits from `f67d7dee0`
+  to `bae82457c`. Each fault was reproduced first, against a stand-in
+  CalDAV server with made-up accounts (Sam, Ana, Dana).
+  - **Invitations.** A guest's Delete stays in the guest's own copy: one
+    occurrence gets an `EXDATE` there, and the organizer's `SEQUENCE` is
+    no longer raised. A guest can't move or stretch an invitation, or
+    resize it with the grip or the assistant: only its organizer can, or
+    the owner of an event with no guests. No reminder fires for an
+    occurrence the account answered No to. An invitation to just one
+    moved occurrence (a resource with only a `RECURRENCE-ID` and no
+    master) failed on Save with "This occurrence is no longer on the
+    calendar". It now keeps its original `RECURRENCE-ID` and saves the
+    reply and the reminder without asking about a series. Delete and
+    Undo act on that one resource. A resource holding several moved
+    occurrences still asks.
+  - **Dates in the person's order.** Calendar, MonthGrid and To-Do take
+    the date order from the session's region (`LC_ALL`, then `LC_TIME`,
+    then `LANG`; C and POSIX fall back to the region of Olo's language),
+    and the first weekday from CLDR 49. Month and weekday names come
+    from Olo's catalogs. A German week reads "7.–13. Dezember 2026".
+    Undo and Redo names, the status line, Repeat's names and the Invite
+    hint are translated. The week's gutter and the editor's label column
+    are measured from the translated words, and small labels sit on
+    their row's baseline.
+  - **Text cut in fields.** The kit's layout review now reports a
+    single-line field whose value is cut while it's idle (`field-cut`:
+    the field's name and the widths, never its value). A field may
+    shorten on purpose with `TextField::may_shorten()`. The first run
+    found To-Do's due date cut to "1. Dez…." in German at 1.5×: the time
+    now moves below the date when they don't fit side by side, and the
+    lint opens a to-do with a due time. It also found Preferences'
+    Background program list and Armada's Working Directory in Start Lead
+    Agent, which may now shorten, as Calendar's Title, Where and Invite
+    may.
+  - **Test desktops.** `tools/dev/tsession stop` matched desktops by
+    name and could stop another agent's. It now matches the display and
+    the desktop's own config folder, or its runtime folder only while
+    that folder's sockets are current. `tools/dev/test-tsession-stop`
+    runs two desktops at once to prove it, and removes its scratch
+    folder.
+  - The German layout faults outside Calendar that builder-15's sweep
+    found (Weather in a vertical third, OS Updates, Terminal's Group
+    menu, Power's long check box) were already on main. They go to their
+    own item.
+  - builder-15: Calendar app 41, Calendar 33, the kit 213, its base 89,
+    To-Do 8 and Preferences 75 tests passed; Armada's app tests, 289
+    passed and 23 ignored, 0 failed. Each new test failed on the code
+    before its fix. Its tiled lint of 94 windows in English and in
+    German found field-cut only in Preferences' Background before that
+    fix. My run on the landed code: the same Calendar, kit, To-Do and
+    Preferences tests passed, 0 failed. Tiled lint at 1×, 1.5× and 2×,
+    light and dark, 0 errors in English and German: Calendar, To-Do and
+    its due date, Preferences' Performance and Olo Doctor, and Armada. I
+    read every line and every picture.
+
 ### 13:21 UTC, 2026-12-11: tools/setup.sh builds Olo in a toolbox on an atomic Fedora (pull request #9)
 
 - An outside contributor's pull request #9 changes how `tools/setup.sh`
