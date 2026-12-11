@@ -287,6 +287,7 @@ dependencies = [
  "input",
  "libc",
  "mlua",
+ "olo-boot-gpu",
  "olo-color",
  "olo-crash",
  "olo-hvif",
@@ -1114,6 +1115,7 @@ dependencies = [
  "objc2-metal",
  "objc2-quartz-core",
  "objc2-ui-kit",
+ "olo-boot-gpu",
  "once_cell",
  "raw-window-handle",
  "serde_json",
@@ -7495,6 +7497,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "olo-boot-gpu"
+version = "0.1.0"
+
+[[package]]
 name = "olo-brush"
 version = "0.1.0"
 dependencies = [
@@ -7829,6 +7835,7 @@ dependencies = [
  "libc",
  "liblzma",
  "memchr",
+ "olo-boot-gpu",
  "olo-chime",
  "olo-crash",
  "olo-fido",
@@ -8293,6 +8300,7 @@ version = "0.1.0"
 dependencies = [
  "libc",
  "memchr",
+ "olo-boot-gpu",
  "olo-protocol",
  "olo-sync",
  "olo-watch",
@@ -9396,6 +9404,7 @@ dependencies = [
  "libloading",
  "num-bigint 0.4.8",
  "nvml-wrapper",
+ "olo-boot-gpu",
  "olo-color",
  "olo-crash",
  "olo-kmod",

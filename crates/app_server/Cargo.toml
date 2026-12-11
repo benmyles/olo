@@ -19,6 +19,7 @@ required-features = ["udev"]
 olo-crash.workspace = true
 olo-sync.workspace = true
 olo-system.workspace = true
+olo-boot-gpu.workspace = true
 # Which GPU's drivers a program is given (`gpu`: `egl_vendor`), and, in
 # tests, the kit's measures, which the boot splash's field keeps
 # (plymouth.rs).

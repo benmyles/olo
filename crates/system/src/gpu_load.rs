@@ -40,6 +40,7 @@ fn read(p: impl AsRef<Path>) -> String {
 
 /// The GPUs, the one the computer started on first.
 pub fn find() -> Vec<Probe> {
+    let started_on = olo_boot_gpu::started_on(Path::new("/sys"));
     let mut found: Vec<(bool, Probe)> = Vec::new();
     let mut cards: Vec<PathBuf> = std::fs::read_dir("/sys/class/drm")
         .into_iter()
@@ -70,7 +71,7 @@ pub fn find() -> Vec<Probe> {
         } else {
             continue;
         };
-        let boot = read(device.join("boot_vga")).trim() == "1";
+        let boot = started_on.as_ref().is_some_and(|b| b.device == device);
         let name = name_of(&device, &kind, &driver);
         found.push((boot, Probe { device, kind, prefix: String::new(), name, driver }));
     }
