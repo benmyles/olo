@@ -103,6 +103,10 @@ pub fn units(interface: &Path) -> Vec<(u8, Vec<u8>)> {
     out
 }
 
+/// The brightness of frames lit by the flood before anything is set: an
+/// unlit infrared camera indoors sees little (the ThinkPad's tens).
+const LIT_ALREADY: f32 = 120.0;
+
 /// A frame's brightness: the mean of its middle half (where a face is).
 fn brightness(g: &Gray) -> f32 {
     g.mean_in([g.w as f32 / 4.0, g.h as f32 / 4.0, g.w as f32 / 2.0, g.h as f32 / 2.0])
@@ -151,6 +155,14 @@ pub fn find(fd: &OwnedFd, frames: &mut dyn Frames, interface: &Path, camera: &st
         let _ = frames.frame(Duration::from_millis(500));
     }
     let base = lit(frames, 4);
+    // Lit already: a camera that lights its own flood while it streams
+    // (HP's Luxvisions, 30c9:0040, at 254 of 255) needs no control, and
+    // writing its vendor controls one after another is what took that
+    // one off the bus (2026-12-11).
+    if base >= LIT_ALREADY {
+        say(&format!("lit already at {base:.0}"));
+        return None;
+    }
     say(&format!("dark at {base:.0}"));
     for (unit, selectors) in units(interface) {
         for selector in selectors {
@@ -168,6 +180,12 @@ pub fn find(fd: &OwnedFd, frames: &mut dyn Frames, interface: &Path, camera: &st
                 }
                 let now = lit(frames, 6);
                 say(&format!("unit {unit} control {selector} {value:02x?}: {now:.0}"));
+                // No frames: the camera stopped answering. Put the control
+                // back if it still can be, and try nothing more on it.
+                if now == 0.0 {
+                    let _ = set(fd, unit, selector, &cur);
+                    return None;
+                }
                 // The flood: well over the dark frames.
                 if now > base + 25.0 && now > base * 1.5 {
                     return Some(Emitter { camera: camera.to_owned(), unit, selector, value });
