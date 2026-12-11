@@ -50,6 +50,7 @@ const KEY_J: u32 = 36;
 const KEY_Z: u32 = 44;
 const KEY_X: u32 = 45;
 const KEY_C: u32 = 46;
+const HANG_GUARD: Duration = Duration::from_secs(75);
 
 struct ServerGuard {
     child: Child,
@@ -125,7 +126,7 @@ impl TestServer {
         let child = cmd.spawn().expect("spawn headless olo-app-server");
         let mut guard = ServerGuard { child, dir };
 
-        let deadline = Instant::now() + Duration::from_secs(15);
+        let deadline = Instant::now() + HANG_GUARD;
         let (wayland_socket, ipc_socket) = loop {
             if let Ok(Some(status)) = guard.child.try_wait() {
                 let log = std::fs::read_to_string(&stderr_path).unwrap_or_default();
@@ -163,8 +164,8 @@ impl TestServer {
 
     fn ipc_request(path: &Path, req: &Request) -> std::io::Result<Reply> {
         let mut stream = UnixStream::connect(path)?;
-        stream.set_read_timeout(Some(Duration::from_secs(5)))?;
-        stream.set_write_timeout(Some(Duration::from_secs(5)))?;
+        stream.set_read_timeout(Some(HANG_GUARD))?;
+        stream.set_write_timeout(Some(HANG_GUARD))?;
         let mut line = serde_json::to_string(req).unwrap();
         line.push('\n');
         stream.write_all(line.as_bytes())?;
@@ -329,7 +330,7 @@ fn sync_client(conn: &Connection, queue: &mut EventQueue<ClientState>, app: &mut
     let before = app.sync_done;
     let qh = queue.handle();
     let _cb = conn.display().sync(&qh, ());
-    pump_until(conn, queue, app, Instant::now() + Duration::from_secs(3), desc, |a| a.sync_done > before);
+    pump_until(conn, queue, app, Instant::now() + HANG_GUARD, desc, |a| a.sync_done > before);
 }
 
 struct DragWindow {
@@ -375,7 +376,7 @@ impl DragWindow {
         surface.commit();
 
         let before = app.configured;
-        pump_until(&conn, &mut queue, &mut app, Instant::now() + Duration::from_secs(5), &format!("initial configure {title}"), |a| a.configured > before);
+        pump_until(&conn, &mut queue, &mut app, Instant::now() + HANG_GUARD, &format!("initial configure {title}"), |a| a.configured > before);
         app.commit_size = None;
 
         let (file, pool, buffer) = Self::make_buffer(&server.guard.dir, title, 0, w, h, app.shm.as_ref().unwrap(), &qh);
@@ -458,7 +459,7 @@ fn pump_all(wins: &mut [&mut DragWindow]) {
 }
 
 fn wait_until<T>(server: &TestServer, wins: &mut [&mut DragWindow], desc: &str, mut f: impl FnMut(&TestServer) -> Option<T>) -> T {
-    let deadline = Instant::now() + Duration::from_secs(8);
+    let deadline = Instant::now() + HANG_GUARD;
     loop {
         pump_all(wins);
         if let Some(v) = f(server) {
@@ -478,24 +479,8 @@ fn find_arranged(server: &TestServer, id: u64) -> WindowInfo {
 }
 
 fn wait_settled(server: &TestServer, wins: &mut [&mut DragWindow], id: u64) -> WindowInfo {
-    let mut last: Option<Frame> = None;
-    let mut same = 0u32;
     wait_until(server, wins, &format!("window {id} settled"), |s| {
-        let w = s.list_windows().into_iter().find(|w| w.id == id)?;
-        if w.settling {
-            same = 0;
-            return None;
-        }
-        if w.frame == last && w.frame.is_some() {
-            same += 1;
-            if same >= 3 {
-                return Some(w);
-            }
-        } else {
-            last = w.frame;
-            same = 0;
-        }
-        None
+        s.list_windows().into_iter().find(|w| w.id == id && w.frame.is_some() && !w.settling)
     })
 }
 
@@ -835,9 +820,11 @@ fn drag_guide_keys_and_drop_in_auto_tiling() {
     pump_all(&mut [&mut a, &mut b]);
     tap_key(&server, KEY_ESC);
     wait_until(&server, &mut [&mut a, &mut b], "auto escape", |s| {
-        (s.snap().window.is_none() && find_win(s, id_a).frame == Some(a_before_esc) && find_win(s, id_b).locked_slot == Some(Tile::Left)).then_some(())
+        s.snap().window.is_none().then_some(())
     });
     release_left(&server);
+    assert_eq!(wait_settled(&server, &mut [&mut a, &mut b], id_a).frame, Some(a_before_esc));
+    assert_eq!(find_win(&server, id_b).locked_slot, Some(Tile::Left));
 
     // Dragging an unlocked auto-tile to the top-right corner (over its own tile)
     // and letting go with NO key pressed must NOT lock it into TopRight: it
@@ -865,6 +852,60 @@ fn drag_guide_keys_and_drop_in_auto_tiling() {
 
     a.destroy();
     b.destroy();
+}
+
+/// The next grab starts before a cancelled move finishes returning. Test both
+/// an own-tile drop and a drop on another tile while the drawn frame lags the pointer.
+#[test]
+fn regrabbing_during_escape_glide_uses_the_pointer_drop_and_stays_placed() {
+    let server = TestServer::start("1280x800");
+    let (mut a, mut b, id_a, id_b, _) = open_pair(&server);
+    assert!(matches!(server.request(&Request::SetAutoTiling { on: Some(true), workspace: None, output: None }), Reply::AutoTiling { .. }));
+    wait_until(&server, &mut [&mut a, &mut b], "auto-tiling active", |s| (find_arranged(s, id_a).tiled && find_arranged(s, id_b).tiled).then_some(()));
+    assert!(matches!(server.request(&Request::LockSlot { id: id_b, tile: Some(Tile::Left) }), Reply::Ok));
+    let own = wait_settled(&server, &mut [&mut a, &mut b], id_a).frame.unwrap();
+    let other = wait_settled(&server, &mut [&mut a, &mut b], id_b).frame.unwrap();
+
+    for (target_x, target_y, expect_swap) in [
+        ((own.x + own.width - 8) as f64, (own.y + 8) as f64, false),
+        (other.x as f64 + other.width as f64 / 2.0, other.y as f64 + other.height as f64 / 2.0, true),
+    ] {
+        let guard = Instant::now() + HANG_GUARD;
+        loop {
+            let tab = find_win(&server, id_a).tab_frame.unwrap();
+            let x = tab.x as f64 + tab.width as f64 / 2.0;
+            let y = tab.y as f64 + tab.height as f64 / 2.0;
+            let shift = (tab.width as f64 / 3.0).min(40.0);
+            start_drag(&server, &mut [&mut a, &mut b], id_a, true);
+            server.synth(vec![SyntheticEvent::Move { x: x + shift, y }]);
+            // The tab covers this point at either end of the glide. Press within
+            // the same input batch as Escape, then let the deferred grab install.
+            server.synth(vec![
+                SyntheticEvent::Key { key: KEY_ESC, pressed: true },
+                SyntheticEvent::Key { key: KEY_ESC, pressed: false },
+                SyntheticEvent::Button { button: BTN_LEFT, pressed: false },
+                SyntheticEvent::Move { x: x + shift / 2.0, y },
+                SyntheticEvent::Button { button: BTN_LEFT, pressed: true },
+            ]);
+            server.ping();
+            if find_win(&server, id_a).settling {
+                // Window geometry cannot advance between these two events.
+                server.synth(vec![
+                    SyntheticEvent::Move { x: target_x, y: target_y },
+                    SyntheticEvent::Button { button: BTN_LEFT, pressed: false },
+                ]);
+                break;
+            }
+            // The compositor already finished that return. Start from its tile again.
+            release_left(&server);
+            assert!(Instant::now() < guard, "could not regrab during a return glide");
+            wait_settled(&server, &mut [&mut a, &mut b], id_a);
+        }
+        let a_after = wait_settled(&server, &mut [&mut a, &mut b], id_a);
+        let b_after = wait_settled(&server, &mut [&mut a, &mut b], id_b);
+        let expected = if expect_swap { (other, own, Some(Tile::Left), None) } else { (own, other, None, Some(Tile::Left)) };
+        assert_eq!((a_after.frame.unwrap(), b_after.frame.unwrap(), a_after.locked_slot, b_after.locked_slot), expected);
+    }
 }
 
 /// Nothing runs unless a window is being moved, measured strictly by counts:

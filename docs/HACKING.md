@@ -12511,6 +12511,9 @@ slot-locking guide keys. Locks follow layout switches, survive window
 additions and closures, transfer on tile swaps, and persist across in-place
 `app_server` reloads (`Layout`).
 
+`ListWindows` reports a window as `settling` while it waits for a buffer,
+glides, or has a move queued with a tiling round.
+
 **Drawing and idle cost.** Every panel dimension (`204 pt` wide, `12 pt`
 padding, `180 × 112 pt` screen well, `20 pt` lock header, `12 pt` divider
 band, `20 pt` row pitch) stays on the 4-point grid so the bitmap lands on

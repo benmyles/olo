@@ -1588,9 +1588,9 @@ pub struct WindowInfo {
     /// menus they open from, likewise.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub popups: Vec<Frame>,
-    /// Its program hasn't yet drawn what it was last asked (a size, a
-    /// state): it is on its way to another frame. Likewise only while it
-    /// is on screen; a window is settled once no window is settling.
+    /// The window's first buffer or requested size is still due, it is
+    /// gliding, or a tiling round still has to move it. Only set while
+    /// the window is on screen.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub settling: bool,
     /// Its place in the stack of the windows on screen, every display's,

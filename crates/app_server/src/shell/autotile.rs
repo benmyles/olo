@@ -4448,6 +4448,9 @@ impl<B: Backend + 'static> AnvilState<B> {
             return;
         }
         self.auto.moving = None;
+        // A grab can redirect the glide from a previous placement under the pointer.
+        // Once let go, the tiler owns the frame.
+        self.glide_stop(w);
         let Some(from) = self.tree_of(w) else { return };
         let Some(output) = self.space.output_under(pointer).next().cloned() else {
             self.auto.dirty = true;

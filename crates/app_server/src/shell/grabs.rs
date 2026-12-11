@@ -33,6 +33,8 @@ pub struct PointerMoveSurfaceGrab<BackendData: Backend + 'static> {
     pub start_data: PointerGrabStartData<AnvilState<BackendData>>,
     pub window: WindowElement,
     pub initial_window_location: Point<i32, Logical>,
+    /// The last pointer position, independent of where the window has drawn.
+    pub last_location: Point<f64, Logical>,
     /// Another window of its app it is over, and where (`window_drop`):
     /// its app is told, and told where it is let go.
     pub over: Option<(WindowElement, Point<f64, Logical>)>,
@@ -60,6 +62,7 @@ impl<BackendData: Backend> PointerGrab<AnvilState<BackendData>> for PointerMoveS
     ) {
         // While the grab is active, no client has pointer focus
         handle.motion(data, None, event);
+        self.last_location = event.location;
 
         let delta = event.location - self.start_data.location;
         if !self.started {
@@ -217,9 +220,7 @@ impl<BackendData: Backend> PointerGrab<AnvilState<BackendData>> for PointerMoveS
             crate::window_drop::tell(&self.window, Some((&onto, at)), true);
         }
         self.window.meta().ghost.set(false);
-        // Where the pointer (or finger) let go of it.
-        let moved = data.space.element_location(&self.window).map(|at| at - self.initial_window_location).unwrap_or_default();
-        data.auto_dropped(&self.window, self.start_data.location + moved.to_f64());
+        data.auto_dropped(&self.window, self.last_location);
     }
 }
 
@@ -227,6 +228,8 @@ pub struct TouchMoveSurfaceGrab<BackendData: Backend + 'static> {
     pub start_data: TouchGrabStartData<AnvilState<BackendData>>,
     pub window: WindowElement,
     pub initial_window_location: Point<i32, Logical>,
+    /// The last position of the finger that started the move.
+    pub last_location: Point<f64, Logical>,
     /// The finger has gone `TOUCH_MOVE_AFTER` from where it touched.
     pub started: bool,
     /// The touch was taken away (a gesture began, the screen went): the
@@ -264,6 +267,7 @@ impl<BackendData: Backend> TouchGrab<AnvilState<BackendData>> for TouchMoveSurfa
             return;
         }
 
+        self.last_location = event.location;
         let delta = event.location - self.start_data.location;
         if !self.started {
             if !past(delta, TOUCH_MOVE_AFTER) {
@@ -332,9 +336,8 @@ impl<BackendData: Backend> TouchGrab<AnvilState<BackendData>> for TouchMoveSurfa
         if data.snap_end(&self.window, how) {
             return;
         }
-        // Where the pointer (or finger) let go of it.
-        let moved = data.space.element_location(&self.window).map(|at| at - self.initial_window_location).unwrap_or_default();
-        data.auto_dropped(&self.window, self.start_data.location + moved.to_f64());
+        let at = if self.cancelled { self.start_data.location } else { self.last_location };
+        data.auto_dropped(&self.window, at);
     }
 }
 
