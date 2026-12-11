@@ -357,6 +357,19 @@ fn agy_trailing_task_box(lines: &[&str]) -> Option<(usize, usize)> {
     agy_task_box_inside(&lines[top + 1..bottom]).then_some((top, bottom))
 }
 
+/// Rows used to read a prompt, dialog, or status. Antigravity's task commands
+/// can contain the words of a chooser. Keep the field's lower rule and the
+/// real footer, skipping the task rows and their lower rule.
+pub fn foreground_rows(agent: Agent, screen: &str) -> Vec<&str> {
+    let mut lines: Vec<&str> = screen.lines().collect();
+    if agent == Agent::Antigravity
+        && let Some((top, bottom)) = agy_trailing_task_box(&lines)
+    {
+        lines.drain(top + 1..=bottom);
+    }
+    lines
+}
+
 /// First row of Antigravity's footer under `field_bottom`: past its trailing task box when one
 /// sits immediately below the field, else right after `field_bottom`.
 fn agy_footer_start(lines: &[&str], field_bottom: usize) -> usize {
@@ -476,7 +489,7 @@ pub struct AgyQuota {
 /// said too ([`AgyQuota::chooser`]): its choices are never the field, so nothing is typed
 /// there by the daemon's typed road, and the caller makes it a person's dialog.
 pub fn agy_quota_line(screen: &str) -> Option<AgyQuota> {
-    let lines: Vec<&str> = screen.lines().collect();
+    let lines = foreground_rows(Agent::Antigravity, screen);
     // (The screen's width, as its widest rule (its field's) says it: a row as wide was cut
     // there by the terminal, mid-word maybe, and runs on into the next with no space.)
     let width = lines.iter().filter(|l| agy_rule(l)).map(|l| l.trim_end().chars().count()).max();
@@ -514,7 +527,7 @@ pub fn agy_quota_line(screen: &str) -> Option<AgyQuota> {
 /// field's rules and its footer onto two rows each, and cuts its line where it ends: what
 /// a person's view in the app does to it), so that nothing is typed into it meanwhile.
 pub fn agy_quota_stands(screen: &str) -> bool {
-    let lines: Vec<&str> = screen.lines().collect();
+    let lines = foreground_rows(Agent::Antigravity, screen);
     let Some(at) = lines.iter().rposition(|l| l.starts_with('⚠')) else { return false };
     let Some((_, end)) = agy_quota_said(&lines, at, None) else { return false };
     let after = &lines[end..];
@@ -558,7 +571,7 @@ fn agy_quota_said(lines: &[&str], at: usize, width: Option<usize>) -> Option<(St
 /// Its status line says "Signing in" and no more ("⠋ Designing
 /// interfaces" has the letters, "⠋ Signing invoices" the start).
 pub fn is_agy_signing_in(screen: &str) -> bool {
-    let lines: Vec<&str> = screen.lines().collect();
+    let lines = foreground_rows(Agent::Antigravity, screen);
     if agy_input_box(&lines).is_some() {
         return false;
     }
@@ -731,7 +744,15 @@ pub fn trust_says_no(label: &str) -> bool {
 /// none of them is one. For whoever is told of the box: "dialog redrawing"
 /// was all that was said of one that stood for minutes (BUG-45).
 pub fn unread_box_question(screen: &str) -> Option<String> {
-    screen.lines().rev().filter(|l| !l.trim().is_empty()).take(24).map(|l| l.trim().trim_start_matches(['│', '┃']).trim()).find_map(|t| {
+    unread_box_question_in(screen.lines().rev())
+}
+
+pub fn unread_box_question_for(agent: Agent, screen: &str) -> Option<String> {
+    unread_box_question_in(foreground_rows(agent, screen).into_iter().rev())
+}
+
+fn unread_box_question_in<'a>(rows: impl Iterator<Item = &'a str>) -> Option<String> {
+    rows.filter(|l| !l.trim().is_empty()).take(24).map(|l| l.trim().trim_start_matches(['│', '┃']).trim()).find_map(|t| {
         let tl = t.to_ascii_lowercase();
         (tl.ends_with('?') && (tl.starts_with("do you want to ") || tl.starts_with("would you like to ") || tl.starts_with("run this command") || tl.starts_with("allow "))).then(|| t.to_owned())
     })
@@ -744,10 +765,14 @@ pub fn unread_box_question(screen: &str) -> Option<String> {
 /// spinner or idle chat prompt, nor on a genuine non-approval chooser
 /// (`Which database?` or a plan chooser with an actual `Keep planning` choice).
 pub fn has_approval_fragment(agent: Agent, screen: &str) -> bool {
-    if parse_folder_trust(screen).is_some() || parse_approval(agent, screen).is_some() {
+    let lines = foreground_rows(agent, screen);
+    if parse_folder_trust_rows(&lines).is_some() || parse_tool_approval_rows(agent, &lines).is_some() {
         return false;
     }
-    let lines: Vec<&str> = screen.lines().collect();
+    approval_fragment_in(agent, &lines)
+}
+
+fn approval_fragment_in(agent: Agent, lines: &[&str]) -> bool {
     let non_empty: Vec<&str> = lines.iter().map(|l| l.trim()).filter(|l| !l.is_empty()).collect();
     let tail_joined = |n: usize| -> String {
         let start = non_empty.len().saturating_sub(n);
@@ -757,9 +782,9 @@ pub fn has_approval_fragment(agent: Agent, screen: &str) -> bool {
     let bottom6 = tail_joined(6);
     let navigated = bottom10.contains("↑/↓ navigate") || agent == Agent::Antigravity;
     let marks: &[char] = if navigated { &['❯', '›', '>'] } else { &['❯', '›'] };
-    let prompt_idxs = prompt_line_indices(agent, &lines);
-    let input_spans = ruled_input_box_spans(&lines);
-    let agy_box = (agent == Agent::Antigravity).then(|| agy_input_box(&lines)).flatten();
+    let prompt_idxs = prompt_line_indices(agent, lines);
+    let input_spans = ruled_input_box_spans(lines);
+    let agy_box = (agent == Agent::Antigravity).then(|| agy_input_box(lines)).flatten();
     let bottom_input_box_top = agy_box.map(|(t, _, _)| t).or_else(|| input_spans.last().map(|&(t, _)| t));
     // For unruled screens (e.g. Codex), the bottom active prompt line also
     // bounds historical scrollback so echoed `› 1. Yes` above an idle `› `
@@ -983,17 +1008,14 @@ pub fn has_approval_fragment(agent: Agent, screen: &str) -> bool {
 /// prose (e.g. `"Do you want to keep the old API?"` or `"esc to cancel"`
 /// in docs or test logs) is never misclassified as `Blocked` or `Working`.
 pub fn classify(agent: Agent, screen: &str) -> State {
-    let non_empty: Vec<&str> = screen.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
-    let tail_joined = |n: usize| -> String {
-        let start = non_empty.len().saturating_sub(n);
-        non_empty[start..].join("\n").to_ascii_lowercase()
-    };
     if agent == Agent::Antigravity {
         // (A question of its own has its foot, a folder's trust among
         // them, or its box. Its words alone in a draft, "> Yes, I trust
         // this folder", are no question: read as one here, Auto Approve
         // sent the draft. A code review, 2026-11-27.)
-        if non_empty.iter().rev().take(8).any(|l| agy_chooser_foot(l)) || parse_approval(agent, screen).is_some() || has_approval_fragment(agent, screen) {
+        let rows = foreground_rows(agent, screen);
+        let chooser = rows.iter().rev().filter(|l| !l.trim().is_empty()).take(8).any(|l| agy_chooser_foot(l));
+        if chooser || parse_folder_trust_rows(&rows).is_some() || parse_tool_approval_rows(agent, &rows).is_some() || approval_fragment_in(agent, &rows) {
             return State::Blocked;
         }
         // Its work is read round its input field alone (`agy_input_box`):
@@ -1014,6 +1036,11 @@ pub fn classify(agent: Agent, screen: &str) -> State {
         let spinning = agy_spinner_above(&lines, top);
         return if hinted || spinning { State::Working } else { State::Idle };
     }
+    let non_empty: Vec<&str> = screen.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    let tail_joined = |n: usize| -> String {
+        let start = non_empty.len().saturating_sub(n);
+        non_empty[start..].join("\n").to_ascii_lowercase()
+    };
     if parse_folder_trust(screen).is_some() || parse_approval(agent, screen).is_some() {
         return State::Blocked;
     }
@@ -1765,7 +1792,7 @@ pub fn approvable_for(agent: Agent, screen: &str) -> Option<Ask> {
     if feedback_draft_in_front(agent, screen) || parse_survey(agent, screen).is_some() || has_strong_survey_fragment(agent, screen) {
         return None;
     }
-    if let Some(trust) = parse_folder_trust(screen) {
+    if let Some(trust) = parse_folder_trust_for(agent, screen) {
         return trust_ask(&trust);
     }
     let asked = parse_approval(agent, screen)?;
@@ -1800,7 +1827,7 @@ pub fn approvable_for(agent: Agent, screen: &str) -> Option<Ask> {
 /// 2026-11-27). One pass over the rows and nothing parsed: asked of every
 /// reading, it costs that (`the_cost_of_reading_a_box`).
 pub fn question_above(agent: Agent, bottom: &str) -> bool {
-    let lines: Vec<&str> = bottom.lines().collect();
+    let lines = foreground_rows(agent, bottom);
     let answer = |l: &str| {
         let t = l.trim_start().trim_start_matches(['❯', '›', '>']).trim_start();
         t.split_once(". ").is_some_and(|(n, rest)| !n.is_empty() && n.len() <= 2 && n.bytes().all(|b| b.is_ascii_digit()) && !rest.trim().is_empty())
@@ -2020,7 +2047,7 @@ pub fn has_strong_survey_fragment(agent: Agent, screen: &str) -> bool {
         Agent::Antigravity => ("How's the CLI experience so far?", "[1] Good", "[2]", "[0] Skip"),
         Agent::Codex => return false,
     };
-    let lines: Vec<&str> = screen.lines().collect();
+    let lines = foreground_rows(agent, screen);
     let input_spans = ruled_input_box_spans(&lines);
     let mut seen = 0usize;
     for (i, line) in lines.iter().enumerate().rev() {
@@ -2056,7 +2083,7 @@ pub fn has_survey_fragment(agent: Agent, screen: &str) -> bool {
         Agent::Antigravity => ("[1] Good", "[0] Skip", 3usize),
         Agent::Codex => return false,
     };
-    let lines: Vec<&str> = screen.lines().collect();
+    let lines = foreground_rows(agent, screen);
     let input_spans = ruled_input_box_spans(&lines);
     let mut seen = 0usize;
     for (i, line) in lines.iter().enumerate().rev() {
@@ -2778,7 +2805,16 @@ fn confirm_foot_under(lines: &[&str], last: usize) -> bool {
 /// directory-trust safety dialog and reports exact cursor & trust indices.
 pub fn parse_folder_trust(screen: &str) -> Option<FolderTrustPrompt> {
     let lines: Vec<&str> = screen.lines().collect();
-    let input_spans = ruled_input_box_spans(&lines);
+    parse_folder_trust_rows(&lines)
+}
+
+/// Read a folder-trust dialog in the foreground of a known harness.
+pub fn parse_folder_trust_for(agent: Agent, screen: &str) -> Option<FolderTrustPrompt> {
+    parse_folder_trust_rows(&foreground_rows(agent, screen))
+}
+
+fn parse_folder_trust_rows(lines: &[&str]) -> Option<FolderTrustPrompt> {
+    let input_spans = ruled_input_box_spans(lines);
     let in_draft_box = |i: usize, trimmed: &str| trimmed.starts_with("│ >") || trimmed.starts_with("│ ❯") || line_in_spans(i, &input_spans);
 
     // Evaluate trust headers and questions strictly OUTSIDE any ruled chat
@@ -2865,7 +2901,7 @@ pub fn parse_folder_trust(screen: &str) -> Option<FolderTrustPrompt> {
     // daemon trusts by itself. Unread, it was taken for a nameless question, and an agent's
     // keys could answer it.)
     let pair = |yes: &str, no: &str| choices.iter().any(|(_, _, c)| normalize_choice_text(c).starts_with(yes)) && choices.iter().any(|(_, _, c)| normalize_choice_text(c) == no);
-    let cut_short = !asked && (pair("yes, i trust this folder", "no, exit") || pair(CODEX_TRUST_YES, CODEX_TRUST_NO)) && confirm_foot_under(&lines, last_choice_idx);
+    let cut_short = !asked && (pair("yes, i trust this folder", "no, exit") || pair(CODEX_TRUST_YES, CODEX_TRUST_NO)) && confirm_foot_under(lines, last_choice_idx);
     if !has_no || !(asked || cut_short) {
         return None;
     }
@@ -2980,16 +3016,21 @@ pub fn parse_folder_trust(screen: &str) -> Option<FolderTrustPrompt> {
 /// Unlike `approvable()`, returns choices even when the cursor is not on choice 1, and labels
 /// each choice semantically (`Once`, `AllowSession`, `DontAskAgain`, `SwitchMode`, `No`, `Other`).
 pub fn parse_approval(agent: Agent, screen: &str) -> Option<ApprovalPrompt> {
-    if parse_folder_trust(screen).is_some() {
+    let lines = foreground_rows(agent, screen);
+    if parse_folder_trust_rows(&lines).is_some() {
         return None;
     }
+    parse_tool_approval_rows(agent, &lines)
+}
+
+fn parse_tool_approval_rows(agent: Agent, lines: &[&str]) -> Option<ApprovalPrompt> {
     // (Its countdown, where its CLI shows one, is read and set aside
     // first: it is no part of the box, its command, its last answer or
     // its key, which would otherwise change with every second of it.)
-    let all: Vec<&str> = screen.lines().collect();
-    // (Claude Code's alone: another CLI's box keeps every row it shows.)
-    let (lines, auto_block_secs) = if agent == Agent::Claude { without_auto_block(&all) } else { (all.clone(), None) };
-    let navigated = screen.contains("↑/↓ Navigate") || agent == Agent::Antigravity;
+    // (Claude Code alone draws the countdown.)
+    let (without_countdown, auto_block_secs) = if agent == Agent::Claude { without_auto_block(lines) } else { (Vec::new(), None) };
+    let lines = if agent == Agent::Claude { &without_countdown } else { lines };
+    let navigated = agent == Agent::Antigravity || lines.iter().any(|line| line.contains("↑/↓ Navigate"));
     let marks: &[char] = if navigated { &['❯', '›', '>'] } else { &['❯', '›'] };
     let parse_numbered = |raw: &str| -> Option<(bool, u32, String)> {
         let t = raw.trim();
@@ -3634,7 +3675,8 @@ pub fn codex_questions(screen: &str) -> Option<CodexQuestions> {
 /// Detects whether a genuine interactive question / non-approval chooser is active on screen
 /// (never fires on transient `"esc to cancel"`, idle prompt lines, or prose mentioning `"enter to confirm"`).
 pub fn parse_question(agent: Agent, screen: &str) -> Option<String> {
-    if let Some(trust) = parse_folder_trust(screen) {
+    let lines = foreground_rows(agent, screen);
+    if let Some(trust) = parse_folder_trust_rows(&lines) {
         return Some(match trust.folder {
             Some(f) => format!("Trust folder {f}?"),
             None => "Trust this folder?".into(),
@@ -3648,10 +3690,9 @@ pub fn parse_question(agent: Agent, screen: &str) -> Option<String> {
     {
         return Some(asked.describe());
     }
-    if parse_approval(agent, screen).is_some() || has_approval_fragment(agent, screen) {
+    if parse_tool_approval_rows(agent, &lines).is_some() || approval_fragment_in(agent, &lines) {
         return None;
     }
-    let lines: Vec<&str> = screen.lines().collect();
     let non_empty: Vec<&str> = lines.iter().map(|l| l.trim()).filter(|l| !l.is_empty()).collect();
     if agent == Agent::Codex
         && let Some(menu) = codex_wait_menu(&non_empty)
@@ -3715,7 +3756,7 @@ pub fn parse_api_error(agent: Agent, screen: &str) -> Option<String> {
     if classify(agent, screen) == State::Working {
         return None;
     }
-    let lines: Vec<&str> = screen.lines().collect();
+    let lines = foreground_rows(agent, screen);
     let prompt_idxs = prompt_line_indices(agent, &lines);
     let mut seen_non_chrome = 0usize;
     for (idx, raw) in lines.iter().enumerate().rev() {
@@ -3778,8 +3819,15 @@ pub fn parse_api_error(agent: Agent, screen: &str) -> Option<String> {
 
 /// Parses usage percentage and rate-limit banners from an agent's live screen footer/status bar.
 pub fn parse_usage(screen: &str) -> Option<UsageInfo> {
-    let tail: Vec<&str> = screen.lines().rev().map(str::trim).filter(|l| !l.is_empty()).take(6).collect();
-    for line in tail {
+    parse_usage_in(screen.lines().rev())
+}
+
+pub fn parse_usage_for(agent: Agent, screen: &str) -> Option<UsageInfo> {
+    parse_usage_in(foreground_rows(agent, screen).into_iter().rev())
+}
+
+fn parse_usage_in<'a>(rows: impl Iterator<Item = &'a str>) -> Option<UsageInfo> {
+    for line in rows.map(str::trim).filter(|l| !l.is_empty()).take(6) {
         let low = line.to_ascii_lowercase();
         let is_limit_hit = low.contains("you've hit your limit")
             || low.contains("hit your usage limit")
@@ -5598,6 +5646,37 @@ mod tests {
         assert_eq!(classify(Agent::Antigravity, &approval_over_task), State::Blocked);
         assert!(!at_prompt(Agent::Antigravity, &approval_over_task));
         assert!(parse_approval(Agent::Antigravity, &approval_over_task).is_some());
+    }
+
+    const AGY_CHOOSER_WORDS_IN_TASK: &str = "  ● [22:12:22] printf ' Enter to select · esc to cancel\n    Do you want to proceed?\n    ❯ 1. Yes\n    ↑/↓ Navigate ·' … running";
+
+    #[test]
+    fn antigravity_task_box_words_do_not_open_a_chooser() {
+        let rule = "─".repeat(60);
+        let screen = format!(
+            "● Done.\n{rule}\n>\n{rule}\n{AGY_CHOOSER_WORDS_IN_TASK}\n{rule}\n? for shortcuts · 1 task(s) · /tasks\n"
+        );
+        let agy = Agent::Antigravity;
+        assert_eq!(classify(agy, &screen), State::Idle);
+        assert!(at_prompt(agy, &screen));
+        assert!(parse_question(agy, &screen).is_none());
+        assert!(parse_approval(agy, &screen).is_none());
+        assert!(!has_approval_fragment(agy, &screen));
+        assert!(!question_above(agy, &screen));
+    }
+
+    #[test]
+    fn antigravity_approval_over_task_box_keeps_its_own_question_and_choices() {
+        let rule = "─".repeat(60);
+        let screen = format!(
+            "{rule}\nRun this command?\n> 1. Yes, run command\n  2. No, cancel\n  ↑/↓ Navigate · enter Select\n{rule}\n{AGY_CHOOSER_WORDS_IN_TASK}\n{rule}\n? for shortcuts · 1 task(s) · /tasks\n"
+        );
+        let agy = Agent::Antigravity;
+        assert_eq!(classify(agy, &screen), State::Blocked);
+        assert!(!at_prompt(agy, &screen));
+        let approval = parse_approval(agy, &screen).expect("approval above the task box");
+        assert_eq!(approval.question, "Run this command?");
+        assert_eq!(approval.choices.iter().map(|c| c.label.as_str()).collect::<Vec<_>>(), ["Yes, run command", "No, cancel"]);
     }
 
     /// The words of a failure, where an agent that says it failed has them on its screen.

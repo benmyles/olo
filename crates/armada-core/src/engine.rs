@@ -675,8 +675,8 @@ impl PersonsDialog {
     /// The dialog on `screen` (the reader's own word), where `cli` is a harness the shared
     /// reader reads.
     fn on_screen(cli: CliKind, screen: &str) -> Option<PersonsDialog> {
-        crate::harness::screen_agent(cli)?;
-        if let Some(trust) = olo_agent_screen::parse_folder_trust(screen) {
+        let agent = crate::harness::screen_agent(cli)?;
+        if let Some(trust) = olo_agent_screen::parse_folder_trust_for(agent, screen) {
             return Some(PersonsDialog::Trust { folder: trust.folder });
         }
         if cli == CliKind::Codex {
@@ -2275,7 +2275,8 @@ impl ArmadaEngine {
                             && asked.tool.as_deref() == Some(crate::harness::TRUST_TOOL)
                             && !persons_terminal(&stored)
                         {
-                            let trust = olo_agent_screen::parse_folder_trust(&bottom);
+                            let trust = crate::harness::screen_agent(stored.manifest.cli)
+                                .and_then(|agent| olo_agent_screen::parse_folder_trust_for(agent, &bottom));
                             // (Its own folder whatever its settings bring, Codex's as Claude
                             // Code's: its start's line says what they run (ARMADA-HOST-21, R1).)
                             let its_own = trust.as_ref().is_some_and(|t| trust_is_its_own(t, &stored.manifest.cwd, &eng.home_dir, &eng.chosen_folders(&stored)));
@@ -7378,7 +7379,7 @@ impl ArmadaEngine {
             // "No, exit": its answer is chosen by the mark, seen where it is meant to be.)
             if box_.tool.as_deref() == Some(crate::harness::TRUST_TOOL) {
                 let at = box_.choices.iter().position(|c| c.index == choice_index).unwrap_or_default();
-                self.press_trust_choice(&sess, box_, at).map_err(|why| ("not_answered".to_owned(), why))?;
+                self.press_trust_choice(ag.manifest.cli, &sess, box_, at).map_err(|why| ("not_answered".to_owned(), why))?;
             } else {
                 let _ = sess.write_input(format!("{choice_index}\r").into_bytes());
             }
@@ -8556,12 +8557,19 @@ impl ArmadaEngine {
     /// [`TRUST_KEY_SEEN_WITHIN`]; else nothing is chosen. Its choices have no numbers, and a
     /// digit it doesn't read lands nowhere anyone meant. Nothing is sent while a key sent to
     /// it a moment ago (by the watch, or an answer before) hasn't shown what it did.
-    fn press_trust_choice(&self, sess: &olo_armada_pty::PtySession, box_: &olo_armada_proto::ApprovalBox, at: usize) -> Result<(), String> {
+    fn press_trust_choice(&self, cli: CliKind, sess: &olo_armada_pty::PtySession, box_: &olo_armada_proto::ApprovalBox, at: usize) -> Result<(), String> {
         if at >= box_.choices.len() {
             return Err("its folder-trust dialog has no such answer".into());
         }
         let key = (sess.tree_id.clone(), sess.handle.clone());
-        let mark_now = || crate::harness::choices_shown(box_, &sess.active_bottom_text(40)).ok_or_else(|| "its folder-trust dialog is no longer on its screen".to_owned());
+        let mark_now = || {
+            let screen = sess.active_bottom_text(40);
+            let shown = match crate::harness::screen_agent(cli) {
+                Some(agent) => crate::harness::choices_shown_in(box_, &olo_agent_screen::foreground_rows(agent, &screen)),
+                None => crate::harness::choices_shown(box_, &screen),
+            };
+            shown.ok_or_else(|| "its folder-trust dialog is no longer on its screen".to_owned())
+        };
         {
             let mut runs = self.runs.lock().unwrap_or_else(|e| e.into_inner());
             let marks = runs.entry(key.clone()).or_insert_with(RunMarks::new);
@@ -22050,7 +22058,10 @@ def draw():
                 head + rule + "\r\n" +
                 prompt_line + "\r\n" +
                 rule + "\r\n" +
-                "  ● [22:12:22] /var/tmp/olo-armada-lead/slot-run build … running\r\n" +
+                "  ● [22:12:22] printf ' Enter to select · esc to cancel\r\n"
+                "    Do you want to proceed?\r\n"
+                "    ❯ 1. Yes\r\n"
+                "    ↑/↓ Navigate ·' … running\r\n" +
                 rule + "\r\n" +
                 "? for shortcuts      auto · Gemini 4 Neon · xhigh · 1 task(s) · /tasks\r\n"
             )
@@ -22592,8 +22603,8 @@ while True:
     }
 
     /// A message sent to an Antigravity agent showing its background task box under an empty
-    /// input field is typed and delivered (not held behind `PersonsDraft`), while a real draft
-    /// typed over that same task box still keeps messages held.
+    /// input field is typed and delivered. Chooser words in the task command raise no question,
+    /// while a real draft typed over that same task box still keeps messages held.
     #[test]
     fn antigravity_message_is_typed_when_task_box_sits_under_empty_field() {
         let (eng, dir) = test_engine();
@@ -22615,22 +22626,25 @@ while True:
         assert!(ask(&eng, &CallerContext::operator(), Request::AgentUpsert { manifest: ag, start_now: false }).ok);
         assert!(ask(&eng, &CallerContext::operator(), Request::AgentStart { tree_id: "site".into(), handle: "ag-task".into() }).ok);
 
-        until("ag-task idle with task box", 10, &|| {
-            eng.db.get_agent("site", "ag-task").is_ok_and(|a| matches!(a.state, AgentState::Idle))
+        until("ag-task task box classified", PTY_TEST_HANG_GUARD_SECS, &|| {
+            eng.db.get_agent("site", "ag-task").is_ok_and(|a| matches!(a.state, AgentState::Idle | AgentState::WaitingQuestion(_) | AgentState::WaitingApproval(_)))
                 && eng.ptys.get("site", "ag-task").is_some_and(|s| s.active_bottom_text(40).contains("1 task(s) · /tasks"))
         });
+        let state = eng.db.get_agent("site", "ag-task").unwrap().state;
+        assert_eq!(state, AgentState::Idle, "chooser words in the task must leave the field idle");
 
         let receipt = send_from_lead(&eng, "ag-task", "deliver past task box");
         assert!(matches!(receipt.status, DeliveryStatus::Delivered | DeliveryStatus::StoredInInbox), "{receipt:?}");
-        until("ag-task received message past task box", 15, &|| {
+        until("ag-task received message past task box", PTY_TEST_HANG_GUARD_SECS, &|| {
             kept_ids(&eng, "ag-task").is_empty()
                 && std::fs::read_to_string(work.join("ag-task-typed")).unwrap_or_default().contains("deliver past task box")
         });
+        assert!(events_of(&eng, EventKind::QuestionNeeded).is_empty());
 
         // With an actual draft typed over the same task box, a new message stays kept as PersonsDraft.
         std::fs::write(work.join("ag-task-draft"), "half typed note").unwrap();
         std::fs::write(work.join("ag-task-redraw"), "1").unwrap();
-        until("ag-task drew draft over task box", 10, &|| {
+        until("ag-task drew draft over task box", PTY_TEST_HANG_GUARD_SECS, &|| {
             eng.ptys.get("site", "ag-task").is_some_and(|s| s.active_bottom_text(40).contains("half typed note"))
         });
         let held = send_from_lead(&eng, "ag-task", "must wait behind draft");

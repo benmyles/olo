@@ -41190,7 +41190,10 @@ Seen on Codex 0.174 against `tools/dev/mock-openai` and on Antigravity
   /tasks` footer) under its input box, `agy_input_box` stops at the rule
   above the task box so an empty field is still read as empty (not as a
   person's draft), real drafts containing dashes remain intact, and footer
-  hints are read below the task box. The watch loop (`ArmadaEngine::agy_survey_look`) sends `0`
+  hints are read below the task box. The dialog readers skip the background
+  task rows, so a command containing `Enter to select` or a numbered choice
+  cannot block delivery. A chooser drawn above the task box still holds the
+  keyboard. The watch loop (`ArmadaEngine::agy_survey_look`) sends `0`
   (Skip, never sending feedback) once per showing after re-checking a fresh
   full screen, records one `daemon_notice` with no Activity item, and falls
   back to Esc once if `0` leaves the survey on screen for 3 subsequent
