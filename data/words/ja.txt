@@ -24189,3 +24189,24 @@ Event
 
 New Event
 新規予定
+
+Change
+変更
+
+Change “{}”
+「{}」の変更
+
+Delete “{}”
+「{}」の削除
+
+Move “{}”
+「{}」の移動
+
+New Event “{}”
+新規予定「{}」
+
+Reply to “{}”
+「{}」への返信
+
+Resize “{}”
+「{}」の長さの変更

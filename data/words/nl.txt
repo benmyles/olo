@@ -24423,3 +24423,24 @@ Afspraak
 
 New Event
 Nieuwe afspraak
+
+Change
+Wijzigen
+
+Change “{}”
+Wijziging van ‘{}’
+
+Delete “{}”
+Verwijdering van ‘{}’
+
+Move “{}”
+Verplaatsing van ‘{}’
+
+New Event “{}”
+Nieuwe afspraak ‘{}’
+
+Reply to “{}”
+Antwoord op ‘{}’
+
+Resize “{}”
+Duurwijziging van ‘{}’

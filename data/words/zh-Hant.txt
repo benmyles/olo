@@ -24189,3 +24189,24 @@ Event
 
 New Event
 新增行程
+
+Change
+更改
+
+Change “{}”
+更改「{}」
+
+Delete “{}”
+刪除「{}」
+
+Move “{}”
+移動「{}」
+
+New Event “{}”
+新增行程「{}」
+
+Reply to “{}”
+回覆「{}」
+
+Resize “{}”
+更改「{}」的長度

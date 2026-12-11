@@ -24189,3 +24189,24 @@ Event
 
 New Event
 新建日程
+
+Change
+更改
+
+Change “{}”
+更改“{}”
+
+Delete “{}”
+删除“{}”
+
+Move “{}”
+移动“{}”
+
+New Event “{}”
+新建日程“{}”
+
+Reply to “{}”
+回复“{}”
+
+Resize “{}”
+更改“{}”的时长

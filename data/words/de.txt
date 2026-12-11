@@ -24423,3 +24423,24 @@ Termin
 
 New Event
 Neuer Termin
+
+Change
+Ändern
+
+Change “{}”
+Änderung an „{}“
+
+Delete “{}”
+Löschen von „{}“
+
+Move “{}”
+Verschieben von „{}“
+
+New Event “{}”
+Neuer Termin „{}“
+
+Reply to “{}”
+Antwort auf „{}“
+
+Resize “{}”
+Daueränderung an „{}“

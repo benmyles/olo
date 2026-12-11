@@ -24423,3 +24423,24 @@ Evento
 
 New Event
 Nuovo evento
+
+Change
+Modifica
+
+Change “{}”
+Modifica di «{}»
+
+Delete “{}”
+Eliminazione di «{}»
+
+Move “{}”
+Spostamento di «{}»
+
+New Event “{}”
+Nuovo evento «{}»
+
+Reply to “{}”
+Risposta a «{}»
+
+Resize “{}”
+Modifica della durata di «{}»

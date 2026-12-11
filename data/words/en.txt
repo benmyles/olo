@@ -8062,3 +8062,10 @@ Sun
 {1} {0}
 Event
 New Event
+Change
+Change “{}”
+Delete “{}”
+Move “{}”
+New Event “{}”
+Reply to “{}”
+Resize “{}”

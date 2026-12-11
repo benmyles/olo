@@ -24189,3 +24189,24 @@ Event
 
 New Event
 새 일정
+
+Change
+변경
+
+Change “{}”
+‘{}’ 변경
+
+Delete “{}”
+‘{}’ 삭제
+
+Move “{}”
+‘{}’ 이동
+
+New Event “{}”
+새 일정 ‘{}’
+
+Reply to “{}”
+‘{}’에 답장
+
+Resize “{}”
+‘{}’ 길이 변경

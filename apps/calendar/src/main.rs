@@ -1139,7 +1139,7 @@ impl Calendar {
             return;
         };
         let verb = if edit.answer.is_some() { "Reply to" } else { "Change" };
-        self.naming = Some((olo_kit::words::tr(verb).to_owned(), olo_kit::undo::Purpose::Do));
+        self.naming = Some((verb.to_owned(), olo_kit::undo::Purpose::Do));
         self.write(cal, sync::Job::Reply(invitation.href, sync::Reply::Set { id: invitation.id, only_this, edit }), cx);
     }
 
@@ -1461,7 +1461,7 @@ impl Calendar {
         let job = match target.id.filter(|_| only_this) {
             Some(id) => {
                 let guest = target.guest;
-                self.naming = Some((olo_kit::words::tr("Delete").to_owned(), olo_kit::undo::Purpose::Do));
+                self.naming = Some(("Delete".to_owned(), olo_kit::undo::Purpose::Do));
                 sync::Job::Change(target.href, Box::new(move |c| edit::remove_one(c, &id, &zone, guest)))
             }
             None => sync::Job::Remove(target.href),
@@ -1785,6 +1785,8 @@ impl Calendar {
             Mode::Month => ("Month", "Previous Month", "Next Month"),
         };
         let _ = step;
+        let undo = self.history.next_undo().map(|step| olo_kit::words::of_said(&step.name));
+        let redo = self.history.next_redo().map(|step| olo_kit::words::of_said(&step.name));
         vec![
             Menu::new("File")
                 .app_items(Some("calendar"))
@@ -1795,8 +1797,7 @@ impl Calendar {
                 .key("r")
                 .enabled(!self.sources.is_empty())
                 .close_quit(),
-            self.history
-                .edit_items(Menu::new("Edit"))
+            olo_kit::undo::edit_items_named(Menu::new("Edit"), undo.as_deref(), redo.as_deref())
                 .separator()
                 // (Find… alone: ⌘F puts the caret in the search field,
                 // and what's found is a list, with no next to go to.)
