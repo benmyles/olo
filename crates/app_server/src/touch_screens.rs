@@ -15,7 +15,8 @@ use std::path::Path;
 use smithay::backend::input::TouchSlot;
 
 /// Slots each touch screen has to itself: the first keeps its own
-/// numbers, the second's start at 64, the third's at 128.
+/// numbers, the next one's start at 64, the one after at 128, and so on
+/// for as many screens as are plugged in.
 const SLOTS: u32 = 64;
 
 /// One touch screen.
@@ -112,6 +113,18 @@ mod tests {
         assert_eq!(i32::from(screens.slot("bottom", TouchSlot::from(None))), -1);
         assert_eq!(screens.output_of("bottom"), Some("DSI-1"));
         assert_eq!(screens.output_of("gone"), None);
+    }
+
+    #[test]
+    fn any_number_of_screens() {
+        let mut screens = TouchScreens::default();
+        for n in 0..5 {
+            screens.add(format!("screen-{n}"), Some(format!("DSI-{n}")));
+        }
+        // Each screen's slot 0 is its own: 0, 64, 128, 192, 256.
+        let zeros: Vec<i32> = (0..5).map(|n| i32::from(screens.slot(&format!("screen-{n}"), slot(0)))).collect();
+        assert_eq!(zeros, [0, 64, 128, 192, 256]);
+        assert_eq!(screens.output_of("screen-4"), Some("DSI-4"));
     }
 
     #[test]
