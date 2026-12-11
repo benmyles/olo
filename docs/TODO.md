@@ -13,6 +13,50 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 12:02 UTC, 2026-12-11: Calendar replies wait for Save, and ask before answering a whole series
+
+- Ben (07:55 UTC): changing Going to No on one event answered every
+  future one with no choice, and the change happened in the menu, before
+  Save; perhaps once a Yes became a No. `9c98c0be3`, `4a719c3d3` and
+  `cd0216390`, builder-15, Codex. This is the first part of request 154.
+  A close QA of all of Calendar comes next.
+  - Before changing anything, builder-15 reproduced it on main against a
+    stand-in CalDAV server. One No in the menu sent a PUT before Save,
+    and Cancel didn't take it back. It declined the series and a moved
+    occurrence for both of the person's invited accounts. A server that
+    rewrites the stored copy made a Yes show as Accepted, then as Maybe
+    after Refresh. No path turned a Yes straight into a No. Stale menu
+    positions could swap Yes with Maybe, or Maybe with No.
+  - Going now waits for Save, and Cancel or closing the window discards
+    it. For a repeating invitation, Save asks: Only This One (the
+    default) or All of Them. Only This One writes the occurrence under
+    its original recurrence ID. All of Them writes the series and every
+    occurrence that invites the account. Edit ▸ Reply asks the same way.
+  - A reply changes only the account's own guest line (`PARTSTAT`) in
+    that account's copy. A conditional PUT is followed by a read of the
+    server's stored copy before Calendar shows the result. Undo and Redo
+    put back only what the reply changed.
+  - On main, a guest's Reminder Save went through the organizer's write
+    and raised the organizer's `SEQUENCE`. A guest's Reminder now goes
+    in the same guest-only write as Going, with the same scope. It
+    leaves the one reminder chosen, or none, and keeps alarms at a date
+    or before the end. Undo compares reminders by their times, because
+    Google's CalDAV rewrites an alarm's wording and spelling when it
+    stores it.
+  - My review asked for changes twice: first to keep the guest's
+    Reminder and put back the User's Guide's dropped facts, then for
+    Undo across a server's rewrite and for two reminders. A guest's
+    Delete still raises the organizer's `SEQUENCE` and is part of the QA.
+  - builder-15: 70 tests passed, 1 ignored (Calendar's engine 32 and 1
+    integration, the app 37). Each new test failed on the code before
+    its fix. Tiled lint in English and German: 0 errors. My run on the
+    landed code: the same 70 passed, 0 failed, 1 ignored. Calendar's
+    tiled lint at 1×, 1.5× and 2×: 0 errors in English and German.
+- Next in 154, the QA: German dates and month names come out in English
+  (the kit's MonthGrid and `Day::said`, Calendar's editor), the editor's
+  title "Event" and its Undo names are English, the German Repeats label
+  is wider than its column, and a guest's Delete.
+
 ### 11:08 UTC, 2026-12-11: the live lint, snap-check and chord-check go by what the app and app_server say, not the clock
 
 - In the German Out of Quota fixture at 2×, six decisions arrived during
