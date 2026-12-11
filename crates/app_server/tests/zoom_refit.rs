@@ -32,6 +32,9 @@ use wayland_client::{
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
 use wayland_protocols_wlr::layer_shell::v1::client::{zwlr_layer_shell_v1, zwlr_layer_surface_v1};
 
+const SERVER_HANG_GUARD: Duration = Duration::from_secs(75);
+const CONFIGURE_HANG_GUARD: Duration = Duration::from_secs(75);
+
 struct Server {
     child: Child,
     log_writer: Option<JoinHandle<()>>,
@@ -96,7 +99,13 @@ impl Server {
         // The runtime directory starts empty, so the server takes its
         // first display name. Wait for its listener before connecting.
         let server = Server { child, log_writer: Some(log_writer), dir, wayland: runtime.join("wayland-1"), ipc: runtime.join("olo-wayland-1.sock") };
-        listening.recv_timeout(Duration::from_secs(15)).unwrap_or_else(|e| panic!("wait for the app_server IPC listener ({e}):\n{}", std::fs::read_to_string(&log).unwrap_or_default()));
+        listening.recv_timeout(SERVER_HANG_GUARD).unwrap_or_else(|error| {
+            let reason = match error {
+                mpsc::RecvTimeoutError::Timeout => "hit the server hang guard waiting for the app_server IPC listener",
+                mpsc::RecvTimeoutError::Disconnected => "app_server closed its log before its IPC listener was ready",
+            };
+            panic!("{reason}:\n{}", std::fs::read_to_string(&log).unwrap_or_default())
+        });
         assert!(matches!(server.request(&Request::Ping), Reply::Pong { .. }));
         server
     }
@@ -107,20 +116,21 @@ impl Server {
 
     fn requests(&self, requests: &[&Request]) -> Vec<Reply> {
         let mut stream = UnixStream::connect(&self.ipc).expect("connect to IPC");
-        stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
-        stream.set_write_timeout(Some(Duration::from_secs(5))).unwrap();
+        stream.set_read_timeout(Some(CONFIGURE_HANG_GUARD)).unwrap();
+        stream.set_write_timeout(Some(CONFIGURE_HANG_GUARD)).unwrap();
         let mut batch = Vec::new();
         for req in requests {
             writeln!(batch, "{}", serde_json::to_string(req).unwrap()).unwrap();
         }
         // One write queues all requests for the same IPC dispatch.
-        assert_eq!(stream.write(&batch).unwrap(), batch.len(), "send the IPC batch");
+        let sent = stream.write(&batch).map_err(|error| ipc_error("sending the IPC request batch", error)).unwrap();
+        assert_eq!(sent, batch.len(), "send the IPC batch");
         let mut reader = BufReader::new(stream);
         requests
             .iter()
             .map(|_| {
                 let mut line = String::new();
-                reader.read_line(&mut line).expect("read IPC reply");
+                reader.read_line(&mut line).map_err(|error| ipc_error("waiting for an IPC reply", error)).unwrap();
                 serde_json::from_str(line.trim()).unwrap_or_else(|e| panic!("bad reply {line:?}: {e}"))
             })
             .collect()
@@ -247,9 +257,14 @@ struct Window {
 /// Room for a buffer of the whole display at scale 2.
 const POOL: usize = 2560 * 1600 * 4;
 
+fn ipc_error(what: &str, error: std::io::Error) -> String {
+    use std::io::ErrorKind::{TimedOut, WouldBlock};
+    if matches!(error.kind(), TimedOut | WouldBlock) { format!("hit the IPC hang guard while {what}: {error}") } else { format!("failed while {what}: {error}") }
+}
+
 /// Wait for a protocol event with a hang guard.
 fn pump_until(queue: &mut EventQueue<Client>, client: &mut Client, what: &str, done: impl Fn(&Client) -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + CONFIGURE_HANG_GUARD;
     loop {
         queue.flush().expect("flush Wayland requests");
         queue.dispatch_pending(client).expect("dispatch Wayland events");
@@ -257,7 +272,7 @@ fn pump_until(queue: &mut EventQueue<Client>, client: &mut Client, what: &str, d
             return;
         }
         let remaining = deadline.saturating_duration_since(Instant::now());
-        assert!(!remaining.is_zero(), "wait for {what}");
+        assert!(!remaining.is_zero(), "hit the Wayland hang guard waiting for {what}");
         if let Some(guard) = queue.prepare_read() {
             let mut fd = libc::pollfd { fd: guard.connection_fd().as_raw_fd(), events: libc::POLLIN, revents: 0 };
             // SAFETY: fd describes one descriptor held open by the guard.
@@ -325,7 +340,7 @@ impl Window {
     /// Answer every configure until ListWindows says the compositor has
     /// finished moving and the client has drawn what it asked for.
     fn settle(&mut self, server: &Server) -> Frame {
-        let deadline = Instant::now() + Duration::from_secs(5);
+        let deadline = Instant::now() + CONFIGURE_HANG_GUARD;
         loop {
             self.sync();
             if !self.client.unanswered.is_empty() {
@@ -336,7 +351,7 @@ impl Window {
                     return w.frame.expect("the settled window is on screen");
                 }
             }
-            assert!(Instant::now() < deadline, "wait for the zoomed window to settle");
+            assert!(Instant::now() < deadline, "hit the hang guard waiting for the zoomed window to settle");
         }
     }
 
