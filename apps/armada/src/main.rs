@@ -9110,6 +9110,7 @@ fn format_tokens(n: u64) -> String {
 }
 
 fn main() {
+    olo_crash::install();
     if std::env::args().nth(1).as_deref() == Some("--elevation-payload-digests") {
         use sha2::{Digest, Sha256};
         let Some(payload) = elevation::PAYLOAD else {
@@ -9126,7 +9127,6 @@ fn main() {
         }
         return;
     }
-    olo_crash::install();
     assets::register_bundled();
 
     // Detect standalone operation (no Olo compositor socket or explicit --standalone).
