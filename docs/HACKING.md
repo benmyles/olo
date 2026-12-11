@@ -19458,30 +19458,63 @@ not made the person's session (the test-run guard took the console's
 `OLO_SETUP_HELPER=sudo` for a test's `direct`).
 
 **On Arch Linux and CachyOS** (`plan::Computer::arch`: `ID` or
-`ID_LIKE` of `arch`), the Installer installs Olo itself and puts it on
-the login screen's session menu (SDDM's, on CachyOS), with Arch's names
-for what it needs (`olo_doctor::needs::ARCH_PACKAGES`, through
-PackageKit's alpm backend). The parts made for Fedora are left out,
-whatever was asked: Olo's login screen (its PAM services include
-Fedora's `password-auth` and `postlogin` and SELinux's modules, which
-Arch hasn't), its boot splash (dracut, and Fedora's plugin package)
-and RPM Fusion; More Options says so. It runs no package manager of its
-own there: with PackageKit missing it stops and says to install it
-(`pacman -S packagekit`), and dnf's service isn't asked for where there
-is no dnf (`olo_system::packages::missing_services`). The release, built
-in Fedora 44, runs as it is: every library its programs link or open
-was found on CachyOS (2026-12-10, `ldd` and the names in its programs,
-release v2026.12.10.2). `OLO_SETUP_DEMO_SYSTEM=arch` with
-`OLO_SETUP_DEMO` shows the window for a made-up CachyOS. Elsewhere on
-such a system, what works only on Fedora is not offered: OS Updates
-(DNF5's) is in neither Deskbar's menu nor the command palette
-(`olo_xdg::apps::FEDORA_ONLY`, `offered`), and Olo Doctor still says
-what it finds but offers no fix that installs a package by Fedora's
-name, adds a repository, runs dracut, edits the kernel's command line
-or writes the login screen's PAM services
-(`checks::fedora_fixes_only_on_fedora`). `olo-nvidia` changes nothing
-on a real system anywhere yet (only test roots), and CachyOS ships
-NVIDIA's open modules built for its kernels.
+`ID_LIKE` of `arch`), the Installer and Olo Doctor do what they do on
+Fedora, each step with Arch's own tools (2026-12-11: "we need to
+maintain feature parity with the original"; `olo_doctor::distro`). The
+Installer installs Olo and puts it on the login screen's session menu
+(SDDM's, on CachyOS), with Arch's names for what it needs
+(`olo_doctor::needs::ARCH_PACKAGES`, through PackageKit's alpm
+backend), and offers Olo's login screen and boot splash as on Fedora;
+RPM Fusion is Fedora's alone and isn't offered (Arch's repositories
+have what it adds). Where Fedora's tool or name differs, Arch's is used:
+
+- **Packages** by Arch's names (`distro::package`: the running
+  kernel's headers, `{pkgbase}-headers`, from the `pkgbase` file Arch's
+  kernels keep beside their modules; NVIDIA's `nvidia-open-dkms` with
+  them; Plymouth's two-step plugin is in `plymouth`; SELinux's tools are
+  never needed), and PackageKit itself, where it's missing, installed
+  with `pacman -S --needed` (`olo_system::packages::bootstrap`), as
+  Fedora's with dnf.
+- **Start-up images** made by `mkinitcpio -P` (`limine-mkinitcpio`
+  where Limine starts the computer; dracut wherever it's installed), its
+  progress read from its words (`fix::initramfs_progress`). Arch's
+  images are `/boot/initramfs-{pkgbase}.img`, and its /boot can be
+  closed to the person (CachyOS's is 700): an image whose age can't be
+  read is taken as made.
+- **The boot splash** also puts Plymouth's hook in mkinitcpio's HOOKS
+  (after `systemd`, else `udev`, else `base`) and `splash` on the
+  kernel's command line where they're missing: Fedora's dracut and
+  `rhgb` do both.
+- **The kernel's command line** in GRUB's defaults, put where the
+  argument is already (Arch keeps its own in
+  GRUB_CMDLINE_LINUX_DEFAULT), else in GRUB_CMDLINE_LINUX, never both,
+  then `grub-mkconfig -o /boot/grub/grub.cfg` (Arch's GRUB reads no
+  boot entries); in CachyOS's Limine settings (`/etc/default/limine`,
+  `KERNEL_CMDLINE[default]` lines), then `limine-update`; systemd-boot's
+  entries as on Fedora. `kernel_tuning::kept_in_boot_files` reads it
+  back from either.
+- **The login screen's PAM services** are Arch's (`data/pam/arch`:
+  system-local-login, as SDDM's), chosen by `login_screen::pam`:
+  Fedora's include password-auth and postlogin, which Arch hasn't, and
+  would let no one in.
+- **Swappiness**: CachyOS's `30-zram.rules` sets `vm.swappiness` to 150
+  as its compressed swap starts, after the sysctl files are read, so
+  Keep Programs in Memory also writes `99-olo-swappiness.rules`, read
+  after it, wherever a rule of the system's sets it.
+- **Intel video**: Arch's `intel-media-driver` has every codec, so
+  Doctor installs it where it's missing, with no other repository.
+
+The release, built in Fedora 44, runs as it is: every library its
+programs link or open was found on CachyOS (2026-12-10, `ldd` and the
+names in its programs, release v2026.12.10.2).
+`OLO_SETUP_DEMO_SYSTEM=arch` with `OLO_SETUP_DEMO` shows the window for
+a made-up CachyOS. OS Updates (DNF5's) is still Fedora's alone: it's in
+neither Deskbar's menu nor the command palette there
+(`olo_xdg::apps::FEDORA_ONLY`, `offered`). On a system that is neither,
+Olo Doctor says what it finds but offers no fix that needs the system's
+own tools (`checks::fixes_this_system_makes`). `olo-nvidia` changes
+nothing on a real system anywhere yet (only test roots), and CachyOS
+ships NVIDIA's open modules built for its kernels.
 
 One program a person downloads from Olo's releases and runs on a stock
 Fedora Workstation (Ben, 2026-11-06: "a full screen gui app that

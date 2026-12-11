@@ -367,28 +367,32 @@ pub fn missing_services() -> Vec<&'static str> {
 /// software, so this one step runs Fedora's own dnf (Ben, 2026-11-15:
 /// "just have olo installer and olo doctor install the needed
 /// packagekit/dnf stuff", choosing one dnf call over a package manager
-/// of Olo's own). Everything after goes through the services. Then the
-/// bus is told to read its activation files again, and the services
-/// waited for (ten seconds at most). What dnf says goes to `progress`
-/// line by line.
+/// of Olo's own); on Arch, pacman, this once, the same. Everything
+/// after goes through the services. Then the bus is told to read its
+/// activation files again, and the services waited for (ten seconds at
+/// most). What dnf or pacman says goes to `progress` line by line.
 pub fn bootstrap(progress: &mut dyn FnMut(Progress)) -> Result<()> {
     let missing = missing_services();
     if missing.is_empty() {
         return Ok(());
     }
-    let dnf = ["/usr/bin/dnf5", "/usr/bin/dnf"]
-        .into_iter()
-        .find(|p| std::path::Path::new(p).exists())
-        .ok_or_else(|| zbus::Error::Failure("neither PackageKit nor dnf is installed: nothing here can install software".into()))?;
+    // Fedora's dnf, else Arch's pacman (whose package is `packagekit`;
+    // PackageKit there needs no other service).
+    let dnf = ["/usr/bin/dnf5", "/usr/bin/dnf"].into_iter().find(|p| std::path::Path::new(p).exists());
+    let (program, args, names): (&str, &[&str], Vec<String>) = match dnf {
+        Some(dnf) => (dnf, &["install", "-y", "--setopt=install_weak_deps=False"], missing.iter().map(|n| (*n).to_owned()).collect()),
+        None if std::path::Path::new("/usr/bin/pacman").exists() => ("/usr/bin/pacman", &["-S", "--needed", "--noconfirm"], missing.iter().map(|n| n.to_lowercase()).collect()),
+        None => return Err(zbus::Error::Failure("neither PackageKit nor a package manager Olo knows (dnf, pacman) is installed: nothing here can install software".into())),
+    };
     progress(Progress::Status("Installing the software service"));
-    let mut child = std::process::Command::new(dnf)
-        .args(["install", "-y", "--setopt=install_weak_deps=False"])
-        .args(&missing)
+    let mut child = std::process::Command::new(program)
+        .args(args)
+        .args(&names)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .spawn()
-        .map_err(|e| zbus::Error::Failure(format!("dnf couldn't start: {e}")))?;
+        .map_err(|e| zbus::Error::Failure(format!("{program} couldn't start: {e}")))?;
     // (Its errors kept to say; what it does said as it goes.)
     let err = child.stderr.take().map(|e| std::thread::spawn(move || std::io::read_to_string(e).unwrap_or_default()));
     if let Some(out) = child.stdout.take() {

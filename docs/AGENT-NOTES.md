@@ -5617,6 +5617,20 @@ their host's"):
 - **Helpers are in `/usr/lib`, not `/usr/libexec`** (bluetoothd,
   xdg-desktop-portal, polkit's agent helper); `/usr/lib64` is a link
   to `/usr/lib`, so paths there still resolve.
+- **CachyOS sets `vm.swappiness` to 150 from a udev rule**
+  (`/usr/lib/udev/rules.d/30-zram.rules`, cachyos-settings), as its
+  zram swap starts, which is after systemd-sysctl has read
+  `/etc/sysctl.d`: a sysctl file alone is undone at every start. Its
+  own `70-cachyos-settings.conf` says 100; what runs is 150. A later
+  udev rule (Olo's `99-olo-swappiness.rules`) sets it last.
+- **`/boot` is mode 700** there, so nothing run as the person can see
+  the start-up images or boot entries (`ls /boot`: permission denied);
+  read the boot loader's settings in `/etc/default` instead (GRUB's on
+  this computer, `GRUB_CMDLINE_LINUX_DEFAULT` holding Arch's arguments
+  and `GRUB_CMDLINE_LINUX` empty), and its kernel's package from
+  `/usr/lib/modules/$(uname -r)/pkgbase` (`linux-zen`). Its mkinitcpio
+  has Plymouth's hook already; its command line has `quiet` but no
+  `splash`.
 
 ## Rex over a slow link, tried here (2026-11-22)
 

@@ -444,37 +444,40 @@ impl Setup {
         let updated = |on: bool, words: &str| if on { format!("{words} Installed already: it's brought up to date.") } else { words.to_owned() };
         let gb = |bytes: u64| bytes as f64 / (1u64 << 30) as f64;
         let space = StringView::new(format!("Disk space required: about 9 GB. {:.0} GB are free in your home folder.", gb(self.computer.free)));
-        if self.computer.arch {
-            // These options are made for Fedora. On Arch, plan.rs does not
-            // install them.
-            return div()
-                .flex()
-                .flex_col()
-                .gap(px(m::STACK))
-                .child(StringView::new("Olo's login screen and boot splash are installed on Fedora only. On this computer, Olo is added to the login screen it has.").wrap(true).dim(true))
-                .child(space)
-                .into_element();
-        }
-        div()
+        // (On Arch, the login screen and the boot splash as on Fedora, in
+        // place of the system's own; RPM Fusion is Fedora's alone, and
+        // Arch's repositories have what it adds.)
+        let arch = self.computer.arch;
+        let mut pane = div()
             .flex()
             .flex_col()
             .gap(px(m::STACK))
             .child(choice(
                 CheckBox::new("Olo's login screen", ch.login_screen).id("login-screen").enabled(can).on_toggle(cx.msg_with(|on: &bool| Msg::LoginScreen(*on))),
-                &updated(had.login_screen, "Olo's own login screen in place of GNOME's (GDM, which stays installed). Your password there also opens Olo's keyring."),
+                &updated(
+                    had.login_screen,
+                    if arch {
+                        "Olo's own login screen in place of the one this computer has, which stays installed. Your password there also opens Olo's keyring."
+                    } else {
+                        "Olo's own login screen in place of GNOME's (GDM, which stays installed). Your password there also opens Olo's keyring."
+                    },
+                ),
             ))
             .child(choice(
                 CheckBox::new("Olo's boot splash", ch.boot_splash).id("boot-splash").enabled(can).on_toggle(cx.msg_with(|on: &bool| Msg::BootSplash(*on))),
-                &updated(had.boot_splash, "Olo's picture while the computer starts, in place of Fedora's."),
-            ))
-            .child(choice(
+                &updated(had.boot_splash, if arch { "Olo's picture while the computer starts, in place of the system's." } else { "Olo's picture while the computer starts, in place of Fedora's." }),
+            ));
+        if !arch {
+            pane = pane.child(choice(
                 CheckBox::new("RPM Fusion", ch.rpm_fusion).id("rpm-fusion").enabled(can).on_toggle(cx.msg_with(|on: &bool| Msg::RpmFusion(*on))),
                 &if had.rpm_fusion {
                     "Fedora's companion repositories: NVIDIA's own driver and more video formats. Added already.".to_owned()
                 } else {
                     format!("Fedora's companion repositories: NVIDIA's own driver and more video formats.{nvidia}")
                 },
-            ))
+            ));
+        }
+        pane
             // (As BeOS's pane ended: what it takes, and what there is.)
             .child(space)
             .into_element()

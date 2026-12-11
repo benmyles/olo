@@ -300,10 +300,10 @@ impl Root {
 pub fn install(choices: Choices, given: Option<String>, stop: Arc<AtomicBool>, tell: impl Fn(Event) + Send + Sync + 'static) {
     let tell: Arc<dyn Fn(Event) + Send + Sync> = Arc::new(tell);
     let c = look();
-    // The Olo login screen, the boot splash and RPM Fusion are made for
-    // Fedora. Do not install them on Arch, also when the person selects
-    // them.
-    let choices = if c.arch { Choices::default() } else { choices };
+    // RPM Fusion is Fedora's alone (Arch's own repositories have what it
+    // adds); the login screen and the boot splash are installed on Arch
+    // as on Fedora, with Arch's tools (olo_doctor::distro).
+    let choices = if c.arch { Choices { rpm_fusion: false, ..choices } } else { choices };
     let fail = |what: &str, why: String, advice: &str| Event::Failed { what: what.to_owned(), why, advice: advice.to_owned() };
     let mut stages = vec!["Checking this computer", "Getting what Olo needs", "Downloading Olo", "Unpacking Olo", "Copying files", "Adding Olo to the login screen"];
     if choices.rpm_fusion {
@@ -336,18 +336,10 @@ pub fn install(choices: Choices, given: Option<String>, stop: Arc<AtomicBool>, t
     say(Event::Note(format!("{system}, {}; {:.0} GB free.", bundle::arch(), c.free as f64 / (1u64 << 30) as f64)));
 
     stage("Getting what Olo needs");
-    // (A minimal Fedora has no PackageKit, which the rest installs
-    // through: put in place first, with Fedora's own dnf, this once.)
+    // (A minimal Fedora, or an Arch without it, has no PackageKit, which
+    // the rest installs through: put in place first, with the system's
+    // own dnf or pacman, this once.)
     let missing = olo_system::packages::missing_services();
-    if c.arch && !missing.is_empty() {
-        // On Arch, the Installer does not run a package manager itself.
-        // The one call to dnf is for Fedora only.
-        return say(fail(
-            "Getting what Olo needs",
-            "PackageKit isn't installed, and the Installer installs what Olo needs through it.".into(),
-            "Install it (sudo pacman -S packagekit), then try again.",
-        ));
-    }
     if !missing.is_empty() {
         say(Event::Note(format!("Installing {} first, which Olo installs software through.", missing.join(" and "))));
         if let Err(e) = root.run(vec![Step::InstallPackageServices], &say) {
@@ -356,7 +348,7 @@ pub fn install(choices: Choices, given: Option<String>, stop: Arc<AtomicBool>, t
     }
     let mut packages: Vec<String> = if c.arch { ARCH_PACKAGES } else { PACKAGES }.iter().map(|s| (*s).to_owned()).collect();
     if choices.boot_splash {
-        packages.push("plymouth-plugin-two-step".into());
+        packages.extend(olo_doctor::distro::package(Path::new("/"), olo_system::splash::PLUGIN_PACKAGE));
     }
     if let Err(e) = root.run(vec![Step::InstallPackages { names: packages }], &say) {
         return say(fail("Getting what Olo needs", e, "Check the network connection, then try again. If the system's software was updating, let it finish first."));
@@ -477,7 +469,7 @@ pub fn install(choices: Choices, given: Option<String>, stop: Arc<AtomicBool>, t
         match root.run(steps, &say) {
             Ok(()) => restart = true,
             Err(e) if none => return say(fail("Installing Olo's login screen", e, "Try again: this computer has no other login screen, so Olo needs its own.")),
-            Err(e) => return say(fail("Installing Olo's login screen", e, "Try again, or leave it out: Olo is on GDM's session menu either way.")),
+            Err(e) => return say(fail("Installing Olo's login screen", e, "Try again, or leave it out: Olo is on the login screen's session menu either way.")),
         }
     }
     if choices.boot_splash {

@@ -7,6 +7,7 @@ pub mod applied;
 pub mod checks;
 pub mod crashes;
 pub mod demo;
+pub mod distro;
 pub mod fans;
 pub mod fix;
 pub mod helper;
