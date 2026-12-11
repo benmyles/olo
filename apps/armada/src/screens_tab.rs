@@ -3039,7 +3039,8 @@ mod tests {
         screen_tree_click(&window, "scratch (stopped)", olo_kit::MouseButton::Left, 24.0);
         let shown = || screen_tree_ask(&window, |app, cx| app.screens_pane.pane.as_ref().unwrap().read(cx).shown_tab());
         assert_eq!(shown(), Tab::History);
-        for (label, want) in [("Stats", Tab::Stats), ("Passwords", Tab::Passwords)] {
+        for want in [Tab::Stats, Tab::Passwords] {
+            let label = olo_kit::words::tr(want.label());
             let nodes = olo_kit::lint::nodes(&window);
             assert!(!nodes.iter().any(|n| n.role == "Tab" && n.name.as_deref() == Some("Live")));
             let tab = nodes.iter().find(|n| n.role == "Tab" && n.name.as_deref() == Some(label)).expect("the stopped screen offers this tab");
