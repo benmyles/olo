@@ -374,10 +374,8 @@ pub struct AnvilState<BackendData: Backend + 'static> {
     /// typing is taken (security_key.rs), and their touches.
     pub security_key_ids: Vec<(u32, u32)>,
     pub security_key_taps: crate::security_key::Taps,
-    /// Keyboards with Apple's 2021 top row (a Magic Keyboard, a
-    /// MacBook's own: their product and vendor ids), known as each came
-    /// (apple_keys.rs): their Do Not Disturb key isn't a sleep key.
-    pub apple_row_ids: Vec<(u32, u32)>,
+    /// The registered devices with Apple's top row.
+    pub apple_rows: crate::apple_keys::Keyboards,
     /// Their Globe key, pressed alone (apple_keys.rs).
     pub globe: crate::apple_keys::Globe,
     /// The display a workspace was last switched on (its connector): the
@@ -1479,7 +1477,7 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
             rescue_chord: Default::default(),
             security_key_ids: Vec::new(),
             security_key_taps: Default::default(),
-            apple_row_ids: Vec::new(),
+            apple_rows: Default::default(),
             globe: Default::default(),
             last_display: None,
             pressed_display: None,

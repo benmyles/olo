@@ -136,23 +136,30 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         // A keyboard with Apple's row (a Magic Keyboard, a MacBook's own):
         // its top row (F-keys first, if chosen for it), its Do Not
         // Disturb key, its Globe key alone (apple_keys.rs).
-        let key = if !self.apple_row_ids.is_empty() && evt.device().usb_id().is_some_and(|id| self.apple_row_ids.contains(&id)) {
+        let route = self.apple_rows.route(
+            || evt.device().id(),
+            key,
+            || {
+                let fkeys = &self.settings.keyboard.fkeys_first;
+                !fkeys.is_empty() && fkeys.contains(&evt.device().name())
+            },
+        );
+        let key = if let Some(route) = route {
+            use crate::apple_keys::RowKey;
             let pressed = evt.state() == KeyState::Pressed;
             if self.globe.feed(key, pressed, std::time::Instant::now()) && self.settings.keyboard.globe_emoji {
                 self.spawn_program("olo-emoji-picker", &["--toggle"]);
             }
-            if key == crate::apple_keys::KEY_FN {
-                return KeyAction::None;
-            }
-            let fkeys = &self.settings.keyboard.fkeys_first;
-            let key = if !fkeys.is_empty() && fkeys.contains(&evt.device().name()) { crate::apple_keys::fkeys_first(key) } else { key };
-            if key == crate::apple_keys::KEY_SLEEP {
-                if pressed {
-                    self.toggle_do_not_disturb();
+            match route {
+                RowKey::Key(code) => code,
+                RowKey::Globe => return KeyAction::None,
+                RowKey::DoNotDisturb => {
+                    if pressed {
+                        self.toggle_do_not_disturb();
+                    }
+                    return KeyAction::None;
                 }
-                return KeyAction::None;
             }
-            key
         } else {
             key
         };
@@ -1672,15 +1679,12 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             info!(name = device.name(), "a security key's keyboard: its touches type nothing on their own");
             self.security_key_ids.push(id);
         }
-        // A keyboard with Apple's row: known by its ids from now on (its
-        // bus read here, once, not as each key comes).
+        // Read the bus once when the device is added.
         if device.has_capability(DeviceCapability::Keyboard)
             && let Some(id) = device.usb_id()
-            && !self.apple_row_ids.contains(&id)
-            && crate::apple_keys::has_apple_row(std::path::Path::new("/sys"), &device.id(), id)
+            && self.apple_rows.add(std::path::Path::new("/sys"), device.id(), id)
         {
             info!(name = device.name(), "a keyboard with Apple's top row: its Do Not Disturb key is Olo's");
-            self.apple_row_ids.push(id);
         }
         let dh = &self.display_handle;
         if device.has_capability(DeviceCapability::TabletTool) {
@@ -1695,6 +1699,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
     }
 
     fn on_device_removed<B: InputBackend>(&mut self, device: B::Device) {
+        self.apple_rows.remove(|| device.id());
         if device.has_capability(DeviceCapability::TabletTool) {
             let tablet_seat = self.seat.tablet_seat();
 

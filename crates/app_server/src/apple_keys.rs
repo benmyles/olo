@@ -14,7 +14,7 @@
 //! logind would take to suspend the computer: Olo holds that from logind
 //! (power.rs) and makes it Do Not Disturb.
 
-use std::path::Path;
+use std::{collections::BTreeSet, path::Path};
 
 /// Apple's vendor ids: USB, and Bluetooth's.
 const APPLE: [u32; 2] = [0x05ac, 0x004c];
@@ -48,6 +48,40 @@ pub const ROW: [(u32, u32); 12] = [
 
 pub const KEY_FN: u32 = 464;
 pub const KEY_SLEEP: u32 = 142;
+
+/// The Apple row belongs to a registered device, identified by its event
+/// name. A USB device can have the same product and vendor IDs.
+#[derive(Debug, Default)]
+pub struct Keyboards(BTreeSet<String>);
+
+pub enum RowKey {
+    Key(u32),
+    Globe,
+    DoNotDisturb,
+}
+
+impl Keyboards {
+    pub fn add(&mut self, sys: &Path, device: String, ids: (u32, u32)) -> bool {
+        has_apple_row(sys, &device, ids) && self.0.insert(device)
+    }
+
+    pub fn remove(&mut self, device: impl FnOnce() -> String) {
+        if !self.0.is_empty() {
+            self.0.remove(&device());
+        }
+    }
+
+    pub fn route(&self, device: impl FnOnce() -> String, code: u32, fkeys: impl FnOnce() -> bool) -> Option<RowKey> {
+        if self.0.is_empty() || !self.0.contains(&device()) {
+            return None;
+        }
+        if code == KEY_FN {
+            return Some(RowKey::Globe);
+        }
+        let code = if fkeys() { fkeys_first(code) } else { code };
+        Some(if code == KEY_SLEEP { RowKey::DoNotDisturb } else { RowKey::Key(code) })
+    }
+}
 
 /// Whether a device (its product and vendor ids, as smithay gives them)
 /// is a 2021 or 2024 Magic Keyboard.
@@ -123,8 +157,7 @@ mod tests {
     /// as the kernel gives it (`/sys/class/input/eventN/device/id`).
     #[test]
     fn keyboards_with_the_row() {
-        let sys = std::path::PathBuf::from(format!("/var/tmp/olo-apple-keys-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&sys);
+        let sys = std::env::temp_dir().join(format!("olo-apple-row-{}", std::process::id()));
         let put = |event: &str, bus: &str| {
             let id = sys.join("class/input").join(event).join("device/id");
             std::fs::create_dir_all(&id).unwrap();
@@ -138,8 +171,8 @@ mod tests {
         put("event2", "0019");
         // A 13" Pro of 2020 (M1; a Touch Bar for its row): SPI, 05ac:0341.
         put("event3", "001c");
-        // Ben's Magic Keyboard with Touch ID: USB 05ac:029f; and one over
-        // Bluetooth (Apple's Bluetooth vendor id).
+        // A Magic Keyboard with Touch ID over USB (05ac:029f) and another
+        // over Bluetooth (Apple's Bluetooth vendor ID).
         put("event4", "0003");
         put("event5", "0005");
         // A ThinkPad's (AT keyboard, bus 0011) and a USB keyboard with an
@@ -156,7 +189,19 @@ mod tests {
         assert!(!has_apple_row(&sys, "event7", (0x0342, 0x05ac)));
         // A device gone before it was read.
         assert!(!has_apple_row(&sys, "event9", (0x0342, 0x05ac)));
-        let _ = std::fs::remove_dir_all(&sys);
+
+        let mut keyboards = Keyboards::default();
+        let ids = (0x0342, 0x05ac);
+        keyboards.add(&sys, "event1".into(), ids);
+        keyboards.add(&sys, "event7".into(), ids);
+        // Key routing uses only the cached decision after registration.
+        std::fs::remove_dir_all(sys).unwrap();
+        let moon_on = |keyboards: &Keyboards, name: &str| keyboards.route(|| name.into(), KEY_SLEEP, || false);
+        assert!(matches!(moon_on(&keyboards, "event1"), Some(RowKey::DoNotDisturb)));
+        assert!(moon_on(&keyboards, "event7").is_none(), "USB Sleep must reach the ordinary key path");
+        keyboards.remove(|| "event1".into());
+        assert!(moon_on(&keyboards, "event1").is_none(), "Unplugged device must lose its Apple row");
+        assert!(moon_on(&keyboards, "event7").is_none(), "USB Sleep must still reach the ordinary key path");
     }
 
     #[test]

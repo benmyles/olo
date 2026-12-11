@@ -10901,9 +10901,10 @@ row is a Touch Bar (`hidinput_apple_event`; fnmode 3, Asahi's
 default, is 1 for an Apple keyboard). app_server knows these
 keyboards as each comes (`apple_keys::has_apple_row`: the Magic
 Keyboards by their ids, a MacBook's by its bus, read from
-`/sys/class/input/eventN/device/id/bustype` once, as the ids of a
-MacBook's own are the machine's and may be some USB product's too),
-and `Reply::Keyboards::fn_row` names them for Preferences, which shows
+`/sys/class/input/eventN/device/id/bustype` on registration). App_server
+keeps the result for that input device until it is removed. A USB
+keyboard with the same vendor and product IDs keeps its own key
+behaviour. `Reply::Keyboards::fn_row` names the Apple rows for Preferences, which shows
 a MacBook's own first, as Built-in Keyboard, in a box of its own with
 the row's settings. "Press 🌐 alone to show emoji" is one setting for
 every Apple keyboard, so it is shown once, in the first box with the
