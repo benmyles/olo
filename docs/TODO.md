@@ -13,6 +13,78 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 18:19 UTC, 2026-12-11: Display, Weather, OS Updates and Agent Screens' Passwords tab in German, and a lint that finds English shown in a German run
+
+- builder-15, Codex, translates what was still English in four windows
+  and gives the layout lint a words check. Run on German, it reports
+  English the catalog has a translation for and words the catalog did
+  not supply.
+  - **Preferences.** Every pane's window title comes from the catalog.
+    Display's title is Bildschirm, and its Panel group is "Panel", so
+    the two no longer share a word. Display's three pop-ups (Technik,
+    Farbstreifen, Text) say their automatic choice and its reason in
+    German, such as "Automatisch: LCD (von Olo geschätzt)".
+  - **Weather.** Each card's whole title fits: the grid takes the widest
+    title and its figure as its least card width, so the cards stack one
+    to a row in a vertical third rather than cutting "Luftfeuchtigkeit".
+    The next 7 days become rows of the kit: the day name from the
+    Calendar's catalog ("Mi. 16."), and the sky and details wrapping
+    where a canvas cut them. Rain, storms, cloud, sun and the moon's
+    phase are in the catalogs. The demo says it is made up in the header
+    and the status line.
+  - **OS Updates.** The upgrade button, "Checked …", the list's count,
+    severities and advisory kinds are translated; filters still use
+    dnf's codes.
+  - **Agent Screens' Passwords tab.** Its states and errors are
+    translated, the Shared column is as wide as its longest word, and
+    the count moves to its own line above Share and Stop Sharing where
+    the row has no room.
+  - **The words check.** `tools/dev/ui-lint --language CODE
+    --check-words` reads the kit's review of each window: painted text,
+    labels, a pop-up's value and the window title, but never what a
+    person typed in a field. English with a catalog translation is an
+    error in Display, Weather, OS Updates and Armada's Screens;
+    elsewhere both kinds are listed for review. The pre-push German run
+    passes it, and the unit hook runs four German tests: every
+    Preferences window title, Display's automatic choices, the check
+    itself, and Weather in a narrow window.
+  - New and changed words in all 13 catalogs.
+  - **Found in my review and fixed, in three rounds.** OS Updates'
+    history still gave its package counts in English; they now come from
+    the catalog. The words check called a path and a status word it had
+    translated itself English in Armada's Agent tab; it now passes a
+    line that starts with a path and the words it translated, with a
+    test of both, and the stopped screen tab's test reads its labels as
+    shown. An agent's badge said "Command", capitalized, in English
+    beside lowercase "claude", and "terminal" stayed English in German;
+    both badges now come from the catalog's lowercase keys ("Befehl" and
+    "Terminal" in German, "terminal" added to all 13 catalogs), and a
+    test opens the Agent view in English and German and checks the
+    heading and the row agree.
+  - **Checks.** builder-15: Armada's suite (290 passed), clippy with no
+    new warnings, the catalog check of its 61 new keys in 13 catalogs,
+    and 36 pictures of the Agent list and heading in English and German,
+    light, dark and night, at 1×, 1.5× and 2×. Mine: the unit tests of
+    the kit, Preferences, Agent Screens, OS Updates and Weather; the
+    layout lint in English and German with the words check for Display,
+    Weather and OS Updates (0 errors); on the final commit, Armada's
+    suite (290 passed, the new badge test among them), the catalog's
+    tests, and Armada's Screens in English and German with the words
+    check (0 errors, 0 English left); and the pre-push checks on the
+    landing commit.
+- **Found in review, for later.** OS Updates' review dialog title
+  ("Update firefox", "Update 3 packages") is still English in German.
+  Japanese, Korean and Chinese leave the day label "{} {}" empty, so
+  Weather's days read "土 12" rather than day first. Power's "Never",
+  GPUs, Doctor and the Token Pool still show English the words check
+  lists for review. In Armada's window in German, Activity's rows are
+  still English ("dana made the project “Website”, in …", "dana started
+  lead"), and an agent's status line says "Gestoppt auf Dieser
+  Computer", where German needs "auf diesem Computer": the host's name
+  is put into a sentence that needs its own case. The words check never
+  looks at the clauses of a line that starts with a path, so "/path ·
+  Stopped" in English would pass; it behaved so before this item too.
+
 ### 17:17 UTC, 2026-12-11: the pointer can be any installed cursor theme (pull request #17)
 
 - An outside contributor's pull request #17 adds Preferences ▸
