@@ -109,6 +109,26 @@ impl Server {
         windows.into_iter().find(|w| w.app_id == "olo.test.zoom-refit").expect("the test window")
     }
 
+    /// The test window's frame once it stops changing, as (x, y, width,
+    /// height).
+    fn settled_frame(&self) -> (i32, i32, i32, i32) {
+        let read = || {
+            let f = self.window().frame.expect("on screen");
+            (f.x, f.y, f.width, f.height)
+        };
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut last = read();
+        loop {
+            std::thread::sleep(Duration::from_millis(100));
+            let now = read();
+            if now == last {
+                return now;
+            }
+            assert!(Instant::now() < deadline, "the window's frame never settled: {now:?}");
+            last = now;
+        }
+    }
+
     /// The display's room for windows inside the margins: where a window
     /// zooms to.
     fn zoom_area(&self) -> (i32, i32) {
@@ -222,6 +242,8 @@ struct Window {
     pool: wl_shm_pool::WlShmPool,
     _file: File,
     scale: i32,
+    /// The size it last drew, kept when a configure leaves the size to it.
+    drawn: (i32, i32),
 }
 
 /// Room for a buffer of the whole display at scale 2.
@@ -248,9 +270,8 @@ impl Window {
         let scale = server.scale();
         surface.set_buffer_scale(scale);
         surface.commit();
-        let mut w = Window { conn, queue, client, surface, xdg, toplevel, pool, _file: file, scale };
+        let mut w = Window { conn, queue, client, surface, xdg, toplevel, pool, _file: file, scale, drawn: (320, 240) };
         w.pump_until("the first configure", |c| !c.unanswered.is_empty());
-        w.client.size = (320, 240);
         w.answer();
         w
     }
@@ -286,11 +307,30 @@ impl Window {
     /// app finally does: only the latest counts).
     fn answer(&mut self) {
         let (serial, size) = *self.client.unanswered.last().expect("a configure to answer");
-        let (w, h) = if size.0 > 0 && size.1 > 0 { size } else { self.client.size };
+        let (w, h) = if size.0 > 0 && size.1 > 0 { size } else { self.drawn };
+        self.drawn = (w, h);
         self.client.unanswered.clear();
         self.xdg.ack_configure(serial);
         let surface = self.surface.clone();
         self.draw(&surface, (w, h));
+    }
+
+    /// Answer every configure as it comes, until none has come for a
+    /// while: the window drawn where it ends.
+    fn settle(&mut self) {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut quiet = Instant::now();
+        loop {
+            self.sync();
+            if !self.client.unanswered.is_empty() {
+                self.answer();
+                quiet = Instant::now();
+            } else if quiet.elapsed() > Duration::from_millis(300) {
+                return;
+            }
+            assert!(Instant::now() < deadline, "configures never stopped coming");
+            std::thread::sleep(Duration::from_millis(20));
+        }
     }
 
     /// `surface` drawn at `size` (logical), committed.
@@ -357,4 +397,29 @@ fn a_zoomed_window_slow_to_answer_ends_at_the_rooms_size() {
     window.answer();
     let frame = server.window().frame.expect("on screen");
     assert_eq!((frame.width, frame.height), zoomed, "left at the size of a room that's gone");
+}
+
+/// The same for a window zoomed along one axis (Zoom Horizontally): it
+/// fills the room's width, and must end at the width it had before
+/// Deskbar folded away and back. (A window zoomed to a part needs no
+/// test of its own: centred in the room, it moves as the room changes,
+/// and its frame differs from the room's part even at its old size.)
+#[test]
+fn a_window_zoomed_along_one_axis_slow_to_answer_ends_where_it_was() {
+    let server = Server::start();
+    let mut window = Window::open(&server);
+    let bar = window.deskbar(200);
+
+    let id = server.window().id;
+    let reply = server.request(&Request::RunShortcut { id: "zoom-horizontal".into(), window: Some(id) });
+    assert!(matches!(reply, Reply::Ok), "{reply:?}");
+    window.settle();
+    let before = server.settled_frame();
+
+    window.fold(&bar, 30);
+    assert!(!window.client.unanswered.is_empty(), "asked for the wider room");
+    window.fold(&bar, 200);
+    window.answer();
+    let after = server.settled_frame();
+    assert_eq!(after, before, "left at the width of a room that's gone");
 }
