@@ -1021,6 +1021,8 @@ fn demo_actions_for(info: &ScreenInfo) -> Vec<Action> {
         args: args.iter().map(|s| (*s).to_owned()).collect(),
         result: Some(serde_json::json!({ "window": "Checkout QA — Chromium", "point": [640.0, 380.0] })),
         error: None,
+        actor: None,
+        outcome: None,
     };
     vec![
         mk(0, "start", &["--size", "1440x900"], 410),
@@ -1035,6 +1037,8 @@ fn demo_actions_for(info: &ScreenInfo) -> Vec<Action> {
             args: vec!["--name".to_owned(), "Confirm Total".to_owned()],
             result: Some(serde_json::json!({ "window": "Checkout QA — Chromium", "point": [812.0, 524.0] })),
             error: None,
+            actor: None,
+            outcome: None,
         },
     ]
 }
