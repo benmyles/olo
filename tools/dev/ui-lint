@@ -138,6 +138,7 @@ def apps(home):
         # (Its made-up lists, in a folder of the made-up home, on a day of
         # its own: never the person's to-dos, the same picture every day.)
         ("To-Do", ["olo-todo"], {"OLO_TODO_DEMO": "1", "OLO_TODO_DIR": os.path.join(home, ".todo"), "OLO_TODO_NOW": "2026-11-19T10:30"}, False),
+        ("To-Do's Due Date", ["olo-todo", "--show", "demo-0-home-2@olo"], {"OLO_TODO_DEMO": "1", "OLO_TODO_DIR": os.path.join(home, ".todo"), "OLO_TODO_NOW": "2026-12-01T10:00"}, False),
         # (Its demo accounts, on stand-in servers of its own in the
         # process, kept in the made-up home, on a day of its own: never
         # the person's mail, the same picture every day.)

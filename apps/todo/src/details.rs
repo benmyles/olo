@@ -343,17 +343,29 @@ pub fn pane(v: &mut ToDoApp, alone: bool, width: f32, height: f32, cx: &mut Cx<T
             });
         }),
     );
-    let mut when = div().w_full().flex_shrink_0().flex().flex_col().gap(px(m::STACK)).child(
-        row()
-            .child(div().flex_1().min_w_0().child(TextControl::new(cx, &v.due_day).label("Due:").divider(DIVIDER)))
-            .child(div().w(px(TIME)).flex_shrink_0().child(TextControl::new(cx, &v.due_time)))
-            .child(more),
-    );
+    let due_day = t.due.as_ref().map(|d| places::due_day(d, &v.zone));
+    let date_text = due_day.map_or_else(|| olo_kit::words::tr("No due date").to_owned(), words::day_field);
+    let time_text = t.due.as_ref().filter(|d| !d.is_date())
+        .map_or_else(|| olo_kit::words::tr("Any time").to_owned(), |d| words::time(d.moment(&v.zone).time(), v.h24));
+    let font = style::ui_font(FontWeight::NORMAL);
+    let well_width = |text| f32::from(style::text_width(text, style::PLAIN_SIZE, font.clone())).ceil() + 2.0 * m::TEXT_INSET + 1.0;
+    let divider = DIVIDER.max(TextControl::label_room("Due:"));
+    let time_width = TIME.max(well_width(time_text));
+    let row_room = inner - olo_kit::widgets::scroll::SCROLL_BAR;
+    let time_beside = divider + well_width(date_text) + time_width + m::CONTROL_HEIGHT + 2.0 * m::TIGHT <= row_room;
+    let mut day_row = row().child(div().flex_1().min_w_0().child(TextControl::new(cx, &v.due_day).label("Due:").divider(divider)));
+    if time_beside {
+        day_row = day_row.child(div().w(px(time_width)).flex_shrink_0().child(TextControl::new(cx, &v.due_time)));
+    }
+    let mut when = div().w_full().flex_shrink_0().flex().flex_col().gap(px(m::STACK)).child(day_row.child(more));
+    if !time_beside {
+        let time_divider = divider.max(TextControl::label_room("Time:"));
+        when = when.child(TextControl::new(cx, &v.due_time).label("Time:").divider(time_divider).width(time_divider + time_width));
+    }
     if let Some(wrong) = &v.due_wrong {
-        when = when.child(div().pl(px(DIVIDER)).child(StringView::new(wrong.clone()).small(true).wrap(true).color(style::c(p.failure))));
+        when = when.child(div().pl(px(divider)).child(StringView::new(wrong.clone()).small(true).wrap(true).color(style::c(p.failure))));
     }
     let today = v.now.date();
-    let due_day = t.due.as_ref().map(|d| places::due_day(d, &v.zone));
     if v.month_open {
         let shown = v.month.unwrap_or_else(|| {
             let d = due_day.unwrap_or(today);
@@ -392,7 +404,7 @@ pub fn pane(v: &mut ToDoApp, alone: bool, width: f32, height: f32, cx: &mut Cx<T
         .absolute()
         .inset_0();
         when = when.child(
-            div().pl(px(DIVIDER)).child(
+            div().pl(px(divider)).child(
                 div()
                     .relative()
                     .w_full()
