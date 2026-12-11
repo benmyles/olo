@@ -2167,7 +2167,7 @@ pub fn classify_screen(cli: CliKind, screen_text: &str, prev_state: &AgentState)
                 || t.contains("⠴")
         });
         // (A marked choice is no prompt: a chooser at its foot reads as at work, never idle.)
-        let at_prompt = tail_lines.iter().any(|l| pi_prompt_row(l));
+        let at_prompt = tail_lines.iter().any(|l| pi_prompt_row(l)) || pi_empty_editor(screen_text);
         if active_spinner {
             (AgentState::Working, compacted)
         } else if at_prompt {
@@ -2178,6 +2178,19 @@ pub fn classify_screen(cli: CliKind, screen_text: &str, prev_state: &AgentState)
     } else {
         (AgentState::Working, compacted)
     }
+}
+
+/// Pi's default editor draws one empty row between two rules. The working
+/// folder and context count follow the editor.
+pub(crate) fn pi_empty_editor(screen: &str) -> bool {
+    let foot: Vec<_> = screen.lines().rev().map(str::trim).skip_while(|line| line.is_empty()).take(6).collect();
+    let rule = |line: &str| line.chars().count() >= 12 && line.chars().all(|c| c == '─');
+    foot.windows(5).any(|rows| {
+        let [stats, folder, bottom, field, top] = rows else { return false };
+        let context = stats.split_whitespace().any(|word| word.contains("%/") || word.starts_with("?/"));
+        let model_missing = stats.split_whitespace().any(|word| word == "no-model");
+        context && !model_missing && folder.starts_with(['/', '~']) && bottom == top && rule(bottom) && field.is_empty()
+    })
 }
 
 /// Whether `row` is Pi's own prompt, as Pi's screen is read here: `>` or `❯` alone or with

@@ -19830,10 +19830,17 @@ done"#;
         use olo_armada_proto::harness_change::{HarnessChoice, HarnessEffort};
         const HANDOVER_HANG_GUARD: u64 = 75;
         const REPLACEMENT: &str = r#"#!/usr/bin/python3 -u
-import json, os, sys, tty
+from pathlib import Path
+import json, os, sys, time, tty
 open('pi-argv', 'w').write(json.dumps(sys.argv[1:]))
+if not Path('finish-pi-startup').exists():
+    print('Pi is starting')
+    while not Path('finish-pi-startup').exists():
+        time.sleep(.05)
+    sys.exit(23)
 tty.setraw(0)
-sys.stdout.write('\x1b[2J\x1b[H' + '\r\n'*32 + 'Pi ready\r\n> \r\nEnter to send\r\n')
+border = '─' * 60
+sys.stdout.write('\x1b[2J\x1b[H' + '\r\n'*32 + f'{border}\r\n\r\n{border}\r\n~/site\r\n0.0%/128k (auto)           test-model\r\n')
 buf = b''
 while chunk := os.read(0, 4096):
     buf += chunk
@@ -19949,6 +19956,22 @@ while chunk := os.read(0, 4096):
         assert!(wait_turns(&replacement, true).is_empty());
         assert!(watch_turns(&replacement).is_empty());
         assert_eq!(eng.db.get_job(&job.job_id).unwrap().unwrap().status, olo_armada_proto::JobStatus::Running);
+        let handover = || eng.db.list_inbox("site", "b-1", false).unwrap().into_iter().find(|item| item.kind == InboxKind::HarnessHandover).unwrap();
+        until("the first Pi run shows its startup screen", HANDOVER_HANG_GUARD, &|| {
+            eng.ptys.get("site", "b-1").is_some_and(|session| session.active_bottom_text(u16::MAX).contains("Pi is starting"))
+        });
+        let sent = call(Request::Send {
+            selector: TargetSelector { tree_id: "site".into(), handles: vec!["b-1".into()], ..Default::default() },
+            text: "Sent during Pi’s startup".into(), envelope, pin: false, place: None, about: None, files: Vec::new(),
+        });
+        assert!(sent.ok, "{sent:?}");
+        assert!(handover().delivered_at.is_none(), "the first Pi run got the handover before its editor was ready");
+        std::fs::write(cwd.join("finish-pi-startup"), "").unwrap();
+        until("the first Pi run exited before showing its editor", HANDOVER_HANG_GUARD, &|| {
+            matches!(eng.db.get_agent("site", "b-1").unwrap().state, AgentState::Exited { code: 23 })
+        });
+        assert!(handover().delivered_at.is_none(), "the failed launch consumed the handover");
+        assert!(call(Request::AgentStart { tree_id: "site".into(), handle: "b-1".into() }).ok);
         let left = new.lineage.left.last().expect("the old conversation stays in the lineage");
         assert_eq!((&left.id, left.cli), (&id, Some(CliKind::Claude)));
         let plain = std::fs::read_to_string(left.plain_copy.as_ref().unwrap()).unwrap();
@@ -19967,7 +19990,7 @@ while chunk := os.read(0, 4096):
         let inputs = || std::fs::read_to_string(cwd.join("pi-input")).unwrap_or_default();
         until("the replacement gets handover, inbox, and the running job’s result", HANDOVER_HANG_GUARD, &|| {
             let text = inputs();
-            text.contains("Queued before the switch") && text.contains("review-finished")
+            text.contains("Queued before the switch") && text.contains("Sent during Pi’s startup") && text.contains("review-finished")
         });
         let args = std::fs::read_to_string(cwd.join("pi-argv")).unwrap();
         assert!(!args.contains(&id), "{args}");

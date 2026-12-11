@@ -1490,6 +1490,9 @@ impl ArmadaEngine {
         let of = |item: &InboxItem| (!out_of_quota || persons_message(item)) && !(at_turn_start && after_compaction(item));
         let head = kept.iter().find(|item| of(item)).unwrap_or(first);
         let command = given_as_command(head, stored.manifest.cli);
+        if stored.manifest.cli == CliKind::Pi && head.kind == InboxKind::HarnessHandover && !crate::harness::pi_empty_editor(screen) {
+            return Some(KeptBecause::NoPrompt);
+        }
         // (Its own roads carry it: a turn under way, by its hooks; at rest, its waiting hook.
         // Typed only once it has stood at its prompt a moment with neither: a turn's end
         // shows its prompt as its stop is held.)

@@ -8764,3 +8764,13 @@ was already drawn. Tracker warmed the icon cache with size zero on
 press, and the drag then asked for a whole-scale bitmap absent from the
 cache. At 1× and 2× the displayed icon already used that size. Tracker
 now queues the bitmap at the drag size as each draggable item is drawn.
+
+## Pi handover during startup (2026-12-11)
+
+Pi’s PTY can take writes and echo them while the program starts. In the
+118 fixture, the daemon marked the handover as given before Pi drew its
+editor. Pi exited with an empty transcript, and the next Start had
+nothing to deliver. The handover now waits for the two rules around Pi’s
+empty editor and the context footer below them. The fixture lets the
+first run exit before drawing those rows and checks the next run’s
+first prompt. [Pi 0.76’s editor](https://github.com/badlogic/pi-mono/blob/v0.76.0/packages/tui/src/components/editor.ts)
