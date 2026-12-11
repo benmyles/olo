@@ -104,11 +104,7 @@ enum Done {
 /// Whether kernel `release` comes with a BBRv3 module of its own, among
 /// its own TCP's modules (Olo's goes in `extra/olo`).
 fn kernels_module(places: &Places, release: &str) -> bool {
-    std::fs::read_dir(places.kernels().join(release).join("kernel/net/ipv4"))
-        .into_iter()
-        .flatten()
-        .flatten()
-        .any(|e| e.file_name().to_string_lossy().starts_with(&format!("{}.ko", MODULE.name)))
+    places.ships(release, "kernel/net/ipv4", MODULE.name)
 }
 
 /// BBRv3 as what new connections get, in the kernel `release`: the

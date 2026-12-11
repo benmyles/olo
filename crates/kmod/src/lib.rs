@@ -50,6 +50,18 @@ impl Places {
         self.root.join("lib/modules")
     }
 
+    /// Whether kernel `release` comes with a module named `name` of its
+    /// own, in `dir` of its tree (`kernel/net/ipv4`), compressed or not.
+    /// Olo's modules go in `extra/olo`, so they never count.
+    pub fn ships(&self, release: &str, dir: &str, name: &str) -> bool {
+        let file = format!("{name}.ko");
+        std::fs::read_dir(self.kernels().join(release).join(dir))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .any(|e| e.file_name().to_str().is_some_and(|n| n == file || n.strip_prefix(&file).is_some_and(|rest| rest.starts_with('.'))))
+    }
+
     pub fn headers(&self, release: &str) -> PathBuf {
         self.kernels().join(release).join("build")
     }
@@ -386,13 +398,24 @@ pub fn release() -> String {
 
 #[cfg(test)]
 mod tests {
-    /// A failed build says the compiler's error (the PX13's zen kernel,
-    /// 2026-12-12), not only make's last lines naming the object.
+    /// A failed build reports the compiler's error, which is what Olo
+    /// Doctor shows. On the PX13's zen kernel (2026-12-12) make's last
+    /// lines named only the object that failed. The headers' Makefile
+    /// here fails with what that kernel's build printed.
     #[test]
     fn a_failed_build_says_the_compilers_error() {
-        let px13 = "warning: the compiler differs from the one used to build the kernel\n  The kernel was built by: gcc 15.2.1\ntcp_bbr3.c:2800:10: error: 'struct tcp_congestion_ops' has no member named 'min_tso_segs'; did you mean 'tso_segs'?\n 2800 |         .min_tso_segs   = bbr_min_tso_segs,\nmake[3]: *** [Makefile.build:290: tcp_bbr3.o] Error 1\nmake[2]: *** [Makefile:2233: .] Error 2\nmake[1]: *** [Makefile:248: __sub-make] Error 2\nmake: *** [Makefile:248: __sub-make] Error 2\n";
-        assert_eq!(super::why_it_failed(px13), "tcp_bbr3.c:2800:10: error: 'struct tcp_congestion_ops' has no member named 'min_tso_segs'; did you mean 'tso_segs'?");
-        assert_eq!(super::why_it_failed("make: *** No rule to make target 'modules'.  Stop.\n"), "make: *** No rule to make target 'modules'.  Stop.");
+        let dir = std::path::PathBuf::from(format!("/var/tmp/olo-kmod-build-{}", std::process::id()));
+        let headers = dir.join("headers");
+        std::fs::create_dir_all(&headers).unwrap();
+        std::fs::write(headers.join("Makefile"), "modules:\n\t@cat said >&2; exit 1\n").unwrap();
+        std::fs::write(
+            headers.join("said"),
+            "warning: the compiler differs from the one used to build the kernel\n  The kernel was built by: gcc 15.2.1\ntcp_bbr3.c:2800:10: error: 'struct tcp_congestion_ops' has no member named 'min_tso_segs'; did you mean 'tso_segs'?\n 2800 |         .min_tso_segs   = bbr_min_tso_segs,\nmake[3]: *** [Makefile.build:290: tcp_bbr3.o] Error 1\nmake[2]: *** [Makefile:2233: .] Error 2\n",
+        )
+        .unwrap();
+        let said = Running.build(&headers, &dir);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(said, Err("the kernel's build failed: tcp_bbr3.c:2800:10: error: 'struct tcp_congestion_ops' has no member named 'min_tso_segs'; did you mean 'tso_segs'?".to_owned()));
     }
 
     use super::*;

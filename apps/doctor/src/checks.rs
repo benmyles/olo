@@ -4504,6 +4504,14 @@ const TCP_CONGESTION_PATH: &str = "proc/sys/net/ipv4/tcp_congestion_control";
 
 /// New connections use BBRv3: Olo's module's, loaded; or the kernel's
 /// own "bbr" where that is BBRv3.
+/// Whether the running kernel comes with BBRv3 as a module of its own
+/// (`tcp_bbr3`, as CachyOS's kernels do). olo-bbr3 then chooses it and
+/// builds nothing.
+fn kernels_bbr3_module(fs: &Path) -> bool {
+    let release = read(&fs.join("proc/sys/kernel/osrelease")).map(|r| r.trim().to_owned()).unwrap_or_default();
+    !release.is_empty() && olo_kmod::Places { root: fs.to_path_buf() }.ships(&release, "kernel/net/ipv4", "tcp_bbr3")
+}
+
 fn bbr3_in_use(roots: &Roots) -> bool {
     let now = read(&roots.fs.join(TCP_CONGESTION_PATH));
     match now.as_deref() {
@@ -4520,7 +4528,7 @@ fn bbr3_in_use(roots: &Roots) -> bool {
 /// where it's missing; nothing to build where the kernel's own "bbr" is
 /// BBRv3, which the service then chooses).
 pub(crate) fn bbr3_steps(roots: &Roots) -> Vec<Step> {
-    let can_build = roots.kernels_bbr.is_some_and(|v| v >= 3) || can_build_modules(&roots.fs);
+    let can_build = roots.kernels_bbr.is_some_and(|v| v >= 3) || kernels_bbr3_module(&roots.fs) || can_build_modules(&roots.fs);
     service_steps(roots, &BBR3, can_build, bbr3_in_use(roots))
 }
 
@@ -4656,6 +4664,7 @@ fn tcp_bbr3(roots: &Roots, r: &mut Report) {
     let fs = &roots.fs;
     let Some(now) = read(&fs.join(TCP_CONGESTION_PATH)).filter(|n| !n.is_empty()) else { return };
     let kernels = roots.kernels_bbr.is_some_and(|v| v >= 3);
+    let kernels_module = kernels_bbr3_module(fs);
     // (Without the service's program beside ours, an Olo from before it
     // or a build tree's, there's nothing to install it from.)
     let ours = roots.bin.join(BBR3_PROGRAM).is_file();
@@ -4667,6 +4676,8 @@ fn tcp_bbr3(roots: &Roots, r: &mut Report) {
             title: "TCP sends with BBRv3".into(),
             detail: if now == "bbr" {
                 "New connections use this kernel's own bbr, which is BBRv3.".into()
+            } else if kernels_module {
+                "New connections use bbr3, the BBRv3 module that comes with this kernel.".into()
             } else {
                 // (Built for whatever kernel an update brings: said where
                 // that kernel's series is one it hasn't been checked on.)
@@ -4697,7 +4708,7 @@ fn tcp_bbr3(roots: &Roots, r: &mut Report) {
         return;
     }
     let secure_boot = read_bytes(&fs.join(SECURE_BOOT_VAR)).is_some_and(|b| b.last() == Some(&1));
-    if !ours || (secure_boot && !kernels) {
+    if !ours || (secure_boot && !kernels && !kernels_module) {
         return;
     }
     let does = match now.as_str() {
@@ -4709,6 +4720,8 @@ fn tcp_bbr3(roots: &Roots, r: &mut Report) {
     let failed = read(&fs.join(BBR3_SAID)).and_then(|s| s.strip_prefix("failed: ").map(str::to_owned));
     let how = if kernels {
         "This kernel has it as its own bbr; the fix has new connections use it, now and at every start.".to_owned()
+    } else if kernels_module {
+        "This kernel comes with it as a module of its own (tcp_bbr3); the fix has new connections use it, now and at every start.".to_owned()
     } else {
         format!(
             "Linux doesn't have it, so the fix puts in Olo's module (tcp_bbr3: Google's BBRv3, made for the kernel as it comes) and a service that builds it for each new kernel at its first start (a few seconds), loads it at every start and has new connections use it{}.{}",
@@ -8742,6 +8755,18 @@ mod tests {
         std::fs::create_dir_all(fs.join(SECURE_BOOT_VAR).parent().unwrap()).unwrap();
         std::fs::write(fs.join(SECURE_BOOT_VAR), [6u8, 0, 0, 0, 1]).unwrap();
         assert!(scan(&roots).find("tcp-bbr3").is_none());
+        // A kernel that comes with its own tcp_bbr3 (CachyOS's zen kernel):
+        // offered under Secure Boot too, since the kernel's module is
+        // signed, with nothing to build and nothing installed to build with.
+        w("lib/modules/7.2.15-300.fc45.x86_64/kernel/net/ipv4/tcp_bbr3.ko.zst", "");
+        let f = scan(&roots).find("tcp-bbr3").unwrap().clone();
+        assert!(f.detail.ends_with("This kernel comes with it as a module of its own (tcp_bbr3); the fix has new connections use it, now and at every start."), "{}", f.detail);
+        assert_eq!(said(&roots).unwrap(), ["Restarting olo-bbr3.service"]);
+        // In use: said as the kernel's module, not as one Olo built.
+        w("proc/sys/net/ipv4/tcp_congestion_control", "bbr3\n");
+        std::fs::create_dir_all(fs.join("sys/module/tcp_bbr3")).unwrap();
+        let r = scan(&roots);
+        assert!(r.find("tcp-bbr3").is_none() && r.fine.iter().any(|f| f.detail == "New connections use bbr3, the BBRv3 module that comes with this kernel."));
     }
 
     /// Intel's xe driver, on a kernel build Olo's module was checked on:

@@ -13872,7 +13872,7 @@ chosen and the kernel loads its own: CachyOS's zen kernel has one, and
 its TCP carries Google's patches, so Olo's module didn't even build
 there (`min_tso_segs` became `tso_segs`; an ASUS PX13, 2026-12-12, which
 failed at every start until then). A failed build says the compiler's
-errors (`olo_kmod`'s `why_it_failed`), not only make's last lines,
+errors (`olo_kmod::Running::build`), not only make's last lines,
 which named only the object. A module built from another source (Olo upgraded)
 while the old one is loaded is built at once and loaded from the next
 start: a module can't be changed under the connections that run it. It
@@ -13890,8 +13890,11 @@ started; what building needs installed first where it's missing). Its
 text says what the congestion control in use does and what was measured.
 Fine once new connections use it and its service is this build's;
 "only until the next start" where it's in use without the service.
-Nothing is offered with Secure Boot on (unless the kernel has BBRv3
-itself). The default qdisc is left as it is: BBR paces by TCP's own
+Where the kernel comes with its own `tcp_bbr3` (`Places::ships`, as
+the service checks), Doctor says so in the suggestion and in what's
+fine, and installs nothing to build with. Nothing is offered with
+Secure Boot on, unless the kernel has BBRv3 itself (as its `bbr` or
+as its own `tcp_bbr3` module, which the kernel's key signs). The default qdisc is left as it is: BBR paces by TCP's own
 timers where the qdisc doesn't (`fq`), which Wi-Fi's has none of
 anyway, and the measurements with and without `fq` don't differ.
 

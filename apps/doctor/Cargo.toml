@@ -23,6 +23,8 @@ olo-kit.workspace = true
 olo-kit-base.workspace = true
 olo-xdg.workspace = true
 olo-system.workspace = true
+# Where a kernel keeps its own modules (a kernel that comes with BBRv3).
+olo-kmod.workspace = true
 olo-fido.workspace = true
 olo-theme.workspace = true
 serde.workspace = true
@@ -47,5 +49,3 @@ base64 = "0.22"
 getrandom = "0.3"
 zeroize = "1"
 
-[dev-dependencies]
-olo-kmod.workspace = true
