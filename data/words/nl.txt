@@ -1860,6 +1860,12 @@ Armada kon het bestand niet opzijzetten: het mag niet in zijn map schrijven.
 Armada couldn’t put the file aside: the system wouldn’t move it.
 Armada kon het bestand niet opzijzetten: het systeem verplaatste het niet.
 
+Armada couldn’t verify the shortcut for Codex’s rate-limit menu. Choose an option in the terminal.
+Armada kon de sneltoets voor het menu voor de gebruikslimiet van Codex niet verifiëren. Kies een optie in de terminal.
+
+Armada kept the model at Codex’s rate-limit menu.
+Armada heeft het model behouden in het menu voor de gebruikslimiet van Codex.
+
 Armada may not write in its folder.
 Armada mag niet in zijn map schrijven.
 
@@ -3591,6 +3597,12 @@ Codex
 
 Codex’s own review decides its commands; Auto Approve answers only a box Codex itself shows.
 De eigen controle van Codex beslist over zijn opdrachten; Automatisch goedkeuren beantwoordt alleen een venster dat Codex zelf toont.
+
+Codex’s rate-limit menu has changed. Choose an option in the terminal.
+Het menu voor de gebruikslimiet van Codex is gewijzigd. Kies een optie in de terminal.
+
+Codex’s rate-limit menu stayed open. Choose an option in the terminal.
+Het menu voor de gebruikslimiet van Codex bleef open. Kies een optie in de terminal.
 
 Coding Agents
 Programmeeragenten

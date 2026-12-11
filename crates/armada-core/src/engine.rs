@@ -600,7 +600,17 @@ impl RunMarks {
         let trust_standing = matches!(&stored.state, AgentState::WaitingApproval(b) if b.tool.as_deref() == Some(crate::harness::TRUST_TOOL));
         let at_start = trust_standing || matches!(&stored.state, AgentState::Starting) || matches!(&stored.state, AgentState::WaitingQuestion(q) if q.dialog.is_some());
         let hooked = delivers_natively(&stored.manifest);
-        RunMarks { trust: trust_standing.then_some(TrustKey::Left), prompt_seen: !at_start, hooked, at_rest: hooked && matches!(stored.state, AgentState::Idle), saved: true, began_seen: true, taken_up: true, ..RunMarks::new() }
+        RunMarks {
+            trust: trust_standing.then_some(TrustKey::Left),
+            prompt_seen: !at_start,
+            hooked,
+            at_rest: hooked && matches!(stored.state, AgentState::Idle),
+            saved: true,
+            began_seen: true,
+            taken_up: true,
+            codex_wait: codex_wait::WaitPicker::taken_up(&stored.state),
+            ..RunMarks::new()
+        }
     }
 }
 
@@ -668,7 +678,7 @@ enum PersonsDialog {
     CodexHooksReview,
     /// Codex's Command Center, its list holding the keyboard.
     CodexCommandCenter,
-    /// Codex's offer at the account's rate limits to switch the conversation's model.
+    /// Codex's rate-limit menu after Armada has left the choice to a person.
     CodexRateLimitSwitch,
     /// Claude Code's menu at its account's usage limit, one of whose choices spends the
     /// account's usage credits.
@@ -692,9 +702,6 @@ impl PersonsDialog {
             }
             if olo_agent_screen::codex_hooks_review(screen).is_some() {
                 return Some(PersonsDialog::CodexHooksReview);
-            }
-            if olo_agent_screen::codex_rate_limit_switch(screen).is_some() {
-                return Some(PersonsDialog::CodexRateLimitSwitch);
             }
             if olo_agent_screen::codex_command_center(screen) {
                 return Some(PersonsDialog::CodexCommandCenter);
@@ -732,7 +739,7 @@ impl PersonsDialog {
             PersonsDialog::CodexOpenElsewhere => "Codex's screen saying its conversation is open in another app".into(),
             PersonsDialog::CodexHooksReview => "Codex's review of hooks new or changed".into(),
             PersonsDialog::CodexCommandCenter => "Codex's Command Center, whose list of tasks has the keyboard".into(),
-            PersonsDialog::CodexRateLimitSwitch => "Codex's offer, at its account's usage limit, to switch the conversation's model".into(),
+            PersonsDialog::CodexRateLimitSwitch => "Codex’s rate-limit menu".into(),
             PersonsDialog::ClaudeLimitMenu => "Claude Code's menu at its account's usage limit, one of whose choices spends the account's usage credits".into(),
             PersonsDialog::AgyQuotaChooser => "Antigravity's choices at its account's usage limit".into(),
         }
@@ -1301,9 +1308,8 @@ impl ArmadaEngine {
                     };
                     match ev {
                         Some(PtyEvent::Output { pty_id, tree_id, handle, seq, bytes }) => {
-                            const PICKER_WORDS: &[u8] = b"Retry with a faster model";
                             if !is_job
-                                && bytes.windows(PICKER_WORDS.len()).any(|part| part == PICKER_WORDS)
+                                && codex_wait::output_mentions_model_menu(&bytes)
                                 && let Some(engine) = engine_weak.upgrade()
                                 && let Some(watch) = engine.monitor_thread.get()
                             {
@@ -1968,11 +1974,9 @@ impl ArmadaEngine {
                         // its top, never told it has enough. A compaction's line is looked for
                         // among its last lines with words, and Codex's stands high above its
                         // prompt on a tall terminal: `a_compaction_gives_the_reminders_again_once`.)
-                        let (mut next_state, compacted) = if codex_input.is_some_and(|(cursor, stamp)| eng.watch_codex_wait_picker(&mut stored, &sess, &bottom, cursor, stamp)) {
-                            (AgentState::Working, false)
-                        } else {
-                            classify_screen(stored.manifest.cli, &bottom, &stored.state)
-                        };
+                        let (mut next_state, compacted) = codex_input
+                            .and_then(|(cursor, stamp)| eng.watch_codex_model_menu(&mut stored, &sess, &bottom, cursor, stamp))
+                            .map_or_else(|| classify_screen(stored.manifest.cli, &bottom, &stored.state), |state| (state, false));
                         // (Its harness's hour of a reset is read in this host's zone; one whose
                         // environment names another is given its words and no time: a wrong
                         // time is worse than none.)
@@ -2985,7 +2989,7 @@ impl ArmadaEngine {
                             _ => String::new(),
                         };
                         let sig = format!(
-                            "{:?}|{:.1}|{:.1}|{}|{:?}|{:?}|{asked}|{:?}|{:?}|{}",
+                            "{:?}|{:.1}|{:.1}|{}|{:?}|{:?}|{asked}|{:?}|{:?}|{}|{}",
                             view.state.short_label(),
                             view.usage.context_pct,
                             view.resources.cpu_pct,
@@ -2995,6 +2999,7 @@ impl ArmadaEngine {
                             view.keep_going_rested,
                             view.auto_answer.as_ref().map(|a| (&a.approval_id, a.request, a.yes)),
                             view.codex_wait_menu_dismissals,
+                            view.codex_rate_limit_keeps,
                         );
                         if last_broadcast_sig.get(&key).map(String::as_str) != Some(sig.as_str()) {
                             last_broadcast_sig.insert(key, sig);
@@ -8971,13 +8976,15 @@ impl ArmadaEngine {
             return Ok(());
         }
         let Ok(ag) = self.db.get_agent(tree_id, handle) else { return Ok(()) };
-        if ag.manifest.cli == CliKind::Codex
-            && let Some(sess) = self.ptys.get(tree_id, handle)
-            && self.codex_wait_holds(&ag, &sess.active_bottom_text(u16::MAX))
-        {
-            return Err(("codex_wait_menu".into(), "Codex’s faster-model menu is open. The terminal input is held.".into()));
-        }
-        let Some(dialog) = self.persons_dialog(&ag) else { return self.refuse_agent_out_of_quota(&ag) };
+        let Some(dialog) = self.persons_dialog(&ag) else {
+            if ag.manifest.cli == CliKind::Codex
+                && let Some(sess) = self.ptys.get(tree_id, handle)
+                && self.codex_wait_holds(&ag, &sess.active_bottom_text(u16::MAX))
+            {
+                return Err(("codex_wait_menu".into(), "Terminal input waits for Codex’s model menu to close.".into()));
+            }
+            return self.refuse_agent_out_of_quota(&ag);
+        };
         let no = if matches!(dialog, PersonsDialog::Trust { .. }) { ", or answer no to it (`oa approve` with its No)" } else { "" };
         Err((
             "persons_dialog".into(),
@@ -20299,11 +20306,9 @@ exec cat > "$PWD/keys""#;
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// Codex's two screens that are a person's (ARMADA-HOST-1 C2), its Command Center and its
-    /// offer at the account's usage limit to switch model: Auto Approve on, its countdown
-    /// 1 s, answers neither, and no countdown stands over either past its time.
+    /// Auto Approve leaves Codex's Command Center for a person.
     #[test]
-    fn auto_approve_answers_neither_of_codexs_persons_screens() {
+    fn auto_approve_leaves_codexs_command_center_for_a_person() {
         let (eng, dir) = test_engine();
         project(&eng, "site");
         // (Its clock held: each bound passes as the test turns it, never while it takes a step.)
@@ -20320,20 +20325,18 @@ exec cat > "$PWD/keys""#;
         let made = eng.handle(RpcEnvelope { id: 4, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: cx, start_now: true } });
         assert!(made.ok, "{:?}", made.error);
         let view = || eng.view_of(&eng.db.get_agent("site", "cx").unwrap());
-        let screens = [("command-center", olo_armada_proto::CODEX_COMMAND_CENTER_DIALOG), ("rate-limit-switch", olo_armada_proto::CODEX_RATE_LIMIT_SWITCH_DIALOG)];
-        for (n, (name, dialog)) in screens.into_iter().enumerate() {
-            let screen = std::fs::read_to_string(format!("{}/../agent-screen/tests/fixtures/codex-0.174.0-{name}.txt", env!("CARGO_MANIFEST_DIR"))).unwrap();
-            // (Drawn as its 40 rows, its last line's end left out: the terminal scrolled its
-            // first row, the Command Center's own name, away.)
-            show(&work, n, screen.trim_end_matches('\n'));
-            until(&format!("{name} read as a person's"), 30, &|| matches!(view().state, AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(dialog)));
-            // (Its 1 s countdown, were one begun, passed many times over, several looks over.)
-            eng.turn_clock(10_000);
-            std::thread::sleep(Duration::from_millis(2_500));
-            let now = view();
-            assert!(matches!(&now.state, AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(dialog)) && now.auto_answer.is_none(), "{name}: {:?} {:?}", now.state, now.auto_answer);
-            assert_eq!(std::fs::read_to_string(work.join("keys")).unwrap_or_default(), "", "{name}: answered");
+        let dialog = olo_armada_proto::CODEX_COMMAND_CENTER_DIALOG;
+        let screen = include_str!("../../agent-screen/tests/fixtures/codex-0.174.0-command-center.txt");
+        show(&work, 0, screen.trim_end_matches('\n'));
+        until("the Command Center was read as a person's", 30, &|| matches!(view().state, AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(dialog)));
+        eng.turn_clock(10_000);
+        for _ in 0..2 {
+            let at = eng.monitor_heartbeat_ms.load(Ordering::Relaxed);
+            until("the watcher checked the Command Center", 30, &|| eng.monitor_heartbeat_ms.load(Ordering::Relaxed) != at);
         }
+        let now = view();
+        assert!(matches!(&now.state, AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(dialog)) && now.auto_answer.is_none(), "{:?} {:?}", now.state, now.auto_answer);
+        assert_eq!(std::fs::read_to_string(work.join("keys")).unwrap_or_default(), "");
         let _ = eng.handle(RpcEnvelope { id: 5, caller: CallerContext::operator(), request: Request::AgentStop { tree_id: "site".into(), handle: "cx".into(), tree_subtree: false } });
         let _ = std::fs::remove_dir_all(&dir);
     }

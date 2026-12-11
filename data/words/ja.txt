@@ -1852,6 +1852,12 @@ Armadaはファイルを別名にできませんでした：そのフォルダ�
 Armada couldn’t put the file aside: the system wouldn’t move it.
 Armadaはファイルを別名にできませんでした：システムが移動しませんでした。
 
+Armada couldn’t verify the shortcut for Codex’s rate-limit menu. Choose an option in the terminal.
+Armada は Codex の利用上限メニューのショートカットを確認できませんでした。ターミナルで項目を選択してください。
+
+Armada kept the model at Codex’s rate-limit menu.
+Armada は Codex の利用上限メニューで現在のモデルを維持しました。
+
 Armada may not write in its folder.
 Armadaにはそのフォルダに書き込む権限がありません。
 
@@ -3570,6 +3576,12 @@ Codex
 
 Codex’s own review decides its commands; Auto Approve answers only a box Codex itself shows.
 コマンドはCodex自身のレビューが決めます。自動承認が応答するのは、Codexが自ら表示するボックスだけです。
+
+Codex’s rate-limit menu has changed. Choose an option in the terminal.
+Codex の利用上限メニューが変わりました。ターミナルで項目を選択してください。
+
+Codex’s rate-limit menu stayed open. Choose an option in the terminal.
+Codex の利用上限メニューが開いたままです。ターミナルで項目を選択してください。
 
 Coding Agents
 コーディングエージェント

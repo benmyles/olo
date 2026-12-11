@@ -450,7 +450,7 @@ pub enum KeptBecause {
     /// Its harness's own prompt isn't on its screen yet (starting, a menu, a frame half
     /// drawn).
     NoPrompt,
-    /// Codex is showing its faster-model picker.
+    /// Codex is showing its faster-model picker or rate-limit menu.
     CodexWaitMenu,
     /// A dialog that is a person's to answer stands on its terminal.
     PersonsDialog,
@@ -490,7 +490,7 @@ impl KeptBecause {
     pub fn said(self) -> &'static str {
         match self {
             KeptBecause::NoPrompt => "its harness's prompt isn't on its screen yet",
-            KeptBecause::CodexWaitMenu => "Codex’s faster-model menu is open",
+            KeptBecause::CodexWaitMenu => "Codex’s model menu is open",
             KeptBecause::PersonsDialog => "a dialog that is a person's to answer stands on its terminal",
             KeptBecause::PersonsDraft => "a person's words are in its input field; nothing is typed over them",
             KeptBecause::PersonTyping => "a person is typing in its terminal",

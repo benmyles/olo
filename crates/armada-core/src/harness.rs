@@ -1822,6 +1822,9 @@ fn shows_compaction(lines: &[&str]) -> bool {
 /// Classify live terminal screen text into a rich typed [`AgentState`], plus whether
 /// a harness compaction status line was just observed on screen.
 pub fn classify_screen(cli: CliKind, screen_text: &str, prev_state: &AgentState) -> (AgentState, bool) {
+    if cli == CliKind::Codex && olo_agent_screen::codex_rate_limit_switch(screen_text).is_some() {
+        return (AgentState::Working, false);
+    }
     let agent = screen_agent(cli);
     let all_lines = agent.map_or_else(|| screen_text.lines().collect(), |kind| olo_agent_screen::foreground_rows(kind, screen_text));
     let tail_start = all_lines.len().saturating_sub(10);
@@ -1976,25 +1979,14 @@ pub fn classify_screen(cli: CliKind, screen_text: &str, prev_state: &AgentState)
         );
     }
 
-    // (Codex's four screens that are a person's: a conversation its shared server still
-    // holds; its review of new or changed hooks; its Command Center, whose list has the
-    // keyboard; and its offer, at the account's rate limits, to switch the conversation's
-    // model. Each a question in its own words, `dialog` naming it: no agent's key reaches
-    // it, nothing is typed into it, and nothing answers it by itself. Seen, 0.174.)
+    // Codex's shared-server lock, hook review and Command Center all require a
+    // person at the terminal. Each question identifies the screen in `dialog`.
     if cli == CliKind::Codex {
         let named = olo_agent_screen::codex_open_elsewhere(screen_text)
             .map(|said| (olo_armada_proto::CODEX_OPEN_ELSEWHERE_DIALOG, format!("Codex says: “{said}” Its conversation is still held by Codex’s shared background server from a run before. A person presses R in its terminal once that has let it go; an agent may stop it (`oa stop`), never answer it.")))
             .or_else(|| {
                 olo_agent_screen::codex_hooks_review(screen_text).map(|said| {
                     (olo_armada_proto::CODEX_HOOKS_REVIEW_DIALOG, format!("Codex says: “{said}” Trusting them is kept in the account’s Codex settings: a person answers it in its terminal; an agent may stop it (`oa stop`), never answer it."))
-                })
-            })
-            .or_else(|| {
-                olo_agent_screen::codex_rate_limit_switch(screen_text).map(|said| {
-                    (
-                        olo_armada_proto::CODEX_RATE_LIMIT_SWITCH_DIALOG,
-                        format!("Codex says: “{said}” Its account is at its usage limit, and Codex offers to run this conversation on another model; keeping the current model for good is kept in the account’s Codex settings. A person answers it in its terminal; an agent may stop it (`oa stop`), never answer it."),
-                    )
                 })
             })
             .or_else(|| {
@@ -3241,7 +3233,7 @@ mod tests {
 
     /// Codex 0.174 out of quota, as its screens were seen on the mock: its last message,
     /// read with its curly apostrophe, the time it names given in this host's zone; and its
-    /// four screens that are a person's each a question named so, in its own words, never
+    /// screens that are a person's each a question named so, in its own words, never
     /// quota or an ordinary question.
     #[test]
     fn codex_0174_quota_and_its_persons_screens_are_read_as_codex_shows_them() {
@@ -3265,7 +3257,6 @@ mod tests {
             ("hooks-review", olo_armada_proto::CODEX_HOOKS_REVIEW_DIALOG, "5 hooks are new or changed"),
             ("hooks-review-page", olo_armada_proto::CODEX_HOOKS_REVIEW_DIALOG, "5 hooks need review before they can run"),
             ("command-center", olo_armada_proto::CODEX_COMMAND_CENTER_DIALOG, "Command Center"),
-            ("rate-limit-switch", olo_armada_proto::CODEX_RATE_LIMIT_SWITCH_DIALOG, "You’ve hit your usage limit. Try again later. Approaching rate limits Switch to gpt-6-luna for lower credit usage?"),
         ] {
             let (state, _) = classify_screen(CliKind::Codex, &fixture(name), &AgentState::Idle);
             let AgentState::WaitingQuestion(q) = &state else { panic!("{name}: {state:?}") };

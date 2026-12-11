@@ -1860,6 +1860,12 @@ Armada फ़ाइल को अलग नहीं रख सका: उसे
 Armada couldn’t put the file aside: the system wouldn’t move it.
 Armada फ़ाइल को अलग नहीं रख सका: सिस्टम ने उसे नहीं हटाया।
 
+Armada couldn’t verify the shortcut for Codex’s rate-limit menu. Choose an option in the terminal.
+Armada Codex के उपयोग सीमा मेनू के शॉर्टकट की पुष्टि नहीं कर सका। टर्मिनल में कोई विकल्प चुनें।
+
+Armada kept the model at Codex’s rate-limit menu.
+Armada ने Codex के उपयोग सीमा मेनू में मौजूदा मॉडल बनाए रखा।
+
 Armada may not write in its folder.
 Armada को अपने फ़ोल्डर में लिखने की अनुमति नहीं है।
 
@@ -3591,6 +3597,12 @@ Codex
 
 Codex’s own review decides its commands; Auto Approve answers only a box Codex itself shows.
 Codex की अपनी समीक्षा इसके कमांड तय करती है; अपने आप मंज़ूरी सिर्फ़ उसी बॉक्स का जवाब देती है जो Codex खुद दिखाता है।
+
+Codex’s rate-limit menu has changed. Choose an option in the terminal.
+Codex का उपयोग सीमा मेनू बदल गया है। टर्मिनल में कोई विकल्प चुनें।
+
+Codex’s rate-limit menu stayed open. Choose an option in the terminal.
+Codex का उपयोग सीमा मेनू खुला रहा। टर्मिनल में कोई विकल्प चुनें।
 
 Coding Agents
 कोडिंग एजेंट

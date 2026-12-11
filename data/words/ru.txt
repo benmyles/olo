@@ -1876,6 +1876,12 @@ Armada не смогла отложить файл: у неё нет права 
 Armada couldn’t put the file aside: the system wouldn’t move it.
 Armada не смогла отложить файл: система не переместила его.
 
+Armada couldn’t verify the shortcut for Codex’s rate-limit menu. Choose an option in the terminal.
+Armada не смогла проверить клавишу выбора в меню лимита использования Codex. Выберите вариант в терминале.
+
+Armada kept the model at Codex’s rate-limit menu.
+Armada сохранила текущую модель в меню лимита использования Codex.
+
 Armada may not write in its folder.
 У Armada нет права писать в свою папку.
 
@@ -3633,6 +3639,12 @@ Codex
 
 Codex’s own review decides its commands; Auto Approve answers only a box Codex itself shows.
 Собственная проверка Codex решает судьбу его команд; автоодобрение отвечает только на окно, которое Codex показывает сам.
+
+Codex’s rate-limit menu has changed. Choose an option in the terminal.
+Меню лимита использования Codex изменилось. Выберите вариант в терминале.
+
+Codex’s rate-limit menu stayed open. Choose an option in the terminal.
+Меню лимита использования Codex осталось открытым. Выберите вариант в терминале.
 
 Coding Agents
 Агенты для разработки

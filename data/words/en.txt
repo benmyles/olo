@@ -616,6 +616,8 @@ Armada Started Fresh
 Armada can’t save its settings: this host is kept until it quits, or for good once you start fresh.
 Armada couldn’t put the file aside: it may not write in its folder.
 Armada couldn’t put the file aside: the system wouldn’t move it.
+Armada couldn’t verify the shortcut for Codex’s rate-limit menu. Choose an option in the terminal.
+Armada kept the model at Codex’s rate-limit menu.
 Armada may not write in its folder.
 Armada put the settings it couldn’t read aside as {}, and saves its settings from now on.
 Armada renames the file it can’t read to {}, beside it, and saves its settings from now on: This Computer and what you’ve changed since it started. Rename the file back to use it again.
@@ -1189,6 +1191,8 @@ Codes texted to this phone are offered in the browser tab waiting for them.
 Codes texted to this phone aren’t looked for.
 Codex
 Codex’s own review decides its commands; Auto Approve answers only a box Codex itself shows.
+Codex’s rate-limit menu has changed. Choose an option in the terminal.
+Codex’s rate-limit menu stayed open. Choose an option in the terminal.
 Coding Agents
 Coding agents’ settings left as they are
 Collapse

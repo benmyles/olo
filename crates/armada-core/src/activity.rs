@@ -1747,6 +1747,10 @@ fn event_item(ev: &ArmadaEvent, now: &Now) -> Option<ActivityItem> {
             let handle = ev.handle.clone()?;
             Some(ActivityItem { line: ev.summary.clone(), target: ActivityTarget::Agent { handle }, state: ActivityState::Open, ..base(ev, ActivityKind::Agent) })
         }
+        EventKind::DaemonNotice if ev.payload.get("codex_rate_limit_menu").is_some() => {
+            let handle = ev.handle.clone()?;
+            Some(ActivityItem { line: ev.summary.clone(), target: ActivityTarget::Agent { handle }, state: ActivityState::AsItStood, ..base(ev, ActivityKind::Agent) })
+        }
         EventKind::JobFinished => {
             let job: olo_armada_proto::JobRecord = serde_json::from_value(ev.payload.clone()).ok()?;
             let line = match job.status {

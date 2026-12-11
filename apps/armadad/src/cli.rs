@@ -852,6 +852,7 @@ fn show_agent(reply: RpcReply, target: ShowTarget<'_>, json_out: bool) -> i32 {
     if a.cli == CliKind::Codex {
         println!("  sandbox: {}", codex_sandbox_said(&a));
         println!("  Faster-model menus dismissed: {}", a.codex_wait_menu_dismissals);
+        println!("  Model kept at rate-limit menus: {}", a.codex_rate_limit_keeps);
     }
     // (What its last start found its folder's settings (and Codex's, the account's own)
     // bring that runs as the account, always (ARMADA-HOST-21); Codex's hooks, and whose

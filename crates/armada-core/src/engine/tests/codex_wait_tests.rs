@@ -5,6 +5,8 @@ use std::io::Write as _;
 const HANG_GUARD_SECS: u64 = 75;
 const SNAPSHOT: &str = include_str!("../../../../agent-screen/tests/fixtures/codex-0.177.1-faster-model.snap");
 const LIMIT: &str = include_str!("../../../../agent-screen/tests/fixtures/codex-0.174.0-rate-limit-switch.txt");
+const LIMIT_NO_FOOTER: &str =
+    "  Approaching rate limits\n  Switch to gpt-6-luna for lower credit usage?\n› 1. Switch to gpt-6-luna\n  2. Keep current model\n  3. Keep current model (never show again)\n";
 const PROMPT: &str = include_str!("../../../../agent-screen/tests/fixtures/codex-0.174.0-at-prompt.txt");
 const CLAUDE_PROMPT: &str = include_str!("../../../../agent-screen/tests/fixtures/claude-2.1.339-at-work-under-a-draft.txt");
 const REMAP_ACCEPT: &str = "[tui.keymap.list]\naccept = [\"2\"]\n";
@@ -24,6 +26,9 @@ keys = Path("keys").open("ab", buffering=0)
 
 def draw(screen, cursor=""):
     os.write(1, ("\x1b[2J\x1b[H" + "\r\n".join(screen.splitlines()) + cursor).encode())
+
+def composer():
+    return "\n".join(Path("prompt").read_text().splitlines()[-5:])
 
 def prompt():
     if draft:
@@ -48,8 +53,15 @@ while True:
             sys.exit(0)
         if mode == "prompt":
             prompt()
+        elif mode == "working":
+            draw("• Working (1s • esc to interrupt)\n" + composer())
+        elif mode == "quote":
+            draw(Path("menu").read_text() + "\n" + composer())
         elif mode == "drawing":
             draw(Path("menu").read_text().split("No action is required.")[0])
+        elif mode == "rate-drawing":
+            menu = Path("menu").read_text()
+            draw(menu[:menu.index("  3.")])
         else:
             draw(Path("menu").read_text())
     if not select.select([0], [], [], .01)[0]:
@@ -103,9 +115,14 @@ impl CodexWaitPty {
         eng.db.upsert_tree(&serde_json::from_value(serde_json::json!({"tree_id": "site", "name": "Site", "root_cwd": work})).unwrap()).unwrap();
         let fake = write_fake_script(&work, "fake", FAKE_CODEX);
         eng.agy_auth.override_cli(cli, fake);
+        let mut lead = AgentManifest::minimal("site", "lead", CliKind::Codex, work.to_string_lossy());
+        lead.role = Some("lead".into());
+        eng.db.upsert_agent(&lead).unwrap();
         let mut manifest = AgentManifest::minimal("site", "builder", cli, work.to_string_lossy());
+        manifest.parent_handle = Some("lead".into());
         manifest.policy.allow_token_pool = false;
         manifest.policy.auto_approve = auto_approve;
+        manifest.policy.auto_approve_after_secs = 1;
         let codex_home = dir.join("codex");
         std::fs::create_dir_all(&codex_home).unwrap();
         if custom_keys {
@@ -130,10 +147,19 @@ impl CodexWaitPty {
         self.eng.db.get_agent("site", "builder").unwrap().state
     }
 
-    fn count(&self) -> u64 {
+    fn agent_view(&self) -> olo_armada_proto::AgentView {
         let reply = ask(&self.eng, &CallerContext::operator(), Request::AgentList { tree_id: Some("site".into()), tag: None, include_screens: false });
         let Some(ResponseData::Agents(agents)) = reply.data else { panic!("expected the agent: {:?}", reply.error) };
-        agents[0].codex_wait_menu_dismissals
+        agents.into_iter().find(|agent| agent.handle == "builder").unwrap()
+    }
+
+    fn count(&self) -> u64 {
+        self.agent_view().codex_wait_menu_dismissals
+    }
+
+    fn rate_limit_count(&self) -> u64 {
+        // Read the same field as `oa agent show --json`, including older daemons.
+        serde_json::to_value(self.agent_view()).unwrap()["codex_rate_limit_keeps"].as_u64().unwrap_or(0)
     }
 
     fn keys(&self) -> Vec<u8> {
@@ -141,13 +167,24 @@ impl CodexWaitPty {
     }
 
     fn all_queued_bytes(&self) -> Vec<u8> {
+        let barrier = self.dir.join("work/barrier");
+        if barrier.exists() {
+            std::fs::remove_file(&barrier).unwrap();
+        }
         self.draw("barrier");
-        until("the foreground program acknowledged all queued bytes", HANG_GUARD_SECS, &|| self.dir.join("work/barrier").exists());
+        until("the foreground program acknowledged all queued bytes", HANG_GUARD_SECS, &|| barrier.exists());
         self.keys()
     }
 
     fn visible(&self, expected: impl Fn(&str) -> bool) -> bool {
         self.eng.ptys.get("site", "builder").is_some_and(|pty| expected(&pty.active_bottom_text(u16::MAX)))
+    }
+
+    fn wait_for_redraw_check(&self) {
+        for _ in 0..2 {
+            let at = self.eng.monitor_heartbeat_ms.load(Ordering::Relaxed);
+            until("the watcher checked the redrawn menu", HANG_GUARD_SECS, &|| self.eng.monitor_heartbeat_ms.load(Ordering::Relaxed) != at);
+        }
     }
 
     fn send(&self, text: &str) -> SendReceipt {
@@ -166,6 +203,48 @@ impl CodexWaitPty {
         );
         let Some(ResponseData::Receipts(mut receipts)) = reply.data else { panic!("expected a receipt: {:?}", reply.error) };
         receipts.remove(0)
+    }
+
+    fn rate_limit_notices(&self, outcome: &str) -> usize {
+        events_of(&self.eng, EventKind::DaemonNotice).iter().filter(|event| event.payload["codex_rate_limit_menu"] == outcome).count()
+    }
+
+    fn check_persons_rate_limit_question(&self, outcome: &str, expected_keys: &[u8]) {
+        until("Armada left the menu to a person", HANG_GUARD_SECS, &|| self.rate_limit_notices(outcome) > 0);
+        self.wait_for_redraw_check();
+        let agent = self.agent_view();
+        let AgentState::WaitingQuestion(question) = agent.state else { panic!("{outcome} should be a terminal question, got {:?}", agent.state) };
+        assert_eq!(question.dialog.as_deref(), Some(olo_armada_proto::CODEX_RATE_LIMIT_SWITCH_DIALOG));
+        assert!(question.options.is_empty());
+        let lead = agent_caller(&self.eng, "site", "lead");
+        let asked = ask(
+            &self.eng,
+            &lead,
+            Request::Wait { tree_id: "site".into(), handles: vec!["builder".into()], waits_for: vec![olo_armada_proto::WaitFor::Asking], timeout_secs: 0, peek: true },
+        );
+        let Some(ResponseData::Waited(waited)) = asked.data else { panic!("expected a wait result: {:?}", asked.error) };
+        assert_eq!(waited.happenings.len(), 1);
+        assert_eq!(waited.happenings[0].question.as_ref(), Some(&question));
+
+        for request in [
+            Request::SendKey { tree_id: "site".into(), handle: "builder".into(), key: "enter".into() },
+            Request::AnswerQuestion { tree_id: "site".into(), handle: "builder".into(), question_id: question.question_id.clone(), answer: "1".into() },
+        ] {
+            let reply = ask(&self.eng, &lead, request);
+            assert_eq!(reply.error_code.as_deref(), Some("persons_dialog"), "{:?}", reply.error);
+        }
+
+        self.draw("rate-drawing");
+        self.eng.turn_clock(2_000);
+        self.wait_for_redraw_check();
+        self.draw("menu");
+        self.wait_for_redraw_check();
+        let agent = self.agent_view();
+        assert!(agent.auto_approve && agent.auto_answer.is_none());
+        assert_eq!(agent.state, AgentState::WaitingQuestion(question));
+        assert_eq!(events_of(&self.eng, EventKind::QuestionNeeded).len(), 1);
+        assert_eq!(self.rate_limit_notices(outcome), 1);
+        assert_eq!(self.all_queued_bytes(), expected_keys);
     }
 }
 
@@ -230,25 +309,148 @@ fn codex_faster_model_changed_words_get_no_key() {
 }
 
 #[test]
-fn codex_faster_model_usage_limit_remains_a_persons_choice() {
-    let rig = CodexWaitPty::new(CliKind::Codex, true, LIMIT, false);
+fn codex_rate_limit_keeps_the_model_and_delivers_the_waiting_message() {
+    for (auto_approve, menu) in [(false, LIMIT), (true, LIMIT_NO_FOOTER)] {
+        let rig = CodexWaitPty::new(CliKind::Codex, auto_approve, menu, false);
+        // This fixture leaves menus open until told to close them.
+        rig.eng.hold_clock();
+        until("Codex at its composer", HANG_GUARD_SECS, &|| matches!(rig.state(), AgentState::Idle));
+        rig.draw("rate-drawing");
+        until("the watcher saw the rate-limit menu before choice 3", HANG_GUARD_SECS, &|| !matches!(rig.state(), AgentState::Idle));
+        assert!(matches!(rig.state(), AgentState::Working), "{:?}", rig.state());
+        let first = rig.send("Continue the report.");
+        assert_eq!(first.kept_because, Some(KeptBecause::CodexWaitMenu));
+        assert_eq!(rig.all_queued_bytes(), b"");
+
+        for answers in 1..=2 {
+            rig.draw("menu");
+            until("the rate-limit shortcut reached Codex", HANG_GUARD_SECS, &|| rig.keys().last() == Some(&b'2'));
+            if answers == 1 {
+                assert_eq!(rig.keys(), b"2");
+            }
+            let receipt = rig.send("Check the totals too.");
+            assert_eq!(receipt.kept_because, Some(KeptBecause::CodexWaitMenu));
+            assert_eq!(rig.all_queued_bytes().last(), Some(&b'2'));
+            rig.draw("prompt");
+            until("the rate-limit choice was recorded in Activity", HANG_GUARD_SECS, &|| rig.rate_limit_notices("kept_model") == answers);
+            until("the held messages reached the composer", HANG_GUARD_SECS, &|| rig.keys().ends_with(b"\r") && kept_ids(&rig.eng, "builder").is_empty());
+            turned_until(&rig.eng, "the watcher confirmed delivery of the held messages", &|| {
+                events_of(&rig.eng, EventKind::MessageGiven)
+                    .iter()
+                    .filter_map(|event| event.payload["msg_ids"].as_array())
+                    .any(|ids| ids.iter().any(|id| id.as_str() == Some(&receipt.msg_id)) && (answers == 2 || ids.iter().any(|id| id.as_str() == Some(&first.msg_id))))
+            });
+        }
+        let keys = rig.keys();
+        let written = String::from_utf8_lossy(&keys);
+        assert!(written.starts_with('2') && written.contains("\r2"), "{written:?}");
+        assert_eq!(written.matches("Continue the report.").count(), 1, "{written:?}");
+        assert_eq!(written.matches("Check the totals too.").count(), 2, "{written:?}");
+        assert_eq!(keys.iter().filter(|&&key| key == b'\r').count(), 2, "{keys:?}");
+        assert!(events_of(&rig.eng, EventKind::QuestionNeeded).is_empty());
+        assert_eq!(rig.count(), 0);
+        assert_eq!(rig.rate_limit_count(), 2);
+        let reply = ask(
+            &rig.eng,
+            &person("dana"),
+            Request::ActivityList {
+                tree_id: "site".into(),
+                kinds: vec![olo_armada_proto::activity::ActivityKind::Agent],
+                archived: false,
+                before_seq: None,
+                limit: 0,
+                news_after: None,
+                sort: None,
+                skip: 0,
+            },
+        );
+        let Some(ResponseData::Activity(page)) = reply.data else { panic!("expected Activity: {:?}", reply.error) };
+        let notices = events_of(&rig.eng, EventKind::DaemonNotice);
+        let confirmed = notices.iter().filter(|event| event.payload["codex_rate_limit_menu"] == "kept_model");
+        assert_eq!(confirmed.filter(|event| page.items.iter().any(|item| item.seq == event.seq)).count(), 2);
+    }
+}
+
+#[test]
+fn a_rate_limit_menu_quoted_in_codex_output_is_neither_answered_nor_raised() {
+    let diff = format!("• Ran git diff\n  └ diff --git a/menu.txt b/menu.txt\n    +{}", LIMIT_NO_FOOTER.trim().replace('\n', "\n    +"));
+    for quote in [diff, format!("• The test printed this menu:\n{LIMIT_NO_FOOTER}")] {
+        let rig = CodexWaitPty::new(CliKind::Codex, true, &quote, false);
+        rig.draw("working");
+        until("Codex at work before its output", HANG_GUARD_SECS, &|| matches!(rig.state(), AgentState::Working));
+        rig.draw("quote");
+        until("the watcher read the output and composer", HANG_GUARD_SECS, &|| !matches!(rig.state(), AgentState::Working) || !rig.keys().is_empty());
+        assert!(rig.visible(|screen| screen.contains("Approaching rate limits") && screen.contains("Ask Codex to do anything")));
+        assert_eq!(rig.state(), AgentState::Idle);
+        assert_eq!(rig.all_queued_bytes(), b"");
+        assert!(events_of(&rig.eng, EventKind::QuestionNeeded).is_empty());
+        assert_eq!(rig.rate_limit_count(), 0);
+    }
+}
+
+#[test]
+fn codex_rate_limit_changed_choice_waits_for_terminal_input() {
+    let changed = LIMIT.replace("2. Keep current model", "2. Keep current model and hide future reminders");
+    let rig = CodexWaitPty::new(CliKind::Codex, true, &changed, false);
+    rig.eng.hold_clock();
     rig.draw("menu");
-    until("usage-limit choice reaches Activity", HANG_GUARD_SECS, &|| {
-        events_of(&rig.eng, EventKind::QuestionNeeded).iter().any(|event| event.payload["dialog"] == "codex_rate_limit_switch") || !rig.keys().is_empty()
-    });
+    rig.check_persons_rate_limit_question("changed", b"");
+    assert_eq!(rig.send("Continue when ready.").kept_because, Some(KeptBecause::CodexWaitMenu));
     assert_eq!(rig.all_queued_bytes(), b"");
-    assert_eq!(rig.count(), 0);
+    let person_key = ask(
+        &rig.eng,
+        &person("dana"),
+        Request::PtyInput { tree_id: "site".into(), handle: "builder".into(), bytes: b"2".to_vec(), writer: None, seq: 0, typed: true, pty_id: None, keys: Vec::new() },
+    );
+    assert!(person_key.ok, "{:?}", person_key.error);
+    assert_eq!(rig.all_queued_bytes(), b"2");
+    rig.draw("working");
+    until("the question cleared when Codex resumed work", HANG_GUARD_SECS, &|| rig.state() == AgentState::Working);
+    assert_eq!(rig.all_queued_bytes(), b"2");
+}
+
+#[test]
+fn codex_rate_limit_unverified_shortcut_waits_for_terminal_input() {
+    let rig = CodexWaitPty::new(CliKind::Codex, true, LIMIT, true);
+    rig.eng.hold_clock();
+    rig.draw("menu");
+    rig.check_persons_rate_limit_question("unverified_keys", b"");
+    rig.draw("prompt");
+    until("the question cleared when Codex returned to its prompt", HANG_GUARD_SECS, &|| rig.state() == AgentState::Idle);
+}
+
+#[test]
+fn codex_rate_limit_menu_that_stays_or_redraws_gets_one_key() {
+    let rig = CodexWaitPty::new(CliKind::Codex, true, LIMIT, false);
+    rig.eng.hold_clock();
+    rig.draw("menu");
+    until("the watcher answered the rate-limit menu", HANG_GUARD_SECS, &|| !rig.keys().is_empty() || matches!(rig.state(), AgentState::WaitingQuestion(_)));
+    assert_eq!(rig.keys(), b"2");
+    // Draw the same menu with the selection moved, as a redraw would.
+    let redrawn = LIMIT.replace("› 1.", "  1.").replace("  2.", "› 2.");
+    std::fs::write(rig.dir.join("work/menu"), redrawn).unwrap();
+    rig.draw("menu");
+    until("the rate-limit menu was redrawn", HANG_GUARD_SECS, &|| rig.visible(|screen| screen.contains("› 2. Keep current model")));
+    turned_until(&rig.eng, "the menu stayed open after the shortcut", &|| rig.rate_limit_notices("still_open") > 0);
+    rig.check_persons_rate_limit_question("still_open", b"2");
+    rig.draw("prompt");
+    until("the question cleared when Codex took the shortcut late", HANG_GUARD_SECS, &|| rig.state() == AgentState::Idle);
+    assert_eq!(rig.all_queued_bytes(), b"2");
+    assert_eq!(rig.rate_limit_notices("kept_model"), 0);
 }
 
 #[test]
 fn codex_faster_model_menu_on_another_harness_gets_no_key() {
-    let menu = format!("· Simmering… (0s · ↓ 23 tokens · thinking)\n\n{}", faster_model_snapshot());
-    let rig = CodexWaitPty::new(CliKind::Claude, true, &menu, false);
-    until("Claude at its own composer", HANG_GUARD_SECS, &|| matches!(rig.state(), AgentState::Idle));
-    rig.draw("menu");
-    until("the watcher read Claude's menu words", HANG_GUARD_SECS, &|| matches!(rig.state(), AgentState::WaitingQuestion(_) | AgentState::Working));
-    assert_eq!(rig.all_queued_bytes(), b"");
-    assert_eq!(rig.count(), 0);
+    for codex_menu in [faster_model_snapshot(), LIMIT] {
+        let menu = format!("· Simmering… (0s · ↓ 23 tokens · thinking)\n\n{codex_menu}");
+        let rig = CodexWaitPty::new(CliKind::Claude, true, &menu, false);
+        until("Claude at its own composer", HANG_GUARD_SECS, &|| matches!(rig.state(), AgentState::Idle));
+        rig.draw("menu");
+        until("the watcher read Claude's menu words", HANG_GUARD_SECS, &|| !matches!(rig.state(), AgentState::Idle));
+        assert_eq!(rig.all_queued_bytes(), b"");
+        assert_eq!(rig.count(), 0);
+        assert_eq!(rig.rate_limit_notices("kept_model"), 0);
+    }
 }
 
 #[test]

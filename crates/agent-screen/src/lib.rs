@@ -1036,16 +1036,25 @@ pub fn classify(agent: Agent, screen: &str) -> State {
         let spinning = agy_spinner_above(&lines, top);
         return if hinted || spinning { State::Working } else { State::Idle };
     }
-    let non_empty: Vec<&str> = screen.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    let lines: Vec<&str> = screen.lines().collect();
+    let non_empty: Vec<&str> = lines.iter().map(|l| l.trim()).filter(|l| !l.is_empty()).collect();
+    let chooser_lines = if agent == Agent::Codex { codex_chooser_rows(&lines) } else { &lines };
+    let scoped;
+    let chooser_rows = if chooser_lines.len() == lines.len() {
+        &non_empty
+    } else {
+        scoped = chooser_lines.iter().map(|l| l.trim()).filter(|l| !l.is_empty()).collect();
+        &scoped
+    };
     let tail_joined = |n: usize| -> String {
-        let start = non_empty.len().saturating_sub(n);
-        non_empty[start..].join("\n").to_ascii_lowercase()
+        let start = chooser_rows.len().saturating_sub(n);
+        chooser_rows[start..].join("\n").to_ascii_lowercase()
     };
     if parse_folder_trust(screen).is_some() || parse_approval(agent, screen).is_some() {
         return State::Blocked;
     }
     // (Codex's menu over a slow response: a chooser, whatever is at work under it.)
-    if agent == Agent::Codex && codex_wait_menu(&non_empty).is_some() {
+    if agent == Agent::Codex && (codex_wait_menu(chooser_rows).is_some() || codex_rate_limit_switch(screen).is_some()) {
         return State::Blocked;
     }
     // (Its questions asked while it works: it works on, and they wait for an answer.)
@@ -1053,23 +1062,26 @@ pub fn classify(agent: Agent, screen: &str) -> State {
         return State::Blocked;
     }
     let bottom6 = tail_joined(6);
-    let bottom10 = tail_joined(10);
     // Check chooser/dialog chrome strictly within the bottom region so prose never triggers Blocked
     // and so a partial approval repaint exposing Claude's underlying `esc to interrupt` footer never
     // reads as `State::Working` (and instead classifies as `State::Blocked`, never `State::Idle`).
-    let has_dialog_mark = bottom10.contains("❯ 1. ") || bottom10.contains("› 1. ") || bottom6.contains("❯ 1.") || bottom6.contains("› 1.");
+    let has_dialog_mark = if agent == Agent::Codex {
+        chooser_lines.iter().rev().map(|row| row.trim_end()).filter(|row| !row.is_empty()).take(10).any(|row| row.starts_with("› 1. ") || row == "› 1.")
+    } else {
+        let bottom10 = tail_joined(10);
+        bottom10.contains("❯ 1. ") || bottom10.contains("› 1. ") || bottom6.contains("❯ 1.") || bottom6.contains("› 1.")
+    };
     let has_footer_chrome = bottom6.contains("enter to select") || bottom6.contains("enter to confirm") || bottom6.contains("press enter to continue") || bottom6.contains("esc to cancel");
     let has_non_prompt_chooser_mark = {
-        let lines: Vec<&str> = screen.lines().collect();
-        let prompt_idxs = prompt_line_indices(agent, &lines);
+        let prompt_idxs = prompt_line_indices(agent, chooser_lines);
         // (The last rows with something on them: a dialog drawn from the top of a tall
         // terminal has blank rows under it. Counted from the screen's foot, Claude Code's
         // Full Permissions warning was read as idle, 2026-12-08.)
-        let end = lines.iter().rposition(|l| !l.trim().is_empty()).map_or(0, |i| i + 1);
+        let end = chooser_lines.iter().rposition(|l| !l.trim().is_empty()).map_or(0, |i| i + 1);
         let start = end.saturating_sub(14);
-        lines[..end].iter().enumerate().skip(start).any(|(i, l)| {
+        chooser_lines[..end].iter().enumerate().skip(start).any(|(i, l)| {
             !prompt_idxs.contains(&i) && {
-                let t = l.trim_start();
+                let t = if agent == Agent::Codex { *l } else { l.trim_start() };
                 t.starts_with('❯') || t.starts_with('›')
             }
         })
@@ -1082,7 +1094,6 @@ pub fn classify(agent: Agent, screen: &str) -> State {
     // way is its field only where it holds no numbered choice: a chooser drawn in a box has
     // one, "│ ❯ 1. Yes, proceed", and was read as a prompt to type at (the lead's review).)
     let live_field = agent == Agent::Claude && {
-        let lines: Vec<&str> = screen.lines().collect();
         claude_field_row(&lines).is_some_and(|i| !boxed_choice(lines[i]))
     };
     let dialog_frag = approval_frag || (!live_field && (has_dialog_mark || (has_footer_chrome && has_non_prompt_chooser_mark)));
@@ -1110,7 +1121,7 @@ pub fn classify(agent: Agent, screen: &str) -> State {
     }
     if dialog_frag
         || bottom6.contains("allow command?")
-        || non_empty.last().is_some_and(|l| {
+        || chooser_rows.last().is_some_and(|l| {
             let low = l.to_ascii_lowercase();
             low.ends_with("(y/n)") || low.ends_with("[y/n]")
         })
@@ -1119,6 +1130,22 @@ pub fn classify(agent: Agent, screen: &str) -> State {
     } else {
         State::Idle
     }
+}
+
+/// Codex draws the composer below the transcript. The choices and footer
+/// of a menu quoted in that transcript can still be near the screen's foot.
+fn codex_chooser_rows<'a, 'screen>(lines: &'a [&'screen str]) -> &'a [&'screen str] {
+    let prompt = |line: &str| line.trim_start().strip_prefix('›').is_some_and(|rest| !numbered_choice_text(rest.trim_start()));
+    if let Some((top, bottom)) = codex_ruled_field(lines)
+        && (prompt(lines[top + 1]) || codex_ready_under(lines, bottom))
+    {
+        return &lines[bottom + 1..];
+    }
+    lines.iter().rposition(|line| prompt(line)).map_or(lines, |i| &lines[i + 1..])
+}
+
+fn numbered_choice_text(text: &str) -> bool {
+    text.split_once('.').is_some_and(|(n, rest)| !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit()) && (rest.is_empty() || rest.starts_with(' ')))
 }
 
 /// Returns line indices in `lines` that correspond to the agent's own chat input prompt
@@ -1230,7 +1257,7 @@ pub fn at_prompt(agent: Agent, screen: &str) -> bool {
     // and its history's `›` rows above it were read as one, where a message's first letter
     // is its key: r, f, q. Its Command Center's list has the keyboard, its conversation's
     // field dim beside it; its offer at the account's rate limits, a chooser.)
-    if agent == Agent::Codex && codex_persons_screen(screen) {
+    if agent == Agent::Codex && (codex_persons_screen(screen) || codex_rate_limit_switch(screen).is_some()) {
         return false;
     }
     if agent == Agent::Codex
@@ -1299,22 +1326,73 @@ pub fn codex_command_center(screen: &str) -> bool {
     lines[head..].iter().rev().take(3).any(|l| l.contains("↑/↓ move") && l.contains("enter open"))
 }
 
-/// Codex's offer to switch the conversation's model at the account's rate limits
-/// ("Approaching rate limits / Switch to gpt-6-luna for lower credit usage? / 1. Switch to
-/// gpt-6-luna / 2. Keep current model / 3. Keep current model (never show again)"): its
-/// words, as one line, its usage-limit line first where that stands above it. Its 1 changes
-/// the model the conversation runs on, and its 3 is kept in the account's settings. Seen,
-/// 0.174, in builder-4's live run, 2026-12-08.
-pub fn codex_rate_limit_switch(screen: &str) -> Option<String> {
-    let lines: Vec<&str> = screen.lines().map(str::trim).collect();
-    let at = lines.iter().rposition(|l| l.eq_ignore_ascii_case("approaching rate limits"))?;
-    let rest: Vec<&str> = lines[at + 1..lines.len().min(at + 10)].iter().copied().filter(|l| !l.is_empty()).collect();
-    if !rest.iter().any(|l| normalize_choice_text(l).contains("keep current model")) {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CodexRateLimitMenu {
+    Drawing,
+    KeepCurrentModel,
+    Changed,
+}
+
+/// Read Codex's rate-limit menu at the foot of the screen. The supported menu
+/// has three choices and one selection mark at the left edge. Codex 0.174
+/// can put descriptions beside choices 1 and 3 and draw an Enter/Esc footer.
+pub fn codex_rate_limit_switch(screen: &str) -> Option<CodexRateLimitMenu> {
+    const TITLE: &str = "Approaching rate limits";
+    const FOOTER: &str = "enter select · esc back";
+    let at = screen.rfind(TITLE)?;
+    if !screen[..at].rsplit('\n').next()?.trim().is_empty() {
         return None;
     }
-    let limit = lines[..at].iter().rev().filter(|l| !l.is_empty()).take(2).find_map(|l| l.strip_prefix('■')).map(str::trim);
-    let offer = rest.first().filter(|l| !l.starts_with('›') && !l.starts_with("1."));
-    Some(limit.into_iter().chain([lines[at]]).chain(offer.copied()).collect::<Vec<_>>().join(" "))
+    let mut rows = screen[at..].lines().map(str::trim_end).filter(|line| !line.is_empty());
+    if rows.next()? != TITLE {
+        return None;
+    }
+    let Some(offer) = rows.next().map(str::trim_start) else { return Some(CodexRateLimitMenu::Drawing) };
+    let model = offer.strip_prefix("Switch to ").and_then(|offer| offer.strip_suffix(" for lower credit usage?")).filter(|model| !model.is_empty() && !model.contains(char::is_whitespace));
+    let mut labels = [""; 3];
+    let mut marks = 0;
+    for (number, label) in ["1", "2", "3"].into_iter().zip(&mut labels) {
+        let Some(row) = rows.next() else {
+            return model.is_some().then_some(CodexRateLimitMenu::Drawing);
+        };
+        let choice = row.trim_start();
+        if choice.starts_with('›') && !row.starts_with('›') {
+            return None;
+        }
+        let choice = choice.strip_prefix('›').map_or(choice, |row| {
+            marks += 1;
+            row.trim_start()
+        });
+        let Some((index, text)) = choice.split_once(". ") else {
+            let partial_number = choice.strip_suffix('.').unwrap_or(choice);
+            return (model.is_some() && partial_number == number && rows.next().is_none()).then_some(CodexRateLimitMenu::Drawing);
+        };
+        if index != number {
+            return None;
+        }
+        *label = text;
+    }
+    let footer = rows.next().map(str::trim_start);
+    if rows.next().is_some() || marks != 1 {
+        return None;
+    }
+    if footer.is_some_and(|line| !(FOOTER.starts_with(line) || line.starts_with("enter ") && line.contains("esc "))) {
+        return None;
+    }
+    fn label_without_description(text: &str) -> &str {
+        text.split_once("  ").map_or(text, |(label, _)| label)
+    }
+    let first_two = model.is_some_and(|model| label_without_description(labels[0]).strip_prefix("Switch to ") == Some(model)) && labels[1] == "Keep current model";
+    let last = label_without_description(labels[2]);
+    const LAST: &str = "Keep current model (never show again)";
+    if first_two && footer.is_none() && last != LAST && LAST.starts_with(last) {
+        return Some(CodexRateLimitMenu::Drawing);
+    }
+    Some(match (first_two && last == LAST, footer) {
+        (true, None | Some(FOOTER)) => CodexRateLimitMenu::KeepCurrentModel,
+        (true, Some(footer)) if FOOTER.starts_with(footer) => CodexRateLimitMenu::Drawing,
+        _ => CodexRateLimitMenu::Changed,
+    })
 }
 
 /// The choices of Claude Code's menu at its account's usage limit (`/rate-limit-options`),
@@ -1466,10 +1544,9 @@ pub fn claude_limit_line(screen: &str) -> Option<String> {
 }
 
 /// Whether one of Codex's screens that are a person's stands on `screen`: its lock over a
-/// conversation held elsewhere, its review of hooks, its Command Center, its offer at the
-/// account's rate limits.
+/// conversation held elsewhere, its review of hooks or its Command Center.
 fn codex_persons_screen(screen: &str) -> bool {
-    codex_open_elsewhere(screen).is_some() || codex_hooks_review(screen).is_some() || codex_command_center(screen) || codex_rate_limit_switch(screen).is_some()
+    codex_open_elsewhere(screen).is_some() || codex_hooks_review(screen).is_some() || codex_command_center(screen)
 }
 
 /// Codex 0.174's field: the two rules it draws at its foot (rows of `─` alone), the first
@@ -3739,6 +3816,14 @@ pub fn parse_question(agent: Agent, screen: &str) -> Option<String> {
     if parse_tool_approval_rows(agent, &lines).is_some() || approval_fragment_in(agent, &lines) {
         return None;
     }
+    let lines = if agent == Agent::Codex {
+        if codex_rate_limit_switch(screen).is_some() {
+            return None;
+        }
+        codex_chooser_rows(&lines)
+    } else {
+        &lines
+    };
     let non_empty: Vec<&str> = lines.iter().map(|l| l.trim()).filter(|l| !l.is_empty()).collect();
     if agent == Agent::Codex
         && let Some(menu) = codex_wait_menu(&non_empty)
@@ -3753,13 +3838,13 @@ pub fn parse_question(agent: Agent, screen: &str) -> Option<String> {
     }
     // Evaluate prompt lines against the WHOLE screen and exclude them so Claude's own `❯`
     // prompt never counts as a chooser cursor mark.
-    let prompt_idxs = prompt_line_indices(agent, &lines);
+    let prompt_idxs = prompt_line_indices(agent, lines);
     let dialog_top = lines.len().saturating_sub(18);
     let has_mark = lines.iter().enumerate().skip(dialog_top).any(|(i, l)| {
         if prompt_idxs.contains(&i) {
             return false;
         }
-        let t = l.trim_start();
+        let t = if agent == Agent::Codex { *l } else { l.trim_start() };
         t.starts_with('❯') || t.starts_with('›') || (navigated && t.starts_with("> "))
     });
     if !has_mark {
@@ -3995,6 +4080,7 @@ mod tests {
             rows.extend(["  3. No, and tell Codex what to do differently (esc)".to_owned(), String::new(), "  Press enter to confirm or esc to cancel".to_owned()]);
             let screen = rows.join("\n");
             let ap = parse_approval(Agent::Codex, &screen).unwrap_or_else(|| panic!("at {width} columns it is no approval:\n{screen}"));
+            assert_eq!(classify(Agent::Codex, &screen), State::Blocked, "at {width} columns");
             assert_eq!(ap.question, "Would you like to run the following command?", "at {width}");
             assert_eq!(ap.command.as_deref().map(|c| c.split_whitespace().collect::<Vec<_>>().join(" ")), Some(command.to_owned()), "its command whole, and no word of its reason, at {width}");
             assert_eq!(ap.choices.len(), 3, "at {width}: {:?}", ap.choices);
@@ -6478,7 +6564,7 @@ esc to cancel              accept-edits · Gemini 4 Neon · xhigh · 1 task(s) �
         assert_eq!(codex_hooks_review(review).as_deref(), Some("Hooks need review 5 hooks are new or changed. Hooks can run outside the sandbox after you trust them."));
         assert_eq!(codex_hooks_review(page).as_deref(), Some("5 hooks need review before they can run."));
         assert!(codex_command_center(center));
-        assert_eq!(codex_rate_limit_switch(switch).as_deref(), Some("You’ve hit your usage limit. Try again later. Approaching rate limits Switch to gpt-6-luna for lower credit usage?"));
+        assert_eq!(codex_rate_limit_switch(switch), Some(CodexRateLimitMenu::KeepCurrentModel));
         for other in [prompt, access, quota, no_digit, bare] {
             assert_eq!((codex_open_elsewhere(other), codex_hooks_review(other), codex_command_center(other), codex_rate_limit_switch(other)), (None, None, false, None), "{other}");
         }

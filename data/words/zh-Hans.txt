@@ -1852,6 +1852,12 @@ Armada 无法将文件移到一旁：它无权写入其文件夹。
 Armada couldn’t put the file aside: the system wouldn’t move it.
 Armada 无法将文件移到一旁：系统未移动它。
 
+Armada couldn’t verify the shortcut for Codex’s rate-limit menu. Choose an option in the terminal.
+Armada 未能验证 Codex 用量限制菜单的快捷键。请在终端中选择一个选项。
+
+Armada kept the model at Codex’s rate-limit menu.
+Armada 已在 Codex 的用量限制菜单中保留当前模型。
+
 Armada may not write in its folder.
 Armada 无权写入其文件夹。
 
@@ -3570,6 +3576,12 @@ Codex
 
 Codex’s own review decides its commands; Auto Approve answers only a box Codex itself shows.
 Codex 自己的审查决定其命令；自动批准只回应 Codex 自己显示的框。
+
+Codex’s rate-limit menu has changed. Choose an option in the terminal.
+Codex 的用量限制菜单已更改。请在终端中选择一个选项。
+
+Codex’s rate-limit menu stayed open. Choose an option in the terminal.
+Codex 的用量限制菜单仍然打开。请在终端中选择一个选项。
 
 Coding Agents
 编程智能体

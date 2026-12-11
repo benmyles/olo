@@ -41294,21 +41294,17 @@ Seen on Codex 0.174 against `tools/dev/mock-openai` and on Antigravity
   limit … try again at 2:23 PM" (its curly apostrophe read as `'`),
   "Quota exceeded …". The time it names is the next such time in this
   host's zone; none where the agent's environment names another `TZ`.
-- **Four screens of Codex's that are a person's**, each a question
+- **Three Codex screens require a person at the terminal**, each a question
   named by its `dialog` that no agent's key reaches, nothing is typed
   into (`at_prompt` is false on each) and nothing answers:
   `codex_open_elsewhere` (its lock screen: R once the other has let
-  go); `codex_hooks_review` ("Hooks need review", or its page of them);
-  `codex_command_center` (its list of tasks holding the keyboard, "? help
+  go), `codex_hooks_review` ("Hooks need review", or its page of them),
+  and `codex_command_center` (its list of tasks holding the keyboard, "? help
   · ↑/↓ move · enter open …", its conversation's field dim beside it:
   where a person's no to its folder's trust, or their ←, leaves it,
-  and where a message's letters would be the list's keys); and
-  `codex_rate_limit_switch` ("Approaching rate limits / Switch to … for
-  lower credit usage?", its usage-limit line above it: its 1 changes
-  the conversation's model, its 3 is kept in the account's settings).
+  and where a message's letters would be the list's keys).
   The app lists them as "Open in another app: press R", "Asks to review
-  new hooks", "Command Center: unlock terminal" and "Account’s limit:
-  asks to switch model". A message for one (or for any screen that is
+  new hooks" and "Command Center: unlock terminal". A message for one (or for any screen that is
   a person's) is kept, its receipt `held_waiting_approval` with
   `kept_because: persons_dialog` ("a dialog that is a person's to
   answer stands on its terminal"), which the app's status line says as
@@ -41326,6 +41322,21 @@ Seen on Codex 0.174 against `tools/dev/mock-openai` and on Antigravity
   uses one Backspace only if it saw the empty composer before the
   picker, the draft now contains only `2` with the cursor just after
   it, and the person has sent no input since.
+- **Codex's rate-limit menu.** When Codex shows "Approaching rate
+  limits", Armada reads the offer and all three choices at the foot of
+  the terminal before pressing `2` ("Keep current model"). A quoted menu
+  above the composer gets no keys and raises no question. Auto Approve
+  has no effect. Choice 3 changes the account's Codex settings.
+  Messages, reminders and Keep It Going wait with
+  `kept_because: codex_wait_menu` until the menu closes.
+  `oa agent show` counts the menus Armada answered, and Activity records
+  each answer. If the words change, Armada cannot verify the shortcut
+  or the menu stays open, Armada raises a question
+  (`"dialog": "codex_rate_limit_switch"`) and records the reason in
+  Activity. A person chooses in the terminal. Agent keys and answers
+  are refused with `persons_dialog`. The question clears when Codex
+  closes the menu. Armada presses once per menu and can answer again
+  when Codex opens another one.
 - **Claude Code's menu at its usage limit is a person's** (limit-menu;
   Ben: "if an actual agent runs out of quota then pause and await
   instructions"). 2.1.339 at its account's limit says "⎿ You've hit

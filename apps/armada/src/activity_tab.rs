@@ -496,7 +496,7 @@ impl ArmadaApp {
 
     /// A page taken: the list (or its older part), what is new said in a note, and, in
     /// front, seen.
-    fn activity_took(&mut self, page: ActivityPage, past: bool, cx: &mut Cx<Self>) {
+    fn activity_took(&mut self, mut page: ActivityPage, past: bool, cx: &mut Cx<Self>) {
         let pane = &mut self.activity;
         pane.checked = crate::current_hhmm();
         // (Nothing listed from part of the host's history, nor taken for listed: what was
@@ -508,6 +508,18 @@ impl ArmadaApp {
             pane.unseen = page.unseen;
             self.activity_sync_rows();
             return;
+        }
+        for item in page.items.iter_mut().chain(&mut page.news) {
+            let translated = match item.line.as_str() {
+                "Armada kept the model at Codex’s rate-limit menu." => olo_kit::tr!("Armada kept the model at Codex’s rate-limit menu."),
+                "Codex’s rate-limit menu has changed. Choose an option in the terminal." => olo_kit::tr!("Codex’s rate-limit menu has changed. Choose an option in the terminal."),
+                "Codex’s rate-limit menu stayed open. Choose an option in the terminal." => olo_kit::tr!("Codex’s rate-limit menu stayed open. Choose an option in the terminal."),
+                "Armada couldn’t verify the shortcut for Codex’s rate-limit menu. Choose an option in the terminal." => {
+                    olo_kit::tr!("Armada couldn’t verify the shortcut for Codex’s rate-limit menu. Choose an option in the terminal.")
+                }
+                _ => continue,
+            };
+            item.line = translated.to_owned();
         }
         pane.older = !self.status.as_ref().is_some_and(|s| s.activity);
         pane.total = page.total;

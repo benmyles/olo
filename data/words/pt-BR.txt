@@ -1860,6 +1860,12 @@ O Armada não conseguiu deixar o arquivo de lado: ele não tem permissão para e
 Armada couldn’t put the file aside: the system wouldn’t move it.
 O Armada não conseguiu deixar o arquivo de lado: o sistema não o moveu.
 
+Armada couldn’t verify the shortcut for Codex’s rate-limit menu. Choose an option in the terminal.
+O Armada não conseguiu verificar o atalho do menu de limite de uso do Codex. Escolha uma opção no terminal.
+
+Armada kept the model at Codex’s rate-limit menu.
+Armada manteve o modelo no menu de limite de uso do Codex.
+
 Armada may not write in its folder.
 O Armada não tem permissão para escrever na pasta dele.
 
@@ -3591,6 +3597,12 @@ Codex
 
 Codex’s own review decides its commands; Auto Approve answers only a box Codex itself shows.
 A revisão do próprio Codex decide seus comandos; a Aprovação automática responde só a uma caixa que o próprio Codex mostra.
+
+Codex’s rate-limit menu has changed. Choose an option in the terminal.
+O menu de limite de uso do Codex mudou. Escolha uma opção no terminal.
+
+Codex’s rate-limit menu stayed open. Choose an option in the terminal.
+O menu de limite de uso do Codex continuou aberto. Escolha uma opção no terminal.
 
 Coding Agents
 Agentes de programação

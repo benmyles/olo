@@ -603,6 +603,7 @@ pub fn activity_of(kind: crate::EventKind, handle: Option<&str>, payload: &serde
             let target = text("target").unwrap_or_default();
             Some((act::AGENT, format!("host_update:updated:{target}")))
         }
+        K::DaemonNotice if text("codex_rate_limit_menu").is_some() => Some((act::AGENT, format!("codex_rate_limit_menu:{}", handle?))),
         _ => None,
     }
 }
