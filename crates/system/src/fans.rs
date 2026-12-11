@@ -340,6 +340,55 @@ pub fn firmware_curve(dir: &Path, fan: u8) -> std::io::Result<Curve> {
     read_curve(dir, fan).ok_or_else(|| std::io::Error::other(format!("fan {fan}'s curve can't be read")))
 }
 
+/// An ASUS laptop's fan curves as its firmware keeps them: the files in
+/// `asus_custom_fan_curve`'s folder, or a test's stand-in.
+pub trait Firmware {
+    /// The fans it has curves for.
+    fn fans(&self) -> Vec<u8>;
+    /// Fan `fan`'s own curve for the power mode in force, put back and
+    /// read.
+    fn own(&mut self, fan: u8) -> std::io::Result<Curve>;
+    /// `curve` given for fan `fan`, and in force.
+    fn give(&mut self, fan: u8, curve: &Curve) -> std::io::Result<()>;
+}
+
+/// The firmware through asus-wmi's files in `dir`.
+pub struct AsusWmi(pub PathBuf);
+
+impl Firmware for AsusWmi {
+    fn fans(&self) -> Vec<u8> {
+        curve_fans(&self.0)
+    }
+    fn own(&mut self, fan: u8) -> std::io::Result<Curve> {
+        firmware_curve(&self.0, fan)
+    }
+    fn give(&mut self, fan: u8, curve: &Curve) -> std::io::Result<()> {
+        write_curve(&self.0, fan, curve)
+    }
+}
+
+/// Every fan's curve from its firmware's own at `strength` (None: the
+/// firmware's own, put back): what each fan was given. Every fan's own
+/// curve is read before any is given, since putting one fan's own back
+/// (`enable` 2) turns every fan's given curve off on a laptop whose
+/// power modes are the firmware's (asus-wmi's `throttle_thermal_policy`):
+/// given one after the other, an ASUS PX13's first fan was turned back to
+/// its own as the second's was read (2026-12-12).
+pub fn give_curves(firmware: &mut dyn Firmware, strength: Option<u8>) -> std::io::Result<Vec<(u8, Curve)>> {
+    let mut own = Vec::new();
+    for fan in firmware.fans() {
+        own.push((fan, firmware.own(fan).map_err(|e| std::io::Error::new(e.kind(), format!("fan {fan}'s own curve: {e}")))?));
+    }
+    let Some(strength) = strength else { return Ok(own) };
+    let mut given = Vec::new();
+    for (fan, curve) in own {
+        let ours = earlier(&curve, strength);
+        firmware.give(fan, &ours).map_err(|e| std::io::Error::new(e.kind(), format!("fan {fan} didn't take Olo's curve: {e}")))?;
+        given.push((fan, ours));
+    }
+    Ok(given)
+}
+
 /// `curve` given to the firmware for fan `fan`: its points, then
 /// `enable` 1, which sends them. Root's.
 pub fn write_curve(dir: &Path, fan: u8, curve: &Curve) -> std::io::Result<()> {
@@ -408,6 +457,37 @@ mod tests {
         assert_eq!((s.profile, s.control, s.amiss()), (Profile::Cool, true, None));
         assert_eq!(s.now(), "Now: the computer follows Olo's curve.");
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// The PX13's firmware: putting one fan's own curve back turns every
+    /// fan's given curve off. Every fan ends on Olo's curve all the same.
+    #[test]
+    fn every_fan_keeps_olos_curve() {
+        struct Px13 {
+            own: Curve,
+            given: [Option<Curve>; 2],
+        }
+        impl Firmware for Px13 {
+            fn fans(&self) -> Vec<u8> {
+                vec![1, 2]
+            }
+            fn own(&mut self, _fan: u8) -> std::io::Result<Curve> {
+                self.given = [None, None];
+                Ok(self.own)
+            }
+            fn give(&mut self, fan: u8, curve: &Curve) -> std::io::Result<()> {
+                self.given[usize::from(fan - 1)] = Some(*curve);
+                Ok(())
+            }
+        }
+        let own: Curve = [(47, 2), (49, 15), (51, 30), (57, 51), (60, 66), (63, 86), (66, 102), (70, 122)];
+        let mut px13 = Px13 { own, given: [None, None] };
+        let given = give_curves(&mut px13, Some(1)).unwrap();
+        assert_eq!(px13.given, [Some(earlier(&own, 1)), Some(earlier(&own, 1))]);
+        assert_eq!(given.iter().map(|(f, _)| *f).collect::<Vec<_>>(), [1, 2]);
+        // Auto: the firmware's own, every fan.
+        assert_eq!(give_curves(&mut px13, None).unwrap(), [(1, own), (2, own)]);
+        assert_eq!(px13.given, [None, None]);
     }
 
     #[test]

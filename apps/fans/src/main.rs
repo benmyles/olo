@@ -665,18 +665,15 @@ fn watchers() -> (i32, i32) {
 /// strength (None: the firmware's own), given to the firmware in `dir`.
 /// What to say in the status line, or why it couldn't.
 fn give_curves(dir: &Path, profile: Profile) -> Result<String, String> {
-    use olo_system::fans::{curve_fans, earlier, firmware_curve, write_curve};
-    let mut said = Vec::new();
-    for fan in curve_fans(dir) {
-        let own = firmware_curve(dir, fan).map_err(|e| format!("fan {fan}'s own curve: {e}"))?;
-        if let Profile::Cool(strength) = profile {
-            let ours = earlier(&own, strength);
-            write_curve(dir, fan, &ours).map_err(|e| format!("fan {fan} didn't take Olo's curve: {e}"))?;
-            let (t, pwm) = ours[7];
-            said.push(format!("fan {fan} {}% by {t}°", (u32::from(pwm) * 100 + 127) / 255));
-        }
+    let strength = match profile {
+        Profile::Cool(s) => Some(s),
+        Profile::Auto => None,
+    };
+    let given = olo_system::fans::give_curves(&mut olo_system::fans::AsusWmi(dir.to_owned()), strength).map_err(|e| e.to_string())?;
+    if strength.is_none() {
+        return Ok(String::new());
     }
-    Ok(said.join(", "))
+    Ok(given.iter().map(|(fan, c)| format!("fan {fan} {}% by {}°", (u32::from(c[7].1) * 100 + 127) / 255, c[7].0)).collect::<Vec<_>>().join(", "))
 }
 
 /// The service for an ASUS laptop's curves (`dir`): the curve given as
@@ -730,7 +727,7 @@ fn curves(dir: &Path) {
             libc::pollfd { fd: inotify, events: libc::POLLIN, revents: 0 },
             libc::pollfd { fd: signals, events: libc::POLLIN, revents: 0 },
             libc::pollfd { fd: woke, events: libc::POLLIN, revents: 0 },
-            libc::pollfd { fd: mode.as_ref().map_or(-1, |f| std::os::fd::AsRawFd::as_raw_fd(f)), events: libc::POLLPRI | libc::POLLERR, revents: 0 },
+            libc::pollfd { fd: mode.as_ref().map_or(-1, std::os::fd::AsRawFd::as_raw_fd), events: libc::POLLPRI | libc::POLLERR, revents: 0 },
         ];
         // SAFETY: poll and read on our own descriptors, into our own buffers.
         unsafe {
