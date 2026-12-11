@@ -23,9 +23,15 @@ pub fn client_index(p: Provider) -> usize {
 
 /// "14:05", or "Tue 14:05" beyond today.
 pub fn clock(t: i64) -> String {
-    use chrono::{Local, TimeZone};
+    use chrono::{Datelike, Local, TimeZone};
     let Some(at) = Local.timestamp_opt(t, 0).single() else { return String::new() };
-    if at.date_naive() == Local::now().date_naive() { at.format("%H:%M").to_string() } else { at.format("%a %H:%M").to_string() }
+    if at.date_naive() == Local::now().date_naive() { at.format("%H:%M").to_string() } else { clock_with_weekday(at.weekday(), at.format("%H:%M")) }
+}
+
+pub(crate) fn clock_with_weekday(day: chrono::Weekday, time: impl std::fmt::Display) -> String {
+    const DAYS: &[&str] = &["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    let weekday = olo_kit::words::tr(DAYS[day.num_days_from_monday() as usize]);
+    format!("{weekday} {time}")
 }
 
 /// "2h 10m", "3d 4h", "45s".

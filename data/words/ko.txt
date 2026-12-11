@@ -367,6 +367,9 @@ SSH 키 1개
 5 years
 5년
 
+5-hour
+5시간
+
 512 MB a screen
 화면당 512 MB
 
@@ -1012,6 +1015,9 @@ Adjust Size
 Adjust Size…
 크기 조절…
 
+Admin SSH Key for This Computer
+이 컴퓨터 관리자 SSH 키
+
 Admin SSH Key for {}
 {} 관리자 SSH 키
 
@@ -1086,6 +1092,9 @@ Agent Screen “{}” is waiting for a code
 
 Agent Screens
 에이전트 화면
+
+Agent Screens Aren’t Set Up on This Computer
+이 컴퓨터에 에이전트 화면이 설정되지 않음
 
 Agent Screens Aren’t Set Up on {}
 {}에 에이전트 화면이 설정되지 않음
@@ -1293,6 +1302,9 @@ Allow NVIDIA Fallback on Battery
 
 Allow Once
 한 번 허용
+
+Allow Realtime
+실시간 처리 허용
 
 Allow Sleep
 잠자기 허용
@@ -1881,6 +1893,9 @@ BeOS R5 아이콘처럼 8비트 단색 면에 검은 테두리를 씁니다.
 
 As Board
 보드로 보기
+
+As It Should Be ({})
+정상 ({})
 
 As List
 목록으로 보기
@@ -2908,6 +2923,12 @@ other: 작업 {n}개를 취소했습니다.
 Cannot download olo-armadad on this host
 이 호스트에서 olo-armadad를 내려받을 수 없습니다
 
+Can’t Reach Olo Agent Armada on This Computer
+이 컴퓨터의 Olo Agent Armada에 연결할 수 없음
+
+Can’t Reach Screens on This Computer
+이 컴퓨터의 화면에 연결할 수 없음
+
 Can’t Reach {}
 {}에 연결할 수 없음
 
@@ -3120,6 +3141,9 @@ Checking for updates…
 
 Checking out {} of {} files
 파일 {1}개 중 {0}개 체크아웃 중
+
+Checking programs, services, devices and Olo settings.
+프로그램, 서비스, 기기, Olo 설정을 확인하는 중입니다.
 
 Checking sudo on {}…
 {}에서 sudo 확인 중…
@@ -3828,6 +3852,9 @@ Connected.
 
 Connecting again…
 다시 연결하는 중…
+
+Connecting on this computer…
+이 컴퓨터에서 연결 중…
 
 Connecting to Host…
 호스트에 연결하는 중…
@@ -4801,8 +4828,14 @@ Deprovision Host…
 Deprovision Stopped
 프로비저닝 해제 중지됨
 
+Deprovision This Computer
+이 컴퓨터 프로비저닝 해제
+
 Deprovision {}
 {} 프로비저닝 해제
+
+Deprovisioning This Computer…
+이 컴퓨터 프로비저닝 해제 중…
 
 Deprovisioning system binaries and services requires a user with sudo access (for example your admin SSH user, not olo-agent-armada).
 시스템 바이너리와 서비스의 프로비저닝 해제에는 sudo 권한이 있는 사용자(예: olo-agent-armada가 아닌 관리자 SSH 사용자)가 필요합니다.
@@ -5175,6 +5208,9 @@ Down its side
 
 Down the Side
 측면을 따라
+
+Downgrade
+다운그레이드
 
 Download
 다운로드
@@ -5581,6 +5617,9 @@ End
 End Elevation
 권한 상승 종료
 
+End It
+종료
+
 End Now
 지금 종료
 
@@ -5589,6 +5628,9 @@ End Session
 
 End Test
 테스트 종료
+
+End Them
+모두 종료
 
 End elevation for {} before elevating another run.
 다른 실행의 권한을 높이기 전에 {}의 권한 상승을 종료하세요.
@@ -6124,6 +6166,9 @@ Fetching a font with emoji
 Fetching the forecast…
 예보 가져오는 중…
 
+Fetching {}…
+{} 가져오는 중…
+
 Fetching…
 가져오는 중…
 
@@ -6318,6 +6363,9 @@ Fix and apply what's checked
 
 Fix in Olo Doctor…
 Olo Doctor에서 수정…
+
+Fixed ({})
+수정됨 ({})
 
 Fleet
 플릿
@@ -6607,8 +6655,14 @@ From Your Password Store
 From an older Olo. Update it to manage it here: its accounts stay, and nothing it’s answering is cut.
 이전 버전의 Olo입니다. 여기서 관리하려면 업데이트하세요. 계정은 그대로 남고, 응답 중인 것도 끊기지 않습니다.
 
+From its next start, {}’s requests go through this computer’s Token Pool and its accounts.
+다음 시작부터 {}의 요청은 이 컴퓨터의 Token Pool과 그 계정을 거칩니다.
+
 From its next start, {}’s requests go through {}’s Token Pool and its accounts.
 다음 시작부터 {}의 요청은 {}의 Token Pool과 그 계정을 거칩니다.
+
+From its next start, {}’s requests go to this computer’s Token Pool, which has no {} account turned on: they fail until it has one.
+다음 시작부터 {}의 요청은 이 컴퓨터의 Token Pool로 가지만, 켜진 {} 계정이 없습니다. 계정이 생길 때까지 실패합니다.
 
 From its next start, {}’s requests go to {}’s Token Pool, which has no {} account turned on: they fail until it has one.
 다음 시작부터 {}의 요청은 {}의 Token Pool로 가지만, 켜진 {} 계정이 없습니다. 계정이 생길 때까지 실패합니다.
@@ -7369,6 +7423,9 @@ Ignore the touchpad while the pointing stick is used
 Ignore the touchpad while typing
 입력 중 터치패드 끄기
 
+Ignored ({})
+무시됨 ({})
+
 Image
 이미지
 
@@ -7431,6 +7488,9 @@ In Use for Internet Traffic
 
 In a corner, windows stop beside it. Along the top or the bottom, it keeps that edge from windows.
 모서리에 두면 창이 그 옆에서 멈춥니다. 위쪽이나 아래쪽 가장자리에 두면 그 가장자리를 창이 쓰지 않습니다.
+
+In a group
+그룹에 있음
 
 In a row, at most:
 연속 최대:
@@ -7624,6 +7684,9 @@ Inspects this computer and removes Olo Agent Armada binaries, systemd unit, and 
 Install
 설치
 
+Install It
+설치
+
 Install Now
 지금 설치
 
@@ -7635,6 +7698,9 @@ Olo 에이전트 스킬 설치
 
 Install Skills
 스킬 설치
+
+Install Them
+설치
 
 Install When Restarting
 재시작할 때 설치
@@ -7659,6 +7725,9 @@ olo-armadad와 “oa” 명령 설치
 
 Install the Helper…
 보조 프로그램 설치…
+
+Install the Rule
+규칙 설치
 
 Install the program on the host first.
 먼저 호스트에 프로그램을 설치하세요.
@@ -7842,6 +7911,9 @@ It learned from {} of your touches, but app_server didn't keep it: it's likely o
 
 It leaves:
 남는 것:
+
+It lets the person at the seat set the brightness of monitors that take it over USB (Apple Studio Display, Pro Display XDR, LG UltraFine); none is connected now. The fix installs /etc/udev/rules.d/70-olo-displays.rules.
+이 규칙을 사용하면 Apple Studio Display, Pro Display XDR, LG UltraFine 등의 밝기를 Olo에서 USB로 조절할 수 있습니다. 해당 모니터가 연결되어 있지 않습니다. 수정하면 /etc/udev/rules.d/70-olo-displays.rules가 설치됩니다.
 
 It may be in another conversation than the one recorded, and that couldn’t be proven: {}.
 기록된 대화가 아닌 다른 대화에 있을 수 있지만, 이를 증명할 수 없었습니다: {}.
@@ -8062,8 +8134,14 @@ Its program is stopped where it runs, or, waiting for its turn, it waits no more
 Its release packages are installed: they add its repositories and keys.
 릴리스 패키지를 설치하면 저장소와 키가 추가됩니다.
 
+Its requests go through this computer’s Token Pool and its accounts.
+요청은 이 컴퓨터의 Token Pool과 그 계정을 거칩니다.
+
 Its requests go through {}’s Token Pool and its accounts.
 요청은 {}의 Token Pool과 그 계정을 거칩니다.
+
+Its requests go to this computer’s Token Pool, which has no {} account turned on: they fail until it has one.
+요청은 이 컴퓨터의 Token Pool로 가지만, 켜진 {} 계정이 없습니다. 계정이 생길 때까지 실패합니다.
 
 Its requests go to {}’s Token Pool, which has no {} account turned on: they fail until it has one.
 요청은 {}의 Token Pool로 가지만, 켜진 {} 계정이 없습니다. 계정이 생길 때까지 실패합니다.
@@ -8169,6 +8247,12 @@ Job {} failed
 
 Job {} failed (exit {})
 작업 {} 실패(종료 코드 {})
+
+Job {} failed (no exit code)
+작업 {} 실패(종료 코드 없음)
+
+Job {} may be waiting for an answer in its terminal
+작업 {}이(가) 터미널에서 답변을 기다리고 있을 수 있습니다
 
 Job {} passed
 작업 {} 통과
@@ -9034,8 +9118,14 @@ Looking after a server needs root. Choose a key that root accepts there. If none
 Looking after a server needs root. Unlock Olo Passwords, or add a key to it that root on {} accepts.
 서버 관리에는 root 권한이 필요합니다. Olo Passwords의 잠금을 해제하거나 {}의 root가 허용하는 키를 추가하세요.
 
+Looking again…
+다시 확인하는 중…
+
 Looking at Bluetooth…
 Bluetooth 확인 중…
+
+Looking at This Computer…
+이 컴퓨터 확인 중…
 
 Looking at both hosts
 두 호스트 확인 중
@@ -9111,6 +9201,9 @@ Loss:
 
 Lost the connection to the host
 호스트와의 연결이 끊겼습니다
+
+Lost the connection to this computer
+이 컴퓨터와의 연결이 끊겼습니다
 
 Lost the connection to {}
 {} 연결이 끊겼습니다
@@ -9943,6 +10036,9 @@ Natural scrolling (content follows your fingers)
 Nearby
 주변
 
+Needed
+필요
+
 Needed by another package
 다른 패키지에 필요함
 
@@ -10534,6 +10630,9 @@ No limit
 No lines match.
 일치하는 줄이 없습니다.
 
+No longer needed
+더 이상 필요 없음
+
 No matching entries
 일치하는 항목 없음
 
@@ -11116,6 +11215,9 @@ Nothing of yours on {} was deleted.
 Nothing on the Board
 보드가 비어 있음
 
+Nothing on this computer has been changed yet.
+이 컴퓨터에서는 아직 아무것도 바꾸지 않았습니다.
+
 Nothing on this computer is granted to “{}”. To grant it something, see Preferences ▸ Olo Rex Client.
 ‘{}’에 허용된 이 컴퓨터의 권한이 없습니다. 권한을 부여하려면 환경설정 ▸ Olo Rex Client에서 설정하세요.
 
@@ -11143,6 +11245,9 @@ Nothing read yet
 Nothing recorded yet. Press Record and talk for a few seconds.
 아직 녹음이 없습니다. ‘녹음’을 누르고 몇 초간 말해 보세요.
 
+Nothing to Remove on This Computer
+이 컴퓨터에 제거할 것이 없음
+
 Nothing to Remove on {}
 {}에 제거할 것이 없음
 
@@ -11157,6 +11262,9 @@ Nothing to do here
 
 Nothing to do.
 처리가 필요하지 않습니다.
+
+Nothing to fix.
+고칠 항목이 없습니다.
 
 Nothing to rename.
 이름을 바꿀 항목이 없습니다.
@@ -11362,6 +11470,15 @@ Olo Agent Armada가 이 호스트를 설치하고 확인했습니다. 기본 창
 Olo Agent Armada installed, verified, and saved this host. Your main window is connecting now.
 Olo Agent Armada가 이 호스트에 설치하고 검증한 뒤 저장했습니다. 지금 기본 창이 연결 중입니다.
 
+Olo Agent Armada lost contact with {} when it restarted on the host.
+호스트에서 Olo Agent Armada가 다시 시작되면서 {} 연결이 끊겼습니다.
+
+Olo Agent Armada on this computer answers 2.5 seconds after it sees a box, with no countdown: update it to choose one.
+이 컴퓨터의 Olo Agent Armada는 상자를 본 지 2.5초 후 카운트다운 없이 답합니다. 선택하려면 업데이트하세요.
+
+Olo Agent Armada on this computer waits 20 seconds and has no limit: update it to choose these.
+이 컴퓨터의 Olo Agent Armada는 20초 기다리며 제한이 없습니다. 선택하려면 업데이트하세요.
+
 Olo Agent Armada on {} answers 2.5 seconds after it sees a box, with no countdown: update it to choose one.
 {}의 Olo Agent Armada는 상자를 본 지 2.5초 후 카운트다운 없이 답합니다. 선택하려면 업데이트하세요.
 
@@ -11379,6 +11496,12 @@ Olo Desktop 버전 {}
 
 Olo Doctor
 Olo Doctor
+
+Olo Doctor and OS Updates need {} and {} to install software and updates. Olo Doctor uses Fedora’s dnf to install the missing packages.
+Olo Doctor와 운영체제 업데이트에서 소프트웨어와 업데이트를 설치하려면 {} 및 {} 패키지가 필요합니다. Olo Doctor는 Fedora의 dnf로 누락된 패키지를 설치합니다.
+
+Olo Doctor and OS Updates need {} to install software and updates. Olo Doctor uses Fedora’s dnf to install the missing packages.
+Olo Doctor와 운영체제 업데이트에서 소프트웨어와 업데이트를 설치하려면 {} 패키지가 필요합니다. Olo Doctor는 Fedora의 dnf로 누락된 패키지를 설치합니다.
 
 Olo Doctor can set up the hardware power service.
 Olo Doctor에서 하드웨어 전원 서비스를 설정할 수 있습니다.
@@ -11587,6 +11710,18 @@ Olo 권장
 Olo's boot splash
 Olo 부팅 화면
 
+Olo's display rule is out of date
+Olo 디스플레이 규칙이 오래됨
+
+Olo's display rule isn't installed
+Olo 디스플레이 규칙이 설치되지 않음
+
+Olo's input rule is out of date
+Olo 입력 규칙이 오래됨
+
+Olo's input rule isn't installed
+Olo 입력 규칙이 설치되지 않음
+
 Olo's login screen
 Olo 로그인 화면
 
@@ -11601,6 +11736,9 @@ Olo's own palm model, made from {} touches of real hands (Preferences ▸ Touchp
 
 Olo's releases couldn't be listed: {}
 Olo 릴리스 목록을 불러올 수 없습니다: {}
+
+Olo's threads can't be realtime without being ended at 200 ms
+Olo의 실시간 스레드가 200 ms 후 종료됨
 
 Olo Rex detected (untouched)
 Olo Rex 감지됨(건드리지 않음)
@@ -13276,6 +13414,12 @@ Recent Folders
 Recent Requests
 최근 요청
 
+Recommendation
+권장 사항
+
+Recommendations
+권장 사항
+
 Recommended
 권장
 
@@ -13296,6 +13440,9 @@ Reconnect to it in Olo Rex Client to see this screen again.
 
 Reconnecting (try {})…
 다시 연결 중({}회차)…
+
+Reconnecting on this computer…
+이 컴퓨터에서 다시 연결 중…
 
 Reconnecting to {}…
 {}에 다시 연결하는 중…
@@ -13405,11 +13552,17 @@ Refresh Quota
 Refresh rate:
 주사율:
 
+Refresh token was revoked by the provider.
+제공자가 갱신 토큰을 취소했습니다.
+
 Refresh:
 새로 고침:
 
 Regenerate
 다시 생성
+
+Reinstall
+다시 설치
 
 Reinstall Selected…
 선택 항목 다시 설치…
@@ -14515,6 +14668,9 @@ Screen name is too long (at most {} bytes).
 Screens
 화면
 
+Screens on this computer
+이 컴퓨터의 화면
+
 Screens on {}
 {}의 화면
 
@@ -14884,6 +15040,9 @@ Set Up New Host…
 Set Up Olo Agent Armada Host
 Olo Agent Armada 호스트 설정
 
+Set Up This Computer
+이 컴퓨터 설정
+
 Set Up This Host Again…
 이 호스트 다시 설정…
 
@@ -14992,8 +15151,14 @@ Sets the open-files limit to {} for the programs of your account {} (olo-armadad
 Setting
 설정
 
+Setting Up Agent Screens on This Computer…
+이 컴퓨터에 에이전트 화면 설정 중…
+
 Setting Up Agent Screens on {}…
 {}에 에이전트 화면을 설정하는 중…
+
+Setting Up This Computer…
+이 컴퓨터 설정 중…
 
 Setting Up {}…
 {} 설정 중…
@@ -15445,6 +15610,9 @@ Signed in as {} ({}).
 Signed in as {}.
 {} 계정으로 로그인했습니다.
 
+Signed in directly as root on this computer.
+이 컴퓨터에 root로 직접 로그인했습니다.
+
 Signed in directly as root on {}.
 {}에 root로 직접 로그인했습니다.
 
@@ -15630,6 +15798,9 @@ Software Update
 
 Software Update…
 소프트웨어 업데이트…
+
+Software can't be installed here
+여기에 소프트웨어를 설치할 수 없음
 
 Sol 6.1
 Sol 6.1
@@ -16693,6 +16864,12 @@ Token Pool에 아직 지원할 계정이 없습니다.
 The Token Pool no longer supports Antigravity
 Token Pool은 더 이상 Antigravity를 지원하지 않습니다
 
+The Token Pool on this computer is off for {} (Providers): {} starts with its own sign-in.
+이 컴퓨터의 Token Pool이 {}에 대해 꺼져 있습니다(Providers). {}은(는) 자체 로그인으로 시작합니다.
+
+The Token Pool on this computer isn’t running: {} starts with its own sign-in.
+이 컴퓨터의 Token Pool이 실행 중이 아닙니다. {}은(는) 자체 로그인으로 시작합니다.
+
 The Token Pool on {} is off for {} (Providers): {} starts with its own sign-in.
 {}의 Token Pool이 {}에 대해 꺼져 있습니다(Providers). {}은(는) 자체 로그인으로 시작합니다.
 
@@ -17530,6 +17707,9 @@ There’s already a project named “{}” on this host. Choose another name.
 There’s no fingerprint sensor, or fprintd isn’t running.
 지문 센서가 없거나 fprintd가 실행 중이지 않습니다.
 
+There’s no folder {} on this computer yet. It is made, with any folders above it, and the project works there.
+이 컴퓨터에 아직 {} 폴더가 없습니다. 상위 폴더와 함께 만들어지고, 프로젝트는 그곳에서 작업합니다.
+
 There’s no folder {} on this host, and its Olo Agent Armada is older than this app: it can’t make one. Make the folder there, or update the host (Armada ▸ Set Up This Host Again…).
 이 호스트에 {} 폴더가 없고, 호스트의 Olo Agent Armada가 이 앱보다 오래되어 폴더를 만들 수 없습니다. 그곳에서 폴더를 만들거나 호스트를 업데이트하세요(Armada ▸ Set Up This Host Again…).
 
@@ -17584,8 +17764,23 @@ This Computer
 This Computer (local)
 이 컴퓨터(로컬)
 
+This Computer Can’t Draw a Screen Yet
+이 컴퓨터는 아직 화면을 그릴 수 없음
+
+This Computer Deprovisioned
+이 컴퓨터 프로비저닝 해제됨
+
 This Computer Hasn’t Connected to {} Before
 이 컴퓨터는 {}에 연결한 적이 없습니다
+
+This Computer Is Already Clean
+이 컴퓨터는 이미 깨끗합니다
+
+This Computer Is Already Set Up
+이 컴퓨터는 이미 설정되어 있습니다
+
+This Computer Is Ready
+이 컴퓨터 준비 완료
 
 This Computer's Microphones
 이 컴퓨터의 마이크
@@ -17632,6 +17827,9 @@ This Touchpad
 This account has a two-step password.
 2단계 인증 암호가 설정된 계정입니다.
 
+This account’s realtime priority limit is {}. With rtkit, a program ends when its realtime thread runs for 200 ms without a pause. Allow Realtime raises the limit to {} at your next login so display, input and sound can run in realtime. Olo ends threads that stall for 30 s and reports them.
+이 계정의 실시간 우선순위 한도는 {}입니다. rtkit에서는 실시간 스레드가 200 ms 동안 계속 실행되면 프로그램이 종료됩니다. 실시간 처리 허용을 선택하면 다음 로그인 시 한도가 {}로 올라가 화면, 입력, 소리를 실시간으로 처리할 수 있습니다. Olo는 30 s 동안 멈춘 스레드를 종료하고 보고합니다.
+
 This action exceeded the host’s size limit and can’t be shown here.
 이 작업은 호스트의 크기 한도를 초과해 여기에 표시할 수 없습니다.
 
@@ -17649,6 +17847,9 @@ This build of Olo Agent Armada carries no helper for a host of this kind ({}).
 
 This computer
 이 컴퓨터
+
+This computer didn’t answer
+이 컴퓨터가 응답하지 않았습니다
 
 This computer has no Bluetooth.
 이 컴퓨터에는 Bluetooth가 없습니다.
@@ -18114,6 +18315,9 @@ Today and tomorrow
 
 Today {}
 오늘 {}
+
+Today: {}
+오늘: {}
 
 Token Pool
 Token Pool
@@ -18589,6 +18793,9 @@ URL
 URL:
 URL:
 
+USB input devices can miss events as they wake up. The smart-card rule can also put some security keys to sleep. Install the Rule writes /etc/udev/rules.d/95-olo-input.rules and applies it to devices already connected.
+USB 입력 장치는 절전에서 깨어날 때 이벤트를 놓칠 수 있습니다. 스마트 카드 규칙은 일부 보안 키를 절전 상태로 전환할 수도 있습니다. 규칙 설치는 /etc/udev/rules.d/95-olo-input.rules를 쓰고 이미 연결된 장치에 적용합니다.
+
 USB power management may put it to sleep, and then it loses the first movement when the hand moves again.
 USB 절전 기능이 기기를 재우면 손을 다시 움직일 때 첫 움직임을 놓칠 수 있습니다.
 
@@ -18810,6 +19017,18 @@ Update Olo on the host to attach files to a pin.
 
 Update Olo on the host to place pins.
 핀을 배치하려면 호스트의 Olo를 업데이트하세요.
+
+Update Olo on this computer
+이 컴퓨터의 Olo를 업데이트하세요
+
+Update Olo on this computer to attach files to a pin.
+핀에 파일을 첨부하려면 이 컴퓨터의 Olo를 업데이트하세요.
+
+Update Olo on this computer to change these here.
+여기서 변경하려면 이 컴퓨터의 Olo를 업데이트하세요.
+
+Update Olo on this computer to place pins.
+핀을 배치하려면 이 컴퓨터의 Olo를 업데이트하세요.
 
 Update Olo on this host to export non-adjacent actions.
 연속되지 않은 작업을 내보내려면 이 호스트에서 Olo를 업데이트하세요.
@@ -19057,6 +19276,12 @@ Uptime:
 Urgent at
 긴급 기준
 
+Usage credits for {}: {}
+{} 사용 크레딧: {}
+
+Usage credits: {}
+사용 크레딧: {}
+
 Use
 사용
 
@@ -19126,11 +19351,17 @@ Passwords에 있는 키 사용
 Use an Armada release for this host’s architecture.
 이 호스트의 아키텍처에 맞는 Armada 릴리스를 사용하세요.
 
+Use an SSH key from your SSH agent or Olo Passwords for an admin account on this computer. Use the key from Set Up, or ask the host admin to authorize your key and verify sudo -n true.
+이 컴퓨터의 관리자 계정에 SSH 에이전트 또는 Olo 암호의 SSH 키를 사용하세요. 설정에 사용한 키를 사용하거나 호스트 관리자에게 키 승인과 sudo -n true 확인을 요청하세요.
+
 Use an SSH key from your SSH agent or Olo Passwords for an admin account on {}. Use the key from Set Up, or ask the host admin to authorize your key and verify sudo -n true.
 {}의 관리자 계정에 SSH 에이전트 또는 Olo 암호의 SSH 키를 사용하세요. 설정에 사용한 키를 사용하거나 호스트 관리자에게 키 승인과 sudo -n true 확인을 요청하세요.
 
 Use any account with sudo access (e.g. admin@build-server or ubuntu@203.0.113.7).
 sudo 권한이 있는 아무 계정이나 쓰세요(예: admin@build-server 또는 ubuntu@203.0.113.7).
+
+Use as:
+용도:
 
 Use login user in place
 로그인 사용자를 그대로 사용
@@ -19173,6 +19404,9 @@ Using
 
 Using DHCP
 DHCP 사용
+
+Using credits
+크레딧 사용 중
 
 Using the most
 가장 많이 사용 중
@@ -19408,6 +19642,9 @@ Waiting for power
 Waiting for running screens to stop: {}. Stop them to update without interrupting running sessions.
 실행 중인 화면이 멈추기를 기다립니다: {}. 세션을 중단하지 않고 업데이트하려면 먼저 중지하세요.
 
+Waiting for the administrator’s password…
+관리자 암호를 기다리는 중…
+
 Waiting for the host
 호스트 기다리는 중
 
@@ -19425,6 +19662,9 @@ Waiting for the phone… this page follows it by itself.
 
 Waiting for the touchpad…
 터치패드 대기 중…
+
+Waiting for this computer…
+이 컴퓨터의 응답 대기 중…
 
 Waiting for you to sign in to Google in the browser…
 브라우저에서 Google 로그인 대기 중…
@@ -19539,6 +19779,9 @@ Week
 
 Week Starts On
 한 주의 시작 요일
+
+Weekly
+주간
 
 Weights
 가중치
@@ -19656,6 +19899,9 @@ What you type goes into {}’s own input as it stands, and a message arriving as
 
 What you type goes to {}’s program as if typed at its terminal: answer what it asks, or stop it with Ctrl+C.
 입력한 내용은 {}의 프로그램에 그 터미널에서 입력한 것처럼 전달됩니다: 묻는 것에 답하거나 Ctrl+C로 멈추세요.
+
+What you typed didn’t reach the agent on this computer.
+입력한 내용이 이 컴퓨터의 에이전트에 전달되지 않았습니다.
 
 What you typed didn’t reach {}.
 입력한 내용이 {}에 닿지 않았습니다.
@@ -20482,6 +20728,9 @@ as of {}
 as the machine has it
 기본값 충족
 
+asleep
+절전 중
+
 at least {}
 최소 {}
 
@@ -20502,6 +20751,9 @@ auto approving
 
 auto approving (Yes after {} s; {} answered)
 자동 승인 중 ({}초 후 허용, {}건 응답)
+
+awake
+활성
 
 awake: its driver doesn’t power it down when idle
 켜짐: 드라이버가 유휴 상태에서도 전원을 끄지 않습니다
@@ -20541,6 +20793,9 @@ by {}, of {}
 
 by {}, {}
 {} · {}
+
+bypassing pool
+풀을 우회하는 중
 
 cancelled
 취소됨
@@ -20980,6 +21235,9 @@ kept going
 key file not found at {}
 {}에 키 파일이 없음
 
+last resort
+마지막 수단
+
 last seen recently
 최근 접속
 
@@ -21036,6 +21294,9 @@ more than {} private keys in ~/.ssh
 
 ms
 ms
+
+never
+사용 안 함
 
 new session
 새 세션
@@ -21114,6 +21375,9 @@ not running
 
 not set up yet
 아직 설정하지 않음
+
+not started
+시작 전
 
 not understood: {}
 해석할 수 없음: {}
@@ -21372,6 +21636,9 @@ other: 패키지 {n}개 제거
 
 removed
 제거됨
+
+resets {} ({})
+{}에 초기화 ({})
 
 restoring
 복원 중
@@ -21988,6 +22255,9 @@ other: 백업 {n}개
 {n} backups chosen.
 other: 백업 {n}개 선택됨.
 
+{n} banked resets
+other: 저장된 초기화 {n}회
+
 {n} blocked
 other: 막힘 {n}개
 
@@ -22008,6 +22278,9 @@ other: 대화 {n}개
 
 {n} couldn’t be done
 other: {n}개 실패
+
+{n} critical problems
+other: 심각한 문제 {n}건
 
 {n} days
 other: {n}일
@@ -22207,6 +22480,9 @@ other: 포트 {n}개가 여기에 포워딩됨.
 {n} private keys in ~/.ssh
 other: ~/.ssh의 개인 키 {n}개
 
+{n} problems
+other: 문제 {n}건
+
 {n} problems reading 1Password…
 other: 1Password 읽기 오류 {n}건…
 
@@ -22221,6 +22497,12 @@ other: 가져온 프로그램 {n}개
 
 {n} programs can’t sign in
 other: 프로그램 {n}개가 로그인할 수 없습니다
+
+{n} recommendations
+other: 권장 사항 {n}건
+
+{n} requests
+other: 요청 {n}건
 
 {n} running
 other: {n}개 실행 중
@@ -22272,6 +22554,9 @@ other: {n}개 중지됨(숨김)
 
 {n} stopped, hidden.
 other: {n}개 중지됨(숨김).
+
+{n} suggestions
+other: 제안 {n}건
 
 {n} sync changes to review
 other: 검토할 동기화 변경 사항 {n}개
@@ -22468,6 +22753,9 @@ other: {n}개 작업 중
 {} accounts
 계정 {}개
 
+{} added a reminder for {}: {}
+{}이(가) {}에게 알림을 추가했습니다: {}
+
 {} ago
 {} 전
 
@@ -22522,6 +22810,9 @@ other: {n}개 작업 중
 {} asks to use {}
 {}이(가) {} 사용을 요청합니다
 
+{} asks you to decide: {}
+{}이(가) 결정을 요청합니다: {}
+
 {} asks you to look
 {}이(가) 확인을 요청합니다
 
@@ -22551,6 +22842,9 @@ other: {n}개 작업 중
 
 {} bytes
 {}바이트
+
+{} can use passwordless sudo on this computer.
+{}은(는) 이 컴퓨터에서 암호 없는 sudo를 쓸 수 있습니다.
 
 {} can use passwordless sudo on {}.
 {}은(는) {}에서 암호 없는 sudo를 쓸 수 있습니다.
@@ -22584,6 +22878,21 @@ other: {n}개 작업 중
 
 {} cd/m² at most, {} over the whole screen
 최대 {} cd/m², 전체 화면 {} cd/m²
+
+{} changed the folder of the project “{}” to {}
+{} 님이 “{}” 프로젝트의 폴더를 {}(으)로 바꿨습니다
+
+{} changed the pin “{}”
+{}이(가) ‘{}’ 핀을 변경했습니다
+
+{} changed the pin “{}” {} times
+{}이(가) ‘{}’ 핀을 {}회 변경했습니다
+
+{} checked · {} passed
+{}건 확인 · {}건 통과
+
+{} chose the conversation {} resumes
+{}이(가) {}이(가) 재개할 대화를 선택했습니다
 
 {} cleared · kept for {} days, the last {}
 지운 알림 {}개 · {}일간 최근 {}개 보관
@@ -22626,6 +22935,9 @@ other: {n}개 작업 중
 
 {} couldn’t take the sign-in ({}). Nothing was changed there: sign in again.
 {}이(가) 로그인을 받지 못했습니다({}). 그곳에서는 아무것도 바뀌지 않았습니다. 다시 로그인하세요.
+
+{} critical
+심각 {}건
 
 {} d
 {}일
@@ -22780,6 +23092,9 @@ Armada가 읽은 뒤 {}이(가) 바뀌었습니다. 읽으려면 Armada를 다�
 {} hours ago
 {}시간 전
 
+{} ignored
+{}건 무시
+
 {} in
 입력 {}
 
@@ -22818,6 +23133,9 @@ Passwords의 {}(으)로 Passwords가 잠길 때까지 되돌릴 수 있습니다
 
 {} in {}.
 {1} 기준 시각: {0}.
+
+{} in · {} out
+입력 {} · 출력 {}
 
 {} is Fedora’s own: it can be turned off, not removed.
 {} 항목은 Fedora 기본 저장소입니다. 끌 수 있지만 제거할 수는 없습니다.
@@ -22872,6 +23190,15 @@ Passwords의 {}(으)로 Passwords가 잠길 때까지 되돌릴 수 있습니다
 
 {} is cut off (line {}, column {}).
 {}이(가) 중간에 잘렸습니다({}행, {}열).
+
+{} is cut off from the daemon
+{}의 서비스 연결이 끊겼습니다
+
+{} is cut off from the daemon: {}
+{}의 서비스 연결이 끊겼습니다 ({})
+
+{} is cut off from the daemon: its sockets were removed again and again ({} times within a minute), and aren't made again any more
+{}의 서비스 연결이 끊겼습니다. 1분 안에 소켓이 {}번 삭제되어 서비스가 소켓 생성을 중단했습니다.
 
 {} is disconnected from Olo. Its app stays in its Google Cloud project, to connect it again with.
 {} 계정의 Olo 연결을 해제했습니다. 다시 연결할 때 쓸 앱은 Google Cloud 프로젝트에 남아 있습니다.
@@ -23074,6 +23401,9 @@ Passwords의 {}(으)로 Passwords가 잠길 때까지 되돌릴 수 있습니다
 {} link clipping.txt
 {} 링크 스크랩.txt
 
+{} made the project “{}”, in {}
+{} 님이 “{}” 프로젝트를 {}에 만들었습니다
+
 {} min
 {} min
 
@@ -23245,6 +23575,12 @@ Olo 문구 {1}개 중 {0}개가 {2}(으)로 제공됩니다. 나머지는 영어
 {} per second
 초당 {}
 
+{} pinned “{}”
+{}이(가) ‘{}’을(를) 고정했습니다
+
+{} plan
+{} 요금제
+
 {} pressed in the last minute
 지난 1분간 {}회 누름
 
@@ -23254,8 +23590,20 @@ Olo 문구 {1}개 중 {0}개가 {2}(으)로 제공됩니다. 나머지는 영어
 {} profile · not in force: {}
 {} 프로필 · 미적용: {}
 
+{} put “{}” under {} on the Status Board
+{0}이(가) 상태 게시판의 ‘{2}’에 ‘{1}’을(를) 추가했습니다
+
+{} ran out of quota ({})
+{}이(가) 할당량을 모두 사용했습니다({})
+
+{} ran out of quota ({}). Choose an option in the terminal.
+{}이(가) 할당량을 모두 사용했습니다({}). 터미널에서 옵션을 선택하세요.
+
 {} read back
 {} 다시 읽음
+
+{} renamed the project “{}” to “{}”
+{} 님이 프로젝트 이름을 “{}”에서 “{}”(으)로 바꿨습니다
 
 {} repeats. Change only this one, or every one of them?
 {} 일정이 반복됩니다. 이번 일정만 변경할까요, 모두 변경할까요?
@@ -23323,6 +23671,9 @@ Olo 문구 {1}개 중 {0}개가 {2}(으)로 제공됩니다. 나머지는 영어
 {} since {}
 {1} 이후 {0}
 
+{} started {}
+{} 님이 {}을(를) 시작했습니다
+
 {} starting in about {} minutes
 약 {1}분 뒤 {0} 시작
 
@@ -23346,6 +23697,12 @@ Olo 문구 {1}개 중 {0}개가 {2}(으)로 제공됩니다. 나머지는 영어
 
 {} stopped answering: {}
 {} 응답 중지: {}
+
+{} stopped as it started: it exited with code {}: {}
+{}이(가) 시작 직후 코드 {}로 종료되었습니다: {}
+
+{} stopped: it exited with code {}
+{}이(가) 코드 {}로 종료되었습니다
 
 {} stopping in about {} minutes
 {} 약 {}분 후 그침
@@ -23380,8 +23737,17 @@ Olo 문구 {1}개 중 {0}개가 {2}(으)로 제공됩니다. 나머지는 영어
 {} to send
 보낼 항목 {}개
 
+{} told {}: {}
+{}이(가) {}에게 보낸 메시지: {}
+
 {} touches in the last minute, {} taken for palms{}
 지난 1분간 터치 {}회, 손바닥 판정 {}회{}
+
+{} turned Auto Approve off for {}
+{}이(가) {}의 자동 승인을 껐습니다
+
+{} turned Auto Approve on for {}
+{}이(가) {}의 자동 승인을 켰습니다
 
 {} typically, {} at the 95th percentile, {} to {}
 보통 {}, 95백분위수 {}, 범위 {}~{}
@@ -24400,6 +24766,12 @@ Sat
 Sun
 일
 
+{0} on host {1}
+{1}에서 {0}
+
+{0} on this computer
+이 컴퓨터에서 {0}
+
 {0} {1}
 {0}년 {1}
 
@@ -24515,7 +24887,7 @@ sun {}–{}
 일출부터 일몰까지 {}~{}
 
 {} {}
-{} {}일
+{1}일({0})
 
 Demo (made up)
 데모(가상)
@@ -24592,6 +24964,12 @@ other: {n}개 제거됨
 Downgraded {n}
 other: {n}개 다운그레이드됨
 
+Reinstall {n} packages
+other: 패키지 {n}개 다시 설치
+
+Reinstall {}
+{} 다시 설치
+
 Reinstalled {n}
 other: {n}개 재설치됨
 
@@ -24619,8 +24997,11 @@ Third quarter
 Waning crescent
 그믐달
 
+Update {n} packages
+other: 패키지 {n}개 업데이트
+
 Update {}
-{}개 업데이트
+{} 업데이트
 
 Update {} {}
 {}개 {} 업데이트

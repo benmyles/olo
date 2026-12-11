@@ -816,10 +816,8 @@ impl ArmadaApp {
             history_purge: host.history_purge,
             host_disconnected: self.conn.is_none(),
             show_location: true,
-            passwords: PasswordsMode::Elsewhere {
-                title: olo_kit::words::tr("Passwords Come from the Vault").into(),
-                detail: crate::vault_tab::VaultReach::of(&self.vault).screens().into(),
-            },
+            on_this_computer: self.connection_host().is_some_and(crate::config::HostEntry::is_this_computer),
+            passwords: PasswordsMode::Elsewhere { title: olo_kit::words::tr("Passwords Come from the Vault").into(), detail: crate::vault_tab::VaultReach::of(&self.vault).screens().into() },
         }
     }
 
@@ -1704,6 +1702,8 @@ impl ArmadaApp {
         self.screens_begin(cx);
         self.screens_pane.compact_back_in_section = false;
         let host = self.active_host_label();
+        let on_this_computer = self.connection_host().is_some_and(crate::config::HostEntry::is_this_computer);
+        let location_heading = if on_this_computer { olo_kit::tr!("Screens on this computer").to_owned() } else { olo_kit::tr!("Screens on {}", host) };
         // The host is counted after it can draw screens. An unconfigured host can
         // still report screens left by an earlier installation.
         let ready = self.screens_ready();
@@ -1724,7 +1724,7 @@ impl ArmadaApp {
             } else if back_to_agents {
                 head = head.child(ArrowButton::back("Show Agents").on_click(cx.msg(Msg::ShowSidebar)));
             }
-            head = head.child(StringView::new(olo_kit::tr!("Screens on {}", host)).bold(true).cut(true).height(m::LABEL_ROW)).child(div().flex_1().min_w_0());
+            head = head.child(StringView::new(location_heading.clone()).bold(true).cut(true).height(m::LABEL_ROW)).child(div().flex_1().min_w_0());
             if let Some(count) = &count {
                 head = head.child(div().flex_shrink_0().child(StringView::new(count.clone()).small(true).beside(style::PLAIN_SIZE).dim(true).height(m::LABEL_ROW)));
             }
@@ -1764,11 +1764,12 @@ impl ArmadaApp {
                 .into_element();
             }
             Helper::Failed(why) => {
+                let heading = if on_this_computer { olo_kit::tr!("Can’t Reach Screens on This Computer").into() } else { olo_kit::tr!("{}’s Screens Can’t Be Reached", host) };
                 let alert = beos_alert_card(
                     "screens-helper-failed",
                     "stop",
                     theme::palette().failure,
-                    olo_kit::tr!("{}’s Screens Can’t Be Reached", host),
+                    heading,
                     vec![StringView::new(why.clone()).small(true).dim(true).wrap(true).into_element()],
                     button_row().child(Button::new("Try Again").default(self.page_default()).on_click(cx.msg(Msg::Screens(ScreensMsg::TryAgain)))).into_element(),
                 );
@@ -1800,9 +1801,10 @@ impl ArmadaApp {
                     more.push(div().w_full().child(StringView::new(install.detail.clone()).small(true).dim(true).cut(true).height(m::LABEL_ROW)).into_element());
                 }
                 more.push(Button::new("Stop").on_click(cx.msg(Msg::Screens(ScreensMsg::StopSetUp))).into_element());
+                let heading = if on_this_computer { olo_kit::tr!("Setting Up Agent Screens on This Computer…").into() } else { olo_kit::tr!("Setting Up Agent Screens on {}…", host) };
                 let well = armada_empty_well_with(
                     "agent-screens",
-                    olo_kit::tr!("Setting Up Agent Screens on {}…", host),
+                    heading,
                     if squat {
                         "Olo is put under the account’s home on the host, and nowhere else."
                     } else {
@@ -1820,9 +1822,10 @@ impl ArmadaApp {
                     more.push(failed_line(why));
                 }
                 more.push(Button::new("Set Up Agent Screens").default(self.page_default()).on_click(cx.msg(Msg::Screens(ScreensMsg::SetUp))).into_element());
+                let heading = if on_this_computer { olo_kit::tr!("Agent Screens Aren’t Set Up on This Computer").into() } else { olo_kit::tr!("Agent Screens Aren’t Set Up on {}", host) };
                 let well = armada_empty_well_with(
                     "agent-screens",
-                    olo_kit::tr!("Agent Screens Aren’t Set Up on {}", host),
+                    heading,
                     // (In fewer words where the page is a third of the screen high.)
                     if squat {
                         "A screen is an Olo desktop of an agent’s own on the host, with Chrome. Setting it up fetches Olo there (about 600 MB)."
@@ -1858,7 +1861,8 @@ impl ArmadaApp {
             let actions = button_row()
                 .child(Button::new("Check Again").on_click(cx.msg(Msg::Screens(ScreensMsg::SetUp))))
                 .child(Button::new("Set Up Host Again…").default(self.page_default()).on_click(cx.msg(Msg::UpdateHost)));
-            let alert = beos_alert_card("screens-not-set-up", "warning", WARNING_AMBER, olo_kit::tr!("{} Can’t Draw a Screen Yet", host), body, actions.into_element());
+            let heading = if on_this_computer { olo_kit::tr!("This Computer Can’t Draw a Screen Yet").into() } else { olo_kit::tr!("{} Can’t Draw a Screen Yet", host) };
+            let alert = beos_alert_card("screens-not-set-up", "warning", WARNING_AMBER, heading, body, actions.into_element());
             return page(false, placed(alert, 560.0), cx).into_element();
         }
 
@@ -3113,6 +3117,32 @@ mod tests {
             .filter(|found| found.kind == "overflow" && (found.text.contains(title) || found.text.contains(detail)))
             .collect();
         assert!(overflow.is_empty(), "{overflow:?}");
+    }
+
+    #[test]
+    fn a_stopped_screen_names_this_computer_and_named_hosts_in_german() {
+        if !crate::projects::test_host::alone_in("de", "screens_tab::tests::a_stopped_screen_names_this_computer_and_named_hosts_in_german") {
+            return;
+        }
+        let mut lint = olo_kit::lint::Lint::new();
+        assert_eq!(olo_kit::words::current().code, "de");
+        let options = olo_kit::WindowOptions::new("Agent Screens", 750.0, 400.0);
+        for (here, host, expected) in [(true, "Dieser Computer", "Gestoppt auf diesem Computer"), (false, "Werkstatt", "Gestoppt auf Werkstatt")] {
+            let nodes = lint.tree_after(
+                &options,
+                move |cx| {
+                    let mut pane = ScreenPane::new(Tab::History, cx);
+                    pane.set_source(Some(Arc::new(Stopped(ScreenId::host("fixture", host, "review")))), cx);
+                    let mut info = pane.info().unwrap().clone();
+                    info.capabilities = PaneCapabilities::remote_default();
+                    info.capabilities.on_this_computer = here;
+                    pane.update_info(info, cx);
+                    pane
+                },
+                |_, _| (),
+            );
+            assert!(nodes.iter().any(|node| node.name.as_deref() == Some(expected)), "{expected:?} missing from {nodes:?}");
+        }
     }
 
     #[test]

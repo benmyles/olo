@@ -2141,8 +2141,8 @@ const RECENT_LEAST: f32 = m::LABEL_ROW + 6.0 + 3.0 * (DETAIL_ROW + 6.0) + 2.0;
 fn status_said(r: &RecentReq) -> String {
     match r.request.outcome {
         Outcome::Completed => duration(r.request.ms),
-        Outcome::Failed if r.request.status != 0 => format!("Failed · {}", r.request.status),
-        other => other.label().to_owned(),
+        Outcome::Failed if r.request.status != 0 => format!("{} · {}", olo_kit::tr!("Failed"), r.request.status),
+        other => olo_kit::words::tr(other.label()).to_owned(),
     }
 }
 
@@ -3098,14 +3098,7 @@ const MEASURE: f32 = 640.0;
 /// vertical axis and no scoped bucket label ("Gemini Pro", "Weekly") ever truncates.
 fn shared_quota_label_width(accounts: &[Account], narrow: bool) -> f32 {
     let font = style::ui_font(FontWeight::NORMAL);
-    let max_w = accounts
-        .iter()
-        .flat_map(|a| a.windows.iter())
-        .map(|w| {
-            let l = if w.label.is_empty() { plan_name(w.name.trim_end_matches("_window")) } else { w.label.clone() };
-            f32::from(style::text_width(l, style::SMALL_SIZE, font.clone()))
-        })
-        .fold(0.0f32, f32::max);
+    let max_w = accounts.iter().flat_map(|a| a.windows.iter()).map(|w| f32::from(style::text_width(quota_label(w), style::SMALL_SIZE, font.clone()))).fold(0.0f32, f32::max);
     let max_cap = if narrow { 92.0 } else { 124.0 };
     // (Narrow, the longest a gap's width from its bar, as every column
     // is: its bars as wide as they can be, about 100 points in a third,
@@ -3117,13 +3110,25 @@ fn shared_quota_label_width(accounts: &[Account], narrow: bool) -> f32 {
 /// The gap between a quota line's columns, narrow (else 8).
 const QUOTA_GAP_NARROW: f32 = 6.0;
 
+fn quota_label(window: &QuotaWindow) -> String {
+    let label = &window.label;
+    if label.is_empty() {
+        return plan_name(window.name.trim_end_matches("_window"));
+    }
+    match label.as_str() {
+        "5-hour" => olo_kit::tr!("5-hour").into(),
+        "Weekly" => olo_kit::tr!("Weekly").into(),
+        _ => label.clone(),
+    }
+}
+
 /// A quota's reset, as its line says it: when (and how long until),
 /// narrow how long only; "not started" where unused; else nothing.
 fn quota_reset_text(w: &QuotaWindow, t: i64, narrow: bool) -> String {
     if let Some(r) = w.resets_at.filter(|&r| r > t) {
-        if narrow { span(r - t) } else { format!("resets {} ({})", clock(r), span(r - t)) }
+        if narrow { span(r - t) } else { olo_kit::tr!("resets {} ({})", clock(r), span(r - t)) }
     } else if w.used <= 0.0 {
-        "not started".to_owned()
+        olo_kit::tr!("not started").to_owned()
     } else {
         String::new()
     }
@@ -3184,7 +3189,7 @@ fn facts_line(key: String, facts: Vec<String>, room: f32, ink: Hsla) -> Element 
 /// Bar colour uses neutral slate (<80%) or warning amber (≥80% / exhausted); failure red
 /// is reserved strictly for actionable errors (`Signed out`, `failed`, `Can't sync`).
 fn inline_quota_row(p: &olo_kit::palette::Palette, w: &QuotaWindow, t: i64, (label_w, reset_w): (f32, f32), narrow: bool) -> Element {
-    let label = if w.label.is_empty() { plan_name(w.name.trim_end_matches("_window")) } else { w.label.clone() };
+    let label = quota_label(w);
     let pct = w.used.clamp(0.0, 999.0);
     let pct_text = format!("{pct:.0}%");
     let reset_text = quota_reset_text(w, t, narrow);
@@ -3835,7 +3840,10 @@ impl PoolWindow {
         // (Not in a window too narrow for the three on a row, a vertical
         // third: it ran past the window's edge there. It is in the
         // Accounts menu, and the footer keeps the two every pool has.)
-        let sync = sync.filter(|_| slot + m::SPACING + button_width("Edit Account…", false) + m::SPACING + button_width("Sync from Desktop…", false) <= page_width(vp));
+        let edit_width = button_width("Edit Account…", false);
+        let account_width = slot + m::SPACING + edit_width;
+        let split_accounts = account_width > page_width(vp);
+        let sync = sync.filter(|_| account_width + m::SPACING + button_width("Sync from Desktop…", false) <= page_width(vp));
         let sync_w = sync.as_ref().map_or(0.0, |_| button_width("Sync from Desktop…", false) + m::SPACING);
         let labels: &[&str] = if sync.is_some() { &["Add Account…", "Edit Account…", "Sync from Desktop…", "Refresh Quota"] } else { &["Add Account…", "Edit Account…", "Refresh Quota"] };
         let two_rows = footer_wraps(labels, slot, m::SPACING, page_width(vp));
@@ -3848,14 +3856,14 @@ impl PoolWindow {
         let note_row = f32::from(vp.width) < NOTE_ROW + sync_w && !two_rows && !compact_h;
         // (The time where it fits whole: before Refresh Quota, after the
         // others on its row.)
-        let lead_w = if two_rows { 0.0 } else { slot + m::SPACING + button_width("Edit Account…", false) + m::SPACING + sync_w };
+        let lead_w = if two_rows { 0.0 } else { account_width + m::SPACING + sync_w };
         let time_room = page_width(vp) - lead_w - button_width("Refresh Quota", false) - m::SPACING - NOTE_GAP;
         let note_el = note.as_ref().map(|n| {
             let place = if note_row { NotePlace::Row } else { NotePlace::Beside };
             let invalidator = cx.invalidator();
             self.note_tip(n, place, footer_note(n, note_ink(p, n.error), place, self.note_drawn.clone(), move || invalidator.invalidate()))
         });
-        let updated = last_synced_at(pool).map(|at| format!("Updated {}", clock(at)));
+        let updated = last_synced_at(pool).map(|at| olo_kit::tr!("Updated {}", clock(at)));
         // (Its mark: under way, done, gone wrong, or none.)
         let mark_of = |n: &Note| {
             if n.error {
@@ -3916,8 +3924,15 @@ impl PoolWindow {
             }
         };
         let refresh = Button::new("Refresh Quota").id("pool-refresh").enabled(has_accounts && runs).on_click(cx.msg::<ClickEvent>(WinMsg::Do(Act::Refresh(None))));
-        let lead: Vec<Element> = [Some(first.into_element()), Some(edit.into_element()), sync.map(|b| b.into_element())].into_iter().flatten().collect();
+        let first = first.into_element();
+        let (extra_row, inline_first) = if split_accounts { (Some(first), None) } else { (None, Some(first)) };
+        let lead = [inline_first, Some(edit.into_element()), sync.map(|button| button.into_element())].into_iter().flatten().collect();
         let footer = footer_rows(lead, status_box.into_element(), refresh.into_element(), m::SPACING, two_rows);
+        let footer = if let Some(first) = extra_row {
+            div().w_full().flex().flex_col().gap(px(m::TIGHT)).child(div().flex().child(first)).child(footer).into_element()
+        } else {
+            footer
+        };
 
         match row_note {
             // (Its row set to its buttons: 10 from the list to its
@@ -4063,13 +4078,13 @@ impl PoolWindow {
         if let Some(keeper) = &kept_on {
             title_group = title_group.child(said(&olo_kit::tr!("Kept on {}", keeper), sec));
         } else if is_signed_out {
-            title_group = title_group.child(said("Signed out", style::c(p.failure)));
+            title_group = title_group.child(said(olo_kit::tr!("Signed out"), style::c(p.failure)));
         } else if !account.enabled {
-            title_group = title_group.child(said("Paused", sec));
+            title_group = title_group.child(said(olo_kit::tr!("Paused"), sec));
         } else if spending {
-            title_group = title_group.child(said("Using credits", style::c(p.warning)));
+            title_group = title_group.child(said(olo_kit::tr!("Using credits"), style::c(p.warning)));
         } else if is_out_of_quota {
-            title_group = title_group.child(said("Out of quota", style::c(p.warning)));
+            title_group = title_group.child(said(olo_kit::tr!("Out of quota"), style::c(p.warning)));
         }
 
         let line1 = if signs_in {
@@ -4102,11 +4117,11 @@ impl PoolWindow {
             facts.push(e.clone());
         }
         if let Some(plan) = &account.plan {
-            facts.push(format!("{} plan", plan_name(plan)));
+            facts.push(olo_kit::tr!("{} plan", plan_name(plan)));
         }
         let credits: u32 = account.credits.iter().map(|c| c.remaining).sum();
         if credits > 0 {
-            facts.push(format!("{credits} banked reset{}", if credits == 1 { "" } else { "s" }));
+            facts.push(olo_kit::words::count(credits.into(), "1 banked reset", "{n} banked resets"));
         }
 
         let mut body = div().w_full().pl(px(19.0)).flex().flex_col().gap(px(BODY_GAP));
@@ -4130,7 +4145,7 @@ impl PoolWindow {
             line(None);
         } else if let Some(why) = account.signed_out.as_ref().filter(|_| is_signed_out) {
             // Reason in readable secondary ink.
-            body = body.child(StringView::new(why.clone()).size(style::SMALL_SIZE).color(sec).wrap(true));
+            body = body.child(StringView::new(olo_kit::words::of_said(why)).size(style::SMALL_SIZE).color(sec).wrap(true));
             line(None);
         } else {
             if let Some((paid_fam, _)) = account_paid_scope(account, t) {
@@ -4141,10 +4156,10 @@ impl PoolWindow {
                 // policy alone. Being spent now is the name line's ("Using
                 // credits"; Opus's second look, #2). Never, where the person
                 // said so: Pool ▸ Never Use Usage Credits.
-                let how = if self.never_credits() { "never" } else { "last resort" };
+                let how = if self.never_credits() { olo_kit::tr!("never") } else { olo_kit::tr!("last resort") };
                 let note = match paid_fam {
-                    Some(fam) => format!("Usage credits for {fam}: {how}"),
-                    None => format!("Usage credits: {how}"),
+                    Some(fam) => olo_kit::tr!("Usage credits for {}: {}", fam, how),
+                    None => olo_kit::tr!("Usage credits: {}", how),
                 };
                 // (On the quota rows' own pitch, as a row of theirs, it and
                 // the gap under it as tall as whole device pixels make them:
@@ -4168,17 +4183,19 @@ impl PoolWindow {
             // Concise Today line (+ red failed count when failures occurred).
             let u = &rollup.total_today;
             let failed_n = rollup.recent.iter().filter(|r| r.request.outcome == Outcome::Failed).count();
-            let mut today_base = if u.requests == 0 {
-                "Today: 0 requests".to_owned()
-            } else {
-                format!("Today: {} request{} · {} in · {} out", u.requests, if u.requests == 1 { "" } else { "s" }, tokens(u.input_tokens), tokens(u.output_tokens))
-            };
+            let requests = olo_kit::words::count(u.requests, "1 request", "{n} requests");
+            let mut today_base = olo_kit::tr!("Today: {}", requests);
+            if u.requests > 0 {
+                today_base.push_str(" · ");
+                today_base.push_str(&olo_kit::tr!("{} in · {} out", tokens(u.input_tokens), tokens(u.output_tokens)));
+            }
             if failed_n > 0 {
                 today_base.push_str(" · ");
             }
             let mut today_row = div().w_full().pt(px(2.0)).flex().flex_row().items_center().child(StringView::new(today_base).size(style::SMALL_SIZE).color(sec).height(DETAIL_ROW));
             if failed_n > 0 {
-                today_row = today_row.child(StringView::new(format!("{failed_n} failed")).size(style::SMALL_SIZE).color(style::c(p.failure)).height(DETAIL_ROW));
+                let failed = olo_kit::words::count(failed_n as u64, "1 failed", "{n} failed");
+                today_row = today_row.child(StringView::new(failed).size(style::SMALL_SIZE).color(style::c(p.failure)).height(DETAIL_ROW));
             }
             body = body.child(today_row);
             line(Some(TODAY_LINE));
@@ -4256,7 +4273,6 @@ impl PoolWindow {
         let vp = cx.viewport_size();
         let vp_w = f32::from(vp.width);
         let vp_h = f32::from(vp.height);
-        let narrow = vp_w < 480.0;
         let compact_h = vp_h < 520.0;
         let two_col = compact_h && vp_w >= 560.0;
         // Short two-column tiles (quarter / horizontal half / horizontal
@@ -4279,15 +4295,13 @@ impl PoolWindow {
         let sec_panel = secondary_ink(p, p.panel_background);
 
         let (span_name, span_mins, step_mins, grid_secs) = SPANS[self.span_idx];
-        let span_pick = MenuField::new("pool-span", SPANS.iter().map(|s| s.0.into()).collect(), self.span_idx)
-            .width(if narrow || compact_h { 112.0 } else { 124.0 })
-            .on_change(cx.msg_with(|i: &usize| WinMsg::Span(*i)));
+        let span_pick = MenuField::new("pool-span", SPANS.iter().map(|s| s.0.into()).collect(), self.span_idx).on_change(cx.msg_with(|i: &usize| WinMsg::Span(*i)));
 
         let t_ms = crate::now_ms();
         let live = live_requests(pool);
         let live_badge = match live.len() {
-            0 => "Idle".to_owned(),
-            n => format!("{n} running"),
+            0 => olo_kit::tr!("Idle").to_owned(),
+            n => olo_kit::words::count(n as u64, "1 running", "{n} running"),
         };
 
         let picked_line: Option<String> = match &self.activity_picked {
@@ -4317,9 +4331,9 @@ impl PoolWindow {
             .unit(fmt)
             .y_labels(true)
             .x_labels(|sec| {
-                use chrono::{Local, TimeZone, Timelike};
+                use chrono::{Datelike, Local, TimeZone, Timelike};
                 let Some(at) = Local.timestamp_opt(sec as i64, 0).single() else { return String::new() };
-                if at.hour() == 0 && at.minute() == 0 { at.format("%a %H:%M").to_string() } else { at.format("%H:%M").to_string() }
+                if at.hour() == 0 && at.minute() == 0 { crate::clock_with_weekday(at.weekday(), at.format("%H:%M")) } else { at.format("%H:%M").to_string() }
             })
             .smooth(false);
 
@@ -4345,11 +4359,15 @@ impl PoolWindow {
         let mut legend_widths: Vec<f32> = Vec::new();
         for &i in &shown {
             let x = totals[i];
-            let req_word = if compact_inline_legend { format!("{}", x.requests) } else { format!("{} request{}", x.requests, if x.requests == 1 { "" } else { "s" }) };
-            let tok_tail =
-                if !two_col && !short_one_col && x.input_tokens + x.output_tokens > 0 { format!(" · {} in · {} out", tokens(x.input_tokens), tokens(x.output_tokens)) } else { String::new() };
+            let failed = olo_kit::words::count(x.failed, "1 failed", "{n} failed");
+            let req_word = if compact_inline_legend { x.requests.to_string() } else { olo_kit::words::count(x.requests, "1 request", "{n} requests") };
+            let tok_tail = if !two_col && !short_one_col && x.input_tokens + x.output_tokens > 0 {
+                format!(" · {}", olo_kit::tr!("{} in · {} out", tokens(x.input_tokens), tokens(x.output_tokens)))
+            } else {
+                String::new()
+            };
             let stats_w = if x.failed > 0 {
-                small_w(&format!("{req_word} · ")) + small_w(&format!("{} failed", x.failed)) + if tok_tail.is_empty() { 0.0 } else { small_w(&tok_tail) }
+                small_w(&format!("{req_word} · ")) + small_w(&failed) + if tok_tail.is_empty() { 0.0 } else { small_w(&tok_tail) }
             } else {
                 small_w(&format!("{req_word}{tok_tail}"))
             };
@@ -4373,7 +4391,7 @@ impl PoolWindow {
                     .flex_row()
                     .items_center()
                     .child(StringView::new(format!("{req_word} · ")).size(style::SMALL_SIZE).color(sec_panel).height(DETAIL_ROW))
-                    .child(StringView::new(format!("{} failed", x.failed)).size(style::SMALL_SIZE).color(style::c(p.failure)).height(DETAIL_ROW));
+                    .child(StringView::new(failed).size(style::SMALL_SIZE).color(style::c(p.failure)).height(DETAIL_ROW));
                 if !tok_tail.is_empty() {
                     stats = stats.child(StringView::new(tok_tail).size(style::SMALL_SIZE).color(sec_panel).height(DETAIL_ROW));
                 }
@@ -4498,20 +4516,22 @@ impl PoolWindow {
         let sec_list = secondary_ink(p, p.list_background);
         let time_w = 38.0;
         let account_w = 88.0;
-        let in_w = 42.0;
-        let out_w = 38.0;
+        let header_width = |text| f32::from(style::text_width(text, style::SMALL_SIZE, style::ui_font(FontWeight::BOLD))).ceil() + 4.0;
+        let in_w = header_width(olo_kit::tr!("Input")).max(42.0);
+        let out_w = header_width(olo_kit::tr!("Output")).max(38.0);
         // (As wide as what it says, "Status" and the widest status shown,
         // a running one's as it could count up to a minute: 96 points kept
         // 25 empty beside "gemini-4-neon-hi…" cut short; Opus's and
         // Neon's reviews, 2026-11-28.)
         let small = style::ui_font(FontWeight::NORMAL);
         let said_w = |t: &str| f32::from(style::text_width(t.to_owned(), style::SMALL_SIZE, small.clone())).ceil();
-        let mut status_w = f32::from(style::text_width("Status".to_owned(), style::SMALL_SIZE, style::ui_font(FontWeight::BOLD))).ceil();
+        let mut status_w = f32::from(style::text_width(olo_kit::tr!("Status"), style::SMALL_SIZE, style::ui_font(FontWeight::BOLD))).ceil();
+        let running = olo_kit::tr!("Running");
         if !live.is_empty() {
-            status_w = status_w.max(said_w("Running · 88.8s"));
+            status_w = status_w.max(said_w(&format!("{running} · 88.8s")));
         }
         for o in live.iter().filter(|o| o.started_ms > 0) {
-            status_w = status_w.max(said_w(&format!("Running · {}", duration((t_ms - o.started_ms).max(0) as u64))));
+            status_w = status_w.max(said_w(&format!("{running} · {}", duration((t_ms - o.started_ms).max(0) as u64))));
         }
         for r in recent {
             status_w = status_w.max(said_w(&status_said(r)));
@@ -4519,7 +4539,7 @@ impl PoolWindow {
         let status_w = status_w.min(96.0);
         // Exact column sums (including 1pt divider + 10pt gaps per boundary, model_min = 128pt):
         // 6 cols: 485pt; 4 cols (no In/Out): 383pt; 3 cols: 284pt.
-        let show_io_cols = inner_w >= 488.0;
+        let show_io_cols = inner_w >= 408.0 + in_w + out_w;
         let show_account_col = inner_w >= 386.0;
         // (Wide: each column as wide as what it holds, the spare width after
         // Status, never one column taking it all and the counts far from
@@ -4558,9 +4578,9 @@ impl PoolWindow {
         if show_io_cols {
             header_row = header_row
                 .child(hdr_div())
-                .child(div().w(px(in_w)).pr(px(4.0)).flex_shrink_0().flex().justify_end().child(hdr_label("In")))
+                .child(div().w(px(in_w)).pr(px(4.0)).flex_shrink_0().flex().justify_end().child(hdr_label("Input")))
                 .child(hdr_div())
-                .child(div().w(px(out_w)).pr(px(4.0)).flex_shrink_0().flex().justify_end().child(hdr_label("Out")));
+                .child(div().w(px(out_w)).pr(px(4.0)).flex_shrink_0().flex().justify_end().child(hdr_label("Output")));
         }
         header_row = header_row.child(hdr_div()).child(div().w(px(status_w)).flex_shrink_0().flex().justify_end().child(hdr_label("Status")));
         if wide_account_flex {
@@ -4577,7 +4597,7 @@ impl PoolWindow {
             let selected = matches!(&self.activity_picked, Some(Pick::Live(k)) if k == &o.key);
             let fg = if selected { sel_fg } else { style::c(p.panel_text) };
             let dim_fg = if selected { sel_fg } else { sec_list };
-            let start_clock = if o.started_ms > 0 { clock(o.started_ms / 1000) } else { "now".into() };
+            let start_clock = if o.started_ms > 0 { clock(o.started_ms / 1000) } else { olo_kit::tr!("now").into() };
             let key = o.key.clone();
             let mut line = div()
                 .w_full()
@@ -4619,7 +4639,7 @@ impl PoolWindow {
                     .child(col_gap())
                     .child(div().w(px(out_w)).pr(px(4.0)).flex_shrink_0().flex().justify_end().child(StringView::new("—").size(style::SMALL_SIZE).color(dim_fg).height(DETAIL_ROW)));
             }
-            let elapsed = if o.started_ms > 0 { format!("Running · {}", duration((t_ms - o.started_ms).max(0) as u64)) } else { "Running".to_owned() };
+            let elapsed = if o.started_ms > 0 { format!("{running} · {}", duration((t_ms - o.started_ms).max(0) as u64)) } else { running.to_owned() };
             line = line
                 .child(col_gap())
                 .child(div().w(px(status_w)).flex_shrink_0().overflow_hidden().flex().justify_end().child(StringView::new(elapsed).size(style::SMALL_SIZE).color(fg).height(DETAIL_ROW)));
@@ -4990,14 +5010,17 @@ impl PoolWindow {
         for Process { started, cwd, connections, .. } in claude_procs {
             let wrong = claude_on && !off && connections.direct > 0 && connections.pool == 0;
             let at = where_at(cwd.as_deref());
-            sessions.push(session(Provider::Claude, if wrong { format!("{at} · bypassing pool · since {}", clock(*started)) } else { format!("{at} · since {}", clock(*started)) }, wrong));
+            let since = olo_kit::tr!("since {}", clock(*started));
+            let said = if wrong { format!("{at} · {} · {since}", olo_kit::tr!("bypassing pool")) } else { format!("{at} · {since}") };
+            sessions.push(session(Provider::Claude, said, wrong));
         }
         if let Some(d) = daemon
             && let Ok(threads) = &d.threads
         {
             for th in threads {
                 let title = if th.title.is_empty() { olo_kit::words::tr("A conversation").to_string() } else { format!("“{}”", th.title) };
-                sessions.push(session(Provider::Codex, format!("{} · since {} · {title}", where_at(th.cwd.as_deref()), clock(d.started)), false));
+                let since = olo_kit::tr!("since {}", clock(d.started));
+                sessions.push(session(Provider::Codex, format!("{} · {since} · {title}", where_at(th.cwd.as_deref())), false));
             }
         }
         let count = match (running.is_some(), sessions.len()) {

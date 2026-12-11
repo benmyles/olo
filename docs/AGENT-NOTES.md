@@ -7365,6 +7365,12 @@ above is of the days before). What met:
   the frame's middle height of a short window is in the content, but at
   `frame.y + a little` it is the close box ("close box clicked" in
   app_server's log). Click inside `content`.
+- For OS Updates review pictures (2026-12-11), wait until
+  `check:firefox` succeeds before invoking `update-chosen`.
+  The fake DNF service owns its bus name before the app has read its
+  packages. Use `focus_in` on the review's Cancel button, verify that
+  it has focus in the app's tree, then press Space. The package list
+  may change the bounds of the buttons as the review resolves.
 - A plain `tsession` (no `--session`) has a bus of its own and no
   notifications: `tsession run NAME olo-notifications --bus
   $DBUS_SESSION_BUS_ADDRESS` (from `tsession env`). Without `--bus` it

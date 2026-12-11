@@ -223,7 +223,7 @@ impl AdvancedWindow {
                         }
                     }
                     Err(Failure::Unanswered(e)) => {
-                        let said = crate::trouble_said(Some(&self.host_label), &e);
+                        let said = self.host_label.trouble(&e);
                         self.conversation.failed(said.clone());
                         if over_a_list {
                             self.said = Some((said.clone(), true));
@@ -257,7 +257,7 @@ impl AdvancedWindow {
                     Err(Failure::Older) => self.conversation.older = true,
                     Err(Failure::Said(e)) => self.said = Some((e, true)),
                     Err(Failure::Unanswered(e)) => {
-                        let said = crate::trouble_said(Some(&self.host_label), &e);
+                        let said = self.host_label.trouble(&e);
                         self.said = Some((said.clone(), true));
                         self.said_tip = Some((said, e));
                     }
@@ -275,7 +275,10 @@ impl AdvancedWindow {
             return pane
                 .child(crate::armada_empty_well(
                     "software-update",
-                    olo_kit::tr!("Update Olo on {}", self.host_label),
+                    match self.host_label.in_sentence() {
+                        Some(host) => olo_kit::tr!("Update Olo on {}", host),
+                        None => olo_kit::tr!("Update Olo on this computer").to_owned(),
+                    },
                     olo_kit::tr!("{}’s conversation is chosen here once the host has this version of Olo Agent Armada.", handle),
                     false,
                 ))

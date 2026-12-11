@@ -1837,7 +1837,7 @@ impl ArmadaApp {
         manifest.tags = vec![TERMINAL_ROLE.into()];
         manifest.owner_label = Some(self.config.user.handle.clone());
         let from = Arc::downgrade(&conn);
-        let host = self.host_label();
+        let host = self.connection_name();
         let messenger = cx.messenger();
         let from_conn = from.clone();
         cx.work(
@@ -1849,7 +1849,7 @@ impl ArmadaApp {
                 Ok(reply) => Err(reply.error.unwrap_or_else(|| olo_kit::words::tr("daemon error").into())),
                 // (No answer: in a person's words, and the connection's trouble on the line.)
                 Err(trouble) => {
-                    let said = trouble_said(host.as_deref(), &trouble);
+                    let said = host.trouble(&trouble);
                     messenger.send(Msg::CallTrouble(from_conn, trouble));
                     Err(said)
                 }
@@ -2041,7 +2041,7 @@ impl ArmadaApp {
         let from = Arc::downgrade(&conn);
         crate::project_dialog::ProjectDialog::open(
             conn,
-            self.active_host_label(),
+            self.connection_name(),
             self.host_home(),
             ask,
             self.host_makes_projects(),
@@ -2680,7 +2680,7 @@ impl ArmadaApp {
         if olo_kit::raise(self.advanced_windows.get(&key)) {
             return;
         }
-        let window = advanced::AdvancedWindow::open(conn, self.active_host_label(), agent, self.pool.clone(), self.providers.clone());
+        let window = advanced::AdvancedWindow::open(conn, self.connection_name(), agent, self.pool.clone(), self.providers.clone());
         self.advanced_windows.insert(key, window);
     }
 
@@ -3946,7 +3946,7 @@ impl ArmadaApp {
             }
             if let Some(why) = self.project_unread.as_deref() {
                 let again = Button::new("Try Again").default(self.page_default()).on_click(cx.msg(Msg::ReadProjectAgain));
-                let said = trouble_said(self.host_label().as_deref(), why);
+                let said = self.connection_name().trouble(why);
                 let empty_well = armada_empty_well_with("agent-armada", "Couldn’t Read Project", said, compact, 300.0, vec![again.into_element()]);
                 let footer = footer
                     .child(Button::new("New Terminal").on_click(cx.msg(Msg::NewTerminal(None))))
@@ -4554,7 +4554,7 @@ impl ArmadaApp {
         self.fill_asked += 1;
         let asked = self.fill_asked;
         self.fill_out = Some(asked);
-        let host = self.host_label();
+        let host = self.connection_name();
         let messenger = cx.messenger();
         let from_conn = Arc::downgrade(&conn);
         cx.work(
@@ -4565,7 +4565,7 @@ impl ArmadaApp {
                 },
                 Ok(reply) => Err(reply.error.unwrap_or_else(|| olo_kit::words::tr("daemon error").into())),
                 Err(trouble) => {
-                    let said = trouble_said(host.as_deref(), &trouble);
+                    let said = host.trouble(&trouble);
                     messenger.send(Msg::CallTrouble(from_conn, trouble));
                     Err(said)
                 }
@@ -5818,7 +5818,7 @@ impl ArmadaApp {
                 let from = Arc::downgrade(&conn);
                 LaunchLeadDialog::open(
                     conn,
-                    self.active_host_label(),
+                    self.connection_name(),
                     project,
                     self.host_home(),
                     self.status.as_ref().map_or(0, |s| s.wire),
@@ -5866,7 +5866,7 @@ impl ArmadaApp {
                 let tree = project.tree_id.clone();
                 RemoteFolderDialog::open(
                     conn,
-                    self.active_host_label(),
+                    self.connection_name(),
                     project.root_cwd,
                     Arc::new(move |folder| {
                         messenger.send(Msg::ProjectFolderChosen(from.clone(), tree.clone(), folder));
@@ -5941,7 +5941,7 @@ impl ArmadaApp {
                 let from = Arc::downgrade(&conn);
                 RemoteFolderDialog::open(
                     conn,
-                    self.active_host_label(),
+                    self.connection_name(),
                     start,
                     Arc::new(move |folder| {
                         messenger.send(Msg::NewTerminalIn(from.clone(), tree.clone(), folder));
@@ -6334,7 +6334,12 @@ impl ArmadaApp {
                 }
             }
             Msg::Typing(TypingTold::Lost) => {
-                self.say(olo_kit::tr!("What you typed didn’t reach {}.", self.active_host_label()), true, cx);
+                let why = match self.connection_name() {
+                    HostName::Here => olo_kit::tr!("What you typed didn’t reach the agent on this computer.").to_owned(),
+                    HostName::Named(name) => olo_kit::tr!("What you typed didn’t reach {}.", name),
+                    HostName::Unknown => olo_kit::tr!("What you typed didn’t reach {}.", olo_kit::tr!("this host")),
+                };
+                self.say(why, true, cx);
                 cx.invalidate();
             }
             // (The terminal shown again as it is now: the one typed in had ended.)
@@ -6865,11 +6870,15 @@ impl ArmadaApp {
                     match result {
                         Ok(()) => self.say(olo_kit::words::tr("Elevation confirmed").into(), false, cx),
                         Err(elevation::Failure::Admin(why)) => {
-                            let host = self.active_host_label();
-                            let guidance = olo_kit::tr!(
-                                "Use an SSH key from your SSH agent or Olo Passwords for an admin account on {}. Use the key from Set Up, or ask the host admin to authorize your key and verify sudo -n true.",
-                                host
-                            );
+                            let guidance = match self.connection_name().in_sentence() {
+                                Some(host) => olo_kit::tr!(
+                                    "Use an SSH key from your SSH agent or Olo Passwords for an admin account on {}. Use the key from Set Up, or ask the host admin to authorize your key and verify sudo -n true.",
+                                    host
+                                ),
+                                None => olo_kit::tr!(
+                                    "Use an SSH key from your SSH agent or Olo Passwords for an admin account on this computer. Use the key from Set Up, or ask the host admin to authorize your key and verify sudo -n true."
+                                ).to_owned(),
+                            };
                             let detail = format!("{why}\n\n{guidance}");
                             let tell = cx.messenger();
                             olo_kit::widgets::alert::open_app_alert(olo_kit::words::tr("An admin SSH key is needed"), "stop", &detail, &["Cancel", "Choose SSH Key…"], move |button| {
@@ -7166,8 +7175,12 @@ impl ArmadaApp {
                 .child(div().flex_1())
                 .into_element();
         }
-        let host_label = self.config.active_host_id.as_deref().and_then(|id| self.config.hosts.iter().find(|h| h.id == id)).map_or_else(|| "olo-armadad".into(), HostEntry::shown_label);
-        let title = olo_kit::tr!("Can’t Reach {}", host_label);
+        let active = self.config.active_host_id.as_deref().and_then(|id| self.config.hosts.iter().find(|h| h.id == id));
+        let title = match HostName::of(active) {
+            HostName::Here => olo_kit::tr!("Can’t Reach Olo Agent Armada on This Computer").to_owned(),
+            HostName::Named(name) => olo_kit::tr!("Can’t Reach {}", name),
+            HostName::Unknown => olo_kit::tr!("Can’t Reach {}", "olo-armadad"),
+        };
 
         const SAID: &str = "Olo Agent Armada couldn’t connect to the host daemon. Click Set Up Host… to launch the guided setup wizard, or open Manage Hosts… to connect to another machine.";
         // (Its width: 520 where the page has that, wider where it is too short for it.)
@@ -7199,15 +7212,26 @@ impl ArmadaApp {
 
         let active_is_local = self.config.active_host_id.as_deref().and_then(|id| self.config.hosts.iter().find(|h| h.id == id)).is_some_and(HostEntry::is_local);
         let manage = Button::new("Manage Hosts…").on_click(cx.msg(Msg::OpenManageHosts));
-        let main = button_row()
-            .child(Button::new("Try Again").on_click(cx.msg(Msg::RetryConnect)))
-            .child(Button::new("Set Up Host…").default(self.page_default()).on_click(cx.msg(Msg::OpenSetupWizard(active_is_local))));
-        // (Manage Hosts… apart at the left, a section from the others at least; where the
-        // card's column hasn't that, on a row of its own over them.)
-        let actions = if card.stacked {
-            div().w_full().flex().flex_col().gap(px(m::TIGHT)).child(div().w_full().flex().flex_row().child(manage)).child(div().w_full().flex().flex_row().justify_end().child(main))
-        } else {
-            div().w_full().flex().flex_row().items_center().justify_between().child(manage).child(main)
+        let retry = Button::new("Try Again").on_click(cx.msg(Msg::RetryConnect));
+        let setup = Button::new("Set Up Host…").default(self.page_default()).on_click(cx.msg(Msg::OpenSetupWizard(active_is_local)));
+        let actions = match card.actions {
+            DisconnectedActions::Row => div().w_full().flex().flex_row().items_center().justify_between().child(manage).child(button_row().child(retry).child(setup)),
+            DisconnectedActions::Pair => {
+                div().w_full().flex().flex_col().gap(px(m::TIGHT)).child(div().w_full().flex().flex_row().child(manage)).child(button_row().w_full().child(retry).child(setup))
+            }
+            DisconnectedActions::Column(width) => {
+                // The default button reserves the ring on both sides.
+                let ring = px(if self.page_default() { olo_kit::widgets::DEFAULT_RING } else { 0.0 });
+                div()
+                    .w_full()
+                    .flex()
+                    .flex_col()
+                    .items_end()
+                    .gap(px(m::TIGHT))
+                    .child(div().pr(ring).child(manage.min_width(width)))
+                    .child(div().pr(ring).child(retry.min_width(width)))
+                    .child(setup.min_width(width))
+            }
         };
 
         let alert = beos_alert_card("disconnected-alert", "stop", p.failure, title, body_els, actions);
@@ -7286,8 +7310,16 @@ impl ArmadaApp {
     /// The host the app is connected to, or connecting to, by the name the person gave
     /// it: for words about the connection.
     fn host_label(&self) -> Option<String> {
+        self.connection_host().map(|h| h.shown_label().trim().to_owned()).filter(|l| !l.is_empty())
+    }
+
+    fn connection_host(&self) -> Option<&HostEntry> {
         let id = if self.connecting { self.config.active_host_id.as_deref() } else { self.connected_host_id.as_deref().or(self.config.active_host_id.as_deref()) }?;
-        self.config.hosts.iter().find(|h| h.id == id).map(|h| h.shown_label().trim().to_owned()).filter(|l| !l.is_empty())
+        self.config.hosts.iter().find(|h| h.id == id)
+    }
+
+    fn connection_name(&self) -> HostName {
+        HostName::of(self.connection_host())
     }
 
     fn build_bottom_status_bar(&self, win_w: f32, inset: f32, cx: &Cx<Self>) -> Element {
@@ -7295,11 +7327,13 @@ impl ArmadaApp {
         // (Connecting first: while it connects again the line said the last count and
         // version, as if all were well, for as long as the tries took.)
         let left_text = if self.connecting {
-            match (self.host_label(), self.reconnect_try > 0) {
-                (Some(host), true) => olo_kit::tr!("Connecting to {} again…", host).to_owned(),
-                (Some(host), false) => olo_kit::tr!("Connecting to {}…", host).to_owned(),
-                (None, true) => olo_kit::words::tr("Connecting again…").to_owned(),
-                (None, false) => olo_kit::words::tr("Connecting…").to_owned(),
+            match (self.connection_name(), self.reconnect_try > 0) {
+                (HostName::Here, true) => olo_kit::tr!("Reconnecting on this computer…").to_owned(),
+                (HostName::Here, false) => olo_kit::tr!("Connecting on this computer…").to_owned(),
+                (HostName::Named(host), true) => olo_kit::tr!("Connecting to {} again…", host),
+                (HostName::Named(host), false) => olo_kit::tr!("Connecting to {}…", host),
+                (HostName::Unknown, true) => olo_kit::tr!("Connecting again…").to_owned(),
+                (HostName::Unknown, false) => olo_kit::tr!("Connecting…").to_owned(),
             }
         } else if self.is_disconnected() {
             olo_kit::words::tr("Not connected").into()
@@ -7330,17 +7364,18 @@ impl ArmadaApp {
         } else if let Some(hint) = hint {
             (hint, style::secondary_text(&p), None, true)
         } else if self.waiting_said {
-            let waiting = match self.host_label() {
-                Some(host) => olo_kit::tr!("Waiting for {}…", host).to_owned(),
-                None => olo_kit::words::tr("Waiting for the host…").to_owned(),
+            let waiting = match self.connection_name() {
+                HostName::Here => olo_kit::tr!("Waiting for this computer…").to_owned(),
+                HostName::Named(host) => olo_kit::tr!("Waiting for {}…", host),
+                HostName::Unknown => olo_kit::tr!("Waiting for the host…").to_owned(),
             };
             (waiting, style::secondary_text(&p), None, true)
         } else if self.reconnect_try > 0 {
-            (trouble_said(self.host_label().as_deref(), ""), failure_ink, None, false)
+            (self.connection_name().trouble(""), failure_ink, None, false)
         } else if let Some(trouble) = &self.call_trouble {
             // (In a person's words, the transport's in its tip: the line said "QUIC read:
             // connection lost", "Resource temporarily unavailable (os error 11)".)
-            (trouble_said(self.host_label().as_deref(), trouble), failure_ink, Some(olo_kit::words::of_said(trouble)), !self.connecting)
+            (self.connection_name().trouble(trouble), failure_ink, Some(olo_kit::words::of_said(trouble)), !self.connecting)
         } else {
             // (Who else is here is their marks, at the line's end: below.)
             (String::new(), style::secondary_text(&p), None, false)
@@ -7409,14 +7444,42 @@ impl ArmadaApp {
     }
 }
 
-/// What a call's failure (`words`: the transport's) was, in a person's words, of `host`:
-/// it didn't answer, or the connection to it went ([`transport::unanswered`]).
-pub(crate) fn trouble_said(host: Option<&str>, words: &str) -> String {
-    match (host, transport::unanswered(words)) {
-        (Some(host), true) => olo_kit::tr!("{} didn’t answer", host).to_owned(),
-        (Some(host), false) => olo_kit::tr!("Lost the connection to {}", host).to_owned(),
-        (None, true) => olo_kit::words::tr("The host didn’t answer").to_owned(),
-        (None, false) => olo_kit::words::tr("Lost the connection to the host").to_owned(),
+/// Keep the default local label out of sentences. German needs “diesem
+/// Computer” after “auf”, but the host picker says “Dieser Computer”.
+#[derive(Clone)]
+pub(crate) enum HostName {
+    Here,
+    Named(String),
+    Unknown,
+}
+
+impl HostName {
+    fn of(host: Option<&HostEntry>) -> Self {
+        match host {
+            Some(h) if h.is_this_computer() => Self::Here,
+            Some(h) if !h.label.trim().is_empty() => Self::Named(h.label.trim().to_owned()),
+            _ => Self::Unknown,
+        }
+    }
+
+    /// A name for a sentence about a host. None selects the whole local sentence.
+    fn in_sentence(&self) -> Option<&str> {
+        match self {
+            Self::Here => None,
+            Self::Named(name) => Some(name),
+            Self::Unknown => Some(olo_kit::tr!("this host")),
+        }
+    }
+
+    fn trouble(&self, words: &str) -> String {
+        match (self, transport::unanswered(words)) {
+            (Self::Here, true) => olo_kit::tr!("This computer didn’t answer").to_owned(),
+            (Self::Here, false) => olo_kit::tr!("Lost the connection to this computer").to_owned(),
+            (Self::Named(name), true) => olo_kit::tr!("{} didn’t answer", name),
+            (Self::Named(name), false) => olo_kit::tr!("Lost the connection to {}", name),
+            (Self::Unknown, true) => olo_kit::tr!("The host didn’t answer").to_owned(),
+            (Self::Unknown, false) => olo_kit::tr!("Lost the connection to the host").to_owned(),
+        }
     }
 }
 
@@ -8529,14 +8592,17 @@ fn call_well(key: &'static str, rows: Vec<Element>) -> Element {
         .into_element()
 }
 
-/// The card saying the host can't be reached, measured as [`beos_alert_card`] lays it out
-/// at a width: what it takes without its error, and how many lines the error wraps to.
+enum DisconnectedActions {
+    Row,
+    /// Manage Hosts sits above Try Again and Set Up Host.
+    Pair,
+    /// A vertical third can be too narrow for even the pair in German.
+    Column(f32),
+}
+
+/// Measure the disconnected card with the same title, error and buttons it draws.
 struct DisconnectedCard {
-    /// Its actions in two rows, Manage Hosts… over the others: its column hasn't the three
-    /// in a row with a section between Manage Hosts… and Try Again. (In one, a vertical
-    /// third's ran Set Up Host… past the window, and a quarter's had them 20 and 17 points
-    /// apart, which read as a row spaced unevenly: found-6.)
-    stacked: bool,
+    actions: DisconnectedActions,
     without_error: f32,
     error_rows: usize,
 }
@@ -8544,7 +8610,7 @@ struct DisconnectedCard {
 impl DisconnectedCard {
     /// `title`, `said` and `error` (as shown, in the person's language) in a card `width`
     /// wide: its insets, each paragraph's lines as the text system breaks them a line's
-    /// height each, a gap between each, and its buttons (in one row or two, each as wide as
+    /// height each, a gap between each, and its buttons (in one to three rows, each as wide as
     /// in the person's language) with the room under the default's ring.
     fn measure(title: &str, said: &str, error: Option<&str>, width: f32) -> Self {
         // (The words' column: the card less its insets, the icon and the gap beside it.)
@@ -8555,16 +8621,18 @@ impl DisconnectedCard {
         };
         let title_h = (rows(title, style::PLAIN_SIZE, style::ui_font(FontWeight::BOLD)) as f32 * style::PLAIN_SIZE * style::LINE_HEIGHT).ceil();
         let said_h = (rows(said, style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL)) as f32 * style::SMALL_SIZE * style::LINE_HEIGHT).ceil();
-        // (The three in a row: the default's ring, the row's gap, a section before Try Again.)
-        let in_a_row = ["Manage Hosts…", "Try Again", "Set Up Host…"].map(|label| olo_kit::widgets::button_width(label, false)).iter().sum::<f32>()
-            + olo_kit::widgets::DEFAULT_RING
-            + m::SPACING
-            + 2.0
-            + m::SECTION;
-        let stacked = column < in_a_row;
-        let buttons = m::TIGHT + 2.0 + m::CONTROL_HEIGHT + if stacked { m::TIGHT + m::CONTROL_HEIGHT } else { 0.0 } + m::CARD_INSET - m::STACK + olo_kit::widgets::DEFAULT_RING;
+        let [manage, retry, setup] = ["Manage Hosts…", "Try Again", "Set Up Host…"].map(|label| olo_kit::widgets::button_width(label, false));
+        let pair = retry + setup + 2.0 * olo_kit::widgets::DEFAULT_RING + m::SPACING + 2.0;
+        let (actions, rows_below) = if column >= manage + m::SECTION + pair {
+            (DisconnectedActions::Row, 0.0)
+        } else if column >= pair + m::TIGHT {
+            (DisconnectedActions::Pair, 1.0)
+        } else {
+            (DisconnectedActions::Column(manage.max(retry).max(setup)), 2.0)
+        };
+        let buttons = m::TIGHT + 2.0 + m::CONTROL_HEIGHT + rows_below * (m::TIGHT + m::CONTROL_HEIGHT) + m::CARD_INSET - m::STACK + olo_kit::widgets::DEFAULT_RING;
         DisconnectedCard {
-            stacked,
+            actions,
             without_error: 2.0 * m::STACK + title_h + m::TIGHT + said_h + buttons,
             error_rows: error.map_or(0, |error| rows(error, style::SMALL_SIZE, style::mono_font(FontWeight::NORMAL))),
         }
@@ -8829,8 +8897,7 @@ fn fetch_snapshot_until(conn: &Arc<ArmadaConn>, requested_tree: Option<String>, 
     let mut call = |request: Request| -> Result<ResponseData, String> {
         let reply = link.call_reply(request, transport::remaining(deadline)?.min(transport::ANSWER_WAIT))?;
         if !reply.ok {
-            // (In English: it is the connection's trouble, matched where it is said
-            // (`trouble_said`), and in the person's language there.)
+            // HostName::trouble matches the English error and translates it for the status bar.
             return Err(reply.error.unwrap_or_else(|| olo_kit::en!("daemon error").into()));
         }
         Ok(reply.data.unwrap_or(ResponseData::Ok))
@@ -10344,7 +10411,7 @@ mod tree_rows {
             })
         });
         let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: sock, user, next_id: Default::default(), wait: crate::transport::ANSWER_WAIT });
-        let advanced = advanced::AdvancedWindow::open(conn, "build-box".into(), agent("a", AgentState::Idle), PoolStatus::default(), Vec::new());
+        let advanced = advanced::AdvancedWindow::open(conn, HostName::Named("build-box".into()), agent("a", AgentState::Idle), PoolStatus::default(), Vec::new());
         // (Its row is named by its words and when and by whom they were given.)
         let until = std::time::Instant::now() + WAIT;
         while !olo_kit::lint::nodes(&advanced).iter().any(|n| n.role == "Row" && n.name.as_deref().is_some_and(|said| said.starts_with("Run the gate before each commit."))) {
@@ -10715,6 +10782,35 @@ mod tree_rows {
             assert!(said.iter().any(|s| s.trim_matches(|c| c == '·' || c == ' ') == words), "“{words}” isn't drawn: {said:?}");
         }
         assert_eq!(picker(&window), "Dieser Computer", "the host pop-up names this computer in German");
+        ask(&window, |app, cx| {
+            app.waiting_said = true;
+            cx.invalidate();
+        });
+        let lines = drawn(&window);
+        assert!(lines.iter().any(|line| line == "Warten auf diesen Computer …"), "{lines:?}");
+        // While the connection changes, both messages must name the new host.
+        for (id, again, lost) in [
+            ("far", "Erneute Verbindung mit This Computer …", "Verbindung mit This Computer verloren"),
+            ("here", "Erneute Verbindung auf diesem Computer …", "Verbindung mit diesem Computer verloren"),
+        ] {
+            ask(&window, move |app, cx| {
+                app.waiting_said = false;
+                app.connecting = true;
+                app.reconnect_try = 1;
+                app.config.active_host_id = Some(id.into());
+                cx.invalidate();
+            });
+            // The review shortens each line to 28 characters. Read the full labels.
+            let lines: Vec<_> = olo_kit::lint::nodes(&window).into_iter().filter(|n| !n.offscreen).filter_map(|n| n.name).collect();
+            for words in [again, lost] {
+                assert!(lines.iter().any(|line| line == words), "missing {words}: {lines:?}");
+            }
+        }
+        ask(&window, |app, cx| {
+            app.connecting = false;
+            app.reconnect_try = 0;
+            cx.invalidate();
+        });
         let nodes = olo_kit::lint::nodes(&window);
         let row_of = |handle: &str| nodes.iter().find(|n| n.role == "Row" && n.name.as_deref().is_some_and(|name| name.split(' ').next() == Some(handle))).and_then(|n| n.name.clone()).unwrap_or_default();
         assert!(row_of("plain").contains("arbeitet"), "{:?}", row_of("plain"));
@@ -10730,13 +10826,18 @@ mod tree_rows {
         // (The host far away called "This Computer", chosen: shown as its name was written.)
         ask(&window, |app, cx| {
             app.config.active_host_id = Some("far".into());
+            app.connected_host_id = Some("far".into());
+            app.waiting_said = true;
             cx.invalidate();
         });
         assert_eq!(picker(&window), "This Computer", "a far host's own name is shown as written");
+        let lines = drawn(&window);
+        assert!(lines.iter().any(|line| line == "Warten auf This Computer …"), "{lines:?}");
         // (The agent's head at every width: its row of boxes and Erweitert … gives way where
         // it doesn't fit in German. Under a fixed 540 alone it ran 17 pt past the card's inset,
         // 11 pt from the window's edge, in a vertical half.)
         ask(&window, |app, cx| {
+            app.waiting_said = false;
             app.tab = MainTab::Agent;
             cx.invalidate();
         });
@@ -12268,9 +12369,9 @@ mod tree_rows {
             // (As its worker tells it of a request the host never answered.)
             let unanswered = advanced::Failure::Unanswered("Resource temporarily unavailable (os error 11)".into());
             ask(&advanced, move |w, cx| w.message(advanced::AdvancedMsg::Answered(advanced::Asked::KeepGoing, Err(unanswered)), cx));
-            assert!(says("this host didn’t answer"), "the unanswered request unsaid, before news of {what}");
+            assert!(says("The host didn’t answer"), "the unanswered request unsaid, before news of {what}");
             ask(&advanced, move |w, cx| w.message(told, cx));
-            assert!(!says("this host didn’t answer"), "still said after the host told news of {what}");
+            assert!(!says("The host didn’t answer"), "still said after the host told news of {what}");
         }
     }
 
@@ -14509,6 +14610,7 @@ mod cant_reach {
     /// and stood 20 and 17 points apart in a quarter: found-6.)
     #[test]
     fn the_card_saying_the_host_cant_be_reached_fits_every_tile() {
+        crate::projects::test_host::alone_in("de", "cant_reach::the_card_saying_the_host_cant_be_reached_fits_every_tile");
         let mut lint = olo_kit::lint::Lint::new();
         // (Providers' tiles: the window's content in each, at 2× on 1280 × 800 and on the
         // lint's own 1512 × 982; a third of the height is where a page is shortest.)

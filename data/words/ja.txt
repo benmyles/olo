@@ -367,6 +367,9 @@ SSH鍵 1個
 5 years
 5年
 
+5-hour
+5時間
+
 512 MB a screen
 1画面あたり512 MB
 
@@ -1012,6 +1015,9 @@ Adjust Size
 Adjust Size…
 サイズを調整…
 
+Admin SSH Key for This Computer
+このコンピューターの管理者 SSH 鍵
+
 Admin SSH Key for {}
 {}の管理者 SSH 鍵
 
@@ -1086,6 +1092,9 @@ Agent Screen “{}” is waiting for a code
 
 Agent Screens
 エージェント画面
+
+Agent Screens Aren’t Set Up on This Computer
+このコンピューターではエージェント画面が未設定です
 
 Agent Screens Aren’t Set Up on {}
 {} にエージェント画面が設定されていません
@@ -1293,6 +1302,9 @@ Allow NVIDIA Fallback on Battery
 
 Allow Once
 1回だけ許可
+
+Allow Realtime
+リアルタイム処理を許可
 
 Allow Sleep
 スリープを許可
@@ -1881,6 +1893,9 @@ BeOS R5風のアイコン。8ビットの色で平らな面を塗り、黒い線
 
 As Board
 ボード表示
+
+As It Should Be ({})
+問題なし ({})
 
 As List
 リスト表示
@@ -2908,6 +2923,12 @@ other: {n}件のジョブをキャンセルしました。
 Cannot download olo-armadad on this host
 このホストでは olo-armadad をダウンロードできません
 
+Can’t Reach Olo Agent Armada on This Computer
+このコンピューターの Olo Agent Armada に接続できません
+
+Can’t Reach Screens on This Computer
+このコンピューターの画面に接続できません
+
 Can’t Reach {}
 {} に接続できません
 
@@ -3120,6 +3141,9 @@ Checking for updates…
 
 Checking out {} of {} files
 ファイルをチェックアウト中：{} / {}
+
+Checking programs, services, devices and Olo settings.
+プログラム、サービス、デバイス、Olo の設定を確認しています。
 
 Checking sudo on {}…
 {} のsudoを確認中…
@@ -3828,6 +3852,9 @@ Connected.
 
 Connecting again…
 再接続中…
+
+Connecting on this computer…
+このコンピューターで接続中…
 
 Connecting to Host…
 ホストに接続中…
@@ -4801,8 +4828,14 @@ Deprovision Host…
 Deprovision Stopped
 プロビジョニング解除を中止しました
 
+Deprovision This Computer
+このコンピューターのプロビジョニング解除
+
 Deprovision {}
 {} のプロビジョニング解除
+
+Deprovisioning This Computer…
+このコンピューターのプロビジョニングを解除中…
 
 Deprovisioning system binaries and services requires a user with sudo access (for example your admin SSH user, not olo-agent-armada).
 システムのバイナリとサービスのプロビジョニング解除には、sudo 権限のあるユーザー（たとえば olo-agent-armada ではなく、管理用の SSH ユーザー）が必要です。
@@ -5175,6 +5208,9 @@ Down its side
 
 Down the Side
 側面に縦置き
+
+Downgrade
+ダウングレード
 
 Download
 ダウンロード
@@ -5581,6 +5617,9 @@ End
 End Elevation
 昇格を終了
 
+End It
+終了
+
 End Now
 今すぐ終了
 
@@ -5589,6 +5628,9 @@ End Session
 
 End Test
 テストを終了
+
+End Them
+すべて終了
 
 End elevation for {} before elevating another run.
 別の実行の権限を昇格する前に、{}の昇格を終了してください。
@@ -6124,6 +6166,9 @@ Fetching a font with emoji
 Fetching the forecast…
 天気予報を取得中…
 
+Fetching {}…
+{} を取得中…
+
 Fetching…
 取得中…
 
@@ -6318,6 +6363,9 @@ Fix and apply what's checked
 
 Fix in Olo Doctor…
 Olo Doctorで修正…
+
+Fixed ({})
+修正済み ({})
 
 Fleet
 フリート
@@ -6607,8 +6655,14 @@ From Your Password Store
 From an older Olo. Update it to manage it here: its accounts stay, and nothing it’s answering is cut.
 古い Olo のものです。ここで管理するにはアップデートしてください。アカウントは残り、応答中のものも途切れません。
 
+From its next start, {}’s requests go through this computer’s Token Pool and its accounts.
+次回の起動から、{}のリクエストはこのコンピューターの Token Pool とそのアカウントを経由します。
+
 From its next start, {}’s requests go through {}’s Token Pool and its accounts.
 次回の起動から、{}のリクエストは{}の Token Pool とそのアカウントを経由します。
+
+From its next start, {}’s requests go to this computer’s Token Pool, which has no {} account turned on: they fail until it has one.
+次回の起動から、{}のリクエストはこのコンピューターの Token Pool に送られますが、有効な{}アカウントがありません。アカウントが有効になるまで失敗します。
 
 From its next start, {}’s requests go to {}’s Token Pool, which has no {} account turned on: they fail until it has one.
 次回の起動から、{}のリクエストは{}の Token Pool に送られますが、有効な{}アカウントがありません。アカウントが有効になるまで失敗します。
@@ -7369,6 +7423,9 @@ Ignore the touchpad while the pointing stick is used
 Ignore the touchpad while typing
 入力中はタッチパッドを無効にする
 
+Ignored ({})
+無視 ({})
+
 Image
 画像
 
@@ -7431,6 +7488,9 @@ In Use for Internet Traffic
 
 In a corner, windows stop beside it. Along the top or the bottom, it keeps that edge from windows.
 隅に置くと、ウインドウはその横で止まります。上端か下端に置くと、その端をウインドウに使わせません。
+
+In a group
+グループ内
 
 In a row, at most:
 連続の上限:
@@ -7624,6 +7684,9 @@ Inspects this computer and removes Olo Agent Armada binaries, systemd unit, and 
 Install
 インストール
 
+Install It
+インストール
+
 Install Now
 すぐにインストール
 
@@ -7635,6 +7698,9 @@ Install Olo’s Skill for Agents
 
 Install Skills
 スキルをインストール
+
+Install Them
+インストール
 
 Install When Restarting
 再起動時にインストール
@@ -7659,6 +7725,9 @@ olo-armadad と “oa” コマンドをインストール
 
 Install the Helper…
 補助プログラムをインストール…
+
+Install the Rule
+ルールをインストール
 
 Install the program on the host first.
 先にホストにプログラムをインストールしてください。
@@ -7842,6 +7911,9 @@ It learned from {} of your touches, but app_server didn't keep it: it's likely o
 
 It leaves:
 残るもの：
+
+It lets the person at the seat set the brightness of monitors that take it over USB (Apple Studio Display, Pro Display XDR, LG UltraFine); none is connected now. The fix installs /etc/udev/rules.d/70-olo-displays.rules.
+このルールにより、Olo は Apple Studio Display、Pro Display XDR、LG UltraFine などの明るさを USB で調整できます。現在、対象のディスプレイは接続されていません。修正すると /etc/udev/rules.d/70-olo-displays.rules がインストールされます。
 
 It may be in another conversation than the one recorded, and that couldn’t be proven: {}.
 記録された会話とは別の会話にいる可能性がありますが、それを証明できませんでした: {}。
@@ -8062,8 +8134,14 @@ Its program is stopped where it runs, or, waiting for its turn, it waits no more
 Its release packages are installed: they add its repositories and keys.
 配布元のリリースパッケージをインストールし、リポジトリと鍵を追加します。
 
+Its requests go through this computer’s Token Pool and its accounts.
+リクエストはこのコンピューターの Token Pool とそのアカウントを経由します。
+
 Its requests go through {}’s Token Pool and its accounts.
 リクエストは{}の Token Pool とそのアカウントを経由します。
+
+Its requests go to this computer’s Token Pool, which has no {} account turned on: they fail until it has one.
+リクエストはこのコンピューターの Token Pool に送られますが、有効な{}アカウントがありません。アカウントが有効になるまで失敗します。
 
 Its requests go to {}’s Token Pool, which has no {} account turned on: they fail until it has one.
 リクエストは{}の Token Pool に送られますが、有効な{}アカウントがありません。アカウントが有効になるまで失敗します。
@@ -8169,6 +8247,12 @@ Job {} failed
 
 Job {} failed (exit {})
 ジョブ {} が失敗しました（終了コード {}）
+
+Job {} failed (no exit code)
+ジョブ {} が失敗しました（終了コードなし）
+
+Job {} may be waiting for an answer in its terminal
+ジョブ {} は端末で回答を待っている可能性があります
 
 Job {} passed
 ジョブ {} が成功しました
@@ -9034,8 +9118,14 @@ Looking after a server needs root. Choose a key that root accepts there. If none
 Looking after a server needs root. Unlock Olo Passwords, or add a key to it that root on {} accepts.
 サーバーの管理にはroot権限が必要です。Olo Passwordsのロックを解除するか、{}のrootが受け入れる鍵を追加してください。
 
+Looking again…
+再確認しています…
+
 Looking at Bluetooth…
 Bluetoothを確認中…
+
+Looking at This Computer…
+このコンピューターを確認中…
 
 Looking at both hosts
 両方のホストを確認中
@@ -9111,6 +9201,9 @@ Loss:
 
 Lost the connection to the host
 ホストとの接続が切れました
+
+Lost the connection to this computer
+このコンピューターとの接続が切れました
 
 Lost the connection to {}
 {}との接続が切れました
@@ -9943,6 +10036,9 @@ Natural scrolling (content follows your fingers)
 Nearby
 近くにあります
 
+Needed
+必要
+
 Needed by another package
 ほかのパッケージに必要
 
@@ -10534,6 +10630,9 @@ No limit
 No lines match.
 一致する行はありません。
 
+No longer needed
+不要
+
 No matching entries
 一致する項目がありません
 
@@ -11116,6 +11215,9 @@ Nothing of yours on {} was deleted.
 Nothing on the Board
 ボードは空です
 
+Nothing on this computer has been changed yet.
+このコンピューターではまだ何も変更していません。
+
 Nothing on this computer is granted to “{}”. To grant it something, see Preferences ▸ Olo Rex Client.
 「{}」にはこのコンピューターへの権限が付与されていません。許可するには「環境設定 ▸ Olo Rex Client」を開いてください。
 
@@ -11143,6 +11245,9 @@ Nothing read yet
 Nothing recorded yet. Press Record and talk for a few seconds.
 まだ録音がありません。「録音」を押して数秒間話してください。
 
+Nothing to Remove on This Computer
+このコンピューターには削除するものがありません
+
 Nothing to Remove on {}
 {} には削除するものがありません
 
@@ -11157,6 +11262,9 @@ Nothing to do here
 
 Nothing to do.
 必要な操作はありません。
+
+Nothing to fix.
+修正する項目はありません。
 
 Nothing to rename.
 名前を変更する対象がありません。
@@ -11362,6 +11470,15 @@ Olo Agent Armadaがこのホストをインストールして確認しました�
 Olo Agent Armada installed, verified, and saved this host. Your main window is connecting now.
 Olo Agent Armada はこのホストへのインストール、検証、保存を完了しました。メインウィンドウが接続中です。
 
+Olo Agent Armada lost contact with {} when it restarted on the host.
+ホストで Olo Agent Armada が再起動した際に、{} との接続が失われました。
+
+Olo Agent Armada on this computer answers 2.5 seconds after it sees a box, with no countdown: update it to choose one.
+このコンピューターの Olo Agent Armada は、ボックスを見つけてから2.5秒後にカウントダウンなしで答えます。選べるようにするには更新してください。
+
+Olo Agent Armada on this computer waits 20 seconds and has no limit: update it to choose these.
+このコンピューターの Olo Agent Armada は20秒待ち、上限はありません。選べるようにするには更新してください。
+
 Olo Agent Armada on {} answers 2.5 seconds after it sees a box, with no countdown: update it to choose one.
 {}の Olo Agent Armada は、ボックスを見つけてから2.5秒後にカウントダウンなしで答えます。選べるようにするには更新してください。
 
@@ -11379,6 +11496,12 @@ Olo Desktop バージョン{}
 
 Olo Doctor
 Olo Doctor
+
+Olo Doctor and OS Updates need {} and {} to install software and updates. Olo Doctor uses Fedora’s dnf to install the missing packages.
+Olo Doctor と OSアップデートがソフトウェアや更新をインストールするには、{}と{} が必要です。Olo Doctor は Fedora の dnf で不足しているパッケージをインストールします。
+
+Olo Doctor and OS Updates need {} to install software and updates. Olo Doctor uses Fedora’s dnf to install the missing packages.
+Olo Doctor と OSアップデートがソフトウェアや更新をインストールするには、{} が必要です。Olo Doctor は Fedora の dnf で不足しているパッケージをインストールします。
 
 Olo Doctor can set up the hardware power service.
 Olo Doctorでハードウェアの電源サービスを設定できます。
@@ -11587,6 +11710,18 @@ Oloのおすすめ
 Olo's boot splash
 Oloの起動画面
 
+Olo's display rule is out of date
+Olo のディスプレイルールが古くなっています
+
+Olo's display rule isn't installed
+Olo のディスプレイルールがインストールされていません
+
+Olo's input rule is out of date
+Olo の入力ルールが古くなっています
+
+Olo's input rule isn't installed
+Olo の入力ルールがインストールされていません
+
 Olo's login screen
 Oloのログイン画面
 
@@ -11601,6 +11736,9 @@ Olo's own palm model, made from {} touches of real hands (Preferences ▸ Touchp
 
 Olo's releases couldn't be listed: {}
 Oloのリリース一覧を取得できませんでした：{}
+
+Olo's threads can't be realtime without being ended at 200 ms
+Olo のリアルタイムスレッドは 200 ms で終了させられます
 
 Olo Rex detected (untouched)
 Olo Rex を検出しました（変更しません）
@@ -13276,6 +13414,12 @@ Recent Folders
 Recent Requests
 最近のリクエスト
 
+Recommendation
+推奨事項
+
+Recommendations
+推奨事項
+
 Recommended
 推奨
 
@@ -13296,6 +13440,9 @@ Reconnect to it in Olo Rex Client to see this screen again.
 
 Reconnecting (try {})…
 再接続中（{}回目）…
+
+Reconnecting on this computer…
+このコンピューターで再接続中…
 
 Reconnecting to {}…
 {} に再接続しています…
@@ -13405,11 +13552,17 @@ Refresh Quota
 Refresh rate:
 リフレッシュレート:
 
+Refresh token was revoked by the provider.
+プロバイダーが更新トークンを取り消しました。
+
 Refresh:
 更新:
 
 Regenerate
 再生成
+
+Reinstall
+再インストール
 
 Reinstall Selected…
 選択した項目を再インストール…
@@ -14515,6 +14668,9 @@ Screen name is too long (at most {} bytes).
 Screens
 画面
 
+Screens on this computer
+このコンピューターの画面
+
 Screens on {}
 {} の画面
 
@@ -14884,6 +15040,9 @@ Set Up New Host…
 Set Up Olo Agent Armada Host
 Olo Agent Armada ホストの設定
 
+Set Up This Computer
+このコンピューターを設定
+
 Set Up This Host Again…
 このホストを再設定…
 
@@ -14992,8 +15151,14 @@ Sets the open-files limit to {} for the programs of your account {} (olo-armadad
 Setting
 設定
 
+Setting Up Agent Screens on This Computer…
+このコンピューターでエージェント画面を設定中…
+
 Setting Up Agent Screens on {}…
 {} にエージェント画面を設定中…
+
+Setting Up This Computer…
+このコンピューターを設定中…
 
 Setting Up {}…
 {} を設定中…
@@ -15445,6 +15610,9 @@ Signed in as {} ({}).
 Signed in as {}.
 {}としてサインイン済み。
 
+Signed in directly as root on this computer.
+このコンピューターに root として直接サインインしています。
+
 Signed in directly as root on {}.
 {} に root として直接サインインしています。
 
@@ -15630,6 +15798,9 @@ Software Update
 
 Software Update…
 ソフトウェアアップデート…
+
+Software can't be installed here
+ここにはソフトウェアをインストールできません
 
 Sol 6.1
 Sol 6.1
@@ -16693,6 +16864,12 @@ Token Pool にはまだ対応できるアカウントがありません。
 The Token Pool no longer supports Antigravity
 Token Pool は Antigravity をサポートしなくなりました
 
+The Token Pool on this computer is off for {} (Providers): {} starts with its own sign-in.
+このコンピューターの Token Pool は{}に対してオフです（Providers）。{}は自身のサインインで起動します。
+
+The Token Pool on this computer isn’t running: {} starts with its own sign-in.
+このコンピューターの Token Pool は動作していません。{}は自身のサインインで起動します。
+
 The Token Pool on {} is off for {} (Providers): {} starts with its own sign-in.
 {}の Token Pool は{}に対してオフです（Providers）。{}は自身のサインインで起動します。
 
@@ -17530,6 +17707,9 @@ There’s already a project named “{}” on this host. Choose another name.
 There’s no fingerprint sensor, or fprintd isn’t running.
 指紋センサーがないか、fprintdが動作していません。
 
+There’s no folder {} on this computer yet. It is made, with any folders above it, and the project works there.
+このコンピューターにはまだフォルダー {} がありません。上位のフォルダーとともに作成され、プロジェクトはそこで作業します。
+
 There’s no folder {} on this host, and its Olo Agent Armada is older than this app: it can’t make one. Make the folder there, or update the host (Armada ▸ Set Up This Host Again…).
 このホストにはフォルダー {} がなく、ホストの Olo Agent Armada はこのアプリより古いため作成できません。ホストでフォルダーを作成するか、ホストを更新してください（Armada ▸ Set Up This Host Again…）。
 
@@ -17584,8 +17764,23 @@ This Computer
 This Computer (local)
 このコンピューター（ローカル）
 
+This Computer Can’t Draw a Screen Yet
+このコンピューターではまだ画面を描画できません
+
+This Computer Deprovisioned
+このコンピューターのプロビジョニングを解除しました
+
 This Computer Hasn’t Connected to {} Before
 このコンピューターは {} に接続したことがありません
+
+This Computer Is Already Clean
+このコンピューターはすでにクリーンです
+
+This Computer Is Already Set Up
+このコンピューターはすでに設定済みです
+
+This Computer Is Ready
+このコンピューターの準備ができました
 
 This Computer's Microphones
 このコンピューターのマイク
@@ -17632,6 +17827,9 @@ This Touchpad
 This account has a two-step password.
 このアカウントは2段階認証のパスワードを使用しています。
 
+This account’s realtime priority limit is {}. With rtkit, a program ends when its realtime thread runs for 200 ms without a pause. Allow Realtime raises the limit to {} at your next login so display, input and sound can run in realtime. Olo ends threads that stall for 30 s and reports them.
+このアカウントのリアルタイム優先度の上限は {} です。rtkit は、リアルタイムスレッドが休まずに 200 ms 動いたプログラムを終了させます。「リアルタイム処理を許可」は、次回のログイン時に上限を {} に引き上げ、表示、入力、音声をリアルタイムで処理できるようにします。Olo は 30 s 停止したスレッドを終了して報告します。
+
 This action exceeded the host’s size limit and can’t be shown here.
 この操作はホストのサイズ上限を超えたため、ここでは表示できません。
 
@@ -17649,6 +17847,9 @@ This build of Olo Agent Armada carries no helper for a host of this kind ({}).
 
 This computer
 このコンピューター
+
+This computer didn’t answer
+このコンピューターから応答がありませんでした
 
 This computer has no Bluetooth.
 このコンピューターにBluetoothはありません。
@@ -18114,6 +18315,9 @@ Today and tomorrow
 
 Today {}
 今日 {}
+
+Today: {}
+今日: {}
 
 Token Pool
 Token Pool
@@ -18589,6 +18793,9 @@ URL
 URL:
 URL:
 
+USB input devices can miss events as they wake up. The smart-card rule can also put some security keys to sleep. Install the Rule writes /etc/udev/rules.d/95-olo-input.rules and applies it to devices already connected.
+USB 入力機器がスリープから復帰するときに、入力を取りこぼすことがあります。スマートカードのルールにより、一部のセキュリティキーもスリープします。「ルールをインストール」は /etc/udev/rules.d/95-olo-input.rules に書き込み、接続済みの機器にも適用します。
+
 USB power management may put it to sleep, and then it loses the first movement when the hand moves again.
 USBの省電力機能で機器が休止すると、次に手を動かした際に最初の動きを取りこぼすことがあります。
 
@@ -18810,6 +19017,18 @@ Update Olo on the host to attach files to a pin.
 
 Update Olo on the host to place pins.
 ピンを配置するには、ホストの Olo を更新してください。
+
+Update Olo on this computer
+このコンピューターの Olo を更新してください
+
+Update Olo on this computer to attach files to a pin.
+ピンにファイルを添付するには、このコンピューターの Olo を更新してください。
+
+Update Olo on this computer to change these here.
+ここで変更するには、このコンピューターの Olo を更新してください。
+
+Update Olo on this computer to place pins.
+ピンを配置するには、このコンピューターの Olo を更新してください。
 
 Update Olo on this host to export non-adjacent actions.
 連続していない操作を書き出すには、このホストの Olo を更新してください。
@@ -19057,6 +19276,12 @@ Uptime:
 Urgent at
 緊急とする値
 
+Usage credits for {}: {}
+{} の使用クレジット: {}
+
+Usage credits: {}
+使用クレジット: {}
+
 Use
 使用
 
@@ -19126,11 +19351,17 @@ Passwordsに保存済みのキーを使う
 Use an Armada release for this host’s architecture.
 このホストのアーキテクチャに対応する Armada リリースを使用してください。
 
+Use an SSH key from your SSH agent or Olo Passwords for an admin account on this computer. Use the key from Set Up, or ask the host admin to authorize your key and verify sudo -n true.
+このコンピューターの管理者アカウント用に、SSH エージェントまたは Olo パスワードの SSH 鍵を使用してください。セットアップ時の鍵を使うか、ホスト管理者に鍵の承認と sudo -n true の確認を依頼してください。
+
 Use an SSH key from your SSH agent or Olo Passwords for an admin account on {}. Use the key from Set Up, or ask the host admin to authorize your key and verify sudo -n true.
 {} の管理者アカウント用に、SSH エージェントまたは Olo パスワードの SSH 鍵を使用してください。セットアップ時の鍵を使うか、ホスト管理者に鍵の承認と sudo -n true の確認を依頼してください。
 
 Use any account with sudo access (e.g. admin@build-server or ubuntu@203.0.113.7).
 sudo 権限のある任意のアカウントを使ってください（例：admin@build-server、ubuntu@203.0.113.7）。
+
+Use as:
+使用方法：
 
 Use login user in place
 ログインユーザーをそのまま使う
@@ -19173,6 +19404,9 @@ Using
 
 Using DHCP
 DHCPを使用
+
+Using credits
+クレジットを使用中
 
 Using the most
 使用量が多い順
@@ -19408,6 +19642,9 @@ Waiting for power
 Waiting for running screens to stop: {}. Stop them to update without interrupting running sessions.
 実行中の画面の停止を待っています: {}。セッションを中断せずに更新するには停止してください。
 
+Waiting for the administrator’s password…
+管理者パスワードの入力を待っています…
+
 Waiting for the host
 ホストを待機中
 
@@ -19425,6 +19662,9 @@ Waiting for the phone… this page follows it by itself.
 
 Waiting for the touchpad…
 タッチパッドを待機中…
+
+Waiting for this computer…
+このコンピューターの応答を待っています…
 
 Waiting for you to sign in to Google in the browser…
 ブラウザーでGoogleにサインインするのを待っています…
@@ -19539,6 +19779,9 @@ Week
 
 Week Starts On
 週の開始曜日
+
+Weekly
+毎週
 
 Weights
 重み
@@ -19656,6 +19899,9 @@ What you type goes into {}’s own input as it stands, and a message arriving as
 
 What you type goes to {}’s program as if typed at its terminal: answer what it asks, or stop it with Ctrl+C.
 入力した内容は、{}のプログラムのターミナルで入力したかのように届きます：尋ねられたことに答えるか、Ctrl+C で止めてください。
+
+What you typed didn’t reach the agent on this computer.
+入力内容がこのコンピューターのエージェントに届きませんでした。
 
 What you typed didn’t reach {}.
 入力した内容は {} に届きませんでした。
@@ -20482,6 +20728,9 @@ as of {}
 as the machine has it
 マシンの既定値のまま
 
+asleep
+スリープ中
+
 at least {}
 {} 以上
 
@@ -20502,6 +20751,9 @@ auto approving
 
 auto approving (Yes after {} s; {} answered)
 自動承認中（{}秒後に「はい」、{}件回答済み）
+
+awake
+動作中
 
 awake: its driver doesn’t power it down when idle
 動作中: ドライバーがアイドル時に電源を切りません
@@ -20541,6 +20793,9 @@ by {}, of {}
 
 by {}, {}
 {}による（{}）
+
+bypassing pool
+プールを経由していません
 
 cancelled
 キャンセル済み
@@ -20980,6 +21235,9 @@ kept going
 key file not found at {}
 {} に鍵ファイルが見つかりません
 
+last resort
+最後の手段
+
 last seen recently
 最近オンライン
 
@@ -21036,6 +21294,9 @@ more than {} private keys in ~/.ssh
 
 ms
 ms
+
+never
+使用しない
 
 new session
 新しいセッション
@@ -21114,6 +21375,9 @@ not running
 
 not set up yet
 未設定
+
+not started
+未開始
 
 not understood: {}
 認識できません：{}
@@ -21372,6 +21636,9 @@ other: {n}個のパッケージを削除
 
 removed
 削除済み
+
+resets {} ({})
+{} にリセット ({})
 
 restoring
 復元中
@@ -21988,6 +22255,9 @@ other: {n}件のバックアップ
 {n} backups chosen.
 other: {n}件のバックアップを選択しました。
 
+{n} banked resets
+other: 予備のリセット {n} 回
+
 {n} blocked
 other: ブロック中 {n} 件
 
@@ -22008,6 +22278,9 @@ other: {n}件の会話
 
 {n} couldn’t be done
 other: {n}件失敗
+
+{n} critical problems
+other: 重大な問題 {n} 件
 
 {n} days
 other: {n}日
@@ -22207,6 +22480,9 @@ other: {n}個のポートをここに転送中。
 {n} private keys in ~/.ssh
 other: ~/.ssh 内の秘密鍵 {n} 個
 
+{n} problems
+other: 問題 {n} 件
+
 {n} problems reading 1Password…
 other: 1Passwordの読み込み時に{n}件の問題…
 
@@ -22221,6 +22497,12 @@ other: 持ち込まれたプログラム{n}個
 
 {n} programs can’t sign in
 other: {n}個のプログラムがサインインできません
+
+{n} recommendations
+other: 推奨事項 {n} 件
+
+{n} requests
+other: リクエスト {n} 件
 
 {n} running
 other: {n} 実行中
@@ -22272,6 +22554,9 @@ other: {n} 停止中・非表示
 
 {n} stopped, hidden.
 other: {n} 停止中・非表示。
+
+{n} suggestions
+other: 提案 {n} 件
 
 {n} sync changes to review
 other: 確認が必要な同期の変更{n}件
@@ -22468,6 +22753,9 @@ other: {n} 作業中
 {} accounts
 {}アカウント
 
+{} added a reminder for {}: {}
+{} が {} にリマインダーを追加しました：{}
+
 {} ago
 {}前
 
@@ -22522,6 +22810,9 @@ other: {n} 作業中
 {} asks to use {}
 {}が{}の使用を求めています
 
+{} asks you to decide: {}
+{} が判断を求めています：{}
+
 {} asks you to look
 {} が確認を求めています
 
@@ -22551,6 +22842,9 @@ other: {n} 作業中
 
 {} bytes
 {}バイト
+
+{} can use passwordless sudo on this computer.
+{} は このコンピューターでパスワードなしの sudo を使えます。
 
 {} can use passwordless sudo on {}.
 {} は {} でパスワードなしの sudo を使えます。
@@ -22584,6 +22878,21 @@ other: {n} 作業中
 
 {} cd/m² at most, {} over the whole screen
 最大{} cd/m²、全画面で{} cd/m²
+
+{} changed the folder of the project “{}” to {}
+{} がプロジェクト「{}」のフォルダーを {} に変更しました
+
+{} changed the pin “{}”
+{} がピン「{}」を変更しました
+
+{} changed the pin “{}” {} times
+{} がピン「{}」を {} 回変更しました
+
+{} checked · {} passed
+確認 {} 件 · 合格 {} 件
+
+{} chose the conversation {} resumes
+{} が {} の再開する会話を選びました
 
 {} cleared · kept for {} days, the last {}
 消去済み{}件 · {}日間、直近{}件まで保存
@@ -22626,6 +22935,9 @@ other: {n} 作業中
 
 {} couldn’t take the sign-in ({}). Nothing was changed there: sign in again.
 {}はサインインを受け取れませんでした（{}）。そちらでは何も変更されていません。もう一度サインインしてください。
+
+{} critical
+重大 {} 件
 
 {} d
 {}日
@@ -22780,6 +23092,9 @@ Armadaが読み込んだ後に{}が変更されました。読み込むにはArm
 {} hours ago
 {}時間前
 
+{} ignored
+無視 {} 件
+
 {} in
 入力 {}
 
@@ -22818,6 +23133,9 @@ Passwordsの{}で、Passwordsがロックされるまで元に戻せます。
 
 {} in {}.
 {1}での日時：{0}。
+
+{} in · {} out
+入力 {} · 出力 {}
 
 {} is Fedora’s own: it can be turned off, not removed.
 {}はFedora標準のリポジトリです。無効にはできますが削除はできません。
@@ -22872,6 +23190,15 @@ Passwordsの{}で、Passwordsがロックされるまで元に戻せます。
 
 {} is cut off (line {}, column {}).
 {} は途中で切れています（{} 行目、{} 列目）。
+
+{} is cut off from the daemon
+{} はサービスとの接続を失いました
+
+{} is cut off from the daemon: {}
+{} はサービスとの接続を失いました（{}）
+
+{} is cut off from the daemon: its sockets were removed again and again ({} times within a minute), and aren't made again any more
+{} はサービスとの接続を失いました。1分間にソケットが {} 回削除されたため、サービスはソケットの再作成を中止しました。
 
 {} is disconnected from Olo. Its app stays in its Google Cloud project, to connect it again with.
 {}とOloの接続を解除しました。再接続できるよう、アプリはGoogle Cloudプロジェクトに残ります。
@@ -23074,6 +23401,9 @@ Passwordsの{}で、Passwordsがロックされるまで元に戻せます。
 {} link clipping.txt
 {} リンクの抜粋.txt
 
+{} made the project “{}”, in {}
+{} がプロジェクト「{}」を {} に作成しました
+
 {} min
 {} min
 
@@ -23245,6 +23575,12 @@ Oloの全{1}項目のうち{0}項目を{2}で利用できます。残りは英�
 {} per second
 毎秒{}
 
+{} pinned “{}”
+{} が「{}」をピン留めしました
+
+{} plan
+{} プラン
+
 {} pressed in the last minute
 直近1分に{}回押下
 
@@ -23254,8 +23590,20 @@ Oloの全{1}項目のうち{0}項目を{2}で利用できます。残りは英�
 {} profile · not in force: {}
 {}プロファイル · 未適用：{}
 
+{} put “{}” under {} on the Status Board
+{0} がステータスボードの「{2}」に「{1}」を追加しました
+
+{} ran out of quota ({})
+{} が利用上限に達しました（{}）
+
+{} ran out of quota ({}). Choose an option in the terminal.
+{} が利用上限に達しました（{}）。ターミナルで項目を選択してください。
+
 {} read back
 {}読み戻し済み
+
+{} renamed the project “{}” to “{}”
+{} がプロジェクト「{}」の名前を「{}」に変更しました
 
 {} repeats. Change only this one, or every one of them?
 {}は繰り返しの予定です。今回だけ変更しますか？ それともすべて変更しますか？
@@ -23323,6 +23671,9 @@ Oloの全{1}項目のうち{0}項目を{2}で利用できます。残りは英�
 {} since {}
 {1} 以降 {0}
 
+{} started {}
+{} が {} を起動しました
+
 {} starting in about {} minutes
 約{1}分後から{0}
 
@@ -23346,6 +23697,12 @@ Oloの全{1}項目のうち{0}項目を{2}で利用できます。残りは英�
 
 {} stopped answering: {}
 {}が応答しなくなりました：{}
+
+{} stopped as it started: it exited with code {}: {}
+{} が起動直後にコード {} で終了しました：{}
+
+{} stopped: it exited with code {}
+{} がコード {} で終了しました
 
 {} stopping in about {} minutes
 {}は約{}分後にやみます
@@ -23380,8 +23737,17 @@ Oloの全{1}項目のうち{0}項目を{2}で利用できます。残りは英�
 {} to send
 未送信{}件
 
+{} told {}: {}
+{} から {} へ：{}
+
 {} touches in the last minute, {} taken for palms{}
 直近1分に{}回のタッチ、うち{}回を手のひらと判定{}
+
+{} turned Auto Approve off for {}
+{} が {} の自動承認をオフにしました
+
+{} turned Auto Approve on for {}
+{} が {} の自動承認をオンにしました
 
 {} typically, {} at the 95th percentile, {} to {}
 通常{}、95パーセンタイル{}、範囲{}～{}
@@ -24400,6 +24766,12 @@ Sat
 Sun
 日
 
+{0} on host {1}
+{1} で{0}
+
+{0} on this computer
+このコンピューターで{0}
+
 {0} {1}
 {0}年{1}
 
@@ -24515,7 +24887,7 @@ sun {}–{}
 日の出から日の入り {}〜{}
 
 {} {}
-{1}日（{0}）
+{1}日({0})
 
 Demo (made up)
 デモ（架空）
@@ -24592,6 +24964,12 @@ other: {n} 件を削除
 Downgraded {n}
 other: {n} 件をダウングレード
 
+Reinstall {n} packages
+other: {n}個のパッケージを再インストール
+
+Reinstall {}
+{} を再インストール
+
 Reinstalled {n}
 other: {n} 件を再インストール
 
@@ -24619,8 +24997,11 @@ Third quarter
 Waning crescent
 有明の月
 
+Update {n} packages
+other: {n}個のパッケージを更新
+
 Update {}
-{} 件を更新
+{} を更新
 
 Update {} {}
 {} 件の{}を更新

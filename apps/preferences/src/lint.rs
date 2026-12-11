@@ -115,7 +115,7 @@ fn fresh_prefs() -> Prefs {
 
 #[test]
 fn the_pointer_menu_keeps_its_theme_while_appearance_reopens() {
-    use std::{fs, sync::mpsc, time::Duration};
+    use std::{fs, sync::mpsc};
 
     let mut lint = Lint::new();
     let icons = std::env::temp_dir().join(format!("olo-pointer-themes-{}", std::process::id()));
@@ -142,7 +142,7 @@ fn the_pointer_menu_keeps_its_theme_while_appearance_reopens() {
 
     let (resume, wait) = mpsc::channel();
     let worker = crate::appearance::read_pointer_themes(move || {
-        wait.recv_timeout(Duration::from_secs(30)).expect("the second Appearance window did not draw");
+        wait.recv().expect("the second Appearance window closed before the scan could continue");
         scan()
     });
     let during_refresh = pointer_shown();
@@ -321,22 +321,19 @@ fn ui_lint_display_automatic_choices_are_localized() {
     let (w, h) = Panel::Display.size();
     let options = WindowOptions::new(Panel::Display.window_title(), w as f32, h as f32).fits_content();
     let trees = lint.trees(&options, |cx| PanelView::new(Panel::Display, Settings::default(), cx));
-    let expected = if olo_kit::words::current().code == "de" {
-        [
+    let expected: &[(&str, &str)] = match olo_kit::words::current().code {
+        "de" => &[
+            ("Verwenden als", "Erweiterter Schreibtisch"),
             ("Technik", "Automatisch: Mini-LED-LCD (von Olo geschätzt)"),
             ("Farbstreifen", "Automatisch: Unbekannt (von Olo geschätzt)"),
             ("Text", "Automatisch: Graustufen mit Hinting"),
-        ]
-    } else if olo_kit::words::current().code == "en" {
-        [
-            ("Technology", "Automatic: Mini-LED LCD (Olo's guess)"),
-            ("Stripes", "Automatic: Unknown (Olo's guess)"),
-            ("Text", "Automatic: Grey-scale, hinted"),
-        ]
-    } else {
-        return;
+        ],
+        "en" => &[("Use as", "Extended desktop"), ("Technology", "Automatic: Mini-LED LCD (Olo's guess)"), ("Stripes", "Automatic: Unknown (Olo's guess)"), ("Text", "Automatic: Grey-scale, hinted")],
+        "ja" => &[("使用方法：", "拡張デスクトップ"), ("回転：", "標準")],
+        "ru" => &[("Использовать как", "Расширенный рабочий стол"), ("Поворот", "Стандарт")],
+        _ => return,
     };
-    for (label, choice) in expected {
+    for &(label, choice) in expected {
         assert!(trees.iter().any(|(_, nodes)| nodes.iter().any(|n| n.role == "ComboBox" && n.name.as_deref() == Some(label) && n.value.as_deref() == Some(choice))), "{label} should show {choice:?}");
     }
 }

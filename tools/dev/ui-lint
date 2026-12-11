@@ -39,9 +39,9 @@ Without it they are English, whatever OLO_LANGUAGE the caller has. What the
 lint finds by its words (Armada's Can't Reach page and its status line's
 "Connecting…") it looks up in that catalog, as the app does.
 --check-words reports visible English with a catalog match and words
-the catalog did not supply. The first kind is an error in the Display,
-Weather, OS Updates and Armada Screens fixtures. The other entries report
-both kinds for review. The words run has a cache entry of its own.
+the catalog did not supply. English with a match is an error in Display,
+Power, GPUs, Weather, OS Updates, Doctor and Token Pool, and on Armada's
+Agent, Activity and Screens pages. The words run has its own cache entry.
 
 Every app at once, each in a headless session of its own (a copy of the
 made-up home, its own sound server), --jobs at a time (a quarter of the
@@ -260,9 +260,9 @@ def apps(home):
         ("Weather", ["olo-weather"], {"OLO_WEATHER_DEMO": "1"}, False),
         ("Deskbar", ["olo-deskbar"], {}, True),
     ]
-    # (Deskbar's panel offers Mail's accounts: the demo's, never this
-    # computer's own account list and its migration, read by a lint.)
-    out += [(f"prefs:{p}", ["olo-preferences", p], {"OLO_MAIL_DEMO": "1"} if p == "deskbar" else {}, False) for p in PANELS]
+    # Use sample Mail accounts in Deskbar and sample graphics devices in Power.
+    preferences_fixtures = {"deskbar": {"OLO_MAIL_DEMO": "1"}, "gpus": {"OLO_POWER_DEMO": "1"}}
+    out += [(f"prefs:{p}", ["olo-preferences", p], preferences_fixtures.get(p, {}), False) for p in PANELS]
     # (A pane's first section by the pane's name, as it opens; the others
     # by theirs: "prefs:rex", "prefs:rex:appearance".)
     for pane, sections in PANES.items():
@@ -1746,10 +1746,10 @@ def armada_away(name, pid, server, daemon, notes=None, within=40, waited=None):
     entry: builder-10's "Armada's Rename Project", tiled, failed only where it runs out of a
     horizontal third, 21 errors on its three buttons, 2026-12-09.) Read by its words, in the
     run's language (said_in: its window's title, the page's three buttons, the status
-    line's four ways of saying it connects, said_pattern); "Not connected" alone is a file
+    line's connection messages, said_pattern); "Not connected" alone is a file
     manager's and a host's too."""
     title, try_again, set_up, manage = (said_in(w) for w in ("Olo Agent Armada", "Try Again", "Set Up Host…", "Manage Hosts…"))
-    connecting_said = [said_pattern(w) for w in ("Connecting…", "Connecting again…", "Connecting to {}…", "Connecting to {} again…")]
+    connecting_said = [said_pattern(w) for w in ("Connecting…", "Connecting again…", "Connecting on this computer…", "Reconnecting on this computer…", "Connecting to {}…", "Connecting to {} again…")]
     deadline = Deadline(within, 120, pid, server, daemon)
     pressed = []
     while True:
@@ -2153,13 +2153,22 @@ def lint_one(spec, slot, master, screen, scales, show_review, work, all_themes=F
             checked_words = [k for k in seen if k[3].startswith("words-")]
             count = sum(k[3] == "words-english" for k in checked_words)
             word_lines.append(f"{app}{where}: words check found {count} English and {len(checked_words) - count} without a lookup")
-            # Scope failures to the fixtures covered by the German words item.
             # A review candidate without a catalog match can be data such as a place name.
-            strict_words = app in {"prefs:display", "Weather", "OS Updates", "Armada's Screens"}
+            strict_window = app in {"prefs:display", "prefs:power", "prefs:gpus", "Weather", "OS Updates",
+                                    "Doctor", "Token Pool", "Token Pool on a host"}
+            armada_tabs = {
+                "Armada": ("Agent", "Activity"),
+                "Armada's Activity": ("Activity",),
+                "Armada's Agent Cut Off": ("Agent", "Activity"),
+                "Armada's Screens": ("Agent Screens", "Screens", "History", "Stats", "Vault Passwords"),
+            }
+            strict_tabs = {label for tab in armada_tabs.get(app, ()) for label in (tab, said_in(tab))}
+            if app in armada_tabs:
+                strict_tabs.add(None)
             for key in checked_words:
                 _, window, tab, kind, text = key
                 at = seen.pop(key)
-                if strict_words and kind == "words-english":
+                if (strict_window or tab in strict_tabs) and kind == "words-english":
                     seen[("error", *key[1:])] = at
                 else:
                     word_lines.append(f"  - review {kind} in {window}{' ▸ ' + tab if tab else ''}: {text} ({', '.join(at)})")

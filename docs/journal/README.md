@@ -24,7 +24,25 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![GPT 6.3 Astra in Launch Lead Agent](2026-12-12/001341-gpt-6-3-astra-in-launch-lead-agent.png)
 
+### Display shows the use of a second screen in German
+
+*00:07* — With two screens connected, Preferences labels the menu “Verwenden als”. The selected display extends the desktop and has touch enabled.
+
+![Display shows the use of a second screen in German](2026-12-12/000729-display-shows-the-use-of-a-second-screen-in-germ.png)
+
 ## 2026-12-11
+
+### A stopped screen on this computer in German
+
+*23:16* — The host picker says “Dieser Computer”. The screen heading and the stopped status use “auf diesem Computer”.
+
+![A stopped screen on this computer in German](2026-12-11/231611-a-stopped-screen-on-this-computer-in-german.png)
+
+### Armada shows project and agent events in German
+
+*23:16* — Activity translates who made the project, renamed it and started each agent. The project names and notes on the files stay as their authors wrote them.
+
+![Armada shows project and agent events in German](2026-12-11/231611-armada-shows-project-and-agent-events-in-german.png)
 
 ### Armada explains how to retry elevation
 
@@ -44,11 +62,41 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Switch touch on each display](2026-12-11/222629-switch-touch-on-each-display.png)
 
+### Power aligns the processor and GPU menus
+
+*21:43* — The preset and limit menus line up across rows. The wider Power window leaves room for the translated labels and buttons.
+
+![Power aligns the processor and GPU menus](2026-12-11/214316-power-aligns-the-processor-and-gpu-menus.png)
+
+### Power GPU menus before the alignment fix
+
+*21:43* — The longer Japanese NVIDIA label pushes its two menus to the right.
+
+![Power GPU menus before the alignment fix](2026-12-11/214316-power-gpu-menus-before-the-alignment-fix.png)
+
+### OS Updates reviews three packages in German
+
+*21:19* — The review title counts the selected packages. The table translates the actions and shows which packages were chosen or needed.
+
+![OS Updates reviews three packages in German](2026-12-11/211930-os-updates-reviews-three-packages-in-german.png)
+
 ### Telegram link previews fit their text
 
 *21:13* — The fourth row of a link preview could run past the card (left). It now ends with an ellipsis, and the preview measures the rows it shows (right).
 
 ![Telegram link previews fit their text](2026-12-11/211327-telegram-link-previews-fit-their-text.png)
+
+### Vault rows in a short Agent Screens tile
+
+*21:00* — The search field and sharing buttons use one row, leaving room for two Vault items in the German horizontal third.
+
+![Vault rows in a short Agent Screens tile](2026-12-11/210034-vault-rows-in-a-short-agent-screens-tile.png)
+
+### Agent Screens’ Passwords before the tile fix
+
+*21:00* — In a horizontal third, the Passwords table stopped at its column headings.
+
+![Agent Screens’ Passwords before the tile fix](2026-12-11/210034-agent-screens-passwords-before-the-tile-fix.png)
 
 ### Display when the boot GPU is unknown
 
@@ -103,17 +151,6 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *18:05* — If polkit’s helper cannot start or stops before giving a verdict, the dialog explains why it cannot take a password. A rejected password still lets you try again.
 
 ![When the authentication helper is unavailable](2026-12-11/180542-when-the-authentication-helper-is-unavailable.png)
-### Vault rows in a short Agent Screens tile
-
-*21:00* — The search field and sharing buttons use one row, leaving room for two Vault items in the German horizontal third.
-
-![Vault rows in a short Agent Screens tile](2026-12-11/210034-vault-rows-in-a-short-agent-screens-tile.png)
-
-### Agent Screens’ Passwords before the tile fix
-
-*21:00* — In a horizontal third, the Passwords table stopped at its column headings.
-
-![Agent Screens’ Passwords before the tile fix](2026-12-11/210034-agent-screens-passwords-before-the-tile-fix.png)
 
 ### Display choices in German
 

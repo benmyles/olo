@@ -605,6 +605,9 @@ impl Panel {
     pub fn least_width(self) -> Option<f32> {
         match self {
             Panel::Display | Panel::Backup => Some(480.0),
+            // Doctor puts a sidebar beside these two pages. Power's
+            // device labels wrap when the page has only its old width.
+            Panel::Power | Panel::Performance => Some(900.0),
             // (Its list over the chosen theme, on a screen under the
             // smallest: a fixed 824 points, it scrolled across.)
             Panel::Themes => Some(crate::themes::LEAST_WIDTH),
@@ -661,8 +664,8 @@ impl Panel {
             // How the phone stands, then what's told of beside where
             // codes go.
             Panel::Phone => (820, 464),
-            // Power follows its two forms and their disclosures.
-            Panel::Power => (900, 200),
+            // Leave room for translated controls beside the mode descriptions.
+            Panel::Power => (1040, 200),
             Panel::ScreenSaver => (500, 400),
             // Passwords' settings, security keys beside them.
             Panel::Security => (880, 440),

@@ -135,11 +135,38 @@ fn control_width(small: bool) -> f32 {
     CONTROL_LABELS.iter().map(|label| olo_kit::widgets::button_width(label, small)).fold(0.0, f32::max)
 }
 
-fn screen_location(info: &ScreenInfo) -> Option<String> {
+fn screen_host_label(info: &ScreenInfo) -> Option<&str> {
     match &info.id.location {
-        ScreenLocation::Host { host_label, .. } => Some(tr!("on host {}", host_label)),
-        ScreenLocation::Local if info.capabilities.show_location => Some(tr!("on this computer").to_owned()),
-        ScreenLocation::Local => None,
+        ScreenLocation::Host { host_label, .. } if !info.capabilities.on_this_computer => Some(host_label),
+        _ => None,
+    }
+}
+
+fn screen_location(info: &ScreenInfo) -> Option<String> {
+    match screen_host_label(info) {
+        Some(host) => Some(tr!("on host {}", host)),
+        None if info.capabilities.show_location => Some(tr!("on this computer").to_owned()),
+        None => None,
+    }
+}
+
+fn screen_state_word(info: &ScreenInfo) -> &'static str {
+    match (info.capabilities.host_disconnected, info.state) {
+        (true, ScreenState::Running) => tr!("Last seen running"),
+        (true, ScreenState::Stopped) => tr!("Last seen stopped"),
+        (true, ScreenState::Archived) => tr!("Last seen archived"),
+        (false, ScreenState::Running) => tr!("Running"),
+        (false, ScreenState::Stopped) => tr!("Stopped"),
+        (false, ScreenState::Archived) => tr!("Archived"),
+    }
+}
+
+fn screen_state_at_location(info: &ScreenInfo) -> String {
+    let state = screen_state_word(info);
+    match screen_host_label(info) {
+        Some(host) => tr!("{0} on host {1}", state, host),
+        None if info.capabilities.show_location => tr!("{0} on this computer", state),
+        None => state.to_owned(),
     }
 }
 
@@ -1077,22 +1104,13 @@ impl PaneState {
     fn header_subtitle_parts(&self, actions: usize, last_action_ms: Option<u64>, replay_started_ms: Option<u64>, now_ms: u64, show_size: bool) -> Vec<String> {
         let Some(info) = &self.info else { return Vec::new() };
         let mut parts = Vec::new();
-        let location_phrase = screen_location(info);
+        let state_at_location = screen_state_at_location(info);
         if info.capabilities.host_disconnected {
-            let state_word = match info.state {
-                ScreenState::Running => tr!("Last seen running"),
-                ScreenState::Archived => tr!("Last seen archived"),
-                ScreenState::Stopped => tr!("Last seen stopped"),
-            };
-            let base = match &location_phrase {
-                Some(loc) => format!("{state_word} {loc}"),
-                None => state_word.to_owned(),
-            };
             let when = info.disconnected_at_ms.or(last_action_ms).or(info.last_used_ms).map(|t| stats::ago(t, now_ms));
             // Single unbroken sentence ("Last seen running on build-farm 26 min ago") — no dot inside it.
             parts.push(match when {
-                Some(ago) => format!("{base} {ago}"),
-                None => base,
+                Some(ago) => format!("{state_at_location} {ago}"),
+                None => state_at_location,
             });
             if show_size && let Some((w, h)) = info.size {
                 parts.push(format!("{w} × {h}"));
@@ -1104,13 +1122,9 @@ impl PaneState {
         // drop whole when room runs out; embedded hosts with a status bar omit
         // `W × H` here to avoid repeating size (Opus Minor).
         let action_count = actions.max(info.actions.unwrap_or(0));
+        parts.push(state_at_location);
+        parts.extend(info.owner.as_ref().map(|owner| tr!("{}’s screen", owner)));
         if info.is_running() {
-            parts.push(match &location_phrase {
-                Some(loc) => format!("{} {loc}", tr!("Running")),
-                None => tr!("Running").to_owned(),
-            });
-            // (Said as whose it is: "· lead ·" left a reader to guess what the word was.)
-            parts.extend(info.owner.as_ref().map(|owner| tr!("{}’s screen", owner)));
             // (The later of the two: a screen stopped and started again has a start its
             // history, read before then, doesn't hold yet. A host's screen said "up 6
             // min" a minute after it was started again: Agent Armada, 2026-12-04.)
@@ -1123,16 +1137,6 @@ impl PaneState {
             {
                 parts.push(olo_kit::ago::age(Duration::from_millis(now_ms - t), |a| tr!("up {}", stats::span(a.as_millis() as u64))));
             }
-        } else {
-            let state_word = match info.state {
-                ScreenState::Archived => tr!("Archived"),
-                ScreenState::Stopped | ScreenState::Running => tr!("Stopped"),
-            };
-            parts.push(match &location_phrase {
-                Some(loc) => format!("{state_word} {loc}"),
-                None => state_word.to_owned(),
-            });
-            parts.extend(info.owner.as_ref().map(|owner| tr!("{}’s screen", owner)));
         }
         if action_count > 0 {
             parts.push(olo_kit::words::count(action_count as u64, "1 action", "{n} actions"));
@@ -1165,9 +1169,9 @@ impl PaneState {
     fn loading_label(&self) -> String {
         let Some(info) = &self.info else { return tr!("Opening…").to_owned() };
         match &self.live_status {
-            LiveStatus::Reconnecting => match &info.id.location {
-                ScreenLocation::Host { host_label, .. } => tr!("Reconnecting to {}…", host_label),
-                ScreenLocation::Local => tr!("Opening {}…", info.display_name()),
+            LiveStatus::Reconnecting => match screen_host_label(info) {
+                Some(host) => tr!("Reconnecting to {}…", host),
+                None => tr!("Opening {}…", info.display_name()),
             },
             _ => tr!("Opening {}…", info.display_name()),
         }
@@ -2712,11 +2716,7 @@ impl ScreenPane {
         if self.state.controlling() {
             return (tr!("You have control").to_owned(), CompactStatusTone::Control);
         }
-        let loc = match &info.id.location {
-            ScreenLocation::Host { host_label, .. } => Some(host_label.as_str()),
-            ScreenLocation::Local if info.capabilities.show_location => Some(tr!("this computer")),
-            ScreenLocation::Local => None,
-        };
+        let loc = screen_host_label(info).or_else(|| info.capabilities.show_location.then(|| tr!("This Computer")));
         let state_word = if info.is_running() { tr!("Running") } else { tr!("Stopped") };
         // (Whose it is, where that is said, as the full header says it: the host is its
         // window's heading's to say. "Running · lead" didn't say "lead" was a name.)
@@ -2840,7 +2840,8 @@ impl ScreenPane {
         let running = info.is_running();
         let disconnected = info.capabilities.host_disconnected;
         let line_parts = self.state.header_subtitle_parts(actions, last, started, now, self.show_header_size);
-        let location_suffix = screen_location(&info).map(|location| format!(" {location}"));
+        let state_word = screen_state_word(&info);
+        let has_location = info.capabilities.show_location || screen_host_label(&info).is_some();
         let compact_status = layout.hide_subtitle.then(|| self.compact_inline_status(&info));
         let title = SharedString::from(info.display_name().to_owned());
         let renaming_now = self.renaming.is_some();
@@ -2928,12 +2929,8 @@ impl ScreenPane {
             }
             // If even `"Running on <long-host>"` exceeds room, drop `" on <host>"`
             // whole before ever resorting to mid-word ellipsis.
-            if shown.len() == 1
-                && style::text_width(text.clone(), style::PLAIN_SIZE, plain.clone()) > sub_w
-                && let Some(location) = location_suffix.as_deref()
-                && let Some((head, _)) = text.split_once(location)
-            {
-                text = head.to_owned();
+            if shown.len() == 1 && has_location && style::text_width(text.clone(), style::PLAIN_SIZE, plain.clone()) > sub_w {
+                text = state_word.to_owned();
             }
             let sub_ink = if disconnected { tertiary_ink(&p, p.panel_background) } else { style::secondary_text(&p) };
             let t = style::label_fit(g, x + px(14.0), line_y, style::Align::Left, text.clone(), style::PLAIN_SIZE, plain, sub_ink, sub_w);
