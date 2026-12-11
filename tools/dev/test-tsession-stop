@@ -6,6 +6,7 @@ Use the dev builds of app_server and olo-calendar.
 import json
 import os
 import select
+import shutil
 from pathlib import Path
 import subprocess
 import sys
@@ -93,6 +94,7 @@ def main():
         for desk in (a, b):
             if info(desk).exists():
                 ts(desk, "stop", name)
+        shutil.rmtree(scratch)
 
 
 if __name__ == "__main__":
