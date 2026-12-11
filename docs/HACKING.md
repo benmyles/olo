@@ -44777,14 +44777,14 @@ in it is a fixture, a demo or a painted stand-in):
   every value in the line is cleaned (`said_in_line`: no line end, no
   brackets, bounded). A plain program (`CliKind::Command`: a script, a
   REPL) is given the words alone, no line before them; the event and the
-  receipt still say who sent it. A message is marked by the daemon as its sender's whatever was
-  claimed: an agent's as itself (`Peer`, or `Relayed` with the person it
-  passes on), **a person's as that person** (`verified_envelope`:
-  `Human` with the user the connection carries, never the message's own:
-  through Rex, the bridge's stamp of who signed in; on the person's own
-  socket, which every agent's sandbox hides, what their app or `oa`
-  says; a person claiming `Relayed` is refused, "only an agent passes on
-  a person's words"). **What is kept and told of the person is who they
+  receipt still say who sent it. The daemon uses `verified_envelope` to
+  mark an agent's message as `Peer`, or as `Relayed` when it passes on a
+  person's words. It marks a person's message as `Human` with the
+  identity from the connection. The Rex bridge supplies the signed-in
+  user. On the local operator socket, the app or `oa` supplies the
+  identity, and the daemon refuses connections from agent runs. If a
+  person claims `Relayed`, the daemon answers "only an agent passes on a
+  person's words". **What is kept and told of the person is who they
   are, never how to reach or prove them** (`UserIdentity::as_told`): the
   envelope is `human`, with their handle, display name and how the host
   knows them (the level's kind: `verified_key`, `claimed_handle`,

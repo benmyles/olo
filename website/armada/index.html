@@ -136,7 +136,7 @@
 <div class="win"><span class="tab win-tab"><span class="tab-box" aria-hidden="true"></span>Agents and terminals<span class="tab-zoom" aria-hidden="true"></span></span><div class="win-body">
   <div class="sec-head">
     <h2 id="terminals-h">Each agent gets its own persistent&nbsp;terminal.</h2>
-    <p class="sec-lead">Agents run sandboxed under a dedicated user account on the host. If you close the app, drop off the network, or update the daemon, they keep running and their terminals stay intact when you reconnect.</p>
+    <p class="sec-lead">Agents run as the dedicated host account with no sandbox by default. They can do anything that account can. If you close the app, lose your connection or update the daemon, the agents keep running. Reconnect to the same terminals.</p>
   </div>
   <div class="grid3">
     <figure class="ar-shot">
@@ -240,7 +240,6 @@
       <ul class="ar-list">
         <li>A dedicated <code>olo-agent-armada</code> user account for running agents.</li>
         <li>The daemon, <code>olo-armadad</code>, as a systemd service, and the <code>oa</code> command.</li>
-        <li>bubblewrap, the sandbox every agent runs in.</li>
         <li>The graphics libraries needed to render headless Agent Screens.</li>
       </ul>
     </div>
