@@ -12640,6 +12640,12 @@ Pointer
 Pointer:
 指標：
 
+This theme is unavailable. Olo’s pointer is the fallback.
+此主題無法使用。無法載入時，Olo 會使用內建的指標。
+
+Olo updates the cursors it draws as soon as the theme loads. Restart apps that draw their own cursors.
+主題載入後，Olo 會更新自己繪製的指標。請重新啟動自行繪製指標的應用程式。
+
 Polish
 波蘭語
 

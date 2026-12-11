@@ -12640,6 +12640,12 @@ Pointer
 Pointer:
 ポインター:
 
+This theme is unavailable. Olo’s pointer is the fallback.
+このテーマは利用できません。読み込めない場合は Olo 標準のポインターを使います。
+
+Olo updates the cursors it draws as soon as the theme loads. Restart apps that draw their own cursors.
+テーマが読み込まれると、Olo が描画するポインターが変わります。独自のポインターを描画するアプリは再起動してください。
+
 Polish
 ポーランド語
 

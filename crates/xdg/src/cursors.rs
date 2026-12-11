@@ -4,20 +4,24 @@
 //! Appearance ▸ Pointer; app_server's `cursor.rs` draws the one chosen).
 //! Which themes are installed, where a theme's cursor of a name is
 //! (through the themes it inherits from, as libXcursor looks), and a
-//! cursor file's pictures: its sizes from its table of contents, and one
-//! picture read on its own when it is first shown (a file holds every
-//! size and every frame of an animation: Adwaita's `wait` is 360
-//! pictures, 2.3 MB).
+//! cursor file's pictures. It reads the table of contents once and can
+//! decode the first frame of each size without reading the other frames.
 
 use std::{
-    io,
-    os::unix::fs::FileExt as _,
+    fs::{File, OpenOptions},
+    io::{self, Read as _},
+    os::unix::fs::{FileExt as _, OpenOptionsExt as _},
     path::{Path, PathBuf},
+    sync::Arc,
 };
 
 /// Olo's own pointer as other programs read it (`CURSOR_THEME`, written
 /// by app_server): never a theme to choose.
 const OWN: &str = crate::CURSOR_THEME;
+const INDEX_BYTES: u64 = 64 * 1024;
+const CURSOR_BYTES: u64 = 64 * 1024 * 1024;
+const MAX_TOC: u32 = 4096;
+const MAX_PARENTS: usize = 16;
 
 /// The size a cursor theme is drawn at on a screen of scale 1: GNOME's
 /// and KDE's (`cursor-size`), what themes are made for (Adwaita has 24,
@@ -64,14 +68,19 @@ pub fn icon_dirs() -> Vec<PathBuf> {
 /// other programs, is left out.
 pub fn themes_in(dirs: &[PathBuf]) -> Vec<Theme> {
     let mut found: Vec<Theme> = Vec::new();
+    let generated = generated_dirs(dirs);
     for dir in dirs {
         let Ok(entries) = std::fs::read_dir(dir) else { continue };
         for entry in entries.flatten() {
             let Ok(id) = entry.file_name().into_string() else { continue };
-            if id == OWN || found.iter().any(|t| t.id == id) || !entry.path().join("cursors").is_dir() {
+            if !valid_id(&id) || found.iter().any(|t| t.id == id) {
                 continue;
             }
-            let name = index_value(&entry.path(), "Name").filter(|n| !n.is_empty()).unwrap_or_else(|| id.clone());
+            let Some(at) = outside_generated(&entry.path(), &generated) else { continue };
+            if outside_generated(&at.join("cursors"), &generated).is_none_or(|p| !p.is_dir()) {
+                continue;
+            }
+            let name = index_value(&at, "Name", &generated).filter(|n| !n.is_empty()).unwrap_or_else(|| id.clone());
             found.push(Theme { id, name });
         }
     }
@@ -85,8 +94,14 @@ pub fn themes() -> Vec<Theme> {
 }
 
 /// A key of `[Icon Theme]` in the theme at `dir`'s `index.theme`.
-fn index_value(dir: &Path, key: &str) -> Option<String> {
-    let text = std::fs::read_to_string(dir.join("index.theme")).ok()?;
+fn index_value(dir: &Path, key: &str, generated: &[PathBuf]) -> Option<String> {
+    let path = outside_generated(&dir.join("index.theme"), generated)?;
+    let file = bounded_file(&path, INDEX_BYTES).ok()?;
+    let mut text = String::new();
+    file.take(INDEX_BYTES + 1).read_to_string(&mut text).ok()?;
+    if text.len() as u64 > INDEX_BYTES {
+        return None;
+    }
     let mut section = "";
     for line in text.lines().map(str::trim) {
         if let Some(name) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
@@ -101,46 +116,67 @@ fn index_value(dir: &Path, key: &str) -> Option<String> {
     None
 }
 
-/// The `cursors` folders of theme `id` and of the themes it inherits
-/// from, in the order to look in: each theme once, at most a few deep.
-fn chain(dirs: &[PathBuf], id: &str) -> Vec<PathBuf> {
-    let mut themes: Vec<String> = vec![id.to_owned()];
-    let mut folders = Vec::new();
-    let mut i = 0;
-    while i < themes.len() && i < 16 {
-        let theme = themes[i].clone();
-        i += 1;
-        for dir in dirs {
-            let at = dir.join(&theme);
-            if !at.is_dir() {
-                continue;
-            }
-            if at.join("cursors").is_dir() {
-                folders.push(at.join("cursors"));
-            }
-            for parent in index_value(&at, "Inherits").unwrap_or_default().split(',').map(str::trim).filter(|p| !p.is_empty() && !p.contains('/')) {
-                if !themes.iter().any(|t| t == parent) {
-                    themes.push(parent.to_owned());
+/// A theme ID names one ordinary directory. Olo's generated theme is
+/// only an output of the cursor writer.
+pub fn valid_id(id: &str) -> bool {
+    !matches!(id, "" | "." | ".." | OWN) && !id.contains('/') && !id.chars().any(char::is_control)
+}
+
+fn generated_dirs(dirs: &[PathBuf]) -> Vec<PathBuf> {
+    dirs.iter().filter_map(|dir| dir.join(OWN).canonicalize().ok()).collect()
+}
+
+fn outside_generated(path: &Path, generated: &[PathBuf]) -> Option<PathBuf> {
+    let path = path.canonicalize().ok()?;
+    generated.iter().all(|own| !path.starts_with(own)).then_some(path)
+}
+
+/// Resolve inheritance once before looking up individual cursor names.
+pub struct ThemeFiles {
+    folders: Vec<PathBuf>,
+    generated: Vec<PathBuf>,
+}
+
+impl ThemeFiles {
+    pub fn new(dirs: &[PathBuf], id: &str) -> Self {
+        let generated = generated_dirs(dirs);
+        let mut folders = Vec::new();
+        if valid_id(id) {
+            let mut themes = vec![id.to_owned()];
+            let mut visited = Vec::new();
+            let mut i = 0;
+            while let Some(theme) = themes.get(i).cloned() {
+                i += 1;
+                for dir in dirs {
+                    let Some(at) = outside_generated(&dir.join(&theme), &generated) else { continue };
+                    if visited.contains(&at) || !at.is_dir() {
+                        continue;
+                    }
+                    if let Some(cursors) = outside_generated(&at.join("cursors"), &generated).filter(|p| p.is_dir()) {
+                        folders.push(cursors);
+                    }
+                    for parent in index_value(&at, "Inherits", &generated).unwrap_or_default().split(',').map(str::trim).filter(|p| valid_id(p)) {
+                        if themes.len() == MAX_PARENTS {
+                            break;
+                        }
+                        if !themes.iter().any(|t| t == parent) {
+                            themes.push(parent.to_owned());
+                        }
+                    }
+                    visited.push(at);
                 }
             }
         }
+        Self { folders, generated }
     }
-    folders
-}
 
-/// Theme `id`'s cursor file for the first of `names` it has, in `dirs`
-/// ([`icon_dirs`]): the theme's own (any of the names) before what it
-/// inherits, so a theme's `left_ptr` is taken before another's `default`.
-pub fn find_in(dirs: &[PathBuf], id: &str, names: &[&str]) -> Option<PathBuf> {
-    if id.is_empty() || id.contains('/') {
-        return None;
+    /// The theme's own files precede inherited files, regardless of
+    /// which alias supplies a name.
+    pub fn find(&self, names: &[&str]) -> Option<PathBuf> {
+        self.folders.iter().find_map(|folder| {
+            names.iter().filter(|n| valid_id(n)).find_map(|n| outside_generated(&folder.join(n), &self.generated).filter(|p| p.is_file()))
+        })
     }
-    chain(dirs, id).into_iter().find_map(|folder| names.iter().map(|n| folder.join(n)).find(|f| f.is_file()))
-}
-
-/// [`find_in`] the [`icon_dirs`].
-pub fn find(id: &str, names: &[&str]) -> Option<PathBuf> {
-    find_in(&icon_dirs(), id, names)
 }
 
 const MAGIC: &[u8; 4] = b"Xcur";
@@ -154,7 +190,7 @@ const MOST: u32 = 1024;
 /// is in the file.
 #[derive(Debug, Clone)]
 pub struct Sizes {
-    path: PathBuf,
+    file: Arc<File>,
     sizes: Vec<(u32, u64)>,
 }
 
@@ -177,31 +213,47 @@ fn words<const N: usize>(bytes: &[u8]) -> [u32; N] {
     std::array::from_fn(|i| u32::from_le_bytes([bytes[i * 4], bytes[i * 4 + 1], bytes[i * 4 + 2], bytes[i * 4 + 3]]))
 }
 
+fn bounded_file(path: &Path, limit: u64) -> io::Result<File> {
+    let file = OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK).open(path)?;
+    let meta = file.metadata()?;
+    if !meta.is_file() || meta.len() > limit {
+        return Err(bad("expected a bounded regular file"));
+    }
+    Ok(file)
+}
+
+#[cfg(test)]
+thread_local! {
+    static TOC_LOOKUPS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 impl Sizes {
     /// The sizes of the cursor file at `path`, from its table of contents
     /// (a few hundred bytes read, not its pictures).
     pub fn read(path: &Path) -> io::Result<Sizes> {
-        let file = std::fs::File::open(path)?;
+        let file = bounded_file(path, CURSOR_BYTES)?;
         let mut head = [0u8; 16];
         file.read_exact_at(&mut head, 0)?;
         let [_, header, _, count] = words::<4>(&head);
-        if &head[..4] != MAGIC || header < 16 || count == 0 || count > 0x1_0000 {
+        if &head[..4] != MAGIC || header < 16 || count == 0 || count > MAX_TOC {
             return Err(bad("its header"));
         }
         let mut toc = vec![0u8; count as usize * 12];
         file.read_exact_at(&mut toc, header as u64)?;
-        let mut sizes: Vec<(u32, u64)> = Vec::new();
+        let mut first = vec![None; MOST as usize + 1];
         for entry in toc.as_chunks::<12>().0 {
             let [kind, nominal, at] = words::<3>(entry);
-            if kind == IMAGE && nominal > 0 && !sizes.iter().any(|(n, _)| *n == nominal) {
-                sizes.push((nominal, at as u64));
+            if kind == IMAGE && nominal != 0 && let Some(slot) = first.get_mut(nominal as usize) {
+                #[cfg(test)]
+                TOC_LOOKUPS.with(|n| n.set(n.get() + 1));
+                slot.get_or_insert(u64::from(at));
             }
         }
+        let sizes: Vec<_> = first.into_iter().enumerate().filter_map(|(n, at)| Some((n as u32, at?))).collect();
         if sizes.is_empty() {
             return Err(bad("no pictures"));
         }
-        sizes.sort_unstable();
-        Ok(Sizes { path: path.to_owned(), sizes })
+        Ok(Sizes { file: Arc::new(file), sizes })
     }
 
     /// Its nominal sizes, smallest first.
@@ -217,8 +269,17 @@ impl Sizes {
     /// The picture of nominal size `nominal` (the first frame, for an
     /// animated cursor), read from the file now.
     pub fn picture(&self, nominal: u32) -> io::Result<Picture> {
-        let &(_, at) = self.sizes.iter().find(|(n, _)| *n == nominal).ok_or_else(|| bad("no picture of that size"))?;
-        let file = std::fs::File::open(&self.path)?;
+        let index = self.sizes.binary_search_by_key(&nominal, |&(n, _)| n).map_err(|_| bad("no picture of that size"))?;
+        self.read_picture(nominal, self.sizes[index].1)
+    }
+
+    /// The first picture of each nominal size, in order.
+    pub fn pictures(&self) -> impl Iterator<Item = (u32, io::Result<Picture>)> + '_ {
+        self.sizes.iter().map(|&(nominal, at)| (nominal, self.read_picture(nominal, at)))
+    }
+
+    fn read_picture(&self, nominal: u32, at: u64) -> io::Result<Picture> {
+        let file = &self.file;
         let mut head = [0u8; 36];
         file.read_exact_at(&mut head, at)?;
         let [header, kind, size, _version, width, height, x, y, _delay] = words::<9>(&head);
@@ -269,13 +330,45 @@ mod tests {
         out
     }
 
+    #[test]
+    fn installed_themes_cannot_resolve_to_olos_generated_files() {
+        let scratch = tempfile::tempdir().unwrap();
+        let dir = scratch.path();
+        let own = dir.join(OWN).join("cursors");
+        let theirs = dir.join("Pretty/cursors");
+        std::fs::create_dir_all(&own).unwrap();
+        std::fs::create_dir_all(&theirs).unwrap();
+        std::fs::write(own.join("help"), file(&[(24, 1, (0, 0))])).unwrap();
+        std::fs::write(dir.join("Pretty/index.theme"), "[Icon Theme]\nInherits=Olo,Old\n").unwrap();
+        std::os::unix::fs::symlink(dir.join(OWN), dir.join("Old")).unwrap();
+        std::os::unix::fs::symlink(own.join("help"), theirs.join("help")).unwrap();
+        let dirs = [dir.to_owned()];
+        assert_eq!(themes_in(&dirs).iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), ["Pretty"]);
+        for id in [OWN, "Old", "Pretty", "..", "../Olo"] {
+            assert!(ThemeFiles::new(&dirs, id).find(&["help"]).is_none(), "{id}");
+        }
+    }
+
+    #[test]
+    fn a_large_cursor_table_looks_up_each_slot_once() {
+        let scratch = tempfile::tempdir().unwrap();
+        let path = scratch.path().join("many-sizes");
+        let sizes: Vec<_> = (1..=768).map(|nominal| (nominal, 1, (0, 0))).collect();
+        std::fs::write(&path, file(&sizes)).unwrap();
+        TOC_LOOKUPS.with(|n| n.set(0));
+        let parsed = Sizes::read(&path).unwrap();
+        assert_eq!(TOC_LOOKUPS.with(|n| n.get()), 2 * sizes.len());
+        assert_eq!(parsed.nominal().count(), sizes.len());
+        assert_eq!(parsed.picture(768).unwrap().rgba[0], 1, "the duplicate frame did not replace the first one");
+    }
+
     /// A theme is found by its folder, with its name; another's cursors
     /// are found through `Inherits`; a picture is read at the size asked
     /// for, its first frame, in RGBA.
     #[test]
     fn a_theme_its_cursors_and_their_pictures() {
-        let root = Path::new("/var/tmp").join(format!("olo-cursor-themes-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let scratch = tempfile::tempdir().unwrap();
+        let root = scratch.path();
         let (mine, system) = (root.join("home/icons"), root.join("usr/icons"));
         for (dir, theme, index, names) in [
             (&system, "Adwaita", "[Icon Theme]\nName=Adwaita\nInherits=Legacy,hicolor\n", &["default", "text"][..]),
@@ -298,11 +391,13 @@ mod tests {
 
         // The theme's own first, any of the names; then what it inherits
         // (a loop of Inherits ends).
-        assert_eq!(find_in(&dirs, "Adwaita", &["help", "question_arrow"]), Some(system.join("Legacy/cursors/help")));
-        assert_eq!(find_in(&dirs, "Adwaita", &["left_ptr", "default"]), Some(system.join("Adwaita/cursors/default")));
-        assert_eq!(find_in(&dirs, "Pretty", &["default", "left_ptr"]), Some(mine.join("Pretty/cursors/left_ptr")));
-        assert_eq!(find_in(&dirs, "Pretty", &["text"]), None);
-        assert_eq!(find_in(&dirs, "../usr/icons/Adwaita", &["default"]), None);
+        let adwaita = ThemeFiles::new(&dirs, "Adwaita");
+        let pretty = ThemeFiles::new(&dirs, "Pretty");
+        assert_eq!(adwaita.find(&["help", "question_arrow"]), Some(system.join("Legacy/cursors/help")));
+        assert_eq!(adwaita.find(&["left_ptr", "default"]), Some(system.join("Adwaita/cursors/default")));
+        assert_eq!(pretty.find(&["default", "left_ptr"]), Some(mine.join("Pretty/cursors/left_ptr")));
+        assert_eq!(pretty.find(&["text"]), None);
+        assert_eq!(ThemeFiles::new(&dirs, "../usr/icons/Adwaita").find(&["default"]), None);
 
         let sizes = Sizes::read(&system.join("Adwaita/cursors/default")).unwrap();
         assert_eq!(sizes.nominal().collect::<Vec<_>>(), [24, 48]);
@@ -321,6 +416,5 @@ mod tests {
         short.truncate(16 + 24 + 36 + 100);
         std::fs::write(&broken, &short).unwrap();
         assert!(Sizes::read(&broken).unwrap().picture(24).is_err());
-        std::fs::remove_dir_all(&root).unwrap();
     }
 }

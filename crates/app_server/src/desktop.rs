@@ -394,6 +394,10 @@ pub fn load_settings() -> Settings {
     settings
 }
 
+fn pointer_theme_id(id: &str) -> &str {
+    if olo_xdg::cursors::valid_id(id) { id } else { "" }
+}
+
 fn normalize_loaded_settings(settings: &mut Settings) {
     adopt_old_app_ids(settings);
     settings.tiling.upgrade();
@@ -406,7 +410,7 @@ fn normalize_loaded_settings(settings: &mut Settings) {
     settings.deskbar.normalize_folded();
     // A file from before the pointer could be chosen: Olo's own, said, so
     // that Preferences' Revert resets to it.
-    settings.appearance.pointer = Some(settings.appearance.pointer().to_owned());
+    settings.appearance.pointer = Some(pointer_theme_id(settings.appearance.pointer()).to_owned());
 }
 
 /// A theme or wallpaper that has gone, named in `settings`, as what's
@@ -536,9 +540,8 @@ fn keep_omitted_rex_settings(settings: &mut Settings, current: &Settings) {
         settings.keyboard.drag_windows = current.keyboard.drag_windows;
     }
     // The pointer's theme, from a client built before it could be chosen.
-    if settings.appearance.pointer.is_none() {
-        settings.appearance.pointer = Some(current.appearance.pointer().to_owned());
-    }
+    let pointer = settings.appearance.pointer.as_deref().unwrap_or_else(|| current.appearance.pointer());
+    settings.appearance.pointer = Some(pointer_theme_id(pointer).to_owned());
     // Deskbar's place, from a client built before it could move.
     if settings.deskbar.place.is_none() {
         settings.deskbar.place = Some(current.deskbar.spot());
@@ -2605,29 +2608,40 @@ impl<B: Backend + 'static> AnvilState<B> {
         self.presence_settings();
     }
 
-    /// The pointer as `Appearance::pointer` has it: the cursor theme's
-    /// files found on a worker (a few dozen small reads, `cursor::Look`),
-    /// then drawn from the next frame on, if it is still the one chosen.
-    /// Other programs' copy of it is written with the look
-    /// (`toolkits::publish`).
-    fn choose_pointer(&mut self, theme: String) {
+    pub(crate) fn start_pointer_worker(&mut self) {
         use smithay::reexports::calloop::channel;
-        let (found, look) = channel::channel::<crate::cursor::Look>();
-        let inserted = self.handle.insert_source(look, |event, _, state| {
-            if let channel::Event::Msg(look) = event
-                && look.theme == state.settings.appearance.pointer()
+        let (worker, results) = match crate::cursor::ThemeWorker::start() {
+            Ok(pair) => pair,
+            Err(e) => {
+                warn!("could not start the cursor theme worker: {e}");
+                return;
+            }
+        };
+        let inserted = self.handle.insert_source(results, |event, _, state| {
+            if let channel::Event::Msg((generation, look)) = event
+                && state.cursor_worker.as_ref().is_some_and(|w| w.generation == generation)
             {
-                info!(theme = look.theme, "the pointer");
                 crate::cursor::set_look(look);
+                if B::IS_SESSION {
+                    crate::toolkits::publish(state.settings.appearance.clone());
+                }
                 state.backend_data.wake(None);
             }
         });
         if let Err(e) = inserted {
-            warn!("no way to hear of the pointer's theme: {e}");
+            warn!("could not receive cursor themes: {e}");
             return;
         }
-        if let Err(e) = std::thread::Builder::new().name("pointer".into()).spawn(move || drop(found.send(crate::cursor::Look::load(&theme)))) {
-            warn!("no thread to read the pointer's theme: {e}");
+        self.cursor_worker = Some(worker);
+        let wanted = self.settings.appearance.pointer().to_owned();
+        if !wanted.is_empty() {
+            self.choose_pointer(wanted);
+        }
+    }
+
+    fn choose_pointer(&mut self, theme: String) {
+        if let Some(worker) = &mut self.cursor_worker {
+            worker.request(theme);
         }
     }
 

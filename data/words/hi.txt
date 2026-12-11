@@ -12689,6 +12689,12 @@ Pointer
 Pointer:
 पॉइंटर:
 
+This theme is unavailable. Olo’s pointer is the fallback.
+यह थीम उपलब्ध नहीं है। Olo का अपना पॉइंटर इसका विकल्प है।
+
+Olo updates the cursors it draws as soon as the theme loads. Restart apps that draw their own cursors.
+थीम लोड होते ही Olo अपने बनाए पॉइंटर अपडेट करता है। अपने पॉइंटर खुद बनाने वाले ऐप फिर से शुरू करें।
+
 Polish
 पोलिश
 

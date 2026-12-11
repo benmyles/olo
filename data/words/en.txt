@@ -4212,6 +4212,8 @@ Point with a palm at the edge
 Point with your hand resting low
 Pointer
 Pointer:
+This theme is unavailable. Olo’s pointer is the fallback.
+Olo updates the cursors it draws as soon as the theme loads. Restart apps that draw their own cursors.
 Polish
 Pool
 Port

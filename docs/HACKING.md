@@ -13304,38 +13304,34 @@ as Haiku's CursorManager does: 22 logical pixels, the icon's top-left
 cursor-shape-v1 requests) to them, caches each name per scale and look,
 and hands the backend a buffer whose pixels land one-to-one on the
 screen. Clients that set a cursor surface still get theirs. To see every
-cursor: `OLO_CURSOR_SHEET=/var/tmp/c.png cargo test -p olo-hvif sheet`.
+cursor: `OLO_CURSOR_SHEET="$TMPDIR/c.png" jato test -p olo-hvif sheet`.
 
-**A cursor theme instead** (asked for 2026-12-11: "a more modern
-pointer, like macOS or Gnome"): Preferences ▸ Appearance ▸ Pointer,
-`Appearance::pointer`, empty for Olo's own or an Xcursor theme's folder
-name ("Adwaita"); agents set it as any setting (`set_settings`). A
-client built before it sends none, and app_server keeps its own (as
-Deskbar's place): every kit app writes the whole settings back.
-`olo_xdg::cursors` lists the themes installed (a folder holding a
-`cursors` folder in `XDG_DATA_HOME/icons`, `~/.icons`, each of
-`XDG_DATA_DIRS`' `icons` or `/usr/share/pixmaps`, the person's own
-first; the "Olo" theme Olo writes is left out), finds a name's file
-(the theme's own files, by any of the names, before those of the
-themes it `Inherits`) and reads one picture from a file: `Sizes::read`
-reads the table of contents, `Sizes::picture` the first frame of one
-size (Adwaita's `wait` holds 360 pictures, 2.3 MB). app_server's
-`cursor::Look::load` finds each CSS name's file, or one of its old X
-names (`CursorIcon::alt_names`: `left_ptr`, `xterm`), on a worker when
-the choice changes (at start, before the first frame), and the loop
-takes it if it is still the one chosen; the caches key on the look, so
-the next frame draws it. Pointers are keyed by CSS name, not Haiku's
-shape, so a theme's `wait` and `progress` stay two. A theme's cursor is
-the size nearest 24 points times the screen's scale (GNOME's and KDE's
-size: Adwaita has 24, 30, 36, 48, 72 and 96 pixels, for 1× to 4×; of two
-as near, the larger), one pixel to a screen pixel. A picture whose
-pixels are no whole number of points at the scale is padded with clear
-pixels on the right and below (`cursor::Image`): Haiku's cursors too,
-whose 27 pixels at 1.25× had been stretched to 28. A name the theme has
-no cursor for is drawn as Olo's own; an animated cursor shows its first
-frame. Programs that draw their own pointer get the same: the "Olo"
-Xcursor theme links each name to the theme's file (`xcursor.rs`), and
-GSettings' `cursor-size` is 24 with a theme chosen.
+**A cursor theme instead.** Preferences ▸ Appearance ▸ Pointer lists
+Olo and the Xcursor themes installed on the computer, such as Adwaita.
+`Appearance::pointer` holds an installed theme's folder name or an empty
+string for Olo. A settings update from an older client can omit the
+field and keep the selection. A removed theme stays selected in the
+pane. If the theme cannot load, app_server draws Olo's pointer.
+
+`olo_xdg::cursors` looks in XDG icon directories and follows theme
+inheritance once per selection. It accepts bounded regular files and
+leaves Olo's generated theme out of lookup, including links to it.
+Preferences reads the list on a worker each time the pane opens.
+app_server starts with Olo's cursor, then loads the chosen theme on a
+worker. The worker reads the first frame of each size and keeps only
+the latest pending request. app_server installs a result for the
+current request and keeps the previous cursor while it waits.
+
+A named cursor uses the picture size nearest 24 points at the output
+scale. Its pixels and hotspot are shared by drawing and capture. The
+renderer places the image in device pixels, including Olo's own
+cursors at fractional scales. A screenshot keeps the image it was
+taken with. Each missing cursor falls back to Olo's own.
+
+The compositor updates named cursors as soon as the theme loads. It
+also updates the files in the generated Olo Xcursor theme for clients
+that draw their own cursors, including GTK 3, SDL and Java apps that
+use Xcursor. Restart those apps to pick up the new pointer.
 
 When the displays sleep for idleness, `Backend::set_displays_on(false)`
 clears every CRTC on DRM (DPMS off) and rendering stops, since any frame

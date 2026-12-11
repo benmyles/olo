@@ -12640,6 +12640,12 @@ Pointer
 Pointer:
 指针：
 
+This theme is unavailable. Olo’s pointer is the fallback.
+此主题不可用。无法加载时，Olo 会使用自带的指针。
+
+Olo updates the cursors it draws as soon as the theme loads. Restart apps that draw their own cursors.
+主题加载后，Olo 会更新自己绘制的指针。请重新启动自行绘制指针的应用。
+
 Polish
 波兰语
 

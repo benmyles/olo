@@ -305,6 +305,7 @@ dependencies = [
  "signal-hook 0.3.18",
  "smithay",
  "smithay-drm-extras",
+ "tempfile",
  "thiserror 1.0.69",
  "tiny-skia 0.12.0",
  "tracing",
@@ -9775,6 +9776,7 @@ dependencies = [
  "olo-theme",
  "png 0.18.1",
  "resvg",
+ "tempfile",
  "tracing",
  "zbus",
 ]

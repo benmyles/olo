@@ -83,6 +83,7 @@ debug = []
 profile-with-tracy-mem = []
 
 [dev-dependencies]
+tempfile = "3"
 # DRM modes made in tests (`keep_current_modes`' timings).
 drm-ffi = "0.9"
 # Runs touchpad.lua against scripted frames (touch_filter's tests).

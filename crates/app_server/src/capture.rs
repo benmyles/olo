@@ -376,7 +376,10 @@ pub fn cursor_size(scale: f64) -> Size<i32, Physical> {
 /// What a client's buffers for the cursor on `output` must be (shared
 /// memory: it's small).
 pub fn cursor_constraints(output: &Output) -> BufferConstraints {
-    let size = cursor_size(output.current_scale().fractional_scale());
+    cursor_constraints_for(cursor_size(output.current_scale().fractional_scale()))
+}
+
+fn cursor_constraints_for(size: Size<i32, Physical>) -> BufferConstraints {
     BufferConstraints { size: (size.w, size.h).into(), shm: vec![wl_shm::Format::Argb8888], dma: None }
 }
 
@@ -510,23 +513,20 @@ impl Captures {
             let p = (at - area.loc).to_physical(scale).to_i32_round::<i32>();
             smithay::utils::Point::<i32, BufferCoords>::from((p.x, p.y))
         });
-        let hotspot = match crate::cursor::named(status) {
-            Some(icon) => {
-                let (x, y) = crate::cursor::image(icon, scale).hotspot;
-                (x as i32, y as i32)
-            }
-            None => {
-                let h = crate::cursor::hotspot(status, scale).to_physical(scale).to_i32_round::<i32>();
-                (h.x, h.y)
-            }
-        };
+        let named = crate::cursor::named(status).map(|icon| crate::cursor::buffer(icon, scale));
+        let image = named.as_ref().map(|(_, image)| image.as_ref());
+        let hotspot = crate::cursor::hotspot(status, scale, image).to_i32_round::<i32>();
         for c in &self.cursors {
             if on(&c.session) {
-                c.session.set_cursor_hotspot(hotspot);
+                c.session.set_cursor_hotspot((hotspot.x, hotspot.y));
                 c.session.set_cursor_pos(position);
             }
         }
-        let size = cursor_size(scale);
+        let mut size = cursor_size(scale);
+        if let Some(image) = image {
+            size.w = size.w.max(image.size.0 as i32);
+            size.h = size.h.max(image.size.1 as i32);
+        }
         let mut elements: Option<Vec<crate::render::CustomRenderElements<R>>> = None;
         for (session, frame) in std::mem::take(&mut self.pending_cursors) {
             if !on(&session) || hidden {
@@ -541,11 +541,11 @@ impl Captures {
                 continue;
             };
             if session.current_constraints().is_some_and(|c| c.size != (size.w, size.h).into()) {
-                session.update_constraints(cursor_constraints(output));
+                session.update_constraints(cursor_constraints_for(size));
                 frame.fail(CaptureFailureReason::BufferConstraints);
                 continue;
             }
-            let elements = elements.get_or_insert_with(|| crate::render::cursor_picture(renderer, scale, status));
+            let elements = elements.get_or_insert_with(|| crate::render::cursor_picture(renderer, scale, status, named.as_ref()));
             if cast.damage.as_ref().is_none_or(|(_, s, sc)| *s != size || *sc != scale) {
                 cast.damage = Some((OutputDamageTracker::new(size, scale, Transform::Normal), size, scale));
             }

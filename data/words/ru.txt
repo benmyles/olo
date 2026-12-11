@@ -12787,6 +12787,12 @@ Pointer
 Pointer:
 Указатель:
 
+This theme is unavailable. Olo’s pointer is the fallback.
+Эта тема недоступна. Если её не удастся загрузить, Olo использует свой указатель.
+
+Olo updates the cursors it draws as soon as the theme loads. Restart apps that draw their own cursors.
+Olo обновляет указатели, которые рисует сам, после загрузки темы. Перезапустите приложения, которые рисуют свои указатели.
+
 Polish
 Польский
 

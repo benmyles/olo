@@ -397,6 +397,7 @@ pub struct AnvilState<BackendData: Backend + 'static> {
     /// go nowhere.
     pub twitch_buttons: Vec<u32>,
     pub settings: olo_protocol::Settings,
+    pub(crate) cursor_worker: Option<crate::cursor::ThemeWorker>,
     pub ipc: crate::ipc::IpcState,
     /// Frame times and event-loop lateness, while watched (`timings`).
     pub timings: crate::timings::Timings,
@@ -1491,12 +1492,10 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
                 crate::shell::deco::set_title_chars(settings.tab_title_chars);
                 crate::desktop::set_unread_fade(settings.unread_dot_fade());
                 olo_xdg::themes::set(settings.appearance.icons());
-                // (Before the first frame: the cursor theme's files, a few
-                // dozen small reads, none for Olo's own.)
-                crate::cursor::set_look(crate::cursor::Look::load(settings.appearance.pointer()));
                 crate::realtime::keep_core(settings.keep_core);
                 settings
             },
+            cursor_worker: None,
             ipc: Default::default(),
             timings: Default::default(),
             felt: Default::default(),
@@ -1576,6 +1575,7 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
         }
         crate::stop_on_signals(state.running.clone());
         state.apply_input_settings();
+        state.start_pointer_worker();
         state.update_appearance(true);
         // Re-check the Auto theme / night-light schedule every 30 s.
         let _ = state.handle.insert_source(smithay::reexports::calloop::timer::Timer::from_duration(std::time::Duration::from_secs(30)), |_, _, state| {

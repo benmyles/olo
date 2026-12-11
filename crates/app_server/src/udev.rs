@@ -3417,7 +3417,6 @@ fn render_surface<'a>(
     let mut custom_elements: Vec<CustomRenderElements<_>> = Vec::new();
 
     if output_geometry.to_f64().contains(pointer_location) {
-        let cursor_hotspot = crate::cursor::hotspot(cursor_status, scale.x);
         let cursor_pos = pointer_location - output_geometry.loc.to_f64();
 
         // set cursor
@@ -3437,7 +3436,8 @@ fn render_surface<'a>(
             pointer_element.set_status(if pointer_hidden { CursorImageStatus::Hidden } else { cursor_status.clone() });
         }
 
-        custom_elements.extend(pointer_element.render_elements(renderer, (cursor_pos - cursor_hotspot).to_physical(scale).to_i32_round(), scale, 1.0));
+        let hotspot = crate::cursor::hotspot(cursor_status, scale.x, Some(&pointer_image.1));
+        custom_elements.extend(pointer_element.render_elements(renderer, (cursor_pos.to_physical(scale) - hotspot).to_i32_round(), scale, 1.0));
 
         // draw the dnd icon if applicable
         {

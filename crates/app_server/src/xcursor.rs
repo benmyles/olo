@@ -66,17 +66,15 @@ pub fn file(shape: Shape) -> Vec<u8> {
 }
 
 /// Write the cursors into `cursors` (the theme's folder of them,
-/// `icon_theme.rs`): cursor theme `theme`'s, found in `dirs`
-/// (`olo_xdg::cursors::icon_dirs`), or Olo's own for "".
-pub fn write_cursors(cursors: &Path, theme: &str, dirs: &[std::path::PathBuf]) -> io::Result<()> {
-    std::fs::create_dir_all(cursors)?;
+/// `icon_theme.rs`) using the files accepted by the theme worker.
+pub fn write_cursors(cursors: &Path, look: &crate::cursor::Look) -> io::Result<()> {
+    crate::icon_theme::generated_dir(cursors)?;
     let mut written: Vec<&str> = Vec::new();
     for name in NAMES {
         let Ok(icon) = CursorIcon::from_str(name) else { continue };
-        let names: Vec<&str> = std::iter::once(icon.name()).chain(icon.alt_names().iter().copied()).collect();
         let at = cursors.join(name);
-        match olo_xdg::cursors::find_in(dirs, theme, &names) {
-            Some(theirs) => link(&at, &theirs)?,
+        match look.file(icon) {
+            Some(theirs) => link(&at, theirs)?,
             None => put(&at, &file(crate::cursor::shape_for(icon)))?,
         }
         written.push(name);
@@ -110,9 +108,7 @@ fn put(path: &Path, bytes: &[u8]) -> io::Result<()> {
     if !path.is_symlink() && std::fs::read(path).is_ok_and(|b| b == bytes) {
         return Ok(());
     }
-    let tmp = path.with_extension("new");
-    std::fs::write(&tmp, bytes)?;
-    std::fs::rename(&tmp, path)
+    crate::icon_theme::put(path, bytes)
 }
 
 #[cfg(test)]
@@ -140,19 +136,19 @@ mod tests {
     /// own where the theme has none), and back to Olo's own after.
     #[test]
     fn writes_the_cursors() {
-        // (On disk: /tmp is memory here.)
-        let root = Path::new("/var/tmp").join(format!("olo-xcursor-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let scratch = tempfile::tempdir().unwrap();
+        let root = scratch.path();
         let (dir, icons) = (root.join("Olo/cursors"), root.join("icons"));
         let dirs = [icons.clone()];
-        write_cursors(&dir, "", &dirs).unwrap();
+        std::fs::create_dir(dir.parent().unwrap()).unwrap();
+        write_cursors(&dir, &crate::cursor::Look::default()).unwrap();
         assert!(dir.join("default").is_file() && dir.join("text").is_file());
         assert_eq!(std::fs::read_link(dir.join("left_ptr")).unwrap(), Path::new("default"));
         assert_eq!(std::fs::read_link(dir.join("xterm")).unwrap(), Path::new("text"));
         // "move" is a CSS name itself, not all-resize's old one.
         assert!(dir.join("move").symlink_metadata().unwrap().is_file());
         let before = std::fs::metadata(dir.join("default")).unwrap().modified().unwrap();
-        write_cursors(&dir, "", &dirs).unwrap();
+        write_cursors(&dir, &crate::cursor::Look::default()).unwrap();
         assert_eq!(std::fs::metadata(dir.join("default")).unwrap().modified().unwrap(), before);
 
         // A theme with an arrow (by its old name) and a text cursor.
@@ -161,14 +157,13 @@ mod tests {
         for name in ["left_ptr", "text"] {
             std::fs::write(theirs.join(name), file(Shape::Help)).unwrap();
         }
-        write_cursors(&dir, "Pretty", &dirs).unwrap();
+        write_cursors(&dir, &crate::cursor::Look::load_from(&dirs, "Pretty")).unwrap();
         assert_eq!(std::fs::read_link(dir.join("default")).unwrap(), theirs.join("left_ptr"));
         assert_eq!(std::fs::read_link(dir.join("text")).unwrap(), theirs.join("text"));
         assert_eq!(std::fs::read_link(dir.join("left_ptr")).unwrap(), Path::new("default"));
         assert!(dir.join("wait").symlink_metadata().unwrap().is_file(), "none in the theme: Olo's own");
-        write_cursors(&dir, "", &dirs).unwrap();
+        write_cursors(&dir, &crate::cursor::Look::default()).unwrap();
         assert!(dir.join("default").symlink_metadata().unwrap().is_file());
         assert_eq!(std::fs::read(dir.join("default")).unwrap(), file(Shape::SystemDefault));
-        std::fs::remove_dir_all(&root).unwrap();
     }
 }

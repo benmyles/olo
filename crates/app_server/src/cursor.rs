@@ -8,15 +8,17 @@
 use olo_sync::Mutex;
 use std::{
     collections::HashMap,
+    io,
+    path::{Path, PathBuf},
     str::FromStr as _,
-    sync::{Arc, OnceLock},
+    sync::{Arc, OnceLock, mpsc},
 };
 
 pub use olo_hvif::cursor::Shape;
 use smithay::{
     backend::{allocator::Fourcc, renderer::element::memory::MemoryRenderBuffer},
     input::pointer::{CursorIcon, CursorImageAttributes, CursorImageStatus},
-    utils::{Logical, Point, Transform},
+    utils::{Logical, Physical, Point, Transform},
     wayland::compositor,
 };
 
@@ -95,60 +97,137 @@ pub fn shape_for(icon: CursorIcon) -> Shape {
     }
 }
 
-/// The pointers in use: Olo's own, or a cursor theme's (each name's file
-/// and its sizes; a picture is read from its file as it is first drawn,
-/// at the size the screen's scale wants).
+/// The theme files and first frames accepted by the worker. Renderers
+/// use the frames and the toolkit writer links to the same files.
 #[derive(Debug, Default)]
 pub struct Look {
-    /// The theme's folder's name ("Adwaita"); empty for Olo's own.
     pub theme: String,
-    cursors: HashMap<CursorIcon, olo_xdg::cursors::Sizes>,
+    cursors: HashMap<CursorIcon, Arc<ThemeCursor>>,
+}
+
+#[derive(Debug)]
+struct ThemeCursor {
+    path: PathBuf,
+    pictures: Vec<(u32, Arc<Image>)>,
 }
 
 impl Look {
-    /// Theme `theme`'s cursors, found by each CSS name or its old X names
-    /// (`left_ptr`, `xterm`), the theme's own before those it inherits:
-    /// a few dozen small reads, so a worker's (`desktop.rs`). A name the
-    /// theme has no cursor for is drawn as Olo's own; for "" (or a theme
-    /// that isn't there) every one is.
-    pub fn load(theme: &str) -> Look {
-        Look::load_from(&olo_xdg::cursors::icon_dirs(), theme)
+    fn load(theme: &str) -> Look {
+        Self::load_from(&olo_xdg::cursors::icon_dirs(), theme)
     }
 
-    /// [`Look::load`] from the icon themes in `dirs`.
-    fn load_from(dirs: &[std::path::PathBuf], theme: &str) -> Look {
+    pub(crate) fn load_from(dirs: &[PathBuf], theme: &str) -> Look {
+        let files = olo_xdg::cursors::ThemeFiles::new(dirs, theme);
         let mut cursors = HashMap::new();
-        if !theme.is_empty() {
-            for name in NAMES {
-                let Ok(icon) = CursorIcon::from_str(name) else { continue };
-                let names: Vec<&str> = std::iter::once(icon.name()).chain(icon.alt_names().iter().copied()).collect();
-                let Some(path) = olo_xdg::cursors::find_in(dirs, theme, &names) else { continue };
-                match olo_xdg::cursors::Sizes::read(&path) {
-                    Ok(sizes) => {
-                        cursors.insert(icon, sizes);
+        let mut read = HashMap::new();
+        let mut remaining = 32 * 1024 * 1024;
+        for name in NAMES {
+            let Ok(icon) = CursorIcon::from_str(name) else { continue };
+            let names: Vec<&str> = std::iter::once(icon.name()).chain(icon.alt_names().iter().copied()).collect();
+            let Some(path) = files.find(&names) else { continue };
+            if let Some(cursor) = read.entry(path.clone()).or_insert_with(|| {
+                match ThemeCursor::read(path, &mut remaining) {
+                    Ok(cursor) => Some(Arc::new(cursor)),
+                    Err(e) => {
+                        tracing::warn!(theme, cursor = name, "cursor theme uses the Olo fallback: {e}");
+                        None
                     }
-                    Err(e) => tracing::warn!(theme, cursor = name, "can't read the cursor theme's {}: {e}", path.display()),
                 }
-            }
-            if cursors.is_empty() {
-                tracing::warn!(theme, "no cursor theme of that name, or no cursors in it: Olo's own pointer");
+            }) {
+                cursors.insert(icon, cursor.clone());
             }
         }
-        Look { theme: theme.to_owned(), cursors }
+        let theme = if cursors.is_empty() { String::new() } else { theme.to_owned() };
+        Look { theme, cursors }
+    }
+
+    pub(crate) fn file(&self, icon: CursorIcon) -> Option<&Path> {
+        self.cursors.get(&icon).map(|c| c.path.as_path())
     }
 }
 
-/// The look in use, and how many looks there have been before it (what
-/// the caches of pictures are of).
-fn look() -> &'static Mutex<(u64, Arc<Look>)> {
-    static LOOK: OnceLock<Mutex<(u64, Arc<Look>)>> = OnceLock::new();
-    LOOK.get_or_init(Default::default)
+impl ThemeCursor {
+    fn read(path: PathBuf, remaining: &mut usize) -> io::Result<Self> {
+        let sizes = olo_xdg::cursors::Sizes::read(&path)?;
+        let mut pictures = Vec::new();
+        for (nominal, image) in sizes.pictures() {
+            if *remaining == 0 {
+                return Err(io::Error::other("the cursor theme exceeds its picture budget"));
+            }
+            let image = image?;
+            if image.rgba.len() > *remaining {
+                *remaining = 0;
+                return Err(io::Error::other("the cursor theme exceeds its picture budget"));
+            }
+            *remaining -= image.rgba.len();
+            pictures.push((nominal, Arc::new(Image { size: (image.width, image.height), hotspot: image.hotspot, rgba: image.rgba })));
+        }
+        Ok(Self { path, pictures })
+    }
 }
 
-/// Draw the pointer as `new` has it from now on.
+type LoadRequest = (u64, String);
+
+/// Only the latest request waits for the reader. A generation lets the
+/// compositor ignore an obsolete result, even after choosing A, B, A.
+#[derive(Debug)]
+pub struct ThemeWorker {
+    latest: Arc<Mutex<Option<LoadRequest>>>,
+    wake: mpsc::SyncSender<()>,
+    pub generation: u64,
+}
+
+impl ThemeWorker {
+    pub fn start() -> io::Result<(Self, smithay::reexports::calloop::channel::Channel<(u64, Look)>)> {
+        Self::with_reader(Look::load)
+    }
+
+    fn with_reader(mut read: impl FnMut(&str) -> Look + Send + 'static) -> io::Result<(Self, smithay::reexports::calloop::channel::Channel<(u64, Look)>)> {
+        let (wake, work) = mpsc::sync_channel(1);
+        let (send, results) = smithay::reexports::calloop::channel::channel();
+        let latest = Arc::new(Mutex::new(None::<LoadRequest>));
+        let next = latest.clone();
+        std::thread::Builder::new().name("pointer".into()).spawn(move || {
+            while work.recv().is_ok() {
+                let request = next.lock().unwrap_or_else(|e| e.into_inner()).take();
+                if let Some((generation, theme)) = request
+                    && send.send((generation, read(&theme))).is_err()
+                {
+                    break;
+                }
+            }
+        })?;
+        Ok((Self { latest, wake, generation: 0 }, results))
+    }
+
+    pub fn request(&mut self, theme: String) {
+        self.generation += 1;
+        *self.latest.lock().unwrap_or_else(|e| e.into_inner()) = Some((self.generation, theme));
+        let _ = self.wake.try_send(());
+    }
+}
+
+#[derive(Default)]
+struct Drawn {
+    look: Arc<Look>,
+    pictures: HashMap<(CursorIcon, u64), Arc<Image>>,
+}
+
+fn cache() -> &'static Mutex<Drawn> {
+    static CACHE: OnceLock<Mutex<Drawn>> = OnceLock::new();
+    CACHE.get_or_init(Default::default)
+}
+
+pub(crate) fn current_look() -> Arc<Look> {
+    cache().lock().unwrap_or_else(|e| e.into_inner()).look.clone()
+}
+
 pub fn set_look(new: Look) {
-    let mut l = look().lock().unwrap_or_else(|e| e.into_inner());
-    *l = (l.0 + 1, Arc::new(new));
+    let old = {
+        let mut drawn = cache().lock().unwrap_or_else(|e| e.into_inner());
+        std::mem::replace(&mut *drawn, Drawn { look: Arc::new(new), pictures: HashMap::new() })
+    };
+    drop(old);
 }
 
 /// The built-in cursor `status` asks for, if any (none when hidden or
@@ -169,88 +248,50 @@ pub fn pictured(status: &CursorImageStatus) -> Option<CursorIcon> {
     }
 }
 
-/// Where the pointer's hot pixel is in its image, for either kind, on a
-/// screen of `scale` (the built-in cursor's, as drawn for it).
-pub fn hotspot(status: &CursorImageStatus, scale: f64) -> Point<f64, Logical> {
+/// A client-supplied cursor's hotspot in logical points.
+fn surface_hotspot(surface: &smithay::reexports::wayland_server::protocol::wl_surface::WlSurface) -> Point<i32, Logical> {
+    compositor::with_states(surface, |states| {
+        states.data_map.get::<olo_sync::Mutex<CursorImageAttributes>>().map(|a| a.lock().unwrap_or_else(|e| e.into_inner()).hotspot).unwrap_or_default()
+    })
+}
+
+/// The hotspot from the same named image the renderer uses.
+/// A client surface supplies its own hotspot in logical points.
+pub fn hotspot(status: &CursorImageStatus, scale: f64, image: Option<&Image>) -> Point<f64, Physical> {
     match status {
-        CursorImageStatus::Surface(surface) => compositor::with_states(surface, |states| {
-            states.data_map.get::<olo_sync::Mutex<CursorImageAttributes>>().map(|a| a.lock().unwrap_or_else(|e| e.into_inner()).hotspot).unwrap_or_default().to_f64()
-        }),
-        CursorImageStatus::Named(icon) => {
-            let (x, y) = image(*icon, scale).hotspot;
-            (f64::from(x) / scale, f64::from(y) / scale).into()
-        }
-        CursorImageStatus::Hidden => (0.0, 0.0).into(),
+        CursorImageStatus::Surface(surface) => surface_hotspot(surface).to_f64().to_physical(scale),
+        CursorImageStatus::Named(_) => image.map(|c| (f64::from(c.hotspot.0), f64::from(c.hotspot.1)).into()).unwrap_or_default(),
+        CursorImageStatus::Hidden => Point::default(),
     }
 }
 
-/// A pointer drawn for a screen of one scale: `size` premultiplied RGBA
-/// pixels covering `points` exactly there, so one pixel of it lands on
-/// one of the screen's (a picture whose own size is no whole number of
-/// points at that scale is padded with clear pixels on the right and
-/// below: Haiku's 27 pixels at 1.25× are 21.6 points, padded to 30 for
-/// 24); its hot pixel at `hotspot`.
+/// Premultiplied RGBA pixels and the pixel at the pointer position.
 #[derive(Debug)]
 pub struct Image {
     pub size: (u32, u32),
-    pub points: (i32, i32),
     pub hotspot: (u32, u32),
     pub rgba: Vec<u8>,
 }
 
-impl Image {
-    fn exact(width: u32, height: u32, hotspot: (u32, u32), rgba: Vec<u8>, scale: f64) -> Image {
-        let ((w, pw), (h, ph)) = (whole(width, scale), whole(height, scale));
-        let rgba = if (w, h) == (width, height) {
-            rgba
-        } else {
-            let mut padded = vec![0u8; (w * h * 4) as usize];
-            for (row, from) in padded.chunks_exact_mut(w as usize * 4).zip(rgba.chunks_exact(width as usize * 4)) {
-                row[..from.len()].copy_from_slice(from);
-            }
-            padded
-        };
-        Image { size: (w, h), points: (pw, ph), hotspot, rgba }
-    }
-}
-
-/// The fewest pixels from `pixels` up that are a whole number of points
-/// at `scale`, and that number; `pixels` as they are and their points
-/// rounded if none is near (a scale such as 121/120).
-fn whole(pixels: u32, scale: f64) -> (u32, i32) {
-    (pixels..pixels + 32)
-        .find_map(|p| {
-            let points = (f64::from(p) / scale).round();
-            (points >= 1.0 && (points * scale - f64::from(p)).abs() < 1e-6).then_some((p, points as i32))
-        })
-        .unwrap_or((pixels, (f64::from(pixels) / scale).round().max(1.0) as i32))
-}
-
-/// The cursor `icon` for a screen of `scale`, in the look in use: drawn
-/// (or read) once, then shared.
+/// The same image is used for drawing, hotspot lookup and capture.
+/// Theme files were read on the worker before the look was installed.
 pub fn image(icon: CursorIcon, scale: f64) -> Arc<Image> {
-    type Drawn = (u64, HashMap<(CursorIcon, u64), Arc<Image>>);
-    static CACHE: OnceLock<Mutex<Drawn>> = OnceLock::new();
-    let mut cache = CACHE.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner());
-    let (made, now) = look().lock().unwrap_or_else(|e| e.into_inner()).clone();
-    if cache.0 != made {
-        *cache = (made, HashMap::new());
-    }
-    cache.1.entry((icon, scale.to_bits())).or_insert_with(|| Arc::new(draw(&now, icon, scale))).clone()
+    let mut drawn = cache().lock().unwrap_or_else(|e| e.into_inner());
+    let Drawn { look, pictures } = &mut *drawn;
+    pictures.entry((icon, scale.to_bits())).or_insert_with(|| draw(look, icon, scale)).clone()
 }
 
-/// `icon` as `look` has it at `scale`: the theme's picture of the size
-/// nearest its own at that scale (24 points), else Olo's own drawn.
-fn draw(look: &Look, icon: CursorIcon, scale: f64) -> Image {
-    if let Some(sizes) = look.cursors.get(&icon) {
-        let nominal = sizes.nearest(f64::from(olo_xdg::cursors::SIZE) * scale);
-        match sizes.picture(nominal) {
-            Ok(p) => return Image::exact(p.width, p.height, p.hotspot, p.rgba, scale),
-            Err(e) => tracing::warn!(theme = look.theme, cursor = icon.name(), "can't read the cursor at {nominal} px: {e}; Olo's own"),
-        }
+fn draw(look: &Look, icon: CursorIcon, scale: f64) -> Arc<Image> {
+    let want = f64::from(olo_xdg::cursors::SIZE) * scale;
+    if let Some(cursor) = look.cursors.get(&icon)
+        && let Some((_, image)) = cursor.pictures.iter().min_by(|(a, _), (b, _)| {
+            (f64::from(*a) - want).abs().total_cmp(&(f64::from(*b) - want).abs()).then(b.cmp(a))
+        })
+    {
+        return image.clone();
     }
     let c = olo_hvif::cursor::render(shape_for(icon), scale);
-    Image::exact(c.size, c.size, c.hotspot, c.rgba, scale)
+    Arc::new(Image { size: (c.size, c.size), hotspot: c.hotspot, rgba: c.rgba })
 }
 
 /// Each cursor's buffer by name and scale, with the picture it holds.
@@ -282,40 +323,71 @@ fn made(image: &Image) -> MemoryRenderBuffer {
 mod tests {
     use super::*;
 
-    /// One pixel of a cursor lands on one of the screen's at every scale
-    /// Olo offers: its pixels are a whole number of points there, and
-    /// what padding that takes is clear. Without it Haiku's cursors at
-    /// 1.25× (27 pixels for 22 points: 27.5) were stretched a pixel.
     #[test]
-    fn a_cursor_covers_whole_points_at_every_scale() {
-        for scale in [1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0] {
+    fn olo_cursors_keep_their_device_pixels() {
+        for scale in [1.0, 1.25, 1.5, 1.75, 2.0, 121.0 / 120.0] {
             for icon in [CursorIcon::Default, CursorIcon::Text, CursorIcon::Wait] {
-                let c = draw(&Look::default(), icon, scale);
-                assert_eq!(f64::from(c.points.0) * scale, f64::from(c.size.0), "{icon:?} at {scale}");
-                assert_eq!(f64::from(c.points.1) * scale, f64::from(c.size.1), "{icon:?} at {scale}");
-                assert_eq!(c.rgba.len(), (c.size.0 * c.size.1 * 4) as usize);
-                let drawn = olo_hvif::cursor::render(shape_for(icon), scale);
-                for y in 0..c.size.1 {
-                    for x in 0..c.size.0 {
-                        let i = ((y * c.size.0 + x) * 4) as usize;
-                        let was = (x < drawn.size && y < drawn.size).then(|| &drawn.rgba[((y * drawn.size + x) * 4) as usize..][..4]);
-                        assert_eq!(&c.rgba[i..i + 4], was.unwrap_or(&[0; 4]), "{icon:?} at {scale}: ({x}, {y})");
-                    }
-                }
+                let image = draw(&Look::default(), icon, scale);
+                let original = olo_hvif::cursor::render(shape_for(icon), scale);
+                assert_eq!(image.size, (original.size, original.size));
+                assert_eq!(image.hotspot, original.hotspot);
+                assert_eq!(image.rgba, original.rgba);
             }
         }
-        assert_eq!(draw(&Look::default(), CursorIcon::Default, 1.25).size, (30, 30));
-        assert_eq!(draw(&Look::default(), CursorIcon::Text, 2.0).hotspot, (14, 18));
+    }
+
+    #[test]
+    fn loading_a_theme_keeps_the_pointer_ready_and_coalesces_choices() {
+        use std::time::{Duration, Instant};
+        let scratch = tempfile::tempdir().unwrap();
+        let path = scratch.path().join("Last/cursors");
+        std::fs::create_dir_all(&path).unwrap();
+        std::fs::write(path.join("default"), crate::xcursor::file(Shape::Help)).unwrap();
+        let dirs = [scratch.path().to_owned()];
+        let (entered, reads) = mpsc::channel();
+        let (release, wait) = mpsc::channel();
+        let (mut worker, results) = ThemeWorker::with_reader(move |theme| {
+            entered.send(theme.to_owned()).unwrap();
+            if theme == "First" {
+                wait.recv().unwrap();
+            }
+            Look::load_from(&dirs, theme)
+        }).unwrap();
+
+        let mut events = smithay::reexports::calloop::EventLoop::try_new().unwrap();
+        events.handle().insert_source(results, |event, _, results: &mut Vec<(u64, Look)>| {
+            if let smithay::reexports::calloop::channel::Event::Msg(value) = event {
+                results.push(value);
+            }
+        }).unwrap();
+        let guard = Duration::from_secs(30);
+        worker.request("First".into());
+        assert_eq!(reads.recv_timeout(guard).unwrap(), "First");
+        let fallback = draw(&Look::default(), CursorIcon::Default, 1.25);
+        assert_eq!(fallback.rgba, olo_hvif::cursor::render(Shape::SystemDefault, 1.25).rgba);
+        worker.request("Middle".into());
+        worker.request("Last".into());
+        release.send(()).unwrap();
+        assert_eq!(reads.recv_timeout(guard).unwrap(), "Last");
+        let mut finished = Vec::new();
+        let deadline = Instant::now() + guard;
+        while finished.len() < 2 && Instant::now() < deadline {
+            events.dispatch(Some(deadline.saturating_duration_since(Instant::now())), &mut finished).unwrap();
+        }
+        assert_eq!(finished.len(), 2, "both loads finished");
+        assert_eq!(finished[0].0, 1);
+        assert_eq!(finished[1].0, worker.generation);
+        assert_eq!(draw(&finished[1].1, CursorIcon::Default, 1.0).rgba, olo_hvif::cursor::render(Shape::Help, 1.0).rgba);
     }
 
     /// A theme chosen is drawn: each name's cursor found by its CSS name
-    /// or an old X one, at the size nearest 24 points times the scale,
-    /// whole; a name it has no cursor for is Olo's own; and `wait` and
+    /// or an old X one, at the size nearest 24 points times the scale.
+    /// A missing name uses Olo's cursor. The theme's `wait` and
     /// `progress`, one Haiku cursor, are the theme's two.
     #[test]
     fn a_cursor_theme_is_drawn() {
-        let root = std::path::Path::new("/var/tmp").join(format!("olo-cursor-look-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let scratch = tempfile::tempdir().unwrap();
+        let root = scratch.path();
         let cursors = root.join("Pretty/cursors");
         std::fs::create_dir_all(&cursors).unwrap();
         std::fs::write(root.join("Pretty/index.theme"), "[Icon Theme]\nName=Pretty\n").unwrap();
@@ -325,7 +397,7 @@ mod tests {
         for (name, shape) in [("left_ptr", Shape::Help), ("wait", Shape::ZoomIn), ("progress", Shape::ZoomOut)] {
             std::fs::write(cursors.join(name), crate::xcursor::file(shape)).unwrap();
         }
-        let look = Look::load_from(std::slice::from_ref(&root), "Pretty");
+        let look = Look::load_from(&[root.to_owned()], "Pretty");
         assert_eq!(look.theme, "Pretty");
         for scale in [1.0, 2.0] {
             let c = draw(&look, CursorIcon::Default, scale);
@@ -333,19 +405,17 @@ mod tests {
             assert_eq!((c.size, c.hotspot), ((help.size, help.size), help.hotspot), "the theme's arrow at {scale}");
             assert_eq!(c.rgba, help.rgba);
         }
-        // 1.5× wants 36: 38 pixels (the file's 1.75×), padded to 26
-        // points' 39. 1.25× wants 30, as near 27 as 33: the larger,
-        // padded to 28 points' 35.
+        // 1.5× wants 36: the nearest picture is 38 pixels. At 1.25×,
+        // 30 is equally near 27 and 33, so use the larger picture.
         let c = draw(&look, CursorIcon::Default, 1.5);
-        assert_eq!((c.size, c.hotspot), ((39, 39), olo_hvif::cursor::render(Shape::Help, 1.75).hotspot));
-        assert_eq!(draw(&look, CursorIcon::Default, 1.25).size, (35, 35));
+        assert_eq!((c.size, c.hotspot), ((38, 38), olo_hvif::cursor::render(Shape::Help, 1.75).hotspot));
+        assert_eq!(draw(&look, CursorIcon::Default, 1.25).size, (33, 33));
         let wait = draw(&look, CursorIcon::Wait, 1.0);
         assert_eq!(wait.rgba, olo_hvif::cursor::render(Shape::ZoomIn, 1.0).rgba);
         assert_eq!(draw(&look, CursorIcon::Progress, 1.0).rgba, olo_hvif::cursor::render(Shape::ZoomOut, 1.0).rgba);
         assert_eq!(draw(&look, CursorIcon::Text, 2.0).rgba, olo_hvif::cursor::render(Shape::IBeam, 2.0).rgba, "none in the theme: Olo's");
         // No such theme: Olo's own throughout.
-        assert_eq!(draw(&Look::load_from(std::slice::from_ref(&root), "Gone"), CursorIcon::Default, 1.0).rgba, olo_hvif::cursor::render(Shape::SystemDefault, 1.0).rgba);
-        std::fs::remove_dir_all(&root).unwrap();
+        assert_eq!(draw(&Look::load_from(&[root.to_owned()], "Gone"), CursorIcon::Default, 1.0).rgba, olo_hvif::cursor::render(Shape::SystemDefault, 1.0).rgba);
     }
 }
 

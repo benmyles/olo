@@ -44,7 +44,7 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ### Pointer: a cursor theme instead of Olo's own
 
-*12:11* — Preferences ▸ Appearance ▸ Pointer lists Olo and every Xcursor theme installed (here Adwaita, Breeze Dark, Breeze Light), and the pointer changes at once. Below, at 2×, two times enlarged: Olo's own arrow and resize cursor, Adwaita's, and Breeze Light's arrow and corner resize. A theme's cursor is drawn at the size nearest 24 points for the scale, one pixel to a screen pixel.
+*12:11* — Preferences ▸ Appearance ▸ Pointer lists Olo and the installed cursor themes. The compositor's cursors update when the theme loads. Restart apps that draw their own cursors. At 2× and enlarged, the crops show arrows and resize cursors from Olo, Adwaita and Breeze Light.
 
 ![Pointer: a cursor theme instead of Olo's own](2026-12-11/121102-pointer-a-cursor-theme-instead-of-olo-s-own.png)
 

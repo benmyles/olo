@@ -85,8 +85,7 @@ impl IpcState {
 pub struct Pending<M> {
     shot: Shot,
     readback: Result<crate::render::Readback<M>, String>,
-    /// Where to draw the pointer, in pixels at a scale.
-    cursor: Option<(Point<f64, smithay::utils::Physical>, f64, smithay::input::pointer::CursorIcon)>,
+    cursor: Option<CapturedCursor>,
 }
 
 /// Take `shot` with `output`'s renderer and hand it to a thread to save,
@@ -145,8 +144,8 @@ where
     let mut cursor = None;
     let readback = started.map(|(r, rect)| {
         // Where the pointer is in the picture, in pixels (if it's in it).
-        let at = ((pointer - rect.loc.to_f64()).to_physical(scale), scale);
-        cursor = shape.filter(|_| shot.pointer && !locked && rect.to_f64().contains(pointer)).map(|shape| (at.0, at.1, shape));
+        let at = (pointer - rect.loc.to_f64()).to_physical(scale);
+        cursor = shape.filter(|_| shot.pointer && !locked && rect.to_f64().contains(pointer)).map(|icon| (at, crate::cursor::image(icon, scale)));
         r
     });
     Pending { shot, readback, cursor }
@@ -189,8 +188,10 @@ where
     Ok((readback, rect))
 }
 
-/// A captured image, and where to draw the pointer (in pixels, at a scale).
-type Captured = (image::RgbaImage, Option<(Point<f64, smithay::utils::Physical>, f64, smithay::input::pointer::CursorIcon)>);
+/// Keep the cursor from the frame we captured even if the theme changes
+/// before the save worker draws it into the picture.
+type CapturedCursor = (Point<f64, smithay::utils::Physical>, std::sync::Arc<crate::cursor::Image>);
+type Captured = (image::RgbaImage, Option<CapturedCursor>);
 
 /// Draw the pointer in, encode and write on a thread; answer when done.
 /// A picture already taken (headless's screen as it is), saved and
@@ -217,8 +218,8 @@ fn save(ipc: &mut IpcState, shot: Shot, captured: Result<Captured, String>, scan
     std::thread::Builder::new()
         .name("screenshot".into())
         .spawn(move || {
-            if let Some((at, scale, shape)) = cursor {
-                draw_cursor(&mut img, at, scale, shape);
+            if let Some((at, image)) = cursor {
+                draw_cursor(&mut img, at, &image);
             }
             unpremultiply(&mut img);
             if let Some((gains, hdr)) = scanout {
@@ -306,8 +307,7 @@ fn unpremultiply(img: &mut image::RgbaImage) {
 }
 
 /// The pointer (premultiplied, as `img` is) over `img`.
-fn draw_cursor(img: &mut image::RgbaImage, at: Point<f64, smithay::utils::Physical>, scale: f64, icon: smithay::input::pointer::CursorIcon) {
-    let c = crate::cursor::image(icon, scale);
+fn draw_cursor(img: &mut image::RgbaImage, at: Point<f64, smithay::utils::Physical>, c: &crate::cursor::Image) {
     let (x0, y0) = (at.x.round() as i64 - i64::from(c.hotspot.0), at.y.round() as i64 - i64::from(c.hotspot.1));
     for y in 0..i64::from(c.size.1) {
         for x in 0..i64::from(c.size.0) {
