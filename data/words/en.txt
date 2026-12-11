@@ -7143,6 +7143,7 @@ tags
 taken as at least {}% busy
 tan is undefined there
 target/debug, target/release, ~/.cargo/registry, ~/.rustup
+terminal
 that test no longer holds slots
 the DiskBackup service isn’t running
 the account signed in

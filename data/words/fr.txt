@@ -21528,6 +21528,9 @@ tan n’est pas définie à cet endroit
 target/debug, target/release, ~/.cargo/registry, ~/.rustup
 target/debug, target/release, ~/.cargo/registry, ~/.rustup
 
+terminal
+terminal
+
 that test no longer holds slots
 ce test ne retient plus d’emplacements
 

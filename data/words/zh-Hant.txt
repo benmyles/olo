@@ -21433,6 +21433,9 @@ tan 在這裡無定義
 target/debug, target/release, ~/.cargo/registry, ~/.rustup
 target/debug, target/release, ~/.cargo/registry, ~/.rustup
 
+terminal
+終端
+
 that test no longer holds slots
 該測試已釋放插槽
 

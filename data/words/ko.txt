@@ -21433,6 +21433,9 @@ tan is undefined there
 target/debug, target/release, ~/.cargo/registry, ~/.rustup
 target/debug, target/release, ~/.cargo/registry, ~/.rustup
 
+terminal
+터미널
+
 that test no longer holds slots
 해당 테스트가 슬롯을 반환함
 

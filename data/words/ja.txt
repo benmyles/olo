@@ -21433,6 +21433,9 @@ tan is undefined there
 target/debug, target/release, ~/.cargo/registry, ~/.rustup
 target/debug, target/release, ~/.cargo/registry, ~/.rustup
 
+terminal
+ターミナル
+
 that test no longer holds slots
 そのテストはすでに枠を解放しました
 

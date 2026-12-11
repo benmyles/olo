@@ -21528,6 +21528,9 @@ a tangente não está definida nesse ponto
 target/debug, target/release, ~/.cargo/registry, ~/.rustup
 target/debug, target/release, ~/.cargo/registry, ~/.rustup
 
+terminal
+terminal
+
 that test no longer holds slots
 o teste já liberou as vagas
 

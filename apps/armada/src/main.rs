@@ -8864,7 +8864,7 @@ fn program_word(agent: &AgentView) -> &'static str {
 /// The program label in both the sidebar row and its heading.
 fn program_badge(agent: &AgentView) -> &'static str {
     match program_word(agent) {
-        "command" => olo_kit::words::tr("Command"),
+        word @ ("command" | "terminal") => olo_kit::words::tr(word),
         program => program,
     }
 }
@@ -9196,6 +9196,64 @@ mod tree_rows {
 
     fn agent(handle: &str, state: AgentState) -> AgentView {
         serde_json::from_value(serde_json::json!({ "agent_id": handle, "handle": handle, "tree_id": "t", "cli": CliKind::Claude, "cwd": "/var/tmp", "state": state, "updated_at": 0 })).unwrap()
+    }
+
+    #[test]
+    fn command_and_terminal_badges_use_the_selected_language() {
+        const CASE: &str = "OLO_ARMADA_TEST_BADGE_LANGUAGE";
+        const BADGE_HANG_GUARD: Duration = Duration::from_secs(60);
+        let Ok(language) = std::env::var(CASE) else {
+            for language in ["en", "de"] {
+                let out = std::process::Command::new(std::env::current_exe().unwrap())
+                    .args(["--exact", "tree_rows::command_and_terminal_badges_use_the_selected_language", "--nocapture"])
+                    .env(CASE, language)
+                    .env("OLO_LANGUAGE", language)
+                    .output()
+                    .unwrap();
+                assert!(out.status.success(), "{language}: {}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+            }
+            return;
+        };
+        let _lint = olo_kit::lint::Lint::new();
+        assert_eq!(olo_kit::words::current().code, language);
+        let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 680.0), |cx| {
+            let config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
+            let mut app = ArmadaApp::with_config(None, config, cx);
+            let user = UserIdentity { handle: "dana".into(), email: String::new(), display_name: "Dana".into(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
+            app.conn = Some(Arc::new(ArmadaConn::LocalUnix { sock_path: crate::test_dir::nowhere(), user, next_id: Default::default(), wait: crate::transport::ANSWER_WAIT }));
+            app.connecting = false;
+            app.ever_connected = true;
+            app.active_tree = Some("t".into());
+            app.trees = vec![crate::projects::test_host::project("t", "Studio", 3)];
+            let mut command = agent("preview", AgentState::Idle);
+            command.cli = CliKind::Command;
+            command.cwd = "/Studio".into();
+            let mut terminal = agent("shell", AgentState::Idle);
+            terminal.cli = CliKind::Command;
+            terminal.role = Some(TERMINAL_ROLE.into());
+            terminal.cwd = command.cwd.clone();
+            // The sidebar shows an agent's kind when the project's agents run different programs.
+            app.agents = vec![command, terminal, agent("builder", AgentState::Idle)];
+            app.tab = MainTab::Agent;
+            app.side_pane.show_pane();
+            app
+        });
+        let badges = if language == "de" { [("preview", "Befehl"), ("shell", "Terminal")] } else { [("preview", "command"), ("shell", "terminal")] };
+        for (handle, label) in badges {
+            ask_with_guard(&window, BADGE_HANG_GUARD, move |app, cx| {
+                app.selected_agent = Some(handle.into());
+                cx.invalidate();
+            });
+            let nodes = olo_kit::lint::nodes(&window);
+            assert!(nodes.iter().any(|node| node.role == "Label" && node.name.as_deref() == Some(label)), "{handle}'s heading should show {label:?}");
+            let (tx, rx) = mpsc::channel();
+            window.with(move |cx| {
+                let _ = tx.send(olo_kit::review::drawn_lines(cx));
+            });
+            let drawn = rx.recv_timeout(BADGE_HANG_GUARD).expect("the agent badge paint hang guard expired");
+            assert_eq!(drawn.iter().filter(|(text, _, _)| text == label).count(), 2, "{label:?} should be painted in the row and heading: {drawn:?}");
+        }
+        window.close();
     }
 
     #[test]

@@ -21528,6 +21528,9 @@ de tangens is daar niet gedefinieerd
 target/debug, target/release, ~/.cargo/registry, ~/.rustup
 target/debug, target/release, ~/.cargo/registry, ~/.rustup
 
+terminal
+terminal
+
 that test no longer holds slots
 die test houdt geen plaatsen meer bezet
 
