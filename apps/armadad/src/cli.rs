@@ -81,6 +81,7 @@ PROJECTS (every agent and terminal is in one; `oa` calls a project a tree, and T
 PERSISTENT AGENT TREE (a project by its manifest):
   oa tree list                                   List projects as trees (id, name, counts, folder)
   oa tree create FILE.toml|json                  Create/update a project from a manifest file
+  oa tree get TREE                               Show a project's manifest
   oa tree export TREE [--toml|--json]            Export tree manifest
   oa tree up TREE [--tag TAG] [--stagger-ms N]   Idempotent start/restore with staggering
   oa tree adopt TREE HANDLE [--from-fork]        Make HANDLE the project's lead
@@ -399,6 +400,39 @@ PROVIDERS, SKILLS, TOKEN POOL & DIRECT ACCOUNT SIGN-IN:
   oa agy status | oa agy login                   Shortcuts for Antigravity direct sign-in
 ";
 
+/// Read TREE-first usage from the same help as `oa --help`. A flag after
+/// TREE or `--` can belong to the command or its input.
+fn tree_verb_help(args: &[String]) -> Option<String> {
+    let mut args = args.iter().map(String::as_str).filter(|arg| *arg != "--json");
+    if !matches!(args.next_back(), Some("-h" | "--help")) {
+        return None;
+    }
+    let words: Vec<_> = args.collect();
+    let verb = match words.as_slice() {
+        [] => return None,
+        ["agent", "upsert"] => &["agent", "add"][..],
+        words if words.contains(&"--") => return None,
+        words => words,
+    };
+    let full = help();
+    let lines: Vec<_> = full.lines().collect();
+    let mut usage = String::new();
+    for (at, &line) in lines.iter().enumerate() {
+        let Some(forms) = line.strip_prefix("  oa ") else { continue };
+        let matches_verb = forms.split(" | oa ").any(|form| {
+            let mut words = form.split_whitespace();
+            verb.iter().all(|arg| words.next().is_some_and(|syntax| syntax.split('|').any(|name| name == *arg))) && matches!(words.next(), Some("TREE" | "TREE/HANDLE"))
+        });
+        if matches_verb {
+            for &line in std::iter::once(&line).chain(lines[at + 1..].iter().take_while(|line| line.starts_with("   "))) {
+                usage.push_str(line);
+                usage.push('\n');
+            }
+        }
+    }
+    (!usage.is_empty()).then(|| format!("Usage\n{usage}"))
+}
+
 pub fn run_from_args(args: Vec<String>) -> i32 {
     if args.is_empty() || matches!(args[0].as_str(), "-h" | "--help" | "help") {
         print!("{}", help());
@@ -406,6 +440,10 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
     }
     if matches!(args[0].as_str(), "-V" | "--version") {
         println!("oa / olo-armadad {}", env!("CARGO_PKG_VERSION"));
+        return 0;
+    }
+    if let Some(usage) = tree_verb_help(&args) {
+        print!("{usage}");
         return 0;
     }
 
