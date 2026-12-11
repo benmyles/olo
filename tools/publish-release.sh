@@ -122,9 +122,14 @@
 #     (OLO_CRASH_CHECK=panic, crates/crash) and each crash report is read:
 #     it must name the function that panicked, and no frame under it may
 #     be "<unknown>" (plain strip left every frame unknown, v2026.12.10.2).
+#  5b. Builds the workspace again in Ubuntu 26.04 (its own target and Jato
+#     cache), makes the olo and olo-wallpapers .deb packages there, and
+#     installs them with apt in a clean Ubuntu 26.04, asking every program
+#     and PAM module of the dynamic linker (tools/dev/deb-install-check.sh).
+#     The packages and their sums are published with the rest.
 #  6. Names it vYYYY.MM.DD, "Olo YYYY.MM.DD"; a second one on a day
 #     vYYYY.MM.DD.2, "Olo YYYY.MM.DD (update 2)", and so on.
-#  7. Publishes it at HEAD's full hash with the five files, as the
+#  7. Publishes it at HEAD's full hash with its files, as the
 #     latest; a file that didn't go up is sent again (three tries).
 #  8. Checks GitHub has each file whole (its size).
 #  9. Keeps the latest release and the two before it on GitHub and
@@ -336,7 +341,7 @@ fi
 # always ~/.cargo's, and a run with a HOME of its own gave the machine an
 # empty registry, its suite fetching every crate there, 2026-12-08.)
 CARGO_AT=${CARGO_HOME:-$HOME/.cargo}
-mkdir -p "$WORK/target" "$WORK/jato" "$CARGO_AT/registry"
+mkdir -p "$WORK/target" "$WORK/jato" "$WORK/target-ubuntu" "$WORK/jato-ubuntu" "$CARGO_AT/registry"
 LOG="$WORK/publish.log"
 : > "$LOG"
 say() { echo "$(date -u +%H:%M:%S) $*" | tee -a "$LOG"; }
@@ -361,6 +366,7 @@ IMAGE=olo-fedora44-build
 KEPT_GB=256
 SUITE_JATO_GB=70
 RELEASE_JATO_GB=60
+UBUNTU_JATO_GB=40
 IMAGE_DAYS=${OLO_RELEASE_IMAGE_DAYS:-7}
 case $IMAGE_DAYS in ''|*[!0-9]*) fail "OLO_RELEASE_IMAGE_DAYS is a whole number of days, not $IMAGE_DAYS" ;; esac
 step "where its containers run"
@@ -383,6 +389,11 @@ REGISTRY_AT="$CARGO_AT/registry"
 RUSTUP_AT=${RUSTUP_HOME:-$HOME/.rustup}
 JATO_AT=$(command -v jato)
 JATO_CACHE_AT="$WORK/jato"
+# (Step 5b's Ubuntu build: a target and a Jato cache of its own, as its
+# programs link another system's libraries.)
+UBUNTU_TARGET_AT="$WORK/target-ubuntu"
+UBUNTU_JATO_AT="$WORK/jato-ubuntu"
+UBUNTU_BUDGET=()
 CONTAINER_OPTS=()
 USERNS=()
 JATO_BUDGET=()
@@ -399,6 +410,9 @@ if [ -n "$MACHINE" ]; then
     REGISTRY_AT=/home/sam/olo-release/cargo-release/registry
     JATO_AT="$WORK/jato-bin"
     JATO_CACHE_AT=/home/sam/olo-release/jato
+    UBUNTU_TARGET_AT=/home/sam/olo-release/targets/ubuntu
+    UBUNTU_JATO_AT=/home/sam/olo-release/ubuntu-jato
+    UBUNTU_BUDGET=(-e "JATO_MAX_SIZE=${UBUNTU_JATO_GB}GiB")
     USERNS=(--userns=keep-id)
     # (The shared folders are 9p's, which SELinux in the machine labels for
     # no container: the machine is the release's alone.)
@@ -597,12 +611,13 @@ start)
     fi
     chown "$user:" "$own"
     gone() { if [ -d "$1" ]; then btrfs subvolume delete --commit-after "$1" > /dev/null; fi; }
-    if [ "$from_nothing" = 1 ]; then gone "$own/jato"; gone "$own/suite-jato"; fi
+    if [ "$from_nothing" = 1 ]; then gone "$own/jato"; gone "$own/suite-jato"; gone "$own/ubuntu-jato"; fi
     gone "$own/targets/suite"
     gone "$own/targets/release"
+    gone "$own/targets/ubuntu"
     mkdir -p "$own/targets" "$own/bin"
     chown "$user:" "$own/targets" "$own/bin"
-    for d in jato suite-jato cargo cargo-release targets/suite targets/release; do
+    for d in jato suite-jato ubuntu-jato cargo cargo-release targets/suite targets/release targets/ubuntu; do
         if [ ! -d "$own/$d" ]; then btrfs subvolume create "$own/$d" > /dev/null; chown "$user:" "$own/$d"; fi
     done
     echo "${made:-kept}, $(df -B1G --output=used "$own" | tail -1 | tr -d ' ') GB used on it"
@@ -627,7 +642,7 @@ bind)
 end)
     src=$3
     if [ -n "$src" ] && mountpoint -q "$src/target"; then umount "$src/target"; fi
-    for d in targets/suite targets/release; do
+    for d in targets/suite targets/release targets/ubuntu; do
         if [ -d "$own/$d" ]; then btrfs subvolume delete --commit-after "$own/$d" > /dev/null; fi
     done
     btrfs subvolume sync "$own" > /dev/null
@@ -1158,6 +1173,49 @@ for v in 44 45; do
     say "Fedora $v: crash reports name every frame from the panic down: $(echo "$out" | grep '^named: ' | sed -E 's/^named: ([^,]*),.*/\1/' | tr '\n' ' ')"
 done
 lap "libraries"
+
+# Ubuntu's packages (docs/designs/deb-package.md): the workspace built
+# again in release in Ubuntu 26.04 (tools/release-image/Dockerfile.ubuntu),
+# whose programs link Ubuntu's own libraries and glibc; tools/release.sh
+# there makes olo_*.deb and olo-wallpapers_*.deb, which apt then installs
+# in a clean Ubuntu 26.04 where every program is asked of the dynamic
+# linker (tools/dev/deb-install-check.sh). After Fedora's, not beside it:
+# two release builds at once would need twice the machine's memory.
+step "5b. the Ubuntu packages, built and installed in Ubuntu 26.04"
+UBUNTU_IMAGE=olo-ubuntu2604-build
+$DOCKER build -q --build-arg UID="$(id -u)" --build-arg GID="$(id -g)" -t "$UBUNTU_IMAGE" -f "$SRC_AT/tools/release-image/Dockerfile.ubuntu" "$SRC_AT/tools/release-image" >> "$LOG" 2>&1 || fail "the Ubuntu build image couldn't be made"
+# (in_image with the Ubuntu image, its target and its Jato cache.)
+ubuntu() {
+    local IMAGE=$UBUNTU_IMAGE TARGET_AT=$UBUNTU_TARGET_AT JATO_CACHE_AT=$UBUNTU_JATO_AT
+    local -a JATO_BUDGET=(${UBUNTU_BUDGET[@]+"${UBUNTU_BUDGET[@]}"})
+    in_image "$@"
+}
+before_ubuntu=$(IN="jato stats --json" ubuntu 2>> "$LOG" | counts || true)
+t=$(date +%s)
+IN="jato build --release --workspace" ubuntu >> "$LOG" 2>&1 || fail "the Ubuntu release build failed (see $LOG)"
+ubuntu_s=$(($(date +%s) - t))
+say "the Ubuntu release, built in $ubuntu_s s: $(counts_said "$before_ubuntu" "$(IN="jato stats --json" ubuntu 2>> "$LOG" | counts || true)")"
+TIMES+=("Ubuntu build $ubuntu_s s")
+IN="rm -rf target/dist-ubuntu && tools/release.sh target/dist-ubuntu" ubuntu >> "$LOG" 2>&1 || fail "tools/release.sh failed in Ubuntu (see $LOG)"
+out=$($DOCKER run --rm "${NOPROXY[@]}" "${CONTAINER_OPTS[@]}" -v "$UBUNTU_TARGET_AT/dist-ubuntu:/dist:ro" -v "$SRC_AT/tools/dev/deb-install-check.sh:/c.sh:ro" ubuntu:26.04 bash /c.sh 2>&1 | tail -40) || true
+echo "$out" >> "$LOG"
+echo "$out" | grep -q "^deb-install-check: .* find every library and symbol" || fail "the Ubuntu packages don't install whole: $(echo "$out" | tail -3 | tr '\n' ' ')"
+say "Ubuntu 26.04: $(echo "$out" | grep '^installed ' | tr '\n' ' ')$(echo "$out" | grep '^deb-install-check: ' | sed 's/^deb-install-check: //')"
+rm -rf "$WORK/target/dist-ubuntu"
+if [ -n "$MACHINE" ]; then
+    guest cp -a "$UBUNTU_TARGET_AT/dist-ubuntu" "$WORK/target/" >> "$LOG" 2>&1 || fail "the Ubuntu packages couldn't be copied out of the machine (see $LOG)"
+else
+    cp -a "$UBUNTU_TARGET_AT/dist-ubuntu" "$WORK/target/"
+fi
+DEBS=()
+for deb in "$WORK"/target/dist-ubuntu/olo_*.deb "$WORK"/target/dist-ubuntu/olo-wallpapers_*.deb; do
+    [ -s "$deb" ] && [ -s "$deb.sha256" ] || fail "tools/release.sh in Ubuntu didn't make $(basename "$deb") and its .sha256"
+    DEBS+=("$deb" "$deb.sha256")
+done
+[ ${#DEBS[@]} = 4 ] || fail "tools/release.sh in Ubuntu made ${#DEBS[@]} package files, not olo and olo-wallpapers with their sums"
+FILES+=("${DEBS[@]}")
+say "the Ubuntu packages: $(du -ch "${DEBS[@]}" | tail -1 | cut -f1); ${#FILES[@]} files in all"
+lap "Ubuntu packages"
 # (The machine's part is done: put away now, its kept disk with it.)
 machine_end
 lap "machine put away"

@@ -32,6 +32,16 @@ fn finding(id: &str, severity: Severity, title: &str, detail: &str, fix: Option<
 }
 
 pub fn report() -> Report {
+    // `OLO_DOCTOR_DEMO=ubuntu` and `ubuntu-one`: a packaged install on
+    // Ubuntu with needed packages removed after it (several, and one).
+    if let Ok(which @ ("ubuntu" | "ubuntu-one")) = std::env::var("OLO_DOCTOR_DEMO").as_deref() {
+        let missing: &[&str] = if which == "ubuntu" { &["libinput10", "libseat1", "libpipewire-0.3-0t64"] } else { &["libseat1"] };
+        let mut r = Report::default();
+        r.findings.push(crate::checks::ubuntu_packages_missing(missing));
+        r.fine.push(Fine { title: "Olo is installed by its Ubuntu package".into(), detail: "Version 2026.12.10.201436+g08830af0~ubuntu26.04, installed with apt.".into() });
+        r.sort();
+        return r;
+    }
     if std::env::var("OLO_DOCTOR_DEMO").as_deref() == Ok("pqc") {
         let fixed = FIXED.lock().unwrap_or_else(PoisonError::into_inner).clone();
         let a = crate::pqc::demo_audit();

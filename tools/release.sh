@@ -46,15 +46,18 @@
 set -eu
 cd "$(dirname "$0")/.."
 OUT=${1:-target/dist}
+# The build's programs: where cargo put them (CARGO_TARGET_DIR, as in a
+# release container that keeps its build cache outside the tree).
+REL=${CARGO_TARGET_DIR:-target}/release
 ARCH=$(uname -m)
 VERSION="${OLO_RELEASE_VERSION:-$(date -u +%Y.%m.%d)-$(git rev-parse --short=8 HEAD)}"
-if [ -x target/release/olo-armada ]; then
-    sh tools/verify-armada-elevation.sh target/release/olo-armada target/elevation/release
+if [ -x "$REL"/olo-armada ]; then
+    sh tools/verify-armada-elevation.sh "$REL"/olo-armada target/elevation/release
 fi
 STAGE="$OUT/stage"
 rm -rf "$STAGE"
 mkdir -p "$STAGE/olo/bin" "$STAGE/olo/share/olo/themes" "$STAGE/olo/system"
-for b in target/release/olo-*; do
+for b in "$REL"/olo-*; do
     [ -x "$b" ] && [ -f "$b" ] || continue
     name=$(basename "$b")
     # (Not the scheduler, scx_lavd as Olo carries it: a GPL program is
@@ -67,12 +70,12 @@ for b in target/release/olo-*; do
     case "$name" in *.*) continue ;; olo-installer | olo-scx-lavd | olo-rex-link) continue ;; esac
     strip --strip-debug -o "$STAGE/olo/bin/$name" "$b"
 done
-strip --strip-debug -o "$STAGE/olo/bin/pam_olo_keyring.so" target/release/libpam_olo_keyring.so
+strip --strip-debug -o "$STAGE/olo/bin/pam_olo_keyring.so" "$REL"/libpam_olo_keyring.so
 # Face unlock's PAM module, beside the programs, where Preferences ▸
 # Security looks for it to install (with olo-faced and the models,
 # share/olo/face): a released Olo had neither, and its Face Unlock
 # said "isn't in this build".
-strip --strip-debug -o "$STAGE/olo/bin/libpam_olo_face.so" target/release/libpam_olo_face.so
+strip --strip-debug -o "$STAGE/olo/bin/libpam_olo_face.so" "$REL"/libpam_olo_face.so
 # Olo's data, as an upgrade installs it (crates/session/src/upgrade.rs,
 # sync_data), never a folder whole: the tree also holds what the
 # pictures are made from (data/icons/src, the wallpapers' src: 2.5 GB,
@@ -115,26 +118,40 @@ tar -C "$STAGE" --owner=0 --group=0 --numeric-owner --sort=name -cf - olo | zstd
 # (The pictures are compressed already: packed fast.)
 WALLPAPERS="olo-wallpapers-$VERSION.tar.zst"
 tar -C "$OUT/stage-wallpapers" --owner=0 --group=0 --numeric-owner --sort=name -cf - olo | zstd -q -3 -T0 -o "$OUT/$WALLPAPERS" -f
+# Ubuntu's packages, from the same staged trees, where the build was made
+# on Ubuntu 26.04 (its programs link Ubuntu's glibc and libraries: a
+# Fedora build's would not start there). crates/deb,
+# docs/designs/deb-package.md. The version orders by the time as well as
+# the day (two releases a day are common) and names the Ubuntu it is for.
+# (Read, not sourced: os-release has a VERSION of its own.)
+OS_ID=$(sed -n 's/^ID=//p' /etc/os-release 2>/dev/null | tr -d '"')
+OS_VERSION=$(sed -n 's/^VERSION_ID=//p' /etc/os-release 2>/dev/null | tr -d '"')
+if [ -x "$REL"/olo-deb ] && [ "$OS_ID" = ubuntu ] && [ "$OS_VERSION" = 26.04 ]; then
+    "$REL"/olo-deb --stage "$STAGE/olo" --wallpapers "$OUT/stage-wallpapers/olo" \
+        --version "$(date -u +%Y.%m.%d.%H%M%S)+g$(git rev-parse --short=8 HEAD)~ubuntu26.04" --arch "$ARCH" \
+        --maintainer "$(git log -1 --format='%an <%ae>')" --mtime "$(git log -1 --format=%ct)" --out "$OUT"
+    (cd "$OUT" && for deb in olo_*.deb olo-wallpapers_*.deb; do sha256sum "$deb" > "$deb.sha256"; done)
+fi
 rm -rf "$OUT/stage-wallpapers"
 (cd "$OUT" && sha256sum "$BUNDLE" "$WALLPAPERS" > "$BUNDLE.sha256")
 (cd "$OUT" && sha512sum "$BUNDLE" "$WALLPAPERS" > "$BUNDLE.sha512")
 # (A GitHub release takes files under 2 GiB.)
-for f in "$BUNDLE" "$WALLPAPERS"; do
+for f in "$BUNDLE" "$WALLPAPERS" $(cd "$OUT" && ls olo_*.deb olo-wallpapers_*.deb 2>/dev/null); do
     SIZE=$(stat -c %s "$OUT/$f")
     if [ "$SIZE" -ge 2147483648 ]; then
         echo "release.sh: $f is $SIZE bytes: 2 GiB or more, which GitHub won't take" >&2
         exit 1
     fi
 done
-strip --strip-debug -o "$OUT/olo-installer-$ARCH" target/release/olo-installer
+strip --strip-debug -o "$OUT/olo-installer-$ARCH" "$REL"/olo-installer
 (cd "$OUT" && sha256sum "olo-installer-$ARCH" > "olo-installer-$ARCH.sha256")
 (cd "$OUT" && sha512sum "olo-installer-$ARCH" > "olo-installer-$ARCH.sha512")
 # Standalone Olo Agent Armada desktop AppImage (for non-Olo Linux Wayland desktops)
 # plus host daemon (`olo-armadad`) and `oa` CLI binaries.
-if [ -x target/release/olo-armada ] && [ -f target/release/olo-armada ]; then
+if [ -x "$REL"/olo-armada ] && [ -f "$REL"/olo-armada ]; then
     APPIMG="Olo-Agent-Armada-$ARCH.AppImage"
     rc=0
-    bash tools/package-armada-appimage.sh target/release/olo-armada "$OUT/$APPIMG" || rc=$?
+    bash tools/package-armada-appimage.sh "$REL"/olo-armada "$OUT/$APPIMG" || rc=$?
     if [ "$rc" -eq 0 ]; then
         (cd "$OUT" && sha256sum "$APPIMG" > "$APPIMG.sha256" && sha512sum "$APPIMG" > "$APPIMG.sha512")
     elif [ "$rc" -eq 3 ] || [ "$rc" -eq 4 ]; then
@@ -147,15 +164,15 @@ fi
 # for its own machine where those weren't made (it runs only where the C
 # library is as new as this one's).
 for host in x86_64 aarch64; do
-    carried="target/armadad/$host-unknown-linux-musl/$host-unknown-linux-musl/release"
+    carried="${CARGO_TARGET_DIR:-target}/armadad/$host-unknown-linux-musl/$host-unknown-linux-musl/release"
     for pair in "olo-armadad:olo-armadad-linux-$host" "oa:oa-linux-$host"; do
         name="${pair%%:*}"
         dst="${pair#*:}"
         if [ -x "$carried/$name" ] && [ -f "$carried/$name" ]; then
             cp "$carried/$name" "$OUT/$dst"
-        elif [ "$host" = "$ARCH" ] && [ -x "target/release/$name" ] && [ -f "target/release/$name" ]; then
+        elif [ "$host" = "$ARCH" ] && [ -x "$REL/$name" ] && [ -f "$REL/$name" ]; then
             echo "release: no static $name for $host hosts (crates/armadad-carried: is zig installed?); publishing this computer's own" >&2
-            strip --strip-debug -o "$OUT/$dst" "target/release/$name"
+            strip --strip-debug -o "$OUT/$dst" "$REL/$name"
         else
             continue
         fi

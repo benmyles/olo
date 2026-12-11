@@ -1,0 +1,16 @@
+#!/bin/bash
+# The Ubuntu packages, installed as a person installs them: apt, in a
+# clean Ubuntu 26.04 container, then every program asked of the dynamic
+# linker (deb-install-check.sh, beside this, which the release's step 5b
+# runs too). Catches a dependency the package doesn't name (a library not
+# found) and a build that wants a newer glibc than Ubuntu's (a symbol
+# version not found).
+#
+#   tools/dev/deb-install-check DIST
+#
+# DIST holds tools/release.sh's olo_*.deb and olo-wallpapers_*.deb (built
+# in tools/release-image/Dockerfile.ubuntu).
+set -eu
+DIST=$(realpath "${1:?usage: tools/dev/deb-install-check DIST}")
+ls "$DIST"/olo_*.deb "$DIST"/olo-wallpapers_*.deb >/dev/null
+exec timeout 900 "${DOCKER:-docker}" run --rm -v "$DIST":/dist:ro -v "$(dirname "$(realpath "$0")")/deb-install-check.sh":/c.sh:ro ubuntu:26.04 bash /c.sh

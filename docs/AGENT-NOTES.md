@@ -2584,6 +2584,24 @@ row for it has how it stands now):
   1; a `parser.c` comes to about a fifth of its size compiled. They are
   read from disk only where used.
 
+- **Building Olo on an Ubuntu 26.04 computer with no jato or mold**
+  (2026-12-10, the `deb-package-design` branch). `.cargo/config.toml`
+  links with mold, so cargo on such a host fails every build script
+  ("collect2: fatal error: cannot find 'ld'"). Build in the release's
+  Ubuntu image instead (`docker build -f
+  tools/release-image/Dockerfile.ubuntu`), the tree mounted at its own
+  path with `--user "$(id -u):$(id -g)"` and the host's cargo registry
+  at `/home/builder/.cargo/registry`: what it builds runs on the host,
+  the same Ubuntu, so `tsession` can use it. HACKING lets cargo stand in
+  where jato isn't installed.
+- **`olo-session --version` starts a session.** It is not a kit
+  program, and the kit's refusal of `--version` doesn't reach it: ask
+  the dynamic linker (`ldd -r`) to check it starts, as
+  `tools/dev/deb-install-check.sh` does.
+- **Doctor's `an_accounts_processes_let_lock_memory` fails in a
+  container**, where pid 1 isn't root's: not a fault of the change
+  being tested.
+
 ## Measuring
 
 - **Which programs have a maker's libraries loaded: `/proc/PID/maps`.**

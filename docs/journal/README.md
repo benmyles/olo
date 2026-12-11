@@ -176,6 +176,11 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-10
 
+### Doctor: Ubuntu packages Olo needs
+
+*22:21* — Where Olo's Ubuntu package installed it, Doctor reads dpkg's record and names each needed package that isn't installed, with apt's command on a line of its own (OLO_DOCTOR_DEMO=ubuntu).
+
+![Doctor: Ubuntu packages Olo needs](2026-12-10/222134-doctor-ubuntu-packages-olo-needs.png)
 ### Olo Agent Armada: project sidebar filter, tree folding, and stopped-row hiding
 
 *23:40* — The project sidebar adds a compact filter field and Filter menu above the tree, hides stopped agents by default with a hidden-count strip below the list, and lets parents fold with disclosure latches while hoisting warning and error marks from hidden descendants. Agent Screens uses the same filter control and hides stopped screens by default.
