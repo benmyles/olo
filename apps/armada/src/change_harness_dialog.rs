@@ -47,8 +47,14 @@ impl HarnessDialog {
             let cli = available.iter().position(|cli| *cli == agent.cli).unwrap_or(0);
             let custom = cx.new_view(|_| TextField::new().name("Custom Model").hint("As its harness names it"));
             cx.subscribe(&custom, |this: &mut Self, ev: &TextFieldEvent, cx| {
-                if matches!(ev, TextFieldEvent::Entered) && this.review.is_none() {
-                    this.message(Msg::Review, cx);
+                match ev {
+                    TextFieldEvent::Entered if this.review.is_none() => this.message(Msg::Review, cx),
+                    TextFieldEvent::Changed if !this.busy && this.review.is_none() => {
+                        if this.error.take().is_some() {
+                            cx.invalidate();
+                        }
+                    }
+                    _ => {}
                 }
             });
             let mut dialog = Self { conn, agent, available, cli, model: 0, effort: 0, custom, review: None, busy: false, error: None };
@@ -60,9 +66,11 @@ impl HarnessDialog {
     fn pick_entry_model(&mut self, cx: &mut Cx<Self>) {
         self.model = 0;
         self.effort = 0;
-        let Some(cli) = self.available.get(self.cli).copied().filter(|cli| *cli == self.agent.cli) else { return };
-        let model = self.agent.model.as_deref();
-        self.model = model_presets(cli).iter().position(|(_, value)| *value == model).unwrap_or_else(|| model_presets(cli).len() - 1);
+        let same_harness = self.available.get(self.cli).copied().filter(|cli| *cli == self.agent.cli);
+        let model = same_harness.and(self.agent.model.as_deref());
+        if let Some(cli) = same_harness {
+            self.model = model_presets(cli).iter().position(|(_, value)| *value == model).unwrap_or_else(|| model_presets(cli).len() - 1);
+        }
         self.custom.update(cx, |field, cx| field.set_text(model.unwrap_or_default().to_owned(), cx));
     }
 
@@ -187,8 +195,9 @@ impl HarnessDialog {
     }
 
     fn fields(&self, cx: &mut Cx<Self>) -> Element {
+        let divider = divider_for(&["Harness:", "Model:", "Effort:", "Custom Model"]);
         let select = |id, label, choices: Vec<SharedString>, picked| {
-            MenuField::new(id, choices, picked).label(label).divider(divider_for(&["Harness:", "Model:", "Effort:"])).width(520.0).enabled(!self.busy)
+            MenuField::new(id, choices, picked).label(label).divider(divider).width(520.0).enabled(!self.busy)
         };
         let mut block = div().flex().flex_col().gap(px(m::SPACING)).w_full()
             .child(StringView::new(tr!("{} · {}", self.agent.handle, self.agent.cli.display_name())).bold(true).wrap(true));
@@ -199,7 +208,7 @@ impl HarnessDialog {
             block = block.child(select("change-harness", "Harness:", harnesses, self.cli).on_change(cx.msg_with(|i: &usize| Msg::Harness(*i))))
                 .child(select("change-model", "Model:", models, self.model).on_change(cx.msg_with(|i: &usize| Msg::Model(*i))));
             if model_presets(cli)[self.model].1 == Some("") {
-                block = block.child(TextControl::new(cx, &self.custom).label("Custom Model").divider(divider_for(&["Custom Model"])));
+                block = block.child(TextControl::new(cx, &self.custom).label("Custom Model").divider(divider));
             }
             block = block.child(select("change-effort", "Effort:", efforts, self.effort).on_change(cx.msg_with(|i: &usize| Msg::Effort(*i))));
         } else {
