@@ -1095,7 +1095,7 @@ impl<B: Backend + 'static> AnvilState<B> {
                     .map(|g| olo_protocol::GpuInfo {
                         rendering: now.is_some() && (g.render == now || g.card == now),
                         queue_priority: priorities.iter().find(|(card, _)| Some(card) == g.card.as_ref()).map(|(_, highest)| *highest),
-                        scanout_only: g.render.is_none(),
+                        scanout_only: g.scanout_only,
                         pci: g.pci,
                         name: g.name,
                         driver: g.driver,

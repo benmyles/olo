@@ -925,7 +925,7 @@ fn fixed_facts() -> Vec<(&'static str, String)> {
     }
 
     // (GPUs that draw: an Apple silicon Mac's display controller is no GPU.)
-    let gpus: Vec<String> = olo_system::gpus::list().iter().filter(|g| g.render.is_some()).map(|g| gpu_words(&g.name)).filter(|n| !n.is_empty()).collect();
+    let gpus: Vec<String> = olo_system::gpus::list().iter().filter(|g| !g.scanout_only).map(|g| gpu_words(&g.name)).filter(|n| !n.is_empty()).collect();
     if !gpus.is_empty() {
         out.push(("Graphics", gpus.join(" and ")));
     }

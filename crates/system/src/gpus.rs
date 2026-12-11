@@ -28,6 +28,8 @@ pub struct Gpu {
     /// Its nodes: "/dev/dri/card1", "/dev/dri/renderD129".
     pub card: Option<PathBuf>,
     pub render: Option<PathBuf>,
+    /// The device is Apple's separate display controller.
+    pub scanout_only: bool,
     /// The display connectors wired to it ("eDP-1", "HDMI-A-2").
     pub connectors: Vec<String>,
     /// Its folder in sysfs.
@@ -37,16 +39,6 @@ pub struct Gpu {
 impl Gpu {
     pub fn maker(&self) -> &'static str {
         self.maker
-    }
-}
-
-/// A device tree's maker: the vendor part of the first of its
-/// `compatible` strings ("apple,agx-t6000"), for the makers Olo knows.
-fn tree_maker(device: &Path) -> Option<&'static str> {
-    let compatible = read(device.join("of_node/compatible"));
-    match compatible.split(',').next()? {
-        "apple" => Some("Apple"),
-        _ => None,
     }
 }
 
@@ -88,17 +80,17 @@ fn list_in(drm: &Path) -> Vec<Gpu> {
         let card_name = card.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let connectors = entries.iter().filter_map(|p| p.file_name()?.to_str()?.strip_prefix(&format!("{card_name}-")).map(str::to_owned)).collect();
         let render = std::fs::read_dir(device.join("drm")).into_iter().flatten().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).find(|n| n.starts_with("renderD"));
-        let (m, name) = if vendor == 0 && product == 0 {
-            // No PCI ids: a device tree's. A card with no render node is a
-            // display controller, showing what another card draws.
-            let m = tree_maker(&device).unwrap_or("GPU");
-            let name = match (render.is_some(), m) {
-                (true, "GPU") => "GPU".to_owned(),
-                (true, m) => format!("{m} GPU"),
-                (false, "GPU") => "Display controller".to_owned(),
-                (false, m) => format!("{m} display controller"),
+        let (m, name, scanout_only) = if vendor == 0 && product == 0 {
+            let compatible = read(device.join("of_node/compatible"));
+            let apple_display = compatible.split('\0').any(|id| id == "apple,display-subsystem");
+            let (m, name) = if apple_display {
+                ("Apple", "Apple display controller")
+            } else if compatible.split('\0').any(|id| id.starts_with("apple,")) {
+                ("Apple", "Apple GPU")
+            } else {
+                ("GPU", "GPU")
             };
-            (m, name)
+            (m, name.to_owned(), apple_display)
         } else {
             let m = maker(vendor);
             let name = match pci_name(vendor, product) {
@@ -106,7 +98,7 @@ fn list_in(drm: &Path) -> Vec<Gpu> {
                 Some(model) => format!("{m} {model}"),
                 None => format!("{m} GPU"),
             };
-            (m, name)
+            (m, name, false)
         };
         out.push(Gpu {
             pci,
@@ -118,6 +110,7 @@ fn list_in(drm: &Path) -> Vec<Gpu> {
             boot: read(device.join("boot_vga")).trim() == "1",
             card: Some(PathBuf::from("/dev/dri").join(&card_name)),
             render: render.map(|r| PathBuf::from("/dev/dri").join(r)),
+            scanout_only,
             connectors,
             sysfs: device,
         });
@@ -300,8 +293,8 @@ mod tests {
     /// Terminal's summary), and the order stays the directory's.
     #[test]
     fn a_macs_gpu_and_display_controller() {
-        let root = Path::new("/var/tmp").join(format!("olo-gpus-mac-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let scratch = tempfile::tempdir().unwrap();
+        let root = scratch.path();
         let (drm, soc) = (root.join("class/drm"), root.join("devices/platform/soc"));
         let card = |n: &str, dir: &str, compatible: &str, nodes: &[&str], connectors: &[&str]| {
             let device = soc.join(dir);
@@ -318,12 +311,21 @@ mod tests {
         };
         card("card1", "406400000.gpu", "apple,agx-t6000\0apple,agx-g13x\0", &["card1", "renderD128"], &[]);
         card("card2", "soc:display-subsystem", "apple,display-subsystem\0", &["card2", "controlD66"], &["eDP-1", "HDMI-A-1"]);
+        card("card3", "0000:00:02.0", "", &[], &["DP-1"]);
+        let pci = soc.join("0000:00:02.0");
+        std::fs::write(pci.join("vendor"), "0x8086\n").unwrap();
+        std::fs::write(pci.join("device"), "0xffff\n").unwrap();
+        // The DRM directory cannot be read as a directory for this card.
+        std::fs::write(pci.join("drm"), "").unwrap();
         let gpus = list_in(&drm);
-        let _ = std::fs::remove_dir_all(&root);
-        let seen: Vec<_> = gpus.iter().map(|g| (g.pci.as_str(), g.name.as_str(), g.maker(), g.render.is_some(), g.connectors.clone())).collect();
+        let seen: Vec<_> = gpus.iter().map(|g| (g.pci.as_str(), g.name.as_str(), g.maker(), g.render.is_some(), g.scanout_only, g.connectors.clone())).collect();
         assert_eq!(
             seen,
-            [("406400000.gpu", "Apple GPU", "Apple", true, vec![]), ("soc:display-subsystem", "Apple display controller", "Apple", false, vec!["HDMI-A-1".to_owned(), "eDP-1".to_owned()]),]
+            [
+                ("406400000.gpu", "Apple GPU", "Apple", true, false, vec![]),
+                ("soc:display-subsystem", "Apple display controller", "Apple", false, true, vec!["HDMI-A-1".to_owned(), "eDP-1".to_owned()]),
+                ("0000:00:02.0", "Intel GPU", "Intel", false, false, vec!["DP-1".to_owned()]),
+            ]
         );
     }
 

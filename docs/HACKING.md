@@ -14486,11 +14486,11 @@ primary GPU (the one the computer started on) and copied. A second
 GPU's own displays are composed at 8-bit (10-bit there is untried).
 Windows' buffers from another GPU are copied to the one that shows
 them (below). Display's Graphics box (two or more GPUs,
-`Request::Gpus`: `olo_system::gpus`) says what each drives. A display
-controller with no GPU of its own (an Apple silicon Mac's `apple-drm`,
-beside its GPU `asahi`: no render node, no PCI ids) is no second GPU:
-`GpuInfo::scanout_only`, left out of the box and of Terminal's summary.
-A card on no PCI bus is named from its device tree's `compatible`
+`Request::Gpus`: `olo_system::gpus`) says what each drives. The
+`apple,display-subsystem` compatible identifies Apple's separate display
+controller. Display and Terminal omit it from their GPU lists, and Power
+labels it Display. Other cards keep their names when their render nodes
+can't be read. A card on no PCI bus is named from its device tree's `compatible`
 ("Apple GPU", "Apple display controller"); both of that Mac's were
 "GPU GPU" before (2026-12-11), each listed as "Second".
 
