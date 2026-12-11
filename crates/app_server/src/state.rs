@@ -374,7 +374,11 @@ pub struct AnvilState<BackendData: Backend + 'static> {
     /// typing is taken (security_key.rs), and their touches.
     pub security_key_ids: Vec<(u32, u32)>,
     pub security_key_taps: crate::security_key::Taps,
-    /// A Magic Keyboard's Globe key, pressed alone (apple_keys.rs).
+    /// Keyboards with Apple's 2021 top row (a Magic Keyboard, a
+    /// MacBook's own: their product and vendor ids), known as each came
+    /// (apple_keys.rs): their Do Not Disturb key isn't a sleep key.
+    pub apple_row_ids: Vec<(u32, u32)>,
+    /// Their Globe key, pressed alone (apple_keys.rs).
     pub globe: crate::apple_keys::Globe,
     /// The display a workspace was last switched on (its connector): the
     /// active one while no window has the focus.
@@ -790,9 +794,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
     pub fn issue_launch_token(&mut self, pid: i32) -> Option<(String, String)> {
         let display = self.socket_name.clone().filter(|_| pid > 0)?;
         let output = self.active_output()?;
-        self.xdg_activation_state.retain_tokens(|_, data| {
-            data.user_data.get::<LaunchPlace>().is_none() || data.timestamp.elapsed() < LAUNCH_TOKEN_LIFETIME
-        });
+        self.xdg_activation_state.retain_tokens(|_, data| data.user_data.get::<LaunchPlace>().is_none() || data.timestamp.elapsed() < LAUNCH_TOKEN_LIFETIME);
         if self.xdg_activation_state.tokens().filter(|(_, data)| data.user_data.get::<LaunchPlace>().is_some()).count() >= MAX_LAUNCH_TOKENS {
             return None;
         }
@@ -832,9 +834,7 @@ impl<BackendData: Backend> XdgActivationHandler for AnvilState<BackendData> {
         if let Some(place) = token_data.user_data.get::<LaunchPlace>() {
             if token_data.timestamp.elapsed() < LAUNCH_TOKEN_LIFETIME
                 && surface.client().and_then(|c| client_pid(&c, &self.display_handle)) == Some(place.pid)
-                && let Some(window) = self.window_for_surface(&surface).or_else(|| {
-                    self.parked.0.borrow().iter().find(|w| w.wl_surface().is_some_and(|s| *s == surface)).cloned()
-                })
+                && let Some(window) = self.window_for_surface(&surface).or_else(|| self.parked.0.borrow().iter().find(|w| w.wl_surface().is_some_and(|s| *s == surface)).cloned())
                 && !window.meta().placed.get()
                 && window.0.toplevel().is_some_and(|t| t.parent().is_none())
             {
@@ -1479,6 +1479,7 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
             rescue_chord: Default::default(),
             security_key_ids: Vec::new(),
             security_key_taps: Default::default(),
+            apple_row_ids: Vec::new(),
             globe: Default::default(),
             last_display: None,
             pressed_display: None,
@@ -1957,8 +1958,9 @@ pub trait Backend {
         Vec::new()
     }
     /// The keyboards plugged in, by name (with letter keys: not the power
-    /// button's or the lid's pseudo-keyboards).
-    fn keyboards(&self) -> Vec<String> {
+    /// button's or the lid's pseudo-keyboards), and whether each has
+    /// Apple's top row (apple_keys.rs).
+    fn keyboards(&self) -> Vec<(String, bool)> {
         Vec::new()
     }
     /// The GPU it composes with, by its render node (a session's only).

@@ -18,6 +18,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Calendar replied before Save](2026-12-11/113051-calendar-reply-before-save-was-required.png)
 
+### Keyboard ▸ Keyboards: a MacBook's own keyboard
+
+*10:16* — A MacBook's built-in keyboard (here an M1 Pro's, "Apple SPI Keyboard") has the Magic Keyboards' top row: it now has its own box, first, with its F-keys setting; the Globe key's setting, one for every Apple keyboard, is shown once.
+
+![Keyboard ▸ Keyboards: a MacBook's own keyboard](2026-12-11/101612-keyboard-keyboards-a-macbook-s-own-keyboard.png)
+
 ### Codex picker dismissals in Activity
 
 *09:03* — Activity shows how many times Armada dismissed the selected agent’s faster-model picker. In this fixture, sketches has two dismissals.

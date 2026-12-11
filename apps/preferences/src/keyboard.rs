@@ -29,7 +29,15 @@ pub struct State {
     pub shortcuts: crate::shortcuts::State,
     /// The keyboards plugged in (app_server's `Request::Keyboards`, again
     /// as they come and go): None until it says.
-    keyboards: Arc<Mutex<Option<Vec<String>>>>,
+    keyboards: Arc<Mutex<Option<Plugged>>>,
+}
+
+/// The keyboards plugged in, as app_server lists them.
+#[derive(Debug, Clone, Default, PartialEq)]
+struct Plugged {
+    names: Vec<String>,
+    /// Those with Apple's top row (a Magic Keyboard's, a MacBook's own).
+    fn_row: Vec<String>,
 }
 
 impl State {
@@ -72,12 +80,14 @@ const LAYOUTS: &[(&str, &str)] = &[
 
 /// The keyboards plugged in, kept up to date on a thread (subscribed to
 /// app_server's device events before asking, as Touchpad's devices are).
-fn watch_keyboards(proxy: olo_kit::Proxy) -> Arc<Mutex<Option<Vec<String>>>> {
-    let shared: Arc<Mutex<Option<Vec<String>>>> = Default::default();
+fn watch_keyboards(proxy: olo_kit::Proxy) -> Arc<Mutex<Option<Plugged>>> {
+    let shared: Arc<Mutex<Option<Plugged>>> = Default::default();
     // Tests (the layout lint), and a look headless (`OLO_KEYBOARDS_DEMO`):
-    // a laptop's and an Apple one, named as they come.
+    // a MacBook's own and a Magic Keyboard, named as they come, both
+    // with Apple's row.
     if cfg!(test) || std::env::var_os("OLO_KEYBOARDS_DEMO").is_some() {
-        *shared.lock().unwrap() = Some(vec![BUILT_IN.into(), "Apple Inc. Magic Keyboard with Touch ID and Numeric Keypad".into()]);
+        let names: Vec<String> = vec!["Apple SPI Keyboard".into(), "Apple Inc. Magic Keyboard with Touch ID and Numeric Keypad".into()];
+        *shared.lock().unwrap() = Some(Plugged { fn_row: names.clone(), names });
         return shared;
     }
     let out = Arc::downgrade(&shared);
@@ -88,7 +98,7 @@ fn watch_keyboards(proxy: olo_kit::Proxy) -> Arc<Mutex<Option<Vec<String>>>> {
                 let events = Client::connect().ok().and_then(|c| c.into_events_of(&[EventKind::InputDevices]).ok());
                 let ask = || {
                     let names = Client::connect().ok().and_then(|mut c| match c.request(&Request::Keyboards) {
-                        Ok(Reply::Keyboards { names }) => Some(names),
+                        Ok(Reply::Keyboards { names, fn_row }) => Some(Plugged { names, fn_row }),
                         _ => None,
                     });
                     let Some(shared) = out.upgrade() else { return false };
@@ -119,13 +129,14 @@ fn watch_keyboards(proxy: olo_kit::Proxy) -> Arc<Mutex<Option<Vec<String>>>> {
     shared
 }
 
-/// A laptop's own keyboard, as the kernel names it (PS/2, through the
-/// keyboard controller).
-const BUILT_IN: &str = "AT Translated Set 2 keyboard";
+/// A laptop's own keyboard, as the kernel names it: a PC's (PS/2,
+/// through the keyboard controller), and a MacBook's on Apple silicon
+/// (Asahi's drivers: over SPI on M1, the DockChannel on M2 and later).
+const BUILT_IN: [&str; 3] = ["AT Translated Set 2 keyboard", "Apple SPI Keyboard", "Apple MTP keyboard"];
 
 /// What to call a keyboard.
 fn keyboard_name(name: &str) -> String {
-    if name == BUILT_IN { olo_kit::words::tr("Built-in Keyboard").into() } else { name.to_owned() }
+    if BUILT_IN.contains(&name) { olo_kit::words::tr("Built-in Keyboard").into() } else { name.to_owned() }
 }
 
 /// The Keyboards tab shown (the layout lint's).
@@ -138,8 +149,8 @@ pub fn keyboards_tab(st: &mut State) {
 const KEYBOARD_PICTURE: f32 = 64.0;
 
 /// A keyboard Olo knows: its picture beside what it is, and its Touch ID
-/// as it stands here.
-fn known_keyboard(ui: &mut Ui, model: &'static olo_protocol::keyboards::Model, name: &str) {
+/// as it stands here; the Globe key's setting if `globe` still holds it.
+fn known_keyboard(ui: &mut Ui, model: &'static olo_protocol::keyboards::Model, name: &str, globe: &mut bool) {
     use olo_kit::{canvas, widgets::StringView};
     let mut facts = vec![format!("{} {}", model.maker, model.model)];
     facts.push(if model.keypad { olo_kit::words::tr("full size, with a numeric keypad").into() } else { "compact".into() });
@@ -156,27 +167,35 @@ fn known_keyboard(ui: &mut Ui, model: &'static olo_protocol::keyboards::Model, n
             "Touch ID isn't used here: its sensor works only with the Mac it's paired to, whose Secure Enclave alone can read what it senses. Use the computer's own fingerprint reader, or your password."
         }
     });
+    let globe = model.fn_row && std::mem::take(globe);
     ui.bbox(model.name, |ui| {
         let words =
             div().flex_1().min_w_0().flex().flex_col().gap(px(m::TIGHT)).child(StringView::new(facts.join(" · ")).wrap(true)).children(touch_id.map(|t| StringView::new(t).dim(true).wrap(true)));
         ui.add(div().flex().flex_row().items_center().gap(px(m::SPACING)).child(picture).child(words));
         if model.fn_row {
-            // Its own: the top row's way round (by its name, as Alt and
-            // the Windows key), and the Globe key (every Apple keyboard).
-            let k = &ui.s.keyboard;
-            let (first, globe) = (k.fkeys_first.iter().any(|n| n == name), k.globe_emoji);
-            let key = name.to_owned();
-            ui.check("Use F1, F2, etc. as standard function keys", first, move |s, v| {
-                let list = &mut s.keyboard.fkeys_first;
-                list.retain(|n| *n != key);
-                if v {
-                    list.push(key.clone());
-                }
-            });
-            ui.note(if first { "Hold Fn (🌐) for what's printed on them: brightness, Mission Control, Spotlight, media and volume." } else { "Hold Fn (🌐) for F1 to F12." });
-            ui.check("Press 🌐 alone to show emoji", globe, |s, v| s.keyboard.globe_emoji = v);
+            apple_row(ui, name, globe);
         }
     });
+}
+
+/// A keyboard with Apple's top row: the row's way round (its own, by its
+/// name, as Alt and the Windows key), and, with `globe`, the Globe key's
+/// setting (every Apple keyboard's: shown once, in the first box).
+fn apple_row(ui: &mut Ui, name: &str, globe: bool) {
+    let k = &ui.s.keyboard;
+    let (first, emoji) = (k.fkeys_first.iter().any(|n| n == name), k.globe_emoji);
+    let key = name.to_owned();
+    ui.check("Use F1, F2, etc. as standard function keys", first, move |s, v| {
+        let list = &mut s.keyboard.fkeys_first;
+        list.retain(|n| *n != key);
+        if v {
+            list.push(key.clone());
+        }
+    });
+    ui.note(if first { "Hold Fn (🌐) for what's printed on them: brightness, Mission Control, Spotlight, media and volume." } else { "Hold Fn (🌐) for F1 to F12." });
+    if globe {
+        ui.check("Press 🌐 alone to show emoji", emoji, |s, v| s.keyboard.globe_emoji = v);
+    }
 }
 
 /// Each keyboard's own settings: Alt and the Windows key swapped, or not
@@ -189,16 +208,24 @@ fn keyboards(ui: &mut Ui, st: &State) {
     };
     let swapped = ui.s.keyboard.swap_alt_super.clone();
     // Those plugged in, then those set up and away (to undo).
-    let mut all: Vec<(String, bool)> = plugged.iter().map(|n| (n.clone(), true)).collect();
-    all.extend(swapped.iter().filter(|n| !plugged.contains(n)).map(|n| (n.clone(), false)));
+    let mut all: Vec<(String, bool)> = plugged.names.iter().map(|n| (n.clone(), true)).collect();
+    all.extend(swapped.iter().filter(|n| !plugged.names.contains(n)).map(|n| (n.clone(), false)));
     if all.is_empty() {
         ui.note("No keyboards are plugged in.");
         return;
     }
+    // The Globe key's setting, once: it is every Apple keyboard's.
+    let mut globe = true;
+    // A keyboard with Apple's row Olo has no picture of (a MacBook's own):
+    // first, in a box for the row.
+    for name in plugged.fn_row.iter().filter(|n| plugged.names.contains(n) && olo_protocol::keyboards::identify(n).is_none()) {
+        let globe = std::mem::take(&mut globe);
+        ui.bbox(&keyboard_name(name), |ui| apple_row(ui, name, globe));
+    }
     // Keyboards Olo knows: each in a box of its own, with its picture and
     // what it has.
-    for (name, model) in plugged.iter().filter_map(|n| olo_protocol::keyboards::identify(n).map(|m| (n, m))) {
-        known_keyboard(ui, model, name);
+    for (name, model) in plugged.names.iter().filter_map(|n| olo_protocol::keyboards::identify(n).map(|m| (n, m))) {
+        known_keyboard(ui, model, name, &mut globe);
     }
     ui.bbox("Swap Alt and the Windows Key", |ui| {
         for (name, here) in all {

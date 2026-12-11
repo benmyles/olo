@@ -953,6 +953,11 @@ pub enum Reply {
     },
     Keyboards {
         names: Vec<String>,
+        /// Those with Apple's top row (a Magic Keyboard's, a MacBook's
+        /// own on Apple silicon): media keys first, F1–F12 with Fn, and a
+        /// Globe key (`KeyboardSettings::fkeys_first`, `globe_emoji`).
+        #[serde(default)]
+        fn_row: Vec<String>,
     },
     Gpus {
         gpus: Vec<GpuInfo>,

@@ -816,16 +816,26 @@ impl Backend for UdevData {
         self.backends.iter().filter_map(|(node, backend)| Some((node.dev_path()?, backend.queue_priority?))).collect()
     }
 
-    fn keyboards(&self) -> Vec<String> {
+    fn keyboards(&self) -> Vec<(String, bool)> {
         // (KEY_A: a keyboard to type on; not a security key typing its
-        // codes.)
-        let mut names: Vec<String> = if self.input_thread.is_some() {
-            self.thread_keyboards.iter().filter(|d| d.has_key_a && !olo_protocol::keyboards::security_key(&d.name, d.vendor)).map(|d| d.name.clone()).collect()
+        // codes. Apple's row: its bus read when asked, never per key.)
+        let sys = std::path::Path::new("/sys");
+        let mut names: Vec<(String, bool)> = if self.input_thread.is_some() {
+            self.thread_keyboards
+                .iter()
+                .filter(|d| d.has_key_a && !olo_protocol::keyboards::security_key(&d.name, d.vendor))
+                .map(|d| (d.name.clone(), crate::apple_keys::has_apple_row(sys, &d.sysname, (d.product, d.vendor))))
+                .collect()
         } else {
-            self.keyboards.iter().filter(|d| d.keyboard_has_key(30) == Ok(true) && !olo_protocol::keyboards::security_key(&d.name(), d.id_vendor())).map(|d| d.name().to_string()).collect()
+            self.keyboards
+                .iter()
+                .filter(|d| d.keyboard_has_key(30) == Ok(true) && !olo_protocol::keyboards::security_key(&d.name(), d.id_vendor()))
+                .map(|d| (d.name().to_string(), crate::apple_keys::has_apple_row(sys, d.sysname(), (d.id_product(), d.id_vendor()))))
+                .collect()
         };
-        names.sort();
-        names.dedup();
+        // (Two of a name: one with the row says so.)
+        names.sort_by(|a, b| a.0.cmp(&b.0).then(b.1.cmp(&a.1)));
+        names.dedup_by(|a, b| a.0 == b.0);
         names
     }
 
@@ -1633,7 +1643,8 @@ pub fn run_udev() {
             // We try to initialize the primary node before others to make sure
             // any display only node can fall back to the primary node for rendering
             let primary_node = primary_gpu.node_with_type(NodeType::Primary).and_then(|node| node.ok());
-            let primary_device = udev_backend.device_list().find(|(device_id, _)| primary_node.map(|primary_node| *device_id == primary_node.dev_id()).unwrap_or(false) || *device_id == primary_gpu.dev_id());
+            let primary_device =
+                udev_backend.device_list().find(|(device_id, _)| primary_node.map(|primary_node| *device_id == primary_node.dev_id()).unwrap_or(false) || *device_id == primary_gpu.dev_id());
 
             if let Some((device_id, path)) = primary_device {
                 // A GPU without displays (Apple silicon's asahi) has no modesetting:
@@ -1678,7 +1689,8 @@ pub fn run_udev() {
             {
                 #[allow(deprecated)]
                 let fps_image = image::io::Reader::with_format(std::io::Cursor::new(FPS_NUMBERS_PNG), image::ImageFormat::Png).decode().unwrap();
-                let fps_texture = renderer.import_memory(&fps_image.to_rgba8(), Fourcc::Abgr8888, (fps_image.width() as i32, fps_image.height() as i32).into(), false).expect("Unable to upload FPS texture");
+                let fps_texture =
+                    renderer.import_memory(&fps_image.to_rgba8(), Fourcc::Abgr8888, (fps_image.width() as i32, fps_image.height() as i32).into(), false).expect("Unable to upload FPS texture");
 
                 for backend in state.backend_data.backends.values_mut() {
                     for surface in backend.surfaces.values_mut() {
@@ -3649,13 +3661,7 @@ mod tests {
             writer.set_nonblocking(true).unwrap();
             let (tx, rx) = smithay::reexports::calloop::channel::channel();
             let active = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-            let notifier = Self {
-                read_fd: std::os::fd::OwnedFd::from(reader),
-                tx,
-                rx,
-                active: active.clone(),
-                token: None,
-            };
+            let notifier = Self { read_fd: std::os::fd::OwnedFd::from(reader), tx, rx, active: active.clone(), token: None };
             (notifier, writer, active)
         }
     }
@@ -3666,7 +3672,12 @@ mod tests {
         type Ret = ();
         type Error = std::io::Error;
 
-        fn process_events<F>(&mut self, readiness: smithay::reexports::calloop::Readiness, token: smithay::reexports::calloop::Token, mut callback: F) -> std::io::Result<smithay::reexports::calloop::PostAction>
+        fn process_events<F>(
+            &mut self,
+            readiness: smithay::reexports::calloop::Readiness,
+            token: smithay::reexports::calloop::Token,
+            mut callback: F,
+        ) -> std::io::Result<smithay::reexports::calloop::PostAction>
         where
             F: FnMut(Self::Event, &mut Self::Metadata) -> Self::Ret,
         {
@@ -3712,9 +3723,7 @@ mod tests {
             self.rx.register(poll, factory)?;
             let token = factory.token();
             self.token = Some(token);
-            unsafe {
-                poll.register(self.read_fd.as_fd(), smithay::reexports::calloop::Interest::READ, smithay::reexports::calloop::Mode::Level, token)
-            }
+            unsafe { poll.register(self.read_fd.as_fd(), smithay::reexports::calloop::Interest::READ, smithay::reexports::calloop::Mode::Level, token) }
         }
 
         fn reregister(&mut self, poll: &mut smithay::reexports::calloop::Poll, factory: &mut smithay::reexports::calloop::TokenFactory) -> smithay::reexports::calloop::Result<()> {
@@ -3814,8 +3823,11 @@ mod tests {
     /// causing the client's initial roundtrip to finish without dmabuf.
     #[test]
     fn client_connecting_during_seat_wait_binds_linux_dmabuf() {
-        use std::{io::Write as _, os::unix::net::{UnixListener, UnixStream}};
         use smithay::reexports::calloop::{Interest, Mode, PostAction, generic::Generic};
+        use std::{
+            io::Write as _,
+            os::unix::net::{UnixListener, UnixStream},
+        };
 
         let sock_path = std::env::temp_dir().join(format!("olo-udev-seat-dmabuf-{}.sock", std::process::id()));
         let _ = std::fs::remove_file(&sock_path);
