@@ -25289,19 +25289,19 @@ New Package
 Новый пакет
 
 Updated {n}
-Обновлено {n}
+other: Обновлено {n}
 
 Installed {n}
-Установлено {n}
+other: Установлено {n}
 
 Removed {n}
-Удалено {n}
+other: Удалено {n}
 
 Downgraded {n}
-Возвращено к предыдущей версии {n}
+other: Возвращено к предыдущей версии {n}
 
 Reinstalled {n}
-Переустановлено {n}
+other: Переустановлено {n}
 
 New moon
 Новолуние

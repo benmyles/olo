@@ -24815,19 +24815,19 @@ New Package
 Neues Paket
 
 Updated {n}
-{n} aktualisiert
+other: {n} aktualisiert
 
 Installed {n}
-{n} installiert
+other: {n} installiert
 
 Removed {n}
-{n} entfernt
+other: {n} entfernt
 
 Downgraded {n}
-{n} zurückgestuft
+other: {n} zurückgestuft
 
 Reinstalled {n}
-{n} erneut installiert
+other: {n} erneut installiert
 
 New moon
 Neumond

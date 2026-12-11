@@ -24815,19 +24815,19 @@ New Package
 Nieuw pakket
 
 Updated {n}
-{n} bijgewerkt
+other: {n} bijgewerkt
 
 Installed {n}
-{n} geïnstalleerd
+other: {n} geïnstalleerd
 
 Removed {n}
-{n} verwijderd
+other: {n} verwijderd
 
 Downgraded {n}
-{n} teruggezet naar een vorige versie
+other: {n} teruggezet naar een vorige versie
 
 Reinstalled {n}
-{n} opnieuw geïnstalleerd
+other: {n} opnieuw geïnstalleerd
 
 New moon
 Nieuwe maan

@@ -24581,19 +24581,19 @@ New Package
 새 패키지
 
 Updated {n}
-{n}개 업데이트됨
+other: {n}개 업데이트됨
 
 Installed {n}
-{n}개 설치됨
+other: {n}개 설치됨
 
 Removed {n}
-{n}개 제거됨
+other: {n}개 제거됨
 
 Downgraded {n}
-{n}개 다운그레이드됨
+other: {n}개 다운그레이드됨
 
 Reinstalled {n}
-{n}개 재설치됨
+other: {n}개 재설치됨
 
 New moon
 삭

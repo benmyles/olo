@@ -24581,19 +24581,19 @@ New Package
 新規パッケージ
 
 Updated {n}
-{n} 件を更新
+other: {n} 件を更新
 
 Installed {n}
-{n} 件をインストール
+other: {n} 件をインストール
 
 Removed {n}
-{n} 件を削除
+other: {n} 件を削除
 
 Downgraded {n}
-{n} 件をダウングレード
+other: {n} 件をダウングレード
 
 Reinstalled {n}
-{n} 件を再インストール
+other: {n} 件を再インストール
 
 New moon
 新月

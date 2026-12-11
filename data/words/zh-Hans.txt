@@ -24581,19 +24581,19 @@ New Package
 新软件包
 
 Updated {n}
-已更新 {n} 个
+other: 已更新 {n} 个
 
 Installed {n}
-已安装 {n} 个
+other: 已安装 {n} 个
 
 Removed {n}
-已移除 {n} 个
+other: 已移除 {n} 个
 
 Downgraded {n}
-已降级 {n} 个
+other: 已降级 {n} 个
 
 Reinstalled {n}
-已重新安装 {n} 个
+other: 已重新安装 {n} 个
 
 New moon
 新月

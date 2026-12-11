@@ -7255,6 +7255,12 @@ above is of the days before). What met:
   each catalog has every word, `the_catalogs` fails when one doesn't, and
   a new word is put in with `words merge` for each language in the same
   commit as the code that says it.
+- **Count translations need a named form.** The runtime can read a bare
+  translation under a `{n}` key, so OS Updates’ history once passed
+  `the_catalogs` while `words merge` refused its catalogs. Use
+  `other: …` when the wording is the same for every count. The Rust
+  catalog test requires a named form, and `words self-test` validates
+  the checked-in translations through the merge command.
 - **A catalog's key is the English byte for byte, no-break spaces too**
   (2026-12-08): en.txt has "Claude\u00a0Code" and "{}\u00a0seconds"
   where a script of yours writes a plain space, and the entry you meant

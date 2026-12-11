@@ -24815,7 +24815,7 @@ New Package
 Nouveau paquet
 
 Updated {n}
-{n} mis à jour
+other: {n} mis à jour
 
 Installed {n}
 one: {n} installé

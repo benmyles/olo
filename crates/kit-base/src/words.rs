@@ -950,6 +950,9 @@ mod tests {
             };
             for (english, entry) in &words {
                 let wanted = parts(english);
+                if english.contains("{n}") {
+                    assert!(!entry.forms.is_empty(), "{}: “{english}” needs a named plural form", language.code);
+                }
                 // (By place, a translation may name its parts: {0} for the first {}.)
                 let own = |text: &str| {
                     let mut p = parts(text);
