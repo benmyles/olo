@@ -5642,6 +5642,27 @@ their host's"):
   `/usr/lib/modules/$(uname -r)/pkgbase` (`linux-zen`). Its mkinitcpio
   has Plymouth's hook already; its command line has `quiet` but no
   `splash`.
+- **pacman plans without root.** `pacman -Sup --print-format
+  '%n|%v|%r|%s' --dbpath COPY --logfile /dev/null` prints what `-Syu`
+  would do, as the person, given a folder whose `local` is a link to
+  pacman's and whose `sync` holds the lists (OS Updates' copy,
+  `~/.cache/olo/pacman`, so a check never leaves pacman's own lists
+  newer than its packages: a partial upgrade). Its `%s` is the
+  download, not the installed size. `-Rnsp` refuses ("'--nosave' and
+  '--print' may not be used together"): plan a removal with `-Rsp`.
+- **cachy-update is arch-update** (`/usr/share/arch-update/lib`): a
+  user timer, `arch-update.timer`, and a tray started from
+  `/etc/xdg/autostart` with no `OnlyShowIn` (Olo's session doesn't run
+  autostart files). OS Updates' Maintenance offers to turn the timer
+  off; Olo has no check of its own in the background, on Fedora
+  either, so with it off nothing says updates are waiting.
+- **To try OS Updates' Arch side headless**, give it a made-up root:
+  `OLO_PACMAN_ROOT=DIR` (an `etc/pacman.conf` with `SigLevel = Never`
+  and `file://` servers, a copy of `/var/lib/pacman/local`, the lists,
+  `etc/os-release`), `OLO_PACMAN=` a stand-in that prints `-Syu`'s
+  lines and runs `/usr/bin/pacman` for the rest, and
+  `OLO_UPDATES_HELPER=direct`. `olo-xdg`'s `what_olos_apps_open` fails
+  on this computer whatever the change: WPS Office claims .docx here.
 
 ## Rex over a slow link, tried here (2026-11-22)
 

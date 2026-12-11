@@ -159,7 +159,7 @@ fn remove(app: &mut OsUpdates, cx: &mut Cx<OsUpdates>) {
     let others: Vec<String> = app.repos.iter().filter(|o| o.repofile == r.repofile && o.id != r.id).map(|o| o.id.clone()).collect();
     if let Some(Some(pkg)) = app.r.owners.get(&r.repofile).cloned() {
         let title = format!("Remove {pkg}");
-        review::open(Plan { title: title.clone(), ops: vec![(Op::Remove, vec![pkg])], release: None, offline_only: false, comment: title }, cx.messenger());
+        review::open(Plan { title: title.clone(), ops: vec![(Op::Remove, vec![pkg])], release: None, offline_only: false, comment: title, arch: None }, cx.messenger());
         return;
     }
     let mut message = olo_kit::tr!("Its file, {}, is removed", r.repofile);
@@ -635,7 +635,7 @@ impl View for AddRepo {
                             return;
                         }
                         let title = olo_kit::words::tr("Add RPM Fusion").to_owned();
-                        review::open(Plan { title: title.clone(), ops: vec![(Op::Install, urls)], release: None, offline_only: false, comment: title }, self.to_main.clone());
+                        review::open(Plan { title: title.clone(), ops: vec![(Op::Install, urls)], release: None, offline_only: false, comment: title, arch: None }, self.to_main.clone());
                     }
                     _ => {
                         let Some((name, text, _)) = self.found.clone() else { return };

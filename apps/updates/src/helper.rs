@@ -1,22 +1,38 @@
-//! What the daemon has no call for: a .repo file written into
-//! /etc/yum.repos.d, or one taken away. As root: OS Updates' own program
-//! run again through pkexec (`olo-updates --helper`; polkit asks for the
-//! password with Olo's agent), handed one request as a JSON line on its
-//! input, answering with one. It does only those two things, in that one
-//! folder, and checks what it's handed itself: a file's name is a plain
-//! name ending .repo, its text a .repo file's (every repository saying
-//! where it's from), an existing file never written over; a file taken
-//! away is a .repo file directly in the folder, not a link.
+//! What needs root and has no daemon to ask. On Fedora: a .repo file
+//! written into /etc/yum.repos.d, or one taken away (DNF's daemon has no
+//! call for it). On Arch: pacman run to update the system, to remove
+//! packages nothing needs, and old packages taken out of its cache.
+//!
+//! As root: OS Updates' own program run again through pkexec
+//! (`olo-updates --helper`; polkit asks for the password with Olo's
+//! agent), handed one request as a JSON line on its input. A .repo
+//! request is answered with one line; a pacman one with each line pacman
+//! says, then how it ended, and its input closed early means Stop (passed
+//! on to pacman only while it downloads: `olo_pacman::run::execute`). It
+//! checks what it's handed itself: a .repo file's name is a plain name
+//! ending .repo, its text a .repo file's (every repository saying where
+//! it's from), an existing file never written over; a file taken away is
+//! a .repo file directly in the folder, not a link; a package's name is
+//! one pacman takes, never an option; a cached file is a package's (or
+//! its signature) directly in one of pacman.conf's cache folders, not a
+//! link. pacman is always /usr/bin/pacman, with pacman.conf's settings.
 //!
 //! Only from the person's own session at the computer, as Olo Doctor's
-//! helper. `OLO_UPDATES_HELPER=direct` does it as this user in the folder
-//! `OLO_UPDATES_REPOS_DIR` names instead (tests: `dnf-fake --repos` reads
-//! it); `=off` never.
+//! helper. `OLO_UPDATES_HELPER=direct` does it as this user instead: in
+//! the folder `OLO_UPDATES_REPOS_DIR` names (tests: `dnf-fake --repos`
+//! reads it), with the program `OLO_PACMAN` names under the made-up root
+//! `OLO_PACMAN_ROOT`; `=off` never.
 
 use std::{
     io::{BufRead, Write},
     path::{Path, PathBuf},
     process::{Command, Stdio},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
+    time::Duration,
 };
 
 use serde::{Deserialize, Serialize};
@@ -27,29 +43,48 @@ pub const REPOS_DIR: &str = "/etc/yum.repos.d";
 enum Request {
     Write { name: String, text: String },
     Remove { path: String },
+    Pacman(Pacman),
+}
+
+/// What pacman is asked to do.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub enum Pacman {
+    /// Update everything but these (`pacman -Syu --ignore`).
+    Upgrade { held: Vec<String> },
+    /// Remove these, and what only they needed (`pacman -Rns`).
+    Remove { names: Vec<String> },
+    /// Take these files out of pacman's cache.
+    Clean { files: Vec<String> },
 }
 
 #[derive(Debug, Serialize, Deserialize)]
 enum Reply {
+    /// A line pacman said.
+    Line(String),
     Done(String),
     Failed(String),
 }
 
+/// How a pacman request ended: the services still running a library it
+/// replaced (to restart), or the bytes it freed.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Ended {
+    pub services: Vec<String>,
+    pub freed: u64,
+}
+
 enum Way {
     Pkexec,
-    Direct(PathBuf),
+    Direct(Option<PathBuf>),
     Off(String),
 }
 
 fn way() -> Way {
     match std::env::var("OLO_UPDATES_HELPER").as_deref() {
-        Ok("direct") => match std::env::var("OLO_UPDATES_REPOS_DIR") {
-            Ok(d) if !d.is_empty() => Way::Direct(PathBuf::from(d)),
-            _ => Way::Off("OLO_UPDATES_HELPER=direct needs OLO_UPDATES_REPOS_DIR.".into()),
-        },
-        Ok("off") => Way::Off("Writing repositories is turned off here (OLO_UPDATES_HELPER).".into()),
-        _ if olo_system::dnf::real() && olo_system::env::at_the_computer() => Way::Pkexec,
-        _ => Way::Off("Repositories are added and removed only from the session at the computer.".into()),
+        Ok("direct") => Way::Direct(std::env::var("OLO_UPDATES_REPOS_DIR").ok().filter(|d| !d.is_empty()).map(PathBuf::from)),
+        Ok("off") => Way::Off("Changing the system is turned off here (OLO_UPDATES_HELPER).".into()),
+        _ if olo_system::dnf::real() && std::env::var_os("OLO_PACMAN_ROOT").is_none() && olo_system::env::at_the_computer() => Way::Pkexec,
+        _ => Way::Off("The system is changed only from the session at the computer.".into()),
     }
 }
 
@@ -57,7 +92,7 @@ fn way() -> Way {
 /// system's, or a test's (`OLO_UPDATES_HELPER=direct`).
 pub fn repos_dir() -> PathBuf {
     match way() {
-        Way::Direct(dir) => dir,
+        Way::Direct(Some(dir)) => dir,
         _ => PathBuf::from(REPOS_DIR),
     }
 }
@@ -73,9 +108,33 @@ pub fn remove_repo(path: &str) -> Result<(), String> {
 }
 
 fn ask(request: Request) -> Result<String, String> {
+    ask_hearing(request, &mut |_| {}, &AtomicBool::new(false))
+}
+
+/// Have pacman do `what`, as root: each line it says to `said`; `stop`
+/// asks it to stop (while that's safe). How it ended.
+pub fn pacman(what: Pacman, said: &mut dyn FnMut(&str), stop: &AtomicBool) -> Result<Ended, String> {
+    let r = ask_hearing(Request::Pacman(what), said, stop)?;
+    serde_json::from_str(&r).map_err(|e| format!("The helper’s answer couldn’t be read: {e}"))
+}
+
+/// `request` carried out as root (or as a test has it), each line said on
+/// the way to `said`; `stop` closes the helper's input, which it takes as
+/// Stop.
+fn ask_hearing(request: Request, said: &mut dyn FnMut(&str), stop: &AtomicBool) -> Result<String, String> {
     match way() {
         Way::Off(why) => Err(why),
-        Way::Direct(dir) => carry_out(&dir, request),
+        Way::Direct(dir) => match request {
+            Request::Pacman(what) => {
+                let root = PathBuf::from(std::env::var_os("OLO_PACMAN_ROOT").unwrap_or_else(|| "/".into()));
+                let program = std::env::var_os("OLO_PACMAN").map_or_else(|| PathBuf::from("pacman"), PathBuf::from);
+                carry_out_pacman(&root, &program, what, said, stop)
+            }
+            r => match dir {
+                Some(dir) => carry_out(&dir, r),
+                None => Err("OLO_UPDATES_HELPER=direct needs OLO_UPDATES_REPOS_DIR.".into()),
+            },
+        },
         Way::Pkexec => {
             let exe = std::env::current_exe().map_err(|e| e.to_string())?;
             // An upgrade replaced the program under us: its new self is at
@@ -92,23 +151,98 @@ fn ask(request: Request) -> Result<String, String> {
                 .map_err(|e| format!("pkexec couldn’t be started: {e}"))?;
             let mut line = serde_json::to_string(&request).map_err(|e| e.to_string())?;
             line.push('\n');
-            if let Some(mut input) = child.stdin.take() {
-                input.write_all(line.as_bytes()).map_err(|e| e.to_string())?;
+            let mut input = child.stdin.take();
+            if let Some(i) = input.as_mut() {
+                i.write_all(line.as_bytes()).map_err(|e| e.to_string())?;
             }
-            let mut answer = String::new();
-            if let Some(out) = child.stdout.take() {
-                let _ = std::io::BufReader::new(out).read_line(&mut answer);
+            let (tx, rx) = mpsc::channel::<String>();
+            let reader = child.stdout.take().map(|out| {
+                std::thread::spawn(move || {
+                    for l in std::io::BufReader::new(out).lines() {
+                        let Ok(l) = l else { break };
+                        if tx.send(l).is_err() {
+                            break;
+                        }
+                    }
+                })
+            });
+            let mut answer = None;
+            loop {
+                match rx.recv_timeout(Duration::from_millis(100)) {
+                    Ok(l) => match serde_json::from_str::<Reply>(l.trim()) {
+                        Ok(Reply::Line(l)) => said(&l),
+                        Ok(end) => answer = Some(end),
+                        Err(_) => {}
+                    },
+                    Err(mpsc::RecvTimeoutError::Timeout) => {}
+                    Err(mpsc::RecvTimeoutError::Disconnected) => break,
+                }
+                // Stop: its input closed.
+                if stop.load(Ordering::Relaxed) {
+                    input = None;
+                }
+            }
+            drop(input);
+            if let Some(r) = reader {
+                let _ = r.join();
             }
             let status = child.wait().map_err(|e| e.to_string())?;
-            match serde_json::from_str::<Reply>(answer.trim()) {
-                Ok(Reply::Done(s)) => Ok(s),
-                Ok(Reply::Failed(e)) => Err(e),
+            match answer {
+                Some(Reply::Done(s)) => Ok(s),
+                Some(Reply::Failed(e)) => Err(e),
                 // pkexec: 126 refused, 127 not authorized or cancelled.
-                Err(_) if matches!(status.code(), Some(126 | 127)) => Err("Not allowed (authentication was refused or cancelled).".into()),
-                Err(_) => Err("The helper didn’t answer.".into()),
+                _ if matches!(status.code(), Some(126 | 127)) => Err("Not allowed (authentication was refused or cancelled).".into()),
+                _ => Err("The helper didn’t answer.".into()),
             }
         }
     }
+}
+
+/// Do what pacman is asked, under `root` (`/`: this computer) with
+/// `program`, as root: each line it says to `said`.
+fn carry_out_pacman(root: &Path, program: &Path, what: Pacman, said: &mut dyn FnMut(&str), stop: &AtomicBool) -> Result<String, String> {
+    use olo_pacman::run;
+    let bad = |names: &[String]| names.iter().find(|n| !run::good_name(n)).cloned();
+    let ended = match what {
+        Pacman::Upgrade { held } => {
+            if let Some(n) = bad(&held) {
+                return Err(format!("“{n}” isn’t a package’s name."));
+            }
+            run::execute(program, &run::upgrade_args(&held), &mut |l, _| said(l), stop)?;
+            Ended { services: if root == Path::new("/") { olo_pacman::care::stale_services() } else { Vec::new() }, freed: 0 }
+        }
+        Pacman::Remove { names } => {
+            if names.is_empty() {
+                return Err("Nothing to remove.".into());
+            }
+            if let Some(n) = bad(&names) {
+                return Err(format!("“{n}” isn’t a package’s name."));
+            }
+            run::execute(program, &run::remove_args(&names), &mut |l, _| said(l), stop)?;
+            Ended::default()
+        }
+        Pacman::Clean { files } => {
+            let config = olo_pacman::Config::read(root).map_err(|e| format!("pacman.conf: {e}"))?;
+            let mut freed = 0;
+            for f in &files {
+                let p = Path::new(f);
+                let name = p.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+                let package = olo_pacman::care::package_file(name.strip_suffix(".sig").unwrap_or(name)).is_some();
+                if !package || !p.parent().is_some_and(|d| config.cache_dirs.iter().any(|c| c == d)) {
+                    return Err(format!("{f} isn’t a package in pacman’s cache."));
+                }
+                let Ok(meta) = p.symlink_metadata() else { continue };
+                if !meta.file_type().is_file() {
+                    return Err(format!("{f} isn’t a plain file."));
+                }
+                std::fs::remove_file(p).map_err(|e| format!("{f}: {e}"))?;
+                freed += meta.len();
+                said(&format!("removed {f}"));
+            }
+            Ended { services: Vec::new(), freed }
+        }
+    };
+    serde_json::to_string(&ended).map_err(|e| e.to_string())
 }
 
 /// Whether `name` is a plain .repo file's name.
@@ -119,6 +253,7 @@ fn good_name(name: &str) -> bool {
 /// Do what's asked, in `dir`.
 fn carry_out(dir: &Path, request: Request) -> Result<String, String> {
     match request {
+        Request::Pacman(_) => Err("Not a repository’s request.".into()),
         Request::Write { name, text } => {
             if !good_name(&name) {
                 return Err(format!("“{name}” isn’t a .repo file’s name."));
@@ -159,20 +294,37 @@ fn carry_out(dir: &Path, request: Request) -> Result<String, String> {
     }
 }
 
-/// `olo-updates --helper`: one request on its input, as root, answered.
+/// `olo-updates --helper`: one request on its input, as root, answered
+/// (a pacman one line by line; its input closing is Stop).
 pub fn serve() -> std::process::ExitCode {
     let mut line = String::new();
-    if std::io::stdin().lock().read_line(&mut line).is_err() {
+    let mut input = std::io::BufReader::new(std::io::stdin());
+    if input.read_line(&mut line).is_err() {
         return std::process::ExitCode::FAILURE;
     }
-    let reply = match serde_json::from_str::<Request>(line.trim()) {
-        Ok(r) => match carry_out(Path::new(REPOS_DIR), r) {
-            Ok(s) => Reply::Done(s),
-            Err(e) => Reply::Failed(e),
-        },
-        Err(e) => Reply::Failed(format!("Not a request: {e}")),
+    let send = |r: &Reply| {
+        let mut out = std::io::stdout().lock();
+        let _ = writeln!(out, "{}", serde_json::to_string(r).unwrap_or_default());
+        let _ = out.flush();
     };
-    println!("{}", serde_json::to_string(&reply).unwrap_or_default());
+    let result = match serde_json::from_str::<Request>(line.trim()) {
+        Ok(Request::Pacman(what)) => {
+            let stop = Arc::new(AtomicBool::new(false));
+            let s = stop.clone();
+            std::thread::spawn(move || {
+                let mut rest = Vec::new();
+                let _ = std::io::Read::read_to_end(&mut input, &mut rest);
+                s.store(true, Ordering::Relaxed);
+            });
+            carry_out_pacman(Path::new("/"), Path::new("/usr/bin/pacman"), what, &mut |l| send(&Reply::Line(l.to_owned())), &stop)
+        }
+        Ok(r) => carry_out(Path::new(REPOS_DIR), r),
+        Err(e) => Err(format!("Not a request: {e}")),
+    };
+    send(&match result {
+        Ok(s) => Reply::Done(s),
+        Err(e) => Reply::Failed(e),
+    });
     std::process::ExitCode::SUCCESS
 }
 
@@ -195,5 +347,51 @@ mod tests {
         assert!(carry_out(&dir, Request::Remove { path: "/etc/passwd".into() }).is_err());
         carry_out(&dir, Request::Remove { path }).unwrap();
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// What the helper runs as root for pacman, checked first: no option
+    /// passed off as a package's name, no file outside pacman's cache (or
+    /// not a package's) taken away, a link never followed; a good request
+    /// runs pacman with the update's arguments and says its lines.
+    #[test]
+    fn pacman_requests_are_checked() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let root = std::env::current_exe().unwrap().parent().unwrap().join(format!("olo-updates-pacman-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("etc")).unwrap();
+        std::fs::create_dir_all(root.join("var/cache/pacman/pkg")).unwrap();
+        std::fs::write(root.join("etc/pacman.conf"), "[options]\n[core]\n").unwrap();
+        let args = root.join("args");
+        let program = root.join("pacman");
+        std::fs::write(&program, format!("#!/bin/sh\necho \"$*\" > {}\necho 'upgrading bash...'\n", args.display())).unwrap();
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let stop = AtomicBool::new(false);
+        let run = |what: Pacman| {
+            let mut lines = Vec::new();
+            let r = carry_out_pacman(&root, &program, what, &mut |l| lines.push(l.to_owned()), &stop);
+            (r, lines)
+        };
+        let (r, _) = run(Pacman::Upgrade { held: vec!["--root=/tmp".into()] });
+        assert!(r.is_err(), "an option as a name");
+        let (r, _) = run(Pacman::Remove { names: vec!["-Syu".into()] });
+        assert!(r.is_err());
+        let (r, lines) = run(Pacman::Upgrade { held: vec!["linux-zen".into()] });
+        assert_eq!(serde_json::from_str::<Ended>(&r.unwrap()).unwrap(), Ended::default());
+        assert_eq!(lines, ["upgrading bash..."]);
+        assert_eq!(std::fs::read_to_string(&args).unwrap().trim(), "-Syu --noconfirm --noprogressbar --color never --ignore linux-zen");
+        // The cache: a package's file in it goes; anything else is refused.
+        let cache = root.join("var/cache/pacman/pkg");
+        std::fs::write(cache.join("bash-5.2-1-x86_64.pkg.tar.zst"), "12345").unwrap();
+        std::fs::write(cache.join("notes.txt"), "keep").unwrap();
+        std::os::unix::fs::symlink(&args, cache.join("evil-1-1-x86_64.pkg.tar.zst")).unwrap();
+        let path = |n: &str| cache.join(n).display().to_string();
+        assert!(run(Pacman::Clean { files: vec![path("notes.txt")] }).0.is_err());
+        assert!(run(Pacman::Clean { files: vec![args.display().to_string()] }).0.is_err());
+        assert!(run(Pacman::Clean { files: vec![path("evil-1-1-x86_64.pkg.tar.zst")] }).0.is_err(), "a link");
+        assert!(args.exists());
+        let (r, _) = run(Pacman::Clean { files: vec![path("bash-5.2-1-x86_64.pkg.tar.zst")] });
+        assert_eq!(serde_json::from_str::<Ended>(&r.unwrap()).unwrap().freed, 5);
+        assert!(!cache.join("bash-5.2-1-x86_64.pkg.tar.zst").exists() && cache.join("notes.txt").exists());
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

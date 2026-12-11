@@ -14,7 +14,7 @@ use olo_kit::{
 use olo_system::dnf::{Change2, Transaction};
 
 use crate::{
-    OsUpdates,
+    OsUpdates, arch,
     review::{self, Op, Plan},
     updates::{field, heading, text},
     words,
@@ -87,7 +87,7 @@ pub fn undo_plan(t: &Transaction) -> Plan {
         }
     }
     let title = olo_kit::tr!("Undo Transaction {}", t.id);
-    Plan { title: title.clone(), ops, release: None, offline_only: false, comment: title }
+    Plan { title: title.clone(), ops, release: None, offline_only: false, comment: title, arch: None }
 }
 
 pub fn message(app: &mut OsUpdates, msg: Msg, cx: &mut Cx<OsUpdates>) {
@@ -110,18 +110,25 @@ pub fn command(app: &mut OsUpdates, command: &str, cx: &mut Cx<OsUpdates>) -> bo
 }
 
 pub fn body(app: &mut OsUpdates, cx: &mut Cx<OsUpdates>) -> Element {
-    let columns: Rc<[Column]> = Rc::from(vec![
+    // (On Arch: pacman's log says no one, and there's no Undo.)
+    let on_arch = arch::active();
+    let mut columns = vec![
         Column::new("Id", 44.0).right(),
         Column::new("When", 150.0),
         Column::new("What", 190.0),
         Column::new("By", 70.0),
-        Column::new("Command or Comment", 220.0),
+        Column::new(if on_arch { "Command" } else { "Command or Comment" }, 220.0),
         Column::new("Result", 60.0),
-    ]);
+    ];
+    if on_arch {
+        columns.remove(3);
+    }
+    let columns: Rc<[Column]> = Rc::from(columns);
     let n = app.history.len();
-    let list = ColumnListView::new(cx, "history-list", &app.h.list, columns, n, |v: &OsUpdates, cell, g| {
+    let list = ColumnListView::new(cx, "history-list", &app.h.list, columns, n, move |v: &OsUpdates, cell, g| {
         let Some(t) = v.history.get(cell.row) else { return };
-        let s = match cell.column {
+        let column = if on_arch && cell.column >= 3 { cell.column + 1 } else { cell.column };
+        let s = match column {
             0 => t.id.to_string(),
             1 => words::date_time(t.end.max(t.start)),
             2 => what(t),
@@ -143,14 +150,16 @@ pub fn body(app: &mut OsUpdates, cx: &mut Cx<OsUpdates>) -> Element {
         cx.invalidate();
     }))
     .on_open(cx.listener(|v: &mut OsUpdates, _: &usize, cx| {
-        message(v, Msg::Undo, cx);
+        if !arch::active() {
+            message(v, Msg::Undo, cx);
+        }
     }));
     let can = app.h.selected(&app.history).is_some_and(undoable) && app.loading.is_none();
     let foot = div()
         .flex()
         .items_center()
         .gap(px(m::SPACING))
-        .child(Button::new("Undo…").id("undo").enabled(can).on_click(cx.listener(|v: &mut OsUpdates, _: &ClickEvent, cx| message(v, Msg::Undo, cx))))
+        .children((!on_arch).then(|| Button::new("Undo…").id("undo").enabled(can).on_click(cx.listener(|v: &mut OsUpdates, _: &ClickEvent, cx| message(v, Msg::Undo, cx)))))
         .child(div().flex_1().min_w_0().child(app.status(cx)));
     let list = list.into_element();
     let at = app.details_at(cx);
@@ -165,7 +174,9 @@ fn details_view(app: &mut OsUpdates, cx: &mut Cx<OsUpdates>) -> Element {
             let mut col = div().flex().flex_col().gap(px(m::TIGHT));
             col = col.child(StringView::new(format!("Transaction {}", t.id)).bold(true).size(olo_kit::style::TITLE_SIZE).height(olo_kit::style::line_row(olo_kit::style::TITLE_SIZE)));
             col = col.child(field("When", text(words::date_time(t.start))));
-            col = col.child(field("By", text(words::user(t.user_id))));
+            if t.user_id >= 0 {
+                col = col.child(field("By", text(words::user(t.user_id))));
+            }
             if !t.description.is_empty() {
                 col = col.child(field("Command", text(t.description.clone())));
             }
@@ -187,7 +198,7 @@ fn details_view(app: &mut OsUpdates, cx: &mut Cx<OsUpdates>) -> Element {
                         div()
                             .flex()
                             .flex_col()
-                            .child(StringView::new(format!("{}.{}", c.name, c.arch)).wrap(true))
+                            .child(StringView::new(if c.arch.is_empty() { c.name.clone() } else { format!("{}.{}", c.name, c.arch) }).wrap(true))
                             .child(StringView::new(format!("{version}{}", if c.repo_id.is_empty() { String::new() } else { format!(" · {}", c.repo_id) })).dim(true).small(true).wrap(true)),
                     );
                 }

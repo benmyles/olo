@@ -12,10 +12,19 @@
 //! Its own window (a dialog over the main one) with a session of its
 //! own: the main window keeps reading while it's open, and is told to
 //! read again when it's done (even if this window was closed meanwhile).
+//!
+//! On Arch (`Plan::arch`) pacman works it out (`arch::resolve`) and does
+//! it, as root through the helper, its lines read into each step; it
+//! installs now only (Arch has no updates at the next start). Updates
+//! held back are said to be a partial upgrade, and Arch's news since the
+//! last update is shown above the list, to read first.
 
 use std::{
     rc::Rc,
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -25,7 +34,7 @@ use olo_kit::{
 };
 use olo_system::dnf::{self, Event, KeyRequest, Open, Resolved, Session};
 
-use crate::{Msg as AppMsg, words};
+use crate::{Msg as AppMsg, arch, helper, words};
 
 /// What a plan marks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -49,6 +58,17 @@ pub struct Plan {
     pub offline_only: bool,
     /// What the history says of it.
     pub comment: String,
+    /// On Arch: pacman's part.
+    pub arch: Option<ArchPlan>,
+}
+
+/// What a plan holds on Arch.
+#[derive(Clone, Debug, Default)]
+pub struct ArchPlan {
+    /// Updates held back (`--ignore`).
+    pub held: Vec<String>,
+    /// Arch's news since the last update: each title and its address.
+    pub news: Vec<(String, String)>,
 }
 
 pub fn open(plan: Plan, to_main: Messenger<AppMsg>) {
@@ -82,6 +102,8 @@ struct Run {
     /// What's being done now.
     now: String,
     fraction: f32,
+    /// On Arch: Stop, asked.
+    stop: Arc<AtomicBool>,
     /// Past the downloads: RPM has it, and it can't be stopped.
     installing: bool,
     stopping: bool,
@@ -99,6 +121,12 @@ pub enum Msg {
     Resolved(Result<(Arc<Session>, Arc<Resolved>, Vec<(String, String)>), String>),
     Event(Box<Event>),
     Ran(Result<(), String>),
+    /// On Arch: what pacman works out, and each line it says as it runs.
+    ArchResolved(Result<Arc<Resolved>, String>),
+    Line(String),
+    /// On Arch: it ran (the services still running a library it
+    /// replaced), or why not.
+    ArchRan(Result<Vec<String>, String>),
     Go(bool),
     Stop,
     Trust(bool),
@@ -118,13 +146,37 @@ pub struct Review {
     restart: bool,
     /// What dnf wouldn't take, left out: each argument and why.
     left_out: Vec<(String, String)>,
+    /// On Arch, once it's run: services still running a library it
+    /// replaced.
+    services: Vec<String>,
 }
 
 impl Review {
     fn new(plan: Plan, to_main: Messenger<AppMsg>, cx: &mut Cx<Self>) -> Review {
         let p = plan.clone();
-        cx.work(move || resolve(&p), |r| Msg::Resolved(r.map(|(s, r, left)| (s, Arc::new(r), left))));
-        Review { plan, to_main, session: None, stage: Stage::Resolving, list: ListModel::new(true), rows: Rc::default(), log_scroll: ScrollHandle::new(), restart: false, left_out: Vec::new() }
+        if let Some(a) = plan.arch.clone() {
+            let removing: Vec<String> = plan.ops.iter().filter(|(op, _)| *op == Op::Remove).flat_map(|(_, n)| n.clone()).collect();
+            cx.work(move || arch::resolve(&a.held, &removing).map(Arc::new), Msg::ArchResolved);
+        } else {
+            cx.work(move || resolve(&p), |r| Msg::Resolved(r.map(|(s, r, left)| (s, Arc::new(r), left))));
+        }
+        Review {
+            plan,
+            to_main,
+            session: None,
+            stage: Stage::Resolving,
+            list: ListModel::new(true),
+            rows: Rc::default(),
+            log_scroll: ScrollHandle::new(),
+            restart: false,
+            left_out: Vec::new(),
+            services: Vec::new(),
+        }
+    }
+
+    /// Whether this may change packages here.
+    fn may(&self) -> bool {
+        if self.plan.arch.is_some() { arch::may_change() } else { dnf::may_change() }
     }
 
     fn rows_of(r: &Resolved) -> Vec<[String; 6]> {
@@ -181,7 +233,8 @@ impl Review {
                     other => other,
                 };
                 let size = if i.action == "Remove" { dnf::size_words(p.install_size) } else { dnf::size_words(p.download_size) };
-                [action.to_owned(), format!("{}.{}", p.name, p.arch), version, if p.repo_id == "@System" { p.from_repo_id.clone() } else { p.repo_id.clone() }, size, why.to_owned()]
+                let name = if p.arch.is_empty() || arch::active() { p.name.clone() } else { format!("{}.{}", p.name, p.arch) };
+                [action.to_owned(), name, version, if p.repo_id == "@System" { p.from_repo_id.clone() } else { p.repo_id.clone() }, size, why.to_owned()]
             })
             .collect()
     }
@@ -222,6 +275,10 @@ impl Review {
     }
 
     fn go(&mut self, offline: bool, cx: &mut Cx<Self>) {
+        if let Some(a) = self.plan.arch.clone() {
+            self.go_arch(a, cx);
+            return;
+        }
         let Some(session) = self.session.clone() else { return };
         if !dnf::may_change() {
             return;
@@ -254,6 +311,91 @@ impl Review {
             },
             Msg::Ran,
         );
+    }
+
+    /// Run it on Arch: pacman, as root through the helper.
+    fn go_arch(&mut self, a: ArchPlan, cx: &mut Cx<Self>) {
+        if !arch::may_change() || !matches!(self.stage, Stage::Resolved(_)) {
+            return;
+        }
+        let Stage::Resolved(r) = &self.stage else { return };
+        self.restart = r.items.iter().any(|i| i.action != "Replaced" && i.action != "Remove" && arch::needs_restart(&i.package.name));
+        let total = r.items.iter().filter(|i| i.action != "Replaced").count() as u64;
+        let stop = Arc::new(AtomicBool::new(false));
+        self.stage = Stage::Running(Run { now: olo_kit::words::tr("Asking for permission…").into(), packages: (0, total), stop: stop.clone(), ..Default::default() });
+        let removing: Vec<String> = self.plan.ops.iter().filter(|(op, _)| *op == Op::Remove).flat_map(|(_, n)| n.clone()).collect();
+        let what = if removing.is_empty() { helper::Pacman::Upgrade { held: a.held } } else { helper::Pacman::Remove { names: removing } };
+        let lines = cx.messenger();
+        let to_main = self.to_main.clone();
+        cx.work(
+            move || {
+                let r = helper::pacman(
+                    what,
+                    &mut |l| {
+                        lines.send(Msg::Line(l.to_owned()));
+                    },
+                    &stop,
+                );
+                if let Ok(e) = &r {
+                    to_main.send(AppMsg::Services(e.services.clone()));
+                }
+                // The main window reads again, open or not.
+                to_main.send(AppMsg::Changed(r.is_ok()));
+                r
+            },
+            |r| Msg::ArchRan(r.map(|e| e.services)),
+        );
+    }
+
+    /// A line pacman said as it ran, into how it's going.
+    fn take_line(&mut self, line: &str) {
+        use olo_pacman::run::Step;
+        let Stage::Running(run) = &mut self.stage else { return };
+        let Some(step) = olo_pacman::run::step(line) else { return };
+        let total = run.packages.1.max(1) as f32;
+        match step {
+            Step::Syncing => run.now = olo_kit::words::tr("Fetching the repositories’ lists…").into(),
+            Step::Downloading(what) => {
+                run.downloads.push((what.clone(), what.clone(), 1, 1));
+                run.now = olo_kit::tr!("Downloading {}", what);
+                run.log.push(run.now.clone());
+            }
+            Step::Checking(what) => {
+                let mut c = what.chars();
+                run.now = c.next().map(|f| format!("{}{}…", f.to_uppercase(), c.as_str())).unwrap_or_default();
+            }
+            Step::Committing => {
+                run.installing = true;
+                run.now = olo_kit::words::tr("Changing the packages…").into();
+            }
+            Step::Package { action, name } => {
+                run.installing = true;
+                run.packages.0 += 1;
+                let verb = match action.as_str() {
+                    "installing" => "Installing",
+                    "upgrading" => "Updating",
+                    "reinstalling" => "Reinstalling",
+                    "downgrading" => "Downgrading",
+                    _ => "Removing",
+                };
+                run.now = format!("{} {name}", olo_kit::words::tr(verb));
+                run.log.push(run.now.clone());
+            }
+            Step::Hook { what, .. } => {
+                run.now = what.clone();
+                run.log.push(what);
+            }
+            Step::NothingToDo => run.log.push(olo_kit::words::tr("Nothing to do: everything is up to date.").into()),
+            Step::Warning(w) => run.log.push(olo_kit::tr!("Warning: {}", w)),
+            Step::Error(e) => run.log.push(olo_kit::tr!("Error: {}", e)),
+        }
+        // The downloads the first half, the packages the second.
+        let downloads = run.downloads.len() as f32;
+        run.fraction = if run.installing { 0.5 + 0.5 * (run.packages.0 as f32 / total).min(1.0) } else { 0.5 * (downloads / total).min(1.0) };
+        let keep = 200;
+        if run.log.len() > keep {
+            run.log.drain(..run.log.len() - keep);
+        }
     }
 
     fn take(&mut self, e: Event) {
@@ -412,6 +554,24 @@ impl View for Review {
                 self.stage = Stage::Resolved(Arc::try_unwrap(r).unwrap_or_else(|r| (*r).clone()));
             }
             Msg::Resolved(Err(e)) => self.stage = Stage::Failed(e),
+            Msg::ArchResolved(Ok(r)) => {
+                self.rows = Rc::new(Self::rows_of(&r));
+                self.stage = Stage::Resolved(Arc::try_unwrap(r).unwrap_or_else(|r| (*r).clone()));
+            }
+            Msg::ArchResolved(Err(e)) => self.stage = Stage::Failed(e),
+            Msg::Line(l) => {
+                self.take_line(&l);
+                self.log_scroll.scroll_to_bottom(cx);
+            }
+            Msg::ArchRan(r) => {
+                let r = r.map(|services| {
+                    self.services = services;
+                });
+                if r.is_ok() && arch::real() && olo_pacman::care::kernel_replaced(std::path::Path::new("/")) {
+                    self.restart = true;
+                }
+                cx.send(Msg::Ran(r));
+            }
             Msg::Event(e) => {
                 self.take(*e);
                 self.log_scroll.scroll_to_bottom(cx);
@@ -432,7 +592,8 @@ impl View for Review {
                                 "Reinstall" => "reinstalled",
                                 _ => "removed",
                             };
-                            return format!("{} was {done}.", one[1].rsplit_once('.').map(|(n, _)| n).unwrap_or(&one[1]));
+                            let name = if arch::active() { one[1].as_str() } else { one[1].rsplit_once('.').map(|(n, _)| n).unwrap_or(&one[1]) };
+                            return format!("{name} was {done}.");
                         }
                         let parts: Vec<String> = [("Update", "updated"), ("Install", "installed"), ("Downgrade", "downgraded"), ("Reinstall", "reinstalled"), ("Remove", "removed")]
                             .iter()
@@ -447,6 +608,15 @@ impl View for Review {
                 }
             }
             Msg::Go(offline) => self.go(offline, cx),
+            Msg::Stop if self.plan.arch.is_some() => {
+                if let Stage::Running(run) = &mut self.stage
+                    && !run.installing
+                {
+                    run.stopping = true;
+                    run.now = olo_kit::words::tr("Stopping…").into();
+                    run.stop.store(true, Ordering::Relaxed);
+                }
+            }
             Msg::Stop => {
                 if let (Some(s), Stage::Running(run)) = (self.session.clone(), &mut self.stage)
                     && !run.installing
@@ -470,7 +640,7 @@ impl View for Review {
             Msg::Close => cx.close_window(),
             Msg::Restart => {
                 self.to_main.send(AppMsg::Note("Restarting…".into(), false));
-                if dnf::real() && olo_system::env::at_the_computer() {
+                if dnf::real() && arch::real() && olo_system::env::at_the_computer() {
                     cx.work(|| olo_system::power::reboot().map_err(|e| e.to_string()), |_| Msg::Close);
                 } else {
                     self.to_main.send(AppMsg::Note(olo_kit::words::tr("This isn't the session at the computer, so the computer isn't restarted.").into(), true));
@@ -498,7 +668,7 @@ impl View for Review {
 
     fn body(&mut self, cx: &mut Cx<Self>) -> Element {
         let p = theme::palette();
-        let may = dnf::may_change();
+        let may = self.may();
         let mut col = div().size_full().flex().flex_col().gap(px(m::SPACING)).p(px(m::WINDOW_INSET)).bg(style::c(p.panel_background));
         let title = |s: String| StringView::new(s).bold(true).size(style::LEAD_SIZE).height(style::line_row(style::LEAD_SIZE));
         match &self.stage {
@@ -529,6 +699,26 @@ impl View for Review {
                     };
                     col = col.child(StringView::new(said).dim(true).wrap(true));
                 }
+                if let Some(a) = &self.plan.arch {
+                    if !a.held.is_empty() && self.plan.ops.iter().all(|(op, _)| *op == Op::Upgrade) {
+                        col = col.child(
+                            StringView::new(olo_kit::words::count(
+                                a.held.len() as u64,
+                                "1 update is held back. Arch supports updating everything together: a package held back can stop working when what it needs is updated without it.",
+                                "{n} updates are held back. Arch supports updating everything together: a package held back can stop working when what it needs is updated without it.",
+                            ))
+                            .wrap(true),
+                        );
+                    }
+                    if !a.news.is_empty() {
+                        let mut news =
+                            div().flex().flex_col().gap(px(m::TIGHT)).child(StringView::new("Read Arch’s news first: it says when an update needs something done by hand.").bold(true).wrap(true));
+                        for (title, url) in &a.news {
+                            news = news.child(crate::updates::link(title.clone(), url.clone()));
+                        }
+                        col = col.child(news);
+                    }
+                }
                 if !r.problems.is_empty() {
                     let color = if r.ok() { p.panel_text } else { p.failure };
                     col = col.child(StringView::new(r.problems.join("\n")).wrap(true).color(style::c(color)));
@@ -540,7 +730,10 @@ impl View for Review {
                 }
                 let can = may && r.ok() && !self.rows.is_empty();
                 let mut buttons = button_row().child(Button::new("Cancel").on_click(cx.msg(Msg::Close)));
-                if self.plan.offline_only {
+                if self.plan.arch.is_some() {
+                    let label = if self.plan.ops.iter().any(|(op, _)| *op == Op::Remove) { "Remove Now" } else { "Install Now" };
+                    buttons = buttons.child(Button::new(label).id("install-now").default(can).enabled(can).on_click(cx.msg(Msg::Go(false))));
+                } else if self.plan.offline_only {
                     buttons = buttons.child(Button::new("Download, Then Restart to Install").id("install-at-restart").default(can).enabled(can).on_click(cx.msg(Msg::Go(true))));
                 } else {
                     buttons = buttons
@@ -590,6 +783,12 @@ impl View for Review {
                 if r.is_ok() && self.restart {
                     col = col.child(StringView::new("Some of what changed takes effect only once the computer starts again.").wrap(true));
                 }
+                if r.is_ok() && !self.services.is_empty() {
+                    col = col.child(
+                        StringView::new(olo_kit::tr!("These services still run libraries the update replaced: {}. Restart them from Maintenance, or restart the computer.", self.services.join(", ")))
+                            .wrap(true),
+                    );
+                }
                 // What it was, still there to read.
                 let items = self.items_list(cx);
                 col = col.child(div().flex_1().min_h_0().child(crate::well(cx, p.list_background, items)));
@@ -612,7 +811,14 @@ mod tests {
     /// 517 packages\" was): resolved again without it, and it's said.
     #[test]
     fn what_dnf_refuses_is_left_out_and_the_rest_goes_ahead() {
-        let plan = Plan { title: "Update 3 packages".into(), ops: vec![(Op::Upgrade, vec!["a".into(), "b.x86_64".into(), "c".into()])], release: None, offline_only: false, comment: String::new() };
+        let plan = Plan {
+            title: "Update 3 packages".into(),
+            ops: vec![(Op::Upgrade, vec!["a".into(), "b.x86_64".into(), "c".into()])],
+            release: None,
+            offline_only: false,
+            comment: String::new(),
+            arch: None,
+        };
         let once = |p: &Plan| -> Result<((), Resolved), String> {
             let specs = &p.ops[0].1;
             Ok((

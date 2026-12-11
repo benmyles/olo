@@ -34,29 +34,43 @@ pub const OUR_APPS: &[(&str, &str, &str)] = &[
     ("olo-mail", "Mail", "mail"),
 ];
 
-/// Our apps that are made only for Fedora. OS Updates uses the DNF5
-/// service, and other systems do not have this service. Other systems do
-/// not offer these apps ([`offered`]).
-pub const FEDORA_ONLY: &[&str] = &["olo-updates"];
+/// Our apps made for the systems whose packages they keep: OS Updates
+/// knows Fedora's (the DNF5 service) and Arch's (pacman's own files).
+/// Other systems do not offer these apps ([`offered`]).
+pub const FEDORA_OR_ARCH_ONLY: &[&str] = &["olo-updates"];
 
 /// Returns true if our app `bin` is installed and this system offers it.
 /// The app must be on PATH ([`crate::find_program`]). On a system that is
-/// not Fedora, the app must not be in [`FEDORA_ONLY`]. The Deskbar menu
-/// and the command palette show only these apps.
+/// neither Fedora nor Arch, the app must not be in
+/// [`FEDORA_OR_ARCH_ONLY`]. The Deskbar menu and the command palette show
+/// only these apps.
 pub fn offered(bin: &str) -> bool {
-    static FEDORA: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    crate::find_program(bin).is_some() && (!FEDORA_ONLY.contains(&bin) || *FEDORA.get_or_init(|| is_fedora(std::path::Path::new("/"))))
+    static KNOWN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    crate::find_program(bin).is_some()
+        && (!FEDORA_OR_ARCH_ONLY.contains(&bin)
+            || *KNOWN.get_or_init(|| {
+                let root = std::path::Path::new("/");
+                is_fedora(root) || is_arch(root)
+            }))
+}
+
+/// The ID and ID_LIKE values of the os-release file under `root`.
+fn os_ids(root: &std::path::Path) -> Vec<String> {
+    let text = std::fs::read_to_string(root.join("etc/os-release")).or_else(|_| std::fs::read_to_string(root.join("usr/lib/os-release"))).unwrap_or_default();
+    text.lines().filter_map(|l| l.strip_prefix("ID=").or_else(|| l.strip_prefix("ID_LIKE="))).flat_map(|v| v.trim_matches('"').split_whitespace().map(str::to_owned).collect::<Vec<_>>()).collect()
 }
 
 /// Returns true if the system under `root` is Fedora or a system made
 /// from Fedora (a remix). The ID or ID_LIKE value in its os-release file
 /// must contain `fedora`.
 pub fn is_fedora(root: &std::path::Path) -> bool {
-    let text = std::fs::read_to_string(root.join("etc/os-release")).or_else(|_| std::fs::read_to_string(root.join("usr/lib/os-release"))).unwrap_or_default();
-    text.lines()
-        .filter_map(|l| l.strip_prefix("ID=").or_else(|| l.strip_prefix("ID_LIKE=")))
-        .flat_map(|v| v.trim_matches('"').split_whitespace().map(str::to_owned).collect::<Vec<_>>())
-        .any(|id| id == "fedora")
+    os_ids(root).iter().any(|id| id == "fedora")
+}
+
+/// Returns true if the system under `root` is Arch Linux or a system made
+/// from it (CachyOS, EndeavourOS, Manjaro): its ID or ID_LIKE says `arch`.
+pub fn is_arch(root: &std::path::Path) -> bool {
+    os_ids(root).iter().any(|id| id == "arch")
 }
 
 /// Our apps that are a web app in Olo's Chrome (olo-slack): the Wayland

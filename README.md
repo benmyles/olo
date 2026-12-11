@@ -57,7 +57,7 @@ With no login screen installed at all, Olo’s own is chosen for you.
 
 ### On Arch Linux and CachyOS
 
-The same Installer runs on Arch Linux and systems built from it, such as CachyOS and EndeavourOS. It installs what Olo needs by Arch’s package names with `pacman` and adds Olo to your login screen’s session menu (SDDM’s, on CachyOS). Olo’s own login screen and boot splash are offered as on Fedora, made with Arch’s tools (`mkinitcpio`, and GRUB’s or Limine’s settings); RPM Fusion is Fedora’s and isn’t needed. Olo Doctor offers the same fixes it does on Fedora. OS Updates, which works through Fedora’s DNF, isn’t offered.
+The same Installer runs on Arch Linux and systems built from it, such as CachyOS and EndeavourOS. It installs what Olo needs by Arch’s package names with `pacman` and adds Olo to your login screen’s session menu (SDDM’s, on CachyOS). Olo’s own login screen and boot splash are offered as on Fedora, made with Arch’s tools (`mkinitcpio`, and GRUB’s or Limine’s settings); RPM Fusion is Fedora’s and isn’t needed. Olo Doctor offers the same fixes it does on Fedora. OS Updates reads pacman’s own files there, updates with `pacman`, and adds a Maintenance section for what CachyOS’s updater does after an update: Arch’s news, `.pacnew` files, packages nothing needs, the package cache and services to restart.
 
 ### Download Olo Agent Armada (Standalone Linux AppImage)
 
@@ -403,7 +403,7 @@ The rest of the toolbox:
 
 - **Activity Monitor** <kbd>⌥⌘Esc</kbd>: processes, with their threads, files and memory; the Supervisor, which lowers builds and indexers and points out what spins or leaks; and the processors, memory, disks, network, GPUs, displays, sensors, fans and battery, with graphs you can click back through.
 - **Olo Doctor:** looks at drivers, disks, backups and services, ranks what is wrong and what could be better by how much it matters, puts a button beside each finding that has a fix (asking for your password only when clicked) and remembers what you **Ignore**.
-- **OS Updates:** Fedora’s updates through DNF5’s service, with advisories, changelogs, updates on restart, Copr and RPM Fusion, **Undo** and upgrades to the next Fedora.
+- **OS Updates:** Fedora’s updates through DNF5’s service, with advisories, changelogs, updates on restart, Copr and RPM Fusion, **Undo** and upgrades to the next Fedora. On Arch, pacman’s updates, reviewed by pacman before they run, with Arch’s news and a Maintenance section.
 - **Log Viewer:** the system journal and Agent Screens’ logs, live, with a query language and **Show in Context**.
 - **Speed Test:** download, upload and latency under load against Cloudflare’s servers (four connections each way), with the kernel’s own figures for the connection.
 - **Kache:** Rust’s build cache dashboard, with hourly hit rates, miss causes, settings, and a Deskbar glance.
