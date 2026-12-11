@@ -140,7 +140,10 @@ impl WindowElement {
         if self.meta().covered.get() {
             return None;
         }
-        if self.on_decoration(location) {
+        // A press with the key that drags windows held: all of it is its
+        // frame, so the press moves or resizes it and never reaches the app
+        // (`wm::deco_button`; armed only for that press).
+        if self.on_decoration(location) || (DRAG_ANYWHERE.load(std::sync::atomic::Ordering::Relaxed) && self.decorated()) {
             return Some((PointerFocusTarget::SSD(SSD(self.clone())), Point::default()));
         }
         if self.tab_only() {
@@ -227,6 +230,12 @@ impl WaylandFocus for SSD {
 }
 
 const BTN_LEFT: u32 = 0x110;
+
+/// Set by app_server's pointer press while the key that moves and resizes
+/// windows from anywhere in them is held, cleared once the press is
+/// handled: what's under the pointer is then a window's frame wherever it
+/// is on the window (`WindowElement::surface_under`).
+pub static DRAG_ANYWHERE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 impl<BackendData: Backend> PointerTarget<AnvilState<BackendData>> for SSD {
     fn enter(&self, _seat: &Seat<AnvilState<BackendData>>, data: &mut AnvilState<BackendData>, event: &MotionEvent) {

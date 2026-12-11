@@ -520,6 +520,10 @@ fn keep_brightness(settings: &mut Settings, current: &Settings) {
 /// honoring an explicit `false` (including Preferences' Defaults) and
 /// defaulting first-load to `false`.
 fn keep_omitted_rex_settings(settings: &mut Settings, current: &Settings) {
+    // The key that drags windows from anywhere, from a client built before it.
+    if settings.keyboard.drag_windows.is_none() {
+        settings.keyboard.drag_windows = current.keyboard.drag_windows;
+    }
     // Deskbar's place, from a client built before it could move.
     if settings.deskbar.place.is_none() {
         settings.deskbar.place = Some(current.deskbar.spot());
@@ -2807,6 +2811,28 @@ mod settings_tests {
             keep_omitted_rex_settings(&mut moved, &current);
             assert_eq!(moved.deskbar.folded, spot == Spot::TopRight, "moved folded for {spot:?}");
         }
+    }
+
+    #[test]
+    fn drag_key_survives_a_client_that_predates_it() {
+        let mut current = Settings::default();
+        current.keyboard.drag_windows = Some(olo_protocol::DragKey::Alt);
+        let set = |wire: serde_json::Value| {
+            let olo_protocol::Request::SetSettings { settings: mut s } = serde_json::from_value(serde_json::json!({ "type": "set_settings", "settings": wire })).unwrap() else {
+                panic!("expected SetSettings");
+            };
+            keep_omitted_rex_settings(&mut s, &current);
+            s.keyboard.drag_key()
+        };
+        // An older Preferences changing the key repeat sends its settings without it: Alt still drags windows.
+        let mut old = serde_json::to_value(&current).unwrap();
+        old["keyboard"].as_object_mut().unwrap().remove("drag_windows");
+        old["keyboard"]["repeat_delay_ms"] = serde_json::json!(250);
+        assert_eq!(set(old), olo_protocol::DragKey::Alt);
+        // A newer one turning it off: off.
+        let mut off = serde_json::to_value(&current).unwrap();
+        off["keyboard"]["drag_windows"] = serde_json::json!("off");
+        assert_eq!(set(off), olo_protocol::DragKey::Off);
     }
 
     #[test]

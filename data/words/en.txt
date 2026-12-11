@@ -1723,6 +1723,7 @@ Downloads ▸ Rex ▸ {}
 Downloads ▸ Rex ▸ {} ▸ {}
 Drag a window by its tab and let go in a place, or press its letter, to put it there. Let go in another window's place to swap the two. Escape puts it all back.
 Drag a window by its tab and press a letter from the guide to place it or swap it with another window. Escape puts it back.
+Drag from anywhere with:
 Drag with:
 Dragging a Window
 Drain Project
@@ -2366,6 +2367,7 @@ Hits
 Hold Fn (🌐) for F1 to F12.
 Hold duration:
 Hold it there…
+Hold the key and drag anywhere in a window: the left button moves it, the right button resizes it from the nearest edge or corner.
 Hold the microphone button down while you speak, or click it to record until you click Send.
 Holding at least
 Holds
@@ -5343,6 +5345,7 @@ Suggestion
 Suggestions
 Sun {}–{}
 Sunday
+Super (⌘, the Windows key)
 SuperString, by Jon Watte
 Supervisor
 Swap

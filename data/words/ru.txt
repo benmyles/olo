@@ -5275,6 +5275,9 @@ Drag a window by its tab and let go in a place, or press its letter, to put it t
 Drag a window by its tab and press a letter from the guide to place it or swap it with another window. Escape puts it back.
 Перетаскивайте окно за заголовок и нажмите букву из подсказки, чтобы разместить его или поменять местами с другим окном. Escape возвращает всё как было.
 
+Drag from anywhere with:
+Перетаскивать из любого места с:
+
 Drag with:
 Перетаскивать:
 
@@ -7224,6 +7227,9 @@ Hold duration:
 
 Hold it there…
 Удерживайте…
+
+Hold the key and drag anywhere in a window: the left button moves it, the right button resizes it from the nearest edge or corner.
+Удерживайте клавишу и тяните в любом месте окна: левая кнопка перемещает его, правая меняет размер от ближайшего края или угла.
 
 Hold the microphone button down while you speak, or click it to record until you click Send.
 Говорите, удерживая кнопку микрофона, или нажмите её один раз, чтобы записывать до нажатия кнопки «Отправить».
@@ -16212,6 +16218,9 @@ Sun {}–{}
 
 Sunday
 Воскресенье
+
+Super (⌘, the Windows key)
+Super (⌘, клавиша Windows)
 
 SuperString, by Jon Watte
 SuperString, автор — Джон Ватте

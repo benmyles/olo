@@ -528,6 +528,17 @@ impl Keymap {
         self.is_held(&[LEFTALT, RIGHTALT])
     }
 
+    /// The key that moves and resizes a window from anywhere in it
+    /// (`KeyboardSettings::drag_windows`) physically held, whatever the
+    /// profile makes of it for apps.
+    pub fn drag_key_held(&self, key: olo_protocol::DragKey) -> bool {
+        match key {
+            olo_protocol::DragKey::Off => false,
+            olo_protocol::DragKey::Alt => self.alt(),
+            olo_protocol::DragKey::Super => self.is_held(&[LEFTMETA, RIGHTMETA]),
+        }
+    }
+
     /// Lift ⌘'s Ctrl for a key that stands for an unmodified one.
     fn lift_ctrl(&mut self, h: &mut Held, out: &mut Vec<Out>) {
         if self.cmd_ctrl {

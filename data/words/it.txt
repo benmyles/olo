@@ -5207,6 +5207,9 @@ Mentre trascini una finestra dalla sua linguetta, rilasciala in un posto, o prem
 Drag a window by its tab and press a letter from the guide to place it or swap it with another window. Escape puts it back.
 Trascina una finestra dalla sua linguetta e premi una lettera dalla guida per posizionarla o scambiarla con un'altra finestra. Esc la rimette com'era.
 
+Drag from anywhere with:
+Trascina da qualsiasi punto con:
+
 Drag with:
 Trascina con:
 
@@ -7142,6 +7145,9 @@ Durata della pressione:
 
 Hold it there…
 Mantieni la posizione…
+
+Hold the key and drag anywhere in a window: the left button moves it, the right button resizes it from the nearest edge or corner.
+Tieni premuto il tasto e trascina in un punto qualsiasi di una finestra: il tasto sinistro la sposta, il destro la ridimensiona dal bordo o dall’angolo più vicino.
 
 Hold the microphone button down while you speak, or click it to record until you click Send.
 Tieni premuto il microfono mentre parli oppure fai clic per registrare fino a quando scegli Invia.
@@ -16092,6 +16098,9 @@ Sole {}–{}
 
 Sunday
 Domenica
+
+Super (⌘, the Windows key)
+Super (⌘, il tasto Windows)
 
 SuperString, by Jon Watte
 SuperString, di Jon Watte

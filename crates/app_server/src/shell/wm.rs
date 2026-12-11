@@ -33,6 +33,21 @@ use crate::{
 const BTN_LEFT: u32 = 0x110;
 const BTN_RIGHT: u32 = 0x111;
 
+/// The edges a resize from anywhere in a window takes, where the pointer
+/// is in it: in a third along each side, that side; in the middle, the
+/// corner of the quarter it's in (as Openbox's and KDE's do).
+fn nearest_edges(geo: Rectangle<i32, Logical>, at: Point<f64, Logical>) -> ResizeEdge {
+    let fx = ((at.x - f64::from(geo.loc.x)) / f64::from(geo.size.w.max(1))).clamp(0.0, 1.0);
+    let fy = ((at.y - f64::from(geo.loc.y)) / f64::from(geo.size.h.max(1))).clamp(0.0, 1.0);
+    let third = |f: f64, low: ResizeEdge, high: ResizeEdge| if f < 1.0 / 3.0 { Some(low) } else if f > 2.0 / 3.0 { Some(high) } else { None };
+    match (third(fx, ResizeEdge::LEFT, ResizeEdge::RIGHT), third(fy, ResizeEdge::TOP, ResizeEdge::BOTTOM)) {
+        (Some(h), Some(v)) => h | v,
+        (Some(h), None) => h,
+        (None, Some(v)) => v,
+        (None, None) => (if fx < 0.5 { ResizeEdge::LEFT } else { ResizeEdge::RIGHT }) | (if fy < 0.5 { ResizeEdge::TOP } else { ResizeEdge::BOTTOM }),
+    }
+}
+
 /// Space left between a zoomed window and Deskbar.
 const DESKBAR_GAP: i32 = 4;
 /// A Deskbar no wider than this is folded away (`DeskbarSettings::folded`:
@@ -120,6 +135,25 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             return;
         }
 
+        // With the key that drags windows held, anywhere on it: the left
+        // button moves it, the right resizes it from the nearest edge or
+        // corner (as KDE's and Xfce's do).
+        if super::element::DRAG_ANYWHERE.load(std::sync::atomic::Ordering::Relaxed) && !super::autotile::fullscreen(window) {
+            match button {
+                BTN_LEFT => self.start_move(seat, window, serial),
+                BTN_RIGHT => {
+                    // (Where the pointer is on it, as its last motion said,
+                    // in its own terms: the pointer itself is locked while
+                    // its button is handled here, and asking it would wait
+                    // on itself.)
+                    let at = window.decoration().pointer;
+                    let edges = nearest_edges(window.geometry(), at);
+                    self.start_resize(seat, window, serial, edges);
+                }
+                _ => {}
+            }
+            return;
+        }
         match (button, hover) {
             (BTN_LEFT, Part::Close | Part::Zoom) => window.decoration().pressed = hover,
             (BTN_RIGHT, Part::Tab) => self.window_menu(window),
