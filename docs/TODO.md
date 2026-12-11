@@ -13,6 +13,48 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 20:34 UTC, 2026-12-11: A zoomed window whose app answers slowly follows Deskbar (pull request #29)
+
+- An outside contributor's pull request #29. A window zoomed beside
+  Deskbar, whole or along one axis, whose app is slow to draw (Spotify
+  behind other windows answers a frame callback about once a second)
+  stayed at the folded room's width, under Deskbar for good, when
+  Deskbar folded away and came back before the app drew. app_server's
+  refit compared the room with the size the window last drew, found it
+  already fitting and asked for nothing. Now it compares with
+  `heading_frame`, the size the window was last asked for
+  (`crates/app_server/src/shell/tiling.rs`).
+  - **Our follow-up for gliding windows** (`3e9b5039b`). A part zoom
+    (75%) or a one-axis zoom still on its way compares with the glide's
+    destination (`glide_goal`), else with `heading_frame`. A margin
+    change in the same dispatch as a part zoom had refitted against the
+    glide's first step, which already fitted, and the glide finished at
+    the old room's part: 468 × 288 points instead of 408 × 228.
+  - **Hang guards** (`2ca3e74e1`). The new test's waits (the IPC
+    listener, IPC reads and writes, Wayland events, settling) are named
+    75-second hang guards, as in deskbar_clear and fullscreen_clear, and
+    each failure names what it waited for. No result is read from the
+    clock.
+  - The tests, in `crates/app_server/tests/zoom_refit.rs`: a headless
+    app_server in a private folder, a client that keeps its old buffer
+    attached while it is asked for another size, and a stand-in Deskbar
+    (a layer surface) that folds and unfolds.
+    `a_zoomed_window_slow_to_answer_ends_at_the_rooms_size` and
+    `a_window_zoomed_along_one_axis_slow_to_answer_ends_where_it_was`
+    failed on main before the merge: Deskbar's return left the last
+    configure asking for 624 points of width where the room had 420.
+    `a_part_zoom_during_a_margin_change_glides_to_the_new_fit` failed on
+    the contributor's merge before our follow-up.
+  - pr-agent-2: the malice pass of the branch, both follow-ups, and the
+    three zoom tests, deskbar_clear's four and clippy for app_server, in
+    jobs `01a26680-4dc1` (main's baseline), `01a266a3-bcd2` and
+    `01a266b9-1bec`.
+  - The lead's own run at `2ca3e74e1` (on `81c15876c`): zoom_refit's
+    three and deskbar_clear's four passed; `tools/dev/test-changed`
+    passed 323 tests, none failed; clippy for app_server gave no errors;
+    the three zoom tests against main's old refit in tiling.rs failed, 3
+    of 3, as they should; the journal check passed.
+
 ### 19:30 UTC, 2026-12-11: Tracker's drag and drop of files works again: the drop's action, its first position and its icon at 1.5× (request 156)
 
 - Ben, at 9:35 AM PT: Tracker wasn't letting him drag and drop a file.
