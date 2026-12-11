@@ -16,7 +16,7 @@
 //!   kernel repeats the first 30 times a second until another key of
 //!   that page (F12) comes. So Olo reads the keyboard's ASUS interface
 //!   itself (`watch_camera_key`, its hidraw node, which Olo Doctor's rule
-//!   `74-olo-asus-keys.rules` gives the session) and takes each report as
+//!   `72-olo-asus-keys.rules` gives the session) and takes each report as
 //!   a press; KEY_CAMERA itself only gets a release written back to the
 //!   keyboard's input device (`release_camera`), which stops the
 //!   repeating. Without the rule, the first press works.
@@ -280,7 +280,7 @@ mod tests {
         let presses: [&[u8]; 3] = [&[0x5a, 0x85, 0x10, 0, 0, 0], &[0x5a, 0x85, 0x01, 0, 0, 0], &[0x5a, 0x85, 0x10, 0, 0, 0]];
         assert!(presses.iter().all(|r| camera_report(r)));
         assert!(!camera_report(&[0x5a, 0x7c, 0, 0, 0, 0]) && !camera_report(&[0x02, 0x85]));
-        let root = std::env::temp_dir().join(format!("olo-asus-keys-{}", std::process::id()));
+        let root = PathBuf::from(format!("/var/tmp/olo-asus-keys-{}", std::process::id()));
         let w = |p: &str, c: &[u8]| {
             let p = root.join(p);
             std::fs::create_dir_all(p.parent().unwrap()).unwrap();

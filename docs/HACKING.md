@@ -18414,12 +18414,15 @@ Coolest full by 64 °C). Then it sleeps until the profile's file, the
 power mode (`platform_profile`'s POLLPRI: a new mode puts the firmware's
 curves back) or a wake from sleep (logind) asks again. Its unit no
 longer needs `/proc/acpi/ibm/fan`; Olo Doctor installs it on either kind
-of computer, with no driver option on an ASUS. Where fans can be set and
-the service isn't installed, Doctor says so ("The power modes can't set
+of computer, with no driver option on an ASUS. Where fans can be set, the
+power modes' follower is installed and the fan service isn't, Doctor
+says so ("The power modes can't set
 the fans", `fans:missing`): it came only with the power modes' own first
 install, so the PX13, whose follower was there before Olo could set its
 fans, was never offered it (2026-12-12). Its fix restarts the follower,
-which writes the profile the mode wants. The strengths are a
+which writes the profile the mode wants. Without the follower, the
+follower's own finding (`power-modes:missing`) installs both, so this
+one stays quiet. The strengths are a
 design, not yet measured under load on the PX13. `olo-fans --status`
 shows each fan's curve now and what each strength would give.
 
@@ -18678,8 +18681,11 @@ display dark.
 - **Turning** needs the tablet switch on (libinput's `SW_TABLET_MODE`,
   `tablet_mode`) and the computer to have one at all
   (`/proc/bus/input/devices`, a device with switch bit 1). The
-  accelerometer is read every 500 ms; which edge is up comes from
-  gravity in the screen's plane (`tilt::up`): turned 35° or more toward
+  accelerometer is read every 500 ms, turned to the screen's axes by
+  its mounting matrix where the driver gives one
+  (`in_accel_mount_matrix`, as iio-sensor-proxy reads it; the PX13's
+  driver gives none); which edge is up comes from gravity in the
+  screen's plane (`tilt::up`): turned 35° or more toward
   a way, and 10° more that way than the other, else (flat, between two
   ways, tipped back on a lap) it keeps the way it was. Two readings
   agreeing turn it. The rotation is the accelerometer's

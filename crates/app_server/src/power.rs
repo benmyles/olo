@@ -1063,6 +1063,18 @@ impl<B: Backend> AnvilState<B> {
         self.ipc.broadcast(Event::OutputsChanged { outputs: self.output_infos() });
     }
 
+    /// SDR's white at `level` as the person set it (the keys, the slider):
+    /// on the built-in display, while it follows the light, a fade under
+    /// way ends and their bias from the light is kept, as without HDR
+    /// (`brightness_chosen`). Without this, a key in HDR was undone by
+    /// the next change of the light.
+    fn set_sdr_level_chosen(&mut self, output: &smithay::output::Output, level: f32) {
+        if is_internal(&output.name()) {
+            self.brightness_chosen(level.clamp(0.0, 1.0));
+        }
+        self.set_sdr_level(output, level);
+    }
+
     /// The brightness of a display in HDR: SDR's white at `level`
     /// ([`sdr_nits_at`]), kept for the display; the built-in panel's
     /// bottom is off here too (in HDR its backlight isn't what's moved,
@@ -1116,7 +1128,7 @@ impl<B: Backend> AnvilState<B> {
         // In HDR, any display's is SDR's white: what the keys move.
         let hdr = self.space.outputs().chain(self.mirrors.iter()).find(|o| o.name() == connector && in_hdr(o)).cloned();
         if let Some(o) = hdr {
-            self.set_sdr_level(&o, level);
+            self.set_sdr_level_chosen(&o, level);
             return Ok(());
         }
         if self.power.default_panel(connector) && self.power.brightness.is_some() {
@@ -1434,7 +1446,7 @@ impl<B: Backend> AnvilState<B> {
     fn step_sdr_white(&mut self, output: &smithay::output::Output, delta: f32) {
         let level = sdr_level(crate::color::applied(output).sdr_nits);
         let level = (((level + delta) / STEP).round() * STEP).clamp(0.0, 1.0);
-        self.set_sdr_level(output, level);
+        self.set_sdr_level_chosen(output, level);
         self.show_indicator(crate::osd::Indicator::Brightness(level));
     }
 

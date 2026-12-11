@@ -153,7 +153,7 @@ mod tests {
     /// interfaces away.
     #[test]
     fn off_and_on_again() {
-        let root = std::env::temp_dir().join(format!("olo-camera-{}", std::process::id()));
+        let root = PathBuf::from(format!("/var/tmp/olo-camera-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let sys = px13(&root);
         let cams = built_in(&sys);

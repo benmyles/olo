@@ -5939,12 +5939,13 @@ fn fan_profile(roots: &Roots, r: &mut Report) {
     // Preferences shows no fan menu. It came only with the power modes'
     // own first install, so an ASUS PX13 whose follower was there before
     // Olo could set its fans was never offered it (2026-12-12).
-    if !state.installed && roots.bin.join(crate::fans::PROGRAM).is_file() {
+    // (Where the follower isn't installed, "power-modes:missing" offers
+    // it, the fan service with it.)
+    let follower = roots.fs.join(olo_system::gpu_tuning::FOLLOWER_UNIT_PATH.trim_start_matches('/')).is_file();
+    if !state.installed && follower && roots.bin.join(crate::fans::PROGRAM).is_file() {
         let mut steps = crate::fans::steps_with(olo_system::fans::Profile::Cool, &roots.bin, &places, &*roots.units);
         // (The follower writes the profile the mode wants, at once.)
-        if roots.fs.join(olo_system::gpu_tuning::FOLLOWER_UNIT_PATH.trim_start_matches('/')).is_file() {
-            steps.push(Step::Unit { name: olo_system::gpu_tuning::FOLLOWER_SERVICE.into(), action: UnitAction::Restart });
-        }
+        steps.push(Step::Unit { name: olo_system::gpu_tuning::FOLLOWER_SERVICE.into(), action: UnitAction::Restart });
         r.findings.push(Finding {
             id: "fans:missing".into(),
             severity: Severity::Advice,
@@ -7777,12 +7778,19 @@ mod tests {
         w(places.fan(), "status:\t\tenabled\nspeed:\t\t2880\nlevel:\t\tauto\n");
         w(places.fan_control(), "Y\n");
         w(roots.bin.join(crate::fans::PROGRAM), "the program");
-        // The service isn't installed: offered, the power modes to choose
-        // its profile.
+        // The service not installed, nor the power modes' follower: the
+        // follower's own finding offers both, so nothing here.
+        assert!(ids(&scan(&roots)).is_empty());
+        // The follower installed before the fans could be set (an ASUS
+        // PX13's, 2026-12-12): the service offered, the follower told.
+        let follower = roots.fs.join(olo_system::gpu_tuning::FOLLOWER_UNIT_PATH.trim_start_matches('/'));
+        w(follower.clone(), "the follower's unit");
         let r = scan(&roots);
         assert_eq!(ids(&r), ["fans:missing"]);
-        let f = r.find("fans:missing").unwrap();
-        assert!(f.fix.as_ref().unwrap().steps.iter().any(|s| matches!(s, Step::CopyFile { to, .. } if *to == places.program())));
+        let steps = &r.find("fans:missing").unwrap().fix.as_ref().unwrap().steps;
+        assert!(steps.iter().any(|s| matches!(s, Step::CopyFile { to, .. } if *to == places.program())));
+        assert!(steps.iter().any(|s| matches!(s, Step::Unit { name, action: UnitAction::Restart } if name == olo_system::gpu_tuning::FOLLOWER_SERVICE)));
+        std::fs::remove_file(follower).unwrap();
         // Cool, as Preferences puts it there, the service running.
         w(places.program(), "the program");
         w(places.unit(), crate::fans::UNIT);

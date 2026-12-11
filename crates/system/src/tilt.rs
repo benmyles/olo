@@ -11,6 +11,10 @@
 //! along its height; a screen turned 35° or more toward another way, and
 //! clearly more that way than any other, is turned
 //! (a 45° hold keeps the way it was). Lying flat, it keeps it too.
+//! Where the driver says how the sensor sits in the screen
+//! (`in_accel_mount_matrix`, or `mount_matrix`), its readings are turned
+//! to the screen's axes first, as iio-sensor-proxy does; the PX13's says
+//! nothing, its axes being the screen's already.
 
 use std::path::{Path, PathBuf};
 
@@ -57,10 +61,20 @@ fn sensor_under(dir: &Path) -> Option<PathBuf> {
 }
 
 /// Gravity on the screen's three axes now (raw: only their ratios
-/// matter).
+/// matter), turned by the sensor's mounting matrix where it has one.
 pub fn read(sensor: &Path) -> Option<[f32; 3]> {
     let num = |a: char| std::fs::read_to_string(sensor.join(format!("in_accel_{a}_raw"))).ok()?.trim().parse::<f32>().ok();
-    Some([num('x')?, num('y')?, num('z')?])
+    let g = [num('x')?, num('y')?, num('z')?];
+    let matrix = ["in_accel_mount_matrix", "mount_matrix"].iter().find_map(|f| std::fs::read_to_string(sensor.join(f)).ok().and_then(|m| mount_matrix(&m)));
+    Some(matrix.map_or(g, |m| m.map(|row| row[0] * g[0] + row[1] * g[1] + row[2] * g[2])))
+}
+
+/// The kernel's mounting matrix ("x1, y1, z1; x2, y2, z2; x3, y3, z3":
+/// the screen's x, y and z from the sensor's).
+fn mount_matrix(text: &str) -> Option<[[f32; 3]; 3]> {
+    let rows: Vec<Vec<f32>> = text.trim().split(';').map(|r| r.split(',').map(|v| v.trim().parse::<f32>()).collect::<Result<_, _>>()).collect::<Result<_, _>>().ok()?;
+    let row = |i: usize| -> Option<[f32; 3]> { rows.get(i).filter(|r| r.len() == 3).map(|r| [r[0], r[1], r[2]]) };
+    Some([row(0)?, row(1)?, row(2)?]).filter(|_| rows.len() == 3)
 }
 
 /// Which edge is up for gravity `g` (x, y, z), None where the screen
@@ -129,6 +143,12 @@ mod tests {
             std::fs::write(root.join(p), format!("{v}\n")).unwrap();
         }
         let s = sensor_under(&root).unwrap();
+        assert_eq!(read(&s).and_then(up), Some(Up::Top));
+        // A sensor mounted a quarter turned, as its driver says: the
+        // screen's axes, not the sensor's, say which edge is up.
+        std::fs::write(s.join("in_accel_mount_matrix"), "0, 1, 0; -1, 0, 0; 0, 0, 1\n").unwrap();
+        std::fs::write(s.join("in_accel_x_raw"), "9\n").unwrap();
+        std::fs::write(s.join("in_accel_y_raw"), "0\n").unwrap();
         assert_eq!(read(&s).and_then(up), Some(Up::Top));
         let _ = std::fs::remove_dir_all(&root);
     }
