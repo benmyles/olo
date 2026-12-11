@@ -2234,9 +2234,11 @@ const LONG_ROW: &str = "Archive Everything Older Than a Year";
 /// offers (Telegram's More, 2026-12-09).
 #[test]
 fn ui_lint_a_menu_is_reviewed_when_asked_and_only_then() {
+    use olo_kit::words::tr;
     use olo_kit_base::{commands::WindowReview, review::Level};
     let mut lint = Lint::new();
     let options = WindowOptions::new("Under", 400.0, 300.0);
+    let more = tr("More");
     let open = |cx: &mut olo_kit::WindowCx| {
         let menu = olo_kit::menu::Menu::new("More").item(LONG_ROW, "archive").item("Mute", "mute");
         olo_kit::menu::context_menu(cx, menu, olo_kit::point(px(20.0), px(20.0)), |_, _| {}).map(|menu| menu.id())
@@ -2244,19 +2246,21 @@ fn ui_lint_a_menu_is_reviewed_when_asked_and_only_then() {
     // (The program's answer, of its window and its menu: tests that hold no `Lint` open
     // windows of their own meanwhile, "Bounded" and "Hung off", and the answer has them too.)
     let said = |reviews: &[WindowReview]| {
-        let mut said: Vec<(String, bool)> = reviews.iter().filter(|r| r.title == "Under" || r.title == "More").map(|r| (r.title.clone(), r.menu)).collect();
+        let mut said: Vec<(String, bool)> = reviews.iter().filter(|r| r.title == "Under" || r.title == more).map(|r| (r.title.clone(), r.menu)).collect();
         said.sort();
         said
     };
     let (plain, asked) = lint.menu_reviews(&options, |_| Under, open, None);
     assert_eq!(said(&plain), [("Under".to_string(), false)], "the review with a menu open: the window's alone");
     assert!(!serde_json::to_string(&plain).expect("an answer").contains("\"menu\""), "the review says nothing of menus: {plain:#?}");
-    assert_eq!(said(&asked), [("More".to_string(), true), ("Under".to_string(), false)], "asked for menus: the menu besides, marked");
-    let menu = asked.iter().find(|r| r.menu && r.title == "More").expect("the menu's review");
+    let mut expected = [(more.to_owned(), true), ("Under".to_owned(), false)];
+    expected.sort_unstable();
+    assert_eq!(said(&asked), expected, "asked for menus: the menu besides, marked");
+    let menu = asked.iter().find(|r| r.menu && r.title == more).expect("the menu's review");
     assert!(menu.findings.is_empty(), "a menu as wide as its rows: {:#?}", menu.findings);
     let (plain, asked) = lint.menu_reviews(&options, |_| Under, open, Some(120.0));
     assert_eq!(said(&plain), [("Under".to_string(), false)], "narrowed, the review: the window's alone");
-    let menu = asked.iter().find(|r| r.menu && r.title == "More").expect("the narrowed menu's review");
+    let menu = asked.iter().find(|r| r.menu && r.title == more).expect("the narrowed menu's review");
     // (Named as the review names a line of words: by its first 28 characters.)
     let named = format!("\"{}\"", LONG_ROW.chars().take(28).collect::<String>());
     assert!(menu.findings.iter().any(|f| f.level == Level::Error && f.text.starts_with(&named)), "a row that doesn't fit, named {named}: {:#?}", menu.findings);
@@ -2387,8 +2391,9 @@ impl View for Table {
 /// Armada among them: activity-sort.)
 #[test]
 fn ui_lint_a_header_sorts_only_where_its_list_does() {
-    use olo_kit::{MouseButton, point};
+    use olo_kit::{MouseButton, point, words::tr};
     let _lint = Lint::new();
+    let (name, size) = (tr("Name"), tr("Size"));
     for sorts in [true, false] {
         let window = olo_kit::open_window(WindowOptions::new("Sorting", 300.0, 160.0), move |_| Table { list: olo_kit::widgets::ListModel::new(false), sorts, told: 0 });
         ask(&window, |_, _| ());
@@ -2402,7 +2407,7 @@ fn ui_lint_a_header_sorts_only_where_its_list_does() {
                 .collect::<Vec<_>>()
         };
         let first = headers();
-        assert_eq!(first.iter().map(|h| (h.0.as_str(), h.1, h.2)).collect::<Vec<_>>(), [("Name", sorts, false), ("Size", sorts, false), ("", false, false)], "sorts: {sorts}");
+        assert_eq!(first.iter().map(|h| (h.0.as_str(), h.1, h.2)).collect::<Vec<_>>(), [(name, sorts, false), (size, sorts, false), ("", false, false)], "sorts: {sorts}");
         let at = |name: &str| first.iter().find(|h| h.0 == name).unwrap().4;
         let queued = |rx: std::sync::mpsc::Receiver<()>| rx.recv_timeout(std::time::Duration::from_secs(10)).expect("the display thread takes it");
         let click = |at| {
@@ -2413,18 +2418,18 @@ fn ui_lint_a_header_sorts_only_where_its_list_does() {
         };
         let shown = || headers().into_iter().filter(|h| h.2).map(|h| (h.0, h.3.unwrap_or_default())).collect::<Vec<_>>();
         if !sorts {
-            assert_eq!(click(at("Name")), (None, 0), "a title sorted a table its app sorts nothing in");
+            assert_eq!(click(at(name)), (None, 0), "a title sorted a table its app sorts nothing in");
             assert!(shown().is_empty());
             window.close();
             continue;
         }
-        assert_eq!(click(at("Name")), (Some((0, true)), 1));
-        assert_eq!(shown(), [("Name".to_owned(), "ascending".to_owned())]);
-        assert_eq!(click(at("Name")), (Some((0, false)), 2), "a second click turns it");
-        assert_eq!(shown(), [("Name".to_owned(), "descending".to_owned())]);
+        assert_eq!(click(at(name)), (Some((0, true)), 1));
+        assert_eq!(shown(), [(name.to_owned(), "ascending".to_owned())]);
+        assert_eq!(click(at(name)), (Some((0, false)), 2), "a second click turns it");
+        assert_eq!(shown(), [(name.to_owned(), "descending".to_owned())]);
         assert_eq!(click(at("")), (Some((0, false)), 2), "the mark's column, which sorts nothing, took the press");
-        assert_eq!(click(at("Size")), (Some((1, true)), 3));
-        assert_eq!(shown(), [("Size".to_owned(), "ascending".to_owned())]);
+        assert_eq!(click(at(size)), (Some((1, true)), 3));
+        assert_eq!(shown(), [(size.to_owned(), "ascending".to_owned())]);
         window.close();
     }
 }
@@ -2509,7 +2514,7 @@ impl View for Sorted {
 /// click on a title and left its rows as they were.)
 #[test]
 fn ui_lint_a_list_its_app_sorts_shows_its_rows_so_and_keeps_the_selection() {
-    use olo_kit::{MouseButton, point};
+    use olo_kit::{MouseButton, point, words::tr};
     let _lint = Lint::new();
     let rows = vec![("host-10", Some(3.0)), ("Host-2", Some(12.0)), ("alpha", None), ("Ärger", Some(7.0)), ("beta", Some(0.5))];
     let window = olo_kit::open_window(WindowOptions::new("Sorted", 300.0, 200.0), move |_| Sorted { list: olo_kit::widgets::ListModel::new(false), rows });
@@ -2529,7 +2534,7 @@ fn ui_lint_a_list_its_app_sorts_shows_its_rows_so_and_keeps_the_selection() {
         let name = |n: &olo_kit_base::commands::UiNode| n.name.clone().unwrap_or_default().split("  ").next().unwrap_or_default().to_owned();
         (rows.iter().map(name).collect::<Vec<_>>(), rows.iter().find(|n| n.selected == Some(true)).map(name))
     };
-    let title = |name: &str| middle(&nodes().into_iter().find(|n| n.role == "ColumnHeader" && n.name.as_deref() == Some(name)).expect("no such title"));
+    let title = |key| middle(&nodes().into_iter().find(|n| n.role == "ColumnHeader" && n.name.as_deref() == Some(tr(key))).expect("no such title"));
     let row = |name: &str| middle(&nodes().into_iter().find(|n| n.role == "Row" && n.name.as_deref().is_some_and(|n| n.starts_with(name))).expect("no such row"));
 
     assert_eq!(shown(), (vec!["host-10".to_owned(), "Host-2".into(), "alpha".into(), "Ärger".into(), "beta".into()], None), "unsorted, the app's order");

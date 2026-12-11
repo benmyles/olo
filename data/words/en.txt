@@ -703,6 +703,13 @@ At the Bottom
 At the Start
 At the start
 At the time it's due
+At this density, text is hinted so its stems and baseline fall on whole pixels, crisp without colour fringes.
+At {} pixels per inch, each pixel's red, green and blue stripes are drawn separately, as ClearType does: a third of a pixel's sharpness across.
+At {} pixels per inch, pixels are too small to see: text is drawn exactly as designed, as macOS does on Retina displays.
+At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels, crisp without colour fringes.
+At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels; not drawn per stripe, as it's turned so its stripes run down.
+At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels; not drawn per stripe, as its pixels have no stripes to draw with.
+At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels; not drawn per stripe, as the order of its colour stripes isn't known.
 At {}. Give it the code from {}?
 Attach
 Attach Files
@@ -886,6 +893,7 @@ Builds and agents open many files and start many tasks at once.
 Builds by the hour
 Builds go on without the cache until it starts.
 Built from source
+Built in:
 Built incrementally
 Built into the keyboard
 Built-in Keyboard
@@ -1076,6 +1084,7 @@ Choose…
 Chosen
 Chosen by someone
 Chosen for the whole computer and kept across restarts. It’s the computer’s, not this account’s, so choosing asks for an administrator’s password.
+Chosen in Preferences.
 Chosen or Not
 Chosen outside dnf
 Chosen: {} takes it up at its next start.
@@ -1669,6 +1678,7 @@ Dismissed {n} items.
 Display
 Display Name
 Display Name:
+Display Panel
 Display {}: {}. Click to go to another display.
 Displays
 Divider
@@ -4664,6 +4674,7 @@ Rotate Left
 Rotate Right
 Rotate the tiles
 Rotate the tiles back
+Rotation:
 Round trip
 Round trip meanwhile
 Router:
@@ -4778,6 +4789,7 @@ Saving {} of {}: {}…
 Saving {}…
 Saving…
 Scala
+Scale:
 Scan
 Scan Home
 Scan Volume
@@ -4822,6 +4834,7 @@ Search: words, program:, level:, since:
 Searching…
 Second
 Second folder
+Second:
 Secondary click (three: middle)
 Section
 Section:
@@ -5070,6 +5083,7 @@ Showing its code
 Showing the first {} of {}. Save the file to read the rest.
 Showing the forecast from {}.
 Shown
+Shown at 2× or more: text is drawn exactly as designed, as on Retina displays.
 Shows notifications and keeps them for later.
 Shows:
 Shut Down
@@ -5327,6 +5341,7 @@ Stream closed: {}
 Stretch the charge and keep everyday work responsive.
 Stretch the remaining charge while keeping everyday work responsive.
 Strikeout
+Stripes:
 Strong
 Stuck in a loop
 Style
@@ -5437,6 +5452,7 @@ Taps
 Target:
 Task List
 Teal
+Technology:
 Telegram
 Telegram (in Applications) shows your chats and messages, and tells you of new ones. Olo keeps its sign-in in your keyring.
 Telegram asks to wait {} s
@@ -6147,6 +6163,7 @@ URL
 URL:
 USB power management may put it to sleep, and then it loses the first movement when the hand moves again.
 USB receiver
+USB-C, or Bluetooth when paired
 UV index
 Unarchive
 Unarchive All
@@ -6366,6 +6383,7 @@ Vault 7
 Vault 8
 Vault 9
 Vault Info…
+Vault Passwords
 Vault:
 Vaults
 Verify Olo Agent Armada is completely removed
@@ -6808,6 +6826,7 @@ changed by {} {}
 changed {}
 charging, full in {}
 command
+compact
 compile going on
 compiles going on
 could not load {}: {}
@@ -7395,6 +7414,7 @@ your own picture
 {} (the theme’s own)
 {} (there now)
 {} ({} a minute)
+{} ({} driver) draws {}
 {} ({} more)
 {} ({} packets)
 {} ({} to {})

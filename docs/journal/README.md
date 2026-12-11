@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-11
 
+### German labels in narrow windows
+
+*14:41* — Weather keeps the full forecast range names in a menu when there is too little room for tabs. OS Updates wraps the Fedora heading in the same tile.
+
+![German labels in narrow windows](2026-12-11/144141-german-labels-in-narrow-windows.png)
+
 ### Touchpad controls for a pad outside Olo’s filter
 
 *13:57* — This test pad uses libinput’s palm rejection. The Touch tab keeps the typing controls and omits the palm model and click-pressure settings.

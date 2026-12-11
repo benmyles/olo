@@ -2113,6 +2113,27 @@ At the start
 At the time it's due
 到期时
 
+At this density, text is hinted so its stems and baseline fall on whole pixels, crisp without colour fringes.
+在此像素密度下，字体微调会将笔画和基线对齐到整像素位置。文字清晰，没有彩边。
+
+At {} pixels per inch, each pixel's red, green and blue stripes are drawn separately, as ClearType does: a third of a pixel's sharpness across.
+每英寸 {} 像素时，像 ClearType 一样分别绘制每个像素的红、绿、蓝色条，横向精度达到三分之一个像素。
+
+At {} pixels per inch, pixels are too small to see: text is drawn exactly as designed, as macOS does on Retina displays.
+每英寸 {} 像素时，单个像素小到无法分辨。文字按设计轮廓绘制，和 macOS 的 Retina 屏幕一样。
+
+At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels, crisp without colour fringes.
+每英寸 {} 像素时，字体微调会将笔画和基线对齐到整像素位置。文字清晰，没有彩边。
+
+At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels; not drawn per stripe, as it's turned so its stripes run down.
+每英寸 {} 像素时，字体微调会将笔画和基线对齐到整像素位置。旋转后色条沿垂直方向排列，因此不单独绘制。
+
+At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels; not drawn per stripe, as its pixels have no stripes to draw with.
+每英寸 {} 像素时，字体微调会将笔画和基线对齐到整像素位置。像素没有可单独绘制的色条。
+
+At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels; not drawn per stripe, as the order of its colour stripes isn't known.
+每英寸 {} 像素时，字体微调会将笔画和基线对齐到整像素位置。色条的顺序未知，因此不单独绘制。
+
 At {}. Give it the code from {}?
 位于 {0}。要将来自 {1} 的验证码填入吗？
 
@@ -2661,6 +2682,9 @@ Builds go on without the cache until it starts.
 
 Built from source
 从源码构建
+
+Built in:
+内置：
 
 Built incrementally
 增量构建
@@ -3231,6 +3255,9 @@ Chosen by someone
 
 Chosen for the whole computer and kept across restarts. It’s the computer’s, not this account’s, so choosing asks for an administrator’s password.
 此设置对整台电脑生效，重启后仍会保留。更改时需要管理员密码。
+
+Chosen in Preferences.
+已在偏好设置中选定。
 
 Chosen or Not
 已选或未选
@@ -5010,6 +5037,9 @@ Display Name
 
 Display Name:
 显示名称：
+
+Display Panel
+显示面板
 
 Display {}: {}. Click to go to another display.
 显示器 {}：{}。点击切换到其他显示器。
@@ -13996,6 +14026,9 @@ Rotate the tiles
 Rotate the tiles back
 反向旋转平铺块
 
+Rotation:
+旋转：
+
 Round trip
 往返时间
 
@@ -14338,6 +14371,9 @@ Saving…
 Scala
 Scala
 
+Scale:
+缩放：
+
 Scan
 扫描
 
@@ -14469,6 +14505,9 @@ Second
 
 Second folder
 第 2 个文件夹
+
+Second:
+第二块：
 
 Secondary click (three: middle)
 辅助点击（三指为中键）
@@ -15213,6 +15252,9 @@ Showing the forecast from {}.
 
 Shown
 已显示
+
+Shown at 2× or more: text is drawn exactly as designed, as on Retina displays.
+缩放为 2× 或更高时，文字按设计轮廓绘制，和 Retina 屏幕一样。
 
 Shows notifications and keeps them for later.
 显示通知并保留以供稍后查看。
@@ -15985,6 +16027,9 @@ Stretch the remaining charge while keeping everyday work responsive.
 Strikeout
 删除线
 
+Stripes:
+色条：
+
 Strong
 强
 
@@ -16314,6 +16359,9 @@ Task List
 
 Teal
 蓝绿
+
+Technology:
+显示技术：
 
 Telegram
 Telegram
@@ -18445,6 +18493,9 @@ USB 电源管理可能会让它休眠，手再次移动时的第一个动作便�
 USB receiver
 USB 接收器
 
+USB-C, or Bluetooth when paired
+USB-C，或配对后通过蓝牙连接
+
 UV index
 紫外线指数
 
@@ -19101,6 +19152,9 @@ Vault 9
 
 Vault Info…
 保险库信息…
+
+Vault Passwords
+密码
 
 Vault:
 保险库：
@@ -20427,6 +20481,9 @@ charging, full in {}
 
 command
 命令
+
+compact
+紧凑型
 
 compile going on
 个编译正在进行
@@ -22188,6 +22245,9 @@ other: {n} 个工作中
 
 {} ({} a minute)
 {}（每分钟 {}）
+
+{} ({} driver) draws {}
+{}（{} 驱动程序）绘制{}
 
 {} ({} more)
 {}（增加 {}）

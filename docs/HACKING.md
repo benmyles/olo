@@ -2573,6 +2573,14 @@ its `Frame` lays the content out at `h` all the same and scrolls it, the
 bar beside it (a Preferences panel on a small display: Preferences sizes
 the window to the screen, wider by a scroll bar, and the Frame scrolls).
 
+In `View::body` inside `WindowOptions::fits_content`, `Cx::viewport_size()`
+gives the width available inside the Frame's scroll bars. Use it to
+choose columns or measure labels. `WindowCx::viewport_size()` gives the
+window's full size. DiskBackup's Files page read the full width and
+switched to two columns when the Frame added a bar, even though the page
+had the same width. The shorter layout dropped the bar and started the
+cycle again.
+
 A window that should open at the size it was last left at says so:
 `WindowOptions::keep_size("main")` (a name among the app's windows;
 `size` is its first). Its size is noted as it changes, in memory (a
@@ -8996,6 +9004,12 @@ workspace, then again tiled (`--tiles`) on the smallest screen and the
 person's, and neither when none of them has a window the lint opens.
 They read the commit pushed, in a checkout of its own
 (`tools/hooks/checkout-at`), so work goes on in the tree meanwhile.
+`tools/hooks/ui-lint` also checks every Preferences panel in German,
+including its Reset state. Before a push, the live lint checks the same
+affected entries in German on a 1920 × 1200 screen at 1.5×, with all six
+tiles available to windows that tile. A change to the German catalog
+checks every entry in that language.
+
 The checks are `tools/hooks/prepush-checks SHA BASE`, and **push with
 `tools/dev/push`** (in the background), which runs them before git
 connects to the remote and then pushes the commit checked: git runs a

@@ -2121,6 +2121,27 @@ At the start
 At the time it's due
 तय समय पर
 
+At this density, text is hinted so its stems and baseline fall on whole pixels, crisp without colour fringes.
+इस घनत्व पर, हिंटिंग अक्षरों के स्ट्रोक और आधार रेखा को पूरे पिक्सेल पर रखती है। इससे पाठ साफ़ रहता है और उसके किनारों पर रंग नहीं आते।
+
+At {} pixels per inch, each pixel's red, green and blue stripes are drawn separately, as ClearType does: a third of a pixel's sharpness across.
+{} पिक्सेल प्रति इंच पर ClearType की तरह हर पिक्सेल की लाल, हरी और नीली पट्टियाँ अलग-अलग बनाई जाती हैं। इससे क्षैतिज सटीकता एक तिहाई पिक्सेल तक पहुँचती है।
+
+At {} pixels per inch, pixels are too small to see: text is drawn exactly as designed, as macOS does on Retina displays.
+{} पिक्सेल प्रति इंच पर अलग-अलग पिक्सेल दिखने के लिए बहुत छोटे हैं। पाठ ठीक वैसे ही बनाया जाता है जैसा उसे डिज़ाइन किया गया था, जैसे macOS में Retina डिस्प्ले पर।
+
+At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels, crisp without colour fringes.
+{} पिक्सेल प्रति इंच पर, हिंटिंग अक्षरों के स्ट्रोक और आधार रेखा को पूरे पिक्सेल पर रखती है। इससे पाठ साफ़ रहता है और उसके किनारों पर रंग नहीं आते।
+
+At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels; not drawn per stripe, as it's turned so its stripes run down.
+{} पिक्सेल प्रति इंच पर, हिंटिंग अक्षरों के स्ट्रोक और आधार रेखा को पूरे पिक्सेल पर रखती है। घुमाने से रंग पट्टियाँ लंबवत हैं, इसलिए वे अलग-अलग नहीं बनाई जातीं।
+
+At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels; not drawn per stripe, as its pixels have no stripes to draw with.
+{} पिक्सेल प्रति इंच पर, हिंटिंग अक्षरों के स्ट्रोक और आधार रेखा को पूरे पिक्सेल पर रखती है। पिक्सेल में अलग से बनाने के लिए रंग पट्टियाँ नहीं हैं।
+
+At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels; not drawn per stripe, as the order of its colour stripes isn't known.
+{} पिक्सेल प्रति इंच पर, हिंटिंग अक्षरों के स्ट्रोक और आधार रेखा को पूरे पिक्सेल पर रखती है। रंग पट्टियों का क्रम मालूम नहीं है, इसलिए वे अलग-अलग नहीं बनाई जातीं।
+
 At {}. Give it the code from {}?
 स्थान: {0}। इसे {1} से मिला कोड दें?
 
@@ -2674,6 +2695,9 @@ Builds go on without the cache until it starts.
 
 Built from source
 स्रोत से निर्मित
+
+Built in:
+अंतर्निर्मित:
 
 Built incrementally
 इन्क्रिमेंटल बिल्ड
@@ -3249,6 +3273,9 @@ Chosen by someone
 
 Chosen for the whole computer and kept across restarts. It’s the computer’s, not this account’s, so choosing asks for an administrator’s password.
 यह सेटिंग पूरे कंप्यूटर की है और रीस्टार्ट के बाद भी रहती है। बदलने के लिए प्रशासक का पासवर्ड चाहिए।
+
+Chosen in Preferences.
+प्राथमिकताओं में चुना गया।
 
 Chosen or Not
 चुना या नहीं
@@ -5043,6 +5070,9 @@ Display Name
 
 Display Name:
 प्रदर्शित नाम:
+
+Display Panel
+डिस्प्ले पैनल
 
 Display {}: {}. Click to go to another display.
 डिस्प्ले {}: {}। दूसरे डिस्प्ले पर जाने के लिए क्लिक करें।
@@ -14047,6 +14077,9 @@ Rotate the tiles
 Rotate the tiles back
 टाइलें उलटी दिशा में घुमाएँ
 
+Rotation:
+घुमाव:
+
 Round trip
 आवागमन का समय
 
@@ -14393,6 +14426,9 @@ Saving…
 Scala
 Scala
 
+Scale:
+स्केल:
+
 Scan
 स्कैन
 
@@ -14524,6 +14560,9 @@ Second
 
 Second folder
 दूसरा फ़ोल्डर
+
+Second:
+दूसरा:
 
 Secondary click (three: middle)
 दूसरा क्लिक (तीन उँगलियाँ: बीच का क्लिक)
@@ -15269,6 +15308,9 @@ Showing the forecast from {}.
 
 Shown
 दिखाया गया
+
+Shown at 2× or more: text is drawn exactly as designed, as on Retina displays.
+2× या अधिक पर पाठ ठीक वैसे ही बनाया जाता है जैसा उसे डिज़ाइन किया गया था, जैसे Retina डिस्प्ले पर।
 
 Shows notifications and keeps them for later.
 सूचनाएँ दिखाता है और बाद के लिए सहेजकर रखता है।
@@ -16045,6 +16087,9 @@ Stretch the remaining charge while keeping everyday work responsive.
 Strikeout
 काटा हुआ टेक्स्ट
 
+Stripes:
+रंग पट्टियाँ:
+
 Strong
 मजबूत
 
@@ -16374,6 +16419,9 @@ Task List
 
 Teal
 टील
+
+Technology:
+तकनीक:
 
 Telegram
 Telegram
@@ -18522,6 +18570,9 @@ USB का पावर प्रबंधन इसे सुला सकत�
 USB receiver
 USB रिसीवर
 
+USB-C, or Bluetooth when paired
+USB-C या पेयर करने के बाद Bluetooth
+
 UV index
 UV सूचकांक
 
@@ -19178,6 +19229,9 @@ Vault 9
 
 Vault Info…
 तिजोरी की जानकारी…
+
+Vault Passwords
+पासवर्ड
 
 Vault:
 तिजोरी:
@@ -20510,6 +20564,9 @@ charging, full in {}
 
 command
 कमांड
+
+compact
+छोटा
 
 compile going on
 कंपाइल जारी है
@@ -22417,6 +22474,9 @@ other: {n} कार्यरत
 
 {} ({} a minute)
 {} ({} प्रति मिनट)
+
+{} ({} driver) draws {}
+{} ({} ड्राइवर) {} बनाता है
 
 {} ({} more)
 {} ({} अधिक)

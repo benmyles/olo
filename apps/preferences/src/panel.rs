@@ -531,6 +531,7 @@ impl Panel {
             Panel::Deskbar | Panel::Notifications | Panel::Phone => olo_kit::tr!("{} Preferences", olo_kit::words::tr(self.title())).to_string(),
             // (Every app's pane: what its Preferences… opens.)
             pane if Panel::APPS.contains(&pane) => olo_kit::tr!("{} Preferences", olo_kit::words::tr(self.title())).to_string(),
+            Panel::Windows => olo_kit::words::tr(self.title()).to_owned(),
             _ => self.title().to_owned(),
         }
     }
@@ -628,10 +629,9 @@ impl Panel {
             // Place, the widgets, and Applications beside the chosen widget's settings.
             Panel::Deskbar => (760, 684),
             // With its panel beside it: what it is, how Olo draws for it
-            // and why. As tall as the display's rows (`Fit`): at 520 at
-            // least, a display with fewer rows than the lint's left 30
-            // points empty at the window's foot.
-            Panel::Display => (940, 300),
+            // and why. Leave room for both columns after their translated
+            // labels, and let the height follow the display's rows.
+            Panel::Display => (1000, 300),
             // GitHub and Mail beside Telegram.
             Panel::Integrations => (900, 480),
             Panel::Keyboard => (520, 736),
@@ -645,7 +645,7 @@ impl Panel {
             Panel::Notifications => (868, 300),
             // Its Watchdog tab's thresholds two by two, each a pair of
             // sliders; as tall as its tallest tab, Disks.
-            Panel::Performance => (900, 662),
+            Panel::Performance => (900, 680),
             // How the phone stands, then what's told of beside where
             // codes go.
             Panel::Phone => (820, 464),

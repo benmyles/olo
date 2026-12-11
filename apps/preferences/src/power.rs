@@ -433,10 +433,13 @@ fn mode_box(ui: &mut Ui, mode: Mode, on_battery: bool, facts: &Facts, st: &State
         MenuField::new(id, names, at).width(width).enabled(enabled).on_change(plan_change(ui, &plan, &kept, set)).into_element()
     };
     // A preset and, beside it, how fast at the most: "Balanced up to 100%".
-    let up_to = || div().w(px(UP_TO)).flex().justify_center().child(StringView::new("up to")).into_element();
+    let limit = olo_kit::words::tr("up to");
+    let limit_text = olo_kit::style::text_width(limit, olo_kit::style::PLAIN_SIZE, olo_kit::style::ui_font(olo_kit::FontWeight::NORMAL));
+    let limit_width = UP_TO.max(f32::from(limit_text).ceil() + 2.0 * m::SPACING);
+    let up_to = || div().w(px(limit_width)).flex_shrink_0().flex().justify_center().child(StringView::new(limit)).into_element();
     // (Where a row has no top speed: the room of one, so its menu starts
     // where the presets do.)
-    let beside = || div().w(px(UP_TO + TOP)).into_element();
+    let beside = || div().w(px(limit_width + TOP)).flex_shrink_0().into_element();
     let tops = || TOPS.iter().map(|t| SharedString::from(format!("{t}%"))).collect::<Vec<_>>();
     let top_at = |pct: u8| TOPS.iter().position(|t| *t <= pct).unwrap_or(0);
     let items = ui.collect(|ui| {
@@ -551,7 +554,7 @@ fn mode_box(ui: &mut Ui, mode: Mode, on_battery: bool, facts: &Facts, st: &State
             ui.add(StringView::new("These take effect at once:").height(m::LABEL_ROW));
             ui.check("Limit the built-in display to 60 Hz", power.limits_refresh(mode), move |s, v| s.power.choose(mode, |c| c.limit_refresh = Some(v)));
             ui.check("Dim the built-in display when idle", power.dims_at_rest(mode), move |s, v| s.power.choose(mode, |c| c.dim_at_rest = Some(v)));
-            ui.check("Favour the front app as you type and click", power.boosts_after_input(mode), move |s, v| s.power.choose(mode, |c| c.boost_after_input = Some(v)));
+            ui.check_wrapped("Favour the front app as you type and click", power.boosts_after_input(mode), move |s, v| s.power.choose(mode, |c| c.boost_after_input = Some(v)));
         });
         ui.add(div().flex().flex_col().gap(px(m::TIGHT)).children(at_once));
         ui.add(olo_kit::widgets::separator());

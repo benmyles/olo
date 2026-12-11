@@ -2121,6 +2121,27 @@ Zu Beginn
 At the time it's due
 Bei Fälligkeit
 
+At this density, text is hinted so its stems and baseline fall on whole pixels, crisp without colour fringes.
+Bei dieser Pixeldichte richtet Hinting die Buchstabenstriche und die Grundlinie an ganzen Pixeln aus. So bleibt die Schrift scharf und frei von Farbsäumen.
+
+At {} pixels per inch, each pixel's red, green and blue stripes are drawn separately, as ClearType does: a third of a pixel's sharpness across.
+Bei {} Pixeln pro Zoll werden die roten, grünen und blauen Streifen jedes Pixels wie bei ClearType einzeln gezeichnet. Horizontal wird die Schrift so auf ein Drittel eines Pixels genau dargestellt.
+
+At {} pixels per inch, pixels are too small to see: text is drawn exactly as designed, as macOS does on Retina displays.
+Bei {} Pixeln pro Zoll sind einzelne Pixel zu klein, um sie zu erkennen. Die Schrift wird genau wie entworfen gezeichnet, wie unter macOS auf Retina-Displays.
+
+At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels, crisp without colour fringes.
+Bei {} Pixeln pro Zoll richtet Hinting die Buchstabenstriche und die Grundlinie an ganzen Pixeln aus. So bleibt die Schrift scharf und frei von Farbsäumen.
+
+At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels; not drawn per stripe, as it's turned so its stripes run down.
+Bei {} Pixeln pro Zoll richtet Hinting die Buchstabenstriche und die Grundlinie an ganzen Pixeln aus. Nach der Drehung verlaufen die Farbstreifen senkrecht. Deshalb werden sie nicht einzeln gezeichnet.
+
+At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels; not drawn per stripe, as its pixels have no stripes to draw with.
+Bei {} Pixeln pro Zoll richtet Hinting die Buchstabenstriche und die Grundlinie an ganzen Pixeln aus. Die Pixel haben keine Farbstreifen für die separate Darstellung.
+
+At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels; not drawn per stripe, as the order of its colour stripes isn't known.
+Bei {} Pixeln pro Zoll richtet Hinting die Buchstabenstriche und die Grundlinie an ganzen Pixeln aus. Die Reihenfolge der Farbstreifen ist unbekannt. Deshalb werden sie nicht einzeln gezeichnet.
+
 At {}. Give it the code from {}?
 Bei {}. Ihm den Code von {} geben?
 
@@ -2674,6 +2695,9 @@ Builds laufen ohne den Cache weiter, bis er startet.
 
 Built from source
 Aus dem Quellcode gebaut
+
+Built in:
+Intern:
 
 Built incrementally
 Inkrementell gebaut
@@ -3249,6 +3273,9 @@ Von jemandem gewählt
 
 Chosen for the whole computer and kept across restarts. It’s the computer’s, not this account’s, so choosing asks for an administrator’s password.
 Für den ganzen Computer gewählt und über Neustarts hinweg beibehalten. Es gehört zum Computer, nicht zu diesem Konto; daher fragt die Wahl nach einem Administratorpasswort.
+
+Chosen in Preferences.
+In den Einstellungen gewählt.
 
 Chosen or Not
 Gewählt oder nicht
@@ -5043,6 +5070,9 @@ Anzeigename
 
 Display Name:
 Anzeigename:
+
+Display Panel
+Bildschirm
 
 Display {}: {}. Click to go to another display.
 Bildschirm {}: {}. Klicken, um zu einem anderen Bildschirm zu wechseln.
@@ -9670,7 +9700,7 @@ Move Group to New Window
 Gruppe in neues Fenster bewegen
 
 Move Group to Window
-Gruppe in Fenster bewegen
+In Fenster verschieben
 
 Move Here
 Hierher bewegen
@@ -14047,6 +14077,9 @@ Kacheln drehen
 Rotate the tiles back
 Kacheln zurückdrehen
 
+Rotation:
+Drehung:
+
 Round trip
 Paketlaufzeit
 
@@ -14393,6 +14426,9 @@ Wird gesichert …
 Scala
 Scala
 
+Scale:
+Skalierung:
+
 Scan
 Untersuchen
 
@@ -14524,6 +14560,9 @@ Zweite
 
 Second folder
 Zweiter Ordner
+
+Second:
+Zweite GPU:
 
 Secondary click (three: middle)
 Sekundärklick (drei: Mittelklick)
@@ -15269,6 +15308,9 @@ Vorhersage von {} wird gezeigt.
 
 Shown
 Gezeigt
+
+Shown at 2× or more: text is drawn exactly as designed, as on Retina displays.
+Ab 2× wird die Schrift genau wie entworfen gezeichnet, wie auf Retina-Displays.
 
 Shows notifications and keeps them for later.
 Zeigt Mitteilungen an und bewahrt sie für später auf.
@@ -16045,6 +16087,9 @@ Verlängert die Akkulaufzeit, während alltägliche Aufgaben flüssig bleiben.
 Strikeout
 Durchgestrichen
 
+Stripes:
+Farbstreifen:
+
 Strong
 Stark
 
@@ -16374,6 +16419,9 @@ Aufgabenliste
 
 Teal
 Blaugrün
+
+Technology:
+Technik:
 
 Telegram
 Telegram
@@ -18522,6 +18570,9 @@ Die USB-Energieverwaltung kann sie schlafen legen, und dann verliert sie die ers
 USB receiver
 USB-Empfänger
 
+USB-C, or Bluetooth when paired
+USB-C oder Bluetooth nach dem Koppeln
+
 UV index
 UV-Index
 
@@ -19178,6 +19229,9 @@ Tresor 9
 
 Vault Info…
 Tresor-Info …
+
+Vault Passwords
+Passwörter
 
 Vault:
 Tresor:
@@ -20510,6 +20564,9 @@ lädt, voll in {}
 
 command
 Befehl
+
+compact
+kompakt
 
 compile going on
 laufende Kompilierung
@@ -22417,6 +22474,9 @@ other: {n} arbeiten
 
 {} ({} a minute)
 {} ({} pro Minute)
+
+{} ({} driver) draws {}
+{} (Treiber: {}) zeichnet {}
 
 {} ({} more)
 {} ({} mehr)
