@@ -13,6 +13,44 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 09:18 UTC, 2026-12-11: Clear History refuses a running screen in words, and Clear and Delete leave no pictures behind (ShiftUp V2's report)
+
+- ShiftUp V2's lead reported two Agent Screens faults on 2026-12-11
+  (06:45 UTC): `olo-screen history NAME --clear` failed while the screen
+  ran and worked only once it stopped, and `olo-screen delete NAME`
+  moved the screen's frames and pictures to the Trash with the rest.
+  `4c90001b1` and `c54b66602`, pr-agent-2, Codex.
+  - Clear History refuses a running screen with exit 1 and "Stop the
+    screen first, then clear its history." The refusal comes before any
+    activity check, and the app's Clear History is offered for stopped
+    screens alone.
+  - On a stopped screen it takes the recorder's lock, then stages the
+    action log, the recording segments, `pictures/` (automatic action
+    and Look screenshots), the actions' temporary files and any older
+    clear stage, checks the activity stamp again, and only then erases
+    them. Newer activity puts every staged file back. The runtime
+    folder's record capture (`views/record-NAME.rgba` and its `.part`)
+    and the default `history --look` pictures go too. The History and
+    Live views drop their frames. Exports and `record-video` files stay.
+  - Delete runs the same purge first, then moves what is left (Chrome
+    profile, settings, title, shared passwords) to the Trash. A purge
+    that fails or finds newer activity leaves the screen where it was.
+    Armada sends the activity stamp seen at the confirmation, and both
+    Armada and the standalone viewer offer Delete only where the host's
+    helper advertises `history-purge`.
+  - Pictures the CLI saves for a screen are written under its lifecycle
+    lock, so a Clear can't run between a picture's capture and its
+    write. The recorder doesn't start for a screen that has ended.
+  - The duplicate and hidden-frame cases of the guarded fill's AT-SPI
+    frame choice are tests of their own.
+  - German: the fill guard's four instructions now address people as the
+    rest of the catalog does (Sie). The new strings are checked for
+    address and the word for Stop in all 12 translations.
+- Found on the way: olo-armadad's
+  `an_update_to_a_build_that_takes_no_jobs_terminal_hangs_them_up_and_tells_their_end`
+  failed once with ETXTBSY as it started its scratch daemon. It is a bug
+  item of its own.
+
 ### 08:56 UTC, 2026-12-11: the release's two failing tests fixed (a window regrabbed mid-glide stays where it is dropped; Armada installs its crash handler first)
 
 - The run for v2026.12.11 (Ben's RL2, "Release Now") stopped at its
