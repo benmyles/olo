@@ -13,6 +13,35 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 07:25 UTC, 2026-12-11: the humanizer writing rules for all prose (request 151, Part A)
+
+- Ben's request 151 (07:09 UTC): "make it a requirement that all agent
+  prompts, code comments, user-facing copy and any other prose including
+  in docs follows the writing rules and avoids writing "ai slop"".
+  `fb0f74cbf`, pr-agent-2, Codex.
+  - The humanizer skill 4.0.0 (MIT, upstream commit `a32f24407`) is in
+    `.claude/skills/humanizer/` with its license, unchanged. Claude Code
+    lists it from there, and Codex finds it through the `.agents/skills`
+    link. Both were checked with scratch homes.
+  - CLAUDE.md's writing rule now requires the skill's embedded mode on
+    all prose before READY, and the lead checks it in review. It covers
+    UI copy and the catalogs, code and doc comments, commit messages, PR
+    and issue comments, item files, the website, the User's Guide,
+    README, HACKING, AGENT-NOTES, release notes, and every prompt an
+    agent reads (the project skills, the skills Armada installs, the
+    daemon's rules and notices, and messages between agents).
+  - Prose uses no em dashes, en dashes or spaced double hyphens. UI copy
+    and the catalogs keep Olo's typographic quotes. The rule names Olo's
+    clipped style as something to fix, with a before and after taken
+    from the Armada skill.
+  - A changed-lines checker was tried on the last 50 commits and left
+    out: it flagged 48 lines in 19 commits, and only 3 of them were real
+    problems. Most false hits were the technical word "harness".
+- Part B, the cleanup of existing prose, comes after the open bugs, one
+  area at a time: the English catalog and UI strings, then what agents
+  read, then the website and guide, then HACKING and AGENT-NOTES, then
+  code comments.
+
 ### 07:40 UTC, 2026-12-11: a window moved to an Agent Screen stays inside it, and a new Chrome window opens where it was launched (request 150)
 
 - Ben's bug 150 (06:29 UTC): a Chrome window moved from the desktop to
