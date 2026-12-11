@@ -13,6 +13,50 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 19:30 UTC, 2026-12-11: Tracker's drag and drop of files works again: the drop's action, its first position and its icon at 1.5× (request 156)
+
+- Ben, at 9:35 AM PT: Tracker wasn't letting him drag and drop a file.
+  builder-15, Codex, found three faults, each with a test that failed
+  before it, in `e6d08cc3c`, `293fb1c16` and `7bab32bf4`.
+  - **The drop's action** (`e6d08cc3c`). A Tracker window can take a
+    drag while the keyboard stays in another window, so Tracker's own
+    idea of the modifiers was wrong. For a drop on the same volume,
+    Tracker now offers Copy and Move together and does what app_server
+    chose before the release: a plain drag moves, and Option held at the
+    release copies. The test caught a plain drag copying after Option
+    was let go, and a drag moving when Option was pressed over the
+    target.
+  - **The first position** (`293fb1c16`). A quick drag can be released
+    over a folder before Wayland sends any motion. Tracker now gets the
+    offer and the place it entered together, so the first acceptance
+    uses where the drag came in. Released at once after the first reply,
+    the drop was cancelled on v2026.12.11 and on main.
+  - **The icon at 1.5×** (`7bab32bf4`). The drag icon came from a cache
+    filled only at the screen's own scale, so at 1.5× it was asked for
+    size 0 and `start_drag` sent no icon. Tracker now queues the
+    whole-scale bitmap as it draws each file, and the drag canvas is
+    padded to whole points for its buffer's scale.
+  - Our vendored Smithay's data device hands the offer and the enter
+    position over together
+    (`smithay/src/wayland/selection/data_device/mod.rs`); HACKING and
+    AGENT-NOTES say how a drop's action and position are decided.
+- `tools/dev/test-tracker-dnd` runs all three on private headless
+  desktops with the dev builds. builder-15 also dragged between Tracker
+  windows, onto a folder, both ways across the Desktop, through the link
+  menu, into Terminal, StyledEdit, Armada and Telegram's demo chat, both
+  ways with a local Chrome page, and from Viewer; pictures of the drag
+  in light, dark and night at 1×, 1.5× and 2×, and 1.5× beside main's
+  (no icon there).
+- My run on `7bab32bf4`: `tools/dev/test-changed e1cabce47` passed 1,572
+  tests with one failure,
+  `fullscreen_without_bound_wl_output_clears_on_unfullscreen_and_null_unmap`
+  at "win-a mapped", the same test at the same place that failed on main
+  under load before this change (builder-18's item on app_server's tests
+  judged by the clock, in flight). `tools/dev/test-tracker-dnd` passed
+  all three. Clippy for Tracker, app_server, the folder view, the
+  interface and the kit: no errors, none on a line this adds. The
+  journal check passed. I read every line and looked at every picture.
+
 ### 19:06 UTC, 2026-12-11: Olo's polkit agent works where polkit's helper isn't setuid (pull request #23)
 
 - An outside contributor's pull request #23 lets Olo's polkit agent
