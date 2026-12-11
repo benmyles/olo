@@ -4539,16 +4539,15 @@ impl ArmadaApp {
         match &self.fill_target {
             FillTargetState::Unchecked => (olo_kit::tr!("Focus the field on the screen, then check it here.").to_owned(), false),
             FillTargetState::Checking => (olo_kit::tr!("Checking the focused field…").to_owned(), false),
-            FillTargetState::Ready(target) => {
-                let name = if target.name.is_empty() { olo_kit::tr!("Unnamed field") } else { target.name.as_str() };
-                (olo_kit::tr!("Field “{}” in “{}” (window {}).", name, target.title, target.window), false)
-            }
+            FillTargetState::Ready(target) if target.name.is_empty() => (olo_kit::tr!("An unnamed field in “{}” (window {}).", target.title, target.window), false),
+            FillTargetState::Ready(target) => (olo_kit::tr!("The field “{}” in “{}” (window {}).", target.name, target.title, target.window), false),
             FillTargetState::Typing => (olo_kit::tr!("Typing into the checked field…").to_owned(), false),
             FillTargetState::Refused(report) => {
                 use olo_screen_fill_wire::Refusal;
                 let why = match report.reason {
                     Some(Refusal::Unsupported) => olo_kit::tr!("Update Olo on the host to use guarded fills."),
                     Some(Refusal::NoTextInput) => olo_kit::tr!("This field cannot receive guarded text."),
+                    Some(Refusal::PopupOpen) => olo_kit::tr!("Press Esc to close the pop-up, then fill again."),
                     Some(Refusal::DeliveryUnknown) => olo_kit::tr!("The screen stopped answering. The last character may have reached the window."),
                     _ => olo_kit::tr!("Check the focused field again."),
                 };
@@ -4598,12 +4597,13 @@ impl ArmadaApp {
         let target = self.fill_target_words().0;
         let target_lines = 1 + wrapper.wrap_line(&[olo_kit::LineFragment::text(&target)], px(inner)).count();
         let text = ((lines + target_lines) as f32 * style::SMALL_SIZE * style::LINE_HEIGHT).ceil();
-        2.0 * m::STACK + m::LABEL_ROW + text + 3.0 * m::CONTROL_HEIGHT + 5.0 * m::TIGHT
+        let footer = m::CONTROL_HEIGHT + if fill_footer_stacks(width) { m::STACK + m::CONTROL_HEIGHT } else { 0.0 };
+        2.0 * m::STACK + m::LABEL_ROW + text + m::CONTROL_HEIGHT + footer + 4.0 * m::TIGHT
     }
 
     /// Fill Password…'s sheet; `narrow`, in a column of its own beside the screen (its
     /// controls one under another), as the Screens tab puts it where the screens' list was.
-    fn build_fill_screen_vault_sheet(&self, cx: &mut Cx<Self>, p: &olo_theme::Palette, scr: &RemoteScreenInfo, narrow: bool) -> Element {
+    fn build_fill_screen_vault_sheet(&self, cx: &mut Cx<Self>, p: &olo_theme::Palette, scr: &RemoteScreenInfo, narrow: bool, width: f32) -> Element {
         let asked = self.screen_fill.as_ref().filter(|(id, _)| *id == scr.screen_id);
         let known = asked.and_then(|(_, snap)| snap.as_ref());
         let items = self.vault_items_for_screen(scr);
@@ -4655,6 +4655,20 @@ impl ArmadaApp {
         } else {
             div().flex().flex_row().items_center().gap(px(m::SPACING)).w_full().child(item).child(field).into_element()
         };
+        let check = Button::new("Check Focused Field").enabled(!checking && drawn.is_some()).on_click(cx.msg(Msg::CheckFillTarget));
+        let done = div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .justify_end()
+            .gap(px(m::TIGHT))
+            .child(Button::new("Cancel").on_click(cx.msg(Msg::CloseSheet)))
+            .child(Button::new("Type It").default(self.page_default()).enabled(ready).on_click(cx.msg(Msg::SubmitSheet)));
+        let footer = if fill_footer_stacks(width) {
+            div().flex().flex_col().gap(px(m::STACK)).w_full().child(div().flex().flex_row().justify_end().child(check)).child(done.w_full())
+        } else {
+            div().flex().flex_row().items_center().justify_between().gap(px(m::TIGHT)).w_full().child(check).child(done)
+        };
         let inner = div()
             .flex()
             .flex_col()
@@ -4664,18 +4678,7 @@ impl ArmadaApp {
             .child(said)
             .child(controls)
             .child(target)
-            .child(div().flex().flex_row().w_full().justify_end().child(Button::new("Check Focused Field").enabled(!checking && drawn.is_some()).on_click(cx.msg(Msg::CheckFillTarget))))
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .justify_end()
-                    .gap(px(m::TIGHT))
-                    .w_full()
-                    .child(Button::new("Cancel").on_click(cx.msg(Msg::CloseSheet)))
-                    .child(Button::new("Type It").default(self.page_default()).enabled(ready).on_click(cx.msg(Msg::SubmitSheet))),
-            );
+            .child(footer);
         olo_card("screen-fill-vault-sheet", Some(p.keyboard_navigation), Some(p.keyboard_navigation), inner)
     }
 
@@ -4690,6 +4693,11 @@ fn agent_reference(agent: &AgentView, project: &str, host: Option<&str>) -> Stri
     let kind = if agent.cli == CliKind::Command { "Terminal" } else { agent.cli.display_name() };
     let host = host.map(|label| format!(", host “{}”", one_line(label))).unwrap_or_default();
     format!("{address} (project “{}”, {kind}, ID {}{host}). oa agent show {address}", one_line(project), agent.agent_id)
+}
+
+fn fill_footer_stacks(width: f32) -> bool {
+    let buttons: f32 = ["Check Focused Field", "Cancel", "Type It"].iter().map(|label| olo_kit::widgets::button_width(label, false)).sum();
+    2.0 * m::CARD_INSET + 2.0 + buttons + 2.0 * m::TIGHT > width
 }
 
 impl View for ArmadaApp {

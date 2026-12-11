@@ -24034,8 +24034,8 @@ Check the focused field again.
 Checking the focused field…
 フォーカス中のフィールドを確認しています…
 
-Field “{}” in “{}” (window {}).
-「{}」フィールド（「{}」、ウィンドウ {}）。
+The field “{}” in “{}” (window {}).
+「{}」欄（「{}」、ウィンドウ {}）。
 
 Focus the field on the screen, then check it here.
 画面でフィールドにフォーカスを移してから、ここで確認してください。
@@ -24052,11 +24052,14 @@ This field cannot receive guarded text.
 Typing into the checked field…
 確認したフィールドに入力しています…
 
-Unnamed field
-名前のないフィールド
+An unnamed field in “{}” (window {}).
+「{}」の名前のない欄（ウィンドウ {}）。
 
 Update Olo on the host to use guarded fills.
 保護付き入力を使うには、ホストの Olo を更新してください。
 
 {} Confirmed characters: {}.
 {} 確認済みの文字数: {}。
+
+Press Esc to close the pop-up, then fill again.
+Esc キーでポップアップを閉じてから、もう一度入力してください。

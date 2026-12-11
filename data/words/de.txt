@@ -24268,8 +24268,8 @@ Prüfe das aktive Feld erneut.
 Checking the focused field…
 Aktives Feld wird geprüft…
 
-Field “{}” in “{}” (window {}).
-Feld „{}“ in „{}“ (Fenster {}).
+The field “{}” in “{}” (window {}).
+Das Feld „{}“ in „{}“ (Fenster {}).
 
 Focus the field on the screen, then check it here.
 Fokussiere das Feld auf dem Bildschirm und prüfe es dann hier.
@@ -24286,11 +24286,14 @@ In dieses Feld ist keine geprüfte Eingabe möglich.
 Typing into the checked field…
 Eingabe in das geprüfte Feld…
 
-Unnamed field
-Feld ohne Namen
+An unnamed field in “{}” (window {}).
+Ein Feld ohne Namen in „{}“ (Fenster {}).
 
 Update Olo on the host to use guarded fills.
 Aktualisiere Olo auf dem Host, um Felder geprüft auszufüllen.
 
 {} Confirmed characters: {}.
 {} Bestätigte Zeichen: {}.
+
+Press Esc to close the pop-up, then fill again.
+Schließe das Pop-up mit Esc und fülle das Feld erneut aus.

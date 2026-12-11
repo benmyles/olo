@@ -1,5 +1,5 @@
 //! The daemon's guarded fill helper. Only the final command reads stdin.
-//! All three commands answer with typed metadata or a fixed refusal.
+//! The helper commands answer with typed metadata or a fixed refusal.
 
 use std::{
     io::Read,
@@ -42,6 +42,7 @@ pub(crate) fn command(args: &[String]) -> Option<i32> {
         "fill-target" => Some(target_command(&args[1..])),
         "fill-ready" => Some(ready_command(&args[1..])),
         "fill-guarded" => Some(fill_command(&args[1..])),
+        "fill-end" => Some(end_command(&args[1..])),
         _ => None,
     }
 }
@@ -96,6 +97,13 @@ fn fill_command(args: &[String]) -> i32 {
     send_report(report)
 }
 
+fn end_command(args: &[String]) -> i32 {
+    let [name, guard] = args else { return send_report(Report::refused(Refusal::FocusChanged)) };
+    let Ok(screen) = screens::get(name) else { return send_report(Report::refused(Refusal::FocusChanged)) };
+    end(&screen, guard);
+    send_report(Report::default())
+}
+
 fn target(screen: &Screen, find: Option<&Find>) -> Result<Target, Refusal> {
     if let Some(find) = find {
         find.validate()?;
@@ -120,7 +128,7 @@ fn target(screen: &Screen, find: Option<&Find>) -> Result<Target, Refusal> {
         _ => return Err(Refusal::Unsupported),
     };
     let result = (|| {
-        let labels = labels_of(screen, window, &windows).ok_or(Refusal::NoMatch)?;
+        let labels = labels_of(screen, window, &windows)?;
         let field = matching_field(&labels, find)?;
         ready(screen, &guard)?;
         let label = |s: &str| s.chars().filter(|c| !c.is_control()).take(240).collect();
@@ -132,18 +140,21 @@ fn target(screen: &Screen, find: Option<&Find>) -> Result<Target, Refusal> {
     result
 }
 
-fn labels_of(screen: &Screen, window: &WindowInfo, windows: &[WindowInfo]) -> Option<Vec<FieldLabel>> {
-    let pid = u32::try_from(window.pid?).ok()?;
-    let labels = window.surface.and_then(|surface| olo_kit::commands::field_labels(pid, surface));
-    labels.or_else(|| {
-        // AT-SPI only names toplevels. No position, size or PID by itself
-        // can bind a field in another window of the same program.
-        let a11y = screen.a11y.as_deref()?;
-        if window.title.is_empty() || windows.iter().filter(|other| other.pid == window.pid).count() != 1 {
-            return None;
-        }
-        atspi::field_labels(a11y, pid, &window.title)
-    })
+fn labels_of(screen: &Screen, window: &WindowInfo, windows: &[WindowInfo]) -> Result<Vec<FieldLabel>, Refusal> {
+    let pid = u32::try_from(window.pid.ok_or(Refusal::NoMatch)?).map_err(|_| Refusal::NoMatch)?;
+    if let Some(labels) = window.surface.and_then(|surface| olo_kit::commands::field_labels(pid, surface)) {
+        return Ok(labels);
+    }
+    // AT-SPI only names toplevels. No position, size or PID by itself
+    // can bind a field in another window of the same program.
+    let a11y = screen.a11y.as_deref().ok_or(Refusal::NoMatch)?;
+    if window.title.is_empty() {
+        return Err(Refusal::NoMatch);
+    }
+    if windows.iter().filter(|other| other.pid == window.pid).count() != 1 {
+        return Err(Refusal::Ambiguous);
+    }
+    atspi::field_labels(a11y, pid, &window.title)
 }
 
 fn matching_field<'a>(labels: &'a [FieldLabel], find: Option<&Find>) -> Result<&'a FieldLabel, Refusal> {

@@ -14,7 +14,7 @@
 
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
-use std::os::unix::net::UnixStream;
+use std::os::unix::net::{UnixListener, UnixStream};
 use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -26,6 +26,51 @@ use olo_armada_proto::{
 
 /// Upper bound guarding wait loops against a hang (never a timing assertion).
 const HANG_GUARD: Duration = Duration::from_secs(60);
+
+#[test]
+fn guarded_fill_distinguishes_no_daemon_from_a_lost_reply() {
+    let dir = std::env::temp_dir().join(format!("fill-reply-{}", std::process::id()));
+    std::fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
+    let sock = dir.join("d.sock");
+    let fill = || {
+        Command::new(env!("CARGO_BIN_EXE_oa"))
+            .args(["screen", "fill", "garden", "test-item", "--window", "1", "--name", "Password", "--json"])
+            .env_clear()
+            .env("HOME", &dir)
+            .env("OLO_ARMADA_SOCK", &sock)
+            .output()
+            .unwrap()
+    };
+
+    let offline = fill();
+    let error: serde_json::Value = serde_json::from_slice(&offline.stdout).unwrap();
+    assert_eq!(offline.status.code(), Some(1));
+    assert!(error["error"].as_str().is_some_and(|text| text.contains("olo-armadad")));
+    let listener = UnixListener::bind(&sock).unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let daemon = std::thread::spawn(move || {
+        let by = Instant::now() + HANG_GUARD;
+        let (connection, _) = loop {
+            match listener.accept() {
+                Ok(peer) => break peer,
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    assert!(Instant::now() < by, "guarded fill did not open the fixture socket");
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                Err(e) => panic!("accept guarded fill: {e}"),
+            }
+        };
+        connection.set_read_timeout(Some(HANG_GUARD)).unwrap();
+        let mut line = String::new();
+        BufReader::new(connection).read_line(&mut line).unwrap();
+        assert!(line.ends_with('\n') && line.contains("screen_guarded_vault_fill"));
+    });
+    let lost = fill();
+    daemon.join().unwrap();
+    assert_eq!(lost.status.code(), Some(3));
+    assert_eq!(serde_json::from_slice::<serde_json::Value>(&lost.stdout).unwrap(), serde_json::json!({"confirmed":null,"reason":"delivery_unknown"}));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
 
 /// A child `olo-session` stand-in (`sleep 600` invoked through a symlink named `olo-session`
 /// in its own process group) representing a live screen session for `olo-screen list` and

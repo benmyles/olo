@@ -24034,7 +24034,7 @@ Check the focused field again.
 Checking the focused field…
 正在檢查有焦點的欄位…
 
-Field “{}” in “{}” (window {}).
+The field “{}” in “{}” (window {}).
 欄位「{}」，位於「{}」（視窗 {}）。
 
 Focus the field on the screen, then check it here.
@@ -24052,11 +24052,14 @@ This field cannot receive guarded text.
 Typing into the checked field…
 正在向已檢查的欄位輸入…
 
-Unnamed field
-未命名欄位
+An unnamed field in “{}” (window {}).
+「{}」中的一個未命名欄位（視窗 {}）。
 
 Update Olo on the host to use guarded fills.
 請更新主機上的 Olo，以使用受保護的填寫。
 
 {} Confirmed characters: {}.
 {} 已確認的字元數：{}。
+
+Press Esc to close the pop-up, then fill again.
+按 Esc 關閉彈出視窗，再重新填寫。

@@ -46363,8 +46363,10 @@ in it is a fixture, a demo or a painted stand-in):
   FIND` and the person's `oa screen paste-secret` need a FIND using
   `--name`, `--role`, or `--match ROLE:TEXT`. The helper pins the
   compositor's exact keyboard surface while it checks the field's label,
-  editable state and focus. The Armada sheet shows the field and window
-  before enabling Type It. A preview gives that person a one-use ticket
+  editable state and focus. On Agent Screens, `olo-chrome` starts Chrome
+  with `--force-renderer-accessibility` so guarded FIND and `olo-screen
+  tree` can read its page fields through AT-SPI. The Armada sheet shows
+  the field and window before enabling Type It. A preview gives that person a one-use ticket
   for that screen. If you used Take Control to focus the field, choose
   Stop Controlling before filling. The daemon checks the pin before
   opening the Vault or running the person's `op` reference. Each
@@ -46374,14 +46376,18 @@ in it is a fixture, a demo or a painted stand-in):
   locking or replacing the window ends the guard. A refusal exits `3`
   with a fixed reason and the count the compositor confirmed it
   dispatched. `--json` gives the reason code in `reason` and the count in
-  `confirmed`. When a reply is lost, the last character's delivery is
-  unknown. Older daemons, helpers and compositors refuse guarded fills.
+  `confirmed`. When the compositor loses a reply, the last character's
+  delivery is unknown. When the CLI loses the daemon's whole reply,
+  `confirmed` is `null`. Older daemons, helpers and compositors refuse
+  guarded fills.
   `olo-screen type NAME --stdin` types
   plain text through the ordinary keyboard route.
 
   A dialog drawn inside the same window can take focus after the field
   check. The compositor checks the Wayland surface. The fill's action
-  record stores its time, actor, kind and outcome. A recorded frame can
+  record stores its time, actor, kind and outcome. The host audit also
+  records the Vault item and field or the person's `op` reference, and
+  includes refused requests. A recorded frame can
   still show the window title or whatever the program drew into the field.
   **The tab lists the project shown's screens** (Ben, 2026-12-10: "the
   agent screens tab should scope the screens to those in the project

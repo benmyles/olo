@@ -3216,18 +3216,38 @@ impl ArmadaEngine {
         };
         // (A read-only fork is told so first, and how a person hands it the tree: what it
         // may do otherwise is no question until then.)
-        if let Err((code, msg)) = self.check_fork_write_guard(&env.caller, &request) {
-            return RpcReply::err(id, code, msg);
-        }
-        if let Err((code, msg)) = self.authorize(&who, &mut request) {
-            return RpcReply::err(id, code, msg);
-        }
-        // (What agents sent, beside `dispatch`, whose frame is at the stack's limit already.)
-        let done = match request {
-            req @ (Request::DeliveryList { .. } | Request::DeliveryRemove { .. } | Request::PastedList { .. } | Request::PastedRemove { .. }) => files::request(self, &env.caller, req),
-            req @ (Request::ActivityList { .. } | Request::ActivityMark { .. } | Request::ActivityDetail { .. }) => activity::request(self, &who, &env.caller, req),
-            request => self.dispatch(&env.caller, request),
+        let fill_audit = match &request {
+            Request::ScreenGuardedVaultFill { screen_id, item_id, field, .. } | Request::ScreenVaultFill { screen_id, item_id, field } => {
+                Some((screen_id.clone(), serde_json::json!({ "item_id": item_id, "field": field })))
+            }
+            Request::ScreenGuardedPasteSecret { screen_id, op_ref, .. } | Request::ScreenPasteSecret { screen_id, op_ref, .. } => {
+                let reference = olo_armada_proto::op_cli::OpRef::parse(op_ref).ok().map(|reference| reference.raw);
+                Some((screen_id.clone(), serde_json::json!({ "op_ref": reference })))
+            }
+            _ => None,
         };
+        let done = (|| {
+            self.check_fork_write_guard(&env.caller, &request)?;
+            self.authorize(&who, &mut request)?;
+            // (What agents sent, beside `dispatch`, whose frame is at the stack's limit already.)
+            match request {
+                req @ (Request::DeliveryList { .. } | Request::DeliveryRemove { .. } | Request::PastedList { .. } | Request::PastedRemove { .. }) => files::request(self, &env.caller, req),
+                req @ (Request::ActivityList { .. } | Request::ActivityMark { .. } | Request::ActivityDetail { .. }) => activity::request(self, &who, &env.caller, req),
+                request => self.dispatch(&env.caller, request),
+            }
+        })();
+        if let Some((screen_id, mut detail)) = fill_audit {
+            detail["actor"] = serde_json::json!(match &who {
+                access::Who::Agent(agent) => agent.manifest.handle.clone(),
+                access::Who::Person => env.caller.user.as_ref().map_or_else(|| "@person".into(), |u| format!("@{}", u.handle)),
+            });
+            detail["outcome"] = match &done {
+                Ok(ResponseData::ScreenFillReport(report)) if report.reason.is_some() => serde_json::json!(report.reason),
+                Ok(_) => serde_json::json!("dispatched"),
+                Err((code, _)) => serde_json::json!(code),
+            };
+            let _ = self.db.record_audit(env.caller.user.as_ref(), "screen_fill", &screen_id, detail);
+        }
         match done {
             Ok(mut data) => {
                 self.narrow(&who, &mut data);
@@ -8305,13 +8325,18 @@ impl ArmadaEngine {
                 },
             };
             if let Err(report) = self.screens.fill_ready(ctx, name, &guard, &actor) {
+                self.screens.fill_end(ctx, name, &guard);
                 return Ok(report);
             }
-            let secret = zeroize::Zeroizing::new(open()?);
+            let secret = match open() {
+                Ok(secret) => zeroize::Zeroizing::new(secret),
+                Err(error) => {
+                    self.screens.fill_end(ctx, name, &guard);
+                    return Err(error);
+                }
+            };
             Ok(self.screens.fill_guarded(ctx, name, &guard, &actor, &secret))
         })?;
-        let outcome = report.reason.map_or_else(|| serde_json::json!("dispatched"), |reason| serde_json::json!(reason));
-        let _ = self.db.record_audit(caller.user.as_ref(), "screen_fill", screen_id, serde_json::json!({ "actor": actor, "outcome": outcome }));
         Ok(ResponseData::ScreenFillReport(report))
     }
 

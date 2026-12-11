@@ -568,13 +568,22 @@ impl ScreenManager {
         self.call_guarded_fill::<Report>(ctx, &["fill-ready", name, &pin], None).map(|_| ())
     }
 
+    pub(crate) fn fill_end(&self, ctx: Option<&AgentRunScreens<'_>>, name: &str, guard: &str) {
+        let _ = self.call_guarded_fill::<Report>(ctx, &["fill-end", name, guard], None);
+    }
+
     pub(crate) fn fill_guarded(&self, ctx: Option<&AgentRunScreens<'_>>, name: &str, guard: &str, actor: &str, secret: &str) -> Report {
         if secret.is_empty() || secret.len() > MAX_INPUT_BYTES || secret.chars().any(char::is_control) {
+            self.fill_end(ctx, name, guard);
             return Report::refused(Refusal::InvalidInput);
         }
         let pin = serde_json::json!({ "guard": guard, "actor": actor }).to_string();
         match self.call_guarded_fill(ctx, &["fill-guarded", name, &pin], Some(secret)) {
-            Ok(report) | Err(report) => report,
+            Ok(report) => report,
+            Err(report) => {
+                self.fill_end(ctx, name, guard);
+                report
+            }
         }
     }
 

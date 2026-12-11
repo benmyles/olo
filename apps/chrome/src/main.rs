@@ -181,7 +181,7 @@ fn size_text(bytes: u64) -> String {
 /// to itself it goes by `XDG_SESSION_TYPE`, which a session needn't set,
 /// and falls back to X11).
 fn chrome_args(args: &[String], on_screen: bool) -> Vec<String> {
-    let mut out = Vec::with_capacity(args.len() + 3);
+    let mut out = Vec::with_capacity(args.len() + 5);
     if std::env::var_os("WAYLAND_DISPLAY").is_some() && !args.iter().any(|a| a.starts_with("--ozone-platform")) {
         out.push("--ozone-platform=wayland".to_owned());
     }
@@ -193,6 +193,12 @@ fn chrome_args(args: &[String], on_screen: bool) -> Vec<String> {
         const NO_CHOICE: &str = "--disable-search-engine-choice-screen";
         if !args.iter().any(|a| a.split('=').next() == Some(NO_CHOICE)) {
             out.push(NO_CHOICE.to_owned());
+        }
+        // Chrome on a screen publishes its page fields to AT-SPI with
+        // this switch. Guarded fills and olo-screen tree read them there.
+        const ACCESSIBILITY: &str = "--force-renderer-accessibility";
+        if !args.iter().any(|a| a.split('=').next() == Some(ACCESSIBILITY)) {
+            out.push(ACCESSIBILITY.to_owned());
         }
         out.extend(screen_features(args));
     } else {
@@ -454,6 +460,17 @@ mod tests {
     fn chrome_off_screen_keeps_its_search_engine_choice() {
         let args = ["--ozone-platform=wayland".to_owned(), "https://example.com".to_owned()];
         assert_eq!(chrome_args(&args, false), args);
+    }
+
+    #[test]
+    fn chrome_publishes_page_fields_on_agent_screens() {
+        let platform = "--ozone-platform=wayland".to_owned();
+        let switch = "--force-renderer-accessibility";
+        assert_eq!(chrome_args(std::slice::from_ref(&platform), true).iter().filter(|arg| arg.as_str() == switch).count(), 1);
+        assert_eq!(chrome_args(std::slice::from_ref(&platform), false).as_slice(), std::slice::from_ref(&platform));
+        let explicit = format!("{switch}=complete");
+        let launch = chrome_args(&[platform, explicit.clone()], true);
+        assert_eq!(launch.iter().filter(|arg| arg.split('=').next() == Some(switch)).collect::<Vec<_>>(), [&explicit]);
     }
 
     /// On a screen, What's New is turned off, added to the features a

@@ -24268,8 +24268,8 @@ Vuelve a comprobar el campo enfocado.
 Checking the focused field…
 Comprobando el campo enfocado…
 
-Field “{}” in “{}” (window {}).
-Campo «{}» en «{}» (ventana {}).
+The field “{}” in “{}” (window {}).
+El campo «{}» en «{}» (ventana {}).
 
 Focus the field on the screen, then check it here.
 Enfoca el campo en la pantalla y compruébalo aquí.
@@ -24286,11 +24286,14 @@ Este campo no admite la entrada protegida.
 Typing into the checked field…
 Escribiendo en el campo comprobado…
 
-Unnamed field
-Campo sin nombre
+An unnamed field in “{}” (window {}).
+Un campo sin nombre en «{}» (ventana {}).
 
 Update Olo on the host to use guarded fills.
 Actualiza Olo en el equipo remoto para usar el relleno protegido.
 
 {} Confirmed characters: {}.
 {} Caracteres confirmados: {}.
+
+Press Esc to close the pop-up, then fill again.
+Pulsa Esc para cerrar la ventana emergente y vuelve a rellenar el campo.

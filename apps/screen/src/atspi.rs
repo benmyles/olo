@@ -9,6 +9,7 @@
 //! Only what is showing is walked, and at most `MAX_NODES` of it.
 
 use olo_kit::commands::{FieldLabel, UiNode, WindowTree};
+use olo_screen_fill_wire::Refusal;
 use zbus::{blocking::Connection, zvariant::OwnedObjectPath};
 
 const ACCESSIBLE: &str = "org.a11y.atspi.Accessible";
@@ -157,25 +158,66 @@ fn frames(c: &Connection, pid: u32) -> Option<Vec<Ref>> {
 }
 
 /// AT-SPI has no surface ID. The caller has already established that
-/// this process has one toplevel on the screen. Require one matching,
-/// active accessibility frame and read its labels and state only.
-pub fn field_labels(address: &str, pid: u32, title: &str) -> Option<Vec<FieldLabel>> {
-    let c = a11y_at(address)?;
-    let mut matched = None;
-    for frame in frames(&c, pid)? {
-        if property::<String>(&c, &frame, ACCESSIBLE, "Name")? == title && matched.replace(frame).is_some() {
-            return None;
+/// this process has one toplevel on the screen. The compositor pins its
+/// keyboard focus before this read and checks it again afterwards. Chrome
+/// under Wayland does not report ACTIVE on its AT-SPI frame.
+pub fn field_labels(address: &str, pid: u32, title: &str) -> Result<Vec<FieldLabel>, Refusal> {
+    let c = a11y_at(address).ok_or(Refusal::NoMatch)?;
+    let frames = frames(&c, pid).ok_or(Refusal::NoMatch)?;
+    let reports = frames
+        .iter()
+        .map(|frame| {
+            let title = property::<String>(&c, frame, ACCESSIBLE, "Name")?;
+            let states = call::<Vec<u32>>(&c, frame, ACCESSIBLE, "GetState", &())?;
+            Some((title, states))
+        })
+        .collect::<Option<Vec<_>>>()
+        .ok_or(Refusal::NoMatch)?;
+    let mut left = MAX_NODES;
+    let selected = select_fill_frame(&reports, title, |index| focused_editor_under(&c, &frames[index], 0, &mut left).ok_or(Refusal::NoMatch))?;
+    let mut fields = Vec::new();
+    field_labels_under(&c, &frames[selected], 0, &mut left, &mut fields).ok_or(Refusal::NoMatch)?;
+    Ok(fields)
+}
+
+fn select_fill_frame(reports: &[(String, Vec<u32>)], title: &str, mut focused_elsewhere: impl FnMut(usize) -> Result<bool, Refusal>) -> Result<usize, Refusal> {
+    let mut matching = reports.iter().enumerate().filter(|(_, (name, states))| name == title && has(states, state::SHOWING));
+    let (selected, _) = matching.next().ok_or(Refusal::NoMatch)?;
+    if matching.next().is_some() {
+        return Err(Refusal::Ambiguous);
+    }
+    for index in 0..reports.len() {
+        if index != selected && focused_elsewhere(index)? {
+            return Err(Refusal::Ambiguous);
         }
     }
-    let frame = matched?;
-    let states: Vec<u32> = call(&c, &frame, ACCESSIBLE, "GetState", &())?;
-    if !has(&states, state::ACTIVE) || !has(&states, state::SHOWING) {
+    Ok(selected)
+}
+
+fn focused_editor_under(c: &Connection, node: &Ref, depth: usize, left: &mut usize) -> Option<bool> {
+    if *left == 0 || depth > MAX_DEPTH {
         return None;
     }
-    let mut fields = Vec::new();
-    let mut left = MAX_NODES;
-    field_labels_under(&c, &frame, 0, &mut left, &mut fields)?;
-    Some(fields)
+    *left -= 1;
+    let states: Vec<u32> = call(c, node, ACCESSIBLE, "GetState", &())?;
+    if has(&states, state::EDITABLE) && has(&states, state::FOCUSED) {
+        return Some(true);
+    }
+    for child in call::<Vec<Ref>>(c, node, ACCESSIBLE, "GetChildren", &())? {
+        if focused_editor_under(c, &child, depth + 1, left)? {
+            return Some(true);
+        }
+    }
+    Some(false)
+}
+
+#[test]
+fn a_wayland_frame_without_active_matches_unless_another_frame_has_a_focused_editor() {
+    let showing = 1 << state::SHOWING;
+    let reports = [("Garden sign-in".into(), vec![showing]), ("Other frame".into(), vec![showing])];
+    let find = |editable_focus: [bool; 2]| select_fill_frame(&reports, "Garden sign-in", |index| Ok(editable_focus[index]));
+    assert_eq!(find([true, false]), Ok(0));
+    assert_eq!(find([true, true]), Err(Refusal::Ambiguous));
 }
 
 fn field_labels_under(c: &Connection, node: &Ref, depth: usize, left: &mut usize, fields: &mut Vec<FieldLabel>) -> Option<()> {

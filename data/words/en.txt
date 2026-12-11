@@ -8010,12 +8010,13 @@ your own picture
 Check Focused Field
 Check the focused field again.
 Checking the focused field…
-Field “{}” in “{}” (window {}).
+The field “{}” in “{}” (window {}).
 Focus the field on the screen, then check it here.
 Sent {} characters to the checked window.
 The screen stopped answering. The last character may have reached the window.
 This field cannot receive guarded text.
 Typing into the checked field…
-Unnamed field
+An unnamed field in “{}” (window {}).
 Update Olo on the host to use guarded fills.
 {} Confirmed characters: {}.
+Press Esc to close the pop-up, then fill again.

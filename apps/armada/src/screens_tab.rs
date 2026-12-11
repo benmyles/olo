@@ -2088,7 +2088,7 @@ impl ArmadaApp {
         // screen, it pressed that screen to a strip 13 points high.)
         let kept = self.current_screen();
         let mut fill_sheet = match (&self.sheet, &kept) {
-            (InlineSheet::FillScreenVault, Some(screen)) => Some(self.build_fill_screen_vault_sheet(cx, &theme::palette(), screen, beside)),
+            (InlineSheet::FillScreenVault, Some(screen)) => Some(self.build_fill_screen_vault_sheet(cx, &theme::palette(), screen, beside, if beside { FILL_SHEET_W } else { page_w })),
             _ => None,
         };
         let list_with_filter = |filter: Option<Element>, list: Element| -> Element {

@@ -24268,8 +24268,8 @@ Controleer het actieve veld opnieuw.
 Checking the focused field…
 Actief veld controleren…
 
-Field “{}” in “{}” (window {}).
-Veld ‘{}’ in ‘{}’ (venster {}).
+The field “{}” in “{}” (window {}).
+Het veld ‘{}’ in ‘{}’ (venster {}).
 
 Focus the field on the screen, then check it here.
 Geef het veld op het scherm de focus en controleer het daarna hier.
@@ -24286,11 +24286,14 @@ Dit veld ondersteunt beveiligde invoer niet.
 Typing into the checked field…
 Typen in het gecontroleerde veld…
 
-Unnamed field
-Naamloos veld
+An unnamed field in “{}” (window {}).
+Een naamloos veld in ‘{}’ (venster {}).
 
 Update Olo on the host to use guarded fills.
 Werk Olo op de host bij voor beveiligd invullen.
 
 {} Confirmed characters: {}.
 {} Bevestigde tekens: {}.
+
+Press Esc to close the pop-up, then fill again.
+Druk op Esc om de pop-up te sluiten en vul het veld opnieuw in.

@@ -16,7 +16,7 @@ use olo_screen_fill_wire::{Find as FillFind, REFUSED_EXIT as FILL_REFUSED, Refus
 
 use crate::provision::{format_authorized_key, setup_host};
 use crate::quic_server::run_quic_bridge;
-use crate::server::{default_socket_path, default_state_dir, run_daemon, unix_rpc};
+use crate::server::{RpcFailure, default_socket_path, default_state_dir, run_daemon, unix_rpc, unix_rpc_tracked};
 use crate::stdio_bridge::run_stdio_bridge;
 
 /// `oa --help`, its numbers from the rules they are said of ([`olo_armada_core::temp::RUNS_DAYS`],
@@ -374,6 +374,7 @@ REMOTE TOKEN POOL & AGENT SCREENS:
         FIND is --name TEXT, --role ROLE, both flags, or --match ROLE:TEXT.
         The field must have the keyboard. Refusals exit 3 and report confirmed characters.
         With --json, reason is a fixed code and confirmed is the character count.
+        If the daemon's reply is lost, confirmed is null.
         A dialog drawn inside the same window can take focus after the field check.
 
 A PROJECT'S VAULT (EVERY AGENT OF THE PROJECT READS AND USES WHAT IS IN IT):
@@ -586,7 +587,13 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
         _ => Vec::new(),
     };
     let env = RpcEnvelope { id: 1, caller, request: req };
-    match send_with_files(&sock, &env, put).map(|mut reply| {
+    let reply = if guarded_fill {
+        let wait = env.request.answered_within();
+        unix_rpc_tracked(&sock, &env, olo_armada_proto::WIRE_LEVEL, wait)
+    } else {
+        send_with_files(&sock, &env, put).map_err(RpcFailure::BeforeRequest)
+    };
+    match reply.map(|mut reply| {
         if let Some(ResponseData::Events { standing_boxes, waiting_for_lead, events, .. }) = reply.data.as_mut().filter(|_| !watched.is_empty()) {
             standing_boxes.retain(|a| watched.contains(&a.handle));
             waiting_for_lead.retain(|a| watched.contains(&a.handle));
@@ -644,8 +651,15 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
             }
             0
         }
-        Err(_) if guarded_fill => print_screen_fill(FillReport::refused(FillRefusal::Unsupported), json_out),
-        Err(e) => {
+        Err(RpcFailure::AfterRequest(_)) if guarded_fill => {
+            if json_out {
+                println!("{}", serde_json::json!({ "confirmed": null, "reason": FillRefusal::DeliveryUnknown }));
+            } else {
+                eprintln!("The daemon stopped answering. The number of characters sent is unknown.");
+            }
+            FILL_REFUSED
+        }
+        Err(RpcFailure::BeforeRequest(e) | RpcFailure::AfterRequest(e)) => {
             if json_out {
                 println!("{}", serde_json::json!({ "ok": false, "error": e }));
             } else {

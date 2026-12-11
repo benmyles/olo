@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 pub const REFUSED_EXIT: i32 = 3;
 pub const MAX_INPUT_BYTES: usize = 4096;
-pub const CAPABILITY: &str = "olo-screen-fill-v1";
+pub const CAPABILITY: &str = "olo-screen-fill-v2";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Find {
@@ -98,7 +98,7 @@ impl Refusal {
             Self::WindowNotFocused => "The chosen window does not have the keyboard.",
             Self::FocusChanged => "The screen or keyboard focus changed. Check the field again.",
             Self::KeyboardGrabbed => "Another input handler holds the keyboard.",
-            Self::PopupOpen => "A pop-up is open on the chosen window.",
+            Self::PopupOpen => "Press Esc to close the pop-up, then fill again.",
             Self::Locked => "The screen is locked.",
             Self::NoTextInput => "The chosen window has no active Wayland text input.",
             Self::Unsupported => "This host does not support guarded fills. Update Olo and Set Up Agent Screens again.",

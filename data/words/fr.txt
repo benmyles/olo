@@ -24268,8 +24268,8 @@ Vérifiez de nouveau le champ actif.
 Checking the focused field…
 Vérification du champ actif…
 
-Field “{}” in “{}” (window {}).
-Champ « {} » dans « {} » (fenêtre {}).
+The field “{}” in “{}” (window {}).
+Le champ « {} » dans « {} » (fenêtre {}).
 
 Focus the field on the screen, then check it here.
 Placez le curseur dans le champ à l’écran, puis vérifiez-le ici.
@@ -24286,11 +24286,14 @@ Ce champ ne prend pas en charge la saisie protégée.
 Typing into the checked field…
 Saisie dans le champ vérifié…
 
-Unnamed field
-Champ sans nom
+An unnamed field in “{}” (window {}).
+Un champ sans nom dans « {} » (fenêtre {}).
 
 Update Olo on the host to use guarded fills.
 Mettez Olo à jour sur l’hôte pour utiliser la saisie protégée.
 
 {} Confirmed characters: {}.
 {} Caractères confirmés : {}.
+
+Press Esc to close the pop-up, then fill again.
+Appuyez sur Échap pour fermer la fenêtre contextuelle, puis remplissez de nouveau le champ.

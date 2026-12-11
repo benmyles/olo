@@ -24034,8 +24034,8 @@ Check the focused field again.
 Checking the focused field…
 포커스가 있는 필드를 확인하는 중…
 
-Field “{}” in “{}” (window {}).
-“{}” 필드, “{}” (창 {}).
+The field “{}” in “{}” (window {}).
+“{}” 필드, “{}”에 있음 (창 {}).
 
 Focus the field on the screen, then check it here.
 화면에서 필드에 포커스를 맞춘 다음 여기서 확인하세요.
@@ -24052,11 +24052,14 @@ This field cannot receive guarded text.
 Typing into the checked field…
 확인한 필드에 입력하는 중…
 
-Unnamed field
-이름 없는 필드
+An unnamed field in “{}” (window {}).
+“{}”에 있는 이름 없는 필드 (창 {}).
 
 Update Olo on the host to use guarded fills.
 보호된 입력을 사용하려면 호스트의 Olo를 업데이트하세요.
 
 {} Confirmed characters: {}.
 {} 확인된 문자 수: {}.
+
+Press Esc to close the pop-up, then fill again.
+Esc를 눌러 팝업을 닫은 다음 필드를 다시 채우세요.

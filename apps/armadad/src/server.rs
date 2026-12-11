@@ -126,15 +126,30 @@ pub fn unix_rpc_at(sock_path: &Path, env: &RpcEnvelope, level: u32) -> Result<Rp
 /// [`unix_rpc_at`], its reply waited for as long as `wait` (a slot asked for, which the
 /// daemon may take an hour to give).
 pub fn unix_rpc_within(sock_path: &Path, env: &RpcEnvelope, level: u32, wait: Duration) -> Result<RpcReply, String> {
-    let mut stream = UnixStream::connect(sock_path).map_err(|e| connect_failed(sock_path, &e))?;
+    unix_rpc_tracked(sock_path, env, level, wait).map_err(|e| match e {
+        RpcFailure::BeforeRequest(message) | RpcFailure::AfterRequest(message) => message,
+    })
+}
+
+pub(crate) enum RpcFailure {
+    BeforeRequest(String),
+    AfterRequest(String),
+}
+
+pub(crate) fn unix_rpc_tracked(sock_path: &Path, env: &RpcEnvelope, level: u32, wait: Duration) -> Result<RpcReply, RpcFailure> {
+    let before = |e: std::io::Error| RpcFailure::BeforeRequest(e.to_string());
+    let after = |e: std::io::Error| RpcFailure::AfterRequest(e.to_string());
+    let mut stream = UnixStream::connect(sock_path).map_err(|e| RpcFailure::BeforeRequest(connect_failed(sock_path, &e)))?;
     let _ = stream.set_read_timeout(Some(wait));
-    let line = env.line_at(level).map_err(|e| e.to_string())?;
-    stream.write_all(format!("{line}\n").as_bytes()).map_err(|e| e.to_string())?;
-    stream.flush().map_err(|e| e.to_string())?;
+    let line = env.line_at(level).map_err(|e| RpcFailure::BeforeRequest(e.to_string()))?;
+    // The daemon reads a complete line. After the terminating newline has
+    // been sent, the request may act even if we never get a reply.
+    stream.write_all(format!("{line}\n").as_bytes()).map_err(before)?;
+    stream.flush().map_err(after)?;
     let mut reader = BufReader::new(stream);
     let mut reply_line = String::new();
-    reader.read_line(&mut reply_line).map_err(|e| e.to_string())?;
-    serde_json::from_str(&reply_line).map_err(|e| format!("invalid reply from daemon: {e}"))
+    reader.read_line(&mut reply_line).map_err(after)?;
+    serde_json::from_str(&reply_line).map_err(|e| RpcFailure::AfterRequest(format!("invalid reply from daemon: {e}")))
 }
 
 /// This build's word that it takes the people's socket open from the build before it
