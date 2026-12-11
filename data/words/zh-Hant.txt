@@ -1855,6 +1855,9 @@ Armada 無法將檔案移到一旁：系統未移動它。
 Armada couldn’t verify the shortcut for Codex’s rate-limit menu. Choose an option in the terminal.
 Armada 無法確認 Codex 用量限制選單的快速鍵。請在終端機中選擇一個選項。
 
+Armada elevation: This run couldn’t be verified. Restart the agent and try again.
+Armada 無法驗證這次執行。請重新啟動代理程式後再試一次。
+
 Armada kept the model at Codex’s rate-limit menu.
 Armada 已在 Codex 的用量限制選單中保留目前的模型。
 

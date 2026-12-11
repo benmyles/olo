@@ -1855,6 +1855,9 @@ Armadaはファイルを別名にできませんでした：システムが移�
 Armada couldn’t verify the shortcut for Codex’s rate-limit menu. Choose an option in the terminal.
 Armada は Codex の利用上限メニューのショートカットを確認できませんでした。ターミナルで項目を選択してください。
 
+Armada elevation: This run couldn’t be verified. Restart the agent and try again.
+Armada はこの実行を確認できませんでした。エージェントを再起動して、もう一度お試しください。
+
 Armada kept the model at Codex’s rate-limit menu.
 Armada は Codex の利用上限メニューで現在のモデルを維持しました。
 

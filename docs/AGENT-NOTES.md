@@ -13,6 +13,13 @@ Each note: what to do, then why (what happened), then how to apply it.
 
 ## Running and testing
 
+For Armada’s elevation check in a Fedora 44 guest, build the two files
+the app carries with `jato build --manifest-path tools/armada-elevation/Cargo.toml
+--release --locked --target-dir target/elevation`. The dev build of the
+group plugin left `rust_eh_personality` undefined. The helper confirmed
+the grant, but sudo could not load the plugin. Check that the selected
+run can use sudo in the guest, then end the grant.
+
 For Calendar RSVP tests, give the test desktop its own bus and set
 `OLO_CALENDAR_ACCOUNTS` and `OLO_CALENDAR_SECRETS` to fixture paths.
 Use different loopback URLs in the CalDAV account records to exercise

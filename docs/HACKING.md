@@ -42718,9 +42718,14 @@ The sudoers rule uses an account-scoped group provider. The root helper checks
 that the calling stock sudo process is under the selected `agent-init`, with
 its original process and daemon identities. One run may hold elevation on the
 host at a time. A daemon reload that re-executes with the same PID and hands
-over the same run keeps its grant. A daemon stop ends that grant. When the
-daemon starts again, the banner clears as it reads the root service and
-Activity records the end. Choosing a length again sets a new deadline from now.
+over the same run keeps its grant. Set Up replaces the installed daemon
+when it updates the host. A surviving init can still receive a new grant.
+The helper opens the init’s executable through `/proc` and checks that the
+unlinked file came from the protected install path on the same mount.
+It checks the owner and permissions of the file and each directory up to `/`.
+A daemon stop ends the grant. When the daemon starts again, the banner
+clears as it reads the root service and Activity records the end.
+Choosing a length again sets a new deadline from now.
 End Now, root timer expiry and reboot remove the grant. Commands already
 running as root can finish. Each agent still shares the host account and can
 affect its other processes.

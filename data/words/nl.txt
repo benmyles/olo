@@ -1863,6 +1863,9 @@ Armada kon het bestand niet opzijzetten: het systeem verplaatste het niet.
 Armada couldn’t verify the shortcut for Codex’s rate-limit menu. Choose an option in the terminal.
 Armada kon de sneltoets voor het menu voor de gebruikslimiet van Codex niet verifiëren. Kies een optie in de terminal.
 
+Armada elevation: This run couldn’t be verified. Restart the agent and try again.
+Armada kon deze uitvoering niet verifiëren. Start de agent opnieuw en probeer het nogmaals.
+
 Armada kept the model at Codex’s rate-limit menu.
 Armada heeft het model behouden in het menu voor de gebruikslimiet van Codex.
 

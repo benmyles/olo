@@ -1,13 +1,16 @@
 use std::fs;
 use std::io;
 use std::os::fd::{AsRawFd, OwnedFd};
-use std::os::unix::fs::MetadataExt;
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+use std::path::Path;
 use std::process::Command;
 
 use olo_armada_elevation_wire::{ACCOUNT, wire};
 
 use olo_armada_host_identity::{INSTALL_BIN_PATH as ARMADA, SERVICE_NAME};
 const SUDO: &str = "/usr/bin/sudo";
+const UNVERIFIED_RUN: &str = "This run couldn’t be verified. Restart the agent and try again.";
 
 #[derive(Debug, PartialEq, Eq)]
 struct Stat {
@@ -26,12 +29,16 @@ pub struct Run {
 
 impl Run {
     pub fn identify(pid: i32, start: u64, spawn: u64) -> io::Result<Self> {
+        let install = Install { executable: Path::new(ARMADA), root: Path::new("/"), owner: 0 };
+        Self::identify_run(pid, start, spawn, daemon_pid()?, account_uid()?, &install).map_err(|_| io::Error::other(UNVERIFIED_RUN))
+    }
+
+    fn identify_run(pid: i32, start: u64, spawn: u64, parent: i32, uid: u32, install: &Install<'_>) -> io::Result<Self> {
         let life = pidfd(pid)?;
-        let observer = stat(pid)?;
-        let parent = daemon_pid()?;
         let daemon = pidfd(parent)?;
-        if observer.parent != parent || observer.start != start || user_id(pid)? != account_uid()? || !same_exe(pid, ARMADA)? || !is_init(pid)? || !alive(&life)? {
-            return Err(io::Error::other("the selected run has ended or is not an Armada run"));
+        let observer = stat(pid)?;
+        if observer.parent != parent || observer.start != start || user_id(pid)? != uid || !is_init(pid)? || !install.matches(pid)? || !alive(&life)? || !alive(&daemon)? {
+            return Err(io::Error::other(UNVERIFIED_RUN));
         }
         Ok(Self { pid, start, spawn, life, daemon, parent })
     }
@@ -117,6 +124,65 @@ fn same_exe(pid: i32, expected: &str) -> io::Result<bool> {
     Ok(expected.uid() == 0 && expected.mode() & 0o022 == 0 && (expected.dev(), expected.ino()) == (actual.dev(), actual.ino()))
 }
 
+struct Install<'a> {
+    executable: &'a Path,
+    root: &'a Path,
+    owner: u32,
+}
+
+impl Install<'_> {
+    fn matches(&self, pid: i32) -> io::Result<bool> {
+        let installed = fs::OpenOptions::new().read(true).custom_flags(libc::O_PATH).open(self.executable)?;
+        let current = installed.metadata()?;
+        if !current.is_file() || !self.trusts(&current) {
+            return Ok(false);
+        }
+        let executable = fs::OpenOptions::new().read(true).custom_flags(libc::O_PATH).open(format!("/proc/{pid}/exe"))?;
+        let running = executable.metadata()?;
+        if (running.dev(), running.ino()) == (current.dev(), current.ino()) {
+            return Ok(true);
+        }
+        if !running.is_file() || !self.trusts(&running) || running.mode() & 0o111 == 0 || running.nlink() != 0 || running.dev() != current.dev() {
+            return Ok(false);
+        }
+
+        // Read the former name from the same open file as the inode. Hold both
+        // descriptors while checking the mount, so its ID cannot be recycled.
+        let former = fs::read_link(format!("/proc/self/fd/{}", executable.as_raw_fd()))?;
+        if former.as_os_str().as_bytes().strip_suffix(b" (deleted)") != Some(self.executable.as_os_str().as_bytes())
+            || mount_id(&executable)? != mount_id(&installed)?
+        {
+            return Ok(false);
+        }
+        let ours = fs::metadata("/proc/self/ns/mnt")?;
+        let theirs = fs::metadata(format!("/proc/{pid}/ns/mnt"))?;
+        if (ours.dev(), ours.ino()) != (theirs.dev(), theirs.ino()) {
+            return Ok(false);
+        }
+
+        // A host admin must control every directory leading to the old name.
+        for directory in self.executable.ancestors().skip(1) {
+            let info = fs::symlink_metadata(directory)?;
+            if !info.is_dir() || !self.trusts(&info) {
+                return Ok(false);
+            }
+            if directory == self.root {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    fn trusts(&self, info: &fs::Metadata) -> bool {
+        info.uid() == self.owner && info.mode() & 0o022 == 0
+    }
+}
+
+fn mount_id(file: &fs::File) -> io::Result<u64> {
+    let info = fs::read_to_string(format!("/proc/self/fdinfo/{}", file.as_raw_fd()))?;
+    info.lines().find_map(|line| line.strip_prefix("mnt_id:")).and_then(|id| id.trim().parse().ok()).ok_or_else(invalid_proc)
+}
+
 fn stat(pid: i32) -> io::Result<Stat> {
     let report = fs::read(format!("/proc/{pid}/stat"))?;
     // comm may contain spaces, parentheses or bytes that are not UTF-8.
@@ -149,4 +215,98 @@ fn peer_life(stream: &OwnedFd) -> io::Result<OwnedFd> {
 pub fn alive(handle: &OwnedFd) -> io::Result<bool> {
     let mut poll = libc::pollfd { fd: handle.as_raw_fd(), events: libc::POLLIN, revents: 0 };
     Ok(wire::result(unsafe { libc::poll(&mut poll, 1, 0) })? == 0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+    use std::os::unix::process::CommandExt;
+    use std::path::PathBuf;
+    use std::process::{Child, Stdio};
+
+    // A concurrent fork can inherit a writable copy of the other test’s
+    // executable until exec closes it. Linux then refuses to start that file.
+    static INSTALL_AND_SPAWN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    struct Fixture(PathBuf);
+
+    impl Fixture {
+        fn new(name: &str) -> Self {
+            let root = std::env::temp_dir().join(format!("armada-{name}-{}", std::process::id()));
+            fs::DirBuilder::new().mode(0o700).create(&root).unwrap();
+            let root = root.canonicalize().unwrap();
+            fs::write(root.join("agent-init"), []).unwrap();
+            Self(root)
+        }
+
+        fn install(&self, path: &Path) {
+            let next = self.0.join("next");
+            fs::copy("/usr/bin/cat", &next).unwrap();
+            fs::set_permissions(&next, fs::Permissions::from_mode(0o755)).unwrap();
+            fs::rename(next, path).unwrap();
+        }
+
+        fn start(&self, program: &Path, claimed: &Path) -> Child {
+            // cat reads the empty agent-init file, then waits for EOF on our pipe.
+            Command::new(program).current_dir(&self.0).arg0(claimed).args(["agent-init", "-"]).stdin(Stdio::piped()).spawn().unwrap()
+        }
+    }
+
+    impl Drop for Fixture {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn a_live_init_survives_two_updates_but_its_identity_must_still_match() {
+        let _guard = INSTALL_AND_SPAWN.lock().unwrap_or_else(|e| e.into_inner());
+        let fixture = Fixture::new("updates");
+        let path = fixture.0.join("olo-armadad");
+        let uid = fs::metadata(&fixture.0).unwrap().uid();
+        let install = Install { executable: &path, root: &fixture.0, owner: uid };
+        fixture.install(&path);
+        let mut child = fixture.start(&path, &path);
+        let pid = child.id() as i32;
+        let parent = std::process::id() as i32;
+        let start = stat(pid).unwrap().start;
+        let identify = |start, parent, uid| Run::identify_run(pid, start, 1, parent, uid, &install);
+        let run = identify(start, parent, uid).unwrap();
+        for _ in 0..2 {
+            fixture.install(&path);
+            assert!(identify(start, parent, uid).unwrap().is_live().unwrap());
+        }
+        assert!(identify(start + 1, parent, uid).is_err());
+        assert!(identify(start, pid, uid).is_err());
+        assert!(identify(start, parent, uid ^ 1).is_err());
+        fs::set_permissions(&fixture.0, fs::Permissions::from_mode(0o770)).unwrap();
+        assert!(identify(start, parent, uid).is_err());
+        fs::set_permissions(&fixture.0, fs::Permissions::from_mode(0o700)).unwrap();
+        assert!(child.wait().unwrap().success());
+        assert!(!run.is_live().unwrap());
+        assert!(identify(start, parent, uid).is_err());
+    }
+
+    #[test]
+    fn a_claimed_install_path_and_a_literal_deleted_suffix_are_refused() {
+        let _guard = INSTALL_AND_SPAWN.lock().unwrap_or_else(|e| e.into_inner());
+        let fixture = Fixture::new("names");
+        let path = fixture.0.join("olo-armadad");
+        let uid = fs::metadata(&fixture.0).unwrap().uid();
+        let install = Install { executable: &path, root: &fixture.0, owner: uid };
+        fixture.install(&path);
+        for name in ["other", "olo-armadad (deleted)"] {
+            let other = fixture.0.join(name);
+            fixture.install(&other);
+            let mut child = fixture.start(&other, &path);
+            let pid = child.id() as i32;
+            let start = stat(pid).unwrap().start;
+            let identify = || Run::identify_run(pid, start, 1, std::process::id() as i32, uid, &install);
+            assert!(identify().is_err());
+            fs::remove_file(other).unwrap();
+            assert!(identify().is_err());
+            assert!(child.wait().unwrap().success());
+        }
+    }
 }

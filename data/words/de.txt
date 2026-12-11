@@ -1863,6 +1863,9 @@ Armada konnte die Datei nicht beiseitelegen: Das System hat sie nicht verschoben
 Armada couldn’t verify the shortcut for Codex’s rate-limit menu. Choose an option in the terminal.
 Armada konnte das Tastenkürzel für das Codex-Menü zum Nutzungslimit nicht prüfen. Wählen Sie im Terminal eine Option.
 
+Armada elevation: This run couldn’t be verified. Restart the agent and try again.
+Armada konnte diesen Agentenlauf nicht bestätigen. Starten Sie den Agenten neu und versuchen Sie es erneut.
+
 Armada kept the model at Codex’s rate-limit menu.
 Armada hat das Modell im Codex-Menü zum Nutzungslimit beibehalten.
 

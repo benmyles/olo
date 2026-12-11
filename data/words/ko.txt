@@ -1855,6 +1855,9 @@ Armada가 파일을 따로 둘 수 없었습니다: 시스템이 옮기지 않�
 Armada couldn’t verify the shortcut for Codex’s rate-limit menu. Choose an option in the terminal.
 Armada가 Codex의 사용 한도 메뉴 단축키를 확인하지 못했습니다. 터미널에서 옵션을 선택하세요.
 
+Armada elevation: This run couldn’t be verified. Restart the agent and try again.
+Armada에서 이 실행을 확인할 수 없습니다. 에이전트를 다시 시작한 후 다시 시도하세요.
+
 Armada kept the model at Codex’s rate-limit menu.
 Armada가 Codex의 사용 한도 메뉴에서 현재 모델을 유지했습니다.
 

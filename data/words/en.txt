@@ -617,6 +617,7 @@ Armada can’t save its settings: this host is kept until it quits, or for good 
 Armada couldn’t put the file aside: it may not write in its folder.
 Armada couldn’t put the file aside: the system wouldn’t move it.
 Armada couldn’t verify the shortcut for Codex’s rate-limit menu. Choose an option in the terminal.
+Armada elevation: This run couldn’t be verified. Restart the agent and try again.
 Armada kept the model at Codex’s rate-limit menu.
 Armada may not write in its folder.
 Armada put the settings it couldn’t read aside as {}, and saves its settings from now on.

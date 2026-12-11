@@ -1879,6 +1879,9 @@ Armada не смогла отложить файл: система не пере
 Armada couldn’t verify the shortcut for Codex’s rate-limit menu. Choose an option in the terminal.
 Armada не смогла проверить клавишу выбора в меню лимита использования Codex. Выберите вариант в терминале.
 
+Armada elevation: This run couldn’t be verified. Restart the agent and try again.
+Armada не удалось проверить этот запуск. Перезапустите агента и повторите попытку.
+
 Armada kept the model at Codex’s rate-limit menu.
 Armada сохранила текущую модель в меню лимита использования Codex.
 

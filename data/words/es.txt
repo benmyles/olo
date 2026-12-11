@@ -1863,6 +1863,9 @@ Armada no pudo apartar el archivo: el sistema no lo movió.
 Armada couldn’t verify the shortcut for Codex’s rate-limit menu. Choose an option in the terminal.
 Armada no pudo verificar el atajo del menú de límite de uso de Codex. Elige una opción en el terminal.
 
+Armada elevation: This run couldn’t be verified. Restart the agent and try again.
+Armada no pudo verificar esta ejecución. Reinicia el agente y vuelve a intentarlo.
+
 Armada kept the model at Codex’s rate-limit menu.
 Armada mantuvo el modelo en el menú de límite de uso de Codex.
 

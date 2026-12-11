@@ -1863,6 +1863,9 @@ Armada फ़ाइल को अलग नहीं रख सका: सिस
 Armada couldn’t verify the shortcut for Codex’s rate-limit menu. Choose an option in the terminal.
 Armada Codex के उपयोग सीमा मेनू के शॉर्टकट की पुष्टि नहीं कर सका। टर्मिनल में कोई विकल्प चुनें।
 
+Armada elevation: This run couldn’t be verified. Restart the agent and try again.
+Armada इस रन की पुष्टि नहीं कर सका। एजेंट को फिर से शुरू करें और दोबारा कोशिश करें।
+
 Armada kept the model at Codex’s rate-limit menu.
 Armada ने Codex के उपयोग सीमा मेनू में मौजूदा मॉडल बनाए रखा।
 

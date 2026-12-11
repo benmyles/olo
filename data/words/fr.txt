@@ -1863,6 +1863,9 @@ Armada n’a pas pu mettre le fichier de côté : le système ne l’a pas dé
 Armada couldn’t verify the shortcut for Codex’s rate-limit menu. Choose an option in the terminal.
 Armada n’a pas pu vérifier le raccourci du menu de limite d’utilisation de Codex. Choisissez une option dans le terminal.
 
+Armada elevation: This run couldn’t be verified. Restart the agent and try again.
+Armada n’a pas pu vérifier cette exécution. Redémarrez l’agent et réessayez.
+
 Armada kept the model at Codex’s rate-limit menu.
 Armada a conservé le modèle dans le menu de limite d’utilisation de Codex.
 
