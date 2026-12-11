@@ -40,7 +40,7 @@ impl HarnessDialog {
     pub(crate) fn open(conn: Arc<ArmadaConn>, agent: AgentView, providers: &[ProviderConfigInfo]) {
         let available: Vec<_> = [CliKind::Claude, CliKind::Codex, CliKind::Antigravity, CliKind::Pi]
             .into_iter().filter(|cli| providers.iter().any(|info| info.cli == *cli && info.cli_available)).collect();
-        let opts = WindowOptions::new(TITLE, 544.0, 300.0).dialog().child().fits_content();
+        let opts = WindowOptions { fixed: true, ..WindowOptions::new(TITLE, 544.0, 1.0).dialog().child() };
         open_window(opts, move |cx| {
             let cli = available.iter().position(|cli| *cli == agent.cli).unwrap_or(0);
             let custom = cx.new_view(|_| TextField::new().name("Custom Model").hint("As its harness names it"));
