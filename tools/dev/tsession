@@ -64,7 +64,8 @@ Runs as the repo owner when invoked as root. Programs come from
 target/debug; TSESSION_PROFILE=release runs target/release's (measuring
 speed: tools/dev/bench).
 """
-import fcntl, glob, json, os, pwd, re, select, shutil, signal, socket, subprocess, sys, time
+import fcntl, glob, json, math, os, pwd, re, select, shutil, signal, socket, subprocess, sys, time
+from contextlib import ExitStack
 
 # Nothing a test session starts is the person's own session: a shell in
 # theirs carries OLO_REAL_SESSION, which would let a test Activity
@@ -86,6 +87,8 @@ TARGET = os.environ.get("CARGO_TARGET_DIR", os.path.join(ROOT, "target"))
 # Which build sessions and `run` use: debug, or release to measure speed
 # (tools/dev/bench).
 PROFILE = os.environ.get("TSESSION_PROFILE", "debug")
+START_HANG_GUARD = 75
+KILL_HANG_GUARD = 75
 # A D-Bus daemon for each session's own session bus (busd, `cargo install
 # busd`): without one, programs fall back to $XDG_RUNTIME_DIR/bus, the
 # user's real session bus (their notifications, keyring, portals).
@@ -101,38 +104,32 @@ def private_bus(d):
     # call to a name nobody has at once; busd let GTK programs wait 25 s
     # for each), when built; else busd.
     olo_bus = next((p for p in (os.path.join(TARGET, PROFILE, "olo-bus"), os.path.join(TARGET, "release", "olo-bus")) if os.path.exists(p)), None)
-    if olo_bus and not os.environ.get("TSESSION_BUSD"):
-        path = os.path.join(d, "bus")
-        if os.path.exists(path):
-            os.remove(path)
-        log = open(os.path.join(d, "busd.log"), "w")
-        p = subprocess.Popen(as_owner([olo_bus, f"unix:path={path}"]), stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
-        open(os.path.join(d, f"busd.{p.pid}.pid"), "w").write(str(p.pid))
-        for _ in range(50):
-            if os.path.exists(path):
-                return f"unix:path={path}"
-            time.sleep(0.1)
-        sys.exit(f"tsession: olo-bus didn't start; see {d}/busd.log")
-    if not BUSD:
+    use_olo = olo_bus and not os.environ.get("TSESSION_BUSD")
+    if not use_olo and not BUSD:
         # A new machine: build it (tools/dev/busd-lenient, as the repo's
         # owner, into ~/.cache/olo-dev), once.
         print("tsession: building busd for the sessions' own D-Bus (once)…", file=sys.stderr)
         made = subprocess.run(as_owner([os.path.join(os.path.dirname(os.path.abspath(__file__)), "busd-lenient")]), capture_output=True, text=True)
         out = made.stdout.strip().splitlines()
         BUSD = out[-1] if made.returncode == 0 and out and os.path.exists(out[-1]) else None
-    if not BUSD:
+    if not use_olo and not BUSD:
         sys.exit("tsession: no busd for the session's own D-Bus, and tools/dev/busd-lenient couldn't build it (set TSESSION_BUSD); not starting on the real session bus")
     path = os.path.join(d, "bus")
     if os.path.exists(path):
         os.remove(path)
     log = open(os.path.join(d, "busd.log"), "w")
-    p = subprocess.Popen(as_owner([BUSD, "--address", f"unix:path={path}"]), stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+    cmd = [olo_bus] if use_olo else [BUSD, "--address"]
+    p = subprocess.Popen(as_owner([*cmd, f"unix:path={path}"]), stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
     open(os.path.join(d, f"busd.{p.pid}.pid"), "w").write(str(p.pid))
-    for _ in range(50):
+    guard = time.monotonic() + START_HANG_GUARD
+    while p.poll() is None:
         if os.path.exists(path):
             return f"unix:path={path}"
+        if time.monotonic() >= guard:
+            end(lambda: alive({p.pid}, None))
+            break
         time.sleep(0.1)
-    sys.exit(f"tsession: busd didn't start; see {d}/busd.log")
+    sys.exit(f"tsession: {os.path.basename(cmd[0])} didn't start; see {d}/busd.log")
 
 GRAPHICS_ENV = ("OLO_HEADLESS_RENDERER", "LIBGL_ALWAYS_SOFTWARE", "GALLIUM_DRIVER", "LP_NUM_THREADS",
                 "VK_LOADER_DRIVERS_SELECT", "VK_DRIVER_FILES", "__EGL_VENDOR_LIBRARY_FILENAMES",
@@ -385,8 +382,8 @@ def start(name, args):
     if os.environ.get("OLO_UPGRADE_FROM"):
         exe = ["env", "OLO_UPGRADE_FROM=" + os.environ["OLO_UPGRADE_FROM"]] + exe
     p = subprocess.Popen(as_owner(exe, child_env=env), env=env, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
-    # (Many sessions starting at once take a while: up to 30 s.)
-    for _ in range(300):
+    guard = time.monotonic() + START_HANG_GUARD
+    while True:
         time.sleep(0.1)
         text = re.sub(r"\x1b\[[0-9;]*m", "", open(os.path.join(d, "app_server.log")).read())
         if session:
@@ -445,7 +442,7 @@ def start(name, args):
                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
             print(f"{name}: {e['WAYLAND_DISPLAY']} ({size}, {theme}, {scale:g}×)")
             return
-        if p.poll() is not None:
+        if p.poll() is not None or time.monotonic() >= guard:
             break
     # (Nothing of it left running: its bus, a session still starting.)
     groups = {p.pid} | pid_files(d)
@@ -530,33 +527,75 @@ def alive(groups, e, *, current_sockets=False):
                 todo.append(child)
     return out
 
+def process_details(pid):
+    state = "unknown"
+    try:
+        with open(f"/proc/{pid}/stat", "rb") as stat:
+            state = stat.read().rsplit(b") ", 1)[1].split()[0].decode()
+        with open(f"/proc/{pid}/cmdline", "rb") as cmd:
+            command = cmd.read().rstrip(b"\0").replace(b"\0", b" ").decode(errors="replace")
+    except (OSError, IndexError) as error:
+        command = str(error)
+    return f"{pid} state={state} cmdline={command!r}"
+
+
+def kill_and_wait(pids, guard):
+    """Send SIGKILL to the whole batch before waiting for any one exit."""
+    poll = select.poll()
+    with ExitStack() as handles:
+        waiting = 0
+        for pid in pids:
+            try:
+                fd = os.pidfd_open(pid)
+                handles.callback(os.close, fd)
+            except ProcessLookupError:
+                continue
+            try:
+                signal.pidfd_send_signal(fd, signal.SIGKILL)
+            except ProcessLookupError:
+                continue
+            except PermissionError:
+                # A child can change its credentials. Its pidfd still tells us when it exits.
+                pass
+            poll.register(fd, select.POLLIN)
+            waiting += 1
+        if guard is None:
+            guard = time.monotonic() + KILL_HANG_GUARD
+        while waiting:
+            ready = poll.poll(max(0, math.ceil((guard - time.monotonic()) * 1000)))
+            for fd, _ in ready:
+                poll.unregister(fd)
+                waiting -= 1
+            if time.monotonic() >= guard:
+                break
+    return guard
+
+
 def end(left, within=3.0):
     """Until `left()` is empty: told to go (SIGTERM), killed past
     `within` seconds. Then the state any of them left for its next self
     (a kit app that saw app_server go writes olo-restore-PID.json and
     re-executes; killed before it claimed it, the file stays)."""
-    term_at = kill_at = None
+    term_at = guard = None
     seen = set()
     while pids := left():
         seen.update(pids)
-        force = term_at is not None and time.monotonic() - term_at >= within
+        if term_at is not None and time.monotonic() - term_at >= within:
+            guard = kill_and_wait(pids, guard)
+            if time.monotonic() >= guard:
+                if remaining := left():
+                    details = "\n".join(process_details(pid) for pid in remaining)
+                    sys.exit(f"tsession: still running after SIGKILL (hang guard expired):\n{details}")
+                break
+            continue
         for pid in pids:
             try:
-                os.kill(pid, signal.SIGKILL if force else signal.SIGTERM)
+                os.kill(pid, signal.SIGTERM)
             except OSError:
                 pass
         # Scanning /proc at idle priority can take the entire grace period.
-        # Start each grace period after actually sending its signal.
-        now = time.monotonic()
         if term_at is None:
-            term_at = now
-        if force:
-            if kill_at is None:
-                kill_at = now
-            elif now - kill_at >= 2:
-                if remaining := left():
-                    sys.exit(f"tsession: still running after SIGKILL: {remaining}")
-                break
+            term_at = time.monotonic()
         time.sleep(0.05)
     for pid in seen:
         if not os.path.exists(f"/proc/{pid}"):
