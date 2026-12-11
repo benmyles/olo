@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-11
 
+### Armada’s message bar keeps the caret on the clicked line
+
+*20:19* — Clicking before “commit” in the scrolled message bar used to put the caret several lines up. The caret and drag selection now follow the text visible under the pointer.
+
+![Armada’s message bar keeps the caret on the clicked line](2026-12-11/201936-armada-s-message-bar-keeps-the-caret-on-the-clic.png)
+
 ### Long messages in the authentication dialog
 
 *18:59* — On the left, a long PAM error runs off the dialog. On the right, the whole message wraps above the buttons. The dialog grows for long prompts and information from PAM too.

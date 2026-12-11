@@ -3429,7 +3429,7 @@ it.
   ⇧Return and ⌥Return a new line; Return too unless `enter_sends`,
   when it emits `Entered`), scrolled to keep the caret in view, each
   line's baseline on a device pixel; its owner sizes it from
-  `rows_at(window, width)` and `TextField::line_height_for` (Telegram's
+  `rows_at(width)` and `TextField::line_height_for` (Telegram's
   composer), or puts it in a `ScrollView` with `scrolled_by(&handle)`:
   then it's as tall as all its lines at the width it was laid out at
   (told by `on_bounds_changed`, and built again), the view scrolls it
@@ -3437,10 +3437,13 @@ it.
   caret's line is revealed after each edit or move
   (`ScrollHandle::reveal`: `reveal_span` waited for the scroller's own
   view to be built again, which a field, a view of its own, never made
-  happen), never as the person scrolls away. Its owner lets all of the
-  view take a click (Calendar's notes: a filler under the field puts the
-  caret at the end). Its hint is drawn as its first row of text is (a shaped line
-  in the row's height), so the first letter typed lands where the hint
+  happen), never as the person scrolls away. Clicks and selection drags
+  use the field's current window position from `listener_bounds`.
+  A scroll view can move the field without repainting it. Paste stores
+  CRLF and lone CR as LF, the line break used by wrapping and caret
+  movement. Calendar lets a click in the empty part of the Notes well
+  move the caret to the end. The hint uses the same text layout as
+  the first row, so the first letter typed lands where the hint
   was (drawn as a label it sat a device pixel higher at 1.5×, and the
   review found its line cut by the field's top). A multi-line field's
   hint wraps as its text would, and while it shows the field is as tall

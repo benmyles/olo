@@ -898,12 +898,11 @@ impl TextField {
         }
     }
 
-    fn index_at(&self, at: olo_interface::Point<Pixels>) -> usize {
+    fn index_at(&self, at: olo_interface::Point<Pixels>, cx: &Cx<Self>) -> usize {
         if self.multiline {
-            return match self.drawn.get() {
-                Some(drawn) => self.from_shown(self.shown_index_at(point(at.x - drawn.origin.x, at.y - drawn.origin.y + self.scroll.get()))),
-                None => 0,
-            };
+            // The scroll view moves the drawing without repainting it.
+            let local = at - cx.listener_bounds().origin;
+            return self.from_shown(self.shown_index_at(point(local.x, local.y + self.scroll.get())));
         }
         match (self.line.borrow().as_ref(), self.drawn.get()) {
             (Some(line), Some(drawn)) => self.from_shown(line.closest_index_for_x(at.x - drawn.origin.x)),
@@ -919,7 +918,7 @@ impl TextField {
         cx.stop_propagation();
         cx.focus();
         self.selecting = true;
-        let at = self.index_at(event.position);
+        let at = self.index_at(event.position, cx);
         if event.click_count >= 2 {
             // A word (or, a third time, everything).
             if event.click_count >= 3 {
@@ -946,7 +945,7 @@ impl TextField {
 
     fn on_mouse_move(&mut self, event: &MouseMoveEvent, cx: &mut Cx<Self>) {
         if self.selecting {
-            self.select_to(self.index_at(event.position), cx);
+            self.select_to(self.index_at(event.position, cx), cx);
         }
     }
 

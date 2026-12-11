@@ -1885,6 +1885,60 @@ fn ui_lint_a_multiline_fields_long_hint_wraps_in_it() {
     assert!(field.height >= 3.0 * f32::from(line) - 0.5, "its hint isn't on the lines it takes: {} tall", field.height);
 }
 
+#[test]
+fn clicking_and_dragging_in_scrolled_text_uses_the_visible_lines() {
+    use olo_kit::{MouseButton, point, style};
+
+    let _lint = Lint::new();
+    let window = olo_kit::open_window(WindowOptions::new("Message", 212.0, 122.0), hinted);
+    let lines = [
+        "First line",
+        "    agent 01a2: the poll finished after journal entry 141",
+        "",
+        "error[E0308]: expected a build artifact, found a file entry in the output",
+        "Build failed",
+        "commit",
+        "Last line",
+    ];
+    let expected = lines.join("\n");
+    let commit = expected.find("commit").unwrap();
+    let error = expected.find("Build failed").unwrap();
+    let queued = |rx: std::sync::mpsc::Receiver<()>| rx.recv_timeout(std::time::Duration::from_secs(10)).expect("the display thread takes the input");
+    let selection = || ask(&window, |v, cx| v.field.read(cx).selection());
+    for ending in ["\n", "\r\n", "\r"] {
+        let pasted = lines.join(ending);
+        ask(&window, move |v, cx| {
+            v.field.update(cx, |f, cx| {
+                f.select_all_text(cx);
+                f.insert(&pasted, cx);
+            });
+            v.scroll.scroll_to_bottom(cx);
+        });
+        assert_eq!(ask(&window, |v, cx| v.field.read(cx).text().to_owned()), expected);
+        let (offset, line) = ask(&window, |v, cx| (v.scroll.offset().y, TextField::line_height_for(cx.scale_factor(), style::PLAIN_SIZE)));
+        assert!(offset < px(0.0), "the message must overflow the well");
+        let field = olo_kit::lint::nodes(&window).into_iter().find(|n| n.role == "TextInput").expect("the message field");
+        let start = point(px(field.x + 1.0), px(field.y + field.height) - line * 1.5);
+        let end = point(start.x + px(90.0), start.y);
+
+        queued(ask(&window, move |_, cx| cx.headless_move(start, None, Default::default())));
+        queued(ask(&window, move |_, cx| cx.headless_button(start, MouseButton::Left, true)));
+        queued(ask(&window, move |_, cx| cx.headless_button(start, MouseButton::Left, false)));
+        assert_eq!(selection(), commit..commit, "click with {ending:?} line breaks");
+
+        queued(ask(&window, |_, cx| cx.headless_key("up")));
+        assert_eq!(selection(), error..error, "Up from the clicked line");
+        queued(ask(&window, |_, cx| cx.headless_key("down")));
+        assert_eq!(selection(), commit..commit, "Down returns to the clicked line");
+
+        queued(ask(&window, move |_, cx| cx.headless_button(start, MouseButton::Left, true)));
+        queued(ask(&window, move |_, cx| cx.headless_move(end, Some(MouseButton::Left), Default::default())));
+        queued(ask(&window, move |_, cx| cx.headless_button(end, MouseButton::Left, false)));
+        assert_eq!(selection(), commit..commit + "commit".len(), "drag with {ending:?} line breaks");
+    }
+    window.close();
+}
+
 /// A table of decisions `width` wide: in each row words to read, words that
 /// wrap over lines, and two buttons.
 struct Decisions {
