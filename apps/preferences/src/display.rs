@@ -86,6 +86,7 @@ fn ask_gpus(st: &State, proxy: olo_kit::Proxy, hold: Option<olo_kit::FirstShowHo
             boot,
             rendering: boot,
             connectors: connectors.iter().map(|c| c.to_string()).collect(),
+            scanout_only: false,
             queue_priority: None,
         };
         *st.gpus.lock().unwrap() = Some(vec![
@@ -895,6 +896,9 @@ fn graphics(ui: &mut Ui, outputs: &[OutputInfo], st: &mut State) {
         ask_gpus(st, olo_kit::proxy(), hold);
     }
     let Some(gpus) = st.gpus.lock().unwrap().clone() else { return };
+    // GPUs that draw: an Apple silicon Mac's display controller shows what
+    // its one GPU draws, and is no second GPU.
+    let gpus: Vec<GpuInfo> = gpus.into_iter().filter(|g| !g.scanout_only).collect();
     if gpus.len() < 2 {
         return;
     }

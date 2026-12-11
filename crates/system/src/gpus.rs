@@ -2,6 +2,8 @@
 //! PCI address, its maker and model (named from the PCI ID database,
 //! hwdata's pci.ids), its driver, whether the computer started on it,
 //! its card and render nodes, and the display connectors wired to it.
+//! A device on no PCI bus (an Apple silicon Mac's GPU and its display
+//! controller, two cards) is named from its device tree's `compatible`.
 //! Read from sysfs only: a GPU asleep stays asleep.
 
 use std::path::{Path, PathBuf};
@@ -9,13 +11,18 @@ use std::path::{Path, PathBuf};
 #[derive(Debug, Clone, PartialEq)]
 pub struct Gpu {
     /// Its PCI address ("0000:01:00.0"): the same from one start to the
-    /// next, how a choice of GPU is kept.
+    /// next, how a choice of GPU is kept. A device on no PCI bus: its
+    /// platform name ("406400000.gpu").
     pub pci: String,
+    /// Its PCI ids; 0 on no PCI bus.
     pub vendor: u16,
     pub device: u16,
     pub driver: String,
-    /// "Intel Graphics", "NVIDIA RTX PRO 2000 Blackwell Generation Laptop GPU".
+    /// "Intel Graphics", "NVIDIA RTX PRO 2000 Blackwell Generation Laptop
+    /// GPU"; "Apple GPU", "Apple display controller".
     pub name: String,
+    /// "Intel", "NVIDIA", "Apple"; "GPU" where nothing says.
+    pub maker: &'static str,
     /// The one the computer started on (`boot_vga`).
     pub boot: bool,
     /// Its nodes: "/dev/dri/card1", "/dev/dri/renderD129".
@@ -29,7 +36,17 @@ pub struct Gpu {
 
 impl Gpu {
     pub fn maker(&self) -> &'static str {
-        maker(self.vendor)
+        self.maker
+    }
+}
+
+/// A device tree's maker: the vendor part of the first of its
+/// `compatible` strings ("apple,agx-t6000"), for the makers Olo knows.
+fn tree_maker(device: &Path) -> Option<&'static str> {
+    let compatible = read(device.join("of_node/compatible"));
+    match compatible.split(',').next()? {
+        "apple" => Some("Apple"),
+        _ => None,
     }
 }
 
@@ -71,12 +88,25 @@ fn list_in(drm: &Path) -> Vec<Gpu> {
         let card_name = card.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let connectors = entries.iter().filter_map(|p| p.file_name()?.to_str()?.strip_prefix(&format!("{card_name}-")).map(str::to_owned)).collect();
         let render = std::fs::read_dir(device.join("drm")).into_iter().flatten().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).find(|n| n.starts_with("renderD"));
-        let model = pci_name(vendor, product);
-        let m = maker(vendor);
-        let name = match model {
-            Some(model) if model.starts_with(m) => model,
-            Some(model) => format!("{m} {model}"),
-            None => format!("{m} GPU"),
+        let (m, name) = if vendor == 0 && product == 0 {
+            // No PCI ids: a device tree's. A card with no render node is a
+            // display controller, showing what another card draws.
+            let m = tree_maker(&device).unwrap_or("GPU");
+            let name = match (render.is_some(), m) {
+                (true, "GPU") => "GPU".to_owned(),
+                (true, m) => format!("{m} GPU"),
+                (false, "GPU") => "Display controller".to_owned(),
+                (false, m) => format!("{m} display controller"),
+            };
+            (m, name)
+        } else {
+            let m = maker(vendor);
+            let name = match pci_name(vendor, product) {
+                Some(model) if model.starts_with(m) => model,
+                Some(model) => format!("{m} {model}"),
+                None => format!("{m} GPU"),
+            };
+            (m, name)
         };
         out.push(Gpu {
             pci,
@@ -84,6 +114,7 @@ fn list_in(drm: &Path) -> Vec<Gpu> {
             device: product,
             driver,
             name,
+            maker: m,
             boot: read(device.join("boot_vga")).trim() == "1",
             card: Some(PathBuf::from("/dev/dri").join(&card_name)),
             render: render.map(|r| PathBuf::from("/dev/dri").join(r)),
@@ -259,6 +290,41 @@ mod tests {
         assert_eq!(model_in(db, 0x8086, 0xb0a0).as_deref(), Some("Intel Graphics"));
         assert_eq!(model_in(db, 0x8086, 0x1234).as_deref(), Some("Plain Name"));
         assert_eq!(model_in(db, 0x8086, 0x9999), None);
+    }
+
+    /// An Apple silicon Mac's two cards (a MacBook Pro 14", M1 Pro, as
+    /// read on 2026-12-11): the GPU, with a render node and no
+    /// connectors, and the display controller, with the connectors and no
+    /// render node; neither has PCI ids. Each is named for what it is,
+    /// never "GPU GPU" (which both were, in Preferences ▸ Display and
+    /// Terminal's summary), and the order stays the directory's.
+    #[test]
+    fn a_macs_gpu_and_display_controller() {
+        let root = Path::new("/var/tmp").join(format!("olo-gpus-mac-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (drm, soc) = (root.join("class/drm"), root.join("devices/platform/soc"));
+        let card = |n: &str, dir: &str, compatible: &str, nodes: &[&str], connectors: &[&str]| {
+            let device = soc.join(dir);
+            std::fs::create_dir_all(device.join("of_node")).unwrap();
+            std::fs::write(device.join("of_node/compatible"), compatible).unwrap();
+            for node in nodes {
+                std::fs::create_dir_all(device.join("drm").join(node)).unwrap();
+            }
+            std::fs::create_dir_all(drm.join(n)).unwrap();
+            std::os::unix::fs::symlink(&device, drm.join(n).join("device")).unwrap();
+            for c in connectors {
+                std::fs::create_dir_all(drm.join(format!("{n}-{c}"))).unwrap();
+            }
+        };
+        card("card1", "406400000.gpu", "apple,agx-t6000\0apple,agx-g13x\0", &["card1", "renderD128"], &[]);
+        card("card2", "soc:display-subsystem", "apple,display-subsystem\0", &["card2", "controlD66"], &["eDP-1", "HDMI-A-1"]);
+        let gpus = list_in(&drm);
+        let _ = std::fs::remove_dir_all(&root);
+        let seen: Vec<_> = gpus.iter().map(|g| (g.pci.as_str(), g.name.as_str(), g.maker(), g.render.is_some(), g.connectors.clone())).collect();
+        assert_eq!(
+            seen,
+            [("406400000.gpu", "Apple GPU", "Apple", true, vec![]), ("soc:display-subsystem", "Apple display controller", "Apple", false, vec!["HDMI-A-1".to_owned(), "eDP-1".to_owned()]),]
+        );
     }
 
     /// This computer's (`cargo test -- --ignored`).

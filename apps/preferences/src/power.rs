@@ -196,7 +196,9 @@ impl Facts {
             } else {
                 "awake".into()
             };
-            f.hardware.push((gpu.maker().into(), status));
+            // (A display controller, with no GPU of its own, by what it is:
+            // an Apple silicon Mac's beside its GPU, both Apple's.)
+            f.hardware.push((if gpu.render.is_none() { "Display".into() } else { gpu.maker().into() }, status));
         }
         let cooling = fans::look(&fans::Places::here())
             .and_then(|f| {

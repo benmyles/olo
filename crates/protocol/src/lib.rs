@@ -3150,6 +3150,11 @@ pub struct GpuInfo {
     pub rendering: bool,
     /// The display connectors wired to it.
     pub connectors: Vec<String>,
+    /// A display controller with no GPU of its own (an Apple silicon
+    /// Mac's): it shows what another card draws. False from an older
+    /// app_server.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub scanout_only: bool,
     /// The highest priority its driver gives this compositor's work on it
     /// (Intel's xe: 0 low, 1 normal, 2 high), the driver's own answer to
     /// app_server as it took the GPU up

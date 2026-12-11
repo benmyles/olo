@@ -14438,7 +14438,13 @@ primary GPU (the one the computer started on) and copied. A second
 GPU's own displays are composed at 8-bit (10-bit there is untried).
 Windows' buffers from another GPU are copied to the one that shows
 them (below). Display's Graphics box (two or more GPUs,
-`Request::Gpus`: `olo_system::gpus`) says what each drives.
+`Request::Gpus`: `olo_system::gpus`) says what each drives. A display
+controller with no GPU of its own (an Apple silicon Mac's `apple-drm`,
+beside its GPU `asahi`: no render node, no PCI ids) is no second GPU:
+`GpuInfo::scanout_only`, left out of the box and of Terminal's summary.
+A card on no PCI bus is named from its device tree's `compatible`
+("Apple GPU", "Apple display controller"); both of that Mac's were
+"GPU GPU" before (2026-12-11), each listed as "Second".
 
 ### A window drawn by one GPU, shown by another
 
@@ -18113,7 +18119,9 @@ and what Olo does with each:
   energy preference, no platform profile. Power modes: "Power modes",
   below.
 - **Graphics**: the GPU (`asahi`, card1) has no displays; the display
-  controller (`apple-drm`, card2) has eDP-1 and HDMI-A-1. The panel is
+  controller (`apple-drm`, card2) has eDP-1 and HDMI-A-1. Neither has
+  PCI ids: Olo names them from the device tree ("Each display on its
+  own GPU"). The panel is
   3024 × 1890 at 120 Hz (below the notch: `appledrm.show_notch=N`),
   302 × 189 mm, no EDID through sysfs (make and model "Unknown"), no HDR
   offered. Its backlight is `apple-panel-bl` (platform, 0–500).
