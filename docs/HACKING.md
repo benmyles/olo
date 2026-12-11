@@ -2432,8 +2432,10 @@ list's painted rows): `para::line` shapes one line, cut short with "…"
 past a width (and noted, as `cut` asks); `para::Para` wraps text to a
 width paragraph by paragraph, as wide as its widest line, and finds
 which byte is under a point (`index_at`) and where a range of it is
-(`rects_of`, for a selection; `rows_of`). Shape when what's shown
-changes, keep it, paint it each frame: shaping is the cost.
+(`rects_of`, for a selection; `rows_of`). With a row limit, the last
+row ends in an ellipsis when text was cut. The measured width follows
+the visible rows, and links in the cut text have no hit area. Shape when
+what's shown changes, keep it, paint it each frame: shaping is the cost.
 `person::picture` is someone's photograph, or their initials on a
 colour of their own, round; `person::nobody` a head and shoulders for
 someone with no name known (a number); `person::color(id, dark)` the

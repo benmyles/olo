@@ -11,6 +11,11 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *20:32* — Display lists both GPUs and what each drives when Linux does not identify the boot GPU. This test desktop uses a Radeon 890M and a GeForce RTX 4060.
 
 ![Display when the boot GPU is unknown](2026-12-11/203229-display-when-the-boot-gpu-is-unknown.png)
+### Telegram link previews fit their text
+
+*21:13* — The fourth row of a link preview could run past the card (left). It now ends with an ellipsis, and the preview measures the rows it shows (right).
+
+![Telegram link previews fit their text](2026-12-11/211327-telegram-link-previews-fit-their-text.png)
 
 ### Authentication dialogs wrap long PAM messages
 
