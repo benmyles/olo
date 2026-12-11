@@ -22,6 +22,7 @@ mod appearance;
 mod backup;
 mod bluetooth;
 mod caldav;
+mod chrome;
 mod complete;
 mod datetime;
 mod default_apps;

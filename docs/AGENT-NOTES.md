@@ -4687,6 +4687,10 @@ Pro 14" (M1 Pro, 2021: J314s)". What met an agent working on it:
   −650. A palm can rest with no pressure for hundreds of milliseconds
   before it presses: the filter and the trainer judge a contact from
   its first press, so a replay must too.
+- **A reused test binary can read data from the checkout that built
+  it.** The olo-xdg icon test finds the `data/` folder beside its binary
+  and compares it with the files in the current checkout. A binary
+  reused from another checkout may compare the two checkouts' icons.
 
 ## Working with the repository
 

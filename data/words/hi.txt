@@ -3259,6 +3259,9 @@ dnf के बाहर चुना गया
 Chosen: {} takes it up at its next start.
 चुनी गई: {} अपनी अगली शुरुआत पर इसे आगे बढ़ाएगा।
 
+Chrome Olo Starts
+Olo कौन-सा Chrome चलाए
+
 Chrome and Slack
 Chrome और Slack
 
@@ -5156,6 +5159,9 @@ Down the Side
 Download
 डाउनलोड
 
+Download Olo’s Own
+Olo की अपनी डाउनलोड करें
+
 Download and install olo-armadad and the “oa” command
 olo-armadad और “oa” कमांड डाउनलोड करके इंस्टॉल करें
 
@@ -6843,6 +6849,18 @@ Google
 Google (8.8.8.8)
 Google (8.8.8.8)
 
+Google Chrome
+Google Chrome
+
+Google Chrome is installed on this computer, but Olo has no copy of its own.\n\nOlo can start the installed Chrome, which your system keeps up to date, or download its own from Google into your home folder. Olo Passwords works only in Olo’s own copy.
+Google Chrome इस कंप्यूटर पर इंस्टॉल है, पर Olo के पास अपनी कॉपी नहीं है।\n\nOlo इंस्टॉल किया हुआ Chrome चला सकता है, जिसे आपका सिस्टम अपडेट रखता है, या Google से अपनी कॉपी आपके होम फ़ोल्डर में डाउनलोड कर सकता है। Olo Passwords सिर्फ़ Olo की अपनी कॉपी में काम करता है।
+
+Google Chrome isn’t installed on this computer.
+Google Chrome इस कंप्यूटर पर इंस्टॉल नहीं है।
+
+Google Chrome isn’t on this computer yet.\n\nOlo can download it from Google and keep it in your home folder, with nothing else to install.
+Google Chrome अभी इस कंप्यूटर पर नहीं है।\n\nOlo इसे Google से डाउनलोड करके आपके होम फ़ोल्डर में रख सकता है, और कुछ इंस्टॉल करने की ज़रूरत नहीं।
+
 Google Cloud Console…
 Google Cloud कंसोल…
 
@@ -6860,6 +6878,9 @@ Google अब यह लॉगिन स्वीकार नहीं कर�
 
 Google’s coding agent (agy).
 Google का कोडिंग एजेंट (agy)।
+
+Google’s package, in /opt/google/chrome. Your system keeps it up to date. Olo Passwords doesn’t work in it.
+Google का पैकेज, /opt/google/chrome में। आपका सिस्टम इसे अपडेट रखता है। Olo Passwords इसमें काम नहीं करता।
 
 Google’s service doesn’t work through it. Antigravity uses its own sign-in again: restart it if it’s running, and sign in if it asks.
 Google की सेवा इससे काम नहीं करती। Antigravity फिर से अपने ही साइन-इन का उपयोग करता है: अगर यह चल रहा है तो उसे फिर से शुरू करें, और अगर वह कहे तो साइन इन करें।
@@ -7470,6 +7491,9 @@ In use: Olo's own for a {}, made from {} touches of real hands on one; it caught
 
 In use: yours, trained {} on {} touches; on touches kept back it caught {}% of palms and took {}% of fingers for palms.
 आपका मॉडल चालू है। {0} को {1} स्पर्श से प्रशिक्षण हुआ। अलग रखे नमूनों में इसने {2}% हथेलियाँ पहचानीं और {3}% उँगलियों को हथेली समझा।
+
+In your home folder. Olo updates it every day, and Olo Passwords works in it.
+आपके होम फ़ोल्डर में। Olo इसे हर दिन अपडेट करता है, और Olo Passwords इसमें काम करता है।
 
 In {n} days
 one: {n} दिन बाद
@@ -10803,6 +10827,9 @@ Not connected: {}.
 Not copied from /var/tmp: {}.
 /var/tmp से कॉपी नहीं हुआ: {}।
 
+Not downloaded yet: Chrome offers the download when it next starts. Olo updates it every day, and Olo Passwords works in it.
+अभी डाउनलोड नहीं हुई: अगली बार शुरू होने पर Chrome डाउनलोड का विकल्प देगा। Olo इसे हर दिन अपडेट करता है, और Olo Passwords इसमें काम करता है।
+
 Not enough touches to learn from
 सीखने के लिए पर्याप्त स्पर्श नहीं हैं
 
@@ -11582,6 +11609,9 @@ Olo का मॉड्यूल लोड होते समय कर्न�
 
 Olo’s own apps can then sign in with them, until Passwords locks or for 10 minutes after their last use. The keys themselves stay here.
 इसके बाद Olo के अपने ऐप उनसे लॉगिन कर सकते हैं—Passwords लॉक होने तक या आखिरी उपयोग के 10 मिनट बाद तक। कुंजियाँ यहीं रहती हैं।
+
+Olo’s own copy
+Olo की अपनी कॉपी
 
 Olo’s phone service isn’t running.
 Olo की फ़ोन सेवा नहीं चल रही।
@@ -17106,6 +17136,9 @@ The oldest was last changed {n} days ago.
 one: सबसे पुरानी आख़िरी बार {n} दिन पहले बदली गई थी।
 other: सबसे पुरानी आख़िरी बार {n} दिन पहले बदली गई थी।
 
+The one installed on this computer
+इस कंप्यूटर पर इंस्टॉल किया हुआ
+
 The one it started on
 जहाँ शुरू हुआ था
 
@@ -19004,6 +19037,9 @@ Use Fork
 
 Use Google Drive Instead…
 इसकी जगह Google Drive इस्तेमाल करें…
+
+Use Installed Chrome
+इंस्टॉल वाला इस्तेमाल करें
 
 Use Mine
 मेरा लगाएँ

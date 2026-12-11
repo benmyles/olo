@@ -357,6 +357,8 @@ pub const PREFERENCE_SETTINGS: &[Setting] = &[
     Setting { panel: "windows", tab: "", group: "Dragging a Window", name: "Show the places a window can go", role: "CheckBox" },
     Setting { panel: "windows", tab: "", group: "Dragging a Window", name: "Drag with", role: "ComboBox" },
     Setting { panel: "workspaces", tab: "", group: "", name: "Workspaces", role: "Slider" },
+    Setting { panel: "chrome", tab: "General", group: "Chrome Olo Starts", name: "Olo’s own copy", role: "RadioButton" },
+    Setting { panel: "chrome", tab: "General", group: "Chrome Olo Starts", name: "The one installed on this computer", role: "RadioButton" },
     Setting { panel: "rex", tab: "General", group: "Notifications", name: "Is waiting for me", role: "CheckBox" },
     Setting { panel: "rex", tab: "General", group: "Notifications", name: "Has finished", role: "CheckBox" },
     Setting { panel: "rex", tab: "General", group: "Notifications", name: "Has failed", role: "CheckBox" },

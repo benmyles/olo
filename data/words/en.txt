@@ -1079,6 +1079,7 @@ Chosen for the whole computer and kept across restarts. It’s the computer’s,
 Chosen or Not
 Chosen outside dnf
 Chosen: {} takes it up at its next start.
+Chrome Olo Starts
 Chrome and Slack
 Chrome blocked it.
 Chrome couldn’t be put on the host (its installer ended with status {}). Screens work without it.
@@ -1706,6 +1707,7 @@ Down Arrow
 Down its side
 Down the Side
 Download
+Download Olo’s Own
 Download and install olo-armadad and the “oa” command
 Download at most:
 Download, Then Restart to Install
@@ -2266,12 +2268,17 @@ Good. Now lift it.
 Good. Now lift your hand.
 Google
 Google (8.8.8.8)
+Google Chrome
+Google Chrome is installed on this computer, but Olo has no copy of its own.\n\nOlo can start the installed Chrome, which your system keeps up to date, or download its own from Google into your home folder. Olo Passwords works only in Olo’s own copy.
+Google Chrome isn’t installed on this computer.
+Google Chrome isn’t on this computer yet.\n\nOlo can download it from Google and keep it in your home folder, with nothing else to install.
 Google Cloud Console…
 Google Drive
 Google account’s login:
 Google and Fastmail accounts for Mail (Integrations) are looked in too.
 Google no longer takes its sign-in: sign in again.
 Google’s coding agent (agy).
+Google’s package, in /opt/google/chrome. Your system keeps it up to date. Olo Passwords doesn’t work in it.
 Google’s service doesn’t work through it. Antigravity uses its own sign-in again: restart it if it’s running, and sign in if it asks.
 Got It
 Got it. Touch the key once more: its light is blinking again.
@@ -2475,6 +2482,7 @@ In use
 In use, with the weights it began from (not fine-tuned yet), on the {}.
 In use: Olo's own for a {}, made from {} touches of real hands on one; it caught {}% of palms and took {}% of fingers for palms. Train for Your Palm fits it to yours.
 In use: yours, trained {} on {} touches; on touches kept back it caught {}% of palms and took {}% of fingers for palms.
+In your home folder. Olo updates it every day, and Olo Passwords works in it.
 In {n} days
 In {n} hours
 In {n} minutes
@@ -3584,6 +3592,7 @@ Not connected to olo-armadad.
 Not connected: only public repositories’ pull requests show.
 Not connected: {}.
 Not copied from /var/tmp: {}.
+Not downloaded yet: Chrome offers the download when it next starts. Olo updates it every day, and Olo Passwords works in it.
 Not enough touches to learn from
 Not everything could be put back in the Trash.
 Not everything of the move’s was tidied away: {}
@@ -3844,6 +3853,7 @@ Olo’s keyring isn’t running here; it starts with your session.
 Olo’s language:
 Olo’s module checks the kernel as it loads, and it stayed out of this one. Olo Doctor says why.
 Olo’s own apps can then sign in with them, until Passwords locks or for 10 minutes after their last use. The keys themselves stay here.
+Olo’s own copy
 Olo’s phone service isn’t running.
 Olo’s session isn’t answering.
 Olo’s skill for agents is on “{}”.
@@ -5679,6 +5689,7 @@ The next hours, each its sky and temperature, with the chance of rain or the clo
 The old host stopped answering
 The oldest was changed today.
 The oldest was last changed {n} days ago.
+The one installed on this computer
 The one it started on
 The ones you choose, cloned in your home folder there and set up once.
 The open files hold from the next sign-in (for the panes you have open, after Disconnect and Connect), and for services from their next start.
@@ -6308,6 +6319,7 @@ Use Default
 Use F1, F2, etc. as standard function keys
 Use Fork
 Use Google Drive Instead…
+Use Installed Chrome
 Use Mine
 Use Music Quality
 Use Olo’s typing helper on hosts

@@ -3259,6 +3259,9 @@ Selecionado fora do dnf
 Chosen: {} takes it up at its next start.
 Escolhida: {} a retoma no próximo início.
 
+Chrome Olo Starts
+Chrome que o Olo abre
+
 Chrome and Slack
 Chrome e Slack
 
@@ -5156,6 +5159,9 @@ Na lateral
 Download
 Download
 
+Download Olo’s Own
+Baixar a do Olo
+
 Download and install olo-armadad and the “oa” command
 Baixar e instalar o olo-armadad e o comando “oa”
 
@@ -6843,6 +6849,18 @@ Google
 Google (8.8.8.8)
 Google (8.8.8.8)
 
+Google Chrome
+Google Chrome
+
+Google Chrome is installed on this computer, but Olo has no copy of its own.\n\nOlo can start the installed Chrome, which your system keeps up to date, or download its own from Google into your home folder. Olo Passwords works only in Olo’s own copy.
+O Google Chrome está instalado neste computador, mas o Olo não tem uma cópia própria.\n\nO Olo pode abrir o Chrome instalado, que o sistema mantém atualizado, ou baixar a própria cópia do Google para a sua pasta pessoal. O Olo Passwords só funciona na cópia própria do Olo.
+
+Google Chrome isn’t installed on this computer.
+O Google Chrome não está instalado neste computador.
+
+Google Chrome isn’t on this computer yet.\n\nOlo can download it from Google and keep it in your home folder, with nothing else to install.
+O Google Chrome ainda não está neste computador.\n\nO Olo pode baixá-lo do Google e guardá-lo na sua pasta pessoal, sem instalar mais nada.
+
 Google Cloud Console…
 Console do Google Cloud…
 
@@ -6860,6 +6878,9 @@ O Google não aceita mais este login. Entre novamente.
 
 Google’s coding agent (agy).
 Agente de programação do Google (agy).
+
+Google’s package, in /opt/google/chrome. Your system keeps it up to date. Olo Passwords doesn’t work in it.
+O pacote do Google, em /opt/google/chrome. O sistema o mantém atualizado. O Olo Passwords não funciona nele.
 
 Google’s service doesn’t work through it. Antigravity uses its own sign-in again: restart it if it’s running, and sign in if it asks.
 O serviço do Google não funciona por ele. O Antigravity volta a usar o próprio login: reinicie-o se estiver em execução e entre se ele pedir.
@@ -7470,6 +7491,9 @@ Em uso: modelo do Olo para {}, treinado com {} toques reais nesse dispositivo. R
 
 In use: yours, trained {} on {} touches; on touches kept back it caught {}% of palms and took {}% of fingers for palms.
 Em uso: seu modelo, treinado {} com {} toques. Nos toques reservados para teste, reconheceu {}% das palmas e confundiu {}% dos dedos com palmas.
+
+In your home folder. Olo updates it every day, and Olo Passwords works in it.
+Na sua pasta pessoal. O Olo a atualiza todos os dias, e o Olo Passwords funciona nela.
 
 In {n} days
 one: Daqui a {n} dia
@@ -10803,6 +10827,9 @@ Desconectado: {}.
 Not copied from /var/tmp: {}.
 Não copiado de /var/tmp: {}.
 
+Not downloaded yet: Chrome offers the download when it next starts. Olo updates it every day, and Olo Passwords works in it.
+Ainda não baixada: o Chrome oferece o download na próxima vez que abrir. O Olo a atualiza todos os dias, e o Olo Passwords funciona nela.
+
 Not enough touches to learn from
 Toques insuficientes para aprender
 
@@ -11582,6 +11609,9 @@ O módulo do Olo verifica o kernel ao ser carregado e ficou de fora deste. O Olo
 
 Olo’s own apps can then sign in with them, until Passwords locks or for 10 minutes after their last use. The keys themselves stay here.
 Os apps do Olo poderão usá-las para entrar até o Passwords ser bloqueado ou por 10 minutos após o último uso. As chaves permanecem aqui.
+
+Olo’s own copy
+Cópia própria do Olo
 
 Olo’s phone service isn’t running.
 O serviço de telefone do Olo está parado.
@@ -17106,6 +17136,9 @@ The oldest was last changed {n} days ago.
 one: O mais antigo foi alterado pela última vez há {n} dia.
 other: O mais antigo foi alterado pela última vez há {n} dias.
 
+The one installed on this computer
+O instalado neste computador
+
 The one it started on
 A que usava ao iniciar
 
@@ -19004,6 +19037,9 @@ Usar fork
 
 Use Google Drive Instead…
 Usar Google Drive em vez da pasta…
+
+Use Installed Chrome
+Usar o instalado
 
 Use Mine
 Usar a minha

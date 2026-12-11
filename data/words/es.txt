@@ -3259,6 +3259,9 @@ Elegido fuera de dnf
 Chosen: {} takes it up at its next start.
 Elegida: {} la retoma en su próximo inicio.
 
+Chrome Olo Starts
+Chrome que abre Olo
+
 Chrome and Slack
 Chrome y Slack
 
@@ -5156,6 +5159,9 @@ En un lado
 Download
 Descarga
 
+Download Olo’s Own
+Descargar la de Olo
+
 Download and install olo-armadad and the “oa” command
 Descargar e instalar olo-armadad y el comando «oa»
 
@@ -6843,6 +6849,18 @@ Google
 Google (8.8.8.8)
 Google (8.8.8.8)
 
+Google Chrome
+Google Chrome
+
+Google Chrome is installed on this computer, but Olo has no copy of its own.\n\nOlo can start the installed Chrome, which your system keeps up to date, or download its own from Google into your home folder. Olo Passwords works only in Olo’s own copy.
+Google Chrome está instalado en este ordenador, pero Olo no tiene copia propia.\n\nOlo puede abrir el Chrome instalado, que tu sistema mantiene al día, o descargar su propia copia de Google en tu carpeta personal. Olo Passwords solo funciona en la copia propia de Olo.
+
+Google Chrome isn’t installed on this computer.
+Google Chrome no está instalado en este ordenador.
+
+Google Chrome isn’t on this computer yet.\n\nOlo can download it from Google and keep it in your home folder, with nothing else to install.
+Google Chrome aún no está en este ordenador.\n\nOlo puede descargarlo de Google y guardarlo en tu carpeta personal, sin instalar nada más.
+
 Google Cloud Console…
 Google Cloud Console…
 
@@ -6860,6 +6878,9 @@ Google ya no acepta su inicio de sesión: vuelve a entrar.
 
 Google’s coding agent (agy).
 El agente de programación de Google (agy).
+
+Google’s package, in /opt/google/chrome. Your system keeps it up to date. Olo Passwords doesn’t work in it.
+El paquete de Google, en /opt/google/chrome. Tu sistema lo mantiene al día. Olo Passwords no funciona en él.
 
 Google’s service doesn’t work through it. Antigravity uses its own sign-in again: restart it if it’s running, and sign in if it asks.
 El servicio de Google no funciona a través de él. Antigravity vuelve a usar su propio inicio de sesión: reinícialo si está en marcha y entra cuando te lo pida.
@@ -7470,6 +7491,9 @@ En uso: el propio de Olo para un {}, hecho con {} toques de manos reales en uno;
 
 In use: yours, trained {} on {} touches; on touches kept back it caught {}% of palms and took {}% of fingers for palms.
 En uso: el tuyo, entrenado {} con {} toques; con los toques apartados detectó el {} % de las palmas y tomó el {} % de los dedos por palmas.
+
+In your home folder. Olo updates it every day, and Olo Passwords works in it.
+En tu carpeta personal. Olo la actualiza cada día y Olo Passwords funciona en ella.
 
 In {n} days
 one: Dentro de {n} día
@@ -10803,6 +10827,9 @@ No conectado: {}.
 Not copied from /var/tmp: {}.
 No copiado de /var/tmp: {}.
 
+Not downloaded yet: Chrome offers the download when it next starts. Olo updates it every day, and Olo Passwords works in it.
+Aún no descargada: Chrome ofrecerá descargarla la próxima vez que se abra. Olo la actualiza cada día y Olo Passwords funciona en ella.
+
 Not enough touches to learn from
 No hay suficientes toques para aprender
 
@@ -11582,6 +11609,9 @@ El módulo de Olo comprueba el núcleo al cargarse, y se quedó fuera de este. O
 
 Olo’s own apps can then sign in with them, until Passwords locks or for 10 minutes after their last use. The keys themselves stay here.
 Las apps propias de Olo podrán iniciar sesión con ellas hasta que Passwords se bloquee o durante 10 minutos tras la última vez. Las claves se quedan aquí.
+
+Olo’s own copy
+Copia propia de Olo
 
 Olo’s phone service isn’t running.
 El servicio de teléfono de Olo no está en marcha.
@@ -17106,6 +17136,9 @@ The oldest was last changed {n} days ago.
 one: El más antiguo se cambió por última vez hace {n} día.
 other: El más antiguo se cambió por última vez hace {n} días.
 
+The one installed on this computer
+El instalado en este ordenador
+
 The one it started on
 En la que empezó
 
@@ -19004,6 +19037,9 @@ Usar bifurcación
 
 Use Google Drive Instead…
 Usar Google Drive en su lugar…
+
+Use Installed Chrome
+Usar el instalado
 
 Use Mine
 Usar la mía
