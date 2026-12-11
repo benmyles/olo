@@ -1726,6 +1726,9 @@ tailnet上の全員
 Anyone who is identified
 認証済みの全員
 
+Anyone who picks up this computer can use it while it’s on.
+このコンピュータを手に取った人は、電源が入っている間は誰でも使えます。
+
 App
 アプリ
 
@@ -8929,6 +8932,9 @@ Lock after
 Lock after idle for:
 操作がないときにロックするまで:
 
+Lock by itself when idle or asleep
+操作がないときやスリープ時に自動でロック
+
 Lock the Screen
 画面をロック
 
@@ -9972,6 +9978,9 @@ Never Warned About
 
 Never fade
 フェードしない
+
+Never lock by itself
+自動でロックしない
 
 Never since the computer started
 起動後は一度もなし
@@ -14469,6 +14478,9 @@ Score {} of 2000
 
 Screen
 画面
+
+Screen Lock
+画面ロック
 
 Screen Recordings
 画面収録

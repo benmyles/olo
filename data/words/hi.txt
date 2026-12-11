@@ -1733,6 +1733,9 @@ tailnet पर कोई भी
 Anyone who is identified
 कोई भी प्रमाणित उपयोगकर्ता
 
+Anyone who picks up this computer can use it while it’s on.
+जो भी इस कंप्यूटर को उठाए, वह इसके चालू रहते इसे इस्तेमाल कर सकता है।
+
 App
 ऐप
 
@@ -8976,6 +8979,9 @@ Lock after
 Lock after idle for:
 निष्क्रिय रहने पर लॉक करें:
 
+Lock by itself when idle or asleep
+निष्क्रिय होने या स्लीप में जाने पर अपने-आप लॉक करें
+
 Lock the Screen
 स्क्रीन लॉक करें
 
@@ -10019,6 +10025,9 @@ Never Warned About
 
 Never fade
 कभी फीका न करें
+
+Never lock by itself
+कभी अपने-आप लॉक न करें
 
 Never since the computer started
 कंप्यूटर शुरू होने के बाद एक बार भी नहीं
@@ -14524,6 +14533,9 @@ Score {} of 2000
 
 Screen
 स्क्रीन
+
+Screen Lock
+स्क्रीन लॉक
 
 Screen Recordings
 स्क्रीन रिकॉर्डिंग

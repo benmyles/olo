@@ -1726,6 +1726,9 @@ tailnet의 모든 기기
 Anyone who is identified
 인증된 모든 기기
 
+Anyone who picks up this computer can use it while it’s on.
+이 컴퓨터를 집어 든 사람은 누구나 켜져 있는 동안 사용할 수 있습니다.
+
 App
 앱
 
@@ -8929,6 +8932,9 @@ Lock after
 Lock after idle for:
 유휴 시 잠금까지:
 
+Lock by itself when idle or asleep
+사용하지 않거나 잠자기 상태일 때 자동으로 잠금
+
 Lock the Screen
 화면 잠금
 
@@ -9972,6 +9978,9 @@ Never Warned About
 
 Never fade
 계속 표시
+
+Never lock by itself
+자동으로 잠그지 않음
 
 Never since the computer started
 컴퓨터 시작 후 한 번도 없음
@@ -14469,6 +14478,9 @@ Score {} of 2000
 
 Screen
 화면
+
+Screen Lock
+화면 잠금
 
 Screen Recordings
 화면 녹화
