@@ -2129,7 +2129,8 @@ impl<BackendData: Backend> AnvilState<BackendData> {
                         }
                         self.touch_frame();
                     }
-                    olo_protocol::TouchPhase::Up => unreachable!("up ends the contact before looking up its window"),
+                    // Up already ended the contact above, even if its window is gone.
+                    olo_protocol::TouchPhase::Up => {}
                 }
             }
             S::Contacts { contacts, pad, button } => {
