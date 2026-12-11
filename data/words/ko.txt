@@ -24291,3 +24291,276 @@ Reply to “{}”
 
 Resize “{}”
 ‘{}’ 길이 변경
+
+A security problem
+보안 문제
+
+Arch news
+Arch 소식
+
+Architecture
+아키텍처
+
+Arch’s security tracker lists {} as affected and {} as the fix.
+Arch 보안 추적기는 {}을(를) 영향받는 버전으로, {}을(를) 수정 버전으로 표시합니다.
+
+Asking for permission…
+권한을 요청하는 중…
+
+CachyOS’s updater
+CachyOS 업데이터
+
+CachyOS’s updater’s checks couldn’t be turned off: {}
+CachyOS 업데이터의 확인을 끌 수 없습니다: {}
+
+Changing the packages…
+패키지를 변경하는 중…
+
+Checked after each update
+업데이트할 때마다 확인
+
+Checks once a day
+하루에 한 번 확인
+
+Clean Package Cache
+패키지 캐시 비우기
+
+Clean Package Cache…
+패키지 캐시 비우기…
+
+Cleaning the cache…
+캐시를 비우는 중…
+
+Couldn’t be read
+읽을 수 없음
+
+Downloading {}
+{} 다운로드 중
+
+Downloading: {} of {}
+다운로드 중: {} / {}
+
+Error: {}
+오류: {}
+
+Fetched
+가져온 시각
+
+Fetching Arch’s security advisories…
+Arch 보안 권고를 가져오는 중…
+
+Fetching the repositories’ lists…
+저장소 목록을 가져오는 중…
+
+Fetching {}…
+{} 가져오는 중…
+
+It now also changes: {}.
+이제 이것도 바꿉니다: {}.
+
+It now also removes: {}.
+이제 이것도 제거합니다: {}.
+
+It only installed packages: nothing older to put back.
+패키지를 설치하기만 했습니다. 되돌릴 이전 버전이 없습니다.
+
+Its checks are off
+확인이 꺼져 있음
+
+Its packaging’s whole history
+패키징 전체 기록
+
+Its page on archlinux.org
+archlinux.org의 페이지
+
+Maintenance
+유지 관리
+
+Mirror List
+미러 목록
+
+Needs
+필요한 패키지
+
+No longer in it: {}.
+더 이상 포함되지 않음: {}.
+
+None now.
+지금은 없습니다.
+
+None since the last update
+지난 업데이트 이후 없음
+
+None to merge
+병합할 것 없음
+
+Not needed
+필요 없음
+
+Nothing read yet.
+아직 읽은 것이 없습니다.
+
+Nothing to clean
+비울 것 없음
+
+Nothing to do: everything is up to date.
+할 일이 없습니다. 모두 최신입니다.
+
+OS Updates reads what’s installed and what each repository has.
+운영체제 업데이트는 설치된 것과 각 저장소에 있는 것을 읽습니다.
+
+Open OS Updates to review them.
+운영체제 업데이트를 열어 검토하세요.
+
+Order
+순서
+
+Package cache
+패키지 캐시
+
+Packages nothing needs
+아무것도 필요로 하지 않는 패키지
+
+Read Arch’s news first: it says when an update needs something done by hand.
+먼저 Arch 소식을 읽으세요. 업데이트에 수동 작업이 필요할 때 알려 줍니다.
+
+Reading Arch’s news…
+Arch 소식을 읽는 중…
+
+Reading its packaging’s history…
+패키징 기록을 읽는 중…
+
+Remove Packages Nothing Needs…
+아무것도 필요로 하지 않는 패키지 제거…
+
+Remove These Packages…
+이 패키지 제거…
+
+Remove {n} Packages Nothing Needs
+other: 아무것도 필요로 하지 않는 패키지 {n}개 제거
+
+Restart Services
+서비스 재시작
+
+Restart These Services
+이 서비스 재시작
+
+Restarting the services…
+서비스를 재시작하는 중…
+
+Select a repository to see where its packages come from.
+저장소를 선택하면 그 패키지를 어디서 가져오는지 보입니다.
+
+Select a row to see what it is and what can be done.
+행을 선택하면 그것이 무엇이고 무엇을 할 수 있는지 보입니다.
+
+Settings files
+설정 파일
+
+Since the review
+검토 이후
+
+The cache was cleaned: {} freed.
+캐시를 비웠습니다: {} 확보.
+
+The cache wasn’t cleaned: {}
+캐시를 비우지 못했습니다: {}
+
+The installed packages can’t be read: {}
+설치된 패키지를 읽을 수 없습니다: {}
+
+The kernel was updated: restart to use it
+커널이 업데이트되었습니다. 사용하려면 재시작하세요
+
+The mirrors have newer lists than when you reviewed it.
+검토했을 때보다 미러에 더 새로운 목록이 있습니다.
+
+The news couldn’t be read: {}
+소식을 읽을 수 없습니다: {}
+
+The update has changed since you reviewed it
+검토한 뒤 업데이트가 바뀌었습니다
+
+These services still run libraries the update replaced: {}. Restart them from Maintenance, or restart the computer.
+이 서비스들은 아직 업데이트로 교체된 라이브러리를 사용합니다: {}. 유지 관리에서 재시작하거나 컴퓨터를 재시작하세요.
+
+Trust this packager’s key?
+이 패키지 관리자의 키를 신뢰할까요?
+
+Turn Off Its Checks
+확인 끄기
+
+Turning off CachyOS’s updater’s checks…
+CachyOS 업데이터의 확인을 끄는 중…
+
+Waiting for your answer
+응답을 기다리는 중
+
+Warning: {}
+경고: {}
+
+What Changed
+바뀐 내용
+
+cache
+캐시
+
+fetched {}
+{} 가져옴
+
+pacman asks this before changing anything.
+pacman은 무엇이든 바꾸기 전에 이것을 묻습니다.
+
+pacman couldn’t be asked: {}
+pacman에 물을 수 없습니다: {}
+
+pacman keeps every package it downloads, to go back to an older version without downloading it. Cleaning keeps the newest {} versions of each installed package.
+pacman은 다운로드한 패키지를 모두 보관해 다시 다운로드하지 않고 이전 버전으로 돌아갈 수 있게 합니다. 비워도 설치된 각 패키지의 최신 버전 {}개는 남습니다.
+
+pacman.conf names no repositories.
+pacman.conf에 지정된 저장소가 없습니다.
+
+pacman’s settings (/etc/pacman.conf) can’t be read: {}
+pacman 설정(/etc/pacman.conf)을 읽을 수 없습니다: {}
+
+{n} More Advisories
+other: 권고 {n}개 더
+
+{n} Packages
+other: 패키지 {n}개
+
+{n} files to merge
+other: 병합할 파일 {n}개
+
+{n} of them fix security problems. Open OS Updates to review them.
+other: 그중 {n}개가 보안 문제를 고칩니다. 운영체제 업데이트를 열어 검토하세요.
+
+{n} run replaced libraries
+other: {n}개가 교체된 라이브러리 사용 중
+
+{n} services restarted.
+other: 서비스 {n}개를 재시작했습니다.
+
+{n} since the last update
+other: 지난 업데이트 이후 {n}개
+
+{n} updates are waiting
+other: 업데이트 {n}개가 대기 중입니다
+
+{} can go
+{} 확보 가능
+
+{} couldn’t be restarted: {}
+{}을(를) 재시작할 수 없습니다: {}
+
+{} of {} (a package in two repositories comes from the earlier one)
+{} / {} (두 저장소에 있는 패키지는 앞의 저장소에서 가져옵니다)
+
+{} repositories, searched in this order, as /etc/pacman.conf lists them.
+저장소 {}개, /etc/pacman.conf에 나열된 이 순서대로 검색합니다.
+
+{} {} isn’t in pacman’s cache any more.
+{} {}은(는) 더 이상 pacman 캐시에 없습니다.
+
+{} {} isn’t in pacman’s cache, so it can’t be reinstalled.
+{} {}은(는) pacman 캐시에 없어 다시 설치할 수 없습니다.

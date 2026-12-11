@@ -24291,3 +24291,276 @@ Reply to “{}”
 
 Resize “{}”
 更改「{}」的長度
+
+A security problem
+一個安全問題
+
+Arch news
+Arch 新聞
+
+Architecture
+架構
+
+Arch’s security tracker lists {} as affected and {} as the fix.
+Arch 的安全追蹤器將 {} 列為受影響版本，將 {} 列為修正版本。
+
+Asking for permission…
+正在要求權限…
+
+CachyOS’s updater
+CachyOS 更新程式
+
+CachyOS’s updater’s checks couldn’t be turned off: {}
+無法關閉 CachyOS 更新程式的檢查：{}
+
+Changing the packages…
+正在變更套件…
+
+Checked after each update
+每次更新後檢查
+
+Checks once a day
+每天檢查一次
+
+Clean Package Cache
+清除套件快取
+
+Clean Package Cache…
+清除套件快取…
+
+Cleaning the cache…
+正在清除快取…
+
+Couldn’t be read
+無法讀取
+
+Downloading {}
+正在下載 {}
+
+Downloading: {} of {}
+正在下載：{} / {}
+
+Error: {}
+錯誤：{}
+
+Fetched
+取得時間
+
+Fetching Arch’s security advisories…
+正在取得 Arch 的安全公告…
+
+Fetching the repositories’ lists…
+正在取得套件來源清單…
+
+Fetching {}…
+正在取得 {}…
+
+It now also changes: {}.
+現在也會變更：{}。
+
+It now also removes: {}.
+現在也會移除：{}。
+
+It only installed packages: nothing older to put back.
+它只安裝了套件：沒有可還原的舊版本。
+
+Its checks are off
+它的檢查已關閉
+
+Its packaging’s whole history
+其打包的完整歷史
+
+Its page on archlinux.org
+它在 archlinux.org 上的頁面
+
+Maintenance
+維護
+
+Mirror List
+鏡像清單
+
+Needs
+相依
+
+No longer in it: {}.
+不再包含：{}。
+
+None now.
+目前沒有。
+
+None since the last update
+自上次更新以來沒有
+
+None to merge
+沒有需要合併的
+
+Not needed
+不需要
+
+Nothing read yet.
+尚未讀取任何內容。
+
+Nothing to clean
+沒有可清除的
+
+Nothing to do: everything is up to date.
+無需動作：一切都是最新的。
+
+OS Updates reads what’s installed and what each repository has.
+系統更新會讀取已安裝的內容與每個套件來源提供的內容。
+
+Open OS Updates to review them.
+開啟系統更新以檢閱它們。
+
+Order
+順序
+
+Package cache
+套件快取
+
+Packages nothing needs
+沒有任何相依的套件
+
+Read Arch’s news first: it says when an update needs something done by hand.
+請先閱讀 Arch 新聞：其中會說明更新何時需要手動操作。
+
+Reading Arch’s news…
+正在讀取 Arch 新聞…
+
+Reading its packaging’s history…
+正在讀取其打包歷史…
+
+Remove Packages Nothing Needs…
+移除沒有任何相依的套件…
+
+Remove These Packages…
+移除這些套件…
+
+Remove {n} Packages Nothing Needs
+other: 移除 {n} 個沒有任何相依的套件
+
+Restart Services
+重新啟動服務
+
+Restart These Services
+重新啟動這些服務
+
+Restarting the services…
+正在重新啟動服務…
+
+Select a repository to see where its packages come from.
+選取一個套件來源，查看其套件的來源。
+
+Select a row to see what it is and what can be done.
+選取一列，查看它是什麼以及可以做什麼。
+
+Settings files
+設定檔
+
+Since the review
+自檢閱以來
+
+The cache was cleaned: {} freed.
+快取已清除：釋放了 {}。
+
+The cache wasn’t cleaned: {}
+快取未清除：{}
+
+The installed packages can’t be read: {}
+無法讀取已安裝的套件：{}
+
+The kernel was updated: restart to use it
+核心已更新：重新啟動以使用新核心
+
+The mirrors have newer lists than when you reviewed it.
+鏡像上的清單比你檢閱時更新。
+
+The news couldn’t be read: {}
+無法讀取新聞：{}
+
+The update has changed since you reviewed it
+自你檢閱以來，更新內容已變更
+
+These services still run libraries the update replaced: {}. Restart them from Maintenance, or restart the computer.
+這些服務仍在使用已被更新取代的程式庫：{}。請在「維護」中重新啟動它們，或重新啟動電腦。
+
+Trust this packager’s key?
+信任此打包者的金鑰嗎？
+
+Turn Off Its Checks
+關閉它的檢查
+
+Turning off CachyOS’s updater’s checks…
+正在關閉 CachyOS 更新程式的檢查…
+
+Waiting for your answer
+等待你的回答
+
+Warning: {}
+警告：{}
+
+What Changed
+變更內容
+
+cache
+快取
+
+fetched {}
+取得於 {}
+
+pacman asks this before changing anything.
+pacman 在變更任何內容之前都會詢問這個問題。
+
+pacman couldn’t be asked: {}
+無法詢問 pacman：{}
+
+pacman keeps every package it downloads, to go back to an older version without downloading it. Cleaning keeps the newest {} versions of each installed package.
+pacman 會保留它下載的每個套件，以便無需重新下載即可回到舊版本。清除會保留每個已安裝套件的最新 {} 個版本。
+
+pacman.conf names no repositories.
+pacman.conf 中沒有列出任何套件來源。
+
+pacman’s settings (/etc/pacman.conf) can’t be read: {}
+無法讀取 pacman 的設定（/etc/pacman.conf）：{}
+
+{n} More Advisories
+other: 另外 {n} 則公告
+
+{n} Packages
+other: {n} 個套件
+
+{n} files to merge
+other: {n} 個待合併的檔案
+
+{n} of them fix security problems. Open OS Updates to review them.
+other: 其中 {n} 個修正了安全問題。開啟系統更新以檢閱它們。
+
+{n} run replaced libraries
+other: {n} 個仍在使用被取代的程式庫
+
+{n} services restarted.
+other: 已重新啟動 {n} 個服務。
+
+{n} since the last update
+other: 自上次更新以來 {n} 則
+
+{n} updates are waiting
+other: {n} 個更新等待安裝
+
+{} can go
+可釋放 {}
+
+{} couldn’t be restarted: {}
+無法重新啟動 {}：{}
+
+{} of {} (a package in two repositories comes from the earlier one)
+第 {} 個，共 {} 個（同時出現在兩個套件來源中的套件取自較前面的那個）
+
+{} repositories, searched in this order, as /etc/pacman.conf lists them.
+{} 個套件來源，依 /etc/pacman.conf 列出的順序搜尋。
+
+{} {} isn’t in pacman’s cache any more.
+{} {} 已不在 pacman 的快取中。
+
+{} {} isn’t in pacman’s cache, so it can’t be reinstalled.
+{} {} 不在 pacman 的快取中，因此無法重新安裝。

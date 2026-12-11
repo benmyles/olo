@@ -24291,3 +24291,276 @@ Reply to “{}”
 
 Resize “{}”
 更改“{}”的时长
+
+A security problem
+一个安全问题
+
+Arch news
+Arch 新闻
+
+Architecture
+架构
+
+Arch’s security tracker lists {} as affected and {} as the fix.
+Arch 的安全跟踪器将 {} 列为受影响版本，将 {} 列为修复版本。
+
+Asking for permission…
+正在请求权限…
+
+CachyOS’s updater
+CachyOS 更新程序
+
+CachyOS’s updater’s checks couldn’t be turned off: {}
+无法关闭 CachyOS 更新程序的检查：{}
+
+Changing the packages…
+正在更改软件包…
+
+Checked after each update
+每次更新后检查
+
+Checks once a day
+每天检查一次
+
+Clean Package Cache
+清理软件包缓存
+
+Clean Package Cache…
+清理软件包缓存…
+
+Cleaning the cache…
+正在清理缓存…
+
+Couldn’t be read
+无法读取
+
+Downloading {}
+正在下载 {}
+
+Downloading: {} of {}
+正在下载：{} / {}
+
+Error: {}
+错误：{}
+
+Fetched
+获取时间
+
+Fetching Arch’s security advisories…
+正在获取 Arch 的安全公告…
+
+Fetching the repositories’ lists…
+正在获取软件源列表…
+
+Fetching {}…
+正在获取 {}…
+
+It now also changes: {}.
+现在还会更改：{}。
+
+It now also removes: {}.
+现在还会移除：{}。
+
+It only installed packages: nothing older to put back.
+它只安装了软件包：没有可恢复的旧版本。
+
+Its checks are off
+它的检查已关闭
+
+Its packaging’s whole history
+其打包的完整历史
+
+Its page on archlinux.org
+它在 archlinux.org 上的页面
+
+Maintenance
+维护
+
+Mirror List
+镜像列表
+
+Needs
+依赖
+
+No longer in it: {}.
+不再包含：{}。
+
+None now.
+目前没有。
+
+None since the last update
+自上次更新以来没有
+
+None to merge
+没有需要合并的
+
+Not needed
+不需要
+
+Nothing read yet.
+尚未读取任何内容。
+
+Nothing to clean
+没有可清理的
+
+Nothing to do: everything is up to date.
+无需操作：一切都是最新的。
+
+OS Updates reads what’s installed and what each repository has.
+系统更新会读取已安装的内容和每个软件源提供的内容。
+
+Open OS Updates to review them.
+打开系统更新查看它们。
+
+Order
+顺序
+
+Package cache
+软件包缓存
+
+Packages nothing needs
+无任何依赖的软件包
+
+Read Arch’s news first: it says when an update needs something done by hand.
+请先阅读 Arch 新闻：其中会说明更新何时需要手动操作。
+
+Reading Arch’s news…
+正在读取 Arch 新闻…
+
+Reading its packaging’s history…
+正在读取其打包历史…
+
+Remove Packages Nothing Needs…
+移除无任何依赖的软件包…
+
+Remove These Packages…
+移除这些软件包…
+
+Remove {n} Packages Nothing Needs
+other: 移除 {n} 个无任何依赖的软件包
+
+Restart Services
+重启服务
+
+Restart These Services
+重启这些服务
+
+Restarting the services…
+正在重启服务…
+
+Select a repository to see where its packages come from.
+选择一个软件源，查看其软件包的来源。
+
+Select a row to see what it is and what can be done.
+选择一行，查看它是什么以及可以做什么。
+
+Settings files
+设置文件
+
+Since the review
+自审阅以来
+
+The cache was cleaned: {} freed.
+缓存已清理：释放了 {}。
+
+The cache wasn’t cleaned: {}
+缓存未清理：{}
+
+The installed packages can’t be read: {}
+无法读取已安装的软件包：{}
+
+The kernel was updated: restart to use it
+内核已更新：重启以使用新内核
+
+The mirrors have newer lists than when you reviewed it.
+镜像上的列表比你审阅时更新。
+
+The news couldn’t be read: {}
+无法读取新闻：{}
+
+The update has changed since you reviewed it
+自你审阅以来，更新内容已更改
+
+These services still run libraries the update replaced: {}. Restart them from Maintenance, or restart the computer.
+这些服务仍在使用已被更新替换的库：{}。请在“维护”中重启它们，或重启电脑。
+
+Trust this packager’s key?
+信任此打包者的密钥吗？
+
+Turn Off Its Checks
+关闭它的检查
+
+Turning off CachyOS’s updater’s checks…
+正在关闭 CachyOS 更新程序的检查…
+
+Waiting for your answer
+等待你的回答
+
+Warning: {}
+警告：{}
+
+What Changed
+更改内容
+
+cache
+缓存
+
+fetched {}
+获取于 {}
+
+pacman asks this before changing anything.
+pacman 在更改任何内容之前都会询问这个问题。
+
+pacman couldn’t be asked: {}
+无法询问 pacman：{}
+
+pacman keeps every package it downloads, to go back to an older version without downloading it. Cleaning keeps the newest {} versions of each installed package.
+pacman 会保留它下载的每个软件包，以便无需重新下载即可回到旧版本。清理会保留每个已安装软件包的最新 {} 个版本。
+
+pacman.conf names no repositories.
+pacman.conf 中没有列出任何软件源。
+
+pacman’s settings (/etc/pacman.conf) can’t be read: {}
+无法读取 pacman 的设置（/etc/pacman.conf）：{}
+
+{n} More Advisories
+other: 另外 {n} 条公告
+
+{n} Packages
+other: {n} 个软件包
+
+{n} files to merge
+other: {n} 个待合并的文件
+
+{n} of them fix security problems. Open OS Updates to review them.
+other: 其中 {n} 个修复了安全问题。打开系统更新查看它们。
+
+{n} run replaced libraries
+other: {n} 个仍在使用被替换的库
+
+{n} services restarted.
+other: 已重启 {n} 个服务。
+
+{n} since the last update
+other: 自上次更新以来 {n} 条
+
+{n} updates are waiting
+other: {n} 个更新等待安装
+
+{} can go
+可释放 {}
+
+{} couldn’t be restarted: {}
+无法重启 {}：{}
+
+{} of {} (a package in two repositories comes from the earlier one)
+第 {} 个，共 {} 个（同时出现在两个软件源中的软件包取自靠前的那个）
+
+{} repositories, searched in this order, as /etc/pacman.conf lists them.
+{} 个软件源，按 /etc/pacman.conf 列出的顺序搜索。
+
+{} {} isn’t in pacman’s cache any more.
+{} {} 已不在 pacman 的缓存中。
+
+{} {} isn’t in pacman’s cache, so it can’t be reinstalled.
+{} {} 不在 pacman 的缓存中，因此无法重新安装。
