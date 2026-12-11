@@ -428,9 +428,9 @@ fn details(app: &mut OsUpdates, cx: &mut Cx<OsUpdates>) -> Element {
                 }
                 Row::Cachy => {
                     col = col.child(text(if c.cachy_timer {
-                        "CachyOS’s updater (cachy-update) checks for updates once a day and sends a notice when some are waiting. OS Updates checks only while it’s open, so with its checks off, nothing says updates are waiting until you open OS Updates. It stays installed: run cachy-update in a terminal any time."
+                        "CachyOS’s updater (cachy-update) checks for updates once a day and sends a notice when some are waiting. OS Updates checks every 12 hours and sends its own, so with both on you are told twice. Turning its checks off leaves it installed: run cachy-update in a terminal any time."
                     } else {
-                        "CachyOS’s updater (cachy-update) is installed, but its checks are off: nothing says updates are waiting until you open OS Updates. Run cachy-update in a terminal any time."
+                        "CachyOS’s updater (cachy-update) is installed, with its checks off: OS Updates checks every 12 hours and sends a notice when updates are waiting. Run cachy-update in a terminal any time."
                     }));
                     col = col.child(action("Turn Off Its Checks", "cachy-off", c.cachy_timer && !busy, "cachy-off", cx));
                 }

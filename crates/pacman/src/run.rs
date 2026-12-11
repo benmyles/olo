@@ -62,6 +62,14 @@ pub fn upgrade_args(held: &[String]) -> Vec<String> {
     args
 }
 
+/// The arguments that install package `files` (`-U`: an older version
+/// put back from the cache, one reinstalled), as the update's are.
+pub fn install_args(files: &[PathBuf]) -> Vec<String> {
+    let mut args: Vec<String> = ["-U", "--noprogressbar", "--color", "never"].map(str::to_owned).to_vec();
+    args.extend(files.iter().map(|f| f.to_string_lossy().into_owned()));
+    args
+}
+
 /// The arguments that remove `names` with what only they needed and
 /// their saved settings (`-Rns`), as the update's are.
 pub fn remove_args(names: &[String]) -> Vec<String> {
@@ -90,6 +98,20 @@ pub fn plan(pacman: &Path, config: &Path, db_path: &Path, held: &[String], remov
         cmd.args(["--ignore", &held.join(",")]);
     }
     cmd.args(removing);
+    planned(cmd)
+}
+
+/// What installing package `files` comes to (older versions put back from
+/// the cache, one reinstalled: `pacman -Up`), against the databases at
+/// `db_path` (pacman's own).
+pub fn plan_files(pacman: &Path, config: &Path, db_path: &Path, files: &[PathBuf]) -> std::io::Result<Plan> {
+    let mut cmd = Command::new(pacman);
+    cmd.arg("-Up").args(["--noconfirm", "--logfile", "/dev/null", "--print-format", "%n|%v|%r|%s", "--config"]).arg(config).arg("--dbpath").arg(db_path).env("LC_ALL", "C").args(files);
+    planned(cmd)
+}
+
+/// pacman's plan read from what `cmd` prints.
+fn planned(mut cmd: Command) -> std::io::Result<Plan> {
     let out = cmd.stdin(std::process::Stdio::null()).output()?;
     let mut plan = Plan { ok: out.status.success(), ..Default::default() };
     for line in String::from_utf8_lossy(&out.stdout).lines().chain(String::from_utf8_lossy(&out.stderr).lines()) {

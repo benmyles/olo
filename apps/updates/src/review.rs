@@ -71,6 +71,11 @@ pub struct ArchPlan {
     pub held: Vec<String>,
     /// Arch's news since the last update: each title and its address.
     pub news: Vec<(String, String)>,
+    /// Files of pacman's cache to install instead (`pacman -U`): older
+    /// versions put back (Undo), what's installed again (Reinstall).
+    pub files: Vec<std::path::PathBuf>,
+    /// What else to say of it (what Undo leaves as it is).
+    pub note: String,
 }
 
 pub fn open(plan: Plan, to_main: Messenger<AppMsg>) {
@@ -236,7 +241,7 @@ impl Review {
         let p = plan.clone();
         if let Some(a) = plan.arch.clone() {
             let removing: Vec<String> = plan.ops.iter().filter(|(op, _)| *op == Op::Remove).flat_map(|(_, n)| n.clone()).collect();
-            cx.work(move || arch::resolve(&a.held, &removing).map(Arc::new), Msg::ArchResolved);
+            cx.work(move || arch::resolve(&a.held, &removing, &a.files).map(Arc::new), Msg::ArchResolved);
         } else {
             cx.work(move || resolve(&p), |r| Msg::Resolved(r.map(|(s, r, left)| (s, Arc::new(r), left))));
         }
@@ -293,8 +298,9 @@ impl Review {
                     r.items[k].package.evr.clone()
                 });
                 let version = match old {
-                    Some(o) => format!("{o} → {}", p.evr),
-                    None => p.evr.clone(),
+                    // (A reinstall's is the same version again.)
+                    Some(o) if o != p.evr => format!("{o} → {}", p.evr),
+                    _ => p.evr.clone(),
                 };
                 let action = match i.action.as_str() {
                     "Upgrade" => "Update",
@@ -312,7 +318,14 @@ impl Review {
                     "Group" => "In a group",
                     other => other,
                 };
-                let size = if i.action == "Remove" { dnf::size_words(p.install_size) } else { dnf::size_words(p.download_size) };
+                // (Nothing to download, from pacman's cache: said as nothing.)
+                let size = if i.action == "Remove" {
+                    dnf::size_words(p.install_size)
+                } else if p.download_size == 0 {
+                    "—".to_owned()
+                } else {
+                    dnf::size_words(p.download_size)
+                };
                 let name = if p.arch.is_empty() || arch::active() { p.name.clone() } else { format!("{}.{}", p.name, p.arch) };
                 [action.to_owned(), name, version, if p.repo_id == "@System" { p.from_repo_id.clone() } else { p.repo_id.clone() }, size, why.to_owned()]
             })
@@ -402,7 +415,7 @@ impl Review {
         self.restart = r.items.iter().any(|i| i.action != "Replaced" && i.action != "Remove" && arch::needs_restart(&i.package.name));
         let total = r.items.iter().filter(|i| i.action != "Replaced").count() as u64;
         let removing: Vec<String> = self.plan.ops.iter().filter(|(op, _)| *op == Op::Remove).flat_map(|(_, n)| n.clone()).collect();
-        let version = |p: &dnf::Package| if p.epoch.is_empty() { format!("{}-{}", p.version, p.release) } else { format!("{}:{}-{}", p.epoch, p.version, p.release) };
+        let version = arch::version;
         let mut reviewed = Reviewed { removing: !removing.is_empty(), ..Default::default() };
         for i in &r.items {
             match i.action.as_str() {
@@ -415,7 +428,13 @@ impl Review {
         let (answers, answered) = mpsc::channel::<bool>();
         self.stage =
             Stage::Running(Box::new(Run { now: olo_kit::words::tr("Asking for permission…").into(), packages: (0, total), stop: stop.clone(), answers: Some(answers), ..Default::default() }));
-        let what = if removing.is_empty() { helper::Pacman::Upgrade { held: a.held } } else { helper::Pacman::Remove { names: removing } };
+        let what = if !a.files.is_empty() {
+            helper::Pacman::Install { files: a.files.iter().map(|f| f.to_string_lossy().into_owned()).collect() }
+        } else if removing.is_empty() {
+            helper::Pacman::Upgrade { held: a.held }
+        } else {
+            helper::Pacman::Remove { names: removing }
+        };
         let lines = cx.messenger();
         let to_main = self.to_main.clone();
         cx.work(
@@ -584,9 +603,9 @@ impl Review {
 
     fn items_list(&self, cx: &mut Cx<Self>) -> Element {
         let columns: Rc<[Column]> = Rc::from(vec![
-            Column::new("Action", 70.0),
+            Column::new("Action", 84.0),
             Column::new("Package", 168.0),
-            Column::new("Version", 200.0),
+            Column::new("Version", 186.0),
             Column::new("From", 92.0),
             Column::new("Size", 62.0).right(),
             Column::new("Why", 104.0),
@@ -876,6 +895,9 @@ impl View for Review {
                             ))
                             .wrap(true),
                         );
+                    }
+                    if !a.note.is_empty() {
+                        col = col.child(StringView::new(a.note.clone()).wrap(true));
                     }
                     if !a.news.is_empty() {
                         let mut news =

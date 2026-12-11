@@ -4,6 +4,10 @@
 //! the opposite of what it did, as one change to review (what it
 //! installed removed, what it removed installed again, what it updated
 //! put back to the version before, if the repositories still have it).
+//! On Arch, Undo puts back from pacman's cache (`pacman -U`) what the
+//! transaction updated, downgraded or removed, as each was before; what
+//! it newly installed stays. Where a version isn't in the cache any more,
+//! Undo is off and the details say which.
 
 use std::rc::Rc;
 
@@ -29,12 +33,23 @@ pub enum Msg {
 pub struct State {
     list: ListModel,
     pub selected: Option<i64>,
+    /// On Arch, for the selected transaction: the files of pacman's cache
+    /// that undo it, or why it can't be.
+    undo: Option<Result<Vec<std::path::PathBuf>, String>>,
     scroll: ScrollHandle,
 }
 
 impl Default for State {
     fn default() -> State {
-        State { list: ListModel::new(false), selected: None, scroll: ScrollHandle::new() }
+        State { list: ListModel::new(false), selected: None, undo: None, scroll: ScrollHandle::new() }
+    }
+}
+
+impl OsUpdates {
+    /// Whether the selected transaction can be undone now (on Arch, from
+    /// what pacman's cache keeps).
+    pub fn can_undo(&self) -> bool {
+        self.loading.is_none() && self.h.selected(&self.history).is_some_and(undoable) && (self.arch.is_none() || matches!(self.h.undo, Some(Ok(_))))
     }
 }
 
@@ -92,11 +107,32 @@ pub fn undo_plan(t: &Transaction) -> Plan {
 
 pub fn message(app: &mut OsUpdates, msg: Msg, cx: &mut Cx<OsUpdates>) {
     match msg {
-        Msg::Selected => app.h.selected = app.h.list.state().single().and_then(|r| app.history.get(r)).map(|t| t.id),
+        Msg::Selected => {
+            app.h.selected = app.h.list.state().single().and_then(|r| app.history.get(r)).map(|t| t.id);
+            app.h.undo = match (&app.arch, app.h.selected(&app.history)) {
+                (Some(a), Some(t)) => Some(arch::undo_files(t, &a.config)),
+                _ => None,
+            };
+        }
         Msg::Undo => {
-            if let Some(t) = app.h.selected(&app.history).filter(|t| undoable(t)) {
+            let Some(t) = app.h.selected(&app.history).filter(|t| undoable(t)) else { return };
+            if app.arch.is_none() {
                 review::open(undo_plan(t), cx.messenger());
+                return;
             }
+            let Some(Ok(files)) = &app.h.undo else { return };
+            let title = olo_kit::tr!("Undo Transaction {}", t.id);
+            let note = if t.installed.is_empty() {
+                String::new()
+            } else {
+                olo_kit::words::count(
+                    t.installed.len() as u64,
+                    "The package it installed stays installed: remove it in Maintenance if nothing needs it.",
+                    "The {n} packages it installed stay installed: remove them in Maintenance if nothing needs them.",
+                )
+            };
+            let a = review::ArchPlan { files: files.clone(), note, ..Default::default() };
+            review::open(Plan { title: title.clone(), ops: vec![(Op::Install, Vec::new())], release: None, offline_only: false, comment: title, arch: Some(a) }, cx.messenger());
         }
     }
 }
@@ -110,7 +146,7 @@ pub fn command(app: &mut OsUpdates, command: &str, cx: &mut Cx<OsUpdates>) -> bo
 }
 
 pub fn body(app: &mut OsUpdates, cx: &mut Cx<OsUpdates>) -> Element {
-    // (On Arch: pacman's log says no one, and there's no Undo.)
+    // (On Arch: pacman's log says no one.)
     let on_arch = arch::active();
     let mut columns = vec![
         Column::new("Id", 44.0).right(),
@@ -149,17 +185,13 @@ pub fn body(app: &mut OsUpdates, cx: &mut Cx<OsUpdates>) -> Element {
         message(v, Msg::Selected, cx);
         cx.invalidate();
     }))
-    .on_open(cx.listener(|v: &mut OsUpdates, _: &usize, cx| {
-        if !arch::active() {
-            message(v, Msg::Undo, cx);
-        }
-    }));
-    let can = app.h.selected(&app.history).is_some_and(undoable) && app.loading.is_none();
+    .on_open(cx.listener(|v: &mut OsUpdates, _: &usize, cx| message(v, Msg::Undo, cx)));
+    let can = app.can_undo();
     let foot = div()
         .flex()
         .items_center()
         .gap(px(m::SPACING))
-        .children((!on_arch).then(|| Button::new("Undo…").id("undo").enabled(can).on_click(cx.listener(|v: &mut OsUpdates, _: &ClickEvent, cx| message(v, Msg::Undo, cx)))))
+        .child(Button::new("Undo…").id("undo").enabled(can).on_click(cx.listener(|v: &mut OsUpdates, _: &ClickEvent, cx| message(v, Msg::Undo, cx))))
         .child(div().flex_1().min_w_0().child(app.status(cx)));
     let list = list.into_element();
     let at = app.details_at(cx);
@@ -187,6 +219,12 @@ fn details_view(app: &mut OsUpdates, cx: &mut Cx<OsUpdates>) -> Element {
                 col = col.child(field("Fedora", text(t.releasever.clone())));
             }
             col = col.child(field("Result", text(t.status.clone())));
+            // (On Arch: why it can't be undone, where it can't.)
+            if let Some(Err(why)) = &app.h.undo
+                && undoable(t)
+            {
+                col = col.child(field("Undo", StringView::new(why.clone()).dim(true).wrap(true)));
+            }
             for (list, title) in [(&t.upgraded, "Updated"), (&t.installed, "Installed"), (&t.removed, "Removed"), (&t.downgraded, "Downgraded"), (&t.reinstalled, "Reinstalled")] {
                 if list.is_empty() {
                     continue;

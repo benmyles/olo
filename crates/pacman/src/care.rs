@@ -223,6 +223,25 @@ pub fn package_file(file: &str) -> Option<(&str, &str)> {
     (!name.is_empty()).then(|| (name, &file[name.len() + 1..name.len() + 1 + ver.len() + 1 + rel.len()]))
 }
 
+/// The packages kept in pacman's cache folders: each file by its
+/// package's name and version (`1:6.8.4-1.1`), to install again (an older
+/// version put back, one reinstalled). Signatures aren't packages.
+pub fn cached(cache_dirs: &[PathBuf]) -> HashMap<(String, String), PathBuf> {
+    let mut kept = HashMap::new();
+    for dir in cache_dirs {
+        for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            let file = e.file_name();
+            let Some(file) = file.to_str() else { continue };
+            if let Some((name, version)) = package_file(file)
+                && e.file_type().is_ok_and(|t| t.is_file())
+            {
+                kept.entry((name.to_owned(), version.to_owned())).or_insert_with(|| e.path());
+            }
+        }
+    }
+    kept
+}
+
 /// Whether the running kernel's files are gone (an update replaced it):
 /// a restart is needed to use the new one, and modules not loaded yet
 /// won't load until then.

@@ -58,6 +58,9 @@ pub enum Pacman {
     Remove { names: Vec<String> },
     /// Take these files out of pacman's cache.
     Clean { files: Vec<String> },
+    /// Install these files of pacman's cache (`pacman -U`): older
+    /// versions put back (Undo), the installed one again (Reinstall).
+    Install { files: Vec<String> },
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -252,20 +255,29 @@ fn carry_out_pacman(root: &Path, program: &Path, what: Pacman, hear: &mut dyn Fn
             run::execute(program, &run::remove_args(&names), &cache_dirs, hear, stop)?;
             Ended::default()
         }
-        Pacman::Clean { files } => {
-            let config = olo_pacman::Config::read(root).map_err(|e| format!("pacman.conf: {e}"))?;
-            let mut freed = 0;
+        Pacman::Install { files } => {
+            if files.is_empty() {
+                return Err("Nothing to install.".into());
+            }
+            let mut paths = Vec::new();
             for f in &files {
-                let p = Path::new(f);
-                let name = p.file_name().and_then(|n| n.to_str()).unwrap_or_default();
-                let package = olo_pacman::care::package_file(name.strip_suffix(".sig").unwrap_or(name)).is_some();
-                if !package || !p.parent().is_some_and(|d| config.cache_dirs.iter().any(|c| c == d)) {
+                // (A package, not its signature; there to install.)
+                if f.ends_with(".sig") || !in_cache(&cache_dirs, f)? {
                     return Err(format!("{f} isn’t a package in pacman’s cache."));
                 }
-                let Ok(meta) = p.symlink_metadata() else { continue };
-                if !meta.file_type().is_file() {
-                    return Err(format!("{f} isn’t a plain file."));
+                paths.push(PathBuf::from(f));
+            }
+            run::execute(program, &run::install_args(&paths), &cache_dirs, hear, stop)?;
+            Ended { services: if root == Path::new("/") { olo_pacman::care::stale_services() } else { Vec::new() }, freed: 0 }
+        }
+        Pacman::Clean { files } => {
+            let mut freed = 0;
+            for f in &files {
+                if !in_cache(&cache_dirs, f)? {
+                    continue;
                 }
+                let p = Path::new(f);
+                let Ok(meta) = p.symlink_metadata() else { continue };
                 std::fs::remove_file(p).map_err(|e| format!("{f}: {e}"))?;
                 freed += meta.len();
                 hear(Heard::Line(&format!("removed {f}"), None));
@@ -274,6 +286,23 @@ fn carry_out_pacman(root: &Path, program: &Path, what: Pacman, hear: &mut dyn Fn
         }
     };
     serde_json::to_string(&ended).map_err(|e| e.to_string())
+}
+
+/// Whether `f` is a package's file (or its signature) directly in one of
+/// pacman's cache folders, a plain file there (never a link followed);
+/// false where it's gone. Anything else is refused.
+fn in_cache(cache_dirs: &[PathBuf], f: &str) -> Result<bool, String> {
+    let p = Path::new(f);
+    let name = p.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+    let package = olo_pacman::care::package_file(name.strip_suffix(".sig").unwrap_or(name)).is_some();
+    if !package || !p.parent().is_some_and(|d| cache_dirs.iter().any(|c| c == d)) {
+        return Err(format!("{f} isn’t a package in pacman’s cache."));
+    }
+    let Ok(meta) = p.symlink_metadata() else { return Ok(false) };
+    if !meta.file_type().is_file() {
+        return Err(format!("{f} isn’t a plain file."));
+    }
+    Ok(true)
 }
 
 /// Whether `name` is a plain .repo file's name.
@@ -460,6 +489,15 @@ mod tests {
         assert!(run(Pacman::Clean { files: vec![args.display().to_string()] }).0.is_err());
         assert!(run(Pacman::Clean { files: vec![path("evil-1-1-x86_64.pkg.tar.zst")] }).0.is_err(), "a link");
         assert!(args.exists());
+        // Installing from the cache (Undo, Reinstall): only its packages,
+        // never a file elsewhere, a link or a signature.
+        std::fs::write(cache.join("bash-5.2-1-x86_64.pkg.tar.zst.sig"), "sig").unwrap();
+        for f in [args.display().to_string(), path("evil-1-1-x86_64.pkg.tar.zst"), path("bash-5.2-1-x86_64.pkg.tar.zst.sig"), path("gone-1-1-x86_64.pkg.tar.zst")] {
+            assert!(run(Pacman::Install { files: vec![f.clone()] }).0.is_err(), "{f}");
+        }
+        assert!(run(Pacman::Install { files: vec![] }).0.is_err());
+        assert!(run(Pacman::Install { files: vec![path("bash-5.2-1-x86_64.pkg.tar.zst")] }).0.is_ok());
+        assert_eq!(std::fs::read_to_string(&args).unwrap().trim(), format!("-U --noprogressbar --color never {}", path("bash-5.2-1-x86_64.pkg.tar.zst")));
         let (r, _) = run(Pacman::Clean { files: vec![path("bash-5.2-1-x86_64.pkg.tar.zst")] });
         assert_eq!(serde_json::from_str::<Ended>(&r.unwrap()).unwrap().freed, 5);
         assert!(!cache.join("bash-5.2-1-x86_64.pkg.tar.zst").exists() && cache.join("notes.txt").exists());

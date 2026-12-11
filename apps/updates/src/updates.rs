@@ -24,23 +24,23 @@ use crate::{
     words,
 };
 
-/// What list column `c` shows: on Arch, no Kind (its packages come with
-/// no advisories).
-fn logical(c: usize) -> usize {
-    if arch::active() && c >= 4 { c + 1 } else { c }
-}
-
 pub const SECURITY: chosen::Kind = chosen::Kind { verb: "Update", one: "Security Update", many: "Security Updates", by_default: true };
 pub const BUGFIX: chosen::Kind = chosen::Kind { verb: "Update", one: "Bug Fix", many: "Bug Fixes", by_default: true };
 pub const ENHANCEMENT: chosen::Kind = chosen::Kind { verb: "Update", one: "Enhancement", many: "Enhancements", by_default: true };
 pub const OTHER: chosen::Kind = chosen::Kind { verb: "Update", one: "Other Update", many: "Other Updates", by_default: true };
 const KINDS: [&chosen::Kind; 4] = [&SECURITY, &BUGFIX, &ENHANCEMENT, &OTHER];
-/// On Arch, one kind: its packages come with no advisories.
-pub const PACKAGE: chosen::Kind = chosen::Kind { verb: "Update", one: "Package", many: "Packages", by_default: true };
+/// On Arch, two: what its security tracker says fixes something, and the
+/// rest (it has no word on bug fixes or enhancements).
+const ARCH_KINDS: [&chosen::Kind; 2] = [&SECURITY, &OTHER];
 
 /// The kinds updates are of, here.
 fn kinds() -> &'static [&'static chosen::Kind] {
-    if arch::active() { &[&PACKAGE] } else { &KINDS }
+    if arch::active() { &ARCH_KINDS } else { &KINDS }
+}
+
+/// Each kind's code (`kind:security`), as `kinds()` has them.
+fn kind_codes() -> &'static [&'static str] {
+    if arch::active() { &["security", "other"] } else { &["security", "bugfix", "enhancement", "other"] }
 }
 
 /// The details' column.
@@ -78,13 +78,21 @@ pub struct State {
     /// The update shown in the details ("name.arch").
     pub selected: Option<String>,
     details: HashMap<String, Result<Arc<Details>, String>>,
+    /// On Arch: the updates whose packaging's history is being fetched.
+    changes_asked: std::collections::HashSet<String>,
     scroll: ScrollHandle,
+}
+
+/// What list column `c` shows: on Arch with no update fixing anything
+/// its tracker knows of (most days), no Kind column.
+fn logical(c: usize, updates: &dnf::Updates) -> usize {
+    if arch::active() && updates.advisories.is_empty() && c >= 4 { c + 1 } else { c }
 }
 
 /// Which of the kinds an update is (its index in `kinds()`).
 fn kind_of(u: &Update, advisories: &HashMap<String, Advisory>) -> usize {
     if arch::active() {
-        return 0;
+        return usize::from(u.kind(advisories) != "security");
     }
     match u.kind(advisories) {
         "security" => 0,
@@ -101,7 +109,7 @@ fn severity_of<'a>(u: &Update, advisories: &'a HashMap<String, Advisory>) -> &'a
 
 impl State {
     pub fn new(cx: &mut Cx<OsUpdates>, text: &str, chosen: chosen::Chosen, selected: Option<String>) -> State {
-        let search = search_field(cx, if arch::active() { "Search: names, repo:" } else { "Search: names, CVEs, kind:, severity:, repo:" });
+        let search = search_field(cx, "Search: names, CVEs, kind:, severity:, repo:");
         let t = text.to_owned();
         search.update(cx, |s, cx| s.set_text(t, cx));
         cx.subscribe(&search, |_: &mut OsUpdates, e: &SearchEvent, cx| {
@@ -119,6 +127,7 @@ impl State {
             checks: Rc::default(),
             selected,
             details: HashMap::new(),
+            changes_asked: Default::default(),
             scroll: ScrollHandle::new(),
         }
     }
@@ -171,7 +180,7 @@ impl State {
     fn matches(&self, u: &Update, updates: &dnf::Updates) -> bool {
         let adv: Vec<&Advisory> = u.advisories.iter().filter_map(|id| updates.advisories.get(id)).collect();
         let chosen = self.is_chosen(u, updates);
-        let kind = ["security", "bugfix", "enhancement", "other"][kind_of(u, &updates.advisories)];
+        let kind = kind_codes()[kind_of(u, &updates.advisories)];
         self.query.matches(|key, n| match key {
             Some("kind") => n.is(kind) || n.starts(kind),
             Some("severity") => adv.iter().any(|a| n.is(&a.severity) || n.starts(&a.severity)),
@@ -202,7 +211,7 @@ impl State {
             Some((column, ascending)) => {
                 rows.sort_by(|x, y| {
                     let (u, v) = (&updates.updates[*x], &updates.updates[*y]);
-                    let o = match logical(column) {
+                    let o = match logical(column, updates) {
                         0 => self.is_chosen(v, updates).cmp(&self.is_chosen(u, updates)),
                         2 => u.installed.evr.cmp(&v.installed.evr),
                         3 => u.new.evr.cmp(&v.new.evr),
@@ -241,7 +250,7 @@ impl State {
             return f.clone();
         }
         let a = &updates.advisories;
-        let mut kinds = [0usize; 4];
+        let mut kinds = vec![0usize; kind_codes().len()];
         let mut severities: HashMap<String, usize> = HashMap::new();
         let mut repos: HashMap<String, usize> = HashMap::new();
         for u in &updates.updates {
@@ -253,8 +262,8 @@ impl State {
             *repos.entry(u.new.repo_id.clone()).or_default() += 1;
         }
         let mut kind = Facet::new("kind", tr("Kind")).any(tr("All Kinds"));
-        for (i, (code, label)) in [("security", "Security"), ("bugfix", "Bug Fix"), ("enhancement", "Enhancement"), ("other", "Other")].into_iter().enumerate() {
-            kind = kind.value(code, tr(label), Some(kinds[i]));
+        for (i, code) in kind_codes().iter().enumerate() {
+            kind = kind.value(*code, tr(words::kind(code)), Some(kinds[i]));
         }
         let mut severity = Facet::new("severity", tr("Severity")).any(tr("Any Severity"));
         let mut sev: Vec<(String, usize)> = severities.into_iter().collect();
@@ -269,7 +278,7 @@ impl State {
             repo = repo.value(r.clone(), r, Some(n));
         }
         let chosen = Facet::new("chosen", tr("Chosen")).any(tr("Chosen or Not")).value("yes", tr("Chosen"), None).value("no", tr("Not Chosen"), None);
-        let facets = Rc::new(if arch::active() { vec![repo, chosen] } else { vec![kind, severity, repo, chosen] });
+        let facets = Rc::new(vec![kind, severity, repo, chosen]);
         self.facets = Some((language, facets.clone()));
         let shown = facets.clone();
         self.search.update(cx, |s, cx| s.set_facets(shown, cx));
@@ -278,7 +287,7 @@ impl State {
 
     /// Open the review of updating `keys` (or reinstalling them); `news`,
     /// on Arch, its news since the last update (title, address).
-    fn review(&self, op: Op, keys: Vec<String>, updates: &dnf::Updates, news: Vec<(String, String)>, cx: &mut Cx<OsUpdates>) {
+    fn review(&self, op: Op, keys: Vec<String>, updates: &dnf::Updates, news: Vec<(String, String)>, arch: Option<&arch::Arch>, cx: &mut Cx<OsUpdates>) {
         if keys.is_empty() {
             return;
         }
@@ -301,7 +310,20 @@ impl State {
             .collect();
         // On Arch, by name, everything not asked for held back (pacman
         // updates the whole system or holds packages: `--ignore`).
-        let plan_arch = arch::active().then(|| review::ArchPlan { held: updates.updates.iter().filter(|u| !keys.contains(&u.new.key())).map(|u| u.new.name.clone()).collect(), news });
+        let mut plan_arch =
+            arch::active().then(|| review::ArchPlan { held: updates.updates.iter().filter(|u| !keys.contains(&u.new.key())).map(|u| u.new.name.clone()).collect(), news, ..Default::default() });
+        // On Arch, reinstalling is installing again what's installed, from
+        // pacman's cache: said at once where it isn't kept.
+        if let (Op::Reinstall, Some(a), Some(arch)) = (op, plan_arch.as_mut(), arch) {
+            let installed: Vec<&dnf::Package> = keys.iter().filter_map(|k| updates.updates.iter().find(|u| u.new.key() == *k)).map(|u| &u.installed).collect();
+            match arch::reinstall_files(&installed, &arch.config) {
+                Ok(files) => *a = review::ArchPlan { files, ..Default::default() },
+                Err(why) => {
+                    olo_kit::widgets::open_alert(cx, &what, "warning", &why, &["OK"], |_, _| {});
+                    return;
+                }
+            }
+        }
         let specs = if plan_arch.is_some() { names } else { specs };
         review::open(Plan { title: what.clone(), ops: vec![(op, specs)], release: None, offline_only: false, comment: what, arch: plan_arch }, cx.messenger());
     }
@@ -313,6 +335,13 @@ fn cell_text(u: &Update, a: &HashMap<String, Advisory>, c: usize) -> String {
         1 => u.new.name.clone(),
         2 => u.installed.evr.clone(),
         3 => u.new.evr.clone(),
+        // (On Arch the column is Security, and says how severe: the rest
+        // has no word.)
+        4 if arch::active() => match severity_of(u, a) {
+            _ if u.advisories.is_empty() => String::new(),
+            "" => olo_kit::words::tr("Yes").to_owned(),
+            s => s.to_owned(),
+        },
         4 => {
             let s = severity_of(u, a);
             let k = words::kind(u.kind(a));
@@ -362,17 +391,18 @@ pub fn message(app: &mut OsUpdates, msg: Msg, cx: &mut Cx<OsUpdates>) {
             }
         }
         Msg::Details(nevra, r) => {
+            app.u.changes_asked.remove(&nevra);
             app.u.details.insert(nevra, r);
         }
         Msg::Act => {
             let keys: Vec<String> = app.updates.updates.iter().filter(|u| app.u.is_chosen(u, &app.updates)).map(|u| u.new.key()).collect();
             let news = unread_news(app);
-            app.u.review(Op::Upgrade, keys, &app.updates, news, cx);
+            app.u.review(Op::Upgrade, keys, &app.updates, news, app.arch.as_deref(), cx);
         }
         Msg::Choose(c) => app.u.choose(&app.updates, c),
         Msg::Only(op, keys) => {
             let news = unread_news(app);
-            app.u.review(op, keys, &app.updates, news, cx);
+            app.u.review(op, keys, &app.updates, news, app.arch.as_deref(), cx);
         }
     }
 }
@@ -390,9 +420,24 @@ pub fn details_for_selected(app: &mut OsUpdates, cx: &mut Cx<OsUpdates>) {
     if app.u.details.contains_key(&nevra) {
         return;
     }
-    if let Some(a) = &app.arch {
-        let d = a.details(&u.new.name);
-        app.u.details.insert(nevra, Ok(Arc::new(d)));
+    // On Arch: what the lists say of it at once, its packaging's history
+    // (fetched) when it comes.
+    if let Some(a) = app.arch.clone() {
+        let mut d = a.details(&u.new.name);
+        app.u.details.insert(nevra.clone(), Ok(Arc::new(d.clone())));
+        let new = u.new.clone();
+        cx.work(
+            move || {
+                match arch::changelog(&new) {
+                    Ok(c) => d.changelog = c,
+                    Err(e) => tracing::info!("{}'s packaging history couldn't be read: {e}", new.name),
+                }
+                // (Fetched, with or without it: Err("") is waiting.)
+                Ok(Arc::new(d))
+            },
+            move |r| AppMsg::Updates(Msg::Details(nevra, r)),
+        );
+        app.u.changes_asked.insert(u.new.nevra.clone());
         return;
     }
     let Some(session) = app.session.clone() else { return };
@@ -544,10 +589,19 @@ fn list_view(app: &mut OsUpdates, cx: &mut Cx<OsUpdates>) -> Element {
         Column::new("Repository", 84.0),
         Column::new("Size", 58.0).right(),
     ];
-    if arch::active() {
+    // On Arch its repositories' names are longer (`cachyos-extra-znver4`),
+    // and the Kind column shows only when an update fixes something:
+    // within the 646 points the list has on the smallest screen.
+    if arch::active() && app.updates.advisories.is_empty() {
         columns.remove(4);
         columns[1] = Column::new("Package", 180.0);
         columns[4] = Column::new("Repository", 150.0);
+    } else if arch::active() {
+        columns[1] = Column::new("Package", 144.0);
+        columns[2] = Column::new("Installed", 100.0);
+        columns[3] = Column::new("Update", 100.0);
+        columns[4] = Column::new("Security", 84.0);
+        columns[5] = Column::new("Repository", 136.0);
     }
     let columns: Rc<[Column]> = Rc::from(columns);
     let rows = app.u.rows.clone();
@@ -557,7 +611,7 @@ fn list_view(app: &mut OsUpdates, cx: &mut Cx<OsUpdates>) -> Element {
     ColumnListView::new(cx, "updates-list", &app.u.list, columns, rows.len(), move |v: &OsUpdates, cell, g| {
         let Some(u) = cell_rows.get(cell.row).and_then(|i| v.updates.updates.get(*i)) else { return };
         let a = &v.updates.advisories;
-        let column = logical(cell.column);
+        let column = logical(cell.column, &v.updates);
         if column == 0 {
             let p = theme::palette();
             let s = px(m::MARK_SIZE);
@@ -621,11 +675,9 @@ fn list_view(app: &mut OsUpdates, cx: &mut Cx<OsUpdates>) -> Element {
         let Some(first) = menu_rows.get(row).and_then(|i| v.updates.updates.get(*i)).map(|u| u.new.name.clone()) else { return };
         let n = keys.len();
         let label = |verb: &str| if n == 1 { format!("{verb} {first}…") } else { format!("{verb} {} Packages…", n) };
-        let mut m = olo_kit::Menu::new("Update").item(label("Update Only"), "update-selected");
-        if !arch::active() {
-            m = m.item(label("Reinstall"), "reinstall-selected");
-        }
+        let m = olo_kit::Menu::new("Update").item(label("Update Only"), "update-selected");
         let m = m
+            .item(label("Reinstall"), "reinstall-selected")
             .separator()
             .item(olo_kit::words::count(n as u64, "Choose", "Choose These {n}"), "choose-selected")
             .item(olo_kit::words::count(n as u64, "Don’t Choose", "Choose None of These {n}"), "unchoose-selected")
@@ -752,7 +804,7 @@ fn update_details(app: &mut OsUpdates, u: &Update, cx: &mut Cx<OsUpdates>) -> El
     if !u.new.summary.is_empty() {
         col = col.child(text(u.new.summary.clone()));
     }
-    if app.arch.is_none() {
+    if app.arch.is_none() || !u.advisories.is_empty() {
         let mut tags = div().flex().flex_row().gap(px(m::TIGHT)).pt(px(m::TIGHT));
         tags = tags.child(Tag::new(words::kind(u.kind(a))));
         let sev = severity_of(u, a);
@@ -791,12 +843,16 @@ fn update_details(app: &mut OsUpdates, u: &Update, cx: &mut Cx<OsUpdates>) -> El
         let keys = v.u.selected.clone().into_iter().collect();
         message(v, Msg::Only(Op::Upgrade, keys), cx);
     }))));
-    // Its advisories.
-    for id in &u.advisories {
+    // Its advisories: the three most pressing in full, the rest by id
+    // (an update on Arch can fix a dozen of its tracker's groups).
+    const IN_FULL: usize = 3;
+    let more: Vec<&Advisory> = u.advisories.iter().filter_map(|id| a.get(id)).skip(IN_FULL).collect();
+    for id in u.advisories.iter().take(IN_FULL) {
         let Some(adv) = a.get(id) else { continue };
         col = col.child(heading(if adv.kind == "security" { "Security Advisory" } else { "Advisory" }));
-        let url = format!("https://bodhi.fedoraproject.org/updates/{}", adv.id);
-        col = col.child(field("Id", if adv.id.starts_with("FEDORA") { link(adv.id.clone(), url) } else { text(adv.id.clone()) }));
+        // (Fedora's on Bodhi; Arch's groups of issues on its tracker.)
+        let url = if adv.id.starts_with("AVG-") { format!("https://security.archlinux.org/{}", adv.id) } else { format!("https://bodhi.fedoraproject.org/updates/{}", adv.id) };
+        col = col.child(field("Id", if adv.id.starts_with("FEDORA") || adv.id.starts_with("AVG-") { link(adv.id.clone(), url) } else { text(adv.id.clone()) }));
         // (Fedora's title is the builds it brings, space apart: one a line.)
         let builds: Vec<&str> = adv.title.split_whitespace().collect();
         if builds.len() > 1 && builds.iter().all(|b| b.contains('-') && b.chars().any(|c| c.is_ascii_digit())) {
@@ -833,17 +889,46 @@ fn update_details(app: &mut OsUpdates, u: &Update, cx: &mut Cx<OsUpdates>) -> El
             col = col.child(div().pt(px(m::TIGHT)).child(text(adv.description.trim().to_owned())));
         }
     }
+    if !more.is_empty() {
+        col = col.child(heading(&olo_kit::words::count(more.len() as u64, "1 More Advisory", "{n} More Advisories")));
+        for adv in more {
+            let label = match words::severity(&adv.severity) {
+                "" => adv.id.clone(),
+                s => format!("{} · {s}", adv.id),
+            };
+            let named = if adv.id.starts_with("AVG-") {
+                link(label, format!("https://security.archlinux.org/{}", adv.id))
+            } else if adv.id.starts_with("FEDORA") {
+                link(label, format!("https://bodhi.fedoraproject.org/updates/{}", adv.id))
+            } else {
+                text(label)
+            };
+            col = col.child(div().flex().flex_col().child(named).child(StringView::new(adv.title.clone()).dim(true).small(true).wrap(true)));
+        }
+    }
     // On Arch: where to read what changed (its packages carry no
     // changelog), and what it needs.
     if app.arch.is_some() {
         let links = arch::package_links(&u.new);
-        if !links.is_empty() {
+        let details = app.u.details.get(&u.new.nevra).and_then(|d| d.as_ref().ok());
+        // Its packaging's commits since what's installed (each its first
+        // line: "upgpkg: 5.3.20-1: update to latest version").
+        let commits: Vec<&dnf::Change> = details.map(|d| arch::new_commits(&d.changelog, &u.installed).into_iter().take(20).collect()).unwrap_or_default();
+        let asked = app.u.changes_asked.contains(&u.new.nevra);
+        if !links.is_empty() || !commits.is_empty() || asked {
             col = col.child(heading("What Changed"));
-            for (label, url) in links {
-                col = col.child(link(label, url));
-            }
         }
-        if let Some(Ok(d)) = app.u.details.get(&u.new.nevra) {
+        if asked {
+            col = col.child(StringView::new("Reading its packaging’s history…").dim(true));
+        }
+        for c in &commits {
+            col = col.child(div().pt(px(m::TIGHT)).child(StringView::new(format!("{} · {}", words::date(c.when), c.author)).dim(true).small(true).wrap(true)));
+            col = col.child(text(c.text.lines().next().unwrap_or_default().to_owned()));
+        }
+        for (label, url) in links {
+            col = col.child(link(label, url));
+        }
+        if let Some(d) = details {
             for (title, list) in [("Needs", &d.requires), ("Replaces", &d.obsoletes), ("Conflicts With", &d.conflicts)] {
                 if list.is_empty() {
                     continue;

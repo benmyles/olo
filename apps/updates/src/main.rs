@@ -29,8 +29,9 @@
 //!   pkexec (the daemon has no call for it); on Arch, pacman's changes.
 //! - arch.rs: the same sections on Arch and the systems made from it,
 //!   from pacman's own files (`olo_pacman`); its repositories shown as
-//!   pacman.conf says them, no Undo and no release upgrade (Arch has
-//!   none), and care.rs's Maintenance section instead.
+//!   pacman.conf says them, Undo and Reinstall from pacman's cache, no
+//!   release upgrade (Arch has none), and care.rs's Maintenance section
+//!   instead.
 //!
 //! `olo-updates --list` prints the updates as JSON (from the cache, with
 //! no window), for agents and scripts. Tests point it at `dnf-fake` with
@@ -39,6 +40,7 @@
 
 mod arch;
 mod care;
+mod check;
 mod helper;
 mod history;
 mod release;
@@ -314,9 +316,7 @@ impl OsUpdates {
         let mut update = Menu::new("Updates");
         update = chosen::menu(update, "update-chosen", &self.u.counts(&self.updates), !busy && self.read());
         update = update.separator().item("Update Selected Only…", "update-selected").enabled(!busy && !self.u.selected_keys(&self.updates).is_empty());
-        if !on_arch {
-            update = update.item("Reinstall Selected…", "reinstall-selected").enabled(!busy && !self.u.selected_keys(&self.updates).is_empty());
-        }
+        update = update.item("Reinstall Selected…", "reinstall-selected").enabled(!busy && !self.u.selected_keys(&self.updates).is_empty());
         let edit =
             Menu::new("Edit").item("Copy", "copy").key("c").enabled(self.section == Section::Updates && !self.u.selected_keys(&self.updates).is_empty()).separator().item("Find…", "find").key("f");
         let repo = self.r.selected(&self.repos);
@@ -332,7 +332,7 @@ impl OsUpdates {
             .separator()
             .item("Show File in Tracker", "repo-file")
             .enabled(repo.is_some_and(|r| !r.repofile.is_empty()));
-        let history = Menu::new("History").item("Undo Transaction…", "undo-transaction").enabled(self.h.selected(&self.history).is_some_and(history::undoable));
+        let history = Menu::new("History").item("Undo Transaction…", "undo-transaction").enabled(self.can_undo());
         let mut view = Menu::new("View");
         for s in Section::shown() {
             view = view.item(s.name(), s.command()).checked(self.section == *s);
@@ -349,7 +349,7 @@ impl OsUpdates {
                 .enabled(!busy && c.is_some_and(|c| !c.cache.is_empty()))
                 .item("Restart Services", "restart-services")
                 .enabled(!busy && !self.care.services.is_empty());
-            return vec![file, edit, update, repos, care, view];
+            return vec![file, edit, update, repos, history, care, view];
         }
         vec![file, edit, update, repos, history, view]
     }
@@ -629,6 +629,8 @@ impl View for OsUpdates {
                         self.r.took(&self.repos);
                         self.ar.took(&self.repos);
                         self.h.took(&self.history);
+                        // (What pacman's cache can undo, read again.)
+                        history::message(self, history::Msg::Selected, cx);
                         care::State::took(self);
                         updates::details_for_selected(self, cx);
                     }
@@ -711,6 +713,23 @@ impl View for OsUpdates {
     }
 }
 
+/// The updates as `--list` prints them, on Fedora and Arch alike.
+fn listed(u: &dnf::Updates) -> Vec<serde_json::Value> {
+    u.updates
+        .iter()
+        .map(|x| {
+            serde_json::json!({
+                "name": x.new.name, "arch": x.new.arch, "installed": x.installed.evr, "new": x.new.evr,
+                "repository": x.new.repo_id, "download_size": x.new.download_size, "kind": x.kind(&u.advisories),
+                "advisories": x.advisories.iter().filter_map(|id| u.advisories.get(id)).map(|a| serde_json::json!({
+                    "id": a.id, "type": a.kind, "severity": a.severity, "title": a.title,
+                    "references": a.references.iter().map(|r| &r.id).collect::<Vec<_>>(),
+                })).collect::<Vec<_>>(),
+            })
+        })
+        .collect()
+}
+
 /// `olo-updates --list`: the updates as JSON, from what's cached (no
 /// window): each one's installed and new versions, repository, sizes and
 /// advisories.
@@ -724,21 +743,7 @@ fn list() -> std::process::ExitCode {
     };
     match s.updates() {
         Ok(u) => {
-            let out: Vec<serde_json::Value> = u
-                .updates
-                .iter()
-                .map(|x| {
-                    serde_json::json!({
-                        "name": x.new.name, "arch": x.new.arch, "installed": x.installed.evr, "new": x.new.evr,
-                        "repository": x.new.repo_id, "download_size": x.new.download_size, "kind": x.kind(&u.advisories),
-                        "advisories": x.advisories.iter().filter_map(|id| u.advisories.get(id)).map(|a| serde_json::json!({
-                            "id": a.id, "type": a.kind, "severity": a.severity, "title": a.title,
-                            "references": a.references.iter().map(|r| &r.id).collect::<Vec<_>>(),
-                        })).collect::<Vec<_>>(),
-                    })
-                })
-                .collect();
-            println!("{}", serde_json::to_string_pretty(&out).unwrap_or_default());
+            println!("{}", serde_json::to_string_pretty(&listed(&u)).unwrap_or_default());
             std::process::ExitCode::SUCCESS
         }
         Err(e) => {
@@ -755,6 +760,7 @@ fn main() -> std::process::ExitCode {
         Some("--list") if arch::active() => return arch::list(),
         Some("--list") => return list(),
         Some("--helper") => return helper::serve(),
+        Some("--check") => return check::run(),
         _ => {}
     }
     if instance::forward(APP_ID, &args) {

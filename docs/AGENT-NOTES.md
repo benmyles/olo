@@ -5654,8 +5654,29 @@ their host's"):
   user timer, `arch-update.timer`, and a tray started from
   `/etc/xdg/autostart` with no `OnlyShowIn` (Olo's session doesn't run
   autostart files). OS Updates' Maintenance offers to turn the timer
-  off; Olo has no check of its own in the background, on Fedora
-  either, so with it off nothing says updates are waiting.
+  off; Olo's own check (`olo-updates --check`, every 12 hours from the
+  session) tells of updates then.
+- **Arch's security tracker and packaging histories** (2026-12-11):
+  `https://security.archlinux.org/issues/all.json` is every group
+  (2,444, 900 KB): `packages`, `status`, `severity` (Critical, High,
+  Medium, Low, Unknown), `type`, `affected`, `fixed` (null while
+  Vulnerable), `issues` (CVEs), `advisories` (ASAs). Arch's GitLab
+  answers a package base's commits with no account
+  (`api/v4/projects/archlinux%2Fpackaging%2Fpackages%2FBASE/repository/commits`).
+  CachyOS's packaging is `CachyOS/CachyOS-PKGBUILDS` (branch `master`,
+  a folder a base) only for what it packages itself (`bash` in
+  `cachyos-znver4`, `5.3.20-3`); its rebuilds of Arch's (`apache`
+  `2.4.72-1.1` in `cachyos-extra-znver4`) aren't there and are Arch's.
+  GitHub gives 60 requests an hour without an account.
+- **A made-up Arch for pacman -U** (2026-12-11): pacman reads
+  pacman.conf's `CacheDir` (and `DBPath`, `LogFile`) under `--root`, so
+  in a made-up root's pacman.conf write `/var/cache/pacman/pkg/`, not
+  the root's whole path (it would be doubled). To run Undo or Reinstall
+  for real with no root, point `OLO_PACMAN` at a script that runs `-U`
+  as `unshare -r pacman --config ROOT/etc/pacman.conf --root ROOT
+  --dbpath ROOT/var/lib/pacman --logfile ROOT/var/log/pacman.log
+  --hookdir ROOT/etc/pacman.d/hooks --noscriptlet --disable-sandbox
+  "$@"` and passes anything else to `/usr/bin/pacman`.
 - **pacman on a terminal, asking** (pacman 7, 2026-12-11): its
   questions go to stderr as `:: … [Y/n] ` with no line end, then
   `ESC[?25h` whatever `--color` says (and `ESC[?25l` before its first

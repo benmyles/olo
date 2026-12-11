@@ -476,7 +476,17 @@ pub fn fetch(url: &str) -> Result<String, String> {
     let mut reply = agent().get(url).call().map_err(|e| olo_kit::tr!("It couldn’t be fetched: {}", e))?;
     let status = reply.status().as_u16();
     if status != 200 {
-        return Err(olo_kit::tr!("The server answered {}{}.", status, if status == 404 { ": nothing’s there (for this Fedora release?)" } else { "" }));
+        return Err(olo_kit::tr!(
+            "The server answered {}{}.",
+            status,
+            if status == 404 && !crate::arch::active() {
+                ": nothing’s there (for this Fedora release?)"
+            } else if status == 404 {
+                ": nothing’s there"
+            } else {
+                ""
+            }
+        ));
     }
     reply.body_mut().with_config().limit(64 * 1024).read_to_string().map_err(|e| olo_kit::tr!("It couldn’t be read: {}", e))
 }

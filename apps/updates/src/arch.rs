@@ -127,6 +127,74 @@ pub const CACHY_TIMER: &str = "arch-update.timer";
 /// shows.
 pub fn load(fresh: bool, progress: &mut dyn FnMut(String, Option<f32>)) -> Result<(dnf::Updates, Vec<dnf::Repo>, Vec<dnf::Transaction>, Arch), String> {
     let root = root();
+    let Read { config, copy, installed, lists, updates } = read(fresh, progress)?;
+    let repos = repos(&config, &copy, &lists);
+    let log = std::fs::read_to_string(&config.log_file).unwrap_or_default();
+    let done = pac::history::read(&log);
+    let last_update = done.iter().rev().find(|t| t.status == "Ok" && is_full_update(&t.command)).map_or(0, |t| t.end);
+    let history: Vec<dnf::Transaction> = done.into_iter().rev().take(500).map(transaction).collect();
+    progress(olo_kit::words::tr("Reading Arch’s news…").into(), None);
+    let mut available: HashMap<String, pac::Package> = HashMap::new();
+    for (_, ps) in &lists {
+        for p in ps {
+            available.entry(p.name.clone()).or_insert_with(|| p.clone());
+        }
+    }
+    let care = Care {
+        news: news(fresh, &copy),
+        last_update,
+        pacnew: care::pacnew(&root, &config.db_path),
+        orphans: care::orphans(&installed),
+        cache: care::cache_to_clean(&config.cache_dirs, &installed, CACHE_KEEPS),
+        kernel_replaced: real() && care::kernel_replaced(&root),
+        cachy_timer: real() && olo_system::systemd::user_unit_enabled(CACHY_TIMER).unwrap_or(false),
+    };
+    Ok((updates, repos, history, Arch { config, available, care }))
+}
+
+/// What pacman has and the lists offer, read for the updates.
+struct Read {
+    config: pac::Config,
+    /// Olo's copy of the lists.
+    copy: PathBuf,
+    installed: Vec<pac::Package>,
+    lists: Vec<(String, Vec<pac::Package>)>,
+    /// With what Arch's security tracker says they fix.
+    updates: dnf::Updates,
+}
+
+/// Arch's security tracker, as last fetched, in Olo's copy of the lists.
+const SECURITY: &str = "security.json";
+
+/// A group of the tracker's as the advisory an update shows ("AVG-2843"),
+/// its severity in Arch's words (Critical, High, Medium, Low).
+fn advisory(g: &pac::security::Group) -> dnf::Advisory {
+    let page = |id: &str| format!("https://security.archlinux.org/{id}");
+    let what = if g.kind.is_empty() || g.kind == "unknown" { olo_kit::words::tr("A security problem").to_owned() } else { capitalised(&g.kind) };
+    let mut references: Vec<dnf::Reference> = g.issues.iter().map(|cve| dnf::Reference { kind: "cve".into(), id: cve.clone(), title: String::new(), url: page(cve) }).collect();
+    references.extend(g.advisories.iter().map(|asa| dnf::Reference { kind: "self".into(), id: asa.clone(), title: String::new(), url: page(asa) }));
+    dnf::Advisory {
+        id: g.name.clone(),
+        title: olo_kit::tr!("{} in {}", what, g.packages.join(", ")),
+        kind: "security".into(),
+        severity: if g.severity == "Unknown" { String::new() } else { g.severity.clone() },
+        status: g.status.clone(),
+        description: olo_kit::tr!("Arch’s security tracker lists {} as affected and {} as the fix.", g.affected, g.fixed.clone().unwrap_or_default()),
+        issued: 0,
+        references,
+        packages: g.packages.clone(),
+    }
+}
+
+fn capitalised(text: &str) -> String {
+    let mut c = text.chars();
+    c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
+}
+
+/// pacman.conf read, the lists fetched into Olo's copy (when `fresh`, or
+/// once they're an hour old), and the updates they offer.
+fn read(fresh: bool, progress: &mut dyn FnMut(String, Option<f32>)) -> Result<Read, String> {
+    let root = root();
     let config = pac::Config::read(&root).map_err(|e| olo_kit::tr!("pacman’s settings (/etc/pacman.conf) can’t be read: {}", e))?;
     let copy = copy_dir();
     // (When the mirrors were last asked: a list they had no newer of stays
@@ -159,6 +227,17 @@ pub fn load(fresh: bool, progress: &mut dyn FnMut(String, Option<f32>)) -> Resul
             }
             Err(e) => tracing::warn!("the lists couldn't be fetched into {}: {e}", copy.display()),
         }
+        // Arch's security tracker, with the lists (kept where it can't be
+        // fetched: what it said last).
+        if real() {
+            progress(olo_kit::words::tr("Fetching Arch’s security advisories…").into(), None);
+            match crate::repos::fetch(pac::security::FEED).and_then(|t| pac::security::parse(&t).map(|_| t)) {
+                Ok(text) => {
+                    let _ = std::fs::write(copy.join(SECURITY), text);
+                }
+                Err(e) => tracing::info!("Arch's security tracker couldn't be read: {e}"),
+            }
+        }
     } else if let Err(e) = pac::refresh::prepare(&config, &copy) {
         tracing::warn!("{}: {e}", copy.display());
     }
@@ -168,31 +247,36 @@ pub fn load(fresh: bool, progress: &mut dyn FnMut(String, Option<f32>)) -> Resul
     for p in &problems {
         tracing::info!("a repository's list couldn't be read: {p}");
     }
-    let mut ups: Vec<dnf::Update> =
-        pac::updates(&config, &installed, &lists).iter().map(|u| dnf::Update { installed: package(&u.installed, true), new: package(&u.new, false), advisories: Vec::new() }).collect();
+    let updates = updates_here(&config, &copy, &installed, &lists);
+    Ok(Read { config, copy, installed, lists, updates })
+}
+
+/// The updates, each with what Arch's security tracker (as last fetched
+/// into the copy) says it fixes; by name.
+fn updates_here(config: &pac::Config, copy: &Path, installed: &[pac::Package], lists: &[(String, Vec<pac::Package>)]) -> dnf::Updates {
+    let groups = std::fs::read_to_string(copy.join(SECURITY)).ok().and_then(|t| pac::security::parse(&t).ok()).unwrap_or_default();
+    let mut advisories = HashMap::new();
+    let mut ups: Vec<dnf::Update> = pac::updates(config, installed, lists)
+        .iter()
+        .map(|u| {
+            let fixes = pac::security::fixed_by(&groups, &u.new.name, &u.installed.version, &u.new.version);
+            for g in &fixes {
+                advisories.entry(g.name.clone()).or_insert_with(|| advisory(g));
+            }
+            // (Most severe first, as dnf has them.)
+            let mut ids: Vec<&pac::security::Group> = fixes;
+            ids.sort_by_key(|g| crate::words::severity_rank(&g.severity));
+            dnf::Update { installed: package(&u.installed, true), new: package(&u.new, false), advisories: ids.iter().map(|g| g.name.clone()).collect() }
+        })
+        .collect();
     ups.sort_by(|a, b| a.new.name.cmp(&b.new.name));
-    let repos = repos(&config, &copy, &lists);
-    let log = std::fs::read_to_string(&config.log_file).unwrap_or_default();
-    let done = pac::history::read(&log);
-    let last_update = done.iter().rev().find(|t| t.status == "Ok" && is_full_update(&t.command)).map_or(0, |t| t.end);
-    let history: Vec<dnf::Transaction> = done.into_iter().rev().take(500).map(transaction).collect();
-    progress(olo_kit::words::tr("Reading Arch’s news…").into(), None);
-    let mut available: HashMap<String, pac::Package> = HashMap::new();
-    for (_, ps) in &lists {
-        for p in ps {
-            available.entry(p.name.clone()).or_insert_with(|| p.clone());
-        }
-    }
-    let care = Care {
-        news: news(fresh, &copy),
-        last_update,
-        pacnew: care::pacnew(&root, &config.db_path),
-        orphans: care::orphans(&installed),
-        cache: care::cache_to_clean(&config.cache_dirs, &installed, CACHE_KEEPS),
-        kernel_replaced: real() && care::kernel_replaced(&root),
-        cachy_timer: real() && olo_system::systemd::user_unit_enabled(CACHY_TIMER).unwrap_or(false),
-    };
-    Ok((dnf::Updates { updates: ups, advisories: HashMap::new() }, repos, history, Arch { config, available, care }))
+    dnf::Updates { updates: ups, advisories }
+}
+
+/// The updates waiting, the lists fetched afresh where they're an hour
+/// old (the check in the background: nothing else read).
+pub fn waiting() -> Result<dnf::Updates, String> {
+    read(false, &mut |_, _| {}).map(|r| r.updates)
 }
 
 /// Whether a command pacman logged updated the whole system.
@@ -318,33 +402,136 @@ impl Arch {
     }
 }
 
-/// Where to read about a package of an Arch repository: its page, and
-/// its packaging's changes.
-pub fn package_links(p: &dnf::Package) -> Vec<(String, String)> {
-    const ARCHS: [&str; 7] = ["core", "extra", "multilib", "core-testing", "extra-testing", "multilib-testing", "gnome-unstable"];
-    if !ARCHS.contains(&p.repo_id.as_str()) {
-        return Vec::new();
+/// Arch's own repositories.
+const ARCH_REPOS: [&str; 7] = ["core", "extra", "multilib", "core-testing", "extra-testing", "multilib-testing", "gnome-unstable"];
+
+/// Where a package's packaging is: Arch's (`Some(true)`), CachyOS's own
+/// (`Some(false)`), or neither. CachyOS's rebuilds of Arch's packages
+/// for newer processors have a release with a dot (`2.4.72-1.1` of
+/// Arch's `2.4.72-1`) and Arch's packaging.
+fn packaging(p: &dnf::Package) -> Option<bool> {
+    let cachyos = p.repo_id.starts_with("cachyos");
+    if ARCH_REPOS.contains(&p.repo_id.as_str()) || (cachyos && p.release.contains('.')) {
+        Some(true)
+    } else if cachyos {
+        Some(false)
+    } else {
+        None
     }
+}
+
+/// Where to read about a package: its page on archlinux.org (an Arch
+/// repository's), and its packaging's whole history.
+pub fn package_links(p: &dnf::Package) -> Vec<(String, String)> {
     let base = if p.sourcerpm.is_empty() { &p.name } else { &p.sourcerpm };
-    vec![
-        (olo_kit::words::tr("Its page on archlinux.org").into(), format!("https://archlinux.org/packages/{}/{}/{}/", p.repo_id, p.arch, p.name)),
-        (olo_kit::words::tr("What changed in its packaging").into(), format!("https://gitlab.archlinux.org/archlinux/packaging/packages/{base}/-/commits/main")),
-    ]
+    let mut links = Vec::new();
+    if ARCH_REPOS.contains(&p.repo_id.as_str()) {
+        links.push((olo_kit::words::tr("Its page on archlinux.org").into(), format!("https://archlinux.org/packages/{}/{}/{}/", p.repo_id, p.arch, p.name)));
+    }
+    match packaging(p) {
+        Some(true) => links.push((olo_kit::words::tr("Its packaging’s whole history").into(), format!("https://gitlab.archlinux.org/archlinux/packaging/packages/{base}/-/commits/main"))),
+        Some(false) => links.push((olo_kit::words::tr("Its packaging’s whole history").into(), format!("https://github.com/CachyOS/CachyOS-PKGBUILDS/commits/master/{base}"))),
+        None => {}
+    }
+    links
+}
+
+/// What changed in `p`'s packaging, newest first. Arch's packages, and
+/// CachyOS's rebuilds of them for newer processors (a release with a dot:
+/// `2.4.72-1.1` of Arch's `2.4.72-1`), have Arch's history on its GitLab;
+/// CachyOS's own packaging (in its repositories, a release of its own:
+/// `bash 5.3.20-3`) has CachyOS's, on GitHub. Another repository's:
+/// none.
+pub fn changelog(p: &dnf::Package) -> Result<Vec<dnf::Change>, String> {
+    let base = if p.sourcerpm.is_empty() { &p.name } else { &p.sourcerpm };
+    let commits = match packaging(p) {
+        Some(true) => pac::changes::read_arch(&crate::repos::fetch(&pac::changes::arch_commits(base))?)?,
+        Some(false) => pac::changes::read_cachyos(&crate::repos::fetch(&pac::changes::cachyos_commits(base))?)?,
+        None => return Ok(Vec::new()),
+    };
+    Ok(commits.into_iter().map(|c| dnf::Change { when: c.when, author: c.author, text: c.text }).collect())
+}
+
+/// The commits of `changelog` (newest first) made since `installed`:
+/// those before the one that released it (Arch's `upgpkg: 1:4.1.0-2`,
+/// committed after it was built; a CachyOS rebuild's `-2.1` is Arch's
+/// `-2`), else those after it was built.
+pub fn new_commits<'a>(changelog: &'a [dnf::Change], installed: &dnf::Package) -> Vec<&'a dnf::Change> {
+    let release = installed.release.split_once('.').map_or(installed.release.as_str(), |(r, _)| r);
+    let mut v = installed.clone();
+    v.release = release.to_owned();
+    let mark = format!("upgpkg: {}", version(&v));
+    let released = |c: &dnf::Change| c.text.lines().next().is_some_and(|l| l == mark || l.starts_with(&format!("{mark}:")) || l.starts_with(&format!("{mark} ")));
+    match changelog.iter().position(released) {
+        Some(i) => changelog[..i].iter().collect(),
+        None => changelog.iter().filter(|c| installed.buildtime == 0 || c.when > installed.buildtime).collect(),
+    }
+}
+
+/// The files in pacman's cache that put back what transaction `t` changed:
+/// each package it updated (or downgraded) at the version it had before,
+/// each it removed. Err: why it can't be undone (one of them isn't kept
+/// any more; it only installed packages).
+pub fn undo_files(t: &dnf::Transaction, config: &pac::Config) -> Result<Vec<PathBuf>, String> {
+    let kept = pac::care::cached(&config.cache_dirs);
+    let wanted: Vec<(&str, &str)> = t
+        .upgraded
+        .iter()
+        .chain(&t.downgraded)
+        .map(|c| (c.name.as_str(), c.original_evr.as_str()))
+        .chain(t.removed.iter().map(|c| (c.name.as_str(), c.evr.as_str())))
+        .filter(|(_, v)| !v.is_empty())
+        .collect();
+    if wanted.is_empty() {
+        return Err(olo_kit::words::tr("It only installed packages: nothing older to put back.").into());
+    }
+    let mut files = Vec::new();
+    for (name, version) in wanted {
+        match kept.get(&(name.to_owned(), version.to_owned())) {
+            Some(f) => files.push(f.clone()),
+            None => return Err(olo_kit::tr!("{} {} isn’t in pacman’s cache any more.", name, version)),
+        }
+    }
+    Ok(files)
+}
+
+/// The files in pacman's cache of what's installed of `packages`, to
+/// reinstall. Err: one that isn't kept.
+pub fn reinstall_files(packages: &[&dnf::Package], config: &pac::Config) -> Result<Vec<PathBuf>, String> {
+    let kept = pac::care::cached(&config.cache_dirs);
+    packages
+        .iter()
+        .map(|p| {
+            let v = version(p);
+            kept.get(&(p.name.clone(), v.clone())).cloned().ok_or_else(|| olo_kit::tr!("{} {} isn’t in pacman’s cache, so it can’t be reinstalled.", p.name, v))
+        })
+        .collect()
+}
+
+/// A package's version as pacman writes it: `1:6.8.4-1.1`, `5.3.20-3`.
+pub fn version(p: &dnf::Package) -> String {
+    if p.epoch.is_empty() || p.epoch == "0" { format!("{}-{}", p.version, p.release) } else { format!("{}:{}-{}", p.epoch, p.version, p.release) }
 }
 
 /// What the review works out, by pacman: everything but `held` updated
 /// (or, `removing`, those taken away), as the review's items.
-pub fn resolve(held: &[String], removing: &[String]) -> Result<dnf::Resolved, String> {
+/// With `files` (of pacman's cache), what installing them does instead.
+pub fn resolve(held: &[String], removing: &[String], files: &[PathBuf]) -> Result<dnf::Resolved, String> {
     let root = root();
     let config = pac::Config::read(&root).map_err(|e| format!("pacman.conf: {e}"))?;
     let copy = copy_dir();
-    let db = if removing.is_empty() { copy } else { config.db_path.clone() };
-    let plan = pac::run::plan(&program(), &root.join("etc/pacman.conf"), &db, held, removing).map_err(|e| olo_kit::tr!("pacman couldn’t be asked: {}", e))?;
+    let db = if removing.is_empty() && files.is_empty() { copy } else { config.db_path.clone() };
+    let conf = root.join("etc/pacman.conf");
+    let plan = if files.is_empty() { pac::run::plan(&program(), &conf, &db, held, removing) } else { pac::run::plan_files(&program(), &conf, &db, files) }
+        .map_err(|e| olo_kit::tr!("pacman couldn’t be asked: {}", e))?;
     let installed: HashMap<String, pac::Package> = pac::local(&config.db_path).unwrap_or_default().into_iter().map(|p| (p.name.clone(), p)).collect();
     // (Each new package's installed size and the rest from the lists:
     // pacman prints only what it downloads.)
     let mut listed: HashMap<(String, String), pac::Package> = HashMap::new();
-    if removing.is_empty() {
+    // (A file of the cache says its own: pacman says its repository is
+    // "local", and its size the file's, nothing downloaded.)
+    let mut kept: HashMap<String, pac::Package> = files.iter().filter_map(|f| pac::package_info(f).ok()).map(|p| (p.name.clone(), p)).collect();
+    if removing.is_empty() && files.is_empty() {
         for (repo, ps) in pac::repos(&config, &db).0 {
             for p in ps {
                 listed.insert((repo.clone(), p.name.clone()), p);
@@ -354,15 +541,21 @@ pub fn resolve(held: &[String], removing: &[String]) -> Result<dnf::Resolved, St
     let mut items = Vec::new();
     for t in &plan.targets {
         let old = installed.get(&t.name);
-        let action = if !removing.is_empty() {
-            "Remove"
-        } else if old.is_some() {
-            "Upgrade"
-        } else {
-            "Install"
+        let action = match old {
+            _ if !removing.is_empty() => "Remove",
+            Some(o) if !files.is_empty() => match pac::vercmp(&t.version, &o.version) {
+                std::cmp::Ordering::Less => "Downgrade",
+                std::cmp::Ordering::Equal => "Reinstall",
+                std::cmp::Ordering::Greater => "Upgrade",
+            },
+            Some(_) => "Upgrade",
+            None => "Install",
         };
         let mut new = listed.remove(&(t.repo.clone(), t.name.clone())).unwrap_or_else(|| pac::Package { name: t.name.clone(), version: t.version.clone(), repo: t.repo.clone(), ..Default::default() });
         new.csize = t.size;
+        if let Some(k) = kept.remove(&t.name) {
+            new = pac::Package { repo: olo_kit::words::tr("cache").into(), csize: 0, ..k };
+        }
         if let Some(o) = old {
             if action == "Remove" {
                 new = o.clone();
@@ -370,12 +563,13 @@ pub fn resolve(held: &[String], removing: &[String]) -> Result<dnf::Resolved, St
                 items.push(dnf::Item { object: "Package".into(), action: "Replaced".into(), reason: String::new(), package: package(o, true), group: None, replaces: Vec::new() });
             }
         }
-        // (Every update is asked for; what's new comes as another needs it;
-        // what goes with a removal, as nothing else needs it.)
+        // (Every update is asked for; what's new comes as another needs it
+        // (but a file of the cache is asked for); what goes with a removal,
+        // as nothing else needs it.)
         let reason = match action {
             "Remove" if removing.contains(&t.name) => "User",
             "Remove" => "Clean",
-            "Install" => "Dependency",
+            "Install" if files.is_empty() => "Dependency",
             _ => "User",
         };
         let mut p = package(&new, action == "Remove");
@@ -533,15 +727,6 @@ pub fn list() -> std::process::ExitCode {
     let _ = pac::refresh::prepare(&config, &copy);
     let installed = pac::local(&config.db_path).unwrap_or_default();
     let (lists, _) = pac::repos(&config, &copy);
-    let out: Vec<serde_json::Value> = pac::updates(&config, &installed, &lists)
-        .iter()
-        .map(|u| {
-            serde_json::json!({
-                "name": u.new.name, "arch": u.new.arch, "installed": u.installed.version, "new": u.new.version,
-                "repository": u.new.repo, "download_size": u.new.csize, "kind": "", "advisories": [],
-            })
-        })
-        .collect();
-    println!("{}", serde_json::to_string_pretty(&out).unwrap_or_default());
+    println!("{}", serde_json::to_string_pretty(&crate::listed(&updates_here(&config, &copy, &installed, &lists))).unwrap_or_default());
     std::process::ExitCode::SUCCESS
 }
