@@ -1815,6 +1815,9 @@ Hay apps esperando datos de inicio de sesión.
 Apps get the microphone's sound as it is.
 Las apps reciben el sonido del micrófono tal cual.
 
+Apr
+abr.
+
 Archive
 Archivar
 
@@ -2156,6 +2159,9 @@ Adjuntos
 
 Attach…
 Adjuntar…
+
+Aug
+ago.
 
 Auth Code:
 Código de auth.:
@@ -4319,8 +4325,8 @@ No se pudo subir «{}»: {}.
 Couldn’t use sudo as {}
 No se pudo usar sudo como {}
 
-Couldn’t verify this screen’s latest activity because its history couldn’t be read.
-No se pudo comprobar la última actividad porque no se pudo leer el historial.
+Couldn’t verify this screen’s latest activity before stopping it. Try again once its history can be read.
+No se pudo comprobar la última actividad de esta pantalla antes de detenerla. Vuelve a intentarlo cuando se pueda leer su historial.
 
 Couldn’t write the shared copy: {}
 No se pudo escribir la copia compartida: {}
@@ -4507,6 +4513,9 @@ Día
 
 Days:
 Días:
+
+Dec
+dic.
 
 Decided
 Decidido
@@ -6047,6 +6056,9 @@ Favorecer la app en primer plano tras cada tecla y clic
 
 Favoured
 Favorecido
+
+Feb
+feb.
 
 Fedora
 Fedora
@@ -8070,6 +8082,9 @@ Está esperando su turno: podrá ejecutarse de nuevo cuando haya terminado.
 JSON
 JSON
 
+Jan
+ene.
+
 Japanese
 Japonés
 
@@ -8124,8 +8139,14 @@ Diario
 Judged
 Evaluado
 
+Jul
+jul.
+
 Julia
 Julia
+
+Jun
+jun.
 
 Just This Time
 Solo esta vez
@@ -9246,6 +9267,9 @@ Mapeado
 Mappings
 Mapeos
 
+Mar
+mar.
+
 Mark
 Marcar
 
@@ -9287,6 +9311,9 @@ Coincidencia:
 
 Max
 Máx.
+
+May
+may.
 
 Maybe
 Quizá
@@ -11133,6 +11160,9 @@ Notificaciones
 Notifications: Inbox
 Notificaciones: bandeja de entrada
 
+Nov
+nov.
+
 Now
 Ahora
 
@@ -11192,6 +11222,9 @@ Actualizaciones del sistema
 
 Objective-C
 Objective-C
+
+Oct
+oct.
 
 Off
 Desactivado
@@ -14642,6 +14675,9 @@ Enviado a {} a las {}.
 
 Sent.
 Enviado.
+
+Sep
+sept.
 
 Separated by spaces
 Separados por espacios
@@ -21084,6 +21120,9 @@ con batería
 on battery: it waits for power
 con batería: espera a la corriente
 
+on host {}
+en {}
+
 on this computer
 en este ordenador
 
@@ -23464,6 +23503,9 @@ No se importaron {}. «{}»: {}
 
 {} words a minute · {}% right
 {} palabras por minuto · {} % bien
+
+{} {}, {}
+{1} {0}, {2}
 
 {} {}, {} there
 {} {}, {} allí

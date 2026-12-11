@@ -108,23 +108,23 @@ fn plan_pane_chrome(pane_w: f32, pane_h: f32, is_live_running: bool, live_only_w
     PaneChromeLayout { outer_py, outer_gap, hide_subtitle, hide_footer_caption: false, compact_inline_tabs: false, wrap_buttons, live_only: false }
 }
 
-/// A compact status as room allows (`fits`): where it can't all be said, a part of it whole,
-/// whose screen it is (the green dot saying it runs), else that it runs. ("Running · lead’s
-/// scre…" was cut mid-word, under the header and on the tabs' strip of a horizontal third.)
-/// None where no whole part fits: the dot alone says it runs. ("Running" left where it
-/// didn't fit was cut to "Runn…".)
+/// A compact status as room allows (`fits`). For running screens the green dot
+/// can stand for the state, leaving room for the owner. For stopped or
+/// disconnected screens keep the state word first. If no whole part fits, the
+/// dot alone gives the status.
 fn status_said_whole(label: &str, tone: CompactStatusTone, fits: impl Fn(&str) -> bool) -> Option<String> {
-    if tone != CompactStatusTone::Running || fits(label) {
+    if !matches!(tone, CompactStatusTone::Running | CompactStatusTone::Muted) || fits(label) {
         return Some(label.to_owned());
     }
     match label.split_once(" · ") {
-        Some((_, whose)) if fits(whose) => Some(whose.to_owned()),
+        Some((_, whose)) if tone == CompactStatusTone::Running && fits(whose) => Some(whose.to_owned()),
         Some((state, _)) if fits(state) => Some(state.to_owned()),
         _ => None,
     }
 }
 
 const CONTROL_LABELS: [&str; 3] = ["Take Control", "Taking Control…", "Stop Controlling"];
+const STOP_HISTORY_UNREADABLE: &str = "Couldn’t verify this screen’s latest activity before stopping it. Try again once its history can be read.";
 
 fn control_label(controlling: bool, pending: bool) -> &'static str {
     CONTROL_LABELS[if controlling { 2 } else { usize::from(pending) }]
@@ -137,7 +137,7 @@ fn control_width(small: bool) -> f32 {
 
 fn screen_location(info: &ScreenInfo) -> Option<String> {
     match &info.id.location {
-        ScreenLocation::Host { host_label, .. } => Some(tr!("on {}", host_label)),
+        ScreenLocation::Host { host_label, .. } => Some(tr!("on host {}", host_label)),
         ScreenLocation::Local if info.capabilities.show_location => Some(tr!("on this computer").to_owned()),
         ScreenLocation::Local => None,
     }
@@ -199,7 +199,7 @@ pub fn capture_stop_expectations_strict(
         Some(ts) => Some(ts),
         None if verified_empty && actions.is_none_or(|n| n == 0) => Some(0),
         None => {
-            return Err(tr!("Couldn’t verify this screen’s latest activity because its history couldn’t be read.").into());
+            return Err(olo_kit::words::tr(STOP_HISTORY_UNREADABLE).into());
         }
     };
     Ok((started, expected_last_used))
@@ -2124,7 +2124,7 @@ impl ScreenPane {
             None => (None, None, false, false),
         };
         if info.id.is_local() && replay_unreadable {
-            self.alert("Couldn’t verify this screen’s latest activity because its history couldn’t be read.", cx);
+            self.alert(olo_kit::words::tr(STOP_HISTORY_UNREADABLE), cx);
             return;
         }
         let effective_actions = replay_actions.or(info.actions);
@@ -4105,7 +4105,7 @@ mod tests {
         let mut pane = PaneState::new(Tab::Live);
         pane.set_source(Some(source));
         pane.update_info(info);
-        assert_eq!(pane.header_subtitle(3, None, None, 10_000), "Running on build-box · lead’s screen · up 9 s · 3 actions · 1280 × 800");
+        assert_eq!(pane.header_subtitle(3, None, None, 10_000), "Running on host build-box · lead’s screen · up 9 s · 3 actions · 1280 × 800");
     }
 
     #[test]
@@ -4126,10 +4126,10 @@ mod tests {
         assert!(ms.running && !ms.can_control && !ms.can_move_windows && !ms.can_airplay);
 
         let remote_sub = pane.header_subtitle(3, None, None, 10_000);
-        assert_eq!(remote_sub, "Running on build-box · up 9 s · 3 actions · 1280 × 800");
+        assert_eq!(remote_sub, "Running on host build-box · up 9 s · 3 actions · 1280 × 800");
         // A screen started again since its history was read (its history's start an older
         // one: 400 ms, the host's 1 s) is up since the later start, not the earlier.
-        assert_eq!(pane.header_subtitle(3, None, Some(400), 10_000), "Running on build-box · up 9 s · 3 actions · 1280 × 800");
+        assert_eq!(pane.header_subtitle(3, None, Some(400), 10_000), "Running on host build-box · up 9 s · 3 actions · 1280 × 800");
 
         // Remote screen with known action count (lazy history unopened) leaves footer quiet
         // instead of showing "Watching." or contradicting "3 actions" with "No actions yet".
@@ -4168,7 +4168,7 @@ mod tests {
         disc.disconnected_at_ms = Some(now.saturating_sub(25 * 60_000));
         pane.update_info(disc);
         let disc_sub = pane.header_subtitle(0, None, None, now);
-        assert_eq!(disc_sub, "Last seen running on build-box 25 min ago · 1280 × 800");
+        assert_eq!(disc_sub, "Last seen running on host build-box 25 min ago · 1280 × 800");
         assert!(!pane.menu_state(false, false, false, false, false, true).can_control);
 
         // Reconnect and verify Take Control acquires and releases cleanly without touching clipboard.
@@ -4829,7 +4829,8 @@ mod tests {
         assert!(!plan_pane_chrome(234.0, 400.0, true, false).live_only, "a narrow pane lost its tabs to a host that didn't ask");
 
         // Astra #6 / Neon #2: strict Stop expectations fail closed when local history is unreadable/unverified.
-        assert!(capture_stop_expectations_strict(true, Some(1000), None, None, None, false).is_err());
+        let refusal = capture_stop_expectations_strict(true, Some(1000), None, None, None, false).unwrap_err();
+        assert!(refusal.ends_with("Try again once its history can be read."));
         assert!(capture_stop_expectations_strict(true, Some(1000), None, None, Some(1), false).is_err());
         assert_eq!(capture_stop_expectations_strict(true, Some(1000), None, None, Some(0), true).unwrap(), (Some(1000), Some(0)));
         assert_eq!(capture_stop_expectations_strict(true, Some(1000), None, Some(5000), Some(2), false).unwrap(), (Some(1000), Some(5000)));

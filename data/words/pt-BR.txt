@@ -1815,6 +1815,9 @@ Alguns apps aguardam dados de login.
 Apps get the microphone's sound as it is.
 Os apps recebem o som do microfone sem alterações.
 
+Apr
+abr.
+
 Archive
 Arquivar
 
@@ -2156,6 +2159,9 @@ Anexos
 
 Attach…
 Anexar…
+
+Aug
+ago.
 
 Auth Code:
 Código de auth.:
@@ -4319,8 +4325,8 @@ Não foi possível enviar “{}”: {}.
 Couldn’t use sudo as {}
 Não foi possível usar o sudo como {}
 
-Couldn’t verify this screen’s latest activity because its history couldn’t be read.
-Não foi possível verificar a última atividade desta tela porque o histórico não pôde ser lido.
+Couldn’t verify this screen’s latest activity before stopping it. Try again once its history can be read.
+Não foi possível verificar a última atividade desta tela antes de pará-la. Tente novamente quando for possível ler o histórico.
 
 Couldn’t write the shared copy: {}
 Não foi possível gravar a cópia compartilhada: {}
@@ -4507,6 +4513,9 @@ Dia
 
 Days:
 Dias:
+
+Dec
+dez.
 
 Decided
 Decidido
@@ -6047,6 +6056,9 @@ Favorecer o app em primeiro plano após cada tecla e clique
 
 Favoured
 Preferencial
+
+Feb
+fev.
 
 Fedora
 Fedora
@@ -8070,6 +8082,9 @@ Está esperando a vez: poderá ser executado de novo quando terminar.
 JSON
 JSON
 
+Jan
+jan.
+
 Japanese
 Japonês
 
@@ -8124,8 +8139,14 @@ Diário
 Judged
 Avaliados
 
+Jul
+jul.
+
 Julia
 Julia
+
+Jun
+jun.
 
 Just This Time
 Só desta vez
@@ -9246,6 +9267,9 @@ Mapeado
 Mappings
 Mapeamentos
 
+Mar
+mar.
+
 Mark
 Marca
 
@@ -9287,6 +9311,9 @@ Corresponder a:
 
 Max
 Máx.
+
+May
+mai.
 
 Maybe
 Talvez
@@ -11133,6 +11160,9 @@ Notificações
 Notifications: Inbox
 Notificações: caixa de entrada
 
+Nov
+nov.
+
 Now
 Agora
 
@@ -11192,6 +11222,9 @@ Atualizações do sistema
 
 Objective-C
 Objective-C
+
+Oct
+out.
 
 Off
 Desativado
@@ -14642,6 +14675,9 @@ Enviado para {} às {}.
 
 Sent.
 Enviado.
+
+Sep
+set.
 
 Separated by spaces
 Separados por espaços
@@ -21084,6 +21120,9 @@ na bateria
 on battery: it waits for power
 na bateria: aguardando alimentação
 
+on host {}
+em {}
+
 on this computer
 neste computador
 
@@ -23464,6 +23503,9 @@ Ficou na lixeira: {}.
 
 {} words a minute · {}% right
 {} palavras por minuto · {}% de acerto
+
+{} {}, {}
+{1} de {0}, {2}
 
 {} {}, {} there
 {} {}, {} nesse local

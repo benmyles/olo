@@ -1815,6 +1815,9 @@ Apps are waiting for logins.
 Apps get the microphone's sound as it is.
 ऐप को माइक्रोफ़ोन की मूल आवाज़ मिलती है।
 
+Apr
+अप्रै॰
+
 Archive
 संग्रहित करें
 
@@ -2156,6 +2159,9 @@ Attachments
 
 Attach…
 संलग्न करें…
+
+Aug
+अग॰
 
 Auth Code:
 अधिकृति कोड:
@@ -4319,8 +4325,8 @@ Couldn’t upload “{}”: {}.
 Couldn’t use sudo as {}
 {} के रूप में sudo इस्तेमाल नहीं कर सके
 
-Couldn’t verify this screen’s latest activity because its history couldn’t be read.
-इतिहास नहीं पढ़ा जा सका, इसलिए इस स्क्रीन की सबसे हाल की गतिविधि की पुष्टि नहीं हो सकी।
+Couldn’t verify this screen’s latest activity before stopping it. Try again once its history can be read.
+इस स्क्रीन को रोकने से पहले इसकी सबसे हाल की गतिविधि की पुष्टि नहीं हो सकी। इसका इतिहास पढ़ा जा सके, तब फिर कोशिश करें।
 
 Couldn’t write the shared copy: {}
 साझा प्रति नहीं लिख सके: {}
@@ -4507,6 +4513,9 @@ Day
 
 Days:
 दिन:
+
+Dec
+दिस॰
 
 Decided
 तय हुआ
@@ -6047,6 +6056,9 @@ Favour the front app as you type and click
 
 Favoured
 प्राथमिकता मिली
+
+Feb
+फ़र॰
 
 Fedora
 Fedora
@@ -8070,6 +8082,9 @@ It’s waiting for its turn: it can run again once it has ended.
 JSON
 JSON
 
+Jan
+जन॰
+
 Japanese
 जापानी
 
@@ -8124,8 +8139,14 @@ Journal
 Judged
 पहचान का नतीजा
 
+Jul
+जुल॰
+
 Julia
 Julia
+
+Jun
+जून
 
 Just This Time
 सिर्फ़ इस बार
@@ -9246,6 +9267,9 @@ Mapped
 Mappings
 मैपिंग
 
+Mar
+मार्च
+
 Mark
 निशान
 
@@ -9287,6 +9311,9 @@ Match:
 
 Max
 अधिकतम
+
+May
+मई
 
 Maybe
 शायद
@@ -11133,6 +11160,9 @@ Notifications
 Notifications: Inbox
 सूचनाएँ: इनबॉक्स
 
+Nov
+नव॰
+
 Now
 अब
 
@@ -11192,6 +11222,9 @@ OS Updates
 
 Objective-C
 Objective-C
+
+Oct
+अक्टू॰
 
 Off
 बंद
@@ -14642,6 +14675,9 @@ Sent to {} at {}.
 
 Sent.
 भेज दिया गया।
+
+Sep
+सित॰
 
 Separated by spaces
 स्पेस से अलग करें
@@ -21084,6 +21120,9 @@ on battery
 on battery: it waits for power
 बैटरी पर: बिजली जुड़ने की प्रतीक्षा
 
+on host {}
+{} पर
+
 on this computer
 इस कंप्यूटर पर
 
@@ -23464,6 +23503,9 @@ Olo के {1} संदेशों में से {0} अभी {2} मे�
 
 {} words a minute · {}% right
 {} शब्द प्रति मिनट · {}% सही
+
+{} {}, {}
+{1} {0}, {2}
 
 {} {}, {} there
 वहाँ {0} {1}, {2} बजे

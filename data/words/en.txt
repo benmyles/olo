@@ -601,6 +601,7 @@ Apps With Their Own Workspace
 Apps appear here once they have sent a notification.
 Apps are waiting for logins.
 Apps get the microphone's sound as it is.
+Apr
 Archive
 Archive All
 Archive All Ended
@@ -715,6 +716,7 @@ Attached files: {}
 Attaching terminal stream…
 Attachments
 Attach…
+Aug
 Auth Code:
 Authenticate
 Authentication
@@ -1430,7 +1432,7 @@ Couldn’t upload “{}”: it can’t be read.
 Couldn’t upload “{}”: it’s no longer there.
 Couldn’t upload “{}”: {}.
 Couldn’t use sudo as {}
-Couldn’t verify this screen’s latest activity because its history couldn’t be read.
+Couldn’t verify this screen’s latest activity before stopping it. Try again once its history can be read.
 Couldn’t write the shared copy: {}
 Couldn’t {}
 Couldn’t {} on {}
@@ -1493,6 +1495,7 @@ Date & Time Preferences…
 Dates, times and numbers follow this computer’s region for now (its LANG). Date & Time sets the clock’s 12 or 24 hours.
 Day
 Days:
+Dec
 Decided
 Decisions
 Decline
@@ -2001,6 +2004,7 @@ Fastmail didn’t take the address and app password: {}
 Favorites
 Favour the front app as you type and click
 Favoured
+Feb
 Fedora
 Fedora {} is out too: after this upgrade, the next.
 Fedora {} is out.
@@ -2673,6 +2677,7 @@ It’s the newest release: there’s nothing to upgrade to.
 It’s too big for the disk.
 It’s waiting for its turn: it can run again once it has ended.
 JSON
+Jan
 Japanese
 Java
 JavaScript
@@ -2691,7 +2696,9 @@ Jobs List
 Join
 Journal
 Judged
+Jul
 Julia
+Jun
 Just This Time
 Justify
 Kache
@@ -3065,6 +3072,7 @@ Manage…
 Manually
 Mapped
 Mappings
+Mar
 Mark
 Mark All as Read
 Mark This Moment
@@ -3079,6 +3087,7 @@ Match
 Match Appearance
 Match:
 Max
+May
 Maybe
 Measuring the round trip…
 Measuring {}’s home
@@ -3694,6 +3703,7 @@ Notification Preferences…
 Notification Settings…
 Notifications
 Notifications: Inbox
+Nov
 Now
 Now lift your hands, and rest them again as you type.
 Now point or tap with a finger above it: {} more.
@@ -3714,6 +3724,7 @@ OCaml Interface
 OK
 OS Updates
 Objective-C
+Oct
 Off
 Off: palms are told apart by their size alone.
 Off: palms are what the touchpad says they are.
@@ -4861,6 +4872,7 @@ Sent as harness command
 Sent to {} at {}, with {}.
 Sent to {} at {}.
 Sent.
+Sep
 Separated by spaces
 Server
 Server delivers at
@@ -6997,6 +7009,7 @@ on
 on a fast core at a high clock
 on battery
 on battery: it waits for power
+on host {}
 on this computer
 on this kernel’s build, {}
 on {}
@@ -7744,6 +7757,7 @@ your own picture
 {} will hold:
 {} will stop keeping “{}” in step. Both copies stay where they are.
 {} words a minute · {}% right
+{} {}, {}
 {} {}, {} there
 {} {}. Until it can, the pool changes no client’s settings and puts none back, and serves every client, whatever was switched off.
 {} µs a report typically, the longest {} µs

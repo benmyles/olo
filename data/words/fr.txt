@@ -1815,6 +1815,9 @@ Des apps attendent des identifiants.
 Apps get the microphone's sound as it is.
 Les apps reçoivent le son du micro tel quel.
 
+Apr
+avr.
+
 Archive
 Archiver
 
@@ -2156,6 +2159,9 @@ Pièces jointes
 
 Attach…
 Joindre…
+
+Aug
+août
 
 Auth Code:
 Code d’auth. :
@@ -4319,8 +4325,8 @@ Impossible d’envoyer « {} » : {}.
 Couldn’t use sudo as {}
 Impossible d’utiliser sudo en tant que {}
 
-Couldn’t verify this screen’s latest activity because its history couldn’t be read.
-Impossible de vérifier la dernière activité de cet écran, car son historique est illisible.
+Couldn’t verify this screen’s latest activity before stopping it. Try again once its history can be read.
+Impossible de vérifier la dernière activité de cet écran avant de l’arrêter. Réessayez lorsque son historique pourra être lu.
 
 Couldn’t write the shared copy: {}
 Impossible d’écrire la copie partagée : {}
@@ -4507,6 +4513,9 @@ Jour
 
 Days:
 Jours :
+
+Dec
+déc.
 
 Decided
 Décidé
@@ -6047,6 +6056,9 @@ Favoriser l’app au premier plan après chaque touche et chaque clic
 
 Favoured
 Favorisé
+
+Feb
+févr.
 
 Fedora
 Fedora
@@ -8070,6 +8082,9 @@ Elle attend son tour : elle pourra être relancée une fois terminée.
 JSON
 JSON
 
+Jan
+janv.
+
 Japanese
 Japonais
 
@@ -8124,8 +8139,14 @@ Journal
 Judged
 Jugé
 
+Jul
+juil.
+
 Julia
 Julia
+
+Jun
+juin
 
 Just This Time
 Juste cette fois
@@ -9246,6 +9267,9 @@ Projeté
 Mappings
 Projections
 
+Mar
+mars
+
 Mark
 Marquer
 
@@ -9287,6 +9311,9 @@ Correspondance :
 
 Max
 Max
+
+May
+mai
 
 Maybe
 Peut-être
@@ -11133,6 +11160,9 @@ Notifications
 Notifications: Inbox
 Notifications : boîte de réception
 
+Nov
+nov.
+
 Now
 Maintenant
 
@@ -11192,6 +11222,9 @@ Mises à jour du système
 
 Objective-C
 Objective-C
+
+Oct
+oct.
 
 Off
 Désactivé
@@ -14642,6 +14675,9 @@ Envoyé à {} à {}.
 
 Sent.
 Envoyé.
+
+Sep
+sept.
 
 Separated by spaces
 Séparés par des espaces
@@ -21084,6 +21120,9 @@ sur batterie
 on battery: it waits for power
 sur batterie : il attend le courant
 
+on host {}
+sur {}
+
 on this computer
 sur cet ordinateur
 
@@ -23464,6 +23503,9 @@ Resté dans la corbeille : {}.
 
 {} words a minute · {}% right
 {} mots par minute · {} % justes
+
+{} {}, {}
+{1} {0}, {2}
 
 {} {}, {} there
 {} {}, {} là-bas

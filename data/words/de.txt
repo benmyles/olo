@@ -1815,6 +1815,9 @@ Apps warten auf Anmeldedaten.
 Apps get the microphone's sound as it is.
 Apps erhalten den Ton des Mikrofons, wie er ist.
 
+Apr
+Apr.
+
 Archive
 Archivieren
 
@@ -2156,6 +2159,9 @@ Anhänge
 
 Attach…
 Anhängen …
+
+Aug
+Aug.
 
 Auth Code:
 Auth-Code:
@@ -4319,8 +4325,8 @@ Couldn’t upload “{}”: {}.
 Couldn’t use sudo as {}
 sudo als {} fehlgeschlagen
 
-Couldn’t verify this screen’s latest activity because its history couldn’t be read.
-Die letzte Aktivität konnte nicht geprüft werden, da der Verlauf nicht lesbar war.
+Couldn’t verify this screen’s latest activity before stopping it. Try again once its history can be read.
+Die letzte Aktivität dieses Bildschirms konnte vor dem Stoppen nicht geprüft werden. Versuchen Sie es erneut, sobald sich der Verlauf lesen lässt.
 
 Couldn’t write the shared copy: {}
 Die gemeinsame Kopie konnte nicht geschrieben werden: {}
@@ -4507,6 +4513,9 @@ Tag
 
 Days:
 Tage:
+
+Dec
+Dez.
 
 Decided
 Entschieden
@@ -6047,6 +6056,9 @@ App im Vordergrund nach jeder Taste und jedem Klick bevorzugen
 
 Favoured
 Bevorzugt
+
+Feb
+Feb.
 
 Fedora
 Fedora
@@ -8070,6 +8082,9 @@ Er wartet, bis er an der Reihe ist: Er kann erneut laufen, sobald er beendet ist
 JSON
 JSON
 
+Jan
+Jan.
+
 Japanese
 Japanisch
 
@@ -8124,8 +8139,14 @@ Journal
 Judged
 Beurteilt
 
+Jul
+Juli
+
 Julia
 Julia
+
+Jun
+Juni
 
 Just This Time
 Nur dieses Mal
@@ -9246,6 +9267,9 @@ Abgebildet
 Mappings
 Zuordnungen
 
+Mar
+März
+
 Mark
 Markieren
 
@@ -9287,6 +9311,9 @@ Treffer:
 
 Max
 Max
+
+May
+Mai
 
 Maybe
 Vielleicht
@@ -11133,6 +11160,9 @@ Mitteilungen
 Notifications: Inbox
 Mitteilungen: Eingang
 
+Nov
+Nov.
+
 Now
 Jetzt
 
@@ -11192,6 +11222,9 @@ Betriebssystem-Updates
 
 Objective-C
 Objective-C
+
+Oct
+Okt.
 
 Off
 Aus
@@ -14642,6 +14675,9 @@ An {} gesendet um {}.
 
 Sent.
 Gesendet.
+
+Sep
+Sept.
 
 Separated by spaces
 Durch Leerzeichen getrennt
@@ -21084,6 +21120,9 @@ im Akkubetrieb
 on battery: it waits for power
 im Akkubetrieb: es wartet auf Strom
 
+on host {}
+auf {}
+
 on this computer
 auf diesem Computer
 
@@ -21662,7 +21701,7 @@ up to {} today
 bis zu {} heute
 
 up {}
-läuft seit {}
+seit {}
 
 update the host first
 zuerst den Host aktualisieren
@@ -23464,6 +23503,9 @@ Im Papierkorb geblieben: {}.
 
 {} words a minute · {}% right
 {} Wörter pro Minute · {} % richtig
+
+{} {}, {}
+{1}. {0}, {2}
 
 {} {}, {} there
 {} {}, {} dort

@@ -1807,6 +1807,9 @@ Apps are waiting for logins.
 Apps get the microphone's sound as it is.
 应用会收到麦克风的原始声音。
 
+Apr
+4月
+
 Archive
 归档
 
@@ -2148,6 +2151,9 @@ Attachments
 
 Attach…
 附加…
+
+Aug
+8月
 
 Auth Code:
 授权码：
@@ -4294,8 +4300,8 @@ Couldn’t upload “{}”: {}.
 Couldn’t use sudo as {}
 无法以 {} 身份使用 sudo
 
-Couldn’t verify this screen’s latest activity because its history couldn’t be read.
-无法读取历史记录，因此无法确认此屏幕的最新活动。
+Couldn’t verify this screen’s latest activity before stopping it. Try again once its history can be read.
+停止此屏幕之前，无法确认它的最新活动。请在可以读取其历史记录后重试。
 
 Couldn’t write the shared copy: {}
 无法写入共享副本：{}
@@ -4482,6 +4488,9 @@ Day
 
 Days:
 天数：
+
+Dec
+12月
 
 Decided
 已决定
@@ -6006,6 +6015,9 @@ Favour the front app as you type and click
 
 Favoured
 优先
+
+Feb
+2月
 
 Fedora
 Fedora
@@ -8023,6 +8035,9 @@ It’s waiting for its turn: it can run again once it has ended.
 JSON
 JSON
 
+Jan
+1月
+
 Japanese
 日语
 
@@ -8077,8 +8092,14 @@ Journal
 Judged
 判定结果
 
+Jul
+7月
+
 Julia
 Julia
+
+Jun
+6月
 
 Just This Time
 仅限本次
@@ -9199,6 +9220,9 @@ Mapped
 Mappings
 映射
 
+Mar
+3月
+
 Mark
 标记
 
@@ -9240,6 +9264,9 @@ Match:
 
 Max
 最大值
+
+May
+5月
 
 Maybe
 可能
@@ -11086,6 +11113,9 @@ Notifications
 Notifications: Inbox
 通知：收件箱
 
+Nov
+11月
+
 Now
 现在
 
@@ -11145,6 +11175,9 @@ OS Updates
 
 Objective-C
 Objective-C
+
+Oct
+10月
 
 Off
 关
@@ -14586,6 +14619,9 @@ Sent to {} at {}.
 
 Sent.
 已发送。
+
+Sep
+9月
 
 Separated by spaces
 以空格分隔
@@ -20995,6 +21031,9 @@ on battery
 on battery: it waits for power
 电池供电中：等待接通电源
 
+on host {}
+在 {} 上
+
 on this computer
 在这台电脑上
 
@@ -23235,6 +23274,9 @@ Olo 的 {1} 条文案中，已有 {0} 条译为{2}，其余仍以英语显示。
 
 {} words a minute · {}% right
 每分钟 {} 个词 · 准确率 {}%
+
+{} {}, {}
+{}{}日 {}
 
 {} {}, {} there
 当地时间：{1} 日（{0}）{2}

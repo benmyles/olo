@@ -1815,6 +1815,9 @@ Er wachten apps op inloggegevens.
 Apps get the microphone's sound as it is.
 Apps krijgen het onbewerkte microfoongeluid.
 
+Apr
+apr.
+
 Archive
 Archiveren
 
@@ -2156,6 +2159,9 @@ Bijlagen
 
 Attach…
 Bijvoegen…
+
+Aug
+aug.
 
 Auth Code:
 Auth-code:
@@ -4319,8 +4325,8 @@ Couldn’t upload “{}”: {}.
 Couldn’t use sudo as {}
 Kon sudo niet gebruiken als {}
 
-Couldn’t verify this screen’s latest activity because its history couldn’t be read.
-De laatste activiteit kon niet worden gecontroleerd omdat de geschiedenis niet leesbaar was.
+Couldn’t verify this screen’s latest activity before stopping it. Try again once its history can be read.
+De laatste activiteit van dit scherm kon niet worden gecontroleerd voordat het werd gestopt. Probeer het opnieuw zodra de geschiedenis leesbaar is.
 
 Couldn’t write the shared copy: {}
 Gedeelde kopie schrijven mislukt: {}
@@ -4507,6 +4513,9 @@ Dag
 
 Days:
 Dagen:
+
+Dec
+dec.
 
 Decided
 Besloten
@@ -6047,6 +6056,9 @@ De app vooraan voorrang geven na elke toets en klik
 
 Favoured
 Met voorrang
+
+Feb
+feb.
 
 Fedora
 Fedora
@@ -8070,6 +8082,9 @@ Hij wacht op zijn beurt: hij kan opnieuw draaien zodra hij klaar is.
 JSON
 JSON
 
+Jan
+jan.
+
 Japanese
 Japans
 
@@ -8124,8 +8139,14 @@ Logboek
 Judged
 Beoordeeld
 
+Jul
+jul.
+
 Julia
 Julia
+
+Jun
+jun.
 
 Just This Time
 Alleen deze keer
@@ -9246,6 +9267,9 @@ Toegewezen
 Mappings
 Toewijzingen
 
+Mar
+mrt.
+
 Mark
 Markering
 
@@ -9287,6 +9311,9 @@ Overeenkomst:
 
 Max
 Maximaal
+
+May
+mei
 
 Maybe
 Misschien
@@ -11133,6 +11160,9 @@ Meldingen
 Notifications: Inbox
 Meldingen: postvak
 
+Nov
+nov.
+
 Now
 Nu
 
@@ -11192,6 +11222,9 @@ Systeemupdates
 
 Objective-C
 Objective-C
+
+Oct
+okt.
 
 Off
 Uit
@@ -14642,6 +14675,9 @@ Verzonden naar {} om {}.
 
 Sent.
 Verzonden.
+
+Sep
+sep.
 
 Separated by spaces
 Gescheiden door spaties
@@ -21084,6 +21120,9 @@ op accu
 on battery: it waits for power
 op accuvoeding: wacht op netvoeding
 
+on host {}
+op {}
+
 on this computer
 op deze computer
 
@@ -23464,6 +23503,9 @@ meestal {}, {} op het 99e percentiel, langste {} ({} metingen in de afgelopen mi
 
 {} words a minute · {}% right
 {} woorden per minuut · {}% goed
+
+{} {}, {}
+{1} {0}, {2}
 
 {} {}, {} there
 {} {}, {} daar aanwezig

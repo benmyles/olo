@@ -1831,6 +1831,9 @@ Apps are waiting for logins.
 Apps get the microphone's sound as it is.
 Приложения получают звук микрофона без обработки.
 
+Apr
+апр.
+
 Archive
 Архив
 
@@ -2172,6 +2175,9 @@ Attachments
 
 Attach…
 Прикрепить…
+
+Aug
+авг.
 
 Auth Code:
 Код авторизации:
@@ -4369,8 +4375,8 @@ Couldn’t upload “{}”: {}.
 Couldn’t use sudo as {}
 Не удалось использовать sudo как {}
 
-Couldn’t verify this screen’s latest activity because its history couldn’t be read.
-Не удалось проверить последнюю активность экрана, поскольку его история недоступна.
+Couldn’t verify this screen’s latest activity before stopping it. Try again once its history can be read.
+Не удалось проверить последнюю активность этого экрана перед его остановкой. Повторите попытку, когда история станет доступна.
 
 Couldn’t write the shared copy: {}
 Не удалось записать общую копию: {}
@@ -4557,6 +4563,9 @@ Day
 
 Days:
 Дней:
+
+Dec
+дек.
 
 Decided
 Решено
@@ -6129,6 +6138,9 @@ Favour the front app as you type and click
 
 Favoured
 С повышенным приоритетом
+
+Feb
+февр.
 
 Fedora
 Fedora
@@ -8164,6 +8176,9 @@ It’s waiting for its turn: it can run again once it has ended.
 JSON
 JSON
 
+Jan
+янв.
+
 Japanese
 Японский
 
@@ -8218,8 +8233,14 @@ Journal
 Judged
 Результат распознавания
 
+Jul
+июля
+
 Julia
 Julia
+
+Jun
+июня
 
 Just This Time
 Только сейчас
@@ -9340,6 +9361,9 @@ Mapped
 Mappings
 Сопоставления
 
+Mar
+мар.
+
 Mark
 Отметить
 
@@ -9381,6 +9405,9 @@ Match:
 
 Max
 Макс
+
+May
+мая
 
 Maybe
 Возможно
@@ -11227,6 +11254,9 @@ Notifications
 Notifications: Inbox
 Уведомления: входящие
 
+Nov
+нояб.
+
 Now
 Сейчас
 
@@ -11286,6 +11316,9 @@ OS Updates
 
 Objective-C
 Objective-C
+
+Oct
+окт.
 
 Off
 Выключено
@@ -14754,6 +14787,9 @@ Sent to {} at {}.
 
 Sent.
 Отправлено.
+
+Sep
+сент.
 
 Separated by spaces
 Через пробел
@@ -21262,6 +21298,9 @@ on battery
 on battery: it waits for power
 питание от батареи: ожидание сети питания
 
+on host {}
+на {}
+
 on this computer
 на этом компьютере
 
@@ -23928,6 +23967,9 @@ Armada удалён: {}
 
 {} words a minute · {}% right
 {} слов/мин · точность {}%
+
+{} {}, {}
+{1} {0}, {2}
 
 {} {}, {} there
 {0}, {1}-е, местное время {2}

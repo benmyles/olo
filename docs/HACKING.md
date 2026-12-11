@@ -2456,7 +2456,8 @@ week's a day, then a date), `when::day` a conversation's day heading
 ("Today", "Yesterday", "Monday", "October 12") in the person's words
 (`when::day_en` in English, for a conversation copied as text or an
 agent), `when::day_at` one set in a sentence, said whole ("today at
-1:05 PM", "yesterday at …", "Monday at …"), `when::time` in the
+1:05 PM", "yesterday at …", "Monday at …"), and `when::date_and_time`
+today's clock time or a localized month, day and time. `when::time` uses the
 Deskbar clock's 12- or 24-hour style, which `when::twenty_four_hour()`
 says: kept by the kit's watch of the settings, the windows drawn again
 when it changes, so a body reads it for nothing

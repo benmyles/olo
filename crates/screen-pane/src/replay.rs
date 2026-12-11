@@ -942,7 +942,8 @@ impl Replay {
                 kind = kind.value(*v, tr(label), Some(n));
             }
             let result = Facet::new("result", tr("Result")).value("failed", tr("Failed"), Some(self.failed)).value("ok", tr("Succeeded"), Some(self.actions.len() - self.failed));
-            let mut since = Facet::new("since", tr("Time")).any(tr("All Time"));
+            // ("Time" is English in every language: the catalogs' is a clock's time.)
+            let mut since = Facet::new("since", "Time").any(tr("All Time"));
             for (v, label, _) in TIMES {
                 since = since.value(v, tr(label), None);
             }

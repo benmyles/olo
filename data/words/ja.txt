@@ -1807,6 +1807,9 @@ Apps are waiting for logins.
 Apps get the microphone's sound as it is.
 マイクの音をそのままアプリに渡します。
 
+Apr
+4月
+
 Archive
 アーカイブ
 
@@ -2148,6 +2151,9 @@ Attachments
 
 Attach…
 添付…
+
+Aug
+8月
 
 Auth Code:
 認証コード:
@@ -4294,8 +4300,8 @@ Couldn’t upload “{}”: {}.
 Couldn’t use sudo as {}
 {} としてsudoを使えませんでした
 
-Couldn’t verify this screen’s latest activity because its history couldn’t be read.
-履歴を読み込めなかったため、この画面の最新の動作を確認できませんでした。
+Couldn’t verify this screen’s latest activity before stopping it. Try again once its history can be read.
+停止する前に、この画面の最新の動作を確認できませんでした。履歴を読み込めるようになったら、もう一度お試しください。
 
 Couldn’t write the shared copy: {}
 共有コピーを書き込めません：{}
@@ -4482,6 +4488,9 @@ Day
 
 Days:
 曜日:
+
+Dec
+12月
 
 Decided
 決定済み
@@ -6006,6 +6015,9 @@ Favour the front app as you type and click
 
 Favoured
 優先
+
+Feb
+2月
 
 Fedora
 Fedora
@@ -8023,6 +8035,9 @@ It’s waiting for its turn: it can run again once it has ended.
 JSON
 JSON
 
+Jan
+1月
+
 Japanese
 日本語
 
@@ -8077,8 +8092,14 @@ Journal
 Judged
 判定済み
 
+Jul
+7月
+
 Julia
 Julia
+
+Jun
+6月
 
 Just This Time
 今回のみ
@@ -9199,6 +9220,9 @@ Mapped
 Mappings
 割り当て
 
+Mar
+3月
+
 Mark
 マーク
 
@@ -9240,6 +9264,9 @@ Match:
 
 Max
 最大
+
+May
+5月
 
 Maybe
 未定
@@ -11086,6 +11113,9 @@ Notifications
 Notifications: Inbox
 通知：受信箱
 
+Nov
+11月
+
 Now
 現在
 
@@ -11145,6 +11175,9 @@ OSアップデート
 
 Objective-C
 Objective-C
+
+Oct
+10月
 
 Off
 オフ
@@ -14586,6 +14619,9 @@ Sent to {} at {}.
 
 Sent.
 送信しました。
+
+Sep
+9月
 
 Separated by spaces
 スペースで区切ります
@@ -20995,6 +21031,9 @@ on battery
 on battery: it waits for power
 バッテリー駆動中：電源接続待ち
 
+on host {}
+{}で
+
 on this computer
 このコンピュータで
 
@@ -23235,6 +23274,9 @@ Oloの全{1}項目のうち{0}項目を{2}で利用できます。残りは英�
 
 {} words a minute · {}% right
 毎分{}語 · 正確さ{}%
+
+{} {}, {}
+{}{}日 {}
 
 {} {}, {} there
 現地時刻：{1}日（{0}）{2}

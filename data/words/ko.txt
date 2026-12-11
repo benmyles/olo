@@ -1807,6 +1807,9 @@ Apps are waiting for logins.
 Apps get the microphone's sound as it is.
 앱에 마이크 소리를 그대로 전달합니다.
 
+Apr
+4월
+
 Archive
 보관
 
@@ -2148,6 +2151,9 @@ Attachments
 
 Attach…
 첨부…
+
+Aug
+8월
 
 Auth Code:
 인증 코드:
@@ -4294,8 +4300,8 @@ Couldn’t upload “{}”: {}.
 Couldn’t use sudo as {}
 {} 계정으로 sudo를 쓸 수 없음
 
-Couldn’t verify this screen’s latest activity because its history couldn’t be read.
-기록을 읽을 수 없어 이 화면의 최근 활동을 확인하지 못했습니다.
+Couldn’t verify this screen’s latest activity before stopping it. Try again once its history can be read.
+이 화면을 중지하기 전에 최근 활동을 확인하지 못했습니다. 기록을 읽을 수 있게 되면 다시 시도하세요.
 
 Couldn’t write the shared copy: {}
 공유 사본을 쓸 수 없습니다: {}
@@ -4482,6 +4488,9 @@ Day
 
 Days:
 요일:
+
+Dec
+12월
 
 Decided
 결정됨
@@ -6006,6 +6015,9 @@ Favour the front app as you type and click
 
 Favoured
 우선
+
+Feb
+2월
 
 Fedora
 Fedora
@@ -8023,6 +8035,9 @@ It’s waiting for its turn: it can run again once it has ended.
 JSON
 JSON
 
+Jan
+1월
+
 Japanese
 일본어
 
@@ -8077,8 +8092,14 @@ Journal
 Judged
 판정
 
+Jul
+7월
+
 Julia
 Julia
+
+Jun
+6월
 
 Just This Time
 이번만
@@ -9199,6 +9220,9 @@ Mapped
 Mappings
 매핑
 
+Mar
+3월
+
 Mark
 표시
 
@@ -9240,6 +9264,9 @@ Match:
 
 Max
 최대
+
+May
+5월
 
 Maybe
 미정
@@ -11086,6 +11113,9 @@ Notifications
 Notifications: Inbox
 알림: 받은 알림
 
+Nov
+11월
+
 Now
 지금
 
@@ -11145,6 +11175,9 @@ OS Updates
 
 Objective-C
 Objective-C
+
+Oct
+10월
 
 Off
 끔
@@ -14586,6 +14619,9 @@ Sent to {} at {}.
 
 Sent.
 보냈습니다.
+
+Sep
+9월
 
 Separated by spaces
 공백으로 구분
@@ -20995,6 +21031,9 @@ on battery
 on battery: it waits for power
 배터리 사용 중: 전원 연결 대기
 
+on host {}
+{}에서
+
 on this computer
 이 컴퓨터에서
 
@@ -23235,6 +23274,9 @@ Olo 문구 {1}개 중 {0}개가 {2}(으)로 제공됩니다. 나머지는 영어
 
 {} words a minute · {}% right
 분당 {}단어 · 정확도 {}%
+
+{} {}, {}
+{} {}일 {}
 
 {} {}, {} there
 현지 시각: {1}일({0}) {2}

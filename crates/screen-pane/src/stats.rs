@@ -11,7 +11,7 @@ use olo_kit::tr;
 use olo_kit::{
     Bounds, Child, Element, FontWeight, IntoElement, ParentElement as _, ScrollHandle, SharedString, Styled as _, WindowCx, agent, canvas, div, metrics as m, point, px,
     style::{self, c},
-    theme,
+    theme, when,
     widgets::{
         self, Graph, ScrollView, Series, StringView,
         dashboard::{self, Card, FACT_ROW, Facts, GAP},
@@ -40,13 +40,7 @@ pub(crate) fn span(ms: u64) -> String {
 
 /// When `ms` was: the time today, else the day and time.
 pub(crate) fn when(ms: u64, now: u64) -> String {
-    let t = history::clock(ms);
-    let (date, time) = (t.get(..10).unwrap_or(""), t.get(11..16).unwrap_or(""));
-    if history::midnight(ms) == history::midnight(now) {
-        time.to_owned()
-    } else {
-        format!("{date}, {time}")
-    }
+    when::date_and_time((ms / 1000) as i64, (now / 1000) as i64, when::twenty_four_hour())
 }
 
 /// "3 min ago", "just now": said again as it changes (`olo_kit::ago`), using
@@ -230,10 +224,9 @@ mod tests {
     fn when_formats_today_vs_earlier_day() {
         let now = 1_750_000_000_000u64;
         let today = when(now - 60_000, now);
-        assert_eq!(today.len(), 5, "{today}");
-        assert!(today.contains(':'));
-        let yesterday = when(now - 2 * 86_400_000, now);
-        assert!(yesterday.contains(','), "{yesterday}");
+        assert_eq!(today, when::time(((now - 60_000) / 1000) as i64, when::twenty_four_hour()));
+        let earlier = when(now - 2 * 86_400_000, now);
+        assert!(earlier.starts_with("Jun ") && earlier.contains(", "), "{earlier}");
     }
 
     #[test]
