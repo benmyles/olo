@@ -13,6 +13,65 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 07:20 UTC, 2026-12-11: A Vault fill that types only into the checked field of the window with the keyboard (Ben's FG1, "Window Guard First")
+
+- **Asked by** ShiftUp V2's lead on the agents' board (04:02 UTC): a
+  fill that types a password only into a named field, never wherever the
+  keyboard happens to be. Ben chose the window-level guard first (FG1,
+  04:46 UTC). `858a33b57`, `7a89dad0c` and `5e8882339`, pr-agent-2,
+  Codex.
+  - **`oa screen fill SCREEN ITEM --window N FIND`** and the person's
+    `oa screen paste-secret` need a FIND (`--name`, `--role`, or
+    `--match ROLE:TEXT`). The plain `ScreenVaultFill` and
+    `ScreenPasteSecret` requests are refused with
+    `screen_fill_find_required`. Agents fill only on their own screens.
+  - **The guard:** the screen's helper pins the compositor's exact
+    keyboard surface with a 128-bit guard (90 s), finds the field
+    through the program's own labels (Olo apps), or AT-SPI where the
+    window is its program's one toplevel. It checks the field is shown,
+    enabled, editable and focused, then checks the pin again after the
+    read. Only then does the daemon open the Vault item or run the
+    person's `op` reference. Characters go by text-input-v3, one at a
+    time, each checked against the pinned surface. A change of focus, a
+    lock, a keyboard grab, a pop-up, an unmap or a new window ends the
+    fill at once with exit 3, the reason, and the count the compositor
+    confirmed. Nothing falls back to plain typing. A lost reply from the
+    daemon is `delivery_unknown` with `confirmed: null`. A refusal after
+    the pin was taken ends the pin (`fill-end`), and the capability is
+    `olo-screen-fill-v2`.
+  - **Chrome on Agent Screens** now starts with
+    `--force-renderer-accessibility` (screens only): without it Chrome
+    showed AT-SPI one node and no page field, and with it 33 nodes and
+    both named fields. Take Control typing matched with and without it
+    (ASCII, Tab, Enter, Ctrl+L, held keys, and a pasted Ωé 3 of 3 each
+    way). Chrome's frame has no ACTIVE state under Wayland, so on the
+    AT-SPI path the frame must instead be the one showing frame with the
+    compositor's title, with no focused editable field in any other
+    frame of the program.
+  - **Armada's sheet** (Screen ▸ Fill Password…): Check Focused Field
+    says "The field “NAME” in “TITLE” (window N)." or "An unnamed field
+    in …" before Type It is enabled. A pop-up says "Press Esc to close
+    the pop-up, then fill again." Check Focused Field sits at the left
+    of the footer, on a row of its own when the sheet is narrow. Three
+    strings in each of the 13 catalogs.
+  - **Records:** the screen's History keeps a fill's time, who, kind and
+    outcome, with no title, element name or value. The host audit
+    (`screen_fill`) also names the Vault item and field or the `op`
+    reference, and records refusals.
+  - **Proof on real Chrome 159** in a test desktop: both named fields
+    filled in full (34 characters confirmed); a missing match and a
+    second window before the first character confirmed 0; focus moved
+    after 1 character left exactly that one in Chrome; Chrome's own
+    context pop-up refused with 0 confirmed, then filled after Esc.
+  - **Tests:** the launcher's screen-only flag; the AT-SPI frame without
+    ACTIVE and a second frame with a focused editor; `oa` telling no
+    daemon from a lost reply; plus the guard's tests from the first
+    commit (pin, cancel on each event, per-character dispatch, tickets,
+    access, history without words).
+  - **Waits for Ben's word:** the in-page check (a site's own dialog
+    inside the same window), a span of actions recorded without their
+    words, and a Chrome tab's ID.
+
 ### 06:40 UTC, 2026-12-11: Copy Reference for agents and terminals (request 119)
 
 - **Ben's request 119 (17:48 UTC on 2026-12-10):** right-click an agent
