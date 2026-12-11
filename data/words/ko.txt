@@ -3241,6 +3241,9 @@ dnf 외부에서 선택됨
 Chosen: {} takes it up at its next start.
 선택됨: {}은(는) 다음 시작 시 이 대화를 이어갑니다.
 
+Chrome Olo Starts
+Olo가 실행하는 Chrome
+
 Chrome and Slack
 Chrome 및 Slack
 
@@ -5122,6 +5125,9 @@ Down the Side
 Download
 다운로드
 
+Download Olo’s Own
+Olo 자체 사본 다운로드
+
 Download and install olo-armadad and the “oa” command
 olo-armadad와 “oa” 명령 내려받아 설치
 
@@ -6799,6 +6805,18 @@ Google
 Google (8.8.8.8)
 Google (8.8.8.8)
 
+Google Chrome
+Google Chrome
+
+Google Chrome is installed on this computer, but Olo has no copy of its own.\n\nOlo can start the installed Chrome, which your system keeps up to date, or download its own from Google into your home folder. Olo Passwords works only in Olo’s own copy.
+이 컴퓨터에 Google Chrome이 설치되어 있지만 Olo 자체 사본은 없습니다.\n\nOlo는 시스템이 최신으로 유지하는 설치된 Chrome을 실행하거나, Google에서 자체 사본을 홈 폴더에 다운로드할 수 있습니다. Olo Passwords는 Olo 자체 사본에서만 작동합니다.
+
+Google Chrome isn’t installed on this computer.
+이 컴퓨터에 Google Chrome이 설치되어 있지 않습니다.
+
+Google Chrome isn’t on this computer yet.\n\nOlo can download it from Google and keep it in your home folder, with nothing else to install.
+이 컴퓨터에는 아직 Google Chrome이 없습니다.\n\nOlo가 Google에서 다운로드해 홈 폴더에 둘 수 있으며, 다른 것은 설치할 필요가 없습니다.
+
 Google Cloud Console…
 Google Cloud 콘솔…
 
@@ -6816,6 +6834,9 @@ Google이 기존 로그인을 허용하지 않습니다. 다시 로그인하세�
 
 Google’s coding agent (agy).
 Google의 코딩 에이전트(agy)입니다.
+
+Google’s package, in /opt/google/chrome. Your system keeps it up to date. Olo Passwords doesn’t work in it.
+Google 패키지(/opt/google/chrome). 시스템이 최신으로 유지합니다. Olo Passwords는 작동하지 않습니다.
 
 Google’s service doesn’t work through it. Antigravity uses its own sign-in again: restart it if it’s running, and sign in if it asks.
 Google의 서비스는 이를 거치지 않습니다. Antigravity는 다시 자체 로그인을 사용합니다. 실행 중이면 다시 시작하고, 요청하면 로그인하세요.
@@ -7422,6 +7443,9 @@ In use: Olo's own for a {}, made from {} touches of real hands on one; it caught
 
 In use: yours, trained {} on {} touches; on touches kept back it caught {}% of palms and took {}% of fingers for palms.
 사용 중: {0}에 터치 {1}회로 학습한 내 모델. 별도 검증용 터치에서 손바닥의 {2}%를 감지했고 손가락의 {3}%를 손바닥으로 오인했습니다.
+
+In your home folder. Olo updates it every day, and Olo Passwords works in it.
+홈 폴더에 있습니다. Olo가 매일 업데이트하며 Olo Passwords가 작동합니다.
 
 In {n} days
 other: {n}일 후
@@ -10744,6 +10768,9 @@ Not connected: {}.
 Not copied from /var/tmp: {}.
 /var/tmp에서 복사하지 않은 항목: {}.
 
+Not downloaded yet: Chrome offers the download when it next starts. Olo updates it every day, and Olo Passwords works in it.
+아직 다운로드되지 않았습니다. 다음에 시작할 때 Chrome이 다운로드를 제안합니다. Olo가 매일 업데이트하며 Olo Passwords가 작동합니다.
+
 Not enough touches to learn from
 학습에 필요한 터치가 부족합니다
 
@@ -11523,6 +11550,9 @@ Olo 모듈은 로드될 때 커널을 확인하며, 이 커널에는 들어가�
 
 Olo’s own apps can then sign in with them, until Passwords locks or for 10 minutes after their last use. The keys themselves stay here.
 그러면 Passwords가 잠기거나 마지막 사용 후 10분이 지날 때까지 Olo 앱이 이 키로 로그인할 수 있습니다. 키 자체는 이 컴퓨터에 남습니다.
+
+Olo’s own copy
+Olo 자체 사본
 
 Olo’s phone service isn’t running.
 Olo 전화 서비스가 실행 중이지 않습니다.
@@ -17026,6 +17056,9 @@ The oldest was changed today.
 The oldest was last changed {n} days ago.
 other: 가장 오래된 것은 {n}일 전에 마지막으로 바뀌었습니다.
 
+The one installed on this computer
+이 컴퓨터에 설치된 것
+
 The one it started on
 처음 시작한 곳
 
@@ -18909,6 +18942,9 @@ Use Fork
 
 Use Google Drive Instead…
 대신 Google Drive 사용…
+
+Use Installed Chrome
+설치된 Chrome 사용
 
 Use Mine
 내 정보 사용

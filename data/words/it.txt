@@ -3259,6 +3259,9 @@ Selezionato al di fuori di dnf
 Chosen: {} takes it up at its next start.
 Scelta: {} la riprende al prossimo avvio.
 
+Chrome Olo Starts
+Chrome avviato da Olo
+
 Chrome and Slack
 Chrome e Slack
 
@@ -5156,6 +5159,9 @@ Lungo il lato
 Download
 Download
 
+Download Olo’s Own
+Scarica quella di Olo
+
 Download and install olo-armadad and the “oa” command
 Scarica e installa olo-armadad e il comando «oa»
 
@@ -6840,6 +6846,18 @@ Google
 Google (8.8.8.8)
 Google (8.8.8.8)
 
+Google Chrome
+Google Chrome
+
+Google Chrome is installed on this computer, but Olo has no copy of its own.\n\nOlo can start the installed Chrome, which your system keeps up to date, or download its own from Google into your home folder. Olo Passwords works only in Olo’s own copy.
+Google Chrome è installato su questo computer, ma Olo non ne ha una copia propria.\n\nOlo può avviare il Chrome installato, che il sistema tiene aggiornato, o scaricare la propria copia da Google nella tua cartella Inizio. Olo Passwords funziona solo nella copia di Olo.
+
+Google Chrome isn’t installed on this computer.
+Google Chrome non è installato su questo computer.
+
+Google Chrome isn’t on this computer yet.\n\nOlo can download it from Google and keep it in your home folder, with nothing else to install.
+Google Chrome non è ancora su questo computer.\n\nOlo può scaricarlo da Google e tenerlo nella tua cartella Inizio, senza installare altro.
+
 Google Cloud Console…
 Console di Google Cloud…
 
@@ -6857,6 +6875,9 @@ Google non accetta più le credenziali. Accedi di nuovo.
 
 Google’s coding agent (agy).
 Agente di programmazione di Google (agy).
+
+Google’s package, in /opt/google/chrome. Your system keeps it up to date. Olo Passwords doesn’t work in it.
+Il pacchetto di Google, in /opt/google/chrome. Il sistema lo tiene aggiornato. Olo Passwords non funziona al suo interno.
 
 Google’s service doesn’t work through it. Antigravity uses its own sign-in again: restart it if it’s running, and sign in if it asks.
 Il servizio di Google non funziona attraverso di esso. Antigravity usa di nuovo il proprio accesso: riavvialo se è in esecuzione e accedi se te lo chiede.
@@ -7464,6 +7485,9 @@ In uso: modello di Olo per {}, addestrato con {} tocchi di mani reali su un disp
 
 In use: yours, trained {} on {} touches; on touches kept back it caught {}% of palms and took {}% of fingers for palms.
 In uso: il tuo modello, addestrato {} su {} tocchi. Nei tocchi di prova ha riconosciuto il {}% dei palmi e scambiato il {}% delle dita per palmi.
+
+In your home folder. Olo updates it every day, and Olo Passwords works in it.
+Nella tua cartella Inizio. Olo la aggiorna ogni giorno, e Olo Passwords funziona al suo interno.
 
 In {n} days
 one: Tra {n} giorno
@@ -10791,6 +10815,9 @@ Non connesso: {}.
 Not copied from /var/tmp: {}.
 Non copiato da /var/tmp: {}.
 
+Not downloaded yet: Chrome offers the download when it next starts. Olo updates it every day, and Olo Passwords works in it.
+Non ancora scaricata: Chrome proporrà il download al prossimo avvio. Olo la aggiorna ogni giorno, e Olo Passwords funziona al suo interno.
+
 Not enough touches to learn from
 Tocchi insufficienti per l’addestramento
 
@@ -11570,6 +11597,9 @@ Il modulo di Olo verifica il kernel mentre si carica, ed è rimasto fuori da que
 
 Olo’s own apps can then sign in with them, until Passwords locks or for 10 minutes after their last use. The keys themselves stay here.
 Le app di Olo possono usarle per accedere finché Passwords non si blocca o per 10 minuti dall’ultimo uso. Le chiavi restano qui.
+
+Olo’s own copy
+Copia di Olo
 
 Olo’s phone service isn’t running.
 Il servizio telefonico di Olo non è attivo.
@@ -17091,6 +17121,9 @@ The oldest was last changed {n} days ago.
 one: Il più vecchio è stato modificato l’ultima volta {n} giorno fa.
 other: Il più vecchio è stato modificato l’ultima volta {n} giorni fa.
 
+The one installed on this computer
+Quello installato su questo computer
+
 The one it started on
 Quello usato all’avvio
 
@@ -18986,6 +19019,9 @@ Usa fork
 
 Use Google Drive Instead…
 Usa Google Drive al posto della cartella…
+
+Use Installed Chrome
+Usa quello installato
 
 Use Mine
 Usa la mia

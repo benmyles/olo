@@ -56,8 +56,36 @@ pub fn root() -> PathBuf {
 
 /// Chrome's own launcher script, if Chrome is installed.
 pub fn installed() -> Option<PathBuf> {
-    let p = root().join("current/google-chrome");
+    runnable(root().join("current/google-chrome"))
+}
+
+/// Where Google's own package (its rpm or deb) installs Chrome, for the
+/// whole computer.
+const SYSTEM: &str = "/opt/google/chrome";
+
+fn runnable(p: PathBuf) -> Option<PathBuf> {
     fs::metadata(&p).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0).then_some(p)
+}
+
+/// The Chrome installed on the computer (Google's package's launcher
+/// script), if there is one. The system keeps it up to date, and Olo
+/// can't add Olo Passwords to it: Olo lists its extension in Chrome's
+/// install folder, which is root's there.
+pub fn on_computer() -> Option<PathBuf> {
+    runnable(Path::new(SYSTEM).join("google-chrome"))
+}
+
+/// The Chrome Olo starts, if it has one to start: the one installed on
+/// the computer where the person chose it (`use_installed`, the setting:
+/// asked the first time, with no copy of Olo's own), else Olo's own copy.
+/// `true` with Olo's own.
+pub fn chosen(use_installed: bool) -> Option<(PathBuf, bool)> {
+    chosen_in(&root(), Path::new(SYSTEM), use_installed)
+}
+
+fn chosen_in(root: &Path, system: &Path, use_installed: bool) -> Option<(PathBuf, bool)> {
+    let installed = use_installed.then(|| runnable(system.join("google-chrome"))).flatten().map(|p| (p, false));
+    installed.or_else(|| runnable(root.join("current/google-chrome")).map(|p| (p, true)))
 }
 
 /// The repository's name for this computer's CPU.
@@ -675,6 +703,33 @@ Exec={exe} --incognito
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Which Chrome Olo starts: with only the computer's installed, none
+    /// (the person is asked) until they choose it; chosen, it even with a
+    /// copy of Olo's own there; chosen and since removed, Olo's own; Olo's
+    /// own as ever where not chosen.
+    #[test]
+    fn olo_starts_the_installed_chrome_once_chosen() {
+        let dir = PathBuf::from("/var/tmp").join(format!("olo-chrome-chosen-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let (root, system) = (dir.join("data/olo/chrome"), dir.join("opt/google/chrome"));
+        let script = |at: &Path| {
+            fs::create_dir_all(at).unwrap();
+            fs::write(at.join("google-chrome"), b"#!/bin/sh\n").unwrap();
+            fs::set_permissions(at.join("google-chrome"), fs::Permissions::from_mode(0o755)).unwrap();
+        };
+        let (installed, own) = (system.join("google-chrome"), root.join("current/google-chrome"));
+        script(&system);
+        assert_eq!(chosen_in(&root, &system, false), None, "not chosen yet");
+        assert_eq!(chosen_in(&root, &system, true), Some((installed.clone(), false)));
+        script(&root.join("147.0"));
+        symlink("147.0", root.join("current")).unwrap();
+        assert_eq!(chosen_in(&root, &system, true), Some((installed, false)), "chosen over Olo's own");
+        assert_eq!(chosen_in(&root, &system, false), Some((own.clone(), true)));
+        fs::remove_dir_all(&system).unwrap();
+        assert_eq!(chosen_in(&root, &system, true), Some((own, true)), "the installed one gone");
+        let _ = fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn finds_the_newest_package() {

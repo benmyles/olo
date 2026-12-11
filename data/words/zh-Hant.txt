@@ -3241,6 +3241,9 @@ Chosen outside dnf
 Chosen: {} takes it up at its next start.
 已選擇：{} 下次啟動時將繼續它。
 
+Chrome Olo Starts
+Olo 啟動的 Chrome
+
 Chrome and Slack
 Chrome 和 Slack
 
@@ -5122,6 +5125,9 @@ Down the Side
 Download
 下載
 
+Download Olo’s Own
+下載 Olo 自己的副本
+
 Download and install olo-armadad and the “oa” command
 下載並安裝 olo-armadad 和「oa」命令
 
@@ -6799,6 +6805,18 @@ Google
 Google (8.8.8.8)
 Google (8.8.8.8)
 
+Google Chrome
+Google Chrome
+
+Google Chrome is installed on this computer, but Olo has no copy of its own.\n\nOlo can start the installed Chrome, which your system keeps up to date, or download its own from Google into your home folder. Olo Passwords works only in Olo’s own copy.
+這台電腦上已安裝 Google Chrome，但 Olo 沒有自己的副本。\n\nOlo 可以啟動已安裝的 Chrome（由系統保持更新），也可以從 Google 下載自己的副本到你的個人資料夾。Olo Passwords 只能在 Olo 自己的副本中使用。
+
+Google Chrome isn’t installed on this computer.
+這台電腦上沒有安裝 Google Chrome。
+
+Google Chrome isn’t on this computer yet.\n\nOlo can download it from Google and keep it in your home folder, with nothing else to install.
+這台電腦上還沒有 Google Chrome。\n\nOlo 可以從 Google 下載它並放在你的個人資料夾中，不需要安裝其他東西。
+
 Google Cloud Console…
 Google Cloud 控制台…
 
@@ -6816,6 +6834,9 @@ Google 不再接受現有的登入憑證，請重新登入。
 
 Google’s coding agent (agy).
 Google 的程式設計代理程式（agy）。
+
+Google’s package, in /opt/google/chrome. Your system keeps it up to date. Olo Passwords doesn’t work in it.
+Google 的套件，位於 /opt/google/chrome。系統會保持其更新。Olo Passwords 無法在其中使用。
 
 Google’s service doesn’t work through it. Antigravity uses its own sign-in again: restart it if it’s running, and sign in if it asks.
 Google 的服務無法透過它運作。Antigravity 重新使用自己的登入：如果它正在執行，請重新啟動，並在需要時登入。
@@ -7422,6 +7443,9 @@ In use: Olo's own for a {}, made from {} touches of real hands on one; it caught
 
 In use: yours, trained {} on {} touches; on touches kept back it caught {}% of palms and took {}% of fingers for palms.
 目前使用您的模型，於 {} 用 {} 次觸碰訓練。在留出的測試樣本中，辨識出了 {}% 的手掌觸碰，並將 {}% 的手指觸碰誤判為手掌。
+
+In your home folder. Olo updates it every day, and Olo Passwords works in it.
+位於你的個人資料夾中。Olo 每天更新它，Olo Passwords 可在其中使用。
 
 In {n} days
 other: {n} 天後
@@ -10744,6 +10768,9 @@ Not connected: {}.
 Not copied from /var/tmp: {}.
 未從 /var/tmp 複製：{}。
 
+Not downloaded yet: Chrome offers the download when it next starts. Olo updates it every day, and Olo Passwords works in it.
+尚未下載：Chrome 下次啟動時會提供下載。Olo 每天更新它，Olo Passwords 可在其中使用。
+
 Not enough touches to learn from
 觸碰樣本不足
 
@@ -11523,6 +11550,9 @@ Olo 的模組在載入時會檢查核心，這次它沒有進入此核心。Olo 
 
 Olo’s own apps can then sign in with them, until Passwords locks or for 10 minutes after their last use. The keys themselves stay here.
 之後 Olo 自己的應用程式就能使用這些金鑰登入，直到 Passwords 鎖定或最後一次使用滿 10 分鐘為止。金鑰本身仍保留在此處。
+
+Olo’s own copy
+Olo 自己的副本
 
 Olo’s phone service isn’t running.
 Olo 電話服務未執行。
@@ -17026,6 +17056,9 @@ The oldest was changed today.
 The oldest was last changed {n} days ago.
 other: 最舊的一個上次變更是在 {n} 天前。
 
+The one installed on this computer
+這台電腦上安裝的版本
+
 The one it started on
 最初所在的位置
 
@@ -18909,6 +18942,9 @@ Use Fork
 
 Use Google Drive Instead…
 改用 Google Drive…
+
+Use Installed Chrome
+使用已安裝的 Chrome
 
 Use Mine
 使用我的

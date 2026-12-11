@@ -3241,6 +3241,9 @@ dnf以外から選択
 Chosen: {} takes it up at its next start.
 選択しました: {}は次回の起動時にこれを再開します。
 
+Chrome Olo Starts
+Oloが起動するChrome
+
 Chrome and Slack
 ChromeとSlack
 
@@ -5122,6 +5125,9 @@ Down the Side
 Download
 ダウンロード
 
+Download Olo’s Own
+Olo独自のものをダウンロード
+
 Download and install olo-armadad and the “oa” command
 olo-armadad と “oa” コマンドをダウンロードしてインストール
 
@@ -6799,6 +6805,18 @@ Google
 Google (8.8.8.8)
 Google (8.8.8.8)
 
+Google Chrome
+Google Chrome
+
+Google Chrome is installed on this computer, but Olo has no copy of its own.\n\nOlo can start the installed Chrome, which your system keeps up to date, or download its own from Google into your home folder. Olo Passwords works only in Olo’s own copy.
+このコンピューターにはGoogle Chromeがインストールされていますが、Olo独自のコピーはありません。\n\nOloは、システムが最新に保つインストール済みのChromeを起動するか、Googleから独自のコピーをホームフォルダーにダウンロードできます。Olo PasswordsはOlo独自のコピーでのみ動作します。
+
+Google Chrome isn’t installed on this computer.
+このコンピューターにはGoogle Chromeがインストールされていません。
+
+Google Chrome isn’t on this computer yet.\n\nOlo can download it from Google and keep it in your home folder, with nothing else to install.
+このコンピューターにはまだGoogle Chromeがありません。\n\nOloがGoogleからダウンロードしてホームフォルダーに置けます。ほかに何もインストールする必要はありません。
+
 Google Cloud Console…
 Google Cloudコンソール…
 
@@ -6816,6 +6834,9 @@ Googleの認証が無効になりました。もう一度サインインして�
 
 Google’s coding agent (agy).
 Googleのコーディングエージェント（agy）。
+
+Google’s package, in /opt/google/chrome. Your system keeps it up to date. Olo Passwords doesn’t work in it.
+Googleのパッケージ（/opt/google/chrome）。システムが最新に保ちます。Olo Passwordsは使えません。
 
 Google’s service doesn’t work through it. Antigravity uses its own sign-in again: restart it if it’s running, and sign in if it asks.
 Google のサービスはこれを通りません。Antigravity は再び独自のサインインを使います。実行中なら再起動し、求められたらサインインしてください。
@@ -7422,6 +7443,9 @@ In use: Olo's own for a {}, made from {} touches of real hands on one; it caught
 
 In use: yours, trained {} on {} touches; on touches kept back it caught {}% of palms and took {}% of fingers for palms.
 独自モデルを使用中です。{}に{}回のタッチで学習しました。テスト用データで手のひらの{}%を検出し、指の{}%を手のひらと誤認しました。
+
+In your home folder. Olo updates it every day, and Olo Passwords works in it.
+ホームフォルダーにあります。Oloが毎日更新し、Olo Passwordsが使えます。
 
 In {n} days
 other: {n}日後
@@ -10744,6 +10768,9 @@ Not connected: {}.
 Not copied from /var/tmp: {}.
 /var/tmpからコピーしなかったもの：{}。
 
+Not downloaded yet: Chrome offers the download when it next starts. Olo updates it every day, and Olo Passwords works in it.
+まだダウンロードされていません。次回の起動時にChromeがダウンロードを提案します。Oloが毎日更新し、Olo Passwordsが使えます。
+
 Not enough touches to learn from
 学習に必要なタッチ数が足りません
 
@@ -11523,6 +11550,9 @@ Oloのモジュールは読み込み時にカーネルを確認し、このカ�
 
 Olo’s own apps can then sign in with them, until Passwords locks or for 10 minutes after their last use. The keys themselves stay here.
 Passwordsがロックされるか、最後の使用から10分経つまで、Oloのアプリがこれらの鍵でサインインできます。鍵自体はこのコンピューターに残ります。
+
+Olo’s own copy
+Olo独自のコピー
 
 Olo’s phone service isn’t running.
 Oloの電話サービスは停止中です。
@@ -17026,6 +17056,9 @@ The oldest was changed today.
 The oldest was last changed {n} days ago.
 other: 最も古いものは {n} 日前に最後に変更されました。
 
+The one installed on this computer
+このコンピューターにインストール済みのもの
+
 The one it started on
 起動時のもの
 
@@ -18909,6 +18942,9 @@ Use Fork
 
 Use Google Drive Instead…
 Google Driveに切り替える…
+
+Use Installed Chrome
+インストール済みを使用
 
 Use Mine
 自分のを使う

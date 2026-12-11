@@ -3295,6 +3295,9 @@ Chosen outside dnf
 Chosen: {} takes it up at its next start.
 Выбрано: {} продолжит её при следующем запуске.
 
+Chrome Olo Starts
+Какой Chrome запускает Olo
+
 Chrome and Slack
 Chrome и Slack
 
@@ -5224,6 +5227,9 @@ Down the Side
 Download
 Загрузить
 
+Download Olo’s Own
+Скачать копию Olo
+
 Download and install olo-armadad and the “oa” command
 Загрузить и установить olo-armadad и команду «oa»
 
@@ -6922,6 +6928,18 @@ Google
 Google (8.8.8.8)
 Google (8.8.8.8)
 
+Google Chrome
+Google Chrome
+
+Google Chrome is installed on this computer, but Olo has no copy of its own.\n\nOlo can start the installed Chrome, which your system keeps up to date, or download its own from Google into your home folder. Olo Passwords works only in Olo’s own copy.
+Google Chrome установлен на этом компьютере, но собственной копии у Olo нет.\n\nOlo может запускать установленный Chrome, который обновляет система, или скачать собственную копию у Google в вашу домашнюю папку. Olo Passwords работает только в собственной копии Olo.
+
+Google Chrome isn’t installed on this computer.
+Google Chrome не установлен на этом компьютере.
+
+Google Chrome isn’t on this computer yet.\n\nOlo can download it from Google and keep it in your home folder, with nothing else to install.
+Google Chrome пока нет на этом компьютере.\n\nOlo может скачать его у Google и хранить в вашей домашней папке, больше ничего устанавливать не нужно.
+
 Google Cloud Console…
 Консоль Google Cloud…
 
@@ -6939,6 +6957,9 @@ Google больше не принимает эти данные входа. Во
 
 Google’s coding agent (agy).
 Агент для разработки от Google (agy).
+
+Google’s package, in /opt/google/chrome. Your system keeps it up to date. Olo Passwords doesn’t work in it.
+Пакет Google в /opt/google/chrome. Его обновляет система. Olo Passwords в нём не работает.
 
 Google’s service doesn’t work through it. Antigravity uses its own sign-in again: restart it if it’s running, and sign in if it asks.
 Служба Google через него не работает. Antigravity снова использует собственный вход: перезапустите его, если он запущен, и войдите, если он попросит.
@@ -7548,6 +7569,9 @@ In use: Olo's own for a {}, made from {} touches of real hands on one; it caught
 
 In use: yours, trained {} on {} touches; on touches kept back it caught {}% of palms and took {}% of fingers for palms.
 Сейчас используется ваша модель. Обучение: {0}, касаний: {1}. При проверке на отложенных примерах распознано {2}% касаний ладонью, ошибочно принято за ладонь {3}% касаний пальцем.
+
+In your home folder. Olo updates it every day, and Olo Passwords works in it.
+В вашей домашней папке. Olo обновляет её каждый день, и в ней работает Olo Passwords.
 
 In {n} days
 one: Через {n} день
@@ -10885,6 +10909,9 @@ Not connected: {}.
 Not copied from /var/tmp: {}.
 Не скопировано из /var/tmp: {}.
 
+Not downloaded yet: Chrome offers the download when it next starts. Olo updates it every day, and Olo Passwords works in it.
+Ещё не скачана: при следующем запуске Chrome предложит скачать её. Olo обновляет её каждый день, и в ней работает Olo Passwords.
+
 Not enough touches to learn from
 Недостаточно касаний для обучения
 
@@ -11664,6 +11691,9 @@ Olo’s module checks the kernel as it loads, and it stayed out of this one. Olo
 
 Olo’s own apps can then sign in with them, until Passwords locks or for 10 minutes after their last use. The keys themselves stay here.
 Собственные приложения Olo смогут входить с их помощью, пока Passwords не заблокируется или в течение 10 минут после последнего использования. Сами ключи остаются здесь.
+
+Olo’s own copy
+Собственная копия Olo
 
 Olo’s phone service isn’t running.
 Служба телефона Olo не запущена.
@@ -17221,6 +17251,9 @@ few: Самый старый последний раз изменён {n} дня
 many: Самый старый последний раз изменён {n} дней назад.
 other: Самый старый последний раз изменён {n} дня назад.
 
+The one installed on this computer
+Установленный на этом компьютере
+
 The one it started on
 То, с которого началась работа
 
@@ -19140,6 +19173,9 @@ Use Fork
 
 Use Google Drive Instead…
 Использовать Google Drive…
+
+Use Installed Chrome
+Использовать установленный
 
 Use Mine
 Взять мои

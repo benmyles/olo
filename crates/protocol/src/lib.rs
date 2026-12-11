@@ -1988,6 +1988,8 @@ pub struct Settings {
     pub shortcuts: Option<ShortcutSettings>,
     pub tiling: TilingSettings,
     pub tracker: TrackerSettings,
+    /// Olo's Google Chrome (Preferences ▸ Google Chrome).
+    pub chrome: ChromeSettings,
     #[serde(default = "RexSettings::deserialized_omitted")]
     pub rex: RexSettings,
     /// Screen recordings (Screenshot ▸ Record).
@@ -2644,6 +2646,19 @@ impl RexGrants {
     pub fn any(&self) -> bool {
         self.open_links || self.forward_ports || self.agent_screens || self.passwords || self.clipboard || self.ssh_keys || self.send_files || self.run_commands
     }
+}
+
+/// Olo's Google Chrome (`olo-chrome`; Preferences ▸ Google Chrome): which
+/// Chrome it starts.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct ChromeSettings {
+    /// The Chrome installed on the computer (Google's package, in
+    /// /opt/google/chrome) rather than Olo's own copy: the system keeps
+    /// it up to date, and Olo Passwords doesn't work in it. `olo-chrome`
+    /// asks the first time it starts with no copy of Olo's own and that
+    /// one there. Without it installed, Olo's own copy is started.
+    pub use_installed: bool,
 }
 
 /// Tracker's settings (Preferences ▸ Tracker).
@@ -3789,6 +3804,7 @@ impl Default for Settings {
             shortcuts: None,
             tiling: TilingSettings::default(),
             tracker: TrackerSettings::default(),
+            chrome: ChromeSettings::default(),
             rex: RexSettings::default(),
             screen_recording: ScreenRecordingSettings::default(),
             video: VideoSettings::default(),

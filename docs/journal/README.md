@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-11
 
+### Google Chrome: start the one installed on this computer
+
+*12:31* — Where Google's package is installed and Olo has no copy of its own, the offer names it and offers Use Installed Chrome or Download Olo's Own. Olo keeps the choice, and Preferences ▸ Google Chrome changes it. Olo Passwords works only in Olo's own copy, so the installed Chrome keeps its own password saving.
+
+![Google Chrome: start the one installed on this computer](2026-12-11/123138-google-chrome-start-the-one-installed-on-this-co.png)
+
 ### Touchpad: an M1 MacBook's trackpad gets the touch filter and a palm model of its own
 
 *11:54* — The touch filter now covers the M1's Apple SPI Trackpad, which Preferences offered it on while the pad was left alone. On a recording of hands on a MacBook Pro 14" (M1 Pro) Olo's MacBook model, made on M2 pads, caught 12 of 33 palms (resting palms there are mostly the size of a fingertip); the M1's own model, trained on that recording, catches all 33 and takes none of the 69 fingers. The Touch tab names the model in use.

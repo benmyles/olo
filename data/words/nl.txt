@@ -3259,6 +3259,9 @@ Buiten dnf gekozen
 Chosen: {} takes it up at its next start.
 Gekozen: {} pakt het bij de volgende start op.
 
+Chrome Olo Starts
+Chrome dat Olo start
+
 Chrome and Slack
 Chrome en Slack
 
@@ -5156,6 +5159,9 @@ Langs de zijkant
 Download
 Download
 
+Download Olo’s Own
+Olo’s eigen downloaden
+
 Download and install olo-armadad and the “oa” command
 olo-armadad en de opdracht ‘oa’ downloaden en installeren
 
@@ -6840,6 +6846,18 @@ Google
 Google (8.8.8.8)
 Google (8.8.8.8)
 
+Google Chrome
+Google Chrome
+
+Google Chrome is installed on this computer, but Olo has no copy of its own.\n\nOlo can start the installed Chrome, which your system keeps up to date, or download its own from Google into your home folder. Olo Passwords works only in Olo’s own copy.
+Google Chrome is op deze computer geïnstalleerd, maar Olo heeft geen eigen kopie.\n\nOlo kan de geïnstalleerde Chrome starten, die uw systeem bijwerkt, of een eigen kopie van Google in uw thuismap downloaden. Olo Passwords werkt alleen in Olo’s eigen kopie.
+
+Google Chrome isn’t installed on this computer.
+Google Chrome is niet op deze computer geïnstalleerd.
+
+Google Chrome isn’t on this computer yet.\n\nOlo can download it from Google and keep it in your home folder, with nothing else to install.
+Google Chrome staat nog niet op deze computer.\n\nOlo kan het bij Google downloaden en in uw thuismap bewaren, zonder verder iets te installeren.
+
 Google Cloud Console…
 Google Cloud Console…
 
@@ -6857,6 +6875,9 @@ Google accepteert de inloggegevens niet meer. Meld u opnieuw aan.
 
 Google’s coding agent (agy).
 De programmeeragent van Google (agy).
+
+Google’s package, in /opt/google/chrome. Your system keeps it up to date. Olo Passwords doesn’t work in it.
+Het pakket van Google, in /opt/google/chrome. Uw systeem houdt het bij. Olo Passwords werkt er niet in.
 
 Google’s service doesn’t work through it. Antigravity uses its own sign-in again: restart it if it’s running, and sign in if it asks.
 Googles dienst werkt er niet doorheen. Antigravity gebruikt weer zijn eigen aanmelding: herstart het als het draait, en meld u aan als het daarom vraagt.
@@ -7464,6 +7485,9 @@ In gebruik: het Olo-model voor een {}, getraind op {} echte aanrakingen op dat t
 
 In use: yours, trained {} on {} touches; on touches kept back it caught {}% of palms and took {}% of fingers for palms.
 In gebruik: uw model, getraind {} op {} aanrakingen. Bij de apart gehouden testgegevens herkende het {}% van de handpalmen en zag het {}% van de vingers aan voor handpalmen.
+
+In your home folder. Olo updates it every day, and Olo Passwords works in it.
+In uw thuismap. Olo werkt deze elke dag bij, en Olo Passwords werkt erin.
 
 In {n} days
 one: Over {n} dag
@@ -10791,6 +10815,9 @@ Niet verbonden: {}.
 Not copied from /var/tmp: {}.
 Niet gekopieerd uit /var/tmp: {}.
 
+Not downloaded yet: Chrome offers the download when it next starts. Olo updates it every day, and Olo Passwords works in it.
+Nog niet gedownload: Chrome biedt de download aan bij de volgende start. Olo werkt deze elke dag bij, en Olo Passwords werkt erin.
+
 Not enough touches to learn from
 Te weinig aanrakingen om van te leren
 
@@ -11570,6 +11597,9 @@ Olo’s module controleert de kernel bij het laden en is buiten deze gebleven. O
 
 Olo’s own apps can then sign in with them, until Passwords locks or for 10 minutes after their last use. The keys themselves stay here.
 Olo’s eigen apps kunnen er dan mee aanmelden, totdat Passwords vergrendelt of tot 10 minuten na het laatste gebruik. De sleutels zelf blijven hier.
+
+Olo’s own copy
+Olo’s eigen kopie
 
 Olo’s phone service isn’t running.
 De telefoondienst van Olo is niet actief.
@@ -17091,6 +17121,9 @@ The oldest was last changed {n} days ago.
 one: Het oudste is {n} dag geleden voor het laatst gewijzigd.
 other: Het oudste is {n} dagen geleden voor het laatst gewijzigd.
 
+The one installed on this computer
+De versie die op deze computer is geïnstalleerd
+
 The one it started on
 Die bij de start
 
@@ -18986,6 +19019,9 @@ Fork gebruiken
 
 Use Google Drive Instead…
 In plaats daarvan Google Drive gebruiken…
+
+Use Installed Chrome
+Geïnstalleerde gebruiken
 
 Use Mine
 Mijne gebruiken

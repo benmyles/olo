@@ -3259,6 +3259,9 @@ Außerhalb von dnf gewählt
 Chosen: {} takes it up at its next start.
 Gewählt: {} nimmt sie beim nächsten Start auf.
 
+Chrome Olo Starts
+Von Olo gestartetes Chrome
+
 Chrome and Slack
 Chrome und Slack
 
@@ -5156,6 +5159,9 @@ Seitlich entlang
 Download
 Download
 
+Download Olo’s Own
+Olos eigene laden
+
 Download and install olo-armadad and the “oa” command
 olo-armadad und den Befehl „oa“ herunterladen und installieren
 
@@ -6840,6 +6846,18 @@ Google
 Google (8.8.8.8)
 Google (8.8.8.8)
 
+Google Chrome
+Google Chrome
+
+Google Chrome is installed on this computer, but Olo has no copy of its own.\n\nOlo can start the installed Chrome, which your system keeps up to date, or download its own from Google into your home folder. Olo Passwords works only in Olo’s own copy.
+Google Chrome ist auf diesem Computer installiert, aber Olo hat keine eigene Kopie.\n\nOlo kann das installierte Chrome starten, das Ihr System aktuell hält, oder eine eigene Kopie von Google in Ihren Benutzerordner herunterladen. Olo Passwords funktioniert nur in Olos eigener Kopie.
+
+Google Chrome isn’t installed on this computer.
+Google Chrome ist auf diesem Computer nicht installiert.
+
+Google Chrome isn’t on this computer yet.\n\nOlo can download it from Google and keep it in your home folder, with nothing else to install.
+Google Chrome ist noch nicht auf diesem Computer.\n\nOlo kann es von Google herunterladen und in Ihrem Benutzerordner ablegen, ohne dass sonst etwas installiert werden muss.
+
 Google Cloud Console…
 Google Cloud Console …
 
@@ -6857,6 +6875,9 @@ Google nimmt seine Anmeldung nicht mehr an: Melden Sie sich erneut an.
 
 Google’s coding agent (agy).
 Der Coding-Agent von Google (agy).
+
+Google’s package, in /opt/google/chrome. Your system keeps it up to date. Olo Passwords doesn’t work in it.
+Googles Paket, in /opt/google/chrome. Ihr System hält es aktuell. Olo Passwords funktioniert darin nicht.
 
 Google’s service doesn’t work through it. Antigravity uses its own sign-in again: restart it if it’s running, and sign in if it asks.
 Googles Dienst funktioniert nicht über ihn. Antigravity nutzt wieder seine eigene Anmeldung: Starten Sie es neu, wenn es läuft, und melden Sie sich an, wenn es danach fragt.
@@ -7464,6 +7485,9 @@ In Gebrauch: Olos eigenes für ein {}, aus {} Berührungen echter Hände darauf;
 
 In use: yours, trained {} on {} touches; on touches kept back it caught {}% of palms and took {}% of fingers for palms.
 In Gebrauch: Ihres, trainiert {} mit {} Berührungen; bei zurückgehaltenen Berührungen erkannte es {} % der Handflächen und hielt {} % der Finger für Handflächen.
+
+In your home folder. Olo updates it every day, and Olo Passwords works in it.
+In Ihrem Benutzerordner. Olo aktualisiert sie täglich, und Olo Passwords funktioniert darin.
 
 In {n} days
 one: In {n} Tag
@@ -10791,6 +10815,9 @@ Nicht verbunden: {}.
 Not copied from /var/tmp: {}.
 Nicht aus /var/tmp kopiert: {}.
 
+Not downloaded yet: Chrome offers the download when it next starts. Olo updates it every day, and Olo Passwords works in it.
+Noch nicht heruntergeladen: Chrome bietet den Download beim nächsten Start an. Olo aktualisiert sie täglich, und Olo Passwords funktioniert darin.
+
 Not enough touches to learn from
 Nicht genug Berührungen zum Lernen
 
@@ -11570,6 +11597,9 @@ Olos Modul prüft den Kernel beim Laden und ist aus diesem draußen geblieben. O
 
 Olo’s own apps can then sign in with them, until Passwords locks or for 10 minutes after their last use. The keys themselves stay here.
 Olos eigene Apps können sich dann damit anmelden, bis Passwords sich sperrt oder 10 Minuten nach der letzten Nutzung. Die Schlüssel selbst bleiben hier.
+
+Olo’s own copy
+Olos eigene Kopie
 
 Olo’s phone service isn’t running.
 Olos Telefondienst läuft nicht.
@@ -17091,6 +17121,9 @@ The oldest was last changed {n} days ago.
 one: Die älteste wurde zuletzt vor {n} Tag geändert.
 other: Die älteste wurde zuletzt vor {n} Tagen geändert.
 
+The one installed on this computer
+Das auf diesem Computer installierte
+
 The one it started on
 Der, auf dem es gestartet ist
 
@@ -18986,6 +19019,9 @@ Fork verwenden
 
 Use Google Drive Instead…
 Stattdessen Google Drive verwenden …
+
+Use Installed Chrome
+Installiertes verwenden
 
 Use Mine
 Meine nehmen

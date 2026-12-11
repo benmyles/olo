@@ -4706,7 +4706,10 @@ Pro 14" (M1 Pro, 2021: J314s)". What met an agent working on it:
   /var/tmp/…/tree HEAD`, the diff applied, a local
   `.cargo/config.toml` copied in so the flags match), built with
   `CARGO_TARGET_DIR` set to the main `target` so nothing already built
-  is built again; the worktree is removed after.
+  is built again; the worktree is removed after. One test fails there
+  and only there: olo-xdg's `each_set_draws_other_peoples_marks_itself`
+  finds icons beside the binary, in the main checkout's `data/`, and
+  compares them with the worktree's.
 
 ## Working with the repository
 

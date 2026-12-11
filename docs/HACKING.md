@@ -9135,8 +9135,9 @@ Preferences menu does this); with no argument a launcher lists them.
 `olo_xdg::apps` (a unit test keeps them in step with `panel::Panel`):
 the desktop's panels (`PREFERENCE_PANELS`, `Panel::ALL`: Sound, Display,
 Network…) and the apps' panes (`APP_PANES`, `Panel::APPS`: Agent
-Screens, Calendar, Mail, Olo Doctor, Olo Rex Client, Passwords,
-StyledEdit, Telegram, Terminal, Token Pool, Tracker, Viewer, Weather).
+Screens, Calendar, Google Chrome, Mail, Olo Doctor, Olo Rex Client,
+Passwords, StyledEdit, Telegram, Terminal, Token Pool, Tracker, Viewer,
+Weather).
 The launcher shows the panels, then the panes under an "Applications"
 heading; Deskbar's Preferences menu the panels, then Applications ▸
 (the panes of the apps that are installed); the palette finds both.
@@ -9149,10 +9150,10 @@ A pane has **sections down its left** (`Panel::sections`: the kit's
 beside them, with Defaults and Revert for that page alone (`Page::reset`
 puts back what the page in sight shows and nothing of another
 section's). A section is a `panel::Page`: the app's own (`Page::Rex`,
-`Page::Terminal`, `Page::Tracker`), or one the desktop has too, shown
-there as it is in its own panel: a whole panel (`Page::Whole`: Default
-Apps in Tracker's, Viewer's and StyledEdit's panes; AirPlay in
-Viewer's), some of Integrations' accounts (`Page::Accounts`: Mail's
+`Page::Terminal`, `Page::Tracker`, `Page::Chrome`), or one the desktop
+has too, shown there as it is in its own panel: a whole panel
+(`Page::Whole`: Default Apps in Tracker's, Google Chrome's, Viewer's
+and StyledEdit's panes; AirPlay in Viewer's), some of Integrations' accounts (`Page::Accounts`: Mail's
 Google and Fastmail, Terminal's GitHub; one account alone has no tab
 over it), some of AI's boxes (`Page::Ai`: Weather's, Calendar's and
 Mail's assistant), Security's Passwords tab (`Page::Passwords`). The
@@ -9165,6 +9166,7 @@ own sections come first. A pane of one section has no sidebar
 | Olo Rex Client | General (notifications, typing on hosts), Appearance (text size, colours, tabs), Agents (Keep It Going), Hosts (each host and what it may do here) |
 | Terminal | General (worktrees, sudo's window, command suggestions), Appearance, Coding Agents, GitHub |
 | Tracker | Windows, Default Apps |
+| Google Chrome | General (which Chrome Olo starts), Default Apps |
 | Mail, Calendar | Accounts, Assistant |
 | Telegram | Account, Notifications |
 | Viewer | Default Apps, AirPlay |
@@ -26692,6 +26694,31 @@ running one and becomes `current` for the next start (the one it
 replaced is kept, as Chrome reads its files as it runs; older ones go;
 `.updating` keeps it to one at a time). Test it with a fixture HOME (`tsession run NAME HOME=… XDG_DATA_HOME=…
 target/debug/olo-chrome`), never Ben's profile.
+
+Where Google's own package installed Chrome for the whole computer
+(`/opt/google/chrome/google-chrome`, `install::on_computer`) and Olo has
+no copy of its own, the window offers both: Cancel, Download Olo’s Own,
+and Use Installed Chrome (the default, Return's). Use Installed Chrome
+sets `chrome.use_installed` in Olo's settings (on a thread, then starts
+that Chrome), and from then on `olo-chrome` starts the installed Chrome
+without asking (`install::chosen`; the settings are asked of app_server
+only where that Chrome is installed). It gets Olo's profile defaults
+(`prefs.rs`) but not Passwords: Olo lists the extension in Chrome's
+install folder (`extension.rs`), which is root's there. So its profile
+keeps Chrome's own password saving: `prefs::apply` with `passwords`
+false leaves `credentials_enable_service` and
+`profile.password_manager_enabled` alone and marks the profile
+`.olo-chrome-saves`; when Olo's own copy first starts on that profile,
+it turns both off (where Chrome's settings left them unset) and removes
+the mark. It gets no daily
+update either, as the system's package manager updates it, and no icons
+or `google-chrome.desktop` of Olo's, so an entry the person wrote stays
+as it is. Preferences ▸ Google Chrome (`chrome.rs`) changes the choice
+both ways: two radio buttons, Olo's own copy and the one installed on
+this computer, the second dimmed where none is. With the setting on and
+the installed Chrome removed, Olo's own copy is started, or offered.
+(Until 2026-12-11 `olo-chrome` saw only its own copy and offered a
+download on a computer that had Chrome.)
 
 With a Chrome already running on the profile folder (its
 `SingletonLock`, `host-pid`, naming a live process on this computer),
