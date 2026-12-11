@@ -19022,15 +19022,16 @@ What it looks for:
 - **Olo's Wi-Fi healer** (below) missing, out of date or stopped, on a
   machine whose Wi-Fi chip needs it (brcmfmac): installed as a root-owned
   copy, with its unit and NetworkManager's setting for the chip.
-- **A second graphics card kept awake** (AMD or NVIDIA reporting
-  `boot_vga=0` and `power/control=on`): Let It Sleep sets
-  `power/control` to `auto` when another PCI GPU has a positive boot
-  marker. Doctor writes `72-olo-idle-gpu.rules` on that machine for the
-  specific PCI devices it changed. The rule checks the original boot
-  evidence and skips any target with a DRM boot marker at the next
-  startup. It can set an unbound card once the boot GPU's DRM
-  card appears. On the ThinkPad P1 Gen 9 the RTX PRO 2000 went from D0
-  to D3cold.
+- **A second graphics card kept awake** (AMD or NVIDIA with
+  `power/control=on`): Let It Sleep sets `power/control` to `auto`
+  when another PCI GPU has a positive boot marker. A VGA card must
+  report `boot_vga=0`. A 3D controller or another non-VGA display
+  device qualifies by class. A card with its own DRM boot marker
+  is skipped. Doctor writes `72-olo-idle-gpu.rules` on that machine
+  for the specific PCI devices it changed, checking the same
+  evidence at startup. It can set an unbound card once the boot
+  GPU's DRM card appears. On the ThinkPad P1 Gen 9 the RTX PRO 2000
+  went from D0 to D3cold.
 - **NVIDIA's console on cards with no display** (`nvidia_console`:
   `nvidia_drm`'s `fbdev` reads Y, as it comes, on a laptop's second
   card, there to compute). The console shows nothing there, and
@@ -19049,7 +19050,7 @@ What it looks for:
   driver's, not the one the computer started on, with a DRM card of
   its own and no connector on it (one that can't be read isn't
   known); and a positive boot marker on another vendor's device. Each
-  NVIDIA device must also report `boot_vga=0`. Then
+  NVIDIA device must also pass the secondary GPU check above. Then
   the running module's own word decides: off, fine; the option kept
   since this start, fine, "from the next start"; kept from before
   this start and still on, said ("isn't in force": another option

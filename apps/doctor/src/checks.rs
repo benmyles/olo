@@ -3676,8 +3676,8 @@ struct Pci {
     vendor: u16,
     /// Its driver's name, if one has it.
     driver: Option<String>,
-    /// This PCI device explicitly reports it is not the VGA boot device.
-    not_boot_vga: bool,
+    /// The secondary-device match, usable with a positive marker on another GPU.
+    secondary_match: Option<SecondaryGpuMatch>,
     product: Option<u16>,
     power_control: Option<String>,
 }
@@ -3702,6 +3702,49 @@ impl Pci {
     }
 }
 
+/// The attribute a secondary GPU must match both now and at boot.
+#[derive(Clone, Copy)]
+enum SecondaryGpuMatch {
+    VgaZero,
+    Class(u32),
+}
+
+impl SecondaryGpuMatch {
+    fn read(dir: &Path, class: u32) -> Option<Self> {
+        // Linux exposes boot_vga only for the two VGA classes.
+        let candidate = match class >> 8 {
+            0x0300 | 0x0001 => {
+                if read(&dir.join("boot_vga"))?.trim() != "0" {
+                    return None;
+                }
+                Self::VgaZero
+            }
+            _ => Self::Class(class),
+        };
+        // A DRM boot marker on the device takes priority over its class
+        // or VGA flag. An unbound device has no DRM directory yet.
+        match std::fs::read_dir(dir.join("drm")) {
+            Ok(entries) => {
+                for entry in entries {
+                    if entry.ok()?.path().join("boot_display").try_exists().ok()? {
+                        return None;
+                    }
+                }
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => return None,
+        }
+        Some(candidate)
+    }
+
+    fn attribute(self) -> (&'static str, String) {
+        match self {
+            Self::VgaZero => ("boot_vga", "0".into()),
+            Self::Class(class) => ("class", format!("0x{class:06x}")),
+        }
+    }
+}
+
 fn pci_devices(fs: &Path) -> Vec<Pci> {
     let hex = |p: &Path| read(p).and_then(|s| u32::from_str_radix(s.trim().trim_start_matches("0x"), 16).ok());
     let mut out: Vec<Pci> = std::fs::read_dir(fs.join("sys/bus/pci/devices"))
@@ -3711,13 +3754,14 @@ fn pci_devices(fs: &Path) -> Vec<Pci> {
         .filter_map(|e| {
             let dir = e.path();
             let class = hex(&dir.join("class"))?;
+            let vendor = hex(&dir.join("vendor"))? as u16;
             let display = class >> 16 == 0x03;
             Some(Pci {
                 address: e.file_name().to_string_lossy().into_owned(),
                 class,
-                vendor: hex(&dir.join("vendor"))? as u16,
+                vendor,
                 driver: std::fs::read_link(dir.join("driver")).ok().and_then(|d| d.file_name().map(|n| n.to_string_lossy().into_owned())),
-                not_boot_vga: display && read(&dir.join("boot_vga")).is_some_and(|s| s.trim() == "0"),
+                secondary_match: (display && matches!(vendor, 0x10de | 0x1002)).then(|| SecondaryGpuMatch::read(&dir, class)).flatten(),
                 product: display.then(|| hex(&dir.join("device")).and_then(|n| u16::try_from(n).ok())).flatten(),
                 power_control: read(&dir.join("power/control")).map(|s| s.trim().to_owned()),
                 dir,
@@ -3757,14 +3801,15 @@ fn idle_gpu_rule(primary: &Pci, marker: olo_boot_gpu::BootMarker, second: &[&Pci
         let slot = rule_pci_address(&p.address)?;
         let product = p.product?;
         let vendor = p.vendor;
+        let (key, value) = p.secondary_match?.attribute();
         let path = format!("/sys/bus/pci/devices/{slot}");
         let target = format!(r#"TEST!="{path}/drm/*/boot_display", TEST=="{path}/power/control", ATTR{{[pci/{slot}]power/control}}="auto""#);
         writeln!(
             rules,
-            r#"{event}, KERNELS=="{boot}", {proof}, ATTR{{[pci/{slot}]vendor}}=="0x{vendor:04x}", ATTR{{[pci/{slot}]device}}=="0x{product:04x}", ATTR{{[pci/{slot}]boot_vga}}=="0", {target}"#
+            r#"{event}, KERNELS=="{boot}", {proof}, ATTR{{[pci/{slot}]vendor}}=="0x{vendor:04x}", ATTR{{[pci/{slot}]device}}=="0x{product:04x}", ATTR{{[pci/{slot}]{key}}}=="{value}", {target}"#
         )
         .expect("write to the rule string");
-        writeln!(rules, r#"{event}, KERNELS=="{slot}", {proof}, ATTRS{{vendor}}=="0x{vendor:04x}", ATTRS{{device}}=="0x{product:04x}", ATTRS{{boot_vga}}=="0", {target}"#)
+        writeln!(rules, r#"{event}, KERNELS=="{slot}", {proof}, ATTRS{{vendor}}=="0x{vendor:04x}", ATTRS{{device}}=="0x{product:04x}", ATTRS{{{key}}}=="{value}", {target}"#)
             .expect("write to the rule string");
     }
     Some(rules)
@@ -3774,7 +3819,7 @@ fn idle_gpu_rule(primary: &Pci, marker: olo_boot_gpu::BootMarker, second: &[&Pci
 /// preference doesn't tell us which card to change as root.
 fn idle_gpu(roots: &Roots, pcis: &[Pci], boot: Option<(&Pci, olo_boot_gpu::BootMarker)>, r: &mut Report) {
     let Some((primary, marker)) = boot else { return };
-    let second: Vec<&Pci> = pcis.iter().filter(|p| p.display() && p.address != primary.address && p.not_boot_vga && p.power_control.is_some() && matches!(p.vendor, 0x10de | 0x1002)).collect();
+    let second: Vec<&Pci> = pcis.iter().filter(|p| p.address != primary.address && p.secondary_match.is_some() && p.power_control.is_some()).collect();
     if second.is_empty() {
         return;
     }
@@ -3974,7 +4019,7 @@ fn nvidia_console(roots: &Roots, pcis: &[Pci], boot: Option<&Pci>, r: &mut Repor
     if boot.is_none_or(|p| p.vendor == 0x10de) {
         return;
     }
-    let all_without_display = nvidias.iter().all(|p| p.not_boot_vga && p.driver.as_deref() == Some("nvidia") && no_connectors(p).unwrap_or(false));
+    let all_without_display = nvidias.iter().all(|p| p.secondary_match.is_some() && p.driver.as_deref() == Some("nvidia") && no_connectors(p).unwrap_or(false));
     let Some(card) = nvidias.first().filter(|_| all_without_display) else { return };
     r.findings.push(Finding {
         id: format!("gpu:console:{}", card.address),
@@ -8873,7 +8918,7 @@ mod tests {
         let (boot, second, other) = ("0000:02:00.0", "0000:01:00.0", "0000:03:00.0");
         card(boot, "card1", "0x038000", "0x1002", "0x150e");
         card(second, "card0", "0x030000", "0x10de", "0x2d55");
-        card(other, "card2", "0x038000", "0x1002", "0x1001");
+        card(other, "card2", "0x030000", "0x1002", "0x1001");
         std::fs::write(pci.join(second).join("boot_vga"), "0").unwrap();
         std::os::unix::fs::symlink(sys.join("bus/pci/drivers/nvidia"), pci.join(second).join("driver")).unwrap();
         let panel = drm.join("card1/card1-eDP-1");
@@ -8886,9 +8931,14 @@ mod tests {
         std::fs::write(module.join("parameters/fbdev"), "Y").unwrap();
         let console_id = format!("gpu:console:{second}");
 
+        let old_rule = r#"ACTION=="add|bind", SUBSYSTEM=="pci", ATTR{vendor}=="0x1002", ATTR{class}=="0x03*", ATTR{boot_vga}!="1", TEST=="power/control", ATTR{power/control}="auto""#;
+        let installed = fs.join(IDLE_GPU_RULE_PATH);
+        std::fs::create_dir_all(installed.parent().unwrap()).unwrap();
+        std::fs::write(&installed, old_rule).unwrap();
         let report = scan(&roots);
         assert!(report.find("gpu:idle").is_none());
         assert!(report.find(&console_id).is_none());
+        assert_eq!(std::fs::read_to_string(&installed).unwrap(), old_rule);
 
         std::fs::write(drm.join("card1/boot_display"), "1").unwrap();
         // A negative VGA flag on the DRM boot device cannot make it a target.
@@ -8916,6 +8966,57 @@ mod tests {
         let report = scan(&roots);
         assert!(report.find("gpu:idle").is_none());
         assert!(report.find(&console_id).is_none());
+    }
+
+    #[test]
+    fn a_non_vga_secondary_gets_the_same_live_and_saved_power_setting() {
+        let (fs, roots) = machine("non-vga-secondary");
+        let sys = fs.join("sys");
+        let pci = sys.join("bus/pci/devices");
+        let drm = sys.join("class/drm");
+        std::fs::create_dir_all(&drm).unwrap();
+        let (boot, second) = ("0000:00:02.0", "0000:01:00.0");
+        for (slot, name, vendor) in [(boot, "card0", "0x8086"), (second, "card1", "0x10de")] {
+            let device = pci.join(slot);
+            let card = device.join("drm").join(name);
+            std::fs::create_dir_all(&card).unwrap();
+            std::fs::create_dir_all(device.join("power")).unwrap();
+            std::fs::write(device.join("power/control"), "on").unwrap();
+            std::fs::write(device.join("vendor"), vendor).unwrap();
+            std::os::unix::fs::symlink(&device, card.join("device")).unwrap();
+            std::os::unix::fs::symlink(&card, drm.join(name)).unwrap();
+        }
+        std::fs::write(pci.join(boot).join("class"), "0x030000").unwrap();
+        std::fs::write(pci.join(boot).join("boot_vga"), "1").unwrap();
+        std::fs::write(pci.join(second).join("device"), "0x2d55").unwrap();
+
+        for class in ["0x030200", "0x038000"] {
+            std::fs::write(pci.join(second).join("class"), class).unwrap();
+            let report = scan(&roots);
+            let fix = report.find("gpu:idle").and_then(|f| f.fix.as_ref()).expect("Let It Sleep for a non-VGA secondary");
+            assert_eq!(fix.label, "Let It Sleep");
+            let [Step::WriteFile { path, content, .. }, Step::WriteSysfs { path: control, value }] = fix.steps.as_slice() else {
+                panic!("expected one rule and one immediate target, got {:?}", fix.steps);
+            };
+            assert_eq!(path, Path::new("/etc/udev/rules.d/72-olo-idle-gpu.rules"));
+            assert_eq!(control, &PathBuf::from(format!("/sys/bus/pci/devices/{second}/power/control")));
+            assert_eq!(value, "auto");
+            let rules: Vec<_> = content.lines().filter(|line| line.starts_with("ACTION")).collect();
+            assert_eq!(rules.len(), 2);
+            assert!(rules[0].contains(&format!("KERNELS==\"{boot}\"")));
+            assert!(rules[0].contains(&format!("ATTR{{[pci/{second}]class}}==\"{class}\"")));
+            assert!(rules[1].contains(&format!("KERNELS==\"{second}\"")));
+            assert!(rules[1].contains(&format!("ATTRS{{class}}==\"{class}\"")));
+            for line in rules {
+                assert!(line.contains(&format!("ATTR{{[pci/{boot}]boot_vga}}==\"1\"")));
+                assert!(line.contains(&format!("TEST!=\"/sys/bus/pci/devices/{second}/drm/*/boot_display\"")));
+                assert!(line.ends_with(&format!("ATTR{{[pci/{second}]power/control}}=\"auto\"")));
+            }
+        }
+        std::fs::write(drm.join("card1/boot_display"), "1").unwrap();
+        let report = scan(&roots);
+        assert!(report.find("gpu:idle").is_none());
+        assert_eq!(std::fs::read_to_string(pci.join(second).join("power/control")).unwrap(), "on");
     }
 
     #[test]
@@ -9077,6 +9178,9 @@ mod tests {
         };
         card("0000:00:02.0", "0x8086", "1", "xe", "card0");
         card("0000:01:00.0", "0x10de", "0", "nvidia", "card1");
+        w(&format!("{pci}/0000:01:00.0/class"), "0x030200\n");
+        std::fs::remove_file(fs.join(format!("{pci}/0000:01:00.0/boot_vga"))).unwrap();
+        let boot_marker = fs.join(format!("{pci}/0000:01:00.0/drm/card1/boot_display"));
         let id = "gpu:console:0000:01:00.0";
         // The module isn't loaded: nothing to say.
         assert!(scan(&roots).find(id).is_none());
@@ -9095,6 +9199,11 @@ mod tests {
         assert_eq!((fix.label.as_str(), fix.root), ("Turn Off the Console", true));
         assert_eq!(fix.steps, vec![Step::WriteFile { path: "/etc/modprobe.d/olo-nvidia-console.conf".into(), content: NVIDIA_CONSOLE.into(), mode: 0o644 }]);
         assert!(NVIDIA_CONSOLE.lines().any(|l| l == "options nvidia_drm fbdev=0"));
+        // Protect a card that declares its own boot marker, even when
+        // its DRM class link has not appeared in the inventory yet.
+        std::fs::write(&boot_marker, "1").unwrap();
+        assert!(scan(&roots).find(id).is_none());
+        std::fs::remove_file(&boot_marker).unwrap();
         // Not on what isn't known for certain. The module on its way
         // out (its cards' DRM devices go first: as on 2026-11-20):
         w("sys/module/nvidia_drm/initstate", "going\n");
