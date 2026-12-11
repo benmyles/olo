@@ -105,6 +105,8 @@ pub struct Shown {
     /// The person is one of its guests: what they've answered (not yet,
     /// too). None: it isn't an invitation of theirs.
     pub going: Option<olo_calendar::event::Answer>,
+    /// The account may change the organizer’s event fields.
+    pub editable: bool,
     /// Takes no time (shown lighter).
     pub free: bool,
 }
@@ -145,6 +147,7 @@ struct Said {
     location: Arc<str>,
     tentative: bool,
     going: Option<olo_calendar::event::Answer>,
+    editable: bool,
     free: bool,
 }
 
@@ -238,13 +241,17 @@ impl Book {
                     if !keep(e) {
                         return None;
                     }
-                    let mine = address.filter(|address| e.organizer.as_ref().is_none_or(|o| !o.address.eq_ignore_ascii_case(address)))
-                        .and_then(|address| e.attendees.iter().find(|p| p.address.eq_ignore_ascii_case(address)));
+                    let organizer = e.organizer.as_ref().or(stored.event.organizer.as_ref());
+                    let organizes = organizer.is_some_and(|o| address.is_some_and(|address| o.address.eq_ignore_ascii_case(address)));
+                    let mine = address.filter(|_| !organizes).and_then(|address| e.attendees.iter().find(|p| p.address.eq_ignore_ascii_case(address)));
+                    let invited = mine.is_some() || address.is_some_and(|address| stored.event.attendees.iter().any(|p| p.address.eq_ignore_ascii_case(address)));
+                    let editable = cal.kept.writable && (organizes || (organizer.is_none() && !invited));
                     Some(Said {
                         title: Arc::from(if e.summary.trim().is_empty() { "(No title)" } else { e.summary.trim() }),
                         location: Arc::from(e.location.trim()),
                         tentative: e.status == Status::Tentative,
                         going: mine.map(|p| p.answer),
+                        editable,
                         free: e.free,
                     })
                 };
@@ -269,6 +276,7 @@ impl Book {
                         repeats,
                         tentative: it.tentative,
                         going: it.going,
+                        editable: it.editable,
                         free: it.free,
                     });
                 }
@@ -342,7 +350,7 @@ mod tests {
     fn what_the_person_answered() {
         let zone = TimeZone::get("Europe/Amsterdam").unwrap();
         let at = |h: u8, more: &str| format!("DTSTART;TZID=Europe/Amsterdam:20261118T{h:02}0000\nDTEND;TZID=Europe/Amsterdam:20261118T{h:02}3000\n{more}");
-        let work = kept(
+        let mut work = kept(
             "Work",
             None,
             &[
@@ -352,6 +360,7 @@ mod tests {
                 &at(12, "SUMMARY:Others\nATTENDEE;PARTSTAT=ACCEPTED:mailto:kim@example.org"),
             ],
         );
+        work.writable = true;
         let book = Book::new(vec![Arc::new(Cal::read(work))], &["a".to_owned()]);
         let day = jiff::civil::date(2026, 11, 18);
         let accounts = [("a".to_owned(), "me@example.org".to_owned()), ("b".to_owned(), "dana@example.org".to_owned())];
@@ -359,6 +368,7 @@ mod tests {
         use olo_calendar::event::Answer;
         let going: Vec<(&str, Option<Answer>)> = shown.iter().map(|s| (&*s.title, s.going)).collect();
         assert_eq!(going, [("Mine", None), ("Asked", Some(Answer::NotYet)), ("Declined", Some(Answer::No)), ("Others", None)]);
+        assert_eq!(shown.iter().map(|occurrence| occurrence.editable).collect::<Vec<_>>(), [true, false, false, true]);
     }
 
     #[test]

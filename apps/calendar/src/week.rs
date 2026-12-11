@@ -627,7 +627,7 @@ pub fn view(v: &mut Calendar, cx: &mut Cx<Calendar>) -> Element {
                     // Its bottom edge drags its end, where it ends on this
                     // day (and its calendar can be written to).
                     let ends_here = s.end.date() == day || s.end == layout::day_of(layout::day_number(day) + 1).at(0, 0, 0, 0);
-                    if ends_here && v.changeable(&s.key()) {
+                    if ends_here && s.editable {
                         let grip = Bounds::from_corners(point(r.left(), r.bottom() - px(GRIP.min(tall / 3.0))), r.bottom_right());
                         g.set_cursor_style(olo_kit::CursorStyle::ResizeUpDown, grip);
                         grips.push((grip, s.key(), day));

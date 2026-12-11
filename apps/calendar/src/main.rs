@@ -693,17 +693,16 @@ impl Calendar {
         }
     }
 
-    /// Whether the occurrence may be changed: its calendar can be
-    /// written to.
+    /// Whether the account can edit the organizer’s fields for this occurrence.
     pub fn changeable(&self, key: &Key) -> bool {
-        self.book.cals.get(key.0).is_some_and(|c| c.kept.writable)
+        self.shown.iter().find(|s| s.key() == *key).is_some_and(|s| s.editable)
     }
 
     /// The occurrence moved to start at `start` (the person's clock), as
     /// long as it was: a change as the editor's Save makes it (a
     /// repeating event's asks: only this one, or all).
     fn move_event(&mut self, key: &Key, start: jiff::civil::DateTime, cx: &mut Cx<Self>) {
-        let Some(shown) = self.shown.iter().find(|s| s.key() == *key).cloned() else { return };
+        let Some(shown) = self.shown.iter().find(|s| s.editable && s.key() == *key).cloned() else { return };
         let Some(opening) = self.opening_of(key) else { return };
         let Ok(by) = start.since(shown.start) else { return };
         if by.is_zero() {
@@ -880,7 +879,7 @@ impl Calendar {
                             end: s.end,
                             all_day: s.all_day,
                             calendar: self.book.cals.get(s.cal).map(|c| c.kept.name.clone()).unwrap_or_default(),
-                            read_only: !self.changeable(&s.key()),
+                            read_only: !s.editable,
                         });
                     }
                 }
@@ -1204,7 +1203,7 @@ impl Calendar {
     /// The occurrence made to end at `end` (the person's clock), starting
     /// when it did: a change as the editor's Save makes it, as a move is.
     fn stretch_event(&mut self, key: &Key, end: jiff::civil::DateTime, cx: &mut Cx<Self>) {
-        let Some(shown) = self.shown.iter().find(|s| s.key() == *key).cloned() else { return };
+        let Some(shown) = self.shown.iter().find(|s| s.editable && s.key() == *key).cloned() else { return };
         let Some(opening) = self.opening_of(key) else { return };
         let Ok(by) = end.since(shown.end) else { return };
         if by.is_zero() || end <= shown.start {
@@ -1257,7 +1256,7 @@ impl Calendar {
         // Who's invited is the person's to say where nobody else
         // organizes it (and it can be written): the guests there are,
         // by address, without themselves.
-        let editable = own.writable && event.organizer.as_ref().is_none_or(|o| is_me(&o.address)) && invitation.is_none();
+        let editable = shown.editable;
         let deletion = if let Some(guest) = &invitation {
             Some(Deletion { account: guest.account.clone(), calendar: guest.calendar.clone(), href: guest.href.clone(),
                 id: guest.id.clone(), title: guest.title.clone(), guest: true })

@@ -963,6 +963,7 @@ mod tests {
             repeats: false,
             tentative: false,
             going: None,
+            editable: true,
             free: false,
         }
     }
