@@ -444,3 +444,39 @@ pub fn ui(ui: &mut Ui, server: &Server, st: &mut State) {
             })),
     );
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What the found rows are: a group's name, or a shortcut's id.
+    fn names(rows: &[Row], found: &[usize]) -> Vec<&'static str> {
+        found
+            .iter()
+            .map(|&i| match &rows[i] {
+                Row::Group(g) => *g,
+                Row::Shortcut(e) => e.id,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn search_narrows_the_list() {
+        let rows = rows();
+        let mut s = Settings::default();
+        // A shortcut by its title: its group's heading, then only it.
+        assert_eq!(names(&rows, &found(&rows, "left half", &s)), [shortcuts::HALVES, "tile-left"]);
+        // A group by its name: all of it, heading first.
+        let rearrange: Vec<&str> = std::iter::once(shortcuts::REARRANGE).chain(SHORTCUTS.iter().filter(|i| i.group == shortcuts::REARRANGE).map(|i| i.id)).collect();
+        assert_eq!(names(&rows, &found(&rows, "rearranging", &s)), rearrange);
+        // By its keys as the profile has them, not as they came.
+        let keys: Keys = "Ctrl+Alt+Shift+Cmd+Q".parse().unwrap();
+        let label = Keys::labels(std::slice::from_ref(&keys), s.keyboard.profile.platform);
+        assert!(found(&rows, &label, &s).is_empty());
+        shortcuts::assign(&mut s.keyboard.profile, "tile-left", Some(keys));
+        assert_eq!(names(&rows, &found(&rows, &label, &s)), [shortcuts::HALVES, "tile-left"]);
+        // Nothing, and everything.
+        assert!(found(&rows, "zzzz", &s).is_empty());
+        assert_eq!(found(&rows, "  ", &s).len(), rows.len());
+    }
+}

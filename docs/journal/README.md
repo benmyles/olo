@@ -6,11 +6,18 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-11
 
+### Preferences: a search field above the shortcuts
+
+*23:17* — Keyboard ▸ Shortcuts has a search field above the list. Typing "tab" leaves the shortcuts whose title, group or keys contain it: two in Windows, one in Arranging, and the tab shortcuts of every app. A group whose name matches shows whole, and "Nothing matches." shows when no shortcut does.
+
+![Preferences: a search field above the shortcuts](2026-12-11/231718-preferences-a-search-field-above-the-shortcuts.png)
+
 ### German labels in narrow windows
 
 *14:41* — Weather keeps the full forecast range names in a menu when there is too little room for tabs. OS Updates wraps the Fedora heading in the same tile.
 
 ![German labels in narrow windows](2026-12-11/144141-german-labels-in-narrow-windows.png)
+
 ### Shortcuts split into smaller groups
 
 *14:29* — Windows (62 shortcuts), Arranging (34) and Workspaces (31) are split into groups of a dozen at most: Halves and Quarters, Thirds, Zoom and Size, Focus and Swap, Tile Edges and Splits, Floating and Main Window, Windows, Auto-Tiling, Rearranging Tiles, Arranging, Workspaces, Windows to Workspaces. The shortcuts sheet's cards and Preferences' sections follow them.
