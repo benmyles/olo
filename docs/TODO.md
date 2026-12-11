@@ -13,6 +13,57 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 03:08 UTC, 2026-12-11: Armada's File Manager uploads files and folders to the host (request 145)
+
+- **Request 145, Ben's "also file manager needs to support uploading
+  files as well not just downloading"** (`7573dc84c`, builder-15,
+  Codex).
+  - **Three ways in:** Files ▸ Upload… (a file panel that confirms files
+    and folders together, `FilePanel::with_folders`), Edit ▸ Paste of
+    files copied in Tracker, and a drop on the view, a folder in it, or
+    the window around it. A host whose daemon is older keeps browsing,
+    and Upload and Paste say why they are off.
+  - **Whole folders,** empty ones too. A link or a special file stops
+    the batch and is named. Each host has one queue of uploads, one
+    after another.
+  - **One question for names already taken:** Stop, Skip, Replace (files
+    by files only) or Keep Both (" 2" before the extension). A batch
+    where every name was skipped says so in the status line.
+  - **Progress under the view:** the file going ("Uploading 2 of 5:
+    NAME…", as the terminal's upload says it), bytes sent and bytes
+    left, and Stop (Escape too, where no field has the keyboard).
+  - **Nothing half-written:** the daemon stages each root under a hidden
+    sibling name, checks every file's SHA-256, and publishes all of it
+    only once the app says TAKEN. A root that can't be published takes
+    back those already published and restores what Replace put aside. A
+    stopped upload or a broken stream before TAKEN leaves nothing.
+    Staging is recorded in the daemon's state before bytes come, and
+    removed at the next start where it is still the same file. A daemon
+    killed between the final renames can leave some roots published.
+  - **Only a person's:** `FileAsk::HomePut` goes through the same
+    operator check as downloads, and an agent's socket is refused. The
+    destination is pinned before the manifest is read, links out of home
+    are refused, and the manifest is bounded (100,000 entries, 128
+    levels, 32 MiB of names, 16 TiB) before any byte, with 512 MiB of
+    the destination's room kept free.
+  - What arrived is selected in the folder as Follow brings it in.
+- **The layout review** now spaces a default button by its ring, as the
+  kit lays out its rows. The eight packages whose tests run the review
+  all pass with it.
+- **Tests** with forced reds, on scratch daemons and made-up homes:
+  - all four answers to a conflict;
+  - Stop removes the whole staged batch, and a bad digest removes files
+    staged before it;
+  - a folder with empty folders and raw names;
+  - rollback when a second root can't publish;
+  - startup cleans only recorded names that are still the same files;
+  - over-deep and over-room manifests refused before payload;
+  - an agent's socket refused;
+  - an older daemon refuses drops and Upload;
+  - the all-skipped line.
+- **My run:** Armada's tiled screen lint at 1×, 1.5× and 2× in English,
+  German and Russian, and the changed packages' tests, on the commit.
+
 ### 02:30 UTC, 2026-12-11: everything Armada puts on a host follows its daemon's release, and the main window says when an update waits (request 142)
 
 - **Request 142, Ben's "make sure that this gets upgraded anytime armada
