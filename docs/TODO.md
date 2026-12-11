@@ -13,6 +13,90 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 21:08 UTC, 2026-12-11: Armada's layout lint runs from an agent's temporary folder, and Armada shows paths from home (test-clock, Armada part)
+
+- `tools/dev/ui-lint` refused to lint Armada from a work folder whose
+  path holds the host account's name, as an agent's `$TMPDIR` does,
+  since every Armada window showed that folder whole. Armada now shows
+  paths from home, so the lint runs there. Its self-test lints Armada
+  from a folder named after the account (0 errors) and still fails a
+  seeded window that shows the name; a window that shows it is reported
+  and its picture isn't kept.
+- The project picker, the terminal's heading, Jobs, Activity, Launch
+  Lead and Remove Agent now show a path inside the account's home from
+  `~` (`/home/zoe/src/website` as `~/src/website`, `/home/zoe2/…`
+  whole). Requests to the host and stored records keep full paths.
+- builder-18, Codex: `1222b7344`. Tests:
+  `launch_lead_sends_the_absolute_working_folder_shown_from_home` opens
+  the real Launch Lead dialog against a stand-in host, reads its Working
+  Directory field and clicks Launch Lead Agent; the manifest must carry
+  the absolute folder (it failed with `~/src/website` when the expansion
+  was removed). Four core tests cover Activity, Jobs, projects and
+  prune; the prune test's wait is a named 75 s guard.
+- I read the commit line by line and looked at its journal pictures
+  (Launch Lead in German, a folder under home and one outside it).
+
+### 21:08 UTC, 2026-12-11: Armada keeps a Codex agent's model at its rate-limit menu, and oa VERB --help works with no daemon (CX1, TREE-HELP)
+
+- **CX1.** At its account's usage limit Codex shows a menu offering
+  another model. Armada now presses 2, keeping the current model, once
+  per menu, and holds messages, reminders and Keep It Going until the
+  menu closes (`crates/armada-core/src/codex_wait.rs`). Where the menu's
+  second choice reads differently, its keys can't be verified, or it
+  stays open after the 2, Armada presses nothing more and raises a
+  question with `"dialog": "codex_rate_limit_switch"` for a person at
+  the terminal. Agents' keys and answers there are refused with
+  `persons_dialog`, Auto Approve doesn't answer it, and the question
+  clears when Codex closes the menu. Activity says each time and why.
+- **TREE-HELP.** `oa VERB --help` or `-h`, given where the verb's
+  project ID goes, now prints that verb's usage from `oa --help` without
+  asking the daemon (`apps/armadad/src/cli.rs`). A job's own `--help`
+  after `--` stays the job's.
+- builder-17, Codex: `b465f4c90` and `95b40834c`. Tests: the changed
+  menu, a remapped shortcut, and a menu that stays open or redraws each
+  end in one question, one Activity notice and no second key (each
+  failed with Working before the mend);
+  `tree_verbs_print_their_help_without_a_daemon` runs every project verb
+  with both flags. `tools/dev/test-changed` passed 396 tests in
+  olo-armada-core and olo-armada-proto, and clippy had nothing.
+- I read both commits line by line.
+
+### 21:08 UTC, 2026-12-11: Olo tells the GPU the computer started on from the one it prefers for drawing (pull request #30)
+
+- An outside contributor's pull request #30, from a laptop whose own GPU
+  (AMD's Radeon 890M) is a "Display controller" with no `boot_vga`,
+  beside an NVIDIA card that says `boot_vga` 0. Olo found no boot GPU
+  there. The new crate `crates/boot-gpu` reads the kernel's markers
+  once: DRM's `boot_display` first, then PCI's `boot_vga`, an unbound
+  card's too, and calls it unknown when two markers disagree. Where
+  neither marker settles it, the internal panel or the one non-NVIDIA
+  card is only a preference for drawing, never called the boot GPU.
+  - The kit, app_server's headless render node, Blade's driver choice,
+    the GPU meters and Preferences ▸ Display use it. Display labels both
+    rows "GPU:" and drops its line about the second card while the boot
+    GPU is unknown.
+  - Olo Doctor offers Let It Sleep and the NVIDIA console fix only once
+    a marker names another GPU as the boot one. The fix writes a rule
+    for that machine: each target by vendor, device and slot, VGA cards
+    by `boot_vga` 0 and others by their exact class, never a card with a
+    `boot_display` of its own. The generic rule in `data/udev` is gone,
+    so an install can't put it in place of Doctor's.
+- The contributor's head `d07c9e7b8` is merged as it is (`9cdec6ca7`),
+  followed by pr-agent-2's (Codex) `110a05ef4` (the boot evidence apart
+  from the drawing preference) and `183c0aca6`. My review found that a
+  "3D controller" NVIDIA card, which has no `boot_vga` file, was no
+  longer offered Let It Sleep, as it is on main; `183c0aca6` fixes that.
+- Tests: the probe on hybrid, conflicting, panel and legacy layouts in
+  fake sysfs; Blade's driver, app_server's render node, the kit's NVIDIA
+  isolation and the GPU meter order on the hybrid layout; Doctor's fixes
+  for VGA, 3D-controller and display-controller cards, and none where
+  the evidence conflicts. `udevadm verify` accepted each generated rule,
+  and systemd 259's test engine in a namespace with read-only fake sysfs
+  applied it to the second card alone. Nothing ran on real hybrid
+  hardware; resume from idle there is still to see.
+- I read every commit and looked at Display's pictures in English and
+  German, light, dark and night, at 1×, 1.5× and 2×.
+
 ### 20:47 UTC, 2026-12-11: The Vault's checked fill types into Chrome's fields on a headless Agent Screen (FILL1, for request 162)
 
 - Another project's lead reported that on v2026.12.11 the checked Vault
