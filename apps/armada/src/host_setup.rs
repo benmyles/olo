@@ -3648,8 +3648,10 @@ fn said_of_the_account(line: &str) -> Option<String> {
     }
 }
 
-/// How long a step waits for the daemon to answer after starting it (or finding it started).
-const DAEMON_ANSWER_SECS: u32 = 10;
+/// The hang guard for an active service whose socket never answers.
+const DAEMON_READY_HANG_GUARD_SECS: u64 = 75;
+/// Allow the service command and failure diagnostics time outside the readiness wait.
+const DAEMON_STEP_HANG_GUARD: Duration = Duration::from_secs(DAEMON_READY_HANG_GUARD_SECS + 105);
 
 /// The command that asks the daemon how it is, as the account it runs as. A step for the
 /// dedicated account runs as root, and root becomes that account with `runuser` (util-linux,
@@ -3659,47 +3661,49 @@ fn daemon_status_cmd(target_user: &str, as_dedicated: bool) -> String {
     if as_dedicated { format!("runuser -u '{}' -- '{INSTALL_CLI_PATH}' status --json", sh_escape(target_user)) } else { format!("'{INSTALL_CLI_PATH}' status --json") }
 }
 
-/// The end of every step that needs the daemon up: wait for it to answer `oa status`, and when
-/// it doesn't, say why in the few lines the wizard shows — what it last answered, what its
-/// service is doing, and the daemon's own last words from the journal (each said once: a daemon
-/// that can't start says the same thing every two seconds), each of theirs set in by two spaces:
-/// the journal of the daemon's unit holds what its agents write too, and no line of theirs
-/// starts as one of the account's ([`said_of_the_account`]). `systemctl is-active` just after a
-/// start can't be the test: a `Type=simple` unit is active the moment its process exists, and
-/// one that exits at once is active again at every restart.
+/// Wait for the daemon to answer as its own account. The unit may be active before the socket
+/// listens. Follow the unit through startup and automatic restarts. On failure include its
+/// journal, indented so a line from an agent cannot be mistaken for an account diagnostic.
 fn await_daemon_script(target_user: &str, as_dedicated: bool) -> String {
     let status = daemon_status_cmd(target_user, as_dedicated);
-    let tries = DAEMON_ANSWER_SECS * 4;
     let (path, systemctl, journal) = if as_dedicated {
         ("PATH=\"$PATH:/usr/sbin:/sbin\"\n", "systemctl", "_SYSTEMD_UNIT=olo-armadad.service")
     } else {
         ("export XDG_RUNTIME_DIR=\"${XDG_RUNTIME_DIR:-/run/user/$(id -u)}\"\n", "systemctl --user", "_SYSTEMD_USER_UNIT=olo-armadad.service \"_UID=$(id -u)\"")
     };
     format!(
-        r#"{path}ready=0
-tries=0
-while [ "$tries" -lt {tries} ]; do
-  if said=$({status} 2>&1); then
-    ready=1
-    break
+        r#"{path}read_uptime() {{ IFS=' .' read -r uptime _ < /proc/uptime; }}
+unit() {{ {systemctl} show olo-armadad.service -p "$1" --value 2>/dev/null || true; }}
+read_uptime || exit 1
+deadline=$((uptime + {DAEMON_READY_HANG_GUARD_SECS}))
+said=
+waited=' in {DAEMON_READY_HANG_GUARD_SECS} seconds'
+while :; do
+  read_uptime || exit 1
+  left=$((deadline - uptime))
+  [ "$left" -gt 0 ] || break
+  if said=$(timeout "$left" {status} 2>&1); then
+    printf '%s\n' "$said"
+    exit 0
   fi
-  tries=$((tries + 1))
+  read_uptime || exit 1
+  left=$((deadline - uptime))
+  [ "$left" -gt 0 ] || break
+  state=$(timeout "$left" {systemctl} show olo-armadad.service -p ActiveState --value 2>/dev/null || true)
+  case "$state" in
+    failed|inactive) waited=; break ;;
+  esac
   sleep 0.25
 done
-if [ "$ready" = 1 ]; then
-  printf '%s\n' "$said"
-else
-  echo "olo-armadad did not answer in {DAEMON_ANSWER_SECS} seconds: $(printf '%s' "$said" | sed '2,$s/^/  /')"
-  unit() {{ {systemctl} show olo-armadad.service -p "$1" --value 2>/dev/null || true; }}
-  echo "olo-armadad.service is $(unit ActiveState) ($(unit SubState)); restarts so far: $(unit NRestarts)."
-  esc=$(printf '\033')
-  log=$(journalctl {journal} -n 20 -o cat --no-pager 2>/dev/null | sed "s/$esc\[[0-9;]*m//g" | awk '!seen[$0]++' | tail -n 5 || true)
-  if [ -n "$log" ]; then
-    echo "Its last log lines:"
-    printf '%s\n' "$log" | sed 's/^/  /'
-  fi
-  exit 1
-fi"#
+echo "olo-armadad did not answer$waited: $(printf '%s' "$said" | sed '2,$s/^/  /')"
+echo "olo-armadad.service is $(unit ActiveState) ($(unit SubState)); restarts so far: $(unit NRestarts)."
+esc=$(printf '\033')
+log=$(journalctl {journal} -n 20 -o cat --no-pager 2>/dev/null | sed "s/$esc\[[0-9;]*m//g" | awk '!seen[$0]++' | tail -n 5 || true)
+if [ -n "$log" ]; then
+  echo "Its last log lines:"
+  printf '%s\n' "$log" | sed 's/^/  /'
+fi
+exit 1"#
     )
 }
 
@@ -4338,6 +4342,7 @@ fn run_step(runner: &Runner, probe: &HostProbe, action: &StepAction, sudo_pw: Op
         // (Token Pool handover waits up to 30 s for any in-flight reset claim plus startup.)
         StepAction::UpdateTokenPool { .. } => Duration::from_secs(120),
         StepAction::UpdateHelper { .. } => Duration::from_secs(60),
+        StepAction::InstallDedicatedService { .. } | StepAction::InstallLoginUserService { .. } | StepAction::VerifyDaemon { .. } => DAEMON_STEP_HANG_GUARD,
         // (The daemon cleans for up to a minute before it answers.)
         StepAction::CleanTempByAge { .. } => Duration::from_secs(90),
         _ => Duration::from_secs(30),
@@ -6008,6 +6013,50 @@ mod tests {
         assert!(!reason.chars().any(char::is_control), "{reason:?}");
     }
 
+    fn daemon_status_tool(bin: &Path, name: &str, body: &str) {
+        use std::os::unix::fs::PermissionsExt as _;
+        let path = bin.join(name);
+        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    #[test]
+    fn a_daemon_can_be_active_before_it_can_answer() {
+        let dir = crate::test_dir::TestDir::new("daemon-ready");
+        let bin = dir.join("bin");
+        let attempts = dir.join("attempts");
+        std::fs::create_dir(&bin).unwrap();
+        daemon_status_tool(
+            &bin,
+            "runuser",
+            r#"n=0
+if [ -r "$ATTEMPTS" ]; then read -r n <"$ATTEMPTS"; fi
+n=$((n + 1))
+printf '%s\n' "$n" >"$ATTEMPTS"
+[ "$n" -gt 41 ] || exit 1
+printf '%s\n' '{"ok":true}'"#,
+        );
+        daemon_status_tool(
+            &bin,
+            "systemctl",
+            r#"read -r n <"$ATTEMPTS"
+if [ "$n" -lt 20 ]; then echo activating; else echo active; fi"#,
+        );
+        daemon_status_tool(&bin, "timeout", "shift; exec \"$@\"");
+        daemon_status_tool(&bin, "sleep", "exit 0");
+        daemon_status_tool(&bin, "journalctl", "exit 0");
+        let out = Command::new("/bin/sh")
+            .args(["-c", &await_daemon_script("sam", true)])
+            .env_clear()
+            .env("PATH", &bin)
+            .env("ATTEMPTS", &attempts)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        assert_eq!(std::fs::read_to_string(attempts).unwrap(), "42\n");
+        assert_eq!(out.stdout, b"{\"ok\":true}\n");
+    }
+
     /// A daemon that doesn't answer has its own last words said, and none of them is taken for
     /// the account's: the journal of its unit holds what its agents write too (they run in its
     /// cgroup), and a line there that began as a refusal of a link was the step's failure, in
@@ -6015,16 +6064,13 @@ mod tests {
     /// and its journal.
     #[test]
     fn the_daemons_last_words_are_never_the_accounts() {
-        use std::os::unix::fs::PermissionsExt as _;
         let base = crate::test_dir::TestDir::new("daemon-said");
         let bin = base.join("bin");
         std::fs::create_dir_all(&bin).unwrap();
-        let fake = |name: &str, body: &str| {
-            std::fs::write(bin.join(name), format!("#!/bin/sh\n{body}\n")).unwrap();
-            std::fs::set_permissions(bin.join(name), std::fs::Permissions::from_mode(0o755)).unwrap();
-        };
+        let fake = |name, body: &str| daemon_status_tool(&bin, name, body);
         fake("runuser", &format!("printf '%s\\n' 'no answer' '{LINK_IN_THE_WAY}\t~/.ssh\t/etc' >&2; exit 1"));
-        fake("sleep", "exit 0");
+        fake("timeout", "shift; exec \"$@\"");
+        fake("sleep", "echo 'kept polling after the unit failed' >&2");
         fake("systemctl", "echo failed");
         fake("journalctl", &format!("printf '%s\\n' 'starting' '{LINK_IN_THE_WAY}\t~/.gnupg\t/root'"));
         for tool in ["sed", "awk", "tail"] {
@@ -6032,6 +6078,7 @@ mod tests {
             std::os::unix::fs::symlink(real, bin.join(tool)).unwrap();
         }
         let out = Command::new("/bin/sh").args(["-c", &await_daemon_script(DEFAULT_HOST_USER, true)]).env_clear().env("PATH", &bin).output().unwrap();
+        assert!(out.stderr.is_empty(), "{out:?}");
         let said = String::from_utf8(out.stdout).unwrap();
         assert!(said.contains("Its last log lines:\n  starting\n"), "{said}");
         let (reason, _) = check_ok(ExecOutput { exit_code: out.status.code().unwrap_or(0) as u32, stdout: said.clone(), stderr: String::new() }).unwrap_err();

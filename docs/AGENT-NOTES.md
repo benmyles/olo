@@ -7849,6 +7849,19 @@ above is of the days before). What met:
   sandbox (`~/.local/share/olo/desktop/bin/olo-screen`, where Set Up
   Agent Screens puts it), not with Olo's helper: a test host without
   it lists none, so a test of screens puts a stand-in there.
+- **Set Up can find an active service before its socket is ready (2026-12-11).**
+  During a Fedora guest's reinstall, systemd showed `active (running)`
+  with zero restarts while `oa status --json` still found no socket.
+  The verifier waits for `oa status` to answer. It reports failed and
+  inactive units with their journal and uses host uptime for the 75-second
+  hang guard. Its SSH command has extra time to start the service and
+  collect the diagnostics.
+- **Check Armada's source without rebuilding the carried release binaries.**
+  Run `OLO_ARMADAD_SKIP=1 OLO_REX_LINK_SKIP=1 OLO_POOL_HOST_SKIP=1 jato check -p olo-armada --tests`
+  through the build slot. The three build scripts would otherwise start
+  nested release builds for the two musl targets. `jato diag` can fall
+  back to that same check. Run the Fedora Set Up tests with the ordinary
+  build environment so the app carries the daemon, Rex Link and Token Pool.
 - **Pictures of Set Up's own pages, on a machine (2026-12-09, ARMADA-HOST-9
   R).** The layout lint opens the wizard at its first page alone, and
   nothing in a test desktop presses through to Confirm, Working or Done
