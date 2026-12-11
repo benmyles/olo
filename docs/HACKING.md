@@ -12,6 +12,18 @@ X11-only programs aren't supported. Don't add X11 code, features or
 dependencies; programs that can do either (Chrome, GTK, Qt) are started
 as Wayland clients (e.g. Chrome's `--ozone-platform=wayland`).
 
+## Writing in Olo
+
+Follow the [writing rule in CLAUDE.md](../CLAUDE.md#olo-rules-for-agents)
+for prose in code, catalogs, docs and messages. Apply the
+[humanizer skill](../.claude/skills/humanizer/SKILL.md) in embedded mode
+before review. Check the finished text against the source so facts,
+commands and names stay accurate. The lead reads the prose during review.
+
+The project carries [humanizer 4.0.0](https://github.com/blader/humanizer/tree/a32f24407364c74c812b43c15926d638bee1e072)
+under the MIT license. Claude Code reads it from `.claude/skills`.
+Codex reaches the same file through `.agents/skills`.
+
 ## The responsiveness rule (applies to everything)
 
 **Nothing may ever block the UI.** BeOS was famous for staying responsive
