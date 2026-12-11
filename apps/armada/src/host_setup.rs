@@ -7963,6 +7963,62 @@ if [ "$n" -lt 20 ]; then echo activating; else echo active; fi"#,
         format!("{}\n{}\n{}", failure.title, failure.detail, failure.output)
     }
 
+    /// Install the Vault in a guest. The checks use the actual Unix account and systemd unit.
+    #[test]
+    #[ignore = "live: a Fedora 44 VM with OLO_ARMADA_TEST_VM=fedora44, provisioning runs only in the guest"]
+    fn the_vault_provisioner_starts_a_service_private_to_its_account() {
+        assert_eq!(std::env::var("OLO_ARMADA_TEST_VM").as_deref(), Ok("fedora44"));
+        let host = TestHost::start_vm("fedora44", "vault-account");
+        let binary = std::fs::read(tree_daemon()).unwrap();
+        let (uploaded, out) = host.sh_in("install -m 0755 -o sam /dev/null /home/sam/vault-fixture; cat > /home/sam/vault-fixture", Some(&binary));
+        assert!(uploaded, "uploading the test build failed:\n{out}");
+        let (ok, out) = host.sh(
+            r#"set -eu
+if runuser -u sam -- /home/sam/vault-fixture vault-provision; then exit 1; fi
+if /home/sam/vault-fixture vault-provision; then exit 2; fi
+install -m 0755 -o root /home/sam/vault-fixture /usr/local/bin/olo-armadad
+/usr/local/bin/olo-armadad vault-provision
+systemd-analyze verify /etc/systemd/system/olo-agent-armada-vault.service
+systemctl is-active olo-agent-armada-vault.service
+owners=$(stat -c '%U:%a' /var/lib/olo-agent-armada-vault /var/lib/olo-agent-armada-vault/vault.key /run/olo-agent-armada-vault /run/olo-agent-armada-vault/vault.sock)
+test "$owners" = 'olo-agent-armada-vault:700
+olo-agent-armada-vault:600
+olo-agent-armada-vault:700
+olo-agent-armada-vault:600'
+runuser -u sam -- python3 - <<'PY'
+from pathlib import Path
+import socket
+for path in ("/var/lib/olo-agent-armada-vault/vault.db", "/var/lib/olo-agent-armada-vault/vault.key"):
+    try:
+        Path(path).open("rb")
+    except PermissionError:
+        continue
+    raise SystemExit("an ordinary account opened Vault state")
+with socket.socket(socket.AF_UNIX) as client:
+    try:
+        client.connect("/run/olo-agent-armada-vault/vault.sock")
+    except PermissionError:
+        pass
+    else:
+        raise SystemExit("an ordinary account reached the Vault socket")
+PY
+python3 - <<'PY'
+import json, socket, struct
+with socket.socket(socket.AF_UNIX) as client:
+    client.settimeout(15)
+    client.connect("/run/olo-agent-armada-vault/vault.sock")
+    message = json.dumps({"version": 1, "request": {"List": {"tree": "fixture"}}}).encode()
+    client.sendall(struct.pack(">I", len(message)) + message)
+    reader = client.makefile("rb")
+    size, = struct.unpack(">I", reader.read(4))
+    assert json.loads(reader.read(size)) == {"List": []}
+PY
+"#,
+        );
+        assert!(ok, "Vault provisioning or isolation failed:\n{out}");
+        assert!(out.contains("An administrator must approve") && out.contains("needs the root-owned Armada host program"), "unexpected refusal:\n{out}");
+    }
+
     /// The whole wizard on a host nothing was done to: what it leaves is a daemon that answers,
     /// and a host entry the client connects to. (The first real host, 2026-12-04, ended at
     /// "Verify olo-armadad is healthy": the account's `~/.local` was root's, so its daemon

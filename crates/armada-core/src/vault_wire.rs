@@ -15,6 +15,7 @@ const VERSION: u16 = 1;
 // the public daemon's 4 MiB request limit, plus its envelope and metadata.
 const MAX_FRAME: usize = 20 * 1024 * 1024;
 const MAX_ITEMS_IN_MOVE: usize = 100_000;
+const MAX_MOVE_BYTES: usize = 128 * 1024 * 1024;
 
 #[derive(Serialize, Deserialize)]
 struct Message {
@@ -48,23 +49,33 @@ pub enum Reply {
 }
 
 fn read_frame<T: DeserializeOwned>(stream: &mut impl Read) -> io::Result<T> {
+    read_budgeted_frame(stream, &mut (MAX_FRAME + 4))
+}
+
+fn read_budgeted_frame<T: DeserializeOwned>(stream: &mut impl Read, remaining: &mut usize) -> io::Result<T> {
     let mut size = [0; 4];
     stream.read_exact(&mut size)?;
     let len = u32::from_be_bytes(size) as usize;
     if len > MAX_FRAME {
         return Err(io::Error::new(io::ErrorKind::InvalidData, "Vault message is too large"));
     }
+    *remaining = remaining.checked_sub(4 + len).ok_or_else(|| io::Error::new(io::ErrorKind::FileTooLarge, "The old Vault exceeds the byte limit for a move."))?;
     let mut body = Zeroizing::new(vec![0; len]);
     stream.read_exact(&mut body)?;
     serde_json::from_slice(&body).map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "Vault message could not be decoded"))
 }
 
 fn write_frame(stream: &mut impl Write, value: &impl Serialize) -> io::Result<()> {
+    write_budgeted_frame(stream, value, &mut (MAX_FRAME + 4))
+}
+
+fn write_budgeted_frame(stream: &mut impl Write, value: &impl Serialize, remaining: &mut usize) -> io::Result<()> {
     let mut body = Zeroizing::new(Vec::new());
     serde_json::to_writer(&mut *body, value).map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "Vault message could not be encoded"))?;
     if body.len() > MAX_FRAME {
         return Err(io::Error::new(io::ErrorKind::InvalidData, "Vault message is too large"));
     }
+    *remaining = remaining.checked_sub(4 + body.len()).ok_or_else(|| io::Error::new(io::ErrorKind::FileTooLarge, "The old Vault exceeds the byte limit for a move."))?;
     stream.write_all(&(body.len() as u32).to_be_bytes())?;
     stream.write_all(&body)
 }
@@ -79,10 +90,11 @@ pub fn move_legacy(mut stream: impl Read + Write, key: Zeroizing<[u8; 32]>, rows
         return Err(VaultError::Invalid("The old Vault has too many items to move in one request."));
     }
     write_frame(&mut stream, &Message { version: VERSION, request: Call::Move { rows: rows.len() } })?;
+    let mut remaining = MAX_MOVE_BYTES - key.len();
     stream.write_all(&*key)?;
     drop(key);
     for row in rows {
-        write_frame(&mut stream, row)?;
+        write_budgeted_frame(&mut stream, row, &mut remaining).map_err(move_frame_error)?;
     }
     match read_frame(&mut stream)? {
         Reply::Moved(receipt) => Ok(receipt),
@@ -91,8 +103,13 @@ pub fn move_legacy(mut stream: impl Read + Write, key: Zeroizing<[u8; 32]>, rows
 }
 
 pub fn serve_one(store: &VaultStore, mut stream: impl Read + Write) -> io::Result<()> {
+    serve_with_move_limit(store, &mut stream, MAX_MOVE_BYTES)
+}
+
+fn serve_with_move_limit(store: &VaultStore, mut stream: impl Read + Write, move_limit: usize) -> io::Result<()> {
     let Message { version, request } = read_frame(&mut stream)?;
-    let answer = if version == VERSION { answer(store, &mut stream, request) } else { Err(VaultError::Invalid("The Vault service and the Armada daemon use different protocol versions.")) };
+    let answer =
+        if version == VERSION { answer(store, &mut stream, request, move_limit) } else { Err(VaultError::Invalid("The Vault service and the Armada daemon use different protocol versions.")) };
     let reply = answer.unwrap_or_else(|error| {
         let code = match error {
             VaultError::Missing => "not_found",
@@ -105,7 +122,7 @@ pub fn serve_one(store: &VaultStore, mut stream: impl Read + Write) -> io::Resul
     write_frame(&mut stream, &reply)
 }
 
-fn answer(store: &VaultStore, stream: &mut impl Read, request: Call) -> Result<Reply, VaultError> {
+fn answer(store: &VaultStore, stream: &mut impl Read, request: Call, move_limit: usize) -> Result<Reply, VaultError> {
     Ok(match request {
         Call::List { tree } => Reply::List(store.list(&tree)?),
         Call::Add { item, creator, fields } => Reply::Added(store.add(item, creator.as_deref(), &fields)?),
@@ -119,11 +136,19 @@ fn answer(store: &VaultStore, stream: &mut impl Read, request: Call) -> Result<R
                 return Err(VaultError::Invalid("The old Vault has too many items to move in one request."));
             }
             let mut key = Zeroizing::new([0; 32]);
+            let mut remaining = move_limit.checked_sub(key.len()).ok_or(VaultError::Invalid("The old Vault exceeds the byte limit for a move."))?;
             stream.read_exact(&mut *key)?;
-            let rows = (0..rows).map(|_| read_frame(stream)).collect::<Result<Vec<StoredVaultItem>, _>>()?;
-            Reply::Moved(store.move_legacy(key, &rows)?)
+            let mut items: Vec<StoredVaultItem> = Vec::new();
+            for _ in 0..rows {
+                items.push(read_budgeted_frame(stream, &mut remaining).map_err(move_frame_error)?);
+            }
+            Reply::Moved(store.move_legacy(key, &items)?)
         }
     })
+}
+
+fn move_frame_error(why: io::Error) -> VaultError {
+    if why.kind() == io::ErrorKind::FileTooLarge { VaultError::Invalid("The old Vault exceeds the byte limit for a move.") } else { why.into() }
 }
 
 #[cfg(test)]
@@ -232,6 +257,34 @@ mod tests {
         assert!(old.join(KEY_FILE).is_file());
         assert!(store.list("a").unwrap().is_empty());
         assert!(store.list("z").unwrap().is_empty());
+    }
+
+    #[test]
+    fn the_vault_refuses_a_move_that_exceeds_its_byte_budget_before_reading_the_body() {
+        let test = scratch();
+        let old = test.join("old");
+        let db = Db::open(old.join("armada.db")).unwrap();
+        old_item(&db, &VaultCrypto::open(&old).unwrap(), "docs", "fixture", "Test login", field("password", "fixture-password"));
+        let row = db.get_vault_item("docs", "fixture").unwrap();
+        let store = VaultStore::open(&test.join("new")).unwrap();
+        let (mut client, server) = UnixStream::pair().unwrap();
+        const HANG_GUARD: std::time::Duration = std::time::Duration::from_secs(15);
+        client.set_read_timeout(Some(HANG_GUARD)).unwrap();
+        server.set_read_timeout(Some(HANG_GUARD)).unwrap();
+        let limit = 32 + 4 + serde_json::to_vec(&row).unwrap().len() + 4;
+        std::thread::scope(|scope| {
+            let server = scope.spawn(|| serve_with_move_limit(&store, server, limit));
+            write_frame(&mut client, &Message { version: VERSION, request: Call::Move { rows: 2 } }).unwrap();
+            client.write_all(&*VaultCrypto::load_key(&old).unwrap()).unwrap();
+            write_frame(&mut client, &row).unwrap();
+            // The header exceeds the remaining budget by one byte. Keep its body so that a
+            // reply proves the server checked the length before trying to read that byte.
+            client.write_all(&1u32.to_be_bytes()).unwrap();
+            let answer: Reply = read_frame(&mut client).unwrap();
+            assert!(matches!(answer, Reply::Refused { message, .. } if message == "The old Vault exceeds the byte limit for a move."));
+            server.join().unwrap().unwrap();
+        });
+        assert!(store.list("docs").unwrap().is_empty());
     }
 
     #[test]
