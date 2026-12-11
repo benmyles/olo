@@ -13,6 +13,32 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 10:51 UTC, 2026-12-11: olo-armadad's downgrade test can't fail with "Text file busy" any more
+
+-
+  `an_update_to_a_build_that_takes_no_jobs_terminal_hangs_them_up_and_tells_their_end`
+  (apps/armadad/tests/holds.rs) failed once with ETXTBSY as it started
+  its copy of the daemon, and passed when run alone. `910d85bd3`,
+  pr-agent-2, Codex.
+  - The cause: another test in the same process forked while this one
+    was writing the daemon copy. The forked child inherited the open
+    writer until its own exec, and Linux refuses to run a file something
+    holds open for writing. A held pipe reproduced it on demand with the
+    built daemon.
+  - The test now runs its body alone in a child of its own test binary,
+    with one test thread, so no sibling test can fork while the copy is
+    written. It still drives the real daemon update, the hang-up, the
+    reconnect and exit 129. It is the only test in holds.rs that writes
+    a program and runs it.
+  - 50 runs before and after, the whole holds binary on four threads
+    with up to four runs at once and the numbers binary beside them: 50
+    of 50 passed each way, so load alone didn't reproduce it; the held
+    pipe did.
+  - The test folder takes `OLO_ARMADAD_TEST_TMPDIR`, a scratch root
+    short enough for the daemon's socket path.
+- The survey of every other test that writes a program and then runs it
+  comes next, as its own change.
+
 ### 09:30 UTC, 2026-12-11: Armada dismisses Codex's faster-model menu with one 2 (request 153)
 
 - Ben (07:31 UTC): "sometimes codex shows this stupid menu to ask if we
