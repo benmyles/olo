@@ -4529,7 +4529,8 @@ it.
   isn't the chosen tab's (Terminal's Tile All Tabs, every tab's pane),
   so the chosen tab stays closed, the line running under it. `.tint_chosen(true)`: a chosen tab in a group is filled with its
   group's colour mixed into the content's (`TINT_DARK`, 32%, on a dark
-  ground; `TINT_LIGHT`, 20%, on a light one), its title in the
+  ground; `TINT_LIGHT`, 20%, on a light one; more, up to 60%, until
+  it stands 1.15:1 off the ground: yellow on white), its title in the
   content's ink where that reads at 4.5:1, else moved toward white or
   black until it does (`chosen_folder`). A dark terminal's ground is
   near the strip's, so the plain chosen tab was hard to pick out in a

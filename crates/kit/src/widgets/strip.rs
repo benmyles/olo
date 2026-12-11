@@ -1358,6 +1358,10 @@ impl Folder {
 /// terminal's ground, little enough that the text on it reads.
 const TINT_DARK: f32 = 0.32;
 const TINT_LIGHT: f32 = 0.2;
+/// How far off the content's colour the tinted tab stands at least, and
+/// the most of the group's colour it takes to.
+const TINT_OFF: f32 = 1.15;
+const TINT_MOST: f32 = 0.6;
 
 impl TabStrip {
     /// The folder tab `i` is drawn as when chosen: in the content's
@@ -1366,8 +1370,14 @@ impl TabStrip {
     /// moved toward white or black until it does).
     fn chosen_folder(&self, f: Folder, i: usize) -> Folder {
         let Some(color) = self.tint.then(|| self.tabs.get(i).and_then(|t| t.group)).flatten().and_then(|g| self.groups.get(g)).map(|g| g.color) else { return f };
-        let fill = lerp(f.front, color, if luminance(f.front) < 0.2 { TINT_DARK } else { TINT_LIGHT });
-        let ink = if contrast(f.front_ink, fill) >= 4.5 { f.front_ink } else { group_ink(f.front_ink, fill) };
+        // (More of a pale colour on a light ground, yellow's on white,
+        // until it stands off the ground.)
+        let base = if luminance(f.front) < 0.2 { TINT_DARK } else { TINT_LIGHT };
+        let fill = (0..=10).map(|k| lerp(f.front, color, (base + k as f32 * 0.04).min(TINT_MOST))).find(|c| contrast(*c, f.front) >= TINT_OFF).unwrap_or_else(|| lerp(f.front, color, TINT_MOST));
+        // (The content's ink where it reads, else toward white or black
+        // until it does.)
+        let toward = if luminance(fill) < 0.2 { white() } else { black() };
+        let ink = (0..=10).map(|k| lerp(f.front_ink, toward, k as f32 * 0.1)).find(|c| contrast(*c, fill) >= 4.5).unwrap_or(toward);
         Folder::of(Some((fill, ink)))
     }
 }
@@ -1754,7 +1764,7 @@ mod tests {
                     assert_eq!((plain.front, plain.front_ink), (ground, text), "off: the terminal's colours");
                     let strip = strip.tint_chosen(true);
                     let c = strip.chosen_folder(Folder::of(strip.content), 0);
-                    assert!(contrast(c.front, ground) >= 1.15, "{} {}: the tab is hardly off the ground ({:.2})", term.id, groups[g].name, contrast(c.front, ground));
+                    assert!(contrast(c.front, ground) >= TINT_OFF, "{} {}: the tab is hardly off the ground ({:.2})", term.id, groups[g].name, contrast(c.front, ground));
                     assert!(contrast(c.front_ink, c.front) >= 4.5, "{} {}: its title doesn't read ({:.2})", term.id, groups[g].name, contrast(c.front_ink, c.front));
                     assert_eq!(strip.chosen_folder(Folder::of(strip.content), 1).front, ground, "no group: the terminal's colours");
                 }
