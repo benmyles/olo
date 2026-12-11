@@ -2185,6 +2185,9 @@ Authenticate
 Authentication
 身份验证
 
+Authentication Required
+需要身份验证
+
 Authentication:
 身份验证：
 

@@ -727,6 +727,7 @@ Aug
 Auth Code:
 Authenticate
 Authentication
+Authentication Required
 Authentication:
 Authorization Code
 Authorize your SSH key on olo-agent-armada

@@ -2193,6 +2193,9 @@ Authentifizieren
 Authentication
 Authentifizierung
 
+Authentication Required
+Authentifizierung erforderlich
+
 Authentication:
 Authentifizierung:
 

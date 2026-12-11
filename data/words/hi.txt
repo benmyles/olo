@@ -2193,6 +2193,9 @@ Authenticate
 Authentication
 प्रमाणीकरण
 
+Authentication Required
+प्रमाणीकरण ज़रूरी है
+
 Authentication:
 प्रमाणीकरण:
 

@@ -2185,6 +2185,9 @@ Authenticate
 Authentication
 身分驗證
 
+Authentication Required
+需要身分驗證
+
 Authentication:
 身分驗證：
 

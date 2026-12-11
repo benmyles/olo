@@ -36,10 +36,11 @@ use std::{
 };
 
 use olo_kit::{
-    Child, Cx, Element, FocusHandle, InteractiveElement as _, IntoElement as _, KeyDownEvent, ParentElement as _, SharedString, Styled as _, View, WindowHandle, WindowId, WindowOptions, div,
+    Child, Cx, Element, FocusHandle, InteractiveElement as _, IntoElement as _, KeyDownEvent, ParentElement as _, SharedString, Styled as _, View, WindowCx, WindowHandle, WindowId, WindowOptions,
+    div,
     instance::{self, Launch},
-    metrics as m, px, tip,
-    widgets::{self, AlertFrame, Button, Conversation, ConversationField, MenuField, TextField, TextFieldEvent, button_row, paragraph, paragraph_height, text_field},
+    metrics as m, px, style, theme, tip,
+    widgets::{self, AlertFrame, Button, Conversation, MenuField, StringView, TextControl, TextField, TextFieldEvent, button_row, paragraph, text_field},
 };
 use olo_system::{
     keyring_prompt::{self, Prompter},
@@ -57,13 +58,26 @@ pub const COLUMN: f32 = WIDTH - widgets::ALERT_TEXT_X - m::WINDOW_INSET;
 /// Where the fields begin after their labels.
 pub const DIVIDER: f32 = 72.0;
 
-/// The window's height: the title, `message`, an Identity menu when
-/// more than one user may answer, the password and the note under it,
-/// and the buttons.
-fn height(message: &str, identities: bool) -> f32 {
-    let fixed = 2.0 * m::WINDOW_INSET + m::LABEL_ROW + m::TIGHT + 3.0 * m::SPACING + 2.0 * m::CONTROL_HEIGHT + m::LABEL_ROW;
-    let menu = if identities { m::CONTROL_HEIGHT + m::SPACING } else { 0.0 };
-    (fixed + menu + paragraph_height(message, COLUMN)).ceil()
+fn authentication_window() -> WindowOptions {
+    WindowOptions::alert("Authenticate", WIDTH, 120.0)
+}
+
+fn answer_field(cx: &WindowCx, conv: &Conversation, field: &Child<TextField>) -> Element {
+    let mut column = div().w_full().flex().flex_col().gap(px(m::SPACING));
+    let prompt = conv.label();
+    let mut answer = TextControl::new(cx, field);
+    if TextControl::label_room(&prompt) <= DIVIDER {
+        answer = answer.label(prompt).divider(DIVIDER);
+    } else {
+        column = column.child(StringView::new(prompt).wrap(true).dim(!field.read(cx).enabled()));
+    }
+    column = column.child(answer);
+    if let Some((note, error)) = conv.note() {
+        let palette = theme::palette();
+        let color = if error { style::c(palette.failure) } else { style::disabled_text(&palette) };
+        column = column.child(StringView::new(note).wrap(true).color(color));
+    }
+    column.into_element()
 }
 
 pub enum Msg {
@@ -476,10 +490,10 @@ impl View for Auth {
         if self.users.len() > 1 {
             form = form.child(MenuField::new("identity", self.users.clone(), self.user).label("Identity:").divider(DIVIDER).width(COLUMN).on_change(cx.msg_with(|i: &usize| AuthMsg::Identity(*i))));
         }
-        form = form.child(ConversationField::new(cx, &self.conv, &self.field, DIVIDER));
+        form = form.child(answer_field(cx, &self.conv, &self.field));
         let can = self.can_submit(cx);
         div()
-            .size_full()
+            .w_full()
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|a: &mut Self, e: &KeyDownEvent, cx| {
                 if e.keystroke.key == "escape" && !e.keystroke.modifiers.modified() {
@@ -489,12 +503,12 @@ impl View for Auth {
             }))
             .child(
                 AlertFrame::new(ICON)
-                    .child(widgets::alert_title("Authentication Required"))
+                    .child(widgets::alert_title(olo_kit::words::tr("Authentication Required")))
                     .child(div().h(px(m::TIGHT)))
                     .child(tip::on(paragraph(self.message.clone()), "message", self.action_id.clone()))
                     .child(div().h(px(m::SPACING)))
                     .child(form)
-                    .child(div().flex_1())
+                    .child(div().h(px(m::SPACING)).flex_shrink_0())
                     .child(
                         button_row()
                             .child(Button::new("Cancel").on_click(cx.listener(|a: &mut Self, _, cx| a.close(cx))))
@@ -507,10 +521,9 @@ impl View for Auth {
 
 /// Opens a window for polkit's request.
 fn begin(agents: &mut Agents, request: Request) {
-    let h = height(&request.message, request.users.len() > 1);
     let cookie = request.cookie.clone();
     let self_test = agents.self_test;
-    let handle = olo_kit::open_window(WindowOptions::alert("Authenticate", WIDTH, h), move |cx| Auth::new(request, self_test, cx));
+    let handle = olo_kit::open_window(authentication_window(), move |cx| Auth::new(request, self_test, cx));
     agents.auths.insert(handle.id(), (cookie, handle));
 }
 
@@ -654,4 +667,47 @@ fn main() -> std::process::ExitCode {
             .expect("thread");
     });
     std::process::ExitCode::SUCCESS
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use olo_kit::lint::{Lint, assert_clean};
+    use olo_system::polkit::parse_helper_line;
+
+    struct MessageAlert {
+        conv: Conversation,
+        field: Child<TextField>,
+    }
+
+    impl View for MessageAlert {
+        type Message = ();
+
+        fn body(&mut self, cx: &mut Cx<Self>) -> Element {
+            AlertFrame::new(ICON).child(answer_field(cx, &self.conv, &self.field)).into_element()
+        }
+    }
+
+    #[test]
+    fn ui_lint_long_pam_messages() {
+        let mut lint = Lint::new();
+        for line in [
+            "PAM_ERROR_MSG The authentication module could not open /usr/lib/example/security/pam_garden.so. Contact the administrator if the same message appears again.",
+            "PAM_TEXT_INFO Your garden account uses a separate password. Enter the password issued for this account and wait for the administrator's login check to finish.",
+            "PAM_PROMPT_ECHO_OFF Enter the password issued for your garden account to confirm that you can change the settings for this greenhouse:",
+        ] {
+            let findings = lint.window(&authentication_window(), move |cx| {
+                let mut conv = Conversation::default();
+                match parse_helper_line(line).unwrap() {
+                    HelperEvent::Error(text) => conv.error = text,
+                    HelperEvent::Info(text) => conv.info = text,
+                    HelperEvent::Prompt { text, echo } => conv.ask(text, echo),
+                    _ => unreachable!("expected a PAM message"),
+                }
+                let field = text_field(cx, |f| f.name("Password").password(true));
+                MessageAlert { conv, field }
+            });
+            assert_clean(line, &findings);
+        }
+    }
 }

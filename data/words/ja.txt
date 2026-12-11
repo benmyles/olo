@@ -2185,6 +2185,9 @@ Authenticate
 Authentication
 認証
 
+Authentication Required
+認証が必要です
+
 Authentication:
 認証:
 

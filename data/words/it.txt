@@ -2193,6 +2193,9 @@ Autentica
 Authentication
 Autenticazione
 
+Authentication Required
+Autenticazione richiesta
+
 Authentication:
 Autenticazione:
 

@@ -2193,6 +2193,9 @@ Autenticar
 Authentication
 Autenticação
 
+Authentication Required
+Autenticação necessária
+
 Authentication:
 Autenticação:
 

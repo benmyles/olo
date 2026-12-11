@@ -2209,6 +2209,9 @@ Authenticate
 Authentication
 Аутентификация
 
+Authentication Required
+Требуется аутентификация
+
 Authentication:
 Аутентификация:
 

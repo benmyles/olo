@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-11
 
+### Long messages in the authentication dialog
+
+*18:59* — On the left, a long PAM error runs off the dialog. On the right, the whole message wraps above the buttons. The dialog grows for long prompts and information from PAM too.
+
+![Long messages in the authentication dialog](2026-12-11/185959-long-messages-in-the-authentication-dialog.png)
+
 ### When the authentication helper is unavailable
 
 *18:05* — If polkit’s helper cannot start or stops before giving a verdict, the dialog explains why it cannot take a password. A rejected password still lets you try again.

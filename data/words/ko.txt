@@ -2185,6 +2185,9 @@ Authenticate
 Authentication
 인증
 
+Authentication Required
+인증이 필요합니다
+
 Authentication:
 인증:
 

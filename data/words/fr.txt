@@ -2193,6 +2193,9 @@ S’authentifier
 Authentication
 Authentification
 
+Authentication Required
+Authentification requise
+
 Authentication:
 Authentification :
 
