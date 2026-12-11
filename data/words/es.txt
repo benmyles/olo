@@ -1025,6 +1025,9 @@ Ajustar tamaño
 Adjust Size…
 Ajustar tamaño…
 
+Adjust brightness automatically
+Ajustar el brillo automáticamente
+
 Admin SSH Key for This Computer
 Clave SSH de administrador para este ordenador
 
@@ -8214,6 +8217,9 @@ Si eliminas esta cuenta, las contraseñas y las claves de la bóveda de este hos
 
 Saving which Chrome to start…
 Guardando la elección de Chrome…
+
+Rotate automatically in tablet mode
+Girar automáticamente en modo tableta
 
 Setting up the Vault service…
 Configurando el servicio de la bóveda…

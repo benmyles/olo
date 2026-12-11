@@ -1025,6 +1025,9 @@ Größe anpassen
 Adjust Size…
 Größe anpassen …
 
+Adjust brightness automatically
+Helligkeit automatisch anpassen
+
 Admin SSH Key for This Computer
 Admin-SSH-Schlüssel für diesen Computer
 
@@ -8214,6 +8217,9 @@ Wenn Sie dieses Konto entfernen, werden die Passwörter und Schlüssel im Tresor
 
 Saving which Chrome to start…
 Chrome-Auswahl wird gespeichert…
+
+Rotate automatically in tablet mode
+Im Tablet-Modus automatisch drehen
 
 Setting up the Vault service…
 Tresordienst wird eingerichtet …

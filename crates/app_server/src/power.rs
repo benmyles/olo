@@ -335,6 +335,12 @@ impl Power {
         }
     }
 
+    /// Whether the displays are lit: not asleep, not dimmed, and the
+    /// built-in one not switched off at the bottom of its brightness.
+    pub fn lit(&self) -> bool {
+        self.brightness.is_some() && !self.display_asleep && !self.dimmed && !self.panel_off
+    }
+
     pub(crate) fn default_panel(&self, connector: &str) -> bool {
         self.primary.as_deref().map_or_else(|| is_internal(connector), |name| name == connector)
     }
@@ -813,6 +819,8 @@ impl<B: Backend> AnvilState<B> {
     }
 
     pub fn power_changed(&mut self) {
+        // (The light is read only while the display is lit.)
+        self.follow_sensors();
         self.backend_data.wake(None);
         let status = self.power_status();
         self.ipc.broadcast(Event::PowerChanged { status });
@@ -1010,9 +1018,28 @@ impl<B: Backend> AnvilState<B> {
         self.power_changed();
     }
 
-    /// The built-in display's brightness (kept for it).
+    /// The built-in display's brightness as it shows: in HDR, SDR's
+    /// white ([`sdr_level`]), else the backlight's.
+    pub fn panel_level(&self) -> Option<f32> {
+        match self.space.outputs().find(|o| is_internal(&o.name())) {
+            Some(o) if in_hdr(o) => Some(sdr_level(crate::color::applied(o).sdr_nits)),
+            _ => self.power.brightness,
+        }
+    }
+
+    /// The built-in display's brightness (kept for it), as the person
+    /// sets it.
     pub fn set_brightness(&mut self, level: f32) {
+        self.set_brightness_by(level, true);
+    }
+
+    /// The built-in display's brightness, set by the person (`chosen`: the
+    /// keys, the slider) or by the room's light (sensors.rs).
+    pub fn set_brightness_by(&mut self, level: f32, chosen: bool) {
         let level = level.clamp(0.0, 1.0);
+        if chosen {
+            self.brightness_chosen(level);
+        }
         let internal = self.space.outputs().chain(self.mirrors.iter()).find(|o| self.power.default_panel(&o.name())).cloned();
         // In HDR its backlight does nothing: SDR's white, as the keys
         // move ([`sdr_level`]).

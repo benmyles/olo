@@ -1,0 +1,248 @@
+//! The built-in display turned with the computer in tablet mode, and its
+//! brightness following the room's light (Preferences ▸ Displays,
+//! "Rotate automatically" and "Adjust brightness automatically"; an ASUS
+//! ProArt PX13's accelerometer, light sensor and tablet switch, 2026-12-12).
+//!
+//! Each sensor is read on a thread of its own and only while it's
+//! wanted ([`AnvilState::follow_sensors`], run at every change of the
+//! power state and of the settings): the accelerometer in tablet mode
+//! (the tablet switch on, `SW_TABLET_MODE`), the light while the setting
+//! is on and the display is lit, not dimmed, not asleep. At rest in
+//! laptop mode, neither is read.
+//!
+//! The light moves the brightness by [`STEP`] every [`RAMP`], so a change
+//! of light fades in; the person's own brightness, set with the keys or
+//! the slider while it follows, is kept as their bias from the light's
+//! level (`olo_system::light`).
+//!
+//! A test's desktop reads no sensor; `OLO_SENSORS=1` gives it stand-ins,
+//! shown in Preferences and never read.
+
+use std::{
+    path::PathBuf,
+    sync::{Arc, atomic::AtomicBool},
+    time::Duration,
+};
+
+use smithay::reexports::calloop;
+use tracing::info;
+
+use crate::{power::is_internal, state::{AnvilState, Backend}};
+
+/// The light's fade: a step of brightness at a time.
+const STEP: f32 = 0.01;
+const RAMP: Duration = Duration::from_millis(30);
+
+/// The sensors this computer has, and what they're doing.
+#[derive(Default, Debug)]
+pub struct Sensors {
+    /// The accelerometer, where there's a tablet switch too.
+    pub tilt: Option<PathBuf>,
+    /// The light sensor.
+    pub light: Option<PathBuf>,
+    /// Folded back into tablet mode.
+    pub tablet: bool,
+    /// The rotation the accelerometer set for the built-in display, in
+    /// tablet mode (None: the person's own).
+    pub turned: Option<u16>,
+    /// The light, lux, while it's read.
+    pub lux: Option<f32>,
+    /// The light's fade under way: the level it's at, and the one it's
+    /// going to.
+    fading: Option<(f32, f32)>,
+    tilt_stop: Option<Arc<AtomicBool>>,
+    light_stop: Option<Arc<AtomicBool>>,
+    /// Where the readers tell the loop (the session's).
+    turns: Option<calloop::channel::Sender<olo_system::tilt::Up>>,
+    lights: Option<calloop::channel::Sender<f32>>,
+}
+
+/// Whether a device in `/proc/bus/input/devices` has a tablet switch
+/// (`SW_TABLET_MODE`, bit 1 of its switches).
+fn tablet_switch(devices: &str) -> bool {
+    devices.lines().filter_map(|l| l.strip_prefix("B: SW=")).any(|bits| u64::from_str_radix(bits.split_whitespace().last().unwrap_or("0"), 16).is_ok_and(|b| b & 2 != 0))
+}
+
+impl Sensors {
+    /// A test's desktop: an accelerometer and a light sensor where
+    /// `OLO_SENSORS` is set, so Preferences shows their check boxes;
+    /// never read (nothing listens).
+    pub fn stand_in() -> Sensors {
+        let on = std::env::var_os("OLO_SENSORS").is_some_and(|v| !v.is_empty());
+        Sensors { tilt: on.then(|| PathBuf::from("stand-in")), light: on.then(|| PathBuf::from("stand-in")), ..Default::default() }
+    }
+
+    /// What this computer has.
+    pub fn find() -> Sensors {
+        let switch = std::fs::read_to_string("/proc/bus/input/devices").is_ok_and(|d| tablet_switch(&d));
+        let s = Sensors { tilt: olo_system::tilt::sensor().filter(|_| switch), light: olo_system::light::sensor(), ..Default::default() };
+        if s.tilt.is_some() || s.light.is_some() {
+            info!(tilt = ?s.tilt, light = ?s.light, "the built-in display's sensors");
+        }
+        s
+    }
+}
+
+impl<B: Backend> AnvilState<B> {
+    /// Its readers' channels on the loop (the session's).
+    pub fn listen_to_sensors(&mut self) {
+        let (tx, rx) = calloop::channel::channel::<olo_system::tilt::Up>();
+        self.sensors.turns = Some(tx);
+        let _ = self.handle.insert_source(rx, |event, _, state| {
+            if let calloop::channel::Event::Msg(up) = event {
+                state.turned(up);
+            }
+        });
+        let (tx, rx) = calloop::channel::channel::<f32>();
+        self.sensors.lights = Some(tx);
+        let _ = self.handle.insert_source(rx, |event, _, state| {
+            if let calloop::channel::Event::Msg(lux) = event {
+                state.lit(lux);
+            }
+        });
+    }
+
+    /// The tablet switch, as libinput says it.
+    pub fn tablet_mode(&mut self, on: bool) {
+        if self.sensors.tablet != on {
+            info!(on, "tablet mode");
+            self.sensors.tablet = on;
+            self.follow_sensors();
+        }
+    }
+
+    fn internal_key(&self) -> Option<(String, String)> {
+        self.space.outputs().find(|o| is_internal(&o.name())).map(|o| (crate::desktop::display_key(o), o.name()))
+    }
+
+    /// Each reader started or stopped as what's wanted of it now.
+    pub fn follow_sensors(&mut self) {
+        use std::sync::atomic::Ordering;
+        let internal = self.internal_key();
+        let d = &self.settings.display;
+        let rotates = internal.as_ref().is_some_and(|(k, n)| d.auto_rotate_for(k, n));
+        let follows = internal.as_ref().is_some_and(|(k, n)| d.auto_brightness_for(k, n).0);
+        let lit = self.power.lit();
+
+        let want_tilt = self.sensors.tablet && rotates && self.sensors.turns.is_some();
+        match (&self.sensors.tilt, want_tilt, self.sensors.tilt_stop.is_some()) {
+            (Some(sensor), true, false) => {
+                let stop = Arc::new(AtomicBool::new(false));
+                let tx = self.sensors.turns.clone().expect("listened");
+                if olo_system::tilt::watch(sensor.clone(), stop.clone(), move |up| tx.send(up).is_ok()).is_ok() {
+                    self.sensors.tilt_stop = Some(stop);
+                }
+            }
+            (_, false, true) => {
+                if let Some(stop) = self.sensors.tilt_stop.take() {
+                    stop.store(true, Ordering::Relaxed);
+                }
+                // (Back to the person's own rotation.)
+                if self.sensors.turned.take().is_some() {
+                    self.turn_panel();
+                }
+            }
+            _ => {}
+        }
+
+        let want_light = follows && lit && self.sensors.lights.is_some();
+        match (&self.sensors.light, want_light, self.sensors.light_stop.is_some()) {
+            (Some(sensor), true, false) => {
+                let stop = Arc::new(AtomicBool::new(false));
+                let tx = self.sensors.lights.clone().expect("listened");
+                if olo_system::light::watch(sensor.clone(), stop.clone(), move |lux| tx.send(lux).is_ok()).is_ok() {
+                    self.sensors.light_stop = Some(stop);
+                }
+            }
+            (_, false, true) => {
+                if let Some(stop) = self.sensors.light_stop.take() {
+                    stop.store(true, Ordering::Relaxed);
+                }
+                // (Read afresh when it's followed again: the light may
+                // have changed meanwhile.)
+                self.sensors.lux = None;
+                self.sensors.fading = None;
+            }
+            _ => {}
+        }
+    }
+
+    /// The accelerometer says another edge is up.
+    fn turned(&mut self, up: olo_system::tilt::Up) {
+        if self.sensors.tilt_stop.is_none() {
+            return;
+        }
+        info!(?up, "the computer turned");
+        self.sensors.turned = Some(up.rotation());
+        self.turn_panel();
+    }
+
+    /// The built-in display given the rotation it's to have now (the
+    /// accelerometer's in tablet mode, else the person's), and everything
+    /// on it fitted again, as a rotation chosen in Preferences is.
+    fn turn_panel(&mut self) {
+        let Some(output) = self.space.outputs().find(|o| is_internal(&o.name())).cloned() else { return };
+        let before = self.space.output_geometry(&output);
+        self.apply_output_settings(&output);
+        self.backend_data.reset_buffers(&output);
+        self.space.map_output(&output, before.map(|g| g.loc).unwrap_or_default());
+        self.outputs_resized();
+    }
+
+    /// The light, as it changed.
+    fn lit(&mut self, lux: f32) {
+        if self.sensors.light_stop.is_none() {
+            return;
+        }
+        self.sensors.lux = Some(lux);
+        let Some((key, name)) = self.internal_key() else { return };
+        let (_, bias) = self.settings.display.auto_brightness_for(&key, &name);
+        let to = olo_system::light::level(lux, bias);
+        match &mut self.sensors.fading {
+            Some((_, going)) => *going = to,
+            None => {
+                let Some(at) = self.panel_level() else { return };
+                if (to - at).abs() < STEP {
+                    return;
+                }
+                self.sensors.fading = Some((at, to));
+                let _ = self.handle.insert_source(calloop::timer::Timer::from_duration(RAMP), |_, _, state| state.fade_step());
+            }
+        }
+    }
+
+    /// A step of the light's fade (its own count of where it is: in HDR
+    /// the level is SDR's white, not the backlight's).
+    fn fade_step(&mut self) -> calloop::timer::TimeoutAction {
+        let Some((at, to)) = self.sensors.fading else { return calloop::timer::TimeoutAction::Drop };
+        let next = if (to - at).abs() <= STEP { to } else { at + STEP * (to - at).signum() };
+        self.sensors.fading = (next != to).then_some((next, to));
+        self.set_brightness_by(next, false);
+        if self.sensors.fading.is_none() {
+            return calloop::timer::TimeoutAction::Drop;
+        }
+        calloop::timer::TimeoutAction::ToDuration(RAMP)
+    }
+
+    /// The person set the brightness themselves: while it follows the
+    /// light, how far from the light's level they like it is kept, and
+    /// a fade under way ends.
+    pub fn brightness_chosen(&mut self, level: f32) {
+        self.sensors.fading = None;
+        let (Some(lux), Some((key, name))) = (self.sensors.lux, self.internal_key()) else { return };
+        let bias = olo_system::light::bias_for(level, lux);
+        crate::desktop::update_entry(self.settings.display.config_mut(&key, &name), &olo_protocol::OutputConfig { light_bias: Some(bias), ..Default::default() });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// A PX13's devices: the tablet switch found by its switch bits (the
+    /// lid's alone isn't one).
+    #[test]
+    fn a_tablet_switch_is_found() {
+        let px13 = "I: Bus=0019 Vendor=0000 Product=0005 Version=0000\nN: Name=\"Lid Switch\"\nB: EV=21\nB: SW=1\n\nN: Name=\"AMD SFH tablet mode switch\"\nB: EV=21\nB: SW=2\n";
+        assert!(super::tablet_switch(px13));
+        assert!(!super::tablet_switch("N: Name=\"Lid Switch\"\nB: EV=21\nB: SW=1\n"));
+    }
+}

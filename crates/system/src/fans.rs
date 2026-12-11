@@ -1,5 +1,6 @@
 //! The fans' keeper, as anyone may read it: whether this computer's
-//! fans can be set at all (a ThinkPad's `/proc/acpi/ibm/fan`), the
+//! fans can be set at all (a ThinkPad's `/proc/acpi/ibm/fan`, or an ASUS
+//! laptop's firmware curves, asus-wmi's `asus_custom_fan_curve`), the
 //! profile chosen (`/etc/olo/fans`: `auto`, the firmware's own curve, or
 //! Olo's `olo-fans` running them ahead of the heat at one of three
 //! strengths, `cool-1`, `cool-2`, `cool-3`: Cool, Cooler, Coolest), whether
@@ -136,6 +137,22 @@ impl Places {
         self.at("/sys/module/thinkpad_acpi/parameters/fan_control")
     }
 
+    /// asus-wmi's fan curves (an ASUS laptop's: eight points a fan, which
+    /// its firmware follows), if this computer has them.
+    pub fn curves(&self) -> Option<PathBuf> {
+        std::fs::read_dir(self.at("/sys/class/hwmon"))
+            .ok()?
+            .flatten()
+            .map(|e| e.path())
+            .find(|p| std::fs::read_to_string(p.join("name")).is_ok_and(|n| n.trim() == "asus_custom_fan_curve"))
+    }
+
+    /// The firmware's power mode (quiet, balanced, performance): an ASUS
+    /// laptop's own curves are the mode's.
+    pub fn platform_profile(&self) -> PathBuf {
+        self.at("/sys/firmware/acpi/platform_profile")
+    }
+
     /// Where it's told to, from the next start of the computer.
     pub fn modprobe(&self) -> PathBuf {
         self.at("/etc/modprobe.d/olo-fans.conf")
@@ -200,15 +217,17 @@ pub struct State {
     pub held: Option<(String, String)>,
 }
 
-/// What there is; None where the fans can't be set (not a ThinkPad, or
-/// thinkpad_acpi isn't loaded): nothing to choose.
+/// What there is; None where the fans can't be set (neither a ThinkPad
+/// with thinkpad_acpi nor an ASUS laptop's curves): nothing to choose.
 pub fn look(places: &Places) -> Option<State> {
-    if !places.fan().exists() {
+    let curves = !places.fan().exists() && places.curves().is_some();
+    if !places.fan().exists() && !curves {
         return None;
     }
     let installed = places.program().is_file() && places.unit().is_file();
     let chosen = std::fs::read_to_string(places.profile()).ok().and_then(|w| Profile::parse(&w));
-    let control = std::fs::read_to_string(places.fan_control()).is_ok_and(|v| matches!(v.trim(), "Y" | "1"));
+    // (ASUS's curves are always the firmware's to take.)
+    let control = curves || std::fs::read_to_string(places.fan_control()).is_ok_and(|v| matches!(v.trim(), "Y" | "1"));
     let control_kept = std::fs::read_to_string(places.modprobe()).ok().as_deref() == Some(CONF);
     let running = places.running().is_dir();
     let held = if running { std::fs::read_to_string(places.status()).ok().and_then(|line| status(&line)) } else { None };
@@ -259,6 +278,9 @@ impl State {
             (Some(Amiss::NextStart), _) => "Starts with the computer's next start.".to_owned(),
             (Some(amiss), _) => format!("Not in force: {}. Olo Doctor repairs it.", amiss.words()),
             (None, Some(("auto", _))) | (None, None) => "Now: all is cool, the fans left to the computer.".to_owned(),
+            (None, Some(("curve", why))) => {
+                if why.is_empty() { "Now: the computer follows Olo's curve.".to_owned() } else { format!("Now: the computer follows Olo's curve, {why}.") }
+            }
             (None, Some((level, why))) => {
                 let level = if level == "full-speed" { "full speed".to_owned() } else { format!("level {level} of 7") };
                 // (What the service couldn't do, said as it says it.)
@@ -266,6 +288,66 @@ impl State {
             }
         }
     }
+}
+
+/// A fan's curve as an ASUS laptop's firmware follows it: eight points,
+/// each a temperature (°C) and a speed (0 to 255), both rising.
+pub type Curve = [(u8, u8); 8];
+
+/// Olo's curve at `strength` (1 Cool, 2 Cooler, 3 Coolest) from the
+/// firmware's own for the power mode in force. The first point is the
+/// firmware's, so an idle computer is as quiet as it was. Each point
+/// after it comes 2 °C a strength sooner, and its speed is raised toward
+/// full by a third a strength, more at each point: the last point of
+/// Coolest is full speed. (A PX13's Balanced, 2026-12-12: 2/255 at 47°
+/// to 122/255, 48%, at 70°; Cool has 166 by 68°, Cooler 211 by 66°,
+/// Coolest 255 by 64°.)
+pub fn earlier(firmware: &Curve, strength: u8) -> Curve {
+    let s = f32::from(strength.min(3));
+    let mut out = *firmware;
+    for i in 1..8 {
+        let (t, pwm) = firmware[i];
+        let reach = s / 3.0 * i as f32 / 7.0;
+        let pwm = (f32::from(pwm) + reach * (255.0 - f32::from(pwm))).round() as u8;
+        let t = t.saturating_sub(2 * strength.min(3));
+        // (Both still rising, as the firmware takes them.)
+        out[i] = (t.max(out[i - 1].0 + 1), pwm.max(out[i - 1].1));
+    }
+    out
+}
+
+/// The fans an ASUS laptop's curves are for (1, the processor's; 2, the
+/// GPU's; 3 on some), in `dir` (`Places::curves`).
+pub fn curve_fans(dir: &Path) -> Vec<u8> {
+    (1..=3).filter(|f| dir.join(format!("pwm{f}_auto_point8_pwm")).exists()).collect()
+}
+
+/// Fan `fan`'s curve as `dir` has it now.
+pub fn read_curve(dir: &Path, fan: u8) -> Option<Curve> {
+    let num = |what: &str, i: usize| std::fs::read_to_string(dir.join(format!("pwm{fan}_auto_point{i}_{what}"))).ok()?.trim().parse::<u8>().ok();
+    let mut c = [(0, 0); 8];
+    for (i, point) in c.iter_mut().enumerate() {
+        *point = (num("temp", i + 1)?, num("pwm", i + 1)?);
+    }
+    Some(c)
+}
+
+/// The firmware's own curve for fan `fan` in the power mode in force:
+/// its curve put back (`enable` 2, which reads the mode's from the
+/// firmware), then read. Root's.
+pub fn firmware_curve(dir: &Path, fan: u8) -> std::io::Result<Curve> {
+    std::fs::write(dir.join(format!("pwm{fan}_enable")), "2")?;
+    read_curve(dir, fan).ok_or_else(|| std::io::Error::other(format!("fan {fan}'s curve can't be read")))
+}
+
+/// `curve` given to the firmware for fan `fan`: its points, then
+/// `enable` 1, which sends them. Root's.
+pub fn write_curve(dir: &Path, fan: u8, curve: &Curve) -> std::io::Result<()> {
+    for (i, (t, pwm)) in curve.iter().enumerate() {
+        std::fs::write(dir.join(format!("pwm{fan}_auto_point{}_temp", i + 1)), t.to_string())?;
+        std::fs::write(dir.join(format!("pwm{fan}_auto_point{}_pwm", i + 1)), pwm.to_string())?;
+    }
+    std::fs::write(dir.join(format!("pwm{fan}_enable")), "1")
 }
 
 #[cfg(test)]
@@ -281,6 +363,51 @@ mod tests {
     fn put(path: PathBuf, text: &str) {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, text).unwrap();
+    }
+
+    /// An ASUS ProArt PX13's curves (Balanced, read 2026-12-12): each
+    /// strength keeps the idle point, comes sooner and faster after it,
+    /// Coolest reaching full speed; the fans can be set with no driver
+    /// option, and the service says what it's doing.
+    #[test]
+    fn an_asus_laptops_curves() {
+        let (root, p) = tree("asus");
+        let px13: Curve = [(47, 2), (49, 15), (51, 30), (57, 51), (60, 66), (63, 86), (66, 102), (70, 122)];
+        let [cool, cooler, coolest] = [1, 2, 3].map(|s| earlier(&px13, s));
+        for c in [cool, cooler, coolest] {
+            assert_eq!(c[0], px13[0]);
+            assert!(c.windows(2).all(|w| w[1].0 > w[0].0 && w[1].1 >= w[0].1), "{c:?}");
+        }
+        assert_eq!((cool[7], cooler[7], coolest[7]), ((68, 166), (66, 211), (64, 255)));
+        for i in 1..8 {
+            assert!(px13[i].1 < cool[i].1 && cool[i].1 < cooler[i].1 && cooler[i].1 < coolest[i].1, "point {i}");
+        }
+        // Points that crowd stay apart and rising.
+        let tight: Curve = [(40, 0), (41, 10), (42, 20), (43, 30), (44, 40), (45, 50), (46, 60), (47, 70)];
+        assert!(earlier(&tight, 3).windows(2).all(|w| w[1].0 > w[0].0));
+
+        assert_eq!(look(&p), None);
+        let dir = root.join("sys/class/hwmon/hwmon8");
+        put(dir.join("name"), "asus_custom_fan_curve\n");
+        for fan in [1, 2] {
+            for (i, (t, pwm)) in px13.iter().enumerate() {
+                put(dir.join(format!("pwm{fan}_auto_point{}_temp", i + 1)), &format!("{t}\n"));
+                put(dir.join(format!("pwm{fan}_auto_point{}_pwm", i + 1)), &format!("{pwm}\n"));
+            }
+        }
+        assert_eq!((p.curves(), curve_fans(&dir)), (Some(dir.clone()), vec![1, 2]));
+        assert_eq!(firmware_curve(&dir, 2).unwrap(), px13);
+        write_curve(&dir, 2, &cool).unwrap();
+        assert_eq!((read_curve(&dir, 2), std::fs::read_to_string(dir.join("pwm2_enable")).unwrap()), (Some(cool), "1".to_owned()));
+        put(p.program(), "");
+        put(p.unit(), "");
+        put(p.profile(), "cool-1\n");
+        std::fs::create_dir_all(p.running()).unwrap();
+        put(p.status(), "level=curve why=\n");
+        let s = look(&p).unwrap();
+        assert_eq!((s.profile, s.control, s.amiss()), (Profile::Cool, true, None));
+        assert_eq!(s.now(), "Now: the computer follows Olo's curve.");
+        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]

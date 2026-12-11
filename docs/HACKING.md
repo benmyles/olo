@@ -18394,6 +18394,25 @@ written again when the level or the profile changes. Its source's doc
 comment has the rest. Never run the service, or write a fan level,
 from a test: `--status` and its unit tests only.
 
+**An ASUS laptop's fans** follow curves its firmware keeps (asus-wmi's
+`asus_custom_fan_curve`, eight points a fan, one set a power mode), so
+`olo-fans` runs no controller there: for Cool, Cooler and Coolest it
+puts the firmware's own curve for the mode back (`pwmN_enable` 2),
+reads it, and gives the firmware an earlier one
+(`olo_system::fans::earlier`; `enable` 1); for Auto, and as it ends, it
+puts the firmware's own back. The first point is the firmware's, so an
+idle computer is as quiet; each point after it comes 2 °C a strength
+sooner, its speed raised toward full by a third a strength, more at
+each point, so Coolest's last point is full speed (a PX13's Balanced,
+which stops at 48% at 70 °C: Cool 65% by 68 °C, Cooler 83% by 66 °C,
+Coolest full by 64 °C). Then it sleeps until the profile's file, the
+power mode (`platform_profile`'s POLLPRI: a new mode puts the firmware's
+curves back) or a wake from sleep (logind) asks again. Its unit no
+longer needs `/proc/acpi/ibm/fan`; Olo Doctor installs it on either kind
+of computer, with no driver option on an ASUS. The strengths are a
+design, not yet measured under load on the PX13. `olo-fans --status`
+shows each fan's curve now and what each strength would give.
+
 **It never ends for something it can't do**, and what it can't do is
 said where people look. Two things went wrong on Ben's P1 on
 2026-11-12, both from one cause: levels had been turned on by loading
@@ -18597,16 +18616,28 @@ Olo does with each:
 - **Convertible**: a 360° hinge with a tablet-mode switch ("AMD SFH
   tablet mode switch") and the AMD Sensor Fusion Hub's accelerometer,
   ambient light sensor and two presence sensors (`prox`, which Olo
-  reads for Presence). Olo doesn't rotate the screen or read the light
-  sensor yet.
+  reads for Presence). Olo turns the picture in tablet mode and follows
+  the light ("The built-in display's sensors"). Read 2026-12-12 with
+  the owner holding it: folded back, the tablet switch comes on and the
+  keyboard sends nothing (its firmware's doing), and libinput already
+  leaves the touchpad alone, so Olo turns neither off itself. Gravity,
+  raw: (0, −10, −1) upright, (−9, 0, −1) a quarter clockwise, (0, 10,
+  −1) upside down, (9, −1, −1) a quarter counter-clockwise, (0, 0, −10)
+  flat. "Asus WMI hotkeys" sends KEY_PROG2 as it folds and at some
+  turns; nothing in Olo is bound to it. The light read 40 under a lamp
+  at night, 4 covered and 1,398 under a phone's torch, scaled by 0.1:
+  more likely lux unscaled, which the person's bias takes up (a tenfold
+  error is a fixed step on the light's curve).
 - **Sound**: Realtek ALC294 (subsystem 0x10431ed3) with two Cirrus
   CS35L41 amplifiers on I2C, their firmware
   (`cs35l41-dsp1-spk-prot-10431ed3-*`) present and loaded.
 - **Battery**: `charge_control_end_threshold` only, which UPower offers
   (start 75 %, end 80 %), so Preferences ▸ Power's charge limit works.
 - **Fans**: `asus` hwmon (CPU and GPU fans) and `asus_custom_fan_curve`,
-  eight points a fan. Olo's fan profiles are a ThinkPad's
-  (`/proc/acpi/ibm/fan`) and don't apply yet.
+  eight points a fan, one set a power mode. Balanced's (read
+  2026-12-12): 2/255 at 47 °C to 122/255 (48%) at 70 °C, both fans
+  alike. Olo's fan profiles give the firmware earlier curves ("The
+  fans").
 - **Sleep**: s2idle only.
 - **Radios**: MediaTek MT7925 (Wi-Fi 7, `mt7925e`), Bluetooth on USB
   0489:e11e.
@@ -18615,6 +18646,49 @@ Olo does with each:
   keys"); Olo reads the rest from the keyboard's ASUS interface.
 - **Camera**: "ASUS FHD webcam" (USB 3277:0059) on a fixed port, with an
   infrared camera in the same device, which Face unlock can use.
+
+## The built-in display's sensors (app_server sensors.rs, `olo_system::tilt`, `olo_system::light`)
+
+A computer that folds into a tablet turns its picture as it's held,
+and one with a light sensor follows the room's light (an ASUS ProArt
+PX13, 2026-12-12; its owner asked for both). Preferences ▸ Displays
+has a check box for each on the built-in display, shown only where the
+computer has the sensors: **Rotate automatically in tablet mode**
+(`OutputConfig::auto_rotate`) and **Adjust brightness automatically**
+(`auto_brightness`), both on unless turned off. `OutputInfo` says
+whether each can be (None: not this display, or no sensor).
+
+Both sensors are IIO devices anyone may read (`accel_3d`, `als`), read
+from their `_raw` files on a thread of their own, and only while
+wanted (`follow_sensors`, run at every change of the power state and of
+a display's settings). A read asks the sensor hub: 5 ms, 170 ms where it
+slept. Nothing reads either in laptop mode with the setting off or the
+display dark.
+
+- **Turning** needs the tablet switch on (libinput's `SW_TABLET_MODE`,
+  `tablet_mode`) and the computer to have one at all
+  (`/proc/bus/input/devices`, a device with switch bit 1). The
+  accelerometer is read every 500 ms; which edge is up comes from
+  gravity in the screen's plane (`tilt::up`): turned 35° or more toward
+  a way, and 10° more that way than the other, else (flat, between two
+  ways, tipped back on a lap) it keeps the way it was. Two readings
+  agreeing turn it. The rotation is the accelerometer's
+  (`Sensors::turned`, used by `apply_output_settings` for the built-in
+  display), never saved: unfolded, the person's own rotation is back.
+  The display is placed again as a rotation chosen in Preferences is
+  (`outputs_resized`).
+- **The light** is read every 2 s while the display is lit (not
+  dimmed, asleep or switched off at the bottom of its brightness). The
+  level is a curve of the light, 20% in the dark to full by daylight,
+  a fifth of it for each tenfold of light (`light::base`); a change of
+  light under 60% moves nothing (a hand passing, a lamp's flicker). The
+  level fades there a step of 1% every 30 ms, with its own count of
+  where it is (in HDR the level is SDR's white). The brightness the
+  person sets with the keys or the slider while it follows is kept as
+  their bias from the curve (`OutputConfig::light_bias`,
+  `brightness_chosen`), which the curve then carries to other light;
+  the light never sets the panel lower than 5%, so it never switches it
+  off.
 
 ## Realtime threads and the kept core (`olo_app::realtime`, `olo_xdg::realtime`, `olo_system::cores`)
 

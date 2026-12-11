@@ -5293,7 +5293,7 @@ fn power_modes(roots: &Roots, r: &mut Report) {
             }
         }
         let places = if roots.fs == std::path::Path::new("/") { olo_system::fans::Places::here() } else { olo_system::fans::Places::under(&roots.fs) };
-        if places.fan().is_file() && roots.bin.join(crate::fans::PROGRAM).is_file() {
+        if olo_system::fans::look(&places).is_some() && roots.bin.join(crate::fans::PROGRAM).is_file() {
             steps.extend(crate::fans::steps_with(olo_system::fans::Profile::Cool, &roots.bin, &places, &*roots.units));
         }
         for action in [UnitAction::Reload, UnitAction::Enable, UnitAction::Restart] {

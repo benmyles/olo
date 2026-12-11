@@ -1025,6 +1025,9 @@ Grootte aanpassen
 Adjust Size…
 Grootte aanpassen…
 
+Adjust brightness automatically
+Helderheid automatisch aanpassen
+
 Admin SSH Key for This Computer
 SSH-beheersleutel voor deze computer
 
@@ -8214,6 +8217,9 @@ Als je dit account verwijdert, worden de wachtwoorden en sleutels in de kluis op
 
 Saving which Chrome to start…
 Chrome-keuze opslaan…
+
+Rotate automatically in tablet mode
+Automatisch draaien in tabletmodus
 
 Setting up the Vault service…
 Kluisdienst wordt ingesteld…

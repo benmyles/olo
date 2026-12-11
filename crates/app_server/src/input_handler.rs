@@ -2402,6 +2402,12 @@ impl AnvilState<UdevData> {
                 }
                 self.on_device_removed::<B>(device);
             }
+            InputEvent::SwitchToggle { event } => {
+                use smithay::backend::input::{Switch, SwitchState, SwitchToggleEvent as _};
+                if event.switch() == Some(Switch::TabletMode) {
+                    self.tablet_mode(event.state() == SwitchState::On);
+                }
+            }
             _ => {
                 // other events are not handled in anvil (yet)
             }

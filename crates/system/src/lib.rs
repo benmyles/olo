@@ -37,6 +37,7 @@ pub mod hid_monitor;
 pub mod hosts;
 pub mod kernel_tuning;
 pub mod keyring_prompt;
+pub mod light;
 pub mod listening;
 pub mod media;
 pub mod memory_pressure;
@@ -63,6 +64,7 @@ pub mod session_groups;
 pub mod shaping;
 pub mod splash;
 pub mod systemd;
+pub mod tilt;
 pub mod time;
 
 mod bus;

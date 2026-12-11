@@ -459,7 +459,7 @@ fn write_settings(path: &std::path::Path, settings: &Settings) -> std::io::Resul
 }
 
 /// A display's saved entry with what `config` sets.
-fn update_entry(entry: &mut OutputConfig, config: &OutputConfig) {
+pub fn update_entry(entry: &mut OutputConfig, config: &OutputConfig) {
     if let Some(mode) = &config.mode {
         entry.mode = Some(mode.clone());
     }
@@ -489,9 +489,19 @@ fn update_entry(entry: &mut OutputConfig, config: &OutputConfig) {
     if let Some(on) = config.vrr {
         entry.vrr = on.then_some(true);
     }
-    // (Touch kept only when off: on is the default.)
+    // (Touch kept only when off: on is the default; so are the built-in
+    // display's turning and following the light.)
     if let Some(on) = config.touch {
         entry.touch = (!on).then_some(false);
+    }
+    if let Some(on) = config.auto_rotate {
+        entry.auto_rotate = (!on).then_some(false);
+    }
+    if let Some(on) = config.auto_brightness {
+        entry.auto_brightness = (!on).then_some(false);
+    }
+    if let Some(bias) = config.light_bias {
+        entry.light_bias = (bias.abs() > 0.005).then_some(bias);
     }
     // Its colours: Accurate isn't kept (the default); HDR only while on;
     // SDR's white whatever it's set to (unset, a built-in panel's
@@ -2096,6 +2106,8 @@ impl<B: Backend + 'static> AnvilState<B> {
                     sdr_nits: crate::color::applied(o).sdr_nits,
                     hdr_needs_boot: crate::color::of(o).is_some_and(|c| c.hdr_needs_boot),
                     touch: self.touch_screens.drives(o).then(|| self.settings.display.touch_for(&display_key(o), &o.name())),
+                    auto_rotate: (crate::power::is_internal(&o.name()) && self.sensors.tilt.is_some()).then(|| self.settings.display.auto_rotate_for(&display_key(o), &o.name())),
+                    auto_brightness: (crate::power::is_internal(&o.name()) && self.sensors.light.is_some()).then(|| self.settings.display.auto_brightness_for(&display_key(o), &o.name()).0),
                 }
             })
             .collect();
@@ -2192,7 +2204,9 @@ impl<B: Backend + 'static> AnvilState<B> {
     pub fn apply_output_settings(&self, output: &Output) {
         let (key, name) = (display_key(output), output.name());
         let scale = self.settings.display.scale_for(&key, &name);
-        let transform = rotation_transform(self.settings.display.rotation_for(&key, &name));
+        // (The built-in display in tablet mode: as the computer is held.)
+        let turned = crate::power::is_internal(&name).then_some(self.sensors.turned).flatten();
+        let transform = rotation_transform(turned.unwrap_or_else(|| self.settings.display.rotation_for(&key, &name)));
         output.change_current_state(None, Some(transform), Some(Scale::Fractional(scale)), None);
         self.tell_scale(output);
     }
@@ -2405,16 +2419,23 @@ impl<B: Backend + 'static> AnvilState<B> {
         if let (Some(old), Some(new)) = (before, self.space.output_geometry(&output)) {
             self.keep_neighbours(name, old, new);
         }
+        save_settings(&self.settings);
+        self.outputs_resized();
+        // (Its turning or its light may be wanted now, or no longer.)
+        self.follow_sensors();
+        Ok(())
+    }
+
+    /// A display's size changed (its mode, scale or rotation): the
+    /// displays placed again, tiled and zoomed windows fitted to its new
+    /// size and the rest kept in reach on it, and everyone told.
+    pub fn outputs_resized(&mut self) {
         let pointer = self.pointer.current_location();
         fixup_positions(&mut self.space, &self.settings.display, pointer);
-        // Tiled and zoomed windows fitted to its new size, the rest kept
-        // in reach on it.
         self.rehome_windows();
-        save_settings(&self.settings);
         self.lock_outputs_changed();
         self.ipc.broadcast(Event::OutputsChanged { outputs: self.output_infos() });
         self.tell_usable_areas();
-        Ok(())
     }
 
     /// `output`'s colours as its settings have them (Accurate or Vivid,
