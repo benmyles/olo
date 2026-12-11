@@ -56,14 +56,14 @@ pub fn days_span(first: Date, last: Date) -> String {
 
 fn span(first: Date, last: Date, short: bool, year: bool) -> String {
     let (first, last) = (day_of(first), day_of(last));
-    if first.year == last.year && first.month == last.month && date_order() != DateOrder::YearMonthDay {
+    let order = date_order();
+    if first.year == last.year && first.month == last.month && order != DateOrder::YearMonthDay {
         let month = first.month_name(short);
-        let days = format!("{} – {}", first.day, last.day);
-        return match (date_order(), year) {
-            (DateOrder::MonthDayYear, true) => format!("{month} {days}, {}", last.year),
-            (DateOrder::MonthDayYear, false) => format!("{month} {days}"),
-            (_, true) => olo_kit::tr!("{0} {1} {2}", days, month, last.year),
-            (_, false) => olo_kit::tr!("{1} {0}", month, days),
+        return match (order, year) {
+            (DateOrder::MonthDayYear, true) => olo_kit::tr!("{2} {0} – {1}, {3}", first.day, last.day, month, last.year),
+            (DateOrder::MonthDayYear, false) => olo_kit::tr!("{2} {0} – {1}", first.day, last.day, month),
+            (_, true) => olo_kit::tr!("{0} – {1} {2} {3}", first.day, last.day, month, last.year),
+            (_, false) => olo_kit::tr!("{0} – {1} {2}", first.day, last.day, month),
         };
     }
     format!("{} – {}", first.date(short, year && first.year != last.year), last.date(short, year))
@@ -102,6 +102,26 @@ pub fn when(start: DateTime, end: DateTime, all_day: bool, h24: bool) -> String 
 mod tests {
     use super::*;
     use jiff::civil::date;
+
+    #[test]
+    fn german_week_title_marks_both_days() {
+        const CASE: &str = "OLO_CALENDAR_TEST_GERMAN_WEEK";
+        if std::env::var_os(CASE).is_none() {
+            let out = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "words::tests::german_week_title_marks_both_days", "--nocapture"])
+                .env(CASE, "1")
+                .env("LC_ALL", "de_DE.UTF-8")
+                .env("LC_TIME", "en_US.UTF-8")
+                .env("LANG", "en_US.UTF-8")
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+            return;
+        }
+        olo_kit::words::set("de");
+        let forms = span_forms(date(2026, 12, 7), date(2026, 12, 13));
+        assert_eq!(forms, ["7.–13. Dezember 2026", "7.–13. Dez. 2026", "7.–13. Dez."]);
+    }
 
     #[test]
     fn said() {

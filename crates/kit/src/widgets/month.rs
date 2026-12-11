@@ -149,6 +149,7 @@ impl Day {
     }
 
     pub fn month_year(self, short: bool) -> String {
+        // The placeholder-only catalog keys here and in date_in are date formats.
         let month = self.month_name(short);
         let year = self.year;
         if date_order() == DateOrder::YearMonthDay {
@@ -693,6 +694,7 @@ mod tests {
             (None, None, Some("fa_IR"), DateOrder::DayMonthYear, 5),
             (None, Some("ar_AE"), Some("en_US"), DateOrder::DayMonthYear, 0),
             (None, Some("en_AU"), Some("en_US"), DateOrder::DayMonthYear, 0),
+            (None, Some("is_IS.UTF-8"), Some("en_US"), DateOrder::DayMonthYear, 6),
             (None, Some("dv_MV"), Some("en_US"), DateOrder::DayMonthYear, 4),
             (Some("C.UTF-8"), Some("en_US"), Some("ja_JP"), DateOrder::DayMonthYear, 0),
             (Some("POSIX"), None, Some("en_US"), DateOrder::DayMonthYear, 0),

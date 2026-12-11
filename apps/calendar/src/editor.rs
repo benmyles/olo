@@ -146,6 +146,7 @@ pub struct Invitation {
     pub calendar: String,
     pub href: String,
     pub id: Option<When>,
+    pub repeats: bool,
     pub title: String,
     pub answer: Answer,
 }
@@ -238,8 +239,8 @@ impl Editor {
         olo_kit::open_window(WindowOptions::new(name, WIDTH, 420.0).dialog().fits_content(), move |cx| {
             let d = &o.draft;
             let field = |cx: &mut Cx<Editor>, name: &'static str, text: String, hint: &'static str| text_field(cx, |f| f.name(name).hint(hint).with_text(text));
-            let title = field(cx, "Title", d.title.clone(), "");
-            let location = field(cx, "Where", d.location.clone(), "");
+            let title = text_field(cx, |f| f.name("Title").with_text(d.title.clone()).may_shorten());
+            let location = text_field(cx, |f| f.name("Where").with_text(d.location.clone()).may_shorten());
             let start_day = field(cx, "Start Day", edit::date_text(d.start.date()), "");
             let start_time = field(cx, "Start Time", words::time(d.start.time(), o.h24), "");
             let end_day = field(cx, "End Day", edit::date_text(d.end.date()), "");
@@ -249,7 +250,9 @@ impl Editor {
             // wheel and the bar, the caret kept in sight as it's typed.)
             let notes_scroll = ScrollHandle::new();
             let notes = text_field(cx, |f| f.name("Notes").multiline(false).with_text(d.notes.clone()).scrolled_by(&notes_scroll));
-            let invite = o.invite.as_ref().map(|guests| field(cx, "Invite", guests.join(", "), olo_kit::words::tr("Email addresses separated by commas")));
+            let invite = o.invite.as_ref().map(|guests| text_field(cx, |f| {
+                f.name("Invite").hint(olo_kit::words::tr("Email addresses separated by commas")).with_text(guests.join(", ")).may_shorten()
+            }));
             for start in [&start_day, &start_time] {
                 cx.subscribe(start, |_: &mut Editor, e: &TextFieldEvent, cx| {
                     if matches!(e, TextFieldEvent::Changed) {

@@ -3837,6 +3837,9 @@ it.
   `TextField::password(true)` shows bullets and keeps no copies (no
   undo, no copy); `clear_secret` zeroes it; `set_enabled(false)` dims
   it and takes no typing.
+  The review reports the name and widths of a single-line field whose
+  value shortens while idle. Use `TextField::may_shorten()` where a
+  long title or path can show an ellipsis.
 - `widgets::open_alert(cx, title, icon, message, buttons, on_choose)`:
   a whole BAlert (sized from its message and buttons before it opens;
   Return the last, Escape the first of several; `on_choose(None)` when
@@ -17535,6 +17538,8 @@ that other programs take it as they next start: `LANGUAGE` (gettext's,
 `locale::give` hands every program Olo starts, over what the starter
 had. Formats (dates, numbers) follow the system's region for now.
 
+The catalog keys `{0} {1}`, `{0} {1} {2}` and `{1} {0}` are date formats only.
+
 **An app's first menu** (`app_menu`): About and Preferences… are in the
 person's language: "About {}" with the app's name as its catalog has
 it; and a panel's item in a menu that is no bar's (Deskbar's) is the
@@ -29340,6 +29345,9 @@ the master and the overrides that include this calendar account as
 a guest. Only This One is the default. A guest can change their own
 status under RFC 6638. Splitting a series rewrites its recurrence and
 creates another event, both of which need the organizer's authority.
+An invitation containing only a detached occurrence keeps its original
+`RECURRENCE-ID` for a reply or reminder. Save and Delete act on that
+resource without asking about the series.
 
 A reply changes the account's own `ATTENDEE` `PARTSTAT`. Changing the
 reminder keeps one alarm relative to the start in that account's copy,

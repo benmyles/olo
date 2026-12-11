@@ -290,6 +290,15 @@ impl Book {
     pub fn stored(&self, shown: &Shown) -> Option<&Stored> {
         self.cals.get(shown.cal)?.events.iter().find(|s| *s.href == *shown.href)
     }
+
+    /// A guest copy with only a detached occurrence still has a
+    /// recurrence ID. Its own DTSTART may be the meeting's moved time.
+    pub fn invitation_id(&self, shown: &Shown) -> Option<When> {
+        shown.id.clone().or_else(|| {
+            let event = &self.stored(shown)?.event;
+            event.recurrence_id.clone().or_else(|| shown.repeats.then(|| event.start.clone()))
+        })
+    }
 }
 
 #[cfg(test)]
@@ -369,6 +378,23 @@ mod tests {
         let going: Vec<(&str, Option<Answer>)> = shown.iter().map(|s| (&*s.title, s.going)).collect();
         assert_eq!(going, [("Mine", None), ("Asked", Some(Answer::NotYet)), ("Declined", Some(Answer::No)), ("Others", None)]);
         assert_eq!(shown.iter().map(|occurrence| occurrence.editable).collect::<Vec<_>>(), [true, false, false, true]);
+    }
+
+    #[test]
+    fn an_invitation_to_one_occurrence_names_its_original_time() {
+        let mut work = kept("Work", None, &[
+            "SUMMARY:Moved meeting\nDTSTART:20261118T150000Z\nDTEND:20261118T160000Z\nRECURRENCE-ID:20261118T140000Z\nORGANIZER:mailto:sam@example.org\nATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:ana@example.org",
+        ]);
+        work.writable = true;
+        let account = ("a".to_owned(), "ana@example.org".to_owned());
+        let book = Book::new(vec![Arc::new(Cal::read(work))], std::slice::from_ref(&account.0));
+        let day = jiff::civil::date(2026, 11, 18);
+        let shown = book.shown(day, day.tomorrow().unwrap(), &TimeZone::UTC, &[account], &Choices::default());
+        let [meeting] = shown.as_slice() else { panic!("expected one meeting, got {shown:?}") };
+        assert_eq!(meeting.going, Some(event::Answer::NotYet));
+        assert!(!meeting.repeats);
+        assert_eq!(meeting.start, day.at(15, 0, 0, 0));
+        assert_eq!(book.invitation_id(meeting).map(|id| id.local()), Some(day.at(14, 0, 0, 0)));
     }
 
     #[test]
