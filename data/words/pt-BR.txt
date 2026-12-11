@@ -5504,6 +5504,9 @@ Conta de e-mail
 Email Accounts
 Contas de e-mail
 
+Email addresses separated by commas
+Endereços de e-mail separados por vírgulas
+
 Email:
 E-mail:
 

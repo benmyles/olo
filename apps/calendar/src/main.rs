@@ -1717,13 +1717,13 @@ impl Calendar {
     /// and whether it's something wrong.
     pub fn status(&self) -> (String, bool) {
         if self.loading {
-            return ("Opening…".into(), false);
+            return (olo_kit::words::tr("Opening…").into(), false);
         }
         if self.writing > 0 || !self.writes.is_empty() {
-            return ("Saving…".into(), false);
+            return (olo_kit::words::tr("Saving…").into(), false);
         }
         if self.standing.values().any(|s| s.syncing) {
-            return ("Updating…".into(), false);
+            return (olo_kit::words::tr("Updating…").into(), false);
         }
         let wrong: Vec<String> = self
             .sources
@@ -1743,14 +1743,14 @@ impl Calendar {
             // (Said by the minute: a status that counts seconds draws a
             // frame a second for a minute after every asking.)
             Some(at) => (
-                format!(
+                olo_kit::tr!(
                     "Updated {}",
                     olo_kit::ago::ago(at, |age| match age.as_secs() {
-                        s if s < 60 => "just now".into(),
-                        s if s < 120 => "a minute ago".into(),
-                        s if s < 3600 => format!("{} minutes ago", s / 60),
-                        s if s < 7200 => "an hour ago".into(),
-                        s => format!("{} hours ago", s / 3600),
+                        s if s < 60 => olo_kit::words::tr("just now").into(),
+                        s if s < 120 => olo_kit::words::tr("a minute ago").into(),
+                        s if s < 3600 => olo_kit::tr!("{} minutes ago", s / 60),
+                        s if s < 7200 => olo_kit::words::tr("an hour ago").into(),
+                        s => olo_kit::tr!("{} hours ago", s / 3600),
                     })
                 ),
                 false,

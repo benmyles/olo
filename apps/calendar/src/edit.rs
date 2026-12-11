@@ -39,11 +39,11 @@ impl Repeat {
     /// week"; the menu's is "Every Week").
     pub fn said(&self) -> String {
         match self {
-            Repeat::Never => "Never".into(),
+            Repeat::Never => olo_kit::words::tr("Never").into(),
             Repeat::Daily => olo_kit::words::tr("Every day").into(),
             Repeat::Weekdays => olo_kit::words::tr("Every weekday").into(),
             Repeat::Weekly => olo_kit::words::tr("Every week").into(),
-            Repeat::Fortnightly => "Every 2 weeks".into(),
+            Repeat::Fortnightly => olo_kit::words::tr("Every 2 weeks").into(),
             Repeat::Monthly => olo_kit::words::tr("Every month").into(),
             Repeat::Yearly => olo_kit::words::tr("Every year").into(),
             Repeat::Other(said) => said.clone(),
@@ -52,11 +52,11 @@ impl Repeat {
 
     pub fn name(&self) -> String {
         match self {
-            Repeat::Never => "Never".into(),
+            Repeat::Never => olo_kit::words::tr("Never").into(),
             Repeat::Daily => olo_kit::words::tr("Every Day").into(),
             Repeat::Weekdays => olo_kit::words::tr("Every Weekday").into(),
             Repeat::Weekly => olo_kit::words::tr("Every Week").into(),
-            Repeat::Fortnightly => "Every 2 Weeks".into(),
+            Repeat::Fortnightly => olo_kit::words::tr("Every 2 Weeks").into(),
             Repeat::Monthly => olo_kit::words::tr("Every Month").into(),
             Repeat::Yearly => olo_kit::words::tr("Every Year").into(),
             Repeat::Other(said) => said.clone(),

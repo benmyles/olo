@@ -5572,6 +5572,9 @@ Email Account
 Email Accounts
 Учётные записи почты
 
+Email addresses separated by commas
+Адреса электронной почты через запятую
+
 Email:
 Эл. почта:
 

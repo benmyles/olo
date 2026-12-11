@@ -157,8 +157,8 @@ pub fn timeline(r: &Request, with: &With, now: &Zoned) -> Timeline {
 /// within the week, else "Fri, Nov 27".
 fn day_word(day: Date, today: Date) -> String {
     match layout::day_number(day) - layout::day_number(today) {
-        0 => "Today".into(),
-        1 => "Tomorrow".into(),
+        0 => olo_kit::words::tr("Today").into(),
+        1 => olo_kit::words::tr("Tomorrow").into(),
         2..=6 => words::weekday_name(day).into(),
         _ => words::named_day(day, true, false),
     }

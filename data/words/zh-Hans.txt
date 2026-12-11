@@ -5470,6 +5470,9 @@ Email Account
 Email Accounts
 电子邮件账户
 
+Email addresses separated by commas
+用逗号分隔的电子邮件地址
+
 Email:
 电子邮件：
 

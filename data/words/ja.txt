@@ -5470,6 +5470,9 @@ Email Account
 Email Accounts
 メールアカウント
 
+Email addresses separated by commas
+メールアドレスをカンマで区切る
+
 Email:
 メールアドレス:
 

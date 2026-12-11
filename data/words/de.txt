@@ -5504,6 +5504,9 @@ E-Mail-Konto
 Email Accounts
 E-Mail-Konten
 
+Email addresses separated by commas
+E-Mail-Adressen, durch Kommas getrennt
+
 Email:
 E-Mail:
 

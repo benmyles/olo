@@ -1822,6 +1822,7 @@ Elixir
 Email
 Email Account
 Email Accounts
+Email addresses separated by commas
 Email:
 Emoji
 Emoji & symbols

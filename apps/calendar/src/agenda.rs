@@ -158,7 +158,10 @@ fn list(v: &mut Calendar, cx: &mut Cx<Calendar>, all: Vec<Line>, found: bool) ->
                         };
                         // (At the right, over the calendars' names.)
                         if !note.is_empty() {
-                            style::label_on_baseline(g, right, style::baseline_at(g, mid, style::PLAIN_SIZE), style::Align::Right, note, style::SMALL_SIZE, regular.clone(), quiet);
+                            style::label_on_baseline(
+                                g, right, style::baseline_at(g, mid, style::PLAIN_SIZE), style::Align::Right,
+                                olo_kit::words::tr(note), style::SMALL_SIZE, regular.clone(), quiet,
+                            );
                         }
                         style::hline(g, x0, right, row.bottom() - px(1.0), line);
                     }

@@ -5470,6 +5470,9 @@ Email Account
 Email Accounts
 이메일 계정
 
+Email addresses separated by commas
+쉼표로 구분한 이메일 주소
+
 Email:
 이메일:
 

@@ -5504,6 +5504,9 @@ Email Account
 Email Accounts
 ईमेल खाते
 
+Email addresses separated by commas
+कॉमा से अलग किए गए ईमेल पते
+
 Email:
 ईमेल:
 
