@@ -23419,8 +23419,8 @@ Oloの全{1}項目のうち{0}項目を{2}で利用できます。残りは英�
 {} {}, {}
 {}{}日 {}
 
-{} {}, {} there
-現地時刻：{1}日（{0}）{2}
+{}, {} there
+現地時刻：{} {}
 
 {} {}. Until it can, the pool changes no client’s settings and puts none back, and serves every client, whatever was switched off.
 {} は{}。読み取れるようになるまで、プールはどのクライアントの設定も変更・復元せず、オフにしたものも含めてすべてのクライアントに対応します。
@@ -24348,3 +24348,177 @@ Reply to “{}”
 
 Resize “{}”
 「{}」の長さの変更
+
+Automatic: {} ({})
+自動: {}（{}）
+
+Automatic: {}
+自動: {}
+
+the display says
+ディスプレイの報告
+
+Olo's guess
+Olo の推定
+
+your choice
+手動設定
+
+LCD
+LCD
+
+Mini-LED LCD
+ミニLED液晶
+
+OLED
+OLED
+
+RGB stripes
+RGB ストライプ
+
+BGR stripes
+BGR ストライプ
+
+Vertical RGB stripes
+縦方向の RGB ストライプ
+
+Vertical BGR stripes
+縦方向の BGR ストライプ
+
+None (no stripes to use)
+使用できるストライプなし
+
+Grey-scale, hinted
+グレースケール（ヒンティングあり）
+
+Grey-scale, as designed
+グレースケール（字形どおり）
+
+Dry
+降水なし
+
+storms {}%
+雷雨 {}%
+
+cloud {}% from {}
+雲量 {}%、雲底 {}
+
+cloud {}%
+雲量 {}%
+
+{} {}%, {}
+{} {}%、{}
+
+{} {}%
+{} {}%
+
+sun {}–{}
+日の出から日の入り {}〜{}
+
+{} {}
+{1}日（{0}）
+
+Demo (made up)
+デモ（架空）
+
+A made-up place
+架空の場所
+
+Prepare the Upgrade to Fedora {}…
+Fedora {} へのアップグレードを準備…
+
+New Screen…
+新規画面…
+
+Every screen
+すべての画面
+
+This screen
+この画面
+
+Not here
+この画面には未共有
+
+Search: words, vault:, kind:, shared:
+検索: 検索語、vault:、kind:、shared:
+
+{} of {} shared with every screen
+{} 件 / {} 件をすべての画面と共有
+
+{} of {} shared with this screen
+{} 件 / {} 件をこの画面と共有
+
+{}: {}, {} to {}
+{}: {}、{}〜{}
+
+Asking Passwords… (unlock it if it asks).
+Passwords に問い合わせ中… 求められたらロックを解除してください。
+
+Passwords isn’t open: what’s shared comes from it.
+Passwords が閉じています。共有項目を見るには開いてください。
+
+Passwords isn’t set up yet: open it to set it up, then share from it here.
+ここで項目を共有する前に Passwords を設定してください。
+
+Passwords isn’t installed.
+Passwords がインストールされていません。
+
+Passwords has no items.
+Passwords に項目がありません。
+
+No items match.
+一致する項目がありません。
+
+No places yet
+場所がありません
+
+Critical
+重大
+
+Important
+重要
+
+New Package
+新規パッケージ
+
+Installed {}
+{} 件をインストール
+
+Removed {}
+{} 件を削除
+
+Downgraded {}
+{} 件をダウングレード
+
+Reinstalled {}
+{} 件を再インストール
+
+New moon
+新月
+
+Waxing crescent
+三日月
+
+First quarter
+上弦の月
+
+Waxing gibbous
+満ちていく月
+
+Full moon
+満月
+
+Waning gibbous
+欠けていく月
+
+Third quarter
+下弦の月
+
+Waning crescent
+有明の月
+
+Update {}
+{} 件を更新
+
+Update {} {}
+{} 件の{}を更新

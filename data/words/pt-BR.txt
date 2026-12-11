@@ -23648,8 +23648,8 @@ Ficou na lixeira: {}.
 {} {}, {}
 {1} de {0}, {2}
 
-{} {}, {} there
-{} {}, {} nesse local
+{}, {} there
+{}, {} no local
 
 {} {}. Until it can, the pool changes no client’s settings and puts none back, and serves every client, whatever was switched off.
 {} {}. Até que possa ser lido, o pool não muda os ajustes de nenhum cliente nem restaura nenhum, e atende a todos os clientes, mesmo os desligados.
@@ -24582,3 +24582,177 @@ Resposta a “{}”
 
 Resize “{}”
 Alteração da duração de “{}”
+
+Automatic: {} ({})
+Automático: {} ({})
+
+Automatic: {}
+Automático: {}
+
+the display says
+informado pela tela
+
+Olo's guess
+estimativa do Olo
+
+your choice
+sua escolha
+
+LCD
+LCD
+
+Mini-LED LCD
+LCD com Mini-LED
+
+OLED
+OLED
+
+RGB stripes
+Faixas RGB
+
+BGR stripes
+Faixas BGR
+
+Vertical RGB stripes
+Faixas RGB verticais
+
+Vertical BGR stripes
+Faixas BGR verticais
+
+None (no stripes to use)
+Nenhuma faixa utilizável
+
+Grey-scale, hinted
+Tons de cinza com hinting
+
+Grey-scale, as designed
+Tons de cinza conforme o desenho da fonte
+
+Dry
+Sem precipitação
+
+storms {}%
+trovoadas {}%
+
+cloud {}% from {}
+nuvens {}% a partir de {}
+
+cloud {}%
+nuvens {}%
+
+{} {}%, {}
+{} {}%, {}
+
+{} {}%
+{} {}%
+
+sun {}–{}
+sol de {} a {}
+
+{} {}
+{} {}
+
+Demo (made up)
+Demonstração (fictícia)
+
+A made-up place
+Um local fictício
+
+Prepare the Upgrade to Fedora {}…
+Preparar a atualização para o Fedora {}…
+
+New Screen…
+Nova tela…
+
+Every screen
+Todas as telas
+
+This screen
+Esta tela
+
+Not here
+Não compartilhado aqui
+
+Search: words, vault:, kind:, shared:
+Buscar: palavras, vault:, kind:, shared:
+
+{} of {} shared with every screen
+{} de {} compartilhados com todas as telas
+
+{} of {} shared with this screen
+{} de {} compartilhados com esta tela
+
+{}: {}, {} to {}
+{}: {}, {} a {}
+
+Asking Passwords… (unlock it if it asks).
+Consultando o Passwords… Desbloqueie o app se ele solicitar.
+
+Passwords isn’t open: what’s shared comes from it.
+O Passwords está fechado. Abra o app para ver os itens compartilhados.
+
+Passwords isn’t set up yet: open it to set it up, then share from it here.
+Configure o Passwords antes de compartilhar itens aqui.
+
+Passwords isn’t installed.
+O Passwords não está instalado.
+
+Passwords has no items.
+O Passwords não tem itens.
+
+No items match.
+Nenhum item corresponde.
+
+No places yet
+Ainda não há locais
+
+Critical
+Crítico
+
+Important
+Importante
+
+New Package
+Novo pacote
+
+Installed {}
+{} instalados
+
+Removed {}
+{} removidos
+
+Downgraded {}
+{} voltaram à versão anterior
+
+Reinstalled {}
+{} reinstalados
+
+New moon
+Lua nova
+
+Waxing crescent
+Lua crescente
+
+First quarter
+Quarto crescente
+
+Waxing gibbous
+Gibosa crescente
+
+Full moon
+Lua cheia
+
+Waning gibbous
+Gibosa minguante
+
+Third quarter
+Quarto minguante
+
+Waning crescent
+Lua minguante
+
+Update {}
+Atualizar {}
+
+Update {} {}
+Atualizar {} {}

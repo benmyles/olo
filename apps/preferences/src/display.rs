@@ -695,24 +695,26 @@ const MODES: [olo_protocol::panels::TextMode; 4] = {
 /// it takes it to be and why) and then each choice.
 fn panel_choices(panel: &olo_protocol::panels::Panel) -> [Vec<String>; 3] {
     use olo_protocol::panels::{Source, Subpixel, TextMode};
+    use olo_kit::words::tr;
     let from = |source: Source| match source {
-        Source::Display => "the display says",
-        Source::Guess => "Olo's guess",
-        Source::Setting => "your choice",
+        Source::Display => tr("the display says"),
+        Source::Guess => tr("Olo's guess"),
+        Source::Setting => tr("your choice"),
     };
-    let auto = |what: &str, why: &str| format!("Automatic: {what} ({why})");
-    let mut techs = vec![if panel.technology_from == Source::Setting { "Automatic".to_string() } else { auto(panel.technology.label(), from(panel.technology_from)) }];
-    techs.extend(TECHS.iter().map(|t| t.label().to_string()));
-    let mut stripes = vec![if panel.subpixel_from == Source::Setting { "Automatic".to_string() } else { auto(panel.subpixel.label(), from(panel.subpixel_from)) }];
-    stripes.extend(STRIPES.iter().map(|s| s.label().to_string()));
+    let automatic = || tr("Automatic").to_owned();
+    let auto = |what, source| olo_kit::tr!("Automatic: {} ({})", tr(what), from(source));
+    let mut techs = vec![if panel.technology_from == Source::Setting { automatic() } else { auto(panel.technology.label(), panel.technology_from) }];
+    techs.extend(TECHS.iter().map(|t| tr(t.label()).to_owned()));
+    let mut stripes = vec![if panel.subpixel_from == Source::Setting { automatic() } else { auto(panel.subpixel.label(), panel.subpixel_from) }];
+    stripes.extend(STRIPES.iter().map(|s| tr(s.label()).to_owned()));
     let label = |t: TextMode| match t {
-        TextMode::Subpixel(Subpixel::Bgr) => olo_kit::words::tr("Subpixel, BGR order").to_string(),
-        TextMode::Subpixel(_) => olo_kit::words::tr("Subpixel, RGB order").to_string(),
-        t => t.label().to_string(),
+        TextMode::Subpixel(Subpixel::Bgr) => tr("Subpixel, BGR order"),
+        TextMode::Subpixel(_) => tr("Subpixel, RGB order"),
+        t => tr(t.label()),
     };
     let current = panel.text.unwrap_or(TextMode::Hinted);
-    let mut texts = vec![if panel.text_from == Source::Setting { "Automatic".to_string() } else { format!("Automatic: {}", label(current)) }];
-    texts.extend(MODES.iter().map(|t| label(*t)));
+    let mut texts = vec![if panel.text_from == Source::Setting { automatic() } else { olo_kit::tr!("Automatic: {}", label(current)) }];
+    texts.extend(MODES.iter().map(|t| label(*t).to_owned()));
     [techs, stripes, texts]
 }
 

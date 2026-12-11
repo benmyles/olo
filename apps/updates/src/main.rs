@@ -377,7 +377,7 @@ impl OsUpdates {
 
     fn checked_words(&self) -> String {
         match (self.fresh_at.or(self.read_at), self.session.is_some()) {
-            (Some(t), true) => format!("Checked {}.", words::ago(t)),
+            (Some(t), true) => olo_kit::tr!("Checked {}.", words::ago(t)),
             _ => String::new(),
         }
     }

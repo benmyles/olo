@@ -2122,7 +2122,7 @@ At the time it's due
 Op de vervaltijd
 
 At this density, text is hinted so its stems and baseline fall on whole pixels, crisp without colour fringes.
-Bij deze pixeldichtheid, lijnt hinting de letterstreken en de basislijn uit op hele pixels. Zo blijft de tekst scherp en zonder kleurranden.
+Bij deze pixeldichtheid lijnt hinting de letterstreken en de basislijn uit op hele pixels. Zo blijft de tekst scherp en zonder kleurranden.
 
 At {} pixels per inch, each pixel's red, green and blue stripes are drawn separately, as ClearType does: a third of a pixel's sharpness across.
 Bij {} pixels per inch worden de rode, groene en blauwe stroken van elke pixel apart getekend, zoals met ClearType. De horizontale nauwkeurigheid is een derde van een pixel.
@@ -2131,16 +2131,16 @@ At {} pixels per inch, pixels are too small to see: text is drawn exactly as des
 Bij {} pixels per inch zijn afzonderlijke pixels te klein om te zien. Tekst wordt precies getekend zoals ontworpen, net als op Retina-schermen onder macOS.
 
 At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels, crisp without colour fringes.
-Bij {} pixels per inch, lijnt hinting de letterstreken en de basislijn uit op hele pixels. Zo blijft de tekst scherp en zonder kleurranden.
+Bij {} pixels per inch lijnt hinting de letterstreken en de basislijn uit op hele pixels. Zo blijft de tekst scherp en zonder kleurranden.
 
 At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels; not drawn per stripe, as it's turned so its stripes run down.
-Bij {} pixels per inch, lijnt hinting de letterstreken en de basislijn uit op hele pixels. Door de rotatie lopen de stroken verticaal en worden ze niet apart getekend.
+Bij {} pixels per inch lijnt hinting de letterstreken en de basislijn uit op hele pixels. Door de rotatie lopen de stroken verticaal en worden ze niet apart getekend.
 
 At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels; not drawn per stripe, as its pixels have no stripes to draw with.
-Bij {} pixels per inch, lijnt hinting de letterstreken en de basislijn uit op hele pixels. De pixels hebben geen kleurstroken om apart te tekenen.
+Bij {} pixels per inch lijnt hinting de letterstreken en de basislijn uit op hele pixels. De pixels hebben geen kleurstroken om apart te tekenen.
 
 At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels; not drawn per stripe, as the order of its colour stripes isn't known.
-Bij {} pixels per inch, lijnt hinting de letterstreken en de basislijn uit op hele pixels. De volgorde van de kleurstroken is onbekend, dus worden ze niet apart getekend.
+Bij {} pixels per inch lijnt hinting de letterstreken en de basislijn uit op hele pixels. De volgorde van de kleurstroken is onbekend, dus worden ze niet apart getekend.
 
 At {}. Give it the code from {}?
 Op {}. De code van {} doorgeven?
@@ -23648,8 +23648,8 @@ meestal {}, {} op het 99e percentiel, langste {} ({} metingen in de afgelopen mi
 {} {}, {}
 {1} {0}, {2}
 
-{} {}, {} there
-{} {}, {} daar aanwezig
+{}, {} there
+{}, {} plaatselijke tijd
 
 {} {}. Until it can, the pool changes no client’s settings and puts none back, and serves every client, whatever was switched off.
 {} {}. Tot het leesbaar is, wijzigt de pool de instellingen van geen enkele client, zet er geen terug en bedient elke client, ook wat is uitgeschakeld.
@@ -24582,3 +24582,177 @@ Antwoord op ‘{}’
 
 Resize “{}”
 Duurwijziging van ‘{}’
+
+Automatic: {} ({})
+Automatisch: {} ({})
+
+Automatic: {}
+Automatisch: {}
+
+the display says
+gemeld door het scherm
+
+Olo's guess
+geschat door Olo
+
+your choice
+uw keuze
+
+LCD
+LCD
+
+Mini-LED LCD
+Lcd met mini-led
+
+OLED
+OLED
+
+RGB stripes
+RGB-strepen
+
+BGR stripes
+BGR-strepen
+
+Vertical RGB stripes
+Verticale RGB-strepen
+
+Vertical BGR stripes
+Verticale BGR-strepen
+
+None (no stripes to use)
+Geen bruikbare strepen
+
+Grey-scale, hinted
+Grijswaarden met hinting
+
+Grey-scale, as designed
+Grijswaarden volgens het letterontwerp
+
+Dry
+Droog
+
+storms {}%
+onweer {}%
+
+cloud {}% from {}
+bewolking {}% vanaf {}
+
+cloud {}%
+bewolking {}%
+
+{} {}%, {}
+{} {}%, {}
+
+{} {}%
+{} {}%
+
+sun {}–{}
+zon van {} tot {}
+
+{} {}
+{} {}
+
+Demo (made up)
+Demo (fictief)
+
+A made-up place
+Een fictieve plaats
+
+Prepare the Upgrade to Fedora {}…
+Upgrade naar Fedora {} voorbereiden…
+
+New Screen…
+Nieuw scherm…
+
+Every screen
+Alle schermen
+
+This screen
+Dit scherm
+
+Not here
+Hier niet gedeeld
+
+Search: words, vault:, kind:, shared:
+Zoeken: woorden, vault:, kind:, shared:
+
+{} of {} shared with every screen
+{} van {} gedeeld met alle schermen
+
+{} of {} shared with this screen
+{} van {} gedeeld met dit scherm
+
+{}: {}, {} to {}
+{}: {}, {} tot {}
+
+Asking Passwords… (unlock it if it asks).
+Passwords wordt bevraagd… Ontgrendel de app als die erom vraagt.
+
+Passwords isn’t open: what’s shared comes from it.
+Passwords is gesloten. Open de app om de gedeelde items te zien.
+
+Passwords isn’t set up yet: open it to set it up, then share from it here.
+Stel Passwords in voordat u hier items deelt.
+
+Passwords isn’t installed.
+Passwords is niet geïnstalleerd.
+
+Passwords has no items.
+Passwords bevat geen items.
+
+No items match.
+Geen overeenkomende items.
+
+No places yet
+Nog geen plaatsen
+
+Critical
+Kritiek
+
+Important
+Belangrijk
+
+New Package
+Nieuw pakket
+
+Installed {}
+{} geïnstalleerd
+
+Removed {}
+{} verwijderd
+
+Downgraded {}
+{} teruggezet naar een vorige versie
+
+Reinstalled {}
+{} opnieuw geïnstalleerd
+
+New moon
+Nieuwe maan
+
+Waxing crescent
+Wassende sikkel
+
+First quarter
+Eerste kwartier
+
+Waxing gibbous
+Wassende maan
+
+Full moon
+Volle maan
+
+Waning gibbous
+Afnemende maan
+
+Third quarter
+Laatste kwartier
+
+Waning crescent
+Afnemende sikkel
+
+Update {}
+{} bijwerken
+
+Update {} {}
+{} {} bijwerken

@@ -216,6 +216,8 @@ pub struct Icon {
 #[derive(Debug, Clone, Default)]
 pub struct Parts {
     pub texts: Vec<Text>,
+    /// Whole visible lines for the opt-in words check.
+    pub word_samples: Vec<(Rect, String)>,
     pub fills: Vec<Fill>,
     /// Everything opaque painted over an area (fills and gradients): what
     /// a crack between two of them might be covered by.

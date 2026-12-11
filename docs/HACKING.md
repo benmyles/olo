@@ -5806,8 +5806,11 @@ it.
   boxes would end a pixel apart), `meter`, `flow`/`flow_rows` for cards placed by
   hand, `across(width, least, most)` for a grid of them (`grid_cols`: as
   many across as fit, so they reflow in a third of a screen rather than
-  be cut: Weather's), `GAP`, `FACT_ROW`, `gutter(p)`. Cards in a flex row
-  are as tall as the tallest. `Facts::stack_when_narrow()`: where its
+  be cut: Weather's), `GAP`, `FACT_ROW`, `gutter(p)`. Use the widest
+  `Card::title_width()` as the grid's least card width to fit the translated
+  titles and their figures. `Card::whole_title()` reports a cut title in the
+  layout review. Cards in a flex row are as tall as the tallest.
+  `Facts::stack_when_narrow()`: where its
   labels and values don't fit side by side in the width it's given, each
   value goes under its label (`facts_layout`, measured with the width:
   the element is as tall as it lays out), wrapped at that width (give it
@@ -9008,11 +9011,20 @@ workspace, then again tiled (`--tiles`) on the smallest screen and the
 person's, and neither when none of them has a window the lint opens.
 They read the commit pushed, in a checkout of its own
 (`tools/hooks/checkout-at`), so work goes on in the tree meanwhile.
+
 `tools/hooks/ui-lint` also checks every Preferences panel in German,
 including its Reset state. Before a push, the live lint checks the same
 affected entries in German on a 1920 × 1200 screen at 1.5×, with all six
 tiles available to windows that tile. A change to the German catalog
 checks every entry in that language.
+
+The German run passes `--check-words`. The kit's existing review
+records visible text and checks it against the catalog. English copy
+with a missing or unused translation is an error in Display, Weather,
+OS Updates and Armada's Screens entry. Other entries report what the
+check finds. Text without a catalog match is reported for review, since
+it can be a device name or other data. The unit lint checks every
+Preferences window title.
 
 The checks are `tools/hooks/prepush-checks SHA BASE`, and **push with
 `tools/dev/push`** (in the background), which runs them before git
@@ -17645,6 +17657,7 @@ had. Formats (dates, numbers) follow the system's region for now.
 The catalog keys `{0} {1}`, `{0} {1} {2}`, `{1} {0}`,
 `{0} – {1} {2}`, `{0} – {1} {2} {3}`, `{2} {0} – {1}` and
 `{2} {0} – {1}, {3}` are date formats only.
+The timeline uses `{} {}` for a weekday and its day of the month.
 
 **An app's first menu** (`app_menu`): About and Preferences… are in the
 person's language: "About {}" with the app's name as its catalog has

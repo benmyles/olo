@@ -163,7 +163,7 @@ pub fn body(app: &mut OsUpdates, cx: &mut Cx<OsUpdates>) -> Element {
                 }))
                 .child(
                     button_row().justify_start().child(
-                        Button::new(format!("Prepare the Upgrade to Fedora {n}…")).id("prepare-upgrade").default(true).enabled(app.loading.is_none() && !app.offline.pending).on_click(cx.listener(move |v: &mut OsUpdates, _: &ClickEvent, cx| message(v, Msg::Prepare(n), cx))),
+                        Button::new(olo_kit::tr!("Prepare the Upgrade to Fedora {}…", n)).id("prepare-upgrade").default(true).enabled(app.loading.is_none() && !app.offline.pending).on_click(cx.listener(move |v: &mut OsUpdates, _: &ClickEvent, cx| message(v, Msg::Prepare(n), cx))),
                     ),
                 );
             if app.rel.newest.is_some_and(|newest| newest > n) {

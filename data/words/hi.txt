@@ -23648,8 +23648,8 @@ Olo के {1} संदेशों में से {0} अभी {2} मे�
 {} {}, {}
 {1} {0}, {2}
 
-{} {}, {} there
-वहाँ {0} {1}, {2} बजे
+{}, {} there
+वहाँ {}, {} बजे
 
 {} {}. Until it can, the pool changes no client’s settings and puts none back, and serves every client, whatever was switched off.
 {} {}। जब तक यह पढ़ा न जा सके, पूल किसी क्लाइंट की सेटिंग नहीं बदलता, कोई वापस नहीं रखता, और हर क्लाइंट को सेवा देता है, चाहे कुछ भी बंद किया गया हो।
@@ -24582,3 +24582,177 @@ Reply to “{}”
 
 Resize “{}”
 “{}” की अवधि बदलना
+
+Automatic: {} ({})
+स्वचालित: {} ({})
+
+Automatic: {}
+स्वचालित: {}
+
+the display says
+डिस्प्ले के अनुसार
+
+Olo's guess
+Olo का अनुमान
+
+your choice
+आपकी पसंद
+
+LCD
+LCD
+
+Mini-LED LCD
+मिनी-LED LCD
+
+OLED
+OLED
+
+RGB stripes
+RGB धारियाँ
+
+BGR stripes
+BGR धारियाँ
+
+Vertical RGB stripes
+खड़ी RGB धारियाँ
+
+Vertical BGR stripes
+खड़ी BGR धारियाँ
+
+None (no stripes to use)
+कोई उपयोगी धारी नहीं
+
+Grey-scale, hinted
+ग्रे-स्केल, पिक्सेल से संरेखित
+
+Grey-scale, as designed
+ग्रे-स्केल, मूल डिज़ाइन के अनुसार
+
+Dry
+वर्षा नहीं
+
+storms {}%
+आँधी की संभावना {}%
+
+cloud {}% from {}
+बादल {}%, {} से
+
+cloud {}%
+बादल {}%
+
+{} {}%, {}
+{} {}%, {}
+
+{} {}%
+{} {}%
+
+sun {}–{}
+सूर्य {} से {} तक
+
+{} {}
+{} {}
+
+Demo (made up)
+डेमो (काल्पनिक)
+
+A made-up place
+एक काल्पनिक जगह
+
+Prepare the Upgrade to Fedora {}…
+Fedora {} का अपग्रेड तैयार करें…
+
+New Screen…
+नई स्क्रीन…
+
+Every screen
+हर स्क्रीन
+
+This screen
+यह स्क्रीन
+
+Not here
+यहाँ साझा नहीं है
+
+Search: words, vault:, kind:, shared:
+खोजें: शब्द, vault:, kind:, shared:
+
+{} of {} shared with every screen
+{1} में से {0} सभी स्क्रीन के साथ साझा
+
+{} of {} shared with this screen
+{1} में से {0} इस स्क्रीन के साथ साझा
+
+{}: {}, {} to {}
+{}: {}, {} से {} तक
+
+Asking Passwords… (unlock it if it asks).
+Passwords से पूछा जा रहा है… पूछे जाने पर उसे खोलें।
+
+Passwords isn’t open: what’s shared comes from it.
+Passwords खुला नहीं है। साझा आइटम देखने के लिए उसे खोलें।
+
+Passwords isn’t set up yet: open it to set it up, then share from it here.
+यहाँ आइटम साझा करने से पहले Passwords सेट करें।
+
+Passwords isn’t installed.
+Passwords इंस्टॉल नहीं है।
+
+Passwords has no items.
+Passwords में कोई आइटम नहीं है।
+
+No items match.
+कोई मेल खाता आइटम नहीं है।
+
+No places yet
+अभी कोई जगह नहीं है
+
+Critical
+गंभीर
+
+Important
+महत्वपूर्ण
+
+New Package
+नया पैकेज
+
+Installed {}
+{} इंस्टॉल किए गए
+
+Removed {}
+{} हटाए गए
+
+Downgraded {}
+{} पुराने संस्करण पर ले जाए गए
+
+Reinstalled {}
+{} दोबारा इंस्टॉल किए गए
+
+New moon
+अमावस्या
+
+Waxing crescent
+बढ़ता अर्धचंद्र
+
+First quarter
+प्रथम चौथाई
+
+Waxing gibbous
+बढ़ता उभरा चंद्रमा
+
+Full moon
+पूर्णिमा
+
+Waning gibbous
+घटता उभरा चंद्रमा
+
+Third quarter
+अंतिम चौथाई
+
+Waning crescent
+घटता अर्धचंद्र
+
+Update {}
+{} अपडेट करें
+
+Update {} {}
+{} {} अपडेट करें

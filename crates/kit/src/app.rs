@@ -506,7 +506,8 @@ pub const SMALLEST_SCREEN_WIDTH: f32 = 1280.0;
 /// stop beside Deskbar, and at the room round the window alone a fixed
 /// panel ran under it, its scroll bar out of reach, on a screen of 720
 /// points: reviews, 2026-11-28), never under 320. On the smallest screen
-/// Olo is made for, the room is 1,094 points wide.
+/// Olo is made for, the room is 1,094 points wide. The widest fitted
+/// window is Display at 1,000 points.
 pub fn screen_room_across() -> f32 {
     #[cfg(feature = "lint")]
     if let Some(room) = crate::lint::room_across_for_tests() {

@@ -61,9 +61,10 @@ pub fn undoable(t: &Transaction) -> bool {
 /// What a transaction did, in a few words: "Updated 14, installed 2".
 pub fn what(t: &Transaction) -> String {
     let mut parts = Vec::new();
-    for (list, verb) in [(&t.upgraded, "Updated"), (&t.installed, "Installed"), (&t.removed, "Removed"), (&t.downgraded, "Downgraded"), (&t.reinstalled, "Reinstalled")] {
+    for (list, format) in [(&t.upgraded, "Updated {}"), (&t.installed, "Installed {}"), (&t.removed, "Removed {}"), (&t.downgraded, "Downgraded {}"), (&t.reinstalled, "Reinstalled {}")] {
         if !list.is_empty() {
-            parts.push(format!("{} {}", if parts.is_empty() { verb.to_owned() } else { verb.to_lowercase() }, list.len()));
+            let text = olo_kit::words::fill(olo_kit::words::tr(format), &[&list.len()]);
+            parts.push(if parts.is_empty() { text } else { olo_kit::words::mid_sentence(&text) });
         }
     }
     parts.join(", ")

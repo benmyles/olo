@@ -2138,7 +2138,7 @@ At the time it's due
 В назначенный срок
 
 At this density, text is hinted so its stems and baseline fall on whole pixels, crisp without colour fringes.
-При такой плотности, хинтинг выравнивает штрихи и базовую линию текста по целым пикселям. Текст остаётся чётким, без цветных ореолов.
+При такой плотности хинтинг выравнивает штрихи и базовую линию текста по целым пикселям. Текст остаётся чётким, без цветных ореолов.
 
 At {} pixels per inch, each pixel's red, green and blue stripes are drawn separately, as ClearType does: a third of a pixel's sharpness across.
 При {} пикселях на дюйм красные, зелёные и синие полосы каждого пикселя рисуются отдельно, как в ClearType. Точность по горизонтали составляет треть пикселя.
@@ -2147,16 +2147,16 @@ At {} pixels per inch, pixels are too small to see: text is drawn exactly as des
 При {} пикселях на дюйм отдельные пиксели слишком малы, чтобы их различить. Текст рисуется точно по контурам шрифта, как в macOS на дисплеях Retina.
 
 At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels, crisp without colour fringes.
-При {} пикселях на дюйм, хинтинг выравнивает штрихи и базовую линию текста по целым пикселям. Текст остаётся чётким, без цветных ореолов.
+При {} пикселях на дюйм хинтинг выравнивает штрихи и базовую линию текста по целым пикселям. Текст остаётся чётким, без цветных ореолов.
 
 At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels; not drawn per stripe, as it's turned so its stripes run down.
-При {} пикселях на дюйм, хинтинг выравнивает штрихи и базовую линию текста по целым пикселям. После поворота полосы идут вертикально, поэтому они не рисуются отдельно.
+При {} пикселях на дюйм хинтинг выравнивает штрихи и базовую линию текста по целым пикселям. После поворота полосы идут вертикально, поэтому они не рисуются отдельно.
 
 At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels; not drawn per stripe, as its pixels have no stripes to draw with.
-При {} пикселях на дюйм, хинтинг выравнивает штрихи и базовую линию текста по целым пикселям. У пикселей нет полос, которые можно нарисовать отдельно.
+При {} пикселях на дюйм хинтинг выравнивает штрихи и базовую линию текста по целым пикселям. У пикселей нет полос, которые можно нарисовать отдельно.
 
 At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels; not drawn per stripe, as the order of its colour stripes isn't known.
-При {} пикселях на дюйм, хинтинг выравнивает штрихи и базовую линию текста по целым пикселям. Порядок цветных полос неизвестен, поэтому они не рисуются отдельно.
+При {} пикселях на дюйм хинтинг выравнивает штрихи и базовую линию текста по целым пикселям. Порядок цветных полос неизвестен, поэтому они не рисуются отдельно.
 
 At {}. Give it the code from {}?
 Сайт: {0}. Передать ему код от {1}?
@@ -24112,8 +24112,8 @@ The histories and pictures of {} will be deleted. Each screen’s Chrome profile
 {} {}, {}
 {1} {0}, {2}
 
-{} {}, {} there
-{0}, {1}-е, местное время {2}
+{}, {} there
+{}, местное время {}
 
 {} {}. Until it can, the pool changes no client’s settings and puts none back, and serves every client, whatever was switched off.
 {}: {}. Пока её нельзя прочитать, пул не меняет и не возвращает настройки клиентов и обслуживает всех клиентов, даже выключенных.
@@ -25056,3 +25056,177 @@ Reply to “{}”
 
 Resize “{}”
 Изменение длительности «{}»
+
+Automatic: {} ({})
+Автоматически: {} ({})
+
+Automatic: {}
+Автоматически: {}
+
+the display says
+по данным дисплея
+
+Olo's guess
+по оценке Olo
+
+your choice
+ваш выбор
+
+LCD
+ЖК
+
+Mini-LED LCD
+ЖК с Mini-LED
+
+OLED
+OLED
+
+RGB stripes
+Полосы RGB
+
+BGR stripes
+Полосы BGR
+
+Vertical RGB stripes
+Вертикальные полосы RGB
+
+Vertical BGR stripes
+Вертикальные полосы BGR
+
+None (no stripes to use)
+Нет пригодных полос
+
+Grey-scale, hinted
+Градации серого с хинтингом
+
+Grey-scale, as designed
+Градации серого по контурам шрифта
+
+Dry
+Без осадков
+
+storms {}%
+гроза {} %
+
+cloud {}% from {}
+облачность {} % от {}
+
+cloud {}%
+облачность {} %
+
+{} {}%, {}
+{} {} %, {}
+
+{} {}%
+{} {} %
+
+sun {}–{}
+солнце с {} до {}
+
+{} {}
+{} {}
+
+Demo (made up)
+Демо (вымышленные данные)
+
+A made-up place
+Вымышленное место
+
+Prepare the Upgrade to Fedora {}…
+Подготовить обновление до Fedora {}…
+
+New Screen…
+Новый экран…
+
+Every screen
+Все экраны
+
+This screen
+Этот экран
+
+Not here
+Здесь не открыт доступ
+
+Search: words, vault:, kind:, shared:
+Поиск: слова, vault:, kind:, shared:
+
+{} of {} shared with every screen
+{} из {} доступны на всех экранах
+
+{} of {} shared with this screen
+{} из {} доступны на этом экране
+
+{}: {}, {} to {}
+{}: {}, от {} до {}
+
+Asking Passwords… (unlock it if it asks).
+Запрос к Passwords… Разблокируйте приложение, если оно попросит.
+
+Passwords isn’t open: what’s shared comes from it.
+Passwords закрыто. Откройте приложение, чтобы увидеть общие элементы.
+
+Passwords isn’t set up yet: open it to set it up, then share from it here.
+Настройте Passwords, прежде чем открывать здесь доступ к элементам.
+
+Passwords isn’t installed.
+Passwords не установлено.
+
+Passwords has no items.
+В Passwords нет элементов.
+
+No items match.
+Нет подходящих элементов.
+
+No places yet
+Пока нет мест
+
+Critical
+Критический
+
+Important
+Важный
+
+New Package
+Новый пакет
+
+Installed {}
+Установлено {}
+
+Removed {}
+Удалено {}
+
+Downgraded {}
+Возвращено к предыдущей версии {}
+
+Reinstalled {}
+Переустановлено {}
+
+New moon
+Новолуние
+
+Waxing crescent
+Растущий серп
+
+First quarter
+Первая четверть
+
+Waxing gibbous
+Растущая Луна
+
+Full moon
+Полнолуние
+
+Waning gibbous
+Убывающая Луна
+
+Third quarter
+Последняя четверть
+
+Waning crescent
+Убывающий серп
+
+Update {}
+Обновить {}
+
+Update {} {}
+Обновить {} {}

@@ -419,15 +419,93 @@ pub fn finding_unasked() -> bool {
     *ON.get_or_init(|| std::env::var_os("OLO_WORDS_UNSEEN").is_some_and(|p| !p.is_empty()))
 }
 
+/// Whether the headless layout lint is looking at the words in its reviews.
+pub fn auditing() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("OLO_LINT_WORDS").is_some_and(|v| !v.is_empty()))
+}
+
 /// Whether anything watches the words (`OLO_WORDS_SEEN`,
 /// `OLO_WORDS_UNSEEN`): one load, as nearly always nothing does.
 #[inline]
 fn watched() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| recording() || finding_unasked())
+    *ON.get_or_init(|| recording() || finding_unasked() || auditing())
 }
 
 static SAID: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+static RESOLVED: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+static MISSING: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+
+fn remember_resolved(text: &str) {
+    if watched() && auditing() {
+        remember(&RESOLVED, text);
+    }
+}
+
+fn remember(set: &OnceLock<Mutex<HashSet<String>>>, text: &str) {
+    let mut known = set.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner());
+    if known.len() >= 16_384 {
+        known.clear();
+    }
+    known.insert(text.to_owned());
+}
+
+fn remembered(set: &OnceLock<Mutex<HashSet<String>>>, text: &str) -> bool {
+    set.get().is_some_and(|known| known.lock().unwrap_or_else(|e| e.into_inner()).contains(text))
+}
+
+/// Evidence about visible words in a translated test window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Audit {
+    /// The English source has an unused or missing translation.
+    English,
+    /// No lookup accounts for this text. It can be app copy or fixture data.
+    Unchecked,
+}
+
+pub fn audit(text: &str) -> Option<Audit> {
+    if !auditing() || remembered(&RESOLVED, text) {
+        return None;
+    }
+    let catalog = NOW.read().unwrap_or_else(|e| e.into_inner()).clone()?;
+    // Adjacent facts use a middle dot. Look at each clause as well as the
+    // whole so an untranslated forecast can still be found in a line of facts.
+    let check = |line: &str| {
+        if remembered(&RESOLVED, line) {
+            None
+        } else if remembered(&MISSING, line) {
+            Some(Audit::English)
+        } else if let Some(said) = catalog.retell(line) {
+            (said != line).then_some(Audit::English)
+        } else if english().contains(&line) {
+            Some(Audit::English)
+        } else if audit_data(line) {
+            None
+        } else {
+            Some(Audit::Unchecked)
+        }
+    };
+    match check(text) {
+        Some(Audit::Unchecked) => text.split(" · ").filter_map(check).max_by_key(|audit| *audit == Audit::English),
+        finding => finding,
+    }
+}
+
+fn audit_data(text: &str) -> bool {
+    if text.starts_with(['/', '~']) || text.contains("://") || text.chars().filter(|c| c.is_alphabetic()).take(2).count() < 2 {
+        return true;
+    }
+    // Measurements are data. Leave other suffixes for review, including
+    // count nouns with no catalog entry yet.
+    let mut parts = text.split_whitespace();
+    let number = parts.next().unwrap_or_default();
+    let unit = parts.next().unwrap_or_default();
+    !number.is_empty() && parts.next().is_none()
+        && number.chars().any(|c| c.is_ascii_digit())
+        && number.chars().all(|c| c.is_ascii_digit() || "+-.,:%°/−".contains(c))
+        && matches!(unit, "°C" | "°F" | "hPa" | "in" | "inHg" | "kHz" | "km" | "km/h" | "kPa" | "kW" | "m" | "m/s" | "MiB" | "mm" | "mm/h" | "mph" | "ms" | "GB" | "GiB" | "Hz" | "MB" | "MHz" | "px" | "pt" | "W" | "%")
+}
 
 /// `text`, handed back by the layer (`finding_unasked`).
 #[inline]
@@ -481,16 +559,22 @@ pub fn menu_path(path: &[&'static str]) -> String {
 /// `text` (as the code writes it, in English) in the language chosen:
 /// itself in English, and where the language has no word for it.
 pub fn tr(text: &'static str) -> &'static str {
-    let out = if TRANSLATING.load(Ordering::Acquire) {
+    let translated = if TRANSLATING.load(Ordering::Acquire) {
         let now = NOW.read().unwrap_or_else(|e| e.into_inner());
-        now.as_ref().and_then(|c| c.words.get(text)).map(|e| e.text).filter(|t| !t.is_empty()).unwrap_or(text)
+        now.as_ref().and_then(|c| c.words.get(text)).map(|e| e.text).filter(|t| !t.is_empty())
     } else {
-        text
+        None
     };
+    let out = translated.unwrap_or(text);
     // (One load when nothing watches, as before it was `seen`'s.)
     if watched() {
         seen(text);
         said(out);
+        if translated.is_some() {
+            remember_resolved(out);
+        } else if auditing() && TRANSLATING.load(Ordering::Acquire) {
+            remember(&MISSING, text);
+        }
     }
     out
 }
@@ -508,6 +592,9 @@ pub fn lookup(text: &str) -> Option<&'static str> {
     if watched() {
         note(text);
         said(out.unwrap_or(text));
+        if let Some(said) = out {
+            remember_resolved(said);
+        }
     }
     out
 }
@@ -518,6 +605,13 @@ pub fn lookup(text: &str) -> Option<&'static str> {
 pub fn fill(pattern: &str, parts: &[&dyn Display]) -> String {
     let out = fill_in(pattern, parts);
     said(&out);
+    if watched() && auditing() {
+        if remembered(&RESOLVED, pattern) {
+            remember(&RESOLVED, &out);
+        } else if remembered(&MISSING, pattern) {
+            remember(&MISSING, &out);
+        }
+    }
     out
 }
 
@@ -595,6 +689,9 @@ pub fn of_said(text: &str) -> String {
             None => {}
         }
     }
+    if let Some(out) = &found {
+        remember_resolved(out);
+    }
     found.unwrap_or_else(|| text.to_owned())
 }
 
@@ -646,7 +743,11 @@ fn count_in(n: u64, one: &'static str, other: &'static str) -> String {
         .filter(|t| !t.is_empty())
         .or(Some(entry.text).filter(|t| !t.is_empty()));
     match pattern {
-        Some(pattern) => said(pattern),
+        Some(pattern) => {
+            let out = said(pattern);
+            remember_resolved(&out);
+            out
+        }
         None => said(if n == 1 { one } else { other }),
     }
 }

@@ -23648,8 +23648,8 @@ Resté dans la corbeille : {}.
 {} {}, {}
 {1} {0}, {2}
 
-{} {}, {} there
-{} {}, {} là-bas
+{}, {} there
+{}, {} là-bas
 
 {} {}. Until it can, the pool changes no client’s settings and puts none back, and serves every client, whatever was switched off.
 {} {}. Tant qu’il ne peut pas être lu, le pool ne modifie les réglages d’aucun client, n’en rétablit aucun, et sert tous les clients, même ceux désactivés.
@@ -24582,3 +24582,177 @@ Réponse à « {} »
 
 Resize “{}”
 Changement de durée de « {} »
+
+Automatic: {} ({})
+Automatique : {} ({})
+
+Automatic: {}
+Automatique : {}
+
+the display says
+indiqué par l’écran
+
+Olo's guess
+estimation d’Olo
+
+your choice
+votre choix
+
+LCD
+LCD
+
+Mini-LED LCD
+LCD à mini-LED
+
+OLED
+OLED
+
+RGB stripes
+Bandes RVB
+
+BGR stripes
+Bandes BVR
+
+Vertical RGB stripes
+Bandes RVB verticales
+
+Vertical BGR stripes
+Bandes BVR verticales
+
+None (no stripes to use)
+Aucune bande utilisable
+
+Grey-scale, hinted
+Niveaux de gris avec alignement sur les pixels
+
+Grey-scale, as designed
+Niveaux de gris selon le dessin des glyphes
+
+Dry
+Sans précipitations
+
+storms {}%
+orages {} %
+
+cloud {}% from {}
+nuages {} % à partir de {}
+
+cloud {}%
+nuages {} %
+
+{} {}%, {}
+{} {} %, {}
+
+{} {}%
+{} {} %
+
+sun {}–{}
+soleil de {} à {}
+
+{} {}
+{} {}
+
+Demo (made up)
+Démo (fictive)
+
+A made-up place
+Un lieu fictif
+
+Prepare the Upgrade to Fedora {}…
+Préparer la mise à niveau vers Fedora {}…
+
+New Screen…
+Nouvel écran…
+
+Every screen
+Tous les écrans
+
+This screen
+Cet écran
+
+Not here
+Non partagé ici
+
+Search: words, vault:, kind:, shared:
+Rechercher : mots, vault:, kind:, shared:
+
+{} of {} shared with every screen
+{} sur {} partagés avec tous les écrans
+
+{} of {} shared with this screen
+{} sur {} partagés avec cet écran
+
+{}: {}, {} to {}
+{} : {}, de {} à {}
+
+Asking Passwords… (unlock it if it asks).
+Interrogation de Passwords… Déverrouillez l’app si elle le demande.
+
+Passwords isn’t open: what’s shared comes from it.
+Passwords est fermé. Ouvrez l’app pour voir les éléments partagés.
+
+Passwords isn’t set up yet: open it to set it up, then share from it here.
+Configurez Passwords avant de partager des éléments ici.
+
+Passwords isn’t installed.
+Passwords n’est pas installé.
+
+Passwords has no items.
+Passwords ne contient aucun élément.
+
+No items match.
+Aucun élément ne correspond.
+
+No places yet
+Aucun lieu pour le moment
+
+Critical
+Critique
+
+Important
+Important
+
+New Package
+Nouveau paquet
+
+Installed {}
+{} installés
+
+Removed {}
+{} supprimés
+
+Downgraded {}
+{} rétablis dans une version antérieure
+
+Reinstalled {}
+{} réinstallés
+
+New moon
+Nouvelle lune
+
+Waxing crescent
+Premier croissant
+
+First quarter
+Premier quartier
+
+Waxing gibbous
+Lune gibbeuse croissante
+
+Full moon
+Pleine lune
+
+Waning gibbous
+Lune gibbeuse décroissante
+
+Third quarter
+Dernier quartier
+
+Waning crescent
+Dernier croissant
+
+Update {}
+Mettre à jour {}
+
+Update {} {}
+Mettre à jour {} {}

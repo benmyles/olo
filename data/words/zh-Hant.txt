@@ -23419,8 +23419,8 @@ Olo 的 {1} 條文案中，已有 {0} 條譯為{2}，其餘仍以英語顯示。
 {} {}, {}
 {}{}日 {}
 
-{} {}, {} there
-當地時間：{1} 日（{0}）{2}
+{}, {} there
+當地時間：{} {}
 
 {} {}. Until it can, the pool changes no client’s settings and puts none back, and serves every client, whatever was switched off.
 {} {}。在能讀取之前，池不會變更或還原任何用戶端的設定，並為所有用戶端提供服務，包括已關閉的。
@@ -24348,3 +24348,177 @@ Reply to “{}”
 
 Resize “{}”
 更改「{}」的長度
+
+Automatic: {} ({})
+自動：{}（{}）
+
+Automatic: {}
+自動：{}
+
+the display says
+顯示器回報
+
+Olo's guess
+Olo 推測
+
+your choice
+手動選擇
+
+LCD
+LCD
+
+Mini-LED LCD
+Mini-LED 液晶
+
+OLED
+OLED
+
+RGB stripes
+RGB 條紋
+
+BGR stripes
+BGR 條紋
+
+Vertical RGB stripes
+垂直 RGB 條紋
+
+Vertical BGR stripes
+垂直 BGR 條紋
+
+None (no stripes to use)
+無可用條紋
+
+Grey-scale, hinted
+灰階，啟用字型微調
+
+Grey-scale, as designed
+灰階，保留字形設計
+
+Dry
+無降水
+
+storms {}%
+雷暴 {}%
+
+cloud {}% from {}
+雲量 {}%，雲底 {}
+
+cloud {}%
+雲量 {}%
+
+{} {}%, {}
+{} {}%，{}
+
+{} {}%
+{} {}%
+
+sun {}–{}
+日出至日落 {}–{}
+
+{} {}
+{1}日（{0}）
+
+Demo (made up)
+示範（虛構）
+
+A made-up place
+虛構地點
+
+Prepare the Upgrade to Fedora {}…
+準備升級至 Fedora {}…
+
+New Screen…
+新增螢幕…
+
+Every screen
+所有螢幕
+
+This screen
+此螢幕
+
+Not here
+未在此處分享
+
+Search: words, vault:, kind:, shared:
+搜尋：關鍵字、vault:、kind:、shared:
+
+{} of {} shared with every screen
+{} 項（共 {} 項）已與所有螢幕分享
+
+{} of {} shared with this screen
+{} 項（共 {} 項）已與此螢幕分享
+
+{}: {}, {} to {}
+{}：{}，{} 至 {}
+
+Asking Passwords… (unlock it if it asks).
+正在查詢 Passwords… 如有提示，請解鎖 App。
+
+Passwords isn’t open: what’s shared comes from it.
+Passwords 尚未開啟。請開啟 App 查看共享項目。
+
+Passwords isn’t set up yet: open it to set it up, then share from it here.
+請先設定 Passwords，再在此處分享項目。
+
+Passwords isn’t installed.
+尚未安裝 Passwords。
+
+Passwords has no items.
+Passwords 中沒有項目。
+
+No items match.
+沒有相符的項目。
+
+No places yet
+尚未新增地點
+
+Critical
+嚴重
+
+Important
+重要
+
+New Package
+新套件
+
+Installed {}
+已安裝 {} 個
+
+Removed {}
+已移除 {} 個
+
+Downgraded {}
+已降級 {} 個
+
+Reinstalled {}
+已重新安裝 {} 個
+
+New moon
+新月
+
+Waxing crescent
+娥眉月
+
+First quarter
+上弦月
+
+Waxing gibbous
+盈凸月
+
+Full moon
+滿月
+
+Waning gibbous
+虧凸月
+
+Third quarter
+下弦月
+
+Waning crescent
+殘月
+
+Update {}
+更新 {} 項
+
+Update {} {}
+更新 {} 個{}

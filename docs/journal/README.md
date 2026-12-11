@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-11
 
+### Display choices in German
+
+*16:11* — The Bildschirm window shows German automatic and manual choices for panel technology, colour stripes and text rendering.
+
+![Display choices in German](2026-12-11/161153-display-choices-in-german.png)
+
 ### German labels in narrow windows
 
 *14:41* — Weather keeps the full forecast range names in a menu when there is too little room for tabs. OS Updates wraps the Fedora heading in the same tile.

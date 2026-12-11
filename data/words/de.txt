@@ -5075,7 +5075,7 @@ Display Name:
 Anzeigename:
 
 Display Panel
-Bildschirm
+Panel
 
 Display {}: {}. Click to go to another display.
 Bildschirm {}: {}. Klicken, um zu einem anderen Bildschirm zu wechseln.
@@ -23648,8 +23648,8 @@ Im Papierkorb geblieben: {}.
 {} {}, {}
 {1}. {0}, {2}
 
-{} {}, {} there
-{} {}, {} dort
+{}, {} there
+{}, {} dort
 
 {} {}. Until it can, the pool changes no client’s settings and puts none back, and serves every client, whatever was switched off.
 {} {}. Bis sie lesbar ist, ändert der Pool keine Client-Einstellungen, stellt keine zurück und bedient jeden Client, egal was ausgeschaltet wurde.
@@ -24582,3 +24582,177 @@ Antwort auf „{}“
 
 Resize “{}”
 Daueränderung an „{}“
+
+Automatic: {} ({})
+Automatisch: {} ({})
+
+Automatic: {}
+Automatisch: {}
+
+the display says
+vom Bildschirm gemeldet
+
+Olo's guess
+von Olo geschätzt
+
+your choice
+selbst gewählt
+
+LCD
+LCD
+
+Mini-LED LCD
+Mini-LED-LCD
+
+OLED
+OLED
+
+RGB stripes
+RGB-Streifen
+
+BGR stripes
+BGR-Streifen
+
+Vertical RGB stripes
+Senkrechte RGB-Streifen
+
+Vertical BGR stripes
+Senkrechte BGR-Streifen
+
+None (no stripes to use)
+Keine nutzbaren Streifen
+
+Grey-scale, hinted
+Graustufen mit Hinting
+
+Grey-scale, as designed
+Graustufen nach Schriftentwurf
+
+Dry
+Trocken
+
+storms {}%
+Gewitter {} %
+
+cloud {}% from {}
+Wolken {} % ab {}
+
+cloud {}%
+Wolken {} %
+
+{} {}%, {}
+{} {} %, {}
+
+{} {}%
+{} {} %
+
+sun {}–{}
+Sonne von {} bis {}
+
+{} {}
+{} {}.
+
+Demo (made up)
+Demo (fiktiv)
+
+A made-up place
+Ein fiktiver Ort
+
+Prepare the Upgrade to Fedora {}…
+Upgrade auf Fedora {} vorbereiten …
+
+New Screen…
+Neuer Bildschirm …
+
+Every screen
+Alle Bildschirme
+
+This screen
+Dieser Bildschirm
+
+Not here
+Hier nicht geteilt
+
+Search: words, vault:, kind:, shared:
+Suchen: Wörter, vault:, kind:, shared:
+
+{} of {} shared with every screen
+{} von {} für alle Bildschirme freigegeben
+
+{} of {} shared with this screen
+{} von {} für diesen Bildschirm freigegeben
+
+{}: {}, {} to {}
+{}: {}, {} bis {}
+
+Asking Passwords… (unlock it if it asks).
+Passwords wird abgefragt. Entsperren Sie die App, falls sie danach fragt.
+
+Passwords isn’t open: what’s shared comes from it.
+Passwords ist geschlossen. Öffnen Sie die App, um die Freigaben zu sehen.
+
+Passwords isn’t set up yet: open it to set it up, then share from it here.
+Richten Sie zuerst Passwords ein. Danach können Sie hier Einträge freigeben.
+
+Passwords isn’t installed.
+Passwords ist nicht installiert.
+
+Passwords has no items.
+In Passwords gibt es keine Einträge.
+
+No items match.
+Keine passenden Einträge.
+
+No places yet
+Noch keine Orte
+
+Critical
+Kritisch
+
+Important
+Wichtig
+
+New Package
+Neues Paket
+
+Installed {}
+{} installiert
+
+Removed {}
+{} entfernt
+
+Downgraded {}
+{} zurückgestuft
+
+Reinstalled {}
+{} erneut installiert
+
+New moon
+Neumond
+
+Waxing crescent
+Zunehmende Sichel
+
+First quarter
+Erstes Viertel
+
+Waxing gibbous
+Zunehmender Mond
+
+Full moon
+Vollmond
+
+Waning gibbous
+Abnehmender Mond
+
+Third quarter
+Letztes Viertel
+
+Waning crescent
+Abnehmende Sichel
+
+Update {}
+{} aktualisieren
+
+Update {} {}
+{} {} aktualisieren

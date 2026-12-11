@@ -7805,7 +7805,7 @@ The histories and pictures of {} will be deleted. Each screen’s Chrome profile
 {} will stop keeping “{}” in step. Both copies stay where they are.
 {} words a minute · {}% right
 {} {}, {}
-{} {}, {} there
+{}, {} there
 {} {}. Until it can, the pool changes no client’s settings and puts none back, and serves every client, whatever was switched off.
 {} µs a report typically, the longest {} µs
 {} · Faster-model menus dismissed · {}
@@ -8115,3 +8115,61 @@ Move “{}”
 New Event “{}”
 Reply to “{}”
 Resize “{}”
+Automatic: {} ({})
+Automatic: {}
+the display says
+Olo's guess
+your choice
+LCD
+Mini-LED LCD
+OLED
+RGB stripes
+BGR stripes
+Vertical RGB stripes
+Vertical BGR stripes
+None (no stripes to use)
+Grey-scale, hinted
+Grey-scale, as designed
+Dry
+storms {}%
+cloud {}% from {}
+cloud {}%
+{} {}%, {}
+{} {}%
+sun {}–{}
+{} {}
+Demo (made up)
+A made-up place
+Prepare the Upgrade to Fedora {}…
+New Screen…
+Every screen
+This screen
+Not here
+Search: words, vault:, kind:, shared:
+{} of {} shared with every screen
+{} of {} shared with this screen
+{}: {}, {} to {}
+Asking Passwords… (unlock it if it asks).
+Passwords isn’t open: what’s shared comes from it.
+Passwords isn’t set up yet: open it to set it up, then share from it here.
+Passwords isn’t installed.
+Passwords has no items.
+No items match.
+No places yet
+Critical
+Important
+New Package
+Installed {}
+Removed {}
+Downgraded {}
+Reinstalled {}
+New moon
+Waxing crescent
+First quarter
+Waxing gibbous
+Full moon
+Waning gibbous
+Third quarter
+Waning crescent
+Update {}
+Update {} {}

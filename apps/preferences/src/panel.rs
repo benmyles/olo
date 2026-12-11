@@ -543,8 +543,7 @@ impl Panel {
             Panel::Deskbar | Panel::Notifications | Panel::Phone => olo_kit::tr!("{} Preferences", olo_kit::words::tr(self.title())).to_string(),
             // (Every app's pane: what its Preferences… opens.)
             pane if Panel::APPS.contains(&pane) => olo_kit::tr!("{} Preferences", olo_kit::words::tr(self.title())).to_string(),
-            Panel::Windows => olo_kit::words::tr(self.title()).to_owned(),
-            _ => self.title().to_owned(),
+            _ => olo_kit::words::tr(self.title()).to_owned(),
         }
     }
 

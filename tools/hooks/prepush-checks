@@ -144,7 +144,7 @@ if "$ui_code"; then
 fi
 # One German run on the smallest screen at a fractional scale. Long
 # labels need their room in short tiles as well as narrow ones.
-if ! env -u WAYLAND_DISPLAY -u OLO_SOCKET /usr/bin/python3 tools/dev/ui-lint --language de --tiles --screens 1920x1200@1.5 "${german_picked[@]}" >&2; then
+if ! env -u WAYLAND_DISPLAY -u OLO_SOCKET /usr/bin/python3 tools/dev/ui-lint --language de --check-words --tiles --screens 1920x1200@1.5 "${german_picked[@]}" >&2; then
     echo "pre-push: the German live layout lint found the above; fix it (or OLO_SKIP_UI_LINT=1, saying why)." >&2
     exit 1
 fi

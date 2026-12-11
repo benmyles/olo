@@ -466,8 +466,14 @@ pub const WEEKDAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"
 
 /// "Sat 15, 14:00".
 fn when(local: i64) -> String {
-    let (h, m, wd, d) = parts(local);
-    format!("{} {d}, {h:02}:{m:02}", WEEKDAYS[wd])
+    let (h, m, _, _) = parts(local);
+    let day = super::month::Day::from_number(local.div_euclid(86_400));
+    crate::tr!("{}, {}", day_label(day), format!("{h:02}:{m:02}"))
+}
+
+/// A short weekday and its day of the month, as on the timeline.
+pub fn day_label(day: super::month::Day) -> String {
+    crate::tr!("{} {}", day.weekday_name(true), day.day)
 }
 
 impl IntoElement for Timeline {
@@ -956,14 +962,16 @@ fn paint_axis(g: &mut Painter, top: Pixels, plots: Bounds<Pixels>, start: f64, e
     starts.extend(midnights.iter().copied());
     for (i, &d) in starts.iter().enumerate() {
         let next = starts.get(i + 1).copied().unwrap_or(end);
-        let (_, _, wd, day) = parts(local(d + 1.0));
-        let name = if d == start && now.is_some_and(|n| (n - start).abs() < 3.0 * 3600.0) { crate::words::tr("Today").to_owned() } else { format!("{} {day}", WEEKDAYS[wd]) };
+        let day = super::month::Day::from_number(local(d + 1.0).div_euclid(86_400));
+        let short = day.weekday_name(true);
+        let label = day_label(day);
+        let name = if d == start && now.is_some_and(|n| (n - start).abs() < 3.0 * 3600.0) { crate::words::tr("Today").to_owned() } else { label.clone() };
         let room = x_of(next) - x_of(d);
         let width = |t: &str| f32::from(style::text_width(t.to_owned(), style::SMALL_SIZE, bold.clone()));
-        if let Some(said) = day_said(&name, WEEKDAYS[wd], f32::from(room) - 6.0, width) {
+        if let Some(said) = day_said(&name, short, f32::from(room) - 6.0, width) {
             let named = style::label(g, x_of(d) + px(4.0), day_y, style::Align::Left, said, style::SMALL_SIZE, bold.clone(), text);
             if record {
-                crate::agent::record(g, agent::Node::label(format!("{} {day}", WEEKDAYS[wd]), named));
+                crate::agent::record(g, agent::Node::label(label, named));
             }
         }
     }

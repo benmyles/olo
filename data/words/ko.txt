@@ -23419,8 +23419,8 @@ Olo 문구 {1}개 중 {0}개가 {2}(으)로 제공됩니다. 나머지는 영어
 {} {}, {}
 {} {}일 {}
 
-{} {}, {} there
-현지 시각: {1}일({0}) {2}
+{}, {} there
+현지 시각: {} {}
 
 {} {}. Until it can, the pool changes no client’s settings and puts none back, and serves every client, whatever was switched off.
 {}: {}. 읽을 수 있을 때까지 풀은 어떤 클라이언트 설정도 바꾸거나 되돌리지 않으며, 꺼 둔 클라이언트를 포함해 모든 클라이언트를 처리합니다.
@@ -24348,3 +24348,177 @@ Reply to “{}”
 
 Resize “{}”
 ‘{}’ 길이 변경
+
+Automatic: {} ({})
+자동: {}({})
+
+Automatic: {}
+자동: {}
+
+the display says
+디스플레이에서 보고함
+
+Olo's guess
+Olo의 추정
+
+your choice
+사용자 선택
+
+LCD
+LCD
+
+Mini-LED LCD
+미니 LED LCD
+
+OLED
+OLED
+
+RGB stripes
+RGB 줄무늬
+
+BGR stripes
+BGR 줄무늬
+
+Vertical RGB stripes
+세로 RGB 줄무늬
+
+Vertical BGR stripes
+세로 BGR 줄무늬
+
+None (no stripes to use)
+사용할 수 있는 줄무늬 없음
+
+Grey-scale, hinted
+회색조, 힌팅 적용
+
+Grey-scale, as designed
+회색조, 원래 글자 모양 유지
+
+Dry
+강수 없음
+
+storms {}%
+뇌우 {}%
+
+cloud {}% from {}
+구름 {}%, 운저 {}
+
+cloud {}%
+구름 {}%
+
+{} {}%, {}
+{} {}%, {}
+
+{} {}%
+{} {}%
+
+sun {}–{}
+일출부터 일몰까지 {}~{}
+
+{} {}
+{} {}일
+
+Demo (made up)
+데모(가상)
+
+A made-up place
+가상의 장소
+
+Prepare the Upgrade to Fedora {}…
+Fedora {} 업그레이드 준비…
+
+New Screen…
+새 화면…
+
+Every screen
+모든 화면
+
+This screen
+이 화면
+
+Not here
+이 화면에 공유 안 됨
+
+Search: words, vault:, kind:, shared:
+검색: 단어, vault:, kind:, shared:
+
+{} of {} shared with every screen
+{}개 / {}개를 모든 화면과 공유
+
+{} of {} shared with this screen
+{}개 / {}개를 이 화면과 공유
+
+{}: {}, {} to {}
+{}: {}, {}~{}
+
+Asking Passwords… (unlock it if it asks).
+Passwords에 요청 중… 메시지가 나오면 잠금을 해제하세요.
+
+Passwords isn’t open: what’s shared comes from it.
+Passwords가 닫혀 있습니다. 공유 항목을 보려면 앱을 여세요.
+
+Passwords isn’t set up yet: open it to set it up, then share from it here.
+여기에서 항목을 공유하려면 먼저 Passwords를 설정하세요.
+
+Passwords isn’t installed.
+Passwords가 설치되어 있지 않습니다.
+
+Passwords has no items.
+Passwords에 항목이 없습니다.
+
+No items match.
+일치하는 항목이 없습니다.
+
+No places yet
+등록한 장소가 없습니다
+
+Critical
+치명적
+
+Important
+중요
+
+New Package
+새 패키지
+
+Installed {}
+{}개 설치됨
+
+Removed {}
+{}개 제거됨
+
+Downgraded {}
+{}개 다운그레이드됨
+
+Reinstalled {}
+{}개 재설치됨
+
+New moon
+삭
+
+Waxing crescent
+초승달
+
+First quarter
+상현달
+
+Waxing gibbous
+상현 이후의 달
+
+Full moon
+보름달
+
+Waning gibbous
+하현 이전의 달
+
+Third quarter
+하현달
+
+Waning crescent
+그믐달
+
+Update {}
+{}개 업데이트
+
+Update {} {}
+{}개 {} 업데이트

@@ -8,7 +8,7 @@ Sound comes from olo-fakesound (a speaker, AirPods and a microphone), so
 Preferences ▸ Sound shows its devices, not its empty state.
 Errors fail it; review findings (look closely) are listed with --review.
 
-  tools/dev/ui-lint [--dev] [--review] [--keep] [--no-cache] [--jobs N] [--scales 1,1.5,2] [--screen WxH | --screens WxH@S,...] [--tiles [--layouts L,...] [--shots DIR]] [--language CODE] [APP...]
+  tools/dev/ui-lint [--dev] [--review] [--keep] [--no-cache] [--jobs N] [--scales 1,1.5,2] [--screen WxH | --screens WxH@S,...] [--tiles [--layouts L,...] [--shots DIR]] [--language CODE [--check-words]] [APP...]
   tools/dev/ui-lint --person-screens
 
 --tiles: every window that tiles (not a dialog, an alert, a fixed-size or
@@ -38,6 +38,10 @@ the run's last say it ("in de"); kept apart from the English run's results.
 Without it they are English, whatever OLO_LANGUAGE the caller has. What the
 lint finds by its words (Armada's Can't Reach page and its status line's
 "Connecting…") it looks up in that catalog, as the app does.
+--check-words reports visible English with a catalog match and words
+the catalog did not supply. The first kind is an error in the Display,
+Weather, OS Updates and Armada Screens fixtures. The other entries report
+both kinds for review. The words run has a cache entry of its own.
 
 Every app at once, each in a headless session of its own (a copy of the
 made-up home, its own sound server), --jobs at a time (a quarter of the
@@ -1126,6 +1130,7 @@ ARMADA_OWN_NAME = "olo-agent-armada"
 # The language the run's apps and its seed are in (--language CODE); None: English, as
 # the made-up home's settings have it.
 LANGUAGE = None
+CHECK_WORDS = False
 
 
 def catalog_dirs():
@@ -1336,7 +1341,7 @@ def cache_key(app, screen, scales, show_review, tiles, language=None):
     entry an app, the pre-push hook's runs on five screens put each
     other's out, and every app was run again every time); another
     language's too, so an English run never stands for a German one."""
-    return f"{app}|{screen}@{scales}|{tiles_said(tiles)}|{'review' if show_review else ''}|{PROFILE}" + (f"|{language}" if language else "")
+    return f"{app}|{screen}@{scales}|{tiles_said(tiles)}|{'review' if show_review else ''}|{PROFILE}" + (f"|{language}" if language else "") + ("|words" if CHECK_WORDS else "")
 
 
 def save_cache(entries):
@@ -1830,6 +1835,8 @@ def lint_one(spec, slot, master, screen, scales, show_review, work, all_themes=F
     # (The made-up home's paths in the app's arguments, this copy's.)
     argv = [a.replace(master, home) for a in spec[1]]
     env = {k: v.replace(master, home) for k, v in env.items()}
+    if CHECK_WORDS:
+        env["OLO_LINT_WORDS"] = "1"
     pulse = os.path.join(work, f"pulse{slot}.sock")
     fakesound = subprocess.Popen([os.path.join(TARGET, PROFILE, "olo-fakesound"), pulse], env=dict(os.environ, FAKESOUND_AIRPODS="AA:BB:CC:DD:EE:FF"),
                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -2079,6 +2086,21 @@ def lint_one(spec, slot, master, screen, scales, show_review, work, all_themes=F
                         for window, f in found or []:
                             key = (f["level"], window, tab, f["kind"], f["text"])
                             seen.setdefault(key, []).append(f"{layout}")
+        word_lines = []
+        if CHECK_WORDS:
+            checked_words = [k for k in seen if k[3].startswith("words-")]
+            count = sum(k[3] == "words-english" for k in checked_words)
+            word_lines.append(f"{app}{where}: words check found {count} English and {len(checked_words) - count} without a lookup")
+            # Scope failures to the fixtures covered by the German words item.
+            # A review candidate without a catalog match can be data such as a place name.
+            strict_words = app in {"prefs:display", "Weather", "OS Updates", "Armada's Screens"}
+            for key in checked_words:
+                _, window, tab, kind, text = key
+                at = seen.pop(key)
+                if strict_words and kind == "words-english":
+                    seen[("error", *key[1:])] = at
+                else:
+                    word_lines.append(f"  - review {kind} in {window}{' ▸ ' + tab if tab else ''}: {text} ({', '.join(at)})")
         app_errors = [k for k in seen if k[0].lower() == "error"]
         app_reviews = [k for k in seen if k[0].lower() != "error"]
         # (What it looked at, and what it didn't, for the run's end to judge: a tab under the
@@ -2094,6 +2116,9 @@ def lint_one(spec, slot, master, screen, scales, show_review, work, all_themes=F
             level, window, tab, kind, text = key
             lines.append(f"  - {level.lower()} {kind} in {window}{' ▸ ' + tab if tab else ''}: {text} ({', '.join(seen[key])})")
         lines += missed_lines(record, False)
+        if word_lines:
+            lines += word_lines
+            record["words"] = word_lines
         return len(app_errors), len(app_reviews), lines, not_looked, record
     except Exception as x:
         # (What it left is kept, and said: the session is gone after this.)
@@ -2171,7 +2196,7 @@ def wait_for_room(what, short=processors_short, sleep=time.sleep):
 
 # Its own options: any other is refused, not taken for none (`--help`
 # ran the whole lint, every app, 2026-11-25).
-OPTIONS = {"--dev", "--review", "--keep", "--no-cache", "--jobs", "--scales", "--screen", "--screens", "--tiles", "--layouts", "--shots", "--all-themes", "--person-screens", "--list", "--self-test", "--language"}
+OPTIONS = {"--dev", "--review", "--keep", "--no-cache", "--jobs", "--scales", "--screen", "--screens", "--tiles", "--layouts", "--shots", "--all-themes", "--person-screens", "--list", "--self-test", "--language", "--check-words"}
 
 
 def judged(jobs, records, programs, where):
@@ -3556,8 +3581,9 @@ def main():
         tiles = ALL_LAYOUTS
     # (The language the apps and the seed run in: --language's alone. The caller's
     # OLO_LANGUAGE is dropped: a run without it is English, whoever runs it.)
-    global LANGUAGE
+    global LANGUAGE, CHECK_WORDS
     os.environ.pop("OLO_LANGUAGE", None)
+    os.environ.pop("OLO_LINT_WORDS", None)
     language = None
     if "--language" in a:
         at = a.index("--language")
@@ -3566,6 +3592,10 @@ def main():
             print(f"ui-lint: --language takes one of {', '.join(languages())} (data/words), not {language!r}", file=sys.stderr)
             return 2
         os.environ["OLO_LANGUAGE"] = LANGUAGE = language
+    CHECK_WORDS = "--check-words" in a
+    if CHECK_WORDS and LANGUAGE in (None, "en"):
+        print("ui-lint: --check-words needs a non-English --language", file=sys.stderr)
+        return 2
     head = "ui-lint" + (f" in {language}" if language else "")
     if "--person-screens" in a:
         print(",".join(person_screens()))
@@ -3648,6 +3678,8 @@ def main():
         unlooked += n
         print(f"{s[0]}{where(run)}: 0 errors" + (f", {n} tabs not looked at" if n else "") + " (unchanged since it was clean)", flush=True)
         for line in missed_lines(records[(s[0], run)], False):
+            print(line, flush=True)
+        for line in records[(s[0], run)].get("words", []):
             print(line, flush=True)
     not_looked_said = lambda: f", {unlooked} tabs not looked at (each named above)" if unlooked else ""
     todo = [j for j in jobs_all if j not in fresh]
