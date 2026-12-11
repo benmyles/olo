@@ -9114,6 +9114,9 @@ MTU :
 MacBook
 MacBook
 
+MacBook trackpad (M1)
+pavé tactile du MacBook (M1)
+
 Machine:
 Machine :
 
@@ -17834,6 +17837,9 @@ L’entrée de cette étape serait celle de sudo, qui demande ici un mot de pass
 
 This touchpad doesn't report pressure, so it is left to libinput.
 Ce pavé tactile n’indique pas la pression : il est laissé à libinput.
+
+This touchpad uses libinput's palm rejection.
+libinput écarte les contacts de la paume sur ce pavé tactile.
 
 This upload exceeds 16 TiB. Upload the files in smaller groups.
 Le téléversement dépasse 16 Tio. Téléversez les fichiers par groupes plus petits.

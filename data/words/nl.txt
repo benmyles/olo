@@ -9114,6 +9114,9 @@ MTU:
 MacBook
 MacBook
 
+MacBook trackpad (M1)
+MacBook-trackpad (M1)
+
 Machine:
 Computer:
 
@@ -17834,6 +17837,9 @@ De invoer van deze stap zou die van sudo zijn, en sudo vraagt hier om een wachtw
 
 This touchpad doesn't report pressure, so it is left to libinput.
 Dit touchpad geeft geen druk door. Daarom verzorgt libinput de afhandeling.
+
+This touchpad uses libinput's palm rejection.
+libinput negeert palmcontact op dit touchpad.
 
 This upload exceeds 16 TiB. Upload the files in smaller groups.
 De upload overschrijdt 16 TiB. Upload de bestanden in kleinere groepen.

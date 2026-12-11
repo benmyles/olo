@@ -9067,6 +9067,9 @@ MTU:
 MacBook
 MacBook
 
+MacBook trackpad (M1)
+MacBook 觸控板（M1）
+
 Machine:
 機器：
 
@@ -17757,6 +17760,9 @@ This step’s input would be sudo’s, which asks for a password here.
 
 This touchpad doesn't report pressure, so it is left to libinput.
 此觸控板不報告壓力，因此交由 libinput 處理。
+
+This touchpad uses libinput's palm rejection.
+此觸控板由 libinput 忽略手掌接觸。
 
 This upload exceeds 16 TiB. Upload the files in smaller groups.
 上傳大小超過 16 TiB。請分批上傳檔案。

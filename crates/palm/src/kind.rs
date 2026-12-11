@@ -40,7 +40,7 @@
 //!   at once), how it moves and presses, and its age, not where it is;
 //!   it is judged from its first report.
 
-use olo_protocol::touchpad::{PadAxes, PalmModel, TouchContact};
+use olo_protocol::touchpad::{APPLE_SPI_TRACKPAD, DeviceKind, InputDeviceInfo, PadAxes, PalmModel, TouchContact, TouchFilter};
 
 use crate::FEATURES;
 
@@ -71,12 +71,22 @@ impl Kind {
         let n = &axes.name;
         if n.contains("GXTP5420") || n.contains("27C6:0F90") {
             Kind::ThinkPad
-        } else if n.contains("Apple SPI Trackpad") {
+        } else if n.contains(APPLE_SPI_TRACKPAD) {
             Kind::MacBookSpi
         } else if n.contains("Apple") || !axes.size_from_pressure {
             Kind::MacBook
         } else {
             Kind::ThinkPad
+        }
+    }
+
+    /// The model applicable to a device app_server reported.
+    pub fn for_device(device: &InputDeviceInfo) -> Option<Self> {
+        match device.kind {
+            DeviceKind::Thinkpad => Some(Self::ThinkPad),
+            DeviceKind::AppleSpi if device.name.contains(APPLE_SPI_TRACKPAD) => Some(Self::MacBookSpi),
+            DeviceKind::AppleSpi | DeviceKind::Mouse => None,
+            _ => Some(Self::MacBook),
         }
     }
 
@@ -175,6 +185,19 @@ impl Kind {
         match person {
             Some(m) if Kind::of_model(m) == self && crate::fits(m) => m.clone(),
             _ => self.base_model(),
+        }
+    }
+
+    pub fn saved_model(self, filter: &TouchFilter) -> Option<&PalmModel> {
+        let model = if self == Self::MacBookSpi { &filter.spi_palm_model } else { &filter.palm_model };
+        model.as_ref().filter(|m| Self::of_model(m) == self && crate::fits(m))
+    }
+
+    pub fn save_model(self, filter: &mut TouchFilter, model: Option<PalmModel>) {
+        if self == Self::MacBookSpi {
+            filter.spi_palm_model = model;
+        } else {
+            filter.palm_model = model;
         }
     }
 }
@@ -354,7 +377,8 @@ impl Capture {
                 .map(|c| TouchContact { id: at(c, 0), x: at(c, 1), y: at(c, 2), pressure: at(c, 3), tool: at(c, 4), major: at(c, 5), minor: at(c, 6), width: at(c, 7), orientation: at(c, 8) })
                 .collect();
             for gone in open.keys().copied().filter(|id| !contacts.iter().any(|c| c.id == *id)).collect::<Vec<_>>() {
-                done.push(open.remove(&gone).expect("open"));
+                let (contact, at) = open.remove(&gone).expect("open");
+                done.push((at, gone, contact));
             }
             for (id, f, age_ms) in tracker.frame(&self.pad, *time_us, &contacts) {
                 let step = self.steps.iter().find(|s| (s.from_us..s.to_us).contains(time_us));
@@ -369,9 +393,11 @@ impl Capture {
                 }
             }
         }
-        done.extend(open.into_values());
-        done.sort_by_key(|(_, at)| *at);
-        done.into_iter().filter(|(c, at)| !c.frames.is_empty() && self.steps.iter().any(|s| (s.from_us..s.to_us).contains(at))).map(|(c, _)| c).collect()
+        done.extend(open.into_iter().map(|(id, (contact, at))| (at, id, contact)));
+        // Training holds back every fifth contact. Ties in start time must
+        // land in the same order regardless of when either contact ended.
+        done.sort_unstable_by_key(|(at, id, _)| (*at, *id));
+        done.into_iter().filter(|(at, _, contact)| !contact.frames.is_empty() && self.steps.iter().any(|s| (s.from_us..s.to_us).contains(at))).map(|(_, _, contact)| contact).collect()
     }
 }
 
@@ -391,6 +417,24 @@ mod tests {
         Capture::parse(include_bytes!("../data/macbook-m1-pro-2026-12-11.json")).expect("the capture")
     }
 
+    #[test]
+    fn capture_orders_simultaneous_contacts_by_tracking_id() {
+        let pad = m1_pro().pad;
+        let model = PalmModel { min_age_ms: 0, ..Kind::MacBookSpi.baseline() };
+        let palm = vec![2, 0, 0, 30, 0, 700, 650, 650, 0];
+        let finger = vec![7, 100, 100, 40, 0, 650, 600, 600, 0];
+        for first_report in [vec![finger.clone(), palm.clone()], vec![palm.clone(), finger]] {
+            let capture = Capture {
+                pad: pad.clone(),
+                steps: vec![Step { from_us: 0, to_us: 30_000, palm: false, what: String::new() }],
+                palms: vec![2],
+                reports: vec![(0, 0, first_report), (10_000, 0, vec![palm.clone()]), (20_000, 0, vec![])],
+            };
+            let palms: Vec<_> = capture.labelled(&model).into_iter().map(|contact| contact.palm).collect();
+            assert_eq!(palms, [true, false]);
+        }
+    }
+
     /// An M1 MacBook's pad has a model of its own, made from hands on
     /// one: on that capture it catches every palm (resting as when
     /// typing, laid flat, a heel, one resting at the edge while a finger
@@ -406,6 +450,36 @@ mod tests {
         let r = judge(&m, &cs.iter().collect::<Vec<_>>(), 1600);
         assert_eq!((kind, r.palms, r.fingers), (Kind::MacBookSpi, 33, 69));
         assert_eq!((r.palms_caught, r.fingers_lost), (1.0, 0.0), "{}", line("its own", &m, &cs));
+    }
+
+    #[test]
+    fn training_an_m1_keeps_the_older_macbook_model_separate() {
+        #[derive(serde::Deserialize)]
+        struct OlderFilter {
+            palm_model: Option<PalmModel>,
+        }
+
+        let m1 = Kind::MacBookSpi;
+        let m2 = Kind::MacBook;
+        let mut settings = olo_protocol::TouchpadSettings::default();
+        let m1_model = PalmModel { trained: 101, ..m1.base_model() };
+        let m2_model = PalmModel { trained: 202, ..m2.base_model() };
+
+        m1.save_model(&mut settings.filter, Some(m1_model.clone()));
+        let saved = serde_json::to_vec(&settings.filter).unwrap();
+        assert!(serde_json::from_slice::<OlderFilter>(&saved).unwrap().palm_model.is_none());
+        assert_eq!(m1.saved_model(&serde_json::from_slice(&saved).unwrap()), Some(&m1_model));
+
+        m2.save_model(&mut settings.filter, Some(m2_model.clone()));
+        settings.apply_profile("macbook");
+        let saved = serde_json::to_vec(&settings.filter).unwrap();
+        assert_eq!(serde_json::from_slice::<OlderFilter>(&saved).unwrap().palm_model, Some(m2_model.clone()));
+        let mut restored: TouchFilter = serde_json::from_slice(&saved).unwrap();
+        assert_eq!(m1.saved_model(&restored), Some(&m1_model));
+        assert_eq!(m2.saved_model(&restored), Some(&m2_model));
+        m1.save_model(&mut restored, None);
+        assert!(m1.saved_model(&restored).is_none());
+        assert_eq!(m2.saved_model(&restored), Some(&m2_model));
     }
 
     /// A fingertip resting still (or barely moving) on an M1's pad,
@@ -469,7 +543,7 @@ mod tests {
     /// Writes an M1 MacBook's model, Olo's own MacBook model trained on
     /// the M1 Pro capture and on still fingertips made for what it doesn't
     /// show ([`still_fingertips`]), into `kind/macbook_spi_model.rs` with
-    /// how it did on the capture: `cargo test --release -p olo-palm
+    /// how it did on the capture: `jato test --release -p olo-palm
     /// make_macbook_spi_model -- --ignored --nocapture`.
     #[test]
     #[ignore]

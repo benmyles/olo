@@ -18,7 +18,7 @@
 
 use std::path::PathBuf;
 
-use olo_protocol::TouchpadSettings;
+use olo_protocol::{TouchpadSettings, touchpad::APPLE_SPI_TRACKPAD};
 
 /// The devices it filters, by a part of their name: MacBook pads on Apple
 /// silicon, which report each finger's pressure and size through the same
@@ -28,13 +28,10 @@ use olo_protocol::TouchpadSettings;
 /// makes it). Until 2026-12-11 only "Apple MTP" was here: Preferences
 /// offered the filter on an M1's pad, and the pad was left alone (a
 /// MacBook Pro 14", M1 Pro).
-pub const DEVICES: &[&str] = &["Apple MTP", "Apple SPI Trackpad"];
+pub const DEVICES: &[&str] = &["Apple MTP", APPLE_SPI_TRACKPAD];
 
-/// Those of [`DEVICES`] that are an M1's (`olo_palm::Kind::MacBookSpi`),
-/// whose palm model is their own: a resting palm there is mostly the size
-/// of a fingertip and presses less than one points, and the MacBook's
-/// model, made on M2 pads, caught a third of them.
-pub const SPI_PADS: &[&str] = &["Apple SPI Trackpad"];
+/// M1 trackpads use a different palm model.
+pub const SPI_PADS: &[&str] = &[APPLE_SPI_TRACKPAD];
 
 /// The ThinkPad pads it keeps palms palms on (`olo_palm::Kind::ThinkPad`:
 /// the P1 Gen 9's Goodix), by a part of their name: their firmware's palm
@@ -105,20 +102,18 @@ pub fn render(t: &TouchpadSettings) -> Option<String> {
 /// model type and weights"). A model of another shape (from an older Olo)
 /// or kind gives way to Olo's own.
 pub fn model_in_use(f: &olo_protocol::touchpad::TouchFilter, kind: olo_palm::Kind) -> Option<olo_protocol::touchpad::PalmModel> {
-    f.use_palm_model.then(|| kind.model(f.palm_model.as_ref()))
+    f.use_palm_model.then(|| kind.saved_model(f).cloned().unwrap_or_else(|| kind.base_model()))
 }
 
 /// The kind of pad among `devices` (a ThinkPad's if one is there, else an
 /// M1 MacBook's, else a MacBook's), for what its model says of itself.
-pub fn kind_among(devices: &[olo_protocol::touchpad::InputDeviceInfo]) -> olo_palm::Kind {
-    use olo_protocol::touchpad::DeviceKind;
-    if devices.iter().any(|d| d.kind == DeviceKind::Thinkpad) {
-        olo_palm::Kind::ThinkPad
-    } else if devices.iter().any(|d| d.kind == DeviceKind::AppleSpi) {
-        olo_palm::Kind::MacBookSpi
-    } else {
-        olo_palm::Kind::MacBook
-    }
+pub fn kind_among(devices: &[olo_protocol::touchpad::InputDeviceInfo]) -> Option<olo_palm::Kind> {
+    use olo_palm::Kind;
+    devices.iter().filter_map(Kind::for_device).min_by_key(|kind| match kind {
+        Kind::ThinkPad => 0,
+        Kind::MacBookSpi => 1,
+        Kind::MacBook => 2,
+    })
 }
 
 /// Where app_server keeps the plugins it writes (the session's own).
@@ -258,6 +253,36 @@ mod tests {
         // Every line one libinput's loader takes.
         for line in q.lines() {
             assert!(takes(line), "libinput wouldn't take {line:?}");
+        }
+    }
+
+    #[test]
+    fn the_m1_model_matches_the_pad_filtered_by_libinput() {
+        use olo_palm::Kind;
+        use olo_protocol::touchpad::{DeviceKind, InputDeviceInfo};
+        let device = |name: &str| InputDeviceInfo {
+            name: name.into(),
+            kind: DeviceKind::detect(name, 0x05ac, 0x0342, true),
+            size_mm: Some((125.6, 77.6)),
+            pressure: true,
+            recommended: "macbook".into(),
+            driver_click: None,
+            vendor: 0x05ac,
+            product: 0x0342,
+            bus: "spi".into(),
+            dpi: None,
+            may_sleep: false,
+            pointing_stick: false,
+        };
+        let pad = Pad::new(&TouchpadSettings::default());
+        for (name, expected) in [("Apple Internal Keyboard / Trackpad", None), (APPLE_SPI_TRACKPAD, Some(Kind::MacBookSpi))] {
+            let info = device(name);
+            assert_eq!(info.kind, DeviceKind::AppleSpi);
+            assert_eq!(Kind::for_device(&info), expected);
+            assert_eq!(kind_among(&[info]), expected);
+            pad.lua.globals().set("proof_pad_name", name).unwrap();
+            let subscribed: bool = pad.lua.load("hooks.frame = nil; pad.name = function() return proof_pad_name end; hooks.new(pad); return hooks.frame ~= nil").eval().unwrap();
+            assert_eq!(subscribed, expected.is_some(), "{name}");
         }
     }
 

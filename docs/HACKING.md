@@ -14959,7 +14959,11 @@ for what it doesn't show: a resting palm there is mostly the size of a
 fingertip and presses less than a pointing finger, and the M2's model
 caught a third of its palms (docs/TOUCHPAD.md, "An M1 MacBook's
 trackpad"); the
-plugin gives it that model by its name (`SPI_PADS`, `spi_model`). The
+plugin, the status report and Preferences match the name
+`Apple SPI Trackpad`. The broader Apple SPI device kind also covers
+pads left to libinput. Preferences saves the trained M1 model in
+`spi_palm_model`, separate from the field older builds use for
+other MacBook pads. The
 ThinkPad's (`Kind::ThinkPad`) goes by what its firmware says of a contact (now,
 ever, how often, at once), its speed and force, and its age (8
 features, 6 hidden units), judged from its first report; it is made by

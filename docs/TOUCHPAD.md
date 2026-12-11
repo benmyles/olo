@@ -526,22 +526,22 @@ from the device as Preferences' trainer would, 102 contacts):
   the MacBook's model, made on M2 pads where most resting palms were
   3000–3800 across, caught 12 of the 33 palms and took a pointing finger
   for one.
-- **Its own model.** `olo_palm::Kind::MacBookSpi` ("macbook-spi"): the
-  MacBook's features, and a model of its own (`kind/macbook_spi_model.rs`,
-  by `make_macbook_spi_model`), the MacBook's model trained on this
-  recording and on still fingertips made for what it doesn't show (a
-  finger resting without moving: the first model trained on the
-  recording alone took one at the top middle, where palms rest while
-  typing, for a palm). It catches 33 of 33 palms and takes none of the
-  69 fingers (on the 30 contacts kept back from training, real and
-  made, all right too), nor any of 200 made still fingertips it never
-  saw. The M2's model is unchanged. The plugin picks
-  a pad's model by its name (`spi_pads`, `spi_model` beside
-  `palm_model`), Preferences ▸ Touchpad trains the M1's (Train for Your
-  Palm reads its click from the pad's button, as on a ThinkPad), and
-  `an_m1_pads_palms_are_left_out` replays the recording through the
-  plugin: every palm has no size from its first `decide_ms`, every
-  finger has its own whenever it presses.
+- **Its own model.** `make_macbook_spi_model` trains the MacBook model
+  on this M1 recording and on simulated still fingertips. Without the
+  simulated contacts, the first model mistook a still fingertip near
+  the top of the pad for a palm. On this recording, the shipped model
+  caught 33 of 33 palms and kept 69 of 69 fingers. The 30 contacts
+  held back from training, drawn from the recording and the simulated
+  contacts, were all classified correctly. It also kept all 200
+  simulated still fingertips in a separate check. `an_m1_pads_palms_are_left_out`
+  replays the recording through the Lua filter.
+- Regenerate the weights with `jato test --release -p olo-palm
+  make_macbook_spi_model -- --ignored --nocapture`, then format
+  `crates/palm/src/kind/macbook_spi_model.rs` with rustfmt. Contacts
+  that start together are sorted by tracking ID before the split.
+- Preferences uses the M1 model on `Apple SPI Trackpad` and reads its
+  clicks from the pad's button. Training saves that model separately
+  from the M2 model, so an older Olo does not use M1 weights on an M2.
 - **The click.** The firmware clicks at a force of its own: the fingers'
   pressure at the press was 125–142 in every recorded click, and held
   no lower than 87 until the release. With a palm resting, the filter's
