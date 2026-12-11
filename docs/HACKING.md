@@ -9020,8 +9020,8 @@ checks every entry in that language.
 
 The German run passes `--check-words`. The kit's existing review
 records visible text and checks it against the catalog. English copy
-with a missing or unused translation is an error in Display, Weather,
-OS Updates and Armada's Screens entry. Other entries report what the
+with a missing or unused translation is an error in the Display, Weather,
+OS Updates and Armada's Screens entries. Other entries report what the
 check finds. Text without a catalog match is reported for review, since
 it can be a device name or other data. The unit lint checks every
 Preferences window title.

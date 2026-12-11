@@ -24715,17 +24715,25 @@ Important
 New Package
 नया पैकेज
 
-Installed {}
-{} इंस्टॉल किए गए
+Updated {n}
+one: {n} अपडेट किया गया
+other: {n} अपडेट किए गए
 
-Removed {}
-{} हटाए गए
+Installed {n}
+one: {n} इंस्टॉल किया गया
+other: {n} इंस्टॉल किए गए
 
-Downgraded {}
-{} पुराने संस्करण पर ले जाए गए
+Removed {n}
+one: {n} हटाया गया
+other: {n} हटाए गए
 
-Reinstalled {}
-{} दोबारा इंस्टॉल किए गए
+Downgraded {n}
+one: {n} पुराने संस्करण पर ले जाया गया
+other: {n} पुराने संस्करण पर ले जाए गए
+
+Reinstalled {n}
+one: {n} दोबारा इंस्टॉल किया गया
+other: {n} दोबारा इंस्टॉल किए गए
 
 New moon
 अमावस्या

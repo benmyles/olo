@@ -982,7 +982,8 @@ fn day_details(day: &Day, units: &Units, local: &impl Fn(f64) -> i64) -> (String
         later.push(olo_kit::tr!("sun {}–{}", hhmm(local(sunrise as f64)), hhmm(local(sunset as f64))));
     }
     if day.get(Layer::MoonPhase, Stat::Avg).is_some() {
-        later.push(olo_kit::words::tr(model::moon(day.code(Layer::MoonPhase))).to_owned());
+        let phase = olo_kit::words::tr(model::moon(day.code(Layer::MoonPhase)));
+        later.push(olo_kit::words::mid_sentence(phase));
     }
     (weather.join(" · "), later.join(" · "))
 }
@@ -1212,6 +1213,9 @@ mod tests {
         wet.set(Layer::ThunderstormProbability, Stat::Max, 60.0);
         wet.set(Layer::CloudCover, Stat::Avg, 67.0);
         wet.set(Layer::CloudBase, Stat::Min, 0.3);
+        for stat in Stat::ALL {
+            wet.set(Layer::MoonPhase, stat, 4.0);
+        }
         let dry = &mut forecast.daily[1];
         dry.set(Layer::PrecipitationProbability, Stat::Max, 0.0);
         for layer in [Layer::RainAccumulation, Layer::SnowAccumulationLwe, Layer::SleetAccumulationLwe, Layer::IceAccumulationLwe] {
@@ -1224,10 +1228,14 @@ mod tests {
         let trees = lint.trees(&options, move |_| Narrow { forecast: forecast.clone(), now, days: true });
         let rows = trees.iter().flat_map(|(_, nodes)| nodes).filter(|node| node.role == "Row").collect::<Vec<_>>();
         assert!(rows.len() >= 3, "the fixture should show several forecast days");
-        if olo_kit::words::current().code == "de" {
+        let language = olo_kit::words::current().code;
+        if language == "de" {
             assert!(rows.iter().any(|row| row.name.as_ref().is_some_and(|day| day.starts_with("Sa. 12."))), "{rows:#?}");
             assert!(rows.iter().any(|row| row.value.as_ref().is_some_and(|text| text.contains("Regen 60 %") && text.contains("Gewitter 60 %") && text.contains("Wolken 67 %"))), "{rows:#?}");
             assert!(rows.iter().any(|row| row.value.as_ref().is_some_and(|text| text.contains("Trocken"))), "{rows:#?}");
+        }
+        if let Some(phase) = match language { "en" => Some(" · full moon"), "de" => Some(" · Vollmond"), _ => None } {
+            assert!(rows.iter().any(|row| row.value.as_ref().is_some_and(|text| text.ends_with(phase))), "{rows:#?}");
         }
     }
 

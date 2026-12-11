@@ -24481,17 +24481,20 @@ Important
 New Package
 新套件
 
-Installed {}
-已安裝 {} 個
+Updated {n}
+已更新 {n} 個
 
-Removed {}
-已移除 {} 個
+Installed {n}
+已安裝 {n} 個
 
-Downgraded {}
-已降級 {} 個
+Removed {n}
+已移除 {n} 個
 
-Reinstalled {}
-已重新安裝 {} 個
+Downgraded {n}
+已降級 {n} 個
+
+Reinstalled {n}
+已重新安裝 {n} 個
 
 New moon
 新月

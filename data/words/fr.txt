@@ -24715,17 +24715,24 @@ Important
 New Package
 Nouveau paquet
 
-Installed {}
-{} installés
+Updated {n}
+{n} mis à jour
 
-Removed {}
-{} supprimés
+Installed {n}
+one: {n} installé
+other: {n} installés
 
-Downgraded {}
-{} rétablis dans une version antérieure
+Removed {n}
+one: {n} supprimé
+other: {n} supprimés
 
-Reinstalled {}
-{} réinstallés
+Downgraded {n}
+one: {n} rétabli dans une version antérieure
+other: {n} rétablis dans une version antérieure
+
+Reinstalled {n}
+one: {n} réinstallé
+other: {n} réinstallés
 
 New moon
 Nouvelle lune

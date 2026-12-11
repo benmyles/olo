@@ -24715,17 +24715,20 @@ Wichtig
 New Package
 Neues Paket
 
-Installed {}
-{} installiert
+Updated {n}
+{n} aktualisiert
 
-Removed {}
-{} entfernt
+Installed {n}
+{n} installiert
 
-Downgraded {}
-{} zurückgestuft
+Removed {n}
+{n} entfernt
 
-Reinstalled {}
-{} erneut installiert
+Downgraded {n}
+{n} zurückgestuft
+
+Reinstalled {n}
+{n} erneut installiert
 
 New moon
 Neumond

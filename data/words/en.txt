@@ -8159,10 +8159,11 @@ No places yet
 Critical
 Important
 New Package
-Installed {}
-Removed {}
-Downgraded {}
-Reinstalled {}
+Updated {n}
+Installed {n}
+Removed {n}
+Downgraded {n}
+Reinstalled {n}
 New moon
 Waxing crescent
 First quarter

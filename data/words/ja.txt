@@ -24481,17 +24481,20 @@ Important
 New Package
 新規パッケージ
 
-Installed {}
-{} 件をインストール
+Updated {n}
+{n} 件を更新
 
-Removed {}
-{} 件を削除
+Installed {n}
+{n} 件をインストール
 
-Downgraded {}
-{} 件をダウングレード
+Removed {n}
+{n} 件を削除
 
-Reinstalled {}
-{} 件を再インストール
+Downgraded {n}
+{n} 件をダウングレード
+
+Reinstalled {n}
+{n} 件を再インストール
 
 New moon
 新月

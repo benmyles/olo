@@ -24715,17 +24715,20 @@ Belangrijk
 New Package
 Nieuw pakket
 
-Installed {}
-{} geïnstalleerd
+Updated {n}
+{n} bijgewerkt
 
-Removed {}
-{} verwijderd
+Installed {n}
+{n} geïnstalleerd
 
-Downgraded {}
-{} teruggezet naar een vorige versie
+Removed {n}
+{n} verwijderd
 
-Reinstalled {}
-{} opnieuw geïnstalleerd
+Downgraded {n}
+{n} teruggezet naar een vorige versie
+
+Reinstalled {n}
+{n} opnieuw geïnstalleerd
 
 New moon
 Nieuwe maan

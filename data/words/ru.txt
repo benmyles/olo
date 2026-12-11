@@ -25189,17 +25189,20 @@ Important
 New Package
 Новый пакет
 
-Installed {}
-Установлено {}
+Updated {n}
+Обновлено {n}
 
-Removed {}
-Удалено {}
+Installed {n}
+Установлено {n}
 
-Downgraded {}
-Возвращено к предыдущей версии {}
+Removed {n}
+Удалено {n}
 
-Reinstalled {}
-Переустановлено {}
+Downgraded {n}
+Возвращено к предыдущей версии {n}
+
+Reinstalled {n}
+Переустановлено {n}
 
 New moon
 Новолуние
