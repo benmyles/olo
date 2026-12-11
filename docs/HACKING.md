@@ -40125,7 +40125,9 @@ typed road is what is left where none is open
     beside the agent's socket (`[ -e "${OLO_ARMADA_SOCK%/*}/m" ] ||
     exit 0; exec … hook claude`), made (`O_EXCL`, `O_NOFOLLOW`, 0600)
     while something is kept and taken away when nothing is: a tool call
-    with nothing kept costs one shell.
+    with nothing kept costs one shell. A report with a non-null
+    `agent_id` comes from a subagent or teammate. Its tool's end keeps
+    the messages queued for the agent's own conversation.
   - *Its turn's end*: `Stop` answers with the messages as its
     `additionalContext` (`{"hookSpecificOutput":{"hookEventName":
     "Stop","additionalContext":…}}`) and the turn goes on with them;
@@ -40134,6 +40136,11 @@ typed road is what is left where none is open
     `{"decision":"block"}`: it goes on too, but Claude Code draws it
     "Stop hook reported a problem" and gives it to the model as a
     blocking error (AGENT-NOTES).
+    Claude Code uses `SubagentStop` for a subagent's turn. Armada's
+    conversation hooks act only on reports from the agent itself.
+    Permission requests, refusals and questions from its subagents still
+    belong to the run, so the agent's usual approval rules and the
+    person's answers apply.
   - *At rest at its prompt*: the waiting hook, `oa hook claude-wait`
     (`asyncRewake`, a day's timeout, on `SessionStart` and `Stop`).
     The daemon holds it on its connection's own thread
@@ -40324,6 +40331,9 @@ typed road is what is left where none is open
   `queued_for_step` kept for its next tool's end or its turn's end;
   `stored_in_inbox` kept, and why.
   `not_submitted` is never said of a message.
+  If a subagent's tool ends while a message is queued, its inbox entry
+  records `kept_because: subagent_hook`. The eventual `message_given`
+  event keeps that reason with the affected message ID in `deferred`.
 - **One quiet line.** A message given is one event, `message_given`
   (`via`, `msg_ids`, `kinds`, `from`, `first_words`; "b-1 was given a
   message from sam, a person (and 2 more), at a tool's end: first

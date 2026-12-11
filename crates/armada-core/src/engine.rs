@@ -16930,6 +16930,62 @@ exec cat"#;
         eng.db.list_undelivered_inbox("site", handle).unwrap().into_iter().map(|i| i.id).collect()
     }
 
+    #[test]
+    fn subagent_tool_end_leaves_the_message_for_its_parent() {
+        let (eng, dir) = test_engine();
+        with_fake_claude(&eng, &dir, "exec cat", Default::default(), Vec::new());
+        let sent = send_to(&eng, "b-1", "Check the test result.");
+        let child = hook(&eng, serde_json::json!({ "hook_event_name": "PostToolUse", "tool_name": "Bash", "agent_id": "worker-1", "agent_type": "Explore" }));
+        eng.request_answered(true);
+        assert_eq!(child, None, "the subagent received the parent's message");
+        assert_eq!(kept_ids(&eng, "b-1"), [sent.msg_id]);
+        assert!(events_of(&eng, EventKind::MessageGiven).is_empty());
+
+        let parent = hook(&eng, serde_json::json!({ "hook_event_name": "PostToolUse", "tool_name": "Bash", "agent_id": null, "agent_type": "reviewer" }));
+        assert!(parent.is_some_and(|answer| answer.contains("Check the test result.")));
+        eng.request_answered(true);
+        assert!(kept_ids(&eng, "b-1").is_empty());
+        assert_eq!(events_of(&eng, EventKind::MessageGiven).len(), 1);
+    }
+
+    #[test]
+    fn subagent_tool_end_deferral_is_in_the_inbox_and_delivery_trail() {
+        let (eng, dir) = test_engine();
+        with_fake_claude(&eng, &dir, "exec cat", Default::default(), Vec::new());
+        let sent = send_to(&eng, "b-1", "The guest is ready.");
+        let _ = hook(&eng, serde_json::json!({ "hook_event_name": "PostToolUse", "agent_id": "worker-1" }));
+        eng.request_answered(true);
+        let reply =
+            eng.handle(RpcEnvelope { id: 7, caller: agent_caller(&eng, "site", "b-1"), request: Request::InboxGet { tree_id: "site".into(), handle: "b-1".into(), item_id: sent.msg_id.clone() } });
+        let Some(ResponseData::InboxEntry(entry)) = reply.data else { panic!("{reply:?}") };
+        let entry = serde_json::to_value(entry).unwrap();
+        assert_eq!(entry["kept_because"], "subagent_hook", "the inbox omitted why the message waited");
+        assert_eq!(entry["delivered_at"], serde_json::Value::Null);
+
+        let _ = hook(&eng, serde_json::json!({ "hook_event_name": "PostToolUse" }));
+        eng.request_answered(true);
+        let events = events_of(&eng, EventKind::MessageGiven);
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].payload["deferred"], serde_json::json!([{ "msg_id": sent.msg_id, "kept_because": "subagent_hook" }]));
+    }
+
+    #[test]
+    fn subagent_conversation_hooks_leave_the_parent_inbox_alone() {
+        let mut affected = Vec::new();
+        for event in ["Stop", "UserPromptSubmit", "SessionStart", "StopFailure"] {
+            let (eng, dir) = test_engine();
+            with_fake_claude(&eng, &dir, "exec cat", Default::default(), Vec::new());
+            let sent = send_to(&eng, "b-1", "Please check the summary.");
+            let answer = hook(&eng, serde_json::json!({ "hook_event_name": event, "agent_id": "worker-1", "prompt": deliver::FIXED_LINE, "source": "startup", "error": "rate_limit" }));
+            eng.request_answered(true);
+            let failed_turn = events_of(&eng, EventKind::DaemonNotice).iter().any(|e| e.payload.get("stop_failure").is_some());
+            if answer.is_some() || kept_ids(&eng, "b-1") != [sent.msg_id] || failed_turn {
+                affected.push(event);
+            }
+        }
+        assert!(affected.is_empty(), "subagent events acted for the parent conversation: {affected:?}");
+    }
+
     /// Each hook road hands over everything kept, in the order put in (a person's message, a
     /// reminder, an agent's), each led by its own sender's line, never merged under one
     /// heading: the text exactly as `oa hook` prints it. What a hook's answer handed over is

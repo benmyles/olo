@@ -2597,6 +2597,9 @@ fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool, sorted_p
         ResponseData::Inbox(items) => {
             for it in items {
                 println!("{} {} {}", if it.pinned { "[REMINDER]" } else { "          " }, it.id, it.body);
+                if let Some(why) = it.kept_because {
+                    println!("           waited: {}", why.said());
+                }
                 // (What was selected where a person sent it from, as the agent was told it.)
                 if let Some(about) = &it.about {
                     println!("           {about}");
@@ -2619,6 +2622,9 @@ fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool, sorted_p
                 (None, _) => "not given yet".to_owned(),
             };
             println!("{} · from {} · kept {} · {given}", it.id, olo_armada_proto::said_by(&it.envelope), ago(it.created_at));
+            if let Some(why) = it.kept_because {
+                println!("waited: {}", why.said());
+            }
             if let Some(about) = &it.about {
                 println!("{about}");
             }
