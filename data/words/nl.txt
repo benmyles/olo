@@ -18183,6 +18183,9 @@ Doorgegeven aan {}.
 Tomorrow
 Morgen
 
+Too late to stop: pacman had begun changing the packages, so it finishes.
+Te laat om te stoppen: pacman was al begonnen met het wijzigen van de pakketten, dus het maakt het af.
+
 Took
 Duur
 

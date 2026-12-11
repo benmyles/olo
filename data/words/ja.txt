@@ -18106,6 +18106,9 @@ Told {}.
 Tomorrow
 明日
 
+Too late to stop: pacman had begun changing the packages, so it finishes.
+停止するには遅すぎました。pacman はすでにパッケージの変更を始めていたため、最後まで続けます。
+
 Took
 所要時間
 

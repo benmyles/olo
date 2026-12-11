@@ -18337,6 +18337,9 @@ Told {}.
 Tomorrow
 Завтра
 
+Too late to stop: pacman had begun changing the packages, so it finishes.
+Слишком поздно останавливать: pacman уже начал изменять пакеты, поэтому он завершит работу.
+
 Took
 Затрачено
 

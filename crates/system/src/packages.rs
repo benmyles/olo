@@ -442,12 +442,17 @@ fn on_the_bus(name: &str) -> bool {
     has("ListActivatableNames").iter().chain(has("ListNames").iter()).any(|n| n == name)
 }
 
+/// Whether dnf is installed (Fedora): only there is dnf's service one
+/// of [`SERVICES`] that [`bootstrap`] installs. On another system (Arch),
+/// PackageKit uses that system's package manager and needs no other
+/// service.
+pub fn dnf_installed() -> bool {
+    ["/usr/bin/dnf5", "/usr/bin/dnf"].iter().any(|p| std::path::Path::new(p).exists())
+}
+
 /// The services of [`SERVICES`] that aren't here, by package.
 pub fn missing_services() -> Vec<&'static str> {
-    // Install the dnf services only where dnf is installed (Fedora). On
-    // a different system (Arch), PackageKit uses the package manager of
-    // that system and needs no other service.
-    let dnf = ["/usr/bin/dnf5", "/usr/bin/dnf"].iter().any(|p| std::path::Path::new(p).exists());
+    let dnf = dnf_installed();
     SERVICES.iter().filter(|(package, _)| dnf || *package == "PackageKit").filter(|(_, name)| !on_the_bus(name)).map(|(package, _)| *package).collect()
 }
 

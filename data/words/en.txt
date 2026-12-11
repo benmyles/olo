@@ -6034,6 +6034,7 @@ Token Pool…
 Token:
 Told {}.
 Tomorrow
+Too late to stop: pacman had begun changing the packages, so it finishes.
 Took
 Tool
 Tools

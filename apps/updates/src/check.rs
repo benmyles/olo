@@ -70,7 +70,7 @@ pub fn run() -> ExitCode {
     if what.iter().all(|w| kept.told.contains(w)) {
         kept.told = what;
         kept.looked = looked;
-        olo_kit::store::save(&path, &kept);
+        keep(&path, &kept);
         return ExitCode::SUCCESS;
     }
     let notes = Notifier::with_events("OS Updates", "olo-updates", |_| {});
@@ -93,6 +93,15 @@ pub fn run() -> ExitCode {
     }
     kept.told = what;
     kept.looked = looked;
-    olo_kit::store::save(&path, &kept);
+    keep(&path, &kept);
     ExitCode::SUCCESS
+}
+
+/// What's kept, written before the check exits. The store writes on a
+/// thread of its own, and only an app that quits through the kit waits
+/// for it: `--check` returned from `main` first, so nothing was written,
+/// and every hourly run looked again and told the same updates again.
+fn keep(path: &std::path::Path, kept: &Kept) {
+    olo_kit::store::save(path, kept);
+    olo_kit::store::flush();
 }

@@ -125,6 +125,9 @@ struct Run {
     /// What went by, newest last.
     log: Vec<String>,
     packages: (u64, u64),
+    /// On Arch: each package pacman changed, as it said it did, by the
+    /// review's verb ("Update") and name: what Done counts.
+    did: Vec<(String, String)>,
 }
 
 /// A question of pacman's, put to the person as it runs.
@@ -315,6 +318,7 @@ impl Review {
                     "Dependency" => "Needed",
                     "Weak Dependency" => "Recommended",
                     "Clean" => "No longer needed",
+                    "Obsoleted" => "Replaced by another",
                     "Group" => "In a group",
                     other => other,
                 };
@@ -493,19 +497,22 @@ impl Review {
                 run.now = c.next().map(|f| format!("{}{}…", f.to_uppercase(), c.as_str())).unwrap_or_default();
             }
             Step::Committing => {
+                Self::past_stopping(run);
                 run.installing = true;
                 run.now = olo_kit::words::tr("Changing the packages…").into();
             }
             Step::Package { action, name } => {
+                Self::past_stopping(run);
                 run.installing = true;
                 run.packages.0 += 1;
-                let verb = match action.as_str() {
-                    "installing" => "Installing",
-                    "upgrading" => "Updating",
-                    "reinstalling" => "Reinstalling",
-                    "downgrading" => "Downgrading",
-                    _ => "Removing",
+                let (verb, did) = match action.as_str() {
+                    "installing" => ("Installing", "Install"),
+                    "upgrading" => ("Updating", "Update"),
+                    "reinstalling" => ("Reinstalling", "Reinstall"),
+                    "downgrading" => ("Downgrading", "Downgrade"),
+                    _ => ("Removing", "Remove"),
                 };
+                run.did.push((did.to_owned(), name.clone()));
                 run.now = format!("{} {name}", olo_kit::words::tr(verb));
                 run.log.push(run.now.clone());
             }
@@ -522,6 +529,16 @@ impl Review {
         let keep = 200;
         if run.log.len() > keep {
             run.log.drain(..run.log.len() - keep);
+        }
+    }
+
+    /// pacman began changing the packages though Stop was asked (it came
+    /// after the last moment pacman could stop): it can't be stopped now
+    /// and is let finish, so the window says that, not "Stopping…".
+    fn past_stopping(run: &mut Run) {
+        if run.stopping && !run.installing {
+            run.stopping = false;
+            run.log.push(olo_kit::words::tr("Too late to stop: pacman had begun changing the packages, so it finishes.").into());
         }
     }
 
@@ -620,6 +637,29 @@ impl Review {
         .type_select(move |_: &Review, i| names.get(i).map(|r| r[1].clone().into()).unwrap_or_default())
         .into_element()
     }
+}
+
+/// What a run changed, said when it's done: each package by the
+/// review's verb ("Update") and its name (`name.arch` on Fedora).
+fn done_words(changed: &[(String, String)]) -> String {
+    if let [(verb, name)] = changed {
+        let done = match verb.as_str() {
+            "Update" => "updated",
+            "Install" => "installed",
+            "Downgrade" => "downgraded",
+            "Reinstall" => "reinstalled",
+            _ => "removed",
+        };
+        let name = if arch::active() { name.as_str() } else { name.rsplit_once('.').map(|(n, _)| n).unwrap_or(name) };
+        return format!("{name} was {done}.");
+    }
+    let did = |verb: &str| changed.iter().filter(|(v, _)| v == verb).count();
+    let parts: Vec<String> = [("Update", "updated"), ("Install", "installed"), ("Downgrade", "downgraded"), ("Reinstall", "reinstalled"), ("Remove", "removed")]
+        .iter()
+        .filter(|(v, _)| did(v) > 0)
+        .map(|(v, w)| format!("{} {w}", did(v)))
+        .collect();
+    format!("{}: {}.", words::count(changed.len(), "package changed", "packages changed"), parts.join(", "))
 }
 
 /// Mark the plan in a new session and resolve it. An argument dnf won't
@@ -757,30 +797,19 @@ impl View for Review {
                 self.log_scroll.scroll_to_bottom(cx);
             }
             Msg::Ran(r) => {
-                let offline = matches!(&self.stage, Stage::Running(run) if run.offline);
+                let (offline, did) = match &mut self.stage {
+                    Stage::Running(run) => (run.offline, std::mem::take(&mut run.did)),
+                    _ => (false, Vec::new()),
+                };
+                // (On Arch, what pacman said it changed, as its log has it:
+                // the review can't list all of it (a package a conflict
+                // takes away, answered as it ran). Else the review's rows.)
+                let changed: Vec<(String, String)> = if did.is_empty() { self.rows.iter().map(|r| (r[0].clone(), r[1].clone())).collect() } else { did };
                 self.stage = Stage::Done(r.map(|()| {
-                    let n = self.rows.len();
                     if offline {
-                        format!("{} downloaded: they’re installed as the computer next starts.", words::count(n, "package", "packages"))
+                        format!("{} downloaded: they’re installed as the computer next starts.", words::count(self.rows.len(), "package", "packages"))
                     } else {
-                        let did = |verb: &str| self.rows.iter().filter(|r| r[0] == verb).count();
-                        if let [one] = self.rows.as_slice() {
-                            let done = match one[0].as_str() {
-                                "Update" => "updated",
-                                "Install" => "installed",
-                                "Downgrade" => "downgraded",
-                                "Reinstall" => "reinstalled",
-                                _ => "removed",
-                            };
-                            let name = if arch::active() { one[1].as_str() } else { one[1].rsplit_once('.').map(|(n, _)| n).unwrap_or(&one[1]) };
-                            return format!("{name} was {done}.");
-                        }
-                        let parts: Vec<String> = [("Update", "updated"), ("Install", "installed"), ("Downgrade", "downgraded"), ("Reinstall", "reinstalled"), ("Remove", "removed")]
-                            .iter()
-                            .filter(|(v, _)| did(v) > 0)
-                            .map(|(v, w)| format!("{} {w}", did(v)))
-                            .collect();
-                        format!("{}: {}.", words::count(n, "package changed", "packages changed"), parts.join(", "))
+                        done_words(&changed)
                     }
                 }));
                 if offline {

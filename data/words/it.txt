@@ -18183,6 +18183,9 @@ Comunicato a {}.
 Tomorrow
 Domani
 
+Too late to stop: pacman had begun changing the packages, so it finishes.
+Troppo tardi per fermarlo: pacman aveva già iniziato a modificare i pacchetti, quindi termina.
+
 Took
 Durata
 

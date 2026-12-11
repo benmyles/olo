@@ -5702,6 +5702,32 @@ their host's"):
   lines and runs `/usr/bin/pacman` for the rest, and
   `OLO_UPDATES_HELPER=direct`. `olo-xdg`'s `what_olos_apps_open` fails
   on this computer whatever the change: WPS Office claims .docx here.
+- **pacman 7 downloads in a child process, and Ctrl+C means its whole
+  process group.** With `DownloadUser` set (CachyOS's default), the
+  download runs in a child pacman forks. A SIGINT sent to pacman's pid
+  alone only marks its transaction interrupted; the child goes on, and
+  pacman then changes the system. Run pacman in a process group of its
+  own and signal the group, as a terminal's Ctrl+C does
+  (`olo_pacman::run::execute`; 2026-12-12).
+- **`pacman -Sp --print-format` prints only what a transaction adds.**
+  A package it takes away (another's `replaces`, a conflict answered
+  yes) never appears, and pacman 7.1 under `--noconfirm` prints no
+  "Replace X with repo/Y?" line either (tried against a made-up root
+  with `RootDir` in its pacman.conf, 2026-12-12): the replacer is only a
+  target. pacman's log does record the removal (`removed X`). Read the
+  targets' `replaces` from the lists to know what goes.
+- **`olo_kit::store::save` writes on a thread of its own.** A program
+  that returns from `main` without going through `olo_kit::run`
+  (a `--check` or `--list` subcommand) loses what it saved unless it
+  calls `olo_kit::store::flush()` first: `olo-updates --check` never
+  wrote its state, and told the same updates every hour.
+- **A minimal Arch lacks libraries a Workstation always has.**
+  libxkbcommon isn't there, and every kit program linked it until
+  `vendor/xkbcommon` opened it on first use: the Installer exited 127
+  before `main`, `--check` included. `readelf -d BINARY | grep NEEDED`
+  shows what a program needs before it starts. `vulkan-icd-loader` comes
+  with no driver, and `pipewire` without its ALSA plugin
+  (`pipewire-audio`).
 
 ## Rex over a slow link, tried here (2026-11-22)
 

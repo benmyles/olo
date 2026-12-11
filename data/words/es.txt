@@ -18183,6 +18183,9 @@ Se avisó a {}.
 Tomorrow
 Mañana
 
+Too late to stop: pacman had begun changing the packages, so it finishes.
+Demasiado tarde para detenerlo: pacman ya había empezado a cambiar los paquetes, así que termina.
+
 Took
 Tardó
 

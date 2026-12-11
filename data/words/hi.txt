@@ -18183,6 +18183,9 @@ Told {}.
 Tomorrow
 कल
 
+Too late to stop: pacman had begun changing the packages, so it finishes.
+रोकने में देर हो गई: pacman पैकेज बदलना शुरू कर चुका था, इसलिए वह पूरा करेगा।
+
 Took
 लगा समय
 

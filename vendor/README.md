@@ -213,6 +213,20 @@ in the workspace `Cargo.toml`. Drop each one once upstream has the fix.
   keeps its folder for what it runs, not as its own process's, so
   `/proc/PID/cwd` said where it started). Drop it if upstream takes
   hooks like these (and changes its own folder on `cd`).
+- **xkbcommon 0.8.0** (MIT), the keyboard library's bindings
+  (olo-interface, app_server): the crate links libxkbcommon, so every
+  kit program needed it installed before `main` ran. Olo's Installer
+  stopped there on a minimal Arch with exit status 127 ("libxkbcommon.so.0:
+  cannot open shared object file"), even for `--check` and `--console`,
+  before it could install the package. The patch (`src/lib.rs`'s `dl!`,
+  used by `src/xkb/ffi.rs`) gives each function a body that calls
+  through a table of the library's symbols, opened with `dlopen` the
+  first time one is called. A program without the library then stops
+  at its first keymap and names the library. The two variadic functions
+  (`xkb_state_mod_names_are_active`, `xkb_state_mod_index_are_active`)
+  are left out, since a stable Rust function can't forward varargs and
+  no wrapper or Olo code calls them. The X11 module, its example and its
+  dev-dependencies are left out too.
 - **nvenc-sys/** (MIT): NVIDIA's NVENC API (nvEncodeAPI.h, Video Codec
   SDK 12) as declarations only: nvidia-video-codec-sdk 0.4.0's bindgen
   output (types, the function table, GUIDs, structure versions) with

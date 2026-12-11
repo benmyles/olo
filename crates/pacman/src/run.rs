@@ -220,6 +220,12 @@ pub fn execute(pacman: &Path, args: &[String], cache_dirs: &[PathBuf], hear: &mu
     let dup = |fd: &OwnedFd| fd.try_clone().map(Stdio::from).map_err(|e| format!("pacman couldn’t be given a terminal: {e}"));
     let mut command = Command::new(pacman);
     command.args(args).env("LC_ALL", "C").env("TERM", "dumb").env_remove("COLUMNS").stdin(dup(&side)?).stdout(dup(&side)?).stderr(Stdio::from(side));
+    // (A process group of its own, which Stop interrupts whole, as Ctrl+C
+    // at a terminal does: pacman downloads in a child of its own (its
+    // DownloadUser's), and pacman itself, interrupted while that child
+    // downloads, only marks its transaction. Signalled alone, it let the
+    // download finish and changed the system after Stop.)
+    std::os::unix::process::CommandExt::process_group(&mut command, 0);
     // (Downloads already begun, by an earlier pacman, aren't this one's.)
     let earlier = download_dirs(cache_dirs);
     let mut child = command.spawn().map_err(|e| format!("pacman couldn’t be started: {e}"))?;
@@ -304,9 +310,10 @@ pub fn execute(pacman: &Path, args: &[String], cache_dirs: &[PathBuf], hear: &mu
         }
         if stop.load(Ordering::Relaxed) && !committing && !asked_to_stop {
             asked_to_stop = true;
-            // SAFETY: a signal to the child we started.
+            // SAFETY: a signal to the process group of the child we
+            // started (its own: `process_group(0)`).
             unsafe {
-                libc::kill(child.id() as libc::pid_t, libc::SIGINT);
+                libc::kill(-(child.id() as libc::pid_t), libc::SIGINT);
             }
         }
     }
@@ -681,6 +688,30 @@ error: command failed to execute correctly
             &stopping,
         );
         assert_eq!(r, Err("Stopped before anything was changed.".into()));
+        // As pacman 7 downloads: in a child process, while pacman itself,
+        // interrupted, only says so and goes on. Stop reaches the download
+        // too, which fails, so nothing is changed (told to pacman alone,
+        // the download finished and the system was updated after Stop).
+        set("#!/usr/bin/python3\nimport signal, subprocess, sys\nsignal.signal(signal.SIGINT, lambda *a: print('Interrupt signal received', flush=True))\ndownload = subprocess.Popen(['sleep', '2'])\nprint(' core downloading...', flush=True)\nif download.wait() != 0:\n    print('error: failed to retrieve some files', flush=True)\n    sys.exit(1)\nprint(':: Processing package changes...', flush=True)\nprint('upgrading bash...', flush=True)\n");
+        let stopping = std::sync::Arc::new(AtomicBool::new(false));
+        let s2 = stopping.clone();
+        let mut lines = Vec::new();
+        let r = execute(
+            &program,
+            &[],
+            &[],
+            &mut |h| {
+                heard(h, &mut |l, s| {
+                    if matches!(s, Some(Step::Downloading(_))) {
+                        s2.store(true, Ordering::Relaxed);
+                    }
+                    lines.push(l.to_owned());
+                })
+            },
+            &stopping,
+        );
+        assert_eq!(r, Err("Stopped before anything was changed.".into()), "{lines:?}");
+        assert!(!lines.iter().any(|l| l.starts_with("upgrading")), "{lines:?}");
         // Changing the system: Stop is not passed on, and it finishes.
         set("#!/bin/sh\ntrap 'echo interrupted; exit 130' INT\necho ':: Processing package changes...'\nsleep 0.4\necho 'upgrading bash...'\n");
         let stopping = std::sync::Arc::new(AtomicBool::new(false));

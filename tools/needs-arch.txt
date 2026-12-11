@@ -51,6 +51,7 @@ lib:libvulkan.so.1 vulkan-icd-loader
 glob:/usr/share/vulkan/icd.d/*.json vulkan-swrast glob:/usr/share/vulkan/icd.d/lvp_icd*.json
 file:/usr/libexec/fprintd fprintd file:/usr/lib/fprintd
 cmd:pipewire pipewire
+lib:spa-0.2/alsa/libspa-alsa.so pipewire-audio
 cmd:wireplumber wireplumber
 file:/usr/libexec/xdg-desktop-portal xdg-desktop-portal file:/usr/lib/xdg-desktop-portal
 cmd:pkexec polkit

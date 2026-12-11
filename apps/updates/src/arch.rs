@@ -79,7 +79,10 @@ fn program() -> PathBuf {
 
 /// Olo's copy of pacman's databases, for this root.
 pub fn copy_dir() -> PathBuf {
-    let root = root();
+    copy_dir_of(&root())
+}
+
+fn copy_dir_of(root: &Path) -> PathBuf {
     if root == Path::new("/") { pac::refresh::copy_dir() } else { root.join("var/lib/olo-pacman") }
 }
 
@@ -517,12 +520,16 @@ pub fn version(p: &dnf::Package) -> String {
 /// (or, `removing`, those taken away), as the review's items.
 /// With `files` (of pacman's cache), what installing them does instead.
 pub fn resolve(held: &[String], removing: &[String], files: &[PathBuf]) -> Result<dnf::Resolved, String> {
-    let root = root();
-    let config = pac::Config::read(&root).map_err(|e| format!("pacman.conf: {e}"))?;
-    let copy = copy_dir();
+    resolve_under(&root(), &program(), held, removing, files)
+}
+
+/// [`resolve`] for the Arch under `root`, worked out by `program`.
+fn resolve_under(root: &Path, program: &Path, held: &[String], removing: &[String], files: &[PathBuf]) -> Result<dnf::Resolved, String> {
+    let config = pac::Config::read(root).map_err(|e| format!("pacman.conf: {e}"))?;
+    let copy = copy_dir_of(root);
     let db = if removing.is_empty() && files.is_empty() { copy } else { config.db_path.clone() };
     let conf = root.join("etc/pacman.conf");
-    let plan = if files.is_empty() { pac::run::plan(&program(), &conf, &db, held, removing) } else { pac::run::plan_files(&program(), &conf, &db, files) }
+    let plan = if files.is_empty() { pac::run::plan(program, &conf, &db, held, removing) } else { pac::run::plan_files(program, &conf, &db, files) }
         .map_err(|e| olo_kit::tr!("pacman couldn’t be asked: {}", e))?;
     let installed: HashMap<String, pac::Package> = pac::local(&config.db_path).unwrap_or_default().into_iter().map(|p| (p.name.clone(), p)).collect();
     // (Each new package's installed size and the rest from the lists:
@@ -538,7 +545,27 @@ pub fn resolve(held: &[String], removing: &[String], files: &[PathBuf]) -> Resul
             }
         }
     }
+    // What the update takes away, replaced by one of its packages (that
+    // package's `replaces` naming one installed): pacman does it without
+    // a word under `--noconfirm` and prints only what it adds, but its log
+    // says it removed them.
+    let mut replaced: Vec<&pac::Package> = Vec::new();
+    for t in &plan.targets {
+        let Some(new) = listed.get(&(t.repo.clone(), t.name.clone())) else { continue };
+        for r in &new.replaces {
+            let name = pac::dep_name(r);
+            if let Some(o) = installed.get(name)
+                && !plan.targets.iter().any(|t| t.name == name)
+                && !replaced.iter().any(|p| p.name == name)
+            {
+                replaced.push(o);
+            }
+        }
+    }
     let mut items = Vec::new();
+    for o in replaced {
+        items.push(dnf::Item { object: "Package".into(), action: "Remove".into(), reason: "Obsoleted".into(), package: package(o, true), group: None, replaces: Vec::new() });
+    }
     for t in &plan.targets {
         let old = installed.get(&t.name);
         let action = match old {
@@ -729,4 +756,47 @@ pub fn list() -> std::process::ExitCode {
     let (lists, _) = pac::repos(&config, &copy);
     println!("{}", serde_json::to_string_pretty(&crate::listed(&updates_here(&config, &copy, &installed, &lists))).unwrap_or_default());
     std::process::ExitCode::SUCCESS
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The review lists what the update takes away: an installed package
+    /// another of its packages replaces. pacman 7 prints only what it adds
+    /// (this stand-in prints what it printed for this root) and replaces
+    /// without asking under `--noconfirm`, yet removes it; Done then said
+    /// fewer changes than pacman's log had.
+    #[test]
+    fn a_replaced_package_is_reviewed_as_removed() {
+        let root = PathBuf::from(format!("/var/tmp/olo-updates-replaced-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let w = |p: &str, t: &[u8]| {
+            let p = root.join(p);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, t).unwrap();
+        };
+        w("etc/pacman.conf", format!("[options]\nArchitecture = auto\n\n[core]\nServer = file://{0}/repo\n", root.display()).as_bytes());
+        w("var/lib/pacman/local/ALPM_DB_VERSION", b"9\n");
+        for (name, version) in [("pipewire-media-session", "1:0.4.2-3"), ("nano", "8.6-1")] {
+            w(&format!("var/lib/pacman/local/{name}-{version}/desc"), format!("%NAME%\n{name}\n\n%VERSION%\n{version}\n\n%ARCH%\nx86_64\n\n").as_bytes());
+        }
+        // The copy's list, as `refresh` keeps it: a tar of each package's desc.
+        let mut list = tar::Builder::new(Vec::new());
+        for (name, version, extra) in [("wireplumber", "0.5.12-1", "%REPLACES%\npipewire-media-session\n\n"), ("nano", "8.7-1", "")] {
+            let desc = format!("%FILENAME%\n{name}-{version}-x86_64.pkg.tar.zst\n\n%NAME%\n{name}\n\n%VERSION%\n{version}\n\n%ARCH%\nx86_64\n\n{extra}");
+            let mut h = tar::Header::new_gnu();
+            h.set_size(desc.len() as u64);
+            h.set_mode(0o644);
+            h.set_cksum();
+            list.append_data(&mut h, format!("{name}-{version}/desc"), desc.as_bytes()).unwrap();
+        }
+        w("var/lib/olo-pacman/sync/core.db", &list.into_inner().unwrap());
+        w("pacman", b"#!/bin/sh\necho 'nano|8.7-1|core|610000'\necho 'wireplumber|0.5.12-1|core|412000'\n");
+        std::fs::set_permissions(root.join("pacman"), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        let r = resolve_under(&root, &root.join("pacman"), &[], &[], &[]).unwrap();
+        let shown: Vec<(&str, &str, &str)> = r.items.iter().filter(|i| i.action != "Replaced").map(|i| (i.action.as_str(), i.package.name.as_str(), i.reason.as_str())).collect();
+        assert_eq!(shown, [("Remove", "pipewire-media-session", "Obsoleted"), ("Upgrade", "nano", "User"), ("Install", "wireplumber", "Dependency")]);
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }

@@ -6,7 +6,7 @@
 //! libraries an update replaced.
 
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     path::{Path, PathBuf},
 };
 
@@ -251,30 +251,41 @@ pub fn kernel_replaced(root: &Path) -> bool {
     !release.is_empty() && !root.join("usr/lib/modules").join(release).join("vmlinuz").exists()
 }
 
-/// The system's services whose processes still run a program or library
-/// an update replaced (mapped executable, its file deleted), as
-/// `checkservices` finds them; login managers are left out (restarting
-/// one ends the session). Needs root to read other users' processes.
-pub fn stale_services() -> Vec<String> {
+/// Each system service whose processes still run a program or library
+/// that's been replaced (an executable mapping of a deleted file), with
+/// those files (device, inode and path, as `maps` says them), as
+/// `checkservices` finds them, read from `proc` ("/proc"); login managers
+/// are left out (restarting one ends the session). Needs root to read
+/// other users' processes.
+pub fn stale_mappings(proc: &Path) -> BTreeMap<String, BTreeSet<String>> {
     const NEVER: [&str; 11] =
         ["gdm.service", "sddm.service", "lightdm.service", "lxdm.service", "slim.service", "xdm.service", "greetd.service", "nodm.service", "ly.service", "lemurs.service", "plasmalogin.service"];
-    let mut out: Vec<String> = Vec::new();
-    for e in std::fs::read_dir("/proc").into_iter().flatten().flatten() {
+    let mut out: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for e in std::fs::read_dir(proc).into_iter().flatten().flatten() {
         let Some(pid) = e.file_name().to_str().and_then(|s| s.parse::<u32>().ok()) else { continue };
         if pid == 1 {
             continue;
         }
-        let Ok(cgroup) = std::fs::read_to_string(format!("/proc/{pid}/cgroup")) else { continue };
+        let Ok(cgroup) = std::fs::read_to_string(e.path().join("cgroup")) else { continue };
         let Some(service) = system_service(&cgroup) else { continue };
-        if NEVER.contains(&service.as_str()) || out.contains(&service) || service.starts_with("olo") {
+        if NEVER.contains(&service.as_str()) || service.starts_with("olo") {
             continue;
         }
-        if std::fs::read_to_string(format!("/proc/{pid}/maps")).is_ok_and(|m| maps_deleted(&m)) {
-            out.push(service);
+        let Ok(maps) = std::fs::read_to_string(e.path().join("maps")) else { continue };
+        let deleted = deleted_mappings(&maps);
+        if !deleted.is_empty() {
+            out.entry(service).or_default().extend(deleted);
         }
     }
-    out.sort();
     out
+}
+
+/// The services an update made stale: those running a program or library
+/// it replaced, by what [`stale_mappings`] said `before` it. A service
+/// still running only what an earlier update replaced isn't this one's
+/// to restart.
+pub fn stale_since(before: &BTreeMap<String, BTreeSet<String>>, proc: &Path) -> Vec<String> {
+    stale_mappings(proc).into_iter().filter(|(service, files)| before.get(service).is_none_or(|b| !files.is_subset(b))).map(|(service, _)| service).collect()
 }
 
 /// The system service a process's cgroup ("0::/system.slice/sshd.service")
@@ -289,15 +300,18 @@ fn system_service(cgroup: &str) -> Option<String> {
     (unit.ends_with(".service") && !unit.contains('@') && !path.contains("user.slice")).then(|| unit.to_owned())
 }
 
-/// Whether a process's maps hold an executable mapping of a file that's
-/// been deleted (memfd's and the like left out).
-fn maps_deleted(maps: &str) -> bool {
-    maps.lines().any(|l| {
-        let mut f = l.split_whitespace();
-        let perms = f.nth(1).unwrap_or("");
-        let path = l.splitn(6, char::is_whitespace).filter(|s| !s.is_empty()).nth(5).unwrap_or("").trim();
-        perms.as_bytes().get(2) == Some(&b'x') && path.starts_with('/') && path.ends_with(" (deleted)") && !path.starts_with("/memfd:") && !path.starts_with("/dev/") && !path.starts_with("/SYSV")
-    })
+/// A process's executable mappings of files that have been deleted
+/// (memfd's and the like left out), each its device, inode and path.
+fn deleted_mappings(maps: &str) -> BTreeSet<String> {
+    maps.lines()
+        .filter_map(|l| {
+            let f: Vec<&str> = l.split_whitespace().collect();
+            let path = l.splitn(6, char::is_whitespace).filter(|s| !s.is_empty()).nth(5).unwrap_or("").trim();
+            let executable = f.get(1).and_then(|p| p.as_bytes().get(2)) == Some(&b'x');
+            (executable && path.starts_with('/') && path.ends_with(" (deleted)") && !path.starts_with("/memfd:") && !path.starts_with("/dev/") && !path.starts_with("/SYSV"))
+                .then(|| format!("{} {} {path}", f.get(3).unwrap_or(&""), f.get(4).unwrap_or(&"")))
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -362,19 +376,37 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// Services to restart: an executable mapping of a deleted file in a
-    /// system service's process (as `checkservices` reads them), not a
-    /// deleted data file, a memfd or a user's own service.
+    /// Services to restart after an update, read from processes as
+    /// `checkservices` reads them: a system service's executable mapping
+    /// of a deleted file, not a deleted data file, a memfd or a user's own
+    /// service; and only what this update replaced, not a service still
+    /// running a library an earlier update replaced.
     #[test]
     fn services_on_replaced_libraries() {
-        let maps = "7f00-7f10 r-xp 00000000 103:02 123 /usr/lib/libssl.so.3 (deleted)\n";
-        assert!(maps_deleted(maps));
-        assert!(!maps_deleted("7f00-7f10 r--p 00000000 103:02 123 /usr/share/icons/x.cache (deleted)\n"));
-        assert!(!maps_deleted("7f00-7f10 r-xp 00000000 00:01 9 /memfd:jit (deleted)\n"));
-        assert!(!maps_deleted("7f00-7f10 r-xp 00000000 103:02 123 /usr/lib/libssl.so.3\n"));
-        assert_eq!(system_service("0::/system.slice/sshd.service\n").as_deref(), Some("sshd.service"));
-        assert_eq!(system_service("0::/system.slice/system-getty.slice/getty@tty1.service\n"), None);
-        assert_eq!(system_service("0::/user.slice/user-1000.slice/user@1000.service/app.slice/x.service\n"), None);
+        let root = scratch("services");
+        let process = |pid: u32, cgroup: &str, maps: &str| {
+            write(&root, &format!("{pid}/cgroup"), cgroup);
+            write(&root, &format!("{pid}/maps"), maps);
+        };
+        let ssl = "7f00-7f10 r-xp 00000000 103:02 123 /usr/lib/libssl.so.3 (deleted)\n";
+        process(10, "0::/system.slice/sshd.service\n", ssl);
+        process(11, "0::/system.slice/cups.service\n", "7f00-7f10 r--p 00000000 103:02 5 /usr/share/icons/x.cache (deleted)\n");
+        process(12, "0::/system.slice/jit.service\n", "7f00-7f10 r-xp 00000000 00:01 9 /memfd:jit (deleted)\n");
+        process(13, "0::/system.slice/system-getty.slice/getty@tty1.service\n", ssl);
+        process(14, "0::/user.slice/user-1000.slice/user@1000.service/app.slice/x.service\n", ssl);
+        process(15, "0::/system.slice/sddm.service\n", ssl);
+        process(16, "0::/system.slice/upowerd.service\n", "7f00-7f10 r-xp 00000000 103:02 77 /usr/lib/libupower.so.3\n");
+        let before = stale_mappings(&root);
+        assert_eq!(before.keys().collect::<Vec<_>>(), ["sshd.service"]);
+        // The update replaces upower's library and glib, which sshd runs
+        // too: both are this update's; sshd's libssl alone was an
+        // earlier one's, and isn't.
+        assert!(stale_since(&before, &root).is_empty(), "nothing replaced since");
+        process(16, "0::/system.slice/upowerd.service\n", "7f00-7f10 r-xp 00000000 103:02 77 /usr/lib/libupower.so.3 (deleted)\n");
+        assert_eq!(stale_since(&before, &root), ["upowerd.service"]);
+        process(10, "0::/system.slice/sshd.service\n", &format!("{ssl}7f20-7f30 r-xp 00000000 103:02 88 /usr/lib/libglib-2.0.so.0 (deleted)\n"));
+        assert_eq!(stale_since(&before, &root), ["sshd.service", "upowerd.service"]);
+        let _ = std::fs::remove_dir_all(&root);
         assert_eq!(package_file("lib32-glibc-2.42+r3-1-x86_64.pkg.tar.zst"), Some(("lib32-glibc", "2.42+r3-1")));
     }
 }

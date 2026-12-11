@@ -151,6 +151,14 @@ pub fn display_manager(fs: &Path) -> Option<String> {
     link.file_name().map(|n| n.to_string_lossy().into_owned())
 }
 
+/// Olo's login screen's PAM services (`pam`) not in `/etc/pam.d` under
+/// `fs`, by name. Without `olo-login`, PAM has no rules for the service
+/// olo-login asks it to check the password with, and refuses every
+/// password.
+pub fn missing_pam(fs: &Path) -> Vec<&'static str> {
+    pam(fs).iter().map(|(name, _)| *name).filter(|name| !fs.join("etc/pam.d").join(name).exists()).collect()
+}
+
 /// The login screen's copies older than the programs in `bin` (by when
 /// each was written: an upgrade writes `bin`'s after the copies), by name;
 /// the PAM module that opens the keyring, missing or older than the

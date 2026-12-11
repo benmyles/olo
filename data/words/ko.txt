@@ -18106,6 +18106,9 @@ Told {}.
 Tomorrow
 내일
 
+Too late to stop: pacman had begun changing the packages, so it finishes.
+중지하기에는 너무 늦었습니다. pacman이 이미 패키지를 변경하기 시작했으므로 끝까지 진행합니다.
+
 Took
 소요 시간
 

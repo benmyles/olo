@@ -1183,15 +1183,16 @@ pub fn prepare(id: &str) -> Result<(), String> {
 /// Fedora's names, or Arch's), where it's missing: on Fedora or Arch,
 /// Olo installed (its session there), and PackageKit answering.
 fn needed_packages(roots: &Roots, r: &mut Report) {
-    let needs = match crate::distro::of(&roots.fs) {
-        crate::distro::System::Fedora => crate::needs::PACKAGES,
-        crate::distro::System::Arch => crate::needs::ARCH_PACKAGES,
+    let needs: Vec<&str> = match crate::distro::of(&roots.fs) {
+        crate::distro::System::Fedora => crate::needs::PACKAGES.to_vec(),
+        // (With a Vulkan driver where the system has none.)
+        crate::distro::System::Arch => [crate::needs::ARCH_PACKAGES, &crate::needs::arch_vulkan_drivers(&roots.fs)].concat(),
         crate::distro::System::Other => return,
     };
     if !roots.bin.join("olo-session").exists() {
         return;
     }
-    let Some(found) = (roots.packages)(needs) else { return };
+    let Some(found) = (roots.packages)(&needs) else { return };
     if found.is_empty() {
         // None of the 25 standard Fedora packages resolved as either
         // installed or available in any repository: PackageKit's sack
@@ -5834,6 +5835,23 @@ fn own_login_screen(roots: &Roots, r: &mut Report) {
     let share = roots.bin.parent().map(|p| p.join("share/olo")).unwrap_or_default();
     let dm = ls::display_manager(&roots.fs);
     if dm.as_deref() == Some(ls::SERVICE) {
+        // (Its PAM services gone: nobody can log in, the worst it can be.)
+        let missing = ls::missing_pam(&roots.fs);
+        if !missing.is_empty() {
+            let files: Vec<String> = missing.iter().map(|n| format!("/etc/pam.d/{n}")).collect();
+            r.findings.push(Finding {
+                id: "login:own-pam".into(),
+                severity: Severity::Problem,
+                title: "Olo's login screen can't log anyone in".into(),
+                detail: format!(
+                    "{} {}, so PAM has no rules for checking the password typed at Olo's login screen, and refuses it. The fix puts back the login screen's PAM services and brings its copies up to date.",
+                    files.join(" and "),
+                    if files.len() == 1 { "is missing" } else { "are missing" }
+                ),
+                fix: Some(Fix { label: "Repair the Login Screen".into(), root: true, steps: ls::steps(&roots.bin, &share, None) }),
+            });
+            return;
+        }
         let old = ls::stale(&roots.fs, &roots.bin);
         if !old.is_empty() {
             // (Without the module, the password typed at login opens no
@@ -5858,10 +5876,15 @@ fn own_login_screen(roots: &Roots, r: &mut Report) {
             return;
         }
         let title = "Olo's own login screen greets you";
-        r.fine.push(Fine { title: title.into(), detail: "In GDM's place, running the installed version of Olo.".into() });
         // The way back, to the login screen it took the place of.
         let units = |u: &str| ["usr/lib/systemd/system", "etc/systemd/system"].iter().any(|d| roots.fs.join(d).join(u).exists());
-        if let Some((other, name)) = [("gdm.service", "GDM"), ("sddm.service", "SDDM")].into_iter().find(|(u, _)| units(u)) {
+        let previous = [("gdm.service", "GDM"), ("sddm.service", "SDDM")].into_iter().find(|(u, _)| units(u));
+        let detail = match previous {
+            Some((_, name)) => format!("In {name}'s place, running the installed version of Olo."),
+            None => "Running the installed version of Olo.".to_owned(),
+        };
+        r.fine.push(Fine { title: title.into(), detail });
+        if let Some((other, name)) = previous {
             r.undo.push(Undo {
                 id: "login:own-undo".into(),
                 title: title.into(),
@@ -7180,6 +7203,21 @@ mod tests {
         assert!(scan(&roots).find("packages:needed").is_none(), "PackageKit not answering: nothing said");
         roots.packages = Box::new(|_| Some(Vec::new()));
         assert!(scan(&roots).find("packages:needed").is_none(), "PackageKit returned an empty sack: nothing said");
+        // Arch with Vulkan's loader and no driver (a minimal install): the
+        // login screen can't draw, so the AMD card's driver and lavapipe
+        // are needed; once the system has a driver of its own, nothing.
+        std::fs::write(fs.join("etc/os-release"), "ID=arch\n").unwrap();
+        for (file, text) in [("class", "0x030000\n"), ("vendor", "0x1002\n")] {
+            let card = fs.join("sys/bus/pci/devices/0000:03:00.0");
+            std::fs::create_dir_all(&card).unwrap();
+            std::fs::write(card.join(file), text).unwrap();
+        }
+        roots.packages = Box::new(|names| Some(names.iter().map(|n| ((*n).to_owned(), !matches!(*n, "vulkan-radeon" | "vulkan-swrast"))).collect()));
+        let f = scan(&roots).find("packages:needed").cloned().expect("said");
+        assert_eq!(f.fix.unwrap().steps, [Step::InstallPackages { names: vec!["vulkan-radeon".into(), "vulkan-swrast".into()] }]);
+        std::fs::create_dir_all(fs.join("usr/share/vulkan/icd.d")).unwrap();
+        std::fs::write(fs.join("usr/share/vulkan/icd.d/nvidia_icd.json"), "{}").unwrap();
+        assert!(scan(&roots).find("packages:needed").is_none(), "the system's own driver: nothing said");
     }
 
     /// No PackageKit or dnf's service (a minimal Fedora): said, and the fix
@@ -7739,8 +7777,19 @@ mod tests {
         for name in crate::login_screen::PROGRAMS {
             w(&fs.join("usr/local/libexec/olo").join(name), "copy");
         }
+        // Its PAM services not there: nobody can log in, said as a
+        // problem, never as greeting.
         let r = scan(&roots);
-        assert!(r.find("login:own").is_none() && r.find("login:own-older").is_none());
+        let f = r.find("login:own-pam").expect("said");
+        assert_eq!(f.severity, Severity::Problem);
+        assert!(f.detail.starts_with("/etc/pam.d/olo-login and /etc/pam.d/olo-login-greeter are missing"), "{}", f.detail);
+        assert!(f.fix.as_ref().unwrap().steps.iter().any(|s| matches!(s, Step::WriteFile { path, .. } if path == Path::new("/etc/pam.d/olo-login"))));
+        assert!(!r.fine.iter().any(|f| f.title == "Olo's own login screen greets you"));
+        for (name, text) in crate::login_screen::pam(&fs) {
+            w(&fs.join("etc/pam.d").join(name), text);
+        }
+        let r = scan(&roots);
+        assert!(r.find("login:own").is_none() && r.find("login:own-older").is_none() && r.find("login:own-pam").is_none());
         assert!(r.fine.iter().any(|f| f.title == "Olo's own login screen greets you"));
         let back = r.undo.iter().find(|u| u.id == "login:own-undo").expect("a way back");
         assert_eq!(back.fix.label, "Go Back to GDM");

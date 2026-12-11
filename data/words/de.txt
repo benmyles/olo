@@ -18183,6 +18183,9 @@ Told {}.
 Tomorrow
 Morgen
 
+Too late to stop: pacman had begun changing the packages, so it finishes.
+Zu spät zum Anhalten: pacman hatte schon begonnen, die Pakete zu ändern, und macht deshalb fertig.
+
 Took
 Dauer
 

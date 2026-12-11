@@ -18904,11 +18904,11 @@ What it looks for:
   (`OLO_POOL_KEEPER` in its environment), a copy finishing after handing
   over, a launch younger than 15 s, the command line's own (`--status`),
   nor one on a port of its own (a test's). Else which serves, as fine.
-- **Software can't be installed here** (`package_services`, on Fedora):
-  PackageKit or dnf's service (`dnf5daemon-server`) missing, as on a
-  minimal Fedora, so Olo's fixes that install something and OS Updates
-  can't; a problem; Install Them puts them in place with Fedora's own
-  dnf, this once (`Step::InstallPackageServices`; every package step
+- **Software can't be installed here** (`package_services`, on Fedora
+  and Arch): PackageKit or dnf's service (`dnf5daemon-server`, only
+  where dnf is) missing, as on a minimal Fedora, so Olo's fixes that
+  install something and OS Updates can't; a problem; Install Them puts
+  them in place with the system's own dnf or pacman, this once (`Step::InstallPackageServices`; every package step
   does it first where they're missing).
 - **The build cache** (`kache`, where kache is used: its store,
   `~/.cache/kache`, there). Its daemon not running (no `kache-engine
@@ -18942,7 +18942,10 @@ What it looks for:
   (`login:own-undo`), unless a copy in libexec is older than the build
   in ~/.local/bin (an upgrade replaces those, not the copies:
   `login_screen::stale`), which is advice, Update the Login Screen
-  (`login:own-older`).
+  (`login:own-older`). Its PAM services missing from /etc/pam.d
+  (`login_screen::missing_pam`) are a problem, "Olo's login screen can't
+  log anyone in" (`login:own-pam`): without `olo-login` there PAM
+  refuses every password. Repair the Login Screen runs the same steps.
 - **Olo's start-up screen as the computer starts** (`start_up_screen`;
   suggestion, Use Olo's Start-Up Screen; out of date, Update It; not in
   the start-up image, Make It Again; fine, Use the One Before) and
@@ -19464,7 +19467,14 @@ Fedora, each step with Arch's own tools (2026-12-11: "we need to
 maintain feature parity with the original"; `olo_doctor::distro`). The
 Installer installs Olo and puts it on the login screen's session menu
 (SDDM's, on CachyOS), with Arch's names for what it needs
-(`olo_doctor::needs::ARCH_PACKAGES`), and offers Olo's login screen and boot splash as on Fedora;
+(`olo_doctor::needs::ARCH_PACKAGES`, where `pipewire-audio` holds
+PipeWire's ALSA plugin that Fedora's `pipewire-libs` carries: without it
+there are no sinks or sources), and where the system has no Vulkan
+driver (no file in `/usr/share/vulkan/icd.d`: a minimal Arch, whose
+`vulkan-icd-loader` alone gives the greeter `NoSupportedDeviceFound`),
+Mesa's for each AMD or Intel card and `vulkan-swrast`
+(`needs::arch_vulkan_drivers`; Doctor's `packages:needed` asks for the
+same). It offers Olo's login screen and boot splash as on Fedora;
 RPM Fusion is Fedora's alone and isn't offered (Arch's repositories
 have what it adds). Where Fedora's tool or name differs, Arch's is used:
 
@@ -33196,8 +33206,11 @@ made-up Arch (`OLO_PACMAN_ROOT`). No release upgrade: Arch has none.
   an hour old.
 - **The review** is pacman's: `pacman -Sup --print-format` against the
   copy, as the person (it takes no lock and needs no root), every
-  package it downloads with old → new version and size; pacman's
-  warnings and errors as its problems. Choosing some updates holds the
+  package it downloads with old → new version and size, and each
+  installed package one of them replaces (its `replaces` in the lists),
+  as a removal: pacman prints only what it adds, and under
+  `--noconfirm` replaces without a word, but removes them all the same
+  (`arch::resolve`). pacman's warnings and errors are its problems. Choosing some updates holds the
   rest back with `--ignore`, and the review says that's a partial
   upgrade and what it can break. Arch's news since the last whole
   update (`pacman -Syu` in the log) is listed above it, linked: Arch
@@ -33226,15 +33239,27 @@ made-up Arch (`OLO_PACMAN_ROOT`). No release upgrade: Arch has none.
   waiting), and it passes Ctrl+C to pacman only before ":: Processing
   package changes": after that pacman is let finish (it would stop
   between two packages), as dnf's cancel is refused once RPM runs.
+  Ctrl+C goes to pacman's process group, as a terminal sends it
+  (pacman runs in a group of its own): pacman 7 downloads in a child
+  process (its `DownloadUser`'s), and pacman itself, interrupted while
+  that child works, only marks its transaction, so told alone it let the
+  download finish and changed the system after Stop. Where pacman begins
+  the changes all the same (Stop came after its last moment to stop),
+  the window drops "Stopping…" and says it's too late. Done counts what
+  pacman said it changed (`installing`, `upgrading`, `removing` …), as
+  its log has it, not the review's rows.
   pacman's input and output are a pseudo-terminal of its own
   (`olo_pty::open`, nothing echoed; with no width pacman takes 80
   columns, and lists as its table where that fits, plainly where not:
   both are read), not
   pipes: into a pipe the C library holds lines back, and that one could
   reach OS Updates after the changes had begun; a question is the line
-  it leaves unended (`[Y/n] `), read as it's asked (`run::execute`). At the end the helper, still root, lists the system's
+  it leaves unended (`[Y/n] `), read as it's asked (`run::execute`). The helper, still root, reads the system's
   services with an executable mapping of a deleted file (as
-  `checkservices`, login managers left out), and Restart Now is offered
+  `checkservices`, login managers left out) before pacman runs and
+  again after it, and names only those running a file this update
+  replaced (`care::stale_since`): one still running what an earlier
+  update replaced isn't this one's. Restart Now is offered
   when the running kernel's modules are gone or a kernel, firmware,
   glibc, systemd, D-Bus, Mesa, microcode or NVIDIA changed
   (`arch::needs_restart`).

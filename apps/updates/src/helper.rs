@@ -237,13 +237,21 @@ fn carry_out_pacman(root: &Path, program: &Path, what: Pacman, hear: &mut dyn Fn
     let bad = |names: &[String]| names.iter().find(|n| !run::good_name(n)).cloned();
     // (Where it downloads into: how far the download has got.)
     let cache_dirs = olo_pacman::Config::read(root).map(|c| c.cache_dirs).unwrap_or_default();
+    // The services running what was replaced before pacman runs, so those
+    // it leaves stale are told apart from an earlier update's (this
+    // computer's only: a test's made-up Arch has no services).
+    let proc = Path::new("/proc");
+    let here = root == Path::new("/");
+    let stale = || if here { olo_pacman::care::stale_mappings(proc) } else { Default::default() };
+    let stale_since = |before| if here { olo_pacman::care::stale_since(before, proc) } else { Vec::new() };
     let ended = match what {
         Pacman::Upgrade { held } => {
             if let Some(n) = bad(&held) {
                 return Err(format!("“{n}” isn’t a package’s name."));
             }
+            let before = stale();
             run::execute(program, &run::upgrade_args(&held), &cache_dirs, hear, stop)?;
-            Ended { services: if root == Path::new("/") { olo_pacman::care::stale_services() } else { Vec::new() }, freed: 0 }
+            Ended { services: stale_since(&before), freed: 0 }
         }
         Pacman::Remove { names } => {
             if names.is_empty() {
@@ -267,8 +275,9 @@ fn carry_out_pacman(root: &Path, program: &Path, what: Pacman, hear: &mut dyn Fn
                 }
                 paths.push(PathBuf::from(f));
             }
+            let before = stale();
             run::execute(program, &run::install_args(&paths), &cache_dirs, hear, stop)?;
-            Ended { services: if root == Path::new("/") { olo_pacman::care::stale_services() } else { Vec::new() }, freed: 0 }
+            Ended { services: stale_since(&before), freed: 0 }
         }
         Pacman::Clean { files } => {
             let mut freed = 0;

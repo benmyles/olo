@@ -348,7 +348,9 @@ impl Step {
             Step::SetLoginShell { user, shell } => format!("Making {} {user}'s login shell", shell.display()),
             Step::InstallPackages { names } => format!("Installing {}", short_list(names)),
             Step::RemovePackages { names } => format!("Removing {}", short_list(names)),
-            Step::InstallPackageServices => "Installing PackageKit and dnf's service".into(),
+            Step::InstallPackageServices => {
+                if olo_system::packages::dnf_installed() { "Installing PackageKit and dnf's service" } else { "Installing PackageKit" }.into()
+            }
             Step::UpdatePackages { names } => format!("Updating {}", short_list(names)),
             Step::InstallRelease { name, release, .. } => format!("Installing {name} from github.com/{}", release.repo),
             Step::InstallRepository { name, .. } => format!("Adding the {name} repository"),
@@ -832,7 +834,7 @@ impl Step {
             Step::FstabSwapOff => put_back(Path::new("/etc/fstab")).map(Inverse::restore).unwrap_or_default(),
             // What can't be put back, said.
             Step::UpdatePackages { .. } => cant("The packages stay updated: an update can't be taken back."),
-            Step::InstallPackageServices => cant("PackageKit and dnf's service stay installed."),
+            Step::InstallPackageServices => cant(if olo_system::packages::dnf_installed() { "PackageKit and dnf's service stay installed." } else { "PackageKit stays installed." }),
             Step::InstallRepository { name, .. } => cant(&format!("The {name} repository stays added (its release package can be removed in OS Updates).")),
             Step::AllowThunderbolt { .. } => cant("The Thunderbolt device stays let in (boltctl forget takes it out)."),
             Step::SelinuxLabels { .. } => cant("The SELinux labels stay recorded."),

@@ -346,6 +346,9 @@ pub fn install(choices: Choices, given: Option<String>, stop: Arc<AtomicBool>, t
         }
     }
     let mut packages: Vec<String> = if c.arch { ARCH_PACKAGES } else { PACKAGES }.iter().map(|s| (*s).to_owned()).collect();
+    if c.arch {
+        packages.extend(olo_doctor::needs::arch_vulkan_drivers(Path::new("/")).into_iter().map(str::to_owned));
+    }
     if choices.boot_splash {
         packages.extend(olo_doctor::distro::package(Path::new("/"), olo_system::splash::PLUGIN_PACKAGE));
     }
@@ -515,6 +518,17 @@ fn default_session(session: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The Installer starts on a system without libxkbcommon (a minimal
+    /// Arch), so `--check` and `--console` run and it can install it: the
+    /// kit it's built with opens the library when a keyboard is first
+    /// used, never as the program loads. Linked, the program exited 127
+    /// before `main`. (This test program is built with the same kit.)
+    #[test]
+    fn starts_without_libxkbcommon() {
+        let maps = std::fs::read_to_string("/proc/self/maps").unwrap();
+        assert!(!maps.contains("libxkbcommon"), "libxkbcommon was loaded with the program");
+    }
 
     /// Run again, Setup chooses what it installed before (and updates it).
     #[test]

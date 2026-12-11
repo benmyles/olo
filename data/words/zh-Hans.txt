@@ -18106,6 +18106,9 @@ Told {}.
 Tomorrow
 明天
 
+Too late to stop: pacman had begun changing the packages, so it finishes.
+来不及停止了：pacman 已开始更改软件包，因此会完成操作。
+
 Took
 用时
 

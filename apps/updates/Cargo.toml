@@ -26,3 +26,7 @@ libc = "0.2"
 olo-pqc = { workspace = true, features = ["tls"] }
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum"] }
 ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "platform-verifier", "gzip"] }
+
+[dev-dependencies]
+# (A repository list made for a test, as pacman keeps one.)
+tar = "0.4"
