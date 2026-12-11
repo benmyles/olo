@@ -154,6 +154,7 @@ struct Client {
     touch: Option<wl_touch::WlTouch>,
     pointer: Option<wl_pointer::WlPointer>,
     received: Vec<Touch>,
+    touch_frames: usize,
     buttons: Vec<wl_pointer::ButtonState>,
     synced: usize,
 }
@@ -192,6 +193,7 @@ impl Dispatch<wl_touch::WlTouch, ()> for Client {
             wl_touch::Event::Motion { id, .. } => c.received.push(Touch::Motion(id)),
             wl_touch::Event::Up { id, .. } => c.received.push(Touch::Up(id)),
             wl_touch::Event::Cancel => c.received.push(Touch::Cancel),
+            wl_touch::Event::Frame => c.touch_frames += 1,
             _ => {}
         }
     }
@@ -333,6 +335,7 @@ fn isolated(case: &str, test: impl FnOnce()) {
     let name = format!("input_handler::touch_input_tests::{case}");
     let mut cmd = Command::new(executable);
     cmd.args(["--exact", &name, "--nocapture"]).env_clear().env(CASE_ENV, case).env("TMPDIR", dirs.path());
+    cmd.env("RUST_LIB_BACKTRACE", "1");
     cmd.env("OLO_DATA", Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data"));
     for (var, leaf) in [("HOME", "h"), ("XDG_RUNTIME_DIR", "r"), ("XDG_CONFIG_HOME", "c"), ("XDG_CACHE_HOME", "k"), ("XDG_STATE_HOME", "s"), ("XDG_DATA_HOME", "d")] {
         let path = dirs.path().join(leaf);
@@ -466,10 +469,12 @@ fn native_contacts_on_two_panels_get_distinct_ids_even_without_slots() {
             let [Touch::Down(one)] = a.take_touch(&mut rig)[..] else { panic!("the left client has one contact") };
             let [Touch::Down(two)] = b.take_touch(&mut rig)[..] else { panic!("the right client has one contact") };
             assert_ne!(one, two);
+            let frames = [a.client.touch_frames, b.client.touch_frames];
             rig.up(&left, first);
             rig.up(&right, second);
             assert_eq!(a.take_touch(&mut rig), [Touch::Up(one)]);
             assert_eq!(b.take_touch(&mut rig), [Touch::Up(two)]);
+            assert_eq!([a.client.touch_frames, b.client.touch_frames], frames.map(|n| n + 1));
         }
     });
 }
