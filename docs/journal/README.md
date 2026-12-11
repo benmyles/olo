@@ -4,6 +4,26 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 (images are stored with Git LFS; run `git lfs pull` after cloning).
 `tools/journal_html.py` builds the whole of it as one page to share.
 
+## 2026-12-12
+
+### Olo Doctor: Olo's login screen with its PAM services missing
+
+*04:28* — Doctor used to say Olo's login screen was fine while /etc/pam.d/olo-login was missing, so nobody could log in. It now reports a problem and offers Repair the Login Screen. (Shown in the demo report, dark and light, at 1x, 1.5x and 2x.)
+
+![Olo Doctor: Olo's login screen with its PAM services missing](2026-12-12/042802-olo-doctor-olo-s-login-screen-with-its-pam-servi.png)
+
+### OS Updates on Arch: Stop pressed after pacman began changing packages
+
+*04:28* — Stop now interrupts pacman's whole process group, so a download in pacman 7's child process stops too. If pacman has already begun changing packages, the window says it's too late to stop and lets pacman finish, where it used to say Stopping.
+
+![OS Updates on Arch: Stop pressed after pacman began changing packages](2026-12-12/042802-os-updates-on-arch-stop-pressed-after-pacman-beg.png)
+
+### OS Updates on Arch: the review lists what a replacement removes
+
+*04:28* — Here wireplumber replaces pipewire-media-session. pacman prints only what it adds, so the review used to leave the removal out. It now reads each new package's replaces field from the lists, shows the removal as Replaced by another, and counts it in the summary and the disk figure.
+
+![OS Updates on Arch: the review lists what a replacement removes](2026-12-12/042801-os-updates-on-arch-the-review-lists-what-a-repla.png)
+
 ## 2026-12-11
 
 ### OS Updates on Arch Linux

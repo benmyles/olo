@@ -532,9 +532,9 @@ impl Review {
         }
     }
 
-    /// pacman began changing the packages though Stop was asked (it came
-    /// after the last moment pacman could stop): it can't be stopped now
-    /// and is let finish, so the window says that, not "Stopping…".
+    /// pacman began changing the packages after Stop was pressed, too late
+    /// to stop it. pacman finishes, and the window says so in place of
+    /// "Stopping…".
     fn past_stopping(run: &mut Run) {
         if run.stopping && !run.installing {
             run.stopping = false;
@@ -801,9 +801,10 @@ impl View for Review {
                     Stage::Running(run) => (run.offline, std::mem::take(&mut run.did)),
                     _ => (false, Vec::new()),
                 };
-                // (On Arch, what pacman said it changed, as its log has it:
-                // the review can't list all of it (a package a conflict
-                // takes away, answered as it ran). Else the review's rows.)
+                // On Arch, count what pacman said it changed, which is what
+                // its log has. The review can miss a package, such as one a
+                // conflict answered during the run takes away. Elsewhere,
+                // count the review's rows.
                 let changed: Vec<(String, String)> = if did.is_empty() { self.rows.iter().map(|r| (r[0].clone(), r[1].clone())).collect() } else { did };
                 self.stage = Stage::Done(r.map(|()| {
                     if offline {

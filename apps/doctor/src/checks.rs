@@ -5835,7 +5835,7 @@ fn own_login_screen(roots: &Roots, r: &mut Report) {
     let share = roots.bin.parent().map(|p| p.join("share/olo")).unwrap_or_default();
     let dm = ls::display_manager(&roots.fs);
     if dm.as_deref() == Some(ls::SERVICE) {
-        // (Its PAM services gone: nobody can log in, the worst it can be.)
+        // (With its PAM services gone nobody can log in, so this comes first.)
         let missing = ls::missing_pam(&roots.fs);
         if !missing.is_empty() {
             let files: Vec<String> = missing.iter().map(|n| format!("/etc/pam.d/{n}")).collect();
@@ -7777,8 +7777,8 @@ mod tests {
         for name in crate::login_screen::PROGRAMS {
             w(&fs.join("usr/local/libexec/olo").join(name), "copy");
         }
-        // Its PAM services not there: nobody can log in, said as a
-        // problem, never as greeting.
+        // With its PAM services missing nobody can log in, so Doctor
+        // reports a problem instead of saying the login screen is fine.
         let r = scan(&roots);
         let f = r.find("login:own-pam").expect("said");
         assert_eq!(f.severity, Severity::Problem);
