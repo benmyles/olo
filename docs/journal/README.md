@@ -32,7 +32,7 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ### Google Chrome: start the one installed on this computer
 
-*12:31* — Where Google's package is installed and Olo has no copy of its own, the offer names it and offers Use Installed Chrome or Download Olo's Own. Olo keeps the choice, and Preferences ▸ Google Chrome changes it. Olo Passwords works only in Olo's own copy, so the installed Chrome keeps its own password saving.
+*12:31* — Where Google's package is installed and Olo has no copy of its own, the offer names it and offers Use Installed Chrome or Download Olo's Own. Olo keeps the choice, and Preferences ▸ Google Chrome changes it. Olo Passwords works in Olo's own copy. When you switch, Olo clears only password-saving defaults it can still identify as its own. In the installed Chrome, Google Password Manager settings control password saving.
 
 ![Google Chrome: start the one installed on this computer](2026-12-11/123138-google-chrome-start-the-one-installed-on-this-co.png)
 

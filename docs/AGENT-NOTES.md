@@ -4680,7 +4680,6 @@ Pro 14" (M1 Pro, 2021: J314s)". What met an agent working on it:
   follows `mod` declarations and can leave another file changed and
   unstaged. Formatting `crates/protocol/src/lib.rs` also formatted
   `updates.rs` on this Mac.
-
 - **The trackpad's y runs from its top edge (−7363) to its bottom
   (163)**, the M2 pads' way round: palms resting while typing (the
   pad's top corners) sat near −6900, a heel on the bottom edge near

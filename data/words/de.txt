@@ -7326,6 +7326,9 @@ Ruhezustände
 Idle: the middle of {} round trips
 Leerlauf: der Median von {} Paketlaufzeiten
 
+If Chrome is open, quit it to switch copies.
+Beenden Sie Chrome, wenn es geöffnet ist, um die Version zu wechseln.
+
 If Passwords asks, allow it there.
 Wenn Passwords fragt, erlauben Sie es dort.
 
@@ -7971,6 +7974,15 @@ Die Entwickleranweisungen seines Ordners gelten; die Regeln von Olo Agent Armada
 
 Its harness says it is in this one
 Sein Programm sagt, es sei in dieser
+
+Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
+Olo konnte Ihre Chrome-Auswahl nicht speichern. Versuchen Sie es erneut oder wählen Sie „Olos eigene laden“.
+
+Olo saved your choice but couldn’t start the installed Chrome.
+Olo hat Ihre Auswahl gespeichert, konnte das installierte Chrome aber nicht starten.
+
+Saving which Chrome to start…
+Chrome-Auswahl wird gespeichert…
 
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 Der Bildschirmverlauf und die Bilder werden gelöscht. Das Chrome-Profil und die übrigen Dateien kommen auf dem Host in den Papierkorb.

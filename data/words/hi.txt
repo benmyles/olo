@@ -7326,6 +7326,9 @@ Idle States
 Idle: the middle of {} round trips
 निष्क्रिय: {} आवागमन का मध्य मान
 
+If Chrome is open, quit it to switch copies.
+अगर Chrome खुला है, तो दूसरी कॉपी चलाने के लिए उसे बंद करें।
+
 If Passwords asks, allow it there.
 अगर Passwords पूछे, तो वहीं अनुमति दें।
 
@@ -7971,6 +7974,15 @@ Its folder’s developer instructions stand; Olo Agent Armada’s rules go with 
 
 Its harness says it is in this one
 इसका प्रोग्राम कहता है कि यह इसी में है
+
+Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
+Olo आपका Chrome का चुनाव सहेज नहीं सका। फिर कोशिश करें या «Olo की अपनी डाउनलोड करें» चुनें।
+
+Olo saved your choice but couldn’t start the installed Chrome.
+Olo ने आपका चुनाव सहेज लिया, लेकिन इंस्टॉल किया हुआ Chrome नहीं चला सका।
+
+Saving which Chrome to start…
+Chrome का चुनाव सहेजा जा रहा है…
 
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 स्क्रीन का इतिहास और तस्वीरें मिट जाएँगी। उसका Chrome प्रोफ़ाइल और बाकी फ़ाइलें होस्ट की रद्दी में जाएँगी।

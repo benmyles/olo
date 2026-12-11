@@ -6,24 +6,16 @@
 //! time it starts with no copy of Olo's own and that one there
 //! (`chrome.use_installed`); this page changes the answer.
 
-use std::path::Path;
+use std::path::PathBuf;
 
 use crate::form::Ui;
 
-/// Where Google's package installs Chrome for the computer (olo-chrome's
-/// `install::on_computer`).
-const ON_COMPUTER: &str = "/opt/google/chrome/google-chrome";
-
-/// Whether Olo has its own copy (olo-chrome's `install::installed`).
-fn own_copy() -> bool {
-    olo_xdg::data_dir().join("chrome/current/google-chrome").is_file()
-}
-
 pub fn ui(ui: &mut Ui) {
-    let on_computer = Path::new(ON_COMPUTER).is_file();
+    use olo_xdg::chrome;
+    let on_computer = chrome::runnable(PathBuf::from(chrome::SYSTEM)).is_some();
     // (Chosen, and removed since: Olo's own is started.)
     let installed = ui.s.chrome.use_installed && on_computer;
-    let own = own_copy();
+    let own = chrome::runnable(chrome::root().join("current/google-chrome")).is_some();
     ui.bbox("Chrome Olo Starts", |ui| {
         ui.radio("Olo’s own copy", !installed, |s| s.chrome.use_installed = false);
         ui.note(if own {
@@ -39,5 +31,8 @@ pub fn ui(ui: &mut Ui) {
                 "Google Chrome isn’t installed on this computer."
             });
         });
+        if on_computer {
+            ui.note("If Chrome is open, quit it to switch copies.");
+        }
     });
 }

@@ -437,14 +437,18 @@ fn adopt_old_app_ids(settings: &mut Settings) {
 
 pub(crate) fn save_settings(settings: &Settings) {
     let path = config_path();
+    if let Err(e) = write_settings(&path, settings) {
+        warn!(path = %path.display(), "could not save settings: {e}");
+    }
+}
+
+fn write_settings(path: &std::path::Path, settings: &Settings) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
-        let _ = std::fs::create_dir_all(dir);
+        std::fs::create_dir_all(dir)?;
     }
     let tmp = path.with_extension("json.tmp");
-    let ok = serde_json::to_vec_pretty(settings).ok().and_then(|data| std::fs::write(&tmp, data).ok()).and_then(|_| std::fs::rename(&tmp, &path).ok());
-    if ok.is_none() {
-        warn!(path = %path.display(), "could not save settings");
-    }
+    std::fs::write(&tmp, serde_json::to_vec_pretty(settings)?)?;
+    std::fs::rename(&tmp, path)
 }
 
 /// A display's saved entry with what `config` sets.
@@ -520,6 +524,10 @@ fn keep_brightness(settings: &mut Settings, current: &Settings) {
 /// honoring an explicit `false` (including Preferences' Defaults) and
 /// defaulting first-load to `false`.
 fn keep_omitted_rex_settings(settings: &mut Settings, current: &Settings) {
+    if settings.chrome.omitted.0 {
+        settings.chrome.use_installed = current.chrome.use_installed;
+        settings.chrome.omitted.0 = false;
+    }
     // The key that drags windows from anywhere, from a client built before it.
     if settings.keyboard.drag_windows.is_none() {
         settings.keyboard.drag_windows = current.keyboard.drag_windows;
@@ -2440,6 +2448,16 @@ impl<B: Backend + 'static> AnvilState<B> {
     }
 
     // ---- settings ------------------------------------------------------
+
+    pub(crate) fn set_chrome_choice(&mut self, use_installed: bool) -> std::io::Result<()> {
+        let settings = self.rescue.as_mut().map_or(&mut self.settings, |r| &mut r.real);
+        let mut updated = settings.clone();
+        updated.chrome = olo_protocol::ChromeSettings { use_installed, ..Default::default() };
+        write_settings(&config_path(), &updated)?;
+        settings.chrome = updated.chrome;
+        self.ipc.broadcast(Event::SettingsChanged { settings: self.told_settings() });
+        Ok(())
+    }
 
     /// A client's settings (Preferences'): applied and saved; in Olo
     /// Rescue, the person's own changed and saved, applied as it ends.

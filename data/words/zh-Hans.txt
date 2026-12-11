@@ -7285,6 +7285,9 @@ Idle States
 Idle: the middle of {} round trips
 空闲时：{} 次往返的中位数
 
+If Chrome is open, quit it to switch copies.
+如果 Chrome 正在运行，请先退出再切换版本。
+
 If Passwords asks, allow it there.
 如果 Passwords 询问，请在那里允许。
 
@@ -7926,6 +7929,15 @@ Its folder’s developer instructions stand; Olo Agent Armada’s rules go with 
 
 Its harness says it is in this one
 它的程序说它在这个对话中
+
+Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
+Olo 无法保存你选择的 Chrome 版本。请重试，或选择“下载 Olo 自己的副本”。
+
+Olo saved your choice but couldn’t start the installed Chrome.
+Olo 已保存你的选择，但无法启动已安装的 Chrome。
+
+Saving which Chrome to start…
+正在保存要启动的 Chrome 版本…
 
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 屏幕的历史记录和截图将被删除。Chrome 配置文件和其他文件将移到主机的回收站。

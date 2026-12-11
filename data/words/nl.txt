@@ -7326,6 +7326,9 @@ Ruststanden
 Idle: the middle of {} round trips
 In rust: mediaan van {} retourtijden
 
+If Chrome is open, quit it to switch copies.
+Sluit Chrome als het open is om van versie te wisselen.
+
 If Passwords asks, allow it there.
 Als Passwords erom vraagt, sta het daar toe.
 
@@ -7971,6 +7974,15 @@ De ontwikkelaarsinstructies van zijn map blijven gelden; de regels van Olo Agent
 
 Its harness says it is in this one
 Het programma zegt dat het in dit gesprek is
+
+Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
+Olo kon uw Chrome-keuze niet opslaan. Probeer het opnieuw of kies ‘Olo’s eigen downloaden’.
+
+Olo saved your choice but couldn’t start the installed Chrome.
+Olo heeft uw keuze opgeslagen, maar kon de geïnstalleerde Chrome niet starten.
+
+Saving which Chrome to start…
+Chrome-keuze opslaan…
 
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 De geschiedenis en afbeeldingen van het scherm worden verwijderd. Het Chrome-profiel en de overige bestanden gaan naar de prullenmand op de host.

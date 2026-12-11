@@ -49,22 +49,11 @@ fn data_home() -> PathBuf {
     std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".local/share"))
 }
 
-/// Where Chrome is kept: a folder per version and `current`.
-pub fn root() -> PathBuf {
-    data_home().join("olo/chrome")
-}
+pub use olo_xdg::chrome::root;
 
 /// Chrome's own launcher script, if Chrome is installed.
 pub fn installed() -> Option<PathBuf> {
-    runnable(root().join("current/google-chrome"))
-}
-
-/// Where Google's own package (its rpm or deb) installs Chrome, for the
-/// whole computer.
-const SYSTEM: &str = "/opt/google/chrome";
-
-fn runnable(p: PathBuf) -> Option<PathBuf> {
-    fs::metadata(&p).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0).then_some(p)
+    olo_xdg::chrome::runnable(root().join("current/google-chrome"))
 }
 
 /// The Chrome installed on the computer (Google's package's launcher
@@ -72,7 +61,7 @@ fn runnable(p: PathBuf) -> Option<PathBuf> {
 /// can't add Olo Passwords to it: Olo lists its extension in Chrome's
 /// install folder, which is root's there.
 pub fn on_computer() -> Option<PathBuf> {
-    runnable(Path::new(SYSTEM).join("google-chrome"))
+    olo_xdg::chrome::runnable(PathBuf::from(olo_xdg::chrome::SYSTEM))
 }
 
 /// The Chrome Olo starts, if it has one to start: the one installed on
@@ -80,12 +69,12 @@ pub fn on_computer() -> Option<PathBuf> {
 /// asked the first time, with no copy of Olo's own), else Olo's own copy.
 /// `true` with Olo's own.
 pub fn chosen(use_installed: bool) -> Option<(PathBuf, bool)> {
-    chosen_in(&root(), Path::new(SYSTEM), use_installed)
+    chosen_in(&root(), Path::new(olo_xdg::chrome::SYSTEM), use_installed)
 }
 
 fn chosen_in(root: &Path, system: &Path, use_installed: bool) -> Option<(PathBuf, bool)> {
-    let installed = use_installed.then(|| runnable(system.join("google-chrome"))).flatten().map(|p| (p, false));
-    installed.or_else(|| runnable(root.join("current/google-chrome")).map(|p| (p, true)))
+    let installed = use_installed.then(|| olo_xdg::chrome::runnable(system.to_owned())).flatten().map(|p| (p, false));
+    installed.or_else(|| olo_xdg::chrome::runnable(root.join("current/google-chrome")).map(|p| (p, true)))
 }
 
 /// The repository's name for this computer's CPU.
@@ -710,9 +699,8 @@ mod tests {
     /// own as ever where not chosen.
     #[test]
     fn olo_starts_the_installed_chrome_once_chosen() {
-        let dir = PathBuf::from("/var/tmp").join(format!("olo-chrome-chosen-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        let (root, system) = (dir.join("data/olo/chrome"), dir.join("opt/google/chrome"));
+        let dir = tempfile::tempdir().unwrap();
+        let (root, system) = (dir.path().join("data/olo/chrome"), dir.path().join("opt/google/chrome"));
         let script = |at: &Path| {
             fs::create_dir_all(at).unwrap();
             fs::write(at.join("google-chrome"), b"#!/bin/sh\n").unwrap();
@@ -720,15 +708,16 @@ mod tests {
         };
         let (installed, own) = (system.join("google-chrome"), root.join("current/google-chrome"));
         script(&system);
-        assert_eq!(chosen_in(&root, &system, false), None, "not chosen yet");
-        assert_eq!(chosen_in(&root, &system, true), Some((installed.clone(), false)));
+        assert_eq!(chosen_in(&root, &installed, false), None, "not chosen yet");
+        assert_eq!(chosen_in(&root, &installed, true), Some((installed.clone(), false)));
         script(&root.join("147.0"));
         symlink("147.0", root.join("current")).unwrap();
-        assert_eq!(chosen_in(&root, &system, true), Some((installed, false)), "chosen over Olo's own");
-        assert_eq!(chosen_in(&root, &system, false), Some((own.clone(), true)));
+        assert_eq!(chosen_in(&root, &installed, true), Some((installed.clone(), false)), "chosen over Olo's own");
+        assert_eq!(chosen_in(&root, &installed, false), Some((own.clone(), true)));
+        fs::set_permissions(&installed, fs::Permissions::from_mode(0o644)).unwrap();
+        assert_eq!(chosen_in(&root, &installed, true), Some((own.clone(), true)), "the installed launcher cannot execute");
         fs::remove_dir_all(&system).unwrap();
-        assert_eq!(chosen_in(&root, &system, true), Some((own, true)), "the installed one gone");
-        let _ = fs::remove_dir_all(&dir);
+        assert_eq!(chosen_in(&root, &installed, true), Some((own, true)), "the installed one gone");
     }
 
     #[test]

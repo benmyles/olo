@@ -88,6 +88,10 @@ fn mesa_egl_vendor_manifest() -> Option<PathBuf> {
 
 impl TestServer {
     fn start(size: &str) -> Self {
+        Self::start_with_settings(size, None)
+    }
+
+    fn start_with_settings(size: &str, settings: Option<&str>) -> Self {
         static NEXT_DIR: AtomicU32 = AtomicU32::new(0);
         let base = std::env::temp_dir();
         let mut dir = None;
@@ -106,6 +110,11 @@ impl TestServer {
         let home = dir.join("h");
         std::fs::DirBuilder::new().mode(0o700).create(&runtime).unwrap();
         std::fs::DirBuilder::new().mode(0o700).create(&home).unwrap();
+        if let Some(settings) = settings {
+            let config = home.join(".config/olo");
+            std::fs::create_dir_all(&config).unwrap();
+            std::fs::write(config.join("app_server.json"), settings).unwrap();
+        }
         let stderr_path = dir.join("stderr.log");
         let stderr_file = OpenOptions::new().create_new(true).write(true).open(&stderr_path).unwrap();
 
@@ -167,7 +176,7 @@ impl TestServer {
         server
     }
 
-    fn ipc_request(path: &Path, req: &Request) -> std::io::Result<Reply> {
+    fn ipc_request(path: &Path, req: &impl serde::Serialize) -> std::io::Result<Reply> {
         let mut stream = UnixStream::connect(path)?;
         stream.set_read_timeout(Some(HANG_GUARD))?;
         stream.set_write_timeout(Some(HANG_GUARD))?;
@@ -226,6 +235,43 @@ impl TestServer {
             other => panic!("screenshot {tag} failed: {other:?}"),
         }
     }
+}
+
+#[test]
+fn the_chrome_choice_survives_older_clients_and_reports_a_failed_save() {
+    let server = TestServer::start_with_settings("900x650", Some(r#"{"workspace_count":4}"#));
+    let get = || {
+        let Reply::Settings { settings } = server.request(&Request::GetSettings) else { panic!("expected settings") };
+        settings
+    };
+    let mut other = get();
+    assert!(!other.chrome.use_installed, "settings from before the chooser must start Olo's copy");
+    other.workspace_count = 5;
+    assert!(matches!(server.request(&Request::SetSettings { settings: other }), Reply::Ok));
+    assert!(matches!(server.request(&Request::SetChromeChoice { use_installed: true }), Reply::Ok));
+    assert!(get().chrome.use_installed);
+    assert_eq!(get().workspace_count, 5, "the chooser must preserve the other client's save");
+
+    let mut old = serde_json::to_value(get()).unwrap();
+    old.as_object_mut().unwrap().remove("chrome");
+    old["workspace_count"] = 6.into();
+    let reply = TestServer::ipc_request(&server.ipc_socket, &serde_json::json!({"type": "set_settings", "settings": old})).unwrap();
+    assert!(matches!(reply, Reply::Ok));
+    let mut explicit = get();
+    assert!(explicit.chrome.use_installed, "an older client must leave the launch choice in place");
+    assert_eq!(explicit.workspace_count, 6);
+
+    explicit.chrome = Default::default();
+    assert!(matches!(server.request(&Request::SetSettings { settings: explicit }), Reply::Ok));
+    assert!(!get().chrome.use_installed, "an explicit reset must still choose Olo's copy");
+
+    let config = server.guard.dir.join("h/.config/olo/app_server.json");
+    let saved = std::fs::read(&config).unwrap();
+    assert!(!serde_json::from_slice::<olo_protocol::Settings>(&saved).unwrap().chrome.use_installed);
+    std::fs::create_dir(config.with_extension("json.tmp")).unwrap();
+    assert!(matches!(server.request(&Request::SetChromeChoice { use_installed: true }), Reply::Error { .. }));
+    assert!(!get().chrome.use_installed, "an unsuccessful save must leave the current choice in place");
+    assert_eq!(std::fs::read(&config).unwrap(), saved);
 }
 
 struct ClientState {

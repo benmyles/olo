@@ -351,6 +351,10 @@ pub enum Request {
     SetVideoOptions {
         options: VideoSettings,
     },
+    /// Change only which Chrome the launcher starts.
+    SetChromeChoice {
+        use_installed: bool,
+    },
     /// Keep the machine awake (no display sleep, system sleep, screen
     /// saver or lock) until turned off, or for `minutes`. With `lid`,
     /// closing the lid doesn't sleep either. Not persisted.
@@ -1989,6 +1993,7 @@ pub struct Settings {
     pub tiling: TilingSettings,
     pub tracker: TrackerSettings,
     /// Olo's Google Chrome (Preferences ▸ Google Chrome).
+    #[serde(default = "ChromeSettings::deserialized_omitted")]
     pub chrome: ChromeSettings,
     #[serde(default = "RexSettings::deserialized_omitted")]
     pub rex: RexSettings,
@@ -2659,6 +2664,15 @@ pub struct ChromeSettings {
     /// asks the first time it starts with no copy of Olo's own and that
     /// one there. Without it installed, Olo's own copy is started.
     pub use_installed: bool,
+    #[doc(hidden)]
+    #[serde(skip)]
+    pub omitted: OmittedFlag,
+}
+
+impl ChromeSettings {
+    fn deserialized_omitted() -> Self {
+        Self { use_installed: false, omitted: OmittedFlag(true) }
+    }
 }
 
 /// Tracker's settings (Preferences ▸ Tracker).

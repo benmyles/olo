@@ -7326,6 +7326,9 @@ Estados de reposo
 Idle: the middle of {} round trips
 En reposo: la mediana de {} idas y vueltas
 
+If Chrome is open, quit it to switch copies.
+Si Chrome está abierto, ciérralo para cambiar de versión.
+
 If Passwords asks, allow it there.
 Si Passwords lo pide, permítelo allí.
 
@@ -7971,6 +7974,15 @@ Las instrucciones de desarrollador de su carpeta se mantienen; las reglas de Olo
 
 Its harness says it is in this one
 Su programa dice que está en esta
+
+Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
+Olo no pudo guardar tu elección de Chrome. Vuelve a intentarlo o elige «Descargar la de Olo».
+
+Olo saved your choice but couldn’t start the installed Chrome.
+Olo guardó tu elección, pero no pudo abrir el Chrome instalado.
+
+Saving which Chrome to start…
+Guardando la elección de Chrome…
 
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 Se borrarán el historial y las imágenes de la pantalla. Su perfil de Chrome y los demás archivos irán a la papelera del servidor.

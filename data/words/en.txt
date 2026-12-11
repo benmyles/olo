@@ -2427,6 +2427,7 @@ Identity:
 Idle
 Idle States
 Idle: the middle of {} round trips
+If Chrome is open, quit it to switch copies.
 If Passwords asks, allow it there.
 If it does, confirm here, and on the phone too.
 If nothing shows on the touchpad, your shirt doesn't reach it: press Space to skip this.
@@ -2641,6 +2642,9 @@ Its folder becomes {}; its branch stays as it is.
 Its folder’s MCP servers (.mcp.json): held off, with the account’s
 Its folder’s developer instructions stand; Olo Agent Armada’s rules go with its first message
 Its harness says it is in this one
+Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
+Olo saved your choice but couldn’t start the installed Chrome.
+Saving which Chrome to start…
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 Its id, for oa, is made from its name.
 Its id, for oa, stays {}.

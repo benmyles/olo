@@ -10906,11 +10906,12 @@ Keyboards by their ids, a MacBook's by its bus, read from
 `/sys/class/input/eventN/device/id/bustype` on registration). App_server
 keeps the result for that input device until it is removed. A USB
 keyboard with the same vendor and product IDs keeps its own key
-behaviour. `Reply::Keyboards::fn_row` names the Apple rows for Preferences, which shows
-a MacBook's own first, as Built-in Keyboard, in a box of its own with
-the row's settings. "Press 🌐 alone to show emoji" is one setting for
-every Apple keyboard, so it is shown once, in the first box with the
-row; "Use F1, F2, etc. as standard function keys" is each keyboard's. `OLO_KEYBOARDS_DEMO=1` lists the layout lint's
+behaviour. `Reply::Keyboards::fn_row` names the Apple rows for
+Preferences, which shows a MacBook's own first, as Built-in Keyboard,
+in a box of its own with the row's settings. "Press 🌐 alone to show
+emoji" is one setting for every Apple keyboard, so it is shown once,
+in the first box with the row. "Use F1, F2, etc. as standard function
+keys" is each keyboard's. `OLO_KEYBOARDS_DEMO=1` lists the layout lint's
 made-up keyboards (a MacBook's own and the A2520, both with the row),
 to look at headless; `ui_lint_keyboards_tab` lints the tab with them.
 
@@ -26706,14 +26707,12 @@ names as X11 and the web write them (`Page_Down`), points as `X,Y` and
 
 ## Google Chrome (apps/chrome)
 
-`olo-chrome` is Google Chrome in Olo's applications (`OUR_APPS`).
-With Chrome installed it execs Chrome's own launcher
-(`~/.local/share/olo/chrome/current/google-chrome`) with its arguments,
-adding `--ozone-platform=wayland` under Wayland (Chrome otherwise goes by
-`XDG_SESSION_TYPE` and falls back to X11). Each profile it starts gets
-Olo's defaults once (`prefs.rs`: Olo's title bar, the GTK theme, no
-password saving of Chrome's own) and Passwords' extension, the first
-start after installing too. On an agent screen (`OLO_SCREEN`) a profile
+`olo-chrome` starts Google Chrome from Olo's applications (`OUR_APPS`).
+It starts Olo's copy at `~/.local/share/olo/chrome/current/google-chrome`
+or the installed package described below. It adds
+`--ozone-platform=wayland` under Wayland. Both copies get Olo's title bar
+and GTK theme defaults for a new profile. Olo's copy gets the Olo
+Passwords extension. On an agent screen (`OLO_SCREEN`) a profile
 starts ready for an agent: Chrome's `First Run` mark written in its
 folder, so no terms of service window, first-run or welcome pages (a new
 screen's profile showed Google's terms, which agents couldn't get
@@ -26753,30 +26752,30 @@ replaced is kept, as Chrome reads its files as it runs; older ones go;
 `.updating` keeps it to one at a time). Test it with a fixture HOME (`tsession run NAME HOME=… XDG_DATA_HOME=…
 target/debug/olo-chrome`), never Ben's profile.
 
-Where Google's own package installed Chrome for the whole computer
-(`/opt/google/chrome/google-chrome`, `install::on_computer`) and Olo has
-no copy of its own, the window offers both: Cancel, Download Olo’s Own,
-and Use Installed Chrome (the default, Return's). Use Installed Chrome
-sets `chrome.use_installed` in Olo's settings (on a thread, then starts
-that Chrome), and from then on `olo-chrome` starts the installed Chrome
-without asking (`install::chosen`; the settings are asked of app_server
-only where that Chrome is installed). It gets Olo's profile defaults
-(`prefs.rs`) but not Passwords: Olo lists the extension in Chrome's
-install folder (`extension.rs`), which is root's there. So its profile
-keeps Chrome's own password saving: `prefs::apply` with `passwords`
-false leaves `credentials_enable_service` and
-`profile.password_manager_enabled` alone and marks the profile
-`.olo-chrome-saves`; when Olo's own copy first starts on that profile,
-it turns both off (where Chrome's settings left them unset) and removes
-the mark. It gets no daily
-update either, as the system's package manager updates it, and no icons
-or `google-chrome.desktop` of Olo's, so an entry the person wrote stays
-as it is. Preferences ▸ Google Chrome (`chrome.rs`) changes the choice
-both ways: two radio buttons, Olo's own copy and the one installed on
-this computer, the second dimmed where none is. With the setting on and
-the installed Chrome removed, Olo's own copy is started, or offered.
-(Until 2026-12-11 `olo-chrome` saw only its own copy and offered a
-download on a computer that had Chrome.)
+If Google's Chrome package is installed at
+`/opt/google/chrome/google-chrome` and Olo has no copy of its own, the
+launcher offers Download Olo’s Own and Use Installed Chrome. Return
+chooses the installed copy. The launcher waits for app_server to save
+`chrome.use_installed` through `SetChromeChoice` before it starts Chrome.
+If the save fails, the offer stays open and says why it stopped.
+Preferences ▸ Google Chrome changes the choice. Quit Chrome before
+switching copies on a profile already open. If the installed launcher
+goes away or loses its execute bits, Olo starts or offers its own copy.
+Older settings files default to Olo's copy. A save from an older client
+that omits the Chrome setting keeps the current choice.
+
+Olo Passwords works in Olo's own copy. The two copies share the same
+Chrome profile. Olo's copy fills in Chrome's password-saving settings
+only where no value is set. On a switch, `prefs.rs` clears just the
+defaults it recorded and only while the Preferences file matches Olo's
+write. Olo restores those defaults when you switch back, provided the
+profile still leaves them unset. If Chrome has since written the file
+or the profile predates the record, Olo keeps the saved values. In the
+installed Chrome you can turn saving on in Google Password Manager ▸
+Settings. [Chrome Help](https://support.google.com/accounts/answer/95606)
+
+The system's package manager updates the installed browser. The Olo
+launcher runs its daily update check only when it starts Olo's own copy.
 
 With a Chrome already running on the profile folder (its
 `SingletonLock`, `host-pid`, naming a live process on this computer),

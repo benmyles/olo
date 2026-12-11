@@ -7408,6 +7408,9 @@ Idle States
 Idle: the middle of {} round trips
 Без нагрузки: медиана по {} замерам
 
+If Chrome is open, quit it to switch copies.
+Если Chrome открыт, закройте его, чтобы сменить версию.
+
 If Passwords asks, allow it there.
 Если Passwords спросит, разрешите там.
 
@@ -8061,6 +8064,15 @@ Its folder’s developer instructions stand; Olo Agent Armada’s rules go with 
 
 Its harness says it is in this one
 Его программа сообщает, что находится в этой
+
+Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
+Olo не удалось сохранить ваш выбор Chrome. Повторите попытку или выберите «Скачать копию Olo».
+
+Olo saved your choice but couldn’t start the installed Chrome.
+Olo сохранил ваш выбор, но не смог запустить установленный Chrome.
+
+Saving which Chrome to start…
+Сохранение выбранной версии Chrome…
 
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 История и снимки экрана будут удалены. Профиль Chrome и остальные файлы попадут в корзину на хосте.

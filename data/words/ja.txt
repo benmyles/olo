@@ -7285,6 +7285,9 @@ Idle States
 Idle: the middle of {} round trips
 無負荷時：{}回の往復時間の中央値
 
+If Chrome is open, quit it to switch copies.
+Chromeが開いている場合は、終了してから切り替えてください。
+
 If Passwords asks, allow it there.
 Passwords に確認されたら、そこで許可してください。
 
@@ -7926,6 +7929,15 @@ Its folder’s developer instructions stand; Olo Agent Armada’s rules go with 
 
 Its harness says it is in this one
 プログラムはこの会話にいると伝えています
+
+Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
+起動するChromeの選択を保存できませんでした。もう一度試すか、「Olo独自のものをダウンロード」を選んでください。
+
+Olo saved your choice but couldn’t start the installed Chrome.
+選択を保存しましたが、インストール済みのChromeを起動できませんでした。
+
+Saving which Chrome to start…
+起動するChromeの選択を保存しています…
 
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 画面の履歴と画像を削除します。Chrome のプロファイルと残りのファイルはホストのゴミ箱に移します。

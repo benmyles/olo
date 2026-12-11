@@ -7326,6 +7326,9 @@ Idle States
 Idle: the middle of {} round trips
 Au repos : la médiane de {} allers-retours
 
+If Chrome is open, quit it to switch copies.
+Si Chrome est ouvert, quittez-le pour changer de version.
+
 If Passwords asks, allow it there.
 Si Passwords le demande, autorisez-le là.
 
@@ -7971,6 +7974,15 @@ Les instructions de développeur de son dossier restent ; les règles d’Olo 
 
 Its harness says it is in this one
 Son programme dit être dans celle-ci
+
+Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
+Olo n’a pas pu enregistrer votre choix de Chrome. Réessayez ou choisissez « Télécharger celui d’Olo ».
+
+Olo saved your choice but couldn’t start the installed Chrome.
+Olo a enregistré votre choix, mais n’a pas pu lancer le Chrome installé.
+
+Saving which Chrome to start…
+Enregistrement du choix de Chrome…
 
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 L’historique et les images de l’écran seront effacés. Son profil Chrome et ses autres fichiers iront dans la corbeille de l’hôte.

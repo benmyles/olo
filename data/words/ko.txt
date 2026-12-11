@@ -7285,6 +7285,9 @@ Idle States
 Idle: the middle of {} round trips
 유휴 지연: 왕복 {}회 중앙값
 
+If Chrome is open, quit it to switch copies.
+Chrome이 열려 있다면 종료한 뒤 다른 사본으로 전환하세요.
+
 If Passwords asks, allow it there.
 Passwords에서 물으면 그곳에서 허용하세요.
 
@@ -7926,6 +7929,15 @@ Its folder’s developer instructions stand; Olo Agent Armada’s rules go with 
 
 Its harness says it is in this one
 프로그램이 이 대화에 있다고 합니다
+
+Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
+Olo가 Chrome 선택을 저장하지 못했습니다. 다시 시도하거나 ‘Olo 자체 사본 다운로드’를 선택하세요.
+
+Olo saved your choice but couldn’t start the installed Chrome.
+선택을 저장했지만 설치된 Chrome을 실행하지 못했습니다.
+
+Saving which Chrome to start…
+실행할 Chrome 선택을 저장하는 중…
 
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 화면 기록과 사진이 삭제됩니다. Chrome 프로필과 나머지 파일은 호스트의 휴지통으로 이동합니다.
