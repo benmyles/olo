@@ -439,17 +439,31 @@ pub fn remove_one(cal: &mut Component, id: &When, zone: &TimeZone, guest: bool) 
 
 /// "Fri, Nov 20, 2026": a day as the editor's fields show it.
 pub fn date_text(d: Date) -> String {
-    format!("{}, {} {}, {}", &words::weekday_name(d)[..3], &words::month_name(d)[..3], d.day(), d.year())
+    words::named_day(d, true, true)
 }
 
 fn month_named(word: &str) -> Option<i8> {
-    let w = word.trim_end_matches(['.', ',']).to_ascii_lowercase();
-    (w.len() >= 3).then(|| words::MONTHS.iter().position(|m| m.to_ascii_lowercase().starts_with(&w)).map(|i| i as i8 + 1)).flatten()
+    let w = word.trim_end_matches(['.', ',']).to_lowercase();
+    if w.is_empty() {
+        return None;
+    }
+    words::MONTHS.iter().enumerate().position(|(i, english)| {
+        let day = words::Day::new(2000, i as u8 + 1, 1);
+        (w.len() >= 3 && english.to_ascii_lowercase().starts_with(&w))
+            || [day.month_name(true), day.month_name(false)].iter().any(|name| name.trim_end_matches('.').to_lowercase() == w)
+    }).map(|i| i as i8 + 1)
 }
 
 fn weekday_named(word: &str) -> Option<i8> {
-    let w = word.trim_end_matches(['.', ',']).to_ascii_lowercase();
-    (w.len() >= 3).then(|| words::WEEKDAYS.iter().position(|d| d.to_ascii_lowercase().starts_with(&w)).map(|i| i as i8)).flatten()
+    let w = word.trim_end_matches(['.', ',']).to_lowercase();
+    if w.is_empty() {
+        return None;
+    }
+    words::WEEKDAYS.iter().enumerate().position(|(i, english)| {
+        let day = words::Day::new(2000, 1, i as u8 + 3);
+        (w.len() >= 3 && english.to_ascii_lowercase().starts_with(&w))
+            || [day.weekday_name(true), day.weekday_name(false)].iter().any(|name| name.trim_end_matches('.').to_lowercase() == w)
+    }).map(|i| i as i8)
 }
 
 /// A day as typed: "2026-11-20", "Nov 20", "20 November 2026", "Fri, Nov
@@ -458,6 +472,12 @@ fn weekday_named(word: &str) -> Option<i8> {
 /// the one that puts it nearest `today`, looking forward.
 pub fn date(text: &str, today: Date, month_first: bool) -> Option<Date> {
     let text = text.trim();
+    // The editor labels the date with a weekday before the comma. Strip
+    // it before looking for a month, since their short names can match.
+    let text = match text.split_once(',') {
+        Some((label, date)) if weekday_named(label.trim()).is_some() => date.trim(),
+        _ => text,
+    };
     let lower = text.to_ascii_lowercase();
     let after = |days: i32| crate::layout::day_of(crate::layout::day_number(today) + days);
     match lower.as_str() {
@@ -486,7 +506,7 @@ pub fn date(text: &str, today: Date, month_first: bool) -> Option<Date> {
     // With a month's name: its day and maybe a year, in any order (a
     // weekday's name beside them says nothing more).
     if let Some(month) = words.iter().find_map(|w| month_named(w)) {
-        let numbers: Vec<i32> = words.iter().filter_map(|w| w.trim_end_matches(['.', ',']).trim_end_matches(|c: char| c.is_ascii_alphabetic()).parse().ok()).collect();
+        let numbers: Vec<i32> = words.iter().filter_map(|w| w.trim_end_matches(['.', ',', '年', '日', '년', '일']).trim_end_matches(|c: char| c.is_ascii_alphabetic()).parse().ok()).collect();
         return match numbers.as_slice() {
             [day] if (1..=31).contains(day) => this_year(month, *day as i8),
             [a, b] if (1..=31).contains(a) && *b > 31 => jiff::civil::Date::new(year_of(*b), month, *a as i8).ok(),
@@ -598,6 +618,7 @@ mod tests {
         for (text, want) in [
             ("2026-11-20", Some(day(2026, 11, 20))),
             ("Fri, Nov 20, 2026", Some(day(2026, 11, 20))),
+            ("Friday, 20.11.2026", Some(day(2026, 11, 20))),
             ("Nov 20", Some(day(2026, 11, 20))),
             ("20 November", Some(day(2026, 11, 20))),
             ("20th november 2027", Some(day(2027, 11, 20))),

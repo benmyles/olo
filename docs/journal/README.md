@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-11
 
+### Regional dates in Calendar
+
+*12:34* — The event editor uses the session’s date order and Olo’s month and weekday names. The menus line up below the longest label. A guest can remove their own invitation again.
+
+![Regional dates in Calendar](2026-12-11/123429-regional-dates-in-calendar.png)
+
 ### Calendar asks which meetings to reply to
 
 *11:30* — Save opens the choice for a repeating invitation. Only This One replies to the selected meeting.

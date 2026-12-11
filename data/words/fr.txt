@@ -24342,3 +24342,84 @@ Le serveur a accepté la modification. Calendrier va s’actualiser pour la conf
 
 The reminder changed since it was saved.
 Le rappel a changé depuis son enregistrement.
+
+January
+janvier
+
+February
+février
+
+March
+mars
+
+April
+avril
+
+June
+juin
+
+July
+juillet
+
+August
+août
+
+September
+septembre
+
+October
+octobre
+
+November
+novembre
+
+December
+décembre
+
+Tuesday
+mardi
+
+Wednesday
+mercredi
+
+Thursday
+jeudi
+
+Friday
+vendredi
+
+Mon
+lun.
+
+Tue
+mar.
+
+Wed
+mer.
+
+Thu
+jeu.
+
+Fri
+ven.
+
+Sat
+sam.
+
+Sun
+dim.
+
+{0} {1}
+{0} {1}
+
+{0} {1} {2}
+{0} {1} {2}
+
+{1} {0}
+{1} {0}
+
+Event
+Événement
+
+New Event
+Nouvel événement

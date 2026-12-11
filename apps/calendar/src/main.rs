@@ -110,25 +110,9 @@ pub(crate) fn settings_path() -> std::path::PathBuf {
     olo_kit::config_dir().join("calendar.json")
 }
 
-/// The day weeks start on where the person is, by their region (`LC_TIME`,
-/// else `LANG`): Sunday in the Americas, Japan and a few others, Saturday
-/// in much of the Middle East, Monday elsewhere.
-fn regions_week_start() -> u8 {
-    let locale = ["LC_ALL", "LC_TIME", "LANG"].iter().find_map(|v| std::env::var(v).ok().filter(|s| !s.is_empty())).unwrap_or_default();
-    let region = locale.split(['.', '@']).next().unwrap_or_default().rsplit('_').next().unwrap_or_default().to_ascii_uppercase();
-    match region.as_str() {
-        "US" | "CA" | "MX" | "BR" | "AR" | "CO" | "PE" | "VE" | "JP" | "KR" | "TW" | "HK" | "PH" | "IN" | "IL" | "ZA" | "AU" | "SA" => 6,
-        "AE" | "EG" | "IR" | "AF" | "DZ" | "BH" | "IQ" | "JO" | "KW" | "LY" | "OM" | "QA" | "SY" => 5,
-        _ => 0,
-    }
-}
-
-/// Whether the person's region writes the month before the day (3/4 is
-/// March 4th): the United States and a few others.
 fn month_first() -> bool {
-    let locale = ["LC_ALL", "LC_TIME", "LANG"].iter().find_map(|v| std::env::var(v).ok().filter(|s| !s.is_empty())).unwrap_or_default();
-    let region = locale.split(['.', '@']).next().unwrap_or_default().rsplit('_').next().unwrap_or_default().to_ascii_uppercase();
-    matches!(region.as_str(), "US" | "PH" | "FM" | "PW" | "MH")
+    use olo_kit::widgets::month::{DateOrder, date_order};
+    date_order() == DateOrder::MonthDayYear
 }
 
 /// Now, on the person's clock (`OLO_CALENDAR_NOW=2026-11-18T10:30`: a
@@ -1515,7 +1499,7 @@ impl Calendar {
 
     /// The day weeks start on: 0 Monday … 6 Sunday.
     pub fn week_start(&self) -> u8 {
-        self.settings.week_start.unwrap_or_else(regions_week_start) % 7
+        self.settings.week_start.unwrap_or_else(olo_kit::widgets::month::week_start) % 7
     }
 
     /// The days the view shows: the first, and the day after the last.

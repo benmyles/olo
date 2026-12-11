@@ -160,7 +160,7 @@ fn day_word(day: Date, today: Date) -> String {
         0 => "Today".into(),
         1 => "Tomorrow".into(),
         2..=6 => words::weekday_name(day).into(),
-        _ => format!("{}, {} {}", &words::weekday_name(day)[..3], &words::month_name(day)[..3], day.day()),
+        _ => words::named_day(day, true, false),
     }
 }
 
@@ -192,7 +192,7 @@ fn next(coming: &[Shown], t: DateTime, days: i32, with: &With) -> Glance {
     // What comes after it.
     let note = timed.next().map(|n| {
         let when = words::time(n.start.time(), with.h24);
-        if n.start.date() == t.date() { format!("Then {when} · {}", n.title) } else { format!("Then {} {when} · {}", &words::weekday_name(n.start.date())[..3], n.title) }
+        if n.start.date() == t.date() { format!("Then {when} · {}", n.title) } else { format!("Then {} {when} · {}", words::weekday_short(n.start.date()), n.title) }
     });
     let said: Vec<String> = [s.title.to_string(), format!("{} {}", day_word(s.start.date(), t.date()).to_lowercase(), words::when(s.start, s.end, false, with.h24)), s.location.to_string(), calendar]
         .into_iter()
@@ -219,7 +219,7 @@ fn the_day(coming: &[Shown], t: DateTime, count: usize, with: &With) -> Glance {
         .take(count)
         .map(|s| {
             let on_today = s.start < today_end;
-            let weekday = &words::weekday_name(s.start.date())[..3];
+            let weekday = words::weekday_short(s.start.date());
             let (label, full) = match (on_today, s.all_day, s.start <= t) {
                 (true, true, _) => (olo_kit::words::tr("all day").to_owned(), olo_kit::words::tr("all day").to_owned()),
                 (true, false, true) => ("Now".to_owned(), format!("now, until {}", words::time(s.end.time(), with.h24))),
@@ -238,7 +238,7 @@ fn the_day(coming: &[Shown], t: DateTime, count: usize, with: &With) -> Glance {
     // (One line of ordinary words over the list: "Wed 18  3 to come".)
     Glance {
         icon: Some("calendar".into()),
-        value: format!("{} {}", &words::weekday_name(today)[..3], today.day()),
+        value: format!("{} {}", words::weekday_short(today), today.day()),
         title: detail,
         detail: String::new(),
         note: None,

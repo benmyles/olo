@@ -24108,3 +24108,84 @@ The server accepted the change. Calendar will refresh to confirm it.
 
 The reminder changed since it was saved.
 保存した後にリマインダーが変更されました。
+
+January
+1月
+
+February
+2月
+
+March
+3月
+
+April
+4月
+
+June
+6月
+
+July
+7月
+
+August
+8月
+
+September
+9月
+
+October
+10月
+
+November
+11月
+
+December
+12月
+
+Tuesday
+火曜日
+
+Wednesday
+水曜日
+
+Thursday
+木曜日
+
+Friday
+金曜日
+
+Mon
+月
+
+Tue
+火
+
+Wed
+水
+
+Thu
+木
+
+Fri
+金
+
+Sat
+土
+
+Sun
+日
+
+{0} {1}
+{0}年{1}
+
+{0} {1} {2}
+{0}日 {1} {2}年
+
+{1} {0}
+{0}{1}日
+
+Event
+予定
+
+New Event
+新規予定

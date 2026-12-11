@@ -24108,3 +24108,84 @@ The server accepted the change. Calendar will refresh to confirm it.
 
 The reminder changed since it was saved.
 提醒在儲存後已變更。
+
+January
+一月
+
+February
+二月
+
+March
+三月
+
+April
+四月
+
+June
+六月
+
+July
+七月
+
+August
+八月
+
+September
+九月
+
+October
+十月
+
+November
+十一月
+
+December
+十二月
+
+Tuesday
+星期二
+
+Wednesday
+星期三
+
+Thursday
+星期四
+
+Friday
+星期五
+
+Mon
+一
+
+Tue
+二
+
+Wed
+三
+
+Thu
+四
+
+Fri
+五
+
+Sat
+六
+
+Sun
+日
+
+{0} {1}
+{0}年{1}
+
+{0} {1} {2}
+{0}日 {1} {2}年
+
+{1} {0}
+{0}{1}日
+
+Event
+行程
+
+New Event
+新增行程

@@ -24342,3 +24342,84 @@ O servidor aceitou a alteração. O Calendário vai atualizar os dados para conf
 
 The reminder changed since it was saved.
 O lembrete mudou desde que foi salvo.
+
+January
+janeiro
+
+February
+fevereiro
+
+March
+março
+
+April
+abril
+
+June
+junho
+
+July
+julho
+
+August
+agosto
+
+September
+setembro
+
+October
+outubro
+
+November
+novembro
+
+December
+dezembro
+
+Tuesday
+terça-feira
+
+Wednesday
+quarta-feira
+
+Thursday
+quinta-feira
+
+Friday
+sexta-feira
+
+Mon
+seg.
+
+Tue
+ter.
+
+Wed
+qua.
+
+Thu
+qui.
+
+Fri
+sex.
+
+Sat
+sáb.
+
+Sun
+dom.
+
+{0} {1}
+{0} {1}
+
+{0} {1} {2}
+{0} de {1} de {2}
+
+{1} {0}
+{1} de {0}
+
+Event
+Evento
+
+New Event
+Novo evento

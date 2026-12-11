@@ -8035,3 +8035,30 @@ This occurrence is no longer on the calendar.
 This calendar is no longer available.
 The server accepted the change. Calendar will refresh to confirm it.
 The reminder changed since it was saved.
+January
+February
+March
+April
+June
+July
+August
+September
+October
+November
+December
+Tuesday
+Wednesday
+Thursday
+Friday
+Mon
+Tue
+Wed
+Thu
+Fri
+Sat
+Sun
+{0} {1}
+{0} {1} {2}
+{1} {0}
+Event
+New Event

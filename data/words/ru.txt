@@ -24816,3 +24816,84 @@ The server accepted the change. Calendar will refresh to confirm it.
 
 The reminder changed since it was saved.
 Напоминание изменилось после сохранения.
+
+January
+январь
+
+February
+февраль
+
+March
+март
+
+April
+апрель
+
+June
+июнь
+
+July
+июль
+
+August
+август
+
+September
+сентябрь
+
+October
+октябрь
+
+November
+ноябрь
+
+December
+декабрь
+
+Tuesday
+вторник
+
+Wednesday
+среда
+
+Thursday
+четверг
+
+Friday
+пятница
+
+Mon
+пн
+
+Tue
+вт
+
+Wed
+ср
+
+Thu
+чт
+
+Fri
+пт
+
+Sat
+сб
+
+Sun
+вс
+
+{0} {1}
+{0} {1}
+
+{0} {1} {2}
+{0} {1} {2}
+
+{1} {0}
+{1} {0}
+
+Event
+Событие
+
+New Event
+Новое событие

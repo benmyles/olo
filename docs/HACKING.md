@@ -5260,11 +5260,18 @@ it.
   disc of the mark colour for today was louder than the day picked,
   To-Do's reviews), a dot under each day
   in `marked(days)` (sorted), weeks from `week_start(0 Monday … 6
-  Sunday)`. It keeps nothing: `on_pick` says a day clicked, `on_turn`
-  the month its arrows ask for, and its owner shows that. `month::Day`
-  is a plain day (`number()` days from 1970, `plus`, `weekday`, `said`:
-  "Wednesday, November 18, 2026"), so the widget ties no app to a date
-  library; `month::turned(year, month, by)`. 168 × 177 points
+  Sunday)` when an app sets a first day, otherwise the regional first
+  weekday. Date order and the first weekday use the region in
+  `LC_ALL`, `LC_TIME`, then `LANG`. For C, POSIX or a missing region,
+  they use the region in Olo's language entry. The first weekdays
+  come from [CLDR's calendar week data](https://github.com/unicode-org/cldr/blob/release-49/common/supplemental/supplementalData.xml#L4522).
+  Month and weekday names
+  come from Olo's catalogs. Calendar and To-Do use the same grid.
+  `on_pick` reports the day clicked and `on_turn` the month requested.
+  `month::Day` is a plain day (`number()` counts days from 1970).
+  `said` formats a full date, `date` can use short month names and omit
+  the year, and `month_year` formats a month heading. `month::turned`
+  changes the displayed month. 168 × 177 points
   (`month::WIDTH`, `HEIGHT`); `compact(true)` sets its weeks 19 points
   apart (`COMPACT_ROW`, `COMPACT_HEIGHT`) for a panel short of room
   (its marks as a regular month's). Its title starts on the grid's

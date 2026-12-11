@@ -24342,3 +24342,84 @@ Der Server hat die Änderung angenommen. Kalender aktualisiert die Daten zur Bes
 
 The reminder changed since it was saved.
 Die Erinnerung wurde seit dem Speichern geändert.
+
+January
+Januar
+
+February
+Februar
+
+March
+März
+
+April
+April
+
+June
+Juni
+
+July
+Juli
+
+August
+August
+
+September
+September
+
+October
+Oktober
+
+November
+November
+
+December
+Dezember
+
+Tuesday
+Dienstag
+
+Wednesday
+Mittwoch
+
+Thursday
+Donnerstag
+
+Friday
+Freitag
+
+Mon
+Mo.
+
+Tue
+Di.
+
+Wed
+Mi.
+
+Thu
+Do.
+
+Fri
+Fr.
+
+Sat
+Sa.
+
+Sun
+So.
+
+{0} {1}
+{0} {1}
+
+{0} {1} {2}
+{0}. {1} {2}
+
+{1} {0}
+{1}. {0}
+
+Event
+Termin
+
+New Event
+Neuer Termin

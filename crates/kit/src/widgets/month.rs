@@ -19,14 +19,14 @@
 //! ([`MonthGrid::on_pick`]) and of the month turned
 //! ([`MonthGrid::on_turn`]).
 
-use std::rc::Rc;
+use std::{rc::Rc, sync::OnceLock};
 
 use olo_interface::{
     Bounds, Element, FontWeight, InteractiveElement as _, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, Point, SharedString, Styled as _, WindowCx, agent, canvas, point, px, size,
 };
 use olo_kit_base::metrics as m;
 
-use crate::{style, theme};
+use crate::{style, theme, words};
 
 /// A day of the calendar (the proleptic Gregorian one).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -40,6 +40,68 @@ pub struct Day {
 
 pub const MONTHS: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 pub const WEEKDAYS: [&str; 7] = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+
+const SHORT_MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const SHORT_WEEKDAYS: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DateOrder {
+    MonthDayYear,
+    DayMonthYear,
+    YearMonthDay,
+}
+
+fn territory(locale: &str) -> Option<&str> {
+    let locale = locale.split(['.', '@']).next()?;
+    let (_, region) = locale.rsplit_once(['_', '-'])?;
+    (region.len() == 2 && region.bytes().all(|b| b.is_ascii_alphabetic())).then_some(region)
+}
+
+fn environment_region<'a>(lc_all: Option<&'a str>, lc_time: Option<&'a str>, lang: Option<&'a str>) -> Option<&'a str> {
+    let locale = [lc_all, lc_time, lang].into_iter().flatten().find(|locale| !locale.is_empty())?;
+    territory(locale)
+}
+
+fn region() -> &'static str {
+    static ENV: OnceLock<Option<String>> = OnceLock::new();
+    ENV.get_or_init(|| {
+        let [all, time, lang] = ["LC_ALL", "LC_TIME", "LANG"].map(|name| std::env::var(name).ok());
+        environment_region(all.as_deref(), time.as_deref(), lang.as_deref()).map(str::to_ascii_uppercase)
+    }).as_deref().or_else(|| territory(words::current().locale)).unwrap_or("US")
+}
+
+impl DateOrder {
+    fn of(region: &str) -> Self {
+        match region {
+            "US" | "PH" | "FM" | "PW" | "MH" => Self::MonthDayYear,
+            "CN" | "HK" | "HU" | "JP" | "KR" | "LT" | "SE" | "TW" => Self::YearMonthDay,
+            _ => Self::DayMonthYear,
+        }
+    }
+}
+
+/// The date order in the session's region.
+pub fn date_order() -> DateOrder {
+    DateOrder::of(region())
+}
+
+fn week_start_of(region: &str) -> u8 {
+    // Unicode CLDR 49 weekData/firstDay for calendar pages.
+    match region {
+        "MV" => 4,
+        "AF" | "BH" | "DJ" | "DZ" | "EG" | "IQ" | "IR" | "JO" | "KW" | "LY" | "OM" | "QA" | "SD" | "SY" => 5,
+        "AG" | "AS" | "BD" | "BR" | "BS" | "BT" | "BW" | "BZ" | "CA" | "CO" | "DM" | "DO" | "ET" | "GT" | "GU" | "HK" | "HN"
+        | "ID" | "IL" | "IN" | "IS" | "JM" | "JP" | "KE" | "KH" | "KR" | "LA" | "MH" | "MM" | "MO" | "MT" | "MX" | "MZ"
+        | "NI" | "NP" | "PA" | "PE" | "PH" | "PK" | "PR" | "PT" | "PY" | "SA" | "SG" | "SV" | "TH" | "TT" | "TW" | "UM"
+        | "US" | "VE" | "VI" | "WS" | "YE" | "ZA" | "ZW" => 6,
+        _ => 0,
+    }
+}
+
+/// The first weekday in the session's region, 0 Monday through 6 Sunday.
+pub fn week_start() -> u8 {
+    week_start_of(region())
+}
 
 impl Day {
     pub fn new(year: i32, month: u8, day: u8) -> Day {
@@ -77,9 +139,46 @@ impl Day {
         Day::from_number(self.number() + days)
     }
 
-    /// "Wednesday, November 18, 2026".
+    /// Names in Olo's language. The short names fit in a date field.
+    pub fn weekday_name(self, short: bool) -> &'static str {
+        words::tr((if short { &SHORT_WEEKDAYS } else { &WEEKDAYS })[self.weekday() as usize])
+    }
+
+    pub fn month_name(self, short: bool) -> &'static str {
+        words::tr((if short { &SHORT_MONTHS } else { &MONTHS })[(self.month as usize + 11) % 12])
+    }
+
+    pub fn month_year(self, short: bool) -> String {
+        let month = self.month_name(short);
+        let year = self.year;
+        if date_order() == DateOrder::YearMonthDay {
+            crate::tr!("{0} {1}", year, month)
+        } else {
+            format!("{month} {year}")
+        }
+    }
+
+    /// The date without a weekday, with month and day in regional order.
+    pub fn date(self, short: bool, with_year: bool) -> String {
+        self.date_in(date_order(), short, with_year)
+    }
+
+    fn date_in(self, order: DateOrder, short: bool, with_year: bool) -> String {
+        let (y, m, d) = (self.year, self.month, self.day);
+        let month = self.month_name(short || words::current().code == "ru");
+        match (order, with_year) {
+            (DateOrder::MonthDayYear, true) => format!("{month} {d}, {y}"),
+            (DateOrder::MonthDayYear, false) => format!("{month} {d}"),
+            (DateOrder::DayMonthYear, true) => crate::tr!("{0} {1} {2}", d, month, y),
+            (DateOrder::DayMonthYear, false) => crate::tr!("{1} {0}", month, d),
+            (DateOrder::YearMonthDay, true) => format!("{y:04}-{m:02}-{d:02}"),
+            (DateOrder::YearMonthDay, false) => format!("{m:02}-{d:02}"),
+        }
+    }
+
+    /// A full date including weekday, e.g. "Wednesday, November 18, 2026".
     pub fn said(self) -> String {
-        format!("{}, {} {}, {}", WEEKDAYS[self.weekday() as usize % 7], MONTHS[(self.month as usize + 11) % 12], self.day, self.year)
+        format!("{}, {}", self.weekday_name(false), self.date(false, true))
     }
 }
 
@@ -210,7 +309,7 @@ pub struct MonthGrid {
 impl MonthGrid {
     /// `year`'s `month` (1 to 12), with `today` marked.
     pub fn new(name: impl Into<SharedString>, year: i32, month: u8, today: Day) -> MonthGrid {
-        MonthGrid { name: name.into(), year, month: month.clamp(1, 12), today, chosen: None, marked: Rc::from([]), week_start: 0, on_pick: None, on_turn: None, compact: false }
+        MonthGrid { name: name.into(), year, month: month.clamp(1, 12), today, chosen: None, marked: Rc::from([]), week_start: week_start(), on_pick: None, on_turn: None, compact: false }
     }
 
     /// The days chosen: from the first to the last, both included.
@@ -295,7 +394,8 @@ impl IntoElement for MonthGrid {
         let first = Day::new(year, month, 1);
         // The grid starts on the week holding the 1st.
         let start = first.plus(-(((first.weekday() + 7 - week_start) % 7) as i64));
-        let key = style::key((year, month, today, chosen, &marked[..], week_start, compact));
+        let language = words::current().code;
+        let key = style::key((year, month, today, chosen, &marked[..], week_start, compact, language));
         let (pickable, turnable) = (on_pick.is_some(), on_turn.is_some());
         let mut element = canvas(move |g, b| {
             let p = theme::palette();
@@ -318,12 +418,13 @@ impl IntoElement for MonthGrid {
             let b = style::snap(g, Bounds { origin: point(b.left() + (b.size.width - px(WIDTH)) / 2.0, b.top()), size: size(px(WIDTH), px(height)) });
             crate::review::own_grid(g, b);
             // Its month and year; the arrows that turn it.
-            let title = format!("{} {year}", MONTHS[(month as usize + 11) % 12]);
+            let title = first.month_year(false);
             let mid = b.top() + px(TITLE / 2.0);
             // (On the grid's left edge, the edge what's above and below it
             // share: seven points in, it stood on an edge of its own:
             // Opus's look, 2026-11-29.)
-            let t = style::label(g, b.left(), mid, style::Align::Left, title.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::BOLD), text);
+            let available = WIDTH - if turnable { 2.0 * ARROW + m::TIGHT } else { 0.0 };
+            let t = style::label_fit(g, b.left(), mid, style::Align::Left, title.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::BOLD), text, px(available));
             g.agent(agent::Node { role: "Heading", name: Some(title.into()), bounds: t, enabled: true, ..Default::default() });
             if turnable {
                 for (i, (part, said)) in [(Part::Back, "Previous Month"), (Part::On, "Next Month")].into_iter().enumerate() {
@@ -341,8 +442,13 @@ impl IntoElement for MonthGrid {
             let top = b.top() + px(TITLE);
             for col in 0..7 {
                 let x = b.left() + px(col as f32 * COLUMN + COLUMN / 2.0);
-                let letter = &WEEKDAYS[((week_start as usize) + col) % 7][..1];
-                style::label(g, x, top + px(NAMES_MIDDLE), style::Align::Center, letter, style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL), quiet);
+                let day = start.plus(col as i64);
+                let short = day.weekday_name(true);
+                let initial = &short[..short.chars().next().map_or(0, char::len_utf8)];
+                let font = style::ui_font(FontWeight::NORMAL);
+                let caption = if language == "en" || style::text_width(short, style::SMALL_SIZE, font.clone()) > px(COLUMN - 2.0) { initial } else { short };
+                let bounds = style::label(g, x, top + px(NAMES_MIDDLE), style::Align::Center, caption, style::SMALL_SIZE, font, quiet);
+                g.agent(agent::Node::label(day.weekday_name(false), bounds));
             }
             let top = top + px(NAMES);
             for i in 0..WEEKS * 7 {
@@ -541,6 +647,25 @@ mod tests {
     }
 
     #[test]
+    fn locale_precedence_sets_date_order_and_first_weekday() {
+        let region = |all, clock, lang| environment_region(all, clock, lang).unwrap_or("DE");
+        for (all, clock, lang, order, first) in [
+            (Some("en_US.UTF-8"), Some("de_DE.UTF-8"), Some("ja_JP"), DateOrder::MonthDayYear, 6),
+            (None, Some("ja_JP.UTF-8"), Some("en_US"), DateOrder::YearMonthDay, 6),
+            (None, None, Some("fa_IR"), DateOrder::DayMonthYear, 5),
+            (None, Some("ar_AE"), Some("en_US"), DateOrder::DayMonthYear, 0),
+            (None, Some("en_AU"), Some("en_US"), DateOrder::DayMonthYear, 0),
+            (None, Some("dv_MV"), Some("en_US"), DateOrder::DayMonthYear, 4),
+            (Some("C.UTF-8"), Some("en_US"), Some("ja_JP"), DateOrder::DayMonthYear, 0),
+            (Some("POSIX"), None, Some("en_US"), DateOrder::DayMonthYear, 0),
+            (None, None, None, DateOrder::DayMonthYear, 0),
+        ] {
+            let named = region(all, clock, lang);
+            assert_eq!((DateOrder::of(named), week_start_of(named)), (order, first));
+        }
+    }
+
+    #[test]
     fn days_counted_and_named() {
         assert_eq!(Day::new(1970, 1, 1).number(), 0);
         assert_eq!(Day::new(2026, 11, 18).number(), 20_775);
@@ -551,7 +676,6 @@ mod tests {
         assert_eq!((Day::new(2026, 11, 18).weekday(), Day::new(2026, 11, 22).weekday(), Day::new(1970, 1, 1).weekday()), (2, 6, 3));
         assert_eq!(Day::new(2026, 12, 31).plus(1), Day::new(2027, 1, 1));
         assert_eq!(Day::new(2028, 3, 1).plus(-1), Day::new(2028, 2, 29));
-        assert_eq!(Day::new(2026, 11, 18).said(), "Wednesday, November 18, 2026");
         assert_eq!((turned(2026, 12, 1), turned(2026, 1, -1), turned(2026, 11, -23), turned(2026, 6, 0)), ((2027, 1), (2025, 12), (2024, 12), (2026, 6)));
     }
 }

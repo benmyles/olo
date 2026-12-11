@@ -24342,3 +24342,84 @@ De server heeft de wijziging geaccepteerd. Agenda haalt de gegevens opnieuw op o
 
 The reminder changed since it was saved.
 De herinnering is na het opslaan gewijzigd.
+
+January
+januari
+
+February
+februari
+
+March
+maart
+
+April
+april
+
+June
+juni
+
+July
+juli
+
+August
+augustus
+
+September
+september
+
+October
+oktober
+
+November
+november
+
+December
+december
+
+Tuesday
+dinsdag
+
+Wednesday
+woensdag
+
+Thursday
+donderdag
+
+Friday
+vrijdag
+
+Mon
+ma
+
+Tue
+di
+
+Wed
+wo
+
+Thu
+do
+
+Fri
+vr
+
+Sat
+za
+
+Sun
+zo
+
+{0} {1}
+{0} {1}
+
+{0} {1} {2}
+{0} {1} {2}
+
+{1} {0}
+{1} {0}
+
+Event
+Afspraak
+
+New Event
+Nieuwe afspraak

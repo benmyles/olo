@@ -346,14 +346,16 @@ pub fn view(v: &mut Calendar, cx: &mut Cx<Calendar>) -> Element {
                     .map(|col| layout::day_of(layout::day_number(first) + col as i32))
                     .map(|d| width(&d.day().to_string(), style::PLAIN_SIZE, &bold) + if d == v.today { 10.0 } else { 0.0 })
                     .fold(0.0, f32::max);
-                let names = |len: usize| (0..n).map(|col| width(&words::weekday_name(layout::day_of(layout::day_number(first) + col as i32))[..len], style::DETAIL_SIZE, &regular)).fold(0.0, f32::max);
+                let names = |name: fn(Date) -> &'static str| {
+                    (0..n).map(|col| width(name(layout::day_of(layout::day_number(first) + col as i32)), style::DETAIL_SIZE, &regular)).fold(0.0, f32::max)
+                };
                 let fits = |name: f32, gap: f32| EDGE + PAD + name + gap + numbers + PAD <= narrowest;
                 // ("W 18" centred in its column, with a little room each
                 // side: at its left inset it didn't fit a third of a
                 // screen's columns, and the names went.)
-                if fits(names(3), 6.0) {
+                if fits(names(words::weekday_short), 6.0) {
                     Heading::Short
-                } else if names(1) + 2.0 + numbers + 2.0 <= narrowest {
+                } else if names(words::weekday_initial) + 2.0 + numbers + 2.0 <= narrowest {
                     Heading::Initial
                 } else {
                     Heading::Number
@@ -374,10 +376,10 @@ pub fn view(v: &mut Calendar, cx: &mut Cx<Calendar>) -> Element {
                 let number = day.day().to_string();
                 let (name, gap) = match heading {
                     _ if n == 1 => (full.to_owned(), 6.0),
-                    Heading::Short => (full[..3].to_owned(), 6.0),
+                    Heading::Short => (words::weekday_short(day).to_owned(), 6.0),
                     // (Today's pill starts a point before its number: a
                     // wider gap, or "W" ran into it.)
-                    Heading::Initial => (full[..1].to_owned(), if day == v.today { 4.0 } else { 2.0 }),
+                    Heading::Initial => (words::weekday_initial(day).to_owned(), if day == v.today { 4.0 } else { 2.0 }),
                     Heading::Number => (String::new(), 0.0),
                 };
                 let col_w = f32::from(xs[col + 1] - xs[col]);

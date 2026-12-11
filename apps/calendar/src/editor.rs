@@ -233,7 +233,7 @@ pub enum Edit {
 
 impl Editor {
     pub fn open(o: Opening, to_main: Messenger<Msg>) -> WindowHandle<Editor> {
-        let name = if o.target == Target::New { "New Event" } else { "Event" };
+        let name = if o.target == Target::New { olo_kit::tr!("New Event") } else { olo_kit::tr!("Event") };
         olo_kit::open_window(WindowOptions::new(name, WIDTH, 420.0).dialog().fits_content(), move |cx| {
             let d = &o.draft;
             let field = |cx: &mut Cx<Editor>, name: &'static str, text: String, hint: &'static str| text_field(cx, |f| f.name(name).hint(hint).with_text(text));

@@ -24342,3 +24342,84 @@ Il server ha accettato la modifica. Calendario si aggiornerà per confermarla.
 
 The reminder changed since it was saved.
 Il promemoria è cambiato dopo il salvataggio.
+
+January
+gennaio
+
+February
+febbraio
+
+March
+marzo
+
+April
+aprile
+
+June
+giugno
+
+July
+luglio
+
+August
+agosto
+
+September
+settembre
+
+October
+ottobre
+
+November
+novembre
+
+December
+dicembre
+
+Tuesday
+martedì
+
+Wednesday
+mercoledì
+
+Thursday
+giovedì
+
+Friday
+venerdì
+
+Mon
+lun
+
+Tue
+mar
+
+Wed
+mer
+
+Thu
+gio
+
+Fri
+ven
+
+Sat
+sab
+
+Sun
+dom
+
+{0} {1}
+{0} {1}
+
+{0} {1} {2}
+{0} {1} {2}
+
+{1} {0}
+{1} {0}
+
+Event
+Evento
+
+New Event
+Nuovo evento

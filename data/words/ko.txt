@@ -24108,3 +24108,84 @@ The server accepted the change. Calendar will refresh to confirm it.
 
 The reminder changed since it was saved.
 저장한 뒤에 미리 알림이 변경되었습니다.
+
+January
+1월
+
+February
+2월
+
+March
+3월
+
+April
+4월
+
+June
+6월
+
+July
+7월
+
+August
+8월
+
+September
+9월
+
+October
+10월
+
+November
+11월
+
+December
+12월
+
+Tuesday
+화요일
+
+Wednesday
+수요일
+
+Thursday
+목요일
+
+Friday
+금요일
+
+Mon
+월
+
+Tue
+화
+
+Wed
+수
+
+Thu
+목
+
+Fri
+금
+
+Sat
+토
+
+Sun
+일
+
+{0} {1}
+{0}년 {1}
+
+{0} {1} {2}
+{0}일 {1} {2}년
+
+{1} {0}
+{0} {1}일
+
+Event
+일정
+
+New Event
+새 일정

@@ -24342,3 +24342,84 @@ El servidor aceptó el cambio. Calendario se actualizará para confirmarlo.
 
 The reminder changed since it was saved.
 El recordatorio ha cambiado desde que se guardó.
+
+January
+enero
+
+February
+febrero
+
+March
+marzo
+
+April
+abril
+
+June
+junio
+
+July
+julio
+
+August
+agosto
+
+September
+septiembre
+
+October
+octubre
+
+November
+noviembre
+
+December
+diciembre
+
+Tuesday
+martes
+
+Wednesday
+miércoles
+
+Thursday
+jueves
+
+Friday
+viernes
+
+Mon
+lun.
+
+Tue
+mar.
+
+Wed
+mié.
+
+Thu
+jue.
+
+Fri
+vie.
+
+Sat
+sáb.
+
+Sun
+dom.
+
+{0} {1}
+{0} {1}
+
+{0} {1} {2}
+{0} de {1} de {2}
+
+{1} {0}
+{1} de {0}
+
+Event
+Evento
+
+New Event
+Nuevo evento

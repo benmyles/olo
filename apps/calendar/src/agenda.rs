@@ -147,11 +147,7 @@ fn list(v: &mut Calendar, cx: &mut Cx<Calendar>, all: Vec<Line>, found: bool) ->
                     Line::Day(day) => {
                         let mid = row.bottom() - px(11.0);
                         // (Another year's says so: a search goes across them.)
-                        let said = if day.year() == v.today.year() {
-                            format!("{}, {} {}", words::weekday_name(day), words::month_name(day), day.day())
-                        } else {
-                            format!("{}, {} {}, {}", words::weekday_name(day), words::month_name(day), day.day(), day.year())
-                        };
+                        let said = words::named_day(day, false, day.year() != v.today.year());
                         let r = style::label(g, x0, mid, style::Align::Left, said.clone(), style::PLAIN_SIZE, bold.clone(), text);
                         g.agent(agent::Node { role: "Heading", name: Some(words::long_day(day).into()), bounds: r, enabled: true, ..Default::default() });
                         let note = match layout::day_number(day) - layout::day_number(v.today) {

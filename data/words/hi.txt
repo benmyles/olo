@@ -24342,3 +24342,84 @@ The server accepted the change. Calendar will refresh to confirm it.
 
 The reminder changed since it was saved.
 सहेजने के बाद रिमाइंडर बदल गया है।
+
+January
+जनवरी
+
+February
+फ़रवरी
+
+March
+मार्च
+
+April
+अप्रैल
+
+June
+जून
+
+July
+जुलाई
+
+August
+अगस्त
+
+September
+सितंबर
+
+October
+अक्टूबर
+
+November
+नवंबर
+
+December
+दिसंबर
+
+Tuesday
+मंगलवार
+
+Wednesday
+बुधवार
+
+Thursday
+गुरुवार
+
+Friday
+शुक्रवार
+
+Mon
+सोम
+
+Tue
+मंगल
+
+Wed
+बुध
+
+Thu
+गुरु
+
+Fri
+शुक्र
+
+Sat
+शनि
+
+Sun
+रवि
+
+{0} {1}
+{0} {1}
+
+{0} {1} {2}
+{0} {1} {2}
+
+{1} {0}
+{1} {0}
+
+Event
+इवेंट
+
+New Event
+नया इवेंट
