@@ -50,7 +50,10 @@ pub const FOOT: f32 = m::CONTROL_HEIGHT + 2.0 * m::WINDOW_INSET;
 /// The due the day and time fields say; or what's wrong with them.
 pub fn read_due(v: &ToDoApp, cx: &Cx<ToDoApp>) -> Result<Option<When>, String> {
     let (day, time) = (v.due_day.read(cx).text().to_owned(), v.due_time.read(cx).text().to_owned());
-    quick::fields(&day, &time, &v.now, v.month_first).map_err(|which| match which {
+    let shown_day = mini::Day::parse_date(&day)
+        .and_then(|d| jiff::civil::Date::new(d.year.try_into().ok()?, d.month as i8, d.day as i8).ok())
+        .map(|d| d.to_string());
+    quick::fields(shown_day.as_deref().unwrap_or(&day), &time, &v.now, v.month_first).map_err(|which| match which {
         quick::Field::Day => olo_kit::tr!("“{}” isn’t a day I can read: try tomorrow, Friday, Nov 21 or 2026-11-21.", day.trim()),
         quick::Field::Time => olo_kit::tr!("“{}” isn’t a time I can read: try 14:30 or 2:30 PM.", time.trim()),
     })
@@ -120,9 +123,6 @@ pub fn link_name(uri: &str) -> String {
     bare.trim_end_matches('/').to_owned()
 }
 
-fn day_of(d: jiff::civil::Date) -> mini::Day {
-    mini::Day::new(i32::from(d.year()), d.month() as u8, d.day() as u8)
-}
 
 /// A line across the pane, between its groups.
 fn rule() -> Element {
@@ -359,7 +359,7 @@ pub fn pane(v: &mut ToDoApp, alone: bool, width: f32, height: f32, cx: &mut Cx<T
             let d = due_day.unwrap_or(today);
             (i32::from(d.year()), d.month() as u8)
         });
-        let mut month = MonthGrid::new("Due Day", shown.0, shown.1, day_of(today))
+        let mut month = MonthGrid::new("Due Day", shown.0, shown.1, words::kit_day(today))
             .on_pick(cx.listener(|v: &mut ToDoApp, d: &mini::Day, cx| {
                 let Ok(day) = jiff::civil::Date::new(d.year as i16, d.month as i8, d.day as i8) else { return };
                 // (Its time, where it has one, stays.)
@@ -378,7 +378,7 @@ pub fn pane(v: &mut ToDoApp, alone: bool, width: f32, height: f32, cx: &mut Cx<T
                 cx.invalidate();
             }));
         if let Some(d) = due_day {
-            month = month.chosen(day_of(d), day_of(d));
+            month = month.chosen(words::kit_day(d), words::kit_day(d));
         }
         // (In a well as wide as the fields over it, as their own are: a
         // month loose on the pane's ground read as stray text.)

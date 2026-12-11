@@ -486,8 +486,13 @@ pub fn date(text: &str, today: Date, month_first: bool) -> Option<Date> {
         "yesterday" => return Some(after(-1)),
         _ => {}
     }
-    if let Ok(d) = text.parse::<Date>() {
-        return Some(d);
+    if let Ok(date) = text.parse::<Date>() {
+        return Some(date);
+    }
+    if let Some(day) = words::Day::parse_date(text)
+        && let Ok(date) = Date::new(day.year.try_into().ok()?, day.month as i8, day.day as i8)
+    {
+        return Some(date);
     }
     let words: Vec<&str> = text.split(|c: char| c.is_whitespace() || c == ',').filter(|w| !w.is_empty()).collect();
     // A weekday alone: the next one (today's own name: a week on).

@@ -165,15 +165,53 @@ impl Day {
 
     fn date_in(self, order: DateOrder, short: bool, with_year: bool) -> String {
         let (y, m, d) = (self.year, self.month, self.day);
+        let year = if y < 0 { format!("-{:04}", y.unsigned_abs()) } else { format!("{y:04}") };
         let month = self.month_name(short || words::current().code == "ru");
         match (order, with_year) {
-            (DateOrder::MonthDayYear, true) => format!("{month} {d}, {y}"),
+            (DateOrder::MonthDayYear, true) => format!("{month} {d}, {year}"),
             (DateOrder::MonthDayYear, false) => format!("{month} {d}"),
-            (DateOrder::DayMonthYear, true) => crate::tr!("{0} {1} {2}", d, month, y),
+            (DateOrder::DayMonthYear, true) => crate::tr!("{0} {1} {2}", d, month, year),
             (DateOrder::DayMonthYear, false) => crate::tr!("{1} {0}", month, d),
-            (DateOrder::YearMonthDay, true) => format!("{y:04}-{m:02}-{d:02}"),
+            (DateOrder::YearMonthDay, true) => format!("{year}-{m:02}-{d:02}"),
             (DateOrder::YearMonthDay, false) => format!("{m:02}-{d:02}"),
         }
+    }
+
+    /// Read a date as `date` with a year shows it, or an ISO date.
+    pub fn parse_date(text: &str) -> Option<Self> {
+        Self::parse_date_in(text, date_order())
+    }
+
+    fn parse_date_in(text: &str, order: DateOrder) -> Option<Self> {
+        use chrono::{Datelike, NaiveDate};
+        let normal = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase();
+        let text = normal(text);
+        let unsigned = text.trim_start_matches(['-', '+']);
+        if unsigned.len() == 10 && unsigned.as_bytes()[4] == b'-' && unsigned.as_bytes()[7] == b'-'
+            && let Ok(date) = text.parse::<NaiveDate>()
+        {
+            return Some(Self::new(date.year(), date.month() as u8, date.day() as u8));
+        }
+        for month in 1..=12 {
+            for short in [true, false] {
+                let name = normal(Self::new(2000, month, 1).month_name(short || words::current().code == "ru"));
+                for (at, _) in text.match_indices(&name) {
+                    let mut parts = [&text[..at], &text[at + name.len()..]].into_iter()
+                        .flat_map(|part| part.split(|c: char| !c.is_ascii_digit() && c != '-').filter(|part| !part.is_empty()));
+                    if let (Some(day), Some(year), None) = (parts.next(), parts.next(), parts.next())
+                        && year.trim_start_matches('-').len() >= 4
+                        && let (Ok(day), Ok(year)) = (day.parse::<u8>(), year.parse::<i32>())
+                        && NaiveDate::from_ymd_opt(year, month.into(), day.into()).is_some()
+                    {
+                        let date = Self::new(year, month, day);
+                        if normal(&date.date_in(order, short, true)) == text {
+                            return Some(date);
+                        }
+                    }
+                }
+            }
+        }
+        None
     }
 
     /// A full date including weekday, e.g. "Wednesday, November 18, 2026".
@@ -663,6 +701,18 @@ mod tests {
             let named = region(all, clock, lang);
             assert_eq!((DateOrder::of(named), week_start_of(named)), (order, first));
         }
+    }
+
+    #[test]
+    fn a_date_as_shown_can_be_typed_back() {
+        let leap = Day::new(2028, 2, 29);
+        for order in [DateOrder::MonthDayYear, DateOrder::DayMonthYear, DateOrder::YearMonthDay] {
+            for short in [false, true] {
+                assert_eq!(Day::parse_date_in(&leap.date_in(order, short, true), order), Some(leap));
+            }
+        }
+        assert_eq!(Day::parse_date_in("Feb 29, 2027", DateOrder::MonthDayYear), None);
+        assert_eq!(Day::parse_date_in("26-12-03", DateOrder::DayMonthYear), None);
     }
 
     #[test]

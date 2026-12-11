@@ -5270,7 +5270,9 @@ it.
   `on_pick` reports the day clicked and `on_turn` the month requested.
   `month::Day` is a plain day (`number()` counts days from 1970).
   `said` formats a full date, `date` can use short month names and omit
-  the year, and `month_year` formats a month heading. `month::turned`
+  the year, and `month_year` formats a month heading. `parse_date`
+  reads the displayed date with its year, or an ISO date. Calendar and
+  To-Do use it alongside their existing typed-date input. `month::turned`
   changes the displayed month. 168 × 177 points
   (`month::WIDTH`, `HEIGHT`); `compact(true)` sets its weeks 19 points
   apart (`COMPACT_ROW`, `COMPACT_HEIGHT`) for a panel short of room
