@@ -200,9 +200,10 @@ fn list(v: &mut Calendar, cx: &mut Cx<Calendar>, all: Vec<Line>, found: bool) ->
                         // far as there's room. (A third of a screen cut the
                         // titles to "Sa…" for names the mark's colour says
                         // already: Opus's and Neon's reviews, 2026-11-28.)
+                        let baseline = style::baseline_at(g, mid, style::PLAIN_SIZE);
                         let calendar = v.book.cals.get(s.cal).map(|c| c.kept.name.clone()).unwrap_or_default();
                         let c = if names_shown(f32::from(right - x)) {
-                            style::label(g, right, mid, style::Align::Right, calendar.clone(), style::SMALL_SIZE, regular.clone(), dim)
+                            style::label_on_baseline(g, right, baseline, style::Align::Right, calendar.clone(), style::SMALL_SIZE, regular.clone(), dim)
                         } else {
                             Bounds { origin: point(right + px(m::SPACING), mid), size: olo_kit::size(px(0.0), px(0.0)) }
                         };
@@ -214,7 +215,7 @@ fn list(v: &mut Calendar, cx: &mut Cx<Calendar>, all: Vec<Line>, found: bool) ->
                             style::label_on_baseline_fit(
                                 g,
                                 after,
-                                style::baseline_at(g, mid, style::PLAIN_SIZE),
+                                baseline,
                                 style::Align::Left,
                                 s.location.to_string(),
                                 style::SMALL_SIZE,

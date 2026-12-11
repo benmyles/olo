@@ -93,7 +93,7 @@ pub const GUEST_MARK: f32 = m::TIGHT + 10.0 + m::SPACING;
 /// preview pane's (`preview.rs`).
 pub fn guest_rows(guests: Vec<Guest>) -> Element {
     let tall = guests.len() as f32 * m::LIST_ROW;
-    let key = style::key(&guests);
+    let key = style::key((&guests, olo_kit::words::current().code));
     let rows = canvas(move |g, b| {
         let p = theme::palette();
         let (text, quiet) = (style::c(p.document_text), style::secondary_text(&p));
@@ -113,9 +113,10 @@ pub fn guest_rows(guests: Vec<Guest>) -> Element {
             }
             let x = row.left() + px(GUEST_MARK);
             let note = guest.note();
-            let noted = style::label(g, row.right() - px(m::TIGHT), mid, style::Align::Right, note.clone(), style::SMALL_SIZE, regular.clone(), quiet);
+            let baseline = style::baseline_at(g, mid, style::PLAIN_SIZE);
+            let noted = style::label_on_baseline(g, row.right() - px(m::TIGHT), baseline, style::Align::Right, note.clone(), style::SMALL_SIZE, regular.clone(), quiet);
             let room = (if note.is_empty() { row.right() - px(m::TIGHT) } else { noted.left() - px(m::SPACING) } - x).max(px(0.0));
-            style::label_fit(g, x, mid, style::Align::Left, guest.name.clone(), style::PLAIN_SIZE, regular.clone(), text, room);
+            style::label_on_baseline_fit(g, x, baseline, style::Align::Left, guest.name.clone(), style::PLAIN_SIZE, regular.clone(), text, room);
             let said: Vec<&str> = [guest.name.as_str(), note.as_str(), guest.answered()].into_iter().filter(|w| !w.is_empty()).collect();
             g.agent(agent::Node { role: "ListItem", name: Some(said.join(", ").into()), bounds: row, enabled: true, ..Default::default() });
         }
