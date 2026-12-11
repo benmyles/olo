@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-11
 
+### Display when the boot GPU is unknown
+
+*20:32* — Display lists both GPUs and what each drives when Linux does not identify the boot GPU. This test desktop uses a Radeon 890M and a GeForce RTX 4060.
+
+![Display when the boot GPU is unknown](2026-12-11/203229-display-when-the-boot-gpu-is-unknown.png)
+
 ### Authentication dialogs wrap long PAM messages
 
 *20:21* — The polkit dialog shows the full error. Terminal and Deskbar use the same answer field, with long prompts above it and notes or errors below it.
@@ -18,22 +24,6 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Armada’s message bar keeps the caret on the clicked line](2026-12-11/201936-armada-s-message-bar-keeps-the-caret-on-the-clic.png)
 
-### Vault fill identifies the unavailable accessibility bus
-
-*20:05*
-
-![Vault fill identifies the unavailable accessibility bus](2026-12-11/200506-vault-fill-identifies-the-unavailable-accessibil.png)
-
-### Vault fill before the missing accessibility bus was reported
-
-*20:05*
-
-![Vault fill before the missing accessibility bus was reported](2026-12-11/200506-vault-fill-before-the-missing-accessibility-bus-.png)
-### Display when the boot GPU is unknown
-
-*20:32* — Display lists both GPUs and what each drives when Linux does not identify the boot GPU. This test desktop uses a Radeon 890M and a GeForce RTX 4060.
-
-![Display when the boot GPU is unknown](2026-12-11/203229-display-when-the-boot-gpu-is-unknown.png)
 ### Launch Lead shows the folder from home
 
 *20:12* — Armada displays ~/src/website and expands it when the person launches the lead.
@@ -45,6 +35,18 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *20:12* — The previous folder format shown with Dana's made-up home.
 
 ![Launch Lead with an absolute folder](2026-12-11/201251-launch-lead-with-an-absolute-folder.png)
+
+### Vault fill identifies the unavailable accessibility bus
+
+*20:05*
+
+![Vault fill identifies the unavailable accessibility bus](2026-12-11/200506-vault-fill-identifies-the-unavailable-accessibil.png)
+
+### Vault fill before the missing accessibility bus was reported
+
+*20:05*
+
+![Vault fill before the missing accessibility bus was reported](2026-12-11/200506-vault-fill-before-the-missing-accessibility-bus-.png)
 
 ### Long messages in the authentication dialog
 
