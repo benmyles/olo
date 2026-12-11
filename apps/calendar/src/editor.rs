@@ -16,7 +16,7 @@ use olo_kit::{
 };
 
 use crate::{
-    Msg,
+    Deletion, Msg,
     edit::{self, Draft, REMINDERS, Repeat},
     words,
 };
@@ -169,6 +169,7 @@ pub struct Opening {
     pub invitation: Option<Invitation>,
     /// The organizer can change the event fields.
     pub editable: bool,
+    pub deletion: Option<Deletion>,
     /// Who's invited is the person's to say (a new event, or one they
     /// organize): the guests' addresses now. None: someone else's.
     pub invite: Option<Vec<String>>,
@@ -206,6 +207,7 @@ pub struct Editor {
     going: Option<Answer>,
     invitation: Option<Invitation>,
     editable: bool,
+    deletion: Option<Deletion>,
     guests_scroll: ScrollHandle,
     /// The notes' scroll view: they're as tall as their lines in it.
     notes_scroll: ScrollHandle,
@@ -296,6 +298,7 @@ impl Editor {
                 going: o.invitation.as_ref().map(|i| i.answer),
                 invitation: o.invitation.clone(),
                 editable: o.editable,
+                deletion: o.deletion,
                 guests_scroll: ScrollHandle::new(),
                 notes_scroll,
                 invite,
@@ -459,12 +462,12 @@ impl View for Editor {
                 }
                 Err(wrong) => self.wrong = Some(wrong),
             },
-            Edit::Delete if self.editable => {
-                self.to_main.send(Msg::Delete(Box::new(self.target.clone())));
+            Edit::Delete => {
+                let Some(deletion) = self.deletion.take() else { return };
+                self.to_main.send(Msg::Delete(Box::new(deletion)));
                 cx.close_window();
                 return;
             }
-            Edit::Delete => return,
             Edit::Cancel => {
                 cx.close_window();
                 return;
@@ -563,7 +566,7 @@ impl View for Editor {
         }
         let wide = button_width("Cancel", false).max(button_width("Save", false)).max(button_width("Delete", false));
         let mut buttons = div().w_full().mt(px(m::TIGHT)).flex().flex_row().items_center();
-        if existing && self.editable {
+        if self.deletion.is_some() {
             buttons = buttons.child(Button::new("Delete").id("delete").min_width(wide).on_click(cx.msg(Edit::Delete)));
         }
         buttons = buttons.child(div().flex_1()).child(

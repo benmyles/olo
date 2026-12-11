@@ -29343,6 +29343,13 @@ couldn't confirm the change and refreshes. Undo and Redo restore
 participation and alarms on the current event. They compare the
 relative alarms by their times, so a server can rewrite the alarm's
 text without preventing Undo.
+
+A guest can delete their own invitation from the event window or the
+Edit menu. Only This One adds an `EXDATE` and removes that occurrence's
+override without changing the organizer's sequence. All of Them
+deletes the guest's resource. A scheduling server sends the decline.
+Deletion and Undo use the calendar's account as well as its address.
+
 The event's window lists the guests (`editor::Guest`,
 `guest_list`): who asked first, then the person, then the others by
 name, each with a mark for their answer (a check, a cross:

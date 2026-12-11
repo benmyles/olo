@@ -39,7 +39,7 @@ use std::{
 };
 
 use jiff::{Zoned, civil::Date, tz::TimeZone};
-use olo_calendar::{dav, event::{GuestEdit, GuestUndo}};
+use olo_calendar::{dav, event::{GuestEdit, GuestUndo, When}};
 use olo_kit::{
     Cx, Element, ScrollHandle, View, WindowOptions,
     due::Due,
@@ -187,7 +187,7 @@ pub enum Msg {
     New(jiff::civil::DateTime, bool),
     /// The editor's Save, and its Delete.
     Save(Box<editor::Saving>),
-    Delete(Box<editor::Target>),
+    Delete(Box<Deletion>),
     /// The answer to "only this one, or all?" (or "delete it?").
     Asked(Option<usize>),
     /// Something written to a calendar's server (its account, the
@@ -229,8 +229,9 @@ pub const FOUND_MOST: usize = 500;
 /// address, or an event taken out again.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Change {
-    /// The calendar's address.
+    /// The calendar and account changed.
     calendar: String,
+    account: String,
     back: Back,
     /// Its own number: a card's Undo takes back its own step, never
     /// another of the same name (Astra's review).
@@ -246,7 +247,7 @@ enum Back {
     /// The new event with this UID, gone again (its address isn't known
     /// until it's written).
     RemoveNew(String),
-    Reply { account: String, href: String, statuses: Vec<GuestUndo> },
+    Reply { href: String, statuses: Vec<GuestUndo> },
 }
 
 #[derive(Debug, Clone)]
@@ -329,8 +330,19 @@ enum Waiting {
     /// wrote there (Astra's review).
     Save(editor::Saving, Option<u64>, String),
     /// A repeating event's occurrence: only it, or all.
-    DeleteWhich(editor::Target, Option<u64>, String),
+    DeleteWhich(Deletion, Option<u64>),
     GuestSave(editor::Invitation, GuestEdit),
+}
+
+/// An event to delete, tied to the calendar's account across refreshes.
+#[derive(Debug, Clone)]
+pub struct Deletion {
+    account: String,
+    calendar: String,
+    href: String,
+    id: Option<When>,
+    title: String,
+    guest: bool,
 }
 
 pub struct Calendar {
@@ -676,6 +688,7 @@ impl Calendar {
             clock: None,
             guests: Vec::new(),
             invitation: None,
+            deletion: None,
             editable: true,
             invite: Some(Vec::new()),
         };
@@ -827,19 +840,11 @@ impl Calendar {
                 self.writing_for = for_;
                 self.save_event(saving, c == 2, cx);
             }
-            (Some(Waiting::DeleteWhich(mut target, for_, href)), Some(c @ (1 | 2))) => {
-                let Some(cal) = self.book.cals.iter().position(|k| k.kept.href == href) else { return self.gone_meanwhile(for_) };
-                if !self.book.cals[cal].kept.writable {
-                    return self.read_only_meanwhile(for_, cx);
-                }
-                if let editor::Target::Existing { cal: at, .. } = &mut target {
-                    *at = cal;
-                }
-                self.writing_for = for_;
-                self.delete_event(target, c == 2, cx);
+            (Some(Waiting::DeleteWhich(target, for_)), Some(c @ (1 | 2))) => {
+                self.delete_event(target, c == 2, for_, cx);
             }
             (Some(Waiting::GuestSave(invitation, edit)), Some(scope @ (1 | 2))) => self.write_guest_save(invitation, edit, scope == 2, cx),
-            (Some(Waiting::Save(_, Some(id), _) | Waiting::DeleteWhich(_, Some(id), _)), _) => self.set_proposal(id, assistant::State::Cancelled),
+            (Some(Waiting::Save(_, Some(id), _) | Waiting::DeleteWhich(_, Some(id))), _) => self.set_proposal(id, assistant::State::Cancelled),
             _ => {}
         }
     }
@@ -1077,12 +1082,10 @@ impl Calendar {
                 _ => assistant::State::Failed(olo_kit::words::tr("That event can't be changed here.").into()),
             },
             assistant::Change::Delete { .. } => {
-                let shown = self.shown.iter().find(|s| s.key() == *key);
-                let target = shown.map(|s| editor::Target::Existing { cal: s.cal, href: s.href.to_string(), id: s.id.clone(), from: s.start, repeats: s.repeats });
-                let title = shown.map(|s| s.title.to_string()).unwrap_or_default();
+                let target = self.opening_of(key).and_then(|opening| opening.deletion);
                 match target {
                     Some(target) => {
-                        self.ask_delete(target, &title, Some(id), cx);
+                        self.ask_delete(target, Some(id), cx);
                         assistant::State::Doing
                     }
                     None => assistant::State::Failed(olo_kit::words::tr("That event can't be deleted here.").into()),
@@ -1271,8 +1274,15 @@ impl Calendar {
         // organizes it (and it can be written): the guests there are,
         // by address, without themselves.
         let editable = own.writable && event.organizer.as_ref().is_none_or(|o| is_me(&o.address)) && invitation.is_none();
+        let deletion = if let Some(guest) = &invitation {
+            Some(Deletion { account: guest.account.clone(), calendar: guest.calendar.clone(), href: guest.href.clone(),
+                id: guest.id.clone(), title: guest.title.clone(), guest: true })
+        } else {
+            editable.then(|| Deletion { account: own.account.clone(), calendar: own.href.clone(), href: shown.href.to_string(),
+                id: shown.id.clone().filter(|_| shown.repeats), title: shown.title.to_string(), guest: false })
+        };
         let invite = editable.then(|| event.attendees.iter().filter(|p| !is_me(&p.address)).map(|p| p.address.clone()).collect());
-        Some(editor::Opening { target, draft, calendars: vec![(shown.cal, name)], calendar: 0, today: self.today, h24: self.h24, month_first: month_first(), clock, guests, invitation, editable, invite })
+        Some(editor::Opening { target, draft, calendars: vec![(shown.cal, name)], calendar: 0, today: self.today, h24: self.h24, month_first: month_first(), clock, guests, invitation, editable, invite, deletion })
     }
 
     fn open_editor(&mut self, opening: editor::Opening, cx: &mut Cx<Self>) {
@@ -1328,8 +1338,8 @@ impl Calendar {
         } else if let Some(back) = back {
             self.tokens += 1;
             let token = self.tokens;
-            let calendar = c.kept.href.clone();
-            self.record(purpose, name, Change { calendar, back, token });
+            let (calendar, account) = (c.kept.href.clone(), c.kept.account.clone());
+            self.record(purpose, name, Change { calendar, account, back, token });
             // (A card's change: the step it made, by its number, for its
             // card's Undo; its change taken back, none.)
             if let Some(id) = self.writing_for
@@ -1382,8 +1392,7 @@ impl Calendar {
 
     /// A step taken back (`redo`: made again): written as a change is.
     fn undo_step(&mut self, step: olo_kit::undo::Step<Change>, redo: bool, cx: &mut Cx<Self>) {
-        let Some(cal) = self.book.cals.iter().position(|c| c.kept.href == step.change.calendar &&
-            match &step.change.back { Back::Reply { account, .. } => &c.kept.account == account, _ => true }) else { return };
+        let Some(cal) = self.book.cals.iter().position(|c| c.kept.href == step.change.calendar && c.kept.account == step.change.account) else { return };
         let job = match step.change.back {
             Back::Put(href, ics) => sync::Job::PutBack(href, ics),
             Back::Remove(href) => sync::Job::Remove(href),
@@ -1391,7 +1400,7 @@ impl Calendar {
                 Some(stored) => sync::Job::Remove(stored.href.clone()),
                 None => return,
             },
-            Back::Reply { href, statuses, .. } => sync::Job::Reply(href, sync::Reply::Restore(statuses)),
+            Back::Reply { href, statuses } => sync::Job::Reply(href, sync::Reply::Restore(statuses)),
         };
         self.selected = None;
         self.naming = Some((step.name, if redo { olo_kit::undo::Purpose::Redo } else { olo_kit::undo::Purpose::Undo }));
@@ -1460,53 +1469,42 @@ impl Calendar {
         }
     }
 
-    fn delete_event(&mut self, target: editor::Target, only_this: bool, cx: &mut Cx<Self>) {
-        let editor::Target::Existing { cal, href, id, .. } = target else { return };
+    fn delete_event(&mut self, target: Deletion, only_this: bool, for_: Option<u64>, cx: &mut Cx<Self>) {
+        let Some(cal) = self.book.cals.iter().position(|c| c.kept.href == target.calendar && c.kept.account == target.account) else {
+            return self.gone_meanwhile(for_);
+        };
         let zone = self.zone.clone();
-        let job = match id.filter(|_| only_this) {
-            Some(id) => sync::Job::Change(href, Box::new(move |c| edit::remove_one(c, &id, &zone))),
-            None => sync::Job::Remove(href),
+        let job = match target.id.filter(|_| only_this) {
+            Some(id) => {
+                let guest = target.guest;
+                self.naming = Some((olo_kit::words::tr("Delete").to_owned(), olo_kit::undo::Purpose::Do));
+                sync::Job::Change(target.href, Box::new(move |c| edit::remove_one(c, &id, &zone, guest)))
+            }
+            None => sync::Job::Remove(target.href),
         };
         self.selected = None;
+        self.writing_for = for_;
         self.write(cal, job, cx);
     }
 
-    /// The occurrence selected, as the editor's target.
-    fn selected_target(&self) -> Option<(editor::Target, String)> {
-        let key = self.selected.as_ref()?;
-        let shown = self.shown.iter().find(|s| s.key() == *key)?;
-        Some((editor::Target::Existing { cal: shown.cal, href: shown.href.to_string(), id: shown.id.clone(), from: shown.start, repeats: shown.repeats }, shown.title.to_string()))
+    fn selected_deletion(&self) -> Option<Deletion> {
+        self.opening_of(self.selected.as_ref()?)?.deletion
     }
 
-    /// Delete what `target` names: a repeating event's occurrence once
-    /// the person has said which of it (only it, or all); anything else
-    /// at once, with no asking (Edit ▸ Undo brings it back).
-    fn ask_delete(&mut self, target: editor::Target, title: &str, for_: Option<u64>, cx: &mut Cx<Self>) {
-        let editor::Target::Existing { id, repeats, .. } = &target else { return };
-        let asked = cx.msg_with(|choice: &Option<usize>| Msg::Asked(*choice));
-        if *repeats && id.is_some() {
-            let href = match &target {
-                editor::Target::Existing { cal, .. } => self.book.cals.get(*cal).map(|c| c.kept.href.clone()).unwrap_or_default(),
-                editor::Target::New => String::new(),
-            };
-            // (Another's question open: asked after it.)
-            if self.waiting.is_some() {
-                self.asking_next.push_back(Waiting::DeleteWhich(target, for_, href));
-                return;
-            }
-            self.waiting = Some(Waiting::DeleteWhich(target, for_, href));
-            olo_kit::widgets::open_alert(
-                cx,
-                "Calendar",
-                "warning",
-                &olo_kit::tr!("“{}” repeats. Delete only this one, or every one of them?", title),
-                &["Cancel", "All of Them", "Only This One"],
-                asked,
-            );
-        } else {
-            self.writing_for = for_;
-            self.delete_event(target, false, cx);
+    /// Delete an occurrence or the whole event as the person chooses.
+    fn ask_delete(&mut self, target: Deletion, for_: Option<u64>, cx: &mut Cx<Self>) {
+        if target.id.is_none() {
+            return self.delete_event(target, false, for_, cx);
         }
+        if self.waiting.is_some() {
+            self.asking_next.push_back(Waiting::DeleteWhich(target, for_));
+            return;
+        }
+        let title = if target.title.trim().is_empty() { olo_kit::words::tr("this event") } else { &target.title };
+        let question = olo_kit::tr!("“{}” repeats. Delete only this one, or every one of them?", title);
+        self.waiting = Some(Waiting::DeleteWhich(target, for_));
+        let asked = cx.msg_with(|choice: &Option<usize>| Msg::Asked(*choice));
+        olo_kit::widgets::open_alert(cx, "Calendar", "warning", &question, &["Cancel", "All of Them", "Only This One"], asked);
     }
 
     fn save(&self) {
@@ -2162,14 +2160,7 @@ impl View for Calendar {
             Msg::New(start, all_day) => self.open_new(start, all_day, cx),
             // (A repeating event's occurrence asks which of it first.)
             Msg::Save(saving) => self.save_asked(*saving, None, cx),
-            Msg::Delete(target) => {
-                let title = match &*target {
-                    editor::Target::Existing { cal, href, .. } => self.book.cals.get(*cal).and_then(|c| c.events.iter().find(|s| s.href == *href)).map(|s| s.event.summary.clone()).unwrap_or_default(),
-                    editor::Target::New => return,
-                };
-                let title = if title.trim().is_empty() { olo_kit::words::tr("this event").to_owned() } else { title };
-                self.ask_delete(*target, &title, None, cx);
-            }
+            Msg::Delete(target) => self.ask_delete(*target, None, cx),
             // (Only This One is Return's: the smaller change. A proposal's
             // write carries its card; Cancel there dismisses its card, its
             // change not made: it said "Changed" before the person had
@@ -2184,16 +2175,7 @@ impl View for Calendar {
                     match next {
                         Waiting::Save(saving, for_, _) => self.save_asked(saving, for_, cx),
                         Waiting::GuestSave(invitation, edit) => self.ask_guest_save(invitation, edit, cx),
-                        Waiting::DeleteWhich(target, for_, _) => {
-                            let title = match &target {
-                                editor::Target::Existing { cal, href, .. } => {
-                                    self.book.cals.get(*cal).and_then(|c| c.events.iter().find(|s| s.href == *href)).map(|s| s.event.summary.clone()).unwrap_or_default()
-                                }
-                                editor::Target::New => String::new(),
-                            };
-                            let title = if title.trim().is_empty() { olo_kit::words::tr("this event").to_owned() } else { title };
-                            self.ask_delete(target, &title, for_, cx);
-                        }
+                        Waiting::DeleteWhich(target, for_) => self.ask_delete(target, for_, cx),
                     }
                 }
             }
@@ -2230,7 +2212,8 @@ impl View for Calendar {
                     self.tokens += 1;
                     self.record(step.purpose, step.name, Change {
                         calendar: cal.kept.href.clone(),
-                        back: Back::Reply { account: account.clone(), href: step.href, statuses: statuses.clone() },
+                        account: account.clone(),
+                        back: Back::Reply { href: step.href, statuses: statuses.clone() },
                         token: self.tokens,
                     });
                 }
@@ -2287,8 +2270,8 @@ impl View for Calendar {
                 self.open_event(&key, cx);
             }
             "delete-event" => {
-                let Some((target, title)) = self.selected_target() else { return false };
-                self.ask_delete(target, &title, None, cx);
+                let Some(target) = self.selected_deletion() else { return false };
+                self.ask_delete(target, None, cx);
             }
             // (⌘F: the caret in the search field.)
             "find" => self.search.update(cx, |f, cx| f.focus(cx)),
