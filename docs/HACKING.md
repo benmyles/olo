@@ -25404,7 +25404,26 @@ screens not running (six stopped screens' were left, 31 MB, until
 2026-11-18). `record::index` reads the records'
 heads, `frame_at` builds the screen as it was at a time from its
 keyframe; `history NAME --look N [OUT.png]` writes it as it was when
-action N ended. In the window, History (a tab beside Live and Stats;
+action N ended.
+
+Clear History requires a stopped screen. A running screen gets
+`Stop the screen first, then clear its history.` and exit 1. The
+recorder holds its lock until it finishes writing. Once it stops,
+Clear History removes the action log, recording segments, automatic
+action and Look screenshots under `pictures/`, the recorder's last
+capture, and the default `history --look` pictures in the runtime
+folder. The History and Live views discard their retained frames. Stats
+reads the action log and keeps no pictures of its own. Clear History
+leaves exported files and videos made with `record-video` alone,
+including recordings that went to the Videos folder by default.
+
+Delete erases that history first, then moves the remaining screen
+folder, including its Chrome profile and settings, to Trash. A purge
+error or changed confirmation stamp keeps the screen folder in place.
+Armada requires the host helper to advertise `history-purge` before
+it offers that confirmation.
+
+In the window, History (a tab beside Live and Stats;
 `replay.rs`) lists its actions as they come: a worker follows the
 history's folder (`olo_kit::watch`) and reads only what was added
 (`history::Reader`, from where it last read to the end of its last
@@ -25514,10 +25533,9 @@ NAME`, which take it out of the archive too). Before, one made with New
 Screen and stopped before an agent did anything on it went from the
 list altogether. Archived screens (stopped ones, `history::archived`,
 an `archived` mark beside the history) are listed under Archived
-unless View ▸ Show Archived is turned off; Delete moves each screen's
-folder (its history, recordings, title, Chrome profile and the
-passwords shared with it) to the Trash (`history::trash`,
-`olo_xdg::trash::move_to_trash`, with its .trashinfo to put it back).
+unless View ▸ Show Archived is turned off. Delete erases the history
+and recordings, then moves the screen's remaining files (its title,
+Chrome profile and shared passwords) to Trash with a `.trashinfo` file.
 The same for agents: `olo-screen list` gives each screen's `state`
 (running, stopped, archived; a stopped one with its kept size),
 `archive`, `unarchive` (`screens::archive`, a running one refused) and

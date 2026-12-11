@@ -3402,8 +3402,8 @@ Kopierte Geheimnisse löschen nach:
 Clear sky
 Klarer Himmel
 
-Clear the history of “{}”{}? This permanently deletes its actions and recorded frames.
-Verlauf von „{}“{} löschen? Aktionen und aufgezeichnete Bilder werden endgültig gelöscht.
+Clear the history of “{}”{}? This permanently deletes its actions and pictures.
+Verlauf von „{}“{} löschen? Die Aktionen und Bilder werden endgültig gelöscht.
 
 Clear {n} Notifications
 one: {n} Mitteilung löschen
@@ -4636,6 +4636,9 @@ Ein Wort löschen
 
 Delete the Screen “{}”?
 Den Bildschirm „{}“ löschen?
+
+Delete the screen {}?
+Den Bildschirm {} löschen?
 
 Delete the event
 Termin löschen
@@ -7939,8 +7942,8 @@ Die Entwickleranweisungen seines Ordners gelten; die Regeln von Olo Agent Armada
 Its harness says it is in this one
 Sein Programm sagt, es sei in dieser
 
-Its history, its Chrome profile and what it kept go to the Trash of the account on the host.
-Sein Verlauf, sein Chrome-Profil und was er aufbewahrt hat, kommen in den Papierkorb des Kontos auf dem Host.
+The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
+Der Bildschirmverlauf und die Bilder werden gelöscht. Das Chrome-Profil und die übrigen Dateien kommen auf dem Host in den Papierkorb.
 
 Its id, for oa, is made from its name.
 Seine ID für oa wird aus dem Namen gebildet.
@@ -22760,8 +22763,8 @@ Aufwand {}
 {} from {}
 {} aus {}
 
-{} go to the Trash of the account on the host, each with its history, its Chrome profile and what it kept.
-{} kommen in den Papierkorb des Kontos auf dem Host, jeder mit seinem Verlauf, seinem Chrome-Profil und dem, was er aufbewahrt hat.
+The histories and pictures of {} will be deleted. Each screen’s Chrome profile and other files will go to Trash on the host.
+Die Verläufe und Bilder von {} werden gelöscht. Die Chrome-Profile und übrigen Dateien kommen auf dem Host in den Papierkorb.
 
 {} graphics:
 {}-Grafik:
@@ -24263,7 +24266,7 @@ Check Focused Field
 Aktives Feld prüfen
 
 Check the focused field again.
-Prüfe das aktive Feld erneut.
+Prüfen Sie das aktive Feld erneut.
 
 Checking the focused field…
 Aktives Feld wird geprüft…
@@ -24272,7 +24275,7 @@ The field “{}” in “{}” (window {}).
 Das Feld „{}“ in „{}“ (Fenster {}).
 
 Focus the field on the screen, then check it here.
-Fokussiere das Feld auf dem Bildschirm und prüfe es dann hier.
+Setzen Sie den Fokus auf das Feld am Bildschirm und prüfen Sie es dann hier.
 
 Sent {} characters to the checked window.
 {} Zeichen an das geprüfte Fenster gesendet.
@@ -24290,10 +24293,16 @@ An unnamed field in “{}” (window {}).
 Ein Feld ohne Namen in „{}“ (Fenster {}).
 
 Update Olo on the host to use guarded fills.
-Aktualisiere Olo auf dem Host, um Felder geprüft auszufüllen.
+Aktualisieren Sie Olo auf dem Host, um Felder geprüft auszufüllen.
 
 {} Confirmed characters: {}.
 {} Bestätigte Zeichen: {}.
 
 Press Esc to close the pop-up, then fill again.
-Schließe das Pop-up mit Esc und fülle das Feld erneut aus.
+Schließen Sie das Pop-up mit Esc und füllen Sie das Feld erneut aus.
+
+Their histories and pictures will be deleted. Their Chrome profiles and other files will go to Trash.
+Die Verläufe und Bilder werden gelöscht. Die Chrome-Profile und die übrigen Dateien kommen in den Papierkorb.
+
+Stop the screen first, then clear its history.
+Stoppen Sie den Bildschirm zuerst und löschen Sie dann seinen Verlauf.

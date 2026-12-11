@@ -333,10 +333,9 @@ pub(crate) fn set_archived_in(root: &Path, name: &str, on: bool) -> Result<(), S
     }
 }
 
-/// Screen `name`'s history, its recordings, stats and title, to the Trash
-/// (where it can be put back from), as Delete does.
+/// Erase the screen's history and move its remaining files to Trash.
 pub fn trash(name: &str) -> Result<(), String> {
-    trash_in(&root_dir(), name)
+    crate::screens::delete(name)
 }
 
 pub(crate) fn trash_in(root: &Path, name: &str) -> Result<(), String> {
@@ -1049,7 +1048,7 @@ impl Reader {
 
 /// Forget screen `name`'s history.
 pub fn clear(name: &str) -> Result<(), String> {
-    clear_in(&root_dir(), name)
+    crate::screens::clear_history_if_stopped(name)
 }
 
 pub(crate) fn clear_in(root: &Path, name: &str) -> Result<(), String> {

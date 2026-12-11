@@ -258,6 +258,8 @@ pub struct PaneCapabilities {
     /// Whether the host helper advertises `"delete-expected"` (atomic locked
     /// `delete` checking `--expected-started` / `--expected-last-used`).
     pub delete_expected: bool,
+    /// Whether Clear History and Delete erase all retained screen pictures.
+    pub history_purge: bool,
     /// Whether the remote host carrying this screen is currently disconnected
     /// in Rex (renders header status & dot as disconnected and disables live
     /// lifecycle controls while preserving selection until reconnect).
@@ -286,6 +288,7 @@ impl PaneCapabilities {
             stop_expected: true,
             clear_expected: true,
             delete_expected: true,
+            history_purge: true,
             host_disconnected: false,
             show_location: false,
             passwords: PasswordsMode::Local(name.into()),
@@ -310,6 +313,7 @@ impl PaneCapabilities {
             stop_expected: false,
             clear_expected: false,
             delete_expected: false,
+            history_purge: false,
             host_disconnected: false,
             show_location: true,
             passwords: PasswordsMode::Unavailable("Password sharing for remote host screens isn’t available yet.".into()),
@@ -332,6 +336,7 @@ impl PaneCapabilities {
             stop_expected: true,
             clear_expected: true,
             delete_expected: true,
+            history_purge: true,
             ..Self::remote_default()
         }
     }

@@ -3402,8 +3402,8 @@ Effacer les secrets copiés après :
 Clear sky
 Ciel dégagé
 
-Clear the history of “{}”{}? This permanently deletes its actions and recorded frames.
-Effacer l’historique de « {} »{} ? Ses actions et images enregistrées seront supprimées définitivement.
+Clear the history of “{}”{}? This permanently deletes its actions and pictures.
+Effacer l’historique de « {} »{} ? Ses actions et ses images seront effacées définitivement.
 
 Clear {n} Notifications
 one: Effacer {n} notification
@@ -4636,6 +4636,9 @@ Supprimer un mot
 
 Delete the Screen “{}”?
 Supprimer l’écran « {} » ?
+
+Delete the screen {}?
+Supprimer l’écran {} ?
 
 Delete the event
 Supprimer l'évènement
@@ -7939,8 +7942,8 @@ Les instructions de développeur de son dossier restent ; les règles d’Olo 
 Its harness says it is in this one
 Son programme dit être dans celle-ci
 
-Its history, its Chrome profile and what it kept go to the Trash of the account on the host.
-Son historique, son profil Chrome et ce qu’il a gardé vont dans la Corbeille du compte sur l’hôte.
+The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
+L’historique et les images de l’écran seront effacés. Son profil Chrome et ses autres fichiers iront dans la corbeille de l’hôte.
 
 Its id, for oa, is made from its name.
 Son identifiant pour oa est formé à partir de son nom.
@@ -22760,8 +22763,8 @@ effort {}
 {} from {}
 {} de {}
 
-{} go to the Trash of the account on the host, each with its history, its Chrome profile and what it kept.
-{} vont dans la Corbeille du compte sur l’hôte, chacun avec son historique, son profil Chrome et ce qu’il a gardé.
+The histories and pictures of {} will be deleted. Each screen’s Chrome profile and other files will go to Trash on the host.
+Les historiques et les images de {} seront effacés. Le profil Chrome et les autres fichiers de chaque écran iront dans la corbeille de l’hôte.
 
 {} graphics:
 Graphisme {} :
@@ -24297,3 +24300,9 @@ Mettez Olo à jour sur l’hôte pour utiliser la saisie protégée.
 
 Press Esc to close the pop-up, then fill again.
 Appuyez sur Échap pour fermer la fenêtre contextuelle, puis remplissez de nouveau le champ.
+
+Their histories and pictures will be deleted. Their Chrome profiles and other files will go to Trash.
+Les historiques et les images seront effacés. Les profils Chrome et les autres fichiers iront dans la corbeille.
+
+Stop the screen first, then clear its history.
+Arrêtez d’abord l’écran, puis effacez son historique.

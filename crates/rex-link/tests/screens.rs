@@ -4671,6 +4671,11 @@ mod live_and_follow {
         assert!(modern_caps.iter().any(|c| c == "delete-expected"));
         assert!(modern_caps.iter().any(|c| c == "clear-expected"));
         assert!(modern_caps.iter().any(|c| c == "discontiguous_part"));
+        assert!(!modern_caps.iter().any(|c| c == "history-purge"));
+
+        // The previous guards alone do not tell the app that Delete purges frames.
+        std::fs::write(&tool, "#!/bin/sh\nOLO_TEST_SCREEN_CAPS=control-lock,lifecycle-lock,discontiguous_part,history-purge\nexit 0\n").unwrap();
+        assert!(probe().iter().any(|c| c == "history-purge"));
 
         let _ = std::fs::remove_dir_all(&dir);
     }

@@ -2258,7 +2258,7 @@ impl ScreenPane {
         let expected_started = Some(0u64);
         let expected_last_used = Some(observed_lu.unwrap_or(0));
         let where_str = screen_location(&info).map_or_else(String::new, |location| format!(" {location}"));
-        let message = tr!("Clear the history of “{}”{}? This permanently deletes its actions and recorded frames.", info.display_name(), where_str);
+        let message = tr!("Clear the history of “{}”{}? This permanently deletes its actions and pictures.", info.display_name(), where_str);
         let me = cx.view_ref();
         let id = info.id.clone();
         let captured_gen = self.source_binding_gen;
@@ -3646,10 +3646,13 @@ impl ScreenPane {
             },
             PaneMsg::Cleared(id, source, r) => {
                 if let Err(e) = r {
-                    self.alert(&e, cx);
+                    let reason = e.trim_start_matches("olo-screen: ").trim_start_matches("olo screen: ");
+                    let message = if reason == olo_screen_codec::history_files::STOP_TO_CLEAR { olo_kit::words::tr(olo_screen_codec::history_files::STOP_TO_CLEAR) } else { &e };
+                    self.alert(message, cx);
                 } else {
                     if self.state.matches_captured_session(&id, &source, None) {
                         self.replay = None;
+                        self.forget_live(cx);
                     }
                     cx.emit(ScreenPaneEvent::Cleared(id));
                 }

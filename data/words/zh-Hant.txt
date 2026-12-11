@@ -3382,8 +3382,8 @@ Clear copied secrets after:
 Clear sky
 晴天
 
-Clear the history of “{}”{}? This permanently deletes its actions and recorded frames.
-清除「{}」{}的歷史記錄？其操作和錄製的畫面將永久刪除。
+Clear the history of “{}”{}? This permanently deletes its actions and pictures.
+要清除「{}」{}的歷史紀錄嗎？操作紀錄和螢幕擷取畫面將永久刪除。
 
 Clear {n} Notifications
 other: 清除 {n} 則通知
@@ -4611,6 +4611,9 @@ Delete a word
 
 Delete the Screen “{}”?
 要刪除螢幕「{}」嗎？
+
+Delete the screen {}?
+要刪除螢幕{}嗎？
 
 Delete the event
 刪除行程
@@ -7894,8 +7897,8 @@ Its folder’s developer instructions stand; Olo Agent Armada’s rules go with 
 Its harness says it is in this one
 它的程式說它在這個對話中
 
-Its history, its Chrome profile and what it kept go to the Trash of the account on the host.
-它的歷史記錄、Chrome 設定檔和它保存的內容會移到主機上該帳號的垃圾桶。
+The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
+螢幕的歷史紀錄和擷取畫面將被刪除。Chrome 設定檔和其他檔案將移至主機的垃圾桶。
 
 Its id, for oa, is made from its name.
 其在 oa 中的 ID 由名稱產生。
@@ -22531,8 +22534,8 @@ other: {n} 個工作中
 {} from {}
 來自 {1} 的 {0}
 
-{} go to the Trash of the account on the host, each with its history, its Chrome profile and what it kept.
-{} 會移到主機上該帳號的垃圾桶，每個都連同它的歷史記錄、Chrome 設定檔和它保存的內容。
+The histories and pictures of {} will be deleted. Each screen’s Chrome profile and other files will go to Trash on the host.
+{}的歷史紀錄和擷取畫面將被刪除。各螢幕的 Chrome 設定檔和其他檔案將移至主機的垃圾桶。
 
 {} graphics:
 {} 圖形：
@@ -24063,3 +24066,9 @@ Update Olo on the host to use guarded fills.
 
 Press Esc to close the pop-up, then fill again.
 按 Esc 關閉彈出視窗，再重新填寫。
+
+Their histories and pictures will be deleted. Their Chrome profiles and other files will go to Trash.
+這些螢幕的歷史紀錄和擷取畫面將被刪除。Chrome 設定檔和其他檔案將移至垃圾桶。
+
+Stop the screen first, then clear its history.
+請先停止螢幕，再清除歷史紀錄。

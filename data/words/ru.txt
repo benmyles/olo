@@ -3442,8 +3442,8 @@ Clear copied secrets after:
 Clear sky
 Ясное небо
 
-Clear the history of “{}”{}? This permanently deletes its actions and recorded frames.
-Очистить историю «{}»{}? Действия и записанные кадры будут удалены навсегда.
+Clear the history of “{}”{}? This permanently deletes its actions and pictures.
+Очистить историю «{}»{}? Действия и снимки будут удалены безвозвратно.
 
 Clear {n} Notifications
 one: Очистить {n} уведомление
@@ -4686,6 +4686,9 @@ Delete a word
 
 Delete the Screen “{}”?
 Удалить экран «{}»?
+
+Delete the screen {}?
+Удалить экран {}?
 
 Delete the event
 Удалить событие
@@ -8029,8 +8032,8 @@ Its folder’s developer instructions stand; Olo Agent Armada’s rules go with 
 Its harness says it is in this one
 Его программа сообщает, что находится в этой
 
-Its history, its Chrome profile and what it kept go to the Trash of the account on the host.
-Его история, профиль Chrome и всё, что он хранил, отправятся в Корзину учётной записи на хосте.
+The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
+История и снимки экрана будут удалены. Профиль Chrome и остальные файлы попадут в корзину на хосте.
 
 Its id, for oa, is made from its name.
 Его id для oa образуется из названия.
@@ -23224,8 +23227,8 @@ Armada удалён: {}
 {} from {}
 {} из {}
 
-{} go to the Trash of the account on the host, each with its history, its Chrome profile and what it kept.
-{} отправятся в Корзину учётной записи на хосте, каждый со своей историей, профилем Chrome и всем, что он хранил.
+The histories and pictures of {} will be deleted. Each screen’s Chrome profile and other files will go to Trash on the host.
+История и снимки экранов {} будут удалены. Профиль Chrome и остальные файлы каждого экрана попадут в корзину на хосте.
 
 {} graphics:
 Графика {}:
@@ -24771,3 +24774,9 @@ Update Olo on the host to use guarded fills.
 
 Press Esc to close the pop-up, then fill again.
 Нажмите Esc, чтобы закрыть всплывающее окно, затем заполните поле снова.
+
+Their histories and pictures will be deleted. Their Chrome profiles and other files will go to Trash.
+История и снимки экранов будут удалены. Профили Chrome и остальные файлы попадут в корзину.
+
+Stop the screen first, then clear its history.
+Сначала остановите экран, затем очистите его историю.

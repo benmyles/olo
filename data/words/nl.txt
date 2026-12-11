@@ -3402,8 +3402,8 @@ Gekopieerde geheimen wissen na:
 Clear sky
 Heldere lucht
 
-Clear the history of “{}”{}? This permanently deletes its actions and recorded frames.
-Geschiedenis van ‘{}’{} wissen? De acties en opgenomen beelden worden definitief verwijderd.
+Clear the history of “{}”{}? This permanently deletes its actions and pictures.
+De geschiedenis van ‘{}’{} wissen? De acties en afbeeldingen worden definitief verwijderd.
 
 Clear {n} Notifications
 one: {n} melding wissen
@@ -4636,6 +4636,9 @@ Een woord wissen
 
 Delete the Screen “{}”?
 Het scherm ‘{}’ verwijderen?
+
+Delete the screen {}?
+Het scherm {} verwijderen?
 
 Delete the event
 Verwijder de activiteit
@@ -7939,8 +7942,8 @@ De ontwikkelaarsinstructies van zijn map blijven gelden; de regels van Olo Agent
 Its harness says it is in this one
 Het programma zegt dat het in dit gesprek is
 
-Its history, its Chrome profile and what it kept go to the Trash of the account on the host.
-De geschiedenis, het Chrome-profiel en wat het bewaarde gaan naar de prullenbak van het account op de host.
+The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
+De geschiedenis en afbeeldingen van het scherm worden verwijderd. Het Chrome-profiel en de overige bestanden gaan naar de prullenmand op de host.
 
 Its id, for oa, is made from its name.
 De id voor oa wordt uit de naam gemaakt.
@@ -22760,8 +22763,8 @@ inspanning {}
 {} from {}
 {} van {}
 
-{} go to the Trash of the account on the host, each with its history, its Chrome profile and what it kept.
-{} gaan naar de prullenbak van het account op de host, elk met zijn geschiedenis, zijn Chrome-profiel en wat het bewaarde.
+The histories and pictures of {} will be deleted. Each screen’s Chrome profile and other files will go to Trash on the host.
+De geschiedenis en afbeeldingen van {} worden verwijderd. De Chrome-profielen en overige bestanden gaan naar de prullenmand op de host.
 
 {} graphics:
 {}-graphics:
@@ -24297,3 +24300,9 @@ Werk Olo op de host bij voor beveiligd invullen.
 
 Press Esc to close the pop-up, then fill again.
 Druk op Esc om de pop-up te sluiten en vul het veld opnieuw in.
+
+Their histories and pictures will be deleted. Their Chrome profiles and other files will go to Trash.
+De geschiedenis en afbeeldingen worden verwijderd. De Chrome-profielen en overige bestanden gaan naar de prullenmand.
+
+Stop the screen first, then clear its history.
+Stop het scherm eerst en wis daarna de geschiedenis.

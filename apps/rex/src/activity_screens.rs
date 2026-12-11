@@ -209,6 +209,7 @@ pub fn pane_capabilities_for_host(live: &LiveHostScreens, host_disconnected: boo
         stop_expected: has(&["stop-expected", "stop_expected"]),
         clear_expected: has(&["clear-expected", "clear_expected"]),
         delete_expected: has(&["delete-expected", "delete_expected"]),
+        history_purge: has(&["history-purge", "history_purge"]),
         host_disconnected: effective_disconnected,
         show_location: true,
         passwords: PasswordsMode::Unavailable("Password sharing for remote host screens isn’t available yet.".into()),
@@ -238,6 +239,7 @@ pub fn host_capabilities_for_live(live: &LiveHostScreens) -> Option<HostCapabili
         stop_expected: has(&["stop-expected", "stop_expected"]),
         clear_expected: has(&["clear-expected", "clear_expected"]),
         delete_expected: has(&["delete-expected", "delete_expected"]),
+        history_purge: has(&["history-purge", "history_purge"]),
         control_lock: has(&["control-lock", "control_lock"]),
         screens_state: has(&["screens-state", "screens_state"]),
     })

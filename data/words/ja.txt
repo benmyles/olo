@@ -3382,8 +3382,8 @@ Clear copied secrets after:
 Clear sky
 快晴
 
-Clear the history of “{}”{}? This permanently deletes its actions and recorded frames.
-「{}」{}の履歴を消去しますか？操作と記録された画像は完全に削除されます。
+Clear the history of “{}”{}? This permanently deletes its actions and pictures.
+「{}」{} の履歴を消去しますか？操作の記録と画像は完全に削除されます。
 
 Clear {n} Notifications
 other: {n}件の通知を消去
@@ -4611,6 +4611,9 @@ Delete a word
 
 Delete the Screen “{}”?
 画面「{}」を削除しますか？
+
+Delete the screen {}?
+画面{}を削除しますか？
 
 Delete the event
 イベントを削除
@@ -7894,8 +7897,8 @@ Its folder’s developer instructions stand; Olo Agent Armada’s rules go with 
 Its harness says it is in this one
 プログラムはこの会話にいると伝えています
 
-Its history, its Chrome profile and what it kept go to the Trash of the account on the host.
-履歴、Chrome のプロファイル、保存していたものは、ホスト上のアカウントのゴミ箱に移ります。
+The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
+画面の履歴と画像を削除します。Chrome のプロファイルと残りのファイルはホストのゴミ箱に移します。
 
 Its id, for oa, is made from its name.
 oa で使う ID は名前から作られます。
@@ -22531,8 +22534,8 @@ other: {n} 作業中
 {} from {}
 {1}の{0}
 
-{} go to the Trash of the account on the host, each with its history, its Chrome profile and what it kept.
-{} は、それぞれの履歴、Chrome のプロファイル、保存していたものとともに、ホスト上のアカウントのゴミ箱に移ります。
+The histories and pictures of {} will be deleted. Each screen’s Chrome profile and other files will go to Trash on the host.
+{} の履歴と画像を削除します。各画面の Chrome プロファイルと残りのファイルはホストのゴミ箱に移します。
 
 {} graphics:
 {} グラフィックス:
@@ -24063,3 +24066,9 @@ Update Olo on the host to use guarded fills.
 
 Press Esc to close the pop-up, then fill again.
 Esc キーでポップアップを閉じてから、もう一度入力してください。
+
+Their histories and pictures will be deleted. Their Chrome profiles and other files will go to Trash.
+履歴と画像を削除します。Chrome のプロファイルと残りのファイルはゴミ箱に移します。
+
+Stop the screen first, then clear its history.
+画面を停止してから、履歴を消去してください。

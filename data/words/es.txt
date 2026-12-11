@@ -3402,8 +3402,8 @@ Borrar secretos copiados al cabo de:
 Clear sky
 Cielo despejado
 
-Clear the history of “{}”{}? This permanently deletes its actions and recorded frames.
-¿Borrar el historial de «{}»{}? Se eliminarán definitivamente sus acciones y fotogramas.
+Clear the history of “{}”{}? This permanently deletes its actions and pictures.
+¿Borrar el historial de «{}»{}? Se eliminarán para siempre sus acciones e imágenes.
 
 Clear {n} Notifications
 one: Borrar {n} notificación
@@ -4636,6 +4636,9 @@ Borrar una palabra
 
 Delete the Screen “{}”?
 ¿Eliminar la pantalla «{}»?
+
+Delete the screen {}?
+¿Eliminar la pantalla {}?
 
 Delete the event
 Eliminar el evento
@@ -7939,8 +7942,8 @@ Las instrucciones de desarrollador de su carpeta se mantienen; las reglas de Olo
 Its harness says it is in this one
 Su programa dice que está en esta
 
-Its history, its Chrome profile and what it kept go to the Trash of the account on the host.
-Su historial, su perfil de Chrome y lo que guardó van a la Papelera de la cuenta en el host.
+The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
+Se borrarán el historial y las imágenes de la pantalla. Su perfil de Chrome y los demás archivos irán a la papelera del servidor.
 
 Its id, for oa, is made from its name.
 Su id para oa se forma a partir del nombre.
@@ -22760,8 +22763,8 @@ esfuerzo {}
 {} from {}
 {} de {}
 
-{} go to the Trash of the account on the host, each with its history, its Chrome profile and what it kept.
-{} van a la Papelera de la cuenta en el host, cada una con su historial, su perfil de Chrome y lo que guardó.
+The histories and pictures of {} will be deleted. Each screen’s Chrome profile and other files will go to Trash on the host.
+Se borrarán los historiales y las imágenes de {}. El perfil de Chrome y los demás archivos de cada pantalla irán a la papelera del servidor.
 
 {} graphics:
 Gráficos {}:
@@ -24297,3 +24300,9 @@ Actualiza Olo en el equipo remoto para usar el relleno protegido.
 
 Press Esc to close the pop-up, then fill again.
 Pulsa Esc para cerrar la ventana emergente y vuelve a rellenar el campo.
+
+Their histories and pictures will be deleted. Their Chrome profiles and other files will go to Trash.
+Se borrarán sus historiales e imágenes. Sus perfiles de Chrome y los demás archivos irán a la papelera.
+
+Stop the screen first, then clear its history.
+Detén primero la pantalla y luego borra su historial.

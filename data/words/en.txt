@@ -1126,7 +1126,7 @@ Clear Scrollback
 Clear Search
 Clear copied secrets after:
 Clear sky
-Clear the history of “{}”{}? This permanently deletes its actions and recorded frames.
+Clear the history of “{}”{}? This permanently deletes its actions and pictures.
 Clear {n} Notifications
 Cleared
 Click
@@ -1536,6 +1536,7 @@ Delete Vault
 Delete Vault…
 Delete a word
 Delete the Screen “{}”?
+Delete the screen {}?
 Delete the event
 Delete the unfinished backup? What it sent ({}) is freed, and the next backup reads and sends again what it had done. It can’t be undone.
 Delete the vault “{}”{}{}? This can’t be undone.
@@ -2630,7 +2631,7 @@ Its folder becomes {}; its branch stays as it is.
 Its folder’s MCP servers (.mcp.json): held off, with the account’s
 Its folder’s developer instructions stand; Olo Agent Armada’s rules go with its first message
 Its harness says it is in this one
-Its history, its Chrome profile and what it kept go to the Trash of the account on the host.
+The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 Its id, for oa, is made from its name.
 Its id, for oa, stays {}.
 Its id, for oa: {}
@@ -7509,7 +7510,7 @@ your own picture
 {} free on {}
 {} freed
 {} from {}
-{} go to the Trash of the account on the host, each with its history, its Chrome profile and what it kept.
+The histories and pictures of {} will be deleted. Each screen’s Chrome profile and other files will go to Trash on the host.
 {} graphics:
 {} h
 {} h ago
@@ -8020,3 +8021,5 @@ An unnamed field in “{}” (window {}).
 Update Olo on the host to use guarded fills.
 {} Confirmed characters: {}.
 Press Esc to close the pop-up, then fill again.
+Their histories and pictures will be deleted. Their Chrome profiles and other files will go to Trash.
+Stop the screen first, then clear its history.

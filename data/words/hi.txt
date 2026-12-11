@@ -3402,8 +3402,8 @@ Clear copied secrets after:
 Clear sky
 साफ़ आसमान
 
-Clear the history of “{}”{}? This permanently deletes its actions and recorded frames.
-“{}”{} का इतिहास मिटाएँ? इसकी कार्रवाइयाँ और रिकॉर्ड किए गए फ़्रेम हमेशा के लिए मिट जाएँगे।
+Clear the history of “{}”{}? This permanently deletes its actions and pictures.
+“{}”{} का इतिहास मिटाएँ? इससे उसकी कार्रवाइयाँ और तस्वीरें हमेशा के लिए मिट जाएँगी।
 
 Clear {n} Notifications
 one: {n} सूचना साफ़ करें
@@ -4636,6 +4636,9 @@ Delete a word
 
 Delete the Screen “{}”?
 स्क्रीन “{}” मिटाएँ?
+
+Delete the screen {}?
+स्क्रीन {} मिटाएँ?
 
 Delete the event
 इवेंट हटाएँ
@@ -7939,8 +7942,8 @@ Its folder’s developer instructions stand; Olo Agent Armada’s rules go with 
 Its harness says it is in this one
 इसका प्रोग्राम कहता है कि यह इसी में है
 
-Its history, its Chrome profile and what it kept go to the Trash of the account on the host.
-इसका इतिहास, इसकी Chrome प्रोफ़ाइल और जो इसने रखा, वह होस्ट पर खाते की रद्दी में जाता है।
+The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
+स्क्रीन का इतिहास और तस्वीरें मिट जाएँगी। उसका Chrome प्रोफ़ाइल और बाकी फ़ाइलें होस्ट की रद्दी में जाएँगी।
 
 Its id, for oa, is made from its name.
 oa के लिए इसकी id इसके नाम से बनती है।
@@ -22760,8 +22763,8 @@ other: {n} कार्यरत
 {} from {}
 {1} का {0}
 
-{} go to the Trash of the account on the host, each with its history, its Chrome profile and what it kept.
-{} होस्ट पर खाते की रद्दी में जाती हैं, हर एक अपने इतिहास, अपनी Chrome प्रोफ़ाइल और जो उसने रखा उसके साथ।
+The histories and pictures of {} will be deleted. Each screen’s Chrome profile and other files will go to Trash on the host.
+{} का इतिहास और तस्वीरें मिट जाएँगी। हर स्क्रीन का Chrome प्रोफ़ाइल और बाकी फ़ाइलें होस्ट की रद्दी में जाएँगी।
 
 {} graphics:
 {} ग्राफ़िक्स:
@@ -24297,3 +24300,9 @@ Update Olo on the host to use guarded fills.
 
 Press Esc to close the pop-up, then fill again.
 पॉप-अप बंद करने के लिए Esc दबाएँ, फिर फ़ील्ड दोबारा भरें।
+
+Their histories and pictures will be deleted. Their Chrome profiles and other files will go to Trash.
+इन स्क्रीन का इतिहास और तस्वीरें मिट जाएँगी। उनके Chrome प्रोफ़ाइल और बाकी फ़ाइलें रद्दी में जाएँगी।
+
+Stop the screen first, then clear its history.
+पहले स्क्रीन रोकें, फिर उसका इतिहास मिटाएँ।

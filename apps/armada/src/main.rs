@@ -7143,7 +7143,7 @@ impl ArmadaApp {
             (MainTab::Screens, ConfirmAction::DeleteScreens { targets }) => match targets.screens.as_slice() {
                 [one] => (
                     olo_kit::tr!("Delete the Screen “{}”?", one.shown),
-                    olo_kit::words::tr("Its history, its Chrome profile and what it kept go to the Trash of the account on the host.").to_owned(),
+                    olo_kit::words::tr("The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.").to_owned(),
                     olo_kit::words::tr("Delete Screen").into(),
                 ),
                 // (Each named, five of them and how many more, once.)
@@ -7155,7 +7155,7 @@ impl ArmadaApp {
                     };
                     (
                         olo_kit::words::count(many.len() as u64, "Delete 1 screen?", "Delete {n} screens?"),
-                        olo_kit::tr!("{} go to the Trash of the account on the host, each with its history, its Chrome profile and what it kept.", named),
+                        olo_kit::tr!("The histories and pictures of {} will be deleted. Each screen’s Chrome profile and other files will go to Trash on the host.", named),
                         olo_kit::words::count(many.len() as u64, "Delete 1 Screen", "Delete {n} Screens").into(),
                     )
                 }

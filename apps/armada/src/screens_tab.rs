@@ -417,12 +417,13 @@ pub(crate) enum ScreenAction {
 pub(crate) struct ScreenTarget {
     id: String,
     started: Option<u64>,
+    last_used: Option<u64>,
     pub(crate) shown: String,
 }
 
 impl From<&HostScreen> for ScreenTarget {
     fn from(screen: &HostScreen) -> Self {
-        Self { id: screen.name.clone(), started: screen.started, shown: screen.title.clone().unwrap_or_else(|| screen.name.clone()) }
+        Self { id: screen.name.clone(), started: screen.started, last_used: screen.last_used, shown: screen.title.clone().unwrap_or_else(|| screen.name.clone()) }
     }
 }
 
@@ -810,6 +811,7 @@ impl ArmadaApp {
             stop_expected: host.stop_expected,
             clear_expected: host.clear_expected,
             delete_expected: host.delete_expected,
+            history_purge: host.history_purge,
             host_disconnected: self.conn.is_none(),
             show_location: true,
             passwords: PasswordsMode::Elsewhere {
@@ -901,7 +903,7 @@ impl ArmadaApp {
     /// another on a worker, by the host's helper (an agent's in its sandbox): one refused
     /// doesn't stop the rest. What became of each is said once all are done, with those
     /// `refused` before anything was asked, and why.
-    fn screens_act(&mut self, act: Act, screens: Vec<(String, String)>, refused: Vec<(String, String)>, cx: &mut Cx<Self>) {
+    fn screens_act(&mut self, act: Act, screens: Vec<ScreenTarget>, refused: Vec<(String, String)>, cx: &mut Cx<Self>) {
         if screens.is_empty() {
             self.screens_message(ScreensMsg::Acted(act, Vec::new(), refused), cx);
             return;
@@ -917,13 +919,17 @@ impl ArmadaApp {
             move || {
                 screens
                     .into_iter()
-                    .map(|(name, shown)| {
-                        let ran = match opener.run_command(&[verb.to_owned(), name], Arc::new(AtomicBool::new(false))) {
+                    .map(|screen| {
+                        let mut args = vec![verb.to_owned(), screen.id];
+                        if matches!(act, Act::Delete) {
+                            args.extend(["--expected-started".into(), "0".into(), "--expected-last-used".into(), screen.last_used.unwrap_or(0).to_string()]);
+                        }
+                        let ran = match opener.run_command(&args, Arc::new(AtomicBool::new(false))) {
                             Ok(out) if out.success() => Ok(()),
                             Ok(out) => Err(out.error_words()),
                             Err(why) => Err(why),
                         };
-                        (shown, ran)
+                        (screen.shown, ran)
                     })
                     .collect::<Vec<_>>()
             },
@@ -932,20 +938,28 @@ impl ArmadaApp {
         cx.invalidate();
     }
 
-    /// Stopped screens and what each kept, to the Trash of the account on the host: each
-    /// still listed here (this project's, or in none) and stopped still. One started again
-    /// since the question was asked, or another project's by now, is refused and said.
+    fn host_can_purge_history(&mut self, cx: &mut Cx<Self>) -> bool {
+        let caps = self.screens_caps();
+        if caps.history_purge && caps.delete_expected {
+            return true;
+        }
+        let words = Remedy::SetUpAgentScreens.say(&self.active_host_label(), olo_screen_pane::Refusal::Delete);
+        self.say(words, true, cx);
+        false
+    }
+
+    /// Delete the stopped screens that still match the confirmation.
     pub(crate) fn screens_delete(&mut self, targets: ScreenTargets, cx: &mut Cx<Self>) {
-        if !self.screen_scope_matches(&targets) {
+        if !self.screen_scope_matches(&targets) || !self.host_can_purge_history(cx) {
             return;
         }
         let (mut go, mut refused) = (Vec::new(), Vec::new());
-        for ScreenTarget { id, started, shown } in targets.screens {
-            match self.screen_in_scope(&id) {
-                Some(s) if s.state != HostScreenState::Running && s.started == started => go.push((id, shown)),
-                Some(_) => refused.push((shown, olo_kit::words::tr("it was started again").to_owned())),
-                None if self.screens.iter().any(|s| s.screen_id == id && s.tree_id.is_some()) => refused.push((shown, olo_kit::words::tr("it is another project’s").to_owned())),
-                None => refused.push((shown, olo_kit::words::tr("it is no longer on the host").to_owned())),
+        for target in targets.screens {
+            match self.screen_in_scope(&target.id) {
+                Some(s) if s.state != HostScreenState::Running && s.started == target.started => go.push(target),
+                Some(_) => refused.push((target.shown, olo_kit::words::tr("it was started again").to_owned())),
+                None if self.screens.iter().any(|s| s.screen_id == target.id && s.tree_id.is_some()) => refused.push((target.shown, olo_kit::words::tr("it is another project’s").to_owned())),
+                None => refused.push((target.shown, olo_kit::words::tr("it is no longer on the host").to_owned())),
             }
         }
         self.screens_act(Act::Delete, go, refused, cx);
@@ -1093,18 +1107,15 @@ impl ArmadaApp {
                     return;
                 }
                 if matches!(action, ScreenAction::Stop) {
-                    let go = stop
-                        .into_iter()
-                        .map(|s| {
-                            let target = ScreenTarget::from(s);
-                            (target.id, target.shown)
-                        })
-                        .collect();
+                    let go = stop.into_iter().map(ScreenTarget::from).collect();
                     // Stop a selection without taking over any screen someone controls.
                     let held = held.into_iter().map(|s| (ScreenTarget::from(s).shown, controlled_said())).collect();
                     self.screens_act(Act::Stop, go, held, cx);
                 } else {
                     let screens = delete.into_iter().map(ScreenTarget::from).collect();
+                    if !self.host_can_purge_history(cx) {
+                        return;
+                    }
                     if self.tab != MainTab::Screens {
                         self.handle(Msg::SelectTab(MainTab::Screens.index()), cx);
                     }
@@ -2815,11 +2826,14 @@ mod tests {
         HelperSays {
             proto: 1,
             commands: Vec::new(),
-            capabilities: vec!["screens-state".into(), "control-lock".into(), "stop-expected".into()],
+            capabilities: vec!["screens-state".into(), "control-lock".into(), "stop-expected".into(), "delete-expected".into(), "clear-expected".into(), "history-purge".into()],
             host: olo_screen_pane::HostCapabilities {
                 proto: 1,
                 control_lock: true,
                 stop_expected: true,
+                delete_expected: true,
+                clear_expected: true,
+                history_purge: true,
                 screens_state: true,
                 ..Default::default()
             },
@@ -2949,7 +2963,9 @@ mod tests {
             app.trees = vec![project("website", "website", 4), project("billing", "billing", 1), project("docs", "docs", 1)];
             app.active_tree = Some("website".into());
             app.tab = MainTab::Screens;
-            app.screens_pane.helper = Helper::Ready(current_helper_says());
+            let helper = current_helper_says();
+            app.screens_pane.caps.set_probed_caps(helper.host.clone());
+            app.screens_pane.helper = Helper::Ready(helper);
             app.screens_pane.status = Some(HostScreenStatus { installed: Some("0.1.0".into()), ..Default::default() });
             app.screens_pane.opener = Some(Arc::new(ArmadaScreens::new(shell)));
             app.screens = vec![agents_screen("web", "website", true), agents_screen("mail", "website", true), agents_screen("shop", "website", true), agents_screen("api", "website", false), agents_screen("ledger", "billing", true)];
@@ -3192,7 +3208,10 @@ mod tests {
             std::thread::yield_now();
         }
         let commands = asked.lock().unwrap();
-        assert!(commands.iter().any(|command| command.contains("screen-relay --once 'a'") && command.contains("'delete' 'kept-2'")), "{commands:?}");
+        assert!(
+            commands.iter().any(|command| command.contains("screen-relay --once 'a'") && command.contains("'delete' 'kept-2' '--expected-started' '0' '--expected-last-used' '0'")),
+            "{commands:?}"
+        );
         window.close();
     }
 
@@ -3465,7 +3484,7 @@ mod tests {
 
         // (Delete: asked once, naming them; then each.)
         ask(&window, |app, cx| app.screens_message(ScreensMsg::Delete, cx));
-        assert!(says(&window, "Delete 2 screens?") && says(&window, "api and scratch go to the Trash of the account on the host, each with its history, its Chrome profile and what it kept."), "the confirmation doesn't say what goes");
+        assert!(says(&window, "Delete 2 screens?") && says(&window, "The histories and pictures of api and scratch will be deleted."), "the confirmation doesn't say what goes");
         assert!(commands(&asked).is_empty(), "deleted before it was confirmed");
         ask(&window, |app, cx| app.message(Msg::ExecuteConfirm, cx));
         assert_eq!(said_once_done(&window), ("Deleted 2 screens.".to_owned(), false));
@@ -3478,7 +3497,7 @@ mod tests {
             app.message(Msg::RunCommand("terminal.select_all".into()), cx);
             app.screens_message(ScreensMsg::Delete, cx);
         });
-        assert!(says(&window, "Delete 9 screens?") && says(&window, "api, s1, s2, s3, s4 and 4 more go to the Trash"), "nine aren't named five and how many more");
+        assert!(says(&window, "Delete 9 screens?") && says(&window, "The histories and pictures of api, s1, s2, s3, s4 and 4 more will be deleted."), "nine aren't named five and how many more");
         ask(&window, |app, cx| app.message(Msg::CancelConfirm, cx));
         assert!(commands(&asked).is_empty());
         window.close();
@@ -3510,6 +3529,26 @@ mod tests {
         });
         assert_eq!(said_once_done(&window), ("api wasn’t deleted: it was started again. scratch wasn’t deleted: it is no longer on the host.".to_owned(), true));
         assert!(asked.lock().unwrap().is_empty(), "the host was asked: {:?}", asked.lock().unwrap());
+        window.close();
+    }
+
+    #[test]
+    fn an_old_host_cannot_confirm_a_delete_that_leaves_pictures() {
+        use crate::projects::test_host::ask;
+        let _lint = olo_kit::lint::Lint::new();
+        let (window, asked, _dir) = screens_on_a_host(|_| (true, String::new()));
+        ask(&window, |app, cx| {
+            let mut old = current_helper_says().host;
+            old.history_purge = false;
+            app.screens_pane.caps = Arc::new(HostProtocolCache::fixed(old));
+            app.screens_message(ScreensMsg::ShowStopped(true), cx);
+        });
+        press_row(&window, "api", olo_kit::MouseButton::Left, olo_kit::Modifiers::default());
+        ask(&window, |app, cx| app.screens_message(ScreensMsg::Delete, cx));
+        let (words, failed) = said_once_done(&window);
+        assert!(failed && words.contains("again to delete a screen from here."), "{words}");
+        assert!(!says(&window, "Delete the Screen “api”?"));
+        assert!(asked.lock().unwrap().is_empty());
         window.close();
     }
 

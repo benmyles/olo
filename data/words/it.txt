@@ -3402,8 +3402,8 @@ Cancella i segreti copiati dopo:
 Clear sky
 Cielo sereno
 
-Clear the history of “{}”{}? This permanently deletes its actions and recorded frames.
-Cancellare la cronologia di «{}»{}? Le azioni e i fotogrammi registrati verranno eliminati definitivamente.
+Clear the history of “{}”{}? This permanently deletes its actions and pictures.
+Cancellare la cronologia di «{}»{}? Le azioni e le immagini saranno eliminate definitivamente.
 
 Clear {n} Notifications
 one: Cancella {n} notifica
@@ -4636,6 +4636,9 @@ Elimina una parola
 
 Delete the Screen “{}”?
 Eliminare lo schermo «{}»?
+
+Delete the screen {}?
+Eliminare lo schermo {}?
 
 Delete the event
 Elimina l'evento
@@ -7939,8 +7942,8 @@ Le istruzioni per sviluppatori della sua cartella restano; le regole di Olo Agen
 Its harness says it is in this one
 Il suo programma dice di essere in questa
 
-Its history, its Chrome profile and what it kept go to the Trash of the account on the host.
-La sua cronologia, il suo profilo Chrome e ciò che ha conservato vanno nel Cestino dell’account sull’host.
+The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
+La cronologia e le immagini dello schermo verranno eliminate. Il profilo Chrome e gli altri file andranno nel cestino dell’host.
 
 Its id, for oa, is made from its name.
 Il suo id per oa deriva dal nome.
@@ -22760,8 +22763,8 @@ impegno {}
 {} from {}
 {} da {}
 
-{} go to the Trash of the account on the host, each with its history, its Chrome profile and what it kept.
-{} vanno nel Cestino dell’account sull’host, ciascuno con la sua cronologia, il suo profilo Chrome e ciò che ha conservato.
+The histories and pictures of {} will be deleted. Each screen’s Chrome profile and other files will go to Trash on the host.
+Le cronologie e le immagini di {} verranno eliminate. Il profilo Chrome e gli altri file di ogni schermo andranno nel cestino dell’host.
 
 {} graphics:
 Grafica {}:
@@ -24297,3 +24300,9 @@ Aggiorna Olo sull’host per usare la compilazione protetta.
 
 Press Esc to close the pop-up, then fill again.
 Premi Esc per chiudere la finestra a comparsa, poi compila di nuovo il campo.
+
+Their histories and pictures will be deleted. Their Chrome profiles and other files will go to Trash.
+Le cronologie e le immagini verranno eliminate. I profili Chrome e gli altri file andranno nel cestino.
+
+Stop the screen first, then clear its history.
+Prima arresta lo schermo, poi cancella la cronologia.

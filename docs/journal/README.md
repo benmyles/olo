@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-11
 
+### Agent Screens clear history and pictures
+
+*08:34* — Clear History removes automatic screenshots and recordings. Delete erases the history first, then moves the rest of the screen folder to Trash.
+
+![Agent Screens clear history and pictures](2026-12-11/083424-agent-screens-clear-history-and-pictures.png)
+
 ### A Chrome window on an Agent Screen
 
 *07:09*

@@ -3382,8 +3382,8 @@ Clear copied secrets after:
 Clear sky
 맑음
 
-Clear the history of “{}”{}? This permanently deletes its actions and recorded frames.
-“{}”{}의 기록을 지울까요? 작업과 기록된 프레임이 영구 삭제됩니다.
+Clear the history of “{}”{}? This permanently deletes its actions and pictures.
+“{}”{}의 기록을 지울까요? 작업 기록과 사진이 영구 삭제됩니다.
 
 Clear {n} Notifications
 other: 알림 {n}개 지우기
@@ -4611,6 +4611,9 @@ Delete a word
 
 Delete the Screen “{}”?
 화면 “{}”을(를) 삭제할까요?
+
+Delete the screen {}?
+화면 {}을(를) 삭제할까요?
 
 Delete the event
 이벤트 삭제
@@ -7894,8 +7897,8 @@ Its folder’s developer instructions stand; Olo Agent Armada’s rules go with 
 Its harness says it is in this one
 프로그램이 이 대화에 있다고 합니다
 
-Its history, its Chrome profile and what it kept go to the Trash of the account on the host.
-기록, Chrome 프로필, 보관한 것은 호스트에 있는 계정의 휴지통으로 갑니다.
+The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
+화면 기록과 사진이 삭제됩니다. Chrome 프로필과 나머지 파일은 호스트의 휴지통으로 이동합니다.
 
 Its id, for oa, is made from its name.
 oa에서 쓰는 ID는 이름으로 만들어집니다.
@@ -22531,8 +22534,8 @@ other: {n}개 작업 중
 {} from {}
 {1}의 {0}
 
-{} go to the Trash of the account on the host, each with its history, its Chrome profile and what it kept.
-{}은(는) 각각의 기록, Chrome 프로필, 보관한 것과 함께 호스트에 있는 계정의 휴지통으로 갑니다.
+The histories and pictures of {} will be deleted. Each screen’s Chrome profile and other files will go to Trash on the host.
+{}의 화면 기록과 사진이 삭제됩니다. 각 화면의 Chrome 프로필과 나머지 파일은 호스트의 휴지통으로 이동합니다.
 
 {} graphics:
 {} 그래픽:
@@ -24063,3 +24066,9 @@ Update Olo on the host to use guarded fills.
 
 Press Esc to close the pop-up, then fill again.
 Esc를 눌러 팝업을 닫은 다음 필드를 다시 채우세요.
+
+Their histories and pictures will be deleted. Their Chrome profiles and other files will go to Trash.
+화면 기록과 사진이 삭제됩니다. Chrome 프로필과 나머지 파일은 휴지통으로 이동합니다.
+
+Stop the screen first, then clear its history.
+먼저 화면을 중지한 다음 기록을 지우세요.

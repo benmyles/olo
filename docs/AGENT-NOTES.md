@@ -53,6 +53,11 @@ Each note: what to do, then why (what happened), then how to apply it.
 - **`olo-screen stop` leaves processes behind.** After stopping a
   screen, end what had that screen's `OLO_SCREEN` by PID. A screen's
   Terminal once overwrote Ben's `windows.json`.
+- Default action screenshots and `olo-screen look NAME` pictures are in
+  the screen's state folder under `pictures/`. `history NAME --look N`
+  without an output path writes a PNG in the runtime folder. Stop the
+  screen before clearing its history. Clear History removes both kinds
+  of Olo-kept picture.
 - **An `olo-screen` older than 2026-11-16's, given an
   `XDG_RUNTIME_DIR` of its own, ends every other Agent Screen on the
   computer.** Its `start` and `stop` end "strays", the screen sessions

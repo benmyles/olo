@@ -35,7 +35,7 @@ usage: olo-screen                         open Agent Screens (watch, take contro
                                              (stopped: its history, Chrome profile, passwords)
        olo-screen archive NAME            a stopped screen out of the way (listed as archived)
        olo-screen unarchive NAME          back among the stopped ones
-       olo-screen delete NAME             a screen and everything it kept, to the Trash
+       olo-screen delete NAME             erase history and move the rest to Trash
        olo-screen record-video NAME [--seconds N] [--fps N] [--window ID] [--region X,Y,W,H]
                                [--show-clicks] [--show-keys] [--sound computer|microphone|both|none] [--as-gif]
                           [--no-pointer] [--pointer-size K] [--smooth-pointer] [--zoom-follow] [--background]
@@ -1117,7 +1117,11 @@ fn afterwards(s: &screens::Screen, quick: bool, shows_from: Option<&str>) -> Aft
     }
     let settling_ms = began.elapsed().as_millis() as u64;
     let taken = std::time::Instant::now();
-    let picture = picture_path(&s.name, "after").and_then(|p| s.picture(&p, None, true, ImageFormat::Png).map(|()| p.display().to_string()));
+    let picture = screens::with_history_picture(&s.name, Some(s), || {
+        let path = picture_path(&s.name, "after")?;
+        s.picture(&path, None, true, ImageFormat::Png)?;
+        Ok(path.display().to_string())
+    });
     let picture_ms = taken.elapsed().as_millis() as u64;
     let mut a = match &last {
         Ok(seen) => {
@@ -1458,16 +1462,18 @@ fn run_command(args: &[String]) -> Option<Result<(), String>> {
             // ended, as a picture.
             if let Some(idx_s) = option(flags, "--look") {
                 let idx: usize = idx_s.parse().map_err(|_| "--look is an action's number, from 1")?;
-                let all = history::read(&n);
-                let a = all.get(idx.wrapping_sub(1)).ok_or_else(|| format!("there are {} actions", all.len()))?;
-                let (when, frame) = record::frame_at(&record::index(&n), a.at.saturating_add(a.ms)).ok_or("no frames were kept from then")?;
-                let out = match flags.iter().skip_while(|a| *a != "--look").nth(2).filter(|a| !a.starts_with("--")) {
-                    Some(o) => std::path::absolute(PathBuf::from(o)).map_err(|e| e.to_string())?,
-                    None => screens::dir().join(format!("{n}-history-{idx}.png")),
+                let save = |out: PathBuf| -> Result<(), String> {
+                    let all = history::read(&n);
+                    let a = all.get(idx.wrapping_sub(1)).ok_or_else(|| format!("there are {} actions", all.len()))?;
+                    let (when, frame) = record::frame_at(&record::index(&n), a.at.saturating_add(a.ms)).ok_or("no frames were kept from then")?;
+                    export::save_shot(&frame, 1, &out)?;
+                    print_json(&json!({ "path": out, "action": a, "frame_at": when }));
+                    Ok(())
                 };
-                export::save_shot(&frame, 1, &out)?;
-                print_json(&json!({ "path": out, "action": a, "frame_at": when }));
-                return Ok(());
+                return match flags.iter().skip_while(|a| *a != "--look").nth(2).filter(|a| !a.starts_with("--")) {
+                    Some(out) => save(std::path::absolute(PathBuf::from(out)).map_err(|e| e.to_string())?),
+                    None => screens::with_history_picture(&n, None, || save(screens::dir().join(format!("{n}-history-{idx}.png")))),
+                };
             }
             // As a video: an MP4, quiet stretches cut.
             if let Some(out) = option(flags, "--export") {
@@ -1555,21 +1561,23 @@ fn run_command(args: &[String]) -> Option<Result<(), String>> {
             Ok(())
         }
         "look" => screen().and_then(|s| {
-            // Where to: as given, or a new file beside the screen's logs.
-            let out = match positionals(rest).get(1) {
-                Some(out) => std::path::absolute(PathBuf::from(out)).map_err(|e| e.to_string())?,
-                None => picture_path(&s.name, "look")?,
-            };
             let window = window_arg(rest)?;
             let pointer = !has(rest, "--no-pointer");
-            match option(rest, "--crop") {
-                None => s.picture(&out, window, pointer, ImageFormat::Png)?,
-                Some(crop) => {
-                    let n: Vec<f64> = crop.split(',').map(|v| v.trim().parse::<f64>()).collect::<Result<_, _>>().map_err(|_| "--crop is X,Y,W,H")?;
-                    let [x, y, w, h] = n[..] else { return Err("--crop is X,Y,W,H".into()) };
-                    crop_picture(&s, &out, window, pointer, (x, y, w, h))?;
+            let take = |out: PathBuf| -> Result<PathBuf, String> {
+                match option(rest, "--crop") {
+                    None => s.picture(&out, window, pointer, ImageFormat::Png)?,
+                    Some(crop) => {
+                        let n: Vec<f64> = crop.split(',').map(|v| v.trim().parse::<f64>()).collect::<Result<_, _>>().map_err(|_| "--crop is X,Y,W,H")?;
+                        let [x, y, w, h] = n[..] else { return Err("--crop is X,Y,W,H".into()) };
+                        crop_picture(&s, &out, window, pointer, (x, y, w, h))?;
+                    }
                 }
-            }
+                Ok(out)
+            };
+            let out = match positionals(rest).get(1) {
+                Some(out) => take(std::path::absolute(PathBuf::from(out)).map_err(|e| e.to_string())?)?,
+                None => screens::with_history_picture(&s.name, Some(&s), || take(picture_path(&s.name, "look")?))?,
+            };
             // (The path alone, or with --json as JSON, `{"path": …}`, as
             // the commands that answer JSON have it: an agent took one for
             // the other, 2026-11-24.)
@@ -2180,10 +2188,9 @@ fn warn_if_not_text(after: &find::After) {
 /// A picture of part of the screen: X,Y,W,H in the screen's logical pixels.
 fn crop_picture(s: &screens::Screen, out: &std::path::Path, window: Option<u64>, pointer: bool, (x, y, w, h): (f64, f64, f64, f64)) -> Result<(), String> {
     let raw = screens::dir().join(format!("crop-{}.rgba", std::process::id()));
+    let _capture = screens::Removed(raw.clone());
     s.picture(&raw, window, pointer, ImageFormat::Rgba)?;
-    let bytes = std::fs::read(&raw).map_err(|e| e.to_string());
-    let _ = std::fs::remove_file(&raw);
-    let bytes = bytes?;
+    let bytes = std::fs::read(&raw).map_err(|e| e.to_string())?;
     let word = |i: usize| bytes.get(i..i + 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize);
     let (Some(pw), Some(ph)) = (word(0), word(4)) else { return Err("the picture was cut short".into()) };
     let pixels = &bytes[8..];

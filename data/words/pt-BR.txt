@@ -3402,8 +3402,8 @@ Limpar segredos copiados após:
 Clear sky
 Céu limpo
 
-Clear the history of “{}”{}? This permanently deletes its actions and recorded frames.
-Limpar o histórico de “{}”{}? As ações e os quadros gravados serão apagados definitivamente.
+Clear the history of “{}”{}? This permanently deletes its actions and pictures.
+Limpar o histórico de “{}”{}? As ações e imagens serão apagadas de vez.
 
 Clear {n} Notifications
 one: Limpar {n} notificação
@@ -4636,6 +4636,9 @@ Apagar uma palavra
 
 Delete the Screen “{}”?
 Excluir a tela “{}”?
+
+Delete the screen {}?
+Excluir a tela {}?
 
 Delete the event
 Apagar o evento
@@ -7939,8 +7942,8 @@ As instruções de desenvolvedor da pasta dele continuam valendo; as regras do O
 Its harness says it is in this one
 O programa diz que está nesta
 
-Its history, its Chrome profile and what it kept go to the Trash of the account on the host.
-O histórico, o perfil do Chrome e o que ela guardou vão para a Lixeira da conta no host.
+The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
+O histórico e as imagens da tela serão apagados. O perfil do Chrome e os outros arquivos vão para a lixeira do host.
 
 Its id, for oa, is made from its name.
 O id para o oa é formado a partir do nome.
@@ -22760,8 +22763,8 @@ esforço {}
 {} from {}
 {} de {}
 
-{} go to the Trash of the account on the host, each with its history, its Chrome profile and what it kept.
-{} vão para a Lixeira da conta no host, cada uma com seu histórico, seu perfil do Chrome e o que guardou.
+The histories and pictures of {} will be deleted. Each screen’s Chrome profile and other files will go to Trash on the host.
+Os históricos e as imagens de {} serão apagados. O perfil do Chrome e os outros arquivos de cada tela vão para a lixeira do host.
 
 {} graphics:
 Gráficos {}:
@@ -24297,3 +24300,9 @@ Atualize o Olo no host para usar o preenchimento protegido.
 
 Press Esc to close the pop-up, then fill again.
 Pressione Esc para fechar a janela pop-up e preencha o campo novamente.
+
+Their histories and pictures will be deleted. Their Chrome profiles and other files will go to Trash.
+Os históricos e as imagens serão apagados. Os perfis do Chrome e os outros arquivos vão para a lixeira.
+
+Stop the screen first, then clear its history.
+Pare a tela antes de limpar o histórico.
