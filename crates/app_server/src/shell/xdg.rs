@@ -2,7 +2,7 @@ use std::cell::RefCell;
 
 use smithay::{
     backend::input::InputTime,
-    desktop::{PopupKeyboardGrab, PopupKind, PopupPointerGrab, PopupUngrabStrategy, Space, Window, WindowSurfaceType, find_popup_root_surface, get_popup_toplevel_coords, layer_map_for_output},
+    desktop::{PopupKeyboardGrab, PopupKind, PopupPointerGrab, PopupUngrabStrategy, Window, WindowSurfaceType, find_popup_root_surface, get_popup_toplevel_coords, layer_map_for_output},
     input::{
         Seat,
         pointer::{Focus, GrabStartData as PointerGrabStartData, MotionEvent, PointerHandle},
@@ -90,7 +90,6 @@ impl<BackendData: Backend> XdgShellHandler for AnvilState<BackendData> {
             // Auto-tiled: a new window opens in its tile; in Focus, zoomed.
             state.auto_claim(surface);
             state.focus_claim(surface);
-            handle_toplevel_commit(&mut state.space, surface);
             state.timings.within(|| "a window's placing after a commit".into(), t);
         });
         self.timings.within(|| "a new window".into(), t);
@@ -1038,50 +1037,6 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             state.geometry = state.positioner.get_unconstrained_geometry(target);
         });
     }
-}
-
-/// Should be called on `WlSurface::commit` of xdg toplevel
-fn handle_toplevel_commit(space: &mut Space<WindowElement>, surface: &WlSurface) -> Option<()> {
-    let window = space.elements().find(|w| w.wl_surface().as_deref() == Some(surface)).cloned()?;
-
-    let mut window_loc = space.element_location(&window)?;
-    let geometry = window.0.geometry();
-
-    let new_loc: Point<Option<i32>, Logical> = with_states(window.wl_surface().as_deref()?, |states| {
-        let data = states.data_map.get::<RefCell<SurfaceData>>()?.borrow_mut();
-
-        if let ResizeState::Resizing(resize_data) = data.resize_state {
-            let edges = resize_data.edges;
-            let loc = resize_data.initial_window_location;
-            let size = resize_data.initial_window_size;
-
-            // If the window is being resized by top or left, its location must be adjusted
-            // accordingly.
-            edges.intersects(ResizeEdge::TOP_LEFT).then(|| {
-                let new_x = edges.intersects(ResizeEdge::LEFT).then_some(loc.x + (size.w - geometry.size.w));
-
-                let new_y = edges.intersects(ResizeEdge::TOP).then_some(loc.y + (size.h - geometry.size.h));
-
-                (new_x, new_y).into()
-            })
-        } else {
-            None
-        }
-    })?;
-
-    if let Some(new_x) = new_loc.x {
-        window_loc.x = new_x;
-    }
-    if let Some(new_y) = new_loc.y {
-        window_loc.y = new_y;
-    }
-
-    if new_loc.x.is_some() || new_loc.y.is_some() {
-        // If TOP or LEFT side of the window got resized, we have to move it
-        space.map_element(window, window_loc, false);
-    }
-
-    Some(())
 }
 
 /// Whether the surface has a buffer (has been mapped with content), so its

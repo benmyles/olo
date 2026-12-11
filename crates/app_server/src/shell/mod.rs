@@ -265,6 +265,7 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
                 window.0.on_commit();
 
                 if &root == surface {
+                    place_resized_window(&mut self.space, surface, &window);
                     // Drawn since it came to the front of its group: it
                     // shows (`Decoration::fronting`).
                     if window.decorated() && groups::drew_while_fronting(&mut window.decoration()) {
@@ -539,6 +540,31 @@ pub struct SurfaceData {
     pub resize_state: ResizeState,
     /// The size the window was last kept on screen at.
     pub fitted: Option<Size<i32, Logical>>,
+}
+
+// Use the new buffer's geometry to hold the opposite edges in place,
+// including the last buffer after the button is released.
+fn place_resized_window(space: &mut Space<WindowElement>, surface: &WlSurface, window: &WindowElement) {
+    let resize = with_states(surface, |states| {
+        match states.data_map.get::<RefCell<SurfaceData>>()?.borrow().resize_state {
+            ResizeState::Resizing(data) | ResizeState::WaitingForFinalAck(data, _) | ResizeState::WaitingForCommit(data) => Some(data),
+            ResizeState::NotResizing => None,
+        }
+    });
+    let Some(resize) = resize.filter(|data| data.edges.intersects(ResizeEdge::TOP_LEFT)) else { return };
+    let Some(loc) = space.element_location(window) else { return };
+
+    let size = window.0.geometry().size;
+    let mut new_loc = loc;
+    if resize.edges.intersects(ResizeEdge::LEFT) {
+        new_loc.x = resize.initial_window_location.x + resize.initial_window_size.w - size.w;
+    }
+    if resize.edges.intersects(ResizeEdge::TOP) {
+        new_loc.y = resize.initial_window_location.y + resize.initial_window_size.h - size.h;
+    }
+    if loc != new_loc {
+        space.relocate_element(window, new_loc);
+    }
 }
 
 /// When a window first takes a size, or the app resizes it, slide it so
