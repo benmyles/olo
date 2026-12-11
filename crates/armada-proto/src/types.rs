@@ -689,18 +689,6 @@ pub struct AgentManifest {
     /// Recorded harness conversation ID (persisted across stops/resumes).
     #[serde(default)]
     pub conversation_id: Option<String>,
-    /// Harness-specific launch values set aside by a person's change. Kept for the
-    /// agent's records and never supplied to a later run automatically.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub previous_launch_settings: Vec<PreviousLaunchSettings>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct PreviousLaunchSettings {
-    pub cli: CliKind,
-    pub flags: Vec<String>,
-    pub env: BTreeMap<String, String>,
-    pub provider_account: Option<String>,
 }
 
 fn default_auto_close_grace() -> u64 {
@@ -741,7 +729,6 @@ impl AgentManifest {
             memory_high_mb: None,
             owner_label: None,
             conversation_id: None,
-            previous_launch_settings: Vec::new(),
         }
     }
 

@@ -184,7 +184,7 @@ impl ArmadaEngine {
             "provider_account": old.manifest.provider_account,
             "allow_rules": if preview.allow_rules_off > 0 { old.manifest.policy.auto_allow.as_slice() } else { &[] },
         });
-        let (new, handover) = self.db.commit_handover(&old, &envelope, &body, &source_launch, |new| {
+        let (new, handover) = self.db.commit_handover(&old, &envelope, |reminders| with_reminders(body, reminders), &source_launch, |new| {
             let manifest = &mut new.manifest;
             let cli = manifest.cli;
             let mut lineage = std::mem::take(&mut new.lineage);
@@ -295,7 +295,7 @@ fn handover_words(
     text
 }
 
-pub(super) fn with_reminders(mut text: String, reminders: &[&InboxItem]) -> String {
+fn with_reminders(mut text: String, reminders: &[&InboxItem]) -> String {
     use std::fmt::Write as _;
 
     if !reminders.is_empty() {

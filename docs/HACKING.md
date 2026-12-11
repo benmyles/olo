@@ -46145,8 +46145,10 @@ in it is a fixture, a demo or a painted stand-in):
   first message in one database transaction. The new harness receives
   that person’s handover before the other messages, with the native
   transcript path, a readable copy in the agent’s files and the
-  standing reminders. If the new harness fails to start, Start can
-  retry it with the handover still waiting. If writing the transcript
+  standing reminders. The handover gives those reminders once. Their
+  pinned originals stay available for later compactions. If the new
+  harness fails to start, Start can retry it with the handover still
+  waiting. If writing the transcript
   copy fails after Stop, the old harness and conversation stay recorded
   on the stopped agent. Use `oa agent harness TREE HANDLE --cli CLI`
   for the same operation. `--yes` confirms it without a terminal

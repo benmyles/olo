@@ -886,8 +886,9 @@ impl ArmadaEngine {
         let cwd = &stored.manifest.cwd;
         let info = |id: &str, current: bool, left: Option<&LeftConversation>| {
             let owner = left.and_then(|left| left.cli).unwrap_or(cli);
-            let probe = crate::harness::probe_conversation(owner, &store, cwd, id);
-            let path = left.and_then(|left| left.transcript_path.as_deref()).map(PathBuf::from).or(probe.transcript_path);
+            let path = left.and_then(|left| left.transcript_path.as_deref()).map(PathBuf::from).or_else(|| {
+                (owner == cli).then(|| crate::harness::probe_conversation(owner, &store, cwd, id).transcript_path).flatten()
+            });
             let meta = path.as_deref().and_then(|p| std::fs::symlink_metadata(p).ok()).filter(|m| m.is_file());
             let derived = path.as_deref().filter(|_| owner == cli && cli == CliKind::Claude && meta.is_some()).and_then(claude_derived_from);
             ConversationInfo {
@@ -900,7 +901,7 @@ impl ArmadaEngine {
                 left_at_ms: left.map(|l| l.at_ms),
                 derived_from: derived.as_ref().map(|d| d.0.clone()),
                 derived_via: derived.map(|d| d.1),
-                first_words: path.as_deref().filter(|_| meta.is_some() && owner == cli).and_then(|p| first_words(owner, p)),
+                first_words: path.as_deref().filter(|_| meta.is_some()).and_then(|p| first_words(owner, p)),
                 last_written_ms: meta.as_ref().and_then(|m| m.modified().ok()).and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as i64),
                 bytes: meta.as_ref().map_or(0, std::fs::Metadata::len),
                 there: meta.is_some(),

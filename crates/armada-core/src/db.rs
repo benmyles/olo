@@ -1619,7 +1619,7 @@ impl Db {
     /// message includes stay pinned. Their old queue entries are kept for reference
     /// and stop waiting to be given separately.
     pub(super) fn commit_handover(
-        &self, agent: &StoredAgent, envelope: &MessageEnvelope, body: &str,
+        &self, agent: &StoredAgent, envelope: &MessageEnvelope, body: impl FnOnce(&[&InboxItem]) -> String,
         source_launch: &serde_json::Value, replace: impl FnOnce(&mut StoredAgent),
     ) -> Result<(StoredAgent, InboxItem), DbError> {
         let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
@@ -1636,7 +1636,7 @@ impl Db {
         )?;
         let reminders = read_inbox(&tx, tree, handle, true)?;
         let reminders: Vec<_> = reminders.iter().filter(|item| item.kind == InboxKind::Reminder).collect();
-        let body = super::change_harness::with_reminders(body.to_owned(), &reminders);
+        let body = body(&reminders);
         let item = Self::add_entry_in(&tx, tree, handle, &body, envelope, false, InboxKind::HarnessHandover, None, &EntryOf::default())?;
         for reminder in reminders {
             tx.execute(

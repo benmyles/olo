@@ -19877,8 +19877,34 @@ while chunk := os.read(0, 4096):
             "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-run-model\",\"content\":\"The product cards are ready.\"}}\n",
         )).unwrap();
         let child = eng.db.get_agent("site", "child").unwrap();
-        eng.db.set_wait_cursor(&old.agent_id, &child.agent_id, "site", 12, false).unwrap();
-        eng.db.set_role_cursor("site", "b-1", 37).unwrap();
+        let child_turn = |words: &str| {
+            eng.db.update_agent("site", "child", |child| child.state = AgentState::Idle).unwrap();
+            eng.emit("site", Some(&child.agent_id), Some("child"), EventKind::AgentIdle, "child is idle".into(), serde_json::json!({}), Some(words.into())).unwrap().seq
+        };
+        let wait_turns = |caller: &CallerContext, peek| {
+            let reply = ask(&eng, caller, Request::Wait {
+                tree_id: "site".into(), handles: vec!["child".into()], waits_for: vec![olo_armada_proto::WaitFor::Turn], timeout_secs: HANDOVER_HANG_GUARD, peek,
+            });
+            eng.request_answered(true);
+            let Some(ResponseData::Waited(waited)) = reply.data else { panic!("{reply:?}") };
+            waited.happenings.into_iter().map(|event| event.seq).collect::<Vec<_>>()
+        };
+        let watch_turns = |caller: &CallerContext| {
+            let reply = ask(&eng, caller, Request::Watch {
+                tree_id: "site".into(), since: None, role_cursor: Some("b-1".into()), kinds: vec![EventKind::AgentIdle],
+                timeout_secs: 0, limit: 50, ack_seq: None, auto_ack: true, handles: vec!["child".into()], full: false,
+            });
+            let Some(ResponseData::Events { events, .. }) = reply.data else { panic!("{reply:?}") };
+            events.into_iter().map(|event| event.seq).collect::<Vec<_>>()
+        };
+        let from_agent = agent_caller(&eng, "site", "b-1");
+        let given = child_turn("Already heard by the old run.");
+        assert_eq!(wait_turns(&from_agent, false), [given]);
+        assert_eq!(watch_turns(&from_agent), [given]);
+        let owed = child_turn("Still owed to the replacement.");
+        // The child began another turn before the takeover. Without its saved
+        // cursor, the replacement would start waiting after the turn it is owed.
+        eng.db.update_agent("site", "child", |child| child.state = AgentState::Working).unwrap();
         let folder = eng.agent_dir(&old.agent_id, files::AGENT_FILES).unwrap();
         std::fs::write(folder.join("review-notes.txt"), "Carry this file").unwrap();
         let pin: Request = serde_json::from_value(serde_json::json!({"method":"pin_set","params":{"tree_id":"site","name":"notes","owner":"b-1","view":{"blocks":[{"type":"text","text":"Review notes"}]}}})).unwrap();
@@ -19887,7 +19913,6 @@ while chunk := os.read(0, 4096):
         let envelope = MessageEnvelope::Human { user: operator.user.clone().unwrap(), place: None };
         eng.db.add_inbox_entry("site", "b-1", "Standing test instruction", &envelope, true, InboxKind::Reminder, None).unwrap();
         eng.db.add_inbox_entry("site", "b-1", "Queued before the switch", &envelope, false, InboxKind::Message, None).unwrap();
-        let from_agent = agent_caller(&eng, "site", "b-1");
         let job = ask(&eng, &from_agent, Request::JobRun {
             tree_id: "site".into(), name: "finish-review".into(),
             command: vec!["/bin/sh".into(), "-c".into(), "while [ ! -f finish-job ]; do sleep 0.05; done; echo review-finished".into()],
@@ -19917,14 +19942,23 @@ while chunk := os.read(0, 4096):
         assert_eq!(eng.db.list_pins("site").unwrap()[0].owner, "b-1");
         assert_eq!(eng.db.list_board("site").unwrap()[0].owner.as_deref(), Some("b-1"));
         assert_eq!(std::fs::read_to_string(folder.join("review-notes.txt")).unwrap(), "Carry this file");
-        assert_eq!(eng.db.wait_cursor(&new.agent_id, &child.agent_id).unwrap(), Some(12));
-        assert_eq!(eng.db.get_role_cursor("site", "b-1").unwrap(), 37);
+        let replacement = agent_caller(&eng, "site", "b-1");
+        assert_eq!(wait_turns(&replacement, true), [owed], "the replacement’s wait must give only the turn it is owed");
+        assert_eq!(wait_turns(&replacement, false), [owed]);
+        assert_eq!(watch_turns(&replacement), [owed], "the replacement’s watch must give only the turn it is owed");
+        assert!(wait_turns(&replacement, true).is_empty());
+        assert!(watch_turns(&replacement).is_empty());
         assert_eq!(eng.db.get_job(&job.job_id).unwrap().unwrap().status, olo_armada_proto::JobStatus::Running);
         let left = new.lineage.left.last().expect("the old conversation stays in the lineage");
         assert_eq!((&left.id, left.cli), (&id, Some(CliKind::Claude)));
         let plain = std::fs::read_to_string(left.plain_copy.as_ref().unwrap()).unwrap();
         assert!(plain.contains("Review the storefront.") && plain.contains("The product cards are ready."), "{plain}");
         assert_ne!(new.lineage.conversation_id.as_ref(), Some(&id), "the replacement inherited the old session ID");
+        let listed = call(Request::SessionList { tree_id: "site".into(), handle: "b-1".into() });
+        let Some(ResponseData::Conversations(listed)) = listed.data else { panic!("{listed:?}") };
+        let archived = listed.iter().find(|conversation| conversation.id == id).unwrap();
+        assert_eq!(archived.cli, Some(CliKind::Claude));
+        assert_eq!(archived.first_words.as_deref(), Some("Review the storefront."));
         let reply = call(Request::SessionUse { tree_id: "site".into(), handle: "b-1".into(), conversation_id: Some(id.clone()), conversation_cli: Some(CliKind::Claude) });
         assert_eq!(reply.error_code.as_deref(), Some("foreign_conversation"));
         assert_eq!(eng.db.list_inbox("site", "b-1", true).unwrap()[0].body, "Standing test instruction");
