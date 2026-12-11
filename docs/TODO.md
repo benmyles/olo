@@ -13,6 +13,42 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 20:42 UTC, 2026-12-11: A click in Armada's message bar lands where it was clicked, and long PAM messages wrap in the password dialogs (request 165)
+
+- Ben, at 11:04 AM PT: after a long multi-line paste, a click in
+  Armada's message bar put the caret on another line. builder-21, Codex,
+  found the cause and fixed it in `6e2c44774`, with a test that failed
+  before it.
+  - **The caret.** A multi-line field inside a scroll view mapped a
+    click through the origin of its last paint, but the scroll view
+    moves the field without repainting it, so every click after a scroll
+    landed lines away. The field now maps clicks and selection drags
+    through its current window position
+    (`crates/kit/src/widgets/text_field.rs`). Pasted CRLF and lone CR
+    are still stored as LF.
+  - `clicking_and_dragging_in_scrolled_text_uses_the_visible_lines`
+    (`crates/kit/tests/lint.rs`) clicks, drags and moves Up and Down in
+    a scrolled, wrapped message under LF, CRLF and lone CR. Before the
+    fix the caret landed at 59 instead of 157. builder-21 also clicked
+    through it live in Armada and Calendar's Notes at every scale, in
+    light, dark and night, and in every tiling layout.
+- **Long PAM messages** (`0f1020818`). The password field with PAM's
+  prompt, `ConversationField`, now wraps a prompt too long for its label
+  column above the field, and wraps notes and errors below it. polkit's
+  agent, Terminal's sudo dialog and Deskbar's Approve Without Asking all
+  use it, and the last two fit their content instead of sizing their
+  windows by hand. A long error used to run off the dialog.
+  - `ui_lint_long_pam_messages` in Deskbar and Terminal drives the real
+    views with a long error, note and prompt; polkit's test from pull
+    request #23 now checks the shared field. Each failed before the fix,
+    in light and dark at 1×, 1.5× and 2×.
+- builder-21's checks: `tools/dev/test-changed 81c15876c` passed for the
+  four packages changed, and clippy for them gave no errors. The
+  background test that asserts under 200 ms failed under load, as it
+  does on main; it is builder-19's to fix.
+- I read both commits line by line and looked at the journal pictures
+  and the dark 2× dialogs and caret.
+
 ### 20:34 UTC, 2026-12-11: A zoomed window whose app answers slowly follows Deskbar (pull request #29)
 
 - An outside contributor's pull request #29. A window zoomed beside
