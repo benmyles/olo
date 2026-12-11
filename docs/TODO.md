@@ -13,6 +13,29 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 04:14 UTC, 2026-12-11: Chrome on an Agent Screen no longer stops at the search engine choice (another project's report)
+
+- **Another project's lead reported it at 03:52 UTC:** on a new Agent
+  Screen, `olo-chrome` with a new profile showed Chrome's "Choose your
+  search engine" dialog. It wasn't in the accessibility tree and took
+  every key, Ctrl+W too, until someone closed it by hand, so an agent
+  driving the screen couldn't see why its keys did nothing (`97193e0b8`,
+  pr-agent-2, Codex).
+  - **On an Agent Screen only,** `olo-chrome` now passes
+    `--disable-search-engine-choice-screen`, both to a new Chrome and to
+    one it hands a link to. A switch already given, with or without a
+    value, is kept once. The person's own Chrome can still offer the
+    choice.
+  - **Proven on Chrome 159.0.8154.58** on a screen of its own, with a
+    fresh profile each time. Chrome's test-only country override brought
+    the dialog up in a profile without the switch. With the switch, the
+    first page came up and a typed key reached its field.
+  - No other sheet that takes the keys showed on a new profile's first
+    page.
+- **Tests** with forced reds: 32 passed in olo-chrome. They check the
+  switch given once on a screen, a given switch not doubled, and nothing
+  added off a screen.
+
 ### 03:42 UTC, 2026-12-11: Armada gives one agent's run temporary passwordless sudo (request 148)
 
 - **Request 148, Ben's "add a button for an agent like next to the
