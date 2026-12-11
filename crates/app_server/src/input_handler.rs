@@ -153,6 +153,9 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             }
             crate::asus_keys::Route::Camera => {
                 crate::asus_keys::release_camera();
+                // (Olo Doctor's rule may have come since the keyboard did:
+                // the presses after this one are read there.)
+                self.read_asus_keys();
                 self.camera_key();
                 return KeyAction::None;
             }

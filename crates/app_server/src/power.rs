@@ -1316,7 +1316,10 @@ impl<B: Backend> AnvilState<B> {
     /// An ASUS laptop's camera key, read from its keyboard's ASUS interface
     /// (asus_keys.rs), where the session may read it: each press there is
     /// one, which KEY_CAMERA alone isn't. Started as the keyboard comes
-    /// (again after a suspend finds its USB again), once at a time.
+    /// (again after a suspend finds its USB again) and at a KEY_CAMERA
+    /// while it isn't (Olo Doctor's rule installed while Olo ran: on the
+    /// owner's PX13 the reload came first, and only a second one put the
+    /// reader on, 2026-12-12), once at a time.
     pub fn read_asus_keys(&mut self) {
         if self.asus_rows.reading || self.power.jobs.is_none() {
             return;

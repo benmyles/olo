@@ -12973,7 +12973,9 @@ Doctor's camera-key fix also installs `72-olo-asus-keys.rules`
 (`uaccess` for interface 0 of 0b05:19b6, through `usb_id`, since one
 rule can't match attributes of two parents; before systemd's
 `73-seat-late.rules`). Without it, the first press works and the rest
-don't. The firmware's own fault, or hid-asus's: the kernel should let
+don't. The reader starts as the keyboard comes and at a KEY_CAMERA while
+it isn't running, so a rule installed while Olo runs is taken up at the
+next press. The firmware's own fault, or hid-asus's: the kernel should let
 go of usage 0x85 at once. ASUS's own key
 (KEY_PROG1) opens Preferences ▸ Power. Any keyboard's emoji key
 (KEY_EMOJI_PICKER) opens the emoji picker, and its camera key
