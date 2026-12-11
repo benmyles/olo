@@ -1109,7 +1109,7 @@ impl Calendar {
         }
     }
     fn ask_guest_save(&mut self, invitation: editor::Invitation, edit: GuestEdit, cx: &mut Cx<Self>) {
-        if !invitation.repeats {
+        if !invitation.ask_scope {
             let only_this = invitation.id.is_some();
             return self.write_guest_save(invitation, edit, only_this, cx);
         }
@@ -1146,8 +1146,9 @@ impl Calendar {
     fn invitation(&self, shown: &Shown) -> Option<editor::Invitation> {
         let cal = &self.book.cals.get(shown.cal)?.kept;
         let answer = shown.going.filter(|_| cal.writable)?;
+        let (id, ask_scope) = self.book.invitation_occurrence(shown);
         Some(editor::Invitation { account: cal.account.clone(), calendar: cal.href.clone(), href: shown.href.to_string(),
-            id: self.book.invitation_id(shown), repeats: shown.repeats, title: shown.title.to_string(), answer })
+            id, ask_scope, title: shown.title.to_string(), answer })
     }
 
     fn selected_invitation(&self) -> Option<editor::Invitation> {
@@ -1256,7 +1257,7 @@ impl Calendar {
         let editable = shown.editable;
         let deletion = if let Some(guest) = &invitation {
             Some(Deletion { account: guest.account.clone(), calendar: guest.calendar.clone(), href: guest.href.clone(),
-                id: guest.id.clone().filter(|_| guest.repeats), title: guest.title.clone(), guest: true })
+                id: guest.id.clone().filter(|_| guest.ask_scope), title: guest.title.clone(), guest: true })
         } else {
             editable.then(|| Deletion { account: own.account.clone(), calendar: own.href.clone(), href: shown.href.to_string(),
                 id: shown.id.clone().filter(|_| shown.repeats), title: shown.title.to_string(), guest: false })

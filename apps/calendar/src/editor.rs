@@ -146,7 +146,7 @@ pub struct Invitation {
     pub calendar: String,
     pub href: String,
     pub id: Option<When>,
-    pub repeats: bool,
+    pub ask_scope: bool,
     pub title: String,
     pub answer: Answer,
 }
