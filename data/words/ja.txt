@@ -3883,6 +3883,9 @@ Cooling
 Copied
 コピーしました
 
+Copied a reference to {}.
+{} への参照をコピーしました。
+
 Copied from {0}’s terminal: {1} characters
 other: {0}のターミナルからコピーしました：{1}文字
 

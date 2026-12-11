@@ -3907,6 +3907,9 @@ Cooling
 Copied
 कॉपी किया गया
 
+Copied a reference to {}.
+{} का संदर्भ कॉपी किया गया।
+
 Copied from {0}’s terminal: {1} characters
 one: {0} के टर्मिनल से कॉपी किया गया: {1} वर्ण
 other: {0} के टर्मिनल से कॉपी किया गया: {1} वर्ण

@@ -3907,6 +3907,9 @@ Resfriamento
 Copied
 Copiado
 
+Copied a reference to {}.
+Referência a {} copiada.
+
 Copied from {0}’s terminal: {1} characters
 one: Copiado do terminal de {0}: {1} caractere
 other: Copiado do terminal de {0}: {1} caracteres

@@ -3907,6 +3907,9 @@ Refrigeración
 Copied
 Copiado
 
+Copied a reference to {}.
+Se copió una referencia a {}.
+
 Copied from {0}’s terminal: {1} characters
 one: Copiado del terminal de {0}: {1} carácter
 other: Copiado del terminal de {0}: {1} caracteres

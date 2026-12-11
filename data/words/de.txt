@@ -3907,6 +3907,9 @@ Kühlung
 Copied
 Kopiert
 
+Copied a reference to {}.
+Referenz für {} kopiert.
+
 Copied from {0}’s terminal: {1} characters
 one: Aus dem Terminal von {0} kopiert: {1} Zeichen
 other: Aus dem Terminal von {0} kopiert: {1} Zeichen

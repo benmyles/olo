@@ -1293,6 +1293,7 @@ Cooler and Quieter
 Coolest
 Cooling
 Copied
+Copied a reference to {}.
 Copied from {0}’s terminal: {1} characters
 Copied the reference to “{}”’s {}.
 Copied the {}.

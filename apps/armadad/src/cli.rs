@@ -93,7 +93,7 @@ PERSISTENT AGENT TREE (a project by its manifest):
 AGENTS:
   oa list [--tree TREE] [--tag TAG] [--json]      List agents with state, CPU/RAM, context% & notes
                                                  JSON includes each agent and terminal's screens
-  oa agent show TREE HANDLE                      One agent whole: what auto mode refused it this turn too
+  oa agent show TREE HANDLE | TREE/HANDLE | ID   One agent whole: what auto mode refused it this turn too
   oa agent add TREE HANDLE --cli CLI --cwd DIR [--model M] [--effort E] [--parent P] [--role R]
                [--kind K] [--account A] [--tag T]… [--env KEY=VALUE]… [--deny-tool NAME]…
                [--token-pool on|off] [--full-permissions] [--auto-approve] [--keep-going] [--start]
@@ -506,8 +506,12 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
     if clean[0] != "daemon" && clean.iter().any(|w| w == "--allow-sudo") {
         eprintln!("note: --allow-sudo does nothing now: an agent may use sudo as the host account may");
     }
-    let mut req = match parse_request(&clean) {
-        Ok(r) => r,
+    let (mut req, show) = match if clean[0] == "agent" && clean.get(1).is_some_and(|part| part == "show") {
+        ShowTarget::parse(&clean[2..]).map(|target| (target.request(), Some(target)))
+    } else {
+        parse_request(&clean).map(|req| (req, None))
+    } {
+        Ok(parsed) => parsed,
         Err(e) => {
             eprintln!("error: {e}");
             return 2;
@@ -581,12 +585,14 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
         }
         reply
     }) {
-        Ok(reply) if reply.ok && clean.len() >= 4 && clean[0] == "agent" && clean[1] == "show" => show_agent(reply, &clean[2], &clean[3], json_out),
         Ok(reply) if reply.ok && !json_out && clean.first().map(String::as_str) == Some("project") => {
             show_projects(reply.data);
             0
         }
         Ok(reply) => {
+            if reply.ok && let Some(target) = show {
+                return show_agent(reply, target, json_out);
+            }
             if json_out {
                 println!("{}", serde_json::to_string_pretty(&reply).unwrap_or_default());
                 return if reply.ok { 0 } else { 1 };
@@ -689,19 +695,65 @@ fn show_projects(data: Option<ResponseData>) {
     }
 }
 
-/// `oa agent show TREE HANDLE`: of its tree's agents (`reply`'s), the one, whole, and what
-/// auto mode refused it this turn, each call with its reason. With `--json`, the reply as
-/// every command's is, its `data` the agent's (`agent`, as a start's or a fork's answer),
-/// or the error of one that isn't there.
 fn elevation_end(seconds: i64) -> String {
     let end = seconds.saturating_mul(1000);
     format!("{} {}", day_of(end), clock_of(end))
 }
 
-fn show_agent(reply: RpcReply, tree: &str, handle: &str, json_out: bool) -> i32 {
+/// The agent named by `oa agent show`, selected from the daemon's authorized list.
+enum ShowTarget<'a> {
+    Handle { tree: &'a str, handle: &'a str },
+    Id(&'a str),
+}
+
+impl<'a> ShowTarget<'a> {
+    fn parse(words: &'a [String]) -> Result<Self, String> {
+        const USAGE: &str = "usage: oa agent show TREE HANDLE, TREE/HANDLE or ID";
+        match words {
+            [reference, ..] if reference.contains(char::is_whitespace)
+                || (reference.contains('/') && words.len() > 1) =>
+            {
+                Err("Give TREE/HANDLE or the ID by itself.".into())
+            }
+            [reference] => match reference.split_once('/') {
+                Some((tree, handle)) if !tree.is_empty() && !handle.is_empty() && !handle.contains('/') => Ok(Self::Handle { tree, handle }),
+                None if olo_armada_proto::is_full_id(reference) => Ok(Self::Id(reference)),
+                _ => Err(USAGE.into()),
+            },
+            [tree, handle] => Ok(Self::Handle { tree, handle }),
+            _ => Err(USAGE.into()),
+        }
+    }
+
+    fn request(&self) -> Request {
+        // (The daemon scopes the list to the caller's project as it already does for oa list.)
+        let tree_id = match self {
+            Self::Handle { tree, .. } => Some((*tree).to_owned()),
+            Self::Id(_) => None,
+        };
+        Request::AgentList { tree_id, tag: None, include_screens: false }
+    }
+
+    fn matches(&self, agent: &olo_armada_proto::AgentView) -> bool {
+        match self {
+            Self::Handle { tree, handle } => agent.tree_id == *tree && agent.handle == *handle,
+            Self::Id(id) => agent.agent_id.eq_ignore_ascii_case(id),
+        }
+    }
+
+    fn missing(&self) -> String {
+        match self {
+            Self::Handle { tree, handle } => format!("no agent `{handle}` in `{tree}`"),
+            Self::Id(id) => format!("no agent with ID `{id}`"),
+        }
+    }
+}
+
+/// Show the whole agent, including what auto mode refused this turn.
+fn show_agent(reply: RpcReply, target: ShowTarget<'_>, json_out: bool) -> i32 {
     let found = match reply.data {
-        Some(ResponseData::Agents(list)) => list.into_iter().find(|a| a.handle == handle).ok_or(("not_found", format!("no agent `{handle}` in `{tree}`"))),
-        _ => Err(("bad_reply", format!("the daemon didn’t answer with the agents of `{tree}`"))),
+        Some(ResponseData::Agents(list)) => list.into_iter().find(|a| target.matches(a)).ok_or_else(|| ("not_found", target.missing())),
+        _ => Err(("bad_reply", "the daemon didn’t answer with a list of agents".into())),
     };
     if json_out {
         let said = match found {
@@ -718,7 +770,8 @@ fn show_agent(reply: RpcReply, tree: &str, handle: &str, json_out: bool) -> i32 
             return 1;
         }
     };
-    println!("{}/{}  {}  {}", a.tree_id, a.handle, a.cli.as_str(), a.state.short_label());
+    let (tree, handle) = (&a.tree_id, &a.handle);
+    println!("{tree}/{handle}  {}  {}", a.cli.as_str(), a.state.short_label());
     // (Out of quota: whose its menu is, first, where it stands; till when, as its harness
     // says it.)
     if let AgentState::QuotaExhausted { detail, reset_at, .. } = &a.state {
@@ -1486,11 +1539,7 @@ pub(crate) fn parse_request(args: &[String]) -> Result<Request, String> {
             _ => Err("usage: oa tree list|create|get|export|up|adopt|pause|drain|restore".into()),
         },
         Some("list") => Ok(Request::AgentList { tree_id: flag_val(args, "--tree"), tag: flag_val(args, "--tag"), include_screens: false }),
-        // (Its tree's agents, of which `show_agent` shows the one.)
-        Some("agent") if a(1) == Some("show") => {
-            a(3).ok_or("usage: oa agent show TREE HANDLE")?;
-            Ok(Request::AgentList { tree_id: Some(a(2).ok_or("usage: oa agent show TREE HANDLE")?.into()), tag: None, include_screens: false })
-        }
+        Some("agent") if a(1) == Some("show") => Ok(ShowTarget::parse(&args[2..])?.request()),
         Some("agent") if a(1) == Some("add") || a(1) == Some("upsert") => agent_add(&args[2..]),
         Some("agent") if a(1) == Some("set") => agent_set(&args[2..]),
         Some("lead") if a(1) == Some("launch") => {

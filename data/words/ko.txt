@@ -3883,6 +3883,9 @@ Cooling
 Copied
 복사됨
 
+Copied a reference to {}.
+{} 참조를 복사했습니다.
+
 Copied from {0}’s terminal: {1} characters
 other: {0}의 터미널에서 복사함: {1}자
 

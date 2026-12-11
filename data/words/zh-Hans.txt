@@ -3883,6 +3883,9 @@ Cooling
 Copied
 已复制
 
+Copied a reference to {}.
+已复制对 {} 的引用。
+
 Copied from {0}’s terminal: {1} characters
 other: 已从 {0} 的终端复制：{1} 个字符
 

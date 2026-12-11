@@ -412,6 +412,7 @@ enum Msg {
     NewFileManager,
     /// A command of a menu's (a row's own menu shares the Agent menu's).
     RunCommand(String),
+    CopyAgentReference { text: String, handle: String },
     OpenVaultImportDialog,
     OpenVaultAddDialog,
     /// An item the host has put in the Vault, from this app: imported (true) or added by hand.
@@ -2372,6 +2373,26 @@ impl ArmadaApp {
         self.agents.iter().find(|a| a.handle == sel).cloned()
     }
 
+    fn focused_reference_agent(&self, cx: &Cx<Self>) -> Option<&AgentView> {
+        if !self.side_pane.showing() || !self.agent_list.is_focused(cx) {
+            return None;
+        }
+        let row = self.agent_list.state().single()?;
+        let crate::sidebar_filter::RowKey::Agent(handle) = &self.side_rows.get(row)?.key else { return None };
+        self.agents.iter().find(|a| &a.handle == handle)
+    }
+
+    fn reference_text(&self, agent: &AgentView) -> String {
+        let project = self.trees.iter().find(|p| p.tree_id == agent.tree_id).map_or(agent.tree_id.as_str(), |p| p.name.as_str());
+        let host = self.connected_host_id.as_deref().and_then(|id| self.config.hosts.iter().find(|h| h.id == id && !h.is_local())).map(HostEntry::shown_label);
+        agent_reference(agent, project, host.as_deref())
+    }
+
+    fn copy_agent_reference(&mut self, text: String, handle: &str, cx: &mut Cx<Self>) {
+        olo_kit::clipboard::write(olo_kit::ClipboardItem::new_string(text));
+        self.say(olo_kit::tr!("Copied a reference to {}.", handle), false, cx);
+    }
+
     fn next_agent_attach_seq(&mut self) -> u64 {
         self.agent_attach_seq += 1;
         self.agent_attach_seq
@@ -2738,6 +2759,9 @@ impl ArmadaApp {
             .separator()
             .item("Remove Agent…", "agent.remove")
             .enabled(has_agent && self.conn.is_some() && !cur.as_ref().is_some_and(|a| a.state.is_live()))
+            .separator()
+            .item("Copy Reference", "agent.copy_reference")
+            .enabled(has_agent)
     }
 
     /// What the daemon keeps of the screen selected in the Agent Screens tab (whose it is).
@@ -2865,6 +2889,7 @@ impl ArmadaApp {
         let (copy, paste, select_all) = match edit_field {
             Some(target) => target.edit_state(cx),
             None if let Some(reader) = self.focused_reader(cx).map(|r| r.read(cx)) => (!reader.selected_text().is_empty(), false, !reader.text().is_empty()),
+            None if self.focused_reference_agent(cx).is_some() => (true, false, false),
             // (A file manager shown: its location's field takes Copy and Paste while it is
             // edited; Select All selects its items.)
             None if files_shown => {
@@ -4561,6 +4586,16 @@ impl ArmadaApp {
     // ---- Tab 3: Remote Host Token Pool (All Platforms) ---------------------
 }
 
+fn agent_reference(agent: &AgentView, project: &str, host: Option<&str>) -> String {
+    let one_line = |label: &str| {
+        label.split_whitespace().collect::<Vec<_>>().join(" ").chars().filter(|c| !c.is_control()).collect::<String>()
+    };
+    let address = format!("{}/{}", agent.tree_id, agent.handle);
+    let kind = if agent.cli == CliKind::Command { "Terminal" } else { agent.cli.display_name() };
+    let host = host.map(|label| format!(", host “{}”", one_line(label))).unwrap_or_default();
+    format!("{address} (project “{}”, {kind}, ID {}{host}). oa agent show {address}", one_line(project), agent.agent_id)
+}
+
 impl View for ArmadaApp {
     type Message = Msg;
 
@@ -4673,6 +4708,15 @@ impl View for ArmadaApp {
                 }
             }
             "terminal.new_in" => self.message(Msg::ChooseTerminalFolder, cx),
+            "agent.copy_reference" => {
+                if let Some(agent) = self.current_agent() {
+                    self.copy_agent_reference(self.reference_text(&agent), &agent.handle, cx);
+                }
+            }
+            "terminal.copy" if let Some(agent) = self.focused_reference_agent(cx) => {
+                let handle = agent.handle.clone();
+                self.copy_agent_reference(self.reference_text(agent), &handle, cx);
+            }
             "terminal.copy" if let Some(target) = self.edit_field(cx) => target.copy(cx),
             "terminal.copy" if let Some(reader) = self.focused_reader(cx) => {
                 let text = reader.read(cx).selected_text().to_owned();
@@ -6653,8 +6697,15 @@ impl ArmadaApp {
                 // one shown.)
                 self.handle(Msg::SelectAgentRow, cx);
                 let menu = if self.selected_files.is_some() { Menu::new("").item("Close File Manager", "files.close") } else { self.agent_menu() };
+                let reference = self.current_agent().map(|a| (self.reference_text(&a), a.handle));
                 let view = cx.view_ref();
-                olo_kit::menu::context_menu(cx, menu, at, move |command, wcx| view.send(wcx, Msg::RunCommand(command.to_owned())));
+                olo_kit::menu::context_menu(cx, menu, at, move |command, wcx| {
+                    if command == "agent.copy_reference" && let Some((text, handle)) = &reference {
+                        view.send(wcx, Msg::CopyAgentReference { text: text.clone(), handle: handle.clone() });
+                    } else {
+                        view.send(wcx, Msg::RunCommand(command.to_owned()));
+                    }
+                });
             }
             Msg::SideListContext(at) => {
                 let menu = side_new_menu(&self.menus(cx));
@@ -6664,6 +6715,7 @@ impl ArmadaApp {
             Msg::RunCommand(command) => {
                 self.command(&command, cx);
             }
+            Msg::CopyAgentReference { text, handle } => self.copy_agent_reference(text, &handle, cx),
             Msg::HomeUpload(told) => self.home_upload_told(told, cx),
             Msg::FileManager(crate::file_manager::Told::Asked(handed)) => {
                 if let Some(ask) = handed.take() {
@@ -9045,6 +9097,96 @@ mod tree_rows {
 
     fn agent(handle: &str, state: AgentState) -> AgentView {
         serde_json::from_value(serde_json::json!({ "agent_id": handle, "handle": handle, "tree_id": "t", "cli": CliKind::Claude, "cwd": "/var/tmp", "state": state, "updated_at": 0 })).unwrap()
+    }
+
+    #[test]
+    fn copy_reference_from_both_menus_and_the_focused_project_tree() {
+        const HANG_GUARD: Duration = Duration::from_secs(60);
+        const BUILDER: &str = "t/builder-8 (project “Shop”, Claude Code, ID 01a256ca-ec3e-7513-9e47-a6973fb3ff15). oa agent show t/builder-8";
+        const TERMINAL: &str = "t/shell (project “Shop”, Terminal, ID 01a256ca-ec3e-7513-9e47-a6973fb3ff16). oa agent show t/shell";
+        const REMOTE: &str = "t/builder-8 (project “Shop”, Claude Code, ID 01a256ca-ec3e-7513-9e47-a6973fb3ff15, host “Lab”). oa agent show t/builder-8";
+        let _lint = olo_kit::lint::Lint::new();
+        let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 680.0), |cx| ArmadaApp::with_config(None, ClientConfig::default(), cx));
+        let clipboard = || {
+            let (tx, rx) = mpsc::channel();
+            olo_kit::clipboard::paste_item(move |item| {
+                let _ = tx.send(item.and_then(|i| i.text()).unwrap_or_default());
+            });
+            rx.recv_timeout(HANG_GUARD).expect("clipboard answers")
+        };
+        fn copy_is_last(menu: &Menu) -> bool {
+            matches!(menu.items.as_slice(), [.., olo_kit::MenuItem::Separator, olo_kit::MenuItem::Action(a)] if a.command == "agent.copy_reference" && a.enabled)
+        }
+        ask_with_guard(&window, HANG_GUARD, |app, cx| {
+            let user = UserIdentity { handle: "dana".into(), email: String::new(), display_name: "Dana".into(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
+            app.conn = Some(Arc::new(ArmadaConn::LocalUnix { sock_path: crate::test_dir::nowhere(), user, next_id: Default::default(), wait: crate::transport::ANSWER_WAIT }));
+            app.connecting = false;
+            app.ever_connected = true;
+            app.active_tree = Some("t".into());
+            app.trees = vec![crate::projects::test_host::project("t", "Shop", 2)];
+            let mut builder = agent("builder-8", AgentState::Idle);
+            builder.agent_id = "01a256ca-ec3e-7513-9e47-a6973fb3ff15".into();
+            let mut terminal = agent("shell", AgentState::Idle);
+            terminal.agent_id = "01a256ca-ec3e-7513-9e47-a6973fb3ff16".into();
+            terminal.cli = CliKind::Command;
+            terminal.role = Some(TERMINAL_ROLE.into());
+            app.agents = vec![builder, terminal];
+            app.tab = MainTab::Agent;
+            app.selected_agent = Some("builder-8".into());
+            app.side_pane.show_pane();
+            cx.invalidate();
+        });
+        let in_bar = ask_with_guard(&window, HANG_GUARD, |app, cx| {
+            let menu = app.menus(cx).into_iter().find(|menu| menu.title == "Agent").expect("Agent menu in the bar");
+            app.command("agent.copy_reference", cx);
+            copy_is_last(&menu)
+        });
+        let copied_builder = clipboard();
+        let said_copy = olo_kit::lint::nodes(&window).iter().any(|n| n.name.as_deref() == Some("Copied a reference to builder-8."));
+
+        let row = olo_kit::lint::nodes(&window).into_iter().find(|n| {
+            n.role == "Row" && n.name.as_deref().is_some_and(|name| name.split_whitespace().next() == Some("shell"))
+        }).expect("terminal row is drawn");
+        let at = point(px(row.x + 20.0), px(row.y + row.height / 2.0));
+        ask_with_guard(&window, HANG_GUARD, move |_, cx| cx.headless_move(at, None, Default::default())).recv_timeout(HANG_GUARD).unwrap();
+        for pressed in [true, false] {
+            ask_with_guard(&window, HANG_GUARD, move |_, cx| cx.headless_button(at, MouseButton::Right, pressed)).recv_timeout(HANG_GUARD).unwrap();
+        }
+        let (in_context, chose) = ask_with_guard(&window, HANG_GUARD, |app, cx| {
+            let menu = olo_kit::menu::shown(cx).expect("terminal row opened its menu");
+            // A change of selection while the menu is open must not retarget the copy.
+            app.selected_agent = Some("builder-8".into());
+            (copy_is_last(&menu), olo_kit::menu::choose_shown(cx, "agent.copy_reference"))
+        });
+        let copied_terminal = clipboard();
+        if !chose {
+            // The popup's Escape means Cancel. Leave it before trying Edit.
+            ask_with_guard(&window, HANG_GUARD, |_, cx| cx.headless_key("escape")).recv_timeout(HANG_GUARD).unwrap();
+        }
+
+        let in_edit = ask_with_guard(&window, HANG_GUARD, |app, cx| {
+            let host = serde_json::from_value(serde_json::json!({"id": "lab", "label": "Lab", "address": "dana@lab.example.invalid"})).unwrap();
+            app.config.hosts = vec![host];
+            app.connected_host_id = Some("lab".into());
+            let row = app.side_rows.iter().position(|row| row.key == crate::sidebar_filter::RowKey::Agent("builder-8".into())).unwrap();
+            app.agent_list.state_mut().select(row);
+            app.agent_list.focus(cx);
+            let edit = app.menus(cx).into_iter().find(|m| m.title == "Edit").unwrap();
+            app.command("terminal.copy", cx);
+            edit.items.iter().any(|item| matches!(item, olo_kit::MenuItem::Action(a) if a.command == "terminal.copy" && a.enabled))
+        });
+        let copied_remote = clipboard();
+        window.close();
+        let failures: Vec<_> = [
+            ("Copy Reference ends the Agent menu", in_bar),
+            ("Copy Reference ends the row menu", in_context && chose),
+            ("the Agent menu copies the full agent reference", copied_builder == BUILDER),
+            ("the status line confirms the copy", said_copy),
+            ("the row menu copies the terminal under the pointer", copied_terminal == TERMINAL),
+            ("Edit enables Copy for the project list", in_edit),
+            ("Edit copies the selected row and includes its remote host", copied_remote == REMOTE),
+        ].into_iter().filter_map(|(what, passed)| (!passed).then_some(what)).collect();
+        assert!(failures.is_empty(), "{failures:?}; clipboard copies: {copied_builder:?}, {copied_terminal:?}, {copied_remote:?}");
     }
 
     /// a, b and c idle (in that order), `shown` shown; `pressed`'s row pressed where it is

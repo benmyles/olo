@@ -101,6 +101,8 @@ oa tree restore <TREE_ID> [--swap anthropic=claude-backup-2] [--message "Resume"
 ```bash
 oa list [--tree <TREE_ID>] [--tag builders] --json
 oa agent show <TREE_ID> <HANDLE> [--json]   # one agent whole: what auto mode refused it this turn too
+oa agent show <TREE_ID>/<HANDLE> [--json]   # the first token of a copied reference
+oa agent show <AGENT_ID> [--json]          # the exact agent, even if the handle is reused
 oa agent add <TREE_ID> <HANDLE> --cli <claude|codex|agy|pi|command> --cwd /path [--model M] [--effort E] [--parent P] [--role R] [--kind K] [--account A] [--tag T]… [--env KEY=VALUE]… [--deny-tool NAME]… [--token-pool on|off] [--full-permissions] [--auto-approve] [--keep-going] [--start] [-- FLAG…]
 # Each --tag, --env and --deny-tool is kept; an option it doesn't take is refused by name.
 # What follows -- is the harness's own flags, given after the daemon's (Claude Code:
@@ -160,6 +162,13 @@ oa session import <TREE_ID> <HANDLE> --cli <claude|codex|agy|pi> --from-home /ol
 oa session list <TREE_ID> <HANDLE>                 # a person's: the one it resumes, those it left, those begun from them
 oa session use <TREE_ID> <HANDLE> <CONV_ID|--fresh> # a person's, the agent stopped: what its next start resumes
 ```
+
+**Agent references.** Copy Reference in an agent or terminal's row menu
+copies one line such as `olo/builder-8 (project “Olo”, Claude Code, ID
+01a256ca-ec3e-7513-9e47-a6973fb3ff15). oa agent show olo/builder-8`.
+Run the command at the end, or pass the ID alone to `oa agent show` to
+identify that exact agent. Use the first token with `oa tell`. A remote
+reference names its host. Run `oa` on that host.
 
 ### Waiting for your agents (`oa wait`): the lead's loop
 Never write a script of your own to watch your agents (no polling `oa list`, no `sleep` loops,

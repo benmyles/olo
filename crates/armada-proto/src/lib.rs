@@ -66,6 +66,11 @@ pub fn new_id() -> String {
     uuid::Uuid::now_v7().to_string()
 }
 
+/// The full, hyphenated UUID form used for durable IDs.
+pub fn is_full_id(id: &str) -> bool {
+    id.len() == 36 && uuid::Uuid::try_parse(id).is_ok()
+}
+
 /// A short id to say and to type ("vi-3f9c21a07b4e"): `prefix`, and twelve digits of a new
 /// id's random end. (Its first eight were used, which are the time to within 65 seconds:
 /// a second password added, or shared, in the same minute as another was refused with

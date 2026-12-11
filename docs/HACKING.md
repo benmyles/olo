@@ -42346,6 +42346,19 @@ a live harness in its own line. A plain command or a person’s terminal gets th
 banner without injected input. While the banner is visible, a one-shot timer
 redraws it at the next minute of time left.
 
+### Copy Reference (request 119, 2026-12-11)
+
+The Agent menu and the project tree's agent and terminal row menus
+offer Copy Reference in their last group.
+Edit ▸ Copy uses the selected row when the tree has the keyboard.
+Armada writes one English line to the clipboard with `TREE/HANDLE`, its
+project, harness or terminal, full ID, and the command
+`oa agent show TREE/HANDLE`. A remote reference includes its host's
+displayed name. `oa agent show ID` finds that exact record in the list
+the daemon already lets the caller see. The two-word `TREE HANDLE`
+form still works. Reference arguments for `oa read`, `oa last` and
+`oa wait` are a follow-up.
+
 ### Tested for real (`tools/dev/armada-live`, 2026-12-08)
 
 Ben, 2026-12-08: "make sure that all the work gets tested for real,

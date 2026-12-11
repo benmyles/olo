@@ -3955,6 +3955,9 @@ Cooling
 Copied
 Скопировано
 
+Copied a reference to {}.
+Ссылка на {} скопирована.
+
 Copied from {0}’s terminal: {1} characters
 one: Скопировано из терминала {0}: {1} символ
 few: Скопировано из терминала {0}: {1} символа

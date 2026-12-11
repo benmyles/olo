@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-11
 
+### Copy an agent or terminal reference in Armada
+
+*04:55* — Right-click an agent or terminal in the project tree and choose Copy Reference. The copied line includes the project, handle and agent ID. Edit ▸ Copy also works while the project tree has the keyboard.
+
+![Copy an agent or terminal reference in Armada](2026-12-11/045522-copy-an-agent-or-terminal-reference-in-armada.png)
+
 ### Olo Agent Armada shows screens in the project tree
 
 *03:43* — Screens appear under the agent or terminal that started them. Choosing a screen opens it in Agent Screens. Show reveals stopped screens in the same tree.

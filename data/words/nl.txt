@@ -3907,6 +3907,9 @@ Koeling
 Copied
 Gekopieerd
 
+Copied a reference to {}.
+Verwijzing naar {} gekopieerd.
+
 Copied from {0}’s terminal: {1} characters
 one: Gekopieerd uit de terminal van {0}: {1} teken
 other: Gekopieerd uit de terminal van {0}: {1} tekens

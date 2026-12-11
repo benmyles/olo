@@ -149,6 +149,96 @@ fn says(file: &Path) -> String {
 }
 
 #[test]
+fn agent_show_resolves_a_reference_and_an_id_with_the_same_access() {
+    const HANG_GUARD: Duration = Duration::from_secs(60);
+    let daemon = Daemon::start("agent-reference", None);
+    for project in ["t", "other"] {
+        let reply = daemon.ask(Request::ProjectCreate { name: project.into(), root_cwd: daemon.dir.to_string_lossy().into_owned(), make_folder: false }).unwrap();
+        assert!(reply.ok, "{reply:?}");
+    }
+    let add = |project: &str| {
+        let manifest = AgentManifest::minimal(project, "builder-8", CliKind::Claude, daemon.dir.to_str().unwrap());
+        let reply = daemon.ask(Request::AgentUpsert { manifest, start_now: false }).unwrap();
+        let Some(ResponseData::Agent(agent)) = reply.data else { panic!("no agent: {:?}", reply.error) };
+        agent.agent_id
+    };
+    let (id, other) = (add("t"), add("other"));
+    let show = |target: &[&str]| {
+        let output = Command::new(env!("CARGO_BIN_EXE_oa"))
+            .args(["agent", "show", "--json"])
+            .args(target)
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .env("HOME", &daemon.home)
+            .env("USER", "dana")
+            .env("XDG_RUNTIME_DIR", daemon.dir.join("rt"))
+            .env("OLO_ARMADA_STATE_DIR", &daemon.state)
+            .env("OLO_ARMADA_SOCK", &daemon.sock)
+            .stdin(Stdio::null())
+            .output()
+            .unwrap();
+        (output.status.code(), output.stdout, String::from_utf8_lossy(&output.stderr).into_owned())
+    };
+    let json_show = |target: &[&str]| {
+        let (code, stdout, stderr) = show(target);
+        let reply: RpcReply = serde_json::from_slice(&stdout).unwrap_or_else(|why| panic!("{target:?}: {why} ({code:?}, {stderr})"));
+        (code, reply)
+    };
+    let mut failures = Vec::new();
+    let uppercase_id = id.to_ascii_uppercase();
+    for target in [&["t", "builder-8"][..], &["t/builder-8"], &[id.as_str()], &[uppercase_id.as_str()]] {
+        let (code, reply) = json_show(target);
+        if code != Some(0) || !matches!(reply.data, Some(ResponseData::Agent(agent)) if agent.agent_id == id) {
+            failures.push(format!("{target:?} did not show the same agent"));
+        }
+    }
+    let (code, _, stderr) = show(&["t/builder-8 (project “Test”, Claude Code, ID example). oa agent show t/builder-8"]);
+    assert_eq!(code, Some(2));
+    assert!(stderr.contains("Give TREE/HANDLE or the ID by itself."));
+    let (code, stdout, stderr) = show(&["olo"]);
+    if code != Some(2) || !stdout.is_empty() || !stderr.contains("usage: oa agent show TREE HANDLE, TREE/HANDLE or ID") {
+        failures.push(format!("one word without a UUID should print usage and exit 2; got {code:?}, {stderr:?}"));
+    }
+
+    let pruned = daemon.ask(Request::AgentPrune { tree_id: "t".into(), handle: "builder-8".into(), agent_id: Some(id.clone()) }).unwrap();
+    assert!(pruned.ok, "{pruned:?}");
+    let replacement = add("t");
+    assert_ne!(replacement, id);
+    let (code, gone) = json_show(&[id.as_str()]);
+    assert_eq!(code, Some(1));
+    assert_eq!(gone.error_code.as_deref(), Some("not_found"));
+    if !matches!(json_show(&["t/builder-8"]).1.data, Some(ResponseData::Agent(agent)) if agent.agent_id == replacement) {
+        failures.push("the slash form didn't find the replacement record".into());
+    }
+
+    let result = daemon.dir.join("reference-access");
+    daemon.run(
+        "reader",
+        &[],
+        false,
+        &format!(
+            "oa agent show other builder-8 --json > {0}/old.json; oa agent show other/builder-8 --json > {0}/slash.json; oa agent show {1} --json > {0}/id.json; printf done > {2}",
+            daemon.dir.display(),
+            other,
+            result.display()
+        ),
+    );
+    let deadline = Instant::now() + HANG_GUARD;
+    while !result.exists() {
+        assert!(Instant::now() < deadline, "the stand-in's reference lookups never ended");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let read = |file: &str| serde_json::from_slice::<RpcReply>(&std::fs::read(daemon.dir.join(file)).unwrap()).unwrap();
+    let (old, slash, by_id) = (read("old.json"), read("slash.json"), read("id.json"));
+    assert!(!old.ok && old.error.is_some());
+    if (slash.error_code, slash.error) != (old.error_code, old.error) {
+        failures.push("the slash form did not preserve the access refusal".into());
+    }
+    assert_eq!(by_id.error_code.as_deref(), Some("not_found"), "an ID in another project isn't visible");
+    assert!(failures.is_empty(), "{failures:?}");
+}
+
+#[test]
 fn an_agents_screens_keep_theirs_in_its_own_folder_and_the_rest_of_its_state_is_the_accounts() {
     let daemon = Daemon::start("unset", None);
     let d = daemon.dir.clone();
