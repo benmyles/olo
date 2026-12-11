@@ -19445,6 +19445,10 @@ names it `vYYYY.MM.DD`, "Olo YYYY.MM.DD" (a second on a day
 `.2`, "(update 2)"); publishes it at HEAD's full hash as the latest,
 VERSION in the notes put in as the release's own; sends again what
 didn't go up whole (three tries) and checks GitHub's size of each.
+To update the pins in `tools/release-image/pinned-download.sh`, take
+rustup-init's SHA-256 from its Rust release archive's `.sha256` file
+and each AppImage runtime's SHA-256 from the asset digest of its tagged
+GitHub release.
 Where its containers run is chosen by trying, each try a real run of
 the image the release is built on (`tools/release-image`'s `FROM`)
 with a time limit of its own (`OLO_RELEASE_TRY_LIMIT`, 600 s: a pull on
