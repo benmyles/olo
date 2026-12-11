@@ -13,6 +13,69 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 03:42 UTC, 2026-12-11: Armada gives one agent's run temporary passwordless sudo (request 148)
+
+- **Request 148, Ben's "add a button for an agent like next to the
+  unlock terminal button or something for elevating an agent's
+  permissions temporarily to give it passwordless sudo access"**
+  (`f43d85bc7`, pr-agent-2, Codex). His choice SU1, "Only That Agent":
+  the grant is for one run, not for every agent of the host account.
+  - **Actions ▾ in the agent head** takes the place of the Unlock and
+    Stop buttons, as Ben asked, and holds them with Elevate ▸ and End
+    Elevation. The Agent menu has the same items.
+  - **Elevate ▸ offers Deskbar's five lengths** (For 5 Minutes, For 15
+    Minutes, For 1 Hour, For 4 Hours, For a Day;
+    `olo_kit::timed_approval::LENGTHS`, shared with Deskbar). Choosing
+    one again sets a new deadline from now.
+  - **Where it can't be given,** Elevate is off and a note in the menu
+    says why: a host not set up with the dedicated account and system
+    service, a build that carries no elevation files, a release for
+    another architecture, an agent with no live terminal or a read-only
+    fork, or another run already elevated (named).
+  - **Only a person, with an admin's key.** The app signs in over SSH as
+    an admin the person chooses, with a key from their SSH agent or Olo
+    Passwords, as Set Up does, and checks `sudo -n true`. With no such
+    key, an alert says what is missing and what to do, with Choose SSH
+    Key…. The admin session installs only the helper and sudoers library
+    the app carries, each checked by SHA-256 as root.
+  - **Only that run.** A sudoers rule names an account-scoped group
+    provider. Its plugin asks the root helper (`olo-armada-elevation`),
+    over a socket bounded to 250 ms that fails closed, whether the
+    calling sudo is under the elevated run's `agent-init`, with its
+    original process and daemon identities. One run on a host holds it
+    at a time. The admin's own sudo never loads the library.
+  - **The banner shows it:** a key, "Elevated" in bold in the warning
+    colour, "sudo without a password · 14 min left · ends 3:37 AM" with
+    the time as Deskbar's clock says it, and End Now. A one-shot timer
+    redraws it at the next minute of time left, only while it is in
+    view.
+  - **It ends** at End Now, at the root helper's own timer, at a reboot,
+    and when the daemon stops. A daemon re-exec that keeps its PID and
+    the same run keeps the grant. Commands already running as root may
+    finish.
+  - **Told:** grant, reset and end go to Activity and the audit log. A
+    live harness is told in its own line that it has elevated,
+    time-limited permissions to use only for what the person has
+    explicitly authorized. A plain command or a person's terminal shows
+    the banner and is typed nothing.
+  - **The daemon links only the socket**
+    (`crates/armada-elevation-wire`); the root helper's commands stay in
+    `tools/armada-elevation`, and the group plugin depends only on libc
+    and the shared constants (`crates/armada-host-identity`).
+  - **Releases** build the helper and plugin, carry them in the app, and
+    check their hashes (`tools/verify-armada-elevation.sh`). A release
+    refuses the proof's clock.
+- **Tests** with forced reds: 993 passed in olo-armada-core,
+  olo-armada-proto, olo-armadad, olo-armada, olo-deskbar and olo-kit.
+  The countdown is tested at a made-up deadline, and the menu's off item
+  and note separately. The whole flow ran in a Fedora 44 guest with
+  made-up SSH keys: grant, reset, one holder per host, Activity, End
+  Now, a re-exec keeping its grant, and the grant ending when the daemon
+  stops. The proof's sudo ran only in its guests.
+- **Pictures:** the banner light, dark and in Night Mode, German with
+  the 24-hour clock, and the admin-key alert, at 2×. The screen lint
+  shows 0 errors in English, German and Russian at 1×, 1.5× and 2×.
+
 ### 03:08 UTC, 2026-12-11: Armada's File Manager uploads files and folders to the host (request 145)
 
 - **Request 145, Ben's "also file manager needs to support uploading
