@@ -14,10 +14,34 @@
 # or SDDM's) and installs its udev rules (tools/install-session.sh), then
 # says what's left. Safe to run again: each step only does what isn't
 # done yet. `--check` only reports.
+#
+# On an atomic Fedora (with `toolbox`), Olo is built in a toolbox of its
+# own (olo-fedora-<release>), which gets the compilers, the libraries'
+# headers and the dev tools: the computer itself only has layered what
+# Olo needs to run (apps/doctor/src/needs.rs and tools/needs.txt's `run`
+# section). `--toolbox[=NAME]` builds in one elsewhere too; `--no-toolbox`
+# layers everything with rpm-ostree instead, as before.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 CHECK=0
-[ "${1:-}" = "--check" ] && CHECK=1
+MISSING_ONLY=0
+TOOLBOX_WANTED=auto
+TOOLBOX_NAME=""
+MISSING_SECTIONS=()
+for arg in "$@"; do
+    case $arg in
+        --check) CHECK=1 ;;
+        --toolbox) TOOLBOX_WANTED=yes ;;
+        --toolbox=*) TOOLBOX_WANTED=yes TOOLBOX_NAME=${arg#--toolbox=} ;;
+        --no-toolbox) TOOLBOX_WANTED=no ;;
+        # (Inside the toolbox, for the computer's setup.sh: what of
+        # tools/needs.txt (its sections named after it, or all) is
+        # missing there, one package a line.)
+        --missing) MISSING_ONLY=1 ;;
+        build | run | session | dev) [ $MISSING_ONLY = 1 ] && MISSING_SECTIONS+=("$arg") || { echo "usage: tools/setup.sh [--check] [--toolbox[=NAME] | --no-toolbox]" >&2; exit 2; } ;;
+        *) echo "usage: tools/setup.sh [--check] [--toolbox[=NAME] | --no-toolbox]" >&2; exit 2 ;;
+    esac
+done
 
 STEPS=7
 step=0
@@ -31,7 +55,18 @@ fail() { echo "  ✗ $*" >&2; exit 1; }
 # What Olo needs, each as a check and the package that provides it: the
 # one list, tools/needs.txt (what each is for is said there; the dev
 # server's skill and a release made in a machine read it too).
-mapfile -t NEEDS < <(grep -Ev '^[[:space:]]*(#|$)' tools/needs.txt)
+# Each one's section (`#@ build`, `#@ run`, `#@ dev`) beside it.
+NEEDS=()
+SECTIONS=()
+section=build
+while IFS= read -r line; do
+    case $line in
+        "#@ "*) section=${line#"#@ "}; continue ;;
+    esac
+    [[ $line =~ ^[[:space:]]*(#|$) ]] && continue
+    NEEDS+=("$line")
+    SECTIONS+=("$section")
+done < tools/needs.txt
 [ ${#NEEDS[@]} -gt 0 ] || { echo "tools/needs.txt lists nothing" >&2; exit 1; }
 have_it() {
     local what=${1#*:}
@@ -45,6 +80,21 @@ have_it() {
         font:*) fc-list "${what//_/ }" family 2>/dev/null | grep -q . ;;
     esac
 }
+# The packages missing here for what tools/needs.txt lists in the
+# sections named (all when none are).
+missing_here() {
+    local i check package
+    for i in "${!NEEDS[@]}"; do
+        [ $# = 0 ] || [[ " $* " == *" ${SECTIONS[$i]} "* ]] || continue
+        read -r check package <<< "${NEEDS[$i]}"
+        have_it "$check" && continue
+        echo "${package:-pkgconfig(${check#pc:})}"
+    done
+}
+if [ $MISSING_ONLY = 1 ]; then
+    missing_here ${MISSING_SECTIONS[@]+"${MISSING_SECTIONS[@]}"}
+    exit 0
+fi
 
 say "This machine"
 [ "$(id -u)" = 0 ] && fail "run this as yourself, not root (it uses sudo when it must)"
@@ -75,8 +125,32 @@ esac
 ATOMIC=0
 if [ -e /run/ostree-booted ]; then
     ATOMIC=1
+fi
+# Where Olo is built: here, or in a toolbox (the computer then layers
+# only what Olo needs to run).
+TOOLBOX=""
+if [ -e /run/.containerenv ]; then
+    [ "$TOOLBOX_WANTED" = yes ] && fail "this is a container already: run tools/setup.sh on the computer itself"
+elif [ "$TOOLBOX_WANTED" = yes ] || { [ "$TOOLBOX_WANTED" = auto ] && [ $ATOMIC = 1 ] && command -v toolbox > /dev/null 2>&1; }; then
+    command -v toolbox > /dev/null 2>&1 || fail "--toolbox needs toolbox (dnf install toolbox)"
+    [[ $release =~ ^[0-9]+$ ]] || fail "Fedora's release isn't known here (VERSION_ID: ${VERSION_ID:-}), so neither is the toolbox's"
+    TOOLBOX=${TOOLBOX_NAME:-olo-fedora-$release}
+fi
+if [ -n "$TOOLBOX" ]; then
+    ok "built in the toolbox $TOOLBOX (the compilers and dev tools there; this computer gets what Olo runs with)"
+elif [ $ATOMIC = 1 ]; then
     ok "an atomic system: packages are layered with rpm-ostree"
 fi
+# A command where Olo is built: in the toolbox, with rustup's tools
+# first, or here.
+in_build() {
+    if [ -n "$TOOLBOX" ]; then
+        toolbox run -c "$TOOLBOX" env PATH="$HOME/.cargo/bin:$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin" "$@"
+    else
+        "$@"
+    fi
+}
+toolbox_there() { podman container exists "$TOOLBOX" 2> /dev/null; }
 if [ -d /sys/class/drm ]; then
     for card in /sys/class/drm/card[0-9]*; do
         [ -e "$card/device/driver" ] || continue
@@ -92,27 +166,73 @@ if [ -d /sys/class/drm ]; then
 fi
 
 say "Packages"
-missing=()
-for need in "${NEEDS[@]}"; do
-    read -r check package <<< "$need"
-    have_it "$check" && continue
-    [ -n "$package" ] || package="pkgconfig(${check#pc:})"
-    missing+=("$package")
-done
-if [ ${#missing[@]} = 0 ]; then
-    ok "all ${#NEEDS[@]} things it needs to build and run are there"
-elif [ $CHECK = 1 ]; then
-    todo "missing: ${missing[*]}"
-elif [ $ATOMIC = 1 ]; then
-    echo "  layering ${#missing[@]} packages: ${missing[*]}"
-    sudo rpm-ostree install --idempotent --allow-inactive "${missing[@]}"
-    echo
-    echo "Restart into the new deployment, then run tools/setup.sh again."
-    exit 0
+if [ -n "$TOOLBOX" ]; then
+    # The toolbox: everything tools/needs.txt lists.
+    if ! toolbox_there; then
+        if [ $CHECK = 1 ]; then
+            todo "no toolbox $TOOLBOX yet (toolbox create --release $release $TOOLBOX)"
+        else
+            echo "  making the toolbox $TOOLBOX (Fedora $release)"
+            toolbox create -y --release "$release" "$TOOLBOX"
+        fi
+    fi
+    if toolbox_there; then
+        mapfile -t missing < <(in_build bash tools/setup.sh --missing build run dev)
+        if [ ${#missing[@]} = 0 ]; then
+            ok "the toolbox $TOOLBOX has all ${#NEEDS[@]} things it needs to build"
+        elif [ $CHECK = 1 ]; then
+            todo "missing in the toolbox $TOOLBOX: ${missing[*]}"
+        else
+            echo "  installing ${#missing[@]} packages in the toolbox $TOOLBOX: ${missing[*]}"
+            in_build sudo dnf install -y "${missing[@]}"
+            ok "installed in the toolbox"
+        fi
+    fi
+    # The computer: what Olo runs with (the Installer's list, Olo
+    # Doctor's: apps/doctor/src/needs.rs) and tools/needs.txt's `run`.
+    mapfile -t runtime < <(sed -n '/^pub const PACKAGES/,/^];/s/^[[:space:]]*"\([^"]*\)",.*/\1/p' apps/doctor/src/needs.rs)
+    [ ${#runtime[@]} -gt 0 ] || fail "apps/doctor/src/needs.rs's PACKAGES couldn't be read"
+    missing=()
+    for package in "${runtime[@]}"; do
+        rpm -q --whatprovides "$package" > /dev/null 2>&1 || missing+=("$package")
+    done
+    mapfile -t -O ${#missing[@]} missing < <(missing_here run session)
+    # Git LFS here too: the clone's .git/config names its filter (Git
+    # LFS's step, below), so without it git fails in the clone on this
+    # computer, where it is used outside the toolbox.
+    command -v git-lfs > /dev/null 2>&1 || missing+=(git-lfs)
+    if [ ${#missing[@]} = 0 ]; then
+        ok "this computer has all Olo runs with (and Git LFS, for the clone)"
+    elif [ $CHECK = 1 ]; then
+        todo "missing on this computer, to run Olo: ${missing[*]}"
+    elif [ $ATOMIC = 1 ]; then
+        echo "  layering ${#missing[@]} packages Olo runs with: ${missing[*]}"
+        sudo rpm-ostree install --idempotent --allow-inactive "${missing[@]}"
+        echo
+        echo "Restart into the new deployment, then run tools/setup.sh again."
+        exit 0
+    else
+        echo "  installing ${#missing[@]} packages Olo runs with: ${missing[*]}"
+        sudo dnf install -y "${missing[@]}"
+        ok "installed"
+    fi
 else
-    echo "  installing ${#missing[@]} packages: ${missing[*]}"
-    sudo dnf install -y "${missing[@]}"
-    ok "installed"
+    mapfile -t missing < <(missing_here)
+    if [ ${#missing[@]} = 0 ]; then
+        ok "all ${#NEEDS[@]} things it needs to build and run are there"
+    elif [ $CHECK = 1 ]; then
+        todo "missing: ${missing[*]}"
+    elif [ $ATOMIC = 1 ]; then
+        echo "  layering ${#missing[@]} packages: ${missing[*]}"
+        sudo rpm-ostree install --idempotent --allow-inactive "${missing[@]}"
+        echo
+        echo "Restart into the new deployment, then run tools/setup.sh again."
+        exit 0
+    else
+        echo "  installing ${#missing[@]} packages: ${missing[*]}"
+        sudo dnf install -y "${missing[@]}"
+        ok "installed"
+    fi
 fi
 
 say "Git LFS's files"
@@ -121,23 +241,23 @@ say "Git LFS's files"
 lfs_pointer() { head -c 40 "$1" 2> /dev/null | grep -q '^version https://git-lfs'; }
 MODEL=vendor/deep_filter/models/DeepFilterNet3_onnx.tar.gz
 lfs_missing() {
-    if command -v git-lfs > /dev/null 2>&1; then
+    if in_build sh -c 'command -v git-lfs' > /dev/null 2>&1; then
         # (Counted, not `grep -q`: with pipefail, grep leaving early
         # kills git-lfs with SIGPIPE, and the pipe says nothing's missing.)
-        [ "$(git lfs ls-files 2> /dev/null | grep -c '^[0-9a-f]* - ' || true)" != 0 ]
+        [ "$(in_build git lfs ls-files 2> /dev/null | grep -c '^[0-9a-f]* - ' || true)" != 0 ]
     else
         lfs_pointer "$MODEL"
     fi
 }
 if [ -s "$MODEL" ] && ! lfs_pointer "$MODEL" && ! lfs_missing; then
-    ok "all here ($(git lfs ls-files 2> /dev/null | wc -l) files)"
+    ok "all here ($(in_build git lfs ls-files 2> /dev/null | wc -l) files)"
 elif [ $CHECK = 1 ]; then
     todo "not fetched yet (git lfs install --local && git lfs pull)"
 else
-    git lfs install --local > /dev/null
-    git lfs pull
+    in_build git lfs install --local > /dev/null
+    in_build git lfs pull
     lfs_pointer "$MODEL" && fail "Git LFS's files didn't come: try git lfs pull"
-    ok "fetched ($(git lfs ls-files | wc -l) files)"
+    ok "fetched ($(in_build git lfs ls-files | wc -l) files)"
 fi
 # Ghostty's terminal library comes built in Git LFS for the targets
 # vendor/ghostty-vt/lib has (Git LFS brings those, above); for another
@@ -153,7 +273,7 @@ elif [ $CHECK = 1 ]; then
 else
     vt_log=$(mktemp /var/tmp/olo-ghostty-vt.XXXXXX.log)
     todo "building $VT_LIB with Zig (a few minutes; $vt_log)"
-    tools/build-ghostty-vt.sh > "$vt_log" 2>&1 ||
+    in_build tools/build-ghostty-vt.sh > "$vt_log" 2>&1 ||
         fail "building $VT_LIB stopped (see $vt_log)"
     ok "built $VT_LIB (tools/build-ghostty-vt.sh)"
 fi
@@ -171,14 +291,14 @@ elif [ $CHECK = 1 ]; then
     todo "needs Rust $PINNED through rustup (rust-toolchain.toml)"
 else
     if ! command -v rustup > /dev/null 2>&1; then
-        command -v rustup-init > /dev/null 2>&1 || sudo dnf install -y rustup
-        rustup-init -y --profile minimal --default-toolchain none --no-modify-path
+        in_build sh -c 'command -v rustup-init' > /dev/null 2>&1 || in_build sudo dnf install -y rustup
+        in_build rustup-init -y --profile minimal --default-toolchain none --no-modify-path
         . "$HOME/.cargo/env"
     fi
     # (No toolchain named: the one rust-toolchain.toml pins, with its
-    # components.)
-    rustup toolchain install
-    ok "rustc $(rustc --version | awk '{print $2}') ($PINNED, rustup, in ~/.cargo)"
+    # components. rustup lives in ~/.cargo, which the toolbox shares.)
+    in_build rustup toolchain install
+    ok "rustc $(in_build rustc --version | awk '{print $2}') ($PINNED, rustup, in ~/.cargo)"
 fi
 # Jato caches whole Cargo builds, scripts and tests (and shares rust-analyzer
 # across worktrees). Check/bootstrap it before the first build below so the
@@ -189,7 +309,7 @@ shim_ready() {
     printf '%s\n' "$out" | grep -qE '^Shim[[:space:]]+active at ' && ! printf '%s\n' "$out" | grep -qE '^Backend[[:space:]]+unavailable'
 }
 if ! command -v jato > /dev/null 2>&1 && [ $CHECK = 0 ] && [ -f "$HOME/src/jato/Cargo.toml" ]; then
-    cargo install --locked --path "$HOME/src/jato" > /dev/null || todo "jato install from ~/src/jato failed; building with cargo"
+    in_build cargo install --locked --path "$HOME/src/jato" > /dev/null || todo "jato install from ~/src/jato failed; building with cargo"
 fi
 if command -v jato > /dev/null 2>&1; then
     ok "$(jato --version) (build & test cache)"
@@ -226,7 +346,7 @@ else
     # (The live layout lint is left to the hooks, which run it on every
     # commit and push: on a machine being set up it's the login screen's
     # entry that matters, which comes last.)
-    OLO_SKIP_UI_LINT=1 tools/install-session.sh ||
+    OLO_SKIP_UI_LINT=1 OLO_TOOLBOX=$TOOLBOX tools/install-session.sh ||
         fail "building or installing stopped (see above), so Olo isn't on the login screen yet: fix that and run tools/setup.sh again"
     ok "built, and installed in ~/.local/bin"
 fi
