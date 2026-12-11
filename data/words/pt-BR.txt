@@ -12608,6 +12608,9 @@ Mova o ponteiro com a mão apoiada na parte inferior
 Pointer
 Ponteiro
 
+Pointer:
+Ponteiro:
+
 Polish
 Polonês
 

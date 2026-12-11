@@ -1,5 +1,6 @@
 //! Appearance: light, dark or automatic theme; night mode (warmer colours
-//! in the evening, at once or gradually from its start); the window tab font size and longest title; icons in
+//! in the evening, at once or gradually from its start); the window tab font size and longest title; the
+//! pointer (Olo's own or a cursor theme installed here); icons in
 //! Deskbar's menu; new windows glowing a moment.
 
 use olo_kit::{SharedString, metrics as m};
@@ -61,6 +62,18 @@ pub fn ui(ui: &mut Ui) {
     ui.slider("title-size", size, 10.0..=16.0, |s| s.step(1.0).label("Window title size").value_text(format!("{size:.0} pt")), |s, v| s.tab_font_size = v);
     let chars = ui.s.tab_title_chars as f32;
     ui.slider("title-chars", chars, 20.0..=200.0, |s| s.step(10.0).label("Longest window title").value_text(format!("{chars:.0} characters")), |s, v| s.tab_title_chars = v as u32);
+    // The pointer: Olo's own, or a cursor theme installed here (GNOME's
+    // Adwaita, KDE's Breeze), by its own name. A theme chosen and since
+    // removed shows by its folder's name; app_server draws Olo's own
+    // pointer for it.
+    let themes = pointer_themes();
+    let pointer = a.pointer();
+    let mut choices: Vec<(String, &str)> = vec![(String::new(), "Olo")];
+    choices.extend(themes.iter().map(|t| (t.id.clone(), t.name.as_str())));
+    if !themes.iter().any(|t| t.id == pointer) && !pointer.is_empty() {
+        choices.push((pointer.to_owned(), pointer));
+    }
+    ui.choose("pointer", &choices, &pointer.to_owned(), |f| f.label("Pointer:"), |s, v| s.appearance.pointer = Some(v));
     ui.check("Show icons in the Deskbar menu", a.menu_icons, |s, v| s.appearance.menu_icons = v);
     // A new window glows a moment, to catch the eye.
     let choices = [2u32, 3, 5, 8, 10, 15, 30];
@@ -88,6 +101,13 @@ pub fn ui(ui: &mut Ui) {
             );
         });
     });
+}
+
+/// The cursor themes installed, looked for once (as the pane is first
+/// built).
+fn pointer_themes() -> &'static [olo_xdg::cursors::Theme] {
+    static THEMES: std::sync::OnceLock<Vec<olo_xdg::cursors::Theme>> = std::sync::OnceLock::new();
+    THEMES.get_or_init(olo_xdg::cursors::themes)
 }
 
 /// "45 minutes", "1 hour", "2 hours 30 minutes".

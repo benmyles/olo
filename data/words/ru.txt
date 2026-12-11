@@ -12706,6 +12706,9 @@ Point with your hand resting low
 Pointer
 Указатель
 
+Pointer:
+Указатель:
+
 Polish
 Польский
 

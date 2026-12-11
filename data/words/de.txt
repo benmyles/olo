@@ -12608,6 +12608,9 @@ Mit tief aufliegender Hand zeigen
 Pointer
 Zeiger
 
+Pointer:
+Zeiger:
+
 Polish
 Polnisch
 

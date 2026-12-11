@@ -1149,17 +1149,17 @@ where
     }
     let local = at - area.loc;
     if size > 1.0 {
-        let Some(shape) = crate::cursor::pictured(status) else { return Vec::new() };
-        let image = crate::cursor::image(shape, scale * size);
+        let Some(icon) = crate::cursor::pictured(status) else { return Vec::new() };
+        let (buffer, image) = crate::cursor::buffer(icon, scale * size);
         let corner = local.to_physical(scale) - Point::from((f64::from(image.hotspot.0), f64::from(image.hotspot.1)));
-        let side = image.size as i32;
-        return picture(renderer, corner, &crate::cursor::buffer(shape, scale * size), (side, side), None, Kind::Unspecified).map(CustomRenderElements::Overlay).into_iter().collect();
+        return picture(renderer, corner, &buffer, (image.size.0 as i32, image.size.1 as i32), None, Kind::Unspecified).map(CustomRenderElements::Overlay).into_iter().collect();
     }
-    let shape = crate::cursor::named(status).unwrap_or(crate::cursor::Shape::SystemDefault);
+    let icon = crate::cursor::named(status).unwrap_or(smithay::input::pointer::CursorIcon::Default);
     let mut pointer = crate::drawing::PointerElement::default();
-    pointer.set_buffer(crate::cursor::buffer(shape, scale), crate::cursor::image(shape, scale).size as i32);
+    let (buffer, image) = crate::cursor::buffer(icon, scale);
+    pointer.set_buffer(buffer, &image);
     pointer.set_status(status.clone());
-    let location = (local - crate::cursor::hotspot(status).to_f64()).to_physical(scale).to_i32_round();
+    let location = (local - crate::cursor::hotspot(status, scale)).to_physical(scale).to_i32_round();
     pointer.render_elements(renderer, location, scale.into(), 1.0)
 }
 
@@ -1172,9 +1172,10 @@ where
     R: Renderer + ImportAll + ImportMem,
     R::TextureId: smithay::backend::renderer::Texture + Clone + Send + 'static,
 {
-    let shape = crate::cursor::named(status).unwrap_or(crate::cursor::Shape::SystemDefault);
+    let icon = crate::cursor::named(status).unwrap_or(smithay::input::pointer::CursorIcon::Default);
     let mut pointer = crate::drawing::PointerElement::default();
-    pointer.set_buffer(crate::cursor::buffer(shape, scale), crate::cursor::image(shape, scale).size as i32);
+    let (buffer, image) = crate::cursor::buffer(icon, scale);
+    pointer.set_buffer(buffer, &image);
     pointer.set_status(status.clone());
     pointer.render_elements(renderer, Point::<i32, Physical>::from((0, 0)), scale.into(), 1.0)
 }

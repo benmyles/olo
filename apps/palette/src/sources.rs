@@ -198,6 +198,7 @@ const KNOWN_AS: &[(&str, &str, &str)] = &[
     ("appearance", "Theme", "dark mode light mode appearance"),
     ("appearance", "Night Mode", "night shift night light blue light warm colour temperature"),
     ("appearance", "Glow new windows for", "highlight new window"),
+    ("appearance", "Pointer", "cursor mouse pointer theme arrow adwaita gnome"),
     ("backgrounds", "Wallpaper", "desktop background picture image"),
     ("datetime", "24-hour clock", "military time 24h"),
     ("default-apps", "Documents", "default app open with file types associations"),

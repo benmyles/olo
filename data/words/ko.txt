@@ -12559,6 +12559,9 @@ Point with your hand resting low
 Pointer
 포인터
 
+Pointer:
+포인터:
+
 Polish
 폴란드어
 

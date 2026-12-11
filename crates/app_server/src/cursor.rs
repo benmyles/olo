@@ -1,20 +1,65 @@
-//! The pointer: Haiku's system cursors (`olo-hvif`), drawn at each
-//! output's scale and kept once drawn. Named cursors, from our own
-//! decorations or from clients over cursor-shape-v1, map onto them.
+//! The pointer: Olo's own, Haiku's system cursors (`olo-hvif`), or a
+//! cursor theme the person chose instead (Preferences ▸ Appearance ▸
+//! Pointer, `Appearance::pointer`: GNOME's Adwaita, KDE's Breeze; read by
+//! `olo_xdg::cursors`), drawn at each output's scale and kept once drawn.
+//! Named cursors, from our own decorations or from clients over
+//! cursor-shape-v1, map onto them.
 
 use olo_sync::Mutex;
 use std::{
     collections::HashMap,
+    str::FromStr as _,
     sync::{Arc, OnceLock},
 };
 
-pub use olo_hvif::cursor::{Cursor, SIZE, Shape};
+pub use olo_hvif::cursor::Shape;
 use smithay::{
     backend::{allocator::Fourcc, renderer::element::memory::MemoryRenderBuffer},
     input::pointer::{CursorIcon, CursorImageAttributes, CursorImageStatus},
     utils::{Logical, Point, Transform},
     wayland::compositor,
 };
+
+/// Every CSS cursor name (cursor-shape-v1's, and the freedesktop cursor
+/// spec's).
+pub const NAMES: [&str; 36] = [
+    "default",
+    "context-menu",
+    "help",
+    "pointer",
+    "progress",
+    "wait",
+    "cell",
+    "crosshair",
+    "text",
+    "vertical-text",
+    "alias",
+    "copy",
+    "move",
+    "no-drop",
+    "not-allowed",
+    "grab",
+    "grabbing",
+    "e-resize",
+    "n-resize",
+    "ne-resize",
+    "nw-resize",
+    "s-resize",
+    "se-resize",
+    "sw-resize",
+    "w-resize",
+    "ew-resize",
+    "ns-resize",
+    "nesw-resize",
+    "nwse-resize",
+    "col-resize",
+    "row-resize",
+    "all-scroll",
+    "zoom-in",
+    "zoom-out",
+    "dnd-ask",
+    "all-resize",
+];
 
 /// The Haiku cursor for a CSS / cursor-shape-v1 name.
 pub fn shape_for(icon: CursorIcon) -> Shape {
@@ -50,75 +95,257 @@ pub fn shape_for(icon: CursorIcon) -> Shape {
     }
 }
 
+/// The pointers in use: Olo's own, or a cursor theme's (each name's file
+/// and its sizes; a picture is read from its file as it is first drawn,
+/// at the size the screen's scale wants).
+#[derive(Debug, Default)]
+pub struct Look {
+    /// The theme's folder's name ("Adwaita"); empty for Olo's own.
+    pub theme: String,
+    cursors: HashMap<CursorIcon, olo_xdg::cursors::Sizes>,
+}
+
+impl Look {
+    /// Theme `theme`'s cursors, found by each CSS name or its old X names
+    /// (`left_ptr`, `xterm`), the theme's own before those it inherits:
+    /// a few dozen small reads, so a worker's (`desktop.rs`). A name the
+    /// theme has no cursor for is drawn as Olo's own; for "" (or a theme
+    /// that isn't there) every one is.
+    pub fn load(theme: &str) -> Look {
+        Look::load_from(&olo_xdg::cursors::icon_dirs(), theme)
+    }
+
+    /// [`Look::load`] from the icon themes in `dirs`.
+    fn load_from(dirs: &[std::path::PathBuf], theme: &str) -> Look {
+        let mut cursors = HashMap::new();
+        if !theme.is_empty() {
+            for name in NAMES {
+                let Ok(icon) = CursorIcon::from_str(name) else { continue };
+                let names: Vec<&str> = std::iter::once(icon.name()).chain(icon.alt_names().iter().copied()).collect();
+                let Some(path) = olo_xdg::cursors::find_in(dirs, theme, &names) else { continue };
+                match olo_xdg::cursors::Sizes::read(&path) {
+                    Ok(sizes) => {
+                        cursors.insert(icon, sizes);
+                    }
+                    Err(e) => tracing::warn!(theme, cursor = name, "can't read the cursor theme's {}: {e}", path.display()),
+                }
+            }
+            if cursors.is_empty() {
+                tracing::warn!(theme, "no cursor theme of that name, or no cursors in it: Olo's own pointer");
+            }
+        }
+        Look { theme: theme.to_owned(), cursors }
+    }
+}
+
+/// The look in use, and how many looks there have been before it (what
+/// the caches of pictures are of).
+fn look() -> &'static Mutex<(u64, Arc<Look>)> {
+    static LOOK: OnceLock<Mutex<(u64, Arc<Look>)>> = OnceLock::new();
+    LOOK.get_or_init(Default::default)
+}
+
+/// Draw the pointer as `new` has it from now on.
+pub fn set_look(new: Look) {
+    let mut l = look().lock().unwrap_or_else(|e| e.into_inner());
+    *l = (l.0 + 1, Arc::new(new));
+}
+
 /// The built-in cursor `status` asks for, if any (none when hidden or
 /// when the client draws its own).
-pub fn named(status: &CursorImageStatus) -> Option<Shape> {
+pub fn named(status: &CursorImageStatus) -> Option<CursorIcon> {
     match status {
-        CursorImageStatus::Named(icon) => Some(shape_for(*icon)),
+        CursorImageStatus::Named(icon) => Some(*icon),
         _ => None,
     }
 }
 
 /// What to draw for the pointer in a screenshot: the built-in cursor,
 /// standing in for one a client draws itself; nothing when hidden.
-pub fn pictured(status: &CursorImageStatus) -> Option<Shape> {
+pub fn pictured(status: &CursorImageStatus) -> Option<CursorIcon> {
     match status {
         CursorImageStatus::Hidden => None,
-        _ => Some(named(status).unwrap_or(Shape::SystemDefault)),
+        _ => Some(named(status).unwrap_or(CursorIcon::Default)),
     }
 }
 
-/// Where the pointer's hot pixel is in its image, for either kind.
-pub fn hotspot(status: &CursorImageStatus) -> Point<i32, Logical> {
+/// Where the pointer's hot pixel is in its image, for either kind, on a
+/// screen of `scale` (the built-in cursor's, as drawn for it).
+pub fn hotspot(status: &CursorImageStatus, scale: f64) -> Point<f64, Logical> {
     match status {
-        CursorImageStatus::Surface(surface) => {
-            compositor::with_states(surface, |states| states.data_map.get::<olo_sync::Mutex<CursorImageAttributes>>().map(|a| a.lock().unwrap_or_else(|e| e.into_inner()).hotspot).unwrap_or_default())
-        }
+        CursorImageStatus::Surface(surface) => compositor::with_states(surface, |states| {
+            states.data_map.get::<olo_sync::Mutex<CursorImageAttributes>>().map(|a| a.lock().unwrap_or_else(|e| e.into_inner()).hotspot).unwrap_or_default().to_f64()
+        }),
         CursorImageStatus::Named(icon) => {
-            let (x, y) = shape_for(*icon).hotspot();
-            (x as i32, y as i32).into()
+            let (x, y) = image(*icon, scale).hotspot;
+            (f64::from(x) / scale, f64::from(y) / scale).into()
         }
-        CursorImageStatus::Hidden => (0, 0).into(),
+        CursorImageStatus::Hidden => (0.0, 0.0).into(),
     }
 }
 
-/// `shape` drawn for a screen of `scale`; drawn once, then shared.
-pub fn image(shape: Shape, scale: f64) -> Arc<Cursor> {
-    type Drawn = HashMap<(Shape, u64), Arc<Cursor>>;
+/// A pointer drawn for a screen of one scale: `size` premultiplied RGBA
+/// pixels covering `points` exactly there, so one pixel of it lands on
+/// one of the screen's (a picture whose own size is no whole number of
+/// points at that scale is padded with clear pixels on the right and
+/// below: Haiku's 27 pixels at 1.25× are 21.6 points, padded to 30 for
+/// 24); its hot pixel at `hotspot`.
+#[derive(Debug)]
+pub struct Image {
+    pub size: (u32, u32),
+    pub points: (i32, i32),
+    pub hotspot: (u32, u32),
+    pub rgba: Vec<u8>,
+}
+
+impl Image {
+    fn exact(width: u32, height: u32, hotspot: (u32, u32), rgba: Vec<u8>, scale: f64) -> Image {
+        let ((w, pw), (h, ph)) = (whole(width, scale), whole(height, scale));
+        let rgba = if (w, h) == (width, height) {
+            rgba
+        } else {
+            let mut padded = vec![0u8; (w * h * 4) as usize];
+            for (row, from) in padded.chunks_exact_mut(w as usize * 4).zip(rgba.chunks_exact(width as usize * 4)) {
+                row[..from.len()].copy_from_slice(from);
+            }
+            padded
+        };
+        Image { size: (w, h), points: (pw, ph), hotspot, rgba }
+    }
+}
+
+/// The fewest pixels from `pixels` up that are a whole number of points
+/// at `scale`, and that number; `pixels` as they are and their points
+/// rounded if none is near (a scale such as 121/120).
+fn whole(pixels: u32, scale: f64) -> (u32, i32) {
+    (pixels..pixels + 32)
+        .find_map(|p| {
+            let points = (f64::from(p) / scale).round();
+            (points >= 1.0 && (points * scale - f64::from(p)).abs() < 1e-6).then_some((p, points as i32))
+        })
+        .unwrap_or((pixels, (f64::from(pixels) / scale).round().max(1.0) as i32))
+}
+
+/// The cursor `icon` for a screen of `scale`, in the look in use: drawn
+/// (or read) once, then shared.
+pub fn image(icon: CursorIcon, scale: f64) -> Arc<Image> {
+    type Drawn = (u64, HashMap<(CursorIcon, u64), Arc<Image>>);
     static CACHE: OnceLock<Mutex<Drawn>> = OnceLock::new();
     let mut cache = CACHE.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner());
-    cache.entry((shape, scale.to_bits())).or_insert_with(|| Arc::new(olo_hvif::cursor::render(shape, scale))).clone()
+    let (made, now) = look().lock().unwrap_or_else(|e| e.into_inner()).clone();
+    if cache.0 != made {
+        *cache = (made, HashMap::new());
+    }
+    cache.1.entry((icon, scale.to_bits())).or_insert_with(|| Arc::new(draw(&now, icon, scale))).clone()
 }
+
+/// `icon` as `look` has it at `scale`: the theme's picture of the size
+/// nearest its own at that scale (24 points), else Olo's own drawn.
+fn draw(look: &Look, icon: CursorIcon, scale: f64) -> Image {
+    if let Some(sizes) = look.cursors.get(&icon) {
+        let nominal = sizes.nearest(f64::from(olo_xdg::cursors::SIZE) * scale);
+        match sizes.picture(nominal) {
+            Ok(p) => return Image::exact(p.width, p.height, p.hotspot, p.rgba, scale),
+            Err(e) => tracing::warn!(theme = look.theme, cursor = icon.name(), "can't read the cursor at {nominal} px: {e}; Olo's own"),
+        }
+    }
+    let c = olo_hvif::cursor::render(shape_for(icon), scale);
+    Image::exact(c.size, c.size, c.hotspot, c.rgba, scale)
+}
+
+/// Each cursor's buffer by name and scale, with the picture it holds.
+type Buffers = HashMap<(CursorIcon, u64), (Arc<Image>, MemoryRenderBuffer)>;
 
 thread_local! {
-    static BUFFERS: std::cell::RefCell<HashMap<(Shape, u64), MemoryRenderBuffer>> = Default::default();
+    static BUFFERS: std::cell::RefCell<Buffers> = Default::default();
 }
 
-/// `shape` at `scale` as a buffer for the renderer (premultiplied, its
-/// texture kept once uploaded).
-pub fn buffer(shape: Shape, scale: f64) -> MemoryRenderBuffer {
+/// `icon` at `scale` as a buffer for the renderer (premultiplied, its
+/// texture kept once uploaded, a new one once the look changes), with
+/// the picture it holds.
+pub fn buffer(icon: CursorIcon, scale: f64) -> (MemoryRenderBuffer, Arc<Image>) {
+    let image = image(icon, scale);
     BUFFERS.with_borrow_mut(|b| {
-        b.entry((shape, scale.to_bits()))
-            .or_insert_with(|| {
-                let c = image(shape, scale);
-                MemoryRenderBuffer::from_slice(&c.rgba, Fourcc::Abgr8888, (c.size as i32, c.size as i32), 1, Transform::Normal, None)
-            })
-            .clone()
+        let kept = b.entry((icon, scale.to_bits())).or_insert_with(|| (image.clone(), made(&image)));
+        if !Arc::ptr_eq(&kept.0, &image) {
+            *kept = (image.clone(), made(&image));
+        }
+        (kept.1.clone(), image)
     })
+}
+
+fn made(image: &Image) -> MemoryRenderBuffer {
+    MemoryRenderBuffer::from_slice(&image.rgba, Fourcc::Abgr8888, (image.size.0 as i32, image.size.1 as i32), 1, Transform::Normal, None)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    /// One pixel of a cursor lands on one of the screen's at every scale
+    /// Olo offers: its pixels are a whole number of points there, and
+    /// what padding that takes is clear. Without it Haiku's cursors at
+    /// 1.25× (27 pixels for 22 points: 27.5) were stretched a pixel.
     #[test]
-    fn names_map_to_haiku_cursors() {
-        assert_eq!(shape_for(CursorIcon::Default), Shape::SystemDefault);
-        assert_eq!(shape_for(CursorIcon::Text), Shape::IBeam);
-        assert_eq!(shape_for(CursorIcon::WResize), Shape::ResizeWest);
-        let a = image(Shape::IBeam, 2.0);
-        assert!(Arc::ptr_eq(&a, &image(Shape::IBeam, 2.0)));
-        assert_eq!(a.size, 44);
+    fn a_cursor_covers_whole_points_at_every_scale() {
+        for scale in [1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0] {
+            for icon in [CursorIcon::Default, CursorIcon::Text, CursorIcon::Wait] {
+                let c = draw(&Look::default(), icon, scale);
+                assert_eq!(f64::from(c.points.0) * scale, f64::from(c.size.0), "{icon:?} at {scale}");
+                assert_eq!(f64::from(c.points.1) * scale, f64::from(c.size.1), "{icon:?} at {scale}");
+                assert_eq!(c.rgba.len(), (c.size.0 * c.size.1 * 4) as usize);
+                let drawn = olo_hvif::cursor::render(shape_for(icon), scale);
+                for y in 0..c.size.1 {
+                    for x in 0..c.size.0 {
+                        let i = ((y * c.size.0 + x) * 4) as usize;
+                        let was = (x < drawn.size && y < drawn.size).then(|| &drawn.rgba[((y * drawn.size + x) * 4) as usize..][..4]);
+                        assert_eq!(&c.rgba[i..i + 4], was.unwrap_or(&[0; 4]), "{icon:?} at {scale}: ({x}, {y})");
+                    }
+                }
+            }
+        }
+        assert_eq!(draw(&Look::default(), CursorIcon::Default, 1.25).size, (30, 30));
+        assert_eq!(draw(&Look::default(), CursorIcon::Text, 2.0).hotspot, (14, 18));
+    }
+
+    /// A theme chosen is drawn: each name's cursor found by its CSS name
+    /// or an old X one, at the size nearest 24 points times the scale,
+    /// whole; a name it has no cursor for is Olo's own; and `wait` and
+    /// `progress`, one Haiku cursor, are the theme's two.
+    #[test]
+    fn a_cursor_theme_is_drawn() {
+        let root = std::path::Path::new("/var/tmp").join(format!("olo-cursor-look-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let cursors = root.join("Pretty/cursors");
+        std::fs::create_dir_all(&cursors).unwrap();
+        std::fs::write(root.join("Pretty/index.theme"), "[Icon Theme]\nName=Pretty\n").unwrap();
+        // Olo's own drawings stand in for a theme's, written as Xcursor
+        // files (22, 27, 33, 38, 44, 55, 66 and 88 pixels), each under a
+        // name that isn't its own: the arrow's file is the help cursor.
+        for (name, shape) in [("left_ptr", Shape::Help), ("wait", Shape::ZoomIn), ("progress", Shape::ZoomOut)] {
+            std::fs::write(cursors.join(name), crate::xcursor::file(shape)).unwrap();
+        }
+        let look = Look::load_from(std::slice::from_ref(&root), "Pretty");
+        assert_eq!(look.theme, "Pretty");
+        for scale in [1.0, 2.0] {
+            let c = draw(&look, CursorIcon::Default, scale);
+            let help = olo_hvif::cursor::render(Shape::Help, scale);
+            assert_eq!((c.size, c.hotspot), ((help.size, help.size), help.hotspot), "the theme's arrow at {scale}");
+            assert_eq!(c.rgba, help.rgba);
+        }
+        // 1.5× wants 36: 38 pixels (the file's 1.75×), padded to 26
+        // points' 39. 1.25× wants 30, as near 27 as 33: the larger,
+        // padded to 28 points' 35.
+        let c = draw(&look, CursorIcon::Default, 1.5);
+        assert_eq!((c.size, c.hotspot), ((39, 39), olo_hvif::cursor::render(Shape::Help, 1.75).hotspot));
+        assert_eq!(draw(&look, CursorIcon::Default, 1.25).size, (35, 35));
+        let wait = draw(&look, CursorIcon::Wait, 1.0);
+        assert_eq!(wait.rgba, olo_hvif::cursor::render(Shape::ZoomIn, 1.0).rgba);
+        assert_eq!(draw(&look, CursorIcon::Progress, 1.0).rgba, olo_hvif::cursor::render(Shape::ZoomOut, 1.0).rgba);
+        assert_eq!(draw(&look, CursorIcon::Text, 2.0).rgba, olo_hvif::cursor::render(Shape::IBeam, 2.0).rgba, "none in the theme: Olo's");
+        // No such theme: Olo's own throughout.
+        assert_eq!(draw(&Look::load_from(std::slice::from_ref(&root), "Gone"), CursorIcon::Default, 1.0).rgba, olo_hvif::cursor::render(Shape::SystemDefault, 1.0).rgba);
+        std::fs::remove_dir_all(&root).unwrap();
     }
 }
 

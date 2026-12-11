@@ -12559,6 +12559,9 @@ Point with your hand resting low
 Pointer
 指针
 
+Pointer:
+指针：
+
 Polish
 波兰语
 

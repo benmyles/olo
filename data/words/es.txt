@@ -12608,6 +12608,9 @@ Señalar con la mano apoyada abajo
 Pointer
 Puntero
 
+Pointer:
+Puntero:
+
 Polish
 Polaco
 

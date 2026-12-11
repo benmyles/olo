@@ -12559,6 +12559,9 @@ Point with your hand resting low
 Pointer
 指標
 
+Pointer:
+指標：
+
 Polish
 波蘭語
 

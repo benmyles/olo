@@ -4185,6 +4185,7 @@ Plugged in
 Point with a palm at the edge
 Point with your hand resting low
 Pointer
+Pointer:
 Polish
 Pool
 Port

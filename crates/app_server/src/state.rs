@@ -790,9 +790,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
     pub fn issue_launch_token(&mut self, pid: i32) -> Option<(String, String)> {
         let display = self.socket_name.clone().filter(|_| pid > 0)?;
         let output = self.active_output()?;
-        self.xdg_activation_state.retain_tokens(|_, data| {
-            data.user_data.get::<LaunchPlace>().is_none() || data.timestamp.elapsed() < LAUNCH_TOKEN_LIFETIME
-        });
+        self.xdg_activation_state.retain_tokens(|_, data| data.user_data.get::<LaunchPlace>().is_none() || data.timestamp.elapsed() < LAUNCH_TOKEN_LIFETIME);
         if self.xdg_activation_state.tokens().filter(|(_, data)| data.user_data.get::<LaunchPlace>().is_some()).count() >= MAX_LAUNCH_TOKENS {
             return None;
         }
@@ -832,9 +830,7 @@ impl<BackendData: Backend> XdgActivationHandler for AnvilState<BackendData> {
         if let Some(place) = token_data.user_data.get::<LaunchPlace>() {
             if token_data.timestamp.elapsed() < LAUNCH_TOKEN_LIFETIME
                 && surface.client().and_then(|c| client_pid(&c, &self.display_handle)) == Some(place.pid)
-                && let Some(window) = self.window_for_surface(&surface).or_else(|| {
-                    self.parked.0.borrow().iter().find(|w| w.wl_surface().is_some_and(|s| *s == surface)).cloned()
-                })
+                && let Some(window) = self.window_for_surface(&surface).or_else(|| self.parked.0.borrow().iter().find(|w| w.wl_surface().is_some_and(|s| *s == surface)).cloned())
                 && !window.meta().placed.get()
                 && window.0.toplevel().is_some_and(|t| t.parent().is_none())
             {
@@ -1492,6 +1488,9 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
                 crate::shell::deco::set_title_chars(settings.tab_title_chars);
                 crate::desktop::set_unread_fade(settings.unread_dot_fade());
                 olo_xdg::themes::set(settings.appearance.icons());
+                // (Before the first frame: the cursor theme's files, a few
+                // dozen small reads, none for Olo's own.)
+                crate::cursor::set_look(crate::cursor::Look::load(settings.appearance.pointer()));
                 crate::realtime::keep_core(settings.keep_core);
                 settings
             },

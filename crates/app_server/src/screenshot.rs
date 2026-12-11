@@ -86,7 +86,7 @@ pub struct Pending<M> {
     shot: Shot,
     readback: Result<crate::render::Readback<M>, String>,
     /// Where to draw the pointer, in pixels at a scale.
-    cursor: Option<(Point<f64, smithay::utils::Physical>, f64, crate::cursor::Shape)>,
+    cursor: Option<(Point<f64, smithay::utils::Physical>, f64, smithay::input::pointer::CursorIcon)>,
 }
 
 /// Take `shot` with `output`'s renderer and hand it to a thread to save,
@@ -102,7 +102,7 @@ pub fn take<R, T>(
     overview: Option<&crate::overview::Overview>,
     clear_color: Color32F,
     locked: bool,
-    pointer: (Point<f64, Logical>, Option<crate::cursor::Shape>),
+    pointer: (Point<f64, Logical>, Option<smithay::input::pointer::CursorIcon>),
 ) where
     R: Renderer + ImportAll + ImportMem + Offscreen<T> + ExportMem,
     T: Clone + 'static,
@@ -128,7 +128,7 @@ pub fn start<R, T>(
     overview: Option<&crate::overview::Overview>,
     clear_color: Color32F,
     locked: bool,
-    (pointer, shape): (Point<f64, Logical>, Option<crate::cursor::Shape>),
+    (pointer, shape): (Point<f64, Logical>, Option<smithay::input::pointer::CursorIcon>),
 ) -> Pending<R::TextureMapping>
 where
     R: Renderer + ImportAll + ImportMem + Offscreen<T> + ExportMem,
@@ -190,7 +190,7 @@ where
 }
 
 /// A captured image, and where to draw the pointer (in pixels, at a scale).
-type Captured = (image::RgbaImage, Option<(Point<f64, smithay::utils::Physical>, f64, crate::cursor::Shape)>);
+type Captured = (image::RgbaImage, Option<(Point<f64, smithay::utils::Physical>, f64, smithay::input::pointer::CursorIcon)>);
 
 /// Draw the pointer in, encode and write on a thread; answer when done.
 /// A picture already taken (headless's screen as it is), saved and
@@ -306,17 +306,16 @@ fn unpremultiply(img: &mut image::RgbaImage) {
 }
 
 /// The pointer (premultiplied, as `img` is) over `img`.
-fn draw_cursor(img: &mut image::RgbaImage, at: Point<f64, smithay::utils::Physical>, scale: f64, shape: crate::cursor::Shape) {
-    let c = crate::cursor::image(shape, scale);
-    let (hx, hy) = shape.hotspot();
-    let (x0, y0) = (at.x.round() as i64 - (hx as f64 * scale).round() as i64, at.y.round() as i64 - (hy as f64 * scale).round() as i64);
-    for y in 0..c.size as i64 {
-        for x in 0..c.size as i64 {
+fn draw_cursor(img: &mut image::RgbaImage, at: Point<f64, smithay::utils::Physical>, scale: f64, icon: smithay::input::pointer::CursorIcon) {
+    let c = crate::cursor::image(icon, scale);
+    let (x0, y0) = (at.x.round() as i64 - i64::from(c.hotspot.0), at.y.round() as i64 - i64::from(c.hotspot.1));
+    for y in 0..i64::from(c.size.1) {
+        for x in 0..i64::from(c.size.0) {
             let (dx, dy) = (x0 + x, y0 + y);
             if dx < 0 || dy < 0 || dx >= img.width() as i64 || dy >= img.height() as i64 {
                 continue;
             }
-            let i = ((y * c.size as i64 + x) * 4) as usize;
+            let i = ((y * i64::from(c.size.0) + x) * 4) as usize;
             let src = &c.rgba[i..i + 4];
             let a = src[3] as u32;
             if a == 0 {

@@ -511,12 +511,12 @@ impl Captures {
             smithay::utils::Point::<i32, BufferCoords>::from((p.x, p.y))
         });
         let hotspot = match crate::cursor::named(status) {
-            Some(shape) => {
-                let (x, y) = crate::cursor::image(shape, scale).hotspot;
+            Some(icon) => {
+                let (x, y) = crate::cursor::image(icon, scale).hotspot;
                 (x as i32, y as i32)
             }
             None => {
-                let h = crate::cursor::hotspot(status).to_f64().to_physical(scale).to_i32_round::<i32>();
+                let h = crate::cursor::hotspot(status, scale).to_physical(scale).to_i32_round::<i32>();
                 (h.x, h.y)
             }
         };
