@@ -75,6 +75,7 @@ pub mod tiles;
 pub mod timings;
 pub mod toolkits;
 pub mod touch_filter;
+pub mod touch_screens;
 pub mod twitcher;
 pub mod veil;
 pub mod wallpaper;

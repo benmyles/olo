@@ -14907,7 +14907,17 @@ capture commands and codec arguments remain available.
 ## The touch screen (app_server input_handler.rs)
 
 A touch screen (a laptop's, as the ThinkPad P1 Gen 9's Wacom panel) is
-mapped to the built-in display (eDP, else the first). Where a finger
+mapped to the display udev's `WL_OUTPUT` names on it (a connector, as
+libinput's documentation and Weston read it), else to the built-in
+display (eDP, else the first) (touch_screens.rs, `touch_output_of`).
+With two touch screens (the AYN Thor's two panels, DSI-1 and DSI-2,
+each named by a udev rule) each one's touches go to its own display,
+and each one's fingers get slots of their own (the first screen keeps
+its numbers, the second's start at 64): each screen numbers its fingers
+from 0, so a finger on each was slot 0 twice, the two-finger state
+never ended and every later touch was taken for a second finger (touch
+froze). `WL_OUTPUT` is read once, as the device is added, from udev's
+database (`/run/udev/data/cMAJOR:MINOR`). Where a finger
 comes down on a client that has `wl_touch` (Chrome, GTK), it gets
 touch; anywhere else (every Olo app, and app_server's
 own frames, tabs and menus) the finger is the pointer (`takes_touch`,
@@ -14927,8 +14937,8 @@ The pen is a tablet tool (`zwp_tablet_v2`). Agents and tests touch with
 `tsession touchdrag NAME X1 Y1 X2 Y2`), which goes the same way.
 A display's touch screen can be turned off (Ben, 2026-11-06):
 Preferences ▸ Display's "Touch screen", shown for the display a touch
-screen is on (`OutputInfo::touch`: Some while app_server counts a touch
-device, `touch_screens`, on `touch_output`), on by default and kept off
+screen is on (`OutputInfo::touch`: Some on each display a touch
+screen in `touch_screens` is on), on by default and kept off
 by its key as its other settings are (`OutputConfig::touch`,
 `DisplaySettings::touch_for`; on isn't written). Off, a finger coming
 down or moving on it is ignored (`touch_on`); one already down still

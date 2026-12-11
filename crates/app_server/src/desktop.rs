@@ -2039,7 +2039,9 @@ impl<B: Backend + 'static> AnvilState<B> {
 
     pub fn output_infos(&self) -> Vec<OutputInfo> {
         let main = self.main_output();
-        let touch_output = self.touch_output();
+        // The displays a touch screen is on (`touch_output_of`'s).
+        let touched: Vec<smithay::output::Output> =
+            self.touch_screens.outputs().filter_map(|named| named.and_then(|n| self.space.outputs().find(|x| x.name() == n).cloned()).or_else(|| self.touch_output())).collect();
         let mut infos: Vec<OutputInfo> = self
             .space
             .outputs()
@@ -2098,7 +2100,7 @@ impl<B: Backend + 'static> AnvilState<B> {
                     hdr: crate::color::of(o).filter(|c| c.hdr_capable).map(|_| crate::color::applied(o).hdr),
                     sdr_nits: crate::color::applied(o).sdr_nits,
                     hdr_needs_boot: crate::color::of(o).is_some_and(|c| c.hdr_needs_boot),
-                    touch: (self.touch_screens > 0 && touch_output.as_ref() == Some(o)).then(|| self.settings.display.touch_for(&display_key(o), &o.name())),
+                    touch: touched.contains(o).then(|| self.settings.display.touch_for(&display_key(o), &o.name())),
                 }
             })
             .collect();

@@ -1384,21 +1384,28 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         self.pacer.sending_glide = false;
     }
 
-    /// The display a touch screen is on: the built-in one (eDP), else the
-    /// first.
+    /// The display a touch screen that names none is on: the built-in one
+    /// (eDP), else the first.
     pub fn touch_output(&self) -> Option<smithay::output::Output> {
         self.space.outputs().find(|output| output.name().starts_with("eDP")).or_else(|| self.space.outputs().next()).cloned()
     }
 
-    /// Whether the touch screen's touches are taken: on unless its display
+    /// The display a touch screen is on: the one its udev `WL_OUTPUT`
+    /// names (touch_screens.rs), if that one is there, else
+    /// [`Self::touch_output`].
+    pub fn touch_output_of(&self, device: &str) -> Option<smithay::output::Output> {
+        self.touch_screens.output_of(device).and_then(|name| self.space.outputs().find(|o| o.name() == name).cloned()).or_else(|| self.touch_output())
+    }
+
+    /// Whether a touch screen's touches are taken: on unless its display
     /// says otherwise (Preferences ▸ Display's Touch; agents' synthetic
     /// touches always are).
-    fn touch_on(&self) -> bool {
-        self.touch_output().is_none_or(|o| self.settings.display.touch_for(&crate::desktop::display_key(&o), &o.name()))
+    fn touch_on(&self, device: &str) -> bool {
+        self.touch_output_of(device).is_none_or(|o| self.settings.display.touch_for(&crate::desktop::display_key(&o), &o.name()))
     }
 
     fn touch_location_transformed<B: InputBackend, E: AbsolutePositionEvent<B>>(&self, evt: &E) -> Option<Point<f64, Logical>> {
-        let output = self.touch_output()?;
+        let output = self.touch_output_of(&smithay::backend::input::Device::id(&evt.device()))?;
         let output = &output;
         let output_geometry = self.space.output_geometry(output)?;
 
@@ -1431,29 +1438,32 @@ impl<BackendData: Backend> AnvilState<BackendData> {
     }
 
     fn on_touch_down<B: InputBackend>(&mut self, evt: B::TouchDownEvent) {
+        let device = smithay::backend::input::Device::id(&evt.device());
         // (Turned off: nothing comes down. A finger already down still
         // lifts.)
-        if !self.touch_on() {
+        if !self.touch_on(&device) {
             return;
         }
         let Some(touch_location) = self.touch_location_transformed(&evt) else {
             return;
         };
-        self.touch_down(evt.slot(), touch_location, evt.time());
+        self.touch_down(self.touch_screens.slot(&device, evt.slot()), touch_location, evt.time());
     }
 
     fn on_touch_up<B: InputBackend>(&mut self, evt: B::TouchUpEvent) {
-        self.touch_up(evt.slot(), evt.time());
+        let device = smithay::backend::input::Device::id(&evt.device());
+        self.touch_up(self.touch_screens.slot(&device, evt.slot()), evt.time());
     }
 
     fn on_touch_motion<B: InputBackend>(&mut self, evt: B::TouchMotionEvent) {
-        if !self.touch_on() {
+        let device = smithay::backend::input::Device::id(&evt.device());
+        if !self.touch_on(&device) {
             return;
         }
         let Some(touch_location) = self.touch_location_transformed(&evt) else {
             return;
         };
-        self.touch_motion(evt.slot(), touch_location, evt.time());
+        self.touch_motion(self.touch_screens.slot(&device, evt.slot()), touch_location, evt.time());
     }
 
     /// A finger down on the touch screen at `touch_location` (a real one,
@@ -1691,7 +1701,10 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             self.seat.tablet_seat().add_wp_tablet(dh, &TabletDescriptor::from(&device));
         }
         if device.has_capability(DeviceCapability::Touch) {
-            self.touch_screens += 1;
+            // Its display, if udev names one (touch_screens.rs).
+            let output = device.syspath().and_then(|p| crate::touch_screens::wl_output(&p, std::path::Path::new("/run/udev")));
+            info!(name = device.name(), output = ?output, "a touch screen");
+            self.touch_screens.add(device.id(), output);
             if self.seat.get_touch().is_none() {
                 self.seat.add_touch();
             }
@@ -1711,7 +1724,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             }
         }
         if device.has_capability(DeviceCapability::Touch) {
-            self.touch_screens = self.touch_screens.saturating_sub(1);
+            self.touch_screens.remove(&device.id());
         }
     }
 }
