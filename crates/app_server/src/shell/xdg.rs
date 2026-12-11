@@ -15,7 +15,7 @@ use smithay::{
             protocol::{wl_output, wl_seat, wl_surface::WlSurface},
         },
     },
-    utils::{IsAlive, Logical, Point, Rectangle, Serial, Size},
+    utils::{IsAlive, Logical, Rectangle, Serial, Size},
     wayland::{
         compositor::{self, with_states},
         seat::WaylandFocus,

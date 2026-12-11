@@ -7777,11 +7777,16 @@ checking that groups hold together (one frame, tabs side by side in
 order, other apps' windows only by hand). Now and then it opens a
 Terminal into a Terminal group sized by hand with a button held down
 (the pointer grabbed, as after a menu) and checks the group keeps its
-size. It also has apps resize their
-own windows (`op_app_resize`: a new Terminal tab, closing it, a bigger
-or smaller text size, on a window as it is, zoomed, tiled or as tall as
-its display) and checks that nothing grows past its display or out of
-the size it was zoomed or tiled to; zoomed windows must stay inside the
+size. The fuzzer sets Dragging a Window to Left Alt in its session.
+`modifier_drag` checks that moves follow the pointer and resizes keep
+the opposite edges in place.
+`modifier_click` presses and releases the right button in one batch, then
+checks that the window stays where it was dropped after a redraw.
+It also has apps resize their own windows (`op_app_resize`: a new
+Terminal tab, closing it, a bigger or smaller text size, on a window
+as it is, zoomed, tiled or as tall as its display) and checks that
+nothing grows past its display or out of the size it was zoomed or
+tiled to; zoomed windows must stay inside the
 tiling area after every step. Every tiled window on the active display
 is checked against its tile's part (`WindowInfo::part`), reported once
 each, failing with `--tiles` (a frame and tile that part ways jump when
