@@ -6096,6 +6096,7 @@ Tile all windows on the display
 Tiling, zooming, Tile All, cascading and fanning out all leave this space.
 Time
 Time Zone
+Time in Use
 Time saved
 Time tasks waited for disks
 Time tasks waited for each, over 10 s, 1 min and 5 min

@@ -18292,6 +18292,9 @@ Time
 Time Zone
 시간대
 
+Time in Use
+사용 시간
+
 Time saved
 절약한 시간
 

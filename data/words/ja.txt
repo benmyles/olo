@@ -18292,6 +18292,9 @@ Time
 Time Zone
 タイムゾーン
 
+Time in Use
+使用時間
+
 Time saved
 短縮できた時間
 

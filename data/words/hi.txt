@@ -18369,6 +18369,9 @@ Time
 Time Zone
 समय क्षेत्र
 
+Time in Use
+उपयोग की अवधि
+
 Time saved
 बचा समय
 

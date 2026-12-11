@@ -18369,6 +18369,9 @@ Zeit
 Time Zone
 Zeitzone
 
+Time in Use
+Nutzungsdauer
+
 Time saved
 Gesparte Zeit
 

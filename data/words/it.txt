@@ -18369,6 +18369,9 @@ Ora
 Time Zone
 Fuso orario
 
+Time in Use
+Tempo di utilizzo
+
 Time saved
 Tempo risparmiato
 

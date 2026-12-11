@@ -18369,6 +18369,9 @@ Heure
 Time Zone
 Fuseau horaire
 
+Time in Use
+Durée d’utilisation
+
 Time saved
 Temps gagné
 

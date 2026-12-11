@@ -18369,6 +18369,9 @@ Tijd
 Time Zone
 Tijdzone
 
+Time in Use
+Gebruiksduur
+
 Time saved
 Bespaarde tijd
 

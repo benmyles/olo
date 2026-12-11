@@ -18292,6 +18292,9 @@ Time
 Time Zone
 時區
 
+Time in Use
+使用時間
+
 Time saved
 節省的時間
 

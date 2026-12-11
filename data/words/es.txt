@@ -18369,6 +18369,9 @@ Hora
 Time Zone
 Zona horaria
 
+Time in Use
+Tiempo de uso
+
 Time saved
 Tiempo ahorrado
 
