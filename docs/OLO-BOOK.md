@@ -918,6 +918,15 @@ enters a folder. The confirmation button sends the selected paths to
 the caller. Use `file_panel::show_here` to open it over the window that
 asked for it.
 
+Armada’s **Change Harness or Model…** opens a sheet from the Agent menu
+or the agent’s row menu. It reads the host’s preview on a worker and
+asks the person to confirm the change. A different harness takes over
+the same agent with a fresh conversation. The old conversation and
+its transcript stay in **Advanced… ▸ Conversation**, where each row
+names the harness that can resume it. The daemon records the handover
+with the new settings and delivers it ahead of the agent’s waiting
+messages.
+
 **What every app does the same way** (HACKING.md, "What every app
 does the same way"): one process an app (`instance::forward` first in
 `main`, `instance::listen` in `run`), menus with the standard items

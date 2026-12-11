@@ -781,6 +781,9 @@ Access
 Account
 Учётная запись
 
+Account connectors turn off.
+Коннекторы учётной записи отключатся.
+
 Account on “{}”
 Учётная запись на «{}»
 
@@ -2284,6 +2287,9 @@ Auto Approve enabled.
 Auto Approve in “{}”
 Автоодобрение в «{}»
 
+Auto Approve turns off.
+Автоодобрение выключится.
+
 Auto Approve {}’s boxes
 Автоодобрение окон {}
 
@@ -2343,6 +2349,9 @@ Automatic
 
 Automatic Ear Detection: pause when you take an AirPod out
 Определять положение уха: пауза, когда наушник вынут
+
+Automatic approval rules stay with the old harness.
+Правила автоодобрения останутся у прежней программы.
 
 Automatic host deprovisioning supports Linux hosts with systemd.
 Автоматическое удаление поддерживает хосты Linux с systemd.
@@ -3076,6 +3085,12 @@ Change API ID…
 Change Background…
 Изменить фон…
 
+Change Harness
+Изменить программу
+
+Change Harness or Model…
+Изменить программу или модель…
+
 Change Identity…
 Сменить личность…
 
@@ -3087,6 +3102,9 @@ Change Port…
 
 Change them in Preferences ▸ Keyboard ▸ Shortcuts.
 Изменить их можно в «Настройки ▸ Клавиатура ▸ Сочетания».
+
+Change {} to {}?
+Перевести {} на {}?
 
 Changed both here and in 1Password: 1Password’s version replaces it here, and yours is kept as “{} (conflict)”
 Изменено и здесь, и в 1Password. Местная копия будет заменена версией из 1Password, а ваши правки сохранятся как «{} (conflict)»
@@ -4579,6 +4597,9 @@ Custom Message…
 Custom Model
 Своя модель
 
+Custom launch settings stay with the old harness.
+Особые настройки запуска останутся у прежней программы.
+
 Custom {} once applied (on {} until then)
 После применения — свой режим {0} (пока {1})
 
@@ -5805,6 +5826,9 @@ Enrolling your {}
 
 Enter Full Screen
 На весь экран
+
+Enter a model name.
+Введите название модели.
 
 Enter a username, a password, or both.
 Введите имя пользователя, пароль или и то и другое.
@@ -8530,6 +8554,9 @@ Keep Both
 Keep HDR on for {}?
 Оставить HDR включённым для {}?
 
+Keep If Available
+Сохранить, если доступно
+
 Keep It
 Оставить
 
@@ -10791,6 +10818,9 @@ No chat selected
 
 No cloud
 Безоблачно
+
+No coding harness is available on this host.
+На этом компьютере нет доступных программ для агентов-программистов.
 
 No connections match.
 Подходящих соединений нет.
@@ -13585,6 +13615,9 @@ Reading power modes…
 Reading the Google accounts connected to Olo…
 Чтение учётных записей Google, подключённых к Olo…
 
+Reading the agent’s settings…
+Чтение настроек агента…
+
 Reading the backups…
 Чтение резервных копий…
 
@@ -14274,6 +14307,9 @@ Restart and Shut Down end every program and stop the system in order, as Deskbar
 
 Restart kache
 Перезапустить kache
+
+Restart now to resume the same conversation, or use the model at the next start.
+Перезапустите агента сейчас, чтобы продолжить тот же разговор, или примените модель при следующем запуске.
 
 Restart the Window Server?\n\nThe screen goes blank for a moment while every window is drawn again; nothing you have open closes.
 Перезапустить оконный сервер?\n\nЭкран на мгновение погаснет, пока каждое окно рисуется заново; ничего открытого не закроется.
@@ -17275,6 +17311,9 @@ The bell's count in:
 The change couldn’t be made: {}.
 Не удалось внести изменение: {}.
 
+The change’s result is unknown. Check the agent before trying again.
+Результат изменения неизвестен. Проверьте агента перед повторной попыткой.
+
 The clipboard holds no file or picture to attach.
 В буфере обмена нет файла или изображения, которое можно прикрепить.
 
@@ -17608,6 +17647,12 @@ The network couldn't be asked for receivers.
 The network failed.
 Сбой сети.
 
+The new harness reads its account’s connectors from its own settings.
+Новая программа прочитает коннекторы учётной записи из собственных настроек.
+
+The new harness uses its default effort.
+Новая программа использует свой уровень усилий по умолчанию.
+
 The next 12 hours
 Ближайшие 12 часов
 
@@ -17622,6 +17667,9 @@ The next backup sends again what it can.
 
 The next hours, each its sky and temperature, with the chance of rain or the cloud.
 Почасовой прогноз: погода, температура и вероятность дождя или облачность.
+
+The old conversation stays readable. The new harness starts a new conversation and receives a handover.
+Прежний разговор останется доступен для чтения. Новая программа начнёт новый разговор и получит сообщение о передаче работы.
 
 The old host stopped answering
 Старый узел перестал отвечать
@@ -18163,6 +18211,9 @@ This computer’s git doesn’t say who you are.
 This computer’s kernel can’t load another scheduler (sched_ext: Linux 6.12 and later have it), so the kernel’s own schedules.
 Ядро не поддерживает загрузку других планировщиков, поэтому работает штатный. Для sched_ext нужен Linux 6.12 или новее.
 
+This conversation belongs to {}. {} cannot resume it.
+Этот разговор принадлежит {}. {} не может его продолжить.
+
 This display reports no modes.
 Экран не сообщил ни одного режима.
 
@@ -18256,6 +18307,9 @@ other: Настройки этой папки включают {n} плагин�
 This fork is the project’s lead now.
 Теперь этот форк — ведущий агент проекта.
 
+This harness takes the new model at the next start.
+Эта программа применит новую модель при следующем запуске.
+
 This holds words written right to left, which aren’t drawn here in the order they’d be copied: it isn’t offered to copy.
 Здесь есть слова, которые пишутся справа налево и показаны здесь не в том порядке, в каком были бы скопированы: копировать не предлагается.
 
@@ -18300,6 +18354,9 @@ This host runs an older Olo Agent Armada: there, other agents of a project use o
 
 This host’s Olo Agent Armada is older
 Olo Agent Armada на этом хосте устарел
+
+This host’s Olo Agent Armada is older. Update it to change an agent’s harness or model.
+На этом компьютере установлена старая версия Olo Agent Armada. Обновите её, чтобы менять программу или модель агента.
 
 This host’s Olo Agent Armada is older. Update it to upload files.
 На этом хосте старая версия Olo Agent Armada. Обновите её, чтобы загружать файлы.
@@ -19183,6 +19240,9 @@ Undo…
 Unexpected input
 Неожиданный ввод
 
+Unexpected reply from the host.
+Неожиданный ответ от компьютера.
+
 Unexpected reply launching lead agent.
 Неожиданный ответ при запуске ведущего агента.
 
@@ -19662,6 +19722,9 @@ Use This Setting
 
 Use Token Pool
 Использовать Token Pool
+
+Use Token Pool turns off.
+Использование Token Pool выключится.
 
 Use a Folder Instead…
 Использовать папку…
@@ -21279,6 +21342,9 @@ ended by signal {}
 
 ending one gives its slots back to the pool
 при завершении теста его слоты вернутся в пул
+
+entry model {}
+заданная модель {}
 
 erasing
 стирание
@@ -24522,6 +24588,9 @@ The histories and pictures of {} will be deleted. Each screen’s Chrome profile
 
 {} stopping in about {} minutes
 {} закончится примерно через {} мин
+
+{} stops now.
+Агент {} сейчас остановится.
 
 {} suggestions since it started
 Подсказок с запуска: {}

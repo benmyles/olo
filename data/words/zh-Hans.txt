@@ -769,6 +769,9 @@ Access
 Account
 账户
 
+Account connectors turn off.
+账户连接器将关闭。
+
 Account on “{}”
 “{}”上的账户
 
@@ -2260,6 +2263,9 @@ Auto Approve enabled.
 Auto Approve in “{}”
 在“{}”中自动批准
 
+Auto Approve turns off.
+自动批准将关闭。
+
 Auto Approve {}’s boxes
 自动批准 {} 的框
 
@@ -2307,6 +2313,9 @@ Automatic
 
 Automatic Ear Detection: pause when you take an AirPod out
 自动入耳检测：摘下一只 AirPod 时暂停播放
+
+Automatic approval rules stay with the old harness.
+自动批准规则将保留在旧程序中。
 
 Automatic host deprovisioning supports Linux hosts with systemd.
 自动卸载支持带 systemd 的 Linux 主机。
@@ -3028,6 +3037,12 @@ Change API ID…
 Change Background…
 更换桌面背景…
 
+Change Harness
+更换程序
+
+Change Harness or Model…
+更换程序或模型…
+
 Change Identity…
 更改身份…
 
@@ -3039,6 +3054,9 @@ Change Port…
 
 Change them in Preferences ▸ Keyboard ▸ Shortcuts.
 可在“偏好设置 ▸ 键盘 ▸ 快捷键”中更改。
+
+Change {} to {}?
+将 {} 切换到 {}？
 
 Changed both here and in 1Password: 1Password’s version replaces it here, and yours is kept as “{} (conflict)”
 此处和 1Password 中都已修改。将采用 1Password 的版本，并把您的版本保留为“{} (conflict)”
@@ -4504,6 +4522,9 @@ Custom Message…
 Custom Model
 自定义模型
 
+Custom launch settings stay with the old harness.
+自定义启动设置将保留在旧程序中。
+
 Custom {} once applied (on {} until then)
 应用后使用自定义{0}（当前为{1}）
 
@@ -5703,6 +5724,9 @@ Enrolling your {}
 
 Enter Full Screen
 进入全屏
+
+Enter a model name.
+输入模型名称。
 
 Enter a username, a password, or both.
 请输入用户名、密码，或两者都输入。
@@ -8389,6 +8413,9 @@ Keep Both
 Keep HDR on for {}?
 为 {} 保持 HDR 开启吗？
 
+Keep If Available
+可用时保留
+
 Keep It
 保留
 
@@ -10650,6 +10677,9 @@ No chat selected
 
 No cloud
 无云
+
+No coding harness is available on this host.
+此主机没有可用的编程代理程序。
 
 No connections match.
 没有匹配的连接。
@@ -13435,6 +13465,9 @@ Reading power modes…
 Reading the Google accounts connected to Olo…
 正在读取已连接到 Olo 的 Google 账户…
 
+Reading the agent’s settings…
+正在读取代理设置…
+
 Reading the backups…
 正在读取备份…
 
@@ -14121,6 +14154,9 @@ Restart and Shut Down end every program and stop the system in order, as Deskbar
 
 Restart kache
 重启 kache
+
+Restart now to resume the same conversation, or use the model at the next start.
+立即重启以继续当前对话，或在下次启动时使用新模型。
 
 Restart the Window Server?\n\nThe screen goes blank for a moment while every window is drawn again; nothing you have open closes.
 重启窗口服务器？\n\n重新绘制每个窗口时屏幕会短暂变暗；您打开的内容都不会关闭。
@@ -17083,6 +17119,9 @@ The bell's count in:
 The change couldn’t be made: {}.
 未能完成更改：{}。
 
+The change’s result is unknown. Check the agent before trying again.
+无法确认更改结果。请先检查代理，再重试。
+
 The clipboard holds no file or picture to attach.
 剪贴板中没有可附加的文件或图片。
 
@@ -17416,6 +17455,12 @@ The network couldn't be asked for receivers.
 The network failed.
 网络出错。
 
+The new harness reads its account’s connectors from its own settings.
+新程序会从自身设置中读取账户连接器。
+
+The new harness uses its default effort.
+新程序将使用默认推理强度。
+
 The next 12 hours
 未来 12 小时
 
@@ -17430,6 +17475,9 @@ The next backup sends again what it can.
 
 The next hours, each its sky and temperature, with the chance of rain or the cloud.
 未来几小时逐时的天气、气温，以及降雨概率或云量。
+
+The old conversation stays readable. The new harness starts a new conversation and receives a handover.
+旧对话仍可阅读。新程序会开始一段新对话并收到交接消息。
 
 The old host stopped answering
 原主机已停止响应
@@ -17968,6 +18016,9 @@ This computer’s git doesn’t say who you are.
 This computer’s kernel can’t load another scheduler (sched_ext: Linux 6.12 and later have it), so the kernel’s own schedules.
 此内核不能加载其他调度器，因此使用内核自带的调度器。Linux 6.12 及以上版本支持 sched_ext。
 
+This conversation belongs to {}. {} cannot resume it.
+此对话属于 {}。{} 无法继续该对话。
+
 This display reports no modes.
 此显示器未报告任何显示模式。
 
@@ -18028,6 +18079,9 @@ other: 此文件夹的设置启用 {n} 个插件：{}
 This fork is the project’s lead now.
 此分叉现已成为项目的主导代理。
 
+This harness takes the new model at the next start.
+此程序会在下次启动时使用新模型。
+
 This holds words written right to left, which aren’t drawn here in the order they’d be copied: it isn’t offered to copy.
 其中含有从右向左书写的文字，此处显示的顺序与复制的顺序不同：不提供复制。
 
@@ -18072,6 +18126,9 @@ This host runs an older Olo Agent Armada: there, other agents of a project use o
 
 This host’s Olo Agent Armada is older
 此主机的 Olo Agent Armada 版本较旧
+
+This host’s Olo Agent Armada is older. Update it to change an agent’s harness or model.
+此主机运行的是旧版 Olo Agent Armada。请更新后再更换代理程序或模型。
 
 This host’s Olo Agent Armada is older. Update it to upload files.
 此主机上的 Olo Agent Armada 版本过旧。更新后即可上传文件。
@@ -18952,6 +19009,9 @@ Undo…
 Unexpected input
 意外的输入
 
+Unexpected reply from the host.
+主机返回了意外响应。
+
 Unexpected reply launching lead agent.
 启动主导代理时收到意外回复。
 
@@ -19431,6 +19491,9 @@ Use This Setting
 
 Use Token Pool
 使用 Token Pool
+
+Use Token Pool turns off.
+Token Pool 将停用。
 
 Use a Folder Instead…
 改用文件夹…
@@ -21027,6 +21090,9 @@ ended by signal {}
 
 ending one gives its slots back to the pool
 结束一个测试会将其插槽归还到池中
+
+entry model {}
+设置的模型 {}
 
 erasing
 正在抹除
@@ -23811,6 +23877,9 @@ Olo 的 {1} 条文案中，已有 {0} 条译为{2}，其余仍以英语显示。
 
 {} stopping in about {} minutes
 {} 将在约 {} 分钟后停止
+
+{} stops now.
+{} 将立即停止。
 
 {} suggestions since it started
 启动以来已给出 {} 条建议

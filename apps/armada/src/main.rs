@@ -30,6 +30,7 @@ mod jobs_view;
 mod keyboard;
 mod keys_channel;
 mod launch_lead_dialog;
+mod change_harness_dialog;
 mod message_row;
 mod people;
 mod pin_draw;
@@ -2883,6 +2884,13 @@ impl ArmadaApp {
         let menu = self.elevation_menu(menu, cur.as_ref()).separator().item("Stop", "agent.stop").enabled(live);
         // (Apart, at the foot: what can't be taken back. Off while it runs, as the host
         // refuses it then; asked about each time, Cancel the default.)
+        let supported = self.status.as_ref().is_some_and(|status| status.change_harness);
+        let menu = if has_agent && !is_shell {
+            let menu = menu.item("Change Harness or Model…", "agent.harness").enabled(supported && !is_ro_fork && self.conn.is_some());
+            if supported { menu } else { menu.note(olo_kit::words::tr(change_harness_dialog::OLDER)) }
+        } else {
+            menu
+        };
         menu.item("Advanced…", "agent.advanced")
             .enabled(has_agent && !is_shell && !is_ro_fork)
             .separator()
@@ -4014,9 +4022,11 @@ impl ArmadaApp {
                 Some(_) => olo_kit::tr!("session {}", session_short),
                 None => olo_kit::words::tr("new session").to_owned(),
             };
+            let reported = agent.live_codex_footer().map(|(m, _)| m.as_str()).or_else(|| agent.lineage.started_with.as_ref().and_then(|start| start.reported_model.as_deref()).filter(|_| is_running));
+            let model = reported.map(str::to_owned).unwrap_or_else(|| olo_kit::tr!("entry model {}", agent.model.as_deref().unwrap_or(olo_kit::words::tr("default"))));
             format!(
                 "{} · {} · {} · {}{cpu}{}{}",
-                agent.live_codex_footer().map(|(m, _)| m.as_str()).or(agent.model.as_deref()).unwrap_or(olo_kit::words::tr("default")),
+                model,
                 effort,
                 session,
                 olo_kit::tr!("{}% ctx", format!("{:.0}", agent.usage.context_pct)),
@@ -5088,6 +5098,15 @@ impl View for ArmadaApp {
                 }
             }
             "agent.advanced" => self.message(Msg::OpenAdvanced, cx),
+            "agent.harness" => {
+                if let (Some(agent), Some(conn)) = (self.current_agent(), self.conn.clone())
+                    && agent.cli != CliKind::Command
+                    && !agent.lineage.read_only_fork
+                    && self.status.as_ref().is_some_and(|status| status.change_harness)
+                {
+                    change_harness_dialog::HarnessDialog::open(conn, agent, &self.providers);
+                }
+            }
             "agent.keep_going" => {
                 let next = !self.current_agent().is_some_and(|a| a.keep_going);
                 self.message(Msg::ToggleAgentKeepGoing(next), cx);
@@ -12387,6 +12406,27 @@ mod tree_rows {
             advanced.close();
             window.close();
         }
+    }
+
+    #[test]
+    fn an_old_host_says_why_it_cannot_change_an_agents_harness() {
+        let _lint = olo_kit::lint::Lint::new();
+        let window = files_window();
+        connect_files(&window, "older-harness-host", crate::test_dir::nowhere(), true);
+        ask_with_guard(&window, FILES_WINDOW_HANG_GUARD, |app, cx| {
+            app.active_tree = Some("t".into());
+            app.agents = vec![agent("studio", AgentState::Stopped)];
+            app.choose_agent("studio".into());
+            let older = app.agent_menu();
+            assert!(!older.find_action("agent.harness").unwrap().enabled);
+            assert!(older.items.iter().any(|item| matches!(item, olo_kit::menu::MenuItem::Action(note) if note.informational && note.english.as_ref() == change_harness_dialog::OLDER)));
+            app.status.as_mut().unwrap().change_harness = true;
+            assert!(app.agent_menu().find_action("agent.harness").unwrap().enabled);
+            app.agents[0].cli = CliKind::Command;
+            assert!(app.agent_menu().find_action("agent.harness").is_none());
+            cx.invalidate();
+        });
+        window.close();
     }
 
     /// A new reminder's words, typed, enable Save Reminder with nothing else happening: the

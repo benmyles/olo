@@ -773,6 +773,9 @@ Zugriff
 Account
 Konto
 
+Account connectors turn off.
+Die Kontokonnektoren werden ausgeschaltet.
+
 Account on “{}”
 Konto auf „{}“
 
@@ -2268,6 +2271,9 @@ Auto Approve enabled.
 Auto Approve in “{}”
 Automatisch genehmigen in „{}“
 
+Auto Approve turns off.
+Die automatische Genehmigung wird ausgeschaltet.
+
 Auto Approve {}’s boxes
 Felder von {} automatisch genehmigen
 
@@ -2319,6 +2325,9 @@ Automatisch
 
 Automatic Ear Detection: pause when you take an AirPod out
 Ohrerkennung: anhalten, wenn Sie einen AirPod herausnehmen
+
+Automatic approval rules stay with the old harness.
+Die Regeln für automatische Genehmigungen bleiben beim bisherigen Programm.
 
 Automatic host deprovisioning supports Linux hosts with systemd.
 Das automatische Entfernen unterstützt Linux-Hosts mit systemd.
@@ -3044,6 +3053,12 @@ API-ID ändern …
 Change Background…
 Hintergrund ändern …
 
+Change Harness
+Programm ändern
+
+Change Harness or Model…
+Programm oder Modell ändern …
+
 Change Identity…
 Identität ändern …
 
@@ -3055,6 +3070,9 @@ Port ändern …
 
 Change them in Preferences ▸ Keyboard ▸ Shortcuts.
 Ändern Sie sie in Einstellungen ▸ Tastatur ▸ Tastenkürzel.
+
+Change {} to {}?
+{} auf {} umstellen?
 
 Changed both here and in 1Password: 1Password’s version replaces it here, and yours is kept as “{} (conflict)”
 Hier und in 1Password geändert: Die Version aus 1Password ersetzt sie hier, Ihre bleibt als „{} (Konflikt)“ erhalten
@@ -4529,6 +4547,9 @@ Eigene Nachricht …
 Custom Model
 Eigenes Modell
 
+Custom launch settings stay with the old harness.
+Benutzerdefinierte Starteinstellungen bleiben beim bisherigen Programm.
+
 Custom {} once applied (on {} until then)
 Eigene {}, sobald angewendet (bis dahin {})
 
@@ -5737,6 +5758,9 @@ Ihr {} wird erfasst
 
 Enter Full Screen
 Vollbild
+
+Enter a model name.
+Geben Sie einen Modellnamen ein.
 
 Enter a username, a password, or both.
 Geben Sie einen Benutzernamen, ein Passwort oder beides ein.
@@ -8436,6 +8460,9 @@ Beide behalten
 Keep HDR on for {}?
 HDR für {} anlassen?
 
+Keep If Available
+Beibehalten, falls verfügbar
+
 Keep It
 Behalten
 
@@ -10697,6 +10724,9 @@ Kein Chat ausgewählt
 
 No cloud
 Wolkenlos
+
+No coding harness is available on this host.
+Auf diesem Host ist kein Programm für Coding-Agenten verfügbar.
 
 No connections match.
 Keine Verbindungen passen.
@@ -13485,6 +13515,9 @@ Energiemodi werden gelesen…
 Reading the Google accounts connected to Olo…
 Die mit Olo verbundenen Google-Konten werden gelesen …
 
+Reading the agent’s settings…
+Einstellungen des Agenten werden gelesen …
+
 Reading the backups…
 Die Sicherungen werden gelesen …
 
@@ -14172,6 +14205,9 @@ Restart and Shut Down end every program and stop the system in order, as Deskbar
 
 Restart kache
 kache neu starten
+
+Restart now to resume the same conversation, or use the model at the next start.
+Starten Sie den Agenten jetzt neu, um dieselbe Unterhaltung fortzusetzen, oder verwenden Sie das Modell beim nächsten Start.
 
 Restart the Window Server?\n\nThe screen goes blank for a moment while every window is drawn again; nothing you have open closes.
 Fensterserver neu starten?\n\nDer Bildschirm ist kurz leer, während jedes Fenster neu gezeichnet wird; nichts, was Sie geöffnet haben, wird geschlossen.
@@ -17147,6 +17183,9 @@ Anzahl der Glockentöne in:
 The change couldn’t be made: {}.
 Die Änderung konnte nicht vorgenommen werden: {}.
 
+The change’s result is unknown. Check the agent before trying again.
+Das Ergebnis der Änderung ist unbekannt. Prüfen Sie den Agenten, bevor Sie es erneut versuchen.
+
 The clipboard holds no file or picture to attach.
 Die Zwischenablage enthält keine Datei und kein Bild zum Anhängen.
 
@@ -17480,6 +17519,12 @@ Das Netzwerk konnte nicht nach Empfängern gefragt werden.
 The network failed.
 Das Netzwerk ist ausgefallen.
 
+The new harness reads its account’s connectors from its own settings.
+Das neue Programm liest die Kontokonnektoren aus seinen eigenen Einstellungen.
+
+The new harness uses its default effort.
+Das neue Programm verwendet seinen Standardaufwand.
+
 The next 12 hours
 Die nächsten 12 Stunden
 
@@ -17494,6 +17539,9 @@ Die nächste Sicherung sendet erneut, was sie kann.
 
 The next hours, each its sky and temperature, with the chance of rain or the cloud.
 Die nächsten Stunden, jede mit Himmel und Temperatur, dazu Regenwahrscheinlichkeit oder Bewölkung.
+
+The old conversation stays readable. The new harness starts a new conversation and receives a handover.
+Die bisherige Unterhaltung bleibt lesbar. Das neue Programm beginnt eine neue Unterhaltung und erhält eine Übergabenachricht.
 
 The old host stopped answering
 Der alte Host antwortet nicht mehr
@@ -18033,6 +18081,9 @@ Das Git dieses Computers kennt Ihren Namen nicht.
 This computer’s kernel can’t load another scheduler (sched_ext: Linux 6.12 and later have it), so the kernel’s own schedules.
 Der Kernel dieses Computers kann keinen anderen Scheduler laden (sched_ext: ab Linux 6.12), also plant der des Kernels selbst.
 
+This conversation belongs to {}. {} cannot resume it.
+Diese Unterhaltung gehört zu {}. {} kann sie nicht fortsetzen.
+
 This display reports no modes.
 Dieser Bildschirm meldet keine Modi.
 
@@ -18104,6 +18155,9 @@ other: Die Einstellungen dieses Ordners schalten {n} Plugins ein: {}
 This fork is the project’s lead now.
 Dieser Fork ist jetzt der Leitagent des Projekts.
 
+This harness takes the new model at the next start.
+Dieses Programm übernimmt das neue Modell beim nächsten Start.
+
 This holds words written right to left, which aren’t drawn here in the order they’d be copied: it isn’t offered to copy.
 Dies enthält Wörter, die von rechts nach links geschrieben werden und hier nicht in der Reihenfolge gezeigt sind, in der sie kopiert würden: es wird nicht zum Kopieren angeboten.
 
@@ -18148,6 +18202,9 @@ Dieser Host hat ein älteres Olo Agent Armada: Dort nutzen andere Agenten eines 
 
 This host’s Olo Agent Armada is older
 Olo Agent Armada auf diesem Host ist älter
+
+This host’s Olo Agent Armada is older. Update it to change an agent’s harness or model.
+Die Olo-Agent-Armada-Version auf diesem Host ist älter. Aktualisieren Sie sie, um das Programm oder Modell eines Agenten zu ändern.
 
 This host’s Olo Agent Armada is older. Update it to upload files.
 Olo Agent Armada auf diesem Host ist veraltet. Aktualisieren Sie es zum Hochladen.
@@ -19029,6 +19086,9 @@ Widerrufen …
 Unexpected input
 Unerwartete Eingabe
 
+Unexpected reply from the host.
+Unerwartete Antwort vom Host.
+
 Unexpected reply launching lead agent.
 Unerwartete Antwort beim Starten des Leitagenten.
 
@@ -19508,6 +19568,9 @@ Diese Einstellung verwenden
 
 Use Token Pool
 Token Pool verwenden
+
+Use Token Pool turns off.
+Der Token Pool wird ausgeschaltet.
 
 Use a Folder Instead…
 Stattdessen einen Ordner verwenden …
@@ -21111,6 +21174,9 @@ durch Signal {} beendet
 
 ending one gives its slots back to the pool
 das Beenden eines Tests gibt seine Slots an den Pool zurück
+
+entry model {}
+eingestelltes Modell {}
 
 erasing
 löscht alles
@@ -24046,6 +24112,9 @@ Im Papierkorb geblieben: {}.
 
 {} stopping in about {} minutes
 {} hört in etwa {} Minuten auf
+
+{} stops now.
+{} wird jetzt gestoppt.
 
 {} suggestions since it started
 {} Vorschläge seit dem Start

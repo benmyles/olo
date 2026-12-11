@@ -773,6 +773,9 @@ Access
 Account
 खाता
 
+Account connectors turn off.
+खाते के कनेक्टर बंद हो जाएँगे।
+
 Account on “{}”
 “{}” पर खाता
 
@@ -2268,6 +2271,9 @@ Auto Approve enabled.
 Auto Approve in “{}”
 “{}” में अपने आप मंज़ूर करें
 
+Auto Approve turns off.
+अपने आप मंज़ूरी देना बंद हो जाएगा।
+
 Auto Approve {}’s boxes
 {} के बॉक्स अपने आप मंज़ूर करें
 
@@ -2319,6 +2325,9 @@ Automatic
 
 Automatic Ear Detection: pause when you take an AirPod out
 कान की पहचान: AirPod निकालने पर रोकें
+
+Automatic approval rules stay with the old harness.
+अपने आप मंज़ूरी देने के नियम पुराने प्रोग्राम के साथ रहेंगे।
 
 Automatic host deprovisioning supports Linux hosts with systemd.
 होस्ट का स्वचालित डीप्रोविज़न systemd वाले Linux होस्ट पर काम करता है।
@@ -3044,6 +3053,12 @@ API ID बदलें…
 Change Background…
 पृष्ठभूमि बदलें…
 
+Change Harness
+प्रोग्राम बदलें
+
+Change Harness or Model…
+प्रोग्राम या मॉडल बदलें…
+
 Change Identity…
 पहचान बदलें…
 
@@ -3055,6 +3070,9 @@ Change Port…
 
 Change them in Preferences ▸ Keyboard ▸ Shortcuts.
 इन्हें वरीयताएँ ▸ कीबोर्ड ▸ शॉर्टकट में बदलें।
+
+Change {} to {}?
+क्या {} को {} पर बदलें?
 
 Changed both here and in 1Password: 1Password’s version replaces it here, and yours is kept as “{} (conflict)”
 यहाँ और 1Password दोनों में बदलाव हुआ। यहाँ 1Password का संस्करण लगेगा और आपका संस्करण “{} (conflict)” के नाम से रहेगा
@@ -4529,6 +4547,9 @@ Custom Message…
 Custom Model
 अपना मॉडल
 
+Custom launch settings stay with the old harness.
+शुरू करने की कस्टम सेटिंग पुराने प्रोग्राम के साथ रहेंगी।
+
 Custom {} once applied (on {} until then)
 लागू होने पर कस्टम {0} (तब तक {1})
 
@@ -5737,6 +5758,9 @@ Enrolling your {}
 
 Enter Full Screen
 पूरी स्क्रीन में जाएँ
+
+Enter a model name.
+मॉडल का नाम डालें।
 
 Enter a username, a password, or both.
 उपयोगकर्ता नाम, पासवर्ड या दोनों डालें।
@@ -8436,6 +8460,9 @@ Keep Both
 Keep HDR on for {}?
 {} के लिए HDR चालू रखें?
 
+Keep If Available
+उपलब्ध हो तो रखें
+
 Keep It
 रखें
 
@@ -10697,6 +10724,9 @@ No chat selected
 
 No cloud
 बादल नहीं
+
+No coding harness is available on this host.
+इस होस्ट पर कोडिंग एजेंट का कोई प्रोग्राम उपलब्ध नहीं है।
 
 No connections match.
 कोई कनेक्शन मेल नहीं खाता।
@@ -13485,6 +13515,9 @@ Reading power modes…
 Reading the Google accounts connected to Olo…
 Olo से जुड़े Google खाते पढ़ रहे हैं…
 
+Reading the agent’s settings…
+एजेंट की सेटिंग पढ़ रहे हैं…
+
 Reading the backups…
 बैकअप पढ़ रहे हैं…
 
@@ -14172,6 +14205,9 @@ Restart and Shut Down end every program and stop the system in order, as Deskbar
 
 Restart kache
 kache रीस्टार्ट करें
+
+Restart now to resume the same conversation, or use the model at the next start.
+यही बातचीत जारी रखने के लिए अभी पुनः शुरू करें, या अगली बार शुरू होने पर मॉडल इस्तेमाल करें।
 
 Restart the Window Server?\n\nThe screen goes blank for a moment while every window is drawn again; nothing you have open closes.
 विंडो सर्वर रीस्टार्ट करें?\n\nहर विंडो दोबारा बनने तक स्क्रीन एक पल के लिए खाली हो जाती है; आपका खुला हुआ कुछ भी बंद नहीं होता।
@@ -17147,6 +17183,9 @@ The bell's count in:
 The change couldn’t be made: {}.
 बदलाव नहीं हो सका: {}।
 
+The change’s result is unknown. Check the agent before trying again.
+बदलाव का नतीजा पता नहीं है। फिर कोशिश करने से पहले एजेंट की जाँच करें।
+
 The clipboard holds no file or picture to attach.
 क्लिपबोर्ड में संलग्न करने के लिए कोई फ़ाइल या चित्र नहीं है।
 
@@ -17480,6 +17519,12 @@ The network couldn't be asked for receivers.
 The network failed.
 नेटवर्क विफल रहा।
 
+The new harness reads its account’s connectors from its own settings.
+नया प्रोग्राम अपने खाते के कनेक्टर अपनी सेटिंग से पढ़ता है।
+
+The new harness uses its default effort.
+नया प्रोग्राम प्रयास का अपना डिफ़ॉल्ट स्तर इस्तेमाल करेगा।
+
 The next 12 hours
 अगले 12 घंटे
 
@@ -17494,6 +17539,9 @@ The next backup sends again what it can.
 
 The next hours, each its sky and temperature, with the chance of rain or the cloud.
 अगले घंटों का मौसम, तापमान और बारिश की संभावना या बादलों का आवरण।
+
+The old conversation stays readable. The new harness starts a new conversation and receives a handover.
+पुरानी बातचीत पढ़ी जा सकती है। नया प्रोग्राम नई बातचीत शुरू करेगा और उसे काम सौंपने का संदेश मिलेगा।
 
 The old host stopped answering
 पुराने होस्ट ने जवाब देना बंद कर दिया
@@ -18033,6 +18081,9 @@ This computer’s git doesn’t say who you are.
 This computer’s kernel can’t load another scheduler (sched_ext: Linux 6.12 and later have it), so the kernel’s own schedules.
 यह कर्नेल दूसरा शेड्यूलर लोड नहीं कर सकता, इसलिए अपना शेड्यूलर इस्तेमाल करता है। sched_ext Linux 6.12 और उसके बाद के संस्करणों में है।
 
+This conversation belongs to {}. {} cannot resume it.
+यह बातचीत {} की है। {} इसे जारी नहीं रख सकता।
+
 This display reports no modes.
 डिस्प्ले ने कोई मोड नहीं बताया।
 
@@ -18104,6 +18155,9 @@ other: इस फ़ोल्डर की सेटिंग्स {n} प्�
 This fork is the project’s lead now.
 यह फ़ोर्क अब प्रोजेक्ट का लीड एजेंट है।
 
+This harness takes the new model at the next start.
+यह प्रोग्राम अगली बार शुरू होने पर नया मॉडल इस्तेमाल करेगा।
+
 This holds words written right to left, which aren’t drawn here in the order they’d be copied: it isn’t offered to copy.
 इसमें दाएँ से बाएँ लिखे शब्द हैं, जो यहाँ उस क्रम में नहीं दिखाए जाते जिसमें वे कॉपी होंगे: इसे कॉपी करने के लिए नहीं दिया जाता।
 
@@ -18148,6 +18202,9 @@ This host runs an older Olo Agent Armada: there, other agents of a project use o
 
 This host’s Olo Agent Armada is older
 इस होस्ट का Olo Agent Armada पुराना है
+
+This host’s Olo Agent Armada is older. Update it to change an agent’s harness or model.
+इस होस्ट पर Olo Agent Armada का पुराना संस्करण है। एजेंट का प्रोग्राम या मॉडल बदलने के लिए इसे अपडेट करें।
 
 This host’s Olo Agent Armada is older. Update it to upload files.
 इस होस्ट पर Olo Agent Armada पुराना है। फ़ाइलें अपलोड करने के लिए इसे अपडेट करें।
@@ -19029,6 +19086,9 @@ Undo…
 Unexpected input
 अनपेक्षित इनपुट
 
+Unexpected reply from the host.
+होस्ट से अनपेक्षित जवाब मिला।
+
 Unexpected reply launching lead agent.
 लीड एजेंट शुरू करते समय अनपेक्षित जवाब मिला।
 
@@ -19508,6 +19568,9 @@ Use This Setting
 
 Use Token Pool
 Token Pool का उपयोग करें
+
+Use Token Pool turns off.
+Token Pool का इस्तेमाल बंद हो जाएगा।
 
 Use a Folder Instead…
 इसकी जगह फ़ोल्डर इस्तेमाल करें…
@@ -21111,6 +21174,9 @@ ended by signal {}
 
 ending one gives its slots back to the pool
 परीक्षण बंद करने से उसके स्लॉट पूल को लौटेंगे
+
+entry model {}
+सेट किया गया मॉडल {}
 
 erasing
 मिटा रहे हैं
@@ -24043,6 +24109,9 @@ Olo के {1} संदेशों में से {0} अभी {2} मे�
 
 {} stopping in about {} minutes
 {} लगभग {} मिनट में थमेगा
+
+{} stops now.
+{} अब रुकेगा।
 
 {} suggestions since it started
 शुरुआत के बाद {} सुझाव

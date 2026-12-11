@@ -773,6 +773,9 @@ Toegang
 Account
 Account
 
+Account connectors turn off.
+De accountkoppelingen gaan uit.
+
 Account on “{}”
 Account op ‘{}’
 
@@ -2268,6 +2271,9 @@ Automatisch goedkeuren ingeschakeld.
 Auto Approve in “{}”
 Automatisch goedkeuren in ‘{}’
 
+Auto Approve turns off.
+Automatisch goedkeuren gaat uit.
+
 Auto Approve {}’s boxes
 Vensters van {} automatisch goedkeuren
 
@@ -2319,6 +2325,9 @@ Automatisch
 
 Automatic Ear Detection: pause when you take an AirPod out
 Automatische oordetectie: pauzeren als u een AirPod uitdoet
+
+Automatic approval rules stay with the old harness.
+De regels voor automatisch goedkeuren blijven bij het oude programma.
 
 Automatic host deprovisioning supports Linux hosts with systemd.
 Automatisch deprovisioneren werkt op Linux-hosts met systemd.
@@ -3044,6 +3053,12 @@ API-ID wijzigen…
 Change Background…
 Achtergrond aanpassen…
 
+Change Harness
+Programma wijzigen
+
+Change Harness or Model…
+Programma of model wijzigen…
+
 Change Identity…
 Identiteit wijzigen…
 
@@ -3055,6 +3070,9 @@ Poort wijzigen…
 
 Change them in Preferences ▸ Keyboard ▸ Shortcuts.
 Wijzig ze in Voorkeuren ▸ Toetsenbord ▸ Sneltoetsen.
+
+Change {} to {}?
+{} laten overstappen op {}?
 
 Changed both here and in 1Password: 1Password’s version replaces it here, and yours is kept as “{} (conflict)”
 Zowel hier als in 1Password gewijzigd. De versie van 1Password komt hier te staan en uw eigen versie blijft bewaard als ‘{} (conflict)’
@@ -4529,6 +4547,9 @@ Eigen bericht…
 Custom Model
 Eigen model
 
+Custom launch settings stay with the old harness.
+Aangepaste startinstellingen blijven bij het oude programma.
+
 Custom {} once applied (on {} until then)
 Na toepassen: aangepast {} (tot dan {})
 
@@ -5737,6 +5758,9 @@ Enrolling your {}
 
 Enter Full Screen
 Volledig scherm
+
+Enter a model name.
+Voer een modelnaam in.
 
 Enter a username, a password, or both.
 Voer een gebruikersnaam, een wachtwoord of allebei in.
@@ -8436,6 +8460,9 @@ Beide behouden
 Keep HDR on for {}?
 HDR ingeschakeld laten voor {}?
 
+Keep If Available
+Behouden indien beschikbaar
+
 Keep It
 Houden
 
@@ -10697,6 +10724,9 @@ Geen chat geselecteerd
 
 No cloud
 Geen bewolking
+
+No coding harness is available on this host.
+Op deze host is geen programma voor codeeragenten beschikbaar.
 
 No connections match.
 Geen overeenkomende verbindingen.
@@ -13485,6 +13515,9 @@ Energiemodi lezen…
 Reading the Google accounts connected to Olo…
 Aan Olo gekoppelde Google-accounts lezen…
 
+Reading the agent’s settings…
+Instellingen van de agent lezen…
+
 Reading the backups…
 Back-ups lezen…
 
@@ -14172,6 +14205,9 @@ Herstarten en Uitschakelen sluiten alle programma’s en daarna het systeem netj
 
 Restart kache
 kache herstarten
+
+Restart now to resume the same conversation, or use the model at the next start.
+Start nu opnieuw om hetzelfde gesprek te hervatten, of gebruik het model bij de volgende start.
 
 Restart the Window Server?\n\nThe screen goes blank for a moment while every window is drawn again; nothing you have open closes.
 De vensterserver herstarten?\n\nHet scherm is even leeg terwijl elk venster opnieuw wordt getekend; niets wat u open hebt wordt gesloten.
@@ -17147,6 +17183,9 @@ Kleur van de teller bij de bel:
 The change couldn’t be made: {}.
 De wijziging is mislukt: {}.
 
+The change’s result is unknown. Check the agent before trying again.
+Het resultaat van de wijziging is onbekend. Controleer de agent voordat je het opnieuw probeert.
+
 The clipboard holds no file or picture to attach.
 Het klembord bevat geen bestand of afbeelding om bij te voegen.
 
@@ -17480,6 +17519,12 @@ Zoeken naar ontvangers op het netwerk is mislukt.
 The network failed.
 Het netwerk is uitgevallen.
 
+The new harness reads its account’s connectors from its own settings.
+Het nieuwe programma leest de accountkoppelingen uit zijn eigen instellingen.
+
+The new harness uses its default effort.
+Het nieuwe programma gebruikt zijn standaardinspanning.
+
 The next 12 hours
 Komende 12 uur
 
@@ -17494,6 +17539,9 @@ De volgende back-up verstuurt waar mogelijk de gegevens opnieuw.
 
 The next hours, each its sky and temperature, with the chance of rain or the cloud.
 De komende uren met bewolking, temperatuur en regenkans of wolkendekking.
+
+The old conversation stays readable. The new harness starts a new conversation and receives a handover.
+Het oude gesprek blijft leesbaar. Het nieuwe programma begint een nieuw gesprek en krijgt een overdrachtsbericht.
 
 The old host stopped answering
 De oude host antwoordt niet meer
@@ -18033,6 +18081,9 @@ Git op deze computer weet niet wie u bent.
 This computer’s kernel can’t load another scheduler (sched_ext: Linux 6.12 and later have it), so the kernel’s own schedules.
 De kernel gebruikt zijn eigen scheduler omdat hij geen andere kan laden. Hiervoor is sched_ext nodig, beschikbaar vanaf Linux 6.12.
 
+This conversation belongs to {}. {} cannot resume it.
+Dit gesprek hoort bij {}. {} kan het niet hervatten.
+
 This display reports no modes.
 Dit scherm meldt geen beschikbare weergavemodi.
 
@@ -18104,6 +18155,9 @@ other: De instellingen van deze map zetten {n} plug-ins aan: {}
 This fork is the project’s lead now.
 Deze fork is nu de hoofdagent van het project.
 
+This harness takes the new model at the next start.
+Dit programma gebruikt het nieuwe model bij de volgende start.
+
 This holds words written right to left, which aren’t drawn here in the order they’d be copied: it isn’t offered to copy.
 Dit bevat woorden die van rechts naar links worden geschreven en hier niet worden getoond in de volgorde waarin ze gekopieerd zouden worden: het wordt niet aangeboden om te kopiëren.
 
@@ -18148,6 +18202,9 @@ Deze host draait een ouder Olo Agent Armada: daar gebruiken andere agenten van e
 
 This host’s Olo Agent Armada is older
 Olo Agent Armada op deze host is ouder
+
+This host’s Olo Agent Armada is older. Update it to change an agent’s harness or model.
+Deze host gebruikt een oudere versie van Olo Agent Armada. Werk die bij om het programma of model van een agent te wijzigen.
 
 This host’s Olo Agent Armada is older. Update it to upload files.
 Olo Agent Armada op deze host is verouderd. Werk het bij om bestanden te uploaden.
@@ -19029,6 +19086,9 @@ Ongedaan maken…
 Unexpected input
 Onverwachte invoer
 
+Unexpected reply from the host.
+Onverwacht antwoord van de host.
+
 Unexpected reply launching lead agent.
 Onverwacht antwoord bij het starten van de hoofdagent.
 
@@ -19508,6 +19568,9 @@ Deze instelling gebruiken
 
 Use Token Pool
 Token Pool gebruiken
+
+Use Token Pool turns off.
+Gebruik van de Token Pool gaat uit.
 
 Use a Folder Instead…
 In plaats daarvan een map gebruiken…
@@ -21111,6 +21174,9 @@ beëindigd door signaal {}
 
 ending one gives its slots back to the pool
 een test beëindigen geeft de bezette plaatsen terug aan de pool
+
+entry model {}
+ingesteld model {}
 
 erasing
 wissen
@@ -24046,6 +24112,9 @@ In de prullenbak gebleven: {}.
 
 {} stopping in about {} minutes
 {} stopt over ongeveer {} minuten
+
+{} stops now.
+{} stopt nu.
 
 {} suggestions since it started
 {} suggesties sinds de start

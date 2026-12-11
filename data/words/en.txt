@@ -255,6 +255,7 @@ Accent
 Accept
 Access
 Account
+Account connectors turn off.
 Account on “{}”
 Account:
 Accounts
@@ -752,6 +753,7 @@ Auto Approve answers only a box its harness’s own hook reports, and Pi has no 
 Auto Approve disabled.
 Auto Approve enabled.
 Auto Approve in “{}”
+Auto Approve turns off.
 Auto Approve {}’s boxes
 Auto Approve: Yes in {} s
 Auto mode refused {n} actions: {}
@@ -768,6 +770,7 @@ Auto-tiling layout:
 Auto-tiling on or off
 Automatic
 Automatic Ear Detection: pause when you take an AirPod out
+Automatic approval rules stay with the old harness.
 Automatic host deprovisioning supports Linux hosts with systemd.
 Automatic host setup currently supports Linux x86_64 and aarch64.
 Automatic setup requires a user with sudo access (or root). Connect as a user in the sudo or wheel group.
@@ -1008,10 +1011,13 @@ Chance
 Chance of rain
 Change API ID…
 Change Background…
+Change Harness
+Change Harness or Model…
 Change Identity…
 Change Mode
 Change Port…
 Change them in Preferences ▸ Keyboard ▸ Shortcuts.
+Change {} to {}?
 Changed both here and in 1Password: 1Password’s version replaces it here, and yours is kept as “{} (conflict)”
 Changed by {} {}
 Changed elsewhere: Cancel to see it.
@@ -1500,6 +1506,7 @@ Current host account: {}
 Custom
 Custom Message…
 Custom Model
+Custom launch settings stay with the old harness.
 Custom {} once applied (on {} until then)
 Customized.
 Customize…
@@ -1900,6 +1907,7 @@ Enhancements
 Enrolling didn’t finish.
 Enrolling your {}
 Enter Full Screen
+Enter a model name.
 Enter a username, a password, or both.
 Enter a valid date and time in the future.
 Enter an SSH address for a user with sudo access (e.g. admin@build-server).
@@ -2795,6 +2803,7 @@ Kache
 Kache: Build Cache
 Keep Both
 Keep HDR on for {}?
+Keep If Available
 Keep It
 Keep It Going
 Keep It Going disabled.
@@ -3549,6 +3558,7 @@ No cable
 No calendars yet
 No chat selected
 No cloud
+No coding harness is available on this host.
 No connections match.
 No conversations open.
 No disks.
@@ -4477,6 +4487,7 @@ Reading hardware…
 Reading last lines…
 Reading power modes…
 Reading the Google accounts connected to Olo…
+Reading the agent’s settings…
 Reading the backups…
 Reading the changelog…
 Reading the clock…
@@ -4706,6 +4717,7 @@ Restart Now…
 Restart Recording
 Restart and Shut Down end every program and stop the system in order, as Deskbar's menu does; Immediately doesn't wait for that. Held long, most computers' own firmware cuts the power whatever is set here (often after 4 to 10 seconds).
 Restart kache
+Restart now to resume the same conversation, or use the model at the next start.
 Restart the Window Server?\n\nThe screen goes blank for a moment while every window is drawn again; nothing you have open closes.
 Restart to update
 Restart, Asking First
@@ -5693,6 +5705,7 @@ The backups have only the version there now.
 The backups take {} there
 The bell's count in:
 The change couldn’t be made: {}.
+The change’s result is unknown. Check the agent before trying again.
 The clipboard holds no file or picture to attach.
 The clock service (systemd-timedated) isn't answering.
 The code from {}, at {}.
@@ -5804,11 +5817,14 @@ The move didn’t finish, and {} is stopped
 The move was given up
 The network couldn't be asked for receivers.
 The network failed.
+The new harness reads its account’s connectors from its own settings.
+The new harness uses its default effort.
 The next 12 hours
 The next 3 hours
 The next 6 hours
 The next backup sends again what it can.
 The next hours, each its sky and temperature, with the chance of rain or the cloud.
+The old conversation stays readable. The new harness starts a new conversation and receives a handover.
 The old host stopped answering
 The oldest was changed today.
 The oldest was last changed {n} days ago.
@@ -5988,6 +6004,7 @@ This computer’s Token Pool has no accounts to sync. Add them in Token Pool fir
 This computer’s account: the name is their own word
 This computer’s git doesn’t say who you are.
 This computer’s kernel can’t load another scheduler (sched_ext: Linux 6.12 and later have it), so the kernel’s own schedules.
+This conversation belongs to {}. {} cannot resume it.
 This display reports no modes.
 This event
 This file was removed from the host and wasn’t saved on this computer.
@@ -6008,6 +6025,7 @@ This folder’s settings turn every hook off, Olo Agent Armada’s too
 This folder’s settings turn on {n} plugins, held off at its start: {}
 This folder’s settings turn on {n} plugins: {}
 This fork is the project’s lead now.
+This harness takes the new model at the next start.
 This holds words written right to left, which aren’t drawn here in the order they’d be copied: it isn’t offered to copy.
 This holds {}, which doesn’t show: it isn’t offered to copy.
 This holds {}, which don’t show: it isn’t offered to copy.
@@ -6023,6 +6041,7 @@ This host runs Olo {}, newer than this app ({}). Update this computer before upd
 This host runs Olo {}, which is newer than this app ({}). Running Set Up will replace the daemon with an older build.
 This host runs an older Olo Agent Armada: there, other agents of a project use only what its lead shares with them. Set the host up again to update it and share its Vault with every agent.
 This host’s Olo Agent Armada is older
+This host’s Olo Agent Armada is older. Update it to change an agent’s harness or model.
 This host’s Olo Agent Armada is older. Update it to upload files.
 This host’s Olo Agent Armada is older: only files are shown. To update it, choose {}.
 This host’s Olo Agent Armada is older: to send files with a message, update it with {}.
@@ -6316,6 +6335,7 @@ Undo {}
 Undoing the move…
 Undo…
 Unexpected input
+Unexpected reply from the host.
 Unexpected reply launching lead agent.
 Unexpected reply starting {} sign-in.
 Unexpected reply submitting authorization code.
@@ -6476,6 +6496,7 @@ Use Saved Password
 Use Suggested
 Use This Setting
 Use Token Pool
+Use Token Pool turns off.
 Use a Folder Instead…
 Use a Phone Number
 Use a QR Code
@@ -7008,6 +7029,7 @@ earlier lines not shown
 empty
 ended by signal {}
 ending one gives its slots back to the pool
+entry model {}
 erasing
 erasing every backup didn't finish: {}
 every 12 hours
@@ -7936,6 +7958,7 @@ The histories and pictures of {} will be deleted. Each screen’s Chrome profile
 {} stopped as it started: it exited with code {}: {}
 {} stopped: it exited with code {}
 {} stopping in about {} minutes
+{} stops now.
 {} suggestions since it started
 {} this hour
 {} to chats (archived, read, muted or pinned) still to send. Whatever isn’t sent now is kept and sent when Telegram next opens.

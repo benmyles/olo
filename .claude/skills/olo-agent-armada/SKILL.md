@@ -155,6 +155,11 @@ oa agent add <TREE_ID> <HANDLE> --cli <claude|codex|agy|pi|command> --cwd /path 
 # with what it started with; -- replaces its flags, -- alone takes them away):
 oa agent set <TREE_ID> <HANDLE> [--env KEY=VALUE]… [--unset-env KEY]… [--deny-tool NAME]… [--allow-tool NAME]… [--tag T]… [--untag T]… [-- FLAG…]
 # The named lead can edit itself. Other agents can edit agents below them.
+# A person's alone, also Agent ▸ Change Harness or Model… in Armada.
+oa agent harness <TREE_ID> <HANDLE> --cli <claude|codex|agy|pi> [--model M] [--effort E] [--restart-now] [--yes]
+# Same program: next start, or Codex with an explicit model on a resume.
+# Another program: same agent and project resources, old transcript kept, fresh
+# conversation. Its first message is the person's handover with the transcript.
 oa lead launch <TREE_ID> --cli <claude|codex|agy|pi> --cwd /path [--handle lead] [--model M] [--effort E] [--full-permissions] [--auto-approve] [--keep-going]
 oa assist <TREE_ID> <HANDLE> [--auto-approve on|off] [--keep-going on|off] [--full-permissions on|off] [--account-mcp off]   # --account-mcp on: a person's alone
 # Set the model, effort or Token Pool for the next start. The daemon leaves the

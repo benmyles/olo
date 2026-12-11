@@ -769,6 +769,9 @@ Access
 Account
 アカウント
 
+Account connectors turn off.
+アカウントのコネクタが無効になります。
+
 Account on “{}”
 「{}」のアカウント
 
@@ -2260,6 +2263,9 @@ Auto Approve enabled.
 Auto Approve in “{}”
 「{}」で自動承認
 
+Auto Approve turns off.
+自動承認が無効になります。
+
 Auto Approve {}’s boxes
 {}のボックスを自動承認
 
@@ -2307,6 +2313,9 @@ Automatic
 
 Automatic Ear Detection: pause when you take an AirPod out
 自動耳検出：AirPodを耳から外すと一時停止
+
+Automatic approval rules stay with the old harness.
+自動承認ルールは以前のプログラムに残ります。
 
 Automatic host deprovisioning supports Linux hosts with systemd.
 ホストの自動プロビジョニング解除は、systemd を使う Linux ホストに対応しています。
@@ -3028,6 +3037,12 @@ API IDを変更…
 Change Background…
 背景を変更…
 
+Change Harness
+プログラムを変更
+
+Change Harness or Model…
+プログラムまたはモデルを変更…
+
 Change Identity…
 ID を変更…
 
@@ -3039,6 +3054,9 @@ Change Port…
 
 Change them in Preferences ▸ Keyboard ▸ Shortcuts.
 変更は「環境設定 ▸ キーボード ▸ ショートカット」で行えます。
+
+Change {} to {}?
+{} を {} に変更しますか？
 
 Changed both here and in 1Password: 1Password’s version replaces it here, and yours is kept as “{} (conflict)”
 ここでも1Passwordでも変更されています。1Passwordの内容をここに反映し、手元の内容は「{}（競合）」として残します
@@ -4504,6 +4522,9 @@ Custom Message…
 Custom Model
 カスタムモデル
 
+Custom launch settings stay with the old harness.
+カスタム起動設定は以前のプログラムに残ります。
+
 Custom {} once applied (on {} until then)
 適用後はカスタム{}（現在は{}）
 
@@ -5703,6 +5724,9 @@ Enrolling your {}
 
 Enter Full Screen
 全画面表示
+
+Enter a model name.
+モデル名を入力してください。
 
 Enter a username, a password, or both.
 ユーザー名、パスワード、またはその両方を入力してください。
@@ -8389,6 +8413,9 @@ Keep Both
 Keep HDR on for {}?
 {}のHDRを有効のままにしますか？
 
+Keep If Available
+利用可能なら維持
+
 Keep It
 そのままにする
 
@@ -10650,6 +10677,9 @@ No chat selected
 
 No cloud
 雲なし
+
+No coding harness is available on this host.
+このホストにはコーディングエージェント用のプログラムがありません。
 
 No connections match.
 一致する接続がありません。
@@ -13435,6 +13465,9 @@ Reading power modes…
 Reading the Google accounts connected to Olo…
 Oloに接続したGoogleアカウントを読み込み中…
 
+Reading the agent’s settings…
+エージェントの設定を読み込み中…
+
 Reading the backups…
 バックアップを読み込み中…
 
@@ -14121,6 +14154,9 @@ Restart and Shut Down end every program and stop the system in order, as Deskbar
 
 Restart kache
 kacheを再起動
+
+Restart now to resume the same conversation, or use the model at the next start.
+今すぐ再起動して同じ会話を再開するか、次回の起動時にモデルを適用します。
 
 Restart the Window Server?\n\nThe screen goes blank for a moment while every window is drawn again; nothing you have open closes.
 ウィンドウサーバーを再起動しますか？\n\nすべてのウィンドウが描き直される間、画面が一瞬暗くなります。開いているものは閉じません。
@@ -17083,6 +17119,9 @@ The bell's count in:
 The change couldn’t be made: {}.
 変更できませんでした：{}。
 
+The change’s result is unknown. Check the agent before trying again.
+変更の結果を確認できませんでした。再試行する前にエージェントを確認してください。
+
 The clipboard holds no file or picture to attach.
 クリップボードに添付できるファイルや画像がありません。
 
@@ -17416,6 +17455,12 @@ The network couldn't be asked for receivers.
 The network failed.
 ネットワークに失敗しました。
 
+The new harness reads its account’s connectors from its own settings.
+新しいプログラムは自身の設定からアカウントのコネクタを読み込みます。
+
+The new harness uses its default effort.
+新しいプログラムは既定の推論レベルを使います。
+
 The next 12 hours
 今後12時間
 
@@ -17430,6 +17475,9 @@ The next backup sends again what it can.
 
 The next hours, each its sky and temperature, with the chance of rain or the cloud.
 今後数時間の空模様と気温、降水確率または雲量。
+
+The old conversation stays readable. The new harness starts a new conversation and receives a handover.
+以前の会話は引き続き読めます。新しいプログラムは新規会話を開始し、引き継ぎメッセージを受け取ります。
 
 The old host stopped answering
 移動元のホストが応答しなくなりました
@@ -17968,6 +18016,9 @@ This computer’s git doesn’t say who you are.
 This computer’s kernel can’t load another scheduler (sched_ext: Linux 6.12 and later have it), so the kernel’s own schedules.
 このカーネルは別のスケジューラーを読み込めないため、標準のものを使用します。切り替えに必要なsched_extはLinux 6.12以降で利用できます。
 
+This conversation belongs to {}. {} cannot resume it.
+この会話は {} のものです。{} では再開できません。
+
 This display reports no modes.
 このディスプレイから表示モードの情報を取得できません。
 
@@ -18028,6 +18079,9 @@ other: このフォルダーの設定は{n}個のプラグインを有効にし�
 This fork is the project’s lead now.
 このフォークがプロジェクトのリードになりました。
 
+This harness takes the new model at the next start.
+このプログラムは次回の起動時に新しいモデルを適用します。
+
 This holds words written right to left, which aren’t drawn here in the order they’d be copied: it isn’t offered to copy.
 右から左へ書く言葉が含まれており、ここではコピーされる順に表示されません。コピーはできません。
 
@@ -18072,6 +18126,9 @@ This host runs an older Olo Agent Armada: there, other agents of a project use o
 
 This host’s Olo Agent Armada is older
 このホストの Olo Agent Armada は古いバージョンです
+
+This host’s Olo Agent Armada is older. Update it to change an agent’s harness or model.
+このホストの Olo Agent Armada は古いバージョンです。エージェントのプログラムやモデルを変更するには更新してください。
 
 This host’s Olo Agent Armada is older. Update it to upload files.
 このホストの Olo Agent Armada は古いバージョンです。ファイルのアップロードには更新が必要です。
@@ -18952,6 +19009,9 @@ Undo…
 Unexpected input
 予期しない入力です
 
+Unexpected reply from the host.
+ホストから予期しない応答がありました。
+
 Unexpected reply launching lead agent.
 リードエージェントの起動中に予期しない応答がありました。
 
@@ -19431,6 +19491,9 @@ Use This Setting
 
 Use Token Pool
 Token Pool を使う
+
+Use Token Pool turns off.
+Token Pool の使用が無効になります。
 
 Use a Folder Instead…
 フォルダーに切り替える…
@@ -21027,6 +21090,9 @@ ended by signal {}
 
 ending one gives its slots back to the pool
 終了すると使用中の枠をプールに戻します
+
+entry model {}
+設定モデル {}
 
 erasing
 消去中
@@ -23811,6 +23877,9 @@ Oloの全{1}項目のうち{0}項目を{2}で利用できます。残りは英�
 
 {} stopping in about {} minutes
 {}は約{}分後にやみます
+
+{} stops now.
+{} はここで停止します。
 
 {} suggestions since it started
 起動後の候補{}件

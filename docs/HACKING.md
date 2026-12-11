@@ -46130,6 +46130,27 @@ in it is a fixture, a demo or a painted stand-in):
     next start. The audit names who changed
     what, an agent too. `oa assist --message --model --token-pool` is
     the same request.
+- **Change Harness or Model…** is on an agent’s row menu and the Agent
+  menu. The sheet asks the host for a preview before the person
+  confirms. At Next Start saves the model and effort without stopping
+  the agent. Restart Now is offered for Codex with an explicit model
+  and a conversation to resume. The agent head and `oa agent show`
+  say the model from the run’s record where the harness supplies it,
+  and label the entry’s model otherwise.
+  A change to another harness stops only this agent’s run. The agent
+  keeps its ID, handle, children, pins, board items, files, Vault, jobs,
+  reminders, and its wait and watch cursors. Its old conversation
+  keeps its harness in Advanced… ▸ Conversation and can only be
+  resumed by that harness. Armada saves the new settings and the
+  first message in one database transaction. The new harness receives
+  that person’s handover before the other messages, with the native
+  transcript path, a readable copy in the agent’s files and the
+  standing reminders. If the new harness fails to start, Start can
+  retry it with the handover still waiting. If writing the transcript
+  copy fails after Stop, the old harness and conversation stay recorded
+  on the stopped agent. Use `oa agent harness TREE HANDLE --cli CLI`
+  for the same operation. `--yes` confirms it without a terminal
+  question.
 - **Status** (`board.rs`, `fleet.rs`, `jobs_view.rs`; the Status Board
   until ARMADA-HOST-8 B, its `MainTab::Board`, `tab.board`, `--tab
   board` and `board_view` kept, so a window saved before opens on the
