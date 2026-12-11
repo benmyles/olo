@@ -19470,7 +19470,8 @@ have what it adds). Where Fedora's tool or name differs, Arch's is used:
 - **Packages** by Arch's names (`distro::package`: the running
   kernel's headers, `{pkgbase}-headers`, from the `pkgbase` file Arch's
   kernels keep beside their modules; NVIDIA's `nvidia-open-dkms` with
-  them; Plymouth's two-step plugin is in `plymouth`; SELinux's tools are
+  them, or on one of CachyOS's own kernels the modules CachyOS builds
+  for it, `{pkgbase}-nvidia-open`; Plymouth's two-step plugin is in `plymouth`; SELinux's tools are
   never needed), installed, removed and updated with pacman
   (`olo_system::packages::install`, `remove`, `update`: `-S --needed`,
   `-Rs`), where Fedora's go through PackageKit. PackageKit's alpm
@@ -19498,7 +19499,13 @@ have what it adds). Where Fedora's tool or name differs, Arch's is used:
   then `grub-mkconfig -o /boot/grub/grub.cfg` (Arch's GRUB reads no
   boot entries); in CachyOS's Limine settings (`/etc/default/limine`,
   `KERNEL_CMDLINE[default]` lines), then `limine-update`; systemd-boot's
-  entries as on Fedora. `kernel_tuning::kept_in_boot_files` reads it
+  entries as on Fedora, and where a mkinitcpio preset makes unified
+  kernel images (`…_uki=`), which carry the command line inside them,
+  `mkinitcpio -P` after /etc/kernel/cmdline changes
+  (`fix::boot_tools`). pacman's failures are said as what to do where
+  it can be: package lists older than the mirrors ("bring the system up
+  to date", never a `-Sy` alone, which Arch doesn't support) and another
+  program installing. `kernel_tuning::kept_in_boot_files` reads it
   back from either.
 - **The login screen's PAM services** are Arch's (`data/pam/arch`:
   system-local-login, as SDDM's), chosen by `login_screen::pam`:

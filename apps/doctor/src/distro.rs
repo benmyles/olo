@@ -53,9 +53,14 @@ pub fn package(fs: &Path, fedora: &str) -> Option<String> {
     match fedora {
         // The kernel's headers, for the kernel running.
         "kernel-devel-matched" | "kernel-devel" => kernel_package(fs).map(|k| format!("{k}-headers")),
-        // NVIDIA's open modules, built for each kernel by DKMS (its
-        // headers installed beside it: `packages`).
-        "akmod-nvidia" => same("nvidia-open-dkms"),
+        // NVIDIA's open modules: CachyOS builds them for each of its own
+        // kernels (`linux-cachyos-nvidia-open`, made with the kernel and
+        // updated with it); for any other, DKMS builds them (its headers
+        // installed beside it: `packages`).
+        "akmod-nvidia" => match kernel_package(fs) {
+            Some(k) if k.starts_with("linux-cachyos") => Some(format!("{k}-nvidia-open")),
+            _ => same("nvidia-open-dkms"),
+        },
         // Plymouth's two-step plugin comes with Plymouth itself.
         "plymouth-plugin-two-step" => same("plymouth"),
         "policycoreutils-python-utils" => None,
@@ -115,6 +120,11 @@ mod tests {
         assert_eq!(packages(&fs, &["kernel-devel-matched", "gcc", "make"]), ["linux-zen-headers", "gcc", "make"]);
         assert_eq!(packages(&fs, &["akmod-nvidia"]), ["linux-zen-headers", "nvidia-open-dkms"]);
         assert_eq!(packages(&fs, &["plymouth-plugin-two-step", "policycoreutils-python-utils", "intel-media-driver"]), ["plymouth", "intel-media-driver"]);
+        // On CachyOS's own kernel, the modules CachyOS built for it: no
+        // DKMS, no headers.
+        w("proc/sys/kernel/osrelease", "7.3.8-1-cachyos\n");
+        w("usr/lib/modules/7.3.8-1-cachyos/pkgbase", "linux-cachyos-lts\n");
+        assert_eq!(packages(&fs, &["akmod-nvidia"]), ["linux-cachyos-lts-nvidia-open"]);
         w("etc/os-release", "ID=debian\n");
         assert_eq!(of(&fs), System::Other);
         let _ = std::fs::remove_dir_all(&fs);

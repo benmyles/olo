@@ -381,7 +381,18 @@ fn run_manager(program: &Path, doing: &str, args: &[&str], names: &[&str], progr
     }
     // (pacman's own errors begin "error: "; its warnings don't count.)
     let lines: Vec<&str> = said.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
-    let why = lines.iter().rev().find_map(|l| l.strip_prefix("error: ")).or(lines.last().copied()).unwrap_or("it stopped");
+    let has = |words: &str| lines.iter().any(|l| l.contains(words));
+    // Two of pacman's said as what to do: lists older than the mirrors
+    // (a package they name is gone from them; syncing them alone, -Sy,
+    // would install it against older libraries, which Arch doesn't
+    // support), and another program installing.
+    let why = if has("failed retrieving file") || has("failed to retrieve some files") {
+        "this computer's package lists are older than its mirrors. Bring the system up to date (sudo pacman -Syu), then try again"
+    } else if has("unable to lock database") {
+        "another program is installing software (pacman, or the software service). Try again once it's done"
+    } else {
+        lines.iter().rev().find_map(|l| l.strip_prefix("error: ")).or(lines.last().copied()).unwrap_or("it stopped")
+    };
     Err(zbus::Error::Failure(format!("{doing} {} didn't work: {why}", names.join(", "))))
 }
 
@@ -507,7 +518,7 @@ mod tests {
         // (As pacman: `-Q` answers for what's installed, bash; an unknown
         // name is its error, on its errors' stream.)
         let script = format!(
-            "#!/bin/sh\necho \"$*\" >> {}\ncase \"$1\" in\n-Q) [ \"$3\" = bash ];;\n*) for a; do [ \"$a\" = nope ] && {{ echo 'warning: something' >&2; echo 'error: target not found: nope' >&2; exit 1; }}; done; echo '(1/1) installing just';;\nesac\n",
+            "#!/bin/sh\necho \"$*\" >> {}\ncase \"$1\" in\n-Q) [ \"$3\" = bash ];;\n*) for a; do [ \"$a\" = nope ] && {{ echo 'warning: something' >&2; echo 'error: target not found: nope' >&2; exit 1; }}; [ \"$a\" = stale ] && {{ echo 'error: failed retrieving file '\\''stale-1-1-x86_64.pkg.tar.zst'\\'' from mirror : The requested URL returned error: 404' >&2; echo 'error: failed to commit transaction (failed to retrieve some files)' >&2; exit 1; }}; done; echo '(1/1) installing just';;\nesac\n",
             calls.display()
         );
         std::fs::write(root.join("usr/bin/pacman"), script).unwrap();
@@ -518,12 +529,14 @@ mod tests {
         assert!(said.iter().any(|p| matches!(p, Progress::Package(l) if l == "(1/1) installing just")));
         let e = pacman_install(&program, &["nope"], &mut |_| {}).unwrap_err().to_string();
         assert!(e.contains("target not found: nope") && !e.contains("warning"), "{e}");
+        let e = pacman_install(&program, &["stale"], &mut |_| {}).unwrap_err().to_string();
+        assert!(e.contains("package lists are older") && e.contains("pacman -Syu"), "{e}");
         pacman_remove(&program, &["bash", "notthere"], &mut |_| {}).unwrap();
         pacman_remove(&program, &["notthere"], &mut |_| {}).unwrap();
         let calls = std::fs::read_to_string(&calls).unwrap();
         assert_eq!(
             calls.lines().filter(|l| !l.starts_with("-Q")).collect::<Vec<_>>(),
-            ["-S --needed --noconfirm just uv", "-S --needed --noconfirm nope", "-Rs --noconfirm bash"]
+            ["-S --needed --noconfirm just uv", "-S --needed --noconfirm nope", "-S --needed --noconfirm stale", "-Rs --noconfirm bash"]
         );
         std::fs::write(root.join("usr/bin/dnf5"), "").unwrap();
         assert!(pacman(&root).is_none(), "Fedora (dnf there) goes through PackageKit");

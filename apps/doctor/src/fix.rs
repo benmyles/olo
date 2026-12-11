@@ -1461,24 +1461,12 @@ fn edit_kernel_arguments(root: &Path, adding: Option<&str>, edit: &dyn Fn(&str) 
             limine_changed = true;
         }
     }
-    if root == Path::new("/") {
-        let found = |p: &'static str| Path::new(p).exists().then_some(p);
-        // (Fedora's GRUB reads its entries, written above; Arch's has
-        // its own made from the defaults, by grub-mkconfig.)
-        if grub_changed
-            && let Some(mkconfig) = found("/usr/bin/grub-mkconfig")
-            && Path::new("/boot/grub/grub.cfg").exists()
-        {
-            run_boot_tool(&[mkconfig, "-o", "/boot/grub/grub.cfg"]).map_err(std::io::Error::other)?;
-        }
-        if limine_changed && let Some(update) = found("/usr/bin/limine-update").or(found("/usr/bin/limine-mkinitcpio")) {
-            run_boot_tool(&[update]).map_err(std::io::Error::other)?;
-        }
-    }
+    let mut cmdline_changed = false;
     if let Ok(text) = std::fs::read_to_string(&cmdline) {
         let new = format!("{}\n", edit(text.trim()));
         if new != text {
             write_file(&cmdline, &new, mode(&cmdline))?;
+            cmdline_changed = true;
         }
         if !was_older
             && older(&cmdline, &grub)
@@ -1487,7 +1475,47 @@ fn edit_kernel_arguments(root: &Path, adding: Option<&str>, edit: &dyn Fn(&str) 
             std::fs::File::options().write(true).open(&cmdline)?.set_modified(at)?;
         }
     }
+    if root == Path::new("/") {
+        for args in boot_tools(root, grub_changed, limine_changed, cmdline_changed) {
+            let args: Vec<&str> = args.iter().map(String::as_str).collect();
+            run_boot_tool(&args).map_err(std::io::Error::other)?;
+        }
+    }
     Ok(())
+}
+
+/// The boot loader's own programs that write again what it reads, under
+/// `root`, after the kernel's command line changed in GRUB's defaults,
+/// Limine's settings or /etc/kernel/cmdline: Fedora's GRUB reads its
+/// entries, written already, but Arch's has its own made from the
+/// defaults (grub-mkconfig); CachyOS's Limine has its entries made from
+/// its settings (limine-update); and a unified kernel image (a preset of
+/// mkinitcpio's with `…_uki=`) has the command line inside it, taken from
+/// /etc/kernel/cmdline when it's made (mkinitcpio -P; Limine's own tool
+/// makes them where it ran).
+fn boot_tools(root: &Path, grub: bool, limine: bool, cmdline: bool) -> Vec<Vec<String>> {
+    let at = |p: &str| root.join(p.trim_start_matches('/'));
+    let found = |p: &str| at(p).exists().then(|| at(p).to_string_lossy().into_owned());
+    let mut tools = Vec::new();
+    if grub
+        && let Some(mkconfig) = found("/usr/bin/grub-mkconfig")
+        && at("/boot/grub/grub.cfg").exists()
+    {
+        tools.push(vec![mkconfig, "-o".into(), at("/boot/grub/grub.cfg").to_string_lossy().into_owned()]);
+    }
+    let mut images = false;
+    if limine && let Some(update) = found("/usr/bin/limine-update").or_else(|| found("/usr/bin/limine-mkinitcpio")) {
+        images = update.ends_with("limine-mkinitcpio");
+        tools.push(vec![update]);
+    }
+    let ukis = std::fs::read_dir(at("/etc/mkinitcpio.d")).into_iter().flatten().flatten().any(|e| {
+        e.path().extension().is_some_and(|x| x == "preset")
+            && std::fs::read_to_string(e.path()).is_ok_and(|t| t.lines().any(|l| !l.trim_start().starts_with('#') && l.contains("_uki=")))
+    });
+    if cmdline && ukis && !images && !at("/usr/bin/dracut").exists() && let Some(mkinitcpio) = found("/usr/bin/mkinitcpio") {
+        tools.push(vec![mkinitcpio, "-P".into()]);
+    }
+    tools
 }
 
 /// A boot loader's own program (grub-mkconfig, limine-update), run to
@@ -1863,6 +1891,37 @@ mod tests {
         assert_eq!(kernel_argument(&root, "splash").as_deref(), Some("splash"));
         remove_kernel_argument(&root, "splash").unwrap();
         assert_eq!(r("etc/default/limine"), "TIMEOUT=5\nKERNEL_CMDLINE[default]=\"root=UUID=1 rw\"\nKERNEL_CMDLINE[default]+=\"quiet nowatchdog=0\"\n");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// What's run on Arch after the command line changes, so the next
+    /// start has it: grub-mkconfig for GRUB's defaults (Arch's GRUB reads
+    /// no entries), limine-update for Limine's settings, and mkinitcpio
+    /// -P where a preset makes unified kernel images, which carry the
+    /// command line inside them (none where the presets make plain images,
+    /// as this computer's, nor on Fedora, whose dracut's are made by
+    /// kernel-install).
+    #[test]
+    fn the_boot_loader_is_told() {
+        let root = std::path::Path::new("/var/tmp").join(format!("olo-doctor-boot-tools-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let w = |p: &str, t: &str| {
+            let p = root.join(p);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, t).unwrap();
+        };
+        let r = |p: &str| root.join(p).to_string_lossy().into_owned();
+        for p in ["usr/bin/grub-mkconfig", "boot/grub/grub.cfg", "usr/bin/limine-update", "usr/bin/mkinitcpio"] {
+            w(p, "");
+        }
+        w("etc/mkinitcpio.d/linux-zen.preset", "PRESETS=('default')\ndefault_image=\"/boot/initramfs-linux-zen.img\"\n#default_uki=\"/efi/EFI/Linux/arch-linux-zen.efi\"\n");
+        assert_eq!(super::boot_tools(&root, true, false, true), [vec![r("usr/bin/grub-mkconfig"), "-o".into(), r("boot/grub/grub.cfg")]]);
+        assert_eq!(super::boot_tools(&root, false, true, false), [vec![r("usr/bin/limine-update")]]);
+        w("etc/mkinitcpio.d/linux-zen.preset", "PRESETS=('default')\ndefault_uki=\"/efi/EFI/Linux/arch-linux-zen.efi\"\n");
+        assert_eq!(super::boot_tools(&root, false, false, true), [vec![r("usr/bin/mkinitcpio"), "-P".into()]]);
+        assert!(super::boot_tools(&root, false, false, false).is_empty());
+        w("usr/bin/dracut", "");
+        assert!(super::boot_tools(&root, false, false, true).is_empty(), "Fedora's are dracut's, made by kernel-install");
         let _ = std::fs::remove_dir_all(&root);
     }
 
