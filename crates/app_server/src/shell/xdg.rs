@@ -15,11 +15,11 @@ use smithay::{
             protocol::{wl_output, wl_seat, wl_surface::WlSurface},
         },
     },
-    utils::{IsAlive, Logical, Point, Serial},
+    utils::{IsAlive, Logical, Point, Rectangle, Serial, Size},
     wayland::{
         compositor::{self, with_states},
         seat::WaylandFocus,
-        shell::xdg::{Configure, PopupSurface, PositionerState, ToplevelCachedState, ToplevelSurface, XdgShellHandler, XdgShellState},
+        shell::xdg::{Configure, PopupSurface, PositionerState, SurfaceCachedState, ToplevelCachedState, ToplevelSurface, XdgShellHandler, XdgShellState},
     },
 };
 use tracing::{trace, warn};
@@ -639,6 +639,13 @@ fn kept_in(frame: smithay::utils::Rectangle<i32, smithay::utils::Logical>, area:
     smithay::utils::Point::from((x, y))
 }
 
+/// The largest part of the requested size that fits, subject to the
+/// application's minimum. A window larger even at its minimum is anchored
+/// at the output's start and the output clips what extends past it.
+fn screen_window_size(wanted: Size<i32, Logical>, room: Size<i32, Logical>, minimum: Size<i32, Logical>) -> Size<i32, Logical> {
+    (wanted.w.min(room.w).max(minimum.w), wanted.h.min(room.h).max(minimum.h)).into()
+}
+
 /// Whether a menu about to be asked for, of `new` (the surface it is
 /// of), replaces menus up of another surface's (`older`, their grab's
 /// root; `ended`: they've gone already): put away first (`grab_inner`).
@@ -1173,11 +1180,49 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             return;
         }
         let area = self.window_output(&window).and_then(|o| self.usable_area(&o));
-        let (Some(frame), Some(area)) = (self.space.element_geometry(&window), area) else { return };
+        let (Some(mut frame), Some(area)) = (self.space.element_geometry(&window), area) else { return };
+        if crate::power::unattended() && super::tiling::resizable(&window)
+            && (frame.size.w > area.size.w || frame.size.h > area.size.h)
+        {
+            let min = with_states(surface, |s| s.cached_state.get::<SurfaceCachedState>().current().min_size);
+            let limit = window.inner_size(area.size);
+            let content = window.content_size();
+            let fit = screen_window_size(content, limit, min);
+            if fit != content {
+                frame.size = window.outer_size(fit);
+                frame.loc = kept_in(frame, area);
+                self.set_frame(&window, frame, false);
+                return;
+            }
+        }
         let at = kept_in(frame, area);
         if at != frame.loc {
             self.space.relocate_element(&window, at);
         }
+    }
+
+    /// The proxy replays window geometry before the first empty commit.
+    /// On a fresh screen ask for the part that fits before attaching any
+    /// content. Other new windows get the same bounds with no size hint
+    /// until they draw. A returning window on its own display keeps its place.
+    pub(crate) fn fit_first_screen_configure(&self, surface: &WlSurface, window: &WindowElement) {
+        if !crate::power::unattended() {
+            return;
+        }
+        let Some(toplevel) = window.0.toplevel().filter(|t| !t.is_initial_configure_sent()) else { return };
+        let Some(area) = self.window_output(window).and_then(|output| self.usable_area(&output)) else { return };
+        let room = window.inner_size(area.size);
+        let cached = with_states(surface, |s| *s.cached_state.get::<SurfaceCachedState>().current());
+        let resize = super::tiling::sizes_resizable(cached.min_size, cached.max_size);
+        toplevel.with_pending_state(|state| {
+            state.bounds = Some(room);
+            if resize && state.size.is_none() && let Some(Rectangle { size, .. }) = cached.geometry {
+                let fitted = screen_window_size(size, room, cached.min_size);
+                if fitted != size {
+                    state.size = Some(fitted);
+                }
+            }
+        });
     }
 
     pub(crate) fn place_on_content(&mut self, surface: &WlSurface, window: &WindowElement) {

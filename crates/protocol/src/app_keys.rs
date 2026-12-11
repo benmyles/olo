@@ -493,6 +493,7 @@ pub const APP_KEYS: &[AppKey] = &[
     k("armada.default-size", Some("olo.armada"), "term.default-size", "Text at its own size", &["Cmd+0"], &["Ctrl+Shift+0"], &["Alt+0"]),
     k("screen.control", Some("olo.screen"), "control", "Take or give back control", &["Cmd+K"], &["Ctrl+K"], &["Alt+K"]),
     k("screen.export", Some("olo.screen"), "export", "Export Video", &["Cmd+E"], &["Ctrl+E"], &["Alt+E"]),
+    k("screen.screenshot", Some("olo.screen"), "screenshot", "Take Screenshot", &["Cmd+Shift+E"], &["Ctrl+Shift+E"], &["Alt+Shift+E"]),
     k("screen.tab-live", Some("olo.screen"), "tab-live", "Live", &["Cmd+1"], &["Ctrl+1"], &["Alt+1"]),
     k("screen.tab-history", Some("olo.screen"), "tab-history", "History", &["Cmd+2"], &["Ctrl+2"], &["Alt+2"]),
     k("screen.tab-stats", Some("olo.screen"), "tab-stats", "Stats", &["Cmd+3"], &["Ctrl+3"], &["Alt+3"]),

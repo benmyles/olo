@@ -631,7 +631,10 @@ impl<B: Backend + 'static> AnvilState<B> {
         if window.meta().placed.get() || window.meta().returning.borrow().is_some() || window.meta().pip.get() {
             return;
         }
-        let Some(p) = self.take_placement(&window) else { return };
+        let Some(p) = self.take_placement(&window) else {
+            self.fit_first_screen_configure(surface, &window);
+            return;
+        };
         // Back into a group on screen: the group's size now, not the one
         // saved (`returning_group_size`).
         let display = self.saved_display(&p);

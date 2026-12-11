@@ -25899,6 +25899,16 @@ person's moves). `moving::move_windows` groups the windows by program:
   2 refuses a single-window move (`OLD_PROXY`) and says to quit and
   reopen the program once.
 
+If the replayed geometry exceeds the screen’s usable area, app_server
+asks the client to shrink in the first configure. For clients that omit
+geometry, app_server checks the size at the first buffer. It puts a window
+whose minimum size exceeds the output at the top left so the tab stays
+reachable. The display clips the rest. When the window returns, the
+original compositor restores its saved size and place.
+Live fits the captured output to the picture well. The Wayland subsurface,
+image outline and hit testing use that rectangle. Live clips the control
+overlay to the well. Local GPU frames use the compositor’s buffer directly.
+
 A moved kit app is started with `OLO_MOVED` (claimed as it starts), so it
 never hands itself to a copy already running there (`instance::forward`
 is skipped, and `instance::listen` leaves that copy its socket). The

@@ -2737,8 +2737,8 @@ impl ScreenPane {
         let controlling = self.state.controlling();
         let can_control = !disconnected && info.capabilities.can_control && (info.id.is_local() || has_shot || controlling);
         let control_label = control_label(controlling, self.state.control_pending);
-        // Opus #4 & #6: compact 20 pt buttons on the 22 pt tab-strip row so their
-        // labels sit on the exact tab baseline and bottoms clear the panel edge.
+        // Keep the compact buttons above the page border when the 22 pt tab
+        // strip lands between device pixels.
         let control_btn = Button::new(control_label).small().id("take-control").min_width(control_width(true).max(104.0)).enabled(can_control).on_click(cx.listener(|p: &mut ScreenPane, _, cx| {
             if p.state.controlling() || p.state.control_pending {
                 p.stop_controlling(cx);
@@ -2819,7 +2819,7 @@ impl ScreenPane {
             .flex_row()
             .items_center()
             .gap(px(m::SPACING))
-            .h(px(olo_kit::widgets::TAB_HEIGHT))
+            .h(px(olo_kit::widgets::SMALL_BUTTON_HEIGHT))
             .child(face)
             .child(div().flex_shrink_0().flex().flex_row().items_center().gap(px(HEADER_BTN_GAP)).child(control_btn).child(overflow_btn))
             .into_any_element()
@@ -3257,6 +3257,7 @@ impl ScreenPane {
             .flex_1()
             .min_h_0()
             .relative()
+            .overflow_hidden()
             .on_key_down(cx.listener(|p: &mut ScreenPane, e: &KeyDownEvent, cx| p.key(e.keystroke.clone(), true, e.is_held, cx)))
             .on_key_up(cx.listener(|p: &mut ScreenPane, e: &KeyUpEvent, cx| p.key(e.keystroke.clone(), false, false, cx)))
             .on_modifiers_changed(cx.listener(|p: &mut ScreenPane, e: &ModifiersChangedEvent, cx| {
