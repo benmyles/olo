@@ -81,14 +81,23 @@ else
 fi
 # ...and every app's windows, live (tools/dev/ui-lint).
 [ "${OLO_SKIP_UI_LINT:-}" = 1 ] || as_build /usr/bin/python3 tools/dev/ui-lint
-# Built in a toolbox, against its libraries: each one the new programs
-# link must be on this computer too (tools/setup.sh layers them), or
-# nothing is installed. As the person, not root (ldd can run code from
-# the file it looks at), on the files just built.
+# Save the same list for the library check and the copy below. Cargo can
+# leave a retired program in the build tree.
+RETIRED="olo-suggestions olo-smart-tile"
+set --
+for b in target/release/olo-*; do
+    [ -x "$b" ] && [ -f "$b" ] || continue
+    name=${b##*/}
+    case "$name" in *.*) continue ;; esac
+    case " $RETIRED " in *" $name "*) continue ;; esac
+    set -- "$@" "$b"
+done
+
+# Before installing, check that the host has the libraries the programs
+# built in the toolbox need. Run ldd as the invoking user since it can
+# run code from the file it inspects.
 if [ -n "$TOOLBOX" ]; then
-    unlinked=$(for b in target/release/olo-*; do
-        [ -x "$b" ] && [ -f "$b" ] || continue
-        case "${b##*/}" in *.*) continue ;; esac
+    unlinked=$(for b in "$@"; do
         [ "$(head -c 4 "$b" | tail -c 3)" = ELF ] || continue
         as_user ldd "$b" 2> /dev/null | awk -v f="${b##*/}" '/ => not found/ { print $1 " (" f ")" }'
     done | sort -u)
@@ -109,18 +118,12 @@ for base in "${XDG_CONFIG_HOME:-$USER_HOME/.config}" "${XDG_CACHE_HOME:-$USER_HO
     fi
 done
 as_user mkdir -p "$PREFIX/bin" "$PREFIX/share/olo"
-# Programs Olo no longer has (crates/session/src/upgrade.rs's RETIRED:
-# the build tree may still hold their last build): not installed, and
-# taken away.
-RETIRED="olo-suggestions olo-smart-tile"
+# Remove retired programs from a previous installation.
 for name in $RETIRED; do
     as_user rm -f "$PREFIX/bin/$name"
 done
-for b in target/release/olo-*; do
-    [ -x "$b" ] && [ -f "$b" ] || continue
-    name=$(basename "$b")
-    case "$name" in *.*) continue ;; esac
-    case " $RETIRED " in *" $name "*) continue ;; esac
+for b in "$@"; do
+    name=${b##*/}
     # Under a temporary name, then renamed: running programs keep their
     # old file and notice the new one (in-place reload). A clone where
     # the file system can (btrfs), else a copy.

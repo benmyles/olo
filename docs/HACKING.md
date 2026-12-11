@@ -6556,6 +6556,14 @@ against Fedora 45's x86_64 repository (2026-11-03). `tools/dev/x86-check` type-c
 from an aarch64 machine (x86 headers unpacked under ~/.cache; nothing
 installed).
 
+On Atomic Fedora, `tools/setup.sh` builds in `olo-fedora-<release>`
+when toolbox is available and layers the runtime packages with
+rpm-ostree. Reboot into the new deployment and run setup again if it
+asks. Before copying the programs, the installer checks the ELF files
+it will install for missing host libraries as the invoking user.
+`--no-toolbox` layers the build packages as well. A report-only check
+leaves an absent or stopped toolbox as it found it.
+
 **A build kept to fall back to** (`tools/keep-build.sh [--with-symbols]
 NAME "Label" TREE RELEASE`; `--list`, `--remove NAME`). Before a change that touches
 everything, the build from before it is kept as a login option of its
