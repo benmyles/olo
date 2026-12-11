@@ -13,6 +13,24 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 07:45 UTC, 2026-12-11: the website no longer says agents are sandboxed
+
+- Found by pr-agent-2's audit for request 151: the Armada page said
+  "Agents run sandboxed under a dedicated user account on the host" and
+  listed "bubblewrap, the sandbox every agent runs in" under what Set Up
+  installs. Neither is true: agents run as the dedicated account with no
+  sandbox by default (Ben, 2026-12-10: "no sandboxes!!"), and Set Up
+  installs no bubblewrap. `ff1bc4385`, pr-agent-2, Codex.
+  - The page now says agents run as the dedicated host account with no
+    sandbox by default and can do anything that account can. The
+    bubblewrap line is gone.
+  - HACKING said the person's socket was one "which every agent's
+    sandbox hides". It now says the daemon refuses that socket to agent
+    runs.
+  - A search of the tree's prose, UI code and all 13 catalogs found no
+    other claim of a default sandbox. Pictures of both sections in
+    light, dark and night at 1×, 1.5× and 2×, and at 390 px.
+
 ### 07:25 UTC, 2026-12-11: the humanizer writing rules for all prose (request 151, Part A)
 
 - Ben's request 151 (07:09 UTC): "make it a requirement that all agent
