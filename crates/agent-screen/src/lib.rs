@@ -3506,6 +3506,52 @@ fn codex_wait_menu(rows: &[&str]) -> Option<String> {
     Some(format!("{says} [no answer is needed: Codex keeps waiting. Return would choose \"{marked}\"]"))
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CodexFasterModelPicker {
+    /// The PTY has drawn the numbered list. Wait for the rest before pressing a key.
+    Drawing,
+    /// Every word and the selection mark are visible.
+    Complete,
+}
+
+/// Codex 0.177.1's faster-model picker at the foot of its active screen.
+pub fn codex_faster_model_picker(screen: &str) -> Option<CodexFasterModelPicker> {
+    const PICKER: &str = concat!(
+        "Giving this request a little extra thought If you'd rather not wait, retry with a faster model. It may be less capable of handling complex requests. ",
+        "1. Retry with a faster model 2. Dismiss and keep waiting 3. Learn more ",
+        "No action is required. Codex will keep waiting, and this menu will close when the response is ready.",
+    );
+    let start = screen.rfind("Giving this request")?;
+    if !screen[..start].rsplit('\n').next()?.trim().is_empty() {
+        return None;
+    }
+    let mut marks = 0;
+    let mut choices = Vec::new();
+    let mut text = String::new();
+    for line in screen[start..].lines().map(str::trim).filter(|line| !line.is_empty()) {
+        let row = if let Some(choice) = line.strip_prefix('›') {
+            marks += 1;
+            choice.trim_start()
+        } else {
+            line
+        };
+        if let Some((number @ ("1" | "2" | "3"), _)) = row.split_once(". ") {
+            choices.push(number);
+        } else if row != line {
+            return None;
+        }
+        if !text.is_empty() {
+            text.push(' ');
+        }
+        text.push_str(row);
+    }
+    match (marks, choices.as_slice()) {
+        (1, ["1", "2", "3"]) if text == PICKER => Some(CodexFasterModelPicker::Complete),
+        (1, ["1", "2"] | ["1", "2", "3"]) if PICKER.starts_with(&text) => Some(CodexFasterModelPicker::Drawing),
+        _ => None,
+    }
+}
+
 /// The questions a Codex asks while its turn goes on (0.172's
 /// `request_user_input_async`: it works on and keeps them "pending"),
 /// as its screen has them, in either of two shapes (drawn here as its

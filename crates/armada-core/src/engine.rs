@@ -27,6 +27,8 @@ pub use access::LEADS_TALK_MOST;
 mod auto_answer;
 #[path = "activity.rs"]
 pub mod activity;
+#[path = "codex_wait.rs"]
+mod codex_wait;
 #[path = "elevation.rs"]
 mod elevation;
 #[path = "files.rs"]
@@ -307,6 +309,7 @@ pub struct ArmadaEngine {
     monitor_heartbeat_ms: AtomicI64,
     /// The watch is asleep: nothing lives for it to watch.
     monitor_at_rest: std::sync::atomic::AtomicBool,
+    monitor_thread: std::sync::OnceLock<std::thread::Thread>,
     push_subs: PushSubs,
     /// Who is here: each person's apps' presence channels (`presence`).
     people: presence::People,
@@ -464,6 +467,7 @@ struct RunMarks {
     /// A person's last key to its terminal: nothing is typed there for a moment after
     /// ([`deliver::PERSON_TYPING`]).
     person_typed_at: Option<Instant>,
+    codex_wait: codex_wait::WaitPicker,
     /// What the typed road typed, until it is taken or kept again.
     typed: Option<deliver::Typed>,
     /// How many lines the typed road has claimed this run ([`deliver::Typed`]): one that read
@@ -557,6 +561,7 @@ impl RunMarks {
             blocked_stop_at: None,
             idle_since: None,
             person_typed_at: None,
+            codex_wait: codex_wait::WaitPicker::default(),
             typed: None,
             typings: 0,
             hook_silent: false,
@@ -1114,6 +1119,7 @@ impl ArmadaEngine {
             started_at: Instant::now(),
             monitor_heartbeat_ms: AtomicI64::new(now_ms()),
             monitor_at_rest: std::sync::atomic::AtomicBool::new(false),
+            monitor_thread: std::sync::OnceLock::new(),
             push_subs,
             people,
             last_provider_start: Mutex::new(HashMap::new()),
@@ -1294,7 +1300,17 @@ impl ArmadaEngine {
                         },
                     };
                     match ev {
-                        Some(PtyEvent::Output { pty_id, tree_id, handle, seq, bytes }) => send(ServerPush::PtyOutput { tree_id, handle, bytes, pty_id: Some(pty_id), seq: Some(seq) }),
+                        Some(PtyEvent::Output { pty_id, tree_id, handle, seq, bytes }) => {
+                            const PICKER_WORDS: &[u8] = b"Retry with a faster model";
+                            if !is_job
+                                && bytes.windows(PICKER_WORDS.len()).any(|part| part == PICKER_WORDS)
+                                && let Some(engine) = engine_weak.upgrade()
+                                && let Some(watch) = engine.monitor_thread.get()
+                            {
+                                watch.unpark();
+                            }
+                            send(ServerPush::PtyOutput { tree_id, handle, bytes, pty_id: Some(pty_id), seq: Some(seq) });
+                        }
                         Some(PtyEvent::Resized { pty_id, tree_id, handle, seq, cols, rows }) => send(ServerPush::PtyResized { tree_id, handle, pty_id, seq, cols, rows }),
                         Some(PtyEvent::Exited { pty_id, tree_id, handle, code }) => {
                             // (Its copy went with it: nothing more is offered of it.)
@@ -1670,6 +1686,9 @@ impl ArmadaEngine {
     fn start_pty_monitor_thread(self: &Arc<Self>) {
         let weak = Arc::downgrade(self);
         let _ = std::thread::Builder::new().name("armada-monitor".into()).spawn(move || {
+            if let Some(engine) = weak.upgrade() {
+                let _ = engine.monitor_thread.set(std::thread::current());
+            }
             let mut last_reraise: HashMap<(String, String), Instant> = HashMap::new();
             // (Since when each agent has stood idle with work left, by the engine's clock: Keep
             // It Going's quiet.)
@@ -1932,8 +1951,13 @@ impl ArmadaEngine {
                         // Live screen classification directly from in-process GhosttyTerminal.
                         // (Further up where a question stands above the rows read: its answers
                         // alone, without it, are no box. `olo_agent_screen::question_above`.)
-                        let mut bottom = sess.active_bottom_text(32);
-                        if let Some(agent) = crate::harness::screen_agent(stored.manifest.cli)
+                        let (mut bottom, codex_input) = if stored.manifest.cli == CliKind::Codex && let Some(screen) = sess.input_screen() {
+                            (screen.text, Some((screen.cursor, screen.stamp)))
+                        } else {
+                            (sess.active_bottom_text(32), None)
+                        };
+                        if codex_input.is_none()
+                            && let Some(agent) = crate::harness::screen_agent(stored.manifest.cli)
                             && olo_agent_screen::question_above(agent, &bottom)
                         {
                             bottom = sess.active_bottom_text(80);
@@ -1944,7 +1968,11 @@ impl ArmadaEngine {
                         // its top, never told it has enough. A compaction's line is looked for
                         // among its last lines with words, and Codex's stands high above its
                         // prompt on a tall terminal: `a_compaction_gives_the_reminders_again_once`.)
-                        let (mut next_state, compacted) = classify_screen(stored.manifest.cli, &bottom, &stored.state);
+                        let (mut next_state, compacted) = if codex_input.is_some_and(|(cursor, stamp)| eng.watch_codex_wait_picker(&mut stored, &sess, &bottom, cursor, stamp)) {
+                            (AgentState::Working, false)
+                        } else {
+                            classify_screen(stored.manifest.cli, &bottom, &stored.state)
+                        };
                         // (Its harness's hour of a reset is read in this host's zone; one whose
                         // environment names another is given its words and no time: a wrong
                         // time is worse than none.)
@@ -2957,7 +2985,7 @@ impl ArmadaEngine {
                             _ => String::new(),
                         };
                         let sig = format!(
-                            "{:?}|{:.1}|{:.1}|{}|{:?}|{:?}|{asked}|{:?}|{:?}",
+                            "{:?}|{:.1}|{:.1}|{}|{:?}|{:?}|{asked}|{:?}|{:?}|{}",
                             view.state.short_label(),
                             view.usage.context_pct,
                             view.resources.cpu_pct,
@@ -2966,6 +2994,7 @@ impl ArmadaEngine {
                             view.last_message.as_deref().map(str::len),
                             view.keep_going_rested,
                             view.auto_answer.as_ref().map(|a| (&a.approval_id, a.request, a.yes)),
+                            view.codex_wait_menu_dismissals,
                         );
                         if last_broadcast_sig.get(&key).map(String::as_str) != Some(sig.as_str()) {
                             last_broadcast_sig.insert(key, sig);
@@ -2974,7 +3003,7 @@ impl ArmadaEngine {
                     }
                 }));
                 if saw_alive || end_left {
-                    std::thread::sleep(Duration::from_millis(600));
+                    std::thread::park_timeout(Duration::from_millis(600));
                     continue;
                 }
                 // Nothing lives (what ended in this look has been seen to end): asleep
@@ -4534,7 +4563,7 @@ impl ArmadaEngine {
                 };
                 // (Who sends it, known before it is sent: never a key sent and then an error.)
                 let typist = self.typist_of(caller)?;
-                sess.write_input(bytes).map_err(|e| ("pty_write_err".into(), e.to_string()))?;
+                sess.write_human_input(bytes).map_err(|e| ("pty_write_err".into(), e.to_string()))?;
                 self.typed(&tree_id, &handle, typist);
                 self.persons_key(&tree_id, &handle);
                 let _ = self.db.record_audit(caller.user.as_ref(), "send_key", &format!("{tree_id}/{handle}"), serde_json::json!({ "key": key }));
@@ -4871,7 +4900,7 @@ impl ArmadaEngine {
                     Some(writer) => sess.write_input_once(&writer, seq, bytes, typed, &keys),
                     None => {
                         let (bytes, flags) = sess.keyed(bytes, &keys);
-                        sess.write_input(bytes).map(|()| flags)
+                        if typed { sess.write_human_input(bytes) } else { sess.write_input(bytes) }.map(|()| flags)
                     }
                 }
                 // (`handing_over`: not written, and to be asked again in a moment.)
@@ -6754,6 +6783,7 @@ impl ArmadaEngine {
         // (The account's Codex settings, read once a start: whether they give its developer
         // instructions, below; its permissions and servers, further on.)
         let mut codex_account = (stored.manifest.cli == CliKind::Codex).then(|| crate::harness::CodexAccount::of(&store.codex));
+        let codex_picker_keys = codex_account.as_ref().map(|account| crate::harness::codex_has_default_picker_keys(&stored.manifest, &store.codex, Some(account)));
         let mut rules_by_message = false;
         let mut rules_folder = None;
         let mut codex_rules = false;
@@ -6827,6 +6857,7 @@ impl ArmadaEngine {
             hooked: stored.manifest.cli == CliKind::Claude && no_hooks.is_none(),
             rules_due: rules_by_message,
             asked: resume_id.clone().or_else(|| fresh_claude_id.clone()),
+            codex_wait: codex_wait::WaitPicker::with_default_keys(codex_picker_keys),
             ..RunMarks::new()
         };
         self.runs.lock().unwrap_or_else(|e| e.into_inner()).insert((tree_id.to_owned(), handle.to_owned()), marks);
@@ -7629,6 +7660,12 @@ impl ArmadaEngine {
         let receipt = |status: DeliveryStatus, via: Option<olo_armada_proto::DeliveryRoad>, why: Option<KeptBecause>| {
             Delivering::Done(SendReceipt { handle: handle.to_owned(), status, msg_id: item.id.clone(), as_command, via, kept_because: why })
         };
+        let live = self.ptys.get(tree, handle).filter(|sess| sess.is_alive());
+        let codex_screen = live.as_ref().filter(|_| ag.manifest.cli == CliKind::Codex).map(|sess| sess.active_bottom_text_unfaint(u16::MAX));
+        if codex_screen.as_ref().is_some_and(|(screen, _)| self.codex_wait_holds(ag, screen)) {
+            self.keep_for_codex_picker(ag);
+            return Ok(receipt(DeliveryStatus::StoredInInbox, None, Some(KeptBecause::CodexWaitMenu)));
+        }
         if ag.state.on_box() {
             // (Behind a person's own screen it waits on no approval: said so, for the
             // words a sender reads.)
@@ -7643,7 +7680,7 @@ impl ArmadaEngine {
         {
             return Ok(receipt(DeliveryStatus::Delivered, Some(via), None));
         }
-        let Some(sess) = self.ptys.get(tree, handle).filter(|sess| sess.is_alive()) else {
+        let Some(sess) = live else {
             return Ok(receipt(DeliveryStatus::StoredInInbox, None, Some(KeptBecause::NotRunning)));
         };
         // (At work: its next tool's end, or its turn's end, by its hooks.)
@@ -7652,7 +7689,7 @@ impl ArmadaEngine {
         }
         // (The typed road, tried once now, the watch trying again at each look; taken, or
         // kept, seen within its time.)
-        let (screen, unfaint) = sess.active_bottom_text_unfaint(u16::MAX);
+        let (screen, unfaint) = codex_screen.unwrap_or_else(|| sess.active_bottom_text_unfaint(u16::MAX));
         if let Some(why) = self.type_kept(ag, &ag.state, &sess, &screen, &unfaint) {
             return Ok(receipt(DeliveryStatus::StoredInInbox, None, Some(if behind && why == KeptBecause::NoPrompt { KeptBecause::BehindKept } else { why })));
         }
@@ -8934,6 +8971,12 @@ impl ArmadaEngine {
             return Ok(());
         }
         let Ok(ag) = self.db.get_agent(tree_id, handle) else { return Ok(()) };
+        if ag.manifest.cli == CliKind::Codex
+            && let Some(sess) = self.ptys.get(tree_id, handle)
+            && self.codex_wait_holds(&ag, &sess.active_bottom_text(u16::MAX))
+        {
+            return Err(("codex_wait_menu".into(), "Codex’s faster-model menu is open. The terminal input is held.".into()));
+        }
         let Some(dialog) = self.persons_dialog(&ag) else { return self.refuse_agent_out_of_quota(&ag) };
         let no = if matches!(dialog, PersonsDialog::Trust { .. }) { ", or answer no to it (`oa approve` with its No)" } else { "" };
         Err((
@@ -9123,6 +9166,8 @@ fn lower_first(text: &str) -> String {
 
 #[cfg(test)]
 pub(crate) mod tests {
+    #[path = "codex_wait_tests.rs"]
+    mod codex_wait_tests;
     use super::*;
     use olo_armada_proto::{AuthLevel, BoardSection, CliKind, Effort, PresenceEntry, TreeManifest, UserIdentity, UserProfile, WaitState};
 

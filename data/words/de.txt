@@ -23522,6 +23522,9 @@ Im Papierkorb geblieben: {}.
 {} µs a report typically, the longest {} µs
 {} µs pro Meldung üblich, die längste {} µs
 
+{} · Faster-model menus dismissed · {}
+{} · Menüs für den Wechsel zu einem schnelleren Modell geschlossen · {}
+
 {} · and {} more
 {} · und {} weitere
 

@@ -3993,6 +3993,25 @@ and push"). Building beside the checks only slows them now.
   upgrade. A program's behaviour with a service away is worth a run of
   its own.
 
+### Codex's faster-model picker (2026-12-11)
+
+- Codex 0.177.1 draws "Giving this request a little extra thought",
+  followed by "If you'd rather not wait, retry with a faster model.
+  It may be less capable of handling complex requests." The choices
+  are "Retry with a faster model", "Dismiss and keep waiting" and
+  "Learn more". The footer says "No action is required. Codex will
+  keep waiting, and this menu will close when the response is ready."
+  The PTY fixture comes from Codex's
+  `codex_tui__chatwidget__tests__safety_buffering_retry_prompt.snap`.
+  [Picker snapshot](https://github.com/openai/codex/blob/68bee04c62461278e97c4b88a9b04770aaa8539b/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__safety_buffering_retry_prompt.snap)
+- The default `2` shortcut selects and accepts row 2 in one keypress.
+  After the picker closes, the same key puts a digit in the
+  composer. Escape at the composer can interrupt the turn. Custom
+  list bindings run before Codex's digit shortcuts, so a setting
+  that binds `2` to Accept can choose the highlighted row.
+  [Digit and list key handling](https://github.com/openai/codex/blob/68bee04c62461278e97c4b88a9b04770aaa8539b/codex-rs/tui/src/bottom_pane/list_selection_view.rs#L1444-L1511)
+  [Composer Escape handling](https://github.com/openai/codex/blob/68bee04c62461278e97c4b88a9b04770aaa8539b/codex-rs/tui/src/bottom_pane/mod.rs#L1085-L1104)
+
 ### Codex's hooks and our agents (2026-11-21)
 
 - **A new or changed hook in `~/.codex/hooks.json` stops an

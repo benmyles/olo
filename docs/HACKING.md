@@ -41018,6 +41018,19 @@ Seen on Codex 0.174 against `tools/dev/mock-openai` and on Antigravity
   `kept_because: persons_dialog` ("a dialog that is a person's to
   answer stands on its terminal"), which the app's status line says as
   "waits on you at its terminal", not as an approval to give.
+- **Codex's faster-model picker.** When Codex shows "Giving this
+  request a little extra thought", Armada checks the complete picker,
+  including all three choices and the footer, then presses `2`
+  ("Dismiss and keep waiting") once. Auto Approve has no effect on
+  this. A changed picker or a custom Codex keymap needs the person's
+  terminal input. Messages, reminders and Keep It Going wait while
+  the picker holds the keyboard (`kept_because: codex_wait_menu`).
+  `oa agent show` and Activity count dismissals. Armada issues no
+  question, approval or notice for a picker it recognizes.
+  If Codex closes it first, the digit may reach the composer. Armada
+  uses one Backspace only if it saw the empty composer before the
+  picker, the draft now contains only `2` with the cursor just after
+  it, and the person has sent no input since.
 - **Claude Code's menu at its usage limit is a person's** (limit-menu;
   Ben: "if an actual agent runs out of quota then pause and await
   instructions"). 2.1.339 at its account's limit says "⎿ You've hit

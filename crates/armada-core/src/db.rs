@@ -277,6 +277,7 @@ pub struct StoredAgent {
     /// Written by [`Db::change_refused`] alone: a whole record saved back from a read
     /// made before a refusal came (a look's) would lose it, or bring one cleared back.
     pub refused: Option<olo_armada_proto::AutoModeRefused>,
+    pub codex_wait_menu_dismissals: u64,
 }
 
 impl Db {
@@ -575,21 +576,21 @@ impl Db {
             tx.commit()?;
         }
         let now = self.save_time();
-        type ExistingAgentRow = (String, String, String, Option<String>, String, String, String, Option<String>, Option<String>);
+        type ExistingAgentRow = (String, String, String, Option<String>, String, String, String, Option<String>, Option<String>, u64);
         let existing: Option<ExistingAgentRow> = c
             .query_row(
-                "SELECT agent_id, state_json, wait_state_json, status_note, lineage_json, usage_json, resources_json, last_message, refused_json
+                "SELECT agent_id, state_json, wait_state_json, status_note, lineage_json, usage_json, resources_json, last_message, refused_json, codex_wait_menu_dismissals
                  FROM agents WHERE tree_id = ?1 AND handle = ?2",
                 params![manifest.tree_id, manifest.handle],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?, r.get(8)?)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?, r.get(8)?, r.get::<_, i64>(9)?.max(0) as u64)),
             )
             .optional()?;
         if only_new && existing.is_some() {
             return Err(DbError::Exists(format!("agent `{}/{}`", manifest.tree_id, manifest.handle)));
         }
 
-        let (agent_id, state, wait_state, status_note, mut lineage, usage, resources, last_message, refused) = match existing {
-            Some((id, st, ws, note, lin, usg, res, lm, refused)) => (
+        let (agent_id, state, wait_state, status_note, mut lineage, usage, resources, last_message, refused, codex_wait_menu_dismissals) = match existing {
+            Some((id, st, ws, note, lin, usg, res, lm, refused, count)) => (
                 id,
                 serde_json::from_str(&st).unwrap_or_default(),
                 serde_json::from_str(&ws).unwrap_or_default(),
@@ -599,6 +600,7 @@ impl Db {
                 serde_json::from_str(&res).unwrap_or_default(),
                 lm,
                 refused.and_then(|r| serde_json::from_str(&r).ok()),
+                count,
             ),
             None => (
                 new_id(),
@@ -610,6 +612,7 @@ impl Db {
                 ResourceStats::default(),
                 None,
                 None,
+                0,
             ),
         };
         if lineage.conversation_id.is_none() && manifest.conversation_id.is_some() {
@@ -636,7 +639,7 @@ impl Db {
                 now,
             ],
         )?;
-        Ok(StoredAgent { agent_id, manifest: manifest.clone(), state, wait_state, status_note, lineage, usage, resources, last_message, updated_at: now, refused })
+        Ok(StoredAgent { agent_id, manifest: manifest.clone(), state, wait_state, status_note, lineage, usage, resources, last_message, updated_at: now, refused, codex_wait_menu_dismissals })
     }
 
     /// `agent` saved, its `updated_at` the time it was saved at. (Left with the time it was
@@ -674,6 +677,18 @@ impl Db {
         Ok(out)
     }
 
+    /// Record one confirmed dismissal, independently of saves of the agent's state.
+    pub(super) fn record_codex_wait_dismissal(&self, agent_id: &str) -> Result<(u64, i64), DbError> {
+        let c = self.conn.lock().unwrap();
+        let updated_at = self.save_time();
+        Ok(c.query_row(
+            "UPDATE agents SET codex_wait_menu_dismissals = codex_wait_menu_dismissals + 1, updated_at = ?2
+             WHERE agent_id = ?1 AND pruned = 0 RETURNING codex_wait_menu_dismissals",
+            params![agent_id, updated_at],
+            |row| Ok((row.get::<_, i64>(0)?.max(0) as u64, updated_at)),
+        )?)
+    }
+
     /// Reads an agent, has `change` change it and saves it, as one step: nothing else of
     /// this daemon reads or writes the database in between. (A `get_agent`, work, then a
     /// `save_agent` puts back whatever another thread saved of the agent meanwhile.)
@@ -703,11 +718,11 @@ impl Db {
         let c = self.conn.lock().unwrap();
         let sql = match tree_id {
             Some(_) => {
-                "SELECT agent_id, manifest_json, state_json, wait_state_json, status_note, lineage_json, usage_json, resources_json, last_message, updated_at, refused_json
+                "SELECT agent_id, manifest_json, state_json, wait_state_json, status_note, lineage_json, usage_json, resources_json, last_message, updated_at, refused_json, codex_wait_menu_dismissals
                  FROM agents WHERE tree_id = ?1 AND pruned = 0 ORDER BY handle"
             }
             None => {
-                "SELECT agent_id, manifest_json, state_json, wait_state_json, status_note, lineage_json, usage_json, resources_json, last_message, updated_at, refused_json
+                "SELECT agent_id, manifest_json, state_json, wait_state_json, status_note, lineage_json, usage_json, resources_json, last_message, updated_at, refused_json, codex_wait_menu_dismissals
                  FROM agents WHERE pruned = 0 ORDER BY tree_id, handle"
             }
         };
@@ -723,7 +738,7 @@ impl Db {
     pub fn get_agent_by_id(&self, agent_id: &str) -> Result<StoredAgent, DbError> {
         let c = self.conn.lock().unwrap();
         c.query_row(
-            "SELECT agent_id, manifest_json, state_json, wait_state_json, status_note, lineage_json, usage_json, resources_json, last_message, updated_at, refused_json
+            "SELECT agent_id, manifest_json, state_json, wait_state_json, status_note, lineage_json, usage_json, resources_json, last_message, updated_at, refused_json, codex_wait_menu_dismissals
              FROM agents WHERE agent_id = ?1 AND pruned = 0",
             params![agent_id],
             row_to_stored_agent,
@@ -772,6 +787,7 @@ impl Db {
             lane: a.manifest.lane.clone(),
             owner_label: a.manifest.owner_label.clone(),
             has_pty: pty_id.is_some(),
+            codex_wait_menu_dismissals: a.codex_wait_menu_dismissals,
             pty_id,
             pid,
             screen_id: a.manifest.screen_id.clone(),
@@ -2481,7 +2497,7 @@ fn became_shared_of(r: &rusqlite::Row<'_>) -> rusqlite::Result<olo_armada_proto:
 
 fn read_agent(c: &Connection, tree_id: &str, handle: &str) -> Result<StoredAgent, DbError> {
     c.query_row(
-        "SELECT agent_id, manifest_json, state_json, wait_state_json, status_note, lineage_json, usage_json, resources_json, last_message, updated_at, refused_json
+        "SELECT agent_id, manifest_json, state_json, wait_state_json, status_note, lineage_json, usage_json, resources_json, last_message, updated_at, refused_json, codex_wait_menu_dismissals
          FROM agents WHERE tree_id = ?1 AND handle = ?2 AND pruned = 0",
         params![tree_id, handle],
         row_to_stored_agent,
@@ -2531,6 +2547,7 @@ fn row_to_stored_agent(r: &rusqlite::Row<'_>) -> rusqlite::Result<StoredAgent> {
         last_message: r.get(8)?,
         updated_at: r.get(9)?,
         refused: r.get::<_, Option<String>>(10)?.and_then(|s| serde_json::from_str(&s).ok()),
+        codex_wait_menu_dismissals: r.get::<_, i64>(11)?.max(0) as u64,
     })
 }
 
@@ -3149,7 +3166,13 @@ fn init_tables(c: &Connection) -> Result<(), rusqlite::Error> {
     // read as none. A Vault item's `created_by_agent`, the agent that added it by its id: a
     // daemon of before reads past it. An agent's `refused_json`, what auto mode refused it
     // this turn: the same.)
-    for (table, column, kind) in [("inbox", "last_given_at", "INTEGER"), ("inbox", "edited_at", "INTEGER"), ("vault_items", "created_by_agent", "TEXT"), ("agents", "refused_json", "TEXT")] {
+    for (table, column, kind) in [
+        ("inbox", "last_given_at", "INTEGER"),
+        ("inbox", "edited_at", "INTEGER"),
+        ("vault_items", "created_by_agent", "TEXT"),
+        ("agents", "refused_json", "TEXT"),
+        ("agents", "codex_wait_menu_dismissals", "INTEGER NOT NULL DEFAULT 0"),
+    ] {
         let has: bool = c.prepare(&format!("SELECT 1 FROM pragma_table_info('{table}') WHERE name = ?1"))?.exists(params![column])?;
         if !has {
             c.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {column} {kind}"))?;

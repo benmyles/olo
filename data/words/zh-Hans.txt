@@ -23293,6 +23293,9 @@ Olo 的 {1} 条文案中，已有 {0} 条译为{2}，其余仍以英语显示。
 {} µs a report typically, the longest {} µs
 通常每份报告 {} 微秒，最长 {} 微秒
 
+{} · Faster-model menus dismissed · {}
+{} · 已关闭切换到更快模型的菜单次数 · {}
+
 {} · and {} more
 {} · 另有 {} 项
 

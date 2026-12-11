@@ -1163,6 +1163,9 @@ impl ArmadaApp {
         };
 
         let mut page = div().size_full().flex().flex_col().gap(px(m::STACK)).child(head).child(middle);
+        if let Some(agent) = self.agents.iter().find(|agent| self.selected_agent.as_ref() == Some(&agent.handle) && agent.codex_wait_menu_dismissals != 0) {
+            page = page.child(StringView::new(olo_kit::tr!("{} · Faster-model menus dismissed · {}", agent.handle, agent.codex_wait_menu_dismissals)).small(true).dim(true).wrap(true));
+        }
         if self.activity.older {
             page = page.child(
                 StringView::new(olo_kit::tr!(

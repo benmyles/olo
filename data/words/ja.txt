@@ -23293,6 +23293,9 @@ Oloの全{1}項目のうち{0}項目を{2}で利用できます。残りは英�
 {} µs a report typically, the longest {} µs
 通常1回の報告に{} µs、最長{} µs
 
+{} · Faster-model menus dismissed · {}
+{} · 高速モデルへの切り替えメニューを閉じた回数 · {}
+
 {} · and {} more
 {} · ほか{}件
 

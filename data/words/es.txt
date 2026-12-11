@@ -23522,6 +23522,9 @@ No se importaron {}. «{}»: {}
 {} µs a report typically, the longest {} µs
 {} µs por informe lo habitual, el más largo {} µs
 
+{} · Faster-model menus dismissed · {}
+{} · Menús de cambio a un modelo más rápido cerrados · {}
+
 {} · and {} more
 {} · y {} más
 

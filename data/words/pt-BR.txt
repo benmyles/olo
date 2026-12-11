@@ -23522,6 +23522,9 @@ Ficou na lixeira: {}.
 {} µs a report typically, the longest {} µs
 normalmente {} µs por leitura, máximo de {} µs
 
+{} · Faster-model menus dismissed · {}
+{} · Menus de troca para um modelo mais rápido fechados · {}
+
 {} · and {} more
 {} · e mais {}
 

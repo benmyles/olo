@@ -23986,6 +23986,9 @@ The histories and pictures of {} will be deleted. Each screen’s Chrome profile
 {} µs a report typically, the longest {} µs
 Обычно {} мкс на отчёт, максимум {} мкс
 
+{} · Faster-model menus dismissed · {}
+{} · Закрыто меню перехода на более быструю модель · {}
+
 {} · and {} more
 {} · и ещё {}
 

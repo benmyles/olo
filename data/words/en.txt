@@ -7763,6 +7763,7 @@ The histories and pictures of {} will be deleted. Each screen’s Chrome profile
 {} {}, {} there
 {} {}. Until it can, the pool changes no client’s settings and puts none back, and serves every client, whatever was switched off.
 {} µs a report typically, the longest {} µs
+{} · Faster-model menus dismissed · {}
 {} · and {} more
 {} · comes with the next sync
 {} · easing background work

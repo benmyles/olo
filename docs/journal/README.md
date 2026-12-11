@@ -11,6 +11,11 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *08:34* — Clear History removes automatic screenshots and recordings. Delete erases the history first, then moves the rest of the screen folder to Trash.
 
 ![Agent Screens clear history and pictures](2026-12-11/083424-agent-screens-clear-history-and-pictures.png)
+### Codex picker dismissals in Activity
+
+*09:03* — Activity shows how many times Armada dismissed the selected agent’s faster-model picker. In this fixture, sketches has two dismissals.
+
+![Codex picker dismissals in Activity](2026-12-11/090339-codex-picker-dismissals-in-activity.png)
 
 ### A Chrome window on an Agent Screen
 

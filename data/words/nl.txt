@@ -23522,6 +23522,9 @@ meestal {}, {} op het 99e percentiel, langste {} ({} metingen in de afgelopen mi
 {} µs a report typically, the longest {} µs
 doorgaans {} µs per meting, langste {} µs
 
+{} · Faster-model menus dismissed · {}
+{} · Menu’s voor een sneller model gesloten · {}
+
 {} · and {} more
 {} · en nog {}
 

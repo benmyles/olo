@@ -509,6 +509,7 @@ impl AgentHold {
 /// What the typed road typed and waits to see taken.
 #[derive(Clone, Debug)]
 pub struct Typed {
+    wait_return: bool,
     /// When it was typed: which typing it is.
     pub at: Instant,
     /// When it was typed by the engine's clock ([`ArmadaEngine::clock_at`]): what
@@ -1460,6 +1461,10 @@ impl ArmadaEngine {
         use olo_armada_proto::KeptBecause;
         let (tree, handle) = (stored.manifest.tree_id.as_str(), stored.manifest.handle.as_str());
         let key = (tree.to_owned(), handle.to_owned());
+        if self.codex_wait_holds(stored, screen) {
+            self.keep_for_codex_picker(stored);
+            return Some(KeptBecause::CodexWaitMenu);
+        }
         let kept = self.db.list_undelivered_inbox(tree, handle).unwrap_or_default();
         let first = kept.first()?;
         let (hooked, typing, person_at, silent, idle_since, typings) = self.with_run(&key, |m| (m.hooked, m.typed.is_some(), m.person_typed_at, m.hook_silent, m.idle_since, m.typings));
@@ -1583,7 +1588,7 @@ impl ArmadaEngine {
                 let free = m.typed.is_none() && m.typings == typings;
                 if free {
                     m.typings += 1;
-                    m.typed = Some(Typed { at, by_clock, ids: ids.clone(), text: text.clone(), fixed, taken: false, pressed_again: None, seen_holding: false, rules, only });
+                    m.typed = Some(Typed { at, by_clock, ids: ids.clone(), text: text.clone(), fixed, taken: false, pressed_again: None, seen_holding: false, rules, only, wait_return: false });
                 }
                 free
             })
@@ -1609,13 +1614,28 @@ impl ArmadaEngine {
                 });
             }
         };
-        if self.submit(sess, &text, seen.then_some(&look as olo_armada_pty::ScreenLook<'_>)).is_err() {
+        use olo_armada_pty::PromptWrite;
+        let submitted = if stored.manifest.cli == CliKind::Codex {
+            self.typists.lock().unwrap_or_else(|e| e.into_inner()).remove(&key);
+            sess.write_checked_prompt(&text, &look, super::codex_wait::may_paste, super::codex_wait::may_submit)
+        } else {
+            self.submit(sess, &text, seen.then_some(&look as olo_armada_pty::ScreenLook<'_>)).map(|()| PromptWrite::Submitted)
+        };
+        if matches!(submitted, Ok(PromptWrite::Drafted)) {
+            self.with_run(&key, |m| {
+                if let Some(typed) = m.typed.as_mut().filter(|typed| typed.at == at) {
+                    typed.wait_return = true;
+                }
+            });
+            return Some(if self.codex_wait_holds(stored, &sess.active_bottom_text(u16::MAX)) { KeptBecause::CodexWaitMenu } else { KeptBecause::NoPrompt });
+        }
+        if !matches!(submitted, Ok(PromptWrite::Submitted)) {
             let _ = self.db.put_back(&ids);
             self.with_run(&key, |m| m.typed = None);
             if rules {
                 self.rules_due_again(&key);
             }
-            return Some(KeptBecause::NoPrompt);
+            return Some(if self.codex_wait_holds(stored, &sess.active_bottom_text(u16::MAX)) { KeptBecause::CodexWaitMenu } else { KeptBecause::NoPrompt });
         }
         if !seen {
             let items = self.db.list_inbox_ids(&ids).unwrap_or_default();
@@ -1635,6 +1655,9 @@ impl ArmadaEngine {
     /// again (the model has a prompt with nothing behind it, which [`session_words`] told it
     /// the meaning of).
     pub(super) fn look_typed(&self, stored: &StoredAgent, sess: &olo_armada_pty::PtySession, screen: &str, unfaint: &str, drawn_since: bool, working: bool) {
+        if self.codex_wait_holds(stored, screen) {
+            return;
+        }
         let (tree, handle) = (stored.manifest.tree_id.as_str(), stored.manifest.handle.as_str());
         let key = (tree.to_owned(), handle.to_owned());
         let Some(typed) = self.with_run(&key, |m| m.typed.clone()) else { return };
@@ -1648,6 +1671,38 @@ impl ArmadaEngine {
             mine
         });
         let agent = crate::harness::screen_agent(stored.manifest.cli);
+        if typed.wait_return {
+            if !super::codex_wait::may_submit(screen, unfaint) {
+                return;
+            }
+            let ours = self.with_run(&key, |m| !m.person_typed_at.is_some_and(|at| at >= typed.at));
+            if ours && olo_agent_screen::field_text(olo_agent_screen::Agent::Codex, screen).is_some_and(|t| words(&t) == words(&typed.text)) {
+                if let Some(live) = sess.input_screen()
+                    && super::codex_wait::may_submit(&live.text, &live.text)
+                    && olo_agent_screen::field_text(olo_agent_screen::Agent::Codex, &live.text).is_some_and(|t| words(&t) == words(&typed.text))
+                    && self.with_run(&key, |m| m.typed.as_mut().is_some_and(|t| t.at == typed.at && std::mem::take(&mut t.wait_return)))
+                {
+                    let sent = sess.write_seen_key(&super::codex_wait::key("enter", ""), live.stamp);
+                    self.with_run(&key, |m| {
+                        if let Some(t) = m.typed.as_mut().filter(|t| t.at == typed.at) {
+                            if matches!(sent, Ok(false)) {
+                                t.wait_return = true;
+                            } else {
+                                t.pressed_again = Some(self.clock_at());
+                                t.seen_holding = true;
+                            }
+                        }
+                    });
+                }
+            } else if olo_agent_screen::field_empty_drawn(olo_agent_screen::Agent::Codex, screen, unfaint) && resolve(false) {
+                let _ = self.db.put_back(&typed.ids);
+                self.mark_kept(tree, handle);
+                if typed.rules {
+                    self.rules_due_again(&key);
+                }
+            }
+            return;
+        }
         // (Its field as drawn since what was typed reached its harness: empty, or holding
         // something at its prompt, which is what was typed, read: it is typed only into an
         // empty field. A screen from before is the field as it was before the typing: its
@@ -1699,7 +1754,7 @@ impl ArmadaEngine {
                 _ => false,
             });
             if again {
-                let _ = sess.write_input(b"\r".to_vec());
+                let _ = sess.write_checked_input(b"\r".to_vec(), super::codex_wait::may_submit);
             }
             return;
         }

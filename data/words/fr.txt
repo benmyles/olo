@@ -23522,6 +23522,9 @@ Resté dans la corbeille : {}.
 {} µs a report typically, the longest {} µs
 {} µs par rapport d’ordinaire, le plus long {} µs
 
+{} · Faster-model menus dismissed · {}
+{} · Menus de passage à un modèle plus rapide fermés · {}
+
 {} · and {} more
 {} · et {} de plus
 

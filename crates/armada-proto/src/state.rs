@@ -383,6 +383,8 @@ pub struct AgentView {
     pub owner_label: Option<String>,
     #[serde(default)]
     pub has_pty: bool,
+    #[serde(default, skip_serializing_if = "is_zero_u64")]
+    pub codex_wait_menu_dismissals: u64,
     #[serde(default)]
     pub pty_id: Option<String>,
     #[serde(default)]

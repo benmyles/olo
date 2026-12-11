@@ -23293,6 +23293,9 @@ Olo 문구 {1}개 중 {0}개가 {2}(으)로 제공됩니다. 나머지는 영어
 {} µs a report typically, the longest {} µs
 보통 보고당 {}µs, 최장 {}µs
 
+{} · Faster-model menus dismissed · {}
+{} · 더 빠른 모델로 전환하는 메뉴를 닫은 횟수 · {}
+
 {} · and {} more
 {} · 외 {}개
 

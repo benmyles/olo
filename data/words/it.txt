@@ -23522,6 +23522,9 @@ Rimasto nel cestino: {}.
 {} µs a report typically, the longest {} µs
 in genere {} µs per rilevamento, massimo {} µs
 
+{} · Faster-model menus dismissed · {}
+{} · Menu di passaggio a un modello più veloce chiusi · {}
+
 {} · and {} more
 {} · e altri {}
 
