@@ -1,3 +1,7 @@
+use crate::touch_screens::{Contact, Route, Source};
+#[cfg(feature = "udev")]
+use crate::touch_screens::TouchDevice;
+
 use std::{convert::TryInto, process::Command, sync::atomic::Ordering};
 
 use crate::{AnvilState, focus::PointerFocusTarget};
@@ -1384,29 +1388,11 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         self.pacer.sending_glide = false;
     }
 
-    /// The display a touch screen that names none is on: the built-in one
-    /// (eDP), else the first.
-    pub fn touch_output(&self) -> Option<smithay::output::Output> {
-        self.space.outputs().find(|output| output.name().starts_with("eDP")).or_else(|| self.space.outputs().next()).cloned()
+    fn touch_on(&self, output: &Output) -> bool {
+        self.settings.display.touch_for(&crate::desktop::display_key(output), &output.name())
     }
 
-    /// The display a touch screen is on: the one its udev `WL_OUTPUT`
-    /// names (touch_screens.rs), if that one is there, else
-    /// [`Self::touch_output`].
-    pub fn touch_output_of(&self, device: &str) -> Option<smithay::output::Output> {
-        self.touch_screens.output_of(device).and_then(|name| self.space.outputs().find(|o| o.name() == name).cloned()).or_else(|| self.touch_output())
-    }
-
-    /// Whether a touch screen's touches are taken: on unless its display
-    /// says otherwise (Preferences ▸ Display's Touch; agents' synthetic
-    /// touches always are).
-    fn touch_on(&self, device: &str) -> bool {
-        self.touch_output_of(device).is_none_or(|o| self.settings.display.touch_for(&crate::desktop::display_key(&o), &o.name()))
-    }
-
-    fn touch_location_transformed<B: InputBackend, E: AbsolutePositionEvent<B>>(&self, evt: &E) -> Option<Point<f64, Logical>> {
-        let output = self.touch_output_of(&smithay::backend::input::Device::id(&evt.device()))?;
-        let output = &output;
+    fn touch_location_transformed<B: InputBackend, E: AbsolutePositionEvent<B>>(&self, output: &Output, evt: &E) -> Option<Point<f64, Logical>> {
         let output_geometry = self.space.output_geometry(output)?;
 
         let transform = output.current_transform();
@@ -1437,45 +1423,49 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         self.spring_pointer();
     }
 
-    fn on_touch_down<B: InputBackend>(&mut self, evt: B::TouchDownEvent) {
-        let device = smithay::backend::input::Device::id(&evt.device());
-        // (Turned off: nothing comes down. A finger already down still
-        // lifts.)
-        if !self.touch_on(&device) {
+    fn on_touch_down<B: InputBackend>(&mut self, device: &str, evt: B::TouchDownEvent) {
+        let Some((source, Some(output))) = self.touch_screens.device(device) else { return };
+        if !self.touch_on(output) {
             return;
         }
-        let Some(touch_location) = self.touch_location_transformed(&evt) else {
-            return;
-        };
-        self.touch_down(self.touch_screens.slot(&device, evt.slot()), touch_location, evt.time());
+        if let Some(at) = self.touch_location_transformed(output, &evt) {
+            self.touch_down(source, evt.slot(), Some(output.clone()), at, evt.time());
+        }
     }
 
-    fn on_touch_up<B: InputBackend>(&mut self, evt: B::TouchUpEvent) {
-        let device = smithay::backend::input::Device::id(&evt.device());
-        self.touch_up(self.touch_screens.slot(&device, evt.slot()), evt.time());
+    fn on_touch_up<B: InputBackend>(&mut self, device: &str, evt: B::TouchUpEvent) {
+        if let Some((source, _)) = self.touch_screens.device(device) {
+            self.touch_up(source, evt.slot(), evt.time(), true);
+        }
     }
 
-    fn on_touch_motion<B: InputBackend>(&mut self, evt: B::TouchMotionEvent) {
-        let device = smithay::backend::input::Device::id(&evt.device());
-        if !self.touch_on(&device) {
+    fn on_touch_motion<B: InputBackend>(&mut self, device: &str, evt: B::TouchMotionEvent) {
+        let Some((source, _)) = self.touch_screens.device(device) else { return };
+        let Some(contact) = self.touch_screens.contact(source, evt.slot()) else { return };
+        let Some(output) = contact.output.as_ref() else { return };
+        if !self.touch_on(output) {
             return;
         }
-        let Some(touch_location) = self.touch_location_transformed(&evt) else {
-            return;
-        };
-        self.touch_motion(self.touch_screens.slot(&device, evt.slot()), touch_location, evt.time());
+        if let Some(at) = self.touch_location_transformed(output, &evt) {
+            self.move_contact(contact.slot, contact.route, at, evt.time());
+        }
     }
 
-    /// A finger down on the touch screen at `touch_location` (a real one,
-    /// or `SyntheticEvent::Touch`).
-    fn touch_down(&mut self, touch_slot: input::TouchSlot, touch_location: Point<f64, Logical>, time: InputTime) {
+    fn touch_down(&mut self, source: Source, raw: input::TouchSlot, output: Option<Output>, touch_location: Point<f64, Logical>, time: InputTime) {
+        if self.touch_screens.contact(source, raw).is_some() {
+            return;
+        }
+        let Some(touch_slot) = self.touch_screens.free_slot() else { return };
         let slot = i32::from(touch_slot);
-        // (The pointer hides while a finger works: until a mouse moves.)
         self.touch_hides_pointer = true;
-        // A second finger while one is the pointer: the two scroll (the
-        // button, if the first had pressed it, let go first).
-        if let Some(mut tp) = self.touch_pointer {
+
+        // A second finger on this panel can take over as a scroll or
+        // pinch. A contact on another panel cannot join the gesture.
+        if let Some(mut tp) = self.touch_pointer
+            && tp.source == source
+        {
             if tp.scroll.is_none() && !tp.lifting {
+                self.touch_screens.begin(source, raw, touch_slot, output, Route::Pointer);
                 if tp.pressed {
                     self.pointer_button(BTN_LEFT, wl_pointer::ButtonState::Released, time);
                     tp.pressed = false;
@@ -1487,44 +1477,46 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             }
             return;
         }
+
         let under = self.surface_under(touch_location);
-        // A finger on what takes no touch is the pointer, moved there; its
-        // button pressed only once it moves (a drag) or at the lift (a
-        // tap), so a second finger first scrolls instead.
         if !self.takes_touch(&under) {
-            self.touch_pointer =
-                Some(TouchPointer { slot, down_at: touch_location, at: touch_location, pressed: false, scroll: None, lifting: false, started: [touch_location; 2], two: TwoFingers::Undecided });
+            // The seat has one pointer. Another panel can deliver
+            // native touch while it is held, but cannot move it.
+            if self.touch_pointer.is_some() {
+                return;
+            }
+            self.touch_screens.begin(source, raw, touch_slot, output, Route::Pointer);
+            self.touch_pointer = Some(TouchPointer {
+                source, slot, down_at: touch_location, at: touch_location, pressed: false,
+                scroll: None, lifting: false, started: [touch_location; 2], two: TwoFingers::Undecided,
+            });
             self.touch_pointer_to(touch_location, time);
             return;
         }
         let Some(handle) = self.seat.get_touch() else {
             return;
         };
+        self.touch_screens.begin(source, raw, touch_slot, output, Route::Native);
         let serial = SCOUNTER.next_serial();
         self.update_keyboard_focus(touch_location, serial);
         self.touch_sent = true;
         handle.down(self, under, &DownEvent { slot: touch_slot, location: touch_location, serial, time });
     }
 
-    /// The finger in `slot` lifted where what it was put down by has gone:
-    /// the pointer it was is let go (its button, if a drag pressed it),
-    /// with no tap made on what's there now; else lifted as any.
-    fn touch_forget(&mut self, slot: input::TouchSlot, time: InputTime) {
-        let id = i32::from(slot);
-        if let Some(tp) = self.touch_pointer
-            && tp.scroll.is_none()
-            && tp.slot == id
-        {
-            if tp.pressed {
-                self.pointer_button(BTN_LEFT, wl_pointer::ButtonState::Released, time);
+    fn touch_up(&mut self, source: Source, raw: input::TouchSlot, time: InputTime, tap: bool) {
+        let Some(contact) = self.touch_screens.end(source, raw) else { return };
+        match contact.route {
+            Route::Pointer => self.touch_pointer_up(contact.slot, time, tap),
+            Route::Native => {
+                if let Some(handle) = self.seat.get_touch() {
+                    self.touch_sent = true;
+                    handle.up(self, &UpEvent { slot: contact.slot, serial: SCOUNTER.next_serial(), time });
+                }
             }
-            self.touch_pointer = None;
-            return;
         }
-        self.touch_up(slot, time);
     }
 
-    fn touch_up(&mut self, slot: input::TouchSlot, time: InputTime) {
+    fn touch_pointer_up(&mut self, slot: input::TouchSlot, time: InputTime, tap: bool) {
         let id = i32::from(slot);
         if let Some(mut tp) = self.touch_pointer {
             if let Some(fingers) = tp.scroll {
@@ -1532,19 +1524,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
                     // One of the two lifts: the scroll or the pinch ends,
                     // and the other does nothing until it lifts too.
                     if !tp.lifting {
-                        let pointer = self.pointer.clone();
-                        match tp.two {
-                            TwoFingers::Scroll => {
-                                let frame = AxisFrame::new(time).source(AxisSource::Finger).stop(Axis::Horizontal).stop(Axis::Vertical);
-                                pointer.axis(self, frame);
-                                pointer.frame(self);
-                            }
-                            TwoFingers::Pinch { .. } => {
-                                let serial = SCOUNTER.next_serial();
-                                pointer.gesture_pinch_end(self, &GesturePinchEndEvent { serial, time, cancelled: false });
-                            }
-                            TwoFingers::Undecided => {}
-                        }
+                        self.end_touch_gesture(tp.two, time, false);
                         tp.lifting = true;
                         tp.scroll = Some(fingers.map(|f| if f.0 == id { (-1, f.1) } else { f }));
                         self.touch_pointer = Some(tp);
@@ -1555,24 +1535,47 @@ impl<BackendData: Backend> AnvilState<BackendData> {
                 return;
             }
             if tp.slot == id {
-                // A tap: pressed and let go where it was.
-                if !tp.pressed {
+                if !tp.pressed && tap {
                     self.pointer_button(BTN_LEFT, wl_pointer::ButtonState::Pressed, time);
                 }
-                self.pointer_button(BTN_LEFT, wl_pointer::ButtonState::Released, time);
+                if tp.pressed || tap {
+                    self.pointer_button(BTN_LEFT, wl_pointer::ButtonState::Released, time);
+                }
                 self.touch_pointer = None;
             }
-            return;
         }
-        let Some(handle) = self.seat.get_touch() else {
-            return;
-        };
-        let serial = SCOUNTER.next_serial();
-        self.touch_sent = true;
-        handle.up(self, &UpEvent { slot, serial, time })
     }
 
-    fn touch_motion(&mut self, slot: input::TouchSlot, touch_location: Point<f64, Logical>, time: InputTime) {
+    fn end_touch_gesture(&mut self, gesture: TwoFingers, time: InputTime, cancelled: bool) {
+        let pointer = self.pointer.clone();
+        match gesture {
+            TwoFingers::Scroll => {
+                let frame = AxisFrame::new(time).source(AxisSource::Finger).stop(Axis::Horizontal).stop(Axis::Vertical);
+                pointer.axis(self, frame);
+                pointer.frame(self);
+            }
+            TwoFingers::Pinch { .. } => {
+                let serial = SCOUNTER.next_serial();
+                pointer.gesture_pinch_end(self, &GesturePinchEndEvent { serial, time, cancelled });
+            }
+            TwoFingers::Undecided => {}
+        }
+    }
+
+    fn move_contact(&mut self, slot: input::TouchSlot, route: Route, at: Point<f64, Logical>, time: InputTime) {
+        match route {
+            Route::Pointer => self.move_touch_pointer(slot, at, time),
+            Route::Native => {
+                if let Some(handle) = self.seat.get_touch() {
+                    let under = self.surface_under(at);
+                    self.touch_sent = true;
+                    handle.motion(self, under, &smithay::input::touch::MotionEvent { slot, location: at, time });
+                }
+            }
+        }
+    }
+
+    fn move_touch_pointer(&mut self, slot: input::TouchSlot, touch_location: Point<f64, Logical>, time: InputTime) {
         let id = i32::from(slot);
         if let Some(mut tp) = self.touch_pointer {
             match tp.scroll {
@@ -1641,14 +1644,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
                 }
                 None => {}
             }
-            return;
         }
-        let Some(handle) = self.seat.get_touch() else {
-            return;
-        };
-        let under = self.surface_under(touch_location);
-        self.touch_sent = true;
-        handle.motion(self, under, &smithay::input::touch::MotionEvent { slot, location: touch_location, time });
     }
 
     fn on_touch_frame<B: InputBackend>(&mut self, _evt: B::TouchFrameEvent) {
@@ -1667,15 +1663,65 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         }
     }
 
-    fn on_touch_cancel<B: InputBackend>(&mut self, _evt: B::TouchCancelEvent) {
-        // (The finger being the pointer lets go.)
-        if self.touch_pointer.take().is_some_and(|tp| tp.pressed) {
-            self.pointer_button(BTN_LEFT, wl_pointer::ButtonState::Released, InputTime::now());
+    fn on_touch_cancel<B: InputBackend>(&mut self, device: &str, evt: B::TouchCancelEvent) {
+        if let Some((source, _)) = self.touch_screens.device(device) {
+            let raw = evt.slot();
+            self.cancel_touch_contacts(|contact| contact.source == source && contact.raw == raw, evt.time());
         }
-        let Some(handle) = self.seat.get_touch() else {
-            return;
-        };
-        handle.cancel(self);
+    }
+
+    fn cancel_touch_contacts(&mut self, mut affected: impl FnMut(&Contact) -> bool, time: InputTime) {
+        let pointer = self.touch_screens.has_contact(|contact| contact.route == Route::Pointer && affected(contact));
+        let native = self.touch_screens.has_contact(|contact| contact.route == Route::Native && affected(contact));
+        // A native cancel ends the Wayland seat's touch sequence.
+        // A pointer-only cancel leaves native touch running.
+        self.touch_screens.forget(|contact| match contact.route {
+            Route::Native => native,
+            Route::Pointer => pointer,
+        });
+        if pointer && let Some(tp) = self.touch_pointer.take() {
+            if tp.pressed {
+                self.pointer_button(BTN_LEFT, wl_pointer::ButtonState::Released, time);
+            }
+            if !tp.lifting {
+                self.end_touch_gesture(tp.two, time, true);
+            }
+        }
+        if native && let Some(handle) = self.seat.get_touch() {
+            self.touch_sent = false;
+            handle.cancel(self);
+        }
+    }
+
+    pub(crate) fn refresh_touch_outputs(&mut self) {
+        let outputs: Vec<_> = self.space.outputs().cloned().collect();
+        self.cancel_touch_contacts(|contact| contact.output.as_ref().is_some_and(|out| !outputs.contains(out)), InputTime::now());
+        self.touch_screens.resolve_outputs(&outputs);
+    }
+
+    pub(crate) fn touch_screen_added(&mut self, id: &str, connector: Option<String>, capacity: usize) {
+        if self.touch_screens.add(id, connector, capacity) {
+            if self.seat.get_touch().is_none() {
+                self.seat.add_touch();
+            }
+            self.refresh_touch_outputs();
+            self.ipc.broadcast(olo_protocol::Event::OutputsChanged { outputs: self.output_infos() });
+        }
+    }
+
+    pub(crate) fn touch_screen_removed(&mut self, id: &str) {
+        if let Some(source) = self.touch_screens.remove(id) {
+            self.cancel_touch_contacts(|contact| contact.source == source, InputTime::now());
+            self.ipc.broadcast(olo_protocol::Event::OutputsChanged { outputs: self.output_infos() });
+        }
+    }
+
+    #[cfg(feature = "udev")]
+    pub(crate) fn touch_input_restarted(&mut self) {
+        self.cancel_touch_contacts(|contact| matches!(contact.source, Source::Device(_)), InputTime::now());
+        if self.touch_screens.clear_devices() {
+            self.ipc.broadcast(olo_protocol::Event::OutputsChanged { outputs: self.output_infos() });
+        }
     }
 
     fn on_device_added<B: InputBackend>(&mut self, device: B::Device) {
@@ -1700,15 +1746,6 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         if device.has_capability(DeviceCapability::TabletTool) {
             self.seat.tablet_seat().add_wp_tablet(dh, &TabletDescriptor::from(&device));
         }
-        if device.has_capability(DeviceCapability::Touch) {
-            // Its display, if udev names one (touch_screens.rs).
-            let output = device.syspath().and_then(|p| crate::touch_screens::wl_output(&p, std::path::Path::new("/run/udev")));
-            info!(name = device.name(), output = ?output, "a touch screen");
-            self.touch_screens.add(device.id(), output);
-            if self.seat.get_touch().is_none() {
-                self.seat.add_touch();
-            }
-        }
     }
 
     fn on_device_removed<B: InputBackend>(&mut self, device: B::Device) {
@@ -1722,9 +1759,6 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             if tablet_seat.count_tablets() == 0 {
                 tablet_seat.clear_tools();
             }
-        }
-        if device.has_capability(DeviceCapability::Touch) {
-            self.touch_screens.remove(&device.id());
         }
     }
 }
@@ -1801,13 +1835,23 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             InputEvent::GestureHoldBegin { event, .. } => self.on_gesture_hold_begin::<B>(event),
             InputEvent::GestureHoldEnd { event, .. } => self.on_gesture_hold_end::<B>(event),
 
-            InputEvent::TouchDown { event } => self.on_touch_down::<B>(event),
-            InputEvent::TouchUp { event } => self.on_touch_up::<B>(event),
-            InputEvent::TouchMotion { event } => self.on_touch_motion::<B>(event),
+            InputEvent::TouchDown { event } => self.on_touch_down::<B>("windowed", event),
+            InputEvent::TouchUp { event } => self.on_touch_up::<B>("windowed", event),
+            InputEvent::TouchMotion { event } => self.on_touch_motion::<B>("windowed", event),
             InputEvent::TouchFrame { event } => self.on_touch_frame::<B>(event),
-            InputEvent::TouchCancel { event } => self.on_touch_cancel::<B>(event),
-            InputEvent::DeviceAdded { device } => self.on_device_added::<B>(device),
-            InputEvent::DeviceRemoved { device } => self.on_device_removed::<B>(device),
+            InputEvent::TouchCancel { event } => self.on_touch_cancel::<B>("windowed", event),
+            InputEvent::DeviceAdded { device } => {
+                if device.has_capability(DeviceCapability::Touch) {
+                    self.touch_screen_added("windowed", Some(output_name.to_owned()), 0);
+                }
+                self.on_device_added::<B>(device);
+            }
+            InputEvent::DeviceRemoved { device } => {
+                if device.has_capability(DeviceCapability::Touch) {
+                    self.touch_screen_removed("windowed");
+                }
+                self.on_device_removed::<B>(device);
+            }
             _ => (), // other events are not handled in anvil (yet)
         }
     }
@@ -2061,11 +2105,8 @@ impl<BackendData: Backend> AnvilState<BackendData> {
                 // tap it was making let go of, not clicked on what's there
                 // now (Astra's review, 2026-11-29).
                 if matches!(phase, olo_protocol::TouchPhase::Up) {
-                    if window.is_some_and(|w| crate::render::content_origin(&self.space, w).is_none()) {
-                        self.touch_forget(slot, time);
-                    } else {
-                        self.touch_up(slot, time);
-                    }
+                    let tap = window.is_none_or(|w| crate::render::content_origin(&self.space, w).is_some());
+                    self.touch_up(Source::Synthetic, slot, time, tap);
                     self.touch_frame();
                     return;
                 }
@@ -2079,17 +2120,16 @@ impl<BackendData: Backend> AnvilState<BackendData> {
                 let at: Point<f64, Logical> = origin + Point::from((x, y));
                 match phase {
                     olo_protocol::TouchPhase::Down => {
-                        self.touch_down(slot, at, time);
+                        self.touch_down(Source::Synthetic, slot, None, at, time);
                         self.touch_frame();
                     }
                     olo_protocol::TouchPhase::Motion => {
-                        self.touch_motion(slot, at, time);
+                        if let Some(contact) = self.touch_screens.contact(Source::Synthetic, slot) {
+                            self.move_contact(contact.slot, contact.route, at, time);
+                        }
                         self.touch_frame();
                     }
-                    olo_protocol::TouchPhase::Up => {
-                        self.touch_up(slot, time);
-                        self.touch_frame();
-                    }
+                    olo_protocol::TouchPhase::Up => unreachable!("up ends the contact before looking up its window"),
                 }
             }
             S::Contacts { contacts, pad, button } => {
@@ -2126,7 +2166,10 @@ impl<BackendData: Backend> AnvilState<BackendData> {
 
 #[cfg(feature = "udev")]
 impl AnvilState<UdevData> {
-    pub fn process_input_event<B: InputBackend>(&mut self, dh: &DisplayHandle, event: InputEvent<B>) {
+    pub(crate) fn process_input_event<B: InputBackend>(&mut self, dh: &DisplayHandle, event: InputEvent<B>)
+    where
+        B::Device: TouchDevice,
+    {
         // The pointer moving or scrolling changes only what is under it
         // (the pointer drawn, a scroll paced there): those displays look.
         // Anything else may show something of ours anywhere: every one.
@@ -2172,7 +2215,10 @@ impl AnvilState<UdevData> {
         self.timings.phase("input", start);
     }
 
-    fn handle_input_event<B: InputBackend>(&mut self, dh: &DisplayHandle, event: InputEvent<B>) {
+    fn handle_input_event<B: InputBackend>(&mut self, dh: &DisplayHandle, event: InputEvent<B>)
+    where
+        B::Device: TouchDevice,
+    {
         if !matches!(event, InputEvent::DeviceAdded { .. } | InputEvent::DeviceRemoved { .. }) {
             self.power_activity();
         }
@@ -2302,14 +2348,24 @@ impl AnvilState<UdevData> {
             InputEvent::GestureHoldBegin { event, .. } => self.on_gesture_hold_begin::<B>(event),
             InputEvent::GestureHoldEnd { event, .. } => self.on_gesture_hold_end::<B>(event),
 
-            InputEvent::TouchDown { event } => self.on_touch_down::<B>(event),
-            InputEvent::TouchUp { event } => self.on_touch_up::<B>(event),
-            InputEvent::TouchMotion { event } => self.on_touch_motion::<B>(event),
+            InputEvent::TouchDown { event } => self.on_touch_down::<B>(event.device().touch_id(), event),
+            InputEvent::TouchUp { event } => self.on_touch_up::<B>(event.device().touch_id(), event),
+            InputEvent::TouchMotion { event } => self.on_touch_motion::<B>(event.device().touch_id(), event),
             InputEvent::TouchFrame { event } => self.on_touch_frame::<B>(event),
-            InputEvent::TouchCancel { event } => self.on_touch_cancel::<B>(event),
-
-            InputEvent::DeviceAdded { device } => self.on_device_added::<B>(device),
-            InputEvent::DeviceRemoved { device } => self.on_device_removed::<B>(device),
+            InputEvent::TouchCancel { event } => self.on_touch_cancel::<B>(event.device().touch_id(), event),
+            InputEvent::DeviceAdded { device } => {
+                if device.has_capability(DeviceCapability::Touch) && self.touch_screens.device(device.touch_id()).is_none() {
+                    let (connector, capacity) = device.touch_info();
+                    self.touch_screen_added(device.touch_id(), connector, capacity);
+                }
+                self.on_device_added::<B>(device);
+            }
+            InputEvent::DeviceRemoved { device } => {
+                if device.has_capability(DeviceCapability::Touch) {
+                    self.touch_screen_removed(device.touch_id());
+                }
+                self.on_device_removed::<B>(device);
+            }
             _ => {
                 // other events are not handled in anvil (yet)
             }
@@ -2445,7 +2501,7 @@ impl AnvilState<UdevData> {
     fn on_tablet_tool_axis<B: InputBackend>(&mut self, evt: B::TabletToolAxisEvent) {
         let tablet_seat = self.seat.tablet_seat();
 
-        if let Some(pointer_location) = self.touch_location_transformed(&evt) {
+        if let Some(pointer_location) = crate::touch_screens::fallback_output(self.space.outputs()).and_then(|output| self.touch_location_transformed(output, &evt)) {
             let pointer = self.pointer.clone();
             let under = self.surface_under(pointer_location);
             let tool = tablet_seat.get_tool(&evt.tool());
@@ -2477,7 +2533,7 @@ impl AnvilState<UdevData> {
     fn on_tablet_tool_proximity<B: InputBackend>(&mut self, dh: &DisplayHandle, evt: B::TabletToolProximityEvent) {
         let tablet_seat = self.seat.tablet_seat();
 
-        if let Some(pointer_location) = self.touch_location_transformed(&evt) {
+        if let Some(pointer_location) = crate::touch_screens::fallback_output(self.space.outputs()).and_then(|output| self.touch_location_transformed(output, &evt)) {
             let tool = evt.tool();
 
             let pointer = self.pointer.clone();
@@ -2701,6 +2757,7 @@ pub enum TwoFingers {
 /// The touch screen's fingers being the pointer (`AnvilState::touch_pointer`).
 #[derive(Debug, Clone, Copy)]
 pub struct TouchPointer {
+    source: Source,
     /// The finger that is the pointer.
     pub slot: i32,
     /// Where it came down, and where it is.
@@ -2776,3 +2833,7 @@ mod deliverable_tests {
         assert!(super::deliverable(&S::Key { key: 30, pressed: true }, gone));
     }
 }
+
+#[cfg(all(test, feature = "udev"))]
+#[path = "touch_input_tests.rs"]
+mod touch_input_tests;

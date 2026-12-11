@@ -1,162 +1,172 @@
-//! The touch screens plugged in: which display each is on, and its
-//! fingers' slots kept apart from every other touch screen's.
-//!
-//! A computer with two touch screens (the AYN Thor's two panels, DSI-1
-//! and DSI-2) needs each one's touches on its own display, and each
-//! screen numbers its fingers from 0: a finger on each was slot 0 twice,
-//! so the touch pointer's two-finger state never ended and every later
-//! touch was taken for a second finger (touch froze). The display is the
-//! one udev's `WL_OUTPUT` names on the device (the connector, as
-//! libinput's documentation and Weston read it), else the built-in one
-//! (`AnvilState::touch_output`).
+//! Display and contact ownership for physical and synthetic touch.
 
-use std::path::Path;
+use smithay::{backend::input::TouchSlot, output::Output};
 
-use smithay::backend::input::TouchSlot;
+/// Devices that do not report a touch count, and input without a
+/// physical device, have room for a full seat's contacts.
+const DEFAULT_CONTACTS: usize = 64;
 
-/// Slots each touch screen has to itself: the first keeps its own
-/// numbers, the next one's start at 64, the one after at 128, and so on
-/// for as many screens as are plugged in.
-const SLOTS: u32 = 64;
-
-/// One touch screen.
-#[derive(Debug)]
-struct Screen {
-    /// The device's id (`Device::id`).
-    id: String,
-    /// The connector udev's `WL_OUTPUT` names, if it names one.
-    output: Option<String>,
-    /// Which block of `SLOTS` its fingers are numbered in.
-    block: u32,
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Source {
+    Device(u64),
+    Synthetic,
 }
 
-/// The touch screens plugged in.
-#[derive(Debug, Default)]
-pub struct TouchScreens {
+/// Look up a device by a borrowed name on the input path. Read its
+/// connector and contact count only when it is registered.
+#[cfg(feature = "udev")]
+pub(crate) trait TouchDevice: smithay::backend::input::Device {
+    fn touch_id(&self) -> &str;
+    fn touch_info(&self) -> (Option<String>, usize);
+}
+
+#[cfg(feature = "udev")]
+pub(crate) fn device_info(device: &input::Device) -> (Option<String>, usize) {
+    // SAFETY: this reads the udev device from the same context that
+    // supplied this libinput device.
+    let output = unsafe { device.udev_device() }
+        .and_then(|udev| udev.property_value("WL_OUTPUT").and_then(|name| name.to_str()).filter(|name| !name.is_empty()).map(str::to_owned));
+    let contacts = device.clone().touch_count().unwrap_or_default() as usize;
+    (output, contacts)
+}
+
+#[cfg(feature = "udev")]
+impl TouchDevice for input::Device {
+    fn touch_id(&self) -> &str {
+        self.sysname()
+    }
+
+    fn touch_info(&self) -> (Option<String>, usize) {
+        device_info(self)
+    }
+}
+
+pub(crate) fn fallback_output<'a>(mut outputs: impl Iterator<Item = &'a Output>) -> Option<&'a Output> {
+    let first = outputs.next()?;
+    if first.name().starts_with("eDP") {
+        Some(first)
+    } else {
+        outputs.find(|output| output.name().starts_with("eDP")).or(Some(first))
+    }
+}
+
+#[derive(Debug)]
+struct Screen {
+    id: String,
+    source: Source,
+    connector: Option<String>,
+    output: Option<Output>,
+    capacity: usize,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Route {
+    Native,
+    Pointer,
+}
+
+#[derive(Debug)]
+pub(crate) struct Contact {
+    pub(crate) source: Source,
+    pub(crate) slot: TouchSlot,
+    pub(crate) output: Option<Output>,
+    pub(crate) route: Route,
+    pub(crate) raw: TouchSlot,
+}
+
+#[derive(Debug)]
+pub(crate) struct TouchScreens {
     screens: Vec<Screen>,
+    contacts: Vec<Contact>,
+    next_device: u64,
+    next_slot: u32,
+}
+
+impl Default for TouchScreens {
+    fn default() -> Self {
+        Self { screens: Vec::new(), contacts: Vec::with_capacity(DEFAULT_CONTACTS), next_device: 0, next_slot: 0 }
+    }
 }
 
 impl TouchScreens {
-    /// A touch screen plugged in, on `output` if udev names one. Its
-    /// slots are the lowest block no other screen has.
-    pub fn add(&mut self, id: String, output: Option<String>) {
-        if self.screens.iter().any(|s| s.id == id) {
-            return;
+    /// Account for the hardware's contacts before it starts sending
+    /// input. Raw slots, including a slotless device's None, are keys
+    /// within a source. They do not determine how much room it needs.
+    pub(crate) fn add(&mut self, id: &str, connector: Option<String>, capacity: usize) -> bool {
+        if self.device(id).is_some() {
+            return false;
         }
-        let block = (0..).find(|b| self.screens.iter().all(|s| s.block != *b)).unwrap_or(0);
-        self.screens.push(Screen { id, output, block });
-    }
-
-    /// A touch screen unplugged.
-    pub fn remove(&mut self, id: &str) {
-        self.screens.retain(|s| s.id != id);
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.screens.is_empty()
-    }
-
-    /// The connector a touch screen's `WL_OUTPUT` names.
-    pub fn output_of(&self, id: &str) -> Option<&str> {
-        self.screens.iter().find(|s| s.id == id)?.output.as_deref()
-    }
-
-    /// Every touch screen's named connector (None: one that names none).
-    pub fn outputs(&self) -> impl Iterator<Item = Option<&str>> {
-        self.screens.iter().map(|s| s.output.as_deref())
-    }
-
-    /// A finger's slot, unique across touch screens. A slot of none (-1)
-    /// and an unknown device's are left as they are.
-    pub fn slot(&self, id: &str, slot: TouchSlot) -> TouchSlot {
-        let raw = i32::from(slot);
-        let Some(screen) = self.screens.iter().find(|s| s.id == id) else { return slot };
-        if raw < 0 || screen.block == 0 {
-            return slot;
+        let capacity = capacity.max(DEFAULT_CONTACTS);
+        let needed = DEFAULT_CONTACTS + capacity + self.screens.iter().map(|screen| screen.capacity).sum::<usize>();
+        if needed > self.contacts.capacity() && self.contacts.try_reserve_exact(needed - self.contacts.len()).is_err() {
+            return false;
         }
-        TouchSlot::from(Some(screen.block * SLOTS + raw as u32 % SLOTS))
-    }
-}
-
-/// The connector udev's `WL_OUTPUT` names for an input device, read from
-/// udev's database under `run` (`/run/udev`). `syspath` is the device's
-/// (its `eventN` node, or the `inputN` above it, whose `eventN` child is
-/// read then): the node's `dev` file gives its number, and
-/// `run/data/cMAJOR:MINOR` its properties.
-pub fn wl_output(syspath: &Path, run: &Path) -> Option<String> {
-    let read = |node: &Path| {
-        let number = std::fs::read_to_string(node.join("dev")).ok()?;
-        let data = std::fs::read_to_string(run.join("data").join(format!("c{}", number.trim()))).ok()?;
-        data.lines().find_map(|l| l.strip_prefix("E:WL_OUTPUT=")).map(str::to_owned).filter(|v| !v.is_empty())
-    };
-    read(syspath).or_else(|| std::fs::read_dir(syspath).ok()?.flatten().filter(|e| e.file_name().to_string_lossy().starts_with("event")).find_map(|e| read(&e.path())))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn slot(n: u32) -> TouchSlot {
-        TouchSlot::from(Some(n))
+        let source = Source::Device(self.next_device);
+        self.next_device += 1;
+        self.screens.push(Screen { id: id.to_owned(), source, connector, output: None, capacity });
+        true
     }
 
-    #[test]
-    fn two_screens_fingers_stay_apart() {
-        let mut screens = TouchScreens::default();
-        screens.add("top".into(), Some("DSI-2".into()));
-        screens.add("bottom".into(), Some("DSI-1".into()));
-        // A finger on each, both slot 0 to their screens: two fingers.
-        assert_eq!(screens.slot("top", slot(0)), slot(0));
-        assert_eq!(screens.slot("bottom", slot(0)), slot(64));
-        assert_ne!(screens.slot("top", slot(1)), screens.slot("bottom", slot(1)));
-        // No slot stays none.
-        assert_eq!(i32::from(screens.slot("bottom", TouchSlot::from(None))), -1);
-        assert_eq!(screens.output_of("bottom"), Some("DSI-1"));
-        assert_eq!(screens.output_of("gone"), None);
+    pub(crate) fn remove(&mut self, id: &str) -> Option<Source> {
+        let index = self.screens.iter().position(|screen| screen.id == id)?;
+        Some(self.screens.swap_remove(index).source)
     }
 
-    #[test]
-    fn any_number_of_screens() {
-        let mut screens = TouchScreens::default();
-        for n in 0..5 {
-            screens.add(format!("screen-{n}"), Some(format!("DSI-{n}")));
+    pub(crate) fn clear_devices(&mut self) -> bool {
+        let changed = !self.screens.is_empty();
+        self.screens.clear();
+        changed
+    }
+
+    pub(crate) fn device(&self, id: &str) -> Option<(Source, Option<&Output>)> {
+        self.screens.iter().find(|screen| screen.id == id).map(|screen| (screen.source, screen.output.as_ref()))
+    }
+
+    pub(crate) fn resolve_outputs(&mut self, outputs: &[Output]) {
+        let named: Vec<_> = outputs.iter().map(|output| (output.name(), output)).collect();
+        let fallback = fallback_output(outputs.iter());
+        for screen in &mut self.screens {
+            screen.output = screen.connector.as_ref().and_then(|connector| named.iter().find(|(name, _)| name == connector).map(|(_, output)| *output)).or(fallback).cloned();
         }
-        // Each screen's slot 0 is its own: 0, 64, 128, 192, 256.
-        let zeros: Vec<i32> = (0..5).map(|n| i32::from(screens.slot(&format!("screen-{n}"), slot(0)))).collect();
-        assert_eq!(zeros, [0, 64, 128, 192, 256]);
-        assert_eq!(screens.output_of("screen-4"), Some("DSI-4"));
     }
 
-    #[test]
-    fn a_replugged_screen_takes_the_free_block() {
-        let mut screens = TouchScreens::default();
-        screens.add("a".into(), None);
-        screens.add("b".into(), None);
-        screens.remove("a");
-        // The block "a" left is free again; "b" keeps its own.
-        screens.add("c".into(), None);
-        assert_eq!(screens.slot("c", slot(3)), slot(3));
-        assert_eq!(screens.slot("b", slot(3)), slot(67));
-        // Added twice (a device seen again): one screen.
-        screens.add("c".into(), None);
-        assert_eq!(screens.outputs().count(), 2);
+    pub(crate) fn drives(&self, output: &Output) -> bool {
+        self.screens.iter().any(|screen| screen.output.as_ref() == Some(output))
     }
 
-    #[test]
-    fn wl_output_from_udevs_database() {
-        let dir = tempfile::tempdir().unwrap();
-        let input = dir.path().join("sys/devices/platform/touch/input/input7");
-        let event = input.join("event5");
-        std::fs::create_dir_all(&event).unwrap();
-        std::fs::write(event.join("dev"), "13:69\n").unwrap();
-        let run = dir.path().join("run");
-        std::fs::create_dir_all(run.join("data")).unwrap();
-        std::fs::write(run.join("data/c13:69"), "I:123\nE:ID_INPUT=1\nE:ID_INPUT_TOUCHSCREEN=1\nE:WL_OUTPUT=DSI-1\nG:seat\n").unwrap();
-        // From the event node, and from the input node above it.
-        assert_eq!(wl_output(&event, &run).as_deref(), Some("DSI-1"));
-        assert_eq!(wl_output(&input, &run).as_deref(), Some("DSI-1"));
-        // None set: none.
-        std::fs::write(run.join("data/c13:69"), "E:ID_INPUT=1\n").unwrap();
-        assert_eq!(wl_output(&event, &run), None);
+    /// Assign one nonnegative Wayland ID per active contact. It cannot
+    /// collide with another device or with a synthetic slot.
+    pub(crate) fn free_slot(&mut self) -> Option<TouchSlot> {
+        if self.contacts.len() == self.contacts.capacity() {
+            return None;
+        }
+        loop {
+            let slot = TouchSlot::from(Some(self.next_slot));
+            self.next_slot = self.next_slot.wrapping_add(1) & i32::MAX as u32;
+            if !self.contacts.iter().any(|contact| contact.slot == slot) {
+                return Some(slot);
+            }
+        }
+    }
+
+    pub(crate) fn contact(&self, source: Source, raw: TouchSlot) -> Option<&Contact> {
+        self.contacts.iter().find(|contact| contact.source == source && contact.raw == raw)
+    }
+
+    pub(crate) fn begin(&mut self, source: Source, raw: TouchSlot, slot: TouchSlot, output: Option<Output>, route: Route) {
+        self.contacts.push(Contact { source, raw, slot, output, route });
+    }
+
+    pub(crate) fn end(&mut self, source: Source, raw: TouchSlot) -> Option<Contact> {
+        let index = self.contacts.iter().position(|contact| contact.source == source && contact.raw == raw)?;
+        Some(self.contacts.swap_remove(index))
+    }
+
+    pub(crate) fn has_contact(&self, matches: impl FnMut(&Contact) -> bool) -> bool {
+        self.contacts.iter().any(matches)
+    }
+
+    pub(crate) fn forget(&mut self, mut matches: impl FnMut(&Contact) -> bool) {
+        self.contacts.retain(|contact| !matches(contact));
     }
 }

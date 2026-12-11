@@ -559,6 +559,16 @@ pub fn run_headless(size_arg: Option<&str>) {
         });
     }
 
+    // A named fixture also tells Preferences which displays take touch.
+    // The numeric value above keeps the old seat-only fixture.
+    if let Ok(named) = std::env::var("OLO_HEADLESS_TOUCH") {
+        for name in named.split(',') {
+            if outputs.iter().any(|output| output.name() == name) {
+                state.touch_screen_added(name, Some(name.to_owned()), 0);
+            }
+        }
+    }
+
     // A pen tablet on the seat (`OLO_HEADLESS_TABLET`), as the ThinkPad's
     // screen has: programs bind it and keep a cursor of their own for it,
     // and an upgrade tells them it went (it comes again from the next

@@ -667,18 +667,16 @@ impl<D: SeatHandler + 'static> TouchInternal<D> {
     }
 
     fn cancel(&mut self, data: &mut D, seat: &Seat<D>) {
-        let Some(marker) = self.pending_frame.take() else {
-            tracing::warn!("cancel called without prior events");
-            return;
-        };
+        // A device or output can go away after the last frame. Every
+        // contact still held is cancelled, including those unchanged
+        // in the current report.
+        let marker = self.frame_marker();
+        self.pending_frame = None;
 
         for state in self.focus.values_mut() {
-            if state.current.map(|c| c == state.pending).unwrap_or(false) {
-                continue;
-            }
-
             state.current = Some(marker);
-
+            state.pending = marker;
+            state.frame_pending = None;
             if let Some((focus, _)) = state.focus.take() {
                 if focus.last_frame(seat, data) != Some(marker) {
                     focus.cancel(seat, data, marker);

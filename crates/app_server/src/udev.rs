@@ -430,6 +430,7 @@ fn on_thread_input(data: &mut AnvilState<UdevData>, items: Vec<crate::input_thre
             Item::Restarted => {
                 data.backend_data.thread_keyboards.clear();
                 data.backend_data.thread_pointers.clear();
+                data.touch_input_restarted();
                 continue;
             }
             Item::Event(seq, event) => (seq, event),

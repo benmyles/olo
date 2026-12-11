@@ -184,9 +184,8 @@ pub struct AnvilState<BackendData: Backend + 'static> {
     /// The pointer is locked or confined by a window (a game): only
     /// app_server's loop moves it (`input_thread`).
     pub pointer_constrained: bool,
-    /// Touch screens plugged in, each with the display it's on and its
-    /// block of finger slots (touch_screens.rs).
-    pub touch_screens: crate::touch_screens::TouchScreens,
+    /// Display and input route of each touch screen's active contacts.
+    pub(crate) touch_screens: crate::touch_screens::TouchScreens,
     /// Which way the fingers' scroll goes (natural or not), for clients.
     pub scroll_direction: (smithay::backend::input::AxisRelativeDirection, smithay::backend::input::AxisRelativeDirection),
     /// A finger scroll's stop held back from a Chromium window, and when

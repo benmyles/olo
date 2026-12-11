@@ -14906,22 +14906,25 @@ capture commands and codec arguments remain available.
 
 ## The touch screen (app_server input_handler.rs)
 
-A touch screen (a laptop's, as the ThinkPad P1 Gen 9's Wacom panel) is
-mapped to the display udev's `WL_OUTPUT` names on it (a connector, as
-libinput's documentation and Weston read it), else to the built-in
-display (eDP, else the first) (touch_screens.rs, `touch_output_of`).
-With two touch screens (the AYN Thor's two panels, DSI-1 and DSI-2,
-each named by a udev rule) each one's touches go to its own display,
-and each one's fingers get slots of their own (the first screen keeps
-its numbers, the second's start at 64): each screen numbers its fingers
-from 0, so a finger on each was slot 0 twice, the two-finger state
-never ended and every later touch was taken for a second finger (touch
-froze). `WL_OUTPUT` is read once, as the device is added, from udev's
-database (`/run/udev/data/cMAJOR:MINOR`). Where a finger
-comes down on a client that has `wl_touch` (Chrome, GTK), it gets
-touch; anywhere else (every Olo app, and app_server's
-own frames, tabs and menus) the finger is the pointer (`takes_touch`,
-`touch_pointer`, `TouchPointer`): a tap clicks where it lands, a finger
+An input device can name its display with the udev property
+`WL_OUTPUT`, using the connector name. App_server reads the property at
+registration. A fresh contact uses that display if present, or the
+built-in display (eDP, else the first). The contact keeps its display
+until it lifts. Each device's finger slots and the synthetic slots used
+by agents are mapped to separate active contacts. Two devices can
+both report slot zero, and a single-touch device can omit the slot.
+
+One panel's fingers can scroll or pinch through the pointer. A finger
+on another panel cannot join that gesture. A surface that takes native
+Wayland touch on the other panel can still get its own touches. Olo's
+single emulated pointer stays with the first panel until its gesture
+ends. If a device or display goes away, an emulated drag lets go without
+making a tap. A native cancellation ends the seat's Wayland touches.
+
+A finger on a client that has `wl_touch` (Chrome, GTK) sends native
+touch. In Olo apps and on the compositor's frames, tabs and menus the
+finger is the pointer (`takes_touch`, `touch_pointer`, `TouchPointer`).
+A tap clicks where it lands, and a finger
 that moves past 6 points drags (its button pressed where it came down),
 so windows move, menus open and buttons click as with a mouse; a second
 finger before the first has pressed makes the two scroll what's under
@@ -14937,8 +14940,8 @@ The pen is a tablet tool (`zwp_tablet_v2`). Agents and tests touch with
 `tsession touchdrag NAME X1 Y1 X2 Y2`), which goes the same way.
 A display's touch screen can be turned off (Ben, 2026-11-06):
 Preferences ▸ Display's "Touch screen", shown for the display a touch
-screen is on (`OutputInfo::touch`: Some on each display a touch
-screen in `touch_screens` is on), on by default and kept off
+screen is on (`OutputInfo::touch`). An open Display pane follows
+touch-screen changes. Touch is on by default and kept off
 by its key as its other settings are (`OutputConfig::touch`,
 `DisplaySettings::touch_for`; on isn't written). Off, a finger coming
 down or moving on it is ignored (`touch_on`); one already down still
