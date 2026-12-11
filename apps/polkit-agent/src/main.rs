@@ -51,6 +51,7 @@ mod keyring;
 const APP_ID: &str = "olo.polkit-agent";
 pub const WIDTH: f32 = 420.0;
 const ICON: &str = "authentication";
+const HELPER_UNAVAILABLE: &str = "The authentication helper is unavailable.";
 /// Text column: the alert's width less its stripe, icon and margins.
 pub const COLUMN: f32 = WIDTH - widgets::ALERT_TEXT_X - m::WINDOW_INSET;
 /// Where the fields begin after their labels.
@@ -93,8 +94,10 @@ pub struct Agents {
     auths: HashMap<WindowId, (String, WindowHandle<Auth>)>,
     /// Each keyring prompt's window, and the prompt's id.
     pub asks: HashMap<WindowId, (u64, WindowHandle<keyring::Ask>)>,
-    /// `--self-test`: quit once its one request is done.
+    /// This agent serves only its own test process.
     self_test: bool,
+    /// Polkit has answered the self-test's authorization check.
+    checked: bool,
 }
 
 /// What a request's window is told.
@@ -118,6 +121,7 @@ pub struct Auth {
     action_id: SharedString,
     users: Vec<SharedString>,
     user: usize,
+    self_test: bool,
     helper: Option<Helper>,
     /// The second helper, asking for the password while the first listens
     /// for a finger (`listening`), and whether the prompt answered is its.
@@ -145,7 +149,7 @@ pub struct Auth {
 }
 
 impl Auth {
-    fn new(request: Request, cx: &mut Cx<Self>) -> Auth {
+    fn new(request: Request, self_test: bool, cx: &mut Cx<Self>) -> Auth {
         let field = text_field(cx, |f| f.name("Password").password(true));
         cx.subscribe(&field, |a: &mut Auth, e: &TextFieldEvent, cx| match e {
             TextFieldEvent::Entered => a.submit(cx),
@@ -162,6 +166,7 @@ impl Auth {
             action_id: request.action_id.clone().into(),
             users: request.users.iter().map(|u| u.clone().into()).collect(),
             user: 0,
+            self_test,
             request: Some(request),
             helper: None,
             second: None,
@@ -230,19 +235,16 @@ impl Auth {
             return;
         }
         let Some(password) = self.key_password.take() else { return };
-        let r = self.asking().map(|h| h.respond(&password));
-        self.field.update(cx, |f, cx| f.clear_secret(cx));
-        self.conv.sent();
-        if !matches!(r, Some(Ok(()))) {
-            self.conv.checking = false;
-            self.conv.error = "The authentication helper stopped.".into();
-        }
-        self.sync_field(cx);
+        self.send_answer(password, cx);
     }
 
-    /// The helper whose prompt is answered.
-    fn asking(&mut self) -> Option<&mut Helper> {
-        if self.asking_second { self.second.as_mut() } else { self.helper.as_mut() }
+    fn send_answer(&mut self, answer: zeroize::Zeroizing<String>, cx: &mut Cx<Self>) {
+        let helper = if self.asking_second { self.second.as_ref() } else { self.helper.as_ref() };
+        let Some(helper) = helper else { return };
+        helper.respond(answer);
+        self.field.update(cx, |f, cx| f.clear_secret(cx));
+        self.conv.sent();
+        self.sync_field(cx);
     }
 
     /// A helper for the chosen user, its events tagged with a new run.
@@ -250,11 +252,13 @@ impl Auth {
         let user = self.users.get(self.user)?.clone();
         self.run += 1;
         let (proxy, run, id) = (olo_kit::proxy(), self.run, cx.window_id());
-        match Helper::start(&user, &self.cookie, move |e| proxy.send(Msg::Helper(id, run, e))) {
+        let on = move |e| proxy.send(Msg::Helper(id, run, e));
+        let started = if self.self_test { Helper::start_self_test(&user, &self.cookie, on) } else { Helper::start(&user, &self.cookie, on) };
+        match started {
             Ok(h) => Some((h, run)),
             Err(e) => {
                 tracing::warn!("polkit helper: {e}");
-                self.conv.error = "The authentication helper couldn't be started.".into();
+                self.conv.error = olo_kit::words::tr(HELPER_UNAVAILABLE).into();
                 None
             }
         }
@@ -336,7 +340,7 @@ impl Auth {
                 self.answer_with_key(cx);
             }
             HelperEvent::Info(t) => {
-                if first && self.second.is_none() && olo_system::fingerprint::listening(&t) {
+                if first && !self.listening && self.second.is_none() && olo_system::fingerprint::listening(&t) {
                     // pam_fprintd has the sensor: ask for the password
                     // alongside.
                     self.listening = true;
@@ -359,6 +363,24 @@ impl Auth {
                     r.finish(true);
                 }
                 self.close(cx);
+            }
+            HelperEvent::Unavailable => {
+                if first && self.second.is_some() {
+                    self.finger_over();
+                } else {
+                    if second && self.helper.is_some() {
+                        self.second = None;
+                        self.asking_second = false;
+                    } else {
+                        self.let_go(cx);
+                        self.listening = false;
+                    }
+                    self.conv.prompt = None;
+                    self.conv.checking = false;
+                    self.conv.info.clear();
+                    self.sync_field(cx);
+                }
+                self.conv.error = olo_kit::words::tr(HELPER_UNAVAILABLE).into();
             }
             HelperEvent::Done(false) => {
                 self.field.update(cx, |f, cx| f.clear_secret(cx));
@@ -388,16 +410,8 @@ impl Auth {
         if !self.can_submit(cx) {
             return;
         }
-        let answer = self.field.read(cx).text().to_owned();
-        let r = self.asking().map(|h| h.respond(&answer));
-        drop(zeroed(answer));
-        self.field.update(cx, |f, cx| f.clear_secret(cx));
-        self.conv.sent();
-        if !matches!(r, Some(Ok(()))) {
-            self.conv.checking = false;
-            self.conv.error = "The authentication helper stopped.".into();
-        }
-        self.sync_field(cx);
+        let answer = zeroize::Zeroizing::new(self.field.read(cx).text().to_owned());
+        self.send_answer(answer, cx);
         cx.invalidate();
     }
 
@@ -416,14 +430,6 @@ impl Auth {
         self.let_go(cx);
         cx.close_window();
     }
-}
-
-/// A copy of a password, its bytes zeroed before it goes.
-fn zeroed(mut s: String) -> String {
-    // SAFETY: zero bytes keep the string valid UTF-8.
-    unsafe { s.as_bytes_mut().fill(0) };
-    s.clear();
-    s
 }
 
 impl View for Auth {
@@ -503,7 +509,8 @@ impl View for Auth {
 fn begin(agents: &mut Agents, request: Request) {
     let h = height(&request.message, request.users.len() > 1);
     let cookie = request.cookie.clone();
-    let handle = olo_kit::open_window(WindowOptions::alert("Authenticate", WIDTH, h), move |cx| Auth::new(request, cx));
+    let self_test = agents.self_test;
+    let handle = olo_kit::open_window(WindowOptions::alert("Authenticate", WIDTH, h), move |cx| Auth::new(request, self_test, cx));
     agents.auths.insert(handle.id(), (cookie, handle));
 }
 
@@ -545,12 +552,13 @@ fn message(agents: &mut Agents, message: Box<dyn std::any::Any + Send>) {
             agents.auths.remove(&id);
             agents.asks.remove(&id);
             // (The self-test ends with its one request.)
-            if agents.self_test && agents.auths.is_empty() {
+            if agents.checked && agents.auths.is_empty() {
                 olo_kit::quit();
             }
         }
         // (Answered without asking, or after its window closed.)
         Msg::Checked => {
+            agents.checked = true;
             if agents.auths.is_empty() {
                 olo_kit::quit();
             }

@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-11
 
+### When the authentication helper is unavailable
+
+*18:05* — If polkit’s helper cannot start or stops before giving a verdict, the dialog explains why it cannot take a password. A rejected password still lets you try again.
+
+![When the authentication helper is unavailable](2026-12-11/180542-when-the-authentication-helper-is-unavailable.png)
+
 ### Display choices in German
 
 *16:11* — The Bildschirm window shows German automatic and manual choices for panel technology, colour stripes and text rendering.

@@ -16817,6 +16817,9 @@ The agent is at work in a Terminal window, on its agent screen “{}” (Agent S
 The assistant is off in Preferences ▸ AI ▸ Calendar.
 वरीयताएँ ▸ AI ▸ कैलेंडर में सहायक बंद है।
 
+The authentication helper is unavailable.
+प्रमाणीकरण सहायक उपलब्ध नहीं है।
+
 The backup can’t be opened: {}.
 बैकअप नहीं खोल सके: {}।
 

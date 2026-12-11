@@ -4667,6 +4667,34 @@ Learned on the second pass (2026-11-20):
   person's manager for pressure (80%, 20 s); not the manager's own
   group, nor the login session's scope. Swap: nothing watched.
 
+## Fedora 44's polkit helper socket (2026-12-11)
+
+In a Fedora 44 cloud guest, `polkit-127-2.fc44.2` shipped a setuid-root
+helper and left its systemd socket off. The setuid helper verified a
+test account's password. With the socket started, its service prompted
+but failed to verify the same password under
+`selinux-policy-targeted-43.3-1.fc44`. These lines wrap the audit fields
+for the two denied transitions:
+
+```text
+avc: denied { nnp_transition } comm="(polkit-agent-)"
+scontext=system_u:system_r:init_t:s0
+tcontext=system_u:system_r:policykit_auth_t:s0 tclass=process2
+
+avc: denied { nnp_transition } comm="polkit-agent-he"
+scontext=system_u:system_r:init_t:s0
+tcontext=system_u:system_r:chkpwd_t:s0 tclass=process2
+
+avc: denied { execute_no_trans } comm="polkit-agent-he"
+path="/usr/bin/unix_chkpwd" scontext=system_u:system_r:init_t:s0
+tcontext=system_u:object_r:chkpwd_exec_t:s0 tclass=file
+```
+
+Allowing the first transition in the guest moved the second denial to
+the helper's own domain, `policykit_auth_t`. Olo prefers the setuid
+helper when installed, so Fedora's socket setting leaves that working
+path available. Use a disposable guest for socket-path tests.
+
 ## A MacBook Pro 14" (M1 Pro) under Fedora Asahi Remix (2026-12-11)
 
 What its hardware is and what Olo does with it: HACKING, "A MacBook

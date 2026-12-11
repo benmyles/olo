@@ -16753,6 +16753,9 @@ The agent is at work in a Terminal window, on its agent screen “{}” (Agent S
 The assistant is off in Preferences ▸ AI ▸ Calendar.
 「偏好設定 ▸ AI ▸ 行事曆」中的助手已關閉。
 
+The authentication helper is unavailable.
+身分驗證輔助程式無法使用。
+
 The backup can’t be opened: {}.
 無法開啟備份：{}。
 

@@ -5583,6 +5583,7 @@ The address search answered {}.
 The address search’s answer can’t be read: {}
 The agent is at work in a Terminal window, on its agent screen “{}” (Agent Screens shows it): it makes the account’s app in Google Cloud and signs Olo in with it. The account shows here when it’s done; you can talk to the agent in Terminal meanwhile.
 The assistant is off in Preferences ▸ AI ▸ Calendar.
+The authentication helper is unavailable.
 The backup can’t be opened: {}.
 The backup goes on by itself once it’s back, from where it got to.
 The backup is damaged.

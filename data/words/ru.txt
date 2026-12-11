@@ -16945,6 +16945,9 @@ The agent is at work in a Terminal window, on its agent screen “{}” (Agent S
 The assistant is off in Preferences ▸ AI ▸ Calendar.
 Помощник выключен в разделе «Настройки ▸ ИИ ▸ Календарь».
 
+The authentication helper is unavailable.
+Помощник аутентификации недоступен.
+
 The backup can’t be opened: {}.
 Не удалось открыть резервную копию: {}.
 

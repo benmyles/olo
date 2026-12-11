@@ -16817,6 +16817,9 @@ L’agente sta lavorando in Terminal sullo schermo agente “{}”, visibile in 
 The assistant is off in Preferences ▸ AI ▸ Calendar.
 L’assistente è disattivato in Preferenze ▸ IA ▸ Calendario.
 
+The authentication helper is unavailable.
+L’assistente di autenticazione non è disponibile.
+
 The backup can’t be opened: {}.
 Impossibile aprire il backup: {}.
 

@@ -16817,6 +16817,9 @@ De agent werkt in een Terminal-venster op agentscherm ‘{}’. U kunt meekijken
 The assistant is off in Preferences ▸ AI ▸ Calendar.
 De assistent staat uit in Voorkeuren ▸ AI ▸ Agenda.
 
+The authentication helper is unavailable.
+De authenticatiehelper is niet beschikbaar.
+
 The backup can’t be opened: {}.
 Back-up openen mislukt: {}.
 

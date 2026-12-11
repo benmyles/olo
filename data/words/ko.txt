@@ -16753,6 +16753,9 @@ The agent is at work in a Terminal window, on its agent screen “{}” (Agent S
 The assistant is off in Preferences ▸ AI ▸ Calendar.
 환경설정 ▸ AI ▸ 캘린더에서 도우미가 꺼져 있습니다.
 
+The authentication helper is unavailable.
+인증 도우미를 사용할 수 없습니다.
+
 The backup can’t be opened: {}.
 백업을 열 수 없습니다: {}.
 

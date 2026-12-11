@@ -16817,6 +16817,9 @@ O agente está trabalhando no Terminal da tela de agente “{}”, visível em T
 The assistant is off in Preferences ▸ AI ▸ Calendar.
 O assistente está desativado em Preferências ▸ IA ▸ Calendário.
 
+The authentication helper is unavailable.
+O assistente de autenticação não está disponível.
+
 The backup can’t be opened: {}.
 Não foi possível abrir o backup: {}.
 

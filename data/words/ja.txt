@@ -16753,6 +16753,9 @@ The agent is at work in a Terminal window, on its agent screen “{}” (Agent S
 The assistant is off in Preferences ▸ AI ▸ Calendar.
 環境設定 ▸ AI ▸ カレンダーでアシスタントがオフになっています。
 
+The authentication helper is unavailable.
+認証ヘルパーを利用できません。
+
 The backup can’t be opened: {}.
 バックアップを開けません：{}。
 

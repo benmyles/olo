@@ -16817,6 +16817,9 @@ Der Agent arbeitet in einem Terminal-Fenster, auf seinem Agenten-Bildschirm „{
 The assistant is off in Preferences ▸ AI ▸ Calendar.
 Der Assistent ist unter Einstellungen ▸ KI ▸ Kalender ausgeschaltet.
 
+The authentication helper is unavailable.
+Der Authentifizierungshelfer ist nicht verfügbar.
+
 The backup can’t be opened: {}.
 Die Sicherung kann nicht geöffnet werden: {}.
 

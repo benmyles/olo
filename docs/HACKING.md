@@ -14387,8 +14387,9 @@ protocol 2 or 1, MakeCredential, GetAssertion with `hmac-secret`).
   ("never"), with a PIN if `OLO_FIDO_SOFT_PIN` is set (eight tries); with
   the PAM stand-in (`OLO_PAM_CONFDIR`/`OLO_PAM_SERVICE`, given to
   `tsession run` itself: it doesn't pass them on), `OLO_SUDO_REAL` and
-  `OLO_POLKIT_HELPER` the whole thing runs headless. `cargo run -p
-  olo-fido --example soft-set-up [PASSWORD]` (with `OLO_FIDO_SOFT` and
+  `OLO_POLKIT_HELPER` (with the polkit agent's `--self-test`), the
+  windows run headless. `jato run -p olo-fido --example soft-set-up
+  [PASSWORD]` (with `OLO_FIDO_SOFT` and
   the session's `XDG_CONFIG_HOME`) sets the soft key up as Preferences
   does, sealing PASSWORD ("test"), for a window to wait on it.
 * **A key with a PIN**: setting it up asks for the PIN beside the
@@ -23346,40 +23347,38 @@ over the prompts of the session it was started from. It stays resident
 (`olo_kit::stay_resident`) and opens a BAlert-style window per request
 (`widgets::AlertFrame`). Proving identity goes through polkit's
 `polkit-agent-helper-1` (the only thing polkitd accepts an answer from).
-Since polkit 127 (Arch's and CachyOS's 128) it isn't setuid: systemd
-starts it as root for each connection to
-`/run/polkit/agent-helper.socket`, and `polkit::Helper` talks to it
-there, the user's name its first line, as polkit's own agent library
-does; where there's no socket (Fedora 44's polkit 126) it runs the
-setuid program, the user's name its argument. Run by the agent where
-it isn't setuid, it runs as the person and every password fails. Either
-way the cookie goes next, on its input, and its PAM conversation (`PAM_TEXT_INFO`
-from fprintd for Touch ID, then `PAM_PROMPT_ECHO_OFF` for the password)
-is relayed to the window; a failure starts it again for another try.
-Every way in counts at once, as in sudo's window: once the helper's
-PAM listens for a finger, a second helper starts, whose pam_fprintd
-finds the sensor taken and asks for the password (the key's goes there
-too). The first to succeed closes the window and the other is killed
-(the setuid helper is the person's to stop; the socket's is root's,
-and ends when it next reads or writes the connection Olo closed, as
-with polkit's own library). A wrong password starts the second
-again while the finger listens on; the first, past the finger, goes
-(`finger_over`). Tried with a fake helper that claims a made-up sensor
-(by its pid, freed when it dies, as fprintd frees a claim): a finger,
-the password while the finger listens, wrong then right, the finger
-giving up, no sensor.
+Olo runs the installed helper when it belongs to root and has the
+setuid bit. Fedora 44's polkit 127 ships that helper and leaves the
+socket off. If someone starts the socket there, Fedora's SELinux
+policy blocks authentication through its service. The setuid helper
+still works.
 
-Test it with `tsession run NAME olo-polkit-agent --self-test ACTION`:
-it serves only its own process and asks polkitd about ACTION with
-`CheckAuthorization` (which changes nothing), printing the outcome to
-its log. **Cancel; never type the user's password, and only check
-actions, never perform them.** `OLO_POLKIT_HELPER` points at a fake
-helper (a script speaking polkit-agent-helper-1's lines: `read cookie`,
-`PAM_PROMPT_ECHO_OFF Password: `, `read pw`, `SUCCESS` or `FAILURE`):
-for unit tests, and with `--self-test` to drive the whole dialog
-(wrong answer, retry, success) with no PAM at all; polkitd still says
-"not authorized", as only the real helper can vouch for the cookie.
-The self-test ends once polkitd has answered and its window is gone.
+On systems that ship the helper without the setuid bit, such as
+CachyOS with polkit 128, systemd starts a root helper for each
+connection to `/run/polkit/agent-helper.socket`. Olo checks the
+connected peer's UID before it sends the user's name, the cookie or an
+answer. The setuid helper takes the user's name as its argument. If
+Olo can use neither path, the window says the helper is unavailable.
+
+The worker connects and relays PAM's prompts and answers. A rejected
+answer starts another attempt. A failed connection, a helper that fails
+before an answer, or a connection that closes before a verdict leaves an
+error in the window. Cancel stops Olo's worker. Olo closes the socket,
+which the root helper sees on its next read or write. A root PAM call
+already waiting for a fingerprint reader can still wait for the reader.
+
+When PAM listens for a finger, Olo starts a second helper. Its
+pam_fprintd finds the sensor in use and asks for the password. A security
+key can answer that prompt too. The first helper to succeed closes the
+window. A wrong password retries while the first helper keeps listening.
+
+`tsession run NAME olo-polkit-agent --self-test ACTION` registers an
+agent for its own process. It calls `CheckAuthorization` and prints the
+result without performing the action. Use a test account and a harmless
+policy in a guest for a test with PAM. In explicit self-test mode,
+`OLO_POLKIT_HELPER` can name a stand-in program that reads the cookie and
+answers with the helper's protocol. This exercises the dialog. Only the
+installed helper can tell polkitd that a cookie was authenticated.
 
 **The keyring's prompts** (`olo_system::keyring_prompt`, the agent's
 `keyring.rs`): gnome-keyring-daemon asks for the login keyring's password
