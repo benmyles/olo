@@ -13,6 +13,32 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 06:40 UTC, 2026-12-11: Copy Reference for agents and terminals (request 119)
+
+- **Ben's request 119 (17:48 UTC on 2026-12-10):** right-click an agent
+  in the project tree and copy a reference to it, to paste for another
+  agent, which then knows which agent is meant (`d5cd7d1d4`, pr-agent-2,
+  Codex).
+  - **Where:** Copy Reference is the last group of the Agent menu and of
+    each agent or terminal row's right-click menu. Edit ▸ Copy copies
+    the selected agent's or terminal's reference while the project tree
+    has the keyboard. A screen row keeps Agent Screens' own menu and
+    copies nothing.
+  - **What is copied:** one line, `TREE/HANDLE (project “NAME”, KIND, ID
+    UUID[, on HOST]). oa agent show TREE/HANDLE`. A host is named only
+    for an agent on another host. The right-click menu takes the
+    reference as it is opened, so a list that changes under it copies
+    the row that was clicked.
+  - **`oa agent show`** takes `TREE HANDLE`, `TREE/HANDLE` or the
+    agent's whole ID (36 characters, any case), with the same access as
+    before. A single word that is no ID gives the usage, exit 2.
+  - **Words** in all 13 catalogs ("Copy Reference", "Copied a reference
+    to …"); HACKING has "Copy Reference (request 119, 2026-12-11)".
+  - **Tests:** copy from both menus and from Edit ▸ Copy with the
+    project tree focused; `oa agent show` resolving a reference and an
+    ID with the same access, and refusing a bare word.
+  - Counts: olo-armada 288 passed, olo-armadad 91, olo-armada-proto 35.
+
 ### 05:45 UTC, 2026-12-11: Agent Screens in the project tree (request 143)
 
 - **Ben's request 143 (21:11 UTC on 2026-12-10):** an agent's screens
