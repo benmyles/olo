@@ -142,6 +142,9 @@ SSH 키 1개
 1 request today
 오늘 요청 1건
 
+1 screen
+화면 1개
+
 1 second
 1초
 
@@ -14923,6 +14926,9 @@ Show Rescue Here
 Show Ruler
 눈금자 표시
 
+Show Screens
+화면 보기
+
 Show Shortcuts
 단축키 표시
 
@@ -16068,6 +16074,9 @@ Take Back
 
 Take Back…
 되돌리기…
+
+Take Control…
+제어권 가져오기…
 
 Take Screenshot
 스크린샷 찍기

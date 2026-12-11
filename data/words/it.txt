@@ -144,6 +144,9 @@ Impossibile leggere /etc/hosts: {}
 1 request today
 1 richiesta oggi
 
+1 screen
+1 schermo
+
 1 second
 1 secondo
 
@@ -14979,6 +14982,9 @@ Mostra recupero qui
 Show Ruler
 Mostra righello
 
+Show Screens
+Mostra schermi
+
 Show Shortcuts
 Mostra abbreviazioni
 
@@ -16128,6 +16134,9 @@ Revoca
 
 Take Back…
 Togli…
+
+Take Control…
+Prendi il controllo…
 
 Take Screenshot
 Cattura schermata

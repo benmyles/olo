@@ -4100,9 +4100,12 @@ impl ArmadaEngine {
             }
 
             // --- Agents ---
-            Request::AgentList { tree_id, tag } => {
+            Request::AgentList { tree_id, tag, include_screens } => {
                 let list = self.db.list_stored_agents(tree_id.as_deref()).map_err(dbe)?;
-                let views: Vec<AgentView> = list.into_iter().filter(|a| tag.as_ref().is_none_or(|t| a.manifest.tags.iter().any(|x| x == t))).map(|a| self.view_of(&a)).collect();
+                let mut views: Vec<AgentView> = list.into_iter().filter(|a| tag.as_ref().is_none_or(|t| a.manifest.tags.iter().any(|x| x == t))).map(|a| self.view_of(&a)).collect();
+                if include_screens && !views.is_empty() {
+                    self.list_agent_screens(&mut views);
+                }
                 Ok(ResponseData::Agents(views))
             }
 
@@ -8107,6 +8110,26 @@ impl ArmadaEngine {
             }
         }
         out
+    }
+
+    fn list_agent_screens(&self, agents: &mut [AgentView]) {
+        use olo_armada_proto::{AgentScreenState, AgentScreenSummary};
+        let mut by_owner = HashMap::<_, Vec<_>>::new();
+        for screen in self.all_screens() {
+            let (Some(tree), Some(owner)) = (screen.tree_id, screen.assigned_agent) else { continue };
+            by_owner.entry((tree, owner)).or_default().push(AgentScreenSummary {
+                screen_id: screen.screen_id,
+                name: screen.name,
+                state: if screen.running { AgentScreenState::Running } else { AgentScreenState::Stopped },
+                width: screen.width,
+                height: screen.height,
+            });
+        }
+        for agent in agents {
+            let mut screens = by_owner.remove(&(agent.tree_id.clone(), agent.handle.clone())).unwrap_or_default();
+            screens.sort_by(|a, b| (a.state == AgentScreenState::Stopped, &a.name, &a.screen_id).cmp(&(b.state == AgentScreenState::Stopped, &b.name, &b.screen_id)));
+            agent.screens = Some(screens);
+        }
     }
 
     /// Agent `agent_id`'s new run began: its screens, named by their run (`NAME@RUN`),
@@ -12169,7 +12192,7 @@ for i in range(0, len(args), 2):
             eng.db.upsert_agent(m).unwrap();
             assert!(ask(&eng, &dana, Request::AgentStart { tree_id: "t".into(), handle: m.handle.clone() }).ok);
         }
-        let Some(ResponseData::Agents(views)) = ask(&eng, &dana, Request::AgentList { tree_id: Some("t".into()), tag: None }).data else { panic!("no list") };
+        let Some(ResponseData::Agents(views)) = ask(&eng, &dana, Request::AgentList { tree_id: Some("t".into()), tag: None, include_screens: false }).data else { panic!("no list") };
         let off = |handle: &str| views.iter().find(|v| v.handle == handle).map(|v| (v.auto_approve, v.kept_off.clone().unwrap_or_default())).unwrap();
         assert_eq!(off("sh-a"), (false, "Auto Approve, kept on from before: off, as a command shows no box of a harness’s to answer".into()));
         assert_eq!(off("sh-r"), (false, "its allow rules, kept on from before: off, as a command shows no box of a harness’s to answer".into()));
@@ -12231,7 +12254,7 @@ for i in range(0, len(args), 2):
             let taken = ask(&eng, &dana, assist(handle));
             assert!(taken.ok, "{handle}: {taken:?}");
         }
-        let Some(ResponseData::Agents(views)) = ask(&eng, &dana, Request::AgentList { tree_id: Some("t".into()), tag: None }).data else { panic!("no list") };
+        let Some(ResponseData::Agents(views)) = ask(&eng, &dana, Request::AgentList { tree_id: Some("t".into()), tag: None, include_screens: false }).data else { panic!("no list") };
         let seen = |handle: &str| views.iter().find(|v| v.handle == handle).map(|v| (v.auto_approve, v.kept_off.clone())).unwrap();
         assert_eq!(seen("pi-2"), (false, Some("Auto Approve, kept on from before: off, as no hook of Pi’s own reports a box for it to answer".into())));
         assert_eq!((seen("pi-1"), seen("ag-1"), seen("cx-1")), ((false, None), (true, None), (true, None)));
@@ -14213,7 +14236,7 @@ for i in range(0, len(args), 2):
         assert_eq!(typed.error_code.as_deref(), Some("fork_read_only"), "a read-only fork typed at a job's terminal");
 
         // Read-only listing from the fork MUST still work!
-        let ok_list = eng.handle(RpcEnvelope { id: 4, caller: fork_caller.clone(), request: Request::AgentList { tree_id: Some("proj".into()), tag: None } });
+        let ok_list = eng.handle(RpcEnvelope { id: 4, caller: fork_caller.clone(), request: Request::AgentList { tree_id: Some("proj".into()), tag: None, include_screens: false } });
         assert!(ok_list.ok);
 
         // A fork can't hand itself the tree; a person's explicit adopt --from-fork grants it
@@ -15348,7 +15371,7 @@ for i in range(0, len(args), 2):
             serde_json::Value::Object(report.as_object().unwrap().iter().filter(|(k, _)| hooks::REPORT_FIELDS.contains(&k.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect())
         };
         let refused_now = || {
-            let listed = eng.handle(RpcEnvelope { id: 2, caller: CallerContext::operator(), request: Request::AgentList { tree_id: Some("site".into()), tag: None } });
+            let listed = eng.handle(RpcEnvelope { id: 2, caller: CallerContext::operator(), request: Request::AgentList { tree_id: Some("site".into()), tag: None, include_screens: false } });
             let Some(ResponseData::Agents(list)) = listed.data else { panic!("no agents: {:?}", listed.error) };
             list.into_iter().find(|a| a.handle == "b-1").unwrap().refused
         };
@@ -19827,7 +19850,7 @@ exec cat > "$PWD/keys""#;
         show(&work, 0, &bash_box("make deploy"));
         until("its countdown", 30, &|| view().auto_answer.is_some_and(|a| !a.approval_id.is_empty()));
         // (A desktop's list, read as it counts: its answer is on its way.)
-        let Some(ResponseData::Agents(listed)) = ask(&eng, &person("zoe"), Request::AgentList { tree_id: Some("site".into()), tag: None }).data else { panic!("no list") };
+        let Some(ResponseData::Agents(listed)) = ask(&eng, &person("zoe"), Request::AgentList { tree_id: Some("site".into()), tag: None, include_screens: false }).data else { panic!("no list") };
         let listed = listed.into_iter().find(|a| a.handle == "b-1").unwrap();
         let pushes = eng.subscribe_push();
         assert!(ask(&eng, &person("zoe"), Request::AgentAutoAnswerHold { tree_id: "site".into(), handle: "b-1".into(), approval_id: listed.auto_answer.clone().unwrap().approval_id, request: None }).ok);
@@ -19843,7 +19866,7 @@ exec cat > "$PWD/keys""#;
         let kept = olo_armada_proto::newest_views(vec![listed.clone()], std::slice::from_ref(&stopped)).remove(0);
         assert!(kept.auto_answer.is_none(), "a list read as it counted was kept over the push of its Stop: {:?}", kept.auto_answer);
         // (And a list read after the push is newer than it.)
-        let Some(ResponseData::Agents(later)) = ask(&eng, &person("zoe"), Request::AgentList { tree_id: Some("site".into()), tag: None }).data else { panic!("no list") };
+        let Some(ResponseData::Agents(later)) = ask(&eng, &person("zoe"), Request::AgentList { tree_id: Some("site".into()), tag: None, include_screens: false }).data else { panic!("no list") };
         let later = later.into_iter().find(|a| a.handle == "b-1").unwrap();
         assert!(stopped.older_than(&later) && !later.older_than(&stopped));
         assert_eq!(held.join().unwrap(), None, "a stopped countdown's hook answered");

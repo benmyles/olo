@@ -142,7 +142,7 @@ impl Daemon {
     }
 
     fn agent(&self) -> AgentView {
-        let Some(ResponseData::Agents(list)) = self.ok(Request::AgentList { tree_id: Some("t".into()), tag: None }).data else { panic!("no agents") };
+        let Some(ResponseData::Agents(list)) = self.ok(Request::AgentList { tree_id: Some("t".into()), tag: None, include_screens: false }).data else { panic!("no agents") };
         list.into_iter().find(|a| a.handle == "a").expect("agent a")
     }
 

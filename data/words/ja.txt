@@ -142,6 +142,9 @@ SSH鍵 1個
 1 request today
 今日のリクエスト 1件
 
+1 screen
+1 画面
+
 1 second
 1秒
 
@@ -14923,6 +14926,9 @@ Show Rescue Here
 Show Ruler
 ルーラーを表示
 
+Show Screens
+画面を表示
+
 Show Shortcuts
 ショートカットを表示
 
@@ -16068,6 +16074,9 @@ Take Back
 
 Take Back…
 取り消す…
+
+Take Control…
+操作する…
 
 Take Screenshot
 スクリーンショットを撮影

@@ -2826,7 +2826,8 @@ impl ScreenPane {
                         let fits = |t: &str| style::text_width(t.to_owned(), style::SMALL_SIZE, style::ui_font(weight)) <= text_room;
                         match if text_room >= px(24.0) { status_said_whole(label, tone, fits) } else { None } {
                             Some(said) => {
-                                let st_r = style::label_fit(g, text_x, r.center().y, style::Align::Left, said, style::SMALL_SIZE, style::ui_font(weight), ink, text_room);
+                                let baseline = style::baseline_at(g, title_y, title_pt);
+                                let st_r = style::label_on_baseline_fit(g, text_x, baseline, style::Align::Left, said, style::SMALL_SIZE, style::ui_font(weight), ink, text_room);
                                 agent::record(g, agent::Node::label(label.clone(), st_r));
                             }
                             // (Drawn as its dot alone, said whole to an agent.)

@@ -46,6 +46,7 @@
 1 needs you
 1 request running
 1 request today
+1 screen
 1 second
 1 session
 1 session with {} is back on {}.
@@ -4973,6 +4974,7 @@ Show Places
 Show Preview
 Show Rescue Here
 Show Ruler
+Show Screens
 Show Shortcuts
 Show Sidebar
 Show Source
@@ -5355,6 +5357,7 @@ Tailscale status is unavailable.
 Tailscale: {}.
 Take Back
 Take Back…
+Take Control…
 Take Screenshot
 Take Screenshot…
 Take back olo-agent-armada’s passwordless sudo

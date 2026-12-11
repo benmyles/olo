@@ -752,6 +752,7 @@ impl Db {
             tree_id: a.manifest.tree_id.clone(),
             parent_handle: a.manifest.parent_handle.clone(),
             role: a.manifest.role.clone(),
+            screens: None,
             tags: a.manifest.tags.clone(),
             // (The names alone: a value may be a provider's key.)
             env_names: a.manifest.env.keys().cloned().collect(),

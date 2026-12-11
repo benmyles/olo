@@ -134,7 +134,7 @@ impl Daemon {
 
     /// Agent `handle`'s own folder in the daemon's state.
     fn agents_folder(&self, handle: &str) -> PathBuf {
-        let Some(ResponseData::Agents(agents)) = self.ask(Request::AgentList { tree_id: Some("t".into()), tag: None }).and_then(|r| r.data) else { panic!("no agents") };
+        let Some(ResponseData::Agents(agents)) = self.ask(Request::AgentList { tree_id: Some("t".into()), tag: None, include_screens: false }).and_then(|r| r.data) else { panic!("no agents") };
         let agent = agents.into_iter().find(|a| a.handle == handle).unwrap_or_else(|| panic!("no agent {handle}"));
         self.state.join("agents").join(agent.agent_id)
     }

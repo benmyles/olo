@@ -144,6 +144,9 @@ other: +{n} weitere
 1 request today
 1 Anfrage heute
 
+1 screen
+1 Bildschirm
+
 1 second
 1 Sekunde
 
@@ -14979,6 +14982,9 @@ Rescue hier zeigen
 Show Ruler
 Lineal zeigen
 
+Show Screens
+Bildschirme zeigen
+
 Show Shortcuts
 Kurzbefehle zeigen
 
@@ -16128,6 +16134,9 @@ Zurücknehmen
 
 Take Back…
 Zurücknehmen …
+
+Take Control…
+Steuerung übernehmen…
 
 Take Screenshot
 Bildschirmfoto aufnehmen

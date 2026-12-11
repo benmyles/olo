@@ -142,6 +142,9 @@ other: 另有 {n} 项
 1 request today
 今日 1 个请求
 
+1 screen
+1 个屏幕
+
 1 second
 1 秒
 
@@ -14923,6 +14926,9 @@ Show Rescue Here
 Show Ruler
 显示标尺
 
+Show Screens
+显示屏幕
+
 Show Shortcuts
 显示快捷键
 
@@ -16068,6 +16074,9 @@ Take Back
 
 Take Back…
 收回…
+
+Take Control…
+接管控制…
 
 Take Screenshot
 截图

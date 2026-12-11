@@ -148,6 +148,9 @@ other: Ещё {n}
 1 request today
 1 запрос сегодня
 
+1 screen
+1 экран
+
 1 second
 1 секунда
 
@@ -15091,6 +15094,9 @@ Show Rescue Here
 Show Ruler
 Показать линейку
 
+Show Screens
+Показать экраны
+
 Show Shortcuts
 Показать сочетания клавиш
 
@@ -16248,6 +16254,9 @@ Take Back
 
 Take Back…
 Отобрать…
+
+Take Control…
+Взять управление…
 
 Take Screenshot
 Сделать снимок экрана

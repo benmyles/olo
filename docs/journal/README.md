@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-11
 
+### Olo Agent Armada shows screens in the project tree
+
+*03:43* — Screens appear under the agent or terminal that started them. Choosing a screen opens it in Agent Screens. Show reveals stopped screens in the same tree.
+
+![Olo Agent Armada shows screens in the project tree](2026-12-11/034358-olo-agent-armada-shows-screens-in-the-project-tr.png)
+
 ### Armada: temporary sudo for one run
 
 *02:07* — The Actions menu offers five elevation lengths. An elevated run shows its deadline, a sidebar key and End Now.

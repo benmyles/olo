@@ -144,6 +144,9 @@ No se puede leer /etc/hosts: {}
 1 request today
 1 solicitud hoy
 
+1 screen
+1 pantalla
+
 1 second
 1 segundo
 
@@ -14979,6 +14982,9 @@ Mostrar Rescue aquí
 Show Ruler
 Mostrar regla
 
+Show Screens
+Mostrar pantallas
+
 Show Shortcuts
 Mostrar atajos
 
@@ -16128,6 +16134,9 @@ Recuperar
 
 Take Back…
 Retirar…
+
+Take Control…
+Tomar el control…
 
 Take Screenshot
 Hacer captura de pantalla

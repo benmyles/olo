@@ -212,6 +212,7 @@ def apps(home):
         # (And a file manager over the made-up home, shown in the agent's place, its Files
         # menu with it: only a file manager shown has that menu, and none is open at start.)
         ("Armada's File Manager", ["olo-armada", "--open", "files"], {"OLO_ARMADA_STATE_DIR": os.path.join(home, ".armada-lint"), "OLO_ARMADA_SOCK": os.path.join(home, ".armada-lint", "armadad.sock"), "@armada": "1"}, False),
+        ("Armada's Screens", ["olo-armada", "--tab", "screens", "--show-stopped"], {"OLO_ARMADA_STATE_DIR": os.path.join(home, ".armada-lint"), "OLO_ARMADA_SOCK": os.path.join(home, ".armada-lint", "armadad.sock"), "OLO_HOST_DESKTOP": os.path.join(home, ".local/share/olo/desktop"), "XDG_STATE_HOME": os.path.join(home, ".local/state"), "@armada": "screens"}, False),
         # (And the Providers tab with Claude Code's Update Skills refused, as a daemon with a
         # state folder of its own refuses it (armada-lint's: its skills are put by its own `oa`,
         # in the made-up home), under the list with its sign-in's fault: the page's most
@@ -1247,6 +1248,8 @@ def unbuilt(spec):
     the tree hadn't built (2026-12-08)."""
     here = lambda program, at=None: os.path.isfile(os.path.join(at or os.path.join(TARGET, PROFILE), program))
     wanted = [spec[1][0], "olo-app-server", "olo-fakesound"] + (["dnf-fake"] if "@session-bus" in spec[2].values() else [])
+    if spec[2].get("@armada") == "screens":
+        wanted.append("olo-screen")
     missing = [p for p in wanted if not here(p)]
     beside = BESIDE.get(spec[1][0], ((), ()))[0]
     if spec[2].get("@armada") and not all(here(p, CARRIED) for p in beside):

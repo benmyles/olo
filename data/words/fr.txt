@@ -144,6 +144,9 @@ Impossible de lire /etc/hosts : {}
 1 request today
 1 requête aujourd’hui
 
+1 screen
+1 écran
+
 1 second
 1 seconde
 
@@ -14979,6 +14982,9 @@ Afficher Rescue ici
 Show Ruler
 Afficher la règle
 
+Show Screens
+Afficher les écrans
+
 Show Shortcuts
 Afficher les raccourcis
 
@@ -16128,6 +16134,9 @@ Reprendre
 
 Take Back…
 Retirer…
+
+Take Control…
+Prendre le contrôle…
 
 Take Screenshot
 Faire une capture d’écran

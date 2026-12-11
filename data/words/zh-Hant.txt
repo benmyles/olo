@@ -142,6 +142,9 @@ other: 另有 {n} 項
 1 request today
 今日 1 個請求
 
+1 screen
+1 個螢幕
+
 1 second
 1 秒
 
@@ -14923,6 +14926,9 @@ Show Rescue Here
 Show Ruler
 顯示標尺
 
+Show Screens
+顯示螢幕
+
 Show Shortcuts
 顯示快速鍵
 
@@ -16068,6 +16074,9 @@ Take Back
 
 Take Back…
 收回…
+
+Take Control…
+接手控制…
 
 Take Screenshot
 擷取螢幕畫面

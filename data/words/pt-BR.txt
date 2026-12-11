@@ -144,6 +144,9 @@ Não foi possível ler /etc/hosts: {}
 1 request today
 1 solicitação hoje
 
+1 screen
+1 tela
+
 1 second
 1 segundo
 
@@ -14979,6 +14982,9 @@ Mostrar recuperação aqui
 Show Ruler
 Mostrar régua
 
+Show Screens
+Mostrar telas
+
 Show Shortcuts
 Mostrar atalhos
 
@@ -16128,6 +16134,9 @@ Revogar
 
 Take Back…
 Retirar…
+
+Take Control…
+Assumir o controle…
 
 Take Screenshot
 Capturar tela

@@ -46114,12 +46114,10 @@ in it is a fixture, a demo or a painted stand-in):
     once a `STALL`) is taken, each file is checked against its row by
     id as it goes, and a database that can't be read sweeps nothing.
 - **Project sidebar search, filters, stopped-row hiding, and folding**
-  (`apps/armada/src/sidebar_filter.rs`, requests 104, 110, 120, and
-  136). Filtering, stopped-row hiding, ancestor keeping, and fold
-  summaries run over a row-kind abstraction (`RowKind`, `RowKey`,
-  `TreeRowInput`, `build_tree_view`) rather than `AgentView` alone, so
-  later row kinds (such as an agent's screens under request 143) join
-  the same filter and Show Stopped toggle without a second path.
+  (`apps/armada/src/sidebar_filter.rs`, requests 104, 110, 120, 136,
+  and 143). The tree runs filtering, stopped-row hiding, ancestor
+  keeping, and fold summaries over agents, terminals, screens and file
+  managers (`RowKind`, `RowKey`, `TreeRowInput`, `build_tree_view`).
   `agent_matches_words` and `agent_matches_query` are exposed within the
   crate for request 105's command palette.
   - *Shared compact filter control (`filter_row`):* One 24 pt row
@@ -46149,6 +46147,17 @@ in it is a fixture, a demo or a painted stand-in):
     Screens' header and all-stopped empty state). `Select All` on Agent
     Screens selects visible rows only. Tab badges always count the whole
     project, never filtered rows.
+  - The initial `ScreenList` and subsequent
+    `ScreensUpdated` pushes supply the project, owner handle and qualified
+    screen ID. Running screens go first under their agent or personal
+    terminal. Show lists all matching stopped screens individually, and
+    folding their owner counts them in its summary. Choosing a screen
+    opens its Live pane (History if stopped), including when the Screens
+    tab's own filter would hide the row. Both row menus use the same Stop,
+    Delete and Take Control actions. Taking control requires the menu
+    command or the pane's own control. In a quarter with room for only
+    the screen or the list, choosing either row opens the screen alone.
+    Show Screens returns to the list and keeps the row selected.
   - *Tree folding:* Parent rows with visible children draw
     `style::latch` at row start (leaf rows have no latch and no gap).
     Clicking the latch folds or expands without stealing selection or
@@ -46185,8 +46194,12 @@ in it is a fixture, a demo or a painted stand-in):
   person's terminal's run is listed under that terminal as running
   (replacing its stopped account entry), and every other screen in the
   account's folder is listed once, stopped, as no one's ("Not in a
-  project"), never duplicated under a terminal or an agent. **The
-  daemon checks that the installed `olo-screen` honours
+  project"). `oa list --json` asks for each agent and terminal's
+  `screens` array. Its entries have `screen_id`, `name`, `state`
+  (`running` or `stopped`), `width` and `height`. The daemon joins its
+  screen list to the returned agents by project ID and owner handle.
+  Older daemons ignore the new request field and omit the array.
+  **The daemon checks that the installed `olo-screen` honours
   `OLO_SCREENS_STATE`** (`screens::ScreenManager::tool_caps`, a single
   cached probe shared with `types_from_input`, keyed by file length and
   mtime). If the installed desktop bundle predates `5fcf3ed2f`

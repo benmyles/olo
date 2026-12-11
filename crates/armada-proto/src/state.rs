@@ -316,6 +316,23 @@ pub struct ResourceStats {
     pub proc_count: u32,
 }
 
+/// The screen details included in a project tree listing.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AgentScreenSummary {
+    pub screen_id: String,
+    pub name: String,
+    pub state: AgentScreenState,
+    pub width: u32,
+    pub height: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AgentScreenState {
+    Running,
+    Stopped,
+}
+
 /// Full live snapshot of one agent node for `oa list --json` and the desktop UI sidebar.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct AgentView {
@@ -326,6 +343,9 @@ pub struct AgentView {
     pub parent_handle: Option<String>,
     #[serde(default)]
     pub role: Option<String>,
+    /// Present when requested, including when this agent or terminal has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub screens: Option<Vec<AgentScreenSummary>>,
     #[serde(default)]
     pub tags: Vec<String>,
     /// The names of the variables its entry sets for its runs, never their values (a

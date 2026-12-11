@@ -990,6 +990,9 @@ pub enum Request {
         tree_id: Option<String>,
         #[serde(default)]
         tag: Option<String>,
+        /// Include the screens assigned to each listed agent or terminal.
+        #[serde(default, skip_serializing_if = "is_false")]
+        include_screens: bool,
     },
     AgentUpsert {
         manifest: AgentManifest,
@@ -2009,6 +2012,21 @@ pub enum Request {
         item_id: String,
         field: String,
     },
+}
+
+#[cfg(test)]
+#[test]
+fn agent_list_screen_opt_in_can_be_read_by_a_daemon_without_it() {
+    #[derive(Debug, PartialEq, Deserialize)]
+    #[serde(tag = "method", content = "params", rename_all = "snake_case")]
+    enum PreviousRequest {
+        AgentList { tree_id: Option<String>, tag: Option<String> },
+    }
+    let ask = Request::AgentList { tree_id: Some("website".into()), tag: Some("builder".into()), include_screens: true };
+    let old: PreviousRequest = serde_json::from_value(serde_json::to_value(ask).unwrap()).unwrap();
+    assert_eq!(old, PreviousRequest::AgentList { tree_id: Some("website".into()), tag: Some("builder".into()) });
+    let ask: Request = serde_json::from_value(serde_json::json!({"method":"agent_list", "params":{"tree_id":"website", "tag":"builder"}})).unwrap();
+    assert!(matches!(ask, Request::AgentList { include_screens: false, .. }));
 }
 
 impl Request {

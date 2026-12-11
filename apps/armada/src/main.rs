@@ -248,7 +248,7 @@ enum ConfirmAction {
     },
     /// Stopped screens and everything each kept, to the host's Trash: each by its name and
     /// the name it is shown by.
-    DeleteScreens { screens: Vec<(String, String)> },
+    DeleteScreens { targets: crate::screens_tab::ScreenTargets },
     /// Jobs' runs ended where they run, or their waits for their turn (Status ▸ Jobs): each
     /// by its id and name.
     CancelJobs { jobs: Vec<(String, String)> },
@@ -393,7 +393,7 @@ enum Msg {
     /// The agent shown's own window of settings.
     OpenAdvanced,
     /// An agent's row's own menu asked for, where.
-    AgentRowContext(olo_kit::Point<olo_kit::Pixels>),
+    AgentRowContext(usize, olo_kit::Point<olo_kit::Pixels>),
     /// The side list's own menu asked for past its rows, where: what its New ▾ makes.
     SideListContext(olo_kit::Point<olo_kit::Pixels>),
     /// Table `.0` sorted by the person: by the column of that English title, and ascending
@@ -1217,6 +1217,10 @@ impl ArmadaApp {
                 "activity" => MainTab::Activity,
                 _ => MainTab::Agent,
             };
+        }
+        if cli_args.iter().any(|arg| arg == "--show-stopped") {
+            app.sidebar_show_stopped = true;
+            app.screens_message(crate::screens_tab::ScreensMsg::ShowStopped(true), cx);
         }
         // (Status as it was left; or as asked for: `--board fleet` (or `list`, `board`,
         // `jobs`), with `--tab board`, opens on the fleet. The layout lint's second look at
@@ -2163,7 +2167,9 @@ impl ArmadaApp {
     /// Unified row-kind inputs for the active project's sidebar tree (agents, terminals, and
     /// open file managers on the active host; request 143 adds screen rows here).
     fn build_side_inputs(&self, query: &olo_kit::search::Query) -> Vec<crate::sidebar_filter::TreeRowInput> {
-        use crate::sidebar_filter::{RowKey, RowKind, TreeRowInput, agent_attention_severity, agent_is_stopped, agent_matches_query, file_manager_matches_query};
+        use crate::sidebar_filter::{
+            AttentionSeverity, RowKey, RowKind, TreeRowInput, agent_attention_severity, agent_is_stopped, agent_matches_query, file_manager_matches_query, screen_is_stopped, screen_matches_query,
+        };
         let host = self.config.active_host_id.clone();
         let query_active = !query.is_empty();
         let mut out = Vec::with_capacity(self.agents.len() + self.file_managers.len());
@@ -2182,6 +2188,28 @@ impl ArmadaApp {
                 group: 0,
                 priority: agent_priority(&a.state),
                 sort_name: a.handle.clone(),
+            });
+        }
+        let owners: BTreeSet<_> = self.agents.iter().map(|a| (a.tree_id.as_str(), a.handle.as_str())).collect();
+        for listed in &self.screens {
+            let (Some(tree), Some(owner)) = (listed.tree_id.as_deref(), listed.assigned_agent.as_deref()) else { continue };
+            if !owners.contains(&(tree, owner)) {
+                continue;
+            }
+            let Some(screen) = self.screens_pane.project_screen(&listed.screen_id) else { continue };
+            let stopped = screen_is_stopped(screen);
+            out.push(TreeRowInput {
+                key: RowKey::Screen(listed.screen_id.clone()),
+                parent: Some(RowKey::Agent(owner.to_owned())),
+                kind: RowKind::Screen,
+                is_stopped: stopped,
+                is_working: false,
+                needs_attention: false,
+                attention_severity: AttentionSeverity::None,
+                matches_query: !query_active || screen_matches_query(screen, Some(owner), query),
+                group: 1,
+                priority: u8::from(stopped),
+                sort_name: listed.name.clone(),
             });
         }
         for (idx, fm) in self.file_managers.iter().filter(|f| host.as_ref() == Some(&f.host)).enumerate() {
@@ -2203,14 +2231,20 @@ impl ArmadaApp {
         out
     }
 
-    /// The list's selection put on the row of the agent shown, in the rows as drawn (or on
-    /// its nearest folded ancestor when hidden by a fold; cleared while hidden by a search
-    /// filter so the shown agent stays in the Agent tab without lighting an unrelated row).
+    fn selected_side_key(&self) -> Option<crate::sidebar_filter::RowKey> {
+        use crate::sidebar_filter::RowKey;
+        if self.tab == MainTab::Screens
+            && let Some(id) = self.screens_pane.selected_name()
+            && self.screens_pane.project_screen(&id).is_some()
+        {
+            return Some(RowKey::Screen(id));
+        }
+        self.selected_files.map(RowKey::Files).or_else(|| self.selected_agent.clone().map(RowKey::Agent))
+    }
+
+    /// Highlight the current row, or its nearest folded ancestor. A filter can hide both.
     fn keep_agent_row(&mut self) {
-        let selected_key = match self.selected_files {
-            Some(id) => Some(crate::sidebar_filter::RowKey::Files(id)),
-            None => self.selected_agent.as_ref().map(|h| crate::sidebar_filter::RowKey::Agent(h.clone())),
-        };
+        let selected_key = self.selected_side_key();
         let query_active = !olo_kit::search::Query::parse(&self.sidebar_query, crate::sidebar_filter::SIDEBAR_KEYS).is_empty();
         let view = crate::sidebar_filter::TreeView {
             rows: self.side_rows.clone(),
@@ -3014,10 +3048,19 @@ impl ArmadaApp {
         let inputs = self.build_side_inputs(&query);
         // Keep the shown agent visible in the tree when it stops so Stop doesn't make its row
         // vanish under the pointer, until the person picks another item or switches project.
-        let kept_stopped = self.selected_files.is_none().then(|| self.selected_agent.as_ref().map(|h| RowKey::Agent(h.clone()))).flatten();
+        let kept_stopped = self.selected_side_key();
         let fold_key = self.active_fold_key();
         let folded = self.sidebar_folds.get(&fold_key).cloned().unwrap_or_default();
         let view = build_tree_view(&inputs, query_active, self.sidebar_show_stopped, query_wants_stopped(&query), kept_stopped.as_ref(), &folded);
+        let screen_ids = inputs
+            .iter()
+            .filter_map(|row| match &row.key {
+                RowKey::Screen(id) => self.screens_pane.project_screen(id),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        let facets = sidebar_facets(&self.agents, &screen_ids);
+        let stopped_total = inputs.iter().filter(|row| row.is_stopped).count();
         self.side_inputs = inputs;
         self.side_rows = view.rows;
         self.side_hidden_stopped = view.hidden_stopped;
@@ -3026,9 +3069,7 @@ impl ArmadaApp {
         self.side_foldable_closed = view.foldable_closed;
         self.keep_agent_row();
 
-        let facets = sidebar_facets(&self.agents);
         self.sidebar_search.update(cx, |s, cx| s.set_facets(facets.clone(), cx));
-        let stopped_total = self.agents.iter().filter(|a| crate::sidebar_filter::agent_is_stopped(a)).count();
         let host_labels: Vec<SharedString> = self.config.hosts.iter().map(|h| SharedString::from(h.shown_label())).collect();
         let host_idx = self.config.active_host_id.as_deref().and_then(|id| self.config.hosts.iter().position(|h| h.id == id)).unwrap_or(0);
 
@@ -3260,6 +3301,12 @@ impl ArmadaApp {
                     }
                     return;
                 }
+                RowKey::Screen(id) => {
+                    if let Some(screen) = this.screens_pane.project_screen(id) {
+                        crate::screens_tab::paint_tree_screen(screen, row_meta.depth, row_meta.parent.as_ref().and_then(RowKey::as_agent), cell, g);
+                    }
+                    return;
+                }
             };
             let depth = row_meta.depth;
             let Some(agent) = this.agents.iter().find(|a| &a.handle == handle) else { return };
@@ -3404,11 +3451,19 @@ impl ArmadaApp {
                 }
                 return true;
             }
-            this.give_agent_keyboard(cx);
+            if let Some(RowKey::Screen(id)) = this.side_rows.get(row).map(|meta| &meta.key) {
+                if this.agent_list.state().single() == Some(row) && !cx.modifiers().modified() {
+                    let id = id.clone();
+                    this.open_tree_screen(&id, cx);
+                    return true;
+                }
+            } else {
+                this.give_agent_keyboard(cx);
+            }
             false
         }))
         .on_open(cx.msg_with(|_: &usize| Msg::AgentRowChosen))
-        .on_context(cx.msg_with(|(_, at): &(usize, olo_kit::Point<Pixels>)| Msg::AgentRowContext(*at)))
+        .on_context(cx.msg_with(|(row, at): &(usize, olo_kit::Point<Pixels>)| Msg::AgentRowContext(*row, *at)))
         .on_context_past_rows(cx.msg_with(|at: &olo_kit::Point<Pixels>| Msg::SideListContext(*at)));
 
         // (Right under the list's well, at its inset: New ▾, what makes a row, its menu the
@@ -4700,8 +4755,7 @@ impl View for ArmadaApp {
             "tab.vault" => self.message(Msg::SelectTab(MainTab::Vault.index()), cx),
             "tab.pool" => self.message(Msg::SelectTab(MainTab::TokenPool.index()), cx),
             "tab.screens" => self.message(Msg::SelectTab(MainTab::Screens.index()), cx),
-            "screens.stop" => self.message(Msg::Screens(crate::screens_tab::ScreensMsg::Stop), cx),
-            "screens.delete" => self.message(Msg::Screens(crate::screens_tab::ScreensMsg::Delete), cx),
+            "screens.stop" | "screens.delete" | "screens.take-control" => self.screens_menu_command(command, cx),
             "tab.activity" => self.message(Msg::SelectTab(MainTab::Activity.index()), cx),
             "term.bigger" => self.message(Msg::TerminalLook(TerminalLook::Bigger), cx),
             "term.smaller" => self.message(Msg::TerminalLook(TerminalLook::Smaller), cx),
@@ -4917,7 +4971,11 @@ impl View for ArmadaApp {
                 .collect();
             let mut head = div().flex().flex_row().items_center().gap(px(m::TIGHT)).w_full().flex_shrink_0();
             if self.side_pane.alone() {
-                head = head.child(ArrowButton::back("Show Agents").on_click(cx.msg(Msg::ShowSidebar)));
+                head = if self.tab == MainTab::Screens && self.screens_pane.compact_back_in_section {
+                    head.child(ArrowButton::back("Show Screens").on_click(cx.msg(Msg::Screens(crate::screens_tab::ScreensMsg::ShowList))))
+                } else {
+                    head.child(ArrowButton::back("Show Agents").on_click(cx.msg(Msg::ShowSidebar)))
+                };
             }
             head = head.child(MenuField::new("armada-section", names, self.tab.index()).name("Section").on_change(cx.msg_with(|i: &usize| Msg::SelectTab(*i))));
             right_workspace.flex().flex_col().gap(px(m::STACK)).child(head).child(div().flex_1().min_h_0().w_full().child(active_page))
@@ -5051,17 +5109,24 @@ impl ArmadaApp {
                 // (The row pressed, of the rows drawn: an order news has made since isn't
                 // what the person saw.)
                 let picked = self.agent_list.state().single().and_then(|idx| self.side_rows.get(idx)).map(|r| r.key.clone());
-                if let Some(crate::sidebar_filter::RowKey::Files(id)) = picked {
-                    self.show_file_manager(id, cx);
-                } else if let Some(crate::sidebar_filter::RowKey::Agent(handle)) = picked {
-                    self.selected_files = None;
-                    self.selected_agent = Some(handle);
-                    self.side_pane.show_rest();
-                    self.sync_terminal_for_selected(cx);
-                    // (The arrow keys keep the keyboard in the tree; where the window shows
-                    // one pane at a time the tree gives way to the terminal, which takes it.)
-                    self.terminal.update(cx, |t, cx| t.take_keyboard_if_none(cx));
-                    cx.invalidate();
+                use crate::sidebar_filter::RowKey;
+                match picked {
+                    Some(RowKey::Screen(id)) => self.open_tree_screen(&id, cx),
+                    Some(RowKey::Files(id)) => self.show_file_manager(id, cx),
+                    Some(RowKey::Agent(handle)) => {
+                        if self.tab == MainTab::Screens {
+                            self.handle(Msg::SelectTab(MainTab::Agent.index()), cx);
+                        }
+                        self.selected_files = None;
+                        self.selected_agent = Some(handle);
+                        self.side_pane.show_rest();
+                        self.sync_terminal_for_selected(cx);
+                        // (The arrow keys keep the keyboard in the tree; where the window shows
+                        // one pane at a time the tree gives way to the terminal, which takes it.)
+                        self.terminal.update(cx, |t, cx| t.take_keyboard_if_none(cx));
+                        cx.invalidate();
+                    }
+                    None => {}
                 }
             }
             Msg::SidebarSearched => {
@@ -5195,6 +5260,9 @@ impl ArmadaApp {
                 if was == MainTab::Pins && self.tab != MainTab::Pins {
                     self.pins_left();
                 }
+                if was == MainTab::Screens && self.tab != MainTab::Screens {
+                    self.screens_left(cx);
+                }
                 self.activity_looked(cx);
                 self.pins_looked(cx);
                 self.close_fill_sheet();
@@ -5220,7 +5288,9 @@ impl ArmadaApp {
             Msg::AgentRowChosen => {
                 // (Return or a double click: the row chosen, as a press chose it.)
                 self.handle(Msg::SelectAgentRow, cx);
-                self.give_agent_keyboard(cx);
+                if self.tab == MainTab::Agent {
+                    self.give_agent_keyboard(cx);
+                }
             }
             Msg::PaneMoved => {
                 self.persist_profile();
@@ -6574,7 +6644,11 @@ impl ArmadaApp {
                 };
                 cx.invalidate();
             }
-            Msg::AgentRowContext(at) => {
+            Msg::AgentRowContext(row, at) => {
+                if let Some(crate::sidebar_filter::RowKey::Screen(id)) = self.side_rows.get(row).map(|r| r.key.clone()) {
+                    self.tree_screen_context(&id, at, cx);
+                    return;
+                }
                 // (The row pressed is selected by then: its agent, or its file manager, is the
                 // one shown.)
                 self.handle(Msg::SelectAgentRow, cx);
@@ -6735,7 +6809,7 @@ impl ArmadaApp {
                             self.run_daemon_action(Request::VaultRemove { tree_id: tid, item_id }, olo_kit::tr!("Removed “{}” from the Vault.", title), cx);
                         }
                     }
-                    ConfirmAction::DeleteScreens { screens } => self.screens_delete(screens, cx),
+                    ConfirmAction::DeleteScreens { targets } => self.screens_delete(targets, cx),
                     ConfirmAction::CancelJobs { jobs } => {
                         let said = match jobs.as_slice() {
                             [(_, name)] => olo_kit::tr!("Cancelled the job {}.", name),
@@ -6921,13 +6995,15 @@ impl ArmadaApp {
                 olo_kit::words::tr("They leave the board.").to_owned(),
                 olo_kit::words::count(ids.len() as u64, "Dismiss 1 Item", "Dismiss {n} Items").into(),
             ),
-            (MainTab::Screens, ConfirmAction::DeleteScreens { screens }) => match screens.as_slice() {
-                [(_, shown)] => {
-                    (olo_kit::tr!("Delete the Screen “{}”?", shown), olo_kit::words::tr("Its history, its Chrome profile and what it kept go to the Trash of the account on the host.").to_owned(), olo_kit::words::tr("Delete Screen").into())
-                }
+            (MainTab::Screens, ConfirmAction::DeleteScreens { targets }) => match targets.screens.as_slice() {
+                [one] => (
+                    olo_kit::tr!("Delete the Screen “{}”?", one.shown),
+                    olo_kit::words::tr("Its history, its Chrome profile and what it kept go to the Trash of the account on the host.").to_owned(),
+                    olo_kit::words::tr("Delete Screen").into(),
+                ),
                 // (Each named, five of them and how many more, once.)
                 many => {
-                    let names: Vec<&str> = many.iter().take(5).map(|(_, shown)| shown.as_str()).collect();
+                    let names: Vec<&str> = many.iter().take(5).map(|screen| screen.shown.as_str()).collect();
                     let named = match (names.split_last(), many.len().saturating_sub(5)) {
                         (Some((last, rest)), 0) => olo_kit::tr!("{} and {}", rest.join(", "), last),
                         (_, more) => olo_kit::tr!("{} and {} more", names.join(", "), more),
@@ -8522,7 +8598,7 @@ fn fetch_snapshot(conn: &Arc<ArmadaConn>, requested_tree: Option<String>, asked:
         .or_else(|| projects::shown(&trees, makes_projects).next().map(|t| t.tree_id.clone()));
 
     let agents = match active_tree.clone() {
-        Some(tree_id) => match call(Request::AgentList { tree_id: Some(tree_id), tag: None })? {
+        Some(tree_id) => match call(Request::AgentList { tree_id: Some(tree_id), tag: None, include_screens: false })? {
             ResponseData::Agents(a) => a,
             _ => Vec::new(),
         },
@@ -8600,7 +8676,7 @@ fn fetch_project(conn: &Arc<ArmadaConn>, tree: String, asked: Option<u64>) -> Re
         }
         Ok(reply.data.unwrap_or(ResponseData::Ok))
     };
-    let agents = match call(Request::AgentList { tree_id: Some(tree.clone()), tag: None })? {
+    let agents = match call(Request::AgentList { tree_id: Some(tree.clone()), tag: None, include_screens: false })? {
         ResponseData::Agents(a) => a,
         _ => Vec::new(),
     };
@@ -13127,6 +13203,7 @@ mod projects_shown {
             let rows = app.side_rows.iter().map(|r| match &r.key {
                 crate::sidebar_filter::RowKey::Agent(handle) => handle.clone(),
                 crate::sidebar_filter::RowKey::Files(_) => "files".to_owned(),
+                crate::sidebar_filter::RowKey::Screen(id) => id.clone(),
             });
             (rows.collect(), app.shown_file_manager().is_some(), app.agent_in_front().map(str::to_owned))
         })

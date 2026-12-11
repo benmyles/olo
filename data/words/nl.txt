@@ -144,6 +144,9 @@ other: +{n}
 1 request today
 1 verzoek vandaag
 
+1 screen
+1 scherm
+
 1 second
 1 seconde
 
@@ -14979,6 +14982,9 @@ Herstelmodus hier tonen
 Show Ruler
 Liniaal tonen
 
+Show Screens
+Schermen tonen
+
 Show Shortcuts
 Sneltoetsen tonen
 
@@ -16128,6 +16134,9 @@ Intrekken
 
 Take Back…
 Terugnemen…
+
+Take Control…
+Besturing overnemen…
 
 Take Screenshot
 Schermafdruk maken

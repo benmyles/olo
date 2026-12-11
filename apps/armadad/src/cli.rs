@@ -91,7 +91,8 @@ PERSISTENT AGENT TREE (a project by its manifest):
                                                  Restore paused/drained agents (resumes via message unless swapped)
 
 AGENTS:
-  oa list [--tree TREE] [--tag TAG]              List agents with state, CPU/RAM, context% & notes
+  oa list [--tree TREE] [--tag TAG] [--json]      List agents with state, CPU/RAM, context% & notes
+                                                 JSON includes each agent and terminal's screens
   oa agent show TREE HANDLE                      One agent whole: what auto mode refused it this turn too
   oa agent add TREE HANDLE --cli CLI --cwd DIR [--model M] [--effort E] [--parent P] [--role R]
                [--kind K] [--account A] [--tag T]… [--env KEY=VALUE]… [--deny-tool NAME]…
@@ -505,13 +506,19 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
     if clean[0] != "daemon" && clean.iter().any(|w| w == "--allow-sudo") {
         eprintln!("note: --allow-sudo does nothing now: an agent may use sudo as the host account may");
     }
-    let req = match parse_request(&clean) {
+    let mut req = match parse_request(&clean) {
         Ok(r) => r,
         Err(e) => {
             eprintln!("error: {e}");
             return 2;
         }
     };
+    if json_out
+        && clean[0] == "list"
+        && let Request::AgentList { include_screens, .. } = &mut req
+    {
+        *include_screens = true;
+    }
 
     let sock = match crate::server::client_socket_path() {
         Ok(sock) => sock,
@@ -1478,11 +1485,11 @@ pub(crate) fn parse_request(args: &[String]) -> Result<Request, String> {
             }
             _ => Err("usage: oa tree list|create|get|export|up|adopt|pause|drain|restore".into()),
         },
-        Some("list") => Ok(Request::AgentList { tree_id: flag_val(args, "--tree"), tag: flag_val(args, "--tag") }),
+        Some("list") => Ok(Request::AgentList { tree_id: flag_val(args, "--tree"), tag: flag_val(args, "--tag"), include_screens: false }),
         // (Its tree's agents, of which `show_agent` shows the one.)
         Some("agent") if a(1) == Some("show") => {
             a(3).ok_or("usage: oa agent show TREE HANDLE")?;
-            Ok(Request::AgentList { tree_id: Some(a(2).ok_or("usage: oa agent show TREE HANDLE")?.into()), tag: None })
+            Ok(Request::AgentList { tree_id: Some(a(2).ok_or("usage: oa agent show TREE HANDLE")?.into()), tag: None, include_screens: false })
         }
         Some("agent") if a(1) == Some("add") || a(1) == Some("upsert") => agent_add(&args[2..]),
         Some("agent") if a(1) == Some("set") => agent_set(&args[2..]),

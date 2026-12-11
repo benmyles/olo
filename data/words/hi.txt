@@ -144,6 +144,9 @@ other: +{n} और
 1 request today
 आज 1 अनुरोध
 
+1 screen
+1 स्क्रीन
+
 1 second
 1 सेकंड
 
@@ -14979,6 +14982,9 @@ Show Rescue Here
 Show Ruler
 रूलर दिखाएँ
 
+Show Screens
+स्क्रीन दिखाएँ
+
 Show Shortcuts
 शॉर्टकट दिखाएँ
 
@@ -16128,6 +16134,9 @@ Take Back
 
 Take Back…
 वापस लें…
+
+Take Control…
+नियंत्रण लें…
 
 Take Screenshot
 स्क्रीनशॉट लें
