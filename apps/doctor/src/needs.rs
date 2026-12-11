@@ -43,3 +43,32 @@ pub const PACKAGES: &[&str] = &[
     "accountsservice",
     "google-noto-sans-cjk-vf-fonts",
 ];
+
+/// The same, by the names Arch Linux and the systems made from it
+/// (CachyOS, EndeavourOS) give them, as the Installer installs them
+/// there. No GPU's Vulkan driver: the system chose that for its hardware
+/// (CachyOS's chwd; on Arch, its installation guide).
+pub const ARCH_PACKAGES: &[&str] = &[
+    "wayland",
+    "mesa",
+    "vulkan-icd-loader",
+    "libglvnd",
+    "seatd",
+    "libdisplay-info",
+    "libinput",
+    "libwacom",
+    "pixman",
+    "lua",
+    "libgudev",
+    "kmod",
+    "pipewire",
+    "libpipewire",
+    "wireplumber",
+    "xdg-desktop-portal",
+    "polkit",
+    "networkmanager",
+    "bluez",
+    "upower",
+    "accountsservice",
+    "noto-fonts-cjk",
+];

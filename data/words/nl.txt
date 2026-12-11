@@ -24573,3 +24573,285 @@ Antwoord op ‘{}’
 
 Resize “{}”
 Duurwijziging van ‘{}’
+
+A security problem
+Een beveiligingsprobleem
+
+Arch news
+Arch-nieuws
+
+Architecture
+Architectuur
+
+Arch’s security tracker lists {} as affected and {} as the fix.
+De beveiligingstracker van Arch noemt {} als getroffen en {} als oplossing.
+
+Asking for permission…
+Toestemming vragen…
+
+CachyOS’s updater
+Updater van CachyOS
+
+CachyOS’s updater’s checks couldn’t be turned off: {}
+De controles van de CachyOS-updater konden niet worden uitgeschakeld: {}
+
+Changing the packages…
+Pakketten wijzigen…
+
+Checked after each update
+Na elke update gecontroleerd
+
+Checks once a day
+Controleert één keer per dag
+
+Clean Package Cache
+Pakketcache opschonen
+
+Clean Package Cache…
+Pakketcache opschonen…
+
+Cleaning the cache…
+Cache opschonen…
+
+Couldn’t be read
+Niet te lezen
+
+Downloading {}
+{} downloaden
+
+Downloading: {} of {}
+Downloaden: {} van {}
+
+Error: {}
+Fout: {}
+
+Fetched
+Opgehaald
+
+Fetching Arch’s security advisories…
+Beveiligingsadviezen van Arch ophalen…
+
+Fetching the repositories’ lists…
+Lijsten van de pakketbronnen ophalen…
+
+Fetching {}…
+{} ophalen…
+
+It now also changes: {}.
+Het wijzigt nu ook: {}.
+
+It now also removes: {}.
+Het verwijdert nu ook: {}.
+
+It only installed packages: nothing older to put back.
+Het installeerde alleen pakketten: er is niets ouders om terug te zetten.
+
+Its checks are off
+De controles staan uit
+
+Its packaging’s whole history
+De hele geschiedenis van de verpakking
+
+Its page on archlinux.org
+De pagina op archlinux.org
+
+Maintenance
+Onderhoud
+
+Mirror List
+Mirrorlijst
+
+Needs
+Vereist
+
+No longer in it: {}.
+Niet meer inbegrepen: {}.
+
+None now.
+Nu geen.
+
+None since the last update
+Geen sinds de laatste update
+
+None to merge
+Niets samen te voegen
+
+Not needed
+Niet nodig
+
+Nothing read yet.
+Nog niets gelezen.
+
+Nothing to clean
+Niets op te schonen
+
+Nothing to do: everything is up to date.
+Niets te doen: alles is bijgewerkt.
+
+OS Updates reads what’s installed and what each repository has.
+Systeemupdates leest wat er geïnstalleerd is en wat elke pakketbron heeft.
+
+Open OS Updates to review them.
+Open Systeemupdates om ze te bekijken.
+
+Order
+Volgorde
+
+Package cache
+Pakketcache
+
+Packages nothing needs
+Overbodige pakketten
+
+Read Arch’s news first: it says when an update needs something done by hand.
+Lees eerst het nieuws van Arch: daar staat wanneer een update handwerk vraagt.
+
+Reading Arch’s news…
+Nieuws van Arch lezen…
+
+Reading its packaging’s history…
+Geschiedenis van de verpakking lezen…
+
+Remove Packages Nothing Needs…
+Pakketten verwijderen die niets nodig heeft…
+
+Remove These Packages…
+Deze pakketten verwijderen…
+
+Remove {n} Packages Nothing Needs
+one: {n} pakket verwijderen dat niets nodig heeft
+other: {n} pakketten verwijderen die niets nodig heeft
+
+Restart Services
+Diensten herstarten
+
+Restart These Services
+Deze diensten herstarten
+
+Restarting the services…
+Diensten herstarten…
+
+Select a repository to see where its packages come from.
+Kies een pakketbron om te zien waar de pakketten vandaan komen.
+
+Select a row to see what it is and what can be done.
+Kies een rij om te zien wat het is en wat er kan.
+
+Settings files
+Instellingenbestanden
+
+Since the review
+Sinds het nakijken
+
+The cache was cleaned: {} freed.
+De cache is opgeschoond: {} vrijgemaakt.
+
+The cache wasn’t cleaned: {}
+De cache is niet opgeschoond: {}
+
+The installed packages can’t be read: {}
+De geïnstalleerde pakketten zijn niet te lezen: {}
+
+The kernel was updated: restart to use it
+De kernel is bijgewerkt: herstart om hem te gebruiken
+
+The mirrors have newer lists than when you reviewed it.
+De mirrors hebben nieuwere lijsten dan toen u het nakeek.
+
+The news couldn’t be read: {}
+Het nieuws is niet te lezen: {}
+
+The update has changed since you reviewed it
+De update is veranderd sinds u hem nakeek
+
+These services still run libraries the update replaced: {}. Restart them from Maintenance, or restart the computer.
+Deze diensten gebruiken nog bibliotheken die de update heeft vervangen: {}. Herstart ze vanuit Onderhoud, of herstart de computer.
+
+Trust this packager’s key?
+De sleutel van deze verpakker vertrouwen?
+
+Turn Off Its Checks
+De controles uitschakelen
+
+Turning off CachyOS’s updater’s checks…
+Controles van de CachyOS-updater uitschakelen…
+
+Waiting for your answer
+Wacht op uw antwoord
+
+Warning: {}
+Waarschuwing: {}
+
+What Changed
+Wat er veranderd is
+
+cache
+cache
+
+fetched {}
+opgehaald {}
+
+pacman asks this before changing anything.
+pacman vraagt dit voordat het iets wijzigt.
+
+pacman couldn’t be asked: {}
+pacman kon niet worden gevraagd: {}
+
+pacman keeps every package it downloads, to go back to an older version without downloading it. Cleaning keeps the newest {} versions of each installed package.
+pacman bewaart elk pakket dat het downloadt, om zonder downloaden terug te gaan naar een oudere versie. Opschonen bewaart de nieuwste {} versies van elk geïnstalleerd pakket.
+
+pacman.conf names no repositories.
+pacman.conf noemt geen pakketbronnen.
+
+pacman’s settings (/etc/pacman.conf) can’t be read: {}
+De instellingen van pacman (/etc/pacman.conf) zijn niet te lezen: {}
+
+{n} More Advisories
+one: Nog {n} advies
+other: Nog {n} adviezen
+
+{n} Packages
+one: {n} pakket
+other: {n} pakketten
+
+{n} files to merge
+one: {n} bestand om samen te voegen
+other: {n} bestanden om samen te voegen
+
+{n} of them fix security problems. Open OS Updates to review them.
+one: {n} daarvan lost een beveiligingsprobleem op. Open Systeemupdates om ze te bekijken.
+other: {n} daarvan lossen beveiligingsproblemen op. Open Systeemupdates om ze te bekijken.
+
+{n} run replaced libraries
+one: {n} gebruikt vervangen bibliotheken
+other: {n} gebruiken vervangen bibliotheken
+
+{n} services restarted.
+one: {n} dienst herstart.
+other: {n} diensten herstart.
+
+{n} since the last update
+one: {n} sinds de laatste update
+other: {n} sinds de laatste update
+
+{n} updates are waiting
+one: {n} update wacht
+other: {n} updates wachten
+
+{} can go
+{} kan weg
+
+{} couldn’t be restarted: {}
+{} kon niet worden herstart: {}
+
+{} of {} (a package in two repositories comes from the earlier one)
+{} van {} (een pakket in twee pakketbronnen komt uit de eerste)
+
+{} repositories, searched in this order, as /etc/pacman.conf lists them.
+{} pakketbronnen, in deze volgorde doorzocht, zoals /etc/pacman.conf ze noemt.
+
+{} {} isn’t in pacman’s cache any more.
+{} {} staat niet meer in de cache van pacman.
+
+{} {} isn’t in pacman’s cache, so it can’t be reinstalled.
+{} {} staat niet in de cache van pacman en kan dus niet opnieuw worden geïnstalleerd.

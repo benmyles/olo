@@ -5606,6 +5606,115 @@ their host's"):
   `tools/build-ghostty-vt.sh` (Zig 0.15+, `ghostty` commit
   `6d244209978e599277904ff3ced7b8a2ebcc528d`, MIT), tracked in Git LFS.
 
+### Olo on CachyOS: what was found trying it there (2026-12-11)
+
+- **PackageKit's alpm backend names an architecture Fedora's never
+  does.** CachyOS builds its repositories for `x86_64_v3` and
+  `x86_64_v4`, and an arch-independent package is `any`
+  (`noto-fonts-cjk;20240730-1;any;installed`,
+  `wayland;1.26.0-1.1;x86_64_v4;installed`). `packages::native` took
+  only `x86_64` and `noarch`, so the Installer would have stopped at
+  "not in any repository: wayland, mesa, …" (16 of its 22 packages;
+  found before a run, by resolving them on this computer). Ask the daemon itself before trusting a
+  name: Resolve over D-Bus from the system Python (`dbus` and `gi` are
+  there; no `pkcon` on CachyOS), filter 4 for installed.
+- **PackageKit there resolves but can't install.** Its alpm backend
+  (1.4.1, `pk-alpm-config.c`) turns `Architecture = auto` into
+  `uname -m` alone; CachyOS's patched pacman takes `auto` to include
+  `x86_64_v3`/`x86_64_v4`. Installing `just` (only the `x86_64_v4`
+  build is offered) failed with a list of every installed v4 package
+  "…: package architecture is not valid (300)". An explicit
+  `Architecture = x86_64,x86_64_v3,x86_64_v4` for PackageKit isn't a
+  way round: it puts the whole value into the mirrors' `$arch`. So Olo
+  installs with pacman on Arch. Try one without changing anything:
+  `PackageKitGlib` from the system Python, `install_packages` with the
+  SIMULATE flag.
+- **The release built on Fedora runs here unchanged** (v2026.12.10.2:
+  `ldd` of every binary, and a whole desktop in a test session from
+  its `bin`). For a test session from an unpacked release, link its
+  `bin` as `debug` in a folder of your own and give that as
+  `CARGO_TARGET_DIR`, with `TSESSION_TREE_ONLY=1`.
+- **The lock screen's PAM service** is `password-auth` on Fedora;
+  Arch has none, so `auth::service` takes `login`, the stack swaylock
+  and gtklock use there too.
+- **Helpers are in `/usr/lib`, not `/usr/libexec`** (bluetoothd,
+  xdg-desktop-portal, polkit's agent helper); `/usr/lib64` is a link
+  to `/usr/lib`, so paths there still resolve.
+- **CachyOS sets `vm.swappiness` to 150 from a udev rule**
+  (`/usr/lib/udev/rules.d/30-zram.rules`, cachyos-settings), as its
+  zram swap starts, which is after systemd-sysctl has read
+  `/etc/sysctl.d`: a sysctl file alone is undone at every start. Its
+  own `70-cachyos-settings.conf` says 100; what runs is 150. A later
+  udev rule (Olo's `99-olo-swappiness.rules`) sets it last.
+- **`/boot` is mode 700** there, so nothing run as the person can see
+  the start-up images or boot entries (`ls /boot`: permission denied);
+  read the boot loader's settings in `/etc/default` instead (GRUB's on
+  this computer, `GRUB_CMDLINE_LINUX_DEFAULT` holding Arch's arguments
+  and `GRUB_CMDLINE_LINUX` empty), and its kernel's package from
+  `/usr/lib/modules/$(uname -r)/pkgbase` (`linux-zen`). Its mkinitcpio
+  has Plymouth's hook already; its command line has `quiet` but no
+  `splash`.
+- **pacman plans without root.** `pacman -Sup --print-format
+  '%n|%v|%r|%s' --dbpath COPY --logfile /dev/null` prints what `-Syu`
+  would do, as the person, given a folder whose `local` is a link to
+  pacman's and whose `sync` holds the lists (OS Updates' copy,
+  `~/.cache/olo/pacman`, so a check never leaves pacman's own lists
+  newer than its packages: a partial upgrade). Its `%s` is the
+  download, not the installed size. `-Rnsp` refuses ("'--nosave' and
+  '--print' may not be used together"): plan a removal with `-Rsp`.
+- **cachy-update is arch-update** (`/usr/share/arch-update/lib`): a
+  user timer, `arch-update.timer`, and a tray started from
+  `/etc/xdg/autostart` with no `OnlyShowIn` (Olo's session doesn't run
+  autostart files). OS Updates' Maintenance offers to turn the timer
+  off; Olo's own check (`olo-updates --check`, every 12 hours from the
+  session) tells of updates then.
+- **Arch's security tracker and packaging histories** (2026-12-11):
+  `https://security.archlinux.org/issues/all.json` is every group
+  (2,444, 900 KB): `packages`, `status`, `severity` (Critical, High,
+  Medium, Low, Unknown), `type`, `affected`, `fixed` (null while
+  Vulnerable), `issues` (CVEs), `advisories` (ASAs). Arch's GitLab
+  answers a package base's commits with no account
+  (`api/v4/projects/archlinux%2Fpackaging%2Fpackages%2FBASE/repository/commits`).
+  CachyOS's packaging is `CachyOS/CachyOS-PKGBUILDS` (branch `master`,
+  a folder a base) only for what it packages itself (`bash` in
+  `cachyos-znver4`, `5.3.20-3`); its rebuilds of Arch's (`apache`
+  `2.4.72-1.1` in `cachyos-extra-znver4`) aren't there and are Arch's.
+  GitHub gives 60 requests an hour without an account.
+- **A made-up Arch for pacman -U** (2026-12-11): pacman reads
+  pacman.conf's `CacheDir` (and `DBPath`, `LogFile`) under `--root`, so
+  in a made-up root's pacman.conf write `/var/cache/pacman/pkg/`, not
+  the root's whole path (it would be doubled). To run Undo or Reinstall
+  for real with no root, point `OLO_PACMAN` at a script that runs `-U`
+  as `unshare -r pacman --config ROOT/etc/pacman.conf --root ROOT
+  --dbpath ROOT/var/lib/pacman --logfile ROOT/var/log/pacman.log
+  --hookdir ROOT/etc/pacman.d/hooks --noscriptlet --disable-sandbox
+  "$@"` and passes anything else to `/usr/bin/pacman`.
+- **pacman on a terminal, asking** (pacman 7, 2026-12-11): its
+  questions go to stderr as `:: … [Y/n] ` with no line end, then
+  `ESC[?25h` whatever `--color` says (and `ESC[?25l` before its first
+  line); it reads the answer from stdin. In a terminal with no width it
+  takes 80 columns: with VerbosePkgLists (CachyOS's default) a short
+  list is its table (`Package (1)  Old Version  Net Change`, a blank
+  line, rows, a blank line), a long one doesn't fit ("insufficient
+  columns available for table display") and is `Packages (N)
+  name-ver-rel …`, wrapped onto lines that start with spaces: both
+  happen on the same computer. "Total Download Size" (what
+  isn't cached) comes before the question. Downloads go to a
+  `download-XXXXXX` folder in the cache, made as DownloadUser; old ones
+  from runs that were stopped stay there. To watch the real pacman ask
+  without root: `unshare -r pacman --dbpath COPY --cachedir DIR -Su`
+  against a copy of `/var/lib/pacman/sync` (and a link to `local`),
+  answering n. A list refresh (`-Sy`) can't run that way: DownloadUser
+  can't be changed to, and without it pacman's keyring, owned by nobody
+  in the namespace, calls every signature invalid.
+- **To try OS Updates' Arch side headless**, give it a made-up root:
+  `OLO_PACMAN_ROOT=DIR` (an `etc/pacman.conf` with `SigLevel = Never`
+  and `file://` servers, a copy of `/var/lib/pacman/local`, the lists,
+  `etc/os-release`), `OLO_PACMAN=` a stand-in that prints `-Syu`'s
+  lines and runs `/usr/bin/pacman` for the rest, and
+  `OLO_UPDATES_HELPER=direct`. `olo-xdg`'s `what_olos_apps_open` fails
+  on this computer whatever the change: WPS Office claims .docx here.
+
 ## Rex over a slow link, tried here (2026-11-22)
 
 - **The rig** is `tools/dev/rex-slow`: `rig.py` starts a scratch Rex

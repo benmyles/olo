@@ -13,8 +13,18 @@ use std::path::{Path, PathBuf};
 
 use crate::fix::{Step, UnitAction};
 
-/// Its PAM services (/etc/pam.d), by name.
+/// Its PAM services (/etc/pam.d), by name: Fedora's (with its
+/// password-auth, postlogin and SELinux's modules), and Arch's (with its
+/// system-local-login, as SDDM's are), which [`pam`] chooses between.
 pub const PAM: &[(&str, &str)] = &[("olo-login", include_str!("../../../data/pam/olo-login")), ("olo-login-greeter", include_str!("../../../data/pam/olo-login-greeter"))];
+pub const PAM_ARCH: &[(&str, &str)] = &[("olo-login", include_str!("../../../data/pam/arch/olo-login")), ("olo-login-greeter", include_str!("../../../data/pam/arch/olo-login-greeter"))];
+
+/// The PAM services for the system under `fs`: Fedora's stacks are
+/// nowhere else, and a service that includes one that isn't there lets
+/// no one in.
+pub fn pam(fs: &Path) -> &'static [(&'static str, &'static str)] {
+    if crate::distro::of(fs) == crate::distro::System::Arch { PAM_ARCH } else { PAM }
+}
 /// Its PAM services no longer: the login screen logs in by the password
 /// alone (it opens the keyring; a face or a fingerprint left it locked).
 pub const PAM_GONE: &[&str] = &["olo-login-face", "olo-login-fingerprint"];
@@ -65,7 +75,7 @@ pub fn steps(bin: &Path, share: &Path, instead: Option<&str>) -> Vec<Step> {
             steps.push(Step::CopyTree { from: share.join(d), to: PathBuf::from(SHARE).join(d), mode: 0o644 });
         }
     }
-    for (name, text) in PAM {
+    for (name, text) in pam(Path::new("/")) {
         steps.push(Step::WriteFile { path: PathBuf::from("/etc/pam.d").join(name), content: (*text).to_owned(), mode: 0o644 });
     }
     for name in PAM_GONE {
@@ -173,7 +183,7 @@ pub fn stale(fs: &Path, bin: &Path) -> Vec<&'static str> {
         old.push(SERVICE);
     }
     let pam = fs.join("etc/pam.d");
-    if PAM.iter().any(|(name, text)| std::fs::read_to_string(pam.join(name)).is_ok_and(|t| t != *text)) || PAM_GONE.iter().any(|name| pam.join(name).exists()) {
+    if self::pam(fs).iter().any(|(name, text)| std::fs::read_to_string(pam.join(name)).is_ok_and(|t| t != *text)) || PAM_GONE.iter().any(|name| pam.join(name).exists()) {
         old.push("its PAM services");
     }
     old
@@ -195,6 +205,35 @@ mod tests {
         // The unit before the hand-over moved to systemd.
         std::fs::write(&unit, UNIT.replace("OnFailure=gdm.service sddm.service", "OnFailure=plymouth-quit.service")).unwrap();
         assert_eq!(stale(&fs, &bin), [SERVICE]);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// On Arch, the PAM services are Arch's (its system-local-login, as
+    /// SDDM's): Fedora's include password-auth and postlogin, which Arch
+    /// hasn't, and would let no one in. Fedora's there are stale, and
+    /// the fix writes Arch's.
+    #[test]
+    fn arch_gets_pam_services_of_its_own() {
+        let base = std::path::PathBuf::from(format!("/var/tmp/olo-doctor-pam-arch-{}", std::process::id()));
+        let (fs, bin) = (base.join("fs"), base.join("bin"));
+        std::fs::create_dir_all(fs.join("etc/pam.d")).unwrap();
+        std::fs::create_dir_all(&bin).unwrap();
+        std::fs::write(fs.join("etc/os-release"), "ID=cachyos\nID_LIKE=arch\n").unwrap();
+        assert_eq!(pam(&fs), PAM_ARCH);
+        for (name, text) in PAM_ARCH {
+            assert!(!text.contains("password-auth") && !text.contains("postlogin") && !text.contains("pam_selinux"), "{name}");
+        }
+        assert!(PAM_ARCH[0].1.lines().any(|l| l.split_whitespace().collect::<Vec<_>>() == ["auth", "include", "system-local-login"]));
+        for (name, text) in PAM {
+            std::fs::write(fs.join("etc/pam.d").join(name), text).unwrap();
+        }
+        assert_eq!(stale(&fs, &bin), ["its PAM services"], "Fedora's on Arch");
+        for (name, text) in PAM_ARCH {
+            std::fs::write(fs.join("etc/pam.d").join(name), text).unwrap();
+        }
+        assert!(stale(&fs, &bin).is_empty());
+        std::fs::write(fs.join("etc/os-release"), "ID=fedora\n").unwrap();
+        assert_eq!(pam(&fs), PAM);
         let _ = std::fs::remove_dir_all(&base);
     }
 

@@ -8502,6 +8502,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "olo-pacman"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "libc",
+ "olo-net",
+ "olo-pqc",
+ "olo-pty",
+ "quick-xml 0.42.0",
+ "rustls",
+ "serde",
+ "serde_json",
+ "tar",
+ "ureq",
+ "zstd 0.14.3",
+]
+
+[[package]]
 name = "olo-palette"
 version = "0.1.0"
 dependencies = [
@@ -9611,6 +9629,7 @@ dependencies = [
  "olo-kit",
  "olo-kit-base",
  "olo-net",
+ "olo-pacman",
  "olo-pqc",
  "olo-system",
  "olo-theme",

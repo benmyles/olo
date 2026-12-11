@@ -8112,3 +8112,94 @@ Move “{}”
 New Event “{}”
 Reply to “{}”
 Resize “{}”
+A security problem
+Arch news
+Architecture
+Arch’s security tracker lists {} as affected and {} as the fix.
+Asking for permission…
+CachyOS’s updater
+CachyOS’s updater’s checks couldn’t be turned off: {}
+Changing the packages…
+Checked after each update
+Checks once a day
+Clean Package Cache
+Clean Package Cache…
+Cleaning the cache…
+Couldn’t be read
+Downloading {}
+Downloading: {} of {}
+Error: {}
+Fetched
+Fetching Arch’s security advisories…
+Fetching the repositories’ lists…
+Fetching {}…
+It now also changes: {}.
+It now also removes: {}.
+It only installed packages: nothing older to put back.
+Its checks are off
+Its packaging’s whole history
+Its page on archlinux.org
+Maintenance
+Mirror List
+Needs
+No longer in it: {}.
+None now.
+None since the last update
+None to merge
+Not needed
+Nothing read yet.
+Nothing to clean
+Nothing to do: everything is up to date.
+OS Updates reads what’s installed and what each repository has.
+Open OS Updates to review them.
+Order
+Package cache
+Packages nothing needs
+Read Arch’s news first: it says when an update needs something done by hand.
+Reading Arch’s news…
+Reading its packaging’s history…
+Remove Packages Nothing Needs…
+Remove These Packages…
+Remove {n} Packages Nothing Needs
+Restart Services
+Restart These Services
+Restarting the services…
+Select a repository to see where its packages come from.
+Select a row to see what it is and what can be done.
+Settings files
+Since the review
+The cache was cleaned: {} freed.
+The cache wasn’t cleaned: {}
+The installed packages can’t be read: {}
+The kernel was updated: restart to use it
+The mirrors have newer lists than when you reviewed it.
+The news couldn’t be read: {}
+The update has changed since you reviewed it
+These services still run libraries the update replaced: {}. Restart them from Maintenance, or restart the computer.
+Trust this packager’s key?
+Turn Off Its Checks
+Turning off CachyOS’s updater’s checks…
+Waiting for your answer
+Warning: {}
+What Changed
+cache
+fetched {}
+pacman asks this before changing anything.
+pacman couldn’t be asked: {}
+pacman keeps every package it downloads, to go back to an older version without downloading it. Cleaning keeps the newest {} versions of each installed package.
+pacman.conf names no repositories.
+pacman’s settings (/etc/pacman.conf) can’t be read: {}
+{n} More Advisories
+{n} Packages
+{n} files to merge
+{n} of them fix security problems. Open OS Updates to review them.
+{n} run replaced libraries
+{n} services restarted.
+{n} since the last update
+{n} updates are waiting
+{} can go
+{} couldn’t be restarted: {}
+{} of {} (a package in two repositories comes from the earlier one)
+{} repositories, searched in this order, as /etc/pacman.conf lists them.
+{} {} isn’t in pacman’s cache any more.
+{} {} isn’t in pacman’s cache, so it can’t be reinstalled.
