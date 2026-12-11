@@ -20679,8 +20679,14 @@ restaure
 root, with sudo as {}
 root, avec sudo en tant que {}
 
+running
+en marche
+
 running again
 de nouveau en marche
+
+running in {}
+en marche dans {}
 
 sav, sv2
 sav, sv2

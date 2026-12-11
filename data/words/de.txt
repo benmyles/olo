@@ -20679,8 +20679,14 @@ stellt wieder her
 root, with sudo as {}
 root, über sudo als {}
 
+running
+läuft
+
 running again
 läuft wieder
+
+running in {}
+läuft in {}
 
 sav, sv2
 sav, sv2

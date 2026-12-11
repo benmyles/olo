@@ -6859,7 +6859,9 @@ remove {n} packages
 removed
 restoring
 root, with sudo as {}
+running
 running again
+running in {}
 sav, sv2
 scx_lavd, made for a computer someone is sitting at: what it judges is being waited for runs first, with builds and other long work around it. It gives a program's priority little weight, and under heavy work the window server waited for the processor three times as long as with the kernel's own. It is loaded over the kernel's own, which takes over again by itself if LAVD ever stops.
 server rejected all {} key(s) offered by SSH agent

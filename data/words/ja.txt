@@ -20584,8 +20584,14 @@ restoring
 root, with sudo as {}
 root（{} のsudo経由）
 
+running
+実行中
+
 running again
 再び実行中
+
+running in {}
+{}で実行中
 
 sav, sv2
 sav, sv2

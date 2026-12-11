@@ -4,6 +4,14 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 (images are stored with Git LFS; run `git lfs pull` after cloning).
 `tools/journal_html.py` builds the whole of it as one page to share.
 
+## 2026-12-11
+
+### Armada: live terminals show a green dot and running status
+
+*00:17* — Personal terminals now show a green dot while live in the sidebar, header, and Fleet, while active agents keep the turning ring. The sub-line reads running in the project's root folder (term-1) and running in docs when opened in a subfolder (term-docs). Requests 146 and 147.
+
+![Armada: live terminals show a green dot and running status](2026-12-11/001724-armada-live-terminals-show-a-green-dot-and-runni.png)
+
 ## 2026-12-10
 
 ### Olo Agent Armada: project sidebar filter, tree folding, and stopped-row hiding

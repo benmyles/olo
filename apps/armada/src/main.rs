@@ -674,6 +674,12 @@ struct ArmadaApp {
     call_trouble: Option<String>,
     /// Where the copy of the terminal shown stands with its host ([`term_sync`]).
     term_sync: term_sync::TermSync,
+    /// The agent terminal currently attached on the active presence channel (`(tree_id, handle,
+    /// conn, weak_conn)`): detached when switching away so unviewed agents stop streaming PTYs.
+    attached_agent: Option<(String, String, u64, std::sync::Weak<ArmadaConn>)>,
+    /// Monotonic view counter sent on agent `PtyAttach` and `PtyDetach` so out-of-order RPCs
+    /// across separate connections never drop the currently shown terminal.
+    agent_attach_seq: u64,
     /// The resize of the terminal shown asked of its host and not yet answered, by its
     /// number, and the size wanted meanwhile: one at a time, a drag's latest size asked
     /// when the last is answered (each is a repaint of its program, and of every window
@@ -917,7 +923,7 @@ impl ArmadaApp {
     /// its settings and Activity's places in `files`.
     fn with_files(saved: Option<SavedWindowState>, settings: Settings, files: AppFiles, cx: &mut Cx<Self>) -> Self {
         let Settings { config, unread: settings_unread } = settings;
-        let typing_conn: TypingConn = Arc::new((olo_sync::Mutex::new(None), olo_sync::Condvar::new()));
+        let typing_conn = TypingSlot::new();
         let typing_lost = cx.messenger();
         let pty_tx = pty_writer(typing_conn.clone(), move |told| {
             typing_lost.send(Msg::Typing(told));
@@ -1038,6 +1044,8 @@ impl ArmadaApp {
             countdown_timer: None,
             call_trouble: None,
             term_sync: term_sync::TermSync::default(),
+            attached_agent: None,
+            agent_attach_seq: 0,
             resizing: None,
             resize_asks: 0,
             resize_wanted: None,
@@ -1400,9 +1408,7 @@ impl ArmadaApp {
     }
 
     fn typing_through_conn(&mut self) {
-        let (slot, changed) = &*self.typing_conn;
-        *slot.lock().unwrap_or_else(|e| e.into_inner()) = self.conn.clone().map(|conn| (conn, self.host_key()));
-        changed.notify_all();
+        self.typing_conn.set(self.conn.clone().map(|conn| (conn, self.host_key())));
         self.keys_conn += 1;
         self.keys_tries = 0;
         self.open_keys_channel();
@@ -2292,8 +2298,26 @@ impl ArmadaApp {
         self.agents.iter().find(|a| a.handle == sel).cloned()
     }
 
+    fn next_agent_attach_seq(&mut self) -> u64 {
+        self.agent_attach_seq += 1;
+        self.agent_attach_seq
+    }
+
+    /// Detaches any previously attached agent terminal on the active presence channel so the
+    /// daemon stops sending PTY output for an agent no longer shown here.
+    fn detach_agent_pty(&mut self) {
+        let Some((tree_id, handle, present, weak)) = self.attached_agent.take() else { return };
+        let Some(conn) = weak.upgrade() else { return };
+        let view_seq = Some(self.next_agent_attach_seq());
+        olo_kit::app_kit::pool::run(move || {
+            let _ = conn.call(Request::PtyDetach { tree_id, handle, present, view_seq });
+        })
+        .detach();
+    }
+
     fn sync_terminal_for_selected(&mut self, cx: &mut Cx<Self>) {
         let Some(agent) = self.current_agent() else {
+            self.detach_agent_pty();
             self.term_sync.show(None);
             self.terminal.update(cx, |t, cx| {
                 t.set_lock(Lock::Open, cx);
@@ -2308,6 +2332,7 @@ impl ArmadaApp {
         // output written over the last one's screen.)
         let another = self.term_sync.show(Some((agent.tree_id.clone(), agent.handle.clone())));
         if another {
+            self.detach_agent_pty();
             self.resize_wanted = None;
         }
         self.terminal.update(cx, |t, cx| {
@@ -2331,6 +2356,18 @@ impl ArmadaApp {
         };
         let tree_id = agent.tree_id.clone();
         let handle = agent.handle.clone();
+        let present = self.people.channel();
+        if let Some((old_tree, old_handle, old_present, _)) = &self.attached_agent
+            && (*old_tree != tree_id || *old_handle != handle || Some(*old_present) != present)
+        {
+            self.detach_agent_pty();
+        }
+        let view_seq = if let Some(ch) = present {
+            self.attached_agent = Some((tree_id.clone(), handle.clone(), ch, Arc::downgrade(&conn)));
+            Some(self.next_agent_attach_seq())
+        } else {
+            None
+        };
         let messenger = cx.messenger();
         let from_conn = Arc::downgrade(&conn);
         let from = from_conn.clone();
@@ -2345,7 +2382,7 @@ impl ArmadaApp {
         let (tree, who) = (tree_id.clone(), handle.clone());
         cx.work(
             move || match conn
-                .call_reply(Request::PtyAttach { tree_id: tree_id.clone(), handle: handle.clone(), cols, rows, present: None })
+                .call_reply(Request::PtyAttach { tree_id: tree_id.clone(), handle: handle.clone(), cols, rows, present, view_seq })
                 .map(|reply| if reply.ok { Ok(reply.data.unwrap_or(ResponseData::Ok)) } else { Err((reply.error_code.unwrap_or_default(), reply.error.unwrap_or_else(|| olo_kit::words::tr("daemon error").into()))) })
             {
                 // (No answer at all: the connection's trouble, on the status line in a
@@ -3170,12 +3207,12 @@ impl ArmadaApp {
                 match hoisted_sev {
                     AttentionSeverity::Error => StatusMark::Error,
                     AttentionSeverity::Warning => StatusMark::Warning,
-                    AttentionSeverity::None => state_mark(&agent.state),
+                    AttentionSeverity::None => agent_state_mark(agent),
                 }
             } else if agent.cut_off.is_some() && agent.state.is_live() {
                 StatusMark::Error
             } else {
-                state_mark(&agent.state)
+                agent_state_mark(agent)
             };
             paint_status_mark(g, point(mark_x0 + px(4.0), y1), 8.0, st_mark, if cell.selected { p.list_selected_background } else { p.document_background });
 
@@ -3225,10 +3262,11 @@ impl ArmadaApp {
                 (fold_summary_fit(summary, sub_max), fold_summary_line(summary), true)
             } else {
                 let typing = if is_warn || failed { None } else { people::typing_said(this.people.typing(&agent.tree_id, &agent.handle)) };
+                let project_root = this.trees.iter().find(|t| t.tree_id == agent.tree_id).map(|t| t.root_cwd.as_str());
                 match typing {
                     Some(typing) => (typing.clone(), typing, true),
                     None => {
-                        let (line, stands) = agent_line(agent);
+                        let (line, stands) = agent_line_in(agent, project_root);
                         (line.clone(), line, stands)
                     }
                 }
@@ -3246,7 +3284,7 @@ impl ArmadaApp {
             style::label_fit_words(g, text_x, y2, style::Align::Left, sub_drawn, style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL), sub_color, sub_max);
 
             let with = if here.is_empty() { String::new() } else { format!(" {}", olo_kit::tr!("with {}", here.iter().map(|s| s.name.as_ref()).collect::<Vec<&str>>().join(", "))) };
-            let state = if stands_in { format!("{} · ", state_word(&agent.state)) } else { String::new() };
+            let state = if stands_in { format!("{} · ", agent_state_word(agent)) } else { String::new() };
             let fold_tag = if row_meta.folded { " (folded)" } else { "" };
             cell.say(format!("{} {} {state}{}{with}{fold_tag}", agent.handle, badge_text, sub_said));
         })
@@ -3707,7 +3745,7 @@ impl ArmadaApp {
         if self.back_in_page() {
             title_left = title_left.child(ArrowButton::back("Show Agents").on_click(cx.msg(Msg::ShowSidebar)));
         }
-        title_left = title_left.child(status_mark_el(state_mark(&agent.state), p.panel_background)).child(StringView::new(agent.handle.clone()).bold(true).height(HEAD_ROW)).child(armada_pill(
+        title_left = title_left.child(status_mark_el(agent_state_mark(&agent), p.panel_background)).child(StringView::new(agent.handle.clone()).bold(true).height(HEAD_ROW)).child(armada_pill(
             program_word(&agent),
             true,
             false,
@@ -5688,7 +5726,17 @@ impl ArmadaApp {
                         self.connection_error = None;
                         self.call_trouble = None;
                         // (Nothing asked or told of the terminal shown over the last connection
-                        // holds: asked for again over this one, what it pushes meanwhile kept.)
+                        // holds: asked for again over this one, what it pushes meanwhile kept.
+                        // Record this connection's presence channel from `heard` before
+                        // `apply_snapshot` attaches the first agent so `PtyAttach` names it.)
+                        self.attached_agent = None;
+                        self.people.gone();
+                        if let Some(conn) = heard.iter().find_map(|p| match p {
+                            ServerPush::Present { conn } => Some(*conn),
+                            _ => None,
+                        }) {
+                            self.people.present(conn);
+                        }
                         self.term_sync.connected_again();
                         (self.resizing, self.resize_wanted) = (None, None);
                         self.apply_snapshot(payload.snapshot, true, cx);
@@ -5821,6 +5869,7 @@ impl ArmadaApp {
                     // (Who was here is no longer known to be: the next connection says.)
                     self.presence_out = None;
                     self.place_said = None;
+                    self.attached_agent = None;
                     self.people.gone();
                     self.people_changed();
                     cx.invalidate();
@@ -6054,6 +6103,15 @@ impl ArmadaApp {
                     self.people.present(conn);
                     // (A job's terminal shown live is attached again on this channel.)
                     self.jobs_pane.channel_changed();
+                    // (If the shown agent attached before `Present` arrived, e.g. in a test or
+                    // a late channel open, re-attach on this channel so scoped PTY pushes flow.)
+                    if let Some(agent) = self.current_agent()
+                        && agent.state.is_live()
+                        && self.attached_agent.as_ref().is_none_or(|(t, h, c, _)| *t != agent.tree_id || *h != agent.handle || *c != conn)
+                    {
+                        self.term_sync.connected_again();
+                        self.sync_terminal_for_selected(cx);
+                    }
                     self.people_changed();
                     cx.invalidate();
                 }
@@ -6841,110 +6899,440 @@ enum TypingTold {
 }
 
 /// The connection the app's one writer of terminal input types through: whichever the app
-/// has now, with the host it is to ([`ArmadaApp::host_key`]), none between two. The writer
-/// waits here for one.
-type TypingConn = Arc<(olo_sync::Mutex<Option<(Arc<ArmadaConn>, String)>>, olo_sync::Condvar)>;
+/// has now, with the host it is to ([`ArmadaApp::host_key`]), none between two. Updating it
+/// wakes the writer thread immediately so pending keys flush onto the new connection.
+struct TypingSlot {
+    conn: olo_sync::Mutex<Option<(Arc<ArmadaConn>, String)>>,
+    wake: olo_sync::Mutex<Option<std::sync::mpsc::Sender<WriterEvent>>>,
+}
+
+impl TypingSlot {
+    fn new() -> TypingConn {
+        Arc::new(Self { conn: olo_sync::Mutex::new(None), wake: olo_sync::Mutex::new(None) })
+    }
+
+    fn set(&self, next: Option<(Arc<ArmadaConn>, String)>) {
+        *self.conn.lock().unwrap_or_else(|e| e.into_inner()) = next;
+        if let Some(tx) = self.wake.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+            let _ = tx.send(WriterEvent::ConnChanged);
+        }
+    }
+
+    fn get(&self) -> Option<(Arc<ArmadaConn>, String)> {
+        self.conn.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    fn attach_wake(&self, tx: std::sync::mpsc::Sender<WriterEvent>) {
+        *self.wake.lock().unwrap_or_else(|e| e.into_inner()) = Some(tx);
+    }
+}
+
+type TypingConn = Arc<TypingSlot>;
+
+/// Events handled by the pipelined terminal input writer (`pty_writer`).
+enum WriterEvent {
+    Input(PtyWrite),
+    ConnChanged,
+    Reply(u64, Box<olo_armada_proto::RpcReply>),
+    Broken(u64),
+    Quit,
+}
 
 /// How long what was typed waits for a connection that takes it before it is given up
 /// and said (a daemon being updated is back in a second or two; a host gone is gone).
 const TYPING_WAITS: std::time::Duration = std::time::Duration::from_secs(20);
 
-/// The app's one writer of terminal input, for as long as the app runs: what is typed is
-/// sent in the order it was typed, one write after another, and what was typed while a
-/// write was on its way goes in the next as one. Each is numbered, and one whose answer
-/// never came (the host's daemon being updated, the connection gone and made again) is
-/// sent again, on the connection there is then, until it is taken: the daemon writes a
-/// number once, so nothing typed is lost, doubled or out of order. (A task a key, as it
-/// was at first, let two requests race: "ech ohlelo". A writer a connection, as it was
-/// next, let the one before and the one after a reconnect race, and dropped what failed:
-/// "wxy-eznd", typing through an update.) `lost` is called when what was typed couldn't
-/// be sent in [`TYPING_WAITS`]: it and what waited behind it are given up.
+/// How long an open pipelined stream may go without answering its oldest unacknowledged
+/// write before the writer assumes the stream broke, opens a new one, and resends every
+/// unacknowledged `seq` in order: `clamp(max(6 * srtt, 4 * srtt + 1 s), 2 s, 10 s)` (with a
+/// 4 s floor while the first reply on a newly opened remote bridge is pending). Keys go out
+/// immediately without waiting for replies, so this only governs silent-stream teardown.
+fn pipe_reply_wait(srtt: std::time::Duration, opening: bool) -> std::time::Duration {
+    let floor = if opening { std::time::Duration::from_secs(4) } else { std::time::Duration::from_secs(2) };
+    let scaled = srtt.saturating_mul(6).max(srtt.saturating_mul(4) + std::time::Duration::from_secs(1));
+    scaled.clamp(floor, std::time::Duration::from_secs(10))
+}
+
+/// The app's one writer of terminal input, for as long as the app runs: pipelines each key
+/// (or burst already queued) immediately onto one ordered RPC pipe without waiting for
+/// earlier answers. Answers acknowledge `seq`s in order; unacknowledged `seq`s are kept and
+/// resent in order on a fresh pipe if the stream breaks or an answer is overdue by
+/// [`pipe_reply_wait`]. The daemon deduplicates by `(writer, seq)` so nothing typed is lost,
+/// doubled, or out of order. `told` reports sends, acknowledgements, ended PTYs, and
+/// [`TypingTold::Lost`] when nothing takes input within [`TYPING_WAITS`].
 fn pty_writer(through: TypingConn, told: impl Fn(TypingTold) + Send + 'static) -> std::sync::mpsc::Sender<PtyWrite> {
-    let (tx, rx) = std::sync::mpsc::channel::<PtyWrite>();
+    pty_writer_with(through, crate::keys_channel::writer_id().to_owned(), TYPING_WAITS, told)
+}
+
+fn pty_writer_with(through: TypingConn, writer: String, give_up_after: std::time::Duration, told: impl Fn(TypingTold) + Send + 'static) -> std::sync::mpsc::Sender<PtyWrite> {
+    use std::collections::VecDeque;
+    use std::time::{Duration, Instant};
+
+    struct PendingWrite {
+        seq: u64,
+        tree_id: String,
+        handle: String,
+        typed: u64,
+        host: String,
+        request: Request,
+        started: Instant,
+    }
+
+    struct InFlight {
+        rpc_id: u64,
+        seq: u64,
+        tree_id: String,
+        handle: String,
+        typed: u64,
+        host: String,
+        request: Request,
+        started: Instant,
+        sent_at: Instant,
+        opening: bool,
+    }
+
+    let (in_tx, in_rx) = std::sync::mpsc::channel::<PtyWrite>();
+    let (ev_tx, ev_rx) = std::sync::mpsc::channel::<WriterEvent>();
+    through.attach_wake(ev_tx.clone());
+
+    let ev_tx_in = ev_tx.clone();
+    let _ = std::thread::Builder::new().name("armada-pty-in".into()).spawn(move || {
+        while let Ok(w) = in_rx.recv() {
+            if ev_tx_in.send(WriterEvent::Input(w)).is_err() {
+                break;
+            }
+        }
+        let _ = ev_tx_in.send(WriterEvent::Quit);
+    });
+
     let spawned = std::thread::Builder::new().name("armada-pty-input".into()).spawn(move || {
-        // (The run's one writer id: the host asks this desktop for the SSH keys of the
-        // terminals typed in here by it, on the keys channel of the same name.)
-        let writer = crate::keys_channel::writer_id().to_owned();
         let mut seq = 0u64;
-        let mut link: Option<crate::transport::OrderedLink> = None;
-        let mut held: Option<PtyWrite> = None;
-        while let Some(mut write) = held.take().or_else(|| rx.recv().ok()) {
-            while let Ok(next) = rx.try_recv() {
-                if next.tree_id == write.tree_id && next.handle == write.handle && next.pty_id == write.pty_id && next.host == write.host {
-                    // (Its keys' spans where its bytes now begin.)
-                    let shift = write.bytes.len() as u32;
-                    write.keys.extend(next.keys.into_iter().map(|k| olo_armada_proto::PtyKey { at: k.at + shift, ..k }));
-                    write.bytes.extend_from_slice(&next.bytes);
-                    write.typed = write.typed.max(next.typed);
-                } else {
-                    held = Some(next);
-                    break;
+        let mut pipe_id = 0u64;
+        let mut pipe: Option<crate::transport::RpcPipe> = None;
+        let mut srtt = Duration::from_millis(50);
+        let mut last_progress: Option<Instant> = None;
+        let mut in_flight: VecDeque<InFlight> = VecDeque::new();
+        let mut pending: VecDeque<PendingWrite> = VecDeque::new();
+        let mut backlog: VecDeque<WriterEvent> = VecDeque::new();
+        let mut retry_at: Option<Instant> = None;
+        let mut consecutive_breaks = 0u32;
+
+        let requeue_in_flight = |in_flight: &mut VecDeque<InFlight>, pending: &mut VecDeque<PendingWrite>| {
+            while let Some(item) = in_flight.pop_back() {
+                pending.push_front(PendingWrite {
+                    seq: item.seq,
+                    tree_id: item.tree_id,
+                    handle: item.handle,
+                    typed: item.typed,
+                    host: item.host,
+                    request: item.request,
+                    started: item.started,
+                });
+            }
+        };
+
+        let drop_all = |pipe: &mut Option<crate::transport::RpcPipe>,
+                        pipe_id: &mut u64,
+                        in_flight: &mut VecDeque<InFlight>,
+                        pending: &mut VecDeque<PendingWrite>,
+                        last_progress: &mut Option<Instant>,
+                        retry_at: &mut Option<Instant>,
+                        consecutive_breaks: &mut u32| {
+            *pipe = None;
+            *pipe_id += 1;
+            in_flight.clear();
+            pending.clear();
+            *last_progress = None;
+            *retry_at = None;
+            *consecutive_breaks = 0;
+            told(TypingTold::Lost);
+        };
+
+        let flush = |pipe: &mut Option<crate::transport::RpcPipe>,
+                     pipe_id: &mut u64,
+                     srtt: &mut Duration,
+                     last_progress: &mut Option<Instant>,
+                     in_flight: &mut VecDeque<InFlight>,
+                     pending: &mut VecDeque<PendingWrite>,
+                     retry_at: &mut Option<Instant>,
+                     consecutive_breaks: &mut u32| {
+            let now = Instant::now();
+            let expired = in_flight.front().is_some_and(|f| now >= f.started + give_up_after) || pending.front().is_some_and(|p| now >= p.started + give_up_after);
+            if expired {
+                drop_all(pipe, pipe_id, in_flight, pending, last_progress, retry_at, consecutive_breaks);
+                return;
+            }
+
+            let Some((conn, host)) = through.get() else {
+                if pipe.is_some() {
+                    *pipe = None;
+                    *pipe_id += 1;
+                    *last_progress = None;
+                    requeue_in_flight(in_flight, pending);
+                }
+                return;
+            };
+
+            if pipe.as_ref().is_some_and(|p| !Arc::ptr_eq(p.conn(), &conn)) {
+                *pipe = None;
+                *pipe_id += 1;
+                *last_progress = None;
+                *srtt = conn.round_trip();
+                *retry_at = None;
+                *consecutive_breaks = 0;
+                requeue_in_flight(in_flight, pending);
+            } else if pipe.is_none() && in_flight.is_empty() && *consecutive_breaks == 0 {
+                *srtt = conn.round_trip();
+            }
+
+            let mut dropped_for_host = false;
+            while pending.front().is_some_and(|item| item.host != host) {
+                pending.pop_front();
+                dropped_for_host = true;
+            }
+            if dropped_for_host {
+                told(TypingTold::Lost);
+            }
+
+            if pending.is_empty() {
+                return;
+            }
+            if retry_at.is_some_and(|at| now < at) {
+                return;
+            }
+            *retry_at = None;
+
+            if pipe.is_none() {
+                *pipe_id += 1;
+                let this_pipe = *pipe_id;
+                let cb_tx = ev_tx.clone();
+                let open_wait = pipe_reply_wait(*srtt, conn.opens_remote_bridge());
+                match conn.open_rpc_pipe(open_wait, move |ev| match ev {
+                    crate::transport::PipeEvent::Reply(reply) => {
+                        let _ = cb_tx.send(WriterEvent::Reply(this_pipe, reply));
+                    }
+                    crate::transport::PipeEvent::Broken(why) => {
+                        tracing::debug!("terminal input pipe broken: {why}");
+                        let _ = cb_tx.send(WriterEvent::Broken(this_pipe));
+                    }
+                }) {
+                    Ok(opened) => {
+                        *pipe = Some(opened);
+                        *last_progress = None;
+                    }
+                    Err(_) => {
+                        *consecutive_breaks = consecutive_breaks.saturating_add(1);
+                        *retry_at = Some(Instant::now() + Duration::from_millis(200));
+                        return;
+                    }
                 }
             }
-            seq += 1;
-            let (of_tree, of_handle, typed) = (write.tree_id.clone(), write.handle.clone(), write.typed);
-            // (Typed, a key or a paste: the terminal's SSH keys are asked of this desktop from
-            // now on. A mouse report or the terminal's own answer changes nothing.)
-            let request = Request::PtyInput { tree_id: write.tree_id, handle: write.handle, bytes: write.bytes, writer: Some(writer.clone()), seq, typed: typed > 0, pty_id: write.pty_id, keys: write.keys };
-            let mut gone = false;
-            if typed > 0 {
-                told(TypingTold::Went(of_tree.clone(), of_handle.clone(), typed));
-            }
-            let give_up = std::time::Instant::now() + TYPING_WAITS;
-            let taken = loop {
-                // The connection there is now: waited for where there is none.
-                let (slot, changed) = &*through;
-                let mut now = slot.lock().unwrap_or_else(|e| e.into_inner());
-                while now.is_none() {
-                    let left = give_up.saturating_duration_since(std::time::Instant::now());
-                    if left.is_zero() {
+
+            while let Some(item) = pending.pop_front() {
+                if item.host != host {
+                    told(TypingTold::Lost);
+                    continue;
+                }
+                let Some(p) = pipe.as_ref() else {
+                    pending.push_front(item);
+                    break;
+                };
+                let opening = last_progress.is_none() && in_flight.is_empty() && p.conn().opens_remote_bridge();
+                match p.send(item.request.clone()) {
+                    Ok(rpc_id) => {
+                        in_flight.push_back(InFlight {
+                            rpc_id,
+                            seq: item.seq,
+                            tree_id: item.tree_id,
+                            handle: item.handle,
+                            typed: item.typed,
+                            host: item.host,
+                            request: item.request,
+                            started: item.started,
+                            sent_at: Instant::now(),
+                            opening,
+                        });
+                    }
+                    Err(_) => {
+                        pending.push_front(item);
+                        requeue_in_flight(in_flight, pending);
+                        *pipe = None;
+                        *pipe_id += 1;
+                        *last_progress = None;
+                        *consecutive_breaks = consecutive_breaks.saturating_add(1);
+                        *retry_at = Some(Instant::now() + Duration::from_millis(200));
                         break;
                     }
-                    now = changed.wait_timeout(now, left).unwrap_or_else(|e| e.into_inner()).0;
                 }
-                let Some((conn, host)) = now.clone() else { break false };
-                drop(now);
-                // (Another host's connection now: what was typed for the last is given up.)
-                if host != write.host {
-                    break false;
+            }
+        };
+
+        loop {
+            let next_due = || -> Option<Instant> {
+                let mut due = retry_at;
+                let mut consider = |t: Instant| {
+                    due = Some(due.map_or(t, |cur| cur.min(t)));
+                };
+                if let Some(front) = in_flight.front() {
+                    let base = last_progress.map_or(front.sent_at, |p| p.max(front.sent_at));
+                    consider(base + pipe_reply_wait(srtt, front.opening));
+                    consider(front.started + give_up_after);
+                } else if let Some(front) = pending.front() {
+                    consider(front.started + give_up_after);
                 }
-                if link.as_ref().is_none_or(|l| !Arc::ptr_eq(l.conn(), &conn)) {
-                    link = Some(conn.ordered());
-                }
-                let Some(line) = link.as_mut() else { break false };
-                match line.call_reply(request.clone(), std::time::Duration::from_secs(10)) {
-                    // (Answered: written, or refused in the daemon's words, which sending it
-                    // again wouldn't change. A bridge that couldn't ask the daemon is neither.)
-                    Ok(reply) if reply.ok || !matches!(reply.error_code.as_deref(), Some("daemon_unreachable" | "handing_over")) => {
-                        gone = reply.error_code.as_deref() == Some("pty_gone");
-                        break true;
-                    }
-                    _ if std::time::Instant::now() >= give_up => break false,
-                    _ => {
-                        // (Not taken: again shortly, or at once on another connection.)
-                        let now = slot.lock().unwrap_or_else(|e| e.into_inner());
-                        let _ = changed.wait_timeout(now, std::time::Duration::from_millis(200));
+                due
+            };
+
+            let ev = if let Some(ev) = backlog.pop_front() {
+                Some(ev)
+            } else {
+                match next_due() {
+                    None => match ev_rx.recv() {
+                        Ok(ev) => Some(ev),
+                        Err(_) => break,
+                    },
+                    Some(due) => {
+                        let wait = due.saturating_duration_since(Instant::now());
+                        if wait.is_zero() {
+                            None
+                        } else {
+                            match ev_rx.recv_timeout(wait) {
+                                Ok(ev) => Some(ev),
+                                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => None,
+                                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+                            }
+                        }
                     }
                 }
             };
-            if taken {
-                if typed > 0 {
-                    told(TypingTold::Answered(of_tree.clone(), of_handle.clone(), typed));
+
+            match ev {
+                Some(WriterEvent::Quit) => break,
+                Some(WriterEvent::ConnChanged) => {
+                    retry_at = None;
+                    consecutive_breaks = 0;
+                    flush(&mut pipe, &mut pipe_id, &mut srtt, &mut last_progress, &mut in_flight, &mut pending, &mut retry_at, &mut consecutive_breaks);
                 }
-                if gone {
-                    told(TypingTold::Gone(of_tree, of_handle));
+                Some(WriterEvent::Input(mut write)) => {
+                    while let Ok(next) = ev_rx.try_recv() {
+                        match next {
+                            WriterEvent::Input(more) if more.tree_id == write.tree_id && more.handle == write.handle && more.pty_id == write.pty_id && more.host == write.host => {
+                                let shift = write.bytes.len() as u32;
+                                write.keys.extend(more.keys.into_iter().map(|k| olo_armada_proto::PtyKey { at: k.at + shift, ..k }));
+                                write.bytes.extend_from_slice(&more.bytes);
+                                write.typed = write.typed.max(more.typed);
+                            }
+                            other => {
+                                backlog.push_back(other);
+                                break;
+                            }
+                        }
+                    }
+                    seq += 1;
+                    let (of_tree, of_handle, typed, host) = (write.tree_id.clone(), write.handle.clone(), write.typed, write.host.clone());
+                    let request = Request::PtyInput { tree_id: write.tree_id, handle: write.handle, bytes: write.bytes, writer: Some(writer.clone()), seq, typed: typed > 0, pty_id: write.pty_id, keys: write.keys };
+                    if typed > 0 {
+                        told(TypingTold::Went(of_tree.clone(), of_handle.clone(), typed));
+                    }
+                    pending.push_back(PendingWrite { seq, tree_id: of_tree, handle: of_handle, typed, host, request, started: Instant::now() });
+                    flush(&mut pipe, &mut pipe_id, &mut srtt, &mut last_progress, &mut in_flight, &mut pending, &mut retry_at, &mut consecutive_breaks);
                 }
-            } else {
-                held = None;
-                while rx.try_recv().is_ok() {}
-                told(TypingTold::Lost);
+                Some(WriterEvent::Reply(from_pipe, reply)) => {
+                    if from_pipe != pipe_id {
+                        continue;
+                    }
+                    let Some(front) = in_flight.pop_front() else {
+                        continue;
+                    };
+                    if front.rpc_id != reply.id {
+                        in_flight.push_front(front);
+                        requeue_in_flight(&mut in_flight, &mut pending);
+                        pipe = None;
+                        pipe_id += 1;
+                        last_progress = None;
+                        if consecutive_breaks == 0 {
+                            consecutive_breaks = 1;
+                            retry_at = None;
+                        } else {
+                            consecutive_breaks = consecutive_breaks.saturating_add(1);
+                            retry_at = Some(Instant::now() + Duration::from_millis(200));
+                        }
+                        flush(&mut pipe, &mut pipe_id, &mut srtt, &mut last_progress, &mut in_flight, &mut pending, &mut retry_at, &mut consecutive_breaks);
+                        continue;
+                    }
+                    let now = Instant::now();
+                    last_progress = Some(now);
+                    consecutive_breaks = 0;
+                    if !front.opening {
+                        let sample = now.saturating_duration_since(front.sent_at);
+                        srtt = ((srtt.saturating_mul(7) + sample) / 8).clamp(Duration::from_millis(1), Duration::from_secs(2));
+                    }
+                    if reply.ok || !matches!(reply.error_code.as_deref(), Some("daemon_unreachable" | "handing_over")) {
+                        if front.typed > 0 {
+                            told(TypingTold::Answered(front.tree_id.clone(), front.handle.clone(), front.typed));
+                        }
+                        if reply.error_code.as_deref() == Some("pty_gone") {
+                            told(TypingTold::Gone(front.tree_id, front.handle));
+                        }
+                    } else {
+                        in_flight.push_front(front);
+                        requeue_in_flight(&mut in_flight, &mut pending);
+                        pipe = None;
+                        pipe_id += 1;
+                        last_progress = None;
+                        consecutive_breaks = consecutive_breaks.saturating_add(1);
+                        retry_at = Some(Instant::now() + Duration::from_millis(200));
+                    }
+                    flush(&mut pipe, &mut pipe_id, &mut srtt, &mut last_progress, &mut in_flight, &mut pending, &mut retry_at, &mut consecutive_breaks);
+                }
+                Some(WriterEvent::Broken(from_pipe)) => {
+                    if from_pipe != pipe_id {
+                        continue;
+                    }
+                    pipe = None;
+                    pipe_id += 1;
+                    last_progress = None;
+                    requeue_in_flight(&mut in_flight, &mut pending);
+                    if !pending.is_empty() {
+                        if consecutive_breaks == 0 {
+                            consecutive_breaks = 1;
+                            retry_at = None;
+                        } else {
+                            consecutive_breaks = consecutive_breaks.saturating_add(1);
+                            retry_at = Some(Instant::now() + Duration::from_millis(200));
+                        }
+                        flush(&mut pipe, &mut pipe_id, &mut srtt, &mut last_progress, &mut in_flight, &mut pending, &mut retry_at, &mut consecutive_breaks);
+                    }
+                }
+                None => {
+                    let now = Instant::now();
+                    let overdue = in_flight.front().is_some_and(|front| {
+                        let base = last_progress.map_or(front.sent_at, |p| p.max(front.sent_at));
+                        now >= base + pipe_reply_wait(srtt, front.opening)
+                    });
+                    if overdue {
+                        pipe = None;
+                        pipe_id += 1;
+                        last_progress = None;
+                        requeue_in_flight(&mut in_flight, &mut pending);
+                        if consecutive_breaks == 0 {
+                            consecutive_breaks = 1;
+                            retry_at = None;
+                        } else {
+                            consecutive_breaks = consecutive_breaks.saturating_add(1);
+                            retry_at = Some(now + Duration::from_millis(200));
+                        }
+                    }
+                    flush(&mut pipe, &mut pipe_id, &mut srtt, &mut last_progress, &mut in_flight, &mut pending, &mut retry_at, &mut consecutive_breaks);
+                }
             }
         }
+        drop(pipe);
     });
     if let Err(e) = spawned {
         tracing::error!("no thread for terminal input: {e}");
     }
-    tx
+    in_tx
 }
 
 pub(crate) fn dialog_csd_wrap<V: View>(title: &str, border_key: &'static str, body: Element, cx: &mut Cx<V>) -> Element {
@@ -7203,6 +7591,23 @@ impl StatusMark {
 pub(crate) fn sort_text(text: impl AsRef<str>) -> olo_kit::widgets::SortKey {
     let text = text.as_ref().trim();
     if text.is_empty() || text == "—" { olo_kit::widgets::SortKey::None } else { olo_kit::widgets::SortKey::Text(text.to_owned()) }
+}
+
+/// Status mark for an agent or terminal row: a live terminal (`role == TERMINAL_ROLE`)
+/// shows a steady green dot rather than the turning ring because a shell sitting at its
+/// prompt is alive, not an agent turning a turn. Non-zero exit stays red; exit 0, stopped,
+/// done, and unknown stay grey.
+fn agent_state_mark(agent: &AgentView) -> StatusMark {
+    if agent.role.as_deref() == Some(TERMINAL_ROLE) {
+        return match &agent.state {
+            AgentState::AuthExpired { .. } | AgentState::ResumeMismatch { .. } => StatusMark::Error,
+            AgentState::Exited { code } if *code != 0 => StatusMark::Error,
+            AgentState::Stopped | AgentState::Done | AgentState::Exited { .. } | AgentState::Unknown { .. } => StatusMark::Off,
+            s if s.is_live() => StatusMark::Healthy,
+            _ => StatusMark::Off,
+        };
+    }
+    state_mark(&agent.state)
 }
 
 fn state_mark(state: &AgentState) -> StatusMark {
@@ -7977,14 +8382,14 @@ fn reset_ahead(state: &AgentState) -> Option<String> {
 /// What an agent's second line says: what stops it, first; else what it says it is doing
 /// (its own note), else its state. How full its context is only where that is known
 /// (a terminal has none, and "0% ctx" under each said nothing).
-fn agent_subline(agent: &AgentView) -> String {
-    agent_line(agent).0
+fn agent_subline_in(agent: &AgentView, project_root: Option<&str>) -> String {
+    agent_line_in(agent, project_root).0
 }
 
-/// [`agent_subline`], and whether what it says stands in for the agent's state (what auto
+/// [`agent_subline_in`], and whether what it says stands in for the agent's state (what auto
 /// mode refused it, whom it waits for, its own note or wait): its row's words for an agent,
 /// and for a person who can't see its mark turn, then say the state as well.
-fn agent_line(agent: &AgentView) -> (String, bool) {
+pub(crate) fn agent_line_in(agent: &AgentView, project_root: Option<&str>) -> (String, bool) {
     // (Cut off from the daemon, before anything else it shows: what it does now goes nowhere.)
     if agent.cut_off.is_some() && agent.state.is_live() {
         return (olo_kit::tr!("Cut off from the daemon: start it again").into(), false);
@@ -8028,15 +8433,38 @@ fn agent_line(agent: &AgentView) -> (String, bool) {
         // (A terminal kept after it failed as it started: kept for that alone.)
         AgentState::Exited { code } if *code != 0 && agent.role.as_deref() == Some(TERMINAL_ROLE) && agent.has_pty => olo_kit::tr!("Failed as it started (exit {})", code),
         AgentState::Exited { code } if *code != 0 => olo_kit::tr!("Exited ({})", code),
-        _ => return own_line(agent),
+        _ => return own_line_in(agent, project_root),
     };
     (said, false)
+}
+
+/// Last path segment of a terminal's working folder when it differs from `project_root`.
+fn terminal_folder_leaf(cwd: &str, project_root: Option<&str>) -> Option<String> {
+    fn norm(p: &str) -> &str {
+        let trimmed = p.trim();
+        if trimmed.is_empty() {
+            return "";
+        }
+        let stripped = trimmed.trim_end_matches('/');
+        if stripped.is_empty() { "/" } else { stripped }
+    }
+    let cwd = norm(cwd);
+    if cwd.is_empty() {
+        return None;
+    }
+    if project_root.is_some_and(|root| norm(root) == cwd) {
+        return None;
+    }
+    if cwd == "/" {
+        return Some("/".to_owned());
+    }
+    std::path::Path::new(cwd).file_name().and_then(|s| s.to_str()).filter(|s| !s.is_empty()).map(str::to_owned)
 }
 
 /// An agent's line once nothing stops it: what auto mode refused it this turn, whom it
 /// waits for, or what it says it is doing (its note, its wait), each in place of its state
 /// (true); else its state, its effort and how full its context is.
-fn own_line(agent: &AgentView) -> (String, bool) {
+fn own_line_in(agent: &AgentView, project_root: Option<&str>) -> (String, bool) {
     // (What auto mode refused it this turn, before what it says it is doing.)
     if let Some(refused) = &agent.refused {
         return (refused_line(refused), true);
@@ -8056,7 +8484,17 @@ fn own_line(agent: &AgentView) -> (String, bool) {
         (_, wait) if *wait != olo_armada_proto::WaitState::Working && agent.state.is_live() => parts.push(wait_words(wait)),
         _ => {
             stands_in = false;
-            parts.push(state_word(&agent.state).to_owned());
+            if agent.role.as_deref() == Some(TERMINAL_ROLE)
+                && agent.state.is_live()
+                && !matches!(agent.state, AgentState::Starting | AgentState::Unknown { .. })
+            {
+                match terminal_folder_leaf(&agent.cwd, project_root) {
+                    Some(folder) => parts.push(olo_kit::tr!("running in {}", folder)),
+                    None => parts.push(olo_kit::words::tr("running").to_owned()),
+                }
+            } else {
+                parts.push(agent_state_word(agent).to_owned());
+            }
             if let Some(effort) = agent.effort {
                 parts.push(effort.as_str().to_owned());
             }
@@ -8075,10 +8513,24 @@ fn own_line(agent: &AgentView) -> (String, bool) {
     (parts.join(" · "), stands_in)
 }
 
+/// State word for a row or accessibility prefix: a live terminal says "running" (or
+/// "starting" while starting), never "working".
+pub(crate) fn agent_state_word(agent: &AgentView) -> &'static str {
+    if agent.role.as_deref() == Some(TERMINAL_ROLE) {
+        return match &agent.state {
+            AgentState::Starting => olo_kit::words::tr("starting"),
+            AgentState::Unknown { .. } => olo_kit::words::tr("unknown"),
+            s if s.is_live() => olo_kit::words::tr("running"),
+            other => state_word(other),
+        };
+    }
+    state_word(&agent.state)
+}
+
 /// An agent's state as its row says it, in the person's language. (`short_label` stays the
 /// daemon's word, which `oa` and the logs say: the tree said "working" and "stopped" in
 /// English beside a German "Kim tippt …".) The states its row says in words of their own
-/// ([`agent_line`]) never reach here: they keep the daemon's word.
+/// ([`agent_line_in`]) never reach here: they keep the daemon's word.
 fn state_word(state: &AgentState) -> &'static str {
     match state {
         AgentState::Starting => olo_kit::words::tr("starting"),
@@ -13684,5 +14136,272 @@ impl EditTarget<'_> {
             Self::Field(field) => field.update(cx, |f, cx| f.select_all_text(cx)),
             Self::Search(search) => search.update(cx, |s, cx| s.field().update(cx, |f, cx| f.select_all_text(cx))),
         }
+    }
+}
+
+#[cfg(test)]
+mod terminal_typing_and_status_tests {
+    use super::*;
+    use std::sync::atomic::Ordering;
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    /// Hang guard shared by every test in this module: bounds a broken build from hanging
+    /// forever; no test passes or fails by elapsed wall time.
+    const TEST_HANG_GUARD: Duration = Duration::from_secs(60);
+
+    fn wait_acked(rx: &mpsc::Receiver<TypingTold>, target: u64) {
+        let deadline = std::time::Instant::now() + TEST_HANG_GUARD;
+        let mut max_acked = 0u64;
+        while max_acked < target {
+            let left = deadline.saturating_duration_since(std::time::Instant::now());
+            assert!(!left.is_zero(), "timed out waiting for typed={target} to be answered (last={max_acked})");
+            match rx.recv_timeout(left) {
+                Ok(TypingTold::Answered(_, _, n)) => max_acked = max_acked.max(n),
+                Ok(TypingTold::Lost) => panic!("unexpected TypingTold::Lost before target={target}"),
+                Ok(_) => {}
+                Err(_) => panic!("timed out waiting for typed={target} to be answered (last={max_acked})"),
+            }
+        }
+    }
+
+    fn key_write(byte: u8, typed: u64) -> PtyWrite {
+        PtyWrite {
+            tree_id: "site".into(),
+            handle: "term-1".into(),
+            bytes: vec![byte],
+            typed,
+            pty_id: Some("pty-1".into()),
+            host: "test-host".into(),
+            keys: Vec::new(),
+        }
+    }
+
+    /// Exercises pipelining (all N keys on stream #1 before reply #1 is sent), mid-stream
+    /// break recovery after K answers (remaining unacknowledged seqs resent once each in
+    /// order on stream #2, daemon PTY deduplicates to exact N keys), and normal one-by-one
+    /// typing reusing the open stream with zero resends.
+    fn assert_pipeline_and_break_recovery(conn: Arc<ArmadaConn>, ctrl: Arc<crate::transport::test_rpc::MockRpcController>, first_word: &[u8], second_word: &[u8]) {
+        assert_eq!(first_word.len(), 5);
+        ctrl.set_hold_replies(true);
+        ctrl.set_break_after_answers(2);
+
+        let slot = TypingSlot::new();
+        slot.set(Some((conn, "test-host".into())));
+        let (told_tx, told_rx) = mpsc::channel();
+        let tx = pty_writer_with(slot, "test-writer-146".into(), TEST_HANG_GUARD, move |ev| {
+            let _ = told_tx.send(ev);
+        });
+
+        // Send N=5 keys one by one while ALL replies are held: every key must hit stream #1
+        // before reply #1 is released (stop-and-wait blocks at key #2 and fails here).
+        for (idx, &b) in first_word.iter().enumerate() {
+            let want = idx + 1;
+            tx.send(key_write(b, want as u64)).unwrap();
+            ctrl.wait_until(&format!("pipelined key #{want} on stream #1 before any reply"), TEST_HANG_GUARD, |c| c.bytes_on_stream(1).len() >= want);
+        }
+        assert_eq!(ctrl.streams_opened.load(Ordering::SeqCst), 1, "all N pipelined keys must share 1 stream");
+        assert_eq!(ctrl.bytes_on_stream(1), first_word, "all N keys must arrive in order before first answer");
+        assert_eq!(ctrl.seqs_on_stream(1), vec![1, 2, 3, 4, 5]);
+
+        // Release replies: stream #1 answers seq 1 & 2, then breaks. Writer opens stream #2
+        // and resends seq 3, 4, 5 once each in order.
+        ctrl.set_hold_replies(false);
+        wait_acked(&told_rx, 5);
+        assert_eq!(ctrl.streams_opened.load(Ordering::SeqCst), 2, "stream break must open stream #2");
+        assert_eq!(ctrl.seqs_on_stream(2), vec![3, 4, 5], "only unacknowledged seqs 3..=5 may be resent on stream #2");
+        assert_eq!(ctrl.pty_bytes(), first_word, "daemon PTY must receive exact N keys in order with zero duplicates");
+
+        // Now send M keys one at a time normally: each answered as it comes, zero resends,
+        // still reusing stream #2.
+        for (idx, &b) in second_word.iter().enumerate() {
+            let typed = (first_word.len() + idx + 1) as u64;
+            tx.send(key_write(b, typed)).unwrap();
+            wait_acked(&told_rx, typed);
+        }
+        assert_eq!(ctrl.streams_opened.load(Ordering::SeqCst), 2, "normal typing must keep reusing stream #2");
+        let expected_stream2: Vec<u64> = (3..=(first_word.len() + second_word.len()) as u64).collect();
+        assert_eq!(ctrl.seqs_on_stream(2), expected_stream2, "no key sent twice during normal typing");
+        let mut all = first_word.to_vec();
+        all.extend_from_slice(second_word);
+        assert_eq!(ctrl.pty_bytes(), all);
+    }
+
+    /// Local Unix road: pipelining without waiting, stream break recovery after K answers,
+    /// normal one-by-one typing with zero resends, and blackhole overdue recovery via the RTT
+    /// rule (well under the old 10 s timeout).
+    #[test]
+    fn pty_writer_pipelines_over_local_unix_and_recovers_on_break_and_overdue() {
+        let dir = crate::test_dir::TestDir::new("pty-pipe-local");
+        let ctrl = crate::transport::test_rpc::MockRpcController::new();
+        let conn = crate::transport::test_rpc::local_conn(&dir, ctrl.clone());
+        assert_pipeline_and_break_recovery(conn, ctrl, b"abcde", b"fghi");
+
+        // Check pipe_reply_wait formula bounds (floor 2 s steady / 4 s opening, cap 10 s).
+        assert_eq!(pipe_reply_wait(Duration::from_millis(1), false), Duration::from_secs(2));
+        assert_eq!(pipe_reply_wait(Duration::from_millis(100), false), Duration::from_secs(2));
+        assert_eq!(pipe_reply_wait(Duration::from_millis(400), false), Duration::from_millis(2600));
+        assert_eq!(pipe_reply_wait(Duration::from_millis(700), false), Duration::from_millis(4200));
+        assert_eq!(pipe_reply_wait(Duration::from_secs(2), false), Duration::from_secs(10));
+        assert_eq!(pipe_reply_wait(Duration::from_millis(10), true), Duration::from_secs(4));
+        assert_eq!(pipe_reply_wait(Duration::from_secs(2), true), Duration::from_secs(10));
+
+        // Overdue blackhole test: stream #1 answers seq 1, then drops seq 2's reply without
+        // closing the socket. Writer detects overdue stream by pipe_reply_wait (2 s floor),
+        // opens stream #2, and resends seq 2 once.
+        let dir2 = crate::test_dir::TestDir::new("pty-pipe-overdue");
+        let ctrl2 = crate::transport::test_rpc::MockRpcController::new();
+        ctrl2.set_blackhole_after_answers(1);
+        let conn2 = crate::transport::test_rpc::local_conn(&dir2, ctrl2.clone());
+        let slot = TypingSlot::new();
+        slot.set(Some((conn2, "test-host".into())));
+        let (told_tx, told_rx) = mpsc::channel();
+        let tx = pty_writer_with(slot, "test-writer-overdue".into(), TEST_HANG_GUARD, move |ev| {
+            let _ = told_tx.send(ev);
+        });
+        tx.send(key_write(b'x', 1)).unwrap();
+        wait_acked(&told_rx, 1);
+        tx.send(key_write(b'y', 2)).unwrap();
+        wait_acked(&told_rx, 2);
+        assert_eq!(ctrl2.streams_opened.load(Ordering::SeqCst), 2, "overdue stream must open a fresh stream");
+        assert_eq!(ctrl2.seqs_on_stream(1), vec![1, 2]);
+        assert_eq!(ctrl2.seqs_on_stream(2), vec![2], "only overdue seq 2 resent on stream #2");
+        assert_eq!(ctrl2.pty_bytes(), b"xy");
+    }
+
+    /// Remote SSH road (in-process `russh::server`, no `/usr/bin/sshd`, no `~/.ssh`):
+    /// pipelines N keys onto one SSH channel before the first reply, recovers on mid-stream
+    /// channel close after K answers, and reuses the channel with zero resends thereafter.
+    #[test]
+    fn pty_writer_pipelines_over_in_process_ssh_and_recovers_on_break() {
+        let ctrl = crate::transport::test_rpc::MockRpcController::new();
+        let conn = crate::transport::test_rpc::ssh_conn(ctrl.clone());
+        assert_pipeline_and_break_recovery(conn, ctrl, b"hello", b"1234");
+    }
+
+    /// Remote QUIC road (in-process CNSA 2.0 `quinn` server): pipelines N keys onto one
+    /// persistent bidirectional QUIC stream (`AUTH token RPC` sent once) before the first
+    /// reply, recovers on stream finish after K answers, and reuses the stream thereafter.
+    #[test]
+    fn pty_writer_pipelines_over_in_process_quic_and_recovers_on_break() {
+        let ctrl = crate::transport::test_rpc::MockRpcController::new();
+        let conn = crate::transport::test_rpc::quic_conn(ctrl.clone());
+        assert_pipeline_and_break_recovery(conn, ctrl, b"world", b"5678");
+    }
+
+    /// Request 147: every live state of a person's terminal (`role == TERMINAL_ROLE`) draws a
+    /// green dot (`StatusMark::Healthy`, never the turning ring `StatusMark::Busy`), exited 0 /
+    /// stopped / done / unknown draw grey (`StatusMark::Off`), non-zero exit draws red
+    /// (`StatusMark::Error`), and its subtitle says "running" or "running in FOLDER" (never
+    /// "working"), while a working agent still draws the turning ring and says "working".
+    #[test]
+    fn live_terminal_draws_green_dot_and_running_label_while_working_agent_turns() {
+        let make_view = |handle: &str, role: Option<&str>, cli: CliKind, cwd: &str, state: AgentState| -> AgentView {
+            serde_json::from_value(serde_json::json!({
+                "agent_id": handle,
+                "handle": handle,
+                "tree_id": "site",
+                "role": role,
+                "cli": cli,
+                "cwd": cwd,
+                "state": state,
+                "has_pty": true,
+                "updated_at": 0,
+            }))
+            .unwrap()
+        };
+
+        let root = Some("/home/dana/src/site");
+        let live_states = [
+            AgentState::Starting,
+            AgentState::Working,
+            AgentState::Idle,
+            AgentState::Draining { acked: false, requested_at: 0 },
+            AgentState::Draining { acked: true, requested_at: 0 },
+        ];
+        for state in &live_states {
+            let term = make_view("term-1", Some(TERMINAL_ROLE), CliKind::Command, "/home/dana/src/site", state.clone());
+            assert_eq!(agent_state_mark(&term), StatusMark::Healthy, "live terminal in {state:?} must show green dot, never spinner");
+            let (line, _) = agent_line_in(&term, root);
+            assert!(!line.contains("working"), "terminal in {state:?} must never say working: {line:?}");
+        }
+
+        // Ended / unknown terminal states: grey for 0/stopped/done/unknown, red for non-zero exit.
+        for state in [AgentState::Exited { code: 0 }, AgentState::Stopped, AgentState::Done, AgentState::Unknown { reason: "gone".into() }] {
+            let term = make_view("term-1", Some(TERMINAL_ROLE), CliKind::Command, "/home/dana/src/site", state.clone());
+            assert_eq!(agent_state_mark(&term), StatusMark::Off, "ended/unknown terminal in {state:?} must be grey");
+        }
+        let failed = make_view("term-1", Some(TERMINAL_ROLE), CliKind::Command, "/home/dana/src/site", AgentState::Exited { code: 1 });
+        assert_eq!(agent_state_mark(&failed), StatusMark::Error);
+
+        // Live terminal subtitle: "running" in project root, "running in FOLDER" in another folder.
+        let term_root = make_view("term-1", Some(TERMINAL_ROLE), CliKind::Command, "/home/dana/src/site", AgentState::Working);
+        assert_eq!(agent_subline_in(&term_root, root), "running");
+        assert_eq!(agent_state_word(&term_root), "running");
+
+        let term_sub = make_view("term-2", Some(TERMINAL_ROLE), CliKind::Command, "/home/dana/src/site/docs", AgentState::Working);
+        assert_eq!(agent_subline_in(&term_sub, root), "running in docs");
+        assert_eq!(agent_state_word(&term_sub), "running");
+
+        let term_slash = make_view("term-3", Some(TERMINAL_ROLE), CliKind::Command, "/home/dana/src/site/crates/kit/", AgentState::Working);
+        assert_eq!(agent_subline_in(&term_slash, root), "running in kit");
+
+        // Non-terminal working agent still turns (`StatusMark::Busy`) and says "working".
+        let working_agent = make_view("builder-1", None, CliKind::Claude, "/home/dana/src/site", AgentState::Working);
+        assert_eq!(agent_state_mark(&working_agent), StatusMark::Busy);
+        assert_eq!(agent_subline_in(&working_agent, root), "working");
+
+        let idle_agent = make_view("lead", Some("lead"), CliKind::Claude, "/home/dana/src/site", AgentState::Idle);
+        assert_eq!(agent_state_mark(&idle_agent), StatusMark::Healthy);
+
+        // Verify live window rendering: sidebar labels and Fleet turning overlay exclusion.
+        let _lint = olo_kit::lint::Lint::new();
+        let dir = crate::test_dir::TestDir::new("term-mark-ui");
+        let conn = crate::transport::test_rpc::local_conn(&dir, crate::transport::test_rpc::MockRpcController::new());
+        let config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
+        let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 680.0), move |cx| ArmadaApp::with_config(None, config, cx));
+        let (done_tx, done_rx) = mpsc::channel();
+        window.update(move |app, cx| {
+            app.conn = Some(conn);
+            app.trees = vec![TreeSummary {
+                tree_id: "site".into(),
+                name: "site".into(),
+                root_cwd: "/home/dana/src/site".into(),
+                owner_role_handle: Some("lead".into()),
+                lead: Some("lead".into()),
+                total_agents: 4,
+                live_agents: 4,
+                attention_count: 0,
+                pins_wanting: 0,
+            }];
+            app.active_tree = Some("site".into());
+            app.agents = vec![idle_agent.clone(), working_agent.clone(), term_root.clone(), term_sub.clone()];
+            app.choose_agent("term-1".into());
+            app.keep_agent_row();
+            app.tab = MainTab::Agent;
+            cx.invalidate();
+            cx.after_flush(move |_| {
+                let _ = done_tx.send(());
+            });
+        });
+        done_rx.recv_timeout(TEST_HANG_GUARD).unwrap();
+
+        let nodes = olo_kit::lint::nodes(&window);
+        let labels: Vec<String> = nodes.iter().filter_map(|n| n.name.clone()).collect();
+        assert!(labels.iter().any(|l| l.contains("term-1") && l.contains("running") && !l.contains("working")), "term-1 sidebar row wrong: {labels:?}");
+        assert!(labels.iter().any(|l| l.contains("term-2") && l.contains("running in docs") && !l.contains("working")), "term-2 sidebar row wrong: {labels:?}");
+        assert!(labels.iter().any(|l| l.contains("builder-1") && l.contains("working")), "builder-1 sidebar row wrong: {labels:?}");
+
+        // Fleet turning list must include working_agent and exclude both live terminals.
+        let (turn_tx, turn_rx) = mpsc::channel();
+        window.update(move |app, cx| {
+            let turning: Vec<String> = app.agents.iter().filter(|a| agent_state_mark(a) == StatusMark::Busy).map(|a| a.handle.clone()).collect();
+            cx.after_flush(move |_| {
+                let _ = turn_tx.send(turning);
+            });
+        });
+        let turning = turn_rx.recv_timeout(TEST_HANG_GUARD).unwrap();
+        assert_eq!(turning, vec!["builder-1".to_owned()], "live terminals must not appear in Fleet turning list");
+        window.close();
     }
 }

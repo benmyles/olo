@@ -1642,17 +1642,28 @@ pub enum Request {
         rows: u16,
         /// The asking app's presence channel (the number its `ServerPush::Present` told it):
         /// a job's terminal (`job:ID`) sends its output to the channels attached to it alone,
-        /// till [`Request::PtyDetach`] or the channel's end. An agent's terminal's goes to
-        /// every app, and needs none.
+        /// and a `scoped_pty` presence channel receives agent PTY pushes only for the agent
+        /// it is attached to, till [`Request::PtyDetach`] or the channel's end.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         present: Option<u64>,
+        /// Monotonic view counter on `present`, incremented by the app on each agent
+        /// `PtyAttach` and `PtyDetach`. The daemon ignores any agent attach/detach older
+        /// than the highest `view_seq` already applied on `present`, so out-of-order RPCs
+        /// across separate connections never drop the currently shown terminal. `None` from
+        /// older apps or job terminals.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        view_seq: Option<u64>,
     },
-    /// A job's terminal (`job:ID`) no longer shown on presence channel `present`: its output
-    /// no longer sent there. (An agent's terminal: nothing to do.)
+    /// A terminal no longer shown on presence channel `present` (a job's `job:ID` or a
+    /// `scoped_pty` channel's agent): its output is no longer sent there.
     PtyDetach {
         tree_id: String,
         handle: String,
         present: u64,
+        /// Monotonic view counter matching [`Request::PtyAttach::view_seq`]. Ignored when
+        /// older than the highest `view_seq` already applied on `present`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        view_seq: Option<u64>,
     },
     PtyInput {
         tree_id: String,
@@ -2128,6 +2139,7 @@ pub enum ServerPush {
     PtyOutput {
         tree_id: String,
         handle: String,
+        #[serde(deserialize_with = "deserialize_pty_bytes")]
         bytes: Vec<u8>,
         /// The terminal (one that ended and was started again is another), and the number
         /// of this change of its screen: a copy of the screen applies each in order, from
@@ -2244,4 +2256,130 @@ pub enum ServerPush {
         agent_id: String,
         handle: String,
     },
+}
+
+impl ServerPush {
+    /// Serializes this push as one JSON line. When `compact_pty` is true, `PtyOutput`
+    /// sends its bytes as a standard base64 string (about 4N/3 bytes plus fixed fields)
+    /// instead of a JSON array of numbers. Legacy apps and raw `SUBSCRIBE_PUSH` streams
+    /// pass `false` and keep the JSON array.
+    pub fn to_json_line(&self, compact_pty: bool) -> Result<String, serde_json::Error> {
+        if compact_pty && let Self::PtyOutput { tree_id, handle, bytes, pty_id, seq } = self {
+            use base64::Engine as _;
+
+            #[derive(Serialize)]
+            struct Compact<'a> {
+                push: &'static str,
+                data: CompactData<'a>,
+            }
+            #[derive(Serialize)]
+            struct CompactData<'a> {
+                tree_id: &'a str,
+                handle: &'a str,
+                bytes: String,
+                #[serde(skip_serializing_if = "Option::is_none")]
+                pty_id: Option<&'a str>,
+                #[serde(skip_serializing_if = "Option::is_none")]
+                seq: Option<u64>,
+            }
+
+            let encoded = base64::engine::general_purpose::STANDARD.encode(bytes);
+            return serde_json::to_string(&Compact {
+                push: "pty_output",
+                data: CompactData { tree_id, handle, bytes: encoded, pty_id: pty_id.as_deref(), seq: *seq },
+            });
+        }
+        serde_json::to_string(self)
+    }
+}
+
+/// Reads `ServerPush::PtyOutput::bytes` as either a base64 string (compact wire form) or
+/// a JSON array of byte integers (legacy form).
+fn deserialize_pty_bytes<'de, D>(deserializer: D) -> Result<Vec<u8>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    struct Visitor;
+
+    impl<'de> serde::de::Visitor<'de> for Visitor {
+        type Value = Vec<u8>;
+
+        fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("a base64 string or a JSON array of bytes")
+        }
+
+        fn visit_str<E: serde::de::Error>(self, v: &str) -> Result<Vec<u8>, E> {
+            use base64::Engine as _;
+            base64::engine::general_purpose::STANDARD.decode(v).map_err(E::custom)
+        }
+
+        fn visit_seq<A: serde::de::SeqAccess<'de>>(self, mut seq: A) -> Result<Vec<u8>, A::Error> {
+            let mut out = Vec::with_capacity(seq.size_hint().unwrap_or(0));
+            while let Some(b) = seq.next_element::<u8>()? {
+                out.push(b);
+            }
+            Ok(out)
+        }
+    }
+
+    deserializer.deserialize_any(Visitor)
+}
+
+#[cfg(test)]
+mod pty_output_wire_tests {
+    use super::*;
+
+    /// Every field of `ServerPush::PtyOutput` survives `to_json_line(true)` (compact base64)
+    /// and `to_json_line(false)` (legacy JSON array). Exhaustive construction and destructuring
+    /// ensure any new field added to `PtyOutput` must be added here and in `CompactData`.
+    #[test]
+    fn compact_pty_output_round_trips_every_field() {
+        let raw_bytes: Vec<u8> = (0u8..=255).collect();
+        let original = ServerPush::PtyOutput {
+            tree_id: "site".into(),
+            handle: "term-1".into(),
+            bytes: raw_bytes,
+            pty_id: Some("pty-42".into()),
+            seq: Some(987_654),
+        };
+
+        let compact_line = original.to_json_line(true).expect("compact serialize");
+        let compact_val: serde_json::Value = serde_json::from_str(&compact_line).expect("compact json");
+        assert_eq!(compact_val["push"], "pty_output");
+        assert!(compact_val["data"]["bytes"].is_string(), "compact PtyOutput must encode bytes as base64 string: {compact_line}");
+
+        let decoded_compact: ServerPush = serde_json::from_str(&compact_line).expect("compact deserialize");
+        match (&original, &decoded_compact) {
+            (
+                ServerPush::PtyOutput { tree_id: t1, handle: h1, bytes: b1, pty_id: p1, seq: s1 },
+                ServerPush::PtyOutput { tree_id: t2, handle: h2, bytes: b2, pty_id: p2, seq: s2 },
+            ) => {
+                assert_eq!(t1, t2, "tree_id mismatch");
+                assert_eq!(h1, h2, "handle mismatch");
+                assert_eq!(b1, b2, "bytes mismatch");
+                assert_eq!(p1, p2, "pty_id mismatch");
+                assert_eq!(s1, s2, "seq mismatch");
+            }
+            other => panic!("unexpected decoded compact variant: {other:?}"),
+        }
+
+        let legacy_line = original.to_json_line(false).expect("legacy serialize");
+        let legacy_val: serde_json::Value = serde_json::from_str(&legacy_line).expect("legacy json");
+        assert!(legacy_val["data"]["bytes"].is_array(), "legacy PtyOutput must encode bytes as JSON array: {legacy_line}");
+
+        let decoded_legacy: ServerPush = serde_json::from_str(&legacy_line).expect("legacy deserialize");
+        match (&original, &decoded_legacy) {
+            (
+                ServerPush::PtyOutput { tree_id: t1, handle: h1, bytes: b1, pty_id: p1, seq: s1 },
+                ServerPush::PtyOutput { tree_id: t2, handle: h2, bytes: b2, pty_id: p2, seq: s2 },
+            ) => {
+                assert_eq!(t1, t2);
+                assert_eq!(h1, h2);
+                assert_eq!(b1, b2);
+                assert_eq!(p1, p2);
+                assert_eq!(s1, s2);
+            }
+            other => panic!("unexpected decoded legacy variant: {other:?}"),
+        }
+    }
 }

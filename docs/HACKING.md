@@ -44986,6 +44986,53 @@ in it is a fixture, a demo or a painted stand-in):
   from the foot always, an agent just started showed only empty rows
   under an alert). Scrolled back, no more rows are left out than there
   are lines above: the wheel reaches the oldest line.
+  **Pipelined terminal typing, scoped pushes and live terminal status**
+  (requests 146 and 147):
+  - `pty_writer` pipelines typed keys over a persistent full-duplex
+    `RpcPipe` (`ArmadaConn::open_rpc_pipe`: local Unix socket, persistent
+    QUIC bi-stream, or SSH `stdio-bridge` exec channel). Each `PtyInput`
+    carries a monotonic `seq` under the writer's id; replies acknowledge
+    `seq`s in order while unacknowledged `seq`s stay queued. When the
+    pipe breaks or the oldest unacknowledged reply exceeds the
+    RTT-derived wait (`clamp(max(6 * srtt, 4 * srtt + 1 s), 2 s, 10 s)`,
+    with a 4 s floor while the first reply on a newly opened remote
+    bridge is pending), `pty_writer` opens a fresh pipe and resends
+    every unacknowledged `seq` in order (the daemon drops duplicates by
+    `(writer, seq)`). `OrderedLink` also keeps one persistent QUIC RPC
+    stream and enforces its `wait` timeout on all three transports.
+  - `RemoteSshStdio` applies Rex's link settings: `TCP_NODELAY`, TCP
+    connect RTT measurement (`opened_in`), an adaptive SSH channel window
+    (`next_window`, 16 KiB to 2 MiB, starting at 64 KiB when RTT is at
+    least 20 ms), and zlib compression on far hosts.
+  - Apps set `Presenting::scoped_pty = true` on their presence channel.
+    For scoped channels, `Engine::to_agent_viewers` sends agent
+    `PtyOutput` and `PtyResized` only to channels attached to that agent
+    via `Request::PtyAttach { present: Some(conn), view_seq }` (detached
+    via `Request::PtyDetach { present, view_seq }` on agent switch or
+    disconnect). Each agent attach/detach increments the window's
+    monotonic `view_seq`, and `AgentViewers` ignores any request with
+    `view_seq <= last_seq` on that channel while moving the channel off
+    its previous agent on attach, so out-of-order RPCs across separate
+    connections cannot drop the currently shown terminal. `serve_presence`
+    encodes `ServerPush::PtyOutput::bytes` as base64
+    (`ServerPush::to_json_line(true)`, about 4/3 the byte count plus
+    fixed JSON framing). Older apps and raw `SUBSCRIBE_PUSH` still get
+    every agent's PTY pushes as JSON integer arrays.
+  - `PUSH_QUEUE_CAP` is 512. When a presence channel's push queue fills,
+    the sender collects the full channel under the push lock and evicts
+    it after releasing every lock, shutting down its socket so
+    `serve_presence` exits cleanly. The client sees EOF, reconnects,
+    re-attaches, and redraws from a fresh terminal snapshot.
+  - Live personal terminals (`role == TERMINAL_ROLE`) show a green dot
+    (`StatusMark::Healthy`) in the sidebar, agent header, and Fleet
+    while the daemon keeps its `AgentState` unchanged. Their sub-line
+    reads `"running"` in the project's root folder and
+    `"running in FOLDER"` (the folder's last component) in any other
+    folder, with `"running · "` as the typing prefix. Stopped, done,
+    exited-0, and `Unknown` terminals stay grey (`StatusMark::Off`),
+    non-zero exits and cut-off runs show red (`StatusMark::Error`), and
+    Fleet omits live terminals from its turning overlay list so live
+    terminals schedule no animation frames.
   **A person's "/" line is the harness's own command** (Ben,
   2026-12-08): one line beginning with "/" ("/compact", "/model
   sonnet") is given as typed, with no line before it, since a harness

@@ -22,7 +22,7 @@ use olo_kit::{
 };
 use olo_rex_link::screen_wire::{HostScreen, HostScreenState};
 
-use crate::{agent_line, cli_short, program_word, state_word};
+use crate::{agent_line_in, agent_state_word, cli_short, program_word, state_word};
 
 /// Filter keys recognised by the sidebar's query language.
 pub(crate) const SIDEBAR_KEYS: &[&str] = &["state", "harness", "tag"];
@@ -123,10 +123,10 @@ fn agent_text_has(agent: &AgentView, needle: &Needle) -> bool {
     if needle.in_text(program_word(agent)) || needle.in_text(cli_short(agent.cli)) || needle.in_text(agent.cli.display_name()) {
         return true;
     }
-    if needle.in_text(agent.state.short_label()) || needle.in_text(state_word(&agent.state)) {
+    if needle.in_text(agent.state.short_label()) || needle.in_text(state_word(&agent.state)) || needle.in_text(agent_state_word(agent)) {
         return true;
     }
-    let (line, _) = agent_line(agent);
+    let (line, _) = agent_line_in(agent, None);
     if needle.in_text(&line) {
         return true;
     }
@@ -154,7 +154,7 @@ pub(crate) fn agent_matches_state(agent: &AgentView, value: &Needle) -> bool {
     } else if value.is("exited") {
         matches!(agent.state, AgentState::Exited { .. })
     } else {
-        value.is(agent.state.short_label()) || value.is(state_word(&agent.state))
+        value.is(agent.state.short_label()) || value.is(state_word(&agent.state)) || value.is(agent_state_word(agent))
     }
 }
 

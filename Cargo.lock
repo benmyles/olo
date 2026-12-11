@@ -7409,6 +7409,7 @@ dependencies = [
 name = "olo-armada-proto"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "libc",
  "olo-protocol",
  "serde",

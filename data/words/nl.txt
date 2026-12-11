@@ -20679,8 +20679,14 @@ herstellen
 root, with sudo as {}
 root, met sudo als {}
 
+running
+draait
+
 running again
 draait weer
+
+running in {}
+draait in {}
 
 sav, sv2
 sav, sv2

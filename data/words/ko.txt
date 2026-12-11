@@ -20584,8 +20584,14 @@ restoring
 root, with sudo as {}
 root({} 계정의 sudo로)
 
+running
+실행 중
+
 running again
 다시 실행 중
+
+running in {}
+{}에서 실행 중
 
 sav, sv2
 sav, sv2

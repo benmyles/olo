@@ -20679,8 +20679,14 @@ ripristino
 root, with sudo as {}
 root, con sudo come {}
 
+running
+in esecuzione
+
 running again
 di nuovo in esecuzione
+
+running in {}
+in esecuzione in {}
 
 sav, sv2
 sav, sv2

@@ -20679,8 +20679,14 @@ restoring
 root, with sudo as {}
 root, {} के रूप में sudo से
 
+running
+चल रहा है
+
 running again
 फिर से चल रहा है
+
+running in {}
+{} में चल रहा है
 
 sav, sv2
 sav, sv2

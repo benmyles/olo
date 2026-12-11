@@ -20869,8 +20869,14 @@ restoring
 root, with sudo as {}
 root, через sudo от имени {}
 
+running
+запущен
+
 running again
 снова работает
+
+running in {}
+запущен в {}
 
 sav, sv2
 sav, sv2

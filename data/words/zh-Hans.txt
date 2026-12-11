@@ -20584,8 +20584,14 @@ restoring
 root, with sudo as {}
 root（通过 {} 的 sudo）
 
+running
+运行中
+
 running again
 再次运行中
+
+running in {}
+在 {} 中运行
 
 sav, sv2
 sav, sv2

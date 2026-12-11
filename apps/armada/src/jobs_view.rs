@@ -176,7 +176,7 @@ impl Output {
             Output::Live { job_id, tree_id, present, conn, .. } => {
                 let (conn, tree_id, handle, present) = (conn.clone(), tree_id.clone(), olo_armada_proto::job_handle(job_id), *present);
                 olo_kit::app_kit::pool::run(move || {
-                    let _ = conn.call(Request::PtyDetach { tree_id, handle, present });
+                    let _ = conn.call(Request::PtyDetach { tree_id, handle, present, view_seq: None });
                 })
                 .detach();
             }
@@ -515,7 +515,7 @@ impl JobsPane {
         let (cols, rows) = self.output.read(cx).attach_grid();
         cx.work(
             move || {
-                let attach = match conn.call_reply(Request::PtyAttach { tree_id, handle, cols, rows, present: Some(present) }) {
+                let attach = match conn.call_reply(Request::PtyAttach { tree_id, handle, cols, rows, present: Some(present), view_seq: None }) {
                     Ok(reply) if reply.ok => match reply.data {
                         Some(ResponseData::PtyAttached { pty_id, snapshot, seq, .. }) => Attach::Snapshot { pty_id, seq, bytes: snapshot },
                         _ => Attach::Not(olo_kit::words::tr("The host didn’t show its terminal.").to_owned()),
