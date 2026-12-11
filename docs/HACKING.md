@@ -14732,10 +14732,12 @@ A custom distribution or administrator mapping is respected. TuneD's
 asynchronous writes. The follower releases Intel's global minimum
 before setting the maximum, reads the result back and records refused
 writes. Generic CPUFreq drivers use a demand-based governor when
-available, and Fastest the performance governor: with no energy
-preference to write (apple-cpufreq, acpi-cpufreq) Fastest wrote what
-Balanced did, schedutil with turbo on, on a MacBook Pro 14" (M1 Pro,
-2026-12-11). tuned's `throughput-performance` sets the same governor.
+available. For Fastest, if the kernel offers no energy preferences,
+the follower tries the performance governor first. The Intel and AMD
+active-mode drivers keep their existing governor. On a MacBook Pro 14"
+(M1 Pro, 2026-12-11), Fastest used the same schedutil and turbo settings
+as Balanced before this change. tuned's `throughput-performance` also
+selects performance.
 The cores still idle under it; what it changes is that a core running
 anything runs at its top clock (within the mode's ceiling), with no
 ramp. Preferences ▸ Power's "Current hardware state" shows the governor

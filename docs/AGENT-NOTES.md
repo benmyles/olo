@@ -4663,43 +4663,24 @@ Learned on the second pass (2026-11-20):
 What its hardware is and what Olo does with it: HACKING, "A MacBook
 Pro 14" (M1 Pro, 2021: J314s)". What met an agent working on it:
 
-- **No jato, a full disk.** An install of Olo from its Installer has no
-  jato: build with `cargo` (the pinned nightly), the packages changed
-  only. Its 75 GB root was 97% full: a dev build of app_server and
-  Preferences took 4.6 GB, `target/debug/incremental` alone had grown to
-  8.5 GB. `CARGO_INCREMENTAL=0` writes no incremental cache; the
-  workspace's release build may not fit until the owner clears what is
-  theirs to clear.
-- **A headless Preferences reads the real `/sys`.** `tsession run NAME
-  target/debug/olo-preferences power` (or `display`) shows this
-  computer's governor, turbo and cards with no root and nothing changed:
-  how the Mac's "GPU GPU" was seen. `tsession click NAME X Y` takes
-  points, not pixels.
-- **Its input devices are readable without root**: the person at the
-  seat has an ACL on `/dev/input/event*` (logind's `uaccess`). A
-  read-only recorder (`struct input_event` is 24 bytes on aarch64:
-  `qqHHi`) records the trackpad and keyboard without grabbing them:
-  never `EVIOCGRAB`, or the session loses them while it runs.
-- **What the SMC's sensors say is in microwatts and millidegrees**:
-  `macsmc_hwmon`'s `power1_input` ("Total System Power") read 49.24 W
-  under a build (load 9.5), which is no reading at rest: a reading
-  meant for rest waits until `top` shows the processors idle.
-- **The pre-commit hook formats more than is staged, and lints
-  elsewhere.** It runs the pinned rustfmt on each staged `.rs` file
-  whole, and rustfmt follows the file's `mod` lines: a commit of
-  `crates/protocol/src/lib.rs` formats `updates.rs` too (main holds it
-  unformatted) and leaves it changed, unstaged: put it back after.
-  It stops at a file staged in part: to commit one item of several in a
-  file, copy the whole working file aside, make the working copy what
-  is staged while committing (`git show :PATH > PATH`), then copy the
-  saved file back whole. Putting back only one's own other lines drops
-  what another session wrote in the file meanwhile: it dropped another
-  session's section of HACKING.md once. With unstaged changes
-  to what the lint builds (`.cargo/config.toml` counts), its layout lint
-  always runs in a checkout of its own (`/var/tmp/olo-precommit/tree`)
-  with `olo-kit/lint`, a second build of the kits, which this disk had
-  no room for: `OLO_SKIP_UI_LINT=1`, saying why in the message, and the
-  lint of the window changed run in place.
+- The Installer on that Mac did not include Jato. Its 75 GB root was
+  97% full. A dev build of app_server and Preferences used 4.6 GB, and
+  `target/debug/incremental` had grown to 8.5 GB.
+  `CARGO_INCREMENTAL=0` prevents Cargo from writing incremental caches.
+  The machine's owner clears space when the build needs more.
+- Headless Preferences reads the machine's `/sys` for its governor,
+  turbo state and graphics cards. `tsession click` takes points.
+- The recording in `crates/palm/data` read the trackpad through the
+  logged-in person's device ACL and left it available to the session.
+  Make a new recording only when the person at the machine asks.
+- The SMC power sensors report microwatts and the temperature sensors
+  report millidegrees. `macsmc_hwmon`'s `power1_input` (Total System
+  Power) read 49.24 W during a build at load 9.5.
+- The pre-commit hook runs rustfmt on each staged Rust file. Rustfmt
+  follows `mod` declarations and can leave another file changed and
+  unstaged. Formatting `crates/protocol/src/lib.rs` also formatted
+  `updates.rs` on this Mac.
+
 - **The trackpad's y runs from its top edge (−7363) to its bottom
   (163)**, the M2 pads' way round: palms resting while typing (the
   pad's top corners) sat near −6900, a heel on the bottom edge near

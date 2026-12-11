@@ -6061,7 +6061,7 @@ Favorites
 Favoriten
 
 Favour the front app as you type and click
-App im Vordergrund nach jeder Taste und jedem Klick bevorzugen
+Vordergrund-App beim Tippen und Klicken bevorzugen
 
 Favoured
 Bevorzugt

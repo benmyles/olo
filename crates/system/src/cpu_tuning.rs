@@ -51,10 +51,10 @@ impl CpuPreset {
         CpuPreset::ALL.into_iter().find(|p| p.id() == s)
     }
 
-    fn governor(self, driver: &str, offered: &str) -> Option<&'static str> {
+    fn governor(self, driver: &str, offered: &str, has_energy_preferences: bool) -> Option<&'static str> {
         let choices: &[&str] = if matches!(driver, "intel_pstate" | "amd-pstate-epp") {
             &["powersave"]
-        } else if self == CpuPreset::Fastest {
+        } else if self == CpuPreset::Fastest && !has_energy_preferences {
             // No energy preference to ask for speed with: each core at its
             // top clock while it runs (it still idles between), or Fastest
             // would be Balanced (as it was on a MacBook Pro 14", M1 Pro,
@@ -229,7 +229,7 @@ impl Sys {
         // The governor first: the energy preference can't be written
         // under the performance governor.
         let governors = read(first.join("scaling_available_governors"));
-        if let Some(governor) = preset.governor(&caps.driver, &governors) {
+        if let Some(governor) = preset.governor(&caps.driver, &governors, !caps.preferences.is_empty()) {
             let failed: Vec<String> = policies.iter().filter_map(|p| write(&p.join("scaling_governor"), governor).err()).collect();
             out.push(if failed.is_empty() { Ok(format!("governor {governor}")) } else { Err(failed.join("; ")) });
         }
@@ -359,7 +359,7 @@ mod tests {
         assert_eq!(read(sys.cpu.join("intel_pstate/hwp_dynamic_boost")), "1");
         assert!(sys.apply(CpuPreset::Balanced, 100, true).iter().all(Result::is_ok));
         assert_eq!(read(sys.cpu.join("intel_pstate/hwp_dynamic_boost")), "0");
-        assert_eq!(CpuPreset::Balanced.governor("acpi-cpufreq", "performance powersave schedutil"), Some("schedutil"));
+        assert_eq!(CpuPreset::Balanced.governor("acpi-cpufreq", "performance powersave schedutil", false), Some("schedutil"));
         std::fs::remove_dir_all(root).unwrap();
     }
     /// An Apple silicon Mac's processors (a MacBook Pro 14", M1 Pro, as
@@ -369,8 +369,8 @@ mod tests {
     /// wrote what Balanced did (schedutil, boost on) before.
     #[test]
     fn apple_silicons_three_presets_differ() {
-        let root = Path::new("/var/tmp").join(format!("olo-cpu-tuning-apple-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let scratch = tempfile::tempdir().unwrap();
+        let root = scratch.path();
         let w = |p: &str, t: &str| {
             let p = root.join(p);
             std::fs::create_dir_all(p.parent().unwrap()).unwrap();
@@ -378,41 +378,13 @@ mod tests {
         };
         for (k, max) in [(0, "2064000"), (2, "3036000"), (6, "3036000")] {
             let d = format!("cpu/cpufreq/policy{k}");
-            w(
-                &format!("{d}/scaling_driver"),
-                "apple-cpufreq
-",
-            );
-            w(
-                &format!("{d}/scaling_governor"),
-                "performance
-",
-            );
-            w(
-                &format!("{d}/scaling_available_governors"),
-                "conservative ondemand userspace powersave performance schedutil 
-",
-            );
-            w(
-                &format!("{d}/cpuinfo_max_freq"),
-                &format!(
-                    "{max}
-"
-                ),
-            );
-            w(
-                &format!("{d}/scaling_max_freq"),
-                &format!(
-                    "{max}
-"
-                ),
-            );
+            w(&format!("{d}/scaling_driver"), "apple-cpufreq\n");
+            w(&format!("{d}/scaling_governor"), "performance\n");
+            w(&format!("{d}/scaling_available_governors"), "conservative ondemand userspace powersave performance schedutil\n");
+            w(&format!("{d}/cpuinfo_max_freq"), &format!("{max}\n"));
+            w(&format!("{d}/scaling_max_freq"), &format!("{max}\n"));
         }
-        w(
-            "cpu/cpufreq/boost",
-            "0
-",
-        );
+        w("cpu/cpufreq/boost", "0\n");
         std::fs::create_dir_all(root.join("firmware")).unwrap();
         let sys = Sys { cpu: root.join("cpu"), firmware: root.join("firmware") };
         let state = |preset| {
@@ -425,7 +397,19 @@ mod tests {
         assert_eq!(state(CpuPreset::Fastest), (true, "performance performance performance".into(), true, true));
         assert_eq!(state(CpuPreset::Balanced), (true, "schedutil schedutil schedutil".into(), true, true));
         assert_eq!(read(root.join("cpu/cpufreq/policy2/scaling_max_freq")), "3036000");
-        std::fs::remove_dir_all(root).unwrap();
+
+        // Generic policies with a preference keep their demand-based
+        // governor and request speed through the preference.
+        for k in [0, 2, 6] {
+            let d = format!("cpu/cpufreq/policy{k}");
+            w(&format!("{d}/scaling_driver"), "generic-cpufreq\n");
+            w(&format!("{d}/energy_performance_available_preferences"), "balance_performance performance\n");
+            w(&format!("{d}/energy_performance_preference"), "balance_performance\n");
+        }
+        assert_eq!(state(CpuPreset::Fastest), (true, "schedutil schedutil schedutil".into(), true, false));
+        for k in [0, 2, 6] {
+            assert_eq!(read(root.join(format!("cpu/cpufreq/policy{k}/energy_performance_preference"))), "performance");
+        }
     }
 
     /// Without intel_pstate (amd-pstate, acpi-cpufreq) the top speed is
