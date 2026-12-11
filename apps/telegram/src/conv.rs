@@ -45,23 +45,22 @@ const FLASH: Duration = Duration::from_millis(1200);
 /// how big, read once, when it's staged (attached, dropped or pasted).
 #[derive(Clone)]
 pub struct Staged {
+    pub id: usize,
+    pub owner: Option<Arc<tempfile::TempDir>>,
     pub path: PathBuf,
     pub kind: olo_kit::files::Kind,
-    pub size: Option<u64>,
+    pub size: u64,
 }
 
 impl Staged {
-    pub fn new(path: PathBuf) -> Staged {
+    pub fn new(path: PathBuf, size: u64, owner: Option<Arc<tempfile::TempDir>>) -> Staged {
         let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let kind = olo_kit::files::kind_for_name(&name, false, 0);
-        let size = std::fs::metadata(&path).ok().map(|m| m.len());
-        Staged { path, kind, size }
+        Staged { id: 0, path, kind, size, owner }
     }
 
-    /// A picture pasted (kept in Telegram's cache, `save_pasted`): it
-    /// has no name of its own to show.
     pub fn pasted(&self) -> bool {
-        self.path.parent().and_then(|d| d.parent()).is_some_and(|d| d.ends_with("pasted"))
+        self.owner.is_some()
     }
 }
 
@@ -97,48 +96,52 @@ struct Tile {
 
 /// The tiles for `files`, from `x` along a row at `y` no wider than
 /// `room`: as many as fit, the last place saying how many more there are.
-fn tiles(files: &[Staged], thumbs: &HashMap<(PathBuf, u32), Option<Arc<RenderImage>>>, side: u32, x: f32, y: f32, room: f32) -> Vec<Tile> {
+fn tiles(files: &[Staged], thumbs: &HashMap<(usize, u32), Square>, side: u32, x: f32, y: f32, room: f32) -> Vec<Tile> {
     let font = style::ui_font(FontWeight::NORMAL);
     let ts = olo_kit::thread_text_system();
     let mut out: Vec<Tile> = Vec::new();
     let mut at = x;
     // Files' tiles narrower, down to the least, so that all show.
-    let pictures = files.iter().filter(|f| f.kind == olo_kit::files::Kind::Image).count();
+    let pictures = if files.len() as f32 * TILE + TILE_GAP * files.len().saturating_sub(1) as f32 > room {
+        // Even pictures alone would overflow. Use the least file width.
+        0
+    } else {
+        files.iter().filter(|f| f.kind == olo_kit::files::Kind::Image).count()
+    };
     let others = (files.len() - pictures) as f32;
     let gaps = TILE_GAP * files.len().saturating_sub(1) as f32;
     let file_w = if others > 0.0 { ((room - pictures as f32 * TILE - gaps) / others).floor().clamp(FILE_TILE_LEAST, FILE_TILE) } else { FILE_TILE };
-    for f in files {
+    for (i, f) in files.iter().enumerate() {
         let picture = f.kind == olo_kit::files::Kind::Image;
         let w = if picture { TILE } else { file_w };
+        let reserve = if i + 1 < files.len() { TILE_GAP + TILE } else { 0.0 };
+        if at + w + reserve > x + room {
+            out.push(Tile { at: r(at, y, TILE, TILE), remove: None, face: Face::More(files.len() - i), whole: olo_kit::SharedString::default() });
+            break;
+        }
         let whole: olo_kit::SharedString = if f.pasted() { olo_kit::SharedString::default() } else { f.path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned()).into() };
         let face = if picture {
-            Face::Picture(thumbs.get(&(f.path.clone(), side)).cloned().flatten())
+            Face::Picture(thumbs.get(&(f.id, side)).and_then(|slot| slot.image.clone()))
         } else {
             let name = style::fit_with(&ts, whole.clone(), style::DETAIL_SIZE, &font, px(file_w - 52.0 - 22.0));
-            Face::File { icon: f.kind.icon(), name, size: f.size.map(olo_tg::bytes).unwrap_or_default() }
+            Face::File { icon: f.kind.icon(), name, size: olo_tg::bytes(f.size) }
         };
         let b = r(at, y, w, TILE);
         out.push(Tile { at: b, remove: Some(r(at + w - 22.0, y + 2.0, 20.0, 20.0)), face, whole });
         at += w + TILE_GAP;
     }
-    if at - TILE_GAP <= x + room {
-        return out;
-    }
-    // Too many: the last that fit gives way to how many more there are.
-    while let Some(last) = out.last() {
-        if f32::from(last.at.right()) + TILE_GAP + TILE <= x + room || out.len() == 1 {
-            break;
-        }
-        out.pop();
-    }
-    let more = files.len() - out.len();
-    let left = out.last().map_or(x, |t| f32::from(t.at.right()) + TILE_GAP);
-    out.push(Tile { at: r(left, y, TILE, TILE), remove: None, face: Face::More(more), whole: olo_kit::SharedString::default() });
     out
 }
 
+/// Reopening a draft or returning to a scale can ask for the same
+/// square twice. Only the most recent request may fill its place.
+pub struct Square {
+    pub request: u64,
+    pub image: Option<Arc<RenderImage>>,
+}
+
 /// A staged picture's square, made (`square`), for its file and size.
-pub struct Thumb(pub PathBuf, pub u32, pub Option<Arc<RenderImage>>);
+pub struct Thumb(pub usize, pub u32, pub u64, pub Option<Arc<RenderImage>>);
 
 /// The picture at `path` cut to its middle square and made `side` device
 /// pixels a side (on a worker), as the kit draws it (BGRA).
@@ -1069,16 +1072,18 @@ pub fn composer(tg: &mut Tg, rect: Bounds<Pixels>, cx: &mut Cx<Tg>) -> Element {
         // Pictures' squares, inside the tile's edge, in device pixels:
         // made on a worker the first time they're wanted at this scale.
         let side = ((TILE - 2.0) * cx.scale_factor()).round() as u32;
-        // (Only the squares of what's staged here are kept.)
-        tg.thumbs.retain(|(path, at), _| *at == side && conv.files.iter().any(|f| f.path == *path));
-        for f in conv.files.iter().filter(|f| f.kind == olo_kit::files::Kind::Image) {
-            if let std::collections::hash_map::Entry::Vacant(slot) = tg.thumbs.entry((f.path.clone(), side)) {
-                slot.insert(None);
-                let path = f.path.clone();
-                cx.work(move || Thumb(path.clone(), side, square(&path, side)), |t| Box::new(t));
+        files = tiles(&conv.files, &tg.thumbs, side, left, y, x0 + w - m::SPACING - left);
+        let shown = &conv.files[..files.iter().take_while(|t| t.remove.is_some()).count()];
+        tg.thumbs.retain(|(id, at), _| *at == side && shown.iter().any(|f| f.id == *id));
+        for f in shown.iter().filter(|f| f.kind == olo_kit::files::Kind::Image) {
+            if let std::collections::hash_map::Entry::Vacant(slot) = tg.thumbs.entry((f.id, side)) {
+                tg.next_square += 1;
+                let request = tg.next_square;
+                slot.insert(Square { request, image: None });
+                let file = f.clone();
+                cx.work(move || Thumb(file.id, side, request, square(&file.path, side)), |t| Box::new(t));
             }
         }
-        files = tiles(&conv.files, &tg.thumbs, side, left, y, x0 + w - m::SPACING - left);
         y += TILE + TILE_GAP;
     }
     let attach = r(x0 + m::SPACING, y0 + h - m::SPACING - 36.0, 32.0, 36.0);
@@ -1187,27 +1192,27 @@ pub fn composer(tg: &mut Tg, rect: Bounds<Pixels>, cx: &mut Cx<Tg>) -> Element {
     // More than fit: their tile's menu names each, and removes it.
     if let Some(more) = files.last().filter(|t| matches!(t.face, Face::More(_))) {
         let shown = files.len() - 1;
-        let hidden: Vec<(usize, String)> = conv
-            .files
-            .iter()
-            .enumerate()
-            .skip(shown)
-            .map(|(i, f)| (i, if f.pasted() { olo_kit::words::tr("Remove Picture").to_owned() } else { olo_kit::tr!("Remove {}", f.path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned())) }))
-            .collect();
         let (t, at) = (*me, point(more.at.origin.x, more.at.bottom()));
         hits.push(crate::hit(me, "more-files", more.at).on_left_click(move |_, cx| {
-            let menu = hidden.iter().fold(Menu::new(""), |m, (i, name)| m.item(name.clone(), format!("{i}")));
-            let to = t;
-            olo_kit::menu::context_menu(cx, menu, at, move |cmd, cx| {
-                if let Ok(i) = cmd.parse::<usize>() {
-                    to.update(cx, move |tg, cx| tg.conv_act(Act::Unstage(i), cx));
-                }
+            t.update(cx, move |tg, cx| {
+                let Some(c) = &tg.conv else { return };
+                let menu = c.files.iter().skip(shown).fold(Menu::new(""), |menu, file| {
+                    let name = if file.pasted() { olo_kit::words::tr("Remove Picture").to_owned() } else { olo_kit::tr!("Remove {}", file.path.file_name().unwrap_or_default().to_string_lossy()) };
+                    menu.item(name, file.id.to_string())
+                });
+                let to = cx.view_ref();
+                olo_kit::menu::context_menu(cx, menu, at, move |cmd, cx| {
+                    if let Ok(id) = cmd.parse::<usize>() {
+                        to.update(cx, move |tg, cx| tg.conv_act(Act::Unstage(id), cx));
+                    }
+                });
             });
         }));
     }
     for (i, xr) in files.iter().enumerate().filter_map(|(i, t)| Some((i, t.remove?))) {
+        let id = conv.files[i].id;
         let t = me.clone();
-        hits.push(crate::hit(me, &format!("unstage:{i}"), xr).on_left_click(move |_, cx| t.update(cx, move |tg, cx| tg.conv_act(Act::Unstage(i), cx))));
+        hits.push(crate::hit(me, &format!("unstage:{i}"), xr).on_left_click(move |_, cx| t.update(cx, move |tg, cx| tg.conv_act(Act::Unstage(id), cx))));
     }
     let t = me.clone();
     if rec.is_some() {
@@ -1361,7 +1366,16 @@ fn paint_tile(gr: &mut Painter, t: &Tile, hot: bool) {
             if !t.whole.is_empty() {
                 olo_kit::cut::note(gr, t.whole.clone(), at);
             }
-            olo_kit::agent::record(gr, olo_kit::agent::Node { role: "Image", name: Some(if t.whole.is_empty() { olo_kit::words::tr("Picture").into() } else { t.whole.clone() }), bounds: at, enabled: true, ..Default::default() });
+            olo_kit::agent::record(
+                gr,
+                olo_kit::agent::Node {
+                    role: "Image",
+                    name: Some(if t.whole.is_empty() { olo_kit::words::tr("Picture").into() } else { t.whole.clone() }),
+                    bounds: at,
+                    enabled: true,
+                    ..Default::default()
+                },
+            );
         }
         Face::File { icon, name, size } => {
             olo_kit::icons::paint(gr, style::snap_centred(gr, point(at.origin.x + px(26.0), at.center().y), 32.0, 32.0), icon);

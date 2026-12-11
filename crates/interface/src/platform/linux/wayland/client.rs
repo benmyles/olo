@@ -1245,8 +1245,8 @@ impl LinuxClient for WaylandClient {
         self.0.borrow().clipboard.types()
     }
 
-    fn receive_clipboard(&self, mime: &str) -> Option<crate::ClipboardReceipt> {
-        self.0.borrow().clipboard.receive(mime)
+    fn receive_clipboard(&self, mime: &str, max_bytes: usize) -> Option<crate::ClipboardReceipt> {
+        self.0.borrow().clipboard.receive(mime, max_bytes)
     }
 }
 

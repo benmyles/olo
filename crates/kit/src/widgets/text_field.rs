@@ -119,9 +119,8 @@ pub struct TextField {
     /// When true on a multi-line field, plain Up and Down propagate when the
     /// field is empty (so a message bar can step into its history on Up).
     pass_empty_up_down: bool,
-    /// Paste of files, or of a picture copied without text, is the
-    /// window's (`window_takes_files`).
-    window_takes_files: bool,
+    /// The window handles Paste for this field.
+    window_handles_paste: bool,
     /// A multi-line field's paragraphs as drawn, the line height, and how
     /// far its text is scrolled up (it keeps the caret in view).
     paragraphs: RefCell<Vec<WrappedLine>>,
@@ -146,21 +145,6 @@ pub struct TextField {
 /// Colours for parts of a field's text (byte ranges, in order), in the
 /// palette given; the rest in its colour.
 pub type Colors = std::rc::Rc<dyn Fn(&str, &olo_theme::Palette) -> Vec<(Range<usize>, Hsla)>>;
-
-/// What `clipboard::paste_as` is to read for a Paste of files, or of
-/// a picture copied without text (a screenshot, a browser's Copy
-/// Image), best first: None when the clipboard holds neither. A picture
-/// that comes with text (a spreadsheet's cells) pastes as its text.
-/// File managers offer the paths as text too, so files come first.
-pub fn attachment_types() -> Option<Vec<String>> {
-    let types = clipboard::types();
-    if types.iter().any(|t| olo_kit_base::clipboard::FILES.contains(&t.as_str())) {
-        return Some(olo_kit_base::clipboard::FILES.iter().rev().map(|t| (*t).to_owned()).collect());
-    }
-    let text = types.iter().any(|t| t.starts_with("text/plain") || t == "UTF8_STRING");
-    let picture = types.iter().any(|t| t.starts_with("image/"));
-    (picture && !text).then(|| ["image/png", "image/jpeg", "image/webp", "image/gif", "image/"].map(str::to_owned).to_vec())
-}
 
 /// What a password field shows for each character.
 const BULLET: char = '•';
@@ -210,7 +194,7 @@ impl TextField {
             enter_sends: false,
             keeps_enter: false,
             pass_empty_up_down: false,
-            window_takes_files: false,
+            window_handles_paste: false,
             paragraphs: RefCell::new(Vec::new()),
             line_height: Cell::new(px(style::PLAIN_SIZE * style::LINE_HEIGHT)),
             scroll: Cell::new(px(0.0)),
@@ -267,19 +251,11 @@ impl TextField {
         self
     }
 
-    /// Paste of files, or of a picture copied without text, goes to the
-    /// window: ⌘V passes on to its Edit ▸ Paste, and the field's own
-    /// menu's Paste gives the window its `paste` command. Text still
-    /// pastes into the field. A chat's composer attaches the files
-    /// (`attachment_types` says what to read off the clipboard).
-    pub fn window_takes_files(mut self) -> Self {
-        self.window_takes_files = true;
+    /// Send Paste to the window from both the keyboard and the field's
+    /// menu. The window chooses how to handle text and attachments.
+    pub fn window_handles_paste(mut self) -> Self {
+        self.window_handles_paste = true;
         self
-    }
-
-    /// Whether Paste now is the window's (`window_takes_files`).
-    fn window_pastes(&self) -> bool {
-        self.window_takes_files && attachment_types().is_some()
     }
 
     /// A multi-line field's line height at `font_size` on this window:
@@ -711,9 +687,9 @@ impl TextField {
         }
     }
 
-    /// ⌘V. Whether the field took it (not: the window's, for files).
+    /// Return false when the window handles ⌘V.
     fn paste(&mut self, cx: &mut Cx<Self>) -> bool {
-        if self.window_pastes() {
+        if self.window_handles_paste {
             return false;
         }
         self.paste_text(cx);
@@ -898,7 +874,7 @@ impl TextField {
             .enabled(copyable)
             .keys("⌘C")
             .item("Paste", "paste")
-            .enabled(self.enabled && (clipboard::has_text() || self.window_pastes()))
+            .enabled(self.enabled && (clipboard::has_text() || (self.window_handles_paste && !clipboard::types().is_empty())))
             .keys("⌘V")
             .separator()
             .item("Select All", "select-all")
@@ -910,7 +886,7 @@ impl TextField {
                 f.replace(f.selected.clone(), "", cx);
             }
             "copy" if !f.selected.is_empty() && !f.password => clipboard::write(ClipboardItem::new_string(f.text[f.selected.clone()].to_string())),
-            "paste" if f.window_pastes() => {
+            "paste" if f.window_handles_paste => {
                 cx.command("paste");
             }
             "paste" => f.paste_text(cx),

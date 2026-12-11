@@ -11,7 +11,7 @@ use wayland_client::{Connection, protocol::wl_data_offer::WlDataOffer};
 use crate::{ClipboardItem, WaylandClientStatePtr};
 
 /// Text mime types that we'll offer to other programs.
-pub(crate) const TEXT_MIME_TYPES: [&str; 3] = ["text/plain;charset=utf-8", "UTF8_STRING", "text/plain"];
+pub(crate) use crate::clipboard::TEXT_TYPES as TEXT_MIME_TYPES;
 pub(crate) const FILE_LIST_MIME_TYPE: &str = "text/uri-list";
 
 pub(crate) struct Clipboard {
@@ -126,10 +126,10 @@ impl Clipboard {
     /// of the pipe the other program writes it to, for a worker (a
     /// program that never finishes writing is given up on after a few
     /// seconds, not waited for on the UI thread).
-    pub fn receive(&self, mime: &str) -> Option<crate::ClipboardReceipt> {
+    pub fn receive(&self, mime: &str, max_bytes: usize) -> Option<crate::ClipboardReceipt> {
         let offer = self.current_offer.as_ref()?;
         if offer.has_mime_type(&self.self_mime) {
-            return self.contents.as_ref().and_then(|c| c.bytes_for(mime)).map(crate::ClipboardReceipt::Ready);
+            return self.contents.as_ref().and_then(|c| c.bytes_for_at_most(mime, max_bytes)).map(crate::ClipboardReceipt::Ready);
         }
         if !offer.has_mime_type(mime) {
             return None;
@@ -139,7 +139,7 @@ impl Clipboard {
         drop(pipe.write);
         self.connection.flush().ok()?;
         let read = pipe.read;
-        Some(crate::ClipboardReceipt::Read(Box::new(move || read_within(read, std::time::Duration::from_secs(5)))))
+        Some(crate::ClipboardReceipt::Read(Box::new(move || read_within(read, std::time::Duration::from_secs(5), max_bytes))))
     }
 
     /// Olo: writes `bytes` to `fd` as the event loop can (a drag's data).
@@ -171,8 +171,8 @@ impl Clipboard {
 }
 
 /// Olo: all of what's written to `fd` until it's closed, unless that takes
-/// longer than `limit`.
-fn read_within(mut fd: filedescriptor::FileDescriptor, limit: std::time::Duration) -> Option<Vec<u8>> {
+/// longer than `limit` or sends more than `max_bytes`.
+fn read_within(mut fd: filedescriptor::FileDescriptor, limit: std::time::Duration, max_bytes: usize) -> Option<Vec<u8>> {
     use std::io::Read as _;
     let deadline = std::time::Instant::now() + limit;
     let mut out = Vec::new();
@@ -185,9 +185,26 @@ fn read_within(mut fd: filedescriptor::FileDescriptor, limit: std::time::Duratio
         }
         match fd.read(&mut buf) {
             Ok(0) => return Some(out),
-            Ok(n) => out.extend_from_slice(&buf[..n]),
+            Ok(n) if n <= max_bytes - out.len() => out.extend_from_slice(&buf[..n]),
+            Ok(_) => return None,
             Err(e) if e.kind() == ErrorKind::Interrupted || e.kind() == ErrorKind::WouldBlock => {}
             Err(_) => return None,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_offer_larger_than_the_ceiling_is_rejected() {
+        for (bytes, expected) in [(&b"four"[..], Some(b"four".to_vec())), (&b"five!"[..], None)] {
+            let mut pipe = Pipe::new().unwrap();
+            pipe.write.write_all(bytes).unwrap();
+            drop(pipe.write);
+            let hang_guard = std::time::Duration::from_secs(75);
+            assert_eq!(read_within(pipe.read, hang_guard, 4), expected);
         }
     }
 }

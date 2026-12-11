@@ -12,6 +12,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Armada explains how to retry elevation](2026-12-11/230537-armada-explains-how-to-retry-elevation.png)
 
+### Telegram shows attachments above the message
+
+*23:01* — Paste a picture or copy files from Tracker. Each tile has a remove button. Click +4 to choose among the four files that didn’t fit.
+
+![Telegram shows attachments above the message](2026-12-11/230105-telegram-shows-attachments-above-the-message.png)
+
 ### Switch touch on each display
 
 *22:26* — Select a display in Preferences to switch its touch screen on or off. The second display in this test desktop has a touch screen of its own.

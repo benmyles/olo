@@ -1567,18 +1567,30 @@ impl ClipboardItem {
     /// else the text.
     #[allow(dead_code)]
     pub(crate) fn bytes_for(&self, mime: &str) -> Option<Vec<u8>> {
+        self.bytes_for_at_most(mime, usize::MAX)
+    }
+
+    /// Read the offered representation, with its limit checked before copying.
+    pub(crate) fn bytes_for_at_most(&self, mime: &str, limit: usize) -> Option<Vec<u8>> {
         for entry in &self.entries {
-            match entry {
-                ClipboardEntry::Data(data) if data.mime == mime => {
-                    return Some(data.bytes.to_vec());
+            let bytes: &[u8] = match entry {
+                ClipboardEntry::Data(data) if data.mime == mime => &data.bytes,
+                ClipboardEntry::Image(image) if image.format.mime_type() == mime => &image.bytes,
+                _ => continue,
+            };
+            return (bytes.len() <= limit).then(|| bytes.to_vec());
+        }
+        let mut text = None::<Vec<u8>>;
+        for entry in &self.entries {
+            if let ClipboardEntry::String(line) = entry {
+                let text = text.get_or_insert_default();
+                if line.text.len() > limit - text.len() {
+                    return None;
                 }
-                ClipboardEntry::Image(image) if image.format.mime_type() == mime => {
-                    return Some(image.bytes.clone());
-                }
-                _ => {}
+                text.extend_from_slice(line.text.as_bytes());
             }
         }
-        self.text().map(String::into_bytes)
+        text
     }
 
     /// Concatenates together all the ClipboardString entries in the item.

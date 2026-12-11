@@ -5,6 +5,7 @@
 //! notifications, answerable from the banner. `OLO_TELEGRAM_DEMO=1`
 //! shows a pretend account (tests, screenshots).
 
+mod attachments;
 mod bubble;
 mod conv;
 mod list;
@@ -60,32 +61,12 @@ type PanelDone = Box<dyn FnOnce(&mut Tg, Vec<PathBuf>, &mut Cx<Tg>)>;
 /// What a file panel chose (nothing: cancelled).
 struct Chosen(Vec<PathBuf>);
 
-/// What Paste read off the clipboard for a chat: its type and data.
-struct Pasted(ChatId, Option<(String, Vec<u8>)>);
+type Thread = (ChatId, Option<MsgId>);
 
-/// A picture pasted in a chat, kept in a file of its own (`save_pasted`).
-struct PastedPicture(ChatId, Result<PathBuf, String>);
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Draft(Thread, u64);
 
-/// Keeps a pasted picture as `name` in a folder of its own in
-/// Telegram's private cache, where it waits to be sent. Pictures pasted
-/// more than a day ago are removed, sent or not, as voice messages are.
-fn save_pasted(name: &str, bytes: &[u8]) -> Result<PathBuf, String> {
-    let dir = olo_tg::account::private_dir().map_err(|e| e.to_string())?.join("pasted");
-    if let Ok(entries) = std::fs::read_dir(&dir) {
-        for e in entries.flatten() {
-            let old = e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age.as_secs() > 24 * 3600);
-            if old {
-                let _ = std::fs::remove_dir_all(e.path());
-            }
-        }
-    }
-    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
-    let one = dir.join(format!("{}-{nanos}", std::process::id()));
-    std::fs::create_dir_all(&one).map_err(|e| e.to_string())?;
-    let path = one.join(name);
-    std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
-    Ok(path)
-}
+struct Pasted(Draft, std::io::Result<attachments::Paste>);
 
 /// The Deskbar clock's style (24-hour or not).
 struct Clock(bool);
@@ -94,9 +75,10 @@ pub struct Tg {
     backend: Backend,
     store: store::Store,
     pics: pics::Pics,
-    /// Staged pictures' tiles, by file and size in device pixels (None
-    /// while one is made, or if it can't be read).
-    pub thumbs: HashMap<(PathBuf, u32), Option<std::sync::Arc<olo_kit::RenderImage>>>,
+    thumbs: HashMap<(usize, u32), conv::Square>,
+    next_square: u64,
+    next_attachment: usize,
+    draft_generation: u64,
     /// Animated stickers playing.
     stickers: stickers::Stickers,
     status: Status,
@@ -131,7 +113,7 @@ pub struct Tg {
     voice_to: HashMap<u64, (ChatId, Option<MsgId>, Option<MsgId>)>,
     focused: bool,
     /// What's typed in each chat's field, kept when switching.
-    drafts: HashMap<ChatId, String>,
+    drafts: HashMap<Thread, (String, Vec<conv::Staged>)>,
     /// The messages of chats left lately, laid out: going back is instant.
     kept: Vec<(ChatId, conv::Layouts)>,
     banner: Notice,
@@ -325,22 +307,28 @@ impl Tg {
         let text = self.field.read(cx).text().to_owned();
         if let Some(mut c) = self.conv.take() {
             let old = self.store.chats.get(&c.chat).and_then(|x| x.draft.clone()).unwrap_or_default();
-            if text.trim() != old.trim() {
+            if c.topic.is_none() && text.trim() != old.trim() {
                 self.backend.send(Cmd::Draft { chat: c.chat, text: text.clone() });
             }
-            self.drafts.insert(c.chat, text);
+            self.drafts.insert((c.chat, c.topic), (text, c.files));
             self.kept.retain(|k| k.0 != c.chat);
             self.kept.push((c.chat, std::mem::take(&mut c.layouts)));
             if self.kept.len() > 12 {
                 self.kept.remove(0);
             }
         }
-        let text = self.drafts.remove(&chat).or_else(|| self.store.chats.get(&chat).and_then(|c| c.draft.clone())).unwrap_or_default();
+        self.draft_generation += 1;
+        self.thumbs.clear();
+        let (text, files) = self.drafts.remove(&(chat, topic)).unwrap_or_else(|| {
+            let draft = self.store.chats.get(&chat).filter(|_| topic.is_none()).and_then(|c| c.draft.clone());
+            (draft.unwrap_or_default(), Vec::new())
+        });
         self.field.update(cx, move |f, cx| {
             f.set_text(text, cx);
             f.caret_to_end(cx);
         });
         let mut c = conv::Conv::new(chat, topic);
+        c.files = files;
         if let Some(i) = self.kept.iter().position(|k| k.0 == chat) {
             c.layouts = self.kept.remove(i).1;
         }
@@ -370,6 +358,7 @@ impl Tg {
         let text = self.field.read(cx).text().trim_end().to_owned();
         let Some(c) = &mut self.conv else { return };
         if let Some(id) = c.edit.take() {
+            self.draft_generation += 1;
             self.backend.send(Cmd::Edit { chat: c.chat, id, text, entities: Vec::new() });
             self.field.update(cx, move |f, cx| f.set_text("", cx));
             cx.invalidate();
@@ -380,11 +369,12 @@ impl Tg {
         }
         self.next_local += 1;
         let local = self.next_local;
-        let files: Vec<PathBuf> = std::mem::take(&mut c.files).into_iter().map(|f| f.path).collect();
+        self.draft_generation += 1;
+        let staged = std::mem::take(&mut c.files);
         let reply = c.reply.take();
-        let media = files.first().map(|f| {
-            let name = f.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-            Media::File { name, size: std::fs::metadata(f).map_or(0, |m| m.len()), mime: String::new() }
+        let media = staged.first().map(|f| {
+            let name = f.path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+            Media::File { name, size: f.size, mime: String::new() }
         });
         let reply_to = reply.and_then(|r| {
             let m = self.store.threads.get(&(c.chat, None))?.msgs.get(&r)?;
@@ -403,9 +393,10 @@ impl Tg {
             pending: Some((local, Pending::Sending)),
             ..Message::default()
         };
-        self.backend.send(Cmd::Send(Outgoing { chat: c.chat, topic: c.topic, text, entities: Vec::new(), reply_to: reply, files, as_files: false, voice: None, local }));
+        let message = Outgoing { chat: c.chat, topic: c.topic, text, reply_to: reply, local, ..Outgoing::default() };
+        self.backend.send(Cmd::Send(attachments::outgoing(staged, message)));
         c.at_bottom = true;
-        self.drafts.remove(&c.chat);
+        self.thumbs.clear();
         self.store.pending(pending);
         self.field.update(cx, move |f, cx| f.set_text("", cx));
         cx.invalidate();
@@ -770,6 +761,8 @@ impl Tg {
         self.backend.send(Cmd::Chats);
         self.store = store::Store::default();
         self.conv = None;
+        self.drafts.clear();
+        self.thumbs.clear();
         self.kept.clear();
         self.me = None;
         self.status = Status::Connecting;
@@ -896,6 +889,7 @@ impl Tg {
                 c.focus_field = true;
             }
             "edit" if m.out => {
+                self.draft_generation += 1;
                 c.edit = Some(id);
                 c.reply = None;
                 c.focus_field = true;
@@ -1126,78 +1120,58 @@ impl Tg {
         });
     }
 
+    fn draft(&self) -> Option<Draft> {
+        self.conv.as_ref().map(|c| Draft((c.chat, c.topic), self.draft_generation))
+    }
+
     fn attach(&mut self, cx: &mut Cx<Self>) {
-        if self.conv.is_none() {
+        let Some(draft) = self.draft() else { return };
+        let dir = olo_xdg::user_dir("PICTURES").unwrap_or_else(home);
+        self.open_panel("Attach Files", FilePanel::open(dir).multiple(), move |tg, paths, cx| tg.stage(draft, paths, cx), cx);
+    }
+
+    fn stage(&mut self, draft: Draft, paths: Vec<PathBuf>, cx: &mut Cx<Self>) {
+        if self.draft() == Some(draft) && !paths.is_empty() {
+            cx.work(move || attachments::files(paths), move |files| Box::new(Pasted(draft, Ok(attachments::Paste::Files(files)))));
+        }
+    }
+
+    fn paste(&mut self, cx: &mut Cx<Self>) {
+        let Some(draft) = self.draft() else { return };
+        let me = cx.messenger();
+        clipboard::paste_bounded(attachments::choose, move |data| {
+            me.send(Box::new(Pasted(draft, attachments::prepare(data))));
+        });
+    }
+
+    fn pasted(&mut self, Pasted(draft, result): Pasted, cx: &mut Cx<Self>) {
+        if self.draft() != Some(draft) {
             return;
         }
-        let dir = olo_xdg::user_dir("PICTURES").unwrap_or_else(home);
-        self.open_panel(
-            "Attach Files",
-            FilePanel::open(dir).multiple(),
-            |tg, paths, _| {
-                if let Some(c) = &mut tg.conv
-                    && !paths.is_empty()
-                {
-                    c.files.extend(paths.into_iter().map(conv::Staged::new));
-                    c.focus_field = true;
-                }
-            },
-            cx,
-        );
-    }
-
-    /// Edit ▸ Paste (⌘V; the composer's own Paste when what's copied
-    /// isn't text): files, or a picture copied without text, go with
-    /// the message being written, as dropped ones do; text goes in its
-    /// field.
-    fn paste(&mut self, cx: &mut Cx<Self>) {
         let Some(c) = &mut self.conv else { return };
-        c.focus_field = true;
-        let chat = c.chat;
-        match olo_kit::widgets::text_field::attachment_types() {
-            Some(wanted) => {
-                let me = cx.messenger();
-                clipboard::paste_as(wanted, move |got| {
-                    me.send(Box::new(Pasted(chat, got)));
-                });
-            }
-            None => self.field.update(cx, |f, cx| f.paste_from_clipboard(cx)),
-        }
-    }
-
-    /// What Paste read off the clipboard for `chat`: files to stage, or
-    /// a picture, written to a file of its own on a worker first. A list
-    /// of links that names no file on this computer (a browser's) pastes
-    /// as text, as it would have.
-    fn pasted(&mut self, chat: ChatId, got: Option<(String, Vec<u8>)>, cx: &mut Cx<Self>) {
-        let Some((mime, bytes)) = got else { return };
-        if !mime.starts_with("image/") {
-            let paths = olo_kit::files::uri_list_paths(&String::from_utf8_lossy(&bytes));
-            if paths.is_empty() {
-                if self.conv.as_ref().is_some_and(|c| c.chat == chat) {
-                    self.field.update(cx, |f, cx| f.paste_from_clipboard(cx));
+        match result {
+            Ok(attachments::Paste::Text(text)) => self.field.update(cx, move |f, cx| f.insert(&text, cx)),
+            Ok(attachments::Paste::Files(mut files)) => {
+                if files.is_empty() {
+                    return;
                 }
+                for file in &mut files {
+                    self.next_attachment += 1;
+                    file.id = self.next_attachment;
+                }
+                c.files.extend(files);
+            }
+            Err(e) => {
+                if let Some(w) = self.alert.take() {
+                    w.close(cx);
+                }
+                let message = olo_kit::tr!("The picture couldn’t be saved to attach it ({}).", e);
+                self.alert = open_alert(cx, "Couldn’t Paste the Picture", "stop", &message, &["OK"], |_, _| {});
                 return;
             }
-            return self.stage(chat, paths, cx);
         }
-        let ext = mime.trim_start_matches("image/").split(['+', ';']).next().unwrap_or("png").replace("jpeg", "jpg");
-        let name = format!("{}.{ext}", olo_kit::words::tr("Picture"));
-        cx.work(move || save_pasted(&name, &bytes), move |saved| Box::new(PastedPicture(chat, saved)));
-    }
-
-    /// Files to go with the message being written in `chat`, if it's
-    /// still the one open (a paste is read and saved a moment after it's
-    /// asked for).
-    fn stage(&mut self, chat: ChatId, paths: Vec<PathBuf>, cx: &mut Cx<Self>) {
-        if let Some(c) = &mut self.conv
-            && c.chat == chat
-            && !paths.is_empty()
-        {
-            c.files.extend(paths.into_iter().map(conv::Staged::new));
-            c.focus_field = true;
-            cx.invalidate();
-        }
+        c.focus_field = true;
+        cx.invalidate();
     }
 
     fn open_forward(&mut self, from: ChatId, ids: Vec<MsgId>, cx: &mut Cx<Self>) {
@@ -1362,6 +1336,7 @@ impl Tg {
             conv::Act::CancelReply => {
                 if let Some(c) = &mut self.conv {
                     if c.edit.take().is_some() {
+                        self.draft_generation += 1;
                         self.field.update(cx, move |f, cx| f.set_text("", cx));
                     }
                     c.reply = None;
@@ -1370,9 +1345,10 @@ impl Tg {
             }
             conv::Act::Unstage(i) => {
                 if let Some(c) = &mut self.conv
-                    && i < c.files.len()
+                    && let Some(index) = c.files.iter().position(|f| f.id == i)
                 {
-                    c.files.remove(i);
+                    c.files.remove(index);
+                    self.thumbs.retain(|(id, _), _| *id != i);
                 }
                 cx.invalidate();
             }
@@ -1598,32 +1574,17 @@ impl Tg {
             Err(m) => m,
         };
         let message = match message.downcast::<Pasted>() {
-            Ok(p) => {
-                let Pasted(chat, got) = *p;
-                return self.pasted(chat, got, cx);
-            }
+            Ok(p) => return self.pasted(*p, cx),
             Err(m) => m,
         };
         let message = match message.downcast::<conv::Thumb>() {
             Ok(t) => {
-                let conv::Thumb(path, px, img) = *t;
-                self.thumbs.insert((path, px), img);
-                return cx.invalidate();
-            }
-            Err(m) => m,
-        };
-        let message = match message.downcast::<PastedPicture>() {
-            Ok(p) => {
-                let PastedPicture(chat, saved) = *p;
-                match saved {
-                    Ok(path) => self.stage(chat, vec![path], cx),
-                    Err(e) => {
-                        if let Some(w) = self.alert.take() {
-                            w.close(cx);
-                        }
-                        let message = olo_kit::tr!("The picture couldn’t be saved to attach it ({}).", e);
-                        self.alert = open_alert(cx, "Couldn’t Paste the Picture", "stop", &message, &["OK"], |_, _| {});
-                    }
+                let conv::Thumb(id, px, request, img) = *t;
+                if let Some(slot) = self.thumbs.get_mut(&(id, px))
+                    && slot.request == request
+                {
+                    slot.image = img;
+                    cx.invalidate();
                 }
                 return;
             }
@@ -1950,8 +1911,8 @@ impl View for Tg {
             .size_full()
             .relative()
             .on_drop(cx.listener(|tg: &mut Tg, paths: &ExternalPaths, cx| {
-                if let Some(chat) = tg.conv.as_ref().map(|c| c.chat) {
-                    tg.stage(chat, paths.paths().to_vec(), cx);
+                if let Some(draft) = tg.draft() {
+                    tg.stage(draft, paths.paths().to_vec(), cx);
                 }
             }))
             .child(layer)
@@ -2309,7 +2270,7 @@ impl Tg {
     fn new(backend: Backend, restored: Saved, cx: &mut Cx<Self>) -> Tg {
         let proxy = olo_kit::proxy();
         let search = search_field(cx, "Search");
-        let field = text_field(cx, |f| f.multiline(true).font_size(bubble::TEXT).name("Message").hint("Message").window_takes_files());
+        let field = text_field(cx, |f| f.multiline(true).font_size(bubble::TEXT).name("Message").hint("Message").window_handles_paste());
         cx.subscribe(&search, |tg: &mut Tg, e: &SearchEvent, cx| {
             if let SearchEvent::Changed = e {
                 tg.search_changed(cx);
@@ -2378,6 +2339,9 @@ impl Tg {
             conv_rect: Bounds::default(),
             composer_rect: Bounds::default(),
             thumbs: HashMap::new(),
+            next_square: 0,
+            next_attachment: 0,
+            draft_generation: 0,
         }
     }
 }
