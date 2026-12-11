@@ -165,8 +165,13 @@ impl Facts {
                 (_, Some(hi)) => parts.push(olo_kit::tr!("ceiling {}%", hi)),
                 _ => {}
             }
+            // The energy preference, as the kernel names it; where there is
+            // none (an Apple silicon Mac's apple-cpufreq), the governor,
+            // which then tells the modes apart.
             if !c.preference.is_empty() {
                 parts.push(c.preference.replace('_', " "));
+            } else if !c.governor.is_empty() {
+                parts.push(c.governor.clone());
             }
             f.hardware.push(("CPU".into(), parts.join(", ")));
         }

@@ -18,6 +18,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Calendar replied before Save](2026-12-11/113051-calendar-reply-before-save-was-required.png)
 
+### Power ▸ Current hardware state on an Apple silicon Mac
+
+*10:18* — On a MacBook Pro 14" (M1 Pro) the CPU row shows the governor, as there is no energy preference to show (Low Latency is now the performance governor there, Adaptive Performance schedutil), and the GPU and the display controller are told apart: Apple, Display. Both were "GPU" before.
+
+![Power ▸ Current hardware state on an Apple silicon Mac](2026-12-11/101843-power-current-hardware-state-on-an-apple-silicon.png)
+
 ### Keyboard ▸ Keyboards: a MacBook's own keyboard
 
 *10:16* — A MacBook's built-in keyboard (here an M1 Pro's, "Apple SPI Keyboard") has the Magic Keyboards' top row: it now has its own box, first, with its F-keys setting; the Globe key's setting, one for every Apple keyboard, is shown once.

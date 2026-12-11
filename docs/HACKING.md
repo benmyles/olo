@@ -14684,7 +14684,16 @@ A custom distribution or administrator mapping is respected. TuneD's
 asynchronous writes. The follower releases Intel's global minimum
 before setting the maximum, reads the result back and records refused
 writes. Generic CPUFreq drivers use a demand-based governor when
-available.
+available, and Fastest the performance governor: with no energy
+preference to write (apple-cpufreq, acpi-cpufreq) Fastest wrote what
+Balanced did, schedutil with turbo on, on a MacBook Pro 14" (M1 Pro,
+2026-12-11). tuned's `throughput-performance` sets the same governor.
+The cores still idle under it; what it changes is that a core running
+anything runs at its top clock (within the mode's ceiling), with no
+ramp. Preferences ▸ Power's "Current hardware state" shows the governor
+where there is no preference ("Turbo on, ceiling 100%, performance").
+`cpu_tuning`'s `apple_silicons_three_presets_differ` keeps the three
+apart on a stand-in of that Mac's policies.
 
 `/run/olo-gpu-follow.json` records the applied mode, supply, CPU floor
 and ceiling, GPU requests, deferred devices, drives and errors. A sleeping
@@ -18116,8 +18125,12 @@ and what Olo does with each:
   485) and 2 × 4 Firestorm (P) at 600–3036 MHz (policy2, policy6,
   capacity 1024), whose 3132, 3168 and 3228 MHz are boost frequencies
   (`scaling_boost_frequencies`), off while cpufreq's `boost` is 0. No
-  energy preference, no platform profile. Power modes: "Power modes",
-  below.
+  energy preference, no platform profile: Olo's modes set the governor
+  and `boost` (Battery Saver schedutil with boost off, Adaptive
+  Performance schedutil with it on, Low Latency the performance
+  governor: "Power modes", below), once Olo Doctor has set up the power
+  service (`power-modes:missing`); without it the mode is TuneD's
+  through tuned-ppd (its performance profile was in force when read).
 - **Graphics**: the GPU (`asahi`, card1) has no displays; the display
   controller (`apple-drm`, card2) has eDP-1 and HDMI-A-1. Neither has
   PCI ids: Olo names them from the device tree ("Each display on its

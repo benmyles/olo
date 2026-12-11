@@ -8,7 +8,9 @@
 //!
 //! The governor adapts to the frequency driver. The global Intel HWP floor
 //! is released before applying the ceiling. Low Latency enables HWP's
-//! short I/O-wakeup boost; the CPU can idle between bursts.
+//! short I/O-wakeup boost; the CPU can idle between bursts. A driver with
+//! no energy preference (apple-cpufreq, acpi-cpufreq) has Fastest's
+//! speed from the performance governor instead.
 
 use std::path::{Path, PathBuf};
 
@@ -52,6 +54,12 @@ impl CpuPreset {
     fn governor(self, driver: &str, offered: &str) -> Option<&'static str> {
         let choices: &[&str] = if matches!(driver, "intel_pstate" | "amd-pstate-epp") {
             &["powersave"]
+        } else if self == CpuPreset::Fastest {
+            // No energy preference to ask for speed with: each core at its
+            // top clock while it runs (it still idles between), or Fastest
+            // would be Balanced (as it was on a MacBook Pro 14", M1 Pro,
+            // 2026-12-11). tuned's throughput-performance does the same.
+            &["performance", "schedutil", "ondemand", "conservative"]
         } else {
             // Generic powersave fixes a CPU at its lowest frequency.
             &["schedutil", "ondemand", "conservative"]
@@ -354,6 +362,72 @@ mod tests {
         assert_eq!(CpuPreset::Balanced.governor("acpi-cpufreq", "performance powersave schedutil"), Some("schedutil"));
         std::fs::remove_dir_all(root).unwrap();
     }
+    /// An Apple silicon Mac's processors (a MacBook Pro 14", M1 Pro, as
+    /// read on 2026-12-11): apple-cpufreq, one efficiency cluster and two
+    /// performance clusters, cpufreq's `boost`, no energy preference and
+    /// no platform profile. Each preset sets something of its own: Fastest
+    /// wrote what Balanced did (schedutil, boost on) before.
+    #[test]
+    fn apple_silicons_three_presets_differ() {
+        let root = Path::new("/var/tmp").join(format!("olo-cpu-tuning-apple-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let w = |p: &str, t: &str| {
+            let p = root.join(p);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, t).unwrap();
+        };
+        for (k, max) in [(0, "2064000"), (2, "3036000"), (6, "3036000")] {
+            let d = format!("cpu/cpufreq/policy{k}");
+            w(
+                &format!("{d}/scaling_driver"),
+                "apple-cpufreq
+",
+            );
+            w(
+                &format!("{d}/scaling_governor"),
+                "performance
+",
+            );
+            w(
+                &format!("{d}/scaling_available_governors"),
+                "conservative ondemand userspace powersave performance schedutil 
+",
+            );
+            w(
+                &format!("{d}/cpuinfo_max_freq"),
+                &format!(
+                    "{max}
+"
+                ),
+            );
+            w(
+                &format!("{d}/scaling_max_freq"),
+                &format!(
+                    "{max}
+"
+                ),
+            );
+        }
+        w(
+            "cpu/cpufreq/boost",
+            "0
+",
+        );
+        std::fs::create_dir_all(root.join("firmware")).unwrap();
+        let sys = Sys { cpu: root.join("cpu"), firmware: root.join("firmware") };
+        let state = |preset| {
+            let ok = sys.apply(preset, 100, false).iter().all(Result::is_ok);
+            let c = sys.caps().unwrap();
+            let governors: Vec<String> = ["policy0", "policy2", "policy6"].iter().map(|p| read(root.join("cpu/cpufreq").join(p).join("scaling_governor"))).collect();
+            (ok, governors.join(" "), c.turbo, c.preference.is_empty())
+        };
+        assert_eq!(state(CpuPreset::Saving), (true, "schedutil schedutil schedutil".into(), false, true));
+        assert_eq!(state(CpuPreset::Fastest), (true, "performance performance performance".into(), true, true));
+        assert_eq!(state(CpuPreset::Balanced), (true, "schedutil schedutil schedutil".into(), true, true));
+        assert_eq!(read(root.join("cpu/cpufreq/policy2/scaling_max_freq")), "3036000");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
     /// Without intel_pstate (amd-pstate, acpi-cpufreq) the top speed is
     /// each processor's highest clock allowed.
     #[test]
