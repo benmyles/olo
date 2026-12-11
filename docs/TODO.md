@@ -13,6 +13,43 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 01:10 UTC, 2026-12-11: Activity shows each item whole beside its list (request 98)
+
+- **Request 98, Ben's "similar to the status list we need split pane
+  with preview in the activity tab list"** (`9d89c20f2`, `fb484f085`,
+  builder-12, Antigravity).
+  - **The pane:** Activity has Status's split under its list, with the
+    same divider, keys and give-way in a short window. Its height and
+    folding are kept apart from Status's, and View ▸ Hide Preview acts
+    on whichever tab shows one.
+  - **The preview, by the item's kind, whole and scrolling:**
+    - a file sent: a picture at its own size (a click opens it whole),
+      text and code in a reader under the sender's note, other files in
+      a card;
+    - a pin's change or press: the pin as Agent Pins draws it now, or
+      Pin Removed;
+    - an approval, a question or a decision: its whole words, its tool,
+      the answer first, then its choices, who answered and when;
+    - a job: how it ended and its last lines, with Show in Jobs;
+    - an agent held behind a screen nobody knows (request 144's item):
+      how many messages wait, the oldest one's words and the screen's
+      last lines, these two for the tree's lead and the agents above it
+      alone.
+  - **The daemon sends facts, not sentences:** `Request::ActivityDetail`
+    answers in typed values (the tool, the answer, who answered, the
+    notes, a pin press, a held screen), and the app says each in the
+    person's language. Auto Approve and an allow rule each have whole
+    sentences of their own in all 13 catalogs, so German quotes the
+    feature's name as the rest of its catalog does.
+  - A pin press's fields aren't copied into the event log: they are read
+    from the owner's message when asked for.
+  - **Tests** with forced reds: the typed detail with no host sentence
+    in it; a held screen's words narrowed for the agent itself and
+    refused to a sibling; the German words for Auto Approve, an allow
+    rule, a decision moved and a held screen.
+  - **My run:** Activity's tests in armada-core and the app, on the
+    commit.
+
 ### 01:05 UTC, 2026-12-11: a Claude Code agent's messages stay in its own conversation, never its subagents'
 
 - **Messages are no longer lost to a lead's subagents** (`17b66c891`,
