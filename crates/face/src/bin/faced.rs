@@ -373,13 +373,16 @@ fn serve(args: &[String]) -> i32 {
 
 /// `text` with `line` as its first `auth` line (once).
 fn with_line(text: &str, line: &str) -> String {
-    if text.lines().any(|l| l.contains("pam_olo_face.so")) {
-        return text.to_owned();
-    }
+    // A line already there is put in its place again (an install before
+    // this one may have put it last, where the password asks first).
+    let text = without_line(text);
     let mut out = Vec::new();
     let mut put = false;
     for l in text.lines() {
-        if !put && l.trim_start().starts_with("auth") {
+        // Before the first auth line, or the include that holds them
+        // (Debian's and Ubuntu's sudo and polkit-1 have none of their own).
+        let l2 = l.trim_start();
+        if !put && (l2.starts_with("auth") || l2.starts_with("@include common-auth") || l2.starts_with("-auth")) {
             out.push(line.to_owned());
             put = true;
         }
@@ -528,5 +531,12 @@ mod tests {
         assert_eq!(with.lines().nth(1), Some(PAM_LINE));
         assert_eq!(with_line(&with, PAM_LINE), with);
         assert_eq!(without_line(&with), sudo);
+        // Debian's and Ubuntu's: no auth line of its own, only the include,
+        // and an install that had put the line last, after it.
+        let debian = "#%PAM-1.0\nsession    required   pam_limits.so\n@include common-auth\n@include common-account\n";
+        let with = with_line(debian, PAM_LINE);
+        assert_eq!(with.lines().nth(2), Some(PAM_LINE));
+        assert_eq!(with_line(&(debian.to_owned() + PAM_LINE + "\n"), PAM_LINE), with);
+        assert_eq!(without_line(&with), debian);
     }
 }
