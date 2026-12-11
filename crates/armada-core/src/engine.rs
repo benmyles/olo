@@ -3330,7 +3330,10 @@ impl ArmadaEngine {
         // (As its asker sent it: a kind's template's is the project's, kept as one from
         // before is.)
         self.refuse_box_answers(&manifest)?;
-        self.with_kind(&mut manifest);
+        // Authorization already applied the kind before checking an agent’s request.
+        if matches!(caller.principal, olo_armada_proto::Principal::Operator) {
+            self.with_kind(&mut manifest);
+        }
         // (Its kind's template may name one.)
         settle_model(&mut manifest.model)?;
         // (Who set Keep It Going's words is the daemon's to say, whatever the manifest
@@ -3376,7 +3379,7 @@ impl ArmadaEngine {
             // found. Of one that isn't: made, and only made, so one made meanwhile by
             // another is refused, not written over.)
             Some(me) => match self.db.get_agent(&manifest.tree_id, &manifest.handle) {
-                Ok(existing) if existing.manifest.handle == me.manifest.handle || !self.may_act_on(me, &existing.manifest.handle) => {
+                Ok(existing) if (existing.manifest.handle == me.manifest.handle && !self.is_project_owner(me)) || !self.may_act_on(me, &existing.manifest.handle) => {
                     return Err(("forbidden".into(), format!("`{}` may not change `{}`", me.manifest.handle, existing.manifest.handle)));
                 }
                 Ok(_) => self.db.upsert_agent_made(&manifest, false).map_err(dbe)?,
@@ -3803,6 +3806,84 @@ impl ArmadaEngine {
         ("no_box_to_answer".to_owned(), said)
     }
 
+    /// A lead may write back an export. Restore what the daemon omitted before
+    /// expanding kinds, and validate all changes before starting a transaction.
+    fn prepare_lead_manifest(&self, tree: &mut olo_armada_proto::TreeManifest, before: &olo_armada_proto::TreeManifest, me: &StoredAgent, caller: &CallerContext) -> Result<(), (String, String)> {
+        let refuse = |why: &str| ("forbidden".to_owned(), why.to_owned());
+        if !before.agents.contains(&me.manifest) {
+            return Err(refuse("Your entry changed. Export the project again before editing it."));
+        }
+        if before.owner_role_handle.as_ref() != Some(&me.manifest.handle)
+            || tree.owner_role_handle.as_ref().is_some_and(|owner| owner != &me.manifest.handle)
+        {
+            return Err(refuse("Ask a person to choose a different project lead."));
+        }
+        tree.owner_role_handle.clone_from(&before.owner_role_handle);
+        if tree.name != before.name {
+            tree.name = olo_armada_proto::project::checked_name(&tree.name).map_err(|why| ("invalid_name".into(), why))?;
+        }
+        if tree.root_cwd != before.root_cwd {
+            tree.root_cwd = self.project_folder(&tree.root_cwd, false)?.0;
+        }
+        let mut kinds = std::collections::HashSet::new();
+        for kind in &mut tree.templates {
+            if !kinds.insert(&kind.name) {
+                return Err(refuse("Give each agent kind a different name."));
+            }
+            let old = before.templates.iter().find(|old| old.name == kind.name);
+            if let Some(old) = old {
+                for (name, value) in &old.env {
+                    kind.env.entry(name.clone()).or_insert_with(|| value.clone());
+                }
+            }
+            if old == Some(kind) {
+                continue;
+            }
+            self.check_lead_kind(me, kind, old)?;
+        }
+        let by = self.set_by(caller)?;
+        let mut handles = std::collections::HashSet::new();
+        for agent in &mut tree.agents {
+            if !handles.insert(agent.handle.clone()) {
+                return Err(refuse("Give each agent a different handle."));
+            }
+            agent.tree_id.clone_from(&tree.tree_id);
+            let old = before.agents.iter().find(|old| old.handle == agent.handle);
+            if let Some(old) = old {
+                if agent.handle != me.manifest.handle {
+                    for (name, value) in &old.env {
+                        agent.env.entry(name.clone()).or_insert_with(|| value.clone());
+                    }
+                    if agent.brief_text.is_none() && agent.brief_path.is_none() {
+                        agent.brief_text.clone_from(&old.brief_text);
+                        agent.brief_path.clone_from(&old.brief_path);
+                    }
+                }
+                if old == agent {
+                    continue;
+                }
+            }
+            let named_sandbox = crate::harness::codex_sandbox_named(agent).is_some();
+            if let Some(kind) = &agent.kind
+                && let Some(template) = tree.templates.iter().find(|template| &template.name == kind)
+            {
+                let own_env = (agent.handle == me.manifest.handle).then(|| agent.env.clone());
+                agent.apply_template(template);
+                if let Some(env) = own_env {
+                    agent.env = env;
+                }
+            }
+            self.check_agent_entry(me, agent, named_sandbox, true)?;
+            if let Some(old) = old {
+                agent.brief_path.clone_from(&old.brief_path);
+                agent.conversation_id.clone_from(&old.conversation_id);
+            }
+            agent.policy.keep_going_by = keep_going_by(&agent.policy, old.map(|old| &old.policy), by.clone());
+            self.refuse_second_lead(agent)?;
+        }
+        Ok(())
+    }
+
     /// [`Request::TreeCreate`]: a project made or changed from a manifest. (In a frame of its
     /// own: `dispatch`'s holds every arm's.)
     #[inline(never)]
@@ -3817,16 +3898,23 @@ impl ArmadaEngine {
         for agent in &manifest.agents {
             access::refuse_path_limits(&agent.policy.path_acl, &format!("The manifest of `{}/{}`", manifest.tree_id, agent.handle))?;
         }
-        // Expand kind templates onto declared agents.
-        let templates = manifest.templates.clone();
-        for agent in &mut manifest.agents {
-            agent.tree_id = manifest.tree_id.clone();
-            if let Some(ref kind_name) = agent.kind
-                && let Some(tpl) = templates.iter().find(|t| &t.name == kind_name)
-            {
-                agent.apply_template(tpl);
+        let maker = self.resolve_caller_agent(caller)?;
+        let before = if let Some(me) = &maker {
+            self.require_project_owner(me, &manifest.tree_id)?;
+            let before = self.db.get_tree(&manifest.tree_id).map_err(dbe)?;
+            self.prepare_lead_manifest(&mut manifest, &before, me, caller)?;
+            Some(before)
+        } else {
+            for agent in &mut manifest.agents {
+                agent.tree_id = manifest.tree_id.clone();
+                if let Some(kind) = &agent.kind
+                    && let Some(template) = manifest.templates.iter().find(|t| &t.name == kind)
+                {
+                    agent.apply_template(template);
+                }
             }
-        }
+            None
+        };
         for agent in &mut manifest.agents {
             check_handle(&agent.handle)?;
             settle_model(&mut agent.model)?;
@@ -3843,12 +3931,15 @@ impl ArmadaEngine {
         {
             return Err(projects::name_taken(&other));
         }
-        self.db.upsert_tree(&manifest).map_err(dbe)?;
-        for agent in &manifest.agents {
-            self.db.upsert_agent(agent).map_err(dbe)?;
+        if let (Some(before), Some(me)) = (before, maker) {
+            self.db.apply_lead_manifest(&before, &manifest, &me.agent_id).map_err(dbe)?;
+        } else {
+            self.db.upsert_tree(&manifest).map_err(dbe)?;
+            for agent in &manifest.agents {
+                self.db.upsert_agent(agent).map_err(dbe)?;
+            }
         }
         let _ = self.db.record_audit(caller.user.as_ref(), "tree_create", &manifest.tree_id, serde_json::json!({ "agents": manifest.agents.len() }));
-        // (A person's, made or changed from a manifest: `oa tree create FILE`.)
         let (did, line) = match stored {
             None => ("made", format!("made the project “{}”, in {}", manifest.name, self.said_path(std::path::Path::new(&manifest.root_cwd)))),
             Some(_) => ("changed", format!("changed the project “{}” from a manifest", manifest.name)),
@@ -10547,7 +10638,7 @@ for i in range(0, len(args), 2):
     /// run. A value is never told back (its view, the audit, Activity's line), and a
     /// variable that is the daemon's to give each run is refused by name, a person's too
     /// (named by an agent, the Token Pool's address could take a child's provider key elsewhere). An agent
-    /// changes one below it alone, never itself, and gives back no tool it is denied; what it
+    /// can edit a child, and only the named lead can edit itself. Neither can grant a tool it lacks. What it
     /// makes is denied each tool it is, and is given no flags naming a permission mode
     /// without Full Permissions (`--dangerously-skip-permissions` from an agent without them
     /// gave another what it hadn't).
@@ -10590,7 +10681,7 @@ for i in range(0, len(args), 2):
             assert!(refused.error.as_deref().is_some_and(|e| e.starts_with(&format!("`{name}` is the daemon’s to give each run"))), "{:?}", refused.error);
         }
 
-        // An agent: one below it, never itself, no more than it has.
+        // Only the named lead can edit itself.
         let (lead, b1) = (agent_caller(&eng, "website", "lead"), agent_caller(&eng, "website", "b-1"));
         assert!(ask(&eng, &lead, entry_set("b-1", &[("REGION", "eu")], &[], &[], &[], Some(&["--tools", "Read,Grep"]))).ok);
         let own = ask(&eng, &b1, entry_set("b-1", &[("REGION", "us")], &[], &[], &[], None));
@@ -12623,18 +12714,20 @@ for i in range(0, len(args), 2):
         let by_lead = ask(&agent_caller(&eng, &tree_id, "lead"), Request::AgentUpsert { manifest: helper, start_now: false });
         assert!(by_lead.ok, "the lead may no longer add to its project: {:?}", by_lead.error);
 
-        // An agent makes and changes no project.
         let lead = agent_caller(&eng, &tree_id, "lead");
-        for request in [
-            Request::ProjectCreate { name: "Mine".into(), root_cwd: "~/mine".into(), make_folder: true },
-            Request::ProjectEdit { tree_id: tree_id.clone(), name: Some("Mine".into()), root_cwd: None, make_folder: false },
-        ] {
-            assert_eq!(ask(&lead, request).error_code.as_deref(), Some("forbidden"));
-        }
+        let child = agent_caller(&eng, &tree_id, "b-1");
+        let create = Request::ProjectCreate { name: "Mine".into(), root_cwd: "~/mine".into(), make_folder: true };
+        assert_eq!(ask(&lead, create).error_code.as_deref(), Some("forbidden"));
+        let edit = Request::ProjectEdit { tree_id: tree_id.clone(), name: Some("Summer".into()), root_cwd: Some("~/summer".into()), make_folder: true };
+        assert_eq!(ask(&child, edit.clone()).error_code.as_deref(), Some("forbidden"));
+        assert!(!home.join("summer").exists());
+        let Some(ResponseData::Project { trees, .. }) = ask(&lead, edit).data else { panic!("the named lead could not edit its project") };
+        assert!(trees.iter().any(|t| t.tree_id == tree_id && t.name == "Summer" && t.root_cwd == home.join("summer").to_string_lossy()));
+        assert!(trees.iter().filter(|t| t.tree_id != tree_id).all(|t| t.root_cwd.is_empty()));
         assert!(!home.join("mine").exists());
 
         let told: Vec<Vec<olo_armada_proto::TreeSummary>> = pushed.try_iter().filter_map(|p| if let ServerPush::TreesUpdated(trees) = p { Some(trees) } else { None }).collect();
-        assert_eq!(told.len(), 4, "made, made, changed, its lead named: {told:?}");
+        assert_eq!(told.len(), 5, "made, made, changed, lead named, lead edited: {told:?}");
         assert!(told.last().unwrap().iter().any(|t| t.tree_id == tree_id && t.owner_role_handle.as_deref() == Some("lead")));
 
         // Written back whole (`oa tree create FILE`), a project keeps its name or takes one no
@@ -12642,7 +12735,7 @@ for i in range(0, len(args), 2):
         // each written back as they are.
         let mut shop = eng.db.get_tree("shop").unwrap();
         assert!(ask(&op, Request::TreeCreate { manifest: shop.clone() }).ok, "written back with its own name, refused");
-        shop.name = "été 2026".into();
+        shop.name = "summer".into();
         assert_eq!(ask(&op, Request::TreeCreate { manifest: shop }).error_code.as_deref(), Some("name_taken"), "renamed to another's name by its file");
         eng.db.upsert_tree(&serde_json::from_value(serde_json::json!({ "tree_id": "twin", "name": "Shop Front", "root_cwd": "/var/tmp" })).unwrap()).unwrap();
         let twin = eng.db.get_tree("twin").unwrap();
@@ -17390,11 +17483,11 @@ exec cat"#;
         let refused = set(&lead, "b-2", None, Some(true));
         assert!(!refused.ok && refused.error.as_deref().is_some_and(|e| e.contains("person")), "{refused:?}");
         assert!(!view(set(&lead, "b-2", None, Some(false))).allow_token_pool);
-        assert!(!set(&lead, "lead", Some("claude-haiku-5-5"), None).ok, "a lead changed its own");
+        assert_eq!(view(set(&lead, "lead", Some("claude-haiku-5-5"), None)).model.as_deref(), Some("claude-haiku-5-5"));
         assert!(view(set(&zoe, "b-2", None, Some(true))).allow_token_pool);
 
         let by: Vec<String> = eng.db.audit_details("agent_set_advanced").iter().map(|d| d["by"].as_str().unwrap_or_default().to_owned()).collect();
-        assert_eq!(by, ["zoe", "agent website/lead", "zoe"]);
+        assert_eq!(by, ["zoe", "agent website/lead", "agent website/lead", "zoe"]);
         if let Some(sess) = eng.ptys.get("website", "b-2") {
             sess.terminate(Duration::from_millis(300));
         }
@@ -18871,7 +18964,7 @@ done"#;
             })
         };
         let refused = assist(&lead, true);
-        assert!(!refused.ok && refused.error.as_deref().is_some_and(|e| e.contains("only a person switches on")), "{refused:?}");
+        assert!(!refused.ok && refused.error.as_deref().is_some_and(|e| e.contains("Ask a person to switch on")), "{refused:?}");
         // (The lead's manifest for it tries each way back to them.)
         let mut asked = AgentManifest::minimal("site", "b-1", CliKind::Claude, work.to_string_lossy());
         asked.parent_handle = Some("lead".into());
@@ -19397,6 +19490,123 @@ done"#;
     /// Each run's arguments, as `fake_codex` wrote them.
     fn codex_runs(log: &std::path::Path) -> Vec<Vec<String>> {
         std::fs::read_to_string(log).unwrap_or_default().split_terminator('\x1e').map(|l| l.split('\x1f').filter(|a| !a.is_empty()).map(str::to_owned).collect()).collect()
+    }
+
+    #[test]
+    fn the_named_leads_manifest_reaches_the_next_start_and_keeps_private_fields() {
+        let (eng, dir) = test_engine();
+        eng.hold_clock();
+        lead_and_helper(&eng, &dir, CliKind::Codex);
+        let log = fake_codex(&eng, &dir, "yes", false);
+        let lead = agent_caller(&eng, "website", "lead");
+        let mut tree = eng.db.get_tree("website").unwrap();
+        tree.agents.iter_mut().find(|a| a.handle == "lead").unwrap().policy.deny_tools.push("Bash".into());
+        let helper = tree.agents.iter_mut().find(|a| a.handle == "b-1").unwrap();
+        helper.env.insert("REGION".into(), "private-value".into());
+        helper.brief_text = Some("private-brief".into());
+        helper.policy.allow_token_pool = false;
+        let mut kind = olo_armada_proto::KindTemplate { name: "review".into(), ..Default::default() };
+        kind.env.insert("ZONE".into(), "private-kind".into());
+        tree.templates.push(kind);
+        assert!(ask(&eng, &CallerContext::operator(), Request::TreeCreate { manifest: tree }).ok);
+        let add = |manifest| ask(&eng, &lead, Request::AgentUpsert { manifest, start_now: false });
+        let mut entry = eng.db.get_agent("website", "b-1").unwrap().manifest;
+        entry.policy.allow_token_pool = true;
+        assert!(add(entry.clone()).ok);
+        assert!(!eng.db.get_agent("website", "b-1").unwrap().manifest.policy.allow_token_pool);
+        entry.cli = CliKind::Claude;
+        assert_eq!(add(entry).error_code.as_deref(), Some("forbidden"));
+        let exported = ask(&eng, &lead, Request::TreeExport { tree_id: "website".into() });
+        let Some(ResponseData::TreeManifest(mut tree)) = exported.data else { panic!("export failed") };
+        assert!(!serde_json::to_string(&tree).unwrap().contains("private-"));
+        let helper = tree.agents.iter_mut().find(|a| a.handle == "b-1").unwrap();
+        helper.model = Some("gpt-6.3-astra".into());
+        helper.effort = Some(olo_armada_proto::Effort::Medium);
+        let owner = tree.agents.iter_mut().find(|a| a.handle == "lead").unwrap();
+        owner.tags.push("editor".into());
+        owner.kind = Some("review".into());
+        let saved = ask(&eng, &lead, Request::TreeCreate { manifest: tree });
+        assert!(saved.ok, "{:?}", saved.error);
+        assert!(!serde_json::to_string(&saved.data).unwrap().contains("private-"));
+        let kept = eng.db.get_tree("website").unwrap();
+        assert_eq!(kept.templates[0].env["ZONE"], "private-kind");
+        assert_eq!(eng.db.get_agent("website", "lead").unwrap().manifest.tags, ["editor"]);
+        let helper = eng.db.get_agent("website", "b-1").unwrap();
+        assert_eq!(helper.manifest.policy.deny_tools, ["Bash"]);
+        assert_eq!(helper.manifest.env["REGION"], "private-value");
+        assert_eq!(helper.manifest.brief_text.as_deref(), Some("private-brief"));
+        let started = ask(&eng, &lead, Request::AgentStart { tree_id: "website".into(), handle: "b-1".into() });
+        assert!(started.ok, "{:?}", started.error);
+        const HANG_GUARD_SECS: u64 = 75;
+        until("Codex’s arguments", HANG_GUARD_SECS, &|| std::fs::read(&log).is_ok_and(|bytes| bytes.ends_with(&[0x1e])));
+        let argv = codex_runs(&log).pop().unwrap();
+        assert!(ask(&eng, &lead, Request::AgentStop { tree_id: "website".into(), handle: "b-1".into(), tree_subtree: false }).ok);
+        assert!(argv.windows(2).any(|pair| matches!(pair[0].as_str(), "-m" | "--model") && pair[1] == "gpt-6.3-astra"), "{argv:?}");
+        assert!(argv.iter().any(|arg| arg == r#"model_reasoning_effort="medium""#), "{argv:?}");
+    }
+
+    #[test]
+    fn a_manifest_refused_for_one_entry_changes_nothing() {
+        let (eng, dir) = test_engine();
+        lead_and_helper(&eng, &dir, CliKind::Codex);
+        let lead = agent_caller(&eng, "website", "lead");
+        let child = agent_caller(&eng, "website", "b-1");
+        let mut tree = eng.db.get_tree("website").unwrap();
+        let helper = tree.agents.iter_mut().find(|a| a.handle == "b-1").unwrap();
+        helper.policy.sandbox = Some("read-only".into());
+        helper.policy.allow_token_pool = false;
+        assert!(ask(&eng, &CallerContext::operator(), Request::TreeCreate { manifest: tree }).ok);
+        let before = eng.db.get_tree("website").unwrap();
+        let mut change = before.clone();
+        change.name = "Work".into();
+        change.agents.sort_by_key(|a| a.handle == "b-1");
+        change.agents[0].tags.push("edited".into());
+        let refused = |caller: &CallerContext, manifest| {
+            let reply = ask(&eng, caller, Request::TreeCreate { manifest });
+            assert_eq!(reply.error_code.as_deref(), Some("forbidden"), "{reply:?}");
+            assert_eq!(eng.db.get_tree("website").unwrap(), before);
+        };
+        refused(&child, change.clone());
+        let mut fork = eng.db.get_agent("website", "lead").unwrap();
+        fork.lineage.is_fork = true;
+        eng.db.save_agent(&mut fork).unwrap();
+        refused(&lead, change.clone());
+        fork.lineage.is_fork = false;
+        eng.db.save_agent(&mut fork).unwrap();
+        let mut other = change.clone();
+        other.tree_id = "t".into();
+        refused(&lead, other);
+        let mut adopt = change.clone();
+        adopt.owner_role_handle = Some("b-1".into());
+        refused(&lead, adopt);
+        let mut cli = change.clone();
+        cli.agents[0].cli = CliKind::Codex;
+        refused(&lead, cli);
+        for change_entry in [
+            (|a: &mut AgentManifest| a.policy.account_mcp = true) as fn(&mut AgentManifest),
+            |a| a.policy.allow_token_pool = true,
+            |a| a.policy.sandbox = None,
+            |a| a.policy.kept_prompt = olo_armada_proto::KeptPrompt::Yes,
+            |a| a.conversation_id = Some("another-session".into()),
+            |a| a.flags = vec!["--sandbox".into(), "workspace-write".into()],
+        ] {
+            let mut attempt = change.clone();
+            change_entry(&mut attempt.agents[1]);
+            refused(&lead, attempt);
+        }
+        let mut template = olo_armada_proto::KindTemplate { name: "new".into(), ..Default::default() };
+        template.policy = Some(olo_armada_proto::AgentPolicy { account_mcp: true, ..Default::default() });
+        change.templates.push(template);
+        refused(&lead, change);
+
+        let mut terminal = AgentManifest::minimal("website", "term", CliKind::Command, dir.to_str().unwrap());
+        terminal.role = Some(olo_armada_proto::TERMINAL_ROLE.into());
+        assert!(ask(&eng, &CallerContext::operator(), Request::AgentUpsert { manifest: terminal, start_now: false }).ok);
+        let mut manifest = eng.db.get_tree("website").unwrap();
+        manifest.agents.iter_mut().find(|a| a.handle == "term").unwrap().tags.push("edited".into());
+        let reply = ask(&eng, &lead, Request::TreeCreate { manifest });
+        assert_eq!(reply.error_code.as_deref(), Some("forbidden"));
+        assert!(reply.error.as_deref().is_some_and(|why| why.contains("person’s terminal")));
     }
 
     /// A Codex start (H1, R1, C8, ARMADA-HOST-21): its own folder trusted whatever it brings,
@@ -21490,7 +21700,7 @@ exec cat > "$PWD/keys""#;
 
         // Yes: a person's to choose, never an agent's.
         let by_lead = set(&agent_caller(&eng, "site", "lead"), olo_armada_proto::KeptPrompt::Yes, None);
-        assert!(!by_lead.ok && by_lead.error.as_ref().is_some_and(|e| e.contains("a person’s to choose")), "{by_lead:?}");
+        assert!(by_lead.error_code.as_deref() == Some("forbidden") && by_lead.error.as_ref().is_some_and(|e| e.contains("Ask a person")), "{by_lead:?}");
         assert!(set(&agent_caller(&eng, "site", "lead"), olo_armada_proto::KeptPrompt::Leave, None).ok, "an agent may set Leave");
         assert!(set(&person("zoe"), olo_armada_proto::KeptPrompt::Yes, Some(0)).ok);
         let before = keys().len();

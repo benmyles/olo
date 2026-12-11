@@ -38,6 +38,8 @@ pub enum DbError {
     NotFound(String),
     #[error("already there: {0}")]
     Exists(String),
+    #[error("The project changed. Export the manifest again before editing it.")]
+    ProjectChanged,
 }
 
 impl From<rusqlite::Error> for DbError {
@@ -506,13 +508,62 @@ impl Db {
 
     pub fn get_tree(&self, tree_id: &str) -> Result<TreeManifest, DbError> {
         let c = self.conn.lock().unwrap();
+        Self::tree_on(&c, tree_id)
+    }
+
+    fn tree_on(c: &Connection, tree_id: &str) -> Result<TreeManifest, DbError> {
         let json: Option<String> = c.query_row("SELECT manifest_json FROM trees WHERE tree_id = ?1", params![tree_id], |r| r.get(0)).optional()?;
-        let json = json.ok_or_else(|| DbError::NotFound(format!("tree `{tree_id}`")))?;
-        let mut tree: TreeManifest = serde_json::from_str(&json)?;
-        // Refresh agents from the authoritative agents table.
-        drop(c);
-        tree.agents = self.list_stored_agents(Some(tree_id))?.into_iter().map(|a| a.manifest).collect();
+        let mut tree: TreeManifest = serde_json::from_str(&json.ok_or_else(|| DbError::NotFound(format!("tree `{tree_id}`")))?)?;
+        tree.agents = Self::agents_on(c, Some(tree_id))?.into_iter().map(|agent| agent.manifest).collect();
         Ok(tree)
+    }
+
+    /// Commit exactly the project the lead checked. A concurrent edit or handover
+    /// requires a new export. A running agent keeps its current state and lineage.
+    pub(crate) fn apply_lead_manifest(&self, before: &TreeManifest, next: &TreeManifest, lead_id: &str) -> Result<(), DbError> {
+        let c = self.conn.lock().unwrap();
+        let tx = write_tx(&c)?;
+        let tree = &next.tree_id;
+        let lead = read_agent(&tx, tree, before.owner_role_handle.as_deref().unwrap_or_default())?;
+        if lead.agent_id != lead_id || lead.lineage.is_fork || lead.lineage.read_only_fork || Self::tree_on(&tx, tree)? != *before {
+            return Err(DbError::ProjectChanged);
+        }
+        if next.name != before.name {
+            let key = olo_armada_proto::project::name_key(&next.name);
+            let mut names = tx.prepare("SELECT name FROM trees WHERE tree_id != ?1")?;
+            for name in names.query_map([tree], |row| row.get::<_, String>(0))? {
+                let name = name?;
+                if olo_armada_proto::project::name_key(&name) == key {
+                    return Err(DbError::Exists(name));
+                }
+            }
+        }
+        for agent in &next.agents {
+            if let Some(old) = before.agents.iter().find(|old| old.handle == agent.handle) {
+                if old == agent {
+                    continue;
+                }
+                let mut stored = read_agent(&tx, tree, &agent.handle)?;
+                if stored.lineage.opened_by_person {
+                    return Err(DbError::ProjectChanged);
+                }
+                if let Some(started) = &mut stored.lineage.started_with
+                    && (old.env != agent.env || old.policy.deny_tools != agent.policy.deny_tools || old.flags != agent.flags)
+                {
+                    started.entry_changed = true;
+                }
+                stored.manifest = agent.clone();
+                write_agent(&tx, &stored, self.save_time())?;
+            } else {
+                self.put_agent_on(&tx, agent, SessionLineage::default(), true)?;
+            }
+        }
+        let mut header = next.clone();
+        header.agents.clear();
+        tx.execute("UPDATE trees SET name=?2, root_cwd=?3, manifest_json=?4, updated_at=?5 WHERE tree_id=?1",
+            params![tree, next.name, next.root_cwd, serde_json::to_string(&header)?, now_ms()])?;
+        tx.commit()?;
+        Ok(())
     }
 
     pub fn list_trees(&self) -> Result<Vec<TreeSummary>, DbError> {
@@ -576,6 +627,10 @@ impl Db {
             forget_agent(&tx, &manifest.tree_id, &manifest.handle)?;
             tx.commit()?;
         }
+        self.put_agent_on(&c, manifest, made, only_new)
+    }
+
+    fn put_agent_on(&self, c: &Connection, manifest: &AgentManifest, made: SessionLineage, only_new: bool) -> Result<StoredAgent, DbError> {
         let now = self.save_time();
         type ExistingAgentRow = (String, String, String, Option<String>, String, String, String, Option<String>, Option<String>, u64, u64);
         let existing: Option<ExistingAgentRow> = c
@@ -763,6 +818,10 @@ impl Db {
 
     pub fn list_stored_agents(&self, tree_id: Option<&str>) -> Result<Vec<StoredAgent>, DbError> {
         let c = self.conn.lock().unwrap();
+        Self::agents_on(&c, tree_id)
+    }
+
+    fn agents_on(c: &Connection, tree_id: Option<&str>) -> Result<Vec<StoredAgent>, DbError> {
         let sql = match tree_id {
             Some(_) => {
                 "SELECT agent_id, manifest_json, state_json, wait_state_json, status_note, lineage_json, usage_json, resources_json, last_message, updated_at, refused_json, codex_wait_menu_dismissals, codex_rate_limit_keeps

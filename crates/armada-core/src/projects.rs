@@ -68,7 +68,9 @@ impl ArmadaEngine {
 
     /// [`Request::ProjectEdit`].
     pub(crate) fn project_edit(&self, caller: &CallerContext, tree_id: &str, name: Option<&str>, root_cwd: Option<&str>, make_folder: bool) -> Result<ResponseData, Refusal> {
-        self.only_a_person(caller)?;
+        if let Some(me) = self.resolve_caller_agent(caller)? {
+            self.require_project_owner(&me, tree_id)?;
+        }
         let by = self.acting(caller)?;
         if matches!(self.db.get_tree(tree_id), Err(DbError::NotFound(_))) {
             return Err(no_project(tree_id));
@@ -131,7 +133,7 @@ impl ArmadaEngine {
     /// folder may be made).
     fn only_a_person(&self, caller: &CallerContext) -> Result<(), Refusal> {
         match self.resolve_caller_agent(caller)? {
-            Some(agent) => Err(("forbidden".into(), format!("`{}` is an agent, and making or changing a project is a person’s to do", agent.manifest.handle))),
+            Some(agent) => Err(("forbidden".into(), format!("`{}` is an agent, and only a person can create a project. Ask a person", agent.manifest.handle))),
             None => Ok(()),
         }
     }
@@ -140,7 +142,7 @@ impl ArmadaEngine {
     /// whole, its links followed. Made with the folders above it where `make` and it isn't
     /// there; else one that isn't there is refused (`folder_missing`), saying where, so the
     /// app can ask the person whether to make it. Whether it was made.
-    fn project_folder(&self, asked: &str, make: bool) -> Result<(String, bool), Refusal> {
+    pub(crate) fn project_folder(&self, asked: &str, make: bool) -> Result<(String, bool), Refusal> {
         let asked = asked.trim();
         let path = match asked {
             "" => return Err(("invalid_folder".into(), "A project needs a folder on the host.".into())),

@@ -89,12 +89,16 @@ pub fn agent_rules(state: &std::path::Path, agent_id: &str, lead: bool) -> Strin
          - Your temporary folder is $TMPDIR, your own in the account's ~/tmp: put temporary files there, never in /tmp (memory) or /var/tmp (every account's). What is unused there for 30 days is removed.\n\
          - When your harness refuses something you need, tell your lead with `oa tell` (none: the person you work for, in words): exactly what was refused and why you need it; then wait.\n\
          - A subagent you start shares your `oa` connection, so keep `oa wait`, `oa inbox` and your lead loop in your own conversation.\n\
-         - Never look for another way round a refusal: no other command, script, tool or agent to do what was refused.",
+         - Never look for another way round a refusal: no other command, script, tool or agent to do what was refused. A command a refusal or `oa --help` names for what you may do is yours to use: that is no way round.",
         own = super::files::files_dir_in(state, agent_id).display(),
         pins = super::files::pins_dir_in(state, agent_id).display(),
         state = state.display()
     );
-    if lead { format!("{rules}\n{PEERS_RULE}") } else { rules }
+    if lead {
+        format!("{rules}\n{PEERS_RULE}\n- As the named project lead you can edit your own entry and your agents’ settings. Use `oa tree export TREE --toml`, edit the file and apply it with `oa tree create FILE`. See `oa --help` for what only a person can change.")
+    } else {
+        rules
+    }
 }
 /// What a project's lead is told with its rules, by every harness's road: another
 /// project's lead may write to it, and it to that one (`access::may_tell_across`), a peer

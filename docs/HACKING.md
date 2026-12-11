@@ -39669,8 +39669,8 @@ skill says it once.
   folder …?"). Renamed or given another folder by `Request::ProjectEdit`
   (`oa project rename`, `oa project folder`; Rename Project…, Project
   Folder…): its id never changes, and agents already running stay where
-  they are. All of it is a person's: an agent's request is refused, in
-  `access` and again in the engine where a folder may be made.
+  they are. A person or the project's named lead can rename or move it.
+  Only a person can create one or choose a different lead.
 - **Nothing outside a project.** A person's agent or terminal
   (`AgentUpsert`, `SessionImport`) for a project that isn't there is
   refused, `no_project`, saying how to make one (Olo on a computer with
@@ -42641,6 +42641,34 @@ probe through `/bin/sh` as the account wherever `olo-pool` wasn't on
 PATH, and the probe's first answer listed the host again under the
 tests' asserts: heard-left-test, in the release's third try.)
 
+### Applying a project manifest as its lead
+
+The project's named lead can rename it, change its folder and apply its
+manifest with `oa tree create FILE`. Use `oa tree export TREE --toml` to
+start from the saved entries. The lead can edit every agent in that
+project, including itself. It can change the model, effort, flags, tags,
+Keep It Going and Auto Approve. It cannot grant a tool it lacks.
+A fork or another agent cannot apply the manifest. Ask a person to create
+a project, choose another lead, choose or import a conversation, turn on
+account connectors, change a sandbox or answer Yes to a reserved prompt.
+
+`oa agent add TREE HANDLE` replaces an existing entry and keeps its
+conversation. Repeat the options you want to keep. Without them the CLI
+defaults to Claude and the folder to `.`. Model, effort, parent, role,
+kind and account start unset. Tags, environment, denied tools and flags
+after `--` start empty. Full Permissions, Auto Approve, Keep It Going and
+account connectors start off. The Token Pool starts on except for
+Antigravity. If the Token Pool is off for an existing agent, only a
+person can turn it back on. Keep the existing agent's CLI. Changing
+harnesses needs a conversation handover. Kind defaults and the caller's
+limits still apply. Keep `--parent` for a child. Use `oa agent set` or
+`oa assist` for smaller edits.
+
+The daemon checks the lead against `owner_role_handle`. It checks each
+changed entry after applying its kind, then writes the changes in one
+transaction. An export leaves out other agents' environments and briefs
+and the environments of kinds. Writing it back keeps those values.
+
 ### An agent's entry from `oa`: `oa agent add` and `oa agent set` (request 101, 2026-12-10)
 
 Asked by the lead of another project on this host, through Ben: how its
@@ -42693,9 +42721,8 @@ flags for options too (`-- --model x` set its model).
   set or taken away, tools denied or given back, tags added or taken
   away, and its flags replaced (`--` alone takes them away). Chosen over
   widening `oa assist`, whose words are the Advanced window's settings
-  and switches: these are what the entry holds for its runs. A person's;
-  an agent's on one below it, never itself, giving back no tool it is
-  denied itself. It never restarts the agent: a change to its
+  and switches. An agent can edit agents below it. The named lead can
+  edit itself too. Neither can grant a tool it lacks. It never restarts the agent: a change to its
   environment, denied tools or flags marks the run going on
   (`StartedWith::entry_changed`, set by `oa agent add` of an agent
   there as well), its view says `restart_pending`, and its next start

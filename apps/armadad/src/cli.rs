@@ -44,6 +44,7 @@ AN AGENT'S RULES (there is no sandbox):
     person you work for, in words): exactly what was refused and why you need it; then wait.
   - Never look for another way round a refusal: no other command, script, tool or agent to
     do what was refused.
+    A command a refusal or `oa --help` names for what you may do is yours to use: that is no way round.
 
 DAEMON & IDENTITY:
   oa status                                      Show daemon status, hold, projects & users
@@ -79,6 +80,27 @@ PROJECTS (every agent and terminal is in one; `oa` calls a project a tree, and T
   oa project folder TREE DIR [--make-folder]     Give a project another folder (what runs stays where it is)
 
 PERSISTENT AGENT TREE (a project by its manifest):
+  The project's named lead can rename it, change its folder and apply its
+  manifest with oa tree create FILE. Use oa tree export TREE --toml to
+  start from the saved entries. The lead can edit every agent in that
+  project, including itself. It can change the model, effort, flags, tags,
+  Keep It Going and Auto Approve. It cannot grant a tool it lacks.
+  A fork or another agent cannot apply the manifest. Ask a person to create
+  a project, choose another lead, choose or import a conversation, turn on
+  account connectors, change a sandbox or answer Yes to a reserved prompt.
+
+  oa agent add TREE HANDLE replaces an existing entry and keeps its
+  conversation. Repeat the options you want to keep. Without them the CLI
+  defaults to Claude and the folder to `.`. Model, effort, parent, role,
+  kind and account start unset. Tags, environment, denied tools and flags
+  after -- start empty. Full Permissions, Auto Approve, Keep It Going and
+  account connectors start off. The Token Pool starts on except for
+  Antigravity. If the Token Pool is off for an existing agent, only a
+  person can turn it back on. Keep the existing agent's CLI. Changing
+  harnesses needs a conversation handover. Kind defaults and the caller's
+  limits still apply. Keep --parent for a child. Use oa agent set or
+  oa assist for smaller edits.
+
   oa tree list                                   List projects as trees (id, name, counts, folder)
   oa tree create FILE.toml|json                  Create/update a project from a manifest file
   oa tree get TREE                               Show a project's manifest

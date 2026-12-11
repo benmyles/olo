@@ -20,7 +20,7 @@ If you are an agent Armada runs:
 4. **Keep to your own folders:** your working directory, what your task names, and your own folder in the daemon's state (`STATE/agents/ID/files`, named by its whole path in the rules you were given as you started), where a message too long to give whole and the files people send you are put for you to read: open them there (in Claude Code with Read, Glob and Grep, which the daemon allows at once; a shell command there can ask a person); and beside it your folder of pins' pictures (`STATE/agents/ID/pins`, also named in your rules), where `oa pin` puts each picture it names for you to Read. Never another agent's folder, nor anything else of the daemon's state (`~/.local/state/olo-armada`, or `OLO_ARMADA_STATE_DIR`).
 5. **Your temporary folder is `$TMPDIR`**, a folder of your own in the account's `~/tmp` (`~/tmp/olo-armada/…`; `TMP`, `TEMP`, `TEMPDIR` and `CLAUDE_CODE_TMPDIR` say the same). Put temporary files there, never in `/tmp` (memory on most hosts) or `/var/tmp` (every account's). What is unused there for 30 days is removed; a person's terminal and job have `~/tmp` itself, and `oa temp` says how much it holds and how the rest of it is cleaned.
 6. **When your harness refuses something you need, tell your lead** with `oa tell` (no lead: the person you work for, in words): exactly what was refused and why you need it; then wait.
-7. **Never look for another way round a refusal:** no other command, script, tool or agent to do what was refused.
+7. **Never look for another way round a refusal:** no other command, script, tool or agent to do what was refused. A command a refusal or `oa --help` names for what you may do is yours to use: that is no way round.
 8. A subagent you start shares your `oa` connection, so keep `oa wait`, `oa inbox` and your lead loop in your own conversation.
 
 **Temporary sudo.** A person can elevate one live run on a dedicated host. The daemon tells you when sudo becomes available, when its end time changes, and when it ends. Use the grant only for what the person explicitly authorized you to do with it. A different run or an independently started job needs its own authorization. The account is still shared. Commands that already started as root may keep running after elevation ends.
@@ -76,7 +76,28 @@ oa who <TREE_ID> [--json]
 The people connected to the host now, each once, and what each of their apps has in front of it in your tree: an agent's terminal (`agent`), typing in it or in its message bar (`typing`: `terminal` or `bar`), or another tab. A person showing another tree, or nothing, is listed as connected and no more. Use it to leave an agent alone while a person is at its terminal (typing to it, or it in front of them), and to know nobody is there to answer a question before you wait on one. It is a look, not a lock: people come and go, nobody is told as they do, and you are never told when they do (ask again). You read a person's handle and name only: never how the host knows them, since when, or how they came.
 
 ### Projects: every agent and terminal is in one
-A **project** is what `oa` calls a tree: a project's id is the `TREE` (`<TREE_ID>`) its commands take, and the `$OLO_ARMADA_TREE` an agent of it is given. A person makes one from a name and a folder on the host (Olo Agent Armada's Project ▸ New Project…, or `oa project create`), and the daemon makes its id from the name ("Été 2026" is `été-2026`; `-2` where taken). An agent or a terminal for a project that isn't there is refused (`no_project`), never made with it; a project has one lead (a second refused, `one_lead`: one already there never is). Making, renaming or moving a project is a person's to do: an agent's request is refused.
+A **project** is what `oa` calls a tree: a project's id is the `TREE` (`<TREE_ID>`) its commands take, and the `$OLO_ARMADA_TREE` an agent of it is given. A person makes one from a name and a folder on the host (Olo Agent Armada's Project ▸ New Project…, or `oa project create`), and the daemon makes its id from the name ("Été 2026" is `été-2026`; `-2` where taken). An agent or a terminal for a project that isn't there is refused (`no_project`), never made with it; a project has one lead (a second refused, `one_lead`: one already there never is).
+
+The project's named lead can rename it, change its folder and apply its
+manifest with `oa tree create FILE`. Use `oa tree export TREE --toml` to
+start from the saved entries. The lead can edit every agent in that
+project, including itself. It can change the model, effort, flags, tags,
+Keep It Going and Auto Approve. It cannot grant a tool it lacks.
+A fork or another agent cannot apply the manifest. Ask a person to create
+a project, choose another lead, choose or import a conversation, turn on
+account connectors, change a sandbox or answer Yes to a reserved prompt.
+
+`oa agent add TREE HANDLE` replaces an existing entry and keeps its
+conversation. Repeat the options you want to keep. Without them the CLI
+defaults to Claude and the folder to `.`. Model, effort, parent, role,
+kind and account start unset. Tags, environment, denied tools and flags
+after `--` start empty. Full Permissions, Auto Approve, Keep It Going and
+account connectors start off. The Token Pool starts on except for
+Antigravity. If the Token Pool is off for an existing agent, only a
+person can turn it back on. Keep the existing agent's CLI. Changing
+harnesses needs a conversation handover. Kind defaults and the caller's
+limits still apply. Keep `--parent` for a child. Use `oa agent set` or
+`oa assist` for smaller edits.
 ```bash
 oa project list                                            # Name, id, how many run, lead, folder (an agent sees its own; a lead every one, another's without its folder)
 oa project create NAME --folder DIR [--make-folder]        # Its id said; --make-folder makes DIR
@@ -118,13 +139,13 @@ oa agent add <TREE_ID> <HANDLE> --cli <claude|codex|agy|pi|command> --cwd /path 
 # Changed later, for its next start (never restarts it; `oa agent show` says while it runs
 # with what it started with; -- replaces its flags, -- alone takes them away):
 oa agent set <TREE_ID> <HANDLE> [--env KEY=VALUE]… [--unset-env KEY]… [--deny-tool NAME]… [--allow-tool NAME]… [--tag T]… [--untag T]… [-- FLAG…]
-# An agent may on one below it, never itself, and gives back no tool it is denied itself.
+# The named lead can edit itself. Other agents can edit agents below them.
 oa lead launch <TREE_ID> --cli <claude|codex|agy|pi> --cwd /path [--handle lead] [--model M] [--effort E] [--full-permissions] [--auto-approve] [--keep-going]
 oa assist <TREE_ID> <HANDLE> [--auto-approve on|off] [--keep-going on|off] [--full-permissions on|off] [--account-mcp off]   # --account-mcp on: a person's alone
 # Keep It Going's words, and for its next start its model and the Token Pool (the app's
 # Agent ▸ Advanced…): never restarts it; its view says restart_pending while it runs with
 # others. The words "" are the default. The Token Pool is turned on by a person alone; an
-# agent may change these on an agent below it, never on itself.
+# agent can change these for agents below it. The named lead can edit itself too.
 oa assist <TREE_ID> <HANDLE> [--message "Finish the list, then the docs."] [--model ID|default] [--token-pool on|off]
 # Keep It Going's wait (minutes of quiet, 1-240; 2 as it comes) and its most in a row while
 # the agent does nothing for them (1-100; 3), then it rests ([KEEP RESTED 3] in `oa list`)

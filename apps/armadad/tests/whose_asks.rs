@@ -480,7 +480,7 @@ fn an_agent_is_refused_a_persons_conversation_verbs() {
     for who in ["lead", "b"] {
         for verb in ["use", "list", "import"] {
             let said = daemon.said(&format!("{who}-{verb}"));
-            assert!(said.contains("is an agent, and this is a person’s to do") && !said.contains("exit=0"), "{who}'s `oa session {verb}` wasn't refused:\n{said}");
+            assert!(said.contains("Ask a person") && !said.contains("exit=0"), "{who}'s `oa session {verb}` wasn't refused:\n{said}");
         }
     }
     // (It is the tree's lead: made the tree, and a harness's.)
