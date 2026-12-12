@@ -191,6 +191,20 @@ fn chrome_fill_reports_the_focused_label_and_keeps_the_value_private() {
     );
 }
 
+fn check_chrome_tmpdir(tmpdir: &Path) -> Result<(), usize> {
+    // Chrome adds six random bytes to the directory name. Linux needs
+    // one of the 108 bytes in sun_path for the terminating NUL.
+    let bytes = tmpdir.join("com.google.Chrome.XXXXXX/SingletonSocket").as_os_str().len();
+    if bytes > 107 { Err(bytes) } else { Ok(()) }
+}
+
+#[test]
+fn chrome_socket_limit_counts_bytes_in_the_full_path() {
+    let dir = format!("/a{}", "é".repeat(32));
+    assert_eq!(check_chrome_tmpdir(Path::new(&dir)), Ok(()));
+    assert_eq!(check_chrome_tmpdir(Path::new(&format!("{dir}x"))), Err(108));
+}
+
 fn chrome_fill(tag: &str, field: &str, refusal: Option<serde_json::Value>) {
     use olo_screen_fill_wire::{Report, Target};
     use std::io::Write as _;
@@ -198,6 +212,10 @@ fn chrome_fill(tag: &str, field: &str, refusal: Option<serde_json::Value>) {
 
     let bundled = std::env::var("OLO_TEST_SCREEN_BUNDLE").expect("set to the bundle's bin directory");
     let chrome = std::env::var("OLO_TEST_CHROME").expect("set to the Google Chrome executable");
+    let tmpdir = std::env::temp_dir();
+    if let Err(bytes) = check_chrome_tmpdir(&tmpdir) {
+        panic!("TMPDIR is too long for Chrome's socket ({bytes} bytes, 107 at most). Use a shorter TMPDIR.");
+    }
     let dir = ScratchDir::new(tag);
     let home = dir.0.join("home");
     let rt = dir.0.join("r");
@@ -235,7 +253,7 @@ fn chrome_fill(tag: &str, field: &str, refusal: Option<serde_json::Value>) {
             .env("HOME", &home)
             .env("USER", "dana")
             .env("LOGNAME", "dana")
-            .env("TMPDIR", std::env::temp_dir())
+            .env("TMPDIR", &tmpdir)
             .env("XDG_RUNTIME_DIR", &rt)
             .env("DBUS_SESSION_BUS_ADDRESS", format!("unix:path={}/no-session-bus", rt.display()))
             .stdin(Stdio::null());
