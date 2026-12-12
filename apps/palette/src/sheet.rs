@@ -426,7 +426,7 @@ mod tests {
         for text in [r#""right half""#, "⌘→", "-left", "halves -left"] {
             let hits = found(&g, text).unwrap();
             assert_eq!(hits.len(), 1, "{text}");
-            assert_eq!(hits[0].rows, [right.clone()], "{text}");
+            assert_eq!(hits[0].rows, std::slice::from_ref(&right), "{text}");
         }
         assert_eq!(found(&g, "quarters").unwrap(), g);
         assert!(found(&g, "zzzz").unwrap().is_empty());
