@@ -16538,6 +16538,28 @@ something nobody here has is in "Blocked", with what it waits for.
   or whether a carried build script goes on after its nested build
   failed. Either way the three build scripts fail with their nested
   build's own error, never leave an `env!` path with no file.
+- **RELEASE-SIZE: an update fetches the wallpapers only when they
+  changed, and the main download is 30% smaller** (Ben, 2026-12-12,
+  request 186, about the release size report of request 179: "for the
+  release size thing, let's just do items 1+2 from the pin"; builder-15,
+  plan first). Two commits. (1) WALLPAPERS-ONCE: `tools/release.sh`
+  copies the wallpapers into a stage folder and packs them with no fixed
+  time, so each release's archive (1,591 MB) has a new SHA-256 although
+  no picture changed, and the updater, which skips a part whose checksum
+  it has, fetches it every time. Show that cause first; then give every
+  entry a time that changes only when the pictures do, add a check that
+  two packs of the same pictures are the same bytes, and show on
+  temporary folders that an update with an unchanged checksum fetches
+  nothing for that part. The first release with the fix fetches them
+  once more: say so in its notes. (2) ZSTD-LONG27: pack the main archive
+  with `zstd -19 --long=27` (measured: 771 to 542 MB). Every reader of
+  that archive is checked to accept a 128 MB window (the updater's zstd,
+  the installer, `upgrade.rs`, `host-upgrade`, the release image, the
+  publish script's checks), and the oldest release a person may still
+  run is checked from its tag's code; if any released updater would
+  refuse it, that is Ben's decision. Items 3 to 7 of the report are not
+  wanted. The item never publishes, signs or updates anything: tests and
+  temporary folders only.
 - **`tools/dev/upgrade-check` picks processes by display name and config
   folder** (found with LINT-EARLY, 2026-12-12). Its `nudge()` chooses
   processes the way `tsession stop` did and signals them with `os.kill`:
