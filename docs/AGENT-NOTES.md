@@ -13,6 +13,23 @@ Each note: what to do, then why (what happened), then how to apply it.
 
 ## Running and testing
 
+**Keep zbus on the masked worker in pam_olo_face.** On Debian 13 and
+Fedora 44, sudo sometimes waited forever with a dead child after face
+unlock fell back to the password. In sudo's path without a pty,
+`exec_nopty.c` blocks SIGCHLD on the calling thread while it forks
+and sets up the event loop. The Unix socket connect in zbus 5.19 left
+a pool thread (`blocking-1`) able to take SIGCHLD in that interval.
+The first handler in sudo's `signal.c` only sets a flag. The later
+event handler writes to the pipe that wakes sudo.
+
+In a disposable guest, trace signal delivery and changes to the
+SIGCHLD handler together. Tracing only the parent with strace made
+the race easier to see. Following the child delayed its exit and hid
+the fault. The standalone `signals` test checks every thread during a
+bus handshake and after the worker returns. It starts and joins an
+empty thread first because glibc sets up signal 33 on its first
+pthread.
+
 For Armada’s elevation check in a Fedora 44 guest, build the two files
 the app carries with `jato build --manifest-path tools/armada-elevation/Cargo.toml
 --release --locked --target-dir target/elevation`. The dev build of the

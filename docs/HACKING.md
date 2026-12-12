@@ -14523,6 +14523,13 @@ binaries, no linux-enable-ir-emitter.
   to the password: it never fails a login, it only spares the typing.
   It links libpam by file name (`+verbatim`), so it builds without
   pam-devel.
+
+  One worker blocks all signals before opening the bus. Threads that
+  zbus starts inherit that mask, so they cannot take sudo's SIGCHLD.
+  The caller handles the PAM conversation and keeps its own signal mask.
+  The worker drops the connection before the caller joins it. If Status
+  takes more than two seconds or Verify more than six, the caller leaves
+  the worker to finish and PAM goes on to the password.
 * **Passwords and the lock screen** ask the service themselves
   (`olo_system::face::verify`): Passwords once each time its locked
   window takes the keyboard, the lock screen when someone is there (a

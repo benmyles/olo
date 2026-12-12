@@ -8551,6 +8551,8 @@ dependencies = [
 name = "olo-pam-face"
 version = "0.1.0"
 dependencies = [
+ "libc",
+ "tempfile",
  "zbus",
 ]
 
