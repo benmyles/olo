@@ -800,6 +800,7 @@ enum Delivering {
 /// ([`ArmadaEngine::hold_run`]).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum RunWork {
+    Drain,
     Effort,
     Start,
     Stop,
@@ -816,6 +817,7 @@ pub(crate) enum RunWork {
 impl RunWork {
     fn said(self) -> &'static str {
         match self {
+            RunWork::Drain => "a pause, drain or restore",
             RunWork::Effort => "a change of effort",
             RunWork::Start => "its start",
             RunWork::Stop => "another stop",
@@ -4189,13 +4191,19 @@ impl ArmadaEngine {
                     },
                     None,
                 )?;
-                for mut ag in targets {
+                for selected in targets {
+                    let (tree, handle) = (&selected.manifest.tree_id, &selected.manifest.handle);
+                    // A stop or start must not split the hold from its notice.
+                    // If a restart got here first, leave the new run alone.
+                    let run = self.ptys.get(tree, handle);
+                    let held = self.hold_run_queued(tree, handle, RunWork::Drain);
+                    let ag = self.db.get_agent(tree, handle).map_err(dbe)?;
                     // (A person's terminal is no agent: its notice was typed into the shell, and
                     // run there. Its shell's word, not only its record's: see `is_persons_terminal`.)
                     if self.is_persons_terminal(&ag.manifest.tree_id, &ag.manifest.handle) {
                         continue;
                     }
-                    if !ag.state.is_live() {
+                    if !selected.state.is_live() || !ag.state.is_live() || !run.is_some_and(|r| r.is_alive() && self.ptys.get(tree, handle).is_some_and(|s| s.pty_id == r.pty_id)) {
                         views.push(self.view_of(&ag));
                         continue;
                     }
@@ -4210,10 +4218,20 @@ impl ArmadaEngine {
                         views.push(self.view_of(&ag));
                         continue;
                     }
-                    // Route pause/drain notice through the single box-gated delivery path (NEVER type into a box!).
-                    let _ = self.deliver_message(&ag, body, &env, false);
-                    ag.state = if pause_only { AgentState::Paused { acked: false } } else { AgentState::Draining { requested_at: now, acked: false } };
-                    self.db.save_agent(&mut ag).map_err(dbe)?;
+                    // An agent can answer from its hook before delivery returns.
+                    // Keep the screen state for the check that guards typing.
+                    self.db.retire_drain_notice(tree, handle).map_err(dbe)?;
+                    let (paused, changed) = self.db.update_agent_if(tree, handle, |current| {
+                        if !current.state.is_live() {
+                            return false;
+                        }
+                        current.state = if pause_only { AgentState::Paused { acked: false } } else { AgentState::Draining { requested_at: now, acked: false } };
+                        true
+                    }).map_err(dbe)?;
+                    if !changed {
+                        views.push(self.view_of(&paused));
+                        continue;
+                    }
                     let _ = self.emit(
                         &ag.manifest.tree_id,
                         Some(&ag.agent_id),
@@ -4223,7 +4241,13 @@ impl ArmadaEngine {
                         by.said_in(serde_json::json!({ "pause_only": pause_only, "timeout_secs": timeout_secs })),
                         None,
                     );
-                    views.push(self.told(&ag));
+                    views.push(self.told(&paused));
+                    let of = crate::db::EntryOf { drain_notice: given.is_none(), ..Default::default() };
+                    let begun = self.deliver_begin(&ag, body, &env, false, &of);
+                    drop(held);
+                    if let Ok(begun) = begun {
+                        self.deliver_finish(vec![begun]);
+                    }
                 }
                 Ok(ResponseData::Agents(views))
             }
@@ -4266,19 +4290,33 @@ impl ArmadaEngine {
                     {
                         std::thread::sleep(Duration::from_millis(ms.min(5000)));
                     }
-                    // If a paused/draining agent is still alive and didn't swap account, resume it via message — NEVER kill it!
-                    if !swapped && matches!(ag.state, AgentState::Paused { .. } | AgentState::Draining { .. }) && self.ptys.get(&ag.manifest.tree_id, &ag.manifest.handle).is_some_and(|s| s.is_alive())
-                    {
-                        ag.state = AgentState::Working;
-                        self.db.save_agent(&mut ag).map_err(dbe)?;
+                    // A screen may have replaced the hold with a question.
+                    // Withdraw its request either way. Only a held run needs a resume.
+                    if !swapped && ag.state.is_live() {
+                        let (tree, handle) = (&ag.manifest.tree_id, &ag.manifest.handle);
+                        let _held = self.hold_run_queued(tree, handle, RunWork::Drain);
+                        self.db.retire_drain_notice(tree, handle).map_err(dbe)?;
+                        if !self.ptys.get(tree, handle).is_some_and(|s| s.is_alive()) {
+                            views.push(self.view_of(&self.db.get_agent(tree, handle).map_err(dbe)?));
+                            continue;
+                        }
+                        let (ag, resumed) = self.db.update_agent_if(tree, handle, |current| {
+                            if !matches!(current.state, AgentState::Paused { .. } | AgentState::Draining { .. }) {
+                                return false;
+                            }
+                            current.state = AgentState::Working;
+                            true
+                        }).map_err(dbe)?;
+                        if !resumed {
+                            views.push(self.view_of(&ag));
+                            continue;
+                        }
                         // (As the drain's: its own words typed into no command.)
                         if given.is_some() || self.takes_own_words(&ag) {
                             let _ = self.deliver_message(&ag, resume_body, &env, false);
                         }
                         self.person_acted(&ag.manifest.tree_id, &ag.manifest.handle, &by, None, &format!("resumed {}", ag.manifest.handle), serde_json::json!({ "did": "resumed" }));
                         views.push(self.told(&ag));
-                    } else if ag.state.is_live() && !swapped {
-                        views.push(self.view_of(&ag));
                     } else if let Some((_, why)) = self.start_asks(&mut ag) {
                         // (Not ended where its start would be refused: its conversation is a
                         // person's to choose first.)
@@ -4349,6 +4387,7 @@ impl ArmadaEngine {
                         self.run_ended(&tree_id, &h);
                     }
                     self.endpoints.retire(&tree_id, &h);
+                    self.db.retire_drain_notice(&tree_id, &h).map_err(dbe)?;
                     if let Ok(mut ag) = self.db.get_agent(&tree_id, &h) {
                         ag.state = AgentState::Stopped;
                         self.db.save_agent(&mut ag).map_err(dbe)?;
@@ -4397,12 +4436,18 @@ impl ArmadaEngine {
             }
 
             Request::AgentAckDrain { tree_id, handle } => {
-                let mut ag = self.db.get_agent(&tree_id, &handle).map_err(dbe)?;
-                match &mut ag.state {
-                    AgentState::Draining { acked, .. } | AgentState::Paused { acked } => *acked = true,
-                    _ => ag.state = AgentState::Draining { requested_at: now_ms(), acked: true },
+                let (ag, changed) = self.db.update_agent_if(&tree_id, &handle, |ag| {
+                    match &mut ag.state {
+                        AgentState::Draining { acked, .. } | AgentState::Paused { acked } => *acked = true,
+                        // A script can volunteer a safe point. The daemon never asks it to.
+                        state if ag.manifest.cli == CliKind::Command && state.is_live() => *state = AgentState::Draining { requested_at: now_ms(), acked: true },
+                        _ => return false,
+                    }
+                    true
+                }).map_err(dbe)?;
+                if !changed {
+                    return Ok(ResponseData::Agent(self.view_of(&ag)));
                 }
-                self.db.save_agent(&mut ag).map_err(dbe)?;
                 let _ = self.emit(&tree_id, Some(&ag.agent_id), Some(&handle), EventKind::DrainAcked, format!("{handle} acknowledged safe point"), serde_json::Value::Null, None);
                 Ok(ResponseData::Agent(self.told(&ag)))
             }
@@ -6743,6 +6788,9 @@ impl ArmadaEngine {
             return Err(("already_running".into(), format!("`{handle}` is running (pid {}){just}: stop it first to start it again", sess.pid)));
         }
         let mut stored = self.db.get_agent(tree_id, handle).map_err(dbe)?;
+        // The last run may have ended without an explicit stop. Retire its
+        // request before the new run can ask for messages on its socket.
+        self.db.retire_drain_notice(tree_id, handle).map_err(dbe)?;
 
         // (A conversation the daemon named as it started it last and that never began, its
         // start having ended at its first question (a folder to trust, a sign-in), is none
@@ -17558,6 +17606,39 @@ exec cat"#;
 
     fn kept_ids(eng: &Arc<ArmadaEngine>, handle: &str) -> Vec<String> {
         eng.db.list_undelivered_inbox("site", handle).unwrap().into_iter().map(|i| i.id).collect()
+    }
+
+    /// A restore withdraws the daemon's request even when an ordinary message
+    /// has the same words. An answer after restore cannot drain the live run.
+    #[test]
+    fn a_restore_retires_only_the_automatic_drain_notice() {
+        let (eng, dir) = test_engine();
+        with_fake_claude(&eng, &dir, "exec cat", Default::default(), Vec::new());
+        let request = |request| {
+            let reply = ask(&eng, &CallerContext::operator(), request);
+            assert!(reply.ok, "{reply:?}");
+            reply.data.unwrap()
+        };
+        let target = || TargetSelector { tree_id: "site".into(), handles: vec!["b-1".into()], ..Default::default() };
+        let ack = || request(Request::AgentAckDrain { tree_id: "site".into(), handle: "b-1".into() });
+        request(Request::AgentStart { tree_id: "site".into(), handle: "b-1".into() });
+        request(Request::TreeDrain { selector: target(), pause_only: false, timeout_secs: 0, message: None });
+        let notice = eng.db.list_undelivered_inbox("site", "b-1").unwrap().pop().unwrap();
+        let ordinary = send_to(&eng, "b-1", &notice.body);
+        assert!(matches!(ack(), ResponseData::Agent(a) if a.state.short_label() == "drained"));
+        request(Request::TreeRestore { selector: target(), swap_account: Default::default(), stagger_ms: None, message: None });
+        assert!(!kept_ids(&eng, "b-1").contains(&notice.id));
+        assert!(matches!(ack(), ResponseData::Agent(a) if !matches!(a.state, AgentState::Draining { .. } | AgentState::Paused { .. })));
+        assert_eq!(events_of(&eng, EventKind::DrainAcked).len(), 1);
+
+        request(Request::TreeDrain { selector: target(), pause_only: true, timeout_secs: 0, message: Some(notice.body.clone()) });
+        let custom = eng.db.list_undelivered_inbox("site", "b-1").unwrap().pop().unwrap();
+        assert_eq!(custom.body, notice.body);
+        assert_ne!(custom.id, ordinary.msg_id);
+        request(Request::AgentStop { tree_id: "site".into(), handle: "b-1".into(), tree_subtree: false });
+        let waiting = kept_ids(&eng, "b-1");
+        assert!(waiting.contains(&ordinary.msg_id) && waiting.contains(&custom.id));
+        assert!(eng.db.list_inbox("site", "b-1", false).unwrap().iter().any(|entry| entry.id == notice.id));
     }
 
     #[test]

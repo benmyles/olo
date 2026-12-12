@@ -40912,6 +40912,16 @@ typed road is what is left where none is open
   of its answers again (`RunMarks::hook_silent`): no second prompt with
   nothing behind it. A message kept behind a person's draft for a
   minute is said once (`daemon_notice`); nothing is ever typed over it.
+- **A pause or drain applies to the current run.** The daemon records
+  the request before sending the notice so an immediate reply can
+  acknowledge it. Stop, a fresh start and restore retire the daemon's
+  pending notice by its inbox mark. A caller's `--message` and ordinary
+  messages stay in the queue, even if their words match the notice.
+  A restarted agent runs again. Restore leaves that run alone and
+  resumes the agents still held. A late `oa ack-drain TREE NAME` exits
+  0 and says "Nothing to acknowledge. No pause or drain is pending for
+  NAME. Go on with your work." With `--json` it returns the current
+  agent. Neither reply records a `DrainAcked` event.
 - **What the daemon itself writes is never typed where a shell reads
   it.** A command's typed road (a shell, a program reading its input, a
   person's terminal) gives an entry's words alone, a line at a time, and

@@ -201,6 +201,95 @@ fn oa_into(dir: &Path, name: &str, args: &str) -> String {
     format!("oa {args} > {d}/{name} 2>&1; echo \"exit=$?\" >> {d}/{name}", d = dir.display())
 }
 
+/// Claude Code can receive a pause at its next tool call, after a stop
+/// and start. Even a reply to an earlier notice must leave this run alone.
+#[test]
+fn an_old_pause_cannot_drain_the_next_run() {
+    use std::io::Write as _;
+    use std::os::unix::fs::PermissionsExt as _;
+    use olo_armada_proto::ResponseData;
+
+    for menu in [false, true] {
+        let daemon = Daemon::start("pause", false);
+        let dir = &daemon.dir;
+        let cli = |args: &[&str]| {
+            let out = Command::new(dir.join("bin/oa"))
+                .args(args)
+                .env_clear()
+                .env("HOME", &daemon.home)
+                .env("USER", "dana")
+                .env("OLO_ARMADA_STATE_DIR", daemon.sock.parent().unwrap())
+                .env("OLO_ARMADA_SOCK", &daemon.sock)
+                .env("XDG_RUNTIME_DIR", dir.join("rt"))
+                .output().unwrap();
+            assert!(out.status.success(), "{args:?} {out:?}");
+            String::from_utf8(out.stdout).unwrap()
+        };
+        let claude = daemon.home.join(".local/bin/claude");
+        std::fs::create_dir_all(claude.parent().unwrap()).unwrap();
+        std::fs::write(dir.join("limit"), include_str!("../../../crates/agent-screen/tests/fixtures/claude-2.1.339-rate-limit-options.txt")).unwrap();
+        std::fs::write(&claude, r#"#!/bin/sh
+set -e
+while read -r step; do
+    printf '\033[2J\033[999;1H'
+    case "$step" in
+        work) printf '✶ Thinking… (2s · esc to interrupt)' ;;
+        limit) cat limit ;;
+        ack)
+            echo '{"hook_event_name":"PostToolUse","tool_name":"Bash"}' | oa hook claude > hook
+            oa ack-drain t sam > answer
+            touch answered ;;
+        *) printf '● %s\n\n────────────────────────────────────────\n❯ \n────────────────────────────────────────\n  ? for shortcuts' "$step" ;;
+    esac
+done < steps
+"#).unwrap();
+        std::fs::set_permissions(claude, std::fs::Permissions::from_mode(0o700)).unwrap();
+        assert!(Command::new("mkfifo").arg(dir.join("steps")).status().unwrap().success());
+        let steps = std::fs::OpenOptions::new().read(true).write(true).open(dir.join("steps")).unwrap();
+        let wait = |what: &str, ready: &dyn Fn() -> bool| {
+            let hang_guard = Instant::now() + Duration::from_secs(75);
+            while !ready() {
+                assert!(Instant::now() < hang_guard, "{what}: {}", cli(&["agent", "show", "t", "sam"]));
+                std::thread::sleep(Duration::from_millis(25));
+            }
+        };
+        let listed = || {
+            let reply: RpcReply = serde_json::from_str(&cli(&["list", "--json"])).unwrap();
+            let Some(ResponseData::Agents(mut agents)) = reply.data else { panic!("{reply:?}") };
+            agents.pop().unwrap()
+        };
+        let draw = |step: &str, state: &str| {
+            writeln!(&steps, "{step}").unwrap();
+            wait(state, &|| listed().state.short_label() == state);
+        };
+        daemon.in_project();
+        cli(&["agent", "add", "t", "sam", "--cli", "claude", "--cwd", dir.to_str().unwrap(), "--env", &format!("PATH={}:/usr/bin:/bin", dir.join("bin").display()), "--token-pool", "off", "--start"]);
+        draw("work", "working");
+        draw("old", "idle");
+        assert!(listed().last_message.unwrap().contains("old"));
+        if menu {
+            draw("limit", "quota");
+        } else {
+            draw("work", "working");
+        }
+        cli(&["tree", "pause", "t"]);
+        cli(&["stop", "t", "sam"]);
+        cli(&["start", "t", "sam"]);
+        writeln!(&steps, "ack").unwrap();
+        wait("answer", &|| dir.join("answered").exists());
+        let answer = std::fs::read_to_string(dir.join("answer")).unwrap();
+        assert!(answer.contains("Nothing to acknowledge"), "{answer}");
+        let hook = std::fs::read_to_string(dir.join("hook")).unwrap();
+        assert!(!hook.contains("ack-drain"), "{hook}");
+        draw("work", "working");
+        cli(&["tree", "restore", "t"]);
+        draw("fresh", "idle");
+        assert!(listed().last_message.unwrap().contains("fresh"));
+        let show = cli(&["agent", "show", "t", "sam"]);
+        assert!(show.lines().any(|line| line.contains("last said") && line.contains("fresh")), "{show}");
+    }
+}
+
 /// Both readers are following before exec. Their job must keep streaming
 /// while it runs, even with a terminal line half drawn at the update.
 #[test]

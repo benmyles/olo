@@ -805,13 +805,21 @@ impl Db {
     /// this daemon reads or writes the database in between. (A `get_agent`, work, then a
     /// `save_agent` puts back whatever another thread saved of the agent meanwhile.)
     pub fn update_agent(&self, tree_id: &str, handle: &str, change: impl FnOnce(&mut StoredAgent)) -> Result<StoredAgent, DbError> {
+        self.update_agent_if(tree_id, handle, |agent| {
+            change(agent);
+            true
+        }).map(|(agent, _)| agent)
+    }
+
+    /// A late reply can leave the agent alone, including its last save time.
+    pub(super) fn update_agent_if(&self, tree_id: &str, handle: &str, change: impl FnOnce(&mut StoredAgent) -> bool) -> Result<(StoredAgent, bool), DbError> {
         let c = self.conn.lock().unwrap();
         let mut agent = read_agent(&c, tree_id, handle)?;
-        change(&mut agent);
-        // (As saved, its time too: told with the time it had, a list read before the change
-        // looked as new as it, and an app took that for the latest.)
-        agent.updated_at = write_agent(&c, &agent, self.save_time())?;
-        Ok(agent)
+        let changed = change(&mut agent);
+        if changed {
+            agent.updated_at = write_agent(&c, &agent, self.save_time())?;
+        }
+        Ok((agent, changed))
     }
 
     pub fn get_agent(&self, tree_id: &str, handle: &str) -> Result<StoredAgent, DbError> {
@@ -1548,8 +1556,8 @@ impl Db {
         // (Its place in the queue is its row's: entries made in one millisecond keep the
         // order they were made in, `ORDER BY created_at, rowid`.)
         c.execute(
-            "INSERT INTO inbox(id, tree_id, agent_handle, pinned, body, envelope_json, created_at, delivered_at, consumed_at, kind, via, reminder_of, after_compaction, words_by, files, about, from_bar)
-             VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, NULL, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
+            "INSERT INTO inbox(id, tree_id, agent_handle, pinned, body, envelope_json, created_at, delivered_at, consumed_at, kind, via, reminder_of, after_compaction, words_by, files, about, from_bar, drain_notice)
+             VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, NULL, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
             params![
                 item.id,
                 item.tree_id,
@@ -1566,10 +1574,24 @@ impl Db {
                 item.words_by.as_ref().map(serde_json::to_string).transpose()?,
                 (!item.files.is_empty()).then(|| serde_json::to_string(&item.files)).transpose()?,
                 item.about,
-                of.from_bar
+                of.from_bar,
+                of.drain_notice
             ],
         )?;
         Ok(item)
+    }
+
+    /// Keep the daemon's request in history with no delivery road, as for
+    /// a reminder kept without Give Now. A typed line still awaiting
+    /// confirmation must not put the request back after the run ends.
+    pub(super) fn retire_drain_notice(&self, tree: &str, handle: &str) -> Result<(), DbError> {
+        let c = self.conn.lock().unwrap();
+        c.execute(
+            "UPDATE inbox SET delivered_at = ?3, via = NULL, handing = 0
+             WHERE tree_id = ?1 AND agent_handle = ?2 AND drain_notice = 1 AND (delivered_at IS NULL OR handing = 1)",
+            params![tree, handle, now_ms()],
+        )?;
+        Ok(())
     }
 
     /// Record a road that passed over the queue without marking any message as given.
@@ -1625,7 +1647,7 @@ impl Db {
     pub fn put_back(&self, ids: &[String]) -> Result<(), DbError> {
         let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
         for id in ids {
-            c.execute("UPDATE inbox SET delivered_at = NULL, via = NULL, handing = 0 WHERE id = ?1", params![id])?;
+            c.execute("UPDATE inbox SET delivered_at = NULL, via = NULL, handing = 0 WHERE id = ?1 AND (drain_notice = 0 OR handing = 1)", params![id])?;
         }
         Ok(())
     }
@@ -2817,6 +2839,8 @@ pub struct EntryOf {
     pub words_by: Option<olo_armada_proto::SetBy>,
     /// Kept and never handed over of itself: a reminder set without Give Now.
     pub kept_only: bool,
+    /// The daemon asked for a safe point. A caller's own --message stays an ordinary message.
+    pub drain_notice: bool,
     /// A person's files sent with it.
     pub files: Vec<olo_armada_proto::EntryFile>,
     /// A person's message: the daemon's line of what was selected where they sent it from
@@ -2908,6 +2932,10 @@ fn init_schema(c: &Connection) -> Result<(), rusqlite::Error> {
     if !has("from_bar")? {
         c.execute_batch("ALTER TABLE inbox ADD COLUMN from_bar TEXT")?;
     }
+    if !has("drain_notice")? {
+        c.execute_batch("ALTER TABLE inbox ADD COLUMN drain_notice INTEGER NOT NULL DEFAULT 0")?;
+    }
+    c.execute_batch("CREATE INDEX IF NOT EXISTS idx_drain_notice ON inbox(tree_id, agent_handle) WHERE drain_notice = 1 AND (delivered_at IS NULL OR handing = 1)")?;
     if !has("kept_because")? {
         c.execute_batch("ALTER TABLE inbox ADD COLUMN kept_because TEXT")?;
     }

@@ -126,9 +126,12 @@ oa tree export <TREE_ID> --toml                            # Export current tree
 oa tree up <TREE_ID> [--tag builders] [--stagger-ms 2000]  # Idempotent; Unknown counts as running
 oa tree pause <TREE_ID> [--tag builders] [--provider claude] [--message "Stand by"]
 oa tree drain <TREE_ID> [--tag builders] [--provider claude] [--message "Wrap up"]
-oa ack-drain <TREE_ID> <HANDLE>                            # at a safe point, once a drain or pause asks it (drain_requested): yours, or one below you
+oa ack-drain <TREE_ID> <HANDLE>                            # At a safe point after drain_requested, for yourself or an agent below you.
+# A late reply exits 0 and says "Nothing to acknowledge. No pause or drain is pending for NAME. Go on with your work."
 oa tree restore <TREE_ID> [--swap anthropic=claude-backup-2] [--message "Resume"]
 ```
+
+A pause or drain applies to the runs it reaches. If you stop and start an agent, it runs again. `oa tree restore` leaves that run alone and resumes the agents still held. A caller's `--message` stays in the inbox across a restart.
 
 ### Individual Agents & Session Import
 ```bash

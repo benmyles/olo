@@ -706,6 +706,13 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
                 eprintln!("error ({}): {}", reply.error_code.as_deref().unwrap_or("error"), reply.error.as_deref().unwrap_or("unknown error"));
                 return 1;
             }
+            if matches!(env.request, Request::AgentAckDrain { .. })
+                && let Some(ResponseData::Agent(agent)) = &reply.data
+                && !matches!(agent.state, AgentState::Paused { .. } | AgentState::Draining { .. })
+            {
+                println!("Nothing to acknowledge. No pause or drain is pending for {}. Go on with your work.", agent.handle);
+                return 0;
+            }
             if let Some(ResponseData::Last(h)) = &reply.data {
                 crate::cli_wait::print_happening(&clean[1], h);
             } else if let Some(data) = reply.data {
