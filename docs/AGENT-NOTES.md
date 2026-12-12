@@ -1549,6 +1549,15 @@ The synthetic input reply confirms what app_server sent. The lint's
 `tree_after_input` asks the app for the state after its Wayland queue has taken
 that input. A plain tree request can reach the window looper earlier.
 
+In Armada's Settings Unread at 2560 × 1600 and 1×, the lint restored
+Agent at (324, 204) before tiling. In a vertical third, Section came up
+at (326.5, 205). The window moved across the screen, but the kit checks
+for a second click in window coordinates. Both points fell inside its
+4 pt guard. A screenshot sometimes took long enough to hide the problem.
+Run `tools/dev/ui-lint --dev --no-cache --tiles --screen 2560x1600
+--scales 1 --layouts 'a vertical third' "Armada's Settings Unread"`
+without `--shots` to check the first click.
+
 `list_windows` can report a window before its first buffer, when `place`
 still refuses it. `chord-check` waits for both fixture windows' frames and
 checks the placement replies before testing Zoom.

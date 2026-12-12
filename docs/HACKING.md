@@ -8814,9 +8814,12 @@ two replies with `settling` clear. Tile placement, `snap-check`, and
 `chord-check` use app_server's first settled frame. For a tab click,
 `tree_after_input` reads the window looper after the app's Wayland queue
 has handled the input. The selected tab or opened menu determines the
-result. For `--shots`, `window_picture` confirms that the drawing has
-reached app_server before capture. These two socket requests run only
-when the lint or a test asks for them.
+result. When Section replaces the tabs, the lint moves the pointer to
+the arrow before clicking the middle of the field. That movement tells
+the kit the click belongs to the new control. The lint uses
+`window_picture` to confirm that app_server has the drawing before
+that click and before each capture with `--shots`. These two socket
+requests run only when the lint or a test asks for them.
 
 The lint uses named hang guards for missing input, frame, and review
 replies. Other process waits use `Deadline`, which includes time spent

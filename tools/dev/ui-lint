@@ -80,6 +80,7 @@ olo-preview -p olo-fakesound -p PACKAGE` (and `-p olo-dnf-fake` for OS
 Updates' fake package service), not the whole workspace in release.
 """
 import hashlib, json, os, runpy, secrets, signal, socket, subprocess, sys, threading, time
+from typing import NamedTuple
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 TSESSION = os.path.join(ROOT, "tools/dev/tsession")
@@ -504,12 +505,18 @@ def page_name(choice):
     return re.sub(r" \(\d+\)$", "", choice or "")
 
 
+class Section(NamedTuple):
+    page: str
+    middle: tuple
+    arrow: tuple
+    surface: int
+
+
 def window_section(name, pid, wid, trees=None):
     """Window `wid`'s pop-up of its folded tabs (SECTION, by its name in the run's
     language, as the kit says a control's name: "Bereich" in German, where the walk found
-    none and looked at each window's first page alone): (the page it shows, x, y), its
-    middle in global logical coordinates; None where it has none (or its tree can't be
-    told apart: window_tabs says that)."""
+    none and looked at each window's first page alone). Both points are in global
+    logical coordinates. None where it has none or its tree can't be told apart."""
     got = window_tree(name, pid, wid, trees)
     if not got:
         return None
@@ -517,7 +524,10 @@ def window_section(name, pid, wid, trees=None):
     n = next((n for n in nodes if n.get("role") == "ComboBox" and n.get("name") == said_in(SECTION) and n.get("enabled", True)), None)
     if n is None or not w:
         return None
-    return page_name(n.get("value")), w["content"]["x"] + n["x"] + n["width"] / 2, w["content"]["y"] + n["y"] + n["height"] / 2
+    x = w["content"]["x"] + n["x"]
+    y = w["content"]["y"] + n["y"] + n["height"] / 2
+    # MenuField draws its arrow 11 points from the right edge (paint_field).
+    return Section(page_name(n.get("value")), (x + n["width"] / 2, y), (x + n["width"] - 11, y), w.get("surface"))
 
 
 def section_rows(name, pid, wid):
@@ -562,14 +572,14 @@ def shut(name, pid, wid):
 
 
 def page_form(name, pid, wid, trees=None):
-    """How window `wid` shows its pages now: ("pop-up", the page shown, (x, y) of its field)
+    """How window `wid` shows its pages now: ("pop-up", the page shown, its field)
     where its tabs are folded (window_section), else ("tabs", window_tabs'); None where its
     tree can't be told apart. (A window's form can change with its page: in a vertical half
     Olo Agent Armada's Agent page has the agents' list beside it and its tabs folded, Agent
     Pins has the page alone and its tabs unfolded, 2026-12-09.)"""
     sec = window_section(name, pid, wid, trees) if trees is not None else window_section(name, pid, wid)
     if sec:
-        return ("pop-up", sec[0], (sec[1], sec[2]))
+        return ("pop-up", sec.page, sec)
     tabs = window_tabs(name, pid, wid, trees) if trees is not None else window_tabs(name, pid, wid)
     return None if tabs is None else ("tabs", tabs)
 
@@ -602,17 +612,18 @@ def reach_page(name, pid, wid, page, pages):
     if form is None:
         return "the app has no Section field or tab strip"
     if form[0] == "pop-up":
-        over = covered(name, pid, wid, *form[2])
+        at = form[2].middle
+        over = covered(name, pid, wid, *at)
         if over:
             return ("covered", over)
-        rows, why = open_section(name, pid, wid, form[2])
+        rows, why = open_section(name, pid, wid, at)
         at = next(((x, y) for words, x, y in rows if page_name(words) == page), None)
         if at is None:
             shut_menu(name, pid, wid)
             return why or f"its Section menu offered {', '.join(page_name(words) for words, _, _ in rows)}"
         trees, why = press(name, pid, wid, *at)
         # Keep the pointer over the field, away from controls in the page just opened.
-        hover(name, *form[2])
+        hover(name, *form[2].middle)
     else:
         tabs = form[1][:len(pages)]
         if len(tabs) != len(pages):
@@ -631,9 +642,17 @@ def reach_page(name, pid, wid, page, pages):
     return f"the app handled the click and shows {shown or 'no page'}"
 
 
-def section_pages(name, pid, wid, at):
+def section_pages(name, pid, wid, field):
     """Read the pages the Section menu offers, then close it."""
-    rows, why = open_section(name, pid, wid, at)
+    # A tile can put Section where we clicked the old tab in window coordinates.
+    # Cross the field from its arrow so the kit sees a new gesture. Wait for the
+    # app to draw it before pressing, then check the target is still there.
+    hover(name, *field.arrow)
+    if why := wait_for_picture(pid, field.surface):
+        return [], why
+    if window_section(name, pid, wid) != field:
+        return [], "the Section field changed before the click"
+    rows, why = open_section(name, pid, wid, field.middle)
     closed = shut_menu(name, pid, wid)
     return [page_name(words) for words, _, _ in rows], why or closed
 
@@ -771,10 +790,10 @@ def reach(name, pid, wid, tab, x, y, look_menu=None, *, position=None):
     for _ in range(2):
         section = window_section(name, pid, wid) if position is not None else None
         if section:
-            over = covered(name, pid, wid, *section[1:])
+            over = covered(name, pid, wid, *section.middle)
             if over:
                 return ("covered", over)
-            pages, why = section_pages(name, pid, wid, section[1:])
+            pages, why = section_pages(name, pid, wid, section)
             index, names = position
             if why:
                 return why
@@ -886,11 +905,11 @@ def each_page(name, pid, wid, form, look, whose):
     check looked at the page shown alone: in a vertical third Olo Agent Armada's Status,
     Agent Pins, Vault, Providers and Agent Screens were never looked at, and nothing said
     so, builder-8, 2026-12-09.)"""
-    _, first, (x, y) = form
-    over = covered(name, pid, wid, x, y)
+    _, first, field = form
+    over = covered(name, pid, wid, *field.middle)
     if over:
         return ([first], [(ALL_PAGES, "covered", whose(over))], []), 0
-    pages, why = section_pages(name, pid, wid, (x, y))
+    pages, why = section_pages(name, pid, wid, field)
     if why:
         return ([first], [], [(ALL_PAGES, f"{why}, so which pages it has isn't known")]), 0
     looked, missed, lost, moved = [first], [], [], False
@@ -1798,20 +1817,27 @@ def alive(pid):
         return False
 
 
+def wait_for_picture(pid, surface):
+    """Wait until the app confirms its drawing reached app_server."""
+    if surface is None:
+        return "app_server gave no surface for this window"
+    guard = time.monotonic() + REVIEW_HANG_GUARD
+    while time.monotonic() < guard:
+        reply = ask_app(pid, {"window_picture": surface}) or {}
+        if reply.get("ready"):
+            return None
+        time.sleep(0.05)
+    return "the drawing hang guard expired before the frame reached app_server"
+
+
 def picture(name, pid, wid, scale, out):
     """Capture the window after its app confirms the drawing reached app_server."""
     from PIL import Image
     w = next((w for w in windows_of(name, pid) if w["id"] == wid), None)
-    if not w or not w.get("frame") or w.get("surface") is None:
-        return "app_server gave no frame or surface for this window"
-    guard = time.monotonic() + REVIEW_HANG_GUARD
-    while time.monotonic() < guard:
-        reply = ask_app(pid, {"window_picture": w["surface"]}) or {}
-        if reply.get("ready"):
-            break
-        time.sleep(0.05)
-    else:
-        return "the screenshot hang guard expired before its drawing reached app_server"
+    if not w or not w.get("frame"):
+        return "app_server gave no frame for this window"
+    if why := wait_for_picture(pid, w.get("surface")):
+        return why
     tmp = os.path.join(BASE, name, "tile-shot.png")
     r = ipc(name, {"type": "screenshot", "path": tmp})
     if r.get("type") != "ok":
@@ -2848,12 +2874,18 @@ def folded_cases(saved):
 
     short = {"Agent Pins": "Pins"}
 
-    def case(refused=(), over=None, unfolds=(), language=None, over_tabs=None, stays=False, fold_after=None, rename_after=None):
+    def case(refused=(), over=None, unfolds=(), language=None, over_tabs=None, stays=False, fold_after=None, rename_after=None, retiled=False):
         g.update(saved)
         g["LANGUAGE"] = language
         state = {"shown": 0, "menu": False, "unfolded": fold_after is not None or rename_after is not None, "renamed": False}
         clicks, looks = [], []
         field = {"x": 10, "y": 40, "width": 160, "height": 24}
+        # Armada restored the Agent tab at (324, 204) before tiling. The new
+        # Section field's centre was only (2.5, 1) away in the window.
+        guarded = drawing = retiled
+
+        def near_tab(x, y):
+            return (x - 87.5) ** 2 + (y - 51) ** 2 <= 4 ** 2
         popup = {"x": 10, "y": 30, "width": 180, "height": 20 * len(choices)}
 
         def trees():
@@ -2870,6 +2902,8 @@ def folded_cases(saved):
 
         def click(name, x, y):
             clicks.append(("row" if state["menu"] else "click", x, y))
+            if guarded and near_tab(x, y):
+                return
             # (`stays`: once a page has unfolded the tabs, they stay unfolded, as Armada's do
             # once Activity's count has gone.)
             if stays and choices[state["shown"]] in unfolds:
@@ -2886,8 +2920,19 @@ def folded_cases(saved):
             elif field["x"] <= x < field["x"] + field["width"] and field["y"] <= y < field["y"] + field["height"]:
                 state["menu"] = True
 
-        g["ask_app"] = lambda pid, req, timeout=6, bound=None: trees() if req.get("tree") else None
-        g["windows_of"] = lambda name, pid: [{"id": 1, "title": "A", "pid": me, "content": {"x": 0, "y": 0, "width": 400, "height": 600}, "frame": {"x": 0, "y": 0, "width": 400, "height": 600},
+        def ask(pid, req, timeout=6, bound=None):
+            nonlocal drawing, guarded
+            if req.get("window_picture") == 35:
+                if drawing:
+                    drawing = False
+                    return {"ready": False}
+                if clicks and clicks[-1][0] == "over" and not near_tab(*clicks[-1][1:]):
+                    guarded = False
+                return {"ready": True}
+            return trees() if req.get("tree") else None
+
+        g["ask_app"] = ask
+        g["windows_of"] = lambda name, pid: [{"id": 1, "surface": 35, "title": "A", "pid": me, "content": {"x": 0, "y": 0, "width": 400, "height": 600}, "frame": {"x": 0, "y": 0, "width": 400, "height": 600},
                                               **({"popups": [popup]} if state["menu"] else {})}]
         def press_tab(name, pid, wid, x, y):
             click(name, x, y)
@@ -2922,6 +2967,9 @@ def folded_cases(saved):
                    looked == ["Agent", "Status", "Agent Pins", "Providers", "Vault"] and missed == [] and lost == []
                    and looks == [("Status", "Status"), ("Agent Pins", "Agent Pins"), ("Providers", "Providers (3)"), ("Vault", "Vault")] and last == "Agent" and not menu
                    and len(rows) == 5 and back))
+    (looked, missed, lost), looks, last, menu, _ = case(retiled=True)
+    checks.append((f"Section replaced the tab under the pointer: looked at {looked}, lost {lost}, restored {last}",
+                   looked == ["Agent", "Status", "Agent Pins", "Providers", "Vault"] and not missed and not lost and last == "Agent" and not menu))
     (looked, missed, lost), looks, last, menu, _ = case(language="de")
     checks.append((f"the same in German, its pop-up named in German (\"Bereich\"): looked at {looked}, not {missed}, lost {lost}; shown at the end {last}",
                    looked == ["Agent", "Status", "Agent Pins", "Providers", "Vault"] and missed == [] and lost == [] and last == "Agent" and not menu))
