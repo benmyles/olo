@@ -559,6 +559,10 @@ fn keep_brightness(settings: &mut Settings, current: &Settings) {
 /// honoring an explicit `false` (including Preferences' Defaults) and
 /// defaulting first-load to `false`.
 fn keep_omitted_rex_settings(settings: &mut Settings, current: &Settings) {
+    // Every window in one stack, from a client built before it.
+    if settings.tiling.stack_all.is_none() {
+        settings.tiling.stack_all = current.tiling.stack_all;
+    }
     settings.terminal.tint_chosen_tab.get_or_insert_with(|| current.terminal.tint_chosen_tab());
     // Mice's natural scrolling, from a client built before it.
     if settings.touchpad.mouse_natural_scroll.is_none() {
@@ -3160,6 +3164,29 @@ mod settings_tests {
             keep_omitted_rex_settings(&mut moved, &current);
             assert_eq!(moved.deskbar.folded, spot == Spot::TopRight, "moved folded for {spot:?}");
         }
+    }
+
+    #[test]
+    fn stacking_every_window_survives_a_client_that_predates_it() {
+        let mut current = Settings::default();
+        current.tiling.stack_all = Some(true);
+        let set = |wire: serde_json::Value| {
+            let olo_protocol::Request::SetSettings { settings: mut s } = serde_json::from_value(serde_json::json!({ "type": "set_settings", "settings": wire })).unwrap() else {
+                panic!("expected SetSettings");
+            };
+            keep_omitted_rex_settings(&mut s, &current);
+            s.tiling.stack_all
+        };
+        // An older Preferences changing the gap between windows sends its
+        // settings without it: every window still stacks.
+        let mut old = serde_json::to_value(&current).unwrap();
+        old["tiling"].as_object_mut().unwrap().remove("stack_all");
+        old["tiling"]["gap"] = serde_json::json!(12);
+        assert_eq!(set(old), Some(true));
+        // A newer one turning it off: off.
+        let mut off = serde_json::to_value(&current).unwrap();
+        off["tiling"]["stack_all"] = serde_json::json!(false);
+        assert_eq!(set(off), Some(false));
     }
 
     #[test]

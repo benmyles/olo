@@ -357,6 +357,7 @@ pub const PREFERENCE_SETTINGS: &[Setting] = &[
     Setting { panel: "touchpad", tab: "Mouse", group: "Pointer", name: "Focus follows the pointer", role: "CheckBox" },
     Setting { panel: "touchpad", tab: "Mouse", group: "Pointer", name: "Tooltips show after", role: "ComboBox" },
     Setting { panel: "windows", tab: "", group: "Windowing Mode", name: "Default mode", role: "ComboBox" },
+    Setting { panel: "windows", tab: "", group: "Windowing Mode", name: "Stack every window on a display into one frame", role: "CheckBox" },
     Setting { panel: "windows", tab: "", group: "Windowing Mode", name: "Auto-tiling layout", role: "ComboBox" },
     Setting { panel: "windows", tab: "", group: "Windowing Mode", name: "New windows go", role: "ComboBox" },
     Setting { panel: "windows", tab: "", group: "Windowing Mode", name: "Main window", role: "ComboBox" },

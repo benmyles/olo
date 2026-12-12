@@ -3005,6 +3005,9 @@ Cap unwritten data in memory
 Caps Lock is another Control key
 Caps Lock को दूसरी Control कुंजी बनाएँ
 
+Stack every window on a display into one frame
+एक डिस्प्ले की सभी विंडो को एक फ़्रेम में रखें
+
 Capture Client Requests Again
 क्लाइंट के अनुरोध फिर रिकॉर्ड करें
 

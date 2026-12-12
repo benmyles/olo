@@ -104,6 +104,9 @@ pub fn ui(ui: &mut Ui, outputs: &[OutputInfo]) {
             // (Each sentence in the person's language: the first, put
             // into the second as it was, stayed English.)
             ui.note(olo_kit::tr!("{} Choose a workspace's own from Deskbar's tray.", olo_kit::words::tr(what)));
+            // Every window on a display in one frame, a tab each (the
+            // window server's groups), not only an app's own.
+            ui.check("Stack every window on a display into one frame", s.tiling.stack_all.unwrap_or(false), |s, v| s.tiling.stack_all = Some(v));
             let layouts: Vec<SharedString> = TilingLayout::ALL.iter().map(|l| SharedString::from(l.title())).collect();
             let i = TilingLayout::ALL.iter().position(|l| *l == s.tiling.layout).unwrap_or(0);
             ui.menu("tiling-layout", layouts, i, |f| f.label("Auto-tiling layout:").divider(divider).width(menus), |s, i| s.tiling.layout = TilingLayout::ALL[i]);

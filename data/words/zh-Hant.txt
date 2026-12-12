@@ -2989,6 +2989,9 @@ Cap unwritten data in memory
 Caps Lock is another Control key
 將 Caps Lock 用作額外的 Control 鍵
 
+Stack every window on a display into one frame
+將一個顯示器上的所有視窗疊放在一個框架中
+
 Capture Client Requests Again
 重新擷取用戶端要求
 

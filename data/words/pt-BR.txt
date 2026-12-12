@@ -3005,6 +3005,9 @@ Limitar dados não gravados na memória
 Caps Lock is another Control key
 Usar Caps Lock como outra tecla Control
 
+Stack every window on a display into one frame
+Empilhar todas as janelas de uma tela em um só quadro
+
 Capture Client Requests Again
 Capturar pedidos dos clientes novamente
 

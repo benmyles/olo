@@ -3037,6 +3037,9 @@ Cap unwritten data in memory
 Caps Lock is another Control key
 Использовать Caps Lock как ещё одну клавишу Control
 
+Stack every window on a display into one frame
+Складывать все окна экрана в одну рамку
+
 Capture Client Requests Again
 Снова записать запросы клиентов
 
