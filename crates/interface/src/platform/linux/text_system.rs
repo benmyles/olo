@@ -1421,15 +1421,21 @@ mod tests {
         let medium = catalog.select("Medium", crate::FontWeight::NORMAL).unwrap();
         assert!(!medium.missing);
         assert_eq!(medium.normal.weight, crate::FontWeight(500.0));
-        assert_eq!(medium.bold.weight, crate::FontWeight::EXTRA_BOLD);
-        assert_eq!(catalog.select("Light", crate::FontWeight::NORMAL).unwrap().bold.weight, crate::FontWeight::SEMIBOLD);
-        let mut sparse = catalog.clone();
-        sparse.styles.retain(|s| matches!(s.name.as_str(), "Regular" | "Bold"));
-        assert_eq!(sparse.select("", crate::FontWeight::NORMAL).unwrap().bold.name, "Bold");
-        sparse.styles.clone_from(&catalog.styles);
-        sparse.styles.retain(|s| s.weight != crate::FontWeight::BOLD);
-        let tied = sparse.select("", crate::FontWeight::NORMAL).unwrap();
+        // The bundled family stops at Bold. A family with a wider range
+        // can keep the full 300-unit difference on either side of Regular.
+        assert_eq!(medium.bold.weight, crate::FontWeight::BOLD);
+        let mut range = catalog.clone();
+        let face = |name: &str, weight| crate::FontFaceStyle { name: name.into(), weight, ..medium.normal.clone() };
+        range.styles.insert(0, face("Light", crate::FontWeight::LIGHT));
+        range.styles.push(face("ExtraBold", crate::FontWeight::EXTRA_BOLD));
+        assert_eq!(range.select("Light", crate::FontWeight::NORMAL).unwrap().bold.weight, crate::FontWeight::SEMIBOLD);
+        assert_eq!(range.select("Medium", crate::FontWeight::NORMAL).unwrap().bold.weight, crate::FontWeight::EXTRA_BOLD);
+        range.styles.retain(|s| s.weight != crate::FontWeight::BOLD);
+        let tied = range.select("", crate::FontWeight::NORMAL).unwrap();
         assert_eq!(tied.bold.weight, crate::FontWeight::EXTRA_BOLD, "a tie goes to the heavier face");
+        let mut pair = catalog.clone();
+        pair.styles.retain(|s| matches!(s.name.as_str(), "Regular" | "Bold"));
+        assert_eq!(pair.select("", crate::FontWeight::NORMAL).unwrap().bold.name, "Bold");
         let normal = system.font_id(&medium.normal.font(catalog.family.clone())).unwrap();
         let bold = system.font_id(&medium.bold.font(catalog.family.clone())).unwrap();
         assert_ne!(normal, bold);
