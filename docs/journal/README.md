@@ -23,6 +23,11 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *09:39* — Armada shows the reset in German as “18. Dez.” instead of “Dec 18”. Token Pool follows the Deskbar clock on its graph and in its request list. Mail and Phone use the calendar’s names for older messages.
 
 ![Quota resets in the desktop language](2026-12-12/093926-quota-resets-in-the-desktop-language.png)
+### Armada keeps file managers with their project
+
+*10:44* — Switching from Amber to Blue hides Amber’s folder and terminal. Returning to Amber brings both rows back.
+
+![Armada keeps file managers with their project](2026-12-12/104429-armada-keeps-file-managers-with-their-project.png)
 
 ### Token Pool shows when clients use their own sign-ins
 

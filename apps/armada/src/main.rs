@@ -1285,7 +1285,7 @@ impl ArmadaApp {
         crate::file_manager::start(cx.messenger().map(Msg::FileManager));
         if let Some(saved) = &saved {
             for kept in &saved.file_managers {
-                app.add_file_manager(&kept.host, kept.folder.root_path(), Some(kept.folder.clone()), cx);
+                app.add_file_manager(&kept.host, kept.tree_id.clone(), kept.folder.root_path(), Some(kept.folder.clone()), cx);
             }
             app.selected_files = saved.file_manager_shown.and_then(|i| app.file_managers.get(i)).map(|f| f.id);
         }
@@ -1326,7 +1326,10 @@ impl ArmadaApp {
                 "deprovision-keep" => Some(Msg::OpenDeprovisionPreview(host_setup::VaultWarning::KeepService)),
                 "deprovision-legacy" => Some(Msg::OpenDeprovisionPreview(host_setup::VaultWarning::DeleteState)),
                 // (A file manager over the host's home, shown: for the layout lint and pictures.)
-                "files" => Some(Msg::NewFileManager),
+                "files" => {
+                    app.open_after = Some(Msg::NewFileManager);
+                    None
+                }
                 // (The Vault's Add, for the lint and pictures: on the project the host's first
                 // snapshot says, there being none to add to before it.)
                 "vault-add" => {
@@ -1978,6 +1981,7 @@ impl ArmadaApp {
             self.other_live.remove(&a.agent_id);
         }
         self.active_tree = tree;
+        self.place_file_managers();
         // (A project chosen starts with no search words; Show Stopped and each project's
         // folds stay as the person set them.)
         self.sidebar_query.clear();
@@ -2199,13 +2203,17 @@ impl ArmadaApp {
         // chosen one. Put away first by `set_active_tree`, a listing read before a push of
         // an agent shown with no project chosen put its older view back over the push.)
         let had = if self.active_tree != snap.active_tree { self.agents.clone() } else { Vec::new() };
+        // A restored window can already name this project before the host connects.
+        if baseline && self.active_tree == snap.active_tree {
+            self.place_file_managers();
+        }
         self.set_active_tree(snap.active_tree, cx);
         self.reading_project = false;
         self.project_unread = None;
         if self.active_tree.is_some() && std::mem::take(&mut self.open_vault_add) {
             cx.messenger().send(Msg::OpenVaultAddDialog);
         }
-        if let Some(open) = self.open_after.take_if(|open| matches!(open, Msg::OpenNewProject) || self.active_tree.is_some()) {
+        if let Some(open) = self.open_after.take_if(|open| matches!(open, Msg::OpenNewProject | Msg::NewFileManager) || self.active_tree.is_some()) {
             cx.messenger().send(open);
         }
         // (Merged only with what this connection was told, and only by a daemon whose views
@@ -2288,13 +2296,11 @@ impl ArmadaApp {
         (self.host_key(), self.active_tree.clone().unwrap_or_default())
     }
 
-    /// Unified row-kind inputs for the active project's sidebar tree (agents, terminals, and
-    /// open file managers on the active host; request 143 adds screen rows here).
+    /// The current project's agents, terminals, screens and file managers.
     fn build_side_inputs(&self, query: &olo_kit::search::Query) -> Vec<crate::sidebar_filter::TreeRowInput> {
         use crate::sidebar_filter::{
             AttentionSeverity, RowKey, RowKind, TreeRowInput, agent_attention_severity, agent_is_stopped, agent_matches_query, file_manager_matches_query, screen_is_stopped, screen_matches_query,
         };
-        let host = self.config.active_host_id.clone();
         let query_active = !query.is_empty();
         let mut out = Vec::with_capacity(self.agents.len() + self.file_managers.len());
         for a in &self.agents {
@@ -2336,7 +2342,7 @@ impl ArmadaApp {
                 sort_name: listed.name.clone(),
             });
         }
-        for (idx, fm) in self.file_managers.iter().filter(|f| host.as_ref() == Some(&f.host)).enumerate() {
+        for (idx, fm) in self.project_file_managers().enumerate() {
             let name = if fm.place == "~" { olo_kit::words::tr("Home").to_owned() } else { fm.place.rsplit('/').next().unwrap_or(&fm.place).to_owned() };
             out.push(TreeRowInput {
                 key: RowKey::Files(fm.id),
@@ -3415,7 +3421,7 @@ impl ArmadaApp {
             } else {
                 div().flex().flex_row().items_center().gap(px(m::TIGHT)).w_full().child(picker).child(people_marks(in_tree, olo_kit::person::MARK_ROW, style::Align::Left, Some(marks_w))).into_element()
             });
-            let can_filter = self.shown_project().is_some() || !self.agents.is_empty() || !self.file_managers.is_empty();
+            let can_filter = self.shown_project().is_some() || !self.agents.is_empty() || self.project_file_managers().next().is_some();
             // (In a very short tile with host warnings above, fold an idle filter row away
             // so the agents' list keeps at least two rows; Edit ▸ Find… or any active query
             // / Show Stopped brings it right back.)
@@ -3762,7 +3768,7 @@ impl ArmadaApp {
         // (The project picker, shown with no project too, plus the filter row and stopped-hidden strip.)
         if !self.is_disconnected() && !self.connecting {
             h += m::CONTROL_HEIGHT + gap;
-            if with_filter && (self.shown_project().is_some() || !self.agents.is_empty() || !self.file_managers.is_empty()) {
+            if with_filter && (self.shown_project().is_some() || !self.agents.is_empty() || self.project_file_managers().next().is_some()) {
                 h += m::CONTROL_HEIGHT + gap;
             }
             if !self.side_rows.is_empty() && self.side_hidden_stopped > 0 {
@@ -5388,8 +5394,6 @@ impl ArmadaApp {
             Msg::SelectTree(i) => {
                 let chosen = self.shown_projects().nth(i).map(|t| t.tree_id.clone());
                 if let Some(tree_id) = chosen {
-                    // (The project chosen is what the person asked to see: shown in a file
-                    // manager's place, whose row, the host's and no project's, is kept.)
                     self.selected_files = None;
                     self.set_active_tree(Some(tree_id), cx);
                     self.persist_profile();
@@ -7005,9 +7009,9 @@ impl ArmadaApp {
             }
             Msg::CopyAgentReference { text, handle } => self.copy_agent_reference(text, &handle, cx),
             Msg::HomeUpload(told) => self.home_upload_told(told, cx),
-            Msg::FileManager(crate::file_manager::Told::Asked(handed)) => {
+            Msg::FileManager(crate::file_manager::Told::Asked(source, handed)) => {
                 if let Some(ask) = handed.take() {
-                    self.file_manager_asked(ask, cx);
+                    self.file_manager_asked(source, ask, cx);
                 }
             }
             Msg::FileManager(crate::file_manager::Told::Changed(changes)) => {
@@ -7022,7 +7026,7 @@ impl ArmadaApp {
             }
             Msg::NewFileManager => {
                 if let Some(host) = self.connected_host_id.clone().or_else(|| self.config.active_host_id.clone()) {
-                    let id = self.add_file_manager(&host, crate::file_manager::home_of(&host), None, cx);
+                    let id = self.add_file_manager(&host, self.active_tree.clone(), crate::file_manager::home_of(&host), None, cx);
                     self.show_file_manager(id, cx);
                 }
             }
@@ -14058,40 +14062,98 @@ mod projects_shown {
         window.close();
     }
 
-    /// A file manager is the host's home, no project's: its row is listed after the agents
-    /// of whichever project is shown. A project chosen is what the person asked to see: shown
-    /// in a file manager's place, its row kept; and the window saved and restored keeps both,
-    /// the project chosen and the file manager shown. (Where ARMADA-HOST-12's projects met
-    /// HOST-10's file managers: an agent shown stayed behind a file manager.)
+    fn wait_for_row(window: &WindowHandle<ArmadaApp>, agent: &str) {
+        let hang_guard = std::time::Instant::now() + WAIT;
+        while !rows_and_front(window).0.iter().any(|row| row == agent) {
+            assert!(std::time::Instant::now() < hang_guard, "project listing hang guard waiting for {agent}");
+        }
+    }
+
+    fn amber_and_blue() -> Vec<TreeSummary> {
+        vec![project("amber", "Amber", 1), project("blue", "Blue", 1)]
+    }
+
+    fn project_window(sock: &std::path::Path) -> (Vec<HostEntry>, WindowHandle<ArmadaApp>) {
+        let agents = vec![in_project("amber", "ana", None, AgentState::Idle, 1), in_project("blue", "kim", None, AgentState::Idle, 1)];
+        let _host = host_of(sock, Arc::new(Mutex::new(amber_and_blue())), agents, true, None);
+        let hosts = vec![local_host("box", sock)];
+        let window = window_on(hosts.clone(), None);
+        assert!(comes_to(&window, "box", Some("amber")));
+        (hosts, window)
+    }
+
     #[test]
-    fn a_file_manager_is_the_hosts_and_a_project_chosen_is_shown_in_its_place() {
+    fn file_managers_stay_with_the_opening_project_even_at_the_same_path() {
         let _lint = olo_kit::lint::Lint::new();
         let dir = crate::test_dir::TestDir::new("files-projects-test");
+        let (hosts, window) = project_window(&dir.join("d.sock"));
+        let amber = ask(&window, |app, cx| {
+            app.command("files.new", cx);
+            app.shown_file_manager().unwrap().id
+        });
+        assert_eq!(rows_and_front(&window), (vec!["ana".into(), "files".into()], true, None));
+
+        ask(&window, |app, cx| app.message(Msg::SelectTree(1), cx));
+        wait_for_row(&window, "kim");
+        assert_eq!(rows_and_front(&window), (vec!["kim".into()], false, Some("kim".into())));
+        let (stale, menu, blue) = ask(&window, move |app, cx| {
+            app.show_file_manager(amber, cx);
+            let stale = app.shown_file_manager().is_some();
+            let menu = app.menus(cx).iter().any(|m| m.find_action("files.close").is_some());
+            app.show_path(crate::terminal_view::FoundPath { path: "~".into(), folder: true }, cx);
+            (stale, menu, app.shown_file_manager().unwrap().id)
+        });
+        assert!(!stale && !menu, "a stale row opened Amber's Files menu in Blue");
+        assert_ne!(amber, blue, "opening the same path reused Amber's manager");
+        // A folder opened from Amber can finish after Blue is in front in both windows.
+        let other = SavedWindowState { host_id: Some("box".into()), tree_id: Some("blue".into()), ..Default::default() };
+        let second = window_on(hosts.clone(), Some(other));
+        assert!(comes_to(&second, "box", Some("blue")));
+        olo_folder_view::holder().open_from(amber, crate::file_manager::view_path("box", "~/amber"), None);
+        assert_eq!(rows_and_front(&window), (vec!["kim".into(), "files".into()], true, None));
+        assert_eq!(rows_and_front(&second).0, ["kim"]);
+        second.close();
+        let saved = ask(&window, |app, cx| serde_json::from_str(&app.save_state(cx).unwrap()).unwrap());
+        window.close();
+
+        let window = window_on(hosts, Some(saved));
+        assert!(comes_to(&window, "box", Some("blue")));
+        assert_eq!(rows_and_front(&window), (vec!["kim".into(), "files".into()], true, None));
+        ask(&window, |app, cx| app.command("files.close", cx));
+        assert_eq!(rows_and_front(&window), (vec!["kim".into()], false, Some("kim".into())));
+        ask(&window, |app, cx| app.message(Msg::SelectTree(0), cx));
+        wait_for_row(&window, "ana");
+        assert_eq!(rows_and_front(&window), (vec!["ana".into(), "files".into(), "files".into()], false, Some("ana".into())));
+        window.close();
+    }
+
+    #[test]
+    fn file_managers_without_a_project_join_one_only_once() {
+        let _lint = olo_kit::lint::Lint::new();
+        let dir = crate::test_dir::TestDir::new("files-legacy");
         let sock = dir.join("d.sock");
-        let agent = |handle: &str, tree: &str| -> AgentView {
-            serde_json::from_value(serde_json::json!({ "agent_id": handle, "handle": handle, "tree_id": tree, "cli": CliKind::Claude, "cwd": "/var/tmp", "state": AgentState::Idle, "updated_at": 0, "role": "lead" })).unwrap()
-        };
-        let projects = Arc::new(Mutex::new(vec![project("site", "Site", 1), project("docs", "Docs", 1)]));
-        let _host = host_of(&sock, projects, vec![agent("lead", "site"), agent("writer", "docs")], true, None);
+        let projects = Arc::new(Mutex::new(Vec::new()));
+        let _host = host(&sock, projects.clone(), true, None);
         let hosts = vec![local_host("box", &sock)];
         let window = window_on(hosts.clone(), None);
-        assert!(comes_to(&window, "box", Some("site")));
-        ask(&window, |app, cx| app.message(Msg::NewFileManager, cx));
-        assert!(comes_to_rows(&window, &["lead", "files"], true, None), "a file manager isn't listed after the project's agents, shown: {:?}", rows_and_front(&window));
+        assert!(comes_to(&window, "box", None));
+        ask(&window, |app, cx| app.command("files.new", cx));
+        assert_eq!(rows_and_front(&window), (vec!["files".into()], true, None));
+        *projects.lock().unwrap() = amber_and_blue();
+        ask(&window, |app, cx| app.message(Msg::Push(Box::new(ServerPush::TreesUpdated(amber_and_blue()))), cx));
+        assert_eq!(rows_and_front(&window).0, ["files"]);
         ask(&window, |app, cx| app.message(Msg::SelectTree(1), cx));
-        assert!(comes_to(&window, "box", Some("docs")));
-        assert!(comes_to_rows(&window, &["writer", "files"], false, Some("writer")), "the project chosen isn't shown in the file manager's place: {:?}", rows_and_front(&window));
+        assert!(rows_and_front(&window).0.is_empty(), "a manager opened before the first project followed the picker");
 
-        ask(&window, |app, cx| {
-            let id = app.file_managers[0].id;
-            app.show_file_manager(id, cx);
-        });
-        assert!(comes_to_rows(&window, &["writer", "files"], true, None));
-        let saved: SavedWindowState = ask(&window, |app, cx| serde_json::from_str(&app.save_state(cx).unwrap()).unwrap());
+        // An older app kept the project on the window alone.
+        let mut saved: serde_json::Value = ask(&window, |app, cx| serde_json::from_str(&app.save_state(cx).unwrap()).unwrap());
+        saved["file_managers"][0].as_object_mut().unwrap().remove("tree_id");
         window.close();
-        let window = window_on(hosts, Some(saved));
-        assert!(comes_to(&window, "box", Some("docs")), "the project chosen isn't kept beside a file manager");
-        assert!(comes_to_rows(&window, &["writer", "files"], true, None), "the file manager shown isn't kept beside the project: {:?}", rows_and_front(&window));
+        let window = window_on(hosts, Some(serde_json::from_value(saved).unwrap()));
+        assert!(comes_to(&window, "box", Some("blue")));
+        assert_eq!(rows_and_front(&window).0, ["files"]);
+        ask(&window, |app, cx| app.message(Msg::SelectTree(0), cx));
+        assert!(rows_and_front(&window).0.is_empty(), "an upgraded manager followed the picker");
         window.close();
     }
 }

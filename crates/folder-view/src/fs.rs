@@ -928,7 +928,7 @@ fn open_one(e: &Entry, from: Option<&OpenedFrom>, folders: usize) {
     match (from, e.is_dir) {
         (_, false) => open_now(e),
         (Some(f), true) if folders == 1 => crate::ask(crate::FolderAsk::GoIn { win: f.win, path: e.path.clone() }),
-        (Some(f), true) => crate::ask(crate::FolderAsk::Open { path: e.path.clone(), from: Some(f.path.clone()) }),
+        (Some(f), true) => crate::holder().open_from(f.win, e.path.clone(), Some(f.path.clone())),
         (None, true) => crate::ask(crate::FolderAsk::Open { path: e.path.clone(), from: None }),
     }
 }

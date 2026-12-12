@@ -42545,19 +42545,22 @@ list wouldn't keep its three rows beside it and the host's warnings
 it keeps the window's inset under it. (It was three 16-point icons with no words, in a
 corner of their own, until Ben's "we need some other kind of widget
 here for this that's actually intuitive", 2026-12-10.) New File
-Manager needs a host, never a project: a
-file manager is the host's home, no project's. Each is a row of the
-side list after the agents of whichever project is shown (a folder in
-the row's secondary ink, its folder's name, where it is in the home),
-shown where an agent's terminal is; several can be open,
-each closed as a terminal is (its row's menu, Files ▸ Close File
-Manager). The window keeps them (`SavedWindowState.file_managers`: the
-host, and the folder's `SavedFolder`: its place, view, sort, widths,
-selection; one never drawn, not yet shown or on an older daemon, at
-the folder it opened at), and an upgrade in place brings them back as
-they were, beside the project shown (`tree_id`). A project chosen (the Project:
-picker) or made is what the person asked to see: it is shown in a file
-manager's place, the file manager's row kept, one press away. While one is shown the person is on no agent (`agent_in_front`: the
+Manager opens the host's home. Its row belongs to the project shown
+when you opened it. Browsing into another project's folder leaves the
+row where it was. Each window keeps its own rows. Opening several
+folders uses the source view's ID (`Holder::open_from`) so each new
+manager joins the right window and project, even after a switch.
+
+You can open several managers and close each from its row or Files ▸
+Close File Manager. Closing one shows a neighbour in the same project
+if there is one. The host shares one folder stream across projects.
+`SavedWindowState.file_managers` keeps the host, project ID and
+`SavedFolder` (location, view, sort, column widths and selection) for
+an upgrade. Older windows saved only the host and folder. Those rows
+join the project restored on that host. If there is no project yet,
+you can still browse. The first project chosen takes those rows once.
+
+While one is shown the person is on no agent (`agent_in_front`: the
 Agent tab's agent only where its terminal is what is shown): others
 see them on the tab with no agent, typing nothing, nothing unlocked
 (`place_now`), and a notification about the agent behind it is said,
@@ -42722,9 +42725,8 @@ commands (whole at the list's narrowest in English, German and
 Russian), an older
 daemon, no agent's place with a file manager shown, a notification of
 the agent behind one, a terminal opened in its place, no drag out, its
-keys a terminal's program's while a terminal is in front, and its row
-under each project, a project chosen shown in its place and both kept
-across a reload (`projects_shown`, on a host with projects) (each
+keys a terminal's program's while a terminal is in front, and each project's
+own rows across a reload (`projects_shown`, on a host with projects) (each
 against a made-up host's stream; each test's folder the app's
 `TestDir`, named at random). Live:
 `tools/dev/armada-live run home-follows-agent` (an agent of each
@@ -45435,7 +45437,7 @@ in it is a fixture, a demo or a painted stand-in):
   kept and acted on when it comes. What the host said is forgotten when
   the key goes up, and when the terminal shows another's text. A click
   shows the path (`TerminalEvent::OpenPath`, `ArmadaApp::show_path`):
-  a file manager of the host's at the file's folder (the one in front
+  a file manager in the current project at the file's folder (the one in front
   if it is there, else the last opened there, else a new one), the file
   selected and scrolled to; a folder is opened itself. The terminal's
   menu has Show in File Manager on a path, for a person who doesn't use

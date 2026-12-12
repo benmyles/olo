@@ -2833,7 +2833,7 @@ impl FolderWin {
         if self.spring.rest(dir) {
             cx.after_do(items::SPRING + Duration::from_millis(10), |f, _| {
                 if let Some(dir) = f.spring.due() {
-                    ask(FolderAsk::Open { path: dir, from: None });
+                    crate::holder().open_from(f.id, dir, None);
                 }
             });
         }
@@ -2995,7 +2995,7 @@ impl FolderWin {
                 let all_folders = entries.iter().filter(|e| e.is_dir).count();
                 for e in &folders {
                     if all_folders > 1 {
-                        ask(FolderAsk::Open { path: e.path.clone(), from: Some(self.path.clone()) });
+                        crate::holder().open_from(self.id, e.path.clone(), Some(self.path.clone()));
                     } else {
                         self.open(e, cx);
                     }
@@ -3005,7 +3005,7 @@ impl FolderWin {
             }
             "open-new-window" => {
                 for e in entries.iter().filter(|e| e.is_dir) {
-                    ask(FolderAsk::Open { path: e.path.clone(), from: Some(self.path.clone()) });
+                    crate::holder().open_from(self.id, e.path.clone(), Some(self.path.clone()));
                 }
             }
             // The folder it's in (in column view, closing the deepest child
