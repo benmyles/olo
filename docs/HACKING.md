@@ -14492,13 +14492,12 @@ binaries, no linux-enable-ir-emitter.
 * **The emitter** (`emitter.rs`): a camera that waits to be told to
   light it (Chicony's, as Windows Hello's driver does) is told through a
   vendor control in one of its UVC extension units (`UVCIOC_CTRL_QUERY`).
-  Olo finds it once, at the first enrolment, as Windows' setup would:
-  each control of the infrared interface's units (read from the USB
-  descriptors; on the ThinkPad units 10, 13 and 14) that can be both
-  read and set, each value its range suggests, set while the frames are
-  watched for the flood. The one that lights it is kept per camera (by
-  its USB id, in `emitters.json`) and set each time the camera opens;
-  everything else tried is put back as it was.
+  At first enrolment Olo measures the centre of several frames. If the
+  camera already lights its flood or sends no frames, Olo writes no
+  controls. Otherwise Olo tries values on controls it can read and set.
+  A black frame is a valid reading. If the stream stops, Olo tries to
+  restore the control and stops searching. It saves a working setting
+  by USB id in `emitters.json` and applies it when the camera opens.
 * **The models** (`model.rs`, `data/face`, Git LFS): YuNet (OpenCV
   Zoo's detector, MIT) finds each face and its five landmarks in a
   640×640 letterbox (its three strides decoded and overlaps dropped, as
@@ -14545,21 +14544,26 @@ binaries, no linux-enable-ir-emitter.
   key, the pointer) at most every 5 s, so the camera's light isn't left
   on.
 * **Installing** (Preferences ▸ Security ▸ Sign In ▸ Face Unlock ▸ Install…):
-  `pkexec olo-faced install --models DIR --pam FILE` (Olo's polkit agent
-  asks) copies the service to /usr/local/libexec, the models to
-  /usr/local/share/olo/face and the module to /usr/lib64/security,
-  (or wherever this system's PAM keeps `pam_unix.so`: Debian's and
-  Ubuntu's `/usr/lib/x86_64-linux-gnu/security`, Arch's
-  `/usr/lib/security`; `pam_module_in`),
-  writes its systemd unit, D-Bus activation and bus policy, puts the
-  module's line in sudo's and polkit's stacks (polkit's from
-  /usr/lib/pam.d copied to /etc/pam.d, which wins), and has systemd and
-  the bus read theirs again; `uninstall` (Remove) takes it all out. The
-  service and module come from beside Preferences or the tree it was
-  built in (`share/olo/build-dir`); a package may keep the module in
-  `lib/olo` beside `bin` instead, out of `/usr/bin`. Set Up… takes the password and five
-  looks (each a little turned), Set Up Again replaces them, Forget… drops
-  them.
+  Preferences looks for `olo-faced` beside itself or in the build
+  directory named by `share/olo/build-dir`. It looks for the module
+  beside the service or in the package's `lib/olo` alongside `bin`.
+  Remove needs only the service.
+  Before copying anything, `olo-faced install` finds the directory
+  containing `pam_unix.so`. Fedora uses `/usr/lib64/security`, Debian
+  and Ubuntu use a directory such as `/usr/lib/x86_64-linux-gnu/security`
+  and Arch uses `/usr/lib/security`. If none matches, installation stops.
+  After polkit grants permission, the installer copies the service
+  to `/usr/local/libexec`, the models to `/usr/local/share/olo/face`
+  and the module beside `pam_unix.so`. It writes the systemd unit,
+  D-Bus activation file and bus policy and asks both services to reload.
+  Olo puts its marked line before the first auth rule or
+  `@include common-auth` in sudo and polkit-1. If only a vendor file
+  exists, Olo makes a local copy in `/etc/pam.d`. It replaces each
+  file by rename, keeping its owner, group and mode. Reinstall moves
+  an old entry into place. Remove takes out only Olo's marked line
+  and leaves local changes and the vendor file alone.
+  Set Up… takes the password and five looks, each a little turned.
+  Set Up Again replaces the looks and Forget… deletes them.
 * **Testing**, without root, a camera or anyone's face: a private bus
   (busd), a debug `olo-faced serve --bus A --root DIR --models DIR
   --camera-dir FRAMES` (pictures for frames: only on its command line,
