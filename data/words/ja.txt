@@ -5821,6 +5821,9 @@ Errors Only
 Esc cancels
 Escでキャンセル
 
+Esc clears the search
+Escで検索をクリア
+
 Esc closes
 Escで閉じる
 
@@ -14859,6 +14862,9 @@ Screenshots
 
 Scroll
 スクロール
+
+Scroll for more · Esc clears the search
+スクロールで続きを表示 · Escで検索をクリア
 
 Scroll for more · Esc closes
 スクロールで続きを表示 · Escで閉じる

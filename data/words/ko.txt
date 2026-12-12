@@ -5821,6 +5821,9 @@ Errors Only
 Esc cancels
 Esc로 취소
 
+Esc clears the search
+Esc로 검색어 지우기
+
 Esc closes
 Esc로 닫기
 
@@ -14859,6 +14862,9 @@ Screenshots
 
 Scroll
 스크롤
+
+Scroll for more · Esc clears the search
+스크롤하여 더 보기 · Esc로 검색어 지우기
 
 Scroll for more · Esc closes
 스크롤하여 더 보기 · Esc로 닫기

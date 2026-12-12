@@ -5855,6 +5855,9 @@ Errors Only
 Esc cancels
 Esc रद्द करता है
 
+Esc clears the search
+Esc से खोज साफ़ करें
+
 Esc closes
 Esc बंद करता है
 
@@ -14914,6 +14917,9 @@ Screenshots
 
 Scroll
 स्क्रॉल
+
+Scroll for more · Esc clears the search
+और देखने के लिए स्क्रॉल करें · Esc से खोज साफ़ करें
 
 Scroll for more · Esc closes
 और देखने के लिए स्क्रॉल करें · Esc बंद करता है

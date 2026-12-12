@@ -5855,6 +5855,9 @@ Erreurs seulement
 Esc cancels
 Échap annule
 
+Esc clears the search
+Échap efface la recherche
+
 Esc closes
 Échap ferme
 
@@ -14914,6 +14917,9 @@ Captures d’écran
 
 Scroll
 Défiler
+
+Scroll for more · Esc clears the search
+Faites défiler pour voir la suite · Échap efface la recherche
 
 Scroll for more · Esc closes
 Faites défiler pour voir la suite · Échap ferme

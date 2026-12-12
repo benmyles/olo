@@ -5821,6 +5821,9 @@ Errors Only
 Esc cancels
 按 Esc 取消
 
+Esc clears the search
+按 Esc 清除搜尋
+
 Esc closes
 按 Esc 關閉
 
@@ -14859,6 +14862,9 @@ Screenshots
 
 Scroll
 捲動
+
+Scroll for more · Esc clears the search
+捲動查看更多 · 按 Esc 清除搜尋
 
 Scroll for more · Esc closes
 捲動查看更多 · 按 Esc 關閉

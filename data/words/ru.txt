@@ -5923,6 +5923,9 @@ Errors Only
 Esc cancels
 Esc отменяет
 
+Esc clears the search
+Esc очищает поиск
+
 Esc closes
 Esc закрывает
 
@@ -15024,6 +15027,9 @@ Screenshots
 
 Scroll
 Прокрутка
+
+Scroll for more · Esc clears the search
+Прокрутите, чтобы увидеть больше · Esc очищает поиск
 
 Scroll for more · Esc closes
 Прокрутите, чтобы увидеть больше · Esc закрывает

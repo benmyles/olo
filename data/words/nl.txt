@@ -5855,6 +5855,9 @@ Alleen fouten
 Esc cancels
 Esc annuleert
 
+Esc clears the search
+Esc wist de zoekopdracht
+
 Esc closes
 Esc sluit
 
@@ -14914,6 +14917,9 @@ Schermafdrukken
 
 Scroll
 Scrollen
+
+Scroll for more · Esc clears the search
+Scrol voor meer · Esc wist de zoekopdracht
 
 Scroll for more · Esc closes
 Scrol voor meer · Esc sluit

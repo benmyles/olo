@@ -5855,6 +5855,9 @@ Solo errores
 Esc cancels
 Esc cancela
 
+Esc clears the search
+Esc borra la búsqueda
+
 Esc closes
 Esc cierra
 
@@ -14914,6 +14917,9 @@ Capturas de pantalla
 
 Scroll
 Desplazar
+
+Scroll for more · Esc clears the search
+Desplázate para ver más · Esc borra la búsqueda
 
 Scroll for more · Esc closes
 Desplázate para ver más · Esc cierra

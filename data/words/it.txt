@@ -5855,6 +5855,9 @@ Solo errori
 Esc cancels
 Esc annulla
 
+Esc clears the search
+Esc cancella la ricerca
+
 Esc closes
 Esc chiude
 
@@ -14914,6 +14917,9 @@ Istantanee
 
 Scroll
 Scorri
+
+Scroll for more · Esc clears the search
+Scorri per vedere altro · Esc cancella la ricerca
 
 Scroll for more · Esc closes
 Scorri per vedere altro · Esc chiude

@@ -5855,6 +5855,9 @@ Nur Fehler
 Esc cancels
 Esc bricht ab
 
+Esc clears the search
+Esc leert das Suchfeld
+
 Esc closes
 Esc schließt
 
@@ -14914,6 +14917,9 @@ Bildschirmfotos
 
 Scroll
 Scrollen
+
+Scroll for more · Esc clears the search
+Scrollen für mehr · Esc leert das Suchfeld
 
 Scroll for more · Esc closes
 Scrollen für mehr · Esc schließt

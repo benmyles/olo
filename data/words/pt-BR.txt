@@ -5855,6 +5855,9 @@ Somente erros
 Esc cancels
 Esc cancela
 
+Esc clears the search
+Esc limpa a pesquisa
+
 Esc closes
 Esc fecha
 
@@ -14914,6 +14917,9 @@ Capturas de tela
 
 Scroll
 Rolar
+
+Scroll for more · Esc clears the search
+Role para ver mais · Esc limpa a pesquisa
 
 Scroll for more · Esc closes
 Role para ver mais · Esc fecha

@@ -11,14 +11,14 @@
 //! A search field above the cards has the keyboard as the sheet opens, so
 //! typing narrows it at once (the kit's search words: words in any order,
 //! `"phrases"`, `-word`): a shortcut shows when its title, its card's
-//! title or its keys as written ("⌘O", "Tab") have every word, and a card
-//! whose title has them shows whole. Esc clears the search, then puts the
+//! title and its keys as written ("⌘O", "Tab") together match the query.
+//! Exclusions apply to each row. Esc clears the search, then puts the
 //! sheet away. The panel keeps the size it has with every card, so it
 //! doesn't move while typing.
 
 use olo_kit::{
-    Bounds, Child, Cx, Element, FocusHandle, FontWeight, InteractiveElement as _, IntoElement as _, KeyDownEvent, MouseButton, MouseDownEvent, Painter, ParentElement as _, Pixels, Proxy, ScrollHandle,
-    Styled as _, View, WindowHandle, agent, commands, div, metrics as m, point, px,
+    Bounds, Child, Cx, Element, FocusHandle, FontWeight, InteractiveElement as _, IntoElement as _, KeyDownEvent, MouseButton, MouseDownEvent, Painter, ParentElement as _, Pixels, Proxy,
+    ScrollHandle, Styled as _, View, WindowHandle, agent, commands, div, metrics as m, point, px,
     search::{Query, SearchEvent, SearchField, search_field},
     size,
     style::{self, c},
@@ -41,6 +41,7 @@ pub struct Group {
 pub struct Learned {
     pub profile: String,
     pub groups: Vec<Group>,
+    column: f32,
 }
 
 /// Learn the profile and the front app's menus, then send [`Learned`].
@@ -58,7 +59,20 @@ pub fn learn(proxy: Proxy) {
         };
         let app_id = front.as_ref().map(|w| w.app_id.clone());
         let menus = front.and_then(|w| w.pid).and_then(|p| u32::try_from(p).ok()).and_then(commands::menus);
-        proxy.send(Learned { profile: profile.name.clone(), groups: groups(&profile, menus.as_ref(), app_id.as_deref()) });
+        let groups = groups(&profile, menus.as_ref(), app_id.as_deref());
+        // Measure once on this worker. Reserve the whole chord beside
+        // each translated title, even on a card narrowed by a search.
+        let font = style::ui_font(FontWeight::NORMAL);
+        let bold = style::ui_font(FontWeight::BOLD);
+        let mut column = COLUMN;
+        for group in &groups {
+            column = column.max(f32::from(style::text_width(group.title.clone(), style::PLAIN_SIZE, bold.clone())));
+            for (title, keys) in &group.rows {
+                let label = style::text_width(title.clone(), style::PLAIN_SIZE, font.clone());
+                column = column.max(f32::from(label) + m::SPACING + style::key_combo_column_width(keys));
+            }
+        }
+        proxy.send(Learned { profile: profile.name.clone(), groups, column: column.ceil() });
     });
 }
 
@@ -170,35 +184,33 @@ fn text_editing(platform: Platform) -> Group {
     Group { title: olo_kit::words::tr("Text").into(), rows }
 }
 
-/// The cards that agree with `text`: a card whose title has every word
-/// whole, else only its shortcuts whose title or keys (or the card's
-/// title with them) have every word; no card left with none. Every card
-/// when `text` has no words.
-pub fn found(groups: &[Group], text: &str) -> Vec<Group> {
+/// Include the heading in each match so `halves -left` still excludes
+/// Left half. An empty query can reuse all the original cards.
+fn found(groups: &[Group], text: &str) -> Option<Vec<Group>> {
     let query = Query::parse(text, &[]);
     if query.is_empty() {
-        return groups.to_vec();
+        return None;
     }
-    groups
+    let cards = groups
         .iter()
         .filter_map(|g| {
-            if query.words_in(&[&g.title]) {
-                return Some(g.clone());
-            }
             let rows: Vec<(String, String)> = g.rows.iter().filter(|(title, keys)| query.words_in(&[title, keys, &g.title])).cloned().collect();
             (!rows.is_empty()).then(|| Group { title: g.title.clone(), rows })
         })
-        .collect()
+        .collect();
+    Some(cards)
 }
 
 /// The sheet's window.
 pub struct Sheet {
+    column: f32,
     profile: String,
     groups: Vec<Group>,
     /// The search field above the cards, with the keyboard.
     search: Child<SearchField>,
-    /// The cards that agree with the search (all of them with none).
-    shown: Vec<Group>,
+    /// None shows the original cards, including when the field contains only spaces.
+    shown: Option<Vec<Group>>,
+    has_text: bool,
     scroll: ScrollHandle,
     focus: FocusHandle,
     /// Where it was last laid out: the panel, and each card in it.
@@ -213,15 +225,28 @@ pub fn open(learned: Learned) -> WindowHandle<Sheet> {
         let search = search_field(cx, "Search");
         cx.subscribe(&search, |s: &mut Sheet, e: &SearchEvent, cx| {
             if let SearchEvent::Changed = e {
-                s.shown = found(&s.groups, s.search.read(cx).text(cx));
+                let text = s.search.read(cx).text(cx);
+                s.has_text = !text.is_empty();
+                s.shown = found(&s.groups, text);
                 // What's found, from the top.
                 s.scroll.set_offset(cx, point(px(0.0), px(0.0)));
                 cx.notify();
             }
         });
         search.update(cx, |s, cx| s.focus(cx));
-        let shown = learned.groups.clone();
-        Sheet { profile: learned.profile, groups: learned.groups, search, shown, scroll: ScrollHandle::new(), focus: FocusHandle::new(), panel: Bounds::default(), places: Vec::new(), scrolls: false }
+        Sheet {
+            column: learned.column,
+            profile: learned.profile,
+            groups: learned.groups,
+            search,
+            shown: None,
+            has_text: false,
+            scroll: ScrollHandle::new(),
+            focus: FocusHandle::new(),
+            panel: Bounds::default(),
+            places: Vec::new(),
+            scrolls: false,
+        }
     })
 }
 
@@ -254,7 +279,12 @@ impl Sheet {
         let foot_y = panel.bottom() - px(FOOT / 2.0);
         let small = style::ui_font(FontWeight::NORMAL);
         style::label(g, panel.left() + px(GAP), foot_y, style::Align::Left, tr("Change them in Preferences ▸ Keyboard ▸ Shortcuts."), style::DETAIL_SIZE, small.clone(), dim);
-        let more = if self.scrolls { "Scroll for more · Esc closes" } else { "Esc closes" };
+        let more = match (self.has_text, self.scrolls) {
+            (true, true) => "Scroll for more · Esc clears the search",
+            (true, false) => "Esc clears the search",
+            (false, true) => "Scroll for more · Esc closes",
+            (false, false) => "Esc closes",
+        };
         style::label(g, panel.right() - px(GAP), foot_y, style::Align::Right, tr(more), style::DETAIL_SIZE, small, dim);
     }
 
@@ -263,7 +293,7 @@ impl Sheet {
         let p = theme::palette();
         let fg = c(p.panel_text);
         let font = style::ui_font(FontWeight::NORMAL);
-        for (group, place) in self.shown.iter().zip(&self.places) {
+        for (group, place) in self.shown.as_deref().unwrap_or(&self.groups).iter().zip(&self.places) {
             let r = Bounds { origin: point(self.panel.left() + px(place.x), b.top() - px(GAP) + px(place.y)), size: size(px(place.w), px(place.h)) };
             let heading = Bounds { origin: r.origin, size: size(r.size.width, px(HEADING)) };
             style::label_fit(g, r.left(), r.top() + px(HEADING / 2.0), style::Align::Left, group.title.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::BOLD), fg, r.size.width);
@@ -287,16 +317,19 @@ impl View for Sheet {
     fn body(&mut self, cx: &mut Cx<Self>) -> Element {
         let screen = cx.viewport_size();
         let room = (f32::from(screen.width) - 4.0 * GAP, f32::from(screen.height) - 4.0 * GAP);
-        let (cols, col_w) = masonry::columns(room.0.min(COLUMN * 4.0 + GAP * 5.0), COLUMN, GAP);
+        let (cols, col_w) = masonry::columns(room.0.min(self.column * 4.0 + GAP * 5.0), self.column, GAP);
         let cols = cols.min(self.groups.len().max(1));
         let heights = |groups: &[Group]| -> Vec<(usize, f32)> { groups.iter().map(|g| (1, HEADING + g.rows.len() as f32 * ROW)).collect() };
         // (The panel's size is the one every card needs, so it stays put
         // while a search narrows what's in it.)
-        let (_, all_h) = masonry::arrange(cols, col_w, GAP, &heights(&self.groups));
+        let (all, all_h) = masonry::arrange(cols, col_w, GAP, &heights(&self.groups));
         let body_h = all_h.min(room.1 - TITLE - SEARCH - FOOT).max(ROW);
         // Room for the scroll bar beside the cards if they don't all fit.
         let bar = if all_h > body_h { SCROLL_BAR } else { 0.0 };
-        let (places, content_h) = masonry::arrange(cols, col_w, GAP, &heights(&self.shown));
+        let (places, content_h) = match &self.shown {
+            Some(cards) => masonry::arrange(cols, col_w, GAP, &heights(cards)),
+            None => (all, all_h),
+        };
         let scrolls = content_h > body_h;
         let width = masonry::span_width(cols, col_w, GAP) + 2.0 * GAP + bar;
         let height = TITLE + SEARCH + body_h + FOOT;
@@ -317,7 +350,7 @@ impl View for Sheet {
         // The cards, in a scroll view if they don't all fit; a line where
         // none agree with the search.
         let body = div().absolute().left(panel.left() + px(2.0)).top(panel.top() + px(TITLE + SEARCH)).w(px(width - 4.0)).h(px(body_h));
-        let body = if self.shown.is_empty() {
+        let body = if self.places.is_empty() {
             body.child(div().w_full().flex().justify_center().child(StringView::new("Nothing matches.").dim(true))).into_element()
         } else {
             let cards = cx.canvas(|s: &Sheet, g, b| s.paint_cards(g, b)).w(px(width - 4.0 - bar)).h(px(content_h - GAP));
@@ -388,18 +421,15 @@ mod tests {
 
     #[test]
     fn search_narrows_the_cards() {
-        let g = groups(&KeyboardProfile::default(), None, Some("google-chrome"));
-        // A shortcut by its title: only its card, with only it.
-        let f = found(&g, "reopen");
-        assert_eq!(f, vec![Group { title: "Chrome: Tabs and Windows".into(), rows: vec![("Reopen Closed Tab".into(), "⇧⌘T".into())] }]);
-        // By its keys as written.
-        assert!(found(&g, "⌘T").iter().any(|c| c.rows.contains(&("New Tab".into(), "⌘T".into()))));
-        // A card by its title: whole.
-        let dev = found(&g, "developer");
-        assert_eq!(dev.len(), 1);
-        assert_eq!(dev[0].rows.len(), g.iter().find(|c| c.title == "Chrome: Developer").unwrap().rows.len());
-        // Nothing, and everything.
-        assert!(found(&g, "zzzz").is_empty());
-        assert_eq!(found(&g, "  "), g);
+        let right = ("Right half".into(), "⌘→".into());
+        let g = vec![Group { title: "Halves and Quarters".into(), rows: vec![("Left half".into(), "⌘←".into()), right.clone()] }];
+        for text in [r#""right half""#, "⌘→", "-left", "halves -left"] {
+            let hits = found(&g, text).unwrap();
+            assert_eq!(hits.len(), 1, "{text}");
+            assert_eq!(hits[0].rows, [right.clone()], "{text}");
+        }
+        assert_eq!(found(&g, "quarters").unwrap(), g);
+        assert!(found(&g, "zzzz").unwrap().is_empty());
+        assert!(found(&g, "  ").is_none());
     }
 }

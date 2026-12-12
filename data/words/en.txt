@@ -1939,6 +1939,7 @@ Erlang
 Error
 Errors Only
 Esc cancels
+Esc clears the search
 Esc closes
 Ethernet
 Even Columns
@@ -4952,6 +4953,7 @@ Screenshot of the screen
 Screenshot of the window
 Screenshots
 Scroll
+Scroll for more · Esc clears the search
 Scroll for more · Esc closes
 Scroll while the middle button is held
 Scroll with:
