@@ -1932,11 +1932,11 @@ mod tests {
                     if let Some(rest) = line.strip_prefix(&format!("{} ", olo_armada_proto::job_log::JOB_LOG_HEADER)) {
                         let ask: olo_armada_proto::job_log::JobLogAsk = serde_json::from_str(rest).unwrap();
                         if let Some((job, from, bytes)) = job_logs.get(&ask.job_id) {
-                            let said = olo_armada_proto::job_log::JobLogSaid { job: Some(job.clone()), refused: None, from: *from };
+                            let said = olo_armada_proto::job_log::JobLogSaid { job: Some(job.clone()), refused: None, from: *from, end: None };
                             let _ = writeln!(writer, "{}", serde_json::to_string(&said).unwrap());
                             let _ = writer.write_all(bytes);
                         } else {
-                            let said = olo_armada_proto::job_log::JobLogSaid { job: None, refused: Some("no log".into()), from: 0 };
+                            let said = olo_armada_proto::job_log::JobLogSaid { job: None, refused: Some("no log".into()), from: 0, end: None };
                             let _ = writeln!(writer, "{}", serde_json::to_string(&said).unwrap());
                         }
                         return;

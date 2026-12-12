@@ -44750,8 +44750,16 @@ in it is a fixture, a demo or a painted stand-in):
   the daemon waits on inotify for the file (for its folder first, where
   a job still waiting its turn has no log yet: its runner makes it as it
   starts), a pipe dropped at the job's end (`on_end`) and the client's
-  close, and nothing else. A job's
-  command, folder, log, summary and start error are read by a person, its
+  close, and nothing else. When the stream closes, `oa job log --follow`
+  asks again until the reply names an ended job and it has read the last
+  bytes. The first reply gives the open file's device, inode and length
+  (`end`). The next request (`resume`) names the same file and the next
+  raw byte. After checking the reader, the daemon opens the job's own
+  file and refuses a different file or an offset past its end. An older
+  daemon sends the whole log again. The client skips the bytes it read
+  already, applies `--tail` once and keeps the same `Stripper` across
+  updates so a line in progress survives. A job's command, folder,
+  log, summary and start error are read by a person, its
   asker, those above the asker and the tree's lead
   (`Access::may_read_job`); others are given the record blanked
   (`job_as_seen`), in `job_started` and `job_finished` too

@@ -953,7 +953,7 @@ fn read_output(conn: Arc<transport::ArmadaConn>, job_id: String, follow: bool, g
     let said = |took: Took| {
         to.send(Msg::Jobs(JobsMsg::Output(job_id.clone(), stop.0.clone(), took)));
     };
-    let stream = match conn.open_job_log(&JobLogAsk { job_id: job_id.clone(), tail_lines: Some(KEPT_LINES), follow }) {
+    let stream = match conn.open_job_log(&JobLogAsk { job_id: job_id.clone(), tail_lines: Some(KEPT_LINES), follow, resume: None }) {
         Ok(stream) => stream,
         Err(e) => return said(Took::Failed(olo_kit::tr!("Its output couldn’t be read: {}", e))),
     };
@@ -1045,7 +1045,7 @@ fn read_log(stream: std::os::unix::net::UnixStream, follow: bool, grid: (u16, u1
 fn save_log(conn: Arc<transport::ArmadaConn>, job_id: String, to: PathBuf, stop: Stop, messenger: olo_kit::Messenger<Msg>) {
     let part = to.with_file_name(format!(".{}.part", to.file_name().and_then(|n| n.to_str()).unwrap_or("log")));
     let saved = (|| -> Result<(), String> {
-        let stream = conn.open_job_log(&JobLogAsk { job_id: job_id.clone(), tail_lines: None, follow: false })?;
+        let stream = conn.open_job_log(&JobLogAsk { job_id: job_id.clone(), tail_lines: None, follow: false, resume: None })?;
         if !stop.hold(&stream) {
             return Err(String::new());
         }

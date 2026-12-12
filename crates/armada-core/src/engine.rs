@@ -11830,7 +11830,7 @@ for i in range(0, len(args), 2):
         let hold = HoldAsk { kind: HoldKind::Slot, name: "build".into(), places: 1, timeout_secs: 5, reclaim: false, command: Vec::new(), cwd: None };
         let said: HoldSaid = serde_json::from_str(&asked(HOLD_HEADER, serde_json::to_string(&hold).unwrap())).unwrap();
         assert!(matches!(&said, HoldSaid::Refused { why } if why.contains("answers only that agent")), "{said:?}");
-        let log = JobLogAsk { job_id: "j".into(), tail_lines: None, follow: false };
+        let log = JobLogAsk { job_id: "j".into(), tail_lines: None, follow: false, resume: None };
         let said: JobLogSaid = serde_json::from_str(&asked(JOB_LOG_HEADER, serde_json::to_string(&log).unwrap())).unwrap();
         assert!(said.job.is_none() && said.refused.as_deref().is_some_and(|why| why.contains("answers only that agent")), "{said:?}");
         let _ = std::fs::remove_dir_all(dir);

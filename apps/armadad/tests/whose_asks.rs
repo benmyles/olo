@@ -201,6 +201,58 @@ fn oa_into(dir: &Path, name: &str, args: &str) -> String {
     format!("oa {args} > {d}/{name} 2>&1; echo \"exit=$?\" >> {d}/{name}", d = dir.display())
 }
 
+/// Both readers are following before exec. Their job must keep streaming
+/// while it runs, even with a terminal line half drawn at the update.
+#[test]
+fn a_jobs_log_keeps_streaming_across_an_update() {
+    use std::io::Write as _;
+    let mut daemon = Daemon::start("log-update", false);
+    daemon.run("sam", r#"
+        mkfifo start gate finish
+        id=$(oa job run t log -- sh -c 'printf "omit\nbefore\nold\r"; read x < gate; printf "new\nafter\n"; read x < finish; echo end; exit 17' | awk 'NR==1 {print $2}')
+        oa job log "$id" --follow >plain 2>plain.err &
+        a=$!
+        read x < start
+        oa job log "$id" --follow --raw --tail 2 >raw 2>raw.err &
+        b=$!
+        wait "$a"; echo "exit=$?" >plain.exit
+        wait "$b"; echo "exit=$?" >raw.exit
+    "#, false);
+    let dir = daemon.dir.clone();
+    let read = |name: &str| std::fs::read(dir.join(name)).unwrap_or_default();
+    let await_bytes = |name: &str, expected: &[u8]| {
+        let hang_guard = Instant::now() + Duration::from_secs(75);
+        loop {
+            let bytes = read(name);
+            if bytes == expected {
+                break;
+            }
+            assert!(
+                expected.starts_with(&bytes) && !dir.join(format!("{name}.exit")).exists() && Instant::now() < hang_guard,
+                "{name} got {bytes:?}, {}", String::from_utf8_lossy(&read(&format!("{name}.err")))
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    };
+    let release = |name: &str| {
+        let mut gate = std::fs::OpenOptions::new().read(true).write(true).open(dir.join(name)).unwrap();
+        gate.write_all(b"go\n").unwrap();
+        gate
+    };
+    await_bytes("plain", b"omit\nbefore\n");
+    let _start = release("start");
+    await_bytes("raw", b"before\r\nold\r");
+    daemon.hand_over();
+    let _gate = release("gate");
+    await_bytes("plain", b"omit\nbefore\nnew\nafter\n");
+    await_bytes("raw", b"before\r\nold\rnew\r\nafter\r\n");
+    let _finish = release("finish");
+    await_bytes("plain.exit", b"exit=17\n");
+    await_bytes("raw.exit", b"exit=17\n");
+    assert_eq!(read("plain"), b"omit\nbefore\nnew\nafter\nend\n");
+    assert_eq!(read("raw"), b"before\r\nold\rnew\r\nafter\r\nend\r\n");
+}
+
 /// Both waits are reading from the agent's socket as the daemon updates.
 /// The terminal job runs on. The daemon ends the other job at the update.
 #[test]

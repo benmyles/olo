@@ -378,6 +378,44 @@ fn job_wait_exits_with_how_the_job_ended() {
     assert!(err.contains("`no-such-program-here` isn't on the daemon's PATH"), "{err}");
 }
 
+/// A follower catching up after the job ended gets only the missing
+/// bytes. The same position cannot skip into a replacement file.
+#[test]
+fn a_followers_position_belongs_to_the_open_log() {
+    use olo_armada_proto::job_log::{JOB_LOG_HEADER, JobLogAsk, JobLogPosition, JobLogSaid};
+    use std::io::{BufRead as _, BufReader, Write as _};
+    use std::os::unix::net::UnixStream;
+    const HANG_GUARD: Duration = Duration::from_secs(75);
+    let d = Daemon::start("resume");
+    let id = d.job(&["t", "talk", "--no-tty", "--", "printf", "one\ntwo\n"]);
+    assert_eq!(d.run(&["job", "wait", &id]).0, 0);
+    let read = |resume| {
+        let ask = JobLogAsk { job_id: id.clone(), tail_lines: None, follow: true, resume };
+        let mut s = UnixStream::connect(d.sock()).unwrap();
+        s.set_read_timeout(Some(HANG_GUARD)).unwrap();
+        writeln!(s, "{JOB_LOG_HEADER} {}", serde_json::to_string(&ask).unwrap()).unwrap();
+        let mut s = BufReader::new(s);
+        let mut first = String::new();
+        s.read_line(&mut first).unwrap();
+        let mut bytes = Vec::new();
+        s.read_to_end(&mut bytes).unwrap();
+        (serde_json::from_str::<JobLogSaid>(&first).unwrap(), bytes)
+    };
+    let (first, _) = read(None);
+    let resume = Some(JobLogPosition { offset: 4, ..first.end.unwrap() });
+    let (rest, bytes) = read(resume);
+    assert_eq!((rest.from, bytes.as_slice()), (4, b"two\n".as_slice()));
+    let path = first.job.unwrap().output_path.unwrap();
+    std::fs::write(&path, b"x").unwrap();
+    let (shorter, bytes) = read(resume);
+    assert!(shorter.refused.is_some() && bytes.is_empty());
+    let replacement = d.work().join("new");
+    std::fs::write(&replacement, b"another job\n").unwrap();
+    std::fs::rename(replacement, path).unwrap();
+    let (changed, bytes) = read(resume);
+    assert!(changed.refused.is_some() && bytes.is_empty());
+}
+
 /// A job's log is read whole, its last lines, or followed as it is written until the job
 /// ends, whose code `oa job log --follow` then exits with: one waiting its turn too, followed
 /// from before its log is made; read as text, its terminal's colours gone and a line it drew
@@ -397,6 +435,11 @@ fn a_jobs_log_is_followed_till_it_ends() {
     let (code, out, _) = d.run(&["job", "log", &id, "--tail", "1"]);
     assert_eq!(code, 0);
     assert_eq!(out, "99%\n");
+    // Close the reader before oa writes, as a pipeline can do.
+    let (_, closed) = std::io::pipe().unwrap();
+    let piped = d.oa(&["job", "log", &id]).stdout(closed).output().unwrap();
+    assert_eq!(piped.status.code(), Some(1));
+    assert!(piped.stderr.is_empty(), "{}", String::from_utf8_lossy(&piped.stderr));
 }
 
 /// A tree's own slot rations its jobs alone: two of its jobs run one after the other while
