@@ -31,6 +31,42 @@ something nobody here has is in "Blocked", with what it waits for.
   packages' tests and clippy. I read the change, searched the tree for
   what was left of the rule (nothing), and ran the test and the two
   packages' tests myself.
+### 03:57 UTC, 2026-12-12: Desktop status, reviews and Armada's activity are translated (WORDS-3)
+
+- OS Updates' review dialog, Weather's dates, Power, Doctor, the Token
+  Pool, Display's use and rotation menus, and Armada's status bar and
+  Activity now take their words from the catalogs in all 13 languages.
+  Armada has separate sentences for this computer and for a named host
+  ("Reconnecting on this computer…", "Connecting to Office again…"), so
+  each language can word them its own way. Names and messages a person
+  or an agent wrote stay as written.
+- Three fixes came with it, each its own commit. The catalogs' plural
+  forms are checked by the merge validator (OS Updates' history had bare
+  translations for several count keys). Vault rows stay visible in a
+  short Agent Screens tile: search and the sharing actions share one
+  line there. Appearance keeps its pointer themes listed while it scans
+  again, and a scan is shown only if it is current and changes the menu.
+- Found in my review and fixed. During a retry the status bar named the
+  host it had left, not the one chosen: both sentences now name the
+  chosen host. German's ellipsis has its space, Spanish uses one name
+  for this computer, the new Dutch prompts use the formal form, and
+  Doctor joins two package names with the catalog's conjunction.
+- Checked. builder-19: the changed packages' tests (1,259 fast and 14
+  live), clippy with nothing on changed lines, every catalog's merge,
+  and pictures in English and German in light, dark and night at 1×,
+  1.5× and 2×. The German window test switches to a remote host named
+  "This Computer" and back and reads both labels each time; with the old
+  host lookup restored it failed. Mine: every changed line, the pictures
+  of each changed window and the 24 retaken status bar pictures, the
+  catalog self-test, the journal check, and the pre-push checks on the
+  landing commit.
+- Known limits. German was read in every picture, and Spanish, Dutch and
+  Russian had words corrected in review; several other languages' new
+  words were checked only by the catalog's tools (keys, placeholders,
+  plural forms). Two things found in the pictures are queued below: a
+  date's month stays English where the kit formats a reset time, and
+  Preferences' sidebar cuts a long Russian row at its fixed width.
+
 ### 03:35 UTC, 2026-12-12: `tsession stop` ends only its own desktop's programs (LINT-EARLY)
 
 - Three Armada clients of a layout lint ended early with SIGTERM while
@@ -16322,6 +16358,18 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Not started (highest priority first)
 
+- **A reset date's month is English in every language.** Armada's
+  Fleet turns a provider's reset deadline into local time with the
+  kit's `when::ahead`, which formats the month and day with `%b %-d`.
+  Format it from the catalog as the kit's other dates are, with a test
+  in German. Found in WORDS-3's pictures (2026-12-12).
+- **Preferences' sidebar cuts a long translated row.** The sidebar is
+  fixed at 176 pt (`apps/preferences/src/panel.rs`), and the Russian
+  Performance row ends in an ellipsis. Measure the translated rows with
+  `olo_kit::widgets::sidebar::width` and use that for the window's
+  design size, its least width, its drawing and the page's allowance.
+  Check Russian and German at 1×, 1.5× and 2×. Found in WORDS-3's
+  pictures (2026-12-12).
 - **P1, FILL2: the Vault's guarded fill still refuses in Chrome on a
   headless Agent Screen** (another project's lead, 2026-12-12 03:06 UTC,
   on v2026.12.11.2). `oa screen fill SCREEN ITEM password --window N
