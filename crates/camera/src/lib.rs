@@ -2,17 +2,19 @@
 //! zune-jpeg, YUYV or NV12 converted) as BGRA frames, for a screen
 //! recording's camera bubble (and, later, face sign-in's colour camera).
 //!
-//! Listing opens each device's first video node for a moment and asks it
-//! what it is, with no stream started. It keeps the nodes that capture
-//! colour pictures, and leaves out the rest: a converter between memory
-//! buffers (Apple silicon's `apple-msr`), a node for metadata, an infrared
-//! or depth camera. A camera's light comes on only while it streams. Each
-//! camera has a key that stays the same when it is unplugged and plugged
-//! in again (a node's number doesn't), and the name the device gives when
-//! asked (sysfs has only the driver's name for a camera in the computer:
-//! `apple-isp` for the FaceTime HD Camera). `OLO_CAMERA_FAKE=1` puts a
-//! stand-in first (`Fake`, "Test Camera": a moving pattern at 30 frames a
-//! second), for tests and headless sessions, which never open a real one.
+//! Listing walks sysfs in the order of the nodes' numbers and opens each
+//! device's first video node for a moment, with no stream started. It keeps
+//! the nodes that open as the device sysfs describes, capture single-planar
+//! video and send MJPEG, YUYV or NV12. A converter between memory buffers
+//! (Apple silicon's `apple-msr`), a node for metadata and an infrared or
+//! depth camera are left out. A camera's light comes on only while it
+//! streams. Each camera has a key that stays the same when it is unplugged
+//! and plugged in again (a node's number doesn't), and the name the device
+//! gives when asked (sysfs has only the driver's name for a camera in the
+//! computer: `apple-isp` for the FaceTime HD Camera). With
+//! `OLO_CAMERA_FAKE=1` the stand-in is the only camera (`Fake`, "Test
+//! Camera": a moving pattern at 30 frames a second), for tests and headless
+//! sessions, and neither sysfs nor a camera is touched.
 //!
 //! ```no_run
 //! let mut cam = olo_camera::open(None, (640, 480)).unwrap();
@@ -21,7 +23,10 @@
 //! ```
 
 use std::{
+    cell::Cell,
     collections::HashMap,
+    fs::File,
+    io::Read as _,
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
@@ -34,6 +39,10 @@ use v4l::{
     io::{mmap::Stream as Mmap, traits::CaptureStream},
     video::Capture,
 };
+
+#[cfg(test)]
+#[path = "../../../tools/dev/test_dir.rs"]
+mod test_dir;
 
 /// The stand-in's id and key.
 pub const FAKE: &str = "fake";
@@ -48,141 +57,244 @@ pub struct Info {
     /// camera's vendor and product ids and serial number
     /// ("usb-046d-085e-A1B2C3D4"), or its port when it has no serial
     /// ("usb-046d-085e-port-3-1.2"); a camera in the computer's bus and
-    /// device ("platform-384000000.isp"); [`FAKE`] for the stand-in.
+    /// device ("platform-384000000.isp"); a virtual camera's node
+    /// (v4l2loopback's); [`FAKE`] for the stand-in.
     pub key: String,
-    /// As the device names itself ("FaceTime HD Camera"), with " (2)" after
-    /// the second of two that give the same name, in the order of their
-    /// keys.
+    /// As the device names itself ("FaceTime HD Camera") without control
+    /// characters, with " (2)" after the second of two that give the same
+    /// name, in the order of their keys.
     pub name: String,
-    /// In the computer (a platform device, or USB on a port the firmware
-    /// calls fixed), not plugged in.
-    pub built_in: bool,
 }
 
-/// The cameras there are, those in the computer first, each group in the
-/// order of their keys; the stand-in first with `OLO_CAMERA_FAKE`.
+/// The cameras there are, in the order of their nodes' numbers; the
+/// stand-in alone with `OLO_CAMERA_FAKE`.
 pub fn cameras() -> Vec<Info> {
-    let mut out = Vec::new();
-    if fake_wanted() {
-        out.push(Info { id: FAKE.into(), key: FAKE.into(), name: "Test Camera".into(), built_in: false });
-    }
-    let Ok(dir) = std::fs::read_dir("/sys/class/video4linux") else { return out };
-    let mut found: Vec<Info> = dir
-        .flatten()
-        .filter_map(|e| {
-            let id = e.file_name().to_string_lossy().into_owned();
-            id.strip_prefix("video")?.parse::<u32>().ok()?;
-            // (A device's other nodes are its metadata.)
-            if read(&e.path().join("index")).as_deref() != Some("0") {
-                return None;
-            }
-            let name = match ask(&id) {
-                Asked::Camera(name) => name,
-                Asked::NotOne => return None,
-                // (Then opening it says why.)
-                Asked::Unknown => String::new(),
-            };
-            let name = Some(name).filter(|n| !n.is_empty()).or_else(|| read(&e.path().join("name"))).unwrap_or_else(|| id.clone());
-            let (key, built_in) = identity(&e.path()).unwrap_or_else(|| (id.clone(), false));
-            Some(Info { id, key, name, built_in })
-        })
-        .collect();
-    found.sort_by(|a, b| b.built_in.cmp(&a.built_in).then_with(|| a.key.cmp(&b.key)));
-    number(&mut found);
-    out.extend(found);
-    out
+    listed(&Host::real(), fake_wanted())
 }
 
-/// What a node said when asked.
-enum Asked {
-    /// A camera that sends colour, and the name it gives.
-    Camera(String),
-    /// Something else.
-    NotOne,
-    /// It couldn't be opened (its permissions).
-    Unknown,
+fn listed(host: &Host, fake: bool) -> Vec<Info> {
+    if fake {
+        return vec![stand_in()];
+    }
+    found(host).into_iter().map(|f| f.info).collect()
 }
 
-/// Ask node `id` what it is: opened, with no stream started.
-fn ask(id: &str) -> Asked {
-    let Ok(device) = v4l::Device::with_path(Path::new("/dev").join(id)) else { return Asked::Unknown };
-    let Ok(caps) = device.query_caps() else { return Asked::NotOne };
-    // (Single-planar capture: what `open` streams.)
-    if !caps.capabilities.contains(Flags::VIDEO_CAPTURE) {
-        return Asked::NotOne;
-    }
-    let formats = device.enum_formats().unwrap_or_default();
-    if formats.iter().all(|f| GREY.contains(&f.fourcc.repr)) {
-        return Asked::NotOne;
-    }
-    Asked::Camera(caps.card.trim().to_owned())
-}
-
-/// Formats without colour, which an infrared or depth camera sends alone.
-const GREY: [[u8; 4]; 19] = [
-    *b"GREY",
-    *b"Y04 ",
-    *b"Y06 ",
-    *b"Y10 ",
-    *b"Y12 ",
-    *b"Y14 ",
-    *b"Y16 ",
-    [b'Y', b'1', b'6', b' ' | 0x80],
-    *b"Y10B",
-    *b"Y10P",
-    *b"Y12P",
-    *b"Y14P",
-    *b"Y8I ",
-    *b"Y12I",
-    *b"Y16I",
-    *b"Z16 ",
-    *b"INZI",
-    *b"INVZ",
-    *b"CNF4",
-];
-
-/// A camera's key and whether it is in the computer, from its node's
-/// folder in sysfs (`/sys/class/video4linux/videoN`).
-fn identity(node: &Path) -> Option<(String, bool)> {
-    let device = std::fs::canonicalize(node.join("device")).ok()?;
-    // A USB camera's node belongs to one of its interfaces ("3-1.2:1.0"),
-    // and the device it's part of ("3-1.2", named by its port) has the ids.
-    // (The hub it's plugged into has ids too, further up.)
-    if let Some(usb) = device.ancestors().find(|d| d.join("idVendor").is_file()) {
-        let port = usb.file_name()?.to_str()?;
-        let serial = read(&usb.join("serial")).map(|s| s.chars().map(|c| if c.is_ascii_alphanumeric() || "-._".contains(c) { c } else { '_' }).collect::<String>()).filter(|s| !s.is_empty());
-        let mut key = format!("usb-{}-{}-{}", read(&usb.join("idVendor"))?, read(&usb.join("idProduct"))?, serial.unwrap_or_else(|| format!("port-{port}")));
-        // (A device with a second camera: the interface it's on.)
-        if let Some(i) = read(&device.join("bInterfaceNumber")).filter(|i| i != "00") {
-            key.push_str(&format!("-if{i}"));
-        }
-        return Some((key, read(&usb.join("removable")).as_deref() == Some("fixed")));
-    }
-    let bus = std::fs::canonicalize(device.join("subsystem")).ok()?;
-    Some((format!("{}-{}", bus.file_name()?.to_str()?, device.file_name()?.to_str()?), true))
-}
-
-/// Number the second and later of cameras that give the same name, in the
-/// order of their keys.
-fn number(cameras: &mut [Info]) {
-    let mut order: Vec<usize> = (0..cameras.len()).collect();
-    order.sort_by(|&a, &b| cameras[a].key.cmp(&cameras[b].key));
-    let mut seen: HashMap<String, u32> = HashMap::new();
-    for i in order {
-        let n = seen.entry(cameras[i].name.clone()).or_default();
-        *n += 1;
-        if *n > 1 {
-            cameras[i].name = format!("{} ({n})", cameras[i].name);
-        }
-    }
-}
-
-fn read(path: &Path) -> Option<String> {
-    std::fs::read_to_string(path).ok().map(|s| s.trim().to_owned())
+fn stand_in() -> Info {
+    Info { id: FAKE.into(), key: FAKE.into(), name: "Test Camera".into() }
 }
 
 fn fake_wanted() -> bool {
     std::env::var_os("OLO_CAMERA_FAKE").is_some_and(|v| !v.is_empty() && v != "0")
+}
+
+/// Where cameras are found: sysfs and `/dev` (folders of a test's own in
+/// tests), and how many times anything in them was touched.
+struct Host {
+    sys: PathBuf,
+    dev: PathBuf,
+    touched: Cell<usize>,
+}
+
+/// The most bytes read of a sysfs attribute (a USB serial number takes up
+/// to 378), and the most entries read of `class/video4linux` (V4L2 has 256
+/// nodes).
+const ATTRIBUTE: usize = 512;
+const NODES: usize = 256;
+
+impl Host {
+    fn real() -> Host {
+        Host::at("/sys".into(), "/dev".into())
+    }
+
+    fn at(sys: PathBuf, dev: PathBuf) -> Host {
+        Host { sys, dev, touched: Cell::new(0) }
+    }
+
+    fn touch(&self) {
+        self.touched.set(self.touched.get() + 1);
+    }
+
+    /// The names in `class/video4linux`.
+    fn entries(&self) -> Vec<String> {
+        self.touch();
+        let Ok(dir) = std::fs::read_dir(self.sys.join("class/video4linux")) else { return Vec::new() };
+        dir.take(NODES).flatten().filter_map(|e| e.file_name().into_string().ok()).collect()
+    }
+
+    /// A sysfs attribute, trimmed: None when it is missing, longer than
+    /// [`ATTRIBUTE`] or not UTF-8.
+    fn read(&self, path: &Path) -> Option<String> {
+        self.touch();
+        let mut text = String::new();
+        File::open(path).ok()?.take(ATTRIBUTE as u64 + 1).read_to_string(&mut text).ok()?;
+        (text.len() <= ATTRIBUTE).then(|| text.trim().to_owned())
+    }
+
+    /// Where `link` leads, when that is inside sysfs's folder `within`
+    /// (`devices`, `bus`).
+    fn follow(&self, link: &Path, within: &str) -> Option<PathBuf> {
+        self.touch();
+        let to = std::fs::canonicalize(link).ok()?;
+        to.starts_with(self.sys.join(within)).then_some(to)
+    }
+
+    fn open(&self, id: &str) -> Option<v4l::Device> {
+        self.touch();
+        v4l::Device::with_path(self.dev.join(id)).ok()
+    }
+}
+
+/// A device's first video node, as sysfs describes it.
+#[derive(Debug, PartialEq, Eq)]
+struct Node {
+    id: String,
+    number: u32,
+    /// Its device number, from `dev` ("81:0").
+    dev: u64,
+    key: String,
+    /// sysfs's name for it (the driver's, for a camera in the computer),
+    /// cleaned.
+    name: Option<String>,
+}
+
+/// The first video node of each device, in the order of their numbers. A
+/// node is left out when its name isn't "video" and ASCII digits, or when
+/// a link of its leads out of sysfs's device tree.
+fn nodes(host: &Host) -> Vec<Node> {
+    let class = host.sys.join("class/video4linux");
+    let mut nodes: Vec<Node> = host
+        .entries()
+        .into_iter()
+        .filter_map(|id| {
+            let digits = id.strip_prefix("video")?;
+            if digits.is_empty() || digits.len() > 9 || !digits.bytes().all(|b| b.is_ascii_digit()) {
+                return None;
+            }
+            let number = digits.parse().ok()?;
+            let dir = host.follow(&class.join(&id), "devices")?;
+            // (A device's other nodes are its metadata.)
+            if host.read(&dir.join("index")).as_deref() != Some("0") {
+                return None;
+            }
+            let dev = device_number(&host.read(&dir.join("dev"))?)?;
+            let key = key(host, &dir, &id)?;
+            let name = host.read(&dir.join("name")).map(|n| clean(&n)).filter(|n| !n.is_empty());
+            Some(Node { id, number, dev, key, name })
+        })
+        .collect();
+    nodes.sort_by_key(|n| n.number);
+    nodes
+}
+
+/// "81:0" as a device number.
+fn device_number(text: &str) -> Option<u64> {
+    let (major, minor) = text.split_once(':')?;
+    let digits = |s: &str| (!s.is_empty() && s.len() <= 9 && s.bytes().all(|b| b.is_ascii_digit())).then(|| s.parse::<u32>().ok()).flatten();
+    Some(libc::makedev(digits(major)?, digits(minor)?))
+}
+
+/// A camera's key, from its node's folder in sysfs's device tree; None
+/// when a link leads out of it.
+fn key(host: &Host, node: &Path, id: &str) -> Option<String> {
+    // (A virtual camera, v4l2loopback's, has no device: its node is all.)
+    if node.starts_with(host.sys.join("devices/virtual")) {
+        return Some(id.to_owned());
+    }
+    let top = host.sys.join("devices");
+    let device = host.follow(&node.join("device"), "devices")?;
+    // A USB camera's node belongs to one of its interfaces ("3-1.2:1.0"),
+    // and the device it's part of ("3-1.2", named by its port) has the ids.
+    // (The hub it's plugged into has ids too, further up.)
+    let usb = device.ancestors().take_while(|d| d.starts_with(&top) && *d != top).find_map(|d| Some((d, host.read(&d.join("idVendor"))?)));
+    if let Some((usb, vendor)) = usb {
+        let product = host.read(&usb.join("idProduct"))?;
+        let serial = host.read(&usb.join("serial")).map(|s| safe(&s)).filter(|s| !s.is_empty());
+        let serial = serial.unwrap_or_else(|| format!("port-{}", safe(&usb.file_name().unwrap_or_default().to_string_lossy())));
+        let mut key = format!("usb-{}-{}-{serial}", safe(&vendor), safe(&product));
+        // (A device with a second camera: the interface it's on.)
+        if let Some(i) = host.read(&device.join("bInterfaceNumber")).filter(|i| i != "00") {
+            key.push_str(&format!("-if{}", safe(&i)));
+        }
+        return Some(key);
+    }
+    let bus = host.follow(&device.join("subsystem"), "bus")?;
+    Some(format!("{}-{}", safe(&bus.file_name()?.to_string_lossy()), safe(&device.file_name()?.to_string_lossy())))
+}
+
+/// `text` for a key: letters, digits, '-', '.' and '_', anything else '_'.
+fn safe(text: &str) -> String {
+    text.chars().map(|c| if c.is_ascii_alphanumeric() || "-._".contains(c) { c } else { '_' }).collect()
+}
+
+/// A name as shown and printed: without control characters (those that
+/// turn text's direction too), trimmed.
+fn clean(name: &str) -> String {
+    let shown = |c: &char| !c.is_control() && !matches!(c, '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
+    name.chars().filter(shown).collect::<String>().trim().to_owned()
+}
+
+/// A camera listed, its node open (no stream started), and the format it
+/// will send.
+struct Found {
+    info: Info,
+    device: v4l::Device,
+    sends: [u8; 4],
+}
+
+/// The cameras of [`nodes`], each opened and asked what it is.
+fn found(host: &Host) -> Vec<Found> {
+    let mut found: Vec<Found> = nodes(host)
+        .into_iter()
+        .filter_map(|node| {
+            let device = host.open(&node.id)?;
+            // (The handle is the node sysfs described, not another that
+            // took its place in /dev.)
+            if char_device(device.handle().fd()) != Some(node.dev) {
+                return None;
+            }
+            let caps = device.query_caps().ok()?;
+            // (Single-planar capture: what `open` streams.)
+            if !caps.capabilities.contains(Flags::VIDEO_CAPTURE) {
+                return None;
+            }
+            let formats = device.enum_formats().ok()?;
+            let sends = SENT.into_iter().find(|&f| formats.iter().any(|d| d.fourcc.repr == f))?;
+            let name = Some(clean(&caps.card)).filter(|n| !n.is_empty()).or(node.name).unwrap_or_else(|| node.id.clone());
+            Some(Found { info: Info { id: node.id, key: node.key, name }, device, sends })
+        })
+        .collect();
+    number(&mut found);
+    found
+}
+
+/// The device number of `fd`, when it is a character device.
+fn char_device(fd: std::os::raw::c_int) -> Option<u64> {
+    let mut st = std::mem::MaybeUninit::<libc::stat>::uninit();
+    // SAFETY: `fd` is open (its device holds it), and fstat fills `st` when
+    // it returns 0.
+    let st = unsafe {
+        if libc::fstat(fd, st.as_mut_ptr()) != 0 {
+            return None;
+        }
+        st.assume_init()
+    };
+    (st.st_mode & libc::S_IFMT == libc::S_IFCHR).then_some(st.st_rdev)
+}
+
+/// Number the second and later of cameras that give the same name, in the
+/// order of their keys.
+fn number(cameras: &mut [Found]) {
+    let mut order: Vec<usize> = (0..cameras.len()).collect();
+    order.sort_by(|&a, &b| cameras[a].info.key.cmp(&cameras[b].info.key));
+    let mut seen: HashMap<String, u32> = HashMap::new();
+    for i in order {
+        let info = &mut cameras[i].info;
+        let n = seen.entry(info.name.clone()).or_default();
+        *n += 1;
+        if *n > 1 {
+            info.name = format!("{} ({n})", info.name);
+        }
+    }
 }
 
 /// A frame: BGRA, top row first, `width` × `height`.
@@ -209,8 +321,6 @@ enum Source {
         stream: Mmap<'static>,
         _device: v4l::Device,
         sends: Sends,
-        /// Bytes a row (of the luma plane, for NV12).
-        stride: usize,
     },
     Fake {
         started: Instant,
@@ -222,54 +332,69 @@ enum Source {
 #[derive(Clone, Copy)]
 enum Sends {
     Jpeg,
-    Yuyv(Yuv),
-    Nv12(Yuv),
+    Yuyv(Yuv, Layout),
+    Nv12(Yuv, Layout),
 }
 
 const MJPG: [u8; 4] = *b"MJPG";
 const YUYV: [u8; 4] = *b"YUYV";
 const NV12: [u8; 4] = *b"NV12";
+/// The formats read, the one streamed first.
+const SENT: [[u8; 4]; 3] = [MJPG, YUYV, NV12];
 /// How long a frame may take before the camera is given up on.
 const TIMEOUT: Duration = Duration::from_secs(3);
 
-/// Open camera `id` (its key, its name or its node), else the stand-in
-/// with `OLO_CAMERA_FAKE`, else a camera plugged in (it was plugged in to
-/// be used), else the computer's own. It streams at about `want` (the size
-/// nearest it), MJPEG if it sends that, else YUYV, else NV12, at 30 frames
-/// a second.
+/// Open camera `id`: its key, else its node, else its name when no other
+/// camera has it. Without one, the first camera that opens, in the order of
+/// the nodes' numbers. With `OLO_CAMERA_FAKE`, the stand-in, whatever `id`
+/// is. It streams at about `want` (the size nearest it), MJPEG if it sends
+/// that, else YUYV, else NV12, at 30 frames a second.
 pub fn open(id: Option<&str>, want: (u32, u32)) -> Result<Camera, String> {
-    let mut candidates = cameras();
-    match id {
-        Some(id) => candidates.retain(|c| c.key == id || c.name == id || c.id == id),
-        None => candidates.sort_by_key(|c| (c.id != FAKE, c.built_in)),
+    open_on(&Host::real(), fake_wanted(), id, want)
+}
+
+fn open_on(host: &Host, fake: bool, id: Option<&str>, want: (u32, u32)) -> Result<Camera, String> {
+    if fake {
+        return Ok(Camera { info: stand_in(), format: "fake".into(), width: want.0, height: want.1, source: Source::Fake { started: Instant::now(), shown: 0 } });
     }
-    if candidates.is_empty() {
-        return Err(match id {
-            Some(id) => format!("no camera {id}"),
-            None => "no camera".into(),
-        });
+    let mut found = found(host);
+    if let Some(id) = id {
+        let i = choose(&found.iter().map(|f| &f.info).collect::<Vec<_>>(), id)?;
+        found = vec![found.swap_remove(i)];
+    }
+    if found.is_empty() {
+        return Err("no camera".into());
     }
     let mut why = Vec::new();
-    for info in candidates {
-        if info.id == FAKE {
-            return Ok(Camera { info, format: "fake".into(), width: want.0, height: want.1, source: Source::Fake { started: Instant::now(), shown: 0 } });
-        }
-        match open_v4l(&info, want) {
+    for f in found {
+        let name = f.info.name.clone();
+        match stream(f, want) {
             Ok(c) => return Ok(c),
-            Err(e) => why.push(format!("{}: {e}", info.name)),
+            Err(e) => why.push(format!("{name}: {e}")),
         }
     }
     Err(why.join("; "))
 }
 
-fn open_v4l(info: &Info, want: (u32, u32)) -> Result<Camera, String> {
-    let path = PathBuf::from("/dev").join(&info.id);
-    let device = v4l::Device::with_path(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let formats = device.enum_formats().map_err(|e| e.to_string())?;
-    let Some(fourcc) = [MJPG, YUYV, NV12].into_iter().find(|&f| formats.iter().any(|d| d.fourcc.repr == f)) else {
-        let sent: Vec<String> = formats.iter().map(|d| String::from_utf8_lossy(&d.fourcc.repr).trim().to_owned()).collect();
-        return Err(format!("it sends none of MJPEG, YUYV and NV12, only {}", sent.join(", ")));
-    };
+/// Which of `cameras` is `id`: the one with that key, else that node, else
+/// that name. An error never repeats `id`, which can hold a serial number.
+fn choose(cameras: &[&Info], id: &str) -> Result<usize, String> {
+    let by = |is: fn(&Info, &str) -> bool| -> Vec<usize> { (0..cameras.len()).filter(|&i| is(cameras[i], id)).collect() };
+    for matched in [by(|c, id| c.key == id), by(|c, id| c.id == id), by(|c, id| c.name == id)] {
+        match matched[..] {
+            [] => {}
+            [i] => return Ok(i),
+            _ => {
+                let nodes: Vec<&str> = matched.iter().map(|&i| cameras[i].id.as_str()).collect();
+                return Err(format!("{} cameras answer to that; choose one by its node ({})", nodes.len(), nodes.join(", ")));
+            }
+        }
+    }
+    Err("no camera has that key, node or name".into())
+}
+
+fn stream(found: Found, want: (u32, u32)) -> Result<Camera, String> {
+    let Found { info, device, sends: fourcc } = found;
     let (w, h) = nearest(&device, fourcc, want);
     let mut fmt = device.format().map_err(|e| e.to_string())?;
     (fmt.width, fmt.height, fmt.fourcc) = (w, h, FourCC::new(&fourcc));
@@ -279,16 +404,13 @@ fn open_v4l(info: &Info, want: (u32, u32)) -> Result<Camera, String> {
     }
     let sends = match fourcc {
         MJPG => Sends::Jpeg,
-        YUYV => Sends::Yuyv(Yuv::of(&set)),
-        _ => Sends::Nv12(Yuv::of(&set)),
+        YUYV => Sends::Yuyv(Yuv::of(&set), Layout::of(false, set.width, set.height, set.stride)?),
+        _ => Sends::Nv12(Yuv::of(&set), Layout::of(true, set.width, set.height, set.stride)?),
     };
-    // (A driver that doesn't say: rows packed.)
-    let packed = set.width as usize * if fourcc == YUYV { 2 } else { 1 };
-    let stride = (set.stride as usize).max(packed);
     let _ = device.set_params(&v4l::video::capture::Parameters::with_fps(30));
     let mut stream = Mmap::with_buffers(&device, Type::VideoCapture, 4).map_err(|e| e.to_string())?;
     stream.set_timeout(TIMEOUT);
-    Ok(Camera { info: info.clone(), format: String::from_utf8_lossy(&fourcc).into_owned(), width: set.width, height: set.height, source: Source::V4l { stream, _device: device, sends, stride } })
+    Ok(Camera { info, format: String::from_utf8_lossy(&fourcc).into_owned(), width: set.width, height: set.height, source: Source::V4l { stream, _device: device, sends } })
 }
 
 /// The size `fourcc` comes in nearest `want` (by area, larger preferred).
@@ -310,14 +432,14 @@ impl Camera {
     pub fn frame(&mut self) -> Result<Frame, String> {
         let (width, height) = (self.width, self.height);
         match &mut self.source {
-            Source::V4l { stream, sends, stride, .. } => {
-                let (sends, stride) = (*sends, *stride);
+            Source::V4l { stream, sends, .. } => {
+                let sends = *sends;
                 let (bytes, meta) = CaptureStream::next(stream).map_err(|e| e.to_string())?;
                 let data = &bytes[..(meta.bytesused as usize).min(bytes.len())];
                 match sends {
                     Sends::Jpeg => jpeg(data),
-                    Sends::Yuyv(m) => Ok(Frame { width, height, bgra: yuyv(data, width, height, stride, m) }),
-                    Sends::Nv12(m) => Ok(Frame { width, height, bgra: nv12(data, width, height, stride, m) }),
+                    Sends::Yuyv(m, l) => Ok(Frame { width, height, bgra: yuyv(data, l, m)? }),
+                    Sends::Nv12(m, l) => Ok(Frame { width, height, bgra: nv12(data, l, m)? }),
                 }
             }
             Source::Fake { started, shown } => {
@@ -332,14 +454,67 @@ impl Camera {
     }
 }
 
+/// The most pixels a frame may have (8K's), and the longest side of a JPEG.
+const MOST_PIXELS: usize = 7680 * 4320;
+const MOST_SIDE: usize = 8192;
+
 /// An MJPEG frame decoded.
 fn jpeg(data: &[u8]) -> Result<Frame, String> {
     use zune_core::{colorspace::ColorSpace, options::DecoderOptions};
-    let options = DecoderOptions::default().jpeg_set_out_colorspace(ColorSpace::BGRA);
+    let options = DecoderOptions::default().jpeg_set_out_colorspace(ColorSpace::BGRA).set_max_width(MOST_SIDE).set_max_height(MOST_SIDE);
     let mut d = zune_jpeg::JpegDecoder::new_with_options(data, options);
-    let bgra = d.decode().map_err(|e| format!("a frame that isn't a JPEG: {e:?}"))?;
+    d.decode_headers().map_err(|e| format!("a frame that isn't a JPEG: {e:?}"))?;
     let (w, h) = d.dimensions().ok_or("a JPEG without a size")?;
+    if w == 0 || h == 0 || w * h > MOST_PIXELS {
+        return Err(format!("a JPEG of {w} × {h}"));
+    }
+    let bgra = d.decode().map_err(|e| format!("a frame that isn't a JPEG: {e:?}"))?;
+    if bgra.len() != w * h * 4 {
+        return Err("a JPEG cut short".into());
+    }
     Ok(Frame { width: w as u32, height: h as u32, bgra })
+}
+
+/// A YUYV or NV12 frame's layout, checked before anything is allocated:
+/// `width` × `height` pixels, `stride` bytes a row (of the luma plane, for
+/// NV12), and the bytes a frame must have.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Layout {
+    width: usize,
+    height: usize,
+    stride: usize,
+    needs: usize,
+}
+
+impl Layout {
+    /// For YUYV (`nv12` false) or NV12 (true), with the driver's `stride`
+    /// (0: rows packed). Both take pixels in pairs across, NV12 down too.
+    fn of(nv12: bool, width: u32, height: u32, stride: u32) -> Result<Layout, String> {
+        let (w, h) = (width as usize, height as usize);
+        if w == 0 || h == 0 || w % 2 == 1 || (nv12 && h % 2 == 1) {
+            return Err(format!("frames of {width} × {height}"));
+        }
+        if w.checked_mul(h).is_none_or(|n| n > MOST_PIXELS) {
+            return Err(format!("frames too big ({width} × {height})"));
+        }
+        let packed = if nv12 { w } else { w * 2 };
+        let stride = match stride as usize {
+            0 => packed,
+            s if s < packed => return Err(format!("rows of {s} bytes, too short for {width} pixels")),
+            s => s,
+        };
+        // (NV12: the luma plane's rows, then a row of U and V for each two.
+        // The last row has no padding to be read.)
+        let rows = if nv12 { h + h / 2 } else { h };
+        let needs = stride.checked_mul(rows - 1).and_then(|n| n.checked_add(packed)).filter(|&n| n <= MOST_PIXELS * 4).ok_or_else(|| format!("rows of {stride} bytes, too long"))?;
+        Ok(Layout { width: w, height: h, stride, needs })
+    }
+
+    /// An error for a frame cut short, which would otherwise show its end
+    /// as white.
+    fn whole(self, data: &[u8]) -> Result<(), String> {
+        if data.len() < self.needs { Err(format!("a frame cut short ({} bytes of {})", data.len(), self.needs)) } else { Ok(()) }
+    }
 }
 
 /// How YCbCr becomes RGB: BT.601's or BT.709's weights, over the limited
@@ -391,42 +566,34 @@ impl Yuv {
     }
 }
 
-/// YUYV (4:2:2: Y, U, Y, V for each two pixels, `stride` bytes a row) to
-/// BGRA.
-fn yuyv(data: &[u8], w: u32, h: u32, stride: usize, m: Yuv) -> Vec<u8> {
-    let (w, h) = (w as usize, h as usize);
-    let mut out = vec![255u8; w * h * 4];
-    if w == 0 {
-        return out;
-    }
-    for (y, row) in out.chunks_exact_mut(w * 4).enumerate() {
-        let Some(line) = data.get(y * stride..y * stride + w * 2) else { break };
-        for (quad, o) in line.as_chunks::<4>().0.iter().zip(row.as_chunks_mut::<8>().0) {
+/// YUYV (4:2:2: Y, U, Y, V for each two pixels) to BGRA.
+fn yuyv(data: &[u8], l: Layout, m: Yuv) -> Result<Vec<u8>, String> {
+    l.whole(data)?;
+    let mut out = vec![255u8; l.width * l.height * 4];
+    for (line, row) in data.chunks(l.stride).zip(out.chunks_exact_mut(l.width * 4)) {
+        for (quad, o) in line[..l.width * 2].as_chunks::<4>().0.iter().zip(row.as_chunks_mut::<8>().0) {
             m.bgra(quad[0], quad[1], quad[3], &mut o[..4]);
             m.bgra(quad[2], quad[1], quad[3], &mut o[4..]);
         }
     }
-    out
+    Ok(out)
 }
 
 /// NV12 (4:2:0: the luma plane, then U and V interleaved, a pair for each
-/// 2 × 2 pixels, `stride` bytes a row in both planes) to BGRA.
-fn nv12(data: &[u8], w: u32, h: u32, stride: usize, m: Yuv) -> Vec<u8> {
-    let (w, h) = (w as usize, h as usize);
-    let mut out = vec![255u8; w * h * 4];
-    if w == 0 {
-        return out;
-    }
-    let chroma = stride * h;
-    for (y, row) in out.chunks_exact_mut(w * 4).enumerate() {
-        let uv = chroma + y / 2 * stride;
-        let (Some(luma), Some(uv)) = (data.get(y * stride..y * stride + w), data.get(uv..uv + w.next_multiple_of(2))) else { break };
+/// 2 × 2 pixels) to BGRA.
+fn nv12(data: &[u8], l: Layout, m: Yuv) -> Result<Vec<u8>, String> {
+    l.whole(data)?;
+    let mut out = vec![255u8; l.width * l.height * 4];
+    let (luma, chroma) = data.split_at(l.stride * l.height);
+    for (y, row) in out.chunks_exact_mut(l.width * 4).enumerate() {
+        let luma = &luma[y * l.stride..][..l.width];
+        let uv = &chroma[y / 2 * l.stride..][..l.width];
         for (x, o) in row.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             let pair = x & !1;
             m.bgra(luma[x], uv[pair], uv[pair + 1], o);
         }
     }
-    out
+    Ok(out)
 }
 
 /// The stand-in's picture at `t` seconds: a soft gradient, a disc going
@@ -455,24 +622,193 @@ fn pattern(w: u32, h: u32, t: f32) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::os::unix::fs::symlink;
 
-    #[test]
-    fn picks_the_nearest_size() {
-        let sizes = [(1920, 1080), (1280, 720), (640, 480), (320, 240)];
-        assert_eq!(pick(&sizes, (640, 480)), (640, 480));
-        assert_eq!(pick(&sizes, (600, 400)), (640, 480));
-        assert_eq!(pick(&sizes, (4000, 3000)), (1920, 1080));
-        assert_eq!(pick(&[], (640, 480)), (640, 480));
+    /// A sysfs and a /dev of a test's own, in a private folder.
+    struct Fixture {
+        dir: tempfile::TempDir,
+    }
+
+    impl Fixture {
+        fn new() -> Fixture {
+            let dir = test_dir::new("olo-camera-");
+            for d in ["sys/class/video4linux", "sys/bus/platform", "dev"] {
+                std::fs::create_dir_all(dir.path().join(d)).unwrap();
+            }
+            Fixture { dir }
+        }
+
+        fn path(&self, p: &str) -> PathBuf {
+            self.dir.path().join(p)
+        }
+
+        fn host(&self) -> Host {
+            Host::at(self.path("sys").canonicalize().unwrap(), self.path("dev").canonicalize().unwrap())
+        }
+
+        fn file(&self, p: &str, text: &str) {
+            std::fs::create_dir_all(self.path(p).parent().unwrap()).unwrap();
+            std::fs::write(self.path(p), format!("{text}\n")).unwrap();
+        }
+
+        /// A USB device on `port` of the hub, with a camera on interface
+        /// `interface`; the interface's folder.
+        fn usb(&self, port: &str, serial: Option<&str>, interface: &str) -> String {
+            let d = format!("sys/devices/pci0000:00/usb3/{port}");
+            self.file(&format!("{d}/idVendor"), "046d");
+            self.file(&format!("{d}/idProduct"), "085e");
+            if let Some(serial) = serial {
+                self.file(&format!("{d}/serial"), serial);
+            }
+            let i = format!("{d}/{port}:1.{}", interface.parse::<u32>().unwrap());
+            self.file(&format!("{i}/bInterfaceNumber"), interface);
+            i
+        }
+
+        /// Node `n` of `device` (a folder in the fixture), listed in
+        /// `class/video4linux` as `listed`.
+        fn node(&self, listed: &str, n: u32, device: &str, index: u32, name: Option<&str>) {
+            self.node_in(listed, n, device, device, index, name);
+        }
+
+        /// The same, the node's folder in `in_`'s.
+        fn node_in(&self, listed: &str, n: u32, in_: &str, device: &str, index: u32, name: Option<&str>) {
+            let d = format!("{in_}/video4linux/video{n}");
+            self.file(&format!("{d}/index"), &index.to_string());
+            self.file(&format!("{d}/dev"), &format!("81:{n}"));
+            if let Some(name) = name {
+                self.file(&format!("{d}/name"), name);
+            }
+            symlink(self.path(device), self.path(&format!("{d}/device"))).unwrap();
+            symlink(self.path(&d), self.path(&format!("sys/class/video4linux/{listed}"))).unwrap();
+        }
     }
 
     #[test]
-    fn yuyv_greys_and_colours() {
-        // Black, white and mid grey stay grey; pure red's V up, U down.
-        let grey = yuyv(&[16, 128, 235, 128], 2, 1, 4, Yuv::BT601);
-        assert_eq!(&grey[..3], &[0, 0, 0]);
-        assert_eq!(&grey[4..7], &[255, 255, 255]);
-        let red = yuyv(&[81, 90, 81, 240], 2, 1, 4, Yuv::BT601);
-        assert!(red[2] > 240 && red[1] < 10 && red[0] < 10, "{red:?}");
+    fn sysfs_gives_each_camera_its_node_and_key() {
+        let s = Fixture::new();
+        // (The hub has ids too.)
+        s.file("sys/devices/pci0000:00/usb3/idVendor", "1d6b");
+        // The FaceTime camera in the computer, and its metadata node.
+        let isp = "sys/devices/platform/soc/384000000.isp";
+        std::fs::create_dir_all(s.path(isp)).unwrap();
+        symlink(s.path("sys/bus/platform"), s.path(&format!("{isp}/subsystem"))).unwrap();
+        s.node("video0", 0, isp, 0, Some("apple-isp"));
+        s.node("video1", 1, isp, 1, None);
+        // A webcam with a serial number, then the same webcam in another
+        // port; the same model without one; a laptop's camera on its second
+        // interface; a camera whose name has control characters in it.
+        s.node("video2", 2, &s.usb("3-1", Some("A1B2 C3D4"), "00"), 0, None);
+        s.node("video6", 6, &s.usb("3-4", Some("A1B2 C3D4"), "00"), 0, None);
+        s.node("video4", 4, &s.usb("3-2", None, "00"), 0, None);
+        s.node("video8", 8, &s.usb("3-3", Some("0001"), "02"), 0, None);
+        s.node("video10", 10, &s.usb("3-5", None, "00"), 0, Some("USB\u{7} Cam\u{202e}era\u{1b}"));
+        // Not taken: names that aren't "video" and ASCII digits, a node in
+        // class/video4linux that leads out of sysfs, and a node whose
+        // device does.
+        let elsewhere = "elsewhere/3-6:1.0";
+        std::fs::create_dir_all(s.path(elsewhere)).unwrap();
+        s.node("video+3", 3, &s.usb("3-7", None, "00"), 0, None);
+        s.node("video٣", 13, &s.usb("3-8", None, "00"), 0, None);
+        s.node("video12", 12, elsewhere, 0, None);
+        s.node_in("video14", 14, &s.usb("3-9", None, "00"), elsewhere, 0, None);
+        let listed: Vec<(String, String, Option<String>)> = nodes(&s.host()).into_iter().map(|n| (n.id, n.key, n.name)).collect();
+        let want = |id: &str, key: &str, name: Option<&str>| (id.to_owned(), key.to_owned(), name.map(str::to_owned));
+        assert_eq!(
+            listed,
+            [
+                want("video0", "platform-384000000.isp", Some("apple-isp")),
+                want("video2", "usb-046d-085e-A1B2_C3D4", None),
+                want("video4", "usb-046d-085e-port-3-2", None),
+                want("video6", "usb-046d-085e-A1B2_C3D4", None),
+                want("video8", "usb-046d-085e-0001-if02", None),
+                want("video10", "usb-046d-085e-port-3-5", Some("USB Camera")),
+            ]
+        );
+        assert_eq!(nodes(&s.host())[1].dev, libc::makedev(81, 2));
+    }
+
+    #[test]
+    fn the_stand_in_alone_touches_no_camera() {
+        // A sysfs with a camera in it, which the stand-in mustn't read.
+        let s = Fixture::new();
+        s.node("video0", 0, &s.usb("3-1", Some("A1B2"), "00"), 0, Some("USB Camera"));
+        let host = s.host();
+        assert_eq!(listed(&host, true), [stand_in()]);
+        for id in [None, Some("video0"), Some("usb-046d-085e-A1B2"), Some("USB Camera"), Some("anything")] {
+            let cam = open_on(&host, true, id, (320, 240)).unwrap();
+            assert_eq!((cam.info.key.as_str(), cam.format.as_str()), (FAKE, "fake"), "{id:?}");
+        }
+        assert_eq!(host.touched.get(), 0, "sysfs or /dev touched with the stand-in on");
+        // It streams, and moves.
+        let mut cam = open_on(&host, true, None, (320, 240)).unwrap();
+        let (a, b) = (cam.frame().unwrap(), cam.frame().unwrap());
+        assert_eq!(a.bgra.len(), 320 * 240 * 4);
+        assert_ne!(a.bgra, b.bgra, "it moves");
+        // (The count counts: without the stand-in, the same listing reads
+        // sysfs, and finds no device in this /dev.)
+        assert!(listed(&host, false).is_empty());
+        assert!(host.touched.get() > 0);
+    }
+
+    #[test]
+    fn a_camera_is_chosen_by_key_then_node_then_name() {
+        let cam = |id: &str, key: &str, name: &str| Info { id: id.into(), key: key.into(), name: name.into() };
+        let list = [
+            cam("video0", "platform-384000000.isp", "FaceTime HD Camera"),
+            cam("video2", "usb-046d-085e-SERIAL1", "USB Camera"),
+            cam("video4", "usb-046d-085e-SERIAL2", "USB Camera"),
+            // (Named like another camera's node and another's key.)
+            cam("video6", "usb-1234-5678-port-1", "video0"),
+            cam("video8", "usb-1234-5678-port-2", "usb-046d-085e-SERIAL1"),
+        ];
+        let list: Vec<&Info> = list.iter().collect();
+        assert_eq!(choose(&list, "usb-046d-085e-SERIAL1"), Ok(1));
+        assert_eq!(choose(&list, "video4"), Ok(2));
+        assert_eq!(choose(&list, "video0"), Ok(0));
+        assert_eq!(choose(&list, "FaceTime HD Camera"), Ok(0));
+        let two = choose(&list, "USB Camera").unwrap_err();
+        assert!(two.contains("video2, video4") && !two.contains("SERIAL"), "{two}");
+        let none = choose(&list, "usb-046d-085e-SERIAL9").unwrap_err();
+        assert!(!none.contains("SERIAL"), "{none}");
+    }
+
+    /// The pixel at (`x`, `y`) of a BGRA frame `w` wide, as blue, green, red.
+    fn px(out: &[u8], w: usize, x: usize, y: usize) -> [u8; 3] {
+        out[(y * w + x) * 4..][..3].try_into().unwrap()
+    }
+
+    fn near(got: [u8; 3], want: [u8; 3]) -> bool {
+        got.iter().zip(want).all(|(g, w)| g.abs_diff(w) <= 3)
+    }
+
+    #[test]
+    fn yuyv_rows_padded_and_the_driver_s_colours() {
+        // Two rows of 2 pixels, each row 8 bytes: 4 of pixels, 4 of junk.
+        // Black and white, then red.
+        let frame = [16, 128, 235, 128, 0xee, 0xee, 0xee, 0xee, 81, 90, 81, 240];
+        let out = yuyv(&frame, Layout::of(false, 2, 2, 8).unwrap(), Yuv::BT601).unwrap();
+        assert_eq!([px(&out, 2, 0, 0), px(&out, 2, 1, 0)], [[0, 0, 0], [255, 255, 255]]);
+        assert!(near(px(&out, 2, 0, 1), [0, 0, 255]) && near(px(&out, 2, 1, 1), [0, 0, 255]), "{out:?}");
+        assert!(out.chunks(4).all(|p| p[3] == 255));
+        // Red as each colour space and range the driver can give sends it,
+        // read with the weights and range the format says.
+        for (colorspace, quantization, yuv) in [
+            (Colorspace::SMPTE170M, Quantization::Default, [81, 90, 240]),
+            (Colorspace::Rec709, Quantization::Default, [63, 102, 240]),
+            (Colorspace::Rec709, Quantization::FullRange, [54, 99, 255]),
+            (Colorspace::SMPTE170M, Quantization::FullRange, [76, 85, 255]),
+            (Colorspace::JPEG, Quantization::Default, [76, 85, 255]),
+        ] {
+            let mut f = v4l::Format::new(2, 2, FourCC::new(&NV12));
+            (f.colorspace, f.quantization) = (colorspace, quantization);
+            let [y, u, v] = yuv;
+            let out = nv12(&[y, y, y, y, u, v], Layout::of(true, 2, 2, 0).unwrap(), Yuv::of(&f)).unwrap();
+            assert!(near(px(&out, 2, 1, 1), [0, 0, 255]), "{colorspace:?} {quantization:?}: {:?}", px(&out, 2, 1, 1));
+        }
+        // (Full range reaches 0 and 255.)
+        let full = nv12(&[0, 255, 0, 255, 128, 128], Layout::of(true, 2, 2, 0).unwrap(), Yuv::BT709_FULL).unwrap();
+        assert_eq!([px(&full, 2, 0, 0), px(&full, 2, 1, 0)], [[0, 0, 0], [255, 255, 255]]);
     }
 
     #[test]
@@ -489,79 +825,40 @@ mod tests {
             90, 240, 240, 110, 0xee, 0xee,
             54, 34, 128, 128, 0xee, 0xee,
         ];
-        let out = nv12(&frame, 4, 4, 6, Yuv::BT601);
-        let px = |x: usize, y: usize| <[u8; 3]>::try_from(&out[(y * 4 + x) * 4..][..3]).unwrap();
-        let near = |got: [u8; 3], want: [u8; 3]| got.iter().zip(want).all(|(g, w)| g.abs_diff(w) <= 3);
+        let out = nv12(&frame, Layout::of(true, 4, 4, 6).unwrap(), Yuv::BT601).unwrap();
         // (Blue, green, red.)
         for (x, y, want) in
             [(0, 0, [0, 0, 255]), (1, 1, [0, 0, 255]), (2, 0, [255, 0, 0]), (3, 1, [255, 0, 0]), (0, 2, [0, 255, 0]), (1, 3, [0, 255, 0]), (2, 2, [128, 128, 128]), (3, 3, [128, 128, 128])]
         {
-            assert!(near(px(x, y), want), "({x}, {y}): {:?}, not {want:?}", px(x, y));
+            assert!(near(px(&out, 4, x, y), want), "({x}, {y}): {:?}, not {want:?}", px(&out, 4, x, y));
         }
     }
 
     #[test]
-    fn a_camera_keeps_its_key_wherever_it_is_plugged_in() {
-        // A sysfs of our own: a webcam with a serial number seen as two
-        // nodes (unplugged and plugged in again), the same model without one
-        // on another port, a laptop's camera on a fixed USB port, and a
-        // camera in the computer itself.
-        struct Gone(PathBuf);
-        impl Drop for Gone {
-            fn drop(&mut self) {
-                let _ = std::fs::remove_dir_all(&self.0);
-            }
+    fn frames_a_camera_cant_send_are_errors() {
+        // Sizes and rows no frame can have, refused before anything is
+        // allocated for them.
+        for (nv12, w, h, stride) in
+            [(false, 0, 480, 0), (false, 640, 0, 0), (false, 641, 480, 0), (true, 641, 480, 0), (true, 640, 481, 0), (false, 640, 480, 1279), (false, 1 << 16, 1 << 16, 0), (false, 640, 480, u32::MAX)]
+        {
+            assert!(Layout::of(nv12, w, h, stride).is_err(), "{w} × {h}, {stride} a row");
         }
-        let sys = Gone(std::env::temp_dir().join(format!("olo-camera-sysfs-{}", std::process::id())));
-        let s = sys.0.as_path();
-        let dir = |p: &str| std::fs::create_dir_all(s.join(p)).unwrap();
-        let file = |p: &str, text: &str| std::fs::write(s.join(p), text).unwrap();
-        let usb = |port: &str, serial: Option<&str>, removable: &str| {
-            let d = format!("devices/pci0000:00/usb3/{port}");
-            dir(&format!("{d}/{port}:1.0"));
-            file(&format!("{d}/idVendor"), "046d\n");
-            file(&format!("{d}/idProduct"), "085e\n");
-            file(&format!("{d}/removable"), &format!("{removable}\n"));
-            file(&format!("{d}/{port}:1.0/bInterfaceNumber"), "00\n");
-            if let Some(serial) = serial {
-                file(&format!("{d}/serial"), &format!("{serial}\n"));
-            }
-            format!("{d}/{port}:1.0")
-        };
-        // (The hub has ids too.)
-        dir("devices/pci0000:00/usb3");
-        file("devices/pci0000:00/usb3/idVendor", "1d6b\n");
-        let webcam = usb("3-1", Some("A1B2 C3D4"), "removable");
-        let twin = usb("3-2", None, "removable");
-        let laptop = usb("3-3", Some("0001"), "fixed");
-        dir("devices/platform/soc/384000000.isp");
-        dir("bus/platform");
-        std::os::unix::fs::symlink(s.join("bus/platform"), s.join("devices/platform/soc/384000000.isp/subsystem")).unwrap();
-        let node = |n: &str, device: &str| {
-            dir(&format!("class/video4linux/{n}"));
-            std::os::unix::fs::symlink(s.join(device), s.join(format!("class/video4linux/{n}/device"))).unwrap();
-            identity(&s.join(format!("class/video4linux/{n}"))).unwrap()
-        };
-        assert_eq!(node("video2", &webcam), ("usb-046d-085e-A1B2_C3D4".to_owned(), false));
-        assert_eq!(node("video6", &webcam), ("usb-046d-085e-A1B2_C3D4".to_owned(), false));
-        assert_eq!(node("video4", &twin), ("usb-046d-085e-port-3-2".to_owned(), false));
-        assert_eq!(node("video8", &laptop), ("usb-046d-085e-0001".to_owned(), true));
-        assert_eq!(node("video1", "devices/platform/soc/384000000.isp"), ("platform-384000000.isp".to_owned(), true));
+        assert!(Layout::of(false, 640, 481, 0).is_ok(), "YUYV takes pixels in pairs across only");
+        // A frame cut short is an error, never a picture with white below.
+        let yuyv_2x2 = Layout::of(false, 2, 2, 8).unwrap();
+        assert!(yuyv(&[16, 128, 235, 128, 0, 0, 0, 0, 81, 90], yuyv_2x2, Yuv::BT601).is_err());
+        assert!(nv12(&[16, 16, 16, 16, 128], Layout::of(true, 2, 2, 0).unwrap(), Yuv::BT601).is_err());
+        // (Its last row needn't have its padding.)
+        assert!(yuyv(&[16, 128, 235, 128, 0, 0, 0, 0, 81, 90, 81, 240], yuyv_2x2, Yuv::BT601).is_ok());
     }
 
     #[test]
-    fn the_stand_in_streams() {
-        // (Set for this process only: no real camera is opened.)
-        unsafe { std::env::set_var("OLO_CAMERA_FAKE", "1") };
-        assert_eq!(cameras().first().map(|c| c.id.as_str()), Some(FAKE));
-        let mut cam = open(None, (320, 240)).unwrap();
-        assert_eq!(cam.format, "fake");
-        let t = Instant::now();
-        let a = cam.frame().unwrap();
-        let b = cam.frame().unwrap();
-        assert_eq!(a.bgra.len(), 320 * 240 * 4);
-        assert_ne!(a.bgra, b.bgra, "it moves");
-        assert!(t.elapsed() >= Duration::from_millis(60), "paced: {:?}", t.elapsed());
+    fn picks_the_nearest_size() {
+        let sizes = [(1920, 1080), (1280, 720), (640, 480), (320, 240)];
+        assert_eq!(pick(&sizes, (640, 480)), (640, 480));
+        assert_eq!(pick(&sizes, (600, 400)), (640, 480));
+        assert_eq!(pick(&sizes, (4000, 3000)), (1920, 1080));
+        assert_eq!(pick(&[], (640, 480)), (640, 480));
     }
 
     #[test]
