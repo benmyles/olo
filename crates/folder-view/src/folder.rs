@@ -4189,7 +4189,8 @@ mod tests {
     #[test]
     fn a_folders_menu_pastes_into_it() {
         use super::{clipboard_items, paste_place};
-        let dir = crate::fs::testing::fresh_test_dir("olo-tracker-paste-into");
+        let scratch = crate::test_dir::new("paste-into-");
+        let dir = scratch.path().to_owned();
         std::fs::create_dir(dir.join("Pictures")).unwrap();
         std::fs::write(dir.join("notes.txt"), "x").unwrap();
         let (folder, file) = (crate::fs::entry(&dir.join("Pictures")).unwrap(), crate::fs::entry(&dir.join("notes.txt")).unwrap());
@@ -4201,7 +4202,6 @@ mod tests {
         assert!(of_folder.find_action("paste-into").is_some_and(|a| a.enabled) && of_folder.find_action("paste").is_none(), "a folder's menu has no Paste into Folder");
         assert!(menu(std::slice::from_ref(&file), true).find_action("paste").is_some_and(|a| a.enabled), "a file's menu has no Paste");
         assert!(menu(std::slice::from_ref(&folder), false).find_action("paste-into").is_some_and(|a| !a.enabled), "offered with nothing to paste");
-        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]
@@ -4260,7 +4260,8 @@ mod tests {
     #[test]
     fn local_path_resolution_distinguishes_dirs_hidden_files_and_missing() {
         use super::{LocalResolution, resolve_local_path};
-        let dir = crate::fs::testing::fresh_test_dir("olo-tracker-addr-resolve");
+        let scratch = crate::test_dir::new("addr-resolve-");
+        let dir = scratch.path();
         let sub = dir.join("sub");
         std::fs::create_dir(&sub).unwrap();
         let vis = dir.join("readme.txt");
@@ -4272,7 +4273,6 @@ mod tests {
         assert!(matches!(resolve_local_path(&vis), Ok(LocalResolution::File { hidden: false, .. })));
         assert!(matches!(resolve_local_path(&hid), Ok(LocalResolution::File { hidden: true, .. })));
         assert!(matches!(resolve_local_path(&dir.join("nope")), Ok(LocalResolution::Missing)));
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -4406,7 +4406,8 @@ mod tests {
         use super::{AddressOutcome, PathResolveJob, resolve_and_verify};
         use olo_files::progress::CancelWake;
 
-        let dir = crate::fs::testing::fresh_test_dir("olo-tracker-verify-listing");
+        let scratch = crate::test_dir::new("verify-listing-");
+        let dir = scratch.path().to_owned();
         let good = dir.join("readable");
         let locked = dir.join("locked");
         std::fs::create_dir(&good).unwrap();
@@ -4465,7 +4466,6 @@ mod tests {
             std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
             assert!(matches!(out_no_exec, AddressOutcome::Error(_)), "mode-0444 populated directory must fail strict verification instead of appearing empty");
         }
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

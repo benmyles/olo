@@ -25350,10 +25350,9 @@ focusing the view as a whole, whose first element is its root: given
 there, the list never had it (request 89, path-click: Armada's file
 managers showed their selection in the colour of a list without the
 keyboard, and the arrows went nowhere). Its tests run in the
-crate they test (`jato test -p olo-folder-view`); Tracker's own tests
-make their folders with `olo_folder_view::fs::testing::fresh_test_dir`
-(feature `testing`, a dev-dependency). The words its windows say are
-gathered from it as from an app (`tools/dev/words`).
+crate they test (`jato test -p olo-folder-view`). Both Tracker and
+Folder View use `tools/dev/test_dir.rs` for private test folders.
+`tools/dev/words` gathers Folder View's words as it does for an app.
 
 On olo-kit. Every window is its own view on a looper of its own
 (`FolderWin`, `Desktop`, `InfoWin`, `FindWin`, `GoToWin`, `StatusWin`,
