@@ -1241,7 +1241,7 @@ impl Drop for Children {
 
 fn fixture(case: &str) {
     if !Path::new("/usr/bin/rex").is_file() {
-        eprintln!("skipping live app reconnect test: /usr/bin/rex unavailable");
+        eprintln!("not tried: /usr/bin/rex is missing");
         return;
     }
     if std::env::var("OLO_REX_RECONNECT_CASE").as_deref() != Ok(case) {

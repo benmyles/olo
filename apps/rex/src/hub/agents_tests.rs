@@ -49,7 +49,7 @@ async fn until<T>(what: &str, mut read: impl FnMut() -> Option<T>) -> T {
 fn the_app_shows_and_asks_what_a_hosts_service_says() {
     const CASE: &str = "OLO_REX_AGENTS_CASE";
     if !Path::new("/usr/bin/rex").is_file() {
-        eprintln!("skipping: /usr/bin/rex unavailable");
+        eprintln!("not tried: /usr/bin/rex is missing");
         return;
     }
     // (Run again in an account of its own: a home, a runtime folder and
@@ -235,7 +235,7 @@ fn shown_names(hub: &Arc<RexHub>, host_key: &str) -> Vec<String> {
 fn the_app_follows_the_server_its_control_is_on() {
     const CASE: &str = "OLO_REX_AGENTS_TWO_SERVERS";
     if !Path::new("/usr/bin/rex").is_file() {
-        eprintln!("skipping: /usr/bin/rex unavailable");
+        eprintln!("not tried: /usr/bin/rex is missing");
         return;
     }
     if std::env::var_os(CASE).is_none() {
