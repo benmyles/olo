@@ -6063,13 +6063,13 @@ hands both to app_server, so clients never see the sockets disappear.
 
 **The displays' modes at a restart** (`display.keep_modes` in
 app_server.json, or `OLO_KEEP_MODES=1`; off unless set, until tried on
-the real displays). As ever, app_server opens each GPU with every
-connector switched off (Smithay's `reset_state`, which leaves out a
-CRTC already off: apple-drm refuses one on an unplugged port that
-still remembers a mode, [smithay/README.md](../smithay/README.md)) and
-modesets each display from dark, and the app_server going puts back
-the state it found: each display dark a second or two, twice, at every
-upgrade.
+the real displays). By default, the outgoing app_server restores the state it
+found. The new app_server switches off every connector and sets the
+mode on each display. Each step can blank the screen for a second or
+two. Smithay's `reset_state` skips a CRTC only when both `ACTIVE` and
+`MODE_ID` read zero. If either value is missing or the read fails, it
+resets the CRTC. See [the apple-drm case](../smithay/README.md).
+
 Kept, in Olo's Smithay (`backend::drm::keep_current_modes`): the
 device isn't reset, only its cursor and overlay planes switched off in
 a commit that needs no modeset (refused, it's reset as ever); a surface

@@ -224,14 +224,8 @@ impl AtomicDrmDevice {
         // A crtc without a connector has no mode, we also need to reset that.
         // Otherwise the commit will not be accepted.
         //
-        // Olo: only a CRTC that is on or still holds a mode goes in the
-        // commit. Naming one that is already off changes nothing, but the
-        // driver still checks it, and apple-drm refuses a CRTC that a
-        // commit doesn't modeset while its port is unplugged and the driver
-        // still remembers a mode for it ("disconnected but no modeset").
-        // The kernel's console sets that mode when a compositor lets go of
-        // the display after a monitor was unplugged. The next app_server's
-        // reset was refused, it gave up the display, and the session ended.
+        // On an unplugged port, apple-drm can reject a commit that names
+        // an idle CRTC without setting a mode. That ends the session on restart.
         for crtc in res_handles.crtcs() {
             let mode_prop = prop_mapping
                 .crtc_prop_handle(*crtc, "MODE_ID")
@@ -239,11 +233,15 @@ impl AtomicDrmDevice {
             let active_prop = prop_mapping
                 .crtc_prop_handle(*crtc, "ACTIVE")
                 .expect("Unknown property ACTIVE");
-            if crtc_is_off(&self.fd, *crtc, active_prop, mode_prop) {
-                continue;
-            }
-            req.add_property(*crtc, active_prop, property::Value::Boolean(false));
-            req.add_property(*crtc, mode_prop, property::Value::Unknown(0));
+            reset_crtc(
+                *crtc,
+                active_prop,
+                mode_prop,
+                self.fd.get_properties(*crtc),
+                |id, prop, value| {
+                    req.add_raw_property(id.into(), prop, value);
+                },
+            );
         }
         self.fd
             .atomic_commit(AtomicCommitFlags::ALLOW_MODESET, req)
@@ -351,16 +349,59 @@ impl Drop for AtomicDrmDevice {
     }
 }
 
-/// Olo: whether `crtc` is off and holds no mode, its `ACTIVE` and `MODE_ID`
-/// both 0 as the kernel has them now. A CRTC whose properties can't be read
-/// counts as on.
-fn crtc_is_off(fd: &DrmDeviceFd, crtc: crtc::Handle, active: property::Handle, mode: property::Handle) -> bool {
-    let Ok(props) = fd.get_properties(crtc) else {
-        return false;
-    };
-    let (handles, values) = props.as_props_and_values();
-    let value = |prop: property::Handle| handles.iter().position(|&h| h == prop).map(|i| values[i]);
-    value(active) == Some(0) && value(mode) == Some(0)
+// Skip a CRTC only when the kernel confirms that it is off and has no mode.
+// If the read fails or either property is missing, send both reset writes.
+fn reset_crtc(
+    crtc: crtc::Handle,
+    active: property::Handle,
+    mode: property::Handle,
+    properties: std::io::Result<impl IntoIterator<Item = (property::Handle, property::RawValue)>>,
+    mut write: impl FnMut(crtc::Handle, property::Handle, property::RawValue),
+) {
+    let mut active_value = None;
+    let mut mode_value = None;
+    if let Ok(properties) = properties {
+        for (handle, value) in properties {
+            if handle == active {
+                active_value = Some(value);
+            } else if handle == mode {
+                mode_value = Some(value);
+            }
+        }
+    }
+    if (active_value, mode_value) == (Some(0), Some(0)) {
+        return;
+    }
+    write(crtc, active, 0);
+    write(crtc, mode, 0);
+}
+
+#[test]
+fn reset_request_omits_only_idle_crtcs() {
+    use drm::control::from_u32;
+
+    let active = from_u32(1).unwrap();
+    let mode = from_u32(2).unwrap();
+    let other = from_u32(3).unwrap();
+    let mut writes = Vec::new();
+    for (id, read) in [
+        (10, Ok(vec![(active, 1), (mode, 42)])),
+        (11, Ok(vec![(mode, 0), (other, 7), (active, 0)])),
+        (12, Ok(vec![(mode, 0), (active, 1)])),
+        (13, Ok(vec![(other, 0), (mode, 42), (active, 0)])),
+        (14, Ok(vec![(active, 0)])),
+        (15, Ok(vec![(mode, 0)])),
+        (16, Err(std::io::ErrorKind::NotFound.into())),
+    ] {
+        reset_crtc(from_u32(id).unwrap(), active, mode, read, |crtc, prop, value| {
+            writes.push((u32::from(crtc), prop, value));
+        });
+    }
+    let expected: Vec<_> = [10, 12, 13, 14, 15, 16]
+        .into_iter()
+        .flat_map(|id| [(id, active, 0), (id, mode, 0)])
+        .collect();
+    assert_eq!(writes, expected);
 }
 
 // Add all properties of given handles to a given drm resource type to state.
