@@ -24730,8 +24730,8 @@ Give --window ID and a field to find with --name, --role or --match.
 No shown editable field matches.
 화면에 표시된 편집 가능한 필드 중 일치하는 것이 없습니다.
 
-No match. The accessibility bus names the focused field “{}”.
-일치하는 항목이 없습니다. 접근성 버스에서 포커스가 있는 필드의 이름은 “{}”입니다.
+No shown editable field matches. The focused field is named “{}”.
+화면에 표시된 편집 가능한 필드 중 일치하는 것이 없습니다. 포커스가 있는 필드의 이름은 “{}”입니다.
 
 Focus an editable text field on the Agent Screen, then check again.
 에이전트 화면에서 편집 가능한 텍스트 필드에 포커스를 놓고 다시 확인하세요.

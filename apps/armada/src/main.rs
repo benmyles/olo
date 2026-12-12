@@ -4661,7 +4661,7 @@ impl ArmadaApp {
                 let detail;
                 let why = match (report.reason, &report.focused_name) {
                     (Some(Refusal::NoMatch), Some(name)) => {
-                        detail = olo_kit::tr!("No match. The accessibility bus names the focused field “{}”.", name);
+                        detail = olo_kit::tr!("No shown editable field matches. The focused field is named “{}”.", name);
                         detail.as_str()
                     }
                     (Some(Refusal::Unsupported), _) => olo_kit::tr!("Update Olo on the host to use guarded fills."),

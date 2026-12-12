@@ -186,7 +186,7 @@ fn chrome_fill_refuses_two_fields_with_the_same_displayed_name() {
 fn chrome_fill_reports_the_focused_label_and_keeps_the_value_private() {
     chrome_fill(
         "label",
-        r#"<label>Account address<input id="email" type="email" placeholder="Your work email" value="private@example.invalid"></label>"#,
+        r#"<label><svg width="16" height="16"><title>Envelope</title></svg>Account address<input id="email" type="email" placeholder="Your work email" value="private@example.invalid"></label>"#,
         Some(serde_json::json!({"confirmed": 0, "reason": "no_match", "focused_name": "Account address"})),
     );
 }
@@ -297,16 +297,23 @@ fn chrome_fill(tag: &str, field: &str, refusal: Option<serde_json::Value>) {
     let content = window.content.unwrap();
     run(&["click", "form", &(content.x + content.width / 2).to_string(), &(content.y + content.height / 2).to_string()]);
     wait_for_window("Garden focused - Google Chrome");
-    let request = serde_json::json!({
+    let mut request = serde_json::json!({
         "find": { "window": window.id, "name": "Your work email", "role": "TextInput" },
         "actor": "@dana"
     });
-    let request = request.to_string();
-    let probe = ["fill-target", "form", &request];
+    let args = request.to_string();
+    let probe = ["fill-target", "form", &args];
     if let Some(expected) = refusal {
         let result = command().args(probe).output().unwrap();
         assert_eq!(result.status.code(), Some(olo_screen_fill_wire::REFUSED_EXIT));
-        assert_eq!(serde_json::from_slice::<serde_json::Value>(&result.stdout).unwrap(), expected);
+        let report = serde_json::from_slice::<serde_json::Value>(&result.stdout).unwrap();
+        assert_eq!(report, expected);
+        if let Some(name) = report["focused_name"].as_str() {
+            request["find"]["name"] = name.into();
+            let target: Target = serde_json::from_str(&run(&["fill-target", "form", &request.to_string()])).unwrap();
+            assert_eq!(target.name, name);
+            run(&["fill-end", "form", &target.guard]);
+        }
         return;
     }
     let target: Target = serde_json::from_str(&run(&probe)).unwrap();

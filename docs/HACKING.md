@@ -47057,6 +47057,7 @@ in it is a fixture, a demo or a painted stand-in):
   editor's own placeholder ahead of a tooltip or an icon alone.
   A text input with suggestions can appear as an editable combo box.
   Its HTML tag and input type identify it as a text or search field.
+  An explicit ARIA combo box keeps the role `ComboBox`.
   Each editor counts once. Two matches still refuse the fill, even when
   one has focus. The helper never matches a field by its value.
 
@@ -47071,11 +47072,11 @@ in it is a fixture, a demo or a painted stand-in):
   with a fixed reason and the count the compositor confirmed it
   dispatched. `--json` gives the reason code in `reason` and the count in
   `confirmed`. When a name search fails and the only focused editor has
-  a different AT-SPI name, `no_match` includes that name in
-  `focused_name`. Only the probe can report it. A reader that receives
-  an unfamiliar reason still records
-  a refusal and keeps its confirmed count. When the compositor loses a
-  reply, the last character's delivery is unknown. When the CLI loses the daemon's whole reply,
+  a different name, `no_match` includes the name to try with `--name`
+  in `focused_name`. Only the probe can report it. A reader that receives
+  an unfamiliar reason still records a refusal and keeps its confirmed
+  count. When the compositor loses a reply, the last character's
+  delivery is unknown. When the CLI loses the daemon's whole reply,
   `confirmed` is `null`. Older daemons, helpers and compositors refuse
   guarded fills.
   `olo-screen type NAME --stdin` types

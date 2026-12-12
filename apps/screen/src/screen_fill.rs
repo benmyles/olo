@@ -1,5 +1,5 @@
 //! The daemon's guarded fill helper. Only the final command reads stdin.
-//! An unsuccessful name search can report the focused editor's AT-SPI name.
+//! An unsuccessful name search can report the focused editor's name.
 
 use std::{
     io::Read,
@@ -20,12 +20,6 @@ use crate::{
 };
 
 const IPC_WAIT: Duration = Duration::from_secs(2);
-
-#[derive(Default)]
-pub(super) struct Fields {
-    pub labels: Vec<FieldLabel>,
-    pub focused_name: Option<String>,
-}
 
 fn label(text: &str) -> String {
     text.chars().filter(|c| !c.is_control()).take(240).collect()
@@ -138,16 +132,17 @@ fn target(screen: &Screen, find: Option<&Find>) -> Result<Target, Report> {
         _ => return Err(Report::refused(Refusal::Unsupported)),
     };
     let result = (|| {
-        let fields = labels_of(screen, window, &windows).map_err(Report::refused)?;
-        let field = matching_field(&fields.labels, find).map_err(|reason| {
+        let labels = labels_of(screen, window, &windows).map_err(Report::refused)?;
+        let field = matching_field(&labels, find).map_err(|reason| {
             let mut report = Report::refused(reason);
-            if reason == Refusal::NoMatch
-                && let Some(want) = find.and_then(|f| f.name.as_deref())
-                && let Some(name) = fields.focused_name.as_deref()
-                && fields.labels.iter().filter(|f| f.focused).count() == 1
-            {
+            if reason == Refusal::NoMatch && let Some(want) = find.and_then(|f| f.name.as_deref()) {
+                let mut focused = labels.iter().filter(|field| field.focused);
                 let want = plain(want);
-                if !plain(name).contains(&want) && !fields.labels.iter().any(|f| f.name.as_ref().is_some_and(|text| plain(text).contains(&want))) {
+                if let Some(name) = focused.next().and_then(|field| field.name.as_deref())
+                    && focused.next().is_none()
+                    && !name.trim().is_empty()
+                    && !labels.iter().any(|field| field.name.as_ref().is_some_and(|text| plain(text).contains(&want)))
+                {
                     report.focused_name = Some(label(name));
                 }
             }
@@ -162,10 +157,10 @@ fn target(screen: &Screen, find: Option<&Find>) -> Result<Target, Report> {
     result
 }
 
-fn labels_of(screen: &Screen, window: &WindowInfo, windows: &[WindowInfo]) -> Result<Fields, Refusal> {
+fn labels_of(screen: &Screen, window: &WindowInfo, windows: &[WindowInfo]) -> Result<Vec<FieldLabel>, Refusal> {
     let pid = window.pid.and_then(|pid| u32::try_from(pid).ok()).ok_or(Refusal::WindowUnidentified)?;
     if let Some(labels) = window.surface.and_then(|surface| olo_kit::commands::field_labels(pid, surface)) {
-        return Ok(Fields { labels, focused_name: None });
+        return Ok(labels);
     }
     // AT-SPI only names toplevels. No position, size or PID by itself
     // can bind a field in another window of the same program.

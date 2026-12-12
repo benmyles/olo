@@ -6671,7 +6671,9 @@ their host's"):
   static children carried the text. All three icon cases exposed
   the field's placeholder in `GetAttributes`. A datalist changed
   the role to `combo box` while keeping `tag=input` and
-  `text-input-type=email`. Set `OLO_TEST_SCREEN_BUNDLE` to the Agent Screens
+  `text-input-type=email`. Without a type, Chrome reported
+  `text-input-type=text`. Only an explicit ARIA combo box had
+  `xml-roles=combobox`. Set `OLO_TEST_SCREEN_BUNDLE` to the Agent Screens
   bundle's `bin` directory and `OLO_TEST_CHROME` to the Google
   Chrome executable to run
   `jato test -p olo-screen --test screens_state_isolation -- --ignored`.

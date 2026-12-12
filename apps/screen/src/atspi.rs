@@ -14,8 +14,6 @@ use olo_kit::commands::{FieldLabel, UiNode, WindowTree};
 use olo_screen_fill_wire::Refusal;
 use zbus::{blocking::Connection, zvariant::OwnedObjectPath};
 
-use crate::screen_fill::Fields;
-
 const ACCESSIBLE: &str = "org.a11y.atspi.Accessible";
 const COMPONENT: &str = "org.a11y.atspi.Component";
 const TEXT: &str = "org.a11y.atspi.Text";
@@ -165,7 +163,7 @@ fn frames(c: &Connection, pid: u32) -> Option<Vec<Ref>> {
 /// this process has one toplevel on the screen. The compositor pins its
 /// keyboard focus before this read and checks it again afterwards. Chrome
 /// under Wayland does not report ACTIVE on its AT-SPI frame.
-pub fn field_labels(address: &str, pid: u32, title: &str) -> Result<Fields, Refusal> {
+pub fn field_labels(address: &str, pid: u32, title: &str) -> Result<Vec<FieldLabel>, Refusal> {
     let c = a11y_at(address).ok_or(Refusal::AccessibilityUnavailable)?;
     let frames = frames(&c, pid).ok_or(Refusal::WindowUnidentified)?;
     let reports = frames
@@ -179,7 +177,7 @@ pub fn field_labels(address: &str, pid: u32, title: &str) -> Result<Fields, Refu
         .ok_or(Refusal::FieldReadFailed)?;
     let mut left = MAX_NODES;
     let selected = select_fill_frame(&reports, title, |index| focused_editor_under(&c, &frames[index], 0, &mut left).ok_or(Refusal::FieldReadFailed))?;
-    let mut fields = Fields::default();
+    let mut fields = Vec::new();
     field_labels_under(&c, &frames[selected], 0, &mut left, &mut fields).ok_or(Refusal::FieldReadFailed)?;
     Ok(fields)
 }
@@ -238,71 +236,105 @@ fn a_guarded_fill_requires_one_showing_frame_with_the_window_title() {
 
 /// Chrome can name a field after an SVG's title inside its label. The
 /// screen tree uses the label's own text and skips the icon. Only read
-/// static text from a wrapping label on the same connection.
-fn wrapping_label(c: &Connection, node: &Ref, left: &mut usize, name: String) -> Option<String> {
+/// static text from a wrapping label on the same connection. A failed
+/// read stops the probe. A label with only an icon has empty text.
+fn wrapping_label(c: &Connection, node: &Ref, left: &mut usize) -> Option<Option<String>> {
     const LABELLED_BY: u32 = 2;
     let relations: Vec<(u32, Vec<Ref>)> = call(c, node, ACCESSIBLE, "GetRelationSet", &())?;
     let mut labels = relations.iter().filter(|(kind, _)| *kind == LABELLED_BY).flat_map(|(_, refs)| refs);
-    let Some(label) = labels.next() else { return Some(name) };
+    let Some(label) = labels.next() else { return Some(None) };
     if labels.next().is_some() || label.0 != node.0 || call::<String>(c, label, ACCESSIBLE, "GetRoleName", &())? != "label" {
-        return Some(name);
+        return Some(None);
     }
     let children: Vec<Ref> = call(c, label, ACCESSIBLE, "GetChildren", &())?;
     if !children.contains(node) {
-        return Some(name);
+        return Some(None);
     }
     let mut words = Vec::new();
     for child in children.iter().filter(|child| *child != node) {
         *left = left.checked_sub(1)?;
         if child.0 != node.0 {
-            return Some(name);
+            return Some(None);
         }
         match call::<String>(c, child, ACCESSIBLE, "GetRoleName", &())?.as_str() {
             "image" | "icon" => {}
             "static" => words.push(property::<String>(c, child, ACCESSIBLE, "Name")?),
-            _ => return Some(name),
+            _ => return Some(None),
         }
     }
-    Some(words.join(" "))
+    Some(Some(words.join(" ")))
 }
 
-/// Match the field that Chrome's screen tree names, using only the
-/// editor's AT-SPI metadata. A datalist changes its role to combo box.
-fn editor(c: &Connection, node: &Ref, focused: bool, left: &mut usize, fields: &mut Fields) -> Option<()> {
-    let kind: String = call(c, node, ACCESSIBLE, "GetRoleName", &())?;
-    let (mut role, _) = role(&kind);
-    if !matches!(role.as_str(), "TextInput" | "PasswordInput" | "MultilineTextInput" | "ComboBox") {
-        return Some(());
+/// Chrome reports both a datalist and an explicit ARIA combo box as
+/// "combo box". Only the latter has xml-roles=combobox.
+fn editor_role(kind: &str, tag: &str, input_type: &str, xml_roles: &str) -> Option<&'static str> {
+    match kind {
+        "password text" => return Some("PasswordInput"),
+        "combo box" if tag == "input" && matches!(input_type, "text" | "email" | "search" | "tel" | "url") => {}
+        "entry" | "text" | "text box" => {}
+        _ => return None,
     }
+    Some(match (tag, xml_roles.split_ascii_whitespace().next(), input_type) {
+        ("input", Some("combobox"), _) if kind == "combo box" => "ComboBox",
+        ("input" | "textarea", Some("textbox"), _) => "TextInput",
+        ("input" | "textarea", Some("searchbox"), _) | ("input", _, "search") => "SearchInput",
+        ("textarea", _, _) => "MultilineTextInput",
+        _ => "TextInput",
+    })
+}
+
+fn editor_name<'a>(raw: &'a str, source: &str, placeholder: &'a str, label: Option<&'a str>) -> &'a str {
+    let name = label.unwrap_or(raw).trim();
+    let placeholder = placeholder.trim();
+    if !placeholder.is_empty() && (name.is_empty() || source == "tooltip") { placeholder } else { name }
+}
+
+#[test]
+fn chrome_fields_match_the_names_and_roles_in_the_screen_tree() {
+    let email = "Your work email";
+    for (raw, source, label, expected) in [
+        ("", "", None, email),
+        ("Envelope", "related-element", Some(""), email),
+        ("Enter an address", "tooltip", None, email),
+        ("Envelope Address", "related-element", Some("Address"), "Address"),
+        ("Work", "attribute", None, "Work"),
+    ] {
+        assert_eq!(editor_name(raw, source, email, label), expected, "{raw:?}");
+    }
+    for (kind, tag, input_type, aria, expected) in [
+        ("combo box", "input", "text", "", Some("TextInput")),
+        ("combo box", "input", "email", "", Some("TextInput")),
+        ("combo box", "input", "text", "combobox", Some("ComboBox")),
+        ("combo box", "input", "search", "", Some("SearchInput")),
+        ("entry", "input", "search", "", Some("SearchInput")),
+        ("entry", "input", "search", "textbox", Some("TextInput")),
+        ("entry", "input", "text", "searchbox", Some("SearchInput")),
+        ("entry", "textarea", "", "", Some("MultilineTextInput")),
+        ("password text", "input", "password", "", Some("PasswordInput")),
+        ("combo box", "input", "number", "", None),
+        ("combo box", "input", "password", "", None),
+        ("combo box", "other", "text", "", None),
+    ] {
+        assert_eq!(editor_role(kind, tag, input_type, aria), expected, "{kind} {tag} {input_type} {aria}");
+    }
+}
+
+fn editor(c: &Connection, node: &Ref, focused: bool, left: &mut usize, fields: &mut Vec<FieldLabel>) -> Option<()> {
+    let kind: String = call(c, node, ACCESSIBLE, "GetRoleName", &())?;
     let attrs: HashMap<String, String> = call(c, node, ACCESSIBLE, "GetAttributes", &())?;
     let attr = |key: &str| attrs.get(key).map(String::as_str).unwrap_or_default();
-    let input = attr("tag") == "input";
-    if role == "ComboBox" {
-        role = match (input, attr("text-input-type")) {
-            (true, "email" | "text" | "tel" | "url") => "TextInput".into(),
-            (true, "search") => "SearchInput".into(),
-            _ => return Some(()),
-        };
-    }
-    let mut name: String = property(c, node, ACCESSIBLE, "Name")?;
-    if focused && !name.trim().is_empty() {
-        fields.focused_name = Some(name.clone());
-    }
-    if input || attr("tag") == "textarea" {
-        let source = attr("name-from");
-        if source == "related-element" {
-            name = wrapping_label(c, node, left, name)?;
-        }
-        let placeholder = attr("placeholder").trim();
-        if (name.trim().is_empty() || source == "tooltip") && !placeholder.is_empty() {
-            name = placeholder.to_owned();
-        }
-    }
-    fields.labels.push(FieldLabel { role, name: (!name.is_empty()).then_some(name), focused });
+    let tag = attr("tag");
+    let Some(role) = editor_role(&kind, tag, attr("text-input-type"), attr("xml-roles")) else { return Some(()) };
+    let raw: String = property(c, node, ACCESSIBLE, "Name")?;
+    let source = attr("name-from");
+    let html = matches!(tag, "input" | "textarea");
+    let label = if html && source == "related-element" { wrapping_label(c, node, left)? } else { None };
+    let name = if html { editor_name(&raw, source, attr("placeholder"), label.as_deref()) } else { &raw };
+    fields.push(FieldLabel { role: role.to_owned(), name: (!name.is_empty()).then(|| name.to_owned()), focused });
     Some(())
 }
 
-fn field_labels_under(c: &Connection, node: &Ref, depth: usize, left: &mut usize, fields: &mut Fields) -> Option<()> {
+fn field_labels_under(c: &Connection, node: &Ref, depth: usize, left: &mut usize, fields: &mut Vec<FieldLabel>) -> Option<()> {
     if *left == 0 || depth > MAX_DEPTH {
         return None;
     }

@@ -8242,7 +8242,7 @@ Update Olo on the host to use guarded fills.
 Press Esc to close the pop-up, then fill again.
 Give --window ID and a field to find with --name, --role or --match.
 No shown editable field matches.
-No match. The accessibility bus names the focused field “{}”.
+No shown editable field matches. The focused field is named “{}”.
 Focus an editable text field on the Agent Screen, then check again.
 More than one field matches.
 Close the app’s other windows on the Agent Screen, then check again.

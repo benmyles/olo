@@ -62,7 +62,7 @@ pub struct Target {
 pub struct Report {
     pub confirmed: usize,
     pub reason: Option<Refusal>,
-    /// AT-SPI's name for the one focused editor when a name search missed.
+    /// The name to try when a search missed and one editor has focus.
     /// The caller sees it. History and the audit log keep the reason alone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub focused_name: Option<String>,

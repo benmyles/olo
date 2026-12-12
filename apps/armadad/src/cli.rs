@@ -757,7 +757,7 @@ fn print_screen_fill(report: &FillReport, json: bool) -> i32 {
     if json {
         println!("{}", serde_json::json!(report));
     } else if let (Some(FillRefusal::NoMatch), Some(name)) = (report.reason, &report.focused_name) {
-        eprintln!("No match. The accessibility bus names the focused field “{name}”. Confirmed characters: {}.", report.confirmed);
+        eprintln!("No shown editable field matches. The focused field is named “{name}”. Confirmed characters: {}.", report.confirmed);
     } else if let Some(reason) = report.reason {
         eprintln!("{} Confirmed characters: {}.", reason.words(), report.confirmed);
     } else {

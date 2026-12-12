@@ -24970,8 +24970,8 @@ Indica --window ID y el campo que buscas con --name, --role o --match.
 No shown editable field matches.
 Ningún campo visible y editable coincide.
 
-No match. The accessibility bus names the focused field “{}”.
-No hay coincidencias. El bus de accesibilidad llama «{}» al campo que tiene el foco.
+No shown editable field matches. The focused field is named “{}”.
+Ningún campo visible y editable coincide. El campo que tiene el foco se llama «{}».
 
 Focus an editable text field on the Agent Screen, then check again.
 Enfoca un campo de texto editable en la pantalla de agente y vuelve a comprobarlo.

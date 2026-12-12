@@ -24730,8 +24730,8 @@ Give --window ID and a field to find with --name, --role or --match.
 No shown editable field matches.
 沒有符合條件的可見且可編輯欄位。
 
-No match. The accessibility bus names the focused field “{}”.
-找不到相符項目。輔助使用匯流排將目前焦點所在的欄位命名為「{}」。
+No shown editable field matches. The focused field is named “{}”.
+沒有符合條件的可見且可編輯欄位。目前焦點所在的欄位名稱是「{}」。
 
 Focus an editable text field on the Agent Screen, then check again.
 請在代理螢幕上將焦點移到可編輯的文字欄位，然後重新檢查。
