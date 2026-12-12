@@ -2035,6 +2035,7 @@ pub struct Settings {
     /// the system's services) running there (`olo_system::cores`;
     /// Preferences ▸ Performance ▸ Scheduler). On by default.
     pub keep_core: bool,
+    #[serde(default = "TerminalSettings::deserialized_omitted")]
     pub terminal: TerminalSettings,
     pub security: SecuritySettings,
     pub ai: AiSettings,
@@ -2911,10 +2912,19 @@ pub struct TerminalSettings {
     /// The chosen tab of a group is filled with a dimmed shade of the
     /// group's colour, not the terminal's ground (Preferences ▸ Terminal
     /// ▸ Appearance; on by default).
-    pub tint_chosen_tab: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tint_chosen_tab: Option<bool>,
 }
 
 impl TerminalSettings {
+    fn deserialized_omitted() -> Self {
+        Self { tint_chosen_tab: None, ..Self::default() }
+    }
+
+    pub fn tint_chosen_tab(&self) -> bool {
+        self.tint_chosen_tab.unwrap_or(true)
+    }
+
     /// Keep It Going's message, unless the person changed it.
     pub const KEEP_GOING_SAYS: &str = "Please continue";
 
@@ -2939,7 +2949,7 @@ impl Default for TerminalSettings {
             font_weight: TermFontWeight::Normal,
             font_style: String::new(),
             sudo_window: true,
-            tint_chosen_tab: true,
+            tint_chosen_tab: Some(true),
         }
     }
 }

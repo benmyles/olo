@@ -3962,7 +3962,7 @@ fn main() {
             prs: HashMap::new(),
             worktrees_at: olo_protocol::TerminalSettings::default().worktrees,
             keep_going_says: olo_protocol::TerminalSettings::KEEP_GOING_SAYS.into(),
-            tint_tabs: olo_protocol::TerminalSettings::default().tint_chosen_tab,
+            tint_tabs: olo_protocol::TerminalSettings::default().tint_chosen_tab(),
             look_chosen: None,
             look_changes: 0,
             look_waiting: None,
@@ -4065,7 +4065,7 @@ fn main() {
             }
             proxy.send(AgentContext { groups: s.terminal.agent_context, titles: s.terminal.agent_titles, screens: s.terminal.agent_screens });
             proxy.send(KeepGoingSays(s.terminal.keep_going_says().to_owned()));
-            proxy.send(TintTabs(s.terminal.tint_chosen_tab));
+            proxy.send(TintTabs(s.terminal.tint_chosen_tab()));
             proxy.send(repos::WorktreesAt(s.terminal.worktrees));
             proxy.send(LookSaid(s.terminal.look, s.terminal.sudo_window, cached.as_ref().expect("font prepared").clone()));
         });

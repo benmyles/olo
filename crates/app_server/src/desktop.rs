@@ -399,6 +399,7 @@ fn pointer_theme_id(id: &str) -> &str {
 }
 
 fn normalize_loaded_settings(settings: &mut Settings) {
+    settings.terminal.tint_chosen_tab.get_or_insert(true);
     adopt_old_app_ids(settings);
     settings.tiling.upgrade();
     settings.migrate();
@@ -531,6 +532,7 @@ fn keep_brightness(settings: &mut Settings, current: &Settings) {
 /// honoring an explicit `false` (including Preferences' Defaults) and
 /// defaulting first-load to `false`.
 fn keep_omitted_rex_settings(settings: &mut Settings, current: &Settings) {
+    settings.terminal.tint_chosen_tab.get_or_insert_with(|| current.terminal.tint_chosen_tab());
     if settings.chrome.omitted.0 {
         settings.chrome.use_installed = current.chrome.use_installed;
         settings.chrome.omitted.0 = false;
@@ -2984,6 +2986,29 @@ mod settings_tests {
         let mut off = serde_json::to_value(&current).unwrap();
         off["keyboard"]["drag_windows"] = serde_json::json!("off");
         assert_eq!(set(off), olo_protocol::DragKey::Off);
+    }
+
+    #[test]
+    fn an_older_client_keeps_the_terminal_tab_colour_choice() {
+        let defaults = serde_json::to_value(Settings::default()).unwrap();
+        let mut off = defaults.clone();
+        off["terminal"]["tint_chosen_tab"] = false.into();
+        let mut old = off.clone();
+        old["terminal"].as_object_mut().unwrap().remove("tint_chosen_tab");
+        let mut current: Settings = serde_json::from_value(old.clone()).unwrap();
+        normalize_loaded_settings(&mut current);
+        assert_eq!(current.terminal.tint_chosen_tab, Some(true));
+        let mut older = old.clone();
+        older.as_object_mut().unwrap().remove("terminal");
+        for (wire, expected) in [(&off, false), (&old, false), (&older, false), (&defaults, true), (&off, false)] {
+            let request = serde_json::json!({ "type": "set_settings", "settings": wire });
+            let olo_protocol::Request::SetSettings { settings: mut next } = serde_json::from_value(request).unwrap() else {
+                panic!("expected SetSettings");
+            };
+            keep_omitted_rex_settings(&mut next, &current);
+            assert_eq!(serde_json::to_value(&next).unwrap()["terminal"]["tint_chosen_tab"], expected);
+            current = next;
+        }
     }
 
     #[test]
