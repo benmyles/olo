@@ -19951,7 +19951,20 @@ line, before its last, says how long each part took. What is kept:
   the next release builds from nothing. One release at a time has it
   (QEMU's lock; the script checks first). A build that fails with the
   cache in use says so in the log, and `--from-nothing` empties the two
-  Jato caches first.
+  Jato caches first. The log records Jato's `stored_bytes` and
+  `limit_bytes` before and after both builds, even if one fails. The disk
+  usage includes the indexes too.
+- **Host programs**. Rex, DiskBackup, Token Pool and Armada build
+  programs for x86_64 and aarch64 Linux. If a nested Cargo command fails
+  or leaves a missing or empty executable, the build stops with the
+  package, target and Cargo's diagnostics (`tools/carried.rs`).
+  Pre-push runs `tools/dev/carried-build-check` when the push changes one
+  of the four build scripts, `tools/carried.rs` or the check itself. It
+  tries all three failures and removes the two generated files to check
+  that Cargo replaces them. Without Zig, Rex builds its Rust-only helper
+  and the other three omit their host programs. For a local check, set
+  `OLO_REX_LINK_SKIP`, `OLO_DISKBACKUP_HOST_SKIP`, `OLO_POOL_HOST_SKIP`
+  and `OLO_ARMADAD_SKIP` to skip the host builds.
 - **The limits** (request 84): olo-crash's own, which the script writes
   as numbers, each named by its constant (`crates/release`'s test
   `the_release_machines_limits_are_olo_crashs` fails where they differ):
@@ -34790,11 +34803,9 @@ what it does today:
   both (about 600 kB each). The targets are in `rust-toolchain.toml`,
   so rustup fetches them. The folders it is built from are named as
   anybody's in it (`--remap-path-prefix`): no path of the builder's
-  computer goes to a host, and a test says so. A helper that can't be
-  built is left out with a warning, and hosts of its kind go without
-  (`OLO_REX_LINK_SKIP` builds without any). The build's name
-  (`link::ID`, a hash of what is carried) is in the file's name on the
-  host.
+  computer goes to a host, and a test says so. Without Zig, Rex builds
+  the Rust-only helper. Set `OLO_REX_LINK_SKIP` to omit both helpers.
+  The file name on the host includes `link::ID`, a hash of both helpers.
 - *Run on this computer too* (`activity_watch::local_helper_path`): a
   local host runs the same carried build, written out under the cache
   (`~/.cache/olo/rex-link/olo-rex-link-ID-MACHINE`), never a file named

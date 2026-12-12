@@ -1236,6 +1236,26 @@ longer needed?"):
   file system's (Linux allows a clone across mounts of one btrfs since
   5.18), so a cache and a target there share their blocks.
 
+### A carried program missing from OUT_DIR (2026-12-12, release-cache)
+
+On a partial restore, Jato left out a build script's copy in `OUT_DIR`
+when its bytes matched a compiler output due for a rebuild. Cargo still
+treated the script as fresh, so `include_bytes!` failed with ENOENT.
+
+Jato's lead reproduced this on 0.22.41. Keep the `cargo:rerun-if-changed`
+line in `tools/carried.rs` until a Jato with the fix is installed. It
+makes Cargo run the script again if either host program is missing.
+Cargo dates its result from the start of the script. Give the outputs
+the same date (`run/invoked.timestamp`), or Cargo runs the script on
+every build. `tools/dev/carried-build-check` checks both cases.
+
+A nested Cargo error used to leave an empty file and a warning. That
+explains the two aws-lc-sys warnings for Armada in the second build of
+v2026.12.12. The same six files went missing in the fifth build with
+both caches well below their budgets. The release log now records
+Jato's `stored_bytes` and `limit_bytes` before and after both builds.
+The disk usage from `du` includes the index too.
+
 ### Jato's record of a build doesn't hold after a build script's nested Cargo (2026-12-10, release-fast)
 
 A build script that runs Cargo itself (`crates/armadad-carried`,
