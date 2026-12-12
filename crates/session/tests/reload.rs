@@ -12,7 +12,7 @@ use std::{
 use olo_protocol::services::{Ask, Said, socket_path};
 
 #[path = "../../../tools/dev/test_dir.rs"]
-mod test_dir;
+pub mod test_dir;
 
 const HANG_GUARD: Duration = Duration::from_secs(75);
 
