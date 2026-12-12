@@ -12939,6 +12939,25 @@ isn't reachable on Apple Silicon. app_server keeps each display's level in
 kept, every display starts at full brightness. Brightness belongs to
 app_server: `SetSettings` keeps its own copy of these levels.
 
+Two built-in panels (the AYN Thor's DSI-1 and DSI-2) each have a
+backlight, and sysfs doesn't say which is whose: each sits under its
+DSI host (`ae94000.dsi.0`), not under a `cardN-CONNECTOR`. Every
+backlight was taken for the one panel's, so both screens' sliders moved
+the first by name. A udev rule names each one's connector and marks the
+main panel's, the one the brightness keys drive:
+
+```text
+SUBSYSTEM=="backlight", KERNEL=="ae96000.dsi.0", ENV{OLO_CONNECTOR}="DSI-2", ENV{OLO_INTERNAL}="1"
+SUBSYSTEM=="backlight", KERNEL=="ae94000.dsi.0", ENV{OLO_CONNECTOR}="DSI-1"
+```
+
+`olo_system::backlight` reads them from udev's database
+(`/run/udev/data/+backlight:NAME`): `internal` is the marked one,
+`for_connector` finds each panel's by `OLO_CONNECTOR`, and every other
+panel, however many (`other_panel`: built in, a backlight of its own,
+while another is marked), is set as an external display is (`power::is_internal` is false
+for it, read once per connector). Without the rule nothing changes.
+
 Hardware is touched only when app_server is the session
 (`Backend::IS_SESSION`), from a worker thread: the backlight through
 logind `SetBrightness` (no root needed), USB monitors, the inhibitor,
