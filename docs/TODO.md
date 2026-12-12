@@ -13,6 +13,45 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 16:31 UTC, 2026-12-12: search on the shortcuts sheet and in Keyboard Preferences, and smaller groups (pull request #22)
+
+- The Keyboard Shortcuts sheet opens with a search field that has the
+  keyboard. Typing narrows the cards to rows whose name, keys or card
+  title match; a word with a minus before it leaves rows out. Esc clears
+  the search, then closes the sheet. Preferences ▸ Keyboard ▸ Shortcuts
+  has the same field above its list.
+- The three big groups (Windows with 62 shortcuts, Arranging with 34,
+  Workspaces with 31) are fifteen groups of a dozen at most, the same on
+  the sheet and in Preferences, in all 13 languages.
+- On top of the contributor's four commits, ours: Add a Second Key
+  applies only while the shortcut last changed is still among the
+  results; shortcuts left off the sheet stay off it when searched; each
+  title is measured beside its keys so neither is cut; the journal
+  pictures show whole windows.
+- I read the merge and the follow-ups whole and opened every picture,
+  and the stacked merge equals the reviewed one outside the files the
+  gathered work changed. The pull request agent's runs: the changed
+  packages' tests, clippy, the layout lint with tiles, and the search
+  tried live in English and German. The gate before the push runs every
+  test from an empty build.
+
+### 16:31 UTC, 2026-12-12: the layout check tests itself in a private folder (LINT-SELFTEST-PRIVATE)
+
+- Under a private `TSESSION_DIR` four of `tools/dev/ui-lint`'s 50
+  self-tests failed, each for a reason in the self-test and none in the
+  lint. The SIGTERM check now reads the socket's path from
+  `.armada-lint/sock`, where armada-lint writes the shortened one. The
+  SIGKILL check matches agents by their whole command. The SIGSEGV
+  fixture writes its report under a state folder of its own. The "app
+  can't reach its daemon" case wraps `olo-armada` with a socket that
+  isn't there.
+- The builder's run: 46 of 50 before, 50 of 50 after, in a private
+  session folder. I read the commit whole. Self-test only: the lint and
+  the apps are unchanged.
+- The older case, a daemon lost after the app had connected, has no
+  check of its own now: it ends "still connecting after 40 s" and is not
+  linted either way.
+
 ### 16:12 UTC, 2026-12-12: olo-kit-base's tests no longer take each other's child processes or judge by the clock (KITBASE-REAP-RACE)
 
 - `restore::tests::inherited_children_are_reaped` waited on every child
@@ -17435,12 +17474,32 @@ spaces when another filter changes. Four tests, each failing on main
   even with a private `TMPDIR` and `XDG_CACHE_HOME`, so the layout lint,
   Disk Backup's and Weather's tests write there. builder-22, after its
   three.
-- **Four of the layout check's self-tests fail under a private
-  `TSESSION_DIR` (LINT-SELFTEST-PRIVATE)**: the SIGTERM check waits for
-  a socket path that armada-lint shortens, the SIGKILL check sees no
-  agents, the SIGSEGV report is looked for under the wrong state folder,
-  and the unreachable Fleet case gets "still connecting". 46 of 50 pass.
-  builder-23, in work.
+- **A backup that could read none of its sources saves an empty snapshot
+  (P2-BACKUP-EMPTY)**: when every source is missing, or vanishes or
+  refuses to be listed after the plan was made, Disk Backup saves a
+  snapshot with nothing in it, and repeated ones can age the last useful
+  copy out of what is kept (`keep::to_forget`, from the desktop service
+  and from the host). Fail before saving with every failure named,
+  forget nothing, count a readable empty folder as read, and leave older
+  records with no paths out of the count without deleting them.
+  builder-20, after P2-BACKUP-MOUNTS.
+- **A Codex agent at work reads Idle from its screen alone
+  (CODEX-QUEUED-IDLE)**: in all four of Codex's views the upper rule
+  over the input field stops `codex_at_work`
+  (`crates/agent-screen/src/lib.rs:163`), so the screen reads Idle while
+  "Working" shows; the engine corrects it from the open turn in the
+  conversation record. Tests first (four views read Working from the
+  screen alone), then look for the edit hint directly above the field's
+  upper rule, keep the boundary for older output, and check an idle
+  screen that quotes the hint higher up still reads Idle. Stand-in only.
+  builder-18, after CODEX-QUEUED-HINT.
+- **The palette offers no focus commands when no window is focused (P3,
+  PALETTE-FOCUS-NO-WINDOW)**: with nothing focused the compositor's keys
+  still act (directional focus searches from the active display's
+  centre; Next and Previous focus the first tile when two or more are
+  tiled), but Palette disables focus and swap alike. Offer the focus
+  commands then and keep swaps off. Seen with pull request #22, which
+  kept the old behaviour.
 - **Tracker wraps `Archive.desktop` as `Archive.deskto` and `p`** (P3,
   seen with pull request #21): a name's last letter goes to a line of
   its own. Break before the extension or keep at least a few letters
