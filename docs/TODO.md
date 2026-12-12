@@ -13,6 +13,25 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 06:39 UTC, 2026-12-12: Two leads can keep messaging each other (request 182)
+
+- Ben, 2026-12-11 8:08 PM, asked for the rule that stops messages
+  between two leads after 20 to be removed. The daemon refused the 21st
+  message between two projects' leads until a person wrote to either,
+  which left a lead unable to tell another that the work it was waiting
+  for had ended.
+- The count, its inbox queries and its line in `oa --help`, the
+  developers' notes and the skill are gone. Who may write across
+  projects hasn't changed: a lead to another project's lead, checked on
+  the sender and on the recipient the daemon resolves, so a reply can't
+  get round it.
+- Checked: builder-15's cross-project test now exchanges 64 messages,
+  reads each from the recipient's inbox and checks both projects' events
+  and the audit log (on main it was refused at message 21); the two
+  packages' tests and clippy. I read the change, searched the tree for
+  what was left of the rule (nothing), and ran the test and the two
+  packages' tests myself.
+
 ### 03:22 UTC, 2026-12-12: Face unlock installs on Debian and Ubuntu (pull request #33)
 
 - Preferences' Face Unlock could not install where PAM's modules are in
