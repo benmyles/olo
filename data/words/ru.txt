@@ -26096,4 +26096,4 @@ Click a row to show its tab.
 Нажмите на строку, чтобы показать вкладку.
 
 Olo approved an unlock request without asking.
-Olo одобрила запрос на разблокировку без подтверждения.
+Olo одобрил запрос на разблокировку без подтверждения.
