@@ -7489,18 +7489,24 @@ to the workspace's packages that use it: `cargo test -p taffy` is
 refused, and vendor/README.md puts each patch's test in olo-interface),
 runs those packages' fast tests, and the live tests
 of the modules that changed, saying what it ran and why: **each in one
-run for all the packages** (`jato test --no-fail-fast -p A -p B …`),
+run per workspace** (`jato test --no-fail-fast -p A -p B …`),
 never a run a package (each builds with its own features, so what they
 share was compiled fourteen times over, one after another: Ben,
-2026-12-01, "it should do all in parallel"). Live — a real
-server, helper, daemon or desktop, rendering, a codec, a machine-wide read
-— is marked out of a package's default run:
+2026-12-01, "it should do all in parallel"). The tool runs changes in
+`tools/armada-elevation` separately with
+`--manifest-path tools/armada-elevation/Cargo.toml` and keeps testing
+other workspaces if one fails. `tools/dev/test-changed --self-test`
+checks the commands on a made-up tree without building anything.
+
+A live test needs a real server, helper, daemon or desktop, renders
+output, uses a codec or reads machine state. This marker keeps it out
+of the package's default run.
 
 ```rust
 #[ignore = "live: rex, a real server over sockets"]
 ```
 
-so `jato test -p PACKAGE` is the fast tests alone (Ben, the same evening:
+`jato test -p PACKAGE` runs the fast tests alone (Ben, the same evening:
 "we shouldn't be doing a full suite of live tests each time, we should
 only run live tests for the changed area -- always focused"). A live
 test that can't be tried where it runs returns early, passing, with a
