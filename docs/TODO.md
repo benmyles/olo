@@ -13,7 +13,42 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
-### 15:22 UTC, 2026-12-12: Tab Bundles, stage 1: parts 1 to 5a of 8 (request 185)
+### 15:59 UTC, 2026-12-12: Outside pull request #20: Terminal's chosen tab in its group's colour, and Rename Tab
+
+- A group's chosen tab is tinted with a dimmed shade of the group's
+  colour (Preferences ▸ Terminal ▸ "Fill the chosen tab with its group's
+  colour", on by default), and Rename Tab… gives a tab a name that stays
+  until it is cleared. Names are kept through an upgrade and in the
+  saved layout.
+- Ours on top: a Rename Tab left untouched keeps following the program's
+  title even when the program changed it while the dialog was open (a
+  pure function with its test, which fails on the contributor's
+  comparison); the tint choice survives an older client saving settings;
+  group titles stay readable and a chosen tab that blends in gets a
+  mark; the Preferences pane fits; the live check runs in a private
+  session and waits on window changes and paints.
+- Checked: I read the whole branch and opened its pictures in light,
+  dark and night at 1x, 1.5x and 2x; all 13 catalogs carry the eight new
+  keys.
+
+### 15:59 UTC, 2026-12-12: Outside pull request #44: the file index leaves out network and FUSE drives
+
+- The Palette's file index walked into cloud drives and network shares
+  under home. A frozen server then held the walk, and with it suspend.
+  The index now reads the mount table once a walk and leaves out network
+  mounts, autofs triggers and every FUSE mount below home before it
+  opens or stats them; home itself stays searchable, and Tracker's Find
+  still searches such a drive when asked.
+- The index walks by itself now, with its own reading of ignore rules.
+  Ours on top: a test that watches a stand-in drive for opens (none),
+  and one that checks five ignore-rule cases agree with the old walker,
+  on the first walk and on a change.
+- Not tested on our hardware: the contributor's report that suspend no
+  longer hangs on a MacBook. My call, Ben's to overrule: all FUSE and
+  network mounts are out of the automatic index. Left, queued below:
+  Disk Backup, Find and Rex's move repair near such mounts.
+
+### 15:59 UTC, 2026-12-12: Tab Bundles, stage 1: parts 1 to 5b of 8 (request 185)
 
 - Ben's request 185: put a group's tabs away in a list. Stage 1 is the
   server's part. Nothing of it shows to a person until all eight parts
@@ -32,9 +67,18 @@ something nobody here has is in "Blocked", with what it waits for.
   and the panel read button, heading and scroll bar colours from
   `olo_theme::controls`; the kit's fifteen headless pictures are
   pixel-identical before and after.
-- Checked: I read every line of the five parts and their pictures. Left:
-  5b (the seat and display path, a cancelled Twitcher), 5c (the window
-  menu), parts 6 to 8.
+- Part 5b: while the panel has the keyboard the frame is the keyboard's
+  target, so the client that was in front gets no keys and no clipboard;
+  a key that opens a row is held back through its release. The strip and
+  panel are painted on a worker at the display's scale. Twitcher
+  previews a bundled window without bringing it out; only a finished
+  switch does. The Close Window shortcut does nothing on the panel, a
+  close asked for by window id still reaches that window's program, and
+  when the window carrying the panel closes its mate comes out with the
+  keyboard. Next Tab and Previous Tab step through the bundle and the
+  exposed tabs; Ctrl+Page Down and Up stay the app's.
+- Checked: I read every line of the six parts and their pictures. Left:
+  5c (the window menu, the live trial, pictures), parts 6 to 8.
 
 ### 15:22 UTC, 2026-12-12: 1Password: Approve Without Asking answers the unlock action only (request 169)
 
@@ -87,11 +131,16 @@ something nobody here has is in "Blocked", with what it waits for.
   workspace pictures use the same frame.
 - Armada's Show button and the hidden count sit on one baseline with
   Dismiss Item at every scale.
-- Left, queued below: the layout check cannot open Armada's Section menu
-  in a vertical third (a person can), and the notice's button in Italian
-  and Dutch.
+- The layout check could not open Armada's Section menu in a vertical
+  third (P3-SECTION-MENU). No product fault: the check had just clicked
+  the Agent tab 2.7 pt from where Section then appeared, and the kit
+  drops a second press that close on a control that changed under the
+  pointer. The check now moves to the field's arrow, waits for the app's
+  drawing and presses once. A modelled case fails the old driver alone.
+- Left, queued below: the notice's button in Italian and Dutch, and four
+  of the check's own self-tests under a private folder.
 
-### 15:22 UTC, 2026-12-12: Rex's live tests really run, and Rex's tests keep to private folders (TMPDIR-4, REX-LIVE-WRAPPERS, P2-REX-FD-LEFT)
+### 15:59 UTC, 2026-12-12: Rex's and Phone's live tests really run, and Rex's tests keep to private folders (TMPDIR-4, REX-LIVE-WRAPPERS, REX-REMOTE, P2-REX-FD-LEFT)
 
 - 23 live Rex tests started their ignored child without `--ignored`; the
   child ran nothing, exited 0, and the parent passed. Each now passes
@@ -103,8 +152,25 @@ something nobody here has is in "Blocked", with what it waits for.
   and a forced leak of one stream a switch fails it (37 grows to 42).
 - Every Rex test has a private folder on disk, and the isolated child
   reaps its agents service so nothing recreates the test's home.
+- The remote suite had the same fault: all 43 launches of its fixture
+  got "0 passed, 1 ignored" and counted as passes. Each of the 37 cases
+  now runs with `--ignored --exact` and must report one pass;
+  `tools/dev/rex-check` prints passed, failed and skipped with reasons
+  and has a strict switch for a guest. Found by running them: the
+  fixture waited for sshd's port, which can open before the pid file is
+  written; two benchmarks carried a live marker. Three cases are skipped
+  on the build host for want of `ncat` and `tc`.
+- The screen stream test judged round trips by the clock. It now reads a
+  real frame of 64 KiB or more in 32 KiB pieces and must get a plain
+  echo back between pieces, on loopback and through a 512 KiB/s relay,
+  then sees the next frame after its ack. A stand-in that never answers
+  fails at the one 75 s guard.
+- Phone's four service tests started their stand-in browser without
+  `--ignored`, so it ran nothing. They now require the child's one pass,
+  each has a private home with room for its socket, and a missing bus or
+  stand-in is printed as not tried.
 
-### 15:22 UTC, 2026-12-12: Screens and Screenshot tests keep to private folders and no longer pass or fail by the clock (TMPDIR-5, CLOCK7, SLOW-SAVED-LIST)
+### 15:59 UTC, 2026-12-12: Screens, Screenshot and Terminal tests keep to private folders and no longer pass or fail by the clock (TMPDIR-5, CLOCK7, CLOCK8, CLOCK9, SLOW-SAVED-LIST)
 
 - Agent context, Agent Screens, the screen codec, the screen pane and
   Screenshot tests each get a private folder, so two runners with the
@@ -117,6 +183,14 @@ something nobody here has is in "Blocked", with what it waits for.
   hang guards are 75 s.
 - A Screenshot test that made 1,003 synced saves (371 s on a busy host)
   makes six.
+- Six Screen Pane tests showed that nothing arrived by waiting 40 to 80
+  ms. Each now sends a status behind the live messages and requires it
+  as the very next event, or stages history through a reader that
+  signals when it asks for more (CLOCK8).
+- Terminal's sudo test let its stand-in fingerprint reader give up after
+  five timed checks, which a busy host could use up. The reader is now a
+  pipe the test answers: a match, or give up, and the test sees the
+  reader close (CLOCK9).
 
 ### 14:07 UTC, 2026-12-12: Change Harness or Model for a running agent (request 118)
 
@@ -17320,42 +17394,45 @@ spaces when another filter changes. Four tests, each failing on main
   is frozen, the fault that hung suspend through the Palette's index.
   Turning off "one filesystem" also lets it walk in. Leave out FUSE and
   network mounts before touching them, with a test that watches a
-  private folder for opens.
-- **The remote Rex suite and Phone's browser test pass without running
-  (REX-REMOTE)** (rest of REX-LIVE-WRAPPERS). All 43
-  `tools/dev/rex-check` launches of `crates/rex/tests/remote/fixture.py`
-  got "0 passed, 1 ignored" and counted as passes. In work: each of the
-  37 cases runs with `--ignored --exact` and must report one pass;
-  `rex-check` rejects an empty selection, prints passed, failed and
-  skipped with reasons, and has a strict switch that fails on any skip
-  (for a guest); the app guards print "not tried" when `/usr/bin/rex` is
-  missing. Found by running them: the fixture waited for sshd's port,
-  which can open before sshd writes its pid file (the fixture now writes
-  it); two benchmarks carried a live marker; two agents tests left their
-  services behind in the test home. Three cases are skipped on the build
-  host for want of `ncat` and `tc`. Then `apps/phone/tests/service.rs`,
-  which returns early without its bus or stand-in. builder-22.
-- **Tests that prove nothing happened by waiting a moment (CLOCK8)**:
-  `crates/screen-pane/src/stream.rs` near lines 4066, 4218, 4449, 4958,
-  5326 and 5450 use a short `recv_timeout` to show that no frame, grant
-  or chunk arrived. Replace each with a marker the reader must deliver
-  after the messages before it, or a read that signals the test.
-  builder-20, in work.
-- **Terminal's sudo test polls a file five times at 0.1 s (CLOCK9)**
-  (seen failing under load twice on 2026-12-12):
-  `apps/terminal/src/olo_sudo.rs:618` `every_way_in_at_once` got
-  `Finger(false)` for `Done(true)`; the stand-in at 495 and 550 needs an
-  explicit signal to give up. builder-20, after CLOCK8.
-- **The layout check cannot open Armada's Section menu in a vertical
-  third (P3-SECTION-MENU)** (2026-12-12, on main too).
-  `tools/dev/ui-lint --dev --no-cache --tiles --screen 2560x1600
-  --scales 1 --layouts 'a vertical third' "Armada's Settings Unread"`
-  reports "the app handled the Section click and opened no menu"; by
-  hand in a session the menu opens, and the check passes when it takes
-  pictures (it then waits for the app's drawing to reach the
-  compositor). Find what the driver does differently and fix it with a
-  run that fails before; try it once on P2-ROW-PRESS-RACE's fix, which
-  may be the cause. builder-23.
+  private folder for opens. With FIND-MOUNTS below, on one shared mount
+  list in `olo-files`. builder-20, in work.
+- **Opening Preferences ▸ Language & Region can write `locale.conf`
+  (PREFS-LOCALE-WRITE, P2)** (found 2026-12-12 from a test that wrote
+  the file). The pane's menu uses its setter as the probe for the
+  current choice (`apps/preferences/src/form.rs:470-486`), and the
+  language setter tells other programs and writes `LANGUAGE` to
+  `locale.conf`, so drawing the pane can replace a different value with
+  no click. Fix: the box reads a copy of the saved value, the write
+  happens on a change or a pressed Reset, with a test that watches the
+  private config folder; every other menu whose setter reaches a file or
+  a service is checked the same way. builder-22, in work.
+- **An Armada engine test passes by luck (ENGINE-ATTACH-LUCK)**:
+  `engine::tests::a_copy_from_any_attach_with_what_is_pushed_after_it_is_the_hosts_screen`
+  wants 5 of 20 attaches to overlap a writer and got 4 on a busy host
+  (2026-12-12). Make each attach happen at a known point of the stream.
+  builder-19, in work.
+- **One olo-kit-base test can take another's child process
+  (KITBASE-REAP-RACE)**: `restore::tests::inherited_children_are_reaped`
+  waits on every child of the test program, so
+  `words::tests::audit_keeps_paths_and_translated_status_words` got
+  `ECHILD` (2026-12-12). The reaping test moves to a child of its own;
+  `instance.rs` loses two elapsed-time checks. builder-18, in work.
+- **Tests' icon cache is shared under `/var/tmp`
+  (XDG-ICON-TEST-CACHE)**: `crates/xdg/src/svg.rs:172` chooses
+  `/var/tmp/olo-test-cache/icons` whenever `CARGO_MANIFEST_DIR` is set,
+  even with a private `TMPDIR` and `XDG_CACHE_HOME`, so the layout lint,
+  Disk Backup's and Weather's tests write there. builder-22, after its
+  three.
+- **Four of the layout check's self-tests fail under a private
+  `TSESSION_DIR` (LINT-SELFTEST-PRIVATE)**: the SIGTERM check waits for
+  a socket path that armada-lint shortens, the SIGKILL check sees no
+  agents, the SIGSEGV report is looked for under the wrong state folder,
+  and the unreachable Fleet case gets "still connecting". 46 of 50 pass.
+  builder-23, in work.
+- **Tracker wraps `Archive.desktop` as `Archive.deskto` and `p`** (P3,
+  seen with pull request #21): a name's last letter goes to a line of
+  its own. Break before the extension or keep at least a few letters
+  together.
 - **Armada's compact notice button reads as crowded in Italian and Dutch
   (P3-NOTICE-BUTTON)**: Start Fresh… is a 20 pt button centred in the 26
   pt menu bar row, 3 pt each side. `crowded_lines`
