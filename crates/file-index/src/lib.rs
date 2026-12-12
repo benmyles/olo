@@ -420,6 +420,44 @@ mod tests {
     }
 
     #[test]
+    fn ignore_rules_stay_with_the_folders_they_cover() {
+        use std::fs;
+
+        let scratch = test_dir::new("rules");
+        let home = scratch.path().join("home");
+        let mountinfo = scratch.path().join("mountinfo");
+        fs::write(&mountinfo, "").unwrap();
+        for dir in ["Notes", ".kept", "Work/.git", "Work/src/sub", "Work/target/debug", "Work/inner/.git", "Work/sibling"] {
+            fs::create_dir_all(home.join(dir)).unwrap();
+        }
+        fs::write(home.join("Notes/.gitignore"), "*.log").unwrap();
+        fs::write(home.join(".ignore"), "!.kept/").unwrap();
+        fs::write(home.join("Work/.gitignore"), "target/").unwrap();
+        fs::write(home.join("Work/src/.gitignore"), "*.log").unwrap();
+        fs::write(home.join("Work/inner/.gitignore"), "draft").unwrap();
+        for name in ["Notes/a.log", ".kept/a", "Work/src/sub/a.log", "Work/src/sub/b", "Work/target/debug/a", "Work/inner/draft", "Work/sibling/draft"] {
+            fs::write(home.join(name), "").unwrap();
+        }
+
+        let mut ix = Index { mountinfo: Some(mountinfo), ..Index::default() };
+        ix.walk(&home, &home);
+        let check = |ix: &Index| {
+            for name in ["Notes/a.log", ".kept", ".kept/a", "Work/src/sub/b", "Work/sibling/draft"] {
+                assert!(ix.files.contains(&home.join(name)), "missing {name}");
+            }
+            for name in ["Work/src/sub/a.log", "Work/target", "Work/inner/draft"] {
+                assert!(!ix.files.iter().any(|p| p.starts_with(home.join(name))), "indexed {name}");
+            }
+            assert!(!ix.folders(&home).iter().any(|p| p.starts_with(home.join("Work/target"))));
+        };
+        check(&ix);
+        for dir in ["", "Notes", "Work", "Work/src/sub", "Work/inner", "Work/sibling"] {
+            ix.changed(&home, &home.join(dir));
+        }
+        check(&ix);
+    }
+
+    #[test]
     fn the_index_leaves_out_cloud_drives_and_shares() {
         use rustix::fs::inotify::{self, CreateFlags, Reader, WatchFlags};
         use std::{fs, os::unix::fs::symlink};
