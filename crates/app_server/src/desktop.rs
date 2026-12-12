@@ -2084,10 +2084,8 @@ impl<B: Backend + 'static> AnvilState<B> {
                     // (In HDR: where SDR's white is, `power::sdr_level`.)
                     brightness: if crate::power::in_hdr(o) {
                         Some(crate::power::sdr_level(crate::color::applied(o).sdr_nits))
-                    } else if crate::power::is_internal(&o.name()) {
-                        self.power.brightness
                     } else {
-                        self.power.display_brightness(&o.name())
+                        self.power.brightness_for(&o.name())
                     },
                     number: None,
                     panel: Some(panel),
@@ -2428,12 +2426,13 @@ impl<B: Backend + 'static> AnvilState<B> {
         // was (its full-screen light at the brightness it's at, as macOS
         // keeps it), else BT.2408's 203 cd/m². At 203 the ThinkPad's OLED,
         // at full brightness in SDR (656 cd/m²), looked far dimmer in HDR.
-        let sdr_default = match (crate::power::is_internal(&output.name()), self.power.brightness, crate::color::of(output).and_then(|c| c.display.full_nits)) {
+        let level = self.power.brightness_for(&output.name());
+        let sdr_default = match (crate::power::is_internal(&output.name()), level, crate::color::of(output).and_then(|c| c.display.full_nits)) {
             (true, Some(level), Some(full)) => (full as f32 * level).clamp(crate::color::MIN_SDR_NITS, crate::color::MAX_SDR_NITS),
             _ => olo_protocol::color::SDR_NITS,
         };
         let mut sdr_nits = config.sdr_nits.unwrap_or(sdr_default);
-        if self.power.dimmed && config.hdr == Some(true) && crate::power::is_internal(&output.name()) {
+        if self.power.dimmed && config.hdr == Some(true) && self.power.default_panel(&output.name()) {
             sdr_nits = crate::power::sdr_nits_at(crate::power::sdr_level(sdr_nits) * 0.3);
         }
         let applied = crate::color::Applied { mode: config.color_mode.unwrap_or_default(), hdr: config.hdr.unwrap_or(false), sdr_nits };

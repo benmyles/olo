@@ -394,7 +394,7 @@ impl<B: Backend + 'static> AnvilState<B> {
         if self.power.brightness.is_some_and(|b| b <= TOO_DIM) {
             self.set_brightness(BRIGHTENED);
         }
-        let names: Vec<String> = self.space.outputs().map(|o| o.name()).filter(|n| !crate::power::is_internal(n)).collect();
+        let names: Vec<String> = self.space.outputs().map(|o| o.name()).filter(|n| !self.power.default_panel(n)).collect();
         for n in names {
             if self.power.display_brightness(&n).is_some_and(|b| b <= TOO_DIM)
                 && let Err(e) = self.set_output_brightness(&n, BRIGHTENED)

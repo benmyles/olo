@@ -11,11 +11,15 @@
 //! system runs on a worker thread, never the compositor's.
 
 use std::{
-    sync::mpsc::{Receiver, Sender, channel},
+    sync::{
+        Arc,
+        mpsc::{Receiver, Sender, channel},
+    },
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 use olo_protocol::{Event, PowerStatus};
+use olo_system::backlight::{Backlight, Backlights};
 use smithay::reexports::{
     calloop,
     wayland_server::{Resource, protocol::wl_surface::WlSurface},
@@ -74,7 +78,8 @@ enum Job {
         on: bool,
         lid: bool,
     },
-    Brightness(u32),
+    Brightness(Arc<Backlight>, u32),
+    Monitor(Arc<olo_system::hid_monitor::HidMonitor>, f32),
     KeyboardBacklight(u32),
     Suspend,
     Volume(f32),
@@ -85,15 +90,14 @@ enum Job {
     ToggleAirplane,
     /// Look for brightness controls for these connectors.
     FindDisplays(Vec<String>),
-    /// An external display's brightness (by connector).
-    DisplayBrightness(String, f32),
 }
 
-/// A display other than the built-in one whose brightness we set.
-#[derive(Debug, Clone, PartialEq)]
-struct External {
+/// A display with its own brightness control, separate from the default.
+#[derive(PartialEq)]
+struct DisplayLevel {
     output: String,
     level: f32,
+    control: Control,
 }
 
 /// Whether a connector is the built-in panel.
@@ -178,8 +182,10 @@ pub struct Power {
     /// IPC connections keeping the screens awake while they stay open
     /// (`Request::KeepAwake`), and why.
     pub keep_awake: Vec<(std::rc::Rc<crate::ipc::Conn>, String)>,
-    /// The real backlight (session only).
-    backlight: Option<olo_system::backlight::Backlight>,
+    /// A local rule can name the default brightness target. This does
+    /// not change which screens are physically built in.
+    primary: Option<String>,
+    backlight: Option<Control>,
     /// Perceived brightness, 0–1 (simulated when there is no backlight to drive).
     pub brightness: Option<f32>,
     /// The keyboard's backlight, and its level (simulated likewise).
@@ -210,14 +216,10 @@ pub struct Power {
     looked_away_since: Option<Instant>,
     pub(crate) dimmed: bool,
     jobs: Option<Sender<Job>>,
-    /// Displays found with a USB brightness control, and their levels
-    /// (from the worker; taken by state set-up).
-    pub displays_found: Option<calloop::channel::Channel<Vec<(String, f32)>>>,
-    externals: Vec<External>,
+    pub(crate) displays_found: Option<calloop::channel::Channel<Displays>>,
+    others: Vec<DisplayLevel>,
     /// The connectors when we last looked, and since when they are so.
     looked: (Vec<String>, Instant),
-    /// The built-in display has been set to its kept brightness.
-    internal_set: bool,
     /// A brightness changed and is yet to be saved.
     unsaved: bool,
 }
@@ -243,16 +245,14 @@ impl Power {
         } else {
             (None, Some(0.5))
         };
-        let (backlight, brightness, jobs, volume, volume_feedback, displays_found) = if is_session {
-            let backlight = olo_system::backlight::internal();
-            let brightness = backlight.as_ref().and_then(|b| b.level());
+        let (jobs, volume, volume_feedback, displays_found) = if is_session {
             let (tx, rx) = channel();
             let (feedback, feedback_rx) = calloop::channel::channel();
             let (found, found_rx) = calloop::channel::channel();
             std::thread::Builder::new().name("power".into()).spawn(move || worker(rx, feedback, found)).expect("thread");
-            (backlight, brightness, Some(tx), None, Some(feedback_rx), Some(found_rx))
+            (Some(tx), None, Some(feedback_rx), Some(found_rx))
         } else {
-            (None, Some(1.0), None, Some((0.5, false)), None, None)
+            (None, Some((0.5, false)), None, None)
         };
         Power {
             policy: if is_session { Default::default() } else { crate::power_modes::simulated() },
@@ -271,8 +271,9 @@ impl Power {
             slept: false,
             inhibitors: Vec::new(),
             keep_awake: Vec::new(),
-            backlight,
-            brightness,
+            primary: None,
+            backlight: (!is_session).then_some(Control::Simulated),
+            brightness: (!is_session).then_some(1.0),
             keyboard,
             keyboard_level,
             keyboard_was: 0.5,
@@ -287,17 +288,23 @@ impl Power {
             away_since: None,
             jobs,
             displays_found,
-            externals: Vec::new(),
+            others: Vec::new(),
             looked: (Vec::new(), Instant::now()),
-            internal_set: !is_session,
             unsaved: false,
         }
     }
 
-    /// The brightness of a display other than the built-in one, if we can
-    /// set it.
+    pub(crate) fn default_panel(&self, connector: &str) -> bool {
+        self.primary.as_deref().map_or_else(|| is_internal(connector), |name| name == connector)
+    }
+
+    pub(crate) fn brightness_for(&self, connector: &str) -> Option<f32> {
+        if self.default_panel(connector) { self.brightness } else { self.display_brightness(connector) }
+    }
+
+    /// The level of an independently controlled screen.
     pub fn display_brightness(&self, connector: &str) -> Option<f32> {
-        self.externals.iter().find(|e| e.output == connector).map(|e| e.level)
+        self.others.iter().find(|e| e.output == connector).map(|e| e.level)
     }
 
     fn send(&self, job: Job) {
@@ -308,7 +315,7 @@ impl Power {
 
     fn apply_brightness(&self, level: f32) {
         if let Some(b) = &self.backlight {
-            self.send(Job::Brightness(olo_system::backlight::to_raw(level, b.max)));
+            b.set_level(self, level);
         }
     }
 
@@ -357,14 +364,12 @@ impl Power {
 struct Worker {
     inhibitor: Option<olo_system::power::Inhibitor>,
     feedback: calloop::channel::Sender<crate::osd::Indicator>,
-    found: calloop::channel::Sender<Vec<(String, f32)>>,
-    /// External displays whose brightness we set, by connector.
-    displays: std::collections::HashMap<String, Control>,
+    found: calloop::channel::Sender<Displays>,
     /// Displays we could not read (said once).
     warned: std::collections::HashSet<std::path::PathBuf>,
 }
 
-fn worker(rx: Receiver<Job>, feedback: calloop::channel::Sender<crate::osd::Indicator>, found: calloop::channel::Sender<Vec<(String, f32)>>) {
+fn worker(rx: Receiver<Job>, feedback: calloop::channel::Sender<crate::osd::Indicator>, found: calloop::channel::Sender<Displays>) {
     // The sleep key is Olo's (power.rs `keys::SLEEP`): the Do Not Disturb
     // key of Apple's row (a Magic Keyboard's, a MacBook's own) sends it,
     // and logind would suspend on it. Held for the session (let go if
@@ -376,16 +381,16 @@ fn worker(rx: Receiver<Job>, feedback: calloop::channel::Sender<crate::osd::Indi
     // Preferences ▸ Keyboard says (power_button.rs). Held for the session.
     let _power_key =
         olo_system::power::inhibit("handle-power-key", "Olo", "Olo handles the power button (Preferences ▸ Keyboard)", true).map_err(|e| warn!("can't take the power button from logind: {e}")).ok();
-    let mut w = Worker { inhibitor: None, feedback, found, displays: Default::default(), warned: Default::default() };
+    let mut w = Worker { inhibitor: None, feedback, found, warned: Default::default() };
     while let Ok(mut job) = rx.recv() {
         // Only the newest brightness matters (a held key repeats).
         loop {
             let same = |a: &Job, b: &Job| match (a, b) {
-                (Job::Brightness(_), Job::Brightness(_)) => true,
-                (Job::DisplayBrightness(x, _), Job::DisplayBrightness(y, _)) => x == y,
+                (Job::Brightness(x, _), Job::Brightness(y, _)) => x == y,
+                (Job::Monitor(x, _), Job::Monitor(y, _)) => x == y,
                 _ => false,
             };
-            if !matches!(job, Job::Brightness(_) | Job::DisplayBrightness(..)) {
+            if !matches!(job, Job::Brightness(..) | Job::Monitor(..)) {
                 break;
             }
             match rx.try_recv() {
@@ -401,66 +406,79 @@ fn worker(rx: Receiver<Job>, feedback: calloop::channel::Sender<crate::osd::Indi
     }
 }
 
-/// How an external display's brightness is set.
+/// A write carries the device that supplied its range. A late udev
+/// record cannot redirect an already queued slider change.
+#[derive(Clone, PartialEq)]
 enum Control {
-    /// A backlight the kernel gives the connector (Apple silicon's display
-    /// controller does for a Studio Display; the monitor's own USB control
-    /// then takes the value but doesn't change the picture). Written
-    /// through logind, as the built-in one's.
-    Backlight(olo_system::backlight::Backlight),
-    /// The monitor's USB brightness control.
-    Hid(olo_system::hid_monitor::HidMonitor),
+    Backlight(Arc<Backlight>),
+    Hid(Arc<olo_system::hid_monitor::HidMonitor>),
+    Simulated,
 }
 
 impl Control {
-    fn set_level(&self, level: f32) -> Result<(), String> {
+    fn set_level(&self, power: &Power, level: f32) {
         match self {
-            Control::Backlight(b) => b.set_level(level).map_err(|e| e.to_string()),
-            Control::Hid(m) => m.set_level(level).map_err(|e| e.to_string()),
+            Self::Backlight(b) => power.send(Job::Brightness(b.clone(), olo_system::backlight::to_raw(level, b.max))),
+            Self::Hid(m) => power.send(Job::Monitor(m.clone(), level)),
+            Self::Simulated => {}
         }
     }
 }
 
-/// Find each connector's brightness control: a backlight of its own, else
-/// a USB control matched by maker.
-fn find_displays(
-    displays: &mut std::collections::HashMap<String, Control>,
-    warned: &mut std::collections::HashSet<std::path::PathBuf>,
-    send: &calloop::channel::Sender<Vec<(String, f32)>>,
+/// The worker supplies the default panel and the independent controls
+/// together. Only the power worker opens devices.
+pub(crate) struct Displays {
     connectors: Vec<String>,
-) {
-    let mut monitors = olo_system::hid_monitor::all();
-    displays.clear();
-    let mut found = Vec::new();
-    for c in connectors {
-        if let Some(b) = olo_system::backlight::for_connector(&c)
-            && let Some(level) = b.level()
-        {
-            found.push((c.clone(), level));
-            displays.insert(c, Control::Backlight(b));
-            continue;
-        }
-        let Some(maker) = olo_system::edid::for_connector(&c).map(|e| e.maker) else { continue };
-        let Some(i) = monitors.iter().position(|m| m.edid_vendor() == Some(maker.as_str())) else { continue };
-        let m = monitors.remove(i);
-        match m.level() {
-            Ok(level) => {
-                found.push((c.clone(), level));
-                displays.insert(c, Control::Hid(m));
+    primary: Option<String>,
+    backlight: Option<Control>,
+    others: Vec<DisplayLevel>,
+}
+
+impl Displays {
+    fn backlights(connectors: Vec<String>, lights: Backlights) -> Self {
+        let primary = lights.primary_connector().map(str::to_owned);
+        let present = primary.as_ref().map_or_else(|| connectors.iter().any(|name| is_internal(name)), |main| connectors.contains(main));
+        let backlight = lights.internal().filter(|b| present && b.level().is_some()).map(|b| Control::Backlight(Arc::new(b.clone())));
+        let mut others = Vec::new();
+        for name in &connectors {
+            if is_internal(name) && primary.as_ref().is_none_or(|main| main == name) {
+                continue;
             }
-            Err(e) => {
-                if warned.insert(m.path.clone()) {
+            if let Some(b) = lights.for_connector(name)
+                && let Some(level) = b.level()
+            {
+                others.push(DisplayLevel { output: name.clone(), level, control: Control::Backlight(Arc::new(b.clone())) });
+            }
+        }
+        Self { connectors, primary, backlight, others }
+    }
+
+    /// Prefer a connector's kernel backlight. On Apple silicon the
+    /// Studio Display accepts USB writes without changing the picture.
+    fn add_monitors(&mut self, warned: &mut std::collections::HashSet<std::path::PathBuf>) {
+        let mut monitors: Option<Vec<olo_system::hid_monitor::HidMonitor>> = None;
+        for name in &self.connectors {
+            if is_internal(name) || self.others.iter().any(|e| &e.output == name) {
+                continue;
+            }
+            let Some(maker) = olo_system::edid::for_connector(name).map(|e| e.maker) else { continue };
+            let monitors = monitors.get_or_insert_with(olo_system::hid_monitor::all);
+            let Some(i) = monitors.iter().position(|m| m.edid_vendor() == Some(maker.as_str())) else { continue };
+            let m = monitors.remove(i);
+            match m.level() {
+                Ok(level) => self.others.push(DisplayLevel { output: name.clone(), level, control: Control::Hid(Arc::new(m)) }),
+                Err(e) if warned.insert(m.path.clone()) => {
                     warn!(path = %m.path.display(), "can't read the display's brightness: {e} (is data/udev/70-olo-displays.rules installed?)");
                 }
+                Err(_) => {}
             }
         }
     }
-    let _ = send.send(found);
 }
 
 fn run(job: Job, w: &mut Worker) {
     use olo_system::{audio, backlight, power};
-    let Worker { inhibitor, feedback, found, displays, warned } = w;
+    let Worker { inhibitor, feedback, found, warned } = w;
     let volume_key = matches!(job, Job::Volume(_) | Job::ToggleMute);
     let r: Result<(), String> = match job {
         Job::Caffeinate { on: true, lid } => {
@@ -472,10 +490,8 @@ fn run(job: Job, w: &mut Worker) {
             *inhibitor = None;
             Ok(())
         }
-        Job::Brightness(raw) => match backlight::internal() {
-            Some(b) => b.set_raw(raw).map_err(|e| e.to_string()),
-            None => Ok(()),
-        },
+        Job::Brightness(b, raw) => b.set_raw(raw).map_err(|e| e.to_string()),
+        Job::Monitor(m, level) => m.set_level(level).map_err(|e| e.to_string()),
         Job::KeyboardBacklight(raw) => match backlight::keyboard() {
             Some(b) => b.set_raw(raw).map_err(|e| e.to_string()),
             None => Ok(()),
@@ -491,13 +507,11 @@ fn run(job: Job, w: &mut Worker) {
         Job::ToggleMicMute => audio::toggle_input_mute().map(|muted| _ = feedback.send(crate::osd::Indicator::Microphone { muted })).map_err(|e| e.to_string()),
         Job::ToggleAirplane => olo_system::rfkill::toggle_airplane().map(|on| _ = feedback.send(crate::osd::Indicator::Airplane { on })).map_err(|e| e.to_string()),
         Job::FindDisplays(connectors) => {
-            find_displays(displays, warned, found, connectors);
+            let mut result = Displays::backlights(connectors, Backlights::discover());
+            result.add_monitors(warned);
+            let _ = found.send(result);
             Ok(())
         }
-        Job::DisplayBrightness(c, level) => match displays.get(&c) {
-            Some(m) => m.set_level(level).map_err(|e| format!("{c}: {e}")),
-            None => Ok(()),
-        },
     };
     if let Err(e) = r {
         warn!("power: {e}");
@@ -684,7 +698,7 @@ impl<B: Backend> AnvilState<B> {
     }
 
     fn dim_hdr_panel(&mut self) {
-        let panel = self.space.outputs().find(|o| is_internal(&o.name()) && in_hdr(o)).cloned();
+        let panel = self.space.outputs().chain(self.mirrors.iter()).find(|o| self.power.default_panel(&o.name()) && in_hdr(o)).cloned();
         if let Some(panel) = panel {
             if let Err(e) = self.apply_color(&panel) {
                 warn!(?e, "could not adjust panel white");
@@ -740,7 +754,7 @@ impl<B: Backend> AnvilState<B> {
 
     pub fn power_status(&self) -> olo_protocol::PowerStatus {
         // (The built-in display in HDR: its brightness is SDR's white.)
-        let hdr = self.space.outputs().find(|o| is_internal(&o.name()) && in_hdr(o)).map(|o| sdr_level(crate::color::applied(o).sdr_nits));
+        let hdr = self.space.outputs().chain(self.mirrors.iter()).find(|o| self.power.default_panel(&o.name()) && in_hdr(o)).map(|o| sdr_level(crate::color::applied(o).sdr_nits));
         olo_protocol::PowerStatus {
             brightness: hdr.or(self.power.brightness),
             screen_saver: self.saver.running(),
@@ -833,7 +847,7 @@ impl<B: Backend> AnvilState<B> {
         if !self.power.panel_off {
             return;
         }
-        let internal = self.space.outputs().find(|o| is_internal(&o.name())).cloned();
+        let internal = self.space.outputs().chain(self.mirrors.iter()).find(|o| self.power.default_panel(&o.name())).cloned();
         match internal {
             Some(o) if in_hdr(&o) => self.step_sdr_white(&o, STEP),
             _ => self.set_brightness(STEP),
@@ -888,7 +902,7 @@ impl<B: Backend> AnvilState<B> {
         }
         if display_off > 0 && idle >= minutes(display_off) && !p.display_asleep {
             p.display_asleep = true;
-            p.send(Job::Brightness(0));
+            p.apply_brightness(0.0);
             if p.keyboard.is_some() {
                 p.send(Job::KeyboardBacklight(0));
             }
@@ -952,7 +966,7 @@ impl<B: Backend> AnvilState<B> {
     /// The built-in display's brightness (kept for it).
     pub fn set_brightness(&mut self, level: f32) {
         let level = level.clamp(0.0, 1.0);
-        let internal = self.space.outputs().find(|o| is_internal(&o.name())).cloned();
+        let internal = self.space.outputs().chain(self.mirrors.iter()).find(|o| self.power.default_panel(&o.name())).cloned();
         // In HDR its backlight does nothing: SDR's white, as the keys
         // move ([`sdr_level`]).
         if let Some(o) = internal.as_ref().filter(|o| in_hdr(o)) {
@@ -987,7 +1001,7 @@ impl<B: Backend> AnvilState<B> {
         }
         // Saved on the next tick (keys repeat, a slider is dragged).
         self.power.unsaved = true;
-        if is_internal(&output.name()) {
+        if self.power.default_panel(&output.name()) {
             self.set_panel_off(off_at(level));
             self.power_changed();
         }
@@ -1001,7 +1015,7 @@ impl<B: Backend> AnvilState<B> {
         if self.power.panel_off == off {
             return;
         }
-        let Some(o) = self.space.outputs().find(|o| is_internal(&o.name())).cloned() else { return };
+        let Some(o) = self.space.outputs().chain(self.mirrors.iter()).find(|o| self.power.default_panel(&o.name())).cloned() else { return };
         self.power.panel_off = off;
         info!(output = o.name(), off, "the built-in display, at the bottom of its brightness");
         self.backend_data.set_output_on(&o, !off);
@@ -1013,7 +1027,7 @@ impl<B: Backend> AnvilState<B> {
     /// with any light above the least, and the power status says the
     /// level.
     pub fn sdr_white_set(&mut self, output: &smithay::output::Output) {
-        if !is_internal(&output.name()) || !in_hdr(output) {
+        if !self.power.default_panel(&output.name()) || !in_hdr(output) {
             return;
         }
         if !off_at(sdr_level(crate::color::applied(output).sdr_nits)) {
@@ -1031,15 +1045,16 @@ impl<B: Backend> AnvilState<B> {
             self.set_sdr_level(&o, level);
             return Ok(());
         }
-        if is_internal(connector) {
+        if self.power.default_panel(connector) && self.power.brightness.is_some() {
             self.set_brightness(level);
             return Ok(());
         }
-        let Some(e) = self.power.externals.iter_mut().find(|e| e.output == connector) else {
+        let Some(e) = self.power.others.iter_mut().find(|e| e.output == connector) else {
             return Err(format!("{connector}'s brightness can't be set from here"));
         };
         e.level = level;
-        self.power.send(Job::DisplayBrightness(connector.to_owned(), level));
+        let control = e.control.clone();
+        control.set_level(&self.power, level);
         let output = self.space.outputs().chain(self.mirrors.iter()).find(|o| o.name() == connector).cloned();
         if let Some(o) = output {
             self.keep_brightness(&o, level);
@@ -1056,37 +1071,33 @@ impl<B: Backend> AnvilState<B> {
         self.power.unsaved = true;
     }
 
-    /// Every tick: notice displays coming and going, look for their
-    /// brightness controls, and give each its kept brightness.
-    fn power_displays_tick(&mut self) {
+    /// Start discovery when a display arrives, then retry on the existing
+    /// power ticks while USB devices and udev records catch up.
+    pub(crate) fn discover_brightness(&mut self) {
         let mut names: Vec<String> = self.space.outputs().chain(self.mirrors.iter()).map(|o| o.name()).collect();
         names.sort();
-        if names != self.power.looked.0 {
-            self.power.externals.retain(|e| names.contains(&e.output));
-            self.power.looked = (names.clone(), Instant::now());
-            self.apply_saver_refresh();
+        if names == self.power.looked.0 {
+            return;
         }
-        let internal = self.space.outputs().find(|o| is_internal(&o.name())).cloned();
-        if !self.power.internal_set
-            && let Some(o) = internal
-        {
-            self.power.internal_set = true;
-            let level = starting_level(self.settings.display.brightness_for(&crate::desktop::display_key(&o), &o.name()));
-            if self.power.brightness.is_some() {
-                info!(level, "built-in display brightness");
-                self.power.brightness = Some(level);
-                self.power.apply_brightness(level);
-                self.power_changed();
-            }
+        self.power.others.retain(|e| names.contains(&e.output));
+        self.power.looked = (names, Instant::now());
+        self.apply_saver_refresh();
+        self.find_brightness();
+    }
+
+    fn find_brightness(&mut self) {
+        let connectors = self.power.looked.0.clone();
+        if self.power.jobs.is_some() {
+            self.power.send(Job::FindDisplays(connectors));
+        } else {
+            let others = connectors.iter().filter(|n| !is_internal(n)).map(|name| DisplayLevel { output: name.clone(), level: 1.0, control: Control::Simulated }).collect();
+            self.displays_found(Displays { connectors, primary: None, backlight: Some(Control::Simulated), others });
         }
-        if self.power.looked.1.elapsed() <= LOOK_FOR + TICK {
-            let external: Vec<String> = names.into_iter().filter(|n| !is_internal(n)).collect();
-            if self.power.jobs.is_some() {
-                self.power.send(Job::FindDisplays(external));
-            } else {
-                // Not the session: every display pretends to have one.
-                self.displays_found(external.into_iter().map(|n| (n, 1.0)).collect());
-            }
+    }
+
+    fn power_displays_tick(&mut self) {
+        if self.power.jobs.is_some() && !self.power.looked.0.is_empty() && self.power.looked.1.elapsed() <= LOOK_FOR + TICK {
+            self.find_brightness();
         }
         if std::mem::take(&mut self.power.unsaved) {
             match &mut self.rescue {
@@ -1104,20 +1115,45 @@ impl<B: Backend> AnvilState<B> {
         }
     }
 
-    /// The worker found these USB brightness controls (connector, level).
-    pub fn displays_found(&mut self, found: Vec<(String, f32)>) {
+    /// Keep a level changed by the user during discovery. Restore saved
+    /// levels only for new controls or a changed panel assignment.
+    pub(crate) fn displays_found(&mut self, found: Displays) {
+        if found.connectors != self.power.looked.0 {
+            return;
+        }
         let mut changed = false;
-        for (name, current) in found {
-            if self.power.externals.iter().any(|e| e.output == name) {
+        if found.primary != self.power.primary || found.backlight != self.power.backlight {
+            self.set_panel_off(false);
+            self.power.primary = found.primary;
+            self.power.backlight = found.backlight;
+            self.power.brightness = None;
+            if self.power.backlight.is_some() {
+                let output = self.space.outputs().chain(self.mirrors.iter()).find(|o| self.power.default_panel(&o.name()));
+                let level = output.map(|o| starting_level(self.settings.display.brightness_for(&crate::desktop::display_key(o), &o.name())));
+                self.power.brightness = level;
+                if let Some(level) = level && !self.power.display_asleep {
+                    self.power.apply_brightness(if self.power.dimmed { level * DIM_TO } else { level });
+                }
+            }
+            self.power_changed();
+            changed = true;
+        }
+        let mut others = found.others;
+        for e in &mut others {
+            if let Some(old) = self.power.others.iter().find(|old| old.output == e.output && old.control == e.control) {
+                e.level = old.level;
                 continue;
             }
-            let Some(o) = self.space.outputs().chain(self.mirrors.iter()).find(|o| o.name() == name).cloned() else { continue };
-            let level = self.settings.display.brightness_for(&crate::desktop::display_key(&o), &name);
-            info!(display = name, current, level, "display brightness");
-            if (level - current).abs() > 0.005 {
-                self.power.send(Job::DisplayBrightness(name.clone(), level));
+            let Some(o) = self.space.outputs().chain(self.mirrors.iter()).find(|o| o.name() == e.output) else { continue };
+            let kept = self.settings.display.brightness_for(&crate::desktop::display_key(o), &e.output);
+            let level = if is_internal(&e.output) { starting_level(kept) } else { kept };
+            if (level - e.level).abs() > 0.005 {
+                e.control.set_level(&self.power, level);
             }
-            self.power.externals.push(External { output: name, level });
+            e.level = level;
+        }
+        if others != self.power.others {
+            self.power.others = others;
             changed = true;
         }
         if changed {
@@ -1239,7 +1275,7 @@ impl<B: Backend> AnvilState<B> {
         let step = |level: f32| (((level + delta) / STEP).round() * STEP).clamp(0.0, 1.0);
         let pointer = self.pointer.current_location();
         let under_output = self.space.output_under(pointer).next().cloned();
-        let internal = self.space.outputs().find(|o| is_internal(&o.name())).cloned();
+        let internal = self.space.outputs().chain(self.mirrors.iter()).find(|o| self.power.default_panel(&o.name())).cloned();
         let hdr = in_hdr;
         if let Some(o) = under_output.as_ref().filter(|o| hdr(o)) {
             return self.step_sdr_white(&o.clone(), delta);
@@ -1332,7 +1368,7 @@ mod tests {
     #[test]
     fn headless_simulates_a_backlight() {
         let p = Power::new(false);
-        assert!(p.jobs.is_none() && p.backlight.is_none());
+        assert!(p.jobs.is_none() && matches!(&p.backlight, Some(Control::Simulated)));
         // Full, like every display with no level kept.
         assert_eq!(p.status().brightness, Some(1.0));
         assert!(!p.status().caffeinated);
