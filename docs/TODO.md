@@ -13,6 +13,56 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 03:22 UTC, 2026-12-12: Face unlock installs on Debian and Ubuntu (pull request #33)
+
+- Preferences' Face Unlock could not install where PAM's modules are in
+  a folder named for the system's ABI, as on Debian and Ubuntu, and its
+  entry went after `@include common-auth`, where the password had
+  already been asked. The contributor's change finds packaged modules
+  beside the service or in `../lib/olo`, puts the entry before the
+  include, and leaves alone a camera that lights its own infrared flood.
+- On top of it: the installer looks for the folder that holds
+  `pam_unix.so` and stops before copying anything where none matches,
+  with the reason shown in Preferences in all 13 languages. A reinstall
+  moves only Olo's own marked line, before the first auth rule or the
+  common-auth include, and keeps local rules, comments, mode and owner;
+  the file is replaced whole through a temporary file. Remove needs only
+  the service, so it works after a package upgrade, and takes the module
+  out of every module folder.
+- The infrared emitter search writes no control without a first reading
+  from the camera, keeps trying after a black frame, and puts the
+  control back and stops if frames stop arriving after a write.
+- Checked in guests only, Debian 13 and Fedora 44: install, the repair
+  of an entry that sat too late, removal, and `sudo true` with the
+  password each time. Five new tests failed without their fixes and pass
+  with them. I read all 752 lines of the change. Not tried on a physical
+  infrared camera; nothing of it ran on the development host.
+- Known limits: a `/etc/pam.d` file that is a link makes install stop
+  after the copies, with an English message; an administrator's own
+  `pam_olo_face.so` line stays after Remove; a camera enrolled in bright
+  infrared light skips the emitter search until the next enrolment.
+
+### 03:22 UTC, 2026-12-12: The Token Pool's sign-in and save tests wait for the work, not for the clock (SIGNIN-CLOCK)
+
+- The first run of release v2026.12.12 failed on one test,
+  `a_sign_in_is_read_once_written_whole`: a malformed sign-in had five
+  seconds to be answered and the answer was judged against three more,
+  while the watcher was syncing a marker to a busy disk.
+- The watcher's tests now have the watcher say when it has taken a batch
+  of file events and is still waiting, so "half a sign-in doesn't end
+  the wait" is proven by that word and not by 300 ms of silence. The
+  waits use the app's own twenty minutes, so a missed close reaches the
+  75-second hang guard, which names the case, instead of being hidden by
+  the final read at expiry.
+- The save tests ask the saver thread whether it has finished its batch
+  and compare the vault's inode, instead of sleeping and reading a
+  modification time. The store's lock test lets go of the lock at the
+  waiter's first retry. The FIFO opens and renewals have the same hang
+  guard. Test folders follow `TMPDIR`.
+- The three hooks (in the watcher, the saver and `lock_within`) are
+  compiled only for tests; nothing that ships changed. I read every line
+  and ran the package's tests myself.
+
 ### 02:52 UTC, 2026-12-12: Codex's picker shortcut no longer leaves a stray 2 in the next draft
 
 - When Codex 0.177.1 offers another model, Armada presses `2` to keep
@@ -16229,6 +16279,69 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Not started (highest priority first)
 
+- **P1, FILL2: the Vault's guarded fill still refuses in Chrome on a
+  headless Agent Screen** (another project's lead, 2026-12-12 03:06 UTC,
+  on v2026.12.11.2). `oa screen fill SCREEN ITEM password --window N
+  --role TextInput --name "Your work email"` answers "No shown editable
+  field matches. Confirmed characters: 0." while `olo-screen click` with
+  the same role and name finds the field and plain typing works. The
+  field is an email input named by its placeholder, inside a label that
+  wraps an icon. Reproduced so far: the same refusal where the input
+  also has a title (Chrome gives the title as the AT-SPI name) or a
+  datalist (Chrome gives a combo box). In work.
+- **P1, RELEASE-CACHE: a release run right after another fails to
+  build** (2026-12-12 03:04 UTC, release v2026.12.12's second run). The
+  run used the kept disk's Jato caches as the first run left them (the
+  suite's at 57 of 70 GiB, the release's at 61 of 60 GiB). Many results
+  were "evicted for cache capacity", and in both builds the nested musl
+  builds of the carried host programs failed ("failed to run custom
+  build command for aws-lc-sys v0.46.0"), so `include_bytes!` of
+  olo-diskbackup-host, olo-rex-link and olo-pool-host found no file. The
+  same commit built clean 50 minutes earlier, and a third run with the
+  caches emptied (`--from-nothing`) went on. To do: reproduce with a
+  small `JATO_MAX_SIZE`; find whether eviction left a result that
+  restores without its files (then it is Jato's, with the reproduction)
+  or whether a carried build script goes on after its nested build
+  failed. Either way the three build scripts fail with their nested
+  build's own error, never leave an `env!` path with no file.
+- **LINT-EARLY: `tsession stop` ended another desktop's clients**
+  (2026-12-12). Two mounts can put different Wayland sockets at one
+  path, and stop matched clients by display name and config folder, so
+  an outer desktop's stop sent SIGTERM to three Armada clients of a
+  layout lint running beside it, which then reported three errors. In
+  work: a random ID a desktop, recorded leaders and parent links
+  checked, signals through pidfds. Found with it:
+  `tools/dev/upgrade-check`'s `nudge()` picks processes the same way and
+  signals them with `os.kill`.
+- **A racing Armada test** (2026-12-12):
+  `tree_rows::the_advanced_windows_unanswered_words_go_with_the_hosts_news`
+  (apps/armada/src/main.rs) waits for the host to receive the empty
+  Probe, but the probe's reply calls `host_heard` and can clear the
+  injected failure before the test reads the text. Seen once under load.
+  Fix the test's order, no clock.
+- **Face Unlock's Remove deletes the whole of
+  `/usr/local/share/olo/face`** with `remove_dir_all` (found while
+  integrating pull request #33). It should remove what install put there
+  and leave anything else.
+- **Dates and times aren't said the same way in every app** (found in
+  the German pictures, 2026-12-12). `crates/kit/src/when.rs` `ahead`
+  writes the month with a fixed `%b %-d`, so German Armada says "Kein
+  Kontingent mehr bis Dec 18, 3:21 AM". Armada's Activity follows the
+  Deskbar clock's 12 or 24 hour choice; Token Pool writes `%H:%M`
+  whatever that choice is. One kit road for a date and a time, in the
+  person's language and clock choice.
+- **Preferences' sidebar has one fixed width of 176**
+  (`apps/preferences/src/panel.rs`), which cuts the Russian Performance
+  row in Olo Doctor Preferences. Size it from the translated rows.
+- **Smaller things found 2026-12-11 and 12**: fold the Vault service's
+  update into the host update, so the Vault tab doesn't offer Update
+  after every Armada update; the layout lint's work folders and menu
+  sockets left behind after a job; a words item for the Power pane's
+  battery percentage forms; point the between-edits guidance at `jato
+  diag --no-fallback`; stale GPT 6.2 Sol mentions in the retired
+  pair-flow skills; whether a face unlock install should check where its
+  files came from; an agent's status note left saying idle after an
+  update.
 - **The retired reviewers' tools go** (Ben, 2026-12-07: "don't worry
   about any codex reviews -- actually remove that from the olo
   workflow/rules and instead just make the rule that the lead agent
