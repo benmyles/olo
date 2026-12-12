@@ -7331,7 +7331,7 @@ impl ArmadaEngine {
             allow_token_pool: stored.manifest.policy.allow_token_pool,
             own_server: stored.manifest.cli == CliKind::Codex,
             codex_update_check_disabled: stored.manifest.cli == CliKind::Codex,
-            codex_default_keys: codex_picker_keys == Some(true),
+            codex_default_keys: codex_picker_keys,
             hook_secs: if stored.manifest.cli == CliKind::Claude && no_hooks.is_none() { hooks::CLAUDE_PERMISSION_HOOK_SECS } else { 0 },
             brings: brings.clone().map(Box::new),
             codex_hooks: codex_hooked,

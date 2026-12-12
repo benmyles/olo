@@ -2630,7 +2630,7 @@ pub fn set_effort_command(cli: CliKind, effort: Effort) -> Option<String> {
     }
 }
 
-fn extract_numbered_options(text: &str) -> Vec<String> {
+pub(crate) fn extract_numbered_options(text: &str) -> Vec<String> {
     numbered_rows(text).into_iter().map(|(_, option)| option).collect()
 }
 

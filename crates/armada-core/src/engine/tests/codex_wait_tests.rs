@@ -770,15 +770,23 @@ fn codex_faster_model_leaves_the_composer_after_a_persons_key() {
 }
 
 // Codex 0.177.1, tui/src/chatwidget/skills.rs and tui_mode_picker.rs.
+const ABOVE: &str = "› What comes next?\n\n• Plan\n  1. Compile\n  2. Test\n  Background task 12s\n\n";
 const SKILLS: &str = "  Skills\n  Choose an action\n\n› 1. List skills\n  2. Enable/Disable Skills\n\n  enter select · esc back";
 const MODE: &str = "  TUI mode for next launch\n\n› 1. Scrollback (current)\n  2. Fullscreen\n\n  Restart to apply. Launch overrides still apply.\n  enter select · esc back";
 
 #[test]
 fn a_lead_answers_the_visible_codex_list_and_leaves_the_next_one_alone() {
-    let rig = CodexWaitPty::new(CliKind::Codex, false, SKILLS, false);
+    let screen = format!("{ABOVE}{SKILLS}");
+    assert!(olo_agent_screen::question_above(olo_agent_screen::Agent::Codex, &screen));
+    let rig = CodexWaitPty::new(CliKind::Codex, false, &screen, false);
     let id = rig.question("menu");
     assert!(!rig.answer(&id, "3").ok);
-    std::fs::write(rig.dir.join("work/menu"), SKILLS.replace("Enable/Disable Skills", "Other skills")).unwrap();
+    std::fs::write(rig.dir.join("work/menu"), screen.replace("12s", "13s")).unwrap();
+    rig.draw("menu");
+    until("a redraw above the menu", HANG_GUARD_SECS, &|| rig.visible(|s| s.contains("13s")));
+    rig.wait_for_redraw_check();
+    assert!(matches!(rig.state(), AgentState::WaitingQuestion(q) if q.question_id == id));
+    std::fs::write(rig.dir.join("work/menu"), screen.replace("Enable/Disable Skills", "Other skills")).unwrap();
     rig.draw("menu");
     until("the second list", HANG_GUARD_SECS, &|| rig.visible(|s| s.contains("Other skills")));
     assert!(!rig.answer(&id, "2").ok);
@@ -793,11 +801,22 @@ fn a_lead_answers_the_visible_codex_list_and_leaves_the_next_one_alone() {
 #[test]
 fn a_codex_confirmation_needs_the_mark_on_the_same_choice_after_the_move() {
     for (mode, keys) in [("confirm", &b"\x1b[B\r"[..]), ("replace", &b"\x1b[B"[..])] {
-        let rig = CodexWaitPty::new(CliKind::Codex, false, MODE, false);
+        let rig = CodexWaitPty::new(CliKind::Codex, false, &format!("{ABOVE}{MODE}"), false);
         let id = rig.question(mode);
         let result = rig.answer(&id, "Fullscreen");
         assert_eq!(result.ok, mode == "confirm", "{result:?}");
         assert_eq!(rig.all_queued_bytes(), keys);
+    }
+}
+
+#[test]
+fn an_unclear_codex_list_or_a_number_that_names_two_rows_gets_no_key() {
+    for menu in ["  Still in the conversation\n› 1. First\n  2. Next\n\n  enter select · esc back", "› Tell me more\n\n  Still in the conversation\n› 1. First\n  2. Next\n\n  enter select · esc back", &SKILLS.replace("List skills", "2")] {
+        let rig = CodexWaitPty::new(CliKind::Codex, false, menu, false);
+        let id = rig.question("menu");
+        let refused = rig.answer(&id, "2");
+        assert!(!refused.ok && refused.error.is_some(), "{refused:?}");
+        assert!(rig.all_queued_bytes().is_empty());
     }
 }
 

@@ -9,8 +9,8 @@ use std::time::{Duration, Instant};
 /// One budget for all the moves of an answer. A lost redraw leaves the
 /// dialog open for the person at the terminal.
 const CODEX_CHOICE_REDRAW: Duration = Duration::from_secs(2);
-const CHANGED: &str = "Codex changed the list or someone typed. Check the current choices in the terminal.";
-const UNCLEAR: &str = "I can't read one complete Codex list with a marked choice. Answer in the terminal.";
+const CHANGED: &str = "The Codex screen or its input changed. Check the choices in the agent's terminal.";
+const UNCLEAR: &str = "Armada can't read a complete Codex list with one marked choice. Answer in the agent's terminal.";
 
 /// The printed numbers matter. Disabled entries can have no shortcut,
 /// and a scrolled list can start at a number other than one.
@@ -20,6 +20,52 @@ pub(super) struct Standing {
     id: String,
     contents: String,
     taken: bool,
+}
+
+/// Look up from the foot to the first numbered choice and its own
+/// title. Stop at the preceding block. An earlier turn can quote a
+/// complete list, and its running time can change on every draw.
+fn block(screen: &str) -> Option<&str> {
+    let mut above = screen.trim_end();
+    let mut found_first = false;
+    let mut gap = 0;
+    while !above.is_empty() {
+        let (before, line) = above.rsplit_once('\n').unwrap_or(("", above));
+        let text = line.trim();
+        if !found_first {
+            found_first = text.strip_prefix("› ").unwrap_or(text).starts_with("1. ");
+        } else if text.is_empty() {
+            gap += 1;
+            if gap > 2 {
+                return None;
+            }
+        } else {
+            if title(text) {
+                return Some(&screen[above.len() - line.len()..]);
+            }
+            if text.starts_with(['›', '•', '─']) || text.split_once(". ").is_some_and(|(n, _)| n.parse::<usize>().is_ok()) {
+                return None;
+            }
+            gap = 0;
+        }
+        above = before;
+    }
+    None
+}
+
+fn title(text: &str) -> bool {
+    matches!(text,
+        "Skills" | "Select Model and Effort" | "TUI mode for next launch" | "Chat paused as a precaution"
+        | "This conversation is archived" | "Choose an import source" | "Working directory · resume"
+        | "Working directory · fork" | "Action required" | "Finish in Browser" | "Could not archive task"
+        | "Implement this plan?" | "How was this?" | "Update Model Permissions" | "Usage limit resets"
+        | "Usage" | "Plugins" | "Model providers" | "Voice settings" | "Notify when" | "Export conversation"
+        | "Edit Shortcut" | "Turn on Daybreak for your next request?" | "Right-click paste" | "Effects"
+        | "Select a status line provider" | "Select voice" | "Start preset from current settings" | "Subagents"
+        | "Worktrees" | "Where should the forked conversation run?" | "Unable to complete action" | "Copy to clipboard"
+    ) || text.starts_with("Field ") || text.starts_with("Worktree: ") || text.starts_with("Codex just got an upgrade.")
+        || text.ends_with("needs your approval.")
+        || ["Replace preset ", "Delete preset ", "Save preset "].iter().any(|s| text.starts_with(s) && text.ends_with('?'))
 }
 
 fn contents(screen: &str) -> String {
@@ -35,7 +81,9 @@ impl ArmadaEngine {
         if q.dialog.is_some() {
             return;
         }
-        let body = contents(screen);
+        let list = block(screen);
+        q.options = list.map(crate::harness::extract_numbered_options).unwrap_or_default();
+        let body = list.map(contents).unwrap_or_default();
         self.with_run(&(sess.tree_id.clone(), sess.handle.clone()), |run| {
             if let Some(old) = &run.codex_question
                 && matches!(previous, AgentState::WaitingQuestion(prev) if prev.question_id == old.id)
@@ -50,13 +98,15 @@ impl ArmadaEngine {
     }
 
     fn check_codex_keys(&self, ag: &StoredAgent) -> Result<(), &'static str> {
-        if ag.lineage.started_with.as_ref().is_some_and(|s| s.codex_default_keys && !s.entry_changed)
-            && crate::harness::codex_has_default_picker_keys(&ag.manifest, &self.store_of(&ag.manifest).codex, None)
+        let Some(start) = ag.lineage.started_with.as_ref().filter(|s| s.codex_default_keys.is_some()) else {
+            return Err("This run began before Armada recorded Codex's keys. Answer in the agent's terminal, or stop and start the agent to record the keys.");
+        };
+        if start.codex_default_keys != Some(true) || start.entry_changed
+            || !crate::harness::codex_has_default_picker_keys(&ag.manifest, &self.store_of(&ag.manifest).codex, None)
         {
-            Ok(())
-        } else {
-            Err("I can't verify the default Codex keys for this run. Answer in the terminal.")
+            return Err("Armada can't verify the default Codex keys for this run. Answer in the agent's terminal.");
         }
+        Ok(())
     }
 
     pub(super) fn answer_codex(&self, ag: &StoredAgent, id: &str, answer: &str) -> Result<(), &'static str> {
@@ -67,19 +117,27 @@ impl ArmadaEngine {
         if PersonsDialog::on_screen(CliKind::Codex, &input.text).is_some() {
             return Err("Codex needs a person at the terminal. Answer there.");
         }
-        let body = contents(&input.text);
+        let body = contents(block(&input.text).ok_or(UNCLEAR)?);
         let run_key = (m.tree_id.clone(), m.handle.clone());
-        let claimed = self.with_run(&run_key, |run| {
-            let Some(q) = &mut run.codex_question else { return false };
-            if q.terminal != sess.pty_id || q.id != id || q.contents != body || q.taken {
-                return false;
+        self.with_run(&run_key, |run| {
+            let Some(q) = &mut run.codex_question else {
+                return Err("This run has no recorded question. Check the agent's terminal.");
+            };
+            if q.terminal != sess.pty_id {
+                return Err("The agent has a new terminal. Check its current question there.");
+            }
+            if q.id != id {
+                return Err("This question has ended. Read the current question in the agent's terminal.");
+            }
+            if q.contents != body {
+                return Err("The Codex list changed. Check the choices in the agent's terminal.");
+            }
+            if q.taken {
+                return Err("Armada already took an answer to this question. Check the agent's terminal.");
             }
             q.taken = true;
-            true
-        });
-        if !claimed {
-            return Err(CHANGED);
-        }
+            Ok(())
+        })?;
         let result = choose(&sess, input, answer.trim());
         if result.is_err() {
             self.with_run(&run_key, |run| {
@@ -100,6 +158,7 @@ struct List<'a> {
 
 impl<'a> List<'a> {
     fn read(screen: &'a str) -> Result<Self, &'static str> {
+        let screen = block(screen).ok_or(UNCLEAR)?;
         let mut labels = Vec::new();
         let mut mark = None;
         let mut footer = "";
@@ -125,8 +184,8 @@ impl<'a> List<'a> {
             }
         }
         let marked = mark.ok_or(UNCLEAR)?;
-        // Only the list surfaces with known shortcuts. In particular,
-        // search and text editors may take digits as input.
+        // Codex 0.177.1. A new footer leaves the list for a person.
+        // Search and text editors can take the same digits as input.
         let standard = matches!(footer,
             "enter select · esc back" | "enter open · esc back" | "enter toggle · esc back"
             | "enter details · esc back" | "enter details · space set default · esc back"
@@ -170,7 +229,7 @@ fn choose(sess: &PtySession, mut input: InputScreen, answer: &str) -> Result<(),
         return press(sess, &input, &digit, &digit);
     }
     let mut at = list.marked;
-    let body = contents(&input.text);
+    let body = contents(block(&input.text).ok_or(UNCLEAR)?);
     let deadline = Instant::now() + CODEX_CHOICE_REDRAW;
     let (tx, events) = std::sync::mpsc::channel();
     sess.subscribe(tx);
@@ -182,7 +241,7 @@ fn choose(sess: &PtySession, mut input: InputScreen, answer: &str) -> Result<(),
             let left = deadline.checked_duration_since(Instant::now()).ok_or(CHANGED)?;
             events.recv_timeout(left).map_err(|_| "Codex didn't show the next selection. Check the mark in the terminal.")?;
             let now = sess.input_screen().ok_or(CHANGED)?;
-            if now.stamp.human_input != input.stamp.human_input || contents(&now.text) != body {
+            if now.stamp.human_input != input.stamp.human_input || contents(block(&now.text).ok_or(CHANGED)?) != body {
                 return Err(CHANGED);
             }
             let marked = List::read(&now.text)?.marked;
