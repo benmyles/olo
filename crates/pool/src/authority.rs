@@ -449,6 +449,7 @@ mod tests {
         }
     }
 
+    // Only the registering thread may open this CA. A spawn_blocking worker must use its own.
     pub(super) fn owns(dir: &Path) -> bool {
         OWNED.with_borrow(|p| p.as_deref() == Some(dir))
     }
