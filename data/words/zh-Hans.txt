@@ -25362,3 +25362,6 @@ No matching tabs
 
 Click a row to show its tab.
 点按一行即可显示对应的标签页。
+
+Olo approved an unlock request without asking.
+Olo 已自动批准解锁请求。

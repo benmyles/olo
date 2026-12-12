@@ -25362,3 +25362,6 @@ No matching tabs
 
 Click a row to show its tab.
 行をクリックするとタブが表示されます。
+
+Olo approved an unlock request without asking.
+Olo が確認せずにロック解除のリクエストを承認しました。

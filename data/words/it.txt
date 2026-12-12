@@ -25610,3 +25610,6 @@ Nessuna scheda corrispondente
 
 Click a row to show its tab.
 Fai clic su una riga per mostrare la scheda.
+
+Olo approved an unlock request without asking.
+Olo ha autorizzato lo sblocco senza chiedere conferma.

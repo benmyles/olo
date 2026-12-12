@@ -38,6 +38,12 @@ pub struct Conn {
 }
 
 impl Conn {
+    #[cfg(test)]
+    pub(crate) fn test_pair() -> (Rc<Self>, UnixStream) {
+        let (stream, peer) = UnixStream::pair().unwrap();
+        (Rc::new(Self { stream, dead: RefCell::new(false), launch: RefCell::default() }), peer)
+    }
+
     pub fn send(&self, reply: &Reply) {
         if *self.dead.borrow() {
             return;
@@ -62,6 +68,15 @@ impl Conn {
 
     pub fn is_dead(&self) -> bool {
         *self.dead.borrow()
+    }
+
+    /// The peer can close its end before the event loop reports it.
+    /// Check again before answering a password prompt on its behalf.
+    pub(crate) fn still_waiting(&self) -> bool {
+        use std::os::fd::AsRawFd;
+        let mut fd = libc::pollfd { fd: self.stream.as_raw_fd(), events: libc::POLLRDHUP, revents: 0 };
+        // SAFETY: one initialized pollfd for a live descriptor. Never wait.
+        !self.is_dead() && unsafe { libc::poll(&mut fd, 1, 0) == 0 }
     }
 
     /// Whether the process at the other end is ours, running Olo's
@@ -652,6 +667,7 @@ impl<B: Backend + 'static> AnvilState<B> {
                 | Request::UsableAreas
                 | Request::PointerDisplay
                 | Request::PowerStatus
+                | Request::ApproveOnePasswordUnlock { .. }
                 | Request::ActivationToken
                 | Request::DesktopActivationToken { .. }
                 | Request::DesktopChild { .. }
@@ -1241,6 +1257,7 @@ impl<B: Backend + 'static> AnvilState<B> {
                 Some(reply) => reply,
                 None => return None,
             },
+            Request::ApproveOnePasswordUnlock { cookie } => return self.approve_unlock(conn, &cookie.0),
             Request::AutoApproveSecret => self.auto_approve_secret(&conn),
             Request::RemoteControl { session, devices } => match conn.peer_pid().filter(|_| conn.peer_is_ours("olo-portal")) {
                 Some(pid) => {
@@ -1500,7 +1517,7 @@ fn inherited_ipc_socket() -> Option<UnixListener> {
 
 #[cfg(test)]
 mod sift_tests {
-    use std::{cell::RefCell, os::unix::net::UnixStream, rc::Rc};
+    use std::rc::Rc;
 
     use olo_protocol::SyntheticEvent as S;
 
@@ -1564,8 +1581,7 @@ mod sift_tests {
     }
 
     fn conn() -> Rc<Conn> {
-        let (ours, _theirs) = UnixStream::pair().expect("a socket pair");
-        Rc::new(Conn { stream: ours, dead: RefCell::new(false), launch: RefCell::default() })
+        Conn::test_pair().0
     }
 
     /// A named press where its window is: made, and its letting go, even

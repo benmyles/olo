@@ -4809,6 +4809,22 @@ Learned on the second pass (2026-11-20):
   person's manager for pressure (80%, 20 s); not the manager's own
   group, nor the login session's scope. Swap: nothing watched.
 
+## What polkit tells the session agent (2026-12-12)
+
+In a Fedora 44 guest with polkit 127, a test action declared
+`auth_self` for all three defaults. A local rule required
+`auth_admin` for that same action. With the session user as the only
+administrator, `BeginAuthentication` was identical apart from the
+cookie. Even the caller and subject PIDs matched. `EnumerateActions`
+still returned the three original defaults. Changing the administrator
+to root in the guest changed the identity to uid 0, confirming that
+polkit had applied the rule. The declaration and the identity list
+alone cannot distinguish those first two requests.
+
+The same guest installed `polkit-1` in `/usr/lib/pam.d`. Its
+`auth include system-auth` referred to `/etc/pam.d/system-auth`.
+Checking only one of those folders misses part of the stack.
+
 ## Fedora 44's polkit helper socket (2026-12-11)
 
 In a Fedora 44 cloud guest, `polkit-127-2.fc44.2` shipped a setuid-root

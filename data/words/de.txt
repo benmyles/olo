@@ -25605,3 +25605,6 @@ Keine passenden Tabs
 
 Click a row to show its tab.
 Klicken Sie auf eine Zeile, um den Tab anzuzeigen.
+
+Olo approved an unlock request without asking.
+Olo hat das Entsperren ohne Rückfrage genehmigt.

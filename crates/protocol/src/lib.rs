@@ -445,6 +445,11 @@ pub enum Request {
     /// Olo's Terminal (by its executable, beside app_server's) is
     /// answered, and only while it is on.
     AutoApproveSecret,
+    /// For the session's polkit agent only. The helper authenticates the
+    /// session user. The agent receives only success or refusal.
+    ApproveOnePasswordUnlock {
+        cookie: screen_fill::SecretText,
+    },
     /// Built-in display brightness, 0.0–1.0 (perceptual).
     SetBrightness {
         level: f32,

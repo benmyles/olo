@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-12
 
+### Armada keeps two rows in a horizontal third
+
+*14:31* — With both notices open, Providers keeps the sign-in warning below the controls. Providers and Status drop the list heading first, then the column titles. Agents can still read each column name in the row.
+
+![Armada keeps two rows in a horizontal third](2026-12-12/143135-armada-keeps-two-rows-in-a-horizontal-third.png)
+
 ### Deskbar’s bottom bevel
 
 *14:28* — At 1.5×, a 1600-pixel screen rounds to 1067 points. That put the bottom line of the Deskbar tile one pixel off screen (above). Counting back from the physical edge keeps the line visible (below). Both tiles are enlarged four times.
@@ -17,11 +23,6 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *14:28* — Above, Show sat two pixels lower than Dismiss Item when Status folded into the Section menu. Below, the two buttons and the count of hidden agents share a baseline. Both rows are enlarged three times.
 
 ![Level buttons under Armada’s lists](2026-12-12/142800-level-buttons-under-armada-s-lists.png)
-### Armada keeps two rows in a horizontal third
-
-*14:31* — With both notices open, Providers keeps the sign-in warning below the controls. Providers and Status drop the list heading first, then the column titles. Agents can still read each column name in the row.
-
-![Armada keeps two rows in a horizontal third](2026-12-12/143135-armada-keeps-two-rows-in-a-horizontal-third.png)
 
 ### Agent Screens keeps the screen name beside the Vault
 
@@ -45,6 +46,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *12:11* — The German Activity tab used to show “gpt…” next to “Fehlgeschlagen · 502”. The row now shows gpt-5.4-codex and 502. Its tip gives the weekday and the full status. The Time and Account headings line up with their rows at fractional scales.
 
 ![Model names in a short Token Pool window](2026-12-12/121130-model-names-in-a-short-token-pool-window.png)
+
+### A quiet note for each approved unlock
+
+*12:08* — With Approve Without Asking on, Olo can answer the 1Password unlock action for the session user. CLI and SSH agent requests still open the dialog.
+
+![A quiet note for each approved unlock](2026-12-12/120817-a-quiet-note-for-each-approved-unlock.png)
 
 ### Armada names the Codex update offer
 

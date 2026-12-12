@@ -25608,3 +25608,6 @@ No matching tabs
 
 Click a row to show its tab.
 टैब दिखाने के लिए उसकी पंक्ति पर क्लिक करें।
+
+Olo approved an unlock request without asking.
+Olo ने बिना पूछे अनलॉक करने का अनुरोध मंज़ूर किया।

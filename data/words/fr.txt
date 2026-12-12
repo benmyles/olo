@@ -25609,3 +25609,6 @@ Aucun onglet correspondant
 
 Click a row to show its tab.
 Cliquez sur une ligne pour afficher son onglet.
+
+Olo approved an unlock request without asking.
+Olo a autorisé le déverrouillage sans demander de confirmation.

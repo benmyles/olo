@@ -25610,3 +25610,6 @@ Ninguna pestaña coincide
 
 Click a row to show its tab.
 Haz clic en una fila para mostrar su pestaña.
+
+Olo approved an unlock request without asking.
+Olo aprobó una solicitud de desbloqueo sin preguntar.

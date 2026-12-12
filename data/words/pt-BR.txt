@@ -25610,3 +25610,6 @@ Nenhuma aba correspondente
 
 Click a row to show its tab.
 Clique em uma linha para mostrar a aba.
+
+Olo approved an unlock request without asking.
+O Olo aprovou uma solicitação de desbloqueio sem perguntar.

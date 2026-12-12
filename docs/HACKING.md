@@ -14491,20 +14491,26 @@ every state.
 
 ## Approving without asking (app_server approve.rs, Deskbar approve.rs)
 
-For a while (5 minutes to a day), requests that would ask for the
-account password are approved without asking: sudo in Terminal's window
-and Passwords' unlock and `op` access. Deskbar's key in the tray turns
-it on (a click: for 15 minutes, `approve::USUAL`; right-click or Olo ▸
-Approve Without Asking: the lengths) in a small window that takes the
-password; the key is gold while it is on, its tip saying until when,
-and a click (or Ask Again) turns it off.
-`Request::SetAutoApprove { minutes, password }` (`minutes: None` turns it
-off; while on, a new length needs no password) checks the password
-through PAM on a thread and replies once it has ("That password isn’t
-right."). app_server keeps the password (`Zeroizing`) only while it is
-on: the power tick ends it at its time, the lock ends it (sleeping locks
-first), and app_server's restart ends it; `PowerStatus` carries
-`auto_approve_until`. Terminal's sudo window, before showing, asks
+Deskbar's key turns on automatic approval for 5 minutes to a day.
+Terminal can then answer sudo, Passwords can unlock and allow `op`
+access, and the session agent can approve the 1Password unlock action
+(see "The polkit agent"). Click the key for 15 minutes
+(`approve::USUAL`), or choose a duration with a right-click or from
+Olo ▸ Approve Without Asking. Enter the account password in the window
+that opens. The key turns gold and its tip says when approval ends.
+Click it again or choose Ask Again to stop.
+
+For `Request::SetAutoApprove { minutes, password }`, app_server checks
+the password through PAM on a worker. A change in duration needs no
+password while approval is on. Send `minutes: None` to turn it off.
+app_server drops the password (`Zeroizing`) when approval expires,
+the user turns it off or the screen locks. It also ends approval if
+polkit rejects the stored password. Sleep locks the screen first.
+During a reload, app_server hands the remaining approval to its
+successor. Pending unlock requests end when the connection closes.
+`PowerStatus` carries `auto_approve_until`.
+
+Terminal's sudo window, before showing, asks
 `Request::AutoApproveSecret` (answered only to a peer that is Olo's
 olo-terminal, `Conn::peer_is_ours`) and gives sudo that password;
 Passwords asks `PowerStatus` (on a thread) and unlocks, or lets a
@@ -14518,8 +14524,8 @@ line), olo-sudo starts sudo with `OLO_SUDO_APPROVED`, and
 `pam_olo_face` steps aside at once (stepping aside only ever leads to
 the password, so nobody gains by setting it); the fingerprint sensor is
 held meanwhile (`sudo::Approval`), so `pam_fprintd` gives up at once;
-no window, so no security key is waited on. The polkit agent never
-approves without asking. Never test with the real PAM: debug builds take
+no window, so no security key is waited on. Use a stand-in for PAM
+when testing. Debug builds take
 `OLO_PAM_CONFDIR`/`OLO_PAM_SERVICE` (a stand-in `pam_exec` check),
 Terminal's sudo `OLO_SUDO_REAL`, and `OLO_NO_FINGERPRINT=1` leaves
 fprintd alone.
@@ -23668,7 +23674,7 @@ logind, NetworkManager, …). `olo-session` starts it only in a real
 headless sessions aren't); elsewhere it refuses to run, because it
 registers with polkitd for the whole **login session** and must never take
 over the prompts of the session it was started from. It stays resident
-(`olo_kit::stay_resident`) and opens a BAlert-style window per request
+(`olo_kit::stay_resident`) and opens a BAlert-style window for each interactive request
 (`widgets::AlertFrame`). Proving identity goes through polkit's
 `polkit-agent-helper-1` (the only thing polkitd accepts an answer from).
 Olo runs the installed helper when it belongs to root and has the
@@ -23676,6 +23682,36 @@ setuid bit. Fedora 44's polkit 127 ships that helper and leaves the
 socket off. If someone starts the socket there, Fedora's SELinux
 policy blocks authentication through its service. The setuid helper
 still works.
+
+While Approve Without Asking is on, only the session agent can ask
+app_server to approve `com.1password.1Password.unlock`. The agent checks
+that polkitd still owns its bus name, that it declares `auth_self` for
+all three defaults, and that it sent exactly one identity, the session
+user (never root). A group does not count. The CLI and SSH actions
+still open the dialog.
+
+These checks identify the action. They cannot tell which program asked.
+Where a local rule raises this id to administrator authentication and
+the session user is the machine's only administrator, the challenge
+looks the same, the person is the same and the password is the same.
+Olo then answers it.
+
+The agent keeps the request until the helper replies. It sends
+app_server only the cookie. The server checks the agent belongs to its
+own session and checks approval again before answering. If the
+`polkit-1` PAM stack uses `pam_fprintd` and the user has enrolled
+a finger, the worker tries to hold the reader without scanning, as
+Terminal does for sudo. It releases the reader when the helper ends.
+
+PAM can report progress or errors before asking for a password.
+Olo leaves these messages unanswered. It answers one hidden
+“Password:” prompt and sends the answer only to the helper. A helper
+can also report success without a prompt, for example after a face
+match. Either success finishes the request with a quiet notification.
+If the helper rejects the stored password, app_server turns off
+Approve Without Asking so another request cannot use the same failed
+answer. A refusal or a different prompt returns the request to the
+usual dialog unless polkitd cancelled it.
 
 On systems that ship the helper without the setuid bit, such as
 CachyOS with polkit 128, systemd starts a root helper for each

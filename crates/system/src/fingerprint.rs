@@ -2,6 +2,7 @@
 //! over D-Bus. `verify` blocks until a match, a failure or [`Stop`]: run it
 //! on its own thread and listen to the events it reports.
 
+use std::path::Path;
 use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
@@ -231,8 +232,32 @@ pub fn describe(result: &str) -> &'static str {
     }
 }
 
+/// Whether this service uses pam_fprintd for authentication. A local
+/// file takes precedence over the vendor file for each included service.
+pub fn pam_uses_reader(service: &str) -> bool {
+    pam_fprintd(service, [Path::new("/etc/pam.d"), Path::new("/usr/lib/pam.d")], 0)
+}
+
+fn pam_fprintd(service: &str, dirs: [&Path; 2], depth: u8) -> bool {
+    let [local, vendor] = dirs;
+    let text = match std::fs::read_to_string(local.join(service)) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => std::fs::read_to_string(vendor.join(service)),
+        result => result,
+    };
+    let Ok(text) = text else { return false };
+    text.lines().map(|l| l.split('#').next().unwrap_or_default()).any(|l| {
+        let w: Vec<&str> = l.split_whitespace().collect();
+        match w.as_slice() {
+            [kind, ..] if kind.trim_start_matches('-') == "auth" && l.contains("pam_fprintd") => true,
+            [kind, "include" | "substack", s, ..] if kind.trim_start_matches('-') == "auth" && depth < 4 => pam_fprintd(s, dirs, depth + 1),
+            ["@include", s] if depth < 4 => pam_fprintd(s, dirs, depth + 1),
+            _ => false,
+        }
+    })
+}
+
 /// The sensor, claimed and not listening, until this is dropped: so a
-/// PAM stack with pam_fprintd first (sudo's) can't have it and goes
+/// PAM stack with pam_fprintd first can't have it and goes
 /// straight on to the password.
 pub struct Held(Proxy<'static>);
 
@@ -295,6 +320,18 @@ pub fn verify(user: &str, stop: &Stop, mut on: impl FnMut(Event)) -> Result<bool
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_vendor_polkit_service_follows_the_local_auth_stack() {
+        let local = tempfile::tempdir().unwrap();
+        let vendor = tempfile::tempdir().unwrap();
+        let uses_reader = || pam_fprintd("polkit-1", [local.path(), vendor.path()], 0);
+        std::fs::write(vendor.path().join("polkit-1"), "auth include system-auth\n").unwrap();
+        std::fs::write(local.path().join("system-auth"), "auth sufficient pam_fprintd.so\n").unwrap();
+        assert!(uses_reader());
+        std::fs::write(local.path().join("polkit-1"), "auth required pam_unix.so\n").unwrap();
+        assert!(!uses_reader(), "a local service replaced the vendor stack");
+    }
 
     /// Claims the sensor, listens for a moment with no finger, stops and
     /// releases it. Needs permission to verify (root, or an active session).

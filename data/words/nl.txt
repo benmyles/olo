@@ -25605,3 +25605,6 @@ Geen overeenkomende tabbladen
 
 Click a row to show its tab.
 Klik op een rij om het tabblad te tonen.
+
+Olo approved an unlock request without asking.
+Olo heeft het verzoek om te ontgrendelen zonder te vragen goedgekeurd.

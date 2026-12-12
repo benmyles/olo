@@ -1175,6 +1175,9 @@ impl<B: Backend> AnvilState<B> {
 
     /// An IPC connection closed: what it kept awake isn't.
     pub fn ipc_closed(&mut self, conn: &std::rc::Rc<crate::ipc::Conn>) {
+        if let Some(a) = self.auto_approve.as_mut() {
+            a.cancel_unlock(conn);
+        }
         self.grabs_closed(conn);
         self.input_closed(conn);
         self.ipc.put_down.closed(conn);

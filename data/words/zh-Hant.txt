@@ -25362,3 +25362,6 @@ No matching tabs
 
 Click a row to show its tab.
 按一下某列即可顯示對應的分頁。
+
+Olo approved an unlock request without asking.
+Olo 已自動核准解鎖要求。

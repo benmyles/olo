@@ -25362,3 +25362,6 @@ No matching tabs
 
 Click a row to show its tab.
 행을 클릭하면 해당 탭이 표시됩니다.
+
+Olo approved an unlock request without asking.
+Olo가 묻지 않고 잠금 해제 요청을 승인했습니다.

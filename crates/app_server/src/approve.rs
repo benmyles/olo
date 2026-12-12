@@ -1,12 +1,9 @@
-//! Approving requests without asking, for a while (Deskbar's key, Olo ▸
-//! Approve Without Asking; `Request::SetAutoApprove`). While it is on,
-//! Terminal answers sudo's password prompt itself (it asks for the
-//! password this was turned on with, `Request::AutoApproveSecret`) and
-//! Passwords unlocks for the apps asking, each saying so in a quiet
-//! notification. Turning it on takes the account password, checked
-//! through PAM on a thread; it ends at its time, when the screen locks
-//! (sleeping locks first) and with app_server, and the password is
-//! wiped then.
+//! Deskbar's Approve Without Asking lasts until the user turns it off,
+//! the screen locks or the chosen time runs out. Terminal can request
+//! the password for sudo. Passwords checks whether approval is on.
+//! For the session agent's unlock request, app_server answers polkit's
+//! helper itself. A reload carries the approval to the next app_server
+//! and cancels any pending requests.
 
 use std::{
     rc::Rc,
@@ -14,6 +11,7 @@ use std::{
 };
 
 use olo_protocol::Reply;
+use olo_system::polkit::HelperEvent;
 use smithay::reexports::calloop::channel::{self, Event as ChannelEvent};
 use tracing::{info, warn};
 use zeroize::Zeroizing;
@@ -30,12 +28,82 @@ pub const LONGEST: u32 = 24 * 60;
 pub struct AutoApprove {
     pub until: SystemTime,
     secret: Zeroizing<String>,
+    unlocks: Vec<Unlock>,
 }
 
 impl std::fmt::Debug for AutoApprove {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         // Never the password.
         f.debug_struct("AutoApprove").field("until", &self.until).finish_non_exhaustive()
+    }
+}
+
+type Answer = Box<dyn Fn(Zeroizing<String>)>;
+
+/// Every attempt owns one connection. Closing it cancels the helper.
+/// Dropping the approval cancels all attempts, including on Ask Again.
+struct Unlock {
+    agent: Rc<Conn>,
+    answer: Answer,
+    answered: bool,
+    finished: bool,
+}
+
+fn ask() -> Reply {
+    Reply::Error { message: "Not approving without asking.".into() }
+}
+
+impl Drop for Unlock {
+    fn drop(&mut self) {
+        if !self.agent.is_dead() && !self.finished {
+            self.agent.send(&ask());
+        }
+    }
+}
+
+fn session_agent(conn: &Conn) -> bool {
+    let Some(pid) = conn.peer_pid() else { return false };
+    if !conn.peer_is_ours("olo-polkit-agent") || !olo_xdg::session::real() {
+        return false;
+    }
+    // The session launches both programs itself. A second invocation
+    // of the same executable, including a self-test, is not its agent.
+    let Some(session) = olo_xdg::session::display_session_pid() else { return false };
+    // SAFETY: getppid and getuid have no preconditions.
+    if unsafe { libc::getppid() != session || libc::getuid() == 0 } {
+        return false;
+    }
+    let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat")) else { return false };
+    stat.rsplit_once(')').and_then(|(_, fields)| fields.split_whitespace().nth(1)?.parse::<i32>().ok()) == Some(session)
+}
+
+impl AutoApprove {
+    pub(crate) fn cancel_unlock(&mut self, conn: &Rc<Conn>) {
+        self.unlocks.retain(|u| !Rc::ptr_eq(&u.agent, conn));
+    }
+
+    fn unlock_event(&mut self, conn: &Rc<Conn>, now: SystemTime, locked: bool, event: HelperEvent) {
+        let Some(index) = self.unlocks.iter().position(|u| Rc::ptr_eq(&u.agent, conn)) else { return };
+        let pending = &mut self.unlocks[index];
+        if !locked && now < self.until && conn.still_waiting() {
+            match event {
+                // A hidden field can also ask for a PIN or a one-time code.
+                HelperEvent::Prompt { text, echo: false } if !pending.answered && text.trim() == "Password:" => {
+                    pending.answered = true;
+                    (pending.answer)(self.secret.clone());
+                    return;
+                }
+                HelperEvent::Info(_) | HelperEvent::Error(_) => return,
+                // A face or finger may already have satisfied PAM.
+                // The helper has spent the cookie even without a prompt.
+                HelperEvent::Done(true) => {
+                    pending.finished = true;
+                    conn.send(&Reply::Ok);
+                }
+                _ => {}
+            }
+        }
+        self.unlocks.swap_remove(index);
     }
 }
 
@@ -85,7 +153,7 @@ impl<B: Backend + 'static> AnvilState<B> {
                 Ok(_) if state.lock.locked() => Reply::Error { message: "The screen is locked.".into() },
                 Ok(secret) => {
                     info!(minutes, by = %by, "approving without asking");
-                    state.auto_approve = Some(AutoApprove { until, secret });
+                    state.auto_approve = Some(AutoApprove { until, secret, unlocks: Vec::new() });
                     state.power_changed();
                     Reply::Ok
                 }
@@ -98,7 +166,6 @@ impl<B: Backend + 'static> AnvilState<B> {
         None
     }
 
-    /// It ends (`why`, for the log); the password is wiped.
     /// As the app_server before left it (`handover`): approving without
     /// asking until `until`, with the password it had checked.
     pub fn restore_auto_approve(&mut self, until: SystemTime, secret: String) {
@@ -106,7 +173,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             return;
         }
         info!("approving without asking, as before the restart");
-        self.auto_approve = Some(AutoApprove { until, secret: Zeroizing::new(secret) });
+        self.auto_approve = Some(AutoApprove { until, secret: Zeroizing::new(secret), unlocks: Vec::new() });
         self.power_changed();
     }
 
@@ -116,6 +183,7 @@ impl<B: Backend + 'static> AnvilState<B> {
         self.auto_approve.as_ref().map(|a| (a.until, a.secret.to_string()))
     }
 
+    /// Drop the password and stop any helpers still waiting.
     pub fn end_auto_approve(&mut self, why: &str) {
         if self.auto_approve.take().is_some() {
             info!(why, "approving without asking: ended");
@@ -134,6 +202,54 @@ impl<B: Backend + 'static> AnvilState<B> {
         self.auto_approve.as_ref().and_then(|a| a.until.duration_since(SystemTime::UNIX_EPOCH).ok()).map(|d| d.as_secs())
     }
 
+    /// Only the session agent knows the action behind the cookie.
+    /// Neither the account nor the helper can be chosen over IPC.
+    pub(crate) fn approve_unlock(&mut self, conn: &Rc<Conn>, cookie: &str) -> Option<Reply> {
+        let handle = self.handle.clone();
+        self.start_unlock(conn, || {
+            if !B::IS_SESSION || !session_agent(conn) || cookie.is_empty() || cookie.contains(['\n', '\r', '\0']) {
+                return None;
+            }
+            let (send, receive) = channel::channel();
+            let helper = olo_system::polkit::Helper::start_for_session(cookie, move |event| {
+                let _ = send.send(event);
+            })
+            .ok()?;
+            let agent = conn.clone();
+            handle
+                .insert_source(receive, move |event, _, state| {
+                    let event = match event {
+                        ChannelEvent::Msg(event) => event,
+                        ChannelEvent::Closed => HelperEvent::Unavailable,
+                    };
+                    state.unlock_reply(&agent, event);
+                })
+                .ok()?;
+            Some(Box::new(move |answer| helper.respond(answer)))
+        })
+    }
+
+    fn start_unlock(&mut self, conn: &Rc<Conn>, start: impl FnOnce() -> Option<Answer>) -> Option<Reply> {
+        let Some(a) = self.auto_approve.as_mut() else { return Some(ask()) };
+        if self.lock.locked() || SystemTime::now() >= a.until || a.unlocks.iter().any(|u| Rc::ptr_eq(&u.agent, conn)) {
+            return Some(ask());
+        }
+        let Some(answer) = start() else { return Some(ask()) };
+        a.unlocks.push(Unlock { agent: conn.clone(), answer, answered: false, finished: false });
+        None
+    }
+
+    fn unlock_reply(&mut self, agent: &Rc<Conn>, event: HelperEvent) {
+        let Some(a) = self.auto_approve.as_mut() else { return };
+        if event == HelperEvent::Done(false) && a.unlocks.iter().any(|u| u.answered && Rc::ptr_eq(&u.agent, agent)) {
+            // Retrying a stale password can lock the account. Dropping
+            // approval also returns the pending requests to their dialogs.
+            self.end_auto_approve("polkit rejected the stored password");
+            return;
+        }
+        a.unlock_event(agent, SystemTime::now(), self.lock.locked(), event);
+    }
+
     /// `Request::AutoApproveSecret`: the password, for Olo's Terminal only.
     pub fn auto_approve_secret(&self, conn: &Conn) -> Reply {
         let Some(a) = self.auto_approve.as_ref().filter(|a| SystemTime::now() < a.until) else {
@@ -144,5 +260,122 @@ impl<B: Backend + 'static> AnvilState<B> {
             return Reply::Error { message: "Only Terminal can have that.".into() };
         }
         Reply::Secret { password: a.secret.to_string() }
+    }
+}
+
+#[test]
+fn an_unlock_needs_the_live_approval_and_the_helpers_verdict() {
+    use std::{cell::Cell, io::Read, os::unix::net::UnixStream};
+
+    let now = SystemTime::UNIX_EPOCH;
+    let until = now + Duration::from_secs(1);
+    let prompts = Rc::new(Cell::new(0));
+    let mut approval = AutoApprove { until, secret: Zeroizing::new(String::new()), unlocks: Vec::new() };
+    let start = |a: &mut AutoApprove| {
+        let (agent, peer) = Conn::test_pair();
+        assert!(!session_agent(&agent), "an unrelated process could request approval");
+        let count = prompts.clone();
+        let answer = Box::new(move |_: Zeroizing<String>| count.set(count.get() + 1));
+        a.unlocks.push(Unlock { agent: agent.clone(), answer, answered: false, finished: false });
+        (agent, peer)
+    };
+    let granted = |mut peer: UnixStream| {
+        peer.set_nonblocking(true).unwrap();
+        let mut reply = [0; 256];
+        let n = peer.read(&mut reply).unwrap();
+        matches!(serde_json::from_slice::<Reply>(&reply[..n]).unwrap(), Reply::Ok)
+    };
+    let password = || HelperEvent::Prompt { echo: false, text: "Password: ".into() };
+    let (one, first) = start(&mut approval);
+    let (two, second) = start(&mut approval);
+    approval.cancel_unlock(&one);
+    approval.unlock_event(&one, now, false, password());
+    approval.unlock_event(&two, now, false, password());
+    approval.unlock_event(&two, now, false, HelperEvent::Done(true));
+    assert!(!granted(first) && granted(second));
+    assert_eq!(prompts.get(), 1);
+
+    let (closed, peer) = start(&mut approval);
+    drop(peer);
+    approval.unlock_event(&closed, now, false, password());
+    assert_eq!(prompts.get(), 1, "answered after the agent closed the connection");
+
+    for (time, locked, event) in [
+        (until, false, password()),
+        (now, true, password()),
+        (until, false, HelperEvent::Done(true)),
+        (now, false, HelperEvent::Prompt { echo: true, text: "Password: ".into() }),
+        (now, false, HelperEvent::Prompt { echo: false, text: "PIN: ".into() }),
+        (now, false, HelperEvent::Unavailable),
+    ] {
+        let (agent, peer) = start(&mut approval);
+        approval.unlock_event(&agent, time, locked, event);
+        assert!(!granted(peer));
+    }
+    assert_eq!(prompts.get(), 1, "answered after expiry, on lock or at an unrelated prompt");
+    for event in [password(), HelperEvent::Done(false)] {
+        let (agent, peer) = start(&mut approval);
+        approval.unlock_event(&agent, now, false, password());
+        approval.unlock_event(&agent, now, false, event);
+        assert!(!granted(peer));
+    }
+    assert_eq!(prompts.get(), 3, "sent a second answer");
+    let (_, peer) = start(&mut approval);
+    drop(approval);
+    assert!(!granted(peer), "Ask Again left the agent waiting");
+}
+
+#[cfg(all(test, feature = "udev"))]
+mod tests {
+    use super::*;
+    use crate::test_panels::{Rig, isolated};
+    use olo_system::polkit::parse_helper_line;
+    use std::{cell::Cell, io::Read};
+
+    /// Drive the session's approval and its socket reply with helper lines.
+    /// The stand-in counts answers without keeping any of them.
+    fn conversation(case: &str, lines: &[&str], answers: usize, success: bool) {
+        isolated(case, || {
+            let mut rig = Rig::start();
+            let state = &mut rig.state;
+            state.restore_auto_approve(SystemTime::UNIX_EPOCH + Duration::from_secs(i64::MAX as u64), String::new());
+            let (agent, mut peer) = Conn::test_pair();
+            let count = Rc::new(Cell::new(0));
+            let sent = count.clone();
+            assert!(state.start_unlock(&agent, || Some(Box::new(move |_| sent.set(sent.get() + 1)))).is_none());
+            for line in lines {
+                state.unlock_reply(&agent, parse_helper_line(line).unwrap());
+            }
+            peer.set_nonblocking(true).unwrap();
+            let mut buf = [0; 256];
+            let n = peer.read(&mut buf).unwrap();
+            assert_eq!(matches!(serde_json::from_slice::<Reply>(&buf[..n]).unwrap(), Reply::Ok), success);
+            assert_eq!(count.get(), answers);
+            assert_eq!(state.power_status().auto_approve_until.is_some(), success);
+            if !success {
+                let (next, _peer) = Conn::test_pair();
+                assert!(matches!(state.start_unlock(&next, || panic!("started another helper with a rejected password")), Some(Reply::Error { .. })));
+            }
+        });
+    }
+
+    #[test]
+    fn a_success_without_a_prompt_finishes_the_unlock() {
+        conversation("approve::tests::a_success_without_a_prompt_finishes_the_unlock", &["SUCCESS"], 0, true);
+    }
+
+    #[test]
+    fn only_the_password_prompt_gets_an_answer() {
+        conversation(
+            "approve::tests::only_the_password_prompt_gets_an_answer",
+            &["PAM_TEXT_INFO Place your finger on the reader", "PAM_ERROR_MSG Failed to match fingerprint", "PAM_PROMPT_ECHO_OFF Password: ", "SUCCESS"],
+            1,
+            true,
+        );
+    }
+
+    #[test]
+    fn a_rejected_password_ends_approval_before_the_next_unlock() {
+        conversation("approve::tests::a_rejected_password_ends_approval_before_the_next_unlock", &["PAM_PROMPT_ECHO_OFF Password: ", "FAILURE"], 1, false);
     }
 }
