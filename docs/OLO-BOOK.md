@@ -851,15 +851,14 @@ vanished.
 
 **Controls** (`olo_kit::widgets`), each a builder that's an element:
 
-For a font-family style picker, call `text_system().monospaced_font_styles(family)`
-on a worker. It returns the upright faces and named variable instances
-declared by the font files. `catalog.select(name, legacy_weight)` resolves
-the selected and next heavier style, including a missing-style fallback;
-`style.font(family)` preserves the exact face and variation coordinates.
-Keep file-supplied names unchanged with `MenuField::verbatim_options`.
-If a displayed fallback may be accepted explicitly, use
-`MenuField::notify_reselect(true)` so choosing its checked item still
-notifies the application.
+For a fixed-width font picker, call `text_system().monospaced_font_names()`
+on a worker. Use `monospaced_font_styles(family)` to get the upright
+styles that fit the grid. Pass each name as an owned string so a name
+such as “Medium” stays as the font supplies it in every language.
+`catalog.select(name, legacy_weight)` returns the chosen face and the
+next heavier face. Use `style.font(family)` to keep the exact variation
+coordinates. If the saved style is missing, `MenuField::notify_reselect(true)`
+lets the user accept the checked substitute.
 
 | BeOS | Olo | Notes |
 | --- | --- | --- |

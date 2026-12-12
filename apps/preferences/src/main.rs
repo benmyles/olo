@@ -97,7 +97,7 @@ pub enum Msg {
 /// The settings, app_server's displays and power state, and the windows.
 pub struct Prefs {
     pub settings: Option<Settings>,
-    pub fonts: Option<Result<Arc<[String]>, String>>,
+    pub fonts: Option<Result<Arc<[olo_kit::SharedString]>, String>>,
     pub fonts_loading: bool,
     pub font_styles: std::collections::HashMap<String, Result<Arc<olo_kit::FontFamilyStyles>, String>>,
     pub font_styles_loading: std::collections::HashSet<String>,
@@ -118,7 +118,7 @@ pub struct Prefs {
 
 static PREFS: OnceLock<Mutex<Prefs>> = OnceLock::new();
 
-struct FontFamilies(Result<Arc<[String]>, String>);
+struct FontFamilies(Result<Arc<[olo_kit::SharedString]>, String>);
 struct FontStyles(String, Result<Arc<olo_kit::FontFamilyStyles>, String>);
 
 /// What every window shares. Held briefly: to read what a window shows,
@@ -1068,7 +1068,7 @@ fn main() {
                     let mut p = prefs();
                     p.font_styles_loading.remove(&styles.0);
                     p.font_styles.insert(styles.0, styles.1);
-                    for w in &p.windows {
+                    if let Some(w) = p.windows.iter().find(|w| w.panel() == Some(Panel::Terminal)) {
                         w.redraw();
                     }
                     return;
@@ -1080,7 +1080,7 @@ fn main() {
                     let mut p = prefs();
                     p.fonts = Some(fonts.0);
                     p.fonts_loading = false;
-                    for w in &p.windows {
+                    if let Some(w) = p.windows.iter().find(|w| w.panel() == Some(Panel::Terminal)) {
                         w.redraw();
                     }
                     return;

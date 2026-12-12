@@ -101,11 +101,14 @@ fn fresh() {
 /// [`fresh`]'s.
 fn fresh_prefs() -> Prefs {
     crate::form::EVERY_RESET.store(false, std::sync::atomic::Ordering::Relaxed);
+    static STYLES: std::sync::OnceLock<std::sync::Arc<olo_kit::FontFamilyStyles>> = std::sync::OnceLock::new();
+    let family = olo_kit::style::MONO_FONT;
+    let styles = STYLES.get_or_init(|| std::sync::Arc::new(olo_kit::text_system().monospaced_font_styles(family).unwrap()));
     Prefs {
         settings: Some(Settings::default()),
-        fonts: Some(Ok(vec![olo_kit::style::MONO_FONT.to_owned()].into())),
+        fonts: Some(Ok(vec![family.into()].into())),
         fonts_loading: false,
-        font_styles: Default::default(),
+        font_styles: [(family.to_owned(), Ok(styles.clone()))].into(),
         font_styles_loading: Default::default(),
         outputs: outputs(),
         outputs_in: true,
@@ -217,20 +220,26 @@ fn ui_lint_every_panel() {
 #[test]
 fn ui_lint_terminal_appearance() {
     let mut lint = Lint::new();
-    let mut settings = Settings::default();
-    let names = olo_kit::text_system().monospaced_font_names();
-    settings.terminal.font_family = names.iter().max_by_key(|name| name.len()).cloned().unwrap_or_default();
-    settings.terminal.font_weight = olo_protocol::TermFontWeight::Medium;
-    settings.terminal.look.text_size = 18.0;
-    let styles = olo_kit::text_system().monospaced_font_styles(&settings.terminal.font_family).unwrap();
-    let family = settings.terminal.font_family.clone();
-    crate::set_for_tests(Prefs { settings: Some(settings.clone()), fonts: Some(Ok(names.into())), font_styles: [(family, Ok(std::sync::Arc::new(styles)))].into(), ..fresh_prefs() });
     let (w, h) = crate::terminal::SIZE;
     let options = WindowOptions::new(Panel::Terminal.title(), w as f32, h as f32).fits_content();
     lint.keeps_size("Terminal's Appearance fits its pane");
     let at = Panel::Terminal.sections().iter().position(|section| section.name == "Appearance").unwrap();
-    let found = lint.window(&options, move |cx| PanelView::at(Panel::Terminal, at, settings.clone(), cx));
-    assert_clean("Terminal's Appearance", &found);
+    let long = "North Coast Type Foundry Monospaced Book Extended";
+    for family in [long, "Retired Typewriter"] {
+        let mut p = fresh_prefs();
+        let styles = p.font_styles[olo_kit::style::MONO_FONT].clone().unwrap();
+        assert!(!styles.styles.is_empty());
+        p.fonts = Some(Ok(vec![olo_kit::SharedString::new(long)].into()));
+        p.font_styles.insert(long.into(), Ok(styles));
+        let mut settings = Settings::default();
+        settings.terminal.font_family = family.into();
+        settings.terminal.font_style = "Retired Medium".into();
+        settings.terminal.look.text_size = 18.0;
+        p.settings = Some(settings.clone());
+        crate::set_for_tests(p);
+        let found = lint.window(&options, move |cx| PanelView::at(Panel::Terminal, at, settings.clone(), cx));
+        assert_clean("Terminal's Appearance", &found);
+    }
 }
 
 /// Deskbar's widget editor for each kind of widget, chosen (the panel

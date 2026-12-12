@@ -130,12 +130,6 @@ impl MenuField {
         self
     }
 
-    /// Names supplied by files or another program, rather than UI copy.
-    pub fn verbatim_options(mut self, options: Vec<SharedString>) -> Self {
-        self.options = options;
-        self
-    }
-
     /// A field of several choices, those `chosen` on (one for each of
     /// `options`), `none` what it says with none (its menu's first item).
     /// `on_change` gets the choice to turn on or off, or [`NONE_CHOSEN`].
