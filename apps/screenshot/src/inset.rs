@@ -48,7 +48,7 @@ fn side_for(w: u32, h: u32) -> usize {
 const RING: [u8; 3] = [0xe0, 0xe0, 0xe0];
 
 impl Inset {
-    /// Open camera `id` ("auto": the first colour camera) for a `w` × `h`
+    /// Open camera `id` ("auto": as `olo_camera::open` chooses) for a `w` × `h`
     /// video, once its first frame is in.
     pub fn start(id: &str, w: u32, h: u32) -> Result<Inset, String> {
         let id = (id != "auto").then_some(id);

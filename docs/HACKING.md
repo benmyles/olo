@@ -1404,7 +1404,7 @@ after a burst it says a change).
 | `apps/dconf` | `olo-dconf`: Olo's dconf service (`ca.desrt.dconf`), GSettings programs' settings written into dconf's own database in place of GNOME's dconf-service (see "Other toolkits' programs"). |
 | `apps/secrets` | `olo-secrets`: Olo's own Secret Service and Secret portal, programs' secrets kept in place of GNOME Keyring unless Preferences ▸ Security says otherwise, its store opened by the login password (see "Programs' secrets"). |
 | `crates/pam-keyring`, `crates/login-key` | `pam_olo_keyring.so`: the login password opens Olo's keyring, the key it gives handed to olo-secrets in the login's kernel keyring; `olo-login-key`: that key's derivation, shared (see "Programs' secrets"). |
-| `crates/camera` | `olo-camera`: cameras in process: listed from sysfs (nothing opened till one is asked for), a V4L2 stream (MJPEG decoded by zune-jpeg, or YUYV converted) as BGRA frames; `OLO_CAMERA_FAKE=1` puts a stand-in first ("Test Camera", a moving pattern at 30 frames a second) for tests and headless sessions, which never open a real camera. For a recording's camera bubble (Screenshot's `bubble.rs`), later face sign-in. |
+| `crates/camera` | `olo-camera`: cameras in process. Listing opens each device's first video node for a moment, with no stream started, and keeps the nodes that capture colour (not Apple silicon's `apple-msr` converter, a metadata node, or an infrared or depth camera). Each camera has the name the device gives when asked ("FaceTime HD Camera", where sysfs has only the driver's `apple-isp`), numbered when two give the same one, whether it is in the computer, and a key that stays the same when it is unplugged and plugged in again (`usb-046d-085e-SERIAL`, `usb-046d-085e-port-3-1.2` for one without a serial, `platform-384000000.isp`). `open(None)` takes a camera plugged in before the computer's own. A V4L2 stream (MJPEG decoded by zune-jpeg, YUYV or NV12 converted with the BT.601 or BT.709 weights and range the driver gives with the format) as BGRA frames; `OLO_CAMERA_FAKE=1` puts a stand-in first ("Test Camera", a moving pattern at 30 frames a second) for tests and headless sessions, which never open a real camera. For a recording's camera bubble (Screenshot's `bubble.rs`), later face sign-in. |
 | `crates/face` | `olo-face`: face unlock natively: the infrared camera over V4L2, its emitter through its UVC extension unit, YuNet and SFace run in process (tract), and `olo-faced`, the root service on the system bus. See "Face unlock". |
 | `crates/pam-face` | `pam_olo_face.so`: face unlock in sudo's and polkit's PAM stacks (asks `olo-faced`). See "Face unlock". |
 | `crates/fido` | `olo-fido`: FIDO2 security keys (a YubiKey) natively: CTAPHID over hidraw, the CTAP2 Olo uses, and the account password sealed by a key's `hmac-secret`, so a touch can stand for typing it. See "Security keys". |
@@ -15795,7 +15795,7 @@ Screens' Export Video uses too).
   smoothed (the frames of the glides, 100 wakeups a second).
 - **The camera bubble** (Screenshot's `bubble.rs`, `olo_camera`;
   `--camera [ID]`, Record… ▸ Show Camera, `ScreenRecordingSettings::camera`
-  "" / "auto" / a node): the camera in a circle 176 points across, low in
+  "" / "auto" / a camera's key, name or node): the camera in a circle 176 points across, low in
   the screen's right corner (24 points in), a ring in the panel's colour
   and a soft shadow, over everything. Its own process
   (`olo-screenshot --camera-bubble`, a kit layer window on the overlay
