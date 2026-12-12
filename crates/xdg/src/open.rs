@@ -1177,14 +1177,16 @@ mod tests {
     fn desktop_children_keep_olos_log_and_only_requested_copies() {
         use std::process::Command;
 
-        // Give the launcher an inherited flag and capture its stderr
-        // without changing either for any other test.
+        // Give the launcher its own PATH and inherited flag without
+        // changing the environment of any other test.
         const PROBE: &str = "OLO_TEST_DESKTOP_CHILD";
+        const SEARCH: &str = "/person/bin:/other tools";
         if let Some(dir) = std::env::var_os(PROBE) {
             for (name, copy) in [("olo-reader", false), ("olo-copy", true), ("other", false)] {
                 let path = Path::new(&dir).join(name);
                 std::os::unix::fs::symlink("/bin/sh", &path).unwrap();
-                let argv = [path.into_os_string(), "-c".into(), r#"echo "${0##*/}" >&2; printf %s "${OLO_NEW_INSTANCE-unset}" > "$0.flag""#.into()];
+                let script = r#"echo "${0##*/}" >&2; printf %s "${OLO_NEW_INSTANCE-unset}" > "$0.flag"; printf %s "$PATH" > "$0.path""#;
+                let argv = [path.into_os_string(), "-c".into(), script.into()];
                 assert!(spawn_child(&argv, None, copy).unwrap().wait().unwrap().success());
             }
             return;
@@ -1193,14 +1195,18 @@ mod tests {
         let output = Command::new(std::env::current_exe().unwrap())
             .args(["--exact", "open::tests::desktop_children_keep_olos_log_and_only_requested_copies"])
             .env(PROBE, dir.path())
+            .env("PATH", SEARCH)
             .env(crate::NEW_INSTANCE, "1")
             .output()
             .unwrap();
         assert!(output.status.success(), "{output:?}");
-        let flag = |name: &str| std::fs::read_to_string(dir.path().join(name)).unwrap();
-        assert_eq!(flag("olo-reader.flag"), "unset");
-        assert_eq!(flag("olo-copy.flag"), "1");
-        assert_eq!(flag("other.flag"), "unset");
+        let read = |name: &str| std::fs::read_to_string(dir.path().join(name)).unwrap();
+        assert_eq!(read("olo-reader.flag"), "unset");
+        assert_eq!(read("olo-copy.flag"), "1");
+        assert_eq!(read("other.flag"), "unset");
+        assert_eq!(read("olo-reader.path"), SEARCH);
+        assert_eq!(read("olo-copy.path"), SEARCH);
+        assert_eq!(read("other.path"), SEARCH);
         let log = String::from_utf8(output.stderr).unwrap();
         assert_eq!(log.lines().collect::<Vec<_>>(), ["olo-reader", "olo-copy"]);
     }

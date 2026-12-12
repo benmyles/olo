@@ -517,11 +517,19 @@ pub fn reap_child(mut child: std::process::Child) -> u32 {
 fn spawn_detached_pid(cmd: &str, env: &[(&str, &str)]) -> std::io::Result<u32> {
     let mut c = std::process::Command::new("/bin/sh");
     detach(&mut c, cmd.split_whitespace().next().map(AsRef::as_ref));
+    // Only shell commands look beside the launcher first. Desktop
+    // entries keep the caller's PATH, including for a sign-in's browser.
+    if let Some(dir) = std::env::current_exe().ok().and_then(|e| Some(e.parent()?.to_owned())) {
+        let path = std::env::var_os("PATH").unwrap_or_default();
+        if let Ok(path) = std::env::join_paths(std::iter::once(dir).chain(std::env::split_paths(&path))) {
+            c.env("PATH", path);
+        }
+    }
     c.arg("-c").arg(cmd).envs(env.iter().copied()).spawn().map(reap_child)
 }
 
-/// Give shell commands and expanded desktop entries the same session,
-/// search path and log destination. Only an explicit request starts a copy.
+/// Give shell commands and expanded desktop entries the same session
+/// and log destination. Only an explicit request starts a copy.
 fn detach(c: &mut std::process::Command, program: Option<&std::ffi::OsStr>) {
     use std::os::unix::process::CommandExt;
     c.env_remove(NEW_INSTANCE);
@@ -529,12 +537,6 @@ fn detach(c: &mut std::process::Command, program: Option<&std::ffi::OsStr>) {
     if let Some(program) = program {
         electron::on_screen(c, program);
         quirks::apply(c, program);
-    }
-    if let Some(dir) = std::env::current_exe().ok().and_then(|e| Some(e.parent()?.to_owned())) {
-        let path = std::env::var_os("PATH").unwrap_or_default();
-        if let Ok(path) = std::env::join_paths(std::iter::once(dir).chain(std::env::split_paths(&path))) {
-            c.env("PATH", path);
-        }
     }
     c.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null());
     // Olo's own programs log where we do (the session's journal); others'
