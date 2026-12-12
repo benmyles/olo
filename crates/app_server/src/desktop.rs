@@ -2420,7 +2420,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             self.keep_neighbours(name, old, new);
         }
         save_settings(&self.settings);
-        self.outputs_resized();
+        self.refit_turned(&output, before);
         // (Its turning or its light may be wanted now, or no longer.)
         self.follow_sensors();
         Ok(())

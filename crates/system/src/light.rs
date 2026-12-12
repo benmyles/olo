@@ -2,7 +2,8 @@
 //! brightness as the room's light changes (Preferences ▸ Displays,
 //! "Adjust brightness automatically"). An ASUS ProArt PX13's is on AMD's
 //! Sensor Fusion Hub: an IIO device named "als", whose
-//! `in_illuminance_raw` anyone may read (lux, by `in_illuminance_scale`).
+//! `in_illuminance_raw` anyone may read (lux, by `in_illuminance_scale`,
+//! though not on that hub: [`whole_lux`]).
 //! A read asks the hub (5 ms; 170 ms when it was asleep), so it's read
 //! on a thread of its own, every [`EVERY`], and only while the setting
 //! is on and the display is lit.
@@ -34,12 +35,30 @@ fn sensor_under(dir: &Path) -> Option<PathBuf> {
         .find(|p| std::fs::read_to_string(p.join("name")).is_ok_and(|n| n.trim() == "als") && p.join("in_illuminance_raw").exists())
 }
 
-/// The light now, in lux.
-pub fn lux(sensor: &Path) -> Option<f32> {
+/// Whether `sensor` gives whole lux whatever its scale says: one on AMD's
+/// Sensor Fusion Hub, a HID device on the kernel's bus 0x20
+/// (`0020:1022:…` in its path). The hub's driver (`amd_sfh`, 1.1 on a
+/// Ryzen AI 300) sends the firmware's lux rounded, but the HID descriptor
+/// it writes gives that a unit exponent of -1, so the scale reads 0.1 and
+/// the light ten times too dim (a PX13's 13 lux, read as 1.3, at 3:40 pm
+/// in a lit room, 2026-12-12).
+fn whole_lux(sensor: &Path) -> bool {
+    std::fs::canonicalize(sensor).is_ok_and(|p| p.components().any(|c| c.as_os_str().to_str().is_some_and(|c| c.starts_with("0020:1022:"))))
+}
+
+/// The light now, in lux, with `scale` from [`scale`].
+fn lux(sensor: &Path, scale: f32) -> Option<f32> {
     let num = |f: &str| std::fs::read_to_string(sensor.join(f)).ok().and_then(|v| v.trim().parse::<f32>().ok());
     let raw = num("in_illuminance_raw")?;
-    let scale = num("in_illuminance_scale").filter(|s| *s > 0.0).unwrap_or(1.0);
     Some(((raw + num("in_illuminance_offset").unwrap_or(0.0)) * scale).max(0.0))
+}
+
+/// What one of `sensor`'s raw readings is in lux.
+fn scale(sensor: &Path) -> f32 {
+    if whole_lux(sensor) {
+        return 1.0;
+    }
+    std::fs::read_to_string(sensor.join("in_illuminance_scale")).ok().and_then(|v| v.trim().parse::<f32>().ok()).filter(|s| *s > 0.0).unwrap_or(1.0)
 }
 
 /// The light on a scale that goes as eyes see it: tenfold the lux is one
@@ -78,9 +97,10 @@ pub fn changed(was: f32, now: f32) -> bool {
 pub fn watch(sensor: PathBuf, stop: std::sync::Arc<std::sync::atomic::AtomicBool>, mut seen: impl FnMut(f32) -> bool + Send + 'static) -> std::io::Result<()> {
     use std::sync::atomic::Ordering;
     std::thread::Builder::new().name("light".into()).spawn(move || {
+        let scale = scale(&sensor);
         let mut said: Option<f32> = None;
         while !stop.load(Ordering::Relaxed) {
-            if let Some(now) = lux(&sensor)
+            if let Some(now) = lux(&sensor, scale)
                 && said.is_none_or(|was| changed(was, now))
             {
                 said = Some(now);
@@ -98,10 +118,12 @@ pub fn watch(sensor: PathBuf, stop: std::sync::Arc<std::sync::atomic::AtomicBool
 mod tests {
     use super::*;
 
-    /// A PX13's sensor (2026-12-12: raw 40 at a scale of 0.1, a lamp-lit
-    /// room's 4 lux) found and read; the person's brightness kept as a
-    /// bias the curve then carries to other light; a small change of
-    /// light moves nothing, and the light never turns the panel off.
+    /// A PX13's sensor found and read as sysfs has it, a link to the
+    /// device under AMD's hub: its raw 40 is 40 lux, not the 4 its 0.1
+    /// scale says, while the same reading on another bus follows its
+    /// scale; the person's brightness kept as a bias the curve then
+    /// carries to other light; a small change of light moves nothing, and
+    /// the light never turns the panel off.
     #[test]
     fn the_light_sets_the_level_the_person_moved() {
         let root = PathBuf::from(format!("/var/tmp/olo-system-light-{}", std::process::id()));
@@ -111,14 +133,23 @@ mod tests {
             std::fs::create_dir_all(p.parent().unwrap()).unwrap();
             std::fs::write(p, v).unwrap();
         };
-        put("iio:device2/name", "accel_3d\n");
-        put("iio:device2/in_accel_x_raw", "0\n");
-        put("iio:device3/name", "als\n");
-        put("iio:device3/in_illuminance_raw", "40\n");
-        put("iio:device3/in_illuminance_scale", "0.100000000\n");
-        let s = sensor_under(&root).unwrap();
-        assert_eq!(s, root.join("iio:device3"));
-        assert!((lux(&s).unwrap() - 4.0).abs() < 1e-4);
+        let hub = "devices/0020:1022:0001.0009/HID-SENSOR-200041.6.auto/iio:device3";
+        let other = "devices/0003:046D:C52B.0004/HID-SENSOR-200041.1.auto/iio:device5";
+        put("devices/accel/iio:device2/name", "accel_3d\n");
+        for d in [hub, other] {
+            put(&format!("{d}/name"), "als\n");
+            put(&format!("{d}/in_illuminance_raw"), "40\n");
+            put(&format!("{d}/in_illuminance_scale"), "0.100000000\n");
+        }
+        let bus = root.join("bus");
+        std::fs::create_dir_all(&bus).unwrap();
+        std::os::unix::fs::symlink(root.join("devices/accel/iio:device2"), bus.join("iio:device2")).unwrap();
+        std::os::unix::fs::symlink(root.join(hub), bus.join("iio:device3")).unwrap();
+        let s = sensor_under(&bus).unwrap();
+        assert_eq!(s, bus.join("iio:device3"));
+        assert!((lux(&s, scale(&s)).unwrap() - 40.0).abs() < 1e-4);
+        let o = root.join(other);
+        assert!((lux(&o, scale(&o)).unwrap() - 4.0).abs() < 1e-4);
 
         assert!((level(100.0, 0.0) - 0.6).abs() < 0.01);
         assert!(level(0.0, 0.0) < level(10.0, 0.0) && level(10.0, 0.0) < level(1000.0, 0.0));

@@ -1987,6 +1987,9 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
             state.listen_to_sensors();
         } else {
             state.sensors = crate::sensors::Sensors::stand_in();
+            if state.sensors.reads() {
+                state.listen_to_sensors();
+            }
         }
         if let Some(changed) = state.power.keyboard_changed.take() {
             let _ = state.handle.insert_source(changed, |event, _, state| {

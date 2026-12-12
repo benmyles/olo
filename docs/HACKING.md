@@ -18669,7 +18669,11 @@ has a check box for each on the built-in display, shown only where the
 computer has the sensors: **Rotate automatically in tablet mode**
 (`OutputConfig::auto_rotate`) and **Adjust brightness automatically**
 (`auto_brightness`), both on unless turned off. `OutputInfo` says
-whether each can be (None: not this display, or no sensor).
+whether each can be (None: not this display, or no sensor). Both start
+on because a computer that has the sensors was made to be used that
+way. Its makers' own systems and GNOME (iio-sensor-proxy) turn and
+follow the light out of the box, and a person who doesn't want it
+finds the check box beside the display it changes.
 
 Both sensors are IIO devices anyone may read (`accel_3d`, `als`), read
 from their `_raw` files on a thread of their own, and only while
@@ -18692,16 +18696,19 @@ display dark.
   (`Sensors::turned`, used by `apply_output_settings` for the built-in
   display), never saved: unfolded, the person's own rotation is back.
   The display is placed again as a rotation chosen in Preferences is
-  (`outputs_resized`). A turn between landscape and portrait keeps the
-  frames of the windows the arrangement doesn't fit (`arranged`), and
-  the turn back gives each its frame again, unless the person moved or
+  (`refit_turned`, which `configure_output` uses too). A turn of any
+  display between landscape and portrait, the accelerometer's or one
+  chosen in Preferences, keeps the frames of the windows the
+  arrangement doesn't fit (`arranged`), and the turn back gives each
+  its frame again, unless the person moved or
   resized it meanwhile (a drag, by its tab or by the app's own title
   bar: `person_moves`). A window's position doesn't tell, since Olo
   moves a window whose app draws at a size other than the one asked
   (`keep_on_screen`): judged by position, Helium (a Chromium browser)
   stayed in portrait while Olo's own windows came back (the PX13's owner, 2026-12-12: "when I went into portrait
   mode and came back to landscape, my windows were all still in
-  portrait mode").
+  portrait mode"). `tests/convertible.rs` turns a headless display to
+  portrait and back over IPC and checks a window's frame comes back.
 - **The light** is read every 2 s while the display is lit (not
   dimmed, asleep or switched off at the bottom of its brightness). The
   level is a curve of the light, 20% in the dark to full by daylight,
@@ -18713,7 +18720,21 @@ display dark.
   their bias from the curve (`OutputConfig::light_bias`,
   `brightness_chosen`), which the curve then carries to other light;
   the light never sets the panel lower than 5%, so it never switches it
-  off.
+  off. In HDR the keys and the slider move SDR's white
+  (`set_sdr_level_chosen`), and that is kept as the bias too;
+  `tests/convertible.rs` checks it with a stand-in light sensor, a
+  folder the test writes (`OLO_LIGHT_SENSOR`, read in a test desktop
+  as the session reads its own).
+- **Lux on AMD's Sensor Fusion Hub** is the raw reading itself, whatever
+  `in_illuminance_scale` says (`light::whole_lux`, keyed by the HID
+  device's bus, 0x20, in the sensor's path). The hub's driver
+  (`amd_sfh`, version 1.1 on a Ryzen AI 300, PCI 1022:164a) sends the
+  firmware's lux, rounded (`amd_sfh_float_to_int(als_data.lux)`), but
+  the HID descriptor it writes gives the illuminance a unit exponent
+  of -1, so hid-sensor-als makes the scale 0.1. Read by that scale,
+  the PX13's sensor said 1.3 lux in a lit room at 3:40 pm (raw 13,
+  colour temperature 4455 K, 2026-12-12), ten times too dim, and the
+  curve set the panel for a dark room.
 
 ## Realtime threads and the kept core (`olo_app::realtime`, `olo_xdg::realtime`, `olo_system::cores`)
 

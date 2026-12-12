@@ -74,7 +74,10 @@ pub fn read(sensor: &Path) -> Option<[f32; 3]> {
 fn mount_matrix(text: &str) -> Option<[[f32; 3]; 3]> {
     let rows: Vec<Vec<f32>> = text.trim().split(';').map(|r| r.split(',').map(|v| v.trim().parse::<f32>()).collect::<Result<_, _>>()).collect::<Result<_, _>>().ok()?;
     let row = |i: usize| -> Option<[f32; 3]> { rows.get(i).filter(|r| r.len() == 3).map(|r| [r[0], r[1], r[2]]) };
-    Some([row(0)?, row(1)?, row(2)?]).filter(|_| rows.len() == 3)
+    if rows.len() != 3 {
+        return None;
+    }
+    Some([row(0)?, row(1)?, row(2)?])
 }
 
 /// Which edge is up for gravity `g` (x, y, z), None where the screen

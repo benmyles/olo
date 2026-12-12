@@ -34,7 +34,18 @@ const STEP: f32 = 0.01;
 const RAMP: Duration = Duration::from_millis(30);
 
 /// A window kept across a turn, and its frame before it.
-type Kept = (crate::shell::WindowElement, smithay::utils::Rectangle<i32, smithay::utils::Logical>);
+type Frame = smithay::utils::Rectangle<i32, smithay::utils::Logical>;
+
+/// The windows on a display as they were before it turned from landscape
+/// to portrait or back, and each one's frame then.
+#[derive(Debug)]
+pub struct Kept {
+    /// The display's name.
+    output: String,
+    /// Whether it was in landscape.
+    landscape: bool,
+    frames: Vec<(crate::shell::WindowElement, Frame)>,
+}
 
 /// The sensors this computer has, and what they're doing.
 #[derive(Default, Debug)]
@@ -48,18 +59,17 @@ pub struct Sensors {
     /// The rotation the accelerometer set for the built-in display, in
     /// tablet mode (None: the person's own).
     pub turned: Option<u16>,
-    /// The windows on the built-in display as they were before it turned
-    /// from landscape to portrait or back (`kept_landscape`: which it
-    /// was), and each one's frame then. Turned back, each goes back to its
-    /// frame, unless the person moved or resized it in between
-    /// (`person_moves`) (the PX13's owner, 2026-12-12: "when I went into
+    /// The windows on the display that last turned from landscape to
+    /// portrait or back (the accelerometer's turn or the person's, in
+    /// Preferences), with their frames from before. Turned back, each
+    /// goes back to its frame, unless the person moved or resized it in
+    /// between (`person_moves`) (the PX13's owner, 2026-12-12: "when I went into
     /// portrait mode and came back to landscape, my windows were all
     /// still in portrait mode"). Where a window was moved since is no
     /// sign: Olo moves a window as its app draws at a size other than the
     /// one asked (`keep_on_screen`), and Helium's stayed in portrait by
     /// that.
-    kept: Vec<Kept>,
-    kept_landscape: bool,
+    kept: Option<Kept>,
     /// The light, lux, while it's read.
     pub lux: Option<f32>,
     /// The light's fade under way: the level it's at, and the one it's
@@ -80,11 +90,19 @@ fn tablet_switch(devices: &str) -> bool {
 
 impl Sensors {
     /// A test's desktop: an accelerometer and a light sensor where
-    /// `OLO_SENSORS` is set, so Preferences shows their check boxes;
-    /// never read (nothing listens).
+    /// `OLO_SENSORS` is set, so Preferences shows their check boxes,
+    /// never read; or a light sensor's IIO folder a test writes
+    /// (`OLO_LIGHT_SENSOR`), read as the session reads its own
+    /// ([`Sensors::reads`]).
     pub fn stand_in() -> Sensors {
         let on = std::env::var_os("OLO_SENSORS").is_some_and(|v| !v.is_empty());
-        Sensors { tilt: on.then(|| PathBuf::from("stand-in")), light: on.then(|| PathBuf::from("stand-in")), ..Default::default() }
+        let light = std::env::var_os("OLO_LIGHT_SENSOR").filter(|v| !v.is_empty()).map(PathBuf::from);
+        Sensors { tilt: on.then(|| PathBuf::from("stand-in")), light: light.or_else(|| on.then(|| PathBuf::from("stand-in"))), ..Default::default() }
+    }
+
+    /// Whether a test's desktop has a sensor to read.
+    pub fn reads(&self) -> bool {
+        self.light.as_ref().is_some_and(|p| p.is_dir())
     }
 
     /// What this computer has.
@@ -157,7 +175,7 @@ impl<B: Backend> AnvilState<B> {
                 if self.sensors.turned.take().is_some() {
                     self.turn_panel();
                 }
-                self.sensors.kept.clear();
+                self.sensors.kept = None;
             }
             _ => {}
         }
@@ -197,34 +215,39 @@ impl<B: Backend> AnvilState<B> {
     /// The built-in display given the rotation it's to have now (the
     /// accelerometer's in tablet mode, else the person's), and everything
     /// on it fitted again, as a rotation chosen in Preferences is.
-    ///
-    /// A turn between landscape and portrait keeps the frames of the
-    /// windows the arrangement doesn't fit (`arranged`), and the turn back
-    /// gives them back, to those the person hasn't moved or resized.
     fn turn_panel(&mut self) {
         let Some(output) = self.space.outputs().find(|o| is_internal(&o.name())).cloned() else { return };
         let before = self.space.output_geometry(&output);
-        let was_landscape = before.is_none_or(|g| g.size.w >= g.size.h);
         self.apply_output_settings(&output);
         self.backend_data.reset_buffers(&output);
         self.space.map_output(&output, before.map(|g| g.loc).unwrap_or_default());
-        let after = self.space.output_geometry(&output);
-        let landscape = after.is_none_or(|g| g.size.w >= g.size.h);
-        if landscape == was_landscape {
+        self.refit_turned(&output, before);
+    }
+
+    /// `output`, mapped again after a change of its size (`before`, its
+    /// place and size until then), and everything on it fitted again
+    /// (`outputs_resized`). A turn between landscape and portrait keeps
+    /// the frames of the windows the arrangement doesn't fit
+    /// (`arranged`), and the turn back gives them back, to those the
+    /// person hasn't moved or resized.
+    pub fn refit_turned(&mut self, output: &smithay::output::Output, before: Option<Frame>) {
+        let landscape = |g: Option<Frame>| g.is_none_or(|g| g.size.w >= g.size.h);
+        let (was, now) = (landscape(before), landscape(self.space.output_geometry(output)));
+        if was == now {
             self.outputs_resized();
             return;
         }
-        let back = !self.sensors.kept.is_empty() && self.sensors.kept_landscape == landscape;
+        let name = output.name();
+        let back = self.sensors.kept.as_ref().is_some_and(|k| k.output == name && k.landscape == now);
         if !back {
             // (Kept as they are before the turn moves them.)
-            let on = |r: smithay::utils::Rectangle<i32, smithay::utils::Logical>| before.is_some_and(|g| g.overlaps(r));
-            let kept: Vec<_> = self.space.elements().filter(|w| !self.arranged(w)).filter_map(|w| self.space.element_geometry(w).filter(|r| on(*r)).map(|r| (w.clone(), r))).collect();
-            self.sensors.kept = kept;
-            self.sensors.kept_landscape = was_landscape;
+            let on = |r: Frame| before.is_some_and(|g| g.overlaps(r));
+            let frames = self.space.elements().filter(|w| !self.arranged(w)).filter_map(|w| self.space.element_geometry(w).filter(|r| on(*r)).map(|r| (w.clone(), r))).collect();
+            self.sensors.kept = Some(Kept { output: name, landscape: was, frames });
         }
         self.outputs_resized();
-        if back {
-            for (w, frame) in std::mem::take(&mut self.sensors.kept) {
+        if back && let Some(kept) = self.sensors.kept.take() {
+            for (w, frame) in kept.frames {
                 if self.space.elements().any(|e| *e == w) && !self.arranged(&w) {
                     self.set_frame(&w, frame, false);
                 }
@@ -235,10 +258,11 @@ impl<B: Backend> AnvilState<B> {
     /// The person takes `surface`'s window in hand (a move or a resize):
     /// where they leave it stays, through the turn back.
     pub fn person_moves(&mut self, surface: &smithay::reexports::wayland_server::protocol::wl_surface::WlSurface) {
-        if !self.sensors.kept.is_empty()
+        if self.sensors.kept.is_some()
             && let Some(window) = self.window_for_surface(surface)
+            && let Some(kept) = &mut self.sensors.kept
         {
-            self.sensors.kept.retain(|(w, _)| *w != window);
+            kept.frames.retain(|(w, _)| *w != window);
         }
     }
 
