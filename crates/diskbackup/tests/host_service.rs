@@ -7,11 +7,14 @@
 
 #![cfg(feature = "host-bin")]
 
+#[path = "../../../tools/dev/test_dir.rs"]
+pub mod test_dir;
+
 use std::{
     fs,
     io::{BufRead as _, BufReader, Write as _},
     os::unix::fs::PermissionsExt as _,
-    path::{Path, PathBuf},
+    path::Path,
     process::{Child, Command, Stdio},
     time::{Duration, Instant},
 };
@@ -21,23 +24,6 @@ use olo_diskbackup::{
     host::{Ask, ProbeStatus, RestoreEntry, VERSION, View},
 };
 use serde_json::Value;
-
-struct TempDir(PathBuf);
-
-impl TempDir {
-    fn new(tag: &str) -> Self {
-        let p = PathBuf::from(format!("/var/tmp/olo-diskbackup-host-test-{tag}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&p);
-        fs::create_dir_all(&p).expect("create temp test dir");
-        Self(p)
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
 
 struct ChildGuard(Child);
 
@@ -74,10 +60,11 @@ fn ctl(data_dir: &Path, home: &Path, ask: &Ask) -> Value {
 
 #[test]
 fn host_service_backs_up_watches_lists_and_restores_end_to_end() {
-    let tmp = TempDir::new("e2e");
-    let home = tmp.0.join("home");
-    let data = tmp.0.join("data");
-    let repo_dir = tmp.0.join("repo");
+    // The host binds a temporary socket with its PID before publishing it.
+    let tmp = test_dir::with_limit("db-", 107 - "/data/diskbackup-host.sock.4294967295".len());
+    let home = tmp.path().join("home");
+    let data = tmp.path().join("data");
+    let repo_dir = tmp.path().join("repo");
     fs::create_dir_all(home.join("docs")).unwrap();
     fs::create_dir_all(&repo_dir).unwrap();
     fs::write(home.join("docs/hello.txt"), b"hello direct host backup\n").unwrap();
