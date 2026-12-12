@@ -39,6 +39,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 mod hosted;
+mod reports;
 pub use hosted::{Synced, Taken, Took, same_account};
 
 use crate::{
@@ -289,6 +290,7 @@ pub struct Shared {
     /// The HTTP client for the network there is now.
     http: olo_net::PerNetwork<reqwest::Client>,
     up: Upstreams,
+    reports: reports::Reports,
     /// One refresh at a time per account.
     locks: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     /// One profile/project discovery at a time per account.
@@ -691,6 +693,7 @@ impl Shared {
             store: Mutex::new(store),
             http,
             up,
+            reports: reports::Reports::default(),
             locks: Mutex::new(HashMap::new()),
             profile_locks: Mutex::new(HashMap::new()),
             capture_disk,
@@ -990,6 +993,7 @@ impl Shared {
 
     fn bump_sync_gen(&self, id: &str) {
         *self.sync_gen.lock().unwrap().entry(id.to_owned()).or_default() += 1;
+        self.reports.forget(id);
     }
 
     fn begin_sync_seq(&self, id: &str) -> u64 {
@@ -2919,13 +2923,9 @@ impl Shared {
                 let report = read.windows.map(|w| (w, None));
                 (report, None, agy_credits)
             } else {
-                let report = match upstream::usage(&self.client_for(&id), &self.up, provider, &cred, like.as_ref()).await {
-                    Err(Failure::Refused(_)) => match self.fresh(&id, provider, Some(&cred), 0).await {
-                        Ok(c) => upstream::usage(&self.client_for(&id), &self.up, provider, &c, like.as_ref()).await,
-                        Err(e) => Err(e),
-                    },
-                    r => r,
-                };
+                let version = reports::Version { revision, identity, generation: sgen };
+                let source = reports::Read::Sync { credential: &cred, like: like.as_ref() };
+                let report = self.read_meters(&id, provider, version, source).await.map(|r| r.meters.clone());
                 // The next read: later, and later again while the provider
                 // keeps asking the pool to slow down.
                 let rate_limited = matches!(&report, Err(e) if e.rate_limited());

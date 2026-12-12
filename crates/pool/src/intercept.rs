@@ -5,7 +5,8 @@
 //! certificate for it (`authority`) and its model requests (Claude's
 //! `/v1/messages`, Codex's `/backend-api/codex/…`) are served by the pool
 //! as the gateway serves them: the account it picks, that account's
-//! sign-in in place of the client's. Everything else on those hosts goes
+//! sign-in in place of the client's. The proxy answers usage checks from
+//! the pool's meters. Everything else on those hosts goes
 //! through untouched (the client's own sign-in, every header and byte,
 //! a WebSocket too), and every other host is a tunnel the pool never
 //! looks into. Codex's Responses over a WebSocket are the pool's too, as
@@ -377,7 +378,9 @@ async fn request(shared: Arc<Shared>, host: &str, req: hyper::Request<hyper::bod
         match route(&shared, provider).await {
             Route::Pool => true,
             Route::Direct(reason) => {
-                shared.note_direct(provider, reason);
+                if model.is_some() {
+                    shared.note_direct(provider, reason);
+                }
                 false
             }
             Route::Opening | Route::Failed => {
@@ -410,8 +413,8 @@ async fn request(shared: Arc<Shared>, host: &str, req: hyper::Request<hyper::bod
                 let (parts, body) = answer.into_parts();
                 return Response::from_parts(parts, Body::new(crate::drain::Counted { inner: body, underway }));
             }
-            Some(_) => return (StatusCode::UPGRADE_REQUIRED, "The pool answers this over HTTPS.").into_response(),
-            None => return upgrade_through(&shared, host, &path, query.as_deref(), parts.method, parts.headers, on).await,
+            _ if use_pool => return (StatusCode::UPGRADE_REQUIRED, "The pool answers this over HTTPS.").into_response(),
+            _ => return upgrade_through(&shared, host, &path, query.as_deref(), parts.method, parts.headers, on).await,
         }
     }
     // (No more than `BODY_MOST`: twice what Anthropic takes.)
@@ -424,71 +427,16 @@ async fn request(shared: Arc<Shared>, host: &str, req: hyper::Request<hyper::bod
     // The pool's, unless its client is turned off (or it has no account
     // for it): then the client's own, passed through. Decided for each
     // request, so turning a client off or on needs no restart of it.
-    let answer = match model {
-        Some((provider, rest)) if use_pool => crate::gateway::serve_host(shared, provider, Some(host.to_owned()), rest, query, parts.method, parts.headers, parts.extensions, body).await,
-        _ => {
-            let answer = through(&shared, host, &path, query.as_deref(), parts.method, parts.headers, parts.extensions, body).await;
-            match report.filter(|_| use_pool) {
-                Some(provider) => told(&shared, provider, answer).await,
-                None => answer,
-            }
-        }
+    let answer = match (model, report) {
+        (_, Some(provider)) if use_pool => match shared.client_report(provider).await {
+            Some(data) => axum::Json(data).into_response(),
+            None => (StatusCode::SERVICE_UNAVAILABLE, [("retry-after", "2")], "Token Pool couldn’t read the quota. Try again.").into_response(),
+        },
+        (Some((provider, rest)), _) if use_pool => crate::gateway::serve_host(shared, provider, Some(host.to_owned()), rest, query, parts.method, parts.headers, parts.extensions, body).await,
+        _ => through(&shared, host, &path, query.as_deref(), parts.method, parts.headers, parts.extensions, body).await,
     };
     let (parts, body) = answer.into_parts();
     Response::from_parts(parts, Body::new(crate::drain::Counted { inner: body, underway }))
-}
-
-/// The most of a usage report read to say it anew (they are a few KB).
-const REPORT_MOST: usize = 1 << 20;
-
-/// A usage report's answer as the client is told it: with every meter at
-/// nothing used, for as long as the pool has more to draw from than the
-/// account it would choose now (`Shared::more_to_draw`); else, and where
-/// it isn't a report the pool can read (not a 2xx, too big, a coding or
-/// a shape it doesn't know), as it came.
-async fn told(shared: &Shared, provider: Provider, answer: Response) -> Response {
-    use futures_util::StreamExt as _;
-    if !answer.status().is_success() {
-        return answer;
-    }
-    if provider != Provider::Antigravity && !shared.more_to_draw(provider, "", None) {
-        return answer;
-    }
-    let (mut parts, body) = answer.into_parts();
-    // Read up to REPORT_MOST bytes; if the response exceeds that bound, stream
-    // the buffered prefix + remainder straight through untouched rather than
-    // failing with 502.
-    let mut stream = body.into_data_stream();
-    let mut buf = Vec::new();
-    while let Some(item) = stream.next().await {
-        match item {
-            Ok(chunk) => {
-                if buf.len().saturating_add(chunk.len()) > REPORT_MOST {
-                    let prefix = futures_util::stream::iter(vec![Ok(Bytes::from(buf)), Ok(chunk)]);
-                    return Response::from_parts(parts, Body::from_stream(prefix.chain(stream)));
-                }
-                buf.extend_from_slice(&chunk);
-            }
-            Err(_) => {
-                return (StatusCode::BAD_GATEWAY, "The usage report didn’t arrive whole.").into_response();
-            }
-        }
-    }
-    let bytes = Bytes::from(buf);
-    let coding = parts.headers.get("content-encoding").and_then(|v| v.to_str().ok()).unwrap_or("").to_owned();
-    let said = crate::gateway::decoded_bounded(&coding, &bytes, REPORT_MOST)
-        .and_then(|plain| serde_json::from_slice::<serde_json::Value>(&plain).ok())
-        .and_then(|mut report| crate::told::report_for(provider, &mut report, |fam| shared.more_to_draw(provider, fam, None)).then(|| report.to_string()));
-    match said {
-        Some(text) => {
-            // (Said plain: its coding and its length were the other's.)
-            parts.headers.remove("content-encoding");
-            parts.headers.remove("transfer-encoding");
-            parts.headers.insert("content-length", text.len().into());
-            Response::from_parts(parts, Body::from(text))
-        }
-        None => Response::from_parts(parts, Body::from(bytes)),
-    }
 }
 
 /// Hop-by-hop headers, which belong to one connection, not the request.

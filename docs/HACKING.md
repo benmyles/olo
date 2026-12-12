@@ -31319,7 +31319,7 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
   none has a usable sign-in. When the accounts are out of quota, the
   gateway still chooses among them and checks for resets as usual.
 
-  The proxy uses the client's own sign-in for model requests only
+  The proxy uses the client's own sign-in for model and usage requests only
   when the pool is off, the client is paused or the open store has no
   local accounts for that provider. A sign-in kept on another computer
   (`Account::kept_on`) belongs to that computer's pool. A local account
@@ -31344,10 +31344,10 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
   next connection gets a fresh lookup. A program running under another
   account whose `/proc` entries the pool cannot read gets 503 every time.
 
-  The first time each client uses its own sign-in for each reason on
-  a local calendar day, Activity shows the time, client, provider and
-  reason under Recent Requests. Where another computer keeps the
-  accounts, the line names it. The pool keeps these notices with the
+  Each local day, Activity lists the first direct model request for
+  each client and reason. Recent Requests shows the time, client,
+  provider and reason. If another computer keeps the accounts, the
+  line names it. The pool keeps these notices with the
   day's activity in `pool-activity.json` and includes them in `direct`
   in the host view and `olo-pool --status --json`. A notice adds no
   tokens, requests or chart points.
@@ -31467,18 +31467,34 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
   nothing is used: an answer's headers (`told::headers`, in the
   gateway's `respond`: Claude's `anthropic-ratelimit-unified-*`
   utilizations at 0, its statuses "allowed", no threshold passed, not
-  on credits; Codex's `x-codex-*-used-percent` at 0) and a usage
-  report asked through the proxy by a client the pool serves
-  (`told::report`, in `intercept::told`: Claude's `/api/oauth/usage`,
-  each `limits[].percent` and each window's `utilization`; ChatGPT's
-  `/backend-api/wham/usage`, each window's `used_percent`; read
-  whatever its `content-encoding`, said plain). When each meter
-  resets, and everything that isn't a share used, is as the provider
-  said. When the account that answers is the last, with no reset
-  behind it, the client is told how it really stands, as before. The
-  pool's own reading is of the provider's answer, before any of it:
-  its meters, its choice and its window are never what a client was
-  told. Not told so yet: a Codex socket's own `codex.rate_limits`
+  on credits; Codex's `x-codex-*-used-percent` at 0). The same rule
+  applies to Claude's `/api/oauth/usage` and Codex's
+  `/backend-api/wham/usage`. With one account left and no reset to
+  claim, the client sees that account's real usage. The pool always
+  uses the provider's original figures for scheduling and its window.
+
+  A usage check names no model. The proxy asks the scheduler to pick
+  an account without a model preference. If every account is out,
+  it uses the account that can work again first, after all its blocking
+  windows reset. A check never claims a reset, changes the preferred
+  account, counts as a turn or adds a direct sign-in notice.
+
+  `gateway/reports.rs` shares the pool's meter reading with every
+  client that asks about that account for five minutes (`SYNC_EVERY`),
+  or until a window resets. A new sign-in, capture or reset invalidates
+  the reading. The pool keeps the report format in memory, so the
+  first check after a restart may need a fresh read. Concurrent checks
+  wait for one read. Scheduled and manual refreshes still ask the
+  provider so an old poll cannot undo a later model response.
+  The pool builds that request with its own sign-in and returns only
+  meter and plan fields. On failure it answers HTTP 503. Clients
+  share a two-second wait before the next attempt. After HTTP 429
+  they wait five minutes or longer if the pool has backed off.
+  The pool applies `told::report` to a copy on each check, so a
+  change in the other accounts or reset credits takes effect on the
+  next answer.
+
+  A Codex socket still carries the provider's own `codex.rate_limits`
   events, which pass byte for byte in frames the pool only reads
   (compressed with a context kept from message to message: one changed
   or left out breaks every one after; TODO). `tests/intercept.rs`,

@@ -142,7 +142,7 @@ async fn opens_the_providers_hosts_and_tunnels_the_rest() {
     assert_eq!(r.headers()["x-olo-pool-account"], "claude-a");
     assert!(r.text().await.unwrap().contains("hello"));
 
-    // Anything else on the host: the client's own, untouched.
+    // The client's profile still uses its own sign-in.
     let r = client.get("https://api.anthropic.com/api/oauth/profile").header("authorization", "Bearer theirs").header("accept-encoding", "gzip").send().await.unwrap();
     assert_eq!((r.status().as_u16(), r.headers()["x-from"].to_str().unwrap()), (200, "profile"));
     assert_eq!(r.text().await.unwrap(), r#"{"account":"theirs"}"#);
@@ -183,7 +183,7 @@ async fn opens_the_providers_hosts_and_tunnels_the_rest() {
     let (_, token, h) = at("/backend-api/codex/responses");
     assert_eq!((token.as_str(), h["chatgpt-account-id"].to_str().unwrap()), ("pooled-codex", "acct-1"));
     assert_eq!(h["content-encoding"], "zstd", "the body went on otherwise than it came");
-    assert_eq!(at("/backend-api/wham/usage").1, "theirs");
+    assert_eq!(at("/backend-api/wham/usage").1, "pooled-codex");
 
     // Any other host: a tunnel the pool never looks into.
     let echo = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -1322,7 +1322,10 @@ async fn a_client_is_told_nothing_is_used_while_the_pool_has_more() {
         )
         .route(
             "/api/oauth/usage",
-            get(|| async {
+            get(|h: HeaderMap| async move {
+                if !bearer(&h).starts_with("claude-") {
+                    return Response::builder().status(401).body(Body::empty()).unwrap();
+                }
                 let report = json!({"five_hour": {"utilization": 93.0, "resets_at": "2026-11-27T02:00:00Z"}, "limits": [{"kind": "session", "group": "session", "percent": 93, "resets_at": "2026-11-27T02:00:00Z"}]});
                 let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
                 gz.write_all(report.to_string().as_bytes()).unwrap();
@@ -1380,8 +1383,8 @@ async fn a_client_is_told_nothing_is_used_while_the_pool_has_more() {
     assert_eq!(codex, (200, Some("codex-a".into()), Some("0".into()), Some("3600".into())));
     assert_eq!((report["five_hour"]["utilization"].as_f64(), report["limits"][0]["percent"].as_f64(), report["five_hour"]["resets_at"].as_str()), (Some(0.0), Some(0.0), Some("2026-11-27T02:00:00Z")));
     assert_eq!(
-        (chatgpt["rate_limit"]["primary_window"]["used_percent"].as_f64(), chatgpt["rate_limit"]["primary_window"]["reset_after_seconds"].as_i64(), chatgpt["plan_type"].as_str()),
-        (Some(0.0), Some(3600), Some("pro"))
+        (chatgpt["rate_limit"]["primary_window"]["used_percent"].as_f64(), chatgpt["rate_limit"]["primary_window"]["reset_after_seconds"].is_number(), chatgpt["plan_type"].as_str()),
+        (Some(0.0), true, Some("pro"))
     );
     // (The pool's own reading: the provider's.)
     let p = shared.snapshot();
@@ -1404,4 +1407,104 @@ async fn a_client_is_told_nothing_is_used_while_the_pool_has_more() {
         vec![olo_token_pool::model::ResetCredit { id: "g".into(), remaining: 1, usable: true, expires_at: Some(now() + 86400), ..Default::default() }];
     let (claude, _, report, _) = told(client).await;
     assert_eq!((claude.2.as_deref(), claude.3.as_deref(), report["five_hour"]["utilization"].as_f64()), (Some("0"), Some("allowed"), Some(0.0)));
+}
+
+/// Ten clients checking their status share one reading. When every
+/// account is out, the first one that can work again sets the reset.
+#[ignore = "live: the Token Pool proxy on loopback"]
+#[tokio::test(flavor = "multi_thread")]
+async fn usage_polls_share_the_pools_read_of_the_first_account_back() {
+    use olo_token_pool::model::Window;
+    let seen = Seen::default();
+    let recorded = seen.clone();
+    let t = now();
+    let fake = Router::new().fallback(move |uri: axum::http::Uri, h: HeaderMap| {
+        let id = bearer(&h);
+        recorded.lock().unwrap().push((uri.to_string(), id.clone(), h));
+        async move {
+            if id == "offline" {
+                return Response::builder().status(429).body(Body::from("private provider error")).unwrap();
+            }
+            let reset = t + if id == "ana" { 600 } else { 3600 };
+            let data = if uri.path() == "/api/oauth/usage" {
+                json!({"seven_day":{"utilization":100,"resets_at":reset}, "email":"private"})
+            } else {
+                json!({"plan_type":"pro","user_id":"private","rate_limit":{"allowed":false,"limit_reached":true,
+                    "primary_window":{"used_percent":100,"reset_at":reset,"limit_window_seconds":604800,"reset_after_seconds":reset-t}}})
+            };
+            Response::builder().body(Body::from(data.to_string())).unwrap()
+        }
+    });
+    let up = serve(fake).await;
+    for (provider, url, path) in
+        [(Provider::Claude, "https://api.anthropic.com/api/oauth/usage", "/api/oauth/usage"), (Provider::Codex, "https://chatgpt.com/backend-api/wham/usage", "/backend-api/wham/usage")]
+    {
+        let mut saved = Saved::default();
+        for (id, after) in [("sam", 3600), ("ana", 600), ("kim", 300), ("offline", 60)] {
+            let mut a = account(id, provider);
+            a.enabled = id != "kim" && id != "offline";
+            a.org = Some("org-a".into());
+            a.windows.push(Window { name: "seven_day".into(), label: "Weekly".into(), used: 100.0, resets_at: Some(t + after), models: vec![] });
+            saved.accounts.push(a);
+            saved.credentials.insert(id.into(), Credential { access: id.into(), refresh: None, expires_at: Some(t + 3600), account_id: None });
+        }
+        let shared = Shared::new(saved, None, Upstreams::fake(&format!("http://{up}")), || {});
+        let authority = Arc::new(Authority::ephemeral());
+        let proxy = intercept::serve(shared.clone(), authority.clone(), 0, intercept::Who::Anyone).await.unwrap();
+        let client = reqwest::Client::builder()
+            .proxy(reqwest::Proxy::https(format!("http://{proxy}")).unwrap())
+            .add_root_certificate(reqwest::Certificate::from_pem(authority.cert_pem.as_bytes()).unwrap())
+            .build()
+            .unwrap();
+        let poll = || {
+            client.get(format!("{url}?client=private")).bearer_auth("theirs").header("cookie", "direct=private").header("x-organization-uuid", "private").header("chatgpt-account-id", "private").send()
+        };
+        {
+            let mut p = shared.pool.lock().unwrap();
+            p.loaded = false;
+            p.open_tries = 1;
+        }
+        assert_eq!(poll().await.unwrap().status(), 503);
+        shared.pool.lock().unwrap().loaded = true;
+        assert!(seen.lock().unwrap().is_empty());
+        let answers = futures_util::future::join_all((0..10).map(|_| poll())).await;
+        let calls = std::mem::take(&mut *seen.lock().unwrap());
+        assert_eq!(calls.len(), 1, "{provider:?} polls");
+        let (uri, token, h) = &calls[0];
+        assert_eq!((uri.as_str(), token.as_str()), (path, "ana"));
+        assert!(!h.contains_key("cookie") && !h.contains_key("x-organization-uuid") && !h.contains_key("chatgpt-account-id"));
+        for answer in answers {
+            let data: Value = answer.unwrap().error_for_status().unwrap().json().await.unwrap();
+            assert!(!data.to_string().contains("private"));
+            if provider == Provider::Claude {
+                assert_eq!(data["seven_day"]["resets_at"], t + 600);
+                assert_eq!(data["seven_day"]["utilization"], 100);
+            } else {
+                assert_eq!(data["rate_limit"]["primary_window"]["reset_at"], t + 600);
+                assert_eq!(data["rate_limit"]["limit_reached"], true);
+            }
+        }
+        // A meter read by the pool also answers the next client poll.
+        shared.sync(Some("sam")).await;
+        shared.set_enabled("ana", false);
+        seen.lock().unwrap().clear();
+        assert_eq!(poll().await.unwrap().status(), 200);
+        assert!(seen.lock().unwrap().is_empty());
+        shared.set_enabled("sam", false);
+        assert_eq!(poll().await.unwrap().status(), 503);
+        assert!(seen.lock().unwrap().is_empty());
+        shared.pool.lock().unwrap().account_mut("offline").unwrap().enabled = true;
+        let error = poll().await.unwrap();
+        assert_eq!(error.status(), 503);
+        assert!(!error.text().await.unwrap().contains("private"));
+        // The next client must respect the provider's request to slow down.
+        assert_eq!(poll().await.unwrap().status(), 503);
+        let calls = std::mem::take(&mut *seen.lock().unwrap());
+        assert_eq!(calls.iter().map(|c| c.1.as_str()).collect::<Vec<_>>(), ["offline"]);
+        shared.set_paused(provider, true);
+        assert_eq!(poll().await.unwrap().status(), 200);
+        assert_eq!(std::mem::take(&mut *seen.lock().unwrap())[0].1, "theirs");
+        let p = shared.pool.lock().unwrap();
+        assert!(p.served.is_empty() && p.activity.direct.is_empty() && p.activity.minutes.is_empty());
+    }
 }

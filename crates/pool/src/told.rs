@@ -32,12 +32,9 @@ use serde_json::Value;
 
 use crate::model::{Account, Provider};
 
-/// Whether the pool has more to draw from for `provider`'s `family` than
-/// the account `serving` (none: than nothing; a usage report asks so):
-/// another account that can serve it now with its own allowance, or a
-/// reset credit that can be used now, on any of the provider's accounts
-/// that are in use (a reset gives an allowance back whichever account
-/// answered last).
+/// A model response and a usage report both name the account that
+/// answered in `serving`. The pool has more if another account can serve
+/// this family now or any account in use has a reset it can claim.
 pub fn more(accounts: &[Account], provider: Provider, family: &str, serving: Option<&str>, now: i64, has_credential: impl Fn(&Account) -> bool) -> bool {
     let mut in_use = accounts.iter().filter(|a| a.provider == provider && a.enabled && a.signed_out.is_none() && has_credential(a));
     in_use.any(|a| {
