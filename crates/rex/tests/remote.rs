@@ -1538,7 +1538,6 @@ case!(ssh_r3_drop_after_opener_runtime_shutdown, {
     Ok(())
 });
 
-#[ignore = "live: ssh, a real server on a host"]
 #[tokio::test]
 #[ignore = "benchmark: run with --release -- --ignored --nocapture"]
 async fn ssh_bench_throughput() -> Result {
@@ -1573,7 +1572,6 @@ async fn ssh_bench_throughput() -> Result {
     Ok(())
 }
 
-#[ignore = "live: ssh, a real server on a host"]
 #[tokio::test]
 #[ignore = "benchmark: run with --release -- --ignored --nocapture"]
 async fn ssh_bench_rtt() -> Result {
