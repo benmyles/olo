@@ -17,6 +17,11 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *08:44* — In a quarter tile, a stopped screen used to show “Vault Passw…” beside the Vault sheet. The pane now lends the tabs 13 points from each side so all three names fit.
 
 ![Armada shows the full Vault Passwords tab](2026-12-12/084447-armada-shows-the-full-vault-passwords-tab.png)
+### Terminal shows which style replaces a missing one
+
+*07:45* — Choose the checked style in Preferences to keep it. Open Terminal tabs follow the change.
+
+![Terminal shows which style replaces a missing one](2026-12-12/074533-terminal-shows-which-style-replaces-a-missing-on.png)
 
 ### Armada keeps the Vault buttons in view
 
@@ -235,6 +240,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Google Chrome: start the one installed on this computer](2026-12-11/123138-google-chrome-start-the-one-installed-on-this-co.png)
 
+### Terminal: styles from the font files
+
+*12:29* — The Style menu lists only upright faces declared by the selected family. Nouveau IBM offers Medium, matching the Vim font at 13 points. Bold uses the next heavier available style, or the selected style when there is none. A missing saved style shows its fallback beside the menu.
+
+![Terminal: styles from the font files](2026-12-11/122942-terminal-styles-from-the-font-files.png)
+
 ### Pointer: a cursor theme instead of Olo's own
 
 *12:11* — Preferences ▸ Appearance ▸ Pointer lists Olo and the installed cursor themes. The compositor's cursors update when the theme loads. Restart apps that draw their own cursors. At 2× and enlarged, the crops show arrows and resize cursors from Olo, Adwaita and Breeze Light.
@@ -265,6 +276,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Move and resize with Left Alt or Super](2026-12-11/112206-move-and-resize-with-left-alt-or-super.png)
 
+### Choose Terminal font weight
+
+*11:19* — Terminal Appearance now selects a font family, weight and point size. Nouveau IBM, Medium (500), 13 matches the font setting in Vim. A weight change applies live to cached output; Reset restores Regular (400) without changing Rex.
+
+![Choose Terminal font weight](2026-12-11/111941-choose-terminal-font-weight.png)
+
 ### Power ▸ Current hardware state on an Apple silicon Mac
 
 *10:18* — On a MacBook Pro 14" (M1 Pro) the CPU row shows the governor, as there is no energy preference to show (Low Latency is now the performance governor there, Adaptive Performance schedutil), and the GPU and the display controller are told apart: Apple, Display. Both were "GPU" before.
@@ -283,11 +300,23 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Codex picker dismissals in Activity](2026-12-11/090339-codex-picker-dismissals-in-activity.png)
 
+### Terminal offers only fixed-width fonts
+
+*09:02* — Preferences checks the regular face’s printable character widths in Rust, without fontconfig tools. Saved missing or proportional choices remain visible with guidance and can be reset. Agent Screens also retains menu items when fractional pixel rounding changes a popup’s reported size by one point.
+
+![Terminal offers only fixed-width fonts](2026-12-11/090249-terminal-offers-only-fixed-width-fonts.png)
+
 ### Agent Screens clear history and pictures
 
 *08:34* — Clear History removes automatic screenshots and recordings. Delete erases the history first, then moves the rest of the screen folder to Trash.
 
 ![Agent Screens clear history and pictures](2026-12-11/083424-agent-screens-clear-history-and-pictures.png)
+
+### Choose Terminal’s font in Preferences
+
+*07:19* — Terminal Appearance lists installed font families. A choice applies to every open terminal, including cached static output, without changing its rows and columns. Reset restores the default monospaced font.
+
+![Choose Terminal’s font in Preferences](2026-12-11/071956-choose-terminal-s-font-in-preferences.png)
 
 ### A Chrome window on an Agent Screen
 
@@ -330,29 +359,6 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *02:05* — Drop files and folders on the host’s File Manager, paste files copied in Tracker, or choose Files ▸ Upload…. Armada shows files sent and bytes left. It asks what to do with names already taken before it sends file data.
 
 ![Olo Agent Armada uploads files and folders](2026-12-11/020537-olo-agent-armada-uploads-files-and-folders.png)
-### Terminal: styles from the font files
-
-*12:29* — The Style menu lists only upright faces declared by the selected family. Nouveau IBM offers Medium, matching the Vim font at 13 points. Bold uses the next heavier available style, or the selected style when there is none. A missing saved style shows its fallback beside the menu.
-
-![Terminal: styles from the font files](2026-12-11/122942-terminal-styles-from-the-font-files.png)
-
-### Choose Terminal font weight
-
-*11:19* — Terminal Appearance now selects a font family, weight and point size. Nouveau IBM, Medium (500), 13 matches the font setting in Vim. A weight change applies live to cached output; Reset restores Regular (400) without changing Rex.
-
-![Choose Terminal font weight](2026-12-11/111941-choose-terminal-font-weight.png)
-
-### Terminal offers only fixed-width fonts
-
-*09:02* — Preferences checks the regular face’s printable character widths in Rust, without fontconfig tools. Saved missing or proportional choices remain visible with guidance and can be reset. Agent Screens also retains menu items when fractional pixel rounding changes a popup’s reported size by one point.
-
-![Terminal offers only fixed-width fonts](2026-12-11/090249-terminal-offers-only-fixed-width-fonts.png)
-
-### Choose Terminal’s font in Preferences
-
-*07:19* — Terminal Appearance lists installed font families. A choice applies to every open terminal, including cached static output, without changing its rows and columns. Reset restores the default monospaced font.
-
-![Choose Terminal’s font in Preferences](2026-12-11/071956-choose-terminal-s-font-in-preferences.png)
 
 ### Armada: live terminals show a green dot and running status
 

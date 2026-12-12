@@ -30,7 +30,7 @@ pub fn ui(ui: &mut Ui, comes: f32, sizes: &[f32], of: fn(&mut Settings) -> &mut 
     ui_with_text(ui, comes, sizes, of, None);
 }
 
-/// Terminal adds a font selector; Rex keeps just the shared text controls.
+/// Terminal adds Font and Style above Size. Rex keeps its existing controls.
 pub fn ui_with_text(ui: &mut Ui, comes: f32, sizes: &[f32], of: fn(&mut Settings) -> &mut TermLook, extra: Option<fn(&mut Ui, f32)>) {
     let look = {
         let mut s = ui.s.clone();

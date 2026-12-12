@@ -248,7 +248,7 @@ fn declared_styles(font: &FontRef<'_>) -> Vec<DeclaredStyle> {
         crate::FontFaceStyle { name, weight: crate::FontWeight(weight), other_axes, default_axes }
     };
     if upright {
-        // Name 17 is the typographic subfamily; older fonts use name 2.
+        // Fonts use name 17 for the typographic subfamily. Older fonts use name 2.
         if let Some(name) = named(StringId::new(17)).or_else(|| named(StringId::SUBFAMILY_NAME)) {
             let variations = axes.iter().map(|a| (a.tag(), a.default_value())).collect::<Vec<_>>();
             styles.push(DeclaredStyle { face: face(name, weight, &variations), variations });
@@ -1362,11 +1362,26 @@ mod tests {
         assert!(system.monospaced_font_styles("Gone").unwrap().styles.is_empty());
     }
 
+    // Limit each search to the records declared in the bundled font.
+    fn table_record<'a>(data: &'a mut [u8], tag: &[u8; 4]) -> &'a mut [u8; 16] {
+        let count = u16::from_be_bytes([data[4], data[5]]) as usize;
+        data[12..].as_chunks_mut::<16>().0[..count].iter_mut().find(|record| &record[..4] == tag).unwrap()
+    }
+
+    fn table_offset(data: &mut [u8], tag: &[u8; 4]) -> usize {
+        u32::from_be_bytes(table_record(data, tag)[8..12].try_into().unwrap()) as usize
+    }
+
+    fn name_records(data: &mut [u8]) -> &mut [[u8; 12]] {
+        let name = table_offset(data, b"name");
+        let count = u16::from_be_bytes([data[name + 2], data[name + 3]]) as usize;
+        &mut data[name + 6..].as_chunks_mut::<12>().0[..count]
+    }
+
     #[test]
     fn monospaced_catalog_checks_widths_despite_a_fixed_pitch_flag() {
         let mut data = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/fonts/NotoSans[wght].ttf")).unwrap();
-        let table = data[12..].chunks_exact(16).find(|table| &table[..4] == b"post").unwrap();
-        let post = u32::from_be_bytes(table[8..12].try_into().unwrap()) as usize;
+        let post = table_offset(&mut data, b"post");
         data[post + 12..post + 16].copy_from_slice(&1u32.to_be_bytes());
         let system = font_catalog(vec![data]);
         assert!(system.monospaced_font_names().is_empty(), "a proportional face must not qualify by its post flag alone");
@@ -1378,9 +1393,7 @@ mod tests {
         // proportional face one style name of its own.
         let mut mono = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/fonts/NotoSansMono[wght].ttf")).unwrap();
         let mut proportional = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/fonts/NotoSans[wght].ttf")).unwrap();
-        let names = mono[12..].chunks_exact(16).find(|entry| &entry[..4] == b"name").unwrap();
-        let offset = u32::from_be_bytes(names[8..12].try_into().unwrap()) as usize;
-        let family = mono[offset + 6..].chunks_exact_mut(12).find(|record| record[6..8] == 1u16.to_be_bytes()).unwrap();
+        let family = name_records(&mut mono).iter_mut().find(|record| record[6..8] == 1u16.to_be_bytes()).unwrap();
         family[8..10].copy_from_slice(&(2 * "Noto Sans".len() as u16).to_be_bytes());
         let encoded = |name: &str| name.encode_utf16().flat_map(u16::to_be_bytes).collect::<Vec<_>>();
         let medium = encoded("Medium");
@@ -1431,23 +1444,17 @@ mod tests {
             let font = FontRef::new(&data).unwrap();
             font.named_instances().iter().find(|i| font.localized_strings(i.subfamily_name_id()).english_or_first().unwrap().to_string() == "Medium").unwrap().subfamily_name_id().to_u16()
         };
-        let offset = |tag: &[u8; 4]| {
-            let record = data[12..].chunks_exact(16).find(|r| &r[..4] == tag).unwrap();
-            u32::from_be_bytes(record[8..12].try_into().unwrap()) as usize
-        };
-        let name = offset(b"name");
-        let os2 = offset(b"OS/2");
-        let count = u16::from_be_bytes(data[name + 2..name + 4].try_into().unwrap()) as usize;
-        let records = &data[name + 6..name + 6 + count * 12];
-        let medium: Vec<u8> = records.chunks_exact(12).find(|r| u16::from_be_bytes(r[6..8].try_into().unwrap()) == medium_id).unwrap()[8..12].into();
-        for record in data[name + 6..name + 6 + count * 12].chunks_exact_mut(12) {
+        let records = name_records(&mut data);
+        let medium = records.iter().find(|r| r[6..8] == medium_id.to_be_bytes()).unwrap();
+        let description: [u8; 4] = medium[8..12].try_into().unwrap();
+        for record in records {
             if [2, 17].contains(&u16::from_be_bytes(record[6..8].try_into().unwrap())) {
-                record[8..12].copy_from_slice(&medium);
+                record[8..12].copy_from_slice(&description);
             }
         }
+        let os2 = table_offset(&mut data, b"OS/2");
         data[os2 + 4..os2 + 6].copy_from_slice(&500u16.to_be_bytes());
-        let fvar = data[12..].chunks_exact(16).position(|r| &r[..4] == b"fvar").unwrap();
-        data[12 + fvar * 16..16 + fvar * 16].copy_from_slice(b"xvar");
+        table_record(&mut data, b"fvar")[..4].copy_from_slice(b"xvar");
         let system = font_catalog(vec![data]);
         let catalog = system.monospaced_font_styles("Noto Sans Mono").unwrap();
         assert_eq!(catalog.styles.iter().map(|s| (s.name.as_str(), s.weight)).collect::<Vec<_>>(), [("Medium", crate::FontWeight(500.0))]);

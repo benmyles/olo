@@ -2879,11 +2879,11 @@ pub struct TerminalSettings {
     /// How its windows look: the text and its colours, where a window's
     /// tabs are (Preferences ▸ Terminal ▸ Appearance).
     pub look: TermLook,
-    /// Terminal's font family; empty selects Olo's default monospaced face.
+    /// An empty family selects Olo's default monospaced font.
     pub font_family: String,
     pub font_weight: TermFontWeight,
-    /// An upright style's name from the family's font files. Empty:
-    /// choose the regular face (or carry an older `font_weight`).
+    /// The upright style's name in the font file. An empty name uses
+    /// `font_weight`, which defaults to regular weight.
     pub font_style: String,
     /// sudo typed at a shell asks for its password in a window too (a
     /// command with no terminal, as an agent's, always does).

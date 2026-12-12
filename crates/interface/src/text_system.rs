@@ -140,13 +140,13 @@ impl TextSystem {
     }
 
     /// Families whose regular face has equal printable ASCII advances.
-    /// Reads font files; call on a worker.
+    /// Call this on a worker because it reads font files.
     pub fn monospaced_font_names(&self) -> Vec<String> {
         self.platform_text_system.monospaced_font_names()
     }
 
     /// Fixed-width upright faces and named instances of a monospaced family.
-    /// Call on a worker; names are the font's own, not translated labels.
+    /// Call this on a worker. Use the font's own names in every language.
     pub fn monospaced_font_styles(&self, family: &str) -> Result<FontFamilyStyles> {
         self.platform_text_system.monospaced_font_styles(family)
     }
@@ -1106,9 +1106,9 @@ pub struct FontStyleSelection<'a> {
 }
 
 impl FontFamilyStyles {
-    /// An empty name carries an older weight setting. Otherwise only an
-    /// exact installed name is accepted; missing styles use Regular, or
-    /// the closest upright face when the family has no Regular.
+    /// Match the saved name exactly, or use the older weight setting if
+    /// the name is empty. A missing style falls back to Regular or the
+    /// upright face closest to regular weight.
     pub fn select(&self, name: &str, legacy_weight: FontWeight) -> Option<FontStyleSelection<'_>> {
         let regular = self.styles.iter().find(|s| s.name.eq_ignore_ascii_case("Regular")).or_else(|| self.styles.iter().min_by_key(|s| (s.weight.0 - 400.0).abs().to_bits()))?;
         let requested = if name.is_empty() {
