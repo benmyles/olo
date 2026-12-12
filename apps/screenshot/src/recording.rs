@@ -1900,15 +1900,22 @@ mod tests {
         let dir = folder.path();
         let lock = dir.join("recording-test.lock");
         let first = recorder_lock_at(&lock, || false, Duration::from_millis(100)).unwrap();
-        // (flock's lock is an open file's: another open, here, meets it as another recorder's would.)
-        let started = Instant::now();
-        assert!(recorder_lock_at(&lock, || true, Duration::from_secs(5)).is_err());
-        assert!(started.elapsed() < Duration::from_secs(1), "refused at once while it records");
-        let started = Instant::now();
-        assert!(recorder_lock_at(&lock, || false, Duration::from_millis(100)).is_err());
-        assert!(started.elapsed() >= Duration::from_millis(100), "waited for one finishing");
-        drop(first);
-        let _second = recorder_lock_at(&lock, || true, Duration::from_millis(100)).expect("free once the first has gone");
+        // While recording, the first busy lock ends the attempt. Once the
+        // recorder is finishing, let go on contention and require a retry.
+        const LOCK_HANG_GUARD: Duration = Duration::from_secs(75);
+        let checks = std::cell::Cell::new(0);
+        let busy = || {
+            checks.set(checks.get() + 1);
+            true
+        };
+        assert!(recorder_lock_at(&lock, busy, LOCK_HANG_GUARD).is_err());
+        assert_eq!(checks.get(), 1);
+        assert!(recorder_lock_at(&lock, || false, Duration::ZERO).is_err());
+        let finishing = || {
+            first.unlock().unwrap();
+            false
+        };
+        let _second = recorder_lock_at(&lock, finishing, LOCK_HANG_GUARD).expect("acquired after the first let go");
         let status = dir.join("recording-test.json");
         let g = Going { pid: 7, path: "/v/a.mp4".into(), started: 1, what: "display".into(), paused: false, recording: true, recorded_ms: 0, as_of: 0, args: vec![], output: None };
         write_going_at(&status, &g).unwrap();

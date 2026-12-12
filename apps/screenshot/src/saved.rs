@@ -1207,9 +1207,14 @@ mod tests {
         let c = std::ffi::CString::new(fifo.to_str().unwrap()).unwrap();
         // SAFETY: a NUL-terminated path.
         assert_eq!(unsafe { libc::mkfifo(c.as_ptr(), 0o600) }, 0);
-        let started = std::time::Instant::now();
-        assert!(open_plain(&fifo).is_none() && open_saved(&fifo, FileId(1, 2, 3)).is_err());
-        assert!(started.elapsed() < std::time::Duration::from_secs(2), "a pipe was waited on");
+        // Neither open can wait for a writer. Nobody ever opens the other end.
+        const FIFO_HANG_GUARD: std::time::Duration = std::time::Duration::from_secs(75);
+        let (tx, rx) = std::sync::mpsc::channel();
+        let reader = std::thread::spawn(move || {
+            tx.send((open_plain(&fifo).is_none(), open_saved(&fifo, FileId(1, 2, 3)).is_err())).unwrap();
+        });
+        assert_eq!(rx.recv_timeout(FIFO_HANG_GUARD).expect("opening a writerless FIFO hung"), (true, true));
+        reader.join().unwrap();
         let shot = s.0.path().join("screenshot10.png");
         image::RgbaImage::from_pixel(8, 5, image::Rgba([1, 2, 3, 255])).save(&shot).unwrap();
         let opened = std::sync::Arc::new(open_saved(&shot, FileId::of(&shot).unwrap()).unwrap());
