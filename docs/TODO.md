@@ -31,6 +31,29 @@ something nobody here has is in "Blocked", with what it waits for.
   packages' tests and clippy. I read the change, searched the tree for
   what was left of the rule (nothing), and ran the test and the two
   packages' tests myself.
+### 04:11 UTC, 2026-12-12: Previews and the start-up sound play on a new account (pull request #37)
+
+- An outside contributor's pull request #37. On an account with no sound
+  cookie file yet, Preview sent the sound server an empty cookie.
+  PipeWire refuses that, so the start-up sound and playback in Viewer
+  and Quick Look were silent until some other program had made the file.
+  Preview now sends 256 zero bytes when the file is missing, unreadable
+  or the wrong size, as Olo's system audio client already did. The
+  contributor's commit is on main unchanged under a merge.
+- Added on top: the cookie file is read to at most 257 bytes, so an
+  oversized file can neither pass as a cookie nor fill memory, and a
+  test reads the packet Preview really sends on a private socket pair
+  for a missing, empty, short, valid and oversized file. The stand-in
+  sound server accepts any cookie length, so its tests could not catch
+  this; HACKING says so.
+- Checked: pr-agent-2 read the change before anything was built (scans
+  clean), showed the old code sending an empty field, ran Preview's
+  tests in an empty home (36 passed), clippy and the build, and played a
+  made-up tone to the stand-in server through both player paths from a
+  home with no cookie. I read the whole diff and both messages, and the
+  pre-push checks ran on the landing commit. Not tried with a real
+  login, a real sound server or on NixOS.
+
 ### 04:08 UTC, 2026-12-12: Armada's Advanced window test no longer races its opening replies (ADV-RACE)
 
 - A test of the Advanced window failed now and then: "the unanswered
