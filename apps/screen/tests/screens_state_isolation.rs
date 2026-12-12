@@ -286,10 +286,25 @@ fn chrome_fill(tag: &str, field: &str, refusal: Option<serde_json::Value>) {
             let windows: Vec<olo_protocol::WindowInfo> = serde_json::from_str(&run(&["windows", "form"])).unwrap();
             // Chrome can publish the page title before its first full
             // frame. A click in that tiny window misses the page.
-            if let Some(window) = windows.into_iter().find(|window| window.title == title && window.focused && window.content.is_some_and(|r| r.width >= 640 && r.height >= 400)) {
-                return window;
+            if let Some(window) = windows.iter().find(|window| window.title == title && window.focused && window.content.is_some_and(|r| r.width >= 640 && r.height >= 400)) {
+                return window.clone();
             }
-            assert!(Instant::now() < deadline, "Chrome did not show {title:?}");
+            if Instant::now() >= deadline {
+                let mut details = format!("Chrome did not show {title:?}. Found {} windows.", windows.len());
+                for window in windows {
+                    let size = window.content.map_or_else(|| "none".to_owned(), |r| format!("{}x{}", r.width, r.height));
+                    details.push_str(&format!("\nWindow {} {:?} focused={} content={size}", window.id, window.title, window.focused));
+                }
+                let program = Path::new(&chrome).file_name().unwrap().to_string_lossy();
+                for file in ["form.log".to_owned(), format!("form-{program}.log")] {
+                    let path = rt.join("olo-screens/logs").join(&file);
+                    let log = std::fs::read(path).map(|bytes| String::from_utf8_lossy(&bytes).into_owned()).unwrap_or_else(|e| e.to_string());
+                    let mut tail: Vec<_> = log.lines().rev().take(20).collect();
+                    tail.reverse();
+                    details.push_str(&format!("\n{file}\n{}", tail.join("\n")));
+                }
+                panic!("{details}");
+            }
             std::thread::sleep(Duration::from_millis(50));
         }
     };
