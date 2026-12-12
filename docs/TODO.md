@@ -13,6 +13,51 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 01:01 UTC, 2026-12-12: Telegram pastes pictures and files, and shows attachments as tiles (pull request #25)
+
+- An outside contributor's pull request #25. Telegram's composer read
+  only text from the clipboard, so a copied picture or copied files did
+  nothing. Edit ▸ Paste (⌘V) now stages copied files as dropped ones are
+  and a copied picture as a private copy, and what is staged shows as
+  tiles over the field: a picture as its thumbnail, a file with its name
+  and size, each with a button to take it off, and a count for those
+  that don't fit the row. A field that leaves files to its window says
+  so with `TextField::window_takes_files()` (kit); files come first,
+  since file managers offer the paths as text too, and a picture only
+  when no text comes with it, so a spreadsheet's cells still paste as
+  text.
+- The contributor's head `8e0e919df` is merged as it is (`fbeeb66ea`),
+  followed by pr-agent-2's (Codex) three commits, `e556f4325` to
+  `2e36e3163`:
+  - The file list and the fallback text are read from one clipboard
+    offer, each transfer held to its ceiling before it is collected
+    (`clipboard::paste_bounded`). Local files are checked and pictures
+    decoded on a worker. A pasted picture is a private copy (mode 0600)
+    that lives until its upload ends. Drafts are kept by chat and topic,
+    a late reply for a composer that has changed is ignored, and only
+    visible thumbnails are asked for.
+  - An in-place reload hands the next process each chat's and topic's
+    text and attachments, so the composer comes back as it was; only the
+    copy Telegram made is removed afterwards, never an attached local
+    file.
+  - A refused paste says why. It said "(invalid data)" for every reason.
+    Now: over 16 MB ("Use Attach Files instead", which takes larger
+    local files), over 8,192 pixels a side or 16,777,216 in all, not a
+    readable picture, a failed save with the system's reason, and a copy
+    that is no longer offered. The clipboard tells a size refusal from a
+    lost offer (`clipboard::ReadError`).
+- Tests (`apps/telegram/src/attachments.rs`): one for each of the five
+  refusals, one that a pasted picture lives until its send finishes, and
+  the clipboard's ceiling for our own copy and another program's
+  (`an_offer_larger_than_the_ceiling_is_rejected`). pr-agent-2 ran the
+  16 MB and one byte offer on the build before the fix, which said
+  "invalid data" and failed the assertion. No live account or upload was
+  used.
+- I read every line, ran Telegram's 27 tests and the clipboard test
+  myself, and looked at the composer's tiles in light, dark and night,
+  the two refusal alerts in light, dark and night at 1×, 1.5× and 2×,
+  the restored draft and the forum topic.
+
 ### 00:24 UTC, 2026-12-12: A project's lead manages its own project (request 177)
 
 - Ben, 22:50 UTC on Dec 11: leads believed they couldn't change their
