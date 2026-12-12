@@ -461,6 +461,8 @@ fi
 # (Built from a checkout of its own: the working tree may change meanwhile.)
 ROOT=$(tools/hooks/checkout-at "$SHA" "$WORK/src" 2>> "$LOG") || fail "couldn't check out $SHA (see $LOG)"
 cd "$ROOT"
+# Check the release commit's wallpaper history before building anything.
+problem=$(bash tools/pack-wallpapers.sh --check 2>&1) || fail "$problem"
 # (The release's container has its target mounted over the checkout's
 # target/, and the suite's build here writes to target/ itself: made
 # first, as the caller's. Left for the container to make as its mount

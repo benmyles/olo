@@ -19798,13 +19798,29 @@ part of their own**, `olo-wallpapers-VERSION.tar.zst` (1.67 GB, any
 architecture; `olo/share/olo/wallpapers`): GitHub takes files under
 2 GiB, and with the lossless pack Olo was 2.2 GB (4.7 with the
 wallpapers' sources, which the script copied too until 2026-11-17).
-The archive's `.sha256` names both; Setup takes every other `.tar.zst`
-named there as a part (`bundle::parts`), fetches it from beside the
-archive (`Origin::beside`: the same release, or folder), checks it and
-unpacks it over the first (`bundle::fetch`, `bundle::unpack`); the
-script stops if either is 2 GiB or more. A Setup from before the parts
-installs such a release without its wallpapers. `jato test --release
--p olo-release a_real_release -- --ignored` with
+The script stops if either archive reaches 2 GiB. Both checksum files
+name both archives. Setup fetches each part listed beside the main
+archive from the same release or folder (`bundle::parts`, `Origin::beside`).
+It checks each part and unpacks it over the main archive (`bundle::fetch`,
+`bundle::unpack`). Setup versions from before the split install Olo
+without the wallpapers.
+
+`tools/pack-wallpapers.sh` gives every file and directory the time of
+the last commit under `data/wallpapers`. Otherwise copying the same
+pictures into a new staging folder changes the archive's checksum.
+Use a full Git checkout. A shallow clone can report the wrong commit,
+so the script refuses it. For a source export, set `OLO_RELEASE_VERSION`
+and set `SOURCE_DATE_EPOCH` to the wallpaper commit time in seconds
+since the Unix epoch.
+
+The updater prefers SHA-512 and falls back to SHA-256. It saves the
+release's checksums in `share/olo/release.sha256` for either algorithm.
+The next update skips any part with a matching digest, even when the
+filename changes. Setup and `--from` installs don't write that record.
+The first normal update from an older release downloads the wallpapers
+once more. Later updates skip them until the pack changes.
+
+`jato test --release -p olo-release a_real_release -- --ignored` with
 `OLO_RELEASE=OUT/olo-VERSION-ARCH.tar.zst` finds, checks and unpacks
 what the script made as Setup does (into a folder beside it, removed)
 and says what's missing.
