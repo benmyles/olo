@@ -1129,7 +1129,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         if self.lock.locked() {
             return self.lock_surface_under(pos).map(|(s, loc)| (PointerFocusTarget::from(s), loc));
         }
-        let (output, output_geo) = screen_at(self.space.outputs().filter_map(|o| Some((o, self.space.output_geometry(o)?))), pos)?;
+        let (output, output_geo) = screen_at(self.space.outputs().filter_map(|o| self.space.output_geometry(o).map(|g| (o, g))), pos)?;
         // (Before the layer map is taken: it takes it too.)
         let menu = self.layer_menu_under(output, pos).map(|(surface, loc)| (PointerFocusTarget::from(surface), loc));
         let layers = layer_map_for_output(output);
@@ -2644,11 +2644,9 @@ pub(crate) fn clamp_to_screens(screens: &[smithay::utils::Rectangle<i32, Logical
         .map_or(pos, |(_, p)| p)
 }
 
-/// The screen of `screens` that `pos` is on, unrounded. `clamp_to_screens`
-/// holds a pointer pushed against a bottom or right edge a thousandth of a
-/// point inside it. Rounded to whole points, that pointer was on no screen,
-/// so nothing along the edge took it (a Deskbar row at the bottom, say).
-pub(crate) fn screen_at<T>(screens: impl IntoIterator<Item = (T, smithay::utils::Rectangle<i32, Logical>)>, pos: Point<f64, Logical>) -> Option<(T, smithay::utils::Rectangle<i32, Logical>)> {
+/// Use the full pointer position. Rounding the last half point puts
+/// the pointer on the next screen or outside every screen.
+fn screen_at<T>(screens: impl IntoIterator<Item = (T, smithay::utils::Rectangle<i32, Logical>)>, pos: Point<f64, Logical>) -> Option<(T, smithay::utils::Rectangle<i32, Logical>)> {
     screens.into_iter().find(|(_, g)| g.to_f64().contains(pos))
 }
 
@@ -2680,12 +2678,11 @@ mod clamp_tests {
         // Two screens side by side, 800 × 500 points each.
         let screens = [(1, Rectangle::new((0, 0).into(), (800, 500).into())), (2, Rectangle::new((800, 0).into(), (800, 500).into()))];
         let on = |x: f64, y: f64| screen_at(screens, clamp_to_screens(&screens.map(|(_, g)| g), (x, y).into())).map(|(n, _)| n);
-        // Pushed against the first one's bottom edge: held at y 499.999,
-        // which rounded was on neither.
+        // A push past the bottom stops at y = 499.999 on the first screen.
         assert_eq!(on(400.0, 600.0), Some(1));
-        // The second one's bottom right corner, at 2× its last device pixel.
+        // The last device pixel of the second screen at 2×.
         assert_eq!(on(1599.6, 499.6), Some(2));
-        // The first one's last half point, which rounded was the second's.
+        // The shared edge belongs to the second screen.
         assert_eq!(on(799.6, 100.0), Some(1));
         assert_eq!(on(800.0, 100.0), Some(2));
     }

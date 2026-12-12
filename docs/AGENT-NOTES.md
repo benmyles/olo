@@ -4849,15 +4849,12 @@ Pro 14" (M1 Pro, 2021: J314s)". What met an agent working on it:
   −650. A palm can rest with no pressure for hundreds of milliseconds
   before it presses: the filter and the trainer judge a contact from
   its first press, so a replay must too.
-- **Test what sits on a screen's edge with the pointer where a pushed
-  mouse rests** (2026-12-11). app_server holds a pointer pushed against a
-  bottom or right edge a thousandth of a point inside it
-  (`clamp_to_screens`, y = 499.999 on a screen 500 points tall). Until
-  `screen_at`, its lookup of the screen under the pointer rounded to
-  whole points, so from y = 499.5 the pointer was on no screen and
-  nothing along that edge took it, a Deskbar row at the bottom
-  included. A test that moved the pointer to y = 499 (the last whole
-  point) passed.
+- **Test clicks at the fractional screen edge** (2026-12-12).
+  On a screen 500 points tall, `clamp_to_screens` stops a mouse pushed
+  past the bottom at y = 499.999. Rounding to 500 in `surface_under`
+  used to lose the click. A synthetic `MoveBy` stops at 499 because
+  `kept_on_screens` leaves a whole point. Use `Move` at 499.999 to
+  exercise the same hit test as the mouse.
 - **A reused test binary can read data from the checkout that built
   it.** The olo-xdg icon test finds the `data/` folder beside its binary
   and compares it with the files in the current checkout. A binary
