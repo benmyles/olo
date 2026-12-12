@@ -55,3 +55,94 @@ fn the_time_column_fits_a_sign_in_notice_wider_than_the_requests() {
     let room = notice.x - time.x;
     assert!(time.width + 0.1 >= needed && room > needed, "{} needs {needed}, shows {} with {room} before the notice", name(time), time.width);
 }
+
+fn activity(lint: &mut Lint, language: &str, width: f32, height: f32) -> Vec<UiNode> {
+    activity_tree(lint, language, width, height, |pool| {
+        let limited = &mut pool.served.back_mut().unwrap().request;
+        limited.outcome = olo_token_pool::model::Outcome::RateLimited;
+        limited.status = 429;
+        // A long-running request from a different day exercises the
+        // weekday and the minutes field even at the edge of midnight.
+        let day = chrono::Local::now().date_naive() - chrono::Days::new(3);
+        pool.open[0].started = day.and_hms_opt(23, 58, 0).unwrap().and_local_timezone(chrono::Local).earliest().unwrap().timestamp_millis();
+    })
+}
+
+#[test]
+fn activity_shows_the_whole_status() {
+    let mut lint = Lint::new();
+    for (language, status) in [("de", "Fehlgeschlagen · 502"), ("it", "In esecuzione · "), ("ru", "Слишком много запросов")] {
+        for width in [346., 992.] {
+            let nodes = activity(&mut lint, language, width, 777.);
+            let n = nodes.iter().find(|n| name(n).starts_with(status)).unwrap_or_else(|| panic!("missing {status} at {width}"));
+            let needed = f32::from(style::text_width(name(n).to_owned(), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL)));
+            assert!(n.width + 0.1 >= needed, "{} at {width} needs {needed}, shows {}", name(n), n.width);
+        }
+    }
+}
+
+#[test]
+fn activity_preserves_the_failure_as_the_table_narrows() {
+    let mut lint = Lint::new();
+    for (width, height, io, account, weekday, elapsed) in
+        [(992., 777., true, true, true, true), (540., 777., false, true, true, true), (346., 777., false, false, true, true), (560., 360., false, false, false, true)]
+    {
+        let nodes = activity(&mut lint, "de", width, height);
+        let shown = |s| nodes.iter().any(|n| name(n) == words::tr(s));
+        assert_eq!((shown("Input"), shown("Output"), shown("Account")), (io, io, account), "at {width}");
+        assert!(shown("Model") && nodes.iter().any(|n| name(n) == "Fehlgeschlagen · 502"));
+        let live = nodes.iter().find(|n| name(n).starts_with("Läuft")).unwrap();
+        assert_eq!(name(live).contains(" · "), elapsed);
+        let time = nodes.iter().find(|n| (n.y - live.y).abs() < 1. && name(n).contains(':')).unwrap();
+        assert_eq!(name(time).contains('.'), weekday, "{} at {width}", name(time));
+    }
+    let nodes = activity(&mut lint, "it", 560., 360.);
+    assert!(nodes.iter().any(|n| name(n) == "In esecuzione"));
+    assert!(nodes.iter().any(|n| name(n) == "Non riuscito · 502"));
+}
+
+#[test]
+fn activity_keeps_the_legend_inside_the_page() {
+    let mut lint = Lint::new();
+    for language in ["de", "pt-BR", "it"] {
+        for width in [346., 992.] {
+            let nodes = activity(&mut lint, language, width, 777.);
+            let right = width - if width == 346. { 22. } else { 26. };
+            for client in ["Claude Code", "Codex"] {
+                let row = nodes.iter().find(|n| name(n) == client).expect("legend client");
+                for n in nodes.iter().filter(|n| (n.y - row.y).abs() < 1.) {
+                    assert!(n.x + n.width <= right + 0.1, "{language} at {width}, {} ends at {}, page ends at {right}", name(n), n.x + n.width);
+                }
+            }
+            for text in [words::count(5, "1 request", "{n} requests"), words::count(1, "1 failed", "{n} failed")] {
+                assert!(nodes.iter().any(|n| name(n).contains(&text)), "{language} at {width} lost {text}");
+            }
+            let totals = olo_kit::tr!("{} in · {} out", "47k", "2k");
+            if width == 346. {
+                assert!(nodes.iter().any(|n| name(n) == "Codex" && n.value.as_deref().is_some_and(|v| v.contains(&totals))), "{language} lost {totals}");
+            } else {
+                assert!(nodes.iter().any(|n| name(n).contains(&totals)), "{language} hid {totals}");
+            }
+        }
+    }
+}
+
+#[test]
+fn activity_translates_rate_limits_and_failure_counts() {
+    let _lint = Lint::new();
+    let mut faults = Vec::new();
+    for language in &words::LANGUAGES {
+        if language.code == "en" {
+            continue;
+        }
+        words::set(language.code);
+        if words::tr("Rate limited") == "Rate limited" {
+            faults.push((language.code, "Rate limited".to_owned()));
+        }
+        let failed = words::count(1, "1 failed", "{n} failed");
+        if failed != words::tr("1 failed") {
+            faults.push((language.code, failed));
+        }
+    }
+    assert!(faults.is_empty(), "{faults:?}");
+}

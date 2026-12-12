@@ -2153,6 +2153,85 @@ fn direct_use(d: &DirectUse) -> String {
     }
 }
 
+fn small_width(text: &str) -> f32 {
+    f32::from(style::text_width(text.to_owned(), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL))).ceil()
+}
+
+struct LegendLine<'a> {
+    client: &'a str,
+    requests: String,
+    count: String,
+    failed: String,
+    tokens: String,
+}
+
+impl LegendLine<'_> {
+    fn stats_width(&self, compact: bool, with_tokens: bool) -> f32 {
+        let requests = if compact { &self.count } else { &self.requests };
+        if self.failed.is_empty() && with_tokens {
+            return small_width(&format!("{requests}{}", self.tokens));
+        }
+        small_width(requests) + small_width(&self.failed) + if with_tokens { small_width(&self.tokens) } else { 0.0 }
+    }
+
+    fn draw(&self, width: f32, gap: f32, compact: bool, with_tokens: bool, p: &olo_kit::palette::Palette, ink: Hsla) -> Element {
+        let shortened = compact || (!with_tokens && !self.tokens.is_empty()) || width < small_width(self.client);
+        let stats = shortened.then(|| SharedString::from(format!("{}{}{}", self.requests, self.failed, self.tokens)));
+        let name = SharedString::from(self.client.to_owned());
+        let value = stats.clone();
+        let color = style::c(p.panel_text);
+        let key = style::key((&name, &value, style::ink_key(Some(color))));
+        let label = canvas(move |g, b| {
+            let at = style::label_fit(g, b.left(), b.center().y, style::Align::Left, name.clone(), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL), color, b.size.width);
+            let mut node = olo_kit::agent::Node::label(name.clone(), at);
+            node.value = value.clone();
+            g.agent(node);
+        })
+        .paint_key(key)
+        .w(px(width))
+        .h(px(DETAIL_ROW));
+        let name_col = div().flex().flex_row().items_center().gap(px(6.0)).child(swatch_dot(client_color(p, self.client), 7.0)).child(label);
+        let part = |s: &str, color| StringView::new(s.to_owned()).size(style::SMALL_SIZE).color(color).height(DETAIL_ROW);
+        let requests = if compact { &self.count } else { &self.requests };
+        let mut item = div().h(px(18.0)).flex().flex_row().items_center().gap(px(gap)).child(name_col);
+        if self.failed.is_empty() {
+            let suffix = if with_tokens { self.tokens.as_str() } else { "" };
+            item = item.child(part(&format!("{requests}{suffix}"), ink));
+        } else {
+            let mut counts = div().flex().flex_row().items_center().child(part(requests, ink)).child(part(&self.failed, style::c(p.failure)));
+            if with_tokens && !self.tokens.is_empty() {
+                counts = counts.child(part(&self.tokens, ink));
+            }
+            item = item.child(counts);
+        }
+        let item = item.into_element();
+        match stats {
+            Some(full) => olo_kit::tip::on(item, format!("pool-legend-{}", self.client), olo_kit::tr!("{} · {}", self.client, full)),
+            None => item,
+        }
+    }
+}
+
+struct RequestLabels {
+    at: i64,
+    time: String,
+    status: String,
+    tip: Option<String>,
+}
+
+impl RequestLabels {
+    fn remember(&mut self) {
+        self.tip.get_or_insert_with(|| olo_kit::tr!("{} · {}", self.time, self.status));
+    }
+
+    fn with_tip(&self, line: Element, key: impl std::fmt::Display) -> Element {
+        match &self.tip {
+            Some(text) => olo_kit::tip::on_row(line, format!("pool-request-{key}"), text.clone()),
+            None => line,
+        }
+    }
+}
+
 /// A finished request's status as its row says it: how long it took,
 /// "Failed · 503", or what came of it.
 fn status_said(r: &RecentReq) -> String {
@@ -4351,68 +4430,50 @@ impl PoolWindow {
             .x_labels(move |sec| ClockLabel::Tick.format(sec as i64, h24))
             .smooth(false);
 
-        // Stacked 18pt legend with fixed provider column whenever 3 entries would wrap
-        // into an orphan 2+1 line; in wide+short horizontal-third (`two_col && left_w >= 380`)
-        // use one concise horizontal row so the sparkline keeps full vertical breathing room.
         let left_w = (vp_w * 0.41).clamp(244.0, 480.0);
+        let room = if two_col { left_w } else { page_width(vp) };
         let stack_legend = if two_col { left_w < 380.0 } else { vp_w < 860.0 && !short_one_col };
-        let compact_inline_legend = (two_col && !stack_legend) || short_one_col;
+        let compact_inline = (two_col && !stack_legend) || short_one_col;
         let mut legend_row = if stack_legend {
-            div().w_full().pt(px(2.0)).flex().flex_col().gap(px(0.0))
+            div().w_full().pt(px(2.0)).flex().flex_col()
         } else if short_one_col {
-            // (Wrapping where even that is too wide.)
             div().w_full().flex().flex_row().flex_wrap().items_center().gap(px(12.0))
-        } else if compact_inline_legend {
+        } else if compact_inline {
             div().w_full().h(px(18.0)).flex().flex_row().items_center().gap(px(12.0))
         } else {
             div().w_full().pt(px(2.0)).flex().flex_row().flex_wrap().items_center().gap(px(16.0))
         };
-        // (Each item's width, as its words are laid out: how many lines
-        // the legend takes where it wraps.)
-        let small_w = |t: &str| f32::from(style::text_width(t.to_owned(), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL))).ceil();
-        let mut legend_widths: Vec<f32> = Vec::new();
-        for &i in &shown {
-            let x = totals[i];
-            let failed = olo_kit::words::count(x.failed, "1 failed", "{n} failed");
-            let req_word = if compact_inline_legend { x.requests.to_string() } else { olo_kit::words::count(x.requests, "1 request", "{n} requests") };
-            let tok_tail = if !two_col && !short_one_col && x.input_tokens + x.output_tokens > 0 {
-                format!(" · {}", olo_kit::tr!("{} in · {} out", tokens(x.input_tokens), tokens(x.output_tokens)))
-            } else {
-                String::new()
-            };
-            let stats_w = if x.failed > 0 {
-                small_w(&format!("{req_word} · ")) + small_w(&failed) + if tok_tail.is_empty() { 0.0 } else { small_w(&tok_tail) }
-            } else {
-                small_w(&format!("{req_word}{tok_tail}"))
-            };
-            legend_widths.push(7.0 + 6.0 + small_w(&clients_list[i]) + 5.0 + stats_w);
-            let name_el = div()
-                .flex()
-                .flex_row()
-                .items_center()
-                .gap(px(6.0))
-                .child(swatch_dot(client_color(p, &clients_list[i]), 7.0))
-                .child(StringView::new(clients_list[i].clone()).size(style::SMALL_SIZE).height(DETAIL_ROW));
-            let name_col = if stack_legend { name_el.w(px(88.0)).flex_shrink_0() } else { name_el };
-            let mut item = if stack_legend {
-                div().w_full().h(px(18.0)).flex().flex_row().items_center().gap(px(6.0)).child(name_col)
-            } else {
-                div().flex().flex_row().items_center().gap(px(5.0)).child(name_col)
-            };
-            if x.failed > 0 {
-                let mut stats = div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .child(StringView::new(format!("{req_word} · ")).size(style::SMALL_SIZE).color(sec_panel).height(DETAIL_ROW))
-                    .child(StringView::new(failed).size(style::SMALL_SIZE).color(style::c(p.failure)).height(DETAIL_ROW));
-                if !tok_tail.is_empty() {
-                    stats = stats.child(StringView::new(tok_tail).size(style::SMALL_SIZE).color(sec_panel).height(DETAIL_ROW));
+
+        // Keep the counts aligned in a stack. Both token totals move
+        // together to the line's tip when the longer translation needs it.
+        let lines: Vec<_> = shown
+            .iter()
+            .map(|&i| {
+                let x = totals[i];
+                let separator = if x.failed > 0 { " · " } else { "" };
+                LegendLine {
+                    client: &clients_list[i],
+                    count: format!("{}{separator}", x.requests),
+                    requests: olo_kit::words::count(x.requests, "1 request", "{n} requests") + separator,
+                    failed: if x.failed > 0 { olo_kit::words::count(x.failed, "1 failed", "{n} failed") } else { String::new() },
+                    tokens: if x.input_tokens > 0 || x.output_tokens > 0 { format!(" · {}", olo_kit::tr!("{} in · {} out", tokens(x.input_tokens), tokens(x.output_tokens))) } else { String::new() },
                 }
-                item = item.child(stats);
-            } else {
-                item = item.child(StringView::new(format!("{req_word}{tok_tail}")).size(style::SMALL_SIZE).color(sec_panel).height(DETAIL_ROW));
-            }
+            })
+            .collect();
+        let widest = |f: &dyn Fn(&LegendLine) -> f32| lines.iter().map(f).fold(0.0, f32::max);
+        let name_w = widest(&|l| small_width(l.client));
+        let gap = if stack_legend { 6.0 } else { 5.0 };
+        let space = room - 7.0 - 6.0 - gap;
+        let fits = |compact, tokens| widest(&|l| l.stats_width(compact, tokens)) + name_w <= space;
+        let with_tokens = !two_col && !short_one_col && fits(false, true);
+        let compact = compact_inline || (!with_tokens && !fits(false, false));
+        let max_name = (space - widest(&|l| l.stats_width(compact, with_tokens))).max(0.0);
+        let mut legend_widths = Vec::new();
+        for line in lines {
+            let width = if stack_legend { name_w } else { small_width(line.client) }.min(max_name);
+            let stats_w = line.stats_width(compact, with_tokens);
+            legend_widths.push(7.0 + 6.0 + width + gap + stats_w);
+            let item = line.draw(width, gap, compact, with_tokens, p, sec_panel);
             legend_row = legend_row.child(item);
         }
         // (Short and in one column: the chart over the table where both
@@ -4455,10 +4516,6 @@ impl PoolWindow {
             chart_section = chart_section.child(div().w_full().h(px(gh)).child(graph)).child(legend_row);
         }
 
-        // Recent Requests table: compute exact inner content width (subtracting outer pad,
-        // TabView inset, well border, vertical scrollbar, and row padding), drop Machine
-        // FIRST when all 7 columns don't fit, and cap Model on wide/zoomed windows so
-        // Account absorbs slack right beside Model instead of floating across a void.
         // (The page's own width: 8 points more had a column the table
         // hadn't room for; Astra's review, 2026-11-28.)
         let well_w = if two_col { page_width(vp) - left_w - 20.0 } else { page_width(vp) };
@@ -4533,42 +4590,72 @@ impl PoolWindow {
         let header_width = |text| f32::from(style::text_width(text, style::SMALL_SIZE, style::ui_font(FontWeight::BOLD))).ceil() + 4.0;
         let in_w = header_width(olo_kit::tr!("Input")).max(42.0);
         let out_w = header_width(olo_kit::tr!("Output")).max(38.0);
-        // (As wide as what it says, "Status" and the widest status shown,
-        // a running one's as it could count up to a minute: 96 points kept
-        // 25 empty beside "gemini-4-neon-hi…" cut short; Opus's and
-        // Neon's reviews, 2026-11-28.)
-        let small = style::ui_font(FontWeight::NORMAL);
-        let said_w = |t: &str| f32::from(style::text_width(t.to_owned(), style::SMALL_SIZE, small.clone())).ceil();
-        let row = ClockLabel::Row(chrono::Local::now().date_naive());
-        let h24 = olo_kit::when::twenty_four_hour();
-        let starts: Vec<_> = live.iter().map(|o| if o.started_ms > 0 { row.format(o.started_ms / 1000, h24) } else { olo_kit::tr!("now").into() }).collect();
-        let times: Vec<_> = recent.iter().map(|r| row.format(r.request.at, h24)).collect();
-        let notice_times: Vec<_> = direct.iter().map(|d| row.format(d.at, h24)).collect();
-        let time_w = starts.iter().chain(&times).chain(&notice_times).map(|s| said_w(s)).fold(header_width(olo_kit::tr!("Time")), f32::max);
-        let mut status_w = f32::from(style::text_width(olo_kit::tr!("Status"), style::SMALL_SIZE, style::ui_font(FontWeight::BOLD))).ceil();
         let running = olo_kit::tr!("Running");
-        if !live.is_empty() {
-            status_w = status_w.max(said_w(&format!("{running} · 88.8s")));
-        }
-        for o in live.iter().filter(|o| o.started_ms > 0) {
-            status_w = status_w.max(said_w(&format!("{running} · {}", duration((t_ms - o.started_ms).max(0) as u64))));
-        }
-        for r in recent {
-            status_w = status_w.max(said_w(&status_said(r)));
-        }
-        const STATUS_CAP: f32 = 96.0;
-        let status_w = status_w.min(STATUS_CAP);
-        // Each boundary takes a point for the divider and five on either side.
-        // Reserve the full status width so a new status cannot hide a column.
-        let with_account = time_w + 128.0 + account_w + STATUS_CAP + 3.0 * 11.0;
+        let live_text = live.iter().map(|o| {
+            let status = if o.started_ms > 0 { format!("{running} · {}", duration((t_ms - o.started_ms).max(0) as u64)) } else { running.to_owned() };
+            (o.started_ms / 1000, status)
+        });
+        let clock = ClockLabel::Row(chrono::Local::now().date_naive());
+        let h24 = olo_kit::when::twenty_four_hour();
+        let mut cells: Vec<_> = live_text
+            .chain(recent.iter().map(|r| (r.request.at, status_said(r))))
+            .chain(direct.iter().map(|d| (d.at, direct_use(d))))
+            .map(|(at, status)| {
+                let time = if at > 0 { clock.format(at, h24) } else { olo_kit::tr!("now").into() };
+                RequestLabels { at, time, status, tip: None }
+            })
+            .collect();
+        let time_width = |rows: &[RequestLabels]| rows.iter().map(|r| small_width(&r.time)).fold(header_width(olo_kit::tr!("Time")), f32::max);
+        let mut time_w = time_width(&cells);
+        // Reserve a stable allowance for picking columns. The cell itself
+        // takes what its words need, including the whole HTTP code.
+        let with_account = time_w + 128.0 + account_w + 96.0 + 3.0 * 11.0;
         let show_io_cols = inner_w >= with_account + in_w + out_w + 2.0 * 11.0;
         let show_account_col = inner_w >= with_account;
-        // (Wide: each column as wide as what it holds, the spare width after
-        // Status, never one column taking it all and the counts far from
-        // the names they're of; Opus's second look, 2026-11-28, #11.)
-        let wide_account_flex = show_account_col && inner_w > 700.0;
         let wide_account_w = 140.0;
-
+        let model_min = f32::from(style::text_width(olo_kit::tr!("Model"), style::SMALL_SIZE, style::ui_font(FontWeight::BOLD))).ceil();
+        let io = if show_io_cols { in_w + out_w + 2.0 * 11.0 } else { 0.0 };
+        let room = inner_w - model_min - 2.0 * 11.0 - io - if show_account_col { account_w + 11.0 } else { 0.0 };
+        // A notice spans all columns after Time.
+        let requests = live.len() + recent.len();
+        let status_width = |rows: &[RequestLabels]| rows[..requests].iter().map(|r| small_width(&r.status)).fold(header_width(olo_kit::tr!("Status")), f32::max);
+        let mut status_w = status_width(&cells);
+        if time_w + status_w > room {
+            for row in &mut cells {
+                if row.at > 0 {
+                    let time = olo_kit::when::time(row.at, h24);
+                    if time != row.time {
+                        row.remember();
+                        row.time = time;
+                    }
+                }
+            }
+            time_w = time_width(&cells);
+            if time_w + status_w > room {
+                for row in &mut cells[..live.len()] {
+                    if time_w + small_width(&row.status) > room {
+                        row.remember();
+                        row.status = running.to_owned();
+                    }
+                }
+                for (row, req) in cells[live.len()..requests].iter_mut().zip(recent) {
+                    if time_w + small_width(&row.status) > room {
+                        row.remember();
+                        if req.request.outcome == Outcome::Failed && req.request.status != 0 {
+                            row.status = req.request.status.to_string();
+                        }
+                    }
+                }
+                status_w = status_width(&cells).min(room - time_w);
+            }
+        }
+        if !live.is_empty() {
+            // Leave room for the timer to count up without moving Model.
+            status_w = status_w.max(small_width(&format!("{running} · 88.8s")).min(room - time_w));
+        }
+        let wide_account_flex = show_account_col && inner_w > 700.0 && time_w + status_w + 176.0 + wide_account_w + 3.0 * 11.0 + io <= inner_w;
+        let (request_cells, notice_cells) = cells.split_at(requests);
+        let (live_cells, recent_cells) = request_cells.split_at(live.len());
         let hdr_div = || div().w(px(1.0)).h(px(12.0)).bg(style::c(p.control_border)).flex_shrink_0();
         let hdr_label = |label: &'static str| StringView::new(label).size(style::SMALL_SIZE).bold(true).color(sec_panel).height(DETAIL_ROW);
         let mut header_row = div()
@@ -4588,7 +4675,7 @@ impl PoolWindow {
         header_row = header_row.child(hdr_div()).child(if wide_account_flex {
             div().w(px(176.0)).pr(px(8.0)).flex_shrink_0().child(hdr_label("Model"))
         } else {
-            div().flex_1().min_w_0().pr(px(8.0)).child(hdr_label("Model"))
+            div().flex_1().min_w_0().child(hdr_label("Model"))
         });
         if show_account_col {
             header_row = header_row.child(hdr_div()).child(if wide_account_flex {
@@ -4615,7 +4702,7 @@ impl PoolWindow {
 
         let col_gap = || div().w(px(1.0)).flex_shrink_0();
 
-        for (o, start_clock) in live.iter().zip(starts) {
+        for (o, row) in live.iter().zip(live_cells) {
             let selected = matches!(&self.activity_picked, Some(Pick::Live(k)) if k == &o.key);
             let fg = if selected { sel_fg } else { style::c(p.panel_text) };
             let dim_fg = if selected { sel_fg } else { sec_list };
@@ -4634,7 +4721,7 @@ impl PoolWindow {
             if selected {
                 line = line.bg(sel_bg);
             }
-            line = line.child(div().w(px(time_w)).flex_shrink_0().child(StringView::new(start_clock).size(style::SMALL_SIZE).color(dim_fg).height(DETAIL_ROW)));
+            line = line.child(div().w(px(time_w)).flex_shrink_0().child(StringView::new(row.time.clone()).size(style::SMALL_SIZE).color(dim_fg).height(DETAIL_ROW)));
             let model_cell = div()
                 .pr(px(8.0))
                 .overflow_hidden()
@@ -4660,37 +4747,42 @@ impl PoolWindow {
                     .child(col_gap())
                     .child(div().w(px(out_w)).pr(px(4.0)).flex_shrink_0().flex().justify_end().child(StringView::new("—").size(style::SMALL_SIZE).color(dim_fg).height(DETAIL_ROW)));
             }
-            let elapsed = if o.started_ms > 0 { format!("{running} · {}", duration((t_ms - o.started_ms).max(0) as u64)) } else { running.to_owned() };
-            line = line
-                .child(col_gap())
-                .child(div().w(px(status_w)).flex_shrink_0().overflow_hidden().flex().justify_end().child(StringView::new(elapsed).size(style::SMALL_SIZE).color(fg).height(DETAIL_ROW)));
+            line = line.child(col_gap()).child(
+                div()
+                    .w(px(status_w))
+                    .flex_shrink_0()
+                    .overflow_hidden()
+                    .flex()
+                    .justify_end()
+                    .child(StringView::new(row.status.clone()).cut(true).right(true).size(style::SMALL_SIZE).color(fg).height(DETAIL_ROW)),
+            );
             if wide_account_flex {
                 line = line.child(div().flex_1());
             }
-            rows = rows.child(line);
+            rows = rows.child(row.with_tip(line.into_element(), &o.key));
         }
 
-        let notice = |d: &DirectUse, time: String| {
-            div()
+        let notice = |i: usize, row: &RequestLabels| {
+            let line = div()
                 .w_full()
                 .px(px(m::TIGHT))
                 .py(px(3.0))
                 .flex()
                 .flex_row()
                 .gap(px(5.0))
-                .child(div().w(px(time_w)).flex_shrink_0().child(StringView::new(time).size(style::SMALL_SIZE).color(sec_list).height(DETAIL_ROW)))
+                .child(div().w(px(time_w)).flex_shrink_0().child(StringView::new(row.time.clone()).size(style::SMALL_SIZE).color(sec_list).height(DETAIL_ROW)))
                 .child(col_gap())
-                .child(div().flex_1().min_w_0().child(StringView::new(direct_use(d)).size(style::SMALL_SIZE).color(style::c(p.panel_text)).wrap(true)))
+                .child(div().flex_1().min_w_0().child(StringView::new(row.status.clone()).size(style::SMALL_SIZE).color(style::c(p.panel_text)).wrap(true)));
+            row.with_tip(line.into_element(), format_args!("notice-{i}"))
         };
-        let mut notices = direct.iter().zip(notice_times).rev().peekable();
-        for (r, time) in recent.iter().zip(times) {
-            while let Some((d, at)) = notices.next_if(|(d, _)| d.at >= r.request.at) {
-                rows = rows.child(notice(d, at));
+        let mut notices = notice_cells.iter().enumerate().rev().peekable();
+        for (r, row) in recent.iter().zip(recent_cells) {
+            while let Some((i, notice_row)) = notices.next_if(|(_, n)| n.at >= r.request.at) {
+                rows = rows.child(notice(i, notice_row));
             }
             let selected = matches!(&self.activity_picked, Some(Pick::Recent(pk)) if pk.key == r.key);
             let fg = if selected { sel_fg } else { style::c(p.panel_text) };
             let dim_fg = if selected { sel_fg } else { sec_list };
-            let status_text = status_said(r);
             let status_fg = match r.request.outcome {
                 Outcome::Completed => dim_fg,
                 Outcome::Failed if r.request.status != 0 => {
@@ -4723,7 +4815,7 @@ impl PoolWindow {
             if selected {
                 line = line.bg(sel_bg);
             }
-            line = line.child(div().w(px(time_w)).flex_shrink_0().child(StringView::new(time).size(style::SMALL_SIZE).color(dim_fg).height(DETAIL_ROW)));
+            line = line.child(div().w(px(time_w)).flex_shrink_0().child(StringView::new(row.time.clone()).size(style::SMALL_SIZE).color(dim_fg).height(DETAIL_ROW)));
             let model_cell = div()
                 .pr(px(8.0))
                 .overflow_hidden()
@@ -4751,17 +4843,23 @@ impl PoolWindow {
                     .child(col_gap())
                     .child(div().w(px(out_w)).pr(px(4.0)).flex_shrink_0().flex().justify_end().child(StringView::new(out_s).size(style::SMALL_SIZE).color(dim_fg).height(DETAIL_ROW)));
             }
-            line = line
-                .child(col_gap())
-                .child(div().w(px(status_w)).flex_shrink_0().overflow_hidden().flex().justify_end().child(StringView::new(status_text).size(style::SMALL_SIZE).color(status_fg).height(DETAIL_ROW)));
+            line = line.child(col_gap()).child(
+                div()
+                    .w(px(status_w))
+                    .flex_shrink_0()
+                    .overflow_hidden()
+                    .flex()
+                    .justify_end()
+                    .child(StringView::new(row.status.clone()).cut(true).right(true).size(style::SMALL_SIZE).color(status_fg).height(DETAIL_ROW)),
+            );
             if wide_account_flex {
                 line = line.child(div().flex_1());
             }
-            rows = rows.child(line);
+            rows = rows.child(row.with_tip(line.into_element(), &r.key));
         }
 
-        for (d, at) in notices {
-            rows = rows.child(notice(d, at));
+        for (i, notice_row) in notices {
+            rows = rows.child(notice(i, notice_row));
         }
         if live.is_empty() && recent.is_empty() && direct.is_empty() {
             let empty_msg = format!("No requests in the {}.", span_name.to_ascii_lowercase());

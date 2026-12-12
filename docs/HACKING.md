@@ -31209,6 +31209,18 @@ nothing about remote machines or anything"). The app shows and manages
 this computer's pool and nothing else: no Machines tab, no hosts, no
 syncing by itself. A Rex host's pool is managed in Olo Rex Client.
 
+**Activity.** Recent Requests measures Status in the window's language.
+The column can use the spare room on the right. As the table narrows,
+Input and Output go together, then Account. Model shortens with an
+ellipsis down to the width of its heading. Next the weekday moves to
+the row's tip, then the running time. If even the clock, Model heading
+and failure with its HTTP code cannot fit together, the row keeps the
+code and the tip gives the full status.
+
+The chart legend keeps the request and failure counts together. Where
+the token totals do not fit, the line's tip shows them and the client's
+label in the agent tree carries them in its value.
+
 **The Service tab** (the third; Ben, the same day: "we need to be able
 to see the status of the token pool service and restart it or turn it
 on/off"): how the service stands (a light and a word: Running since

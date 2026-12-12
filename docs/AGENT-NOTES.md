@@ -30,6 +30,12 @@ Each note: what to do, then why (what happened), then how to apply it.
   and once for the menu can put the popup and its tree one point apart.
   Check that Agent Screens can still find and click its items by name.
 
+**Measure right-aligned text in a scrolling table.** When the Status
+column in Token Pool was too narrow, it cut the first letter off
+“Fehlgeschlagen · 502”. The layout review skips `text-cut` inside a
+scroll view, so test the width in the agent tree against the full
+label's `style::text_width`.
+
 **Keep zbus on the masked worker in pam_olo_face.** On Debian 13 and
 Fedora 44, sudo sometimes waited forever with a dead child after face
 unlock fell back to the password. In sudo's path without a pty,

@@ -6,6 +6,18 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-12
 
+### Token Pool shows the whole failure and its code
+
+*11:00* — The Status column fits “Fehlgeschlagen · 502”. At this width, point to the Codex line to read the input and output totals.
+
+![Token Pool shows the whole failure and its code](2026-12-12/110020-token-pool-shows-the-whole-failure-and-its-code.png)
+
+### Token Pool before the German labels fit
+
+*11:00* — At 346 points wide, the Status column hid the start of “Fehlgeschlagen” and the Codex totals ran past the legend’s edge.
+
+![Token Pool before the German labels fit](2026-12-12/110019-token-pool-before-the-german-labels-fit.png)
+
 ### Quota resets in the desktop language
 
 *09:39* — Armada shows the reset in German as “18. Dez.” instead of “Dec 18”. Token Pool follows the Deskbar clock on its graph and in its request list. Mail and Phone use the calendar’s names for older messages.
