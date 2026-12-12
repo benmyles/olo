@@ -1,0 +1,13 @@
+// Olo: the person at the computer (a local, active session) may start
+// olo-camera@off.service and olo-camera@on.service without a password:
+// the camera key turns the computer's own cameras off or on for every
+// program. Nothing else is let. Installed by Olo Doctor.
+polkit.addRule(function(action, subject) {
+    if (action.id == "org.freedesktop.systemd1.manage-units" &&
+        action.lookup("verb") == "start" &&
+        (action.lookup("unit") == "olo-camera@off.service" ||
+         action.lookup("unit") == "olo-camera@on.service") &&
+        subject.local && subject.active) {
+        return polkit.Result.YES;
+    }
+});

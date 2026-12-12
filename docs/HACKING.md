@@ -12948,6 +12948,66 @@ app in front and can be shortcuts); the brightness keys act on the
 display under the pointer when its brightness can be set, else the
 built-in one.
 
+**An ASUS laptop's keys** (`asus_keys.rs`; a ProArt PX13, 2026-12-11).
+Its own keyboard ("N-KEY Device", USB 0b05) sends three of its row's
+keys as nothing Olo knew. The display key is Windows' shortcut, Super
+and then P a millisecond later, with Super held until Fn is let go:
+from that keyboard, a P within 10 ms of its Super opens Preferences ▸
+Display, Super is let go at once (no palette), and its late release and
+P's are taken. A person's Super+P, tens of milliseconds apart, stays
+Super+P. The camera key reaches the kernel once: each press sends
+ASUS's report `5a 85 XX` (XX the firmware's state, `10` and `01` in
+turn), hid-asus makes usage 0x85 KEY_CAMERA, and with 0x85 in every
+report the HID layer sees no change after the first press, sends no
+more presses, and the kernel repeats the first 30 times a second until
+F12, the only other key of ASUS's page, comes (a PX13, 2026-12-12:
+three presses, one KEY_CAMERA, 568 repeats; read from its hidraw node
+with `sudo cat`). So app_server reads the keyboard's ASUS interface
+itself (`asus_keys::watch_camera_key`, a thread asleep in `read`; the
+node found by its vendor and report descriptor, never the interface
+typed on) and takes each `5a 85` report as a press. KEY_CAMERA itself
+only gets a release written back through the keyboard's input device
+(`release_camera`, on a copy of the descriptor libinput reads, kept by
+`contacts`), which stops the repeating. The node is root's: Olo
+Doctor's camera-key fix also installs `72-olo-asus-keys.rules`
+(`uaccess` for interface 0 of 0b05:19b6, through `usb_id`, since one
+rule can't match attributes of two parents; before systemd's
+`73-seat-late.rules`). Without it, the first press works and the rest
+don't. The reader starts as the keyboard comes and at a KEY_CAMERA while
+it isn't running, so a rule installed while Olo runs is taken up at the
+next press. The firmware's own fault, or hid-asus's: the kernel should let
+go of usage 0x85 at once. ASUS's own key
+(KEY_PROG1) opens Preferences ▸ Power. Any keyboard's emoji key
+(KEY_EMOJI_PICKER) opens the emoji picker, and its camera key
+(KEY_CAMERA_ACCESS_TOGGLE) does what the ASUS one does.
+
+**The camera key** (`olo_system::camera`, power.rs's `toggle_camera`)
+turns the built-in cameras off for every program, or back on: a USB
+device on a fixed port with a video interface gets `authorized` 0, the
+kernel lets its drivers go and its nodes vanish, so nothing can open it
+by any route; its infrared camera, in the same device, goes too. That is
+root's to write, so app_server starts `olo-camera@off.service` or
+`@on.service` (systemd's D-Bus, on a thread of its own), which runs
+`olo-camera-switch`; Olo's polkit rule `49-olo-camera.rules` lets the
+person at the computer start those two and nothing else. Olo Doctor
+installs all three ("camera-switch", where there's a built-in camera and
+a keyboard with a camera key). The indicator says "Camera off" or
+"Camera on"; without the helper, "Camera still on" and that Olo Doctor
+sets up the key. A camera turned off is marked in `/run/olo-camera`,
+since the kernel takes its interfaces away. Off lasts until it's turned
+on or the computer starts again.
+
+**The keyboard's light, as its hardware changes it.** Some keyboards
+change their light themselves: an ASUS laptop's light key sends nothing,
+and the kernel cycles `asus::kbd_backlight`. Olo had read the level once
+at start, so the indicator never showed, Preferences was wrong, and
+waking the displays put the start's level back. app_server now follows
+`brightness_hw_changed` (`Backlight::watch_hw_changed`: a thread asleep
+in `poll` until sysfs says it changed), keeps the new level and shows
+it. The light keys step a light of few levels (that one has four, 0 to
+3) a level at a time (`backlight::step`); in sixteenths on the
+perceptual curve, eleven presses went by on its first level.
+
 **A display's brightness in HDR is SDR's white** (Ben, 2026-11-17:
 "the brightness settings on my builtin monitor are broken i can't turn
 them up or down ... it's like i change it and then it just goes back
@@ -18334,6 +18394,68 @@ written again when the level or the profile changes. Its source's doc
 comment has the rest. Never run the service, or write a fan level,
 from a test: `--status` and its unit tests only.
 
+**An ASUS laptop's fans** follow curves its firmware keeps (asus-wmi's
+`asus_custom_fan_curve`, eight points a fan, one set a power mode), so
+`olo-fans` runs no controller there: for Cool, Cooler and Coolest it
+puts the firmware's own curve for the mode back with its points read
+from the firmware again (`pwmN_enable` 3), reads it, and gives the
+firmware an earlier one
+(`olo_system::fans::earlier`; `enable` 1). Every fan's own is read
+before any is given (`give_curves`): putting one fan's own back turns
+every fan's given curve off where the power modes are the firmware's
+(asus-wmi's `throttle_thermal_policy`), and given one after the other,
+the PX13's first fan went back to its own as the second's was read
+(2026-12-12). `enable` 2 alone gives the fan back but keeps the points
+last written where the power modes are the firmware's, so read after
+it, Olo's last curve came back as the firmware's and each curve given
+was moved sooner from the one before: on the PX13, Cool given after a
+night of restarts and a run through the strengths had the processor's
+fan at full speed by 54 °C (`firmware_curve`; 2 only where a kernel
+refuses 3). For Auto, and as it ends, it puts the firmware's own back. The first point is the firmware's, so an
+idle computer is as quiet; each point after it comes sooner (4, 5 and
+6 °C for Cool, Cooler and Coolest), its speed raised toward full (by
+two thirds, five sixths and all the way at the last point, less at
+the points before), so Coolest's last point is full speed (a PX13's
+Balanced, which stops at 48% at 70 °C: Cool 83% by 66 °C, Cooler 91%
+by 65 °C, Coolest full by 64 °C). Then it sleeps until the profile's file, the
+power mode (`platform_profile`'s POLLPRI: a new mode puts the firmware's
+curves back) or a wake from sleep (logind) asks again. Its unit no
+longer needs `/proc/acpi/ibm/fan`; Olo Doctor installs it on either kind
+of computer, with no driver option on an ASUS. Where fans can be set, the
+power modes' follower is installed and the fan service isn't, Doctor
+says so ("The power modes can't set
+the fans", `fans:missing`): it came only with the power modes' own first
+install, so the PX13, whose follower was there before Olo could set its
+fans, was never offered it (2026-12-12). Its fix restarts the follower,
+which writes the profile the mode wants. Without the follower, the
+follower's own finding (`power-modes:missing`) installs both, so this
+one stays quiet.
+
+Measured on the PX13 under a full load (every core busy for 3 minutes,
+Balanced, 2026-12-12; the last minute's averages, the second fan's
+speed after the first's):
+
+| Curve | Fans | Tctl | Cores | A minute after |
+|---|---|---|---|---|
+| The firmware's own (Auto) | 6,100 / 6,000 rpm | 82 °C | 3.11 GHz | 76 °C |
+| Raised by a third (Cool until then) | 5,700 / 5,400 rpm | 75 °C | 2.95 GHz | 68 °C |
+| Cool (Cooler until then) | 6,600 / 6,700 rpm | 85 °C | 3.15 GHz | 66 °C |
+| Cooler | 7,100 / 7,200 rpm | 84 °C | 3.15 GHz | 67 °C |
+| Coolest | 7,500 / 7,800 rpm (full) | 95 °C | 3.40 GHz | 53 °C |
+
+On every curve the processor reaches Tctl 95 °C, its limit, within 8
+seconds, and runs as fast as the heat lets it: the fans buy clock
+speed, not a cooler processor. Clocks differ by up to 200 MHz from run
+to run on the same curve (Cooler's first run, on a quiet computer
+after a restart, held 3.35 GHz), so only the gap from the firmware's
+own to full speed is beyond that. The firmware's curve is not what it
+does: on its own the fans ran past that curve's 48%, so a curve raised
+by a third from it ran them slower than the firmware, and the
+processor 5% slower with it. Cool was made what Cooler had been, and
+each strength now runs the fans at least as fast as the firmware does.
+`olo-fans --status` shows each fan's curve now and what each strength
+would give.
+
 **It never ends for something it can't do**, and what it can't do is
 said where people look. Two things went wrong on Ben's P1 on
 2026-11-12, both from one cause: levels had been turned on by loading
@@ -18494,6 +18616,155 @@ and what Olo does with each:
   the firmware this installation extracted) and the video decoder
   (`apple/avd-fw-v3-t0.bin`, not shipped). The lid's angle is an IIO
   device (`aop-sensors-las`), which Olo doesn't read.
+
+## An ASUS ProArt PX13 (HN7306WV, 2024)
+
+Read from one on 2026-12-11 (DMI "ProArt PX13 HN7306WV_HN7306WV",
+BIOS HN7306WV.316), CachyOS, kernel 7.3.6-zen1. What it has, and what
+Olo does with each:
+
+- **Processors**: AMD Ryzen AI 9 HX 370, 12 cores and 24 threads (Zen 5
+  and Zen 5c), `amd-pstate-epp`. The platform profile (`asus-nb-wmi`) is
+  `quiet balanced performance`; Battery Saver takes `quiet`
+  (`cpu_tuning`'s `CpuPreset::Saving`). `asus-armoury` lists the power
+  limits (`ppt_pl1_spl` and the rest) and the NVIDIA card's (`nv_tgp`,
+  `nv_dynamic_boost`), which Olo doesn't set.
+- **Graphics**: the Radeon 890M (`amdgpu`, card2) drives eDP-1 and the
+  USB-C ports; an NVIDIA RTX 4050/4060 laptop GPU (AD107, `nvidia`,
+  card1) drives HDMI-A-1 and sleeps when unused (Olo's
+  `72-olo-idle-gpu.rules`). The NVIDIA driver logs "failed to get
+  platform power mode from SBIOS" at start, harmlessly.
+- **Panel**: Samsung ATNA33AA08 OLED (SDC 0x41b0), 290 × 180 mm,
+  2880 × 1800 at 60 Hz only, no VRR. Its EDID's CTA block says BT.2020
+  and HDR10 (ST 2084), about 614 cd/m² at its peak and 400 across the
+  frame. The backlight is `amdgpu_bl2` (raw, 0 to 400,000).
+- **Keyboard**: "ASUSTeK Computer Inc. N-KEY Device" (USB 0b05:19b6,
+  `hid-asus`), whose top row types F1 to F12 and, with Fn, mute, volume
+  down and up, the keyboard's light, brightness down and up, the
+  display key, emoji, the microphone, the camera, Print Screen and
+  ASUS's own key. Olo handles every one ("Power"): the display key
+  comes as Super+P a millisecond apart and Olo opens Preferences ▸
+  Display; the camera key turns the built-in cameras off for every
+  program (`olo_system::camera`); ASUS's key (KEY_PROG1) opens
+  Preferences ▸ Power. The light key sends nothing: the kernel cycles
+  `asus::kbd_backlight` (0 to 3) itself, and Olo follows it
+  (`brightness_hw_changed`). Folding the screen back sends KEY_PROG2
+  from "Asus WMI hotkeys", which nothing uses.
+- **Touchpad**: "ASCF1A00:00 2808:0220 Touchpad" (I2C HID). It reports
+  positions and tool types, with no pressure and no contact size, so
+  Olo's palm models can't run on it: libinput's own palm detection
+  applies.
+- **Touch screen and pen**: ELAN9008 (04F3:4359), the pen with a battery
+  of its own.
+- **Convertible**: a 360° hinge with a tablet-mode switch ("AMD SFH
+  tablet mode switch") and the AMD Sensor Fusion Hub's accelerometer,
+  ambient light sensor and two presence sensors (`prox`, which Olo
+  reads for Presence). Olo turns the picture in tablet mode and follows
+  the light ("The built-in display's sensors"). Read 2026-12-12 with
+  the owner holding it: folded back, the tablet switch comes on and the
+  keyboard sends nothing (its firmware's doing), and libinput already
+  leaves the touchpad alone, so Olo turns neither off itself. Gravity,
+  raw: (0, −10, −1) upright, (−9, 0, −1) a quarter clockwise, (0, 10,
+  −1) upside down, (9, −1, −1) a quarter counter-clockwise, (0, 0, −10)
+  flat. "Asus WMI hotkeys" sends KEY_PROG2 as it folds and at some
+  turns; nothing in Olo is bound to it. The light read 40 under a lamp
+  at night, 4 covered and 1,398 under a phone's torch, scaled by 0.1:
+  more likely lux unscaled, which the person's bias takes up (a tenfold
+  error is a fixed step on the light's curve).
+- **Sound**: Realtek ALC294 (subsystem 0x10431ed3) with two Cirrus
+  CS35L41 amplifiers on I2C, their firmware
+  (`cs35l41-dsp1-spk-prot-10431ed3-*`) present and loaded.
+- **Battery**: `charge_control_end_threshold` only, which UPower offers
+  (start 75 %, end 80 %), so Preferences ▸ Power's charge limit works.
+- **Fans**: `asus` hwmon (CPU and GPU fans) and `asus_custom_fan_curve`,
+  eight points a fan, one set a power mode. Balanced's (read
+  2026-12-12): 2/255 at 47 °C to 122/255 (48%) at 70 °C, both fans
+  alike. Olo's fan profiles give the firmware earlier curves ("The
+  fans").
+- **Sleep**: s2idle only.
+- **Radios**: MediaTek MT7925 (Wi-Fi 7, `mt7925e`), Bluetooth on USB
+  0489:e11e.
+- **The camera key's firmware**: it never reports the key let go, so
+  the kernel hears only its first press ("Power", "An ASUS laptop's
+  keys"); Olo reads the rest from the keyboard's ASUS interface.
+- **Camera**: "ASUS FHD webcam" (USB 3277:0059) on a fixed port, with an
+  infrared camera in the same device, which Face unlock can use.
+
+## The built-in display's sensors (app_server sensors.rs, `olo_system::tilt`, `olo_system::light`)
+
+A computer that folds into a tablet turns its picture as it's held,
+and one with a light sensor follows the room's light (an ASUS ProArt
+PX13, 2026-12-12; its owner asked for both). Preferences ▸ Displays
+has a check box for each on the built-in display, shown only where the
+computer has the sensors: **Rotate automatically in tablet mode**
+(`OutputConfig::auto_rotate`) and **Adjust brightness automatically**
+(`auto_brightness`), both on unless turned off. `OutputInfo` says
+whether each can be (None: not this display, or no sensor). Both start
+on because a computer that has the sensors was made to be used that
+way. Its makers' own systems and GNOME (iio-sensor-proxy) turn and
+follow the light out of the box, and a person who doesn't want it
+finds the check box beside the display it changes.
+
+Both sensors are IIO devices anyone may read (`accel_3d`, `als`), read
+from their `_raw` files on a thread of their own, and only while
+wanted (`follow_sensors`, run at every change of the power state and of
+a display's settings). A read asks the sensor hub: 5 ms, 170 ms where it
+slept. Nothing reads either in laptop mode with the setting off or the
+display dark.
+
+- **Turning** needs the tablet switch on (libinput's `SW_TABLET_MODE`,
+  `tablet_mode`) and the computer to have one at all
+  (`/proc/bus/input/devices`, a device with switch bit 1). The
+  accelerometer is read every 500 ms, turned to the screen's axes by
+  its mounting matrix where the driver gives one
+  (`in_accel_mount_matrix`, as iio-sensor-proxy reads it; the PX13's
+  driver gives none); which edge is up comes from gravity in the
+  screen's plane (`tilt::up`): turned 35° or more toward
+  a way, and 10° more that way than the other, else (flat, between two
+  ways, tipped back on a lap) it keeps the way it was. Two readings
+  agreeing turn it. The rotation is the accelerometer's
+  (`Sensors::turned`, used by `apply_output_settings` for the built-in
+  display), never saved: unfolded, the person's own rotation is back.
+  The display is placed again as a rotation chosen in Preferences is
+  (`refit_turned`, which `configure_output` uses too). A turn of any
+  display between landscape and portrait, the accelerometer's or one
+  chosen in Preferences, keeps the frames of the windows the
+  arrangement doesn't fit (`arranged`), and the turn back gives each
+  its frame again, unless the person moved or
+  resized it meanwhile (a drag, by its tab or by the app's own title
+  bar: `person_moves`). A window's position doesn't tell, since Olo
+  moves a window whose app draws at a size other than the one asked
+  (`keep_on_screen`): judged by position, Helium (a Chromium browser)
+  stayed in portrait while Olo's own windows came back (the PX13's owner, 2026-12-12: "when I went into portrait
+  mode and came back to landscape, my windows were all still in
+  portrait mode"). `tests/convertible.rs` turns a headless display to
+  portrait and back over IPC and checks a window's frame comes back.
+- **The light** is read every 2 s while the display is lit (not
+  dimmed, asleep or switched off at the bottom of its brightness). The
+  level is a curve of the light, 20% in the dark to full by daylight,
+  a fifth of it for each tenfold of light (`light::base`); a change of
+  light under 60% moves nothing (a hand passing, a lamp's flicker). The
+  level fades there a step of 1% every 30 ms, with its own count of
+  where it is (in HDR the level is SDR's white). The brightness the
+  person sets with the keys or the slider while it follows is kept as
+  their bias from the curve (`OutputConfig::light_bias`,
+  `brightness_chosen`), which the curve then carries to other light;
+  the light never sets the panel lower than 5%, so it never switches it
+  off. In HDR the keys and the slider move SDR's white
+  (`set_sdr_level_chosen`), and that is kept as the bias too;
+  `tests/convertible.rs` checks it with a stand-in light sensor, a
+  folder the test writes (`OLO_LIGHT_SENSOR`, read in a test desktop
+  as the session reads its own).
+- **Lux on AMD's Sensor Fusion Hub** is the raw reading itself, whatever
+  `in_illuminance_scale` says (`light::whole_lux`, keyed by the HID
+  device's bus, 0x20, in the sensor's path). The hub's driver
+  (`amd_sfh`, version 1.1 on a Ryzen AI 300, PCI 1022:164a) sends the
+  firmware's lux, rounded (`amd_sfh_float_to_int(als_data.lux)`), but
+  the HID descriptor it writes gives the illuminance a unit exponent
+  of -1, so hid-sensor-als makes the scale 0.1. Read by that scale,
+  the PX13's sensor said 1.3 lux in a lit room at 3:40 pm (raw 13,
+  colour temperature 4455 K, 2026-12-12), ten times too dim, and the
+  curve set the panel for a dark room.
 
 ## Realtime threads and the kept core (`olo_app::realtime`, `olo_xdg::realtime`, `olo_system::cores`)
 

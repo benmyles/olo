@@ -1,0 +1,13 @@
+[package]
+name = "olo-camera-switch"
+description = "Turns the computer's own cameras off or on for every program, for a laptop's camera key (root, through olo-camera@.service)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "olo-camera-switch"
+path = "src/main.rs"
+
+[dependencies]
+olo-system.workspace = true

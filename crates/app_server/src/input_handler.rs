@@ -137,6 +137,37 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             }
             return KeyAction::None;
         }
+        // An ASUS laptop's own keyboard: its display, camera and ASUS keys
+        // (asus_keys.rs).
+        let pressed = evt.state() == KeyState::Pressed;
+        match self.asus_rows.route(|| evt.device().id(), key, pressed, Event::time(&evt).micros()) {
+            crate::asus_keys::Route::Pass => {}
+            crate::asus_keys::Route::Swallow => return KeyAction::None,
+            crate::asus_keys::Route::Display => {
+                // (The firmware's Super is let go now, not a tap: no
+                // palette; its own release later is taken.)
+                self.keymap.command_used();
+                let _ = self.physical_key(125, false, Event::time(&evt));
+                self.spawn_program("olo-preferences", &["display"]);
+                return KeyAction::None;
+            }
+            crate::asus_keys::Route::Camera => {
+                crate::asus_keys::release_camera();
+                // (Olo Doctor's rule may have come since the keyboard did:
+                // the presses after this one are read there.)
+                self.read_asus_keys();
+                self.camera_key();
+                return KeyAction::None;
+            }
+            crate::asus_keys::Route::CameraHeld => {
+                crate::asus_keys::release_camera();
+                return KeyAction::None;
+            }
+            crate::asus_keys::Route::Control => {
+                self.spawn_program("olo-preferences", &["power"]);
+                return KeyAction::None;
+            }
+        }
         // A keyboard with Apple's row (a Magic Keyboard, a MacBook's own):
         // its top row (F-keys first, if chosen for it), its Do Not
         // Disturb key, its Globe key alone (apple_keys.rs).
@@ -1738,6 +1769,13 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         {
             info!(name = device.name(), "a keyboard with Apple's top row: its Do Not Disturb key is Olo's");
         }
+        if device.has_capability(DeviceCapability::Keyboard)
+            && let Some((_, vendor)) = device.usb_id()
+            && self.asus_rows.add(device.id(), &device.name(), vendor)
+        {
+            info!(name = device.name(), "an ASUS laptop's keyboard: its display, camera and ASUS keys are Olo's");
+            self.read_asus_keys();
+        }
         let dh = &self.display_handle;
         if device.has_capability(DeviceCapability::TabletTool) {
             self.seat.tablet_seat().add_wp_tablet(dh, &TabletDescriptor::from(&device));
@@ -1746,6 +1784,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
 
     fn on_device_removed<B: InputBackend>(&mut self, device: B::Device) {
         self.apple_rows.remove(|| device.id());
+        self.asus_rows.remove(|| device.id());
         if device.has_capability(DeviceCapability::TabletTool) {
             let tablet_seat = self.seat.tablet_seat();
 
@@ -2362,6 +2401,12 @@ impl AnvilState<UdevData> {
                     self.touch_screen_removed(device.touch_id());
                 }
                 self.on_device_removed::<B>(device);
+            }
+            InputEvent::SwitchToggle { event } => {
+                use smithay::backend::input::{Switch, SwitchState, SwitchToggleEvent as _};
+                if event.switch() == Some(Switch::TabletMode) {
+                    self.tablet_mode(event.state() == SwitchState::On);
+                }
             }
             _ => {
                 // other events are not handled in anvil (yet)

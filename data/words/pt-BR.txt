@@ -1025,6 +1025,9 @@ Ajustar tamanho
 Adjust Size…
 Ajustar tamanho…
 
+Adjust brightness automatically
+Ajustar o brilho automaticamente
+
 Admin SSH Key for This Computer
 Chave SSH de administrador para este computador
 
@@ -8214,6 +8217,9 @@ Se você remover esta conta, as senhas e chaves do cofre neste host serão exclu
 
 Saving which Chrome to start…
 Salvando a escolha do Chrome…
+
+Rotate automatically in tablet mode
+Girar automaticamente no modo tablet
 
 Setting up the Vault service…
 Configurando o serviço do cofre…

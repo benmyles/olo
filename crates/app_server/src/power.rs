@@ -69,6 +69,12 @@ pub mod keys {
     /// MacBook's own), which sends it, doesn't suspend the computer):
     /// asleep, as logind would.
     pub const SLEEP: u32 = 142;
+    /// The emoji key (an ASUS ProArt PX13's F8): the emoji picker.
+    pub const EMOJI_PICKER: u32 = 585;
+    /// The camera key as HID's usage tables have it: the built-in
+    /// cameras off for every program, or back on (`olo_system::camera`).
+    /// An ASUS laptop's sends KEY_CAMERA instead (asus_keys.rs).
+    pub const CAMERA_ACCESS_TOGGLE: u32 = 587;
 }
 
 enum Job {
@@ -88,8 +94,31 @@ enum Job {
     ToggleMicMute,
     /// The airplane key: every radio off, or back on.
     ToggleAirplane,
+    /// The camera key: the built-in cameras off, or back on.
+    ToggleCamera,
     /// Look for brightness controls for these connectors.
     FindDisplays(Vec<String>),
+}
+
+/// The camera key, on a thread of its own: the built-in cameras off if
+/// any is on, else on, through root's helper; what came of it shown.
+fn toggle_camera(feedback: &calloop::channel::Sender<crate::osd::Indicator>) {
+    let sys = std::path::Path::new("/sys");
+    if olo_system::camera::built_in(sys).is_empty() {
+        info!("camera key: no built-in camera");
+        return;
+    }
+    let on = olo_system::camera::off(sys);
+    let asked = olo_system::camera::ask(on);
+    let off = olo_system::camera::off(sys);
+    let helper = asked.is_ok() && off != on;
+    if let Err(e) = &asked {
+        warn!("camera key: Olo's helper can't be started ({e}): Olo Doctor installs it");
+    } else if !helper {
+        warn!("camera key: Olo's helper ran, and the cameras are still {}", if off { "off" } else { "on" });
+    }
+    info!(off, "camera key");
+    let _ = feedback.send(crate::osd::Indicator::Camera { off, helper });
 }
 
 /// A display with its own brightness control, separate from the default.
@@ -193,6 +222,10 @@ pub struct Power {
     keyboard_level: Option<f32>,
     /// The level before a toggle turned it off.
     keyboard_was: f32,
+    /// The keyboard light's levels as its hardware changes them by itself
+    /// (`Backlight::watch_hw_changed`: an ASUS laptop's light key, which
+    /// the kernel handles); taken by state set-up.
+    pub keyboard_changed: Option<calloop::channel::Channel<u32>>,
     /// Simulated volume and mute (not the session), for the indicator.
     volume: Option<(f32, bool)>,
     /// The volume after a key, from the worker (session only); taken by
@@ -202,6 +235,8 @@ pub struct Power {
     pub mic_muted: bool,
     /// Airplane mode as simulated without a session (tests).
     pub airplane: bool,
+    /// The cameras off, as simulated without a session (tests).
+    pub camera_off: bool,
     /// The presence sensor: the channel its watcher tells the loop on
     /// (the session's), the watcher's stop while it watches (only while
     /// a setting wants it), what it said last, and since when the person
@@ -238,12 +273,16 @@ impl Power {
         } else {
             (None, None)
         };
-        let (keyboard, keyboard_level) = if is_session {
+        let (keyboard, keyboard_level, keyboard_changed) = if is_session {
             let k = olo_system::backlight::keyboard();
             let level = k.as_ref().and_then(|k| k.level());
-            (k, level)
+            let changed = k.as_ref().and_then(|k| {
+                let (tx, rx) = calloop::channel::channel();
+                k.watch_hw_changed(move |raw| tx.send(raw).is_ok()).map(|()| rx)
+            });
+            (k, level, changed)
         } else {
-            (None, Some(0.5))
+            (None, Some(0.5), None)
         };
         let (jobs, volume, volume_feedback, displays_found) = if is_session {
             let (tx, rx) = channel();
@@ -277,10 +316,12 @@ impl Power {
             keyboard,
             keyboard_level,
             keyboard_was: 0.5,
+            keyboard_changed,
             volume,
             volume_feedback,
             mic_muted: false,
             airplane: false,
+            camera_off: false,
             presence_tx,
             presence_rx,
             presence_stop: None,
@@ -292,6 +333,12 @@ impl Power {
             looked: (Vec::new(), Instant::now()),
             unsaved: false,
         }
+    }
+
+    /// Whether the displays are lit: not asleep, not dimmed, and the
+    /// built-in one not switched off at the bottom of its brightness.
+    pub fn lit(&self) -> bool {
+        self.brightness.is_some() && !self.display_asleep && !self.dimmed && !self.panel_off
     }
 
     pub(crate) fn default_panel(&self, connector: &str) -> bool {
@@ -506,6 +553,12 @@ fn run(job: Job, w: &mut Worker) {
         Job::ToggleMute => audio::toggle_mute().map_err(|e| e.to_string()),
         Job::ToggleMicMute => audio::toggle_input_mute().map(|muted| _ = feedback.send(crate::osd::Indicator::Microphone { muted })).map_err(|e| e.to_string()),
         Job::ToggleAirplane => olo_system::rfkill::toggle_airplane().map(|on| _ = feedback.send(crate::osd::Indicator::Airplane { on })).map_err(|e| e.to_string()),
+        Job::ToggleCamera => {
+            // (Root's helper takes up to a few seconds: the brightness
+            // and volume keys don't wait behind it.)
+            let feedback = feedback.clone();
+            std::thread::Builder::new().name("camera-key".into()).spawn(move || toggle_camera(&feedback)).map(drop).map_err(|e| e.to_string())
+        }
         Job::FindDisplays(connectors) => {
             let mut result = Displays::backlights(connectors, Backlights::discover());
             result.add_monitors(warned);
@@ -766,6 +819,8 @@ impl<B: Backend> AnvilState<B> {
     }
 
     pub fn power_changed(&mut self) {
+        // (The light is read only while the display is lit.)
+        self.follow_sensors();
         self.backend_data.wake(None);
         let status = self.power_status();
         self.ipc.broadcast(Event::PowerChanged { status });
@@ -963,9 +1018,28 @@ impl<B: Backend> AnvilState<B> {
         self.power_changed();
     }
 
-    /// The built-in display's brightness (kept for it).
+    /// The built-in display's brightness as it shows: in HDR, SDR's
+    /// white ([`sdr_level`]), else the backlight's.
+    pub fn panel_level(&self) -> Option<f32> {
+        match self.space.outputs().find(|o| is_internal(&o.name())) {
+            Some(o) if in_hdr(o) => Some(sdr_level(crate::color::applied(o).sdr_nits)),
+            _ => self.power.brightness,
+        }
+    }
+
+    /// The built-in display's brightness (kept for it), as the person
+    /// sets it.
     pub fn set_brightness(&mut self, level: f32) {
+        self.set_brightness_by(level, true);
+    }
+
+    /// The built-in display's brightness, set by the person (`chosen`: the
+    /// keys, the slider) or by the room's light (sensors.rs).
+    pub fn set_brightness_by(&mut self, level: f32, chosen: bool) {
         let level = level.clamp(0.0, 1.0);
+        if chosen {
+            self.brightness_chosen(level);
+        }
         let internal = self.space.outputs().chain(self.mirrors.iter()).find(|o| self.power.default_panel(&o.name())).cloned();
         // In HDR its backlight does nothing: SDR's white, as the keys
         // move ([`sdr_level`]).
@@ -987,6 +1061,18 @@ impl<B: Backend> AnvilState<B> {
         // (`OutputInfo::brightness`): whoever shows it is told. (Untold,
         // Preferences' slider went back to the level it had before.)
         self.ipc.broadcast(Event::OutputsChanged { outputs: self.output_infos() });
+    }
+
+    /// SDR's white at `level` as the person set it (the keys, the slider):
+    /// on the built-in display, while it follows the light, a fade under
+    /// way ends and their bias from the light is kept, as without HDR
+    /// (`brightness_chosen`). Without this, a key in HDR was undone by
+    /// the next change of the light.
+    fn set_sdr_level_chosen(&mut self, output: &smithay::output::Output, level: f32) {
+        if is_internal(&output.name()) {
+            self.brightness_chosen(level.clamp(0.0, 1.0));
+        }
+        self.set_sdr_level(output, level);
     }
 
     /// The brightness of a display in HDR: SDR's white at `level`
@@ -1042,7 +1128,7 @@ impl<B: Backend> AnvilState<B> {
         // In HDR, any display's is SDR's white: what the keys move.
         let hdr = self.space.outputs().chain(self.mirrors.iter()).find(|o| o.name() == connector && in_hdr(o)).cloned();
         if let Some(o) = hdr {
-            self.set_sdr_level(&o, level);
+            self.set_sdr_level_chosen(&o, level);
             return Ok(());
         }
         if self.power.default_panel(connector) && self.power.brightness.is_some() {
@@ -1220,6 +1306,8 @@ impl<B: Backend> AnvilState<B> {
             keys::MIC_MUTE => |s| s.volume_key(Job::ToggleMicMute),
             keys::RFKILL => |s| s.volume_key(Job::ToggleAirplane),
             keys::SWITCH_VIDEO_MODE => |s| s.spawn_program("olo-preferences", &["display"]),
+            keys::EMOJI_PICKER => |s| s.spawn_program("olo-emoji-picker", &["--toggle"]),
+            keys::CAMERA_ACCESS_TOGGLE => |s| s.camera_key(),
             keys::NOTIFICATION_CENTER => |s| s.spawn_program("olo-notifications", &["--history"]),
             keys::SCALE => |s| s.toggle_overview(),
             keys::SEARCH => |s| s.spawn_program("olo-palette", &["--toggle"]),
@@ -1249,6 +1337,53 @@ impl<B: Backend> AnvilState<B> {
             action(self);
         }
         true
+    }
+
+    /// The camera key: the built-in cameras off for every program, or
+    /// back on, off the loop (`toggle_camera`); pretended without a
+    /// session.
+    pub fn camera_key(&mut self) {
+        if self.power.jobs.is_some() {
+            self.power.send(Job::ToggleCamera);
+        } else {
+            self.power.camera_off = !self.power.camera_off;
+            info!(off = self.power.camera_off, "camera key (simulated)");
+            self.show_indicator(crate::osd::Indicator::Camera { off: self.power.camera_off, helper: true });
+        }
+    }
+
+    /// An ASUS laptop's camera key, read from its keyboard's ASUS interface
+    /// (asus_keys.rs), where the session may read it: each press there is
+    /// one, which KEY_CAMERA alone isn't. Started as the keyboard comes
+    /// (again after a suspend finds its USB again) and at a KEY_CAMERA
+    /// while it isn't (Olo Doctor's rule installed while Olo ran: on the
+    /// owner's PX13 the reload came first, and only a second one put the
+    /// reader on, 2026-12-12), once at a time.
+    pub fn read_asus_keys(&mut self) {
+        if self.asus_rows.reading || self.power.jobs.is_none() {
+            return;
+        }
+        let Some(node) = crate::asus_keys::key_interface(std::path::Path::new("/sys")) else { return };
+        let (tx, rx) = calloop::channel::channel::<bool>();
+        match crate::asus_keys::watch_camera_key(&node, move || tx.send(true).is_ok()) {
+            Ok(()) => {
+                info!(node = %node.display(), "the camera key read from the keyboard's ASUS interface");
+                self.asus_rows.reader += 1;
+                self.asus_rows.reading = true;
+                let reader = self.asus_rows.reader;
+                // (Ended, the reader drops its sender: Closed, and the
+                // source is quiet from then on.)
+                let _ = self.handle.insert_source(rx, move |event, _, state| match event {
+                    calloop::channel::Event::Msg(_) => state.camera_key(),
+                    calloop::channel::Event::Closed => {
+                        if state.asus_rows.reader == reader {
+                            state.asus_rows.reading = false;
+                        }
+                    }
+                });
+            }
+            Err(e) => info!(node = %node.display(), "the camera key's presses after the first need Olo Doctor's rule for the keyboard ({e})"),
+        }
     }
 
     /// Do Not Disturb on or off (the key of Apple's row), as Deskbar's
@@ -1311,16 +1446,38 @@ impl<B: Backend> AnvilState<B> {
     fn step_sdr_white(&mut self, output: &smithay::output::Output, delta: f32) {
         let level = sdr_level(crate::color::applied(output).sdr_nits);
         let level = (((level + delta) / STEP).round() * STEP).clamp(0.0, 1.0);
-        self.set_sdr_level(output, level);
+        self.set_sdr_level_chosen(output, level);
         self.show_indicator(crate::osd::Indicator::Brightness(level));
     }
 
+    /// A keyboard-light key: a step of the light's own where it has few
+    /// (`backlight::step`), else a sixteenth.
     fn step_keyboard(&mut self, delta: f32) {
         if let Some(level) = self.power.keyboard_level {
-            let level = (((level + delta) / STEP).round() * STEP).clamp(0.0, 1.0);
+            let max = self.power.keyboard.as_ref().map_or(0, |k| k.max);
+            let level = olo_system::backlight::step(level, delta > 0.0, max, STEP);
             self.set_keyboard_backlight(level);
             self.show_indicator(crate::osd::Indicator::KeyboardBacklight(level));
         }
+    }
+
+    /// The keyboard's light changed by its hardware (`raw`, of its own
+    /// levels): kept as the level, so waking the displays doesn't put the
+    /// one before back, and shown as the light keys show theirs.
+    pub fn keyboard_changed_by_hardware(&mut self, raw: u32) {
+        let (Some(k), Some(before)) = (&self.power.keyboard, self.power.keyboard_level) else { return };
+        // (Olo's own writes come back as the same raw level: nothing new.)
+        if olo_system::backlight::to_raw(before, k.max) == raw {
+            return;
+        }
+        let level = olo_system::backlight::to_level(raw, k.max);
+        info!(raw, "the keyboard's light changed by its hardware");
+        if before > 0.0 {
+            self.power.keyboard_was = before;
+        }
+        self.power.keyboard_level = Some(level);
+        self.show_indicator(crate::osd::Indicator::KeyboardBacklight(level));
+        self.power_changed();
     }
 
     pub fn set_keyboard_backlight(&mut self, level: f32) {

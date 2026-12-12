@@ -1021,6 +1021,9 @@ Adjust Size
 Adjust Size…
 調整大小…
 
+Adjust brightness automatically
+自動調整亮度
+
 Admin SSH Key for This Computer
 這台電腦的管理員 SSH 金鑰
 
@@ -8169,6 +8172,9 @@ Removing this account permanently deletes the Vault’s passwords and keys on th
 
 Saving which Chrome to start…
 正在儲存要啟動的 Chrome 版本…
+
+Rotate automatically in tablet mode
+在平板模式下自動旋轉
 
 Setting up the Vault service…
 正在設定保險庫服務…

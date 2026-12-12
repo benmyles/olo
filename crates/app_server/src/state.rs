@@ -386,6 +386,12 @@ pub struct AnvilState<BackendData: Backend + 'static> {
     pub security_key_taps: crate::security_key::Taps,
     /// The registered devices with Apple's top row.
     pub apple_rows: crate::apple_keys::Keyboards,
+    /// The registered ASUS laptop keyboards, and what their row's keys
+    /// are doing (asus_keys.rs).
+    pub asus_rows: crate::asus_keys::Keyboards,
+    /// The built-in display's accelerometer and light sensor, and what
+    /// they're doing (sensors.rs).
+    pub sensors: crate::sensors::Sensors,
     /// Their Globe key, pressed alone (apple_keys.rs).
     pub globe: crate::apple_keys::Globe,
     /// The display a workspace was last switched on (its connector): the
@@ -1849,6 +1855,8 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
             security_key_ids: Vec::new(),
             security_key_taps: Default::default(),
             apple_rows: Default::default(),
+            asus_rows: Default::default(),
+            sensors: Default::default(),
             globe: Default::default(),
             last_display: None,
             pressed_display: None,
@@ -1969,6 +1977,24 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
             let _ = state.handle.insert_source(feedback, |event, _, state| {
                 if let smithay::reexports::calloop::channel::Event::Msg(shown) = event {
                     state.show_indicator(shown);
+                }
+            });
+        }
+        // (The session's: a test's desktop reads none, its stand-ins
+        // only shown.)
+        if BackendData::IS_SESSION {
+            state.sensors = crate::sensors::Sensors::find();
+            state.listen_to_sensors();
+        } else {
+            state.sensors = crate::sensors::Sensors::stand_in();
+            if state.sensors.reads() {
+                state.listen_to_sensors();
+            }
+        }
+        if let Some(changed) = state.power.keyboard_changed.take() {
+            let _ = state.handle.insert_source(changed, |event, _, state| {
+                if let smithay::reexports::calloop::channel::Event::Msg(raw) = event {
+                    state.keyboard_changed_by_hardware(raw);
                 }
             });
         }

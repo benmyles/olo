@@ -52,6 +52,14 @@
 //! cool moment, and sat there, running and useless, its status never
 //! written: Activity Monitor said it wasn't running.)
 //!
+//! An ASUS laptop's fans follow curves its firmware keeps (asus-wmi's
+//! `asus_custom_fan_curve`: eight points a fan, one set a power mode),
+//! so nothing needs running them: for Cool, Cooler and Coolest the
+//! service gives the firmware an earlier curve
+//! (`olo_system::fans::earlier`, made from the mode's own) and sleeps
+//! until the profile, the power mode or a wake from sleep asks for it
+//! again ([`curves`]); Auto, and its end, put the firmware's own back.
+//!
 //! `olo-fans --status` prints what it reads and would do, changing
 //! nothing (as anyone). `/run/olo-fans/status` says what the service is
 //! doing, a line of `key=value`: there from its start to its end,
@@ -563,6 +571,28 @@ fn wait_for(inotify: i32, signals: i32, wait: Option<Duration>) -> Option<bool> 
 }
 
 fn status() {
+    if !Path::new(FAN).exists()
+        && let Some(dir) = olo_system::fans::Places::here().curves()
+    {
+        use olo_system::fans::{curve_fans, earlier, read_curve};
+        println!("profile: {:?} ({PROFILE})", profile());
+        println!("power mode: {}", read_trim(&olo_system::fans::Places::here().platform_profile()).unwrap_or_default());
+        if let Some(said) = read_trim(Path::new(STATUS)) {
+            println!("the service: {said}");
+        }
+        let show = |c: &olo_system::fans::Curve| c.iter().map(|(t, pwm)| format!("{t}°:{}%", (u32::from(*pwm) * 100 + 127) / 255)).collect::<Vec<_>>().join(" ");
+        for fan in curve_fans(&dir) {
+            let ours = read_trim(&dir.join(format!("pwm{fan}_enable"))).as_deref() == Some("1");
+            let Some(now) = read_curve(&dir, fan) else { continue };
+            println!("fan {fan}, {}: {}", if ours { "Olo's curve" } else { "the firmware's own curve" }, show(&now));
+            if !ours {
+                for (s, name) in [(1, "Cool"), (2, "Cooler"), (3, "Coolest")] {
+                    println!("  {name} would give: {}", show(&earlier(&now, s)));
+                }
+            }
+        }
+        return;
+    }
     let mut list = sensors();
     let now = Instant::now();
     let mut power = Power::new();
@@ -610,23 +640,11 @@ fn status() {
     }
 }
 
-fn main() -> std::process::ExitCode {
-    olo_crash::install();
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    if args.iter().any(|a| a == "--status") {
-        status();
-        return std::process::ExitCode::SUCCESS;
-    }
-    if !args.is_empty() {
-        println!("usage: olo-fans [--status]\n  (none)    run the service (root; systemd's olo-fans.service)\n  --status  what it reads and would do, changing nothing");
-        return std::process::ExitCode::SUCCESS;
-    }
-    if !Path::new(FAN).exists() {
-        eprintln!("olo-fans: no {FAN}: not a ThinkPad, or thinkpad_acpi isn't loaded");
-        return std::process::ExitCode::SUCCESS;
-    }
+/// The profile's folder watched (inotify) and the signals that end the
+/// service (signalfd).
+fn watchers() -> (i32, i32) {
     // SAFETY: plain calls with valid arguments; the descriptors are ours.
-    let (inotify, signals) = unsafe {
+    unsafe {
         let mut set: libc::sigset_t = std::mem::zeroed();
         libc::sigemptyset(&mut set);
         for s in [libc::SIGTERM, libc::SIGINT, libc::SIGHUP] {
@@ -639,7 +657,126 @@ fn main() -> std::process::ExitCode {
         let dir = std::ffi::CString::new("/etc/olo").unwrap();
         libc::inotify_add_watch(inotify, dir.as_ptr(), libc::IN_CLOSE_WRITE | libc::IN_MOVED_TO | libc::IN_DELETE | libc::IN_CREATE);
         (inotify, signals)
+    }
+}
+
+/// What an ASUS laptop's fans are to follow: Olo's curve for each fan,
+/// from the firmware's own for the power mode in force, at `profile`'s
+/// strength (None: the firmware's own), given to the firmware in `dir`.
+/// What to say in the status line, or why it couldn't.
+fn give_curves(dir: &Path, profile: Profile) -> Result<String, String> {
+    let strength = match profile {
+        Profile::Cool(s) => Some(s),
+        Profile::Auto => None,
     };
+    let given = olo_system::fans::give_curves(&mut olo_system::fans::AsusWmi(dir.to_owned()), strength).map_err(|e| e.to_string())?;
+    if strength.is_none() {
+        return Ok(String::new());
+    }
+    Ok(given.iter().map(|(fan, c)| format!("fan {fan} {}% by {}°", (u32::from(c[7].1) * 100 + 127) / 255, c[7].0)).collect::<Vec<_>>().join(", "))
+}
+
+/// The service for an ASUS laptop's curves (`dir`): the curve given as
+/// the profile, the power mode (the firmware's own curves are the
+/// mode's, and a new mode puts them back) or a wake from sleep asks, and
+/// asleep in between; ending, the firmware's own curves back.
+fn curves(dir: &Path) {
+    let (inotify, signals) = watchers();
+    let _ = std::fs::create_dir_all("/run/olo-fans");
+    let places = olo_system::fans::Places::here();
+    let mode_file = places.platform_profile();
+    // SAFETY: an eventfd of ours.
+    let woke = unsafe { libc::eventfd(0, libc::EFD_CLOEXEC | libc::EFD_NONBLOCK) };
+    if let Err(e) = olo_system::power::watch_wake(move || {
+        let one = 1u64;
+        // SAFETY: eight bytes of ours to an eventfd of ours.
+        unsafe { libc::write(woke, (&one as *const u64).cast(), 8) };
+    }) {
+        eprintln!("olo-fans: not told of wakes from sleep ({e}): a curve lost in sleep comes back with the next change of mode");
+    }
+    let mode = std::fs::File::open(&mode_file).ok();
+    eprintln!("olo-fans: an ASUS laptop's fan curves ({}), fans {:?}", dir.display(), olo_system::fans::curve_fans(dir));
+    let status = Path::new(STATUS);
+    let say = |level: &str, why: &str| {
+        let _ = std::fs::write(status, format!("level={level} why={why}\n"));
+    };
+    say("auto", "");
+    let mut given: Option<(Profile, String)> = None;
+    let mut retry = None;
+    loop {
+        let p = profile();
+        let now_mode = read_trim(&mode_file).unwrap_or_default();
+        if given.as_ref() != Some(&(p, now_mode.clone())) {
+            match give_curves(dir, p) {
+                Ok(why) => {
+                    eprintln!("olo-fans: profile {p:?} in {now_mode}: {}", if why.is_empty() { "the firmware's own curves" } else { &why });
+                    if matches!(p, Profile::Auto) { say("auto", "") } else { say("curve", &why) }
+                    given = Some((p, now_mode));
+                    retry = None;
+                }
+                Err(e) => {
+                    eprintln!("olo-fans: {e}; tried again in {} s", AGAIN.as_secs());
+                    say("auto", &format!("the firmware didn't take Olo's curve: {e}"));
+                    retry = Some(AGAIN);
+                }
+            }
+        }
+        // Asleep until the profile's file, the mode (sysfs_notify:
+        // POLLPRI), a wake from sleep or a signal.
+        let mut fds = [
+            libc::pollfd { fd: inotify, events: libc::POLLIN, revents: 0 },
+            libc::pollfd { fd: signals, events: libc::POLLIN, revents: 0 },
+            libc::pollfd { fd: woke, events: libc::POLLIN, revents: 0 },
+            libc::pollfd { fd: mode.as_ref().map_or(-1, std::os::fd::AsRawFd::as_raw_fd), events: libc::POLLPRI | libc::POLLERR, revents: 0 },
+        ];
+        // SAFETY: poll and read on our own descriptors, into our own buffers.
+        unsafe {
+            let n = libc::poll(fds.as_mut_ptr(), fds.len() as libc::nfds_t, retry.map_or(-1, |d: Duration| d.as_millis() as i32));
+            if n > 0 && fds[1].revents != 0 {
+                break;
+            }
+            let mut buf = [0u8; 4096];
+            while libc::read(inotify, buf.as_mut_ptr().cast(), buf.len()) > 0 {}
+            if fds[2].revents != 0 {
+                libc::read(woke, buf.as_mut_ptr().cast(), 8);
+                // (The firmware may have lost it in sleep.)
+                given = None;
+            }
+            if fds[3].revents != 0
+                && let Some(f) = &mode
+            {
+                // (Read to the end, so the next change wakes it again.)
+                let _ = std::os::unix::fs::FileExt::read_at(f, &mut buf, 0);
+            }
+        }
+    }
+    if !matches!(given, Some((Profile::Auto, _))) {
+        let _ = give_curves(dir, Profile::Auto);
+    }
+    let _ = std::fs::remove_file(STATUS);
+    eprintln!("olo-fans: ending; the fans follow the firmware's own curves again");
+}
+
+fn main() -> std::process::ExitCode {
+    olo_crash::install();
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.iter().any(|a| a == "--status") {
+        status();
+        return std::process::ExitCode::SUCCESS;
+    }
+    if !args.is_empty() {
+        println!("usage: olo-fans [--status]\n  (none)    run the service (root; systemd's olo-fans.service)\n  --status  what it reads and would do, changing nothing");
+        return std::process::ExitCode::SUCCESS;
+    }
+    if !Path::new(FAN).exists() {
+        if let Some(dir) = olo_system::fans::Places::here().curves() {
+            curves(&dir);
+            return std::process::ExitCode::SUCCESS;
+        }
+        eprintln!("olo-fans: no {FAN} and no ASUS fan curves: not a ThinkPad, or thinkpad_acpi isn't loaded");
+        return std::process::ExitCode::SUCCESS;
+    }
+    let (inotify, signals) = watchers();
     let _ = std::fs::create_dir_all("/run/olo-fans");
     let mut list = sensors();
     let mut power = Power::new();

@@ -4863,6 +4863,28 @@ Pro 14" (M1 Pro, 2021: J314s)". What met an agent working on it:
   and compares it with the files in the current checkout. A binary
   reused from another checkout may compare the two checkouts' icons.
 
+## An ASUS ProArt PX13 under CachyOS (2026-12-11)
+
+- CachyOS doesn't install libinput's command-line tools: `libinput
+  debug-events` isn't there. The person is in the `input` group, so a
+  short read-only script can read `/dev/input/eventN` directly (a
+  `struct input_event` is `llHHi`, 24 bytes). Pass the device names,
+  and stop the script after a deadline.
+- What a key sends depends on how long the person holds Fn. The display
+  key's Super stays down until Fn is let go, so every key pressed in the
+  same Fn hold arrives with Super held. Ask for each Fn key on its own,
+  with Fn let go between keys, or the capture mixes them.
+- The camera key's raw reports were read with `sudo timeout 20 cat
+  /dev/hidraw1 > FILE`, run by the person. `od` under `timeout` lost
+  everything: it was killed before it flushed its buffer. `cat` writes
+  each report as it comes.
+- `/sys/class/leds/asus::kbd_backlight/brightness_hw_changed` can't be
+  read (ENODATA) until the light key has been pressed once since boot.
+- The kernel's ring buffer here fills with overlayfs lines from rootless
+  containers, so the boot's own messages (firmware, the amplifiers) were
+  gone by the evening: read `journalctl -k -b` early, or grep for the
+  driver by name.
+
 ## Working with the repository
 
 - **A shell script isn't edited while it runs.** bash reads a script

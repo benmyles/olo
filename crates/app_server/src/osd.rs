@@ -65,6 +65,13 @@ pub enum Indicator {
     DoNotDisturb {
         on: bool,
     },
+    /// The camera key: the built-in cameras off for every program, or on;
+    /// `helper` false where Olo's helper isn't there to do it (Olo Doctor
+    /// installs it), the cameras as they were.
+    Camera {
+        off: bool,
+        helper: bool,
+    },
 }
 
 /// How long the panel stays up after the last change.
@@ -136,6 +143,10 @@ impl Indicator {
             },
             Indicator::DoNotDisturb { on: true } => "Do Not Disturb on",
             Indicator::DoNotDisturb { on: false } => "Do Not Disturb off",
+            Indicator::Camera { off: true, helper: true } => "Camera off",
+            Indicator::Camera { off: false, helper: true } => "Camera on",
+            Indicator::Camera { off: true, helper: false } => "Camera still off",
+            Indicator::Camera { off: false, helper: false } => "Camera still on",
         }
     }
 
@@ -146,6 +157,8 @@ impl Indicator {
             Indicator::Mode(m) => Some(Cow::Borrowed(m.detail())),
             Indicator::Pinned(true) => Some(Cow::Borrowed("It keeps its place")),
             Indicator::Pinned(false) => Some(Cow::Borrowed("A new window takes it")),
+            Indicator::Camera { off: true, helper: true } => Some(Cow::Borrowed("No app can use it")),
+            Indicator::Camera { helper: false, .. } => Some(Cow::Borrowed("Olo Doctor sets up this key")),
             Indicator::SlotLocked { locked, window, .. } => {
                 let tail = if *locked { "Others tile around it" } else { "Back to Auto-Tiling" };
                 match window.as_deref().map(str::trim).filter(|w| !w.is_empty()) {
@@ -170,7 +183,8 @@ impl Indicator {
             | Indicator::SlotLocked { .. }
             | Indicator::Microphone { .. }
             | Indicator::Airplane { .. }
-            | Indicator::DoNotDisturb { .. } => None,
+            | Indicator::DoNotDisturb { .. }
+            | Indicator::Camera { .. } => None,
         }
     }
 }
@@ -432,6 +446,49 @@ fn draw_icon(pm: &mut Pixmap, ind: &Indicator, (x, y, size): (f32, f32, f32), rg
                     let mut gap = paint.clone();
                     let bg = theme::palette().panel_background;
                     gap.set_color_rgba8(bg[0], bg[1], bg[2], bg[3]);
+                    pm.stroke_path(&slash, &gap, &stroke(5.0), id, None);
+                    pm.stroke_path(&slash, &paint, &stroke(2.2), id, None);
+                }
+            }
+        }
+        Indicator::Camera { off, .. } => {
+            // A camera: its body with the viewfinder's step on top, and
+            // its lens; a slash across while it's off.
+            let bg = theme::palette().panel_background;
+            let mut gap = paint.clone();
+            gap.set_color_rgba8(bg[0], bg[1], bg[2], bg[3]);
+            let mut pb = PathBuilder::new();
+            let r = 3.0;
+            let (l, t, rt, b) = (3.0, 10.0, 29.0, 27.0);
+            let pt = |px: f32, py: f32| at(px, py);
+            let (a, c) = pt(l, t + r);
+            pb.move_to(a, c);
+            let ((q1, q2), (e1, e2)) = (pt(l, t), pt(l + r, t));
+            pb.quad_to(q1, q2, e1, e2);
+            for (px, py) in [(11.0, t), (12.5, 6.5), (19.5, 6.5), (21.0, t), (rt - r, t)] {
+                let (a, c) = pt(px, py);
+                pb.line_to(a, c);
+            }
+            for ((qx, qy), (ex, ey), (lx, ly)) in [((rt, t), (rt, t + r), (rt, b - r)), ((rt, b), (rt - r, b), (l + r, b)), ((l, b), (l, b - r), (l, t + r))] {
+                let ((q1, q2), (e1, e2), (l1, l2)) = (pt(qx, qy), pt(ex, ey), pt(lx, ly));
+                pb.quad_to(q1, q2, e1, e2);
+                pb.line_to(l1, l2);
+            }
+            pb.close();
+            if let Some(body) = pb.finish() {
+                pm.fill_path(&body, &paint, FillRule::Winding, id, None);
+            }
+            let (cx, cy) = at(16.0, 18.5);
+            if let (Some(ring), Some(glass)) = (PathBuilder::from_circle(cx, cy, 6.0 * k), PathBuilder::from_circle(cx, cy, 3.5 * k)) {
+                pm.fill_path(&ring, &gap, FillRule::Winding, id, None);
+                pm.fill_path(&glass, &paint, FillRule::Winding, id, None);
+            }
+            if *off {
+                let mut pb = PathBuilder::new();
+                let ((p, q), (r, s)) = (at(5.0, 4.0), at(27.0, 28.0));
+                pb.move_to(p, q);
+                pb.line_to(r, s);
+                if let Some(slash) = pb.finish() {
                     pm.stroke_path(&slash, &gap, &stroke(5.0), id, None);
                     pm.stroke_path(&slash, &paint, &stroke(2.2), id, None);
                 }
@@ -757,6 +814,10 @@ mod tests {
             Indicator::SlotLocked { tile: olo_protocol::Tile::Left, locked: false, window: Some("Kache".into()) },
             Indicator::DoNotDisturb { on: true },
             Indicator::DoNotDisturb { on: false },
+            Indicator::Camera { off: true, helper: true },
+            Indicator::Camera { off: false, helper: true },
+            Indicator::Camera { off: false, helper: false },
+            Indicator::KeyboardBacklight(olo_system::backlight::to_level(1, 3)),
         ];
         // A row for each look at each scale, 1× to 2×.
         let mut rows = Vec::new();

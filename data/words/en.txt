@@ -339,6 +339,7 @@ Addresses can’t be looked up: {}
 Add…
 Adjust Size
 Adjust Size…
+Adjust brightness automatically
 Admin SSH Key for This Computer
 Admin SSH Key for {}
 Administrator Commands
@@ -4798,6 +4799,7 @@ Rotate Left
 Rotate Right
 Rotate the tiles
 Rotate the tiles back
+Rotate automatically in tablet mode
 Rotation:
 Round trip
 Round trip meanwhile

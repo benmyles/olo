@@ -1033,6 +1033,9 @@ Adjust Size
 Adjust Size…
 Изменить размер…
 
+Adjust brightness automatically
+Автоматически настраивать яркость
+
 Admin SSH Key for This Computer
 Ключ SSH администратора для этого компьютера
 
@@ -8304,6 +8307,9 @@ Removing this account permanently deletes the Vault’s passwords and keys on th
 
 Saving which Chrome to start…
 Сохранение выбранной версии Chrome…
+
+Rotate automatically in tablet mode
+Автоматически поворачивать в режиме планшета
 
 Setting up the Vault service…
 Настройка службы сейфа…

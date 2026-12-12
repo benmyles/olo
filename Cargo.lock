@@ -7595,6 +7595,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "olo-camera-switch"
+version = "0.1.0"
+dependencies = [
+ "olo-system",
+]
+
+[[package]]
 name = "olo-capture"
 version = "0.1.0"
 dependencies = [
@@ -7971,6 +7978,7 @@ version = "0.1.0"
 dependencies = [
  "libc",
  "olo-crash",
+ "olo-system",
 ]
 
 [[package]]

@@ -1025,6 +1025,9 @@ Regola dimensioni
 Adjust Size…
 Regola dimensioni…
 
+Adjust brightness automatically
+Regola automaticamente la luminosità
+
 Admin SSH Key for This Computer
 Chiave SSH amministrativa per questo computer
 
@@ -8214,6 +8217,9 @@ Se rimuovi questo account, le password e le chiavi della cassaforte su questo ho
 
 Saving which Chrome to start…
 Salvataggio della scelta di Chrome…
+
+Rotate automatically in tablet mode
+Ruota automaticamente in modalità tablet
 
 Setting up the Vault service…
 Configurazione del servizio cassaforte…
