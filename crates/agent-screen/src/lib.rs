@@ -127,8 +127,8 @@ fn codex_status(line: &str) -> bool {
 /// choices with the mark on one of them is not), and the status line is
 /// looked for among the sixteen lines above it, no further up than the
 /// line Codex ends a turn with ("Worked for 16s • 1:04 PM", as 0.172
-/// draws it) or a rule drawn across the screen: what stands above
-/// either is of a turn before.
+/// draws it) or a rule drawn across the screen. Codex puts the queue
+/// edit hint immediately above the field's upper rule.
 fn codex_at_work(screen: &str) -> bool {
     let lines: Vec<&str> = screen.lines().collect();
     let numbered = |s: &str| s.trim_start().split_once('.').is_some_and(|(n, rest)| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) && rest.starts_with(' '));
@@ -153,6 +153,12 @@ fn codex_at_work(screen: &str) -> bool {
     if foot == "tab to queue message" {
         return true;
     }
+    // Look across the field's rule only for the hint next to it.
+    // An earlier line can quote the hint in a finished reply.
+    const EDIT_HINT: &str = "shift+← edit last queued message";
+    if field >= 2 && lines[field - 2].trim() == EDIT_HINT && codex_ruled_field(&lines).is_some_and(|(top, _)| top + 1 == field) {
+        return true;
+    }
     // (Sixteen lines: what is queued stands between the status line and
     // the field, "• Queued follow-up inputs" and a line for each.)
     lines[..field]
@@ -161,7 +167,7 @@ fn codex_at_work(screen: &str) -> bool {
         .filter(|l| !l.trim().is_empty())
         .take(16)
         .take_while(|l| !l.trim_start().starts_with('─') && !l.trim_start().starts_with("Worked for "))
-        .any(|l| codex_status(l) || l.trim().eq_ignore_ascii_case("shift+← edit last queued message"))
+        .any(|l| codex_status(l) || l.trim().eq_ignore_ascii_case(EDIT_HINT))
 }
 
 /// One of Antigravity's rules: a line of dashes from its one end to its
@@ -4251,6 +4257,20 @@ mod tests {
         assert_eq!(codex_holds(&format!("• Queued follow-up inputs\n  ↳ something else entirely\n{field}"), told), None);
         assert_eq!(codex_holds(&format!("• Queued follow-up inputs\n  ↳ stop\n{field}"), "stop after this file"), None, "a word isn't a message's start");
         assert_eq!(codex_holds(&format!("• I read: Queued follow-up inputs\n  ↳ stop after this file\n{field}"), "stop after this file"), None);
+    }
+
+    #[test]
+    fn codexs_queue_edit_hint_just_above_the_field_shows_work() {
+        let rule = "─".repeat(64);
+        let field = format!("{rule}\n› Show ana Blue\n{rule}\n  model high · Amber · 62% left\n  ← back · ? for shortcuts");
+        let hint = "    shift+← edit last queued message";
+        let screen = format!("• Working (12s • esc to interrupt)\n• Queued follow-up inputs\n  ↳ Check Amber for sam\n{hint}\n{field}");
+        // The working line, queue heading and message can all scroll away.
+        let views = [0, 1, 2, 3].map(|skip| classify(Agent::Codex, &screen.lines().skip(skip).collect::<Vec<_>>().join("\n")));
+        assert_eq!(views, [State::Working; 4]);
+
+        let quoted = format!("• To edit a queued message, look for this hint.\n{hint}\n• Blue is ready.\n{field}");
+        assert_eq!(classify(Agent::Codex, &quoted), State::Idle);
     }
 
     #[test]
