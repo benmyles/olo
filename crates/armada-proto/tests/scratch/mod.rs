@@ -1,37 +1,16 @@
 //! Private folders for Armada's tests. Two runners can have the same PID.
 
-use std::ffi::{CString, OsString};
+use std::ffi::OsString;
 use std::fs;
-use std::os::unix::{ffi::OsStrExt, fs::PermissionsExt};
 use std::path::{Path, PathBuf};
 
 pub(crate) const RANDOM_BYTES: usize = 12;
 
-fn on_disk(path: &Path) -> bool {
-    const RAMFS_MAGIC: u32 = 0x8584_58f6; // linux/magic.h
-    let Ok(name) = CString::new(path.as_os_str().as_bytes()) else { return false };
-    let mut info = std::mem::MaybeUninit::uninit();
-    // SAFETY: name is terminated and statfs fills info on success.
-    unsafe {
-        if libc::statfs(name.as_ptr(), info.as_mut_ptr()) != 0 {
-            return false;
-        }
-        let kind = info.assume_init().f_type;
-        kind != libc::TMPFS_MAGIC && kind as u32 != RAMFS_MAGIC
-    }
-}
-
-pub(crate) fn root(parent: Option<OsString>) -> PathBuf {
-    if let Some(parent) = parent.filter(|p| !p.is_empty()) {
-        fs::create_dir_all(&parent).unwrap();
-        return PathBuf::from(parent).canonicalize().unwrap();
-    }
-    std::env::var_os("TMPDIR")
-        .filter(|p| !p.is_empty())
-        .and_then(|p| PathBuf::from(p).canonicalize().ok())
-        .filter(|p| p.is_dir() && !p.starts_with("/tmp") && on_disk(p))
-        .unwrap_or_else(|| PathBuf::from("/var/tmp"))
-}
+// Armada needs the shared parent and creator, with a different socket budget per test.
+#[allow(dead_code)]
+#[path = "../../../../tools/dev/test_dir.rs"]
+mod disk;
+pub(crate) use disk::root;
 
 pub(crate) struct TestDir(pub(crate) PathBuf);
 
@@ -39,21 +18,20 @@ impl TestDir {
     /// Reserve room for sockets before creating the directory. The caller
     /// gives the longest path the directory itself can have, in bytes.
     pub(crate) fn make(prefix: &str, tag: &str, limit: usize, parent: Option<OsString>) -> Self {
-        let explicit = parent.as_ref().is_some_and(|p| !p.is_empty());
-        let mut base = root(parent);
-        let leaf = prefix.len() + RANDOM_BYTES;
-        if base.as_os_str().len() + 1 + leaf > limit {
-            assert!(!explicit, "OLO_ARMADAD_TEST_TMPDIR is {} bytes long. Use at most {} bytes to leave room for this test's sockets.", base.as_os_str().len(), limit - 1 - leaf);
-            base = PathBuf::from("/var/tmp");
-        }
+        let max_parent = limit - 1 - prefix.len() - RANDOM_BYTES;
+        let base = if let Some(override_dir) = parent.filter(|p| !p.is_empty()) {
+            fs::create_dir_all(&override_dir).unwrap();
+            let base = PathBuf::from(override_dir).canonicalize().unwrap();
+            let len = base.as_os_str().len();
+            assert!(len <= max_parent, "OLO_ARMADAD_TEST_TMPDIR is {len} bytes long. Use at most {max_parent} bytes to leave room for this test's sockets.");
+            base
+        } else {
+            let base = root();
+            if base.as_os_str().len() <= max_parent { base } else { PathBuf::from("/var/tmp") }
+        };
         // Drop the descriptive tag before giving up space for the random name.
-        let tag = if base.as_os_str().len() + 1 + leaf + tag.len() <= limit { tag } else { "" };
-        let dir = tempfile::Builder::new()
-            .prefix(&format!("{prefix}{tag}"))
-            .rand_bytes(RANDOM_BYTES)
-            .permissions(fs::Permissions::from_mode(0o700))
-            .tempdir_in(base)
-            .unwrap();
+        let tag = if base.as_os_str().len() + tag.len() <= max_parent { tag } else { "" };
+        let dir = disk::create(&base, &format!("{prefix}{tag}"), RANDOM_BYTES);
         assert!(dir.path().as_os_str().len() <= limit, "too long for sockets: {}", dir.path().display());
         // TestDir owns cleanup, including the option to keep a failed test's files.
         Self(dir.keep())

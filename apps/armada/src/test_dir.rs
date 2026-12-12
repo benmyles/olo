@@ -56,7 +56,7 @@ pub(crate) fn is_a_tests(path: &Path) -> bool {
             .and_then(|rest| rest.rsplit_once('.'))
             .is_some_and(|(kind, id)| !kind.is_empty() && id.len() == scratch::RANDOM_BYTES && id.bytes().all(|b| b.is_ascii_alphanumeric()))
     };
-    [scratch::root(None), PathBuf::from("/var/tmp")].iter().any(|parent| {
+    [scratch::root(), PathBuf::from("/var/tmp")].iter().any(|parent| {
         path.strip_prefix(parent).ok().is_some_and(|rest| {
             rest.components().all(|part| matches!(part, Component::Normal(_))) && rest.components().next().is_some_and(|folder| folder.as_os_str().to_str().is_some_and(a_test_dirs))
         })
