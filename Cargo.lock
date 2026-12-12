@@ -9132,8 +9132,10 @@ dependencies = [
 name = "olo-screen-codec"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "rustix 1.1.5",
  "serde",
+ "tempfile",
  "zstd 0.14.3",
 ]
 
