@@ -1921,6 +1921,9 @@ Armada завершит все оставшиеся процессы olo-agent-a
 Armada will move the Vault. Backups made before the move may still contain the old key.
 Armada перенесёт сейф. В старых резервных копиях может остаться прежний ключ.
 
+Armada will remove the custom launch arguments.
+Armada удалит дополнительные аргументы запуска.
+
 Arranging
 Расстановка
 
@@ -2350,8 +2353,8 @@ Automatic
 Automatic Ear Detection: pause when you take an AirPod out
 Определять положение уха: пауза, когда наушник вынут
 
-Automatic approval rules stay with the old harness.
-Правила автоодобрения останутся у прежней программы.
+Automatic approval rules to remove · {}
+Число удаляемых правил автоматического одобрения · {}
 
 Automatic host deprovisioning supports Linux hosts with systemd.
 Автоматическое удаление поддерживает хосты Linux с systemd.
@@ -4597,9 +4600,6 @@ Custom Message…
 Custom Model
 Своя модель
 
-Custom launch settings stay with the old harness.
-Особые настройки запуска останутся у прежней программы.
-
 Custom {} once applied (on {} until then)
 После применения — свой режим {0} (пока {1})
 
@@ -5886,6 +5886,9 @@ Entries
 
 Entry
 Запись
+
+Environment variables to remove · {}
+Удаляемые переменные окружения · {}
 
 Erase All Backups…
 Стереть всё…
@@ -8263,6 +8266,9 @@ Its folder’s developer instructions stand; Olo Agent Armada’s rules go with 
 Its harness says it is in this one
 Его программа сообщает, что находится в этой
 
+Launch options to remove · {}
+Удаляемые параметры запуска · {}
+
 Moving the Vault
 Перенос сейфа
 
@@ -8307,6 +8313,9 @@ Share with project’s agents
 
 The Vault service and its passwords and keys stay on this host.
 Служба сейфа, пароли и ключи останутся на этом хосте.
+
+The provider account selection will be cleared.
+Выбор учётной записи провайдера будет отменён.
 
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 История и снимки экрана будут удалены. Профиль Chrome и остальные файлы попадут в корзину на хосте.

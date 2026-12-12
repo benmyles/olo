@@ -324,8 +324,8 @@ impl ArmadaEngine {
         if existing.is_some() && self.is_persons_terminal(tree, &manifest.handle) {
             return Err(refuse(format!("`{}` is a person’s terminal. Ask that person to change it.", manifest.handle)));
         }
-        if before.is_some_and(|old| old.cli != manifest.cli) {
-            return Err(refuse("Keep this agent’s current CLI. Change Harness or Model will handle the conversation handover in a future update."));
+        if let Some(old) = before {
+            crate::db::check_harness_change(old, manifest).map_err(|error| refuse(error.to_string()))?;
         }
         if manifest.handle == *handle {
             self.require_project_owner(me, tree)?;
@@ -410,6 +410,7 @@ impl ArmadaEngine {
             Request::TreeUp { tree_id, .. } => own(tree_id).and(lead_only("start the whole project")),
             Request::TreeDrain { selector, .. } | Request::TreeRestore { selector, .. } => own(&selector.tree_id).and(lead_only("drain or restore the project")),
 
+            Request::AgentHarnessPreview { tree_id, .. } | Request::AgentHarnessChange { tree_id, .. } => self.require_project_owner(me, tree_id),
             Request::AgentList { tree_id, .. } => {
                 if tree_id.is_none() {
                     *tree_id = Some(tree.clone());
@@ -715,8 +716,6 @@ impl ArmadaEngine {
             | Request::VaultImportPrivate(_)
             | Request::VaultRemoveMany { .. }
             | Request::TempClean { .. }
-            | Request::AgentHarnessPreview { .. }
-            | Request::AgentHarnessChange { .. }
             | Request::MessageHistory { .. }
             | Request::ProfileGet { .. }
             | Request::ProfileSave { .. }

@@ -817,7 +817,7 @@ pub(crate) enum RunWork {
     /// A person choosing the conversation it resumes (`oa session use`, `oa session import`):
     /// no start of it meanwhile.
     Choose,
-    /// The person's confirmed settings or takeover, including any stop and start.
+    /// A change of launch settings, including any stop and start.
     ChangeHarness,
     /// Its removal (`oa prune`): from the look that it isn't running to its record gone.
     Remove,
@@ -832,7 +832,7 @@ impl RunWork {
             RunWork::Stop => "another stop",
             RunWork::Restart => "its restart",
             RunWork::Choose => "a person's choice of its conversation",
-            RunWork::ChangeHarness => "a person's change of harness or model",
+            RunWork::ChangeHarness => "a change of harness or model",
             RunWork::Remove => "its removal",
         }
     }
@@ -4051,15 +4051,19 @@ impl ArmadaEngine {
         {
             return Err(projects::name_taken(&other));
         }
+        let agent_count = manifest.agents.len();
         if let (Some(before), Some(me)) = (&before, maker) {
             self.db.apply_lead_manifest(before, &manifest, &me.agent_id).map_err(dbe)?;
         } else {
+            // get_tree reads current entries from agents. A duplicate in the
+            // project would keep old launch values after a harness change.
+            let agents = std::mem::take(&mut manifest.agents);
             self.db.upsert_tree(&manifest).map_err(dbe)?;
-            for agent in &manifest.agents {
+            for agent in &agents {
                 self.db.upsert_agent(agent).map_err(dbe)?;
             }
         }
-        let _ = self.db.record_audit(caller.user.as_ref(), "tree_create", &manifest.tree_id, serde_json::json!({ "agents": manifest.agents.len() }));
+        let _ = self.db.record_audit(caller.user.as_ref(), "tree_create", &manifest.tree_id, serde_json::json!({ "agents": agent_count }));
         let (did, line) = match stored {
             None => ("made", format!("made the project “{}”, in {}", manifest.name, self.said_path(std::path::Path::new(&manifest.root_cwd)))),
             Some(_) => ("changed", format!("changed the project “{}” from a manifest", manifest.name)),
@@ -19929,11 +19933,35 @@ while chunk := os.read(0, 4096):
         let Some(ResponseData::Job(job)) = job.data else { panic!("{job:?}") };
         until("the old run’s own job starts", HANDOVER_HANG_GUARD, &|| eng.db.get_job(&job.job_id).unwrap().unwrap().status == olo_armada_proto::JobStatus::Running);
 
+        const MARKER: &str = "fixture-only-old-launch-value";
+        eng.db.update_agent("site", "b-1", |agent| {
+            let m = &mut agent.manifest;
+            m.flags = vec![format!("--config={MARKER}"), format!("-c{MARKER}"), "--label".into(), MARKER.into()];
+            m.env.insert("OPENAI_API_KEY".into(), MARKER.into());
+            m.env.insert("LANG".into(), "C".into());
+            m.provider_account = Some(MARKER.into());
+            m.policy.auto_allow.push(olo_armada_proto::AllowRule { note: Some(MARKER.into()), ..Default::default() });
+        }).unwrap();
+        // An older tree import also kept a copy of each entry in the project.
+        eng.db.upsert_tree(&eng.db.get_tree("site").unwrap()).unwrap();
+        let snapshot = |name: &str| {
+            let path = dir.join(name);
+            let db = rusqlite::Connection::open(dir.join("state/armada.db")).unwrap();
+            db.execute("VACUUM INTO ?1", [path.to_str().unwrap()]).unwrap();
+            std::fs::read(path).unwrap().windows(MARKER.len()).any(|bytes| bytes == MARKER.as_bytes())
+        };
+        assert!(snapshot("before.db"), "fixture is missing the old launch settings");
+
         let choice = HarnessChoice { cli: CliKind::Pi, model: Some("test-model".into()), effort: HarnessEffort::Keep };
         let preview = Request::AgentHarnessPreview { tree_id: "site".into(), handle: "b-1".into(), choice: choice.clone() };
         assert!(!ask(&eng, &from_agent, preview.clone()).ok, "the agent was allowed to request its own takeover");
         let reply = call(preview);
         let Some(ResponseData::HarnessPreview(confirmed)) = reply.data else { panic!("{reply:?}") };
+        assert_eq!(confirmed.removed.flags.as_ref().unwrap(), &["--config", "--label", "-c"]);
+        assert_eq!(confirmed.removed.env, ["OPENAI_API_KEY"]);
+        assert!(confirmed.removed.provider_account);
+        assert_eq!(confirmed.removed.allow_rules, 1);
+        assert!(!serde_json::to_string(&confirmed).unwrap().contains(MARKER), "preview disclosed a launch value");
         assert!(confirmed.auto_approve_off && confirmed.token_pool_off);
         assert_eq!(confirmed.target.effort, None);
         let change = Request::AgentHarnessChange { tree_id: "site".into(), handle: "b-1".into(), choice, confirmed, restart_now: false };
@@ -19941,6 +19969,8 @@ while chunk := os.read(0, 4096):
         let changed = call(change);
         assert!(changed.ok, "{:?}", changed.error);
         let new = eng.db.get_agent("site", "b-1").unwrap();
+        assert!(!snapshot("after.db"), "the database kept a discarded launch value");
+        assert_eq!(new.manifest.env["LANG"], "C");
         assert_eq!(new.agent_id, old.agent_id);
         assert_eq!(new.manifest.cli, CliKind::Pi);
         assert_eq!(new.manifest.parent_handle, old.manifest.parent_handle);
@@ -20003,6 +20033,66 @@ while chunk := os.read(0, 4096):
     }
 
     #[test]
+    fn only_the_named_project_lead_can_replace_a_child_or_itself_as_an_agent() {
+        use olo_armada_proto::harness_change::{HarnessChoice, HarnessEffort};
+
+        let (eng, dir) = test_engine();
+        let cwd = lead_and_helper(&eng, &dir, CliKind::Claude);
+        let stand_in = write_fake_script(&dir, "stand-in", "#!/bin/sh\nexec sleep 3600\n");
+        eng.agy_auth.override_cli(CliKind::Claude, stand_in.clone());
+        eng.agy_auth.override_cli(CliKind::Pi, stand_in);
+        for handle in ["lead", "b-1"] {
+            eng.db.update_agent("website", handle, |a| a.manifest.policy.allow_token_pool = false).unwrap();
+        }
+        struct End<'a>(&'a Arc<ArmadaEngine>);
+        impl Drop for End<'_> {
+            fn drop(&mut self) {
+                let _ = ask(self.0, &CallerContext::operator(), Request::AgentStop { tree_id: "website".into(), handle: "lead".into(), tree_subtree: true });
+            }
+        }
+        let _end = End(&eng);
+        let start = ask(&eng, &person("dana"), Request::AgentStart { tree_id: "website".into(), handle: "lead".into() });
+        assert!(start.ok, "{:?}", start.error);
+        let old = eng.ptys.get("website", "lead").unwrap();
+        let lead = agent_caller(&eng, "website", "lead");
+        let child = agent_caller(&eng, "website", "b-1");
+        eng.db.upsert_agent(&AgentManifest::minimal("t", "lead", CliKind::Claude, &cwd)).unwrap();
+        eng.db.update_tree("t", |t| t.owner_role_handle = Some("lead".into())).unwrap();
+        let other = agent_caller(&eng, "t", "lead");
+        let choice = HarnessChoice { cli: CliKind::Pi, model: Some("test-model".into()), effort: HarnessEffort::Set(Effort::Medium) };
+        for handle in ["b-1", "lead"] {
+            let preview = Request::AgentHarnessPreview { tree_id: "website".into(), handle: handle.into(), choice: choice.clone() };
+            let reply = ask(&eng, &lead, preview.clone());
+            let Some(ResponseData::HarnessPreview(confirmed)) = reply.data else { panic!("lead could not preview {handle}: {reply:?}") };
+            let change = Request::AgentHarnessChange { tree_id: "website".into(), handle: handle.into(), choice: choice.clone(), confirmed, restart_now: false };
+            if handle == "b-1" {
+                let denied = |who, why| {
+                    for request in [preview.clone(), change.clone()] {
+                        assert_eq!(ask(&eng, who, request).error_code.as_deref(), Some("forbidden"), "{why}");
+                    }
+                };
+                denied(&child, "a child must not change its own harness");
+                denied(&other, "a lead must not change another project");
+                eng.db.update_agent("website", "lead", |a| a.lineage.is_fork = true).unwrap();
+                denied(&lead, "a fork cannot change harnesses even when named lead");
+                eng.db.update_agent("website", "lead", |a| a.lineage.is_fork = false).unwrap();
+                eng.db.update_tree("website", |t| t.owner_role_handle = None).unwrap();
+                denied(&lead, "the fallback lead must not change harnesses");
+                eng.db.update_tree("website", |t| t.owner_role_handle = Some("lead".into())).unwrap();
+            }
+            let changed = ask(&eng, &lead, change);
+            assert!(changed.ok, "lead could not change {handle}: {:?}", changed.error);
+            let new = eng.db.get_agent("website", handle).unwrap();
+            assert_eq!((new.manifest.cli, new.manifest.effort), (CliKind::Pi, Some(Effort::Medium)));
+            let inbox = eng.db.list_inbox("website", handle, false).unwrap();
+            let handover = inbox.iter().find(|item| item.kind == InboxKind::HarnessHandover).unwrap();
+            assert!(deliver::sender_line(handover).starts_with("[Message from the agent website/lead,"), "wrong handover sender");
+        }
+        assert_ne!(eng.ptys.get("website", "lead").unwrap().pty_id, old.pty_id);
+        assert!(!old.is_alive());
+    }
+
+    #[test]
     fn a_codex_model_change_saves_or_restarts_the_same_conversation() {
         use olo_armada_proto::harness_change::{HarnessChoice, HarnessEffort};
         const MODEL_CHANGE_HANG_GUARD: u64 = 75;
@@ -20023,18 +20113,19 @@ while chunk := os.read(0, 4096):
         assert!(call(Request::AgentUpsert { manifest: agent.clone(), start_now: true }).ok);
         let run = eng.ptys.get("t", "coder").unwrap();
         until("the first Codex launch arguments are saved", MODEL_CHANGE_HANG_GUARD, &|| !codex_runs(&log).is_empty());
-        let choose = |model: &str, restart_now| {
+        let choose = |who: &CallerContext, model: &str, restart_now| {
             let choice = HarnessChoice { cli: CliKind::Codex, model: Some(model.into()), effort: HarnessEffort::Keep };
-            let preview = call(Request::AgentHarnessPreview { tree_id: "t".into(), handle: "coder".into(), choice: choice.clone() });
+            let preview = ask(&eng, who, Request::AgentHarnessPreview { tree_id: "t".into(), handle: "coder".into(), choice: choice.clone() });
             let Some(ResponseData::HarnessPreview(confirmed)) = preview.data else { panic!("{preview:?}") };
             assert!(confirmed.restart_now);
-            let reply = call(Request::AgentHarnessChange { tree_id: "t".into(), handle: "coder".into(), choice, confirmed, restart_now });
+            let reply = ask(&eng, who, Request::AgentHarnessChange { tree_id: "t".into(), handle: "coder".into(), choice, confirmed, restart_now });
             assert!(reply.ok, "{:?}", reply.error);
         };
-        choose("next-start-model", false);
+        choose(&operator, "next-start-model", false);
         assert_eq!(eng.ptys.get("t", "coder").unwrap().pty_id, run.pty_id);
         assert_eq!(eng.db.get_agent("t", "coder").unwrap().manifest.model.as_deref(), Some("next-start-model"));
-        choose("restart-model", true);
+        eng.db.update_tree("t", |tree| tree.owner_role_handle = Some("coder".into())).unwrap();
+        choose(&agent_caller(&eng, "t", "coder"), "restart-model", true);
         until("the replacement Codex records its arguments", MODEL_CHANGE_HANG_GUARD, &|| codex_runs(&log).len() == 2);
         let args = codex_runs(&log).pop().unwrap();
         assert!(args.iter().any(|arg| arg == "resume") && args.iter().any(|arg| arg == &id), "{args:?}");

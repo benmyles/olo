@@ -1,4 +1,4 @@
-//! A person's preview and confirmation of an existing agent's new launch settings.
+//! Preview and confirmation of an existing agent's new launch settings.
 
 use serde::{Deserialize, Serialize};
 
@@ -38,13 +38,21 @@ pub struct HarnessPreview {
     pub running: bool,
     pub restart_now: bool,
     pub auto_approve_off: bool,
-    #[serde(default)]
-    pub allow_rules_off: usize,
     pub token_pool_off: bool,
     pub account_connectors_off: bool,
     pub account_connectors_always: bool,
-    /// Only the number of customized launch values saved with the old harness.
-    pub old_launch_values: usize,
+    #[serde(default)]
+    pub removed: RemovedLaunch,
+}
+
+/// The preview and audit record name the removed settings without their values.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RemovedLaunch {
+    /// Some with no names means the entry had only unnamed arguments.
+    pub flags: Option<Vec<String>>,
+    pub env: Vec<String>,
+    pub provider_account: bool,
+    pub allow_rules: usize,
 }
 
 impl HarnessPreview {

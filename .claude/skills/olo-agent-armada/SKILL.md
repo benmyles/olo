@@ -106,8 +106,8 @@ kind and account start unset. Tags, environment, denied tools and flags
 after `--` start empty. Full Permissions, Auto Approve, Keep It Going and
 account connectors start off. The Token Pool starts on except for
 Antigravity. If the Token Pool is off for an existing agent, only a
-person can turn it back on. Keep the existing agent's CLI. Changing
-harnesses needs a conversation handover. Kind defaults and the caller's
+person can turn it back on. To switch programs, use `oa agent harness`
+so the next run receives a handover. Kind defaults and the caller's
 limits still apply. Keep `--parent` for a child. Use `oa agent set` or
 `oa assist` for smaller edits.
 ```bash
@@ -155,11 +155,14 @@ oa agent add <TREE_ID> <HANDLE> --cli <claude|codex|agy|pi|command> --cwd /path 
 # with what it started with; -- replaces its flags, -- alone takes them away):
 oa agent set <TREE_ID> <HANDLE> [--env KEY=VALUE]… [--unset-env KEY]… [--deny-tool NAME]… [--allow-tool NAME]… [--tag T]… [--untag T]… [-- FLAG…]
 # The named lead can edit itself. Other agents can edit agents below them.
-# A person's alone, also Agent ▸ Change Harness or Model… in Armada.
+# A person or the project's named lead can change any agent in that project,
+# including the lead. A fork cannot. In Armada choose Agent ▸ Change Harness or Model….
 oa agent harness <TREE_ID> <HANDLE> --cli <claude|codex|agy|pi> [--model M] [--effort E] [--restart-now] [--yes]
 # Same program: next start, or Codex with an explicit model on a resume.
 # Another program: same agent and project resources, old transcript kept, fresh
-# conversation. Its first message is the person's handover with the transcript.
+# conversation. The handover names whoever made the change and gives the
+# transcript paths. If you replace yourself, your run stops before oa can reply.
+# The preview names the launch options and provider variables Armada will remove.
 oa lead launch <TREE_ID> --cli <claude|codex|agy|pi> --cwd /path [--handle lead] [--model M] [--effort E] [--full-permissions] [--auto-approve] [--keep-going]
 oa assist <TREE_ID> <HANDLE> [--auto-approve on|off] [--keep-going on|off] [--full-permissions on|off] [--account-mcp off]   # --account-mcp on: a person's alone
 # Set the model, effort or Token Pool for the next start. The daemon leaves the

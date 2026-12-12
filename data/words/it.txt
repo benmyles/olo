@@ -1905,6 +1905,9 @@ Armada termina gli eventuali processi rimasti di olo-agent-armada ed elimina l�
 Armada will move the Vault. Backups made before the move may still contain the old key.
 Armada sposterà la cassaforte. I backup precedenti possono ancora contenere la vecchia chiave.
 
+Armada will remove the custom launch arguments.
+Armada rimuoverà gli argomenti di avvio personalizzati.
+
 Arranging
 Disposizione
 
@@ -2326,8 +2329,8 @@ Automatico
 Automatic Ear Detection: pause when you take an AirPod out
 Rilevamento automatico dell’orecchio: pausa quando togli un AirPod
 
-Automatic approval rules stay with the old harness.
-Le regole di approvazione automatica restano associate al programma precedente.
+Automatic approval rules to remove · {}
+Regole di approvazione automatica da rimuovere · {}
 
 Automatic host deprovisioning supports Linux hosts with systemd.
 La rimozione automatica degli host supporta host Linux con systemd.
@@ -4547,9 +4550,6 @@ Messaggio personalizzato…
 Custom Model
 Modello personalizzato
 
-Custom launch settings stay with the old harness.
-Le impostazioni di avvio personalizzate restano associate al programma precedente.
-
 Custom {} once applied (on {} until then)
 Dopo l’applicazione: personalizzato {} (fino ad allora {})
 
@@ -5818,6 +5818,9 @@ Voci
 
 Entry
 Voce
+
+Environment variables to remove · {}
+Variabili di ambiente da rimuovere · {}
 
 Erase All Backups…
 Elimina tutti…
@@ -8173,6 +8176,9 @@ Le istruzioni per sviluppatori della sua cartella restano; le regole di Olo Agen
 Its harness says it is in this one
 Il suo programma dice di essere in questa
 
+Launch options to remove · {}
+Opzioni di avvio da rimuovere · {}
+
 Moving the Vault
 Spostamento della cassaforte
 
@@ -8217,6 +8223,9 @@ Condividi con gli agenti del progetto
 
 The Vault service and its passwords and keys stay on this host.
 Il servizio della cassaforte, le password e le chiavi restano su questo host.
+
+The provider account selection will be cleared.
+La selezione dell’account del fornitore verrà annullata.
 
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 La cronologia e le immagini dello schermo verranno eliminate. Il profilo Chrome e gli altri file andranno nel cestino dell’host.

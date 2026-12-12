@@ -138,8 +138,10 @@ AGENTS:
                                                  away). Never restarts it: oa agent show says while it runs
                                                  with what it started with
   oa agent harness TREE HANDLE --cli CLI [--model M] [--effort E] [--restart-now] [--yes]
-                                                 A person's alone. The same harness takes the settings at
-                                                 its next start, or Codex resumes now with an explicit model.
+                                                 A person or the project's named lead can change any
+                                                 agent in that project, including the lead. Forks cannot.
+                                                 The same harness takes the settings at its next start,
+                                                 or Codex resumes now with an explicit model.
                                                  Another harness takes over the same agent with a handover.
   oa lead launch TREE --cli CLI --cwd DIR [--handle lead] [--model M] [--effort E]
                [--full-permissions] [--auto-approve] [--keep-going]

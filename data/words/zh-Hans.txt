@@ -1897,6 +1897,9 @@ Armada 会终止 olo-agent-armada 的所有剩余进程，删除该账户和 /ho
 Armada will move the Vault. Backups made before the move may still contain the old key.
 Armada 将迁移保险库。迁移前的备份可能仍含有旧密钥。
 
+Armada will remove the custom launch arguments.
+Armada 将移除自定义启动参数。
+
 Arranging
 排列
 
@@ -2314,8 +2317,8 @@ Automatic
 Automatic Ear Detection: pause when you take an AirPod out
 自动入耳检测：摘下一只 AirPod 时暂停播放
 
-Automatic approval rules stay with the old harness.
-自动批准规则将保留在旧程序中。
+Automatic approval rules to remove · {}
+要移除的自动批准规则数 · {}
 
 Automatic host deprovisioning supports Linux hosts with systemd.
 自动卸载支持带 systemd 的 Linux 主机。
@@ -4522,9 +4525,6 @@ Custom Message…
 Custom Model
 自定义模型
 
-Custom launch settings stay with the old harness.
-自定义启动设置将保留在旧程序中。
-
 Custom {} once applied (on {} until then)
 应用后使用自定义{0}（当前为{1}）
 
@@ -5784,6 +5784,9 @@ Entries
 
 Entry
 条目
+
+Environment variables to remove · {}
+要移除的环境变量 · {}
 
 Erase All Backups…
 抹掉所有备份…
@@ -8128,6 +8131,9 @@ Its folder’s developer instructions stand; Olo Agent Armada’s rules go with 
 Its harness says it is in this one
 它的程序说它在这个对话中
 
+Launch options to remove · {}
+要移除的启动选项 · {}
+
 Moving the Vault
 正在迁移保险库
 
@@ -8172,6 +8178,9 @@ Share with project’s agents
 
 The Vault service and its passwords and keys stay on this host.
 保险库服务及其中的密码和密钥将保留在此主机上。
+
+The provider account selection will be cleared.
+将取消选择提供商账户。
 
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 屏幕的历史记录和截图将被删除。Chrome 配置文件和其他文件将移到主机的回收站。

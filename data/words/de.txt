@@ -1905,6 +1905,9 @@ Armada beendet alle verbleibenden Prozesse von olo-agent-armada und löscht das 
 Armada will move the Vault. Backups made before the move may still contain the old key.
 Armada verschiebt den Tresor. Frühere Sicherungen können noch den alten Schlüssel enthalten.
 
+Armada will remove the custom launch arguments.
+Armada entfernt die benutzerdefinierten Startargumente.
+
 Arranging
 Anordnen
 
@@ -2326,8 +2329,8 @@ Automatisch
 Automatic Ear Detection: pause when you take an AirPod out
 Ohrerkennung: anhalten, wenn Sie einen AirPod herausnehmen
 
-Automatic approval rules stay with the old harness.
-Die Regeln für automatische Genehmigungen bleiben beim bisherigen Programm.
+Automatic approval rules to remove · {}
+Zu entfernende Regeln für automatische Genehmigungen · {}
 
 Automatic host deprovisioning supports Linux hosts with systemd.
 Das automatische Entfernen unterstützt Linux-Hosts mit systemd.
@@ -4547,9 +4550,6 @@ Eigene Nachricht …
 Custom Model
 Eigenes Modell
 
-Custom launch settings stay with the old harness.
-Benutzerdefinierte Starteinstellungen bleiben beim bisherigen Programm.
-
 Custom {} once applied (on {} until then)
 Eigene {}, sobald angewendet (bis dahin {})
 
@@ -5818,6 +5818,9 @@ Einträge
 
 Entry
 Eintrag
+
+Environment variables to remove · {}
+Zu entfernende Umgebungsvariablen · {}
 
 Erase All Backups…
 Alle löschen …
@@ -8173,6 +8176,9 @@ Die Entwickleranweisungen seines Ordners gelten; die Regeln von Olo Agent Armada
 Its harness says it is in this one
 Sein Programm sagt, es sei in dieser
 
+Launch options to remove · {}
+Zu entfernende Startoptionen · {}
+
 Moving the Vault
 Tresor wird verschoben
 
@@ -8217,6 +8223,9 @@ Mit den Projektagenten teilen
 
 The Vault service and its passwords and keys stay on this host.
 Der Tresordienst bleibt mit allen Passwörtern und Schlüsseln auf diesem Host erhalten.
+
+The provider account selection will be cleared.
+Die Auswahl des Anbieterkontos wird aufgehoben.
 
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 Der Bildschirmverlauf und die Bilder werden gelöscht. Das Chrome-Profil und die übrigen Dateien kommen auf dem Host in den Papierkorb.

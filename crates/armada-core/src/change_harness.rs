@@ -1,8 +1,8 @@
-//! A person's change to a coding agent's launch settings.
+//! Change a coding agent's launch settings on behalf of a person or the project's lead.
 
 use std::path::PathBuf;
 
-use olo_armada_proto::harness_change::{HarnessChoice, HarnessEffort, HarnessPreview, HarnessSettings, supports_effort};
+use olo_armada_proto::harness_change::{HarnessChoice, HarnessEffort, HarnessPreview, HarnessSettings, RemovedLaunch, supports_effort};
 use olo_armada_proto::{AgentState, CallerContext, CliKind, ConversationChange, InboxItem, MessageEnvelope, Request, ResponseData, UserIdentity, now_ms};
 use serde_json::json;
 
@@ -20,6 +20,26 @@ fn source_env(key: &str) -> bool {
         || ["ANTHROPIC_", "CLAUDE_", "OPENAI_", "CODEX_", "GEMINI_", "ANTIGRAVITY_", "PI_CODING_AGENT_"].iter().any(|prefix| key.starts_with(prefix))
 }
 
+/// Keep only the option name. A short flag can carry its value in the
+/// same argument, and everything after a bare `--` is positional.
+fn flag_names(flags: &[String]) -> Vec<String> {
+    let mut names = std::collections::BTreeSet::new();
+    for arg in flags {
+        if arg == "--" {
+            break;
+        }
+        if let Some(long) = arg.strip_prefix("--") {
+            let name = long.split('=').next().unwrap_or_default();
+            if !name.is_empty() && name.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_')) {
+                names.insert(format!("--{name}"));
+            }
+        } else if let Some(short) = arg.strip_prefix('-').and_then(|s| s.chars().next()).filter(char::is_ascii_alphabetic) {
+            names.insert(format!("-{short}"));
+        }
+    }
+    names.into_iter().collect()
+}
+
 /// Codex's own `resume --help` documents `--model` on that subcommand. A model
 /// option on the main command alone does not say which model wins when resuming.
 fn resume_with_model(cli: CliKind) -> bool {
@@ -28,10 +48,6 @@ fn resume_with_model(cli: CliKind) -> bool {
 
 impl ArmadaEngine {
     pub(super) fn harness_request(&self, caller: &CallerContext, request: Request) -> Result<ResponseData, Refusal> {
-        let actor = self.acting(caller)?;
-        if actor.handle.is_some() {
-            return Err(refused("forbidden", "A person changes an agent’s harness or model"));
-        }
         match request {
             Request::AgentHarnessPreview { tree_id, handle, choice } => {
                 let agent = self.db.get_agent(&tree_id, &handle).map_err(|e| e.refusal())?;
@@ -39,6 +55,12 @@ impl ArmadaEngine {
             }
             Request::AgentHarnessChange { tree_id, handle, choice, confirmed, restart_now } => {
                 let mut held = self.hold_run_queued(&tree_id, &handle, RunWork::ChangeHarness);
+                // A queued request may have outlived its run or a change of lead.
+                let me = self.resolve_caller_agent(caller)?;
+                if let Some(lead) = &me {
+                    self.require_project_owner(lead, &tree_id)?;
+                }
+                let actor = self.actor_of(caller, me.as_ref());
                 let mut agent = self.db.get_agent(&tree_id, &handle).map_err(|e| e.refusal())?;
                 let preview = self.harness_preview(&agent, choice)?;
                 if preview != confirmed {
@@ -124,11 +146,19 @@ impl ArmadaEngine {
             running: running || waiting,
             restart_now,
             auto_approve_off: different && policy.auto_approve && !choice.cli.auto_approve_answers(),
-            allow_rules_off: if different && !choice.cli.auto_approve_answers() { policy.auto_allow.len() } else { 0 },
             token_pool_off: different && policy.allow_token_pool && crate::pool::provider_of(choice.cli).is_none(),
             account_connectors_off: different && policy.account_mcp && choice.cli == CliKind::Pi,
             account_connectors_always: different && !crate::harness::account_mcp_switch(choice.cli),
-            old_launch_values: if different { manifest.flags.len() + manifest.env.keys().filter(|key| source_env(key)).count() + usize::from(manifest.provider_account.is_some()) } else { 0 },
+            removed: if different {
+                RemovedLaunch {
+                    flags: (!manifest.flags.is_empty()).then(|| flag_names(&manifest.flags)),
+                    env: manifest.env.keys().filter(|key| source_env(key)).cloned().collect(),
+                    provider_account: manifest.provider_account.is_some(),
+                    allow_rules: if choice.cli.auto_approve_answers() { 0 } else { policy.auto_allow.len() },
+                }
+            } else {
+                RemovedLaunch::default()
+            },
         })
     }
 
@@ -144,6 +174,16 @@ impl ArmadaEngine {
             return Err(refusal);
         }
         self.handover_source(&old)?;
+        // A lead may replace itself. Verify the sender while its socket
+        // still belongs to the run that confirmed the change.
+        let claim = MessageEnvelope::Human {
+            user: caller.user.clone().unwrap_or_else(|| UserIdentity {
+                handle: "operator".into(), display_name: "Operator".into(), email: String::new(),
+                auth_level: olo_armada_proto::AuthLevel::LocalPeer { uid: caller.peer_uid.unwrap_or(0) },
+            }),
+            place: None,
+        };
+        let envelope = self.verified_envelope(caller, &claim, None)?;
         self.withdraw_start(held);
         self.stop_run_held(&tree, &handle, old.manifest.cli, &old.state);
         let at = now_ms();
@@ -170,21 +210,7 @@ impl ArmadaEngine {
             left.transcript_path.clone_from(path);
         }
         let body = handover_words(&old, at, record.as_ref().map(|(_, path)| path), copy.as_ref());
-        let claim = MessageEnvelope::Human {
-            user: caller.user.clone().unwrap_or_else(|| UserIdentity {
-                handle: "operator".into(), display_name: "Operator".into(), email: String::new(),
-                auth_level: olo_armada_proto::AuthLevel::LocalPeer { uid: caller.peer_uid.unwrap_or(0) },
-            }),
-            place: None,
-        };
-        let envelope = self.verified_envelope(caller, &claim, None).map_err(stopped)?;
-        let source_launch = json!({
-            "flags": old.manifest.flags,
-            "env": old.manifest.env.iter().filter(|(key, _)| source_env(key)).collect::<std::collections::BTreeMap<_, _>>(),
-            "provider_account": old.manifest.provider_account,
-            "allow_rules": if preview.allow_rules_off > 0 { old.manifest.policy.auto_allow.as_slice() } else { &[] },
-        });
-        let (new, handover) = self.db.commit_handover(&old, &envelope, |reminders| with_reminders(body, reminders), &source_launch, |new| {
+        let (new, handover) = self.db.commit_handover(&old, &envelope, |reminders| with_reminders(body, reminders), |new| {
             let manifest = &mut new.manifest;
             let cli = manifest.cli;
             let mut lineage = std::mem::take(&mut new.lineage);
@@ -211,7 +237,7 @@ impl ArmadaEngine {
             if preview.auto_approve_off {
                 manifest.policy.auto_approve = false;
             }
-            if preview.allow_rules_off > 0 {
+            if preview.removed.allow_rules > 0 {
                 manifest.policy.auto_allow.clear();
             }
             if preview.token_pool_off {
@@ -260,7 +286,7 @@ impl ArmadaEngine {
         let handle = &agent.manifest.handle;
         let from_model = preview.source_reported_model.as_deref().map(str::to_owned).unwrap_or_else(|| format!("entry model {}", preview.source.model.as_deref().unwrap_or("CLI default")));
         let to_model = preview.target.model.as_deref().unwrap_or("CLI default");
-        let detail = json!({ "did": "changed_harness_or_model", "from": preview.source, "reported_model": preview.source_reported_model, "to": preview.target });
+        let detail = json!({ "did": "changed_harness_or_model", "from": preview.source, "reported_model": preview.source_reported_model, "to": preview.target, "removed": preview.removed, "by_agent": actor.handle });
         self.person_acted(tree, handle, actor, None,
             &format!("changed {handle} from {} ({from_model}) to {} ({to_model})", preview.source.cli.display_name(), preview.target.cli.display_name()), detail.clone());
         let _ = self.db.record_audit(caller.user.as_ref(), "agent_harness_change", &format!("{tree}/{handle}"), detail);

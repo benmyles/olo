@@ -162,16 +162,30 @@ impl HarnessDialog {
         }
         for (show, label) in [
             (preview.auto_approve_off, "Auto Approve turns off."),
-            (preview.allow_rules_off > 0, "Automatic approval rules stay with the old harness."),
             (preview.token_pool_off, "Use Token Pool turns off."),
             (preview.account_connectors_off, "Account connectors turn off."),
             (preview.account_connectors_always, "The new harness reads its account’s connectors from its own settings."),
-            (preview.old_launch_values > 0, "Custom launch settings stay with the old harness."),
+            (preview.removed.provider_account, "The provider account selection will be cleared."),
             (preview.source.effort.is_some() && preview.target.effort.is_none() && self.review.as_ref().is_some_and(|(choice, _)| choice.effort == HarnessEffort::Keep), "The new harness uses its default effort."),
         ] {
             if show {
                 block = block.child(StringView::new(label).wrap(true));
             }
+        }
+        let removed = &preview.removed;
+        if let Some(names) = &removed.flags {
+            let note = if names.is_empty() {
+                tr!("Armada will remove the custom launch arguments.").to_owned()
+            } else {
+                tr!("Launch options to remove · {}", names.join(", "))
+            };
+            block = block.child(StringView::new(note).wrap(true));
+        }
+        if !removed.env.is_empty() {
+            block = block.child(StringView::new(tr!("Environment variables to remove · {}", removed.env.join(", "))).wrap(true));
+        }
+        if removed.allow_rules > 0 {
+            block = block.child(StringView::new(tr!("Automatic approval rules to remove · {}", removed.allow_rules)).wrap(true));
         }
         let cancel = Button::new("Cancel").default(true).enabled(!self.busy).on_click(cx.msg(Msg::Cancel)).into_element();
         if self.error.is_some() {

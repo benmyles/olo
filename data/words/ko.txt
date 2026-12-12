@@ -1897,6 +1897,9 @@ Armada가 남은 olo-agent-armada 프로세스를 모두 종료하고 계정과 
 Armada will move the Vault. Backups made before the move may still contain the old key.
 Armada가 금고를 옮깁니다. 이전 백업에는 기존 키가 남아 있을 수 있습니다.
 
+Armada will remove the custom launch arguments.
+Armada가 사용자 지정 실행 인수를 삭제합니다.
+
 Arranging
 배치
 
@@ -2314,8 +2317,8 @@ Automatic
 Automatic Ear Detection: pause when you take an AirPod out
 자동 착용 감지: AirPod를 빼면 일시 정지
 
-Automatic approval rules stay with the old harness.
-자동 승인 규칙은 이전 프로그램에 남습니다.
+Automatic approval rules to remove · {}
+삭제할 자동 승인 규칙 수 · {}
 
 Automatic host deprovisioning supports Linux hosts with systemd.
 호스트 자동 프로비저닝 해제는 systemd를 쓰는 Linux 호스트를 지원합니다.
@@ -4522,9 +4525,6 @@ Custom Message…
 Custom Model
 사용자 지정 모델
 
-Custom launch settings stay with the old harness.
-사용자 지정 시작 설정은 이전 프로그램에 남습니다.
-
 Custom {} once applied (on {} until then)
 적용 후 사용자 설정 {0} (그전까지 {1})
 
@@ -5784,6 +5784,9 @@ Entries
 
 Entry
 항목
+
+Environment variables to remove · {}
+삭제할 환경 변수 · {}
 
 Erase All Backups…
 모든 백업 지우기…
@@ -8128,6 +8131,9 @@ Its folder’s developer instructions stand; Olo Agent Armada’s rules go with 
 Its harness says it is in this one
 프로그램이 이 대화에 있다고 합니다
 
+Launch options to remove · {}
+삭제할 실행 옵션 · {}
+
 Moving the Vault
 금고 이동 중
 
@@ -8172,6 +8178,9 @@ Share with project’s agents
 
 The Vault service and its passwords and keys stay on this host.
 금고 서비스와 저장된 암호 및 키는 이 호스트에 그대로 남습니다.
+
+The provider account selection will be cleared.
+제공업체 계정 선택이 해제됩니다.
 
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 화면 기록과 사진이 삭제됩니다. Chrome 프로필과 나머지 파일은 호스트의 휴지통으로 이동합니다.

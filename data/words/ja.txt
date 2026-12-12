@@ -1897,6 +1897,9 @@ Armada は olo-agent-armada の残りのプロセスをすべて終了し、ア�
 Armada will move the Vault. Backups made before the move may still contain the old key.
 Armada が保管庫を移行します。移行前のバックアップには以前の鍵が残っている場合があります。
 
+Armada will remove the custom launch arguments.
+Armada はカスタムの起動引数を削除します。
+
 Arranging
 配置
 
@@ -2314,8 +2317,8 @@ Automatic
 Automatic Ear Detection: pause when you take an AirPod out
 自動耳検出：AirPodを耳から外すと一時停止
 
-Automatic approval rules stay with the old harness.
-自動承認ルールは以前のプログラムに残ります。
+Automatic approval rules to remove · {}
+削除する自動承認ルールの数 · {}
 
 Automatic host deprovisioning supports Linux hosts with systemd.
 ホストの自動プロビジョニング解除は、systemd を使う Linux ホストに対応しています。
@@ -4522,9 +4525,6 @@ Custom Message…
 Custom Model
 カスタムモデル
 
-Custom launch settings stay with the old harness.
-カスタム起動設定は以前のプログラムに残ります。
-
 Custom {} once applied (on {} until then)
 適用後はカスタム{}（現在は{}）
 
@@ -5784,6 +5784,9 @@ Entries
 
 Entry
 項目
+
+Environment variables to remove · {}
+削除する環境変数 · {}
 
 Erase All Backups…
 すべて消去…
@@ -8128,6 +8131,9 @@ Its folder’s developer instructions stand; Olo Agent Armada’s rules go with 
 Its harness says it is in this one
 プログラムはこの会話にいると伝えています
 
+Launch options to remove · {}
+削除する起動オプション · {}
+
 Moving the Vault
 保管庫を移行中
 
@@ -8172,6 +8178,9 @@ Share with project’s agents
 
 The Vault service and its passwords and keys stay on this host.
 保管庫サービスと保管庫内のパスワードと鍵はこのホストに残ります。
+
+The provider account selection will be cleared.
+プロバイダーのアカウントの選択が解除されます。
 
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 画面の履歴と画像を削除します。Chrome のプロファイルと残りのファイルはホストのゴミ箱に移します。

@@ -1905,6 +1905,9 @@ O Armada encerra os processos restantes de olo-agent-armada e apaga a conta e /h
 Armada will move the Vault. Backups made before the move may still contain the old key.
 O Armada moverá o cofre. Backups anteriores podem guardar a chave antiga.
 
+Armada will remove the custom launch arguments.
+O Armada removerá os argumentos de inicialização personalizados.
+
 Arranging
 Organização
 
@@ -2326,8 +2329,8 @@ Automático
 Automatic Ear Detection: pause when you take an AirPod out
 Detectar o uso dos AirPods e pausar ao tirar um do ouvido
 
-Automatic approval rules stay with the old harness.
-As regras de aprovação automática ficam com o programa anterior.
+Automatic approval rules to remove · {}
+Regras de aprovação automática a remover · {}
 
 Automatic host deprovisioning supports Linux hosts with systemd.
 A desinstalação automática funciona em hosts Linux com systemd.
@@ -4547,9 +4550,6 @@ Mensagem personalizada…
 Custom Model
 Modelo personalizado
 
-Custom launch settings stay with the old harness.
-As configurações personalizadas de inicialização ficam com o programa anterior.
-
 Custom {} once applied (on {} until then)
 Personalizado: {} após aplicar (até lá, {})
 
@@ -5818,6 +5818,9 @@ Entradas
 
 Entry
 Entrada
+
+Environment variables to remove · {}
+Variáveis de ambiente a remover · {}
 
 Erase All Backups…
 Apagar todos…
@@ -8173,6 +8176,9 @@ As instruções de desenvolvedor da pasta dele continuam valendo; as regras do O
 Its harness says it is in this one
 O programa diz que está nesta
 
+Launch options to remove · {}
+Opções de inicialização a remover · {}
+
 Moving the Vault
 Movendo o cofre
 
@@ -8217,6 +8223,9 @@ Compartilhar com os agentes do projeto
 
 The Vault service and its passwords and keys stay on this host.
 O serviço do cofre, suas senhas e chaves permanecem neste host.
+
+The provider account selection will be cleared.
+A seleção da conta do provedor será desfeita.
 
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 O histórico e as imagens da tela serão apagados. O perfil do Chrome e os outros arquivos vão para a lixeira do host.

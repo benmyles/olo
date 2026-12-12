@@ -138,7 +138,7 @@ pub struct DaemonStatus {
     /// the time the agent was read at: a client keeps what it was told last.)
     #[serde(default)]
     pub ordered_views: bool,
-    /// The host can preview and apply a person's harness or model change.
+    /// The host can preview and apply a harness or model change.
     #[serde(default)]
     pub change_harness: bool,
     /// It takes files both ways ([`crate::files`]): a person's put in an agent's folder,
@@ -1126,7 +1126,7 @@ pub enum Request {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         account_mcp: Option<bool>,
     },
-    /// The settings and consequences a person sees before approving the change.
+    /// The settings and consequences to review before confirming the change.
     AgentHarnessPreview {
         tree_id: String,
         handle: String,

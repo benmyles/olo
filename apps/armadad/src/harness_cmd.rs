@@ -1,4 +1,4 @@
-//! A person's confirmed change of model or harness.
+//! Change a model or harness for a person or the project's named lead.
 
 use std::io::{IsTerminal as _, Write as _};
 
@@ -98,16 +98,29 @@ fn preview_words(handle: &str, preview: &HarnessPreview, restart: bool) -> Strin
     };
     for (off, note) in [
         (preview.auto_approve_off, "Auto Approve turns off."),
-        (preview.allow_rules_off > 0, "The old harness’s automatic approval rules are kept with its settings."),
         (preview.token_pool_off, "Use Token Pool turns off."),
         (preview.account_connectors_off, "Account connectors turn off."),
         (preview.account_connectors_always, "The new harness reads its account’s connectors from its own settings."),
-        (preview.old_launch_values > 0, "Custom launch settings are kept with the old harness."),
+        (preview.removed.provider_account, "The provider account selection will be cleared."),
     ] {
         if off {
             words.push(' ');
             words.push_str(note);
         }
+    }
+    let removed = &preview.removed;
+    if let Some(names) = &removed.flags {
+        if names.is_empty() {
+            words.push_str(" Armada will remove the custom launch arguments.");
+        } else {
+            words.push_str(&format!("\nLaunch options to remove · {}", names.join(", ")));
+        }
+    }
+    if !removed.env.is_empty() {
+        words.push_str(&format!("\nEnvironment variables to remove · {}", removed.env.join(", ")));
+    }
+    if removed.allow_rules > 0 {
+        words.push_str(&format!("\nAutomatic approval rules to remove · {}", removed.allow_rules));
     }
     words
 }

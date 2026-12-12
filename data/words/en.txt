@@ -631,6 +631,7 @@ Armada put the settings it couldn’t read aside as {}, and saves its settings f
 Armada renames the file it can’t read to {}, beside it, and saves its settings from now on: This Computer and what you’ve changed since it started. Rename the file back to use it again.
 Armada stops any remaining olo-agent-armada processes and deletes the account and /home/olo-agent-armada. It also removes the Vault service, its account and its data.
 Armada will move the Vault. Backups made before the move may still contain the old key.
+Armada will remove the custom launch arguments.
 Arranging
 Arrived out of order
 As BeOS R5 drew its icons: flat faces in its 8-bit colours, black outlines.
@@ -770,7 +771,7 @@ Auto-tiling layout:
 Auto-tiling on or off
 Automatic
 Automatic Ear Detection: pause when you take an AirPod out
-Automatic approval rules stay with the old harness.
+Automatic approval rules to remove · {}
 Automatic host deprovisioning supports Linux hosts with systemd.
 Automatic host setup currently supports Linux x86_64 and aarch64.
 Automatic setup requires a user with sudo access (or root). Connect as a user in the sudo or wheel group.
@@ -1506,7 +1507,6 @@ Current host account: {}
 Custom
 Custom Message…
 Custom Model
-Custom launch settings stay with the old harness.
 Custom {} once applied (on {} until then)
 Customized.
 Customize…
@@ -1927,6 +1927,7 @@ Enter “local” or an SSH address such as olo-agent-armada@host.
 Entire disk
 Entries
 Entry
+Environment variables to remove · {}
 Erase All Backups…
 Erase every backup in {}? Every version of every file kept there goes (another computer’s backups there too), and the space is freed. {} It can’t be undone.
 Erasing every backup
@@ -2708,6 +2709,7 @@ Its folder becomes {}; its branch stays as it is.
 Its folder’s MCP servers (.mcp.json): held off, with the account’s
 Its folder’s developer instructions stand; Olo Agent Armada’s rules go with its first message
 Its harness says it is in this one
+Launch options to remove · {}
 Moving the Vault
 New items are shared with this project’s agents.
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
@@ -2723,6 +2725,7 @@ Setting up the Vault service…
 Share For
 Share with project’s agents
 The Vault service and its passwords and keys stay on this host.
+The provider account selection will be cleared.
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 Its id, for oa, is made from its name.
 Its id, for oa, stays {}.

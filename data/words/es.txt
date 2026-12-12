@@ -1905,6 +1905,9 @@ Armada detiene los procesos de olo-agent-armada que queden y elimina la cuenta y
 Armada will move the Vault. Backups made before the move may still contain the old key.
 Armada trasladará la bóveda. Las copias de seguridad anteriores pueden conservar la clave antigua.
 
+Armada will remove the custom launch arguments.
+Armada eliminará los argumentos de inicio personalizados.
+
 Arranging
 Organizar
 
@@ -2326,8 +2329,8 @@ Automático
 Automatic Ear Detection: pause when you take an AirPod out
 Detección automática de oído: pausa al quitarte un AirPod
 
-Automatic approval rules stay with the old harness.
-Las reglas de aprobación automática se conservan con el programa anterior.
+Automatic approval rules to remove · {}
+Reglas de aprobación automática que se eliminarán · {}
 
 Automatic host deprovisioning supports Linux hosts with systemd.
 La retirada automática de hosts admite hosts Linux con systemd.
@@ -4547,9 +4550,6 @@ Mensaje propio…
 Custom Model
 Modelo propio
 
-Custom launch settings stay with the old harness.
-Los ajustes de inicio personalizados se conservan con el programa anterior.
-
 Custom {} once applied (on {} until then)
 Personalizado {} una vez aplicado ({} hasta entonces)
 
@@ -5818,6 +5818,9 @@ Entradas
 
 Entry
 Entrada
+
+Environment variables to remove · {}
+Variables de entorno que se eliminarán · {}
 
 Erase All Backups…
 Borrar las copias…
@@ -8173,6 +8176,9 @@ Las instrucciones de desarrollador de su carpeta se mantienen; las reglas de Olo
 Its harness says it is in this one
 Su programa dice que está en esta
 
+Launch options to remove · {}
+Opciones de inicio que se eliminarán · {}
+
 Moving the Vault
 Trasladando la bóveda
 
@@ -8217,6 +8223,9 @@ Compartir con los agentes del proyecto
 
 The Vault service and its passwords and keys stay on this host.
 El servicio de la bóveda, sus contraseñas y sus claves se conservarán en este host.
+
+The provider account selection will be cleared.
+Se borrará la selección de la cuenta del proveedor.
 
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 Se borrarán el historial y las imágenes de la pantalla. Su perfil de Chrome y los demás archivos irán a la papelera del servidor.

@@ -925,7 +925,8 @@ the same agent with a fresh conversation. The old conversation and
 its transcript stay in **Advanced… ▸ Conversation**, where each row
 names the harness that can resume it. The daemon records the handover
 with the new settings and delivers it ahead of the agent’s waiting
-messages.
+messages. A person or the project’s named lead can also make the change
+with `oa agent harness`. The lead can change its own harness.
 
 **What every app does the same way** (HACKING.md, "What every app
 does the same way"): one process an app (`instance::forward` first in

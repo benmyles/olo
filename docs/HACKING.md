@@ -46143,16 +46143,23 @@ in it is a fixture, a demo or a painted stand-in):
   keeps its harness in Advanced… ▸ Conversation and can only be
   resumed by that harness. Armada saves the new settings and the
   first message in one database transaction. The new harness receives
-  that person’s handover before the other messages, with the native
+  the handover before the other messages, with the native
   transcript path, a readable copy in the agent’s files and the
   standing reminders. The handover gives those reminders once. Their
   pinned originals stay available for later compactions. If the new
   harness fails to start, Start can retry it with the handover still
   waiting. Pi’s handover waits for its empty editor and context footer.
   If writing the transcript copy fails after Stop, the old harness and
-  conversation stay recorded on the stopped agent. Use `oa agent harness TREE HANDLE --cli CLI`
-  for the same operation. `--yes` confirms it without a terminal
-  question.
+  conversation stay recorded on the stopped agent.
+  A person or the project’s named lead (`owner_role_handle`) can run
+  `oa agent harness TREE HANDLE --cli CLI` for any agent in that project.
+  A fork cannot. `--yes` confirms without a terminal question. A lead
+  can replace itself. Armada verifies the sender before stopping that
+  run, so the handover names the lead even after its socket closes.
+  The preview and audit name the launch options and provider variables
+  Armada removes and count the approval rules it drops. Armada keeps
+  no copy of their values. Project templates remain available to
+  other agents.
 - **Status** (`board.rs`, `fleet.rs`, `jobs_view.rs`; the Status Board
   until ARMADA-HOST-8 B, its `MainTab::Board`, `tab.board`, `--tab
   board` and `board_view` kept, so a window saved before opens on the

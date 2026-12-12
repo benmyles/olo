@@ -351,7 +351,6 @@ impl AdvancedWindow {
         let chosen = foreign.is_none() && self.conversation_selected().is_some_and(|c| !c.current && c.there);
         let recorded = self.agent.lineage.conversation_id.is_some() || self.agent.lineage.unsure.is_some();
         let can = !running && !self.busy && !self.older;
-        // (The note while it runs stands clear of the buttons either side.)
         let mut buttons = div()
             .flex()
             .flex_row()
@@ -368,11 +367,9 @@ impl AdvancedWindow {
             }
         }
         if running {
-            buttons = buttons.child(div().flex_1().min_w_0().child(StringView::new(olo_kit::tr!("Stop {} to choose its conversation.", handle)).dim(true).cut(true)));
-        } else {
-            buttons = buttons.child(div().flex_1());
+            pane = pane.child(StringView::new(olo_kit::tr!("Stop {} to choose its conversation.", handle)).dim(true).wrap(true));
         }
-        buttons = buttons.child(Button::new(olo_kit::tr!("Start Afresh")).enabled(can && recorded).on_click(cx.msg(AdvancedMsg::Conversation(ConversationMsg::Fresh))));
+        buttons = buttons.child(div().flex_1()).child(Button::new(olo_kit::tr!("Start Afresh")).enabled(can && recorded).on_click(cx.msg(AdvancedMsg::Conversation(ConversationMsg::Fresh))));
         pane.child(buttons).into_element()
     }
 }

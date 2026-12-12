@@ -1905,6 +1905,9 @@ Armada, olo-agent-armada की बची हुई सभी प्रक्र
 Armada will move the Vault. Backups made before the move may still contain the old key.
 Armada तिजोरी स्थानांतरित करेगा। पुराने बैकअप में उसकी पुरानी कुंजी रह सकती है।
 
+Armada will remove the custom launch arguments.
+Armada कस्टम लॉन्च आर्ग्युमेंट हटा देगा।
+
 Arranging
 व्यवस्थित करना
 
@@ -2326,8 +2329,8 @@ Automatic
 Automatic Ear Detection: pause when you take an AirPod out
 कान की पहचान: AirPod निकालने पर रोकें
 
-Automatic approval rules stay with the old harness.
-अपने आप मंज़ूरी देने के नियम पुराने प्रोग्राम के साथ रहेंगे।
+Automatic approval rules to remove · {}
+हटाए जाने वाले स्वचालित स्वीकृति नियम · {}
 
 Automatic host deprovisioning supports Linux hosts with systemd.
 होस्ट का स्वचालित डीप्रोविज़न systemd वाले Linux होस्ट पर काम करता है।
@@ -4547,9 +4550,6 @@ Custom Message…
 Custom Model
 अपना मॉडल
 
-Custom launch settings stay with the old harness.
-शुरू करने की कस्टम सेटिंग पुराने प्रोग्राम के साथ रहेंगी।
-
 Custom {} once applied (on {} until then)
 लागू होने पर कस्टम {0} (तब तक {1})
 
@@ -5818,6 +5818,9 @@ Entries
 
 Entry
 प्रविष्टि
+
+Environment variables to remove · {}
+हटाए जाने वाले एनवायरनमेंट वेरिएबल · {}
 
 Erase All Backups…
 सभी बैकअप मिटाएँ…
@@ -8173,6 +8176,9 @@ Its folder’s developer instructions stand; Olo Agent Armada’s rules go with 
 Its harness says it is in this one
 इसका प्रोग्राम कहता है कि यह इसी में है
 
+Launch options to remove · {}
+हटाए जाने वाले लॉन्च विकल्प · {}
+
 Moving the Vault
 तिजोरी स्थानांतरित हो रही है
 
@@ -8217,6 +8223,9 @@ Share with project’s agents
 
 The Vault service and its passwords and keys stay on this host.
 तिजोरी सेवा, उसके पासवर्ड और कुंजियाँ इस होस्ट पर बने रहेंगे।
+
+The provider account selection will be cleared.
+प्रदाता के खाते का चयन हट जाएगा।
 
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 स्क्रीन का इतिहास और तस्वीरें मिट जाएँगी। उसका Chrome प्रोफ़ाइल और बाकी फ़ाइलें होस्ट की रद्दी में जाएँगी।

@@ -1620,7 +1620,7 @@ impl Db {
     /// and stop waiting to be given separately.
     pub(super) fn commit_handover(
         &self, agent: &StoredAgent, envelope: &MessageEnvelope, body: impl FnOnce(&[&InboxItem]) -> String,
-        source_launch: &serde_json::Value, replace: impl FnOnce(&mut StoredAgent),
+        replace: impl FnOnce(&mut StoredAgent),
     ) -> Result<(StoredAgent, InboxItem), DbError> {
         let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
         let tx = write_tx(&c)?;
@@ -1629,11 +1629,6 @@ impl Db {
         if now.agent_id != agent.agent_id || now.manifest != agent.manifest || now.lineage.conversation_id != agent.lineage.conversation_id || now.lineage.unsure != agent.lineage.unsure {
             return Err(DbError::Exists("the agent’s entry or conversation changed while it stopped. Review it and try again".into()));
         }
-        tx.execute(
-            "INSERT INTO previous_harness_launch(agent_id, harness, launch_json) VALUES(?1, ?2, ?3)
-             ON CONFLICT(agent_id, harness) DO UPDATE SET launch_json=excluded.launch_json",
-            params![now.agent_id, now.manifest.cli.as_str(), serde_json::to_string(source_launch)?],
-        )?;
         let reminders = read_inbox(&tx, tree, handle, true)?;
         let reminders: Vec<_> = reminders.iter().filter(|item| item.kind == InboxKind::Reminder).collect();
         let body = body(&reminders);
@@ -1644,6 +1639,13 @@ impl Db {
                 params![item.created_at, tree, handle, reminder.id],
             )?;
         }
+        // Older project imports duplicated the agents table in the manifest.
+        // Drop that stale copy in the same transaction as the replacement.
+        tx.execute(
+            "UPDATE trees SET manifest_json = json_remove(manifest_json, '$.agents')
+             WHERE tree_id = ?1 AND json_array_length(manifest_json, '$.agents') > 0",
+            [tree],
+        )?;
         replace(&mut now);
         now.updated_at = write_agent(&tx, &now, self.save_time())?;
         tx.commit()?;
@@ -3322,12 +3324,6 @@ fn init_tables(c: &Connection) -> Result<(), rusqlite::Error> {
             updated_at INTEGER NOT NULL,
             pruned INTEGER NOT NULL DEFAULT 0,
             PRIMARY KEY (tree_id, handle)
-        );
-        CREATE TABLE IF NOT EXISTS previous_harness_launch (
-            agent_id TEXT NOT NULL REFERENCES agents(agent_id) ON DELETE CASCADE,
-            harness TEXT NOT NULL,
-            launch_json TEXT NOT NULL,
-            PRIMARY KEY (agent_id, harness)
         );
         CREATE TABLE IF NOT EXISTS events (
             seq INTEGER PRIMARY KEY AUTOINCREMENT,

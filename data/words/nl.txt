@@ -1905,6 +1905,9 @@ Armada stopt de resterende processen van olo-agent-armada en verwijdert het acco
 Armada will move the Vault. Backups made before the move may still contain the old key.
 Armada verplaatst de kluis. Oudere back-ups kunnen de oude sleutel nog bevatten.
 
+Armada will remove the custom launch arguments.
+Armada verwijdert de aangepaste opstartargumenten.
+
 Arranging
 Schikken
 
@@ -2326,8 +2329,8 @@ Automatisch
 Automatic Ear Detection: pause when you take an AirPod out
 Automatische oordetectie: pauzeren als u een AirPod uitdoet
 
-Automatic approval rules stay with the old harness.
-De regels voor automatisch goedkeuren blijven bij het oude programma.
+Automatic approval rules to remove · {}
+Te verwijderen regels voor automatische goedkeuring · {}
 
 Automatic host deprovisioning supports Linux hosts with systemd.
 Automatisch deprovisioneren werkt op Linux-hosts met systemd.
@@ -4547,9 +4550,6 @@ Eigen bericht…
 Custom Model
 Eigen model
 
-Custom launch settings stay with the old harness.
-Aangepaste startinstellingen blijven bij het oude programma.
-
 Custom {} once applied (on {} until then)
 Na toepassen: aangepast {} (tot dan {})
 
@@ -5818,6 +5818,9 @@ Vermeldingen
 
 Entry
 Item
+
+Environment variables to remove · {}
+Te verwijderen omgevingsvariabelen · {}
 
 Erase All Backups…
 Alles wissen…
@@ -8173,6 +8176,9 @@ De ontwikkelaarsinstructies van zijn map blijven gelden; de regels van Olo Agent
 Its harness says it is in this one
 Het programma zegt dat het in dit gesprek is
 
+Launch options to remove · {}
+Te verwijderen opstartopties · {}
+
 Moving the Vault
 Kluis wordt verplaatst
 
@@ -8217,6 +8223,9 @@ Delen met projectagenten
 
 The Vault service and its passwords and keys stay on this host.
 De kluisdienst en de bijbehorende wachtwoorden en sleutels blijven op deze host staan.
+
+The provider account selection will be cleared.
+De keuze van het provideraccount wordt gewist.
 
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 De geschiedenis en afbeeldingen van het scherm worden verwijderd. Het Chrome-profiel en de overige bestanden gaan naar de prullenmand op de host.
