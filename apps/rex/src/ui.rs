@@ -1431,8 +1431,10 @@ pub enum WinMsg {
     RenameSession(String, String),
     /// A tab's menu's Rename (its host, its session, the tab).
     RenameTab(String, String, String),
-    /// A tab's menu asked for (which top-level tab, where the pointer is).
-    TabMenu(usize, Point<Pixels>),
+    /// A tab's menu asked for (which top-level tab, where the pointer is),
+    /// in the session shown or, from Deskbar's list, another (its host,
+    /// its id).
+    TabMenu(Option<(String, String)>, usize, Point<Pixels>),
     /// A tab's child-tab tree popover asked for (which top-level tab, anchor bounds).
     TabTreeMenu(usize, Bounds<Pixels>),
     /// The child-tab tree popover closed.
@@ -1711,6 +1713,18 @@ fn selected_session_index(rows: &[olo_rex_client::SessionSummary], selected: Opt
 
 #[derive(Default)]
 struct PaneVisuals(HashMap<BlockKey, Rc<PaneVisualState>>);
+
+/// One session's tabs as its strip shows them ([`RexWindow::session_tabs`]).
+#[derive(Default)]
+struct SessionTabs {
+    tabs: Vec<StripTab>,
+    /// Each tab's id.
+    top_ids: Vec<String>,
+    /// What choosing each shows: the tab last shown under it.
+    shown_ids: Vec<String>,
+    /// The one in front.
+    active: usize,
+}
 
 impl RexWindow {
     fn clear_feedback(&mut self) {
@@ -3420,6 +3434,172 @@ impl RexWindow {
     /// (its tab clicked, its number's key, Next and Previous Tab): the
     /// one last shown under it, a child tab of its; `top` itself where
     /// that is gone, and where `top` is the tab in front already.
+    /// The top-level tabs of `sess` on `hk` as its strip shows them
+    /// (native child subagent tabs nest under their parent's tree
+    /// button), each tab's id, what choosing it shows, and the one in
+    /// front.
+    fn session_tabs(&self, st: &crate::hub::HubState, hk: &str, sess: &olo_rex_client::SessionView) -> SessionTabs {
+        let mut strip_tabs = Vec::new();
+        let mut top_ids: Vec<String> = Vec::new();
+        let mut shown_ids: Vec<String> = Vec::new();
+        let mut active_tab_idx = 0usize;
+        let names = crate::hub::session_tab_names(st, hk, sess);
+        let (live, top_indices) = top_level_window_indices(&st.subagents, hk, sess);
+        let active_raw_id = sess.active_window_id.as_deref().or_else(|| sess.windows.first().map(|w| w.window_id.as_str()));
+        let active_root_id = active_raw_id.map(|id| st.subagents.root_ancestor(hk, &sess.session_id, id, &live));
+        let active_is_child = active_raw_id.is_some_and(|raw| active_root_id.as_deref() != Some(raw));
+
+        for (strip_idx, &w_idx) in top_indices.iter().enumerate() {
+            let w = &sess.windows[w_idx];
+            top_ids.push(w.window_id.clone());
+            shown_ids.push(self.tab_to_show(st, hk, sess, &w.window_id, &live));
+            let is_active_root = active_root_id.as_deref() == Some(w.window_id.as_str());
+            if is_active_root {
+                active_tab_idx = strip_idx;
+            }
+            let descendants = st.subagents.descendants_tree(hk, &sess.session_id, &w.window_id, &live);
+            let children_count = descendants.len();
+            let child_active = is_active_root && active_is_child;
+
+            let mut tab_act = AgentActivity::Idle;
+            let mut tab_unread: Option<Option<Instant>> = None;
+            let mut tab_help = crate::agent::Help::default();
+            let mut accum_block = |bk: BlockKey| {
+                let h = crate::hub::help_of(&bk);
+                tab_help.keep_going |= h.keep_going;
+                tab_help.auto_approve |= h.auto_approve;
+                if let Some(br) = st.blocks.get(&bk) {
+                    let g = br.lock().unwrap_or_else(|e| e.into_inner());
+                    if g.unread {
+                        tab_unread = Some(None);
+                    } else if let Some(cleared) = g.unread_cleared_at
+                        && tab_unread.is_none()
+                    {
+                        tab_unread = Some(Some(cleared));
+                    }
+                    tab_act = higher_activity(tab_act, g.agent_activity);
+                }
+            };
+            for b in w.all_blocks() {
+                accum_block(BlockKey { host_key: hk.to_owned(), session_id: sess.session_id.clone(), block_id: b.block_id.clone() });
+            }
+            for row in &descendants {
+                accum_block(BlockKey { host_key: hk.to_owned(), session_id: sess.session_id.clone(), block_id: row.entry.block_id.clone() });
+            }
+            let label = names.get(w_idx).cloned().unwrap_or_default();
+            // Opus Minor: when a tab has a waiting/error badge, suppress
+            // Keep It Going's loop so the two marks don't blur at 1×.
+            let icon_help = if matches!(tab_act, AgentActivity::Blocked | AgentActivity::Error) { crate::agent::Help { keep_going: false, ..tab_help.clone() } } else { tab_help.clone() };
+            let icon_fn: Option<olo_kit::widgets::strip::PaintFn> = Some(Rc::new(move |g: &mut Painter, r: Bounds<Pixels>| paint_activity_icon(g, r, tab_act, &icon_help)));
+            let what = match tab_act {
+                AgentActivity::Blocked => Some(olo_kit::words::tr("Waiting for approval").to_string()),
+                AgentActivity::Working => Some(olo_kit::words::tr("Working").to_string()),
+                AgentActivity::Error => Some(olo_kit::words::tr("Error").to_string()),
+                AgentActivity::Done => Some(olo_kit::words::tr("Done").to_string()),
+                AgentActivity::Idle => None,
+            };
+            let words: Vec<String> = [what, help_words(&tab_help)].into_iter().flatten().collect();
+            strip_tabs.push(StripTab {
+                label: label.into(),
+                icon: icon_fn,
+                status: (!words.is_empty()).then(|| words.join("; ").into()),
+                unread: tab_unread,
+                children_count,
+                child_active,
+                ..Default::default()
+            });
+        }
+        SessionTabs { tabs: strip_tabs, top_ids, shown_ids, active: active_tab_idx }
+    }
+
+    /// Hand Deskbar this window's tabs on every host: each connected
+    /// host's sessions in the order the Sessions list has them, a chip
+    /// over each session's tabs with its host's name (and the session's,
+    /// where the host has several). The one in front is the window's own
+    /// (`shown`: its host and session). Choosing a tab of another session
+    /// shows that session in this window, as its row in Sessions would.
+    fn hand_all_tabs(&self, shown: Option<(&str, &str)>, cx: &mut olo_kit::Cx<Self>) {
+        let hub = the_hub().clone();
+        let mut tabs: Vec<StripTab> = Vec::new();
+        let mut groups: Vec<widgets::StripGroup> = Vec::new();
+        // (Each tab's host, session, id, what choosing it shows, and its
+        // place in its own session's strip.)
+        let mut places: Vec<(String, String, String, String, usize)> = Vec::new();
+        let mut active = 0usize;
+        {
+            let st = hub.state.lock().unwrap_or_else(|e| e.into_inner());
+            let color = style::secondary_text(&theme::palette());
+            for hk in &st.host_order {
+                let Some(h) = st.hosts.get(hk).filter(|h| h.conn_state == HostConnState::Connected) else { continue };
+                let several = h.session_summaries.len() > 1;
+                for summary in &h.session_summaries {
+                    let Some(sess) = h.sessions.get(&summary.session_id) else { continue };
+                    let one = self.session_tabs(&st, hk, sess);
+                    if one.tabs.is_empty() {
+                        continue;
+                    }
+                    let name = if several {
+                        let label = if summary.label.is_empty() { &summary.session_id } else { &summary.label };
+                        format!("{} \u{b7} {label}", h.label)
+                    } else {
+                        h.label.clone()
+                    };
+                    let group = groups.len();
+                    groups.push(widgets::StripGroup { name: name.into(), color });
+                    if shown == Some((hk.as_str(), sess.session_id.as_str())) {
+                        active = tabs.len() + one.active;
+                    }
+                    for (n, ((tab, top), show)) in one.tabs.into_iter().zip(one.top_ids).zip(one.shown_ids).enumerate() {
+                        tabs.push(StripTab { group: Some(group), ..tab });
+                        places.push((hk.clone(), sess.session_id.clone(), top, show, n));
+                    }
+                }
+            }
+        }
+        if tabs.is_empty() {
+            let _ = TabStrip::new("rex-tabs", Vec::new(), 0).to_deskbar(cx, false);
+            return;
+        }
+        let win_id = self.id;
+        let shown = shown.map(|(hk, sid)| (hk.to_owned(), sid.to_owned()));
+        let mut strip = TabStrip::new("rex-tabs", tabs, active).groups(groups).side();
+        if shown.is_none() {
+            strip = strip.no_new_tab();
+        }
+        let _ = strip
+            .on_action(cx.msg_with(move |act: &StripAction| {
+                let place = |i: usize| places.get(i).cloned();
+                match act {
+                    StripAction::Select(i) => {
+                        let Some((hk, sid, _, show, _)) = place(*i) else { return WinMsg::Redraw };
+                        if shown.as_ref() == Some(&(hk.clone(), sid.clone())) {
+                            crate::activity_watch::close_viewer();
+                            hub.select_window(&hk, &sid, &show);
+                        } else {
+                            return WinMsg::SelectWindow(hk, sid, show);
+                        }
+                    }
+                    StripAction::Close(i) => {
+                        if let Some((hk, sid, top, ..)) = place(*i) {
+                            hub.close_window(&hk, &sid, &top);
+                        }
+                    }
+                    StripAction::New => {
+                        if let Some((hk, sid)) = &shown {
+                            request_new_tab(&hub, win_id, hk, sid);
+                        }
+                    }
+                    StripAction::Menu(i, at) => {
+                        let Some((hk, sid, _, _, n)) = place(*i) else { return WinMsg::Redraw };
+                        return WinMsg::TabMenu(Some((hk, sid)), n, *at);
+                    }
+                    _ => return WinMsg::Redraw,
+                }
+                WinMsg::TabChanged
+            }))
+            .to_deskbar(cx, true);
+    }
+
     fn tab_to_show(&self, st: &crate::hub::HubState, hk: &str, sess: &olo_rex_client::SessionView, top: &str, live: &HashSet<String>) -> String {
         let in_front = sess.active_window_id.as_deref().is_some_and(|id| st.subagents.root_ancestor(hk, &sess.session_id, id, live) == top);
         self.went.chosen(hk, &sess.session_id, top, in_front, |w| live.contains(w) && st.subagents.root_ancestor(hk, &sess.session_id, w, live) == top)
@@ -5100,80 +5280,10 @@ impl RexWindow {
 
         // Build TabStrip from active session's top-level windows only; native
         // child subagent tabs nest under their parent tab's kit tree button.
-        let mut strip_tabs = Vec::new();
-        let mut top_ids: Vec<String> = Vec::new();
-        // (What choosing each shows: the tab last shown under it.)
-        let mut shown_ids: Vec<String> = Vec::new();
-        let mut active_tab_idx = 0usize;
-        if let Some((ref hk, ref sess)) = sess_info {
-            let st = hub.state.lock().unwrap_or_else(|e| e.into_inner());
-            let names = crate::hub::session_tab_names(&st, hk, sess);
-            let (live, top_indices) = top_level_window_indices(&st.subagents, hk, sess);
-            let active_raw_id = sess.active_window_id.as_deref().or_else(|| sess.windows.first().map(|w| w.window_id.as_str()));
-            let active_root_id = active_raw_id.map(|id| st.subagents.root_ancestor(hk, &sess.session_id, id, &live));
-            let active_is_child = active_raw_id.is_some_and(|raw| active_root_id.as_deref() != Some(raw));
-
-            for (strip_idx, &w_idx) in top_indices.iter().enumerate() {
-                let w = &sess.windows[w_idx];
-                top_ids.push(w.window_id.clone());
-                shown_ids.push(self.tab_to_show(&st, hk, sess, &w.window_id, &live));
-                let is_active_root = active_root_id.as_deref() == Some(w.window_id.as_str());
-                if is_active_root {
-                    active_tab_idx = strip_idx;
-                }
-                let descendants = st.subagents.descendants_tree(hk, &sess.session_id, &w.window_id, &live);
-                let children_count = descendants.len();
-                let child_active = is_active_root && active_is_child;
-
-                let mut tab_act = AgentActivity::Idle;
-                let mut tab_unread: Option<Option<Instant>> = None;
-                let mut tab_help = crate::agent::Help::default();
-                let mut accum_block = |bk: BlockKey| {
-                    let h = crate::hub::help_of(&bk);
-                    tab_help.keep_going |= h.keep_going;
-                    tab_help.auto_approve |= h.auto_approve;
-                    if let Some(br) = st.blocks.get(&bk) {
-                        let g = br.lock().unwrap_or_else(|e| e.into_inner());
-                        if g.unread {
-                            tab_unread = Some(None);
-                        } else if let Some(cleared) = g.unread_cleared_at
-                            && tab_unread.is_none()
-                        {
-                            tab_unread = Some(Some(cleared));
-                        }
-                        tab_act = higher_activity(tab_act, g.agent_activity);
-                    }
-                };
-                for b in w.all_blocks() {
-                    accum_block(BlockKey { host_key: hk.clone(), session_id: sess.session_id.clone(), block_id: b.block_id.clone() });
-                }
-                for row in &descendants {
-                    accum_block(BlockKey { host_key: hk.clone(), session_id: sess.session_id.clone(), block_id: row.entry.block_id.clone() });
-                }
-                let label = names.get(w_idx).cloned().unwrap_or_default();
-                // Opus Minor: when a tab has a waiting/error badge, suppress
-                // Keep It Going's loop so the two marks don't blur at 1×.
-                let icon_help = if matches!(tab_act, AgentActivity::Blocked | AgentActivity::Error) { crate::agent::Help { keep_going: false, ..tab_help.clone() } } else { tab_help.clone() };
-                let icon_fn: Option<olo_kit::widgets::strip::PaintFn> = Some(Rc::new(move |g: &mut Painter, r: Bounds<Pixels>| paint_activity_icon(g, r, tab_act, &icon_help)));
-                let what = match tab_act {
-                    AgentActivity::Blocked => Some(olo_kit::words::tr("Waiting for approval").to_string()),
-                    AgentActivity::Working => Some(olo_kit::words::tr("Working").to_string()),
-                    AgentActivity::Error => Some(olo_kit::words::tr("Error").to_string()),
-                    AgentActivity::Done => Some(olo_kit::words::tr("Done").to_string()),
-                    AgentActivity::Idle => None,
-                };
-                let words: Vec<String> = [what, help_words(&tab_help)].into_iter().flatten().collect();
-                strip_tabs.push(StripTab {
-                    label: label.into(),
-                    icon: icon_fn,
-                    status: (!words.is_empty()).then(|| words.join("; ").into()),
-                    unread: tab_unread,
-                    children_count,
-                    child_active,
-                    ..Default::default()
-                });
-            }
-        }
+        let SessionTabs { tabs: strip_tabs, top_ids, shown_ids, active: active_tab_idx } = match &sess_info {
+            Some((hk, sess)) => self.session_tabs(&hub.state.lock().unwrap_or_else(|e| e.into_inner()), hk, sess),
+            None => SessionTabs::default(),
+        };
 
         let active_screen_id = self.active_screen.as_ref().map(|s| s.id.clone());
         // If narrow-window mode hid the center pane behind the sidebar while a
@@ -5255,7 +5365,10 @@ impl RexWindow {
         // Down the side and listed in Deskbar instead: no strip here (its
         // column goes to the panes), its tabs handed over as it is built.
         let handed = is_side_strip && tabs_in_deskbar();
-        let strip_el: Option<Element> = if !strip_tabs.is_empty()
+        let strip_el: Option<Element> = if handed {
+            self.hand_all_tabs(sess_info.as_ref().map(|(hk, s)| (hk.as_str(), s.session_id.as_str())), cx);
+            None
+        } else if !strip_tabs.is_empty()
             && let Some((hk, sess)) = &sess_info
         {
             let hub = hub.clone();
@@ -5277,7 +5390,7 @@ impl RexWindow {
                             }
                         }
                         StripAction::New => request_new_tab(&hub, win_id, &hk, &sid),
-                        StripAction::Menu(i, at) => return WinMsg::TabMenu(*i, *at),
+                        StripAction::Menu(i, at) => return WinMsg::TabMenu(None, *i, *at),
                         StripAction::TreeMenu(i, bounds) => return WinMsg::TabTreeMenu(*i, *bounds),
                         StripAction::Move { from, to, .. } => {
                             if let Some(before) = crate::hub::moved_before(&ids, *from, *to) {
@@ -5294,12 +5407,8 @@ impl RexWindow {
             } else {
                 strip = strip.max_tab_width(220.0);
             }
-            let strip = strip.to_deskbar(cx, handed);
-            if handed {
-                None
-            } else {
-                Some(if is_side_strip { div().w(px(196.0)).h_full().flex_shrink_0().child(strip) } else { div().w_full().h(px(widgets::STRIP_HEIGHT)).flex_shrink_0().child(strip) })
-            }
+            let strip = strip.to_deskbar(cx, false);
+            Some(if is_side_strip { div().w(px(196.0)).h_full().flex_shrink_0().child(strip) } else { div().w_full().h(px(widgets::STRIP_HEIGHT)).flex_shrink_0().child(strip) })
         } else {
             // (No tabs, no session: what Deskbar had of ours goes.)
             let _ = TabStrip::new("rex-tabs", Vec::new(), 0).to_deskbar(cx, false);
@@ -7474,8 +7583,15 @@ impl View for RexWindow {
                 cx.request_close();
             }
             WinMsg::RenameSession(hk, sid) => self.rename_session(&hk, &sid),
-            WinMsg::TabMenu(i, at) => {
-                let Some((hk, sess)) = self.resolve_active_session() else { return };
+            WinMsg::TabMenu(of, i, at) => {
+                let shown = match of {
+                    Some((hk, sid)) => {
+                        let st = the_hub().state.lock().unwrap_or_else(|e| e.into_inner());
+                        st.hosts.get(&hk).filter(|h| h.conn_state == HostConnState::Connected).and_then(|h| h.sessions.get(&sid)).cloned().map(|s| (hk, s))
+                    }
+                    None => self.resolve_active_session(),
+                };
+                let Some((hk, sess)) = shown else { return };
                 let hub_ref = the_hub().clone();
                 let (live, top_indices, running_kids) = {
                     let st = hub_ref.state.lock().unwrap_or_else(|e| e.into_inner());

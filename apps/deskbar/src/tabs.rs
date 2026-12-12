@@ -192,7 +192,7 @@ impl Deskbar {
                     && (i == 0 || l.tabs.tabs[i - 1].group != Some(*g))
                 {
                     let r = place(HEADING_H);
-                    let (name, color): (SharedString, olo_kit::Hsla) = (grp.name.clone().into(), olo_kit::rgb(grp.color).into());
+                    let (name, color): (SharedString, olo_kit::Hsla) = (fitted(&grp.name, WIDTH - 2.0 * ICON_INSET), olo_kit::rgb(grp.color).into());
                     let clip = clip.clone();
                     d.paint(move |g| {
                         g.with_content_mask(Some(clip.clone()), |g| {
@@ -463,6 +463,23 @@ impl Deskbar {
 }
 
 /// What of `r` shows in `area`, if any.
+/// A group's name as its chip fits in `room`: cut short with an
+/// ellipsis where whole it wouldn't (a Rex host's long name ran past
+/// Deskbar's edge).
+fn fitted(name: &str, room: f32) -> SharedString {
+    if chip_width(&name.to_owned().into()) <= room {
+        return name.to_owned().into();
+    }
+    let mut kept: Vec<char> = name.chars().collect();
+    while kept.pop().is_some() {
+        let short: SharedString = format!("{}\u{2026}", kept.iter().collect::<String>().trim_end()).into();
+        if chip_width(&short) <= room {
+            return short;
+        }
+    }
+    "\u{2026}".into()
+}
+
 fn intersect(r: Bounds<Pixels>, area: Bounds<Pixels>) -> Option<Bounds<Pixels>> {
     let top = r.top().max(area.top());
     let bottom = r.bottom().min(area.bottom());

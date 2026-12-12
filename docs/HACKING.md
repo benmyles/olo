@@ -2176,7 +2176,7 @@ option at an application-level and olo-level", on by default "to show
 discovery on the new feature".
 
 An app whose tabs are a `TabStrip` down its side (`.side()`) can hand
-them to Deskbar (Terminal and Olo Rex Client do; Rex's tabs' children,
+them to Deskbar (Terminal and Olo Rex Client do, Rex every host's; Rex's tabs' children,
 under a tab's tree button in the window, aren't listed there yet): `.to_deskbar(cx, on)`, called last as the strip is
 built each time the window is drawn. While `on`, the strip draws
 nothing and the app gives its column to the content (Terminal:
@@ -2221,6 +2221,24 @@ strip along the top never moves.
   them through the same socket, as Deskbar does; Deskbar's own rows
   are `Tab` nodes (selected: the one its window shows), with `Close
   Tab` and `New Tab` buttons, in `olo-screen tree`.
+- **A list of the app's own making.** What is handed over needn't be
+  what the window's strip shows: Rex hands Deskbar a window's tabs on
+  every host (`RexWindow::hand_all_tabs`; the person, 2026-12-12: "we
+  should probably still keep those to a given window so we display
+  tabs across all hosts for that window", every session of each, not
+  only the one each host shows). It builds a second `TabStrip` of its
+  own, never drawn, only to hand over: each connected host's sessions
+  in the Sessions list's order, a group a session (a grey chip with
+  the host's name, "Host · session" where the host has several), each
+  session's tabs as its strip would show them
+  (`RexWindow::session_tabs`, which the window's strip uses too). Its
+  handler knows which host, session and tab each row is: choosing one
+  in the session shown selects it as the strip would; in another, the
+  window shows that session (`WinMsg::SelectWindow`, as its row in
+  Sessions does); its menu is that session's tab menu
+  (`WinMsg::TabMenu` takes the host and session); + makes a tab in the
+  session shown. A group's name too long for Deskbar's column is cut
+  short with an ellipsis on its chip (`tabs::fitted`).
 
 ### Show on AirPlay and Play On (`Menu::airplay`, `olo_kit::airplay`)
 
@@ -33472,7 +33490,9 @@ remote Rex workspaces (Rex API rev 19), alongside Terminal.
   Includes adaptive `SidePane` (Sessions & live Activity feed), tabs
   along the top or down the side (down the side, listed in Deskbar
   instead while Preferences ▸ Deskbar and ▸ Rex Client ▸ Tabs let it:
-  `ui::tabs_in_deskbar`, the strip's column given to the panes; "Tabs
+  `ui::tabs_in_deskbar`, the strip's column given to the panes, and
+  Deskbar given the window's tabs on every host, not only the
+  session it shows; "Tabs
   in Deskbar", under "Writing an app"), recursive splits (auto-stacking
   horizontally on vertical thirds `< 540 pt`), floating/minimized
   layers, Copy Mode, `rex.ui` custom prompts, Path Browser, Quick Look
