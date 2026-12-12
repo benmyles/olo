@@ -2,19 +2,12 @@
 //! zune-jpeg, YUYV or NV12 converted) as BGRA frames, for a screen
 //! recording's camera bubble (and, later, face sign-in's colour camera).
 //!
-//! Listing walks sysfs in the order of the nodes' numbers and opens each
-//! device's first video node for a moment, with no stream started. It keeps
-//! the nodes that open as the device sysfs describes, capture single-planar
-//! video and send MJPEG, YUYV or NV12. A converter between memory buffers
-//! (Apple silicon's `apple-msr`), a node for metadata and an infrared or
-//! depth camera are left out. A camera's light comes on only while it
-//! streams. Each camera has a key that stays the same when it is unplugged
-//! and plugged in again (a node's number doesn't), and the name the device
-//! gives when asked (sysfs has only the driver's name for a camera in the
-//! computer: `apple-isp` for the FaceTime HD Camera). With
-//! `OLO_CAMERA_FAKE=1` the stand-in is the only camera (`Fake`, "Test
-//! Camera": a moving pattern at 30 frames a second), for tests and headless
-//! sessions, and neither sysfs nor a camera is touched.
+//! Listing opens the first node of each device in video number order.
+//! It asks which formats the node can capture without starting a stream.
+//! USB keys use the serial if available, otherwise the port. Identical
+//! model names get numbered labels. A shared name alone is ambiguous.
+//! With `OLO_CAMERA_FAKE=1`, only the moving test pattern is available.
+//! Listing and opening then touch neither sysfs nor a camera.
 //!
 //! ```no_run
 //! let mut cam = olo_camera::open(None, (640, 480)).unwrap();
@@ -24,10 +17,13 @@
 
 use std::{
     cell::{Cell, OnceCell},
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs::File,
     io::Read as _,
-    os::{fd::AsRawFd, unix::fs::{FileTypeExt, MetadataExt}},
+    os::{
+        fd::AsRawFd,
+        unix::fs::{FileTypeExt, MetadataExt},
+    },
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
@@ -62,9 +58,7 @@ pub struct Info {
     /// device ("platform-384000000.isp"); a virtual camera's node
     /// (v4l2loopback's); [`FAKE`] for the stand-in.
     pub key: String,
-    /// As the device names itself ("FaceTime HD Camera") without control
-    /// characters, with " (2)" after the second of two that give the same
-    /// name, in the order of their keys.
+    /// Display name, numbered in key order when several cameras share a name.
     pub name: String,
 }
 
@@ -132,9 +126,7 @@ impl Host {
         // in any component of an attribute path must fail the open itself.
         let root = self.sys.join("devices");
         let relative = path.strip_prefix(&root).ok()?;
-        let dir = self.devices.get_or_init(|| {
-            fs::open(&root, OFlags::PATH | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC, Mode::empty()).ok().map(File::from)
-        }).as_ref()?;
+        let dir = self.devices.get_or_init(|| fs::open(&root, OFlags::PATH | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC, Mode::empty()).ok().map(File::from)).as_ref()?;
         let fd = fs::openat2(dir, relative, OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NONBLOCK, Mode::empty(), ResolveFlags::BENEATH | ResolveFlags::NO_SYMLINKS).ok()?;
         let mut text = String::new();
         File::from(fd).take(ATTRIBUTE as u64 + 1).read_to_string(&mut text).ok()?;
@@ -254,32 +246,41 @@ fn clean(name: &str) -> String {
 
 /// A camera listed, its node open (no stream started), and the format it
 /// will send.
-struct Found {
+struct Found<D = v4l::Device> {
     info: Info,
-    device: v4l::Device,
+    // Keep the device name for matching even after the listing numbers it.
+    original: String,
+    device: D,
     sends: [u8; 4],
 }
 
 /// The cameras of [`nodes`], each opened and asked what it is.
 fn found(host: &Host) -> Vec<Found> {
-    let mut found: Vec<Found> = nodes(host)
+    discover(host, |node| {
+        let device = host.open(node)?;
+        // (The handle is the node sysfs described, not another that
+        // took its place in /dev.)
+        if char_device(device.handle().fd()) != Some(node.dev) {
+            return None;
+        }
+        let caps = device.query_caps().ok()?;
+        // (Single-planar capture: what `open` streams.)
+        if !caps.capabilities.contains(Flags::VIDEO_CAPTURE) {
+            return None;
+        }
+        let formats = device.enum_formats().ok()?;
+        let sends = SENT.into_iter().find(|&f| formats.iter().any(|d| d.fourcc.repr == f))?;
+        Some((device, sends, caps.card))
+    })
+}
+
+fn discover<D>(host: &Host, probe: impl Fn(&Node) -> Option<(D, [u8; 4], String)>) -> Vec<Found<D>> {
+    let mut found: Vec<_> = nodes(host)
         .into_iter()
         .filter_map(|node| {
-            let device = host.open(&node)?;
-            // (The handle is the node sysfs described, not another that
-            // took its place in /dev.)
-            if char_device(device.handle().fd()) != Some(node.dev) {
-                return None;
-            }
-            let caps = device.query_caps().ok()?;
-            // (Single-planar capture: what `open` streams.)
-            if !caps.capabilities.contains(Flags::VIDEO_CAPTURE) {
-                return None;
-            }
-            let formats = device.enum_formats().ok()?;
-            let sends = SENT.into_iter().find(|&f| formats.iter().any(|d| d.fourcc.repr == f))?;
-            let name = Some(clean(&caps.card)).filter(|n| !n.is_empty()).or(node.name).unwrap_or_else(|| node.id.clone());
-            Some(Found { info: Info { id: node.id, key: node.key, name }, device, sends })
+            let (device, sends, card) = probe(&node)?;
+            let name = Some(clean(&card)).filter(|n| !n.is_empty()).or(node.name).unwrap_or_else(|| node.id.clone());
+            Some(Found { original: name.clone(), info: Info { id: node.id, key: node.key, name }, device, sends })
         })
         .collect();
     number(&mut found);
@@ -300,18 +301,31 @@ fn char_device(fd: std::os::raw::c_int) -> Option<u64> {
     (st.st_mode & libc::S_IFMT == libc::S_IFCHR).then_some(st.st_rdev)
 }
 
-/// Number the second and later of cameras that give the same name, in the
-/// order of their keys.
-fn number(cameras: &mut [Found]) {
-    let mut order: Vec<usize> = (0..cameras.len()).collect();
-    order.sort_by(|&a, &b| cameras[a].info.key.cmp(&cameras[b].info.key));
-    let mut seen: HashMap<String, u32> = HashMap::new();
-    for i in order {
-        let info = &mut cameras[i].info;
-        let n = seen.entry(info.name.clone()).or_default();
-        *n += 1;
-        if *n > 1 {
-            info.name = format!("{} ({n})", info.name);
+/// Give each camera with a shared name a distinct label. Reserve existing
+/// names first so a camera called "USB Camera (1)" keeps its name.
+fn number<D>(cameras: &mut [Found<D>]) {
+    let mut used = HashSet::new();
+    let mut next = HashMap::new();
+    for c in cameras.iter() {
+        if !used.insert(c.original.clone()) {
+            next.insert(c.original.clone(), 1);
+        }
+    }
+    if next.is_empty() {
+        return;
+    }
+    let mut order: Vec<_> = cameras.iter_mut().collect();
+    order.sort_by(|a, b| a.info.key.cmp(&b.info.key));
+    for c in order {
+        if let Some(n) = next.get_mut(&c.original) {
+            loop {
+                let label = format!("{} ({n})", c.original);
+                *n += 1;
+                if used.insert(label.clone()) {
+                    c.info.name = label;
+                    break;
+                }
+            }
         }
     }
 }
@@ -378,7 +392,7 @@ fn open_on(host: &Host, fake: bool, id: Option<&str>, want: (u32, u32)) -> Resul
     }
     let mut found = found(host);
     if let Some(id) = id {
-        let i = choose(&found.iter().map(|f| &f.info).collect::<Vec<_>>(), id)?;
+        let i = choose(&found, id)?;
         found = vec![found.swap_remove(i)];
     }
     if found.is_empty() {
@@ -397,14 +411,14 @@ fn open_on(host: &Host, fake: bool, id: Option<&str>, want: (u32, u32)) -> Resul
 
 /// Which of `cameras` is `id`: the one with that key, else that node, else
 /// that name. An error never repeats `id`, which can hold a serial number.
-fn choose(cameras: &[&Info], id: &str) -> Result<usize, String> {
-    let by = |is: fn(&Info, &str) -> bool| -> Vec<usize> { (0..cameras.len()).filter(|&i| is(cameras[i], id)).collect() };
-    for matched in [by(|c, id| c.key == id), by(|c, id| c.id == id), by(|c, id| c.name == id)] {
+fn choose<D>(cameras: &[Found<D>], id: &str) -> Result<usize, String> {
+    let by = |is: fn(&Found<D>, &str) -> bool| -> Vec<usize> { (0..cameras.len()).filter(|&i| is(&cameras[i], id)).collect() };
+    for matched in [by(|c, id| c.info.key == id), by(|c, id| c.info.id == id), by(|c, id| c.original == id || c.info.name == id)] {
         match matched[..] {
             [] => {}
             [i] => return Ok(i),
             _ => {
-                let nodes: Vec<&str> = matched.iter().map(|&i| cameras[i].id.as_str()).collect();
+                let nodes: Vec<&str> = matched.iter().map(|&i| cameras[i].info.id.as_str()).collect();
                 return Err(format!("{} cameras answer to that; choose one by its node ({})", nodes.len(), nodes.join(", ")));
             }
         }
@@ -413,7 +427,7 @@ fn choose(cameras: &[&Info], id: &str) -> Result<usize, String> {
 }
 
 fn stream(found: Found, want: (u32, u32)) -> Result<Camera, String> {
-    let Found { info, device, sends: fourcc } = found;
+    let Found { info, device, sends: fourcc, .. } = found;
     let (w, h) = nearest(&device, fourcc, want);
     let mut fmt = device.format().map_err(|e| e.to_string())?;
     (fmt.width, fmt.height, fmt.fourcc) = (w, h, FourCC::new(&fourcc));
@@ -793,22 +807,20 @@ mod tests {
 
     #[test]
     fn a_camera_is_chosen_by_key_then_node_then_name() {
-        let cam = |id: &str, key: &str, name: &str| Info { id: id.into(), key: key.into(), name: name.into() };
-        let list = [
-            cam("video0", "platform-384000000.isp", "FaceTime HD Camera"),
-            cam("video2", "usb-046d-085e-SERIAL1", "USB Camera"),
-            cam("video4", "usb-046d-085e-SERIAL2", "USB Camera"),
-            // (Named like another camera's node and another's key.)
-            cam("video6", "usb-1234-5678-port-1", "video0"),
-            cam("video8", "usb-1234-5678-port-2", "usb-046d-085e-SERIAL1"),
-        ];
-        let list: Vec<&Info> = list.iter().collect();
-        assert_eq!(choose(&list, "usb-046d-085e-SERIAL1"), Ok(1));
-        assert_eq!(choose(&list, "video4"), Ok(2));
-        assert_eq!(choose(&list, "video0"), Ok(0));
-        assert_eq!(choose(&list, "FaceTime HD Camera"), Ok(0));
+        let s = Fixture::new();
+        for (n, name) in [(0, "USB Camera"), (2, "USB Camera"), (4, "USB Camera (1)"), (6, "video0"), (8, "usb-046d-085e-SERIAL2")] {
+            let usb = s.usb(&format!("3-{n}"), Some(&format!("SERIAL{n}")), "00");
+            s.node(&format!("video{n}"), n, &usb, 0, Some(name));
+        }
+        let list = discover(&s.host(), |_| Some(((), NV12, String::new())));
         let two = choose(&list, "USB Camera").unwrap_err();
-        assert!(two.contains("video2, video4") && !two.contains("SERIAL"), "{two}");
+        assert!(two.contains("video0, video2") && !two.contains("SERIAL"), "{two}");
+        assert_eq!(choose(&list, "usb-046d-085e-SERIAL2"), Ok(1));
+        assert_eq!(choose(&list, "video0"), Ok(0));
+        assert_eq!(choose(&list, "USB Camera (1)"), Ok(2));
+        for (i, camera) in list.iter().take(2).enumerate() {
+            assert_eq!(choose(&list, &camera.info.name), Ok(i));
+        }
         let none = choose(&list, "usb-046d-085e-SERIAL9").unwrap_err();
         assert!(!none.contains("SERIAL"), "{none}");
     }
