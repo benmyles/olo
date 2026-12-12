@@ -743,7 +743,7 @@ struct ArmadaApp {
     actions_out: usize,
     waiting_said: bool,
     waiting_timer: Option<olo_kit::TimerId>,
-    last_updated: String,
+    last_updated: Option<chrono::NaiveTime>,
 
     status: Option<DaemonStatus>,
     profile: Option<UserProfile>,
@@ -1135,7 +1135,7 @@ impl ArmadaApp {
             actions_out: 0,
             waiting_said: false,
             waiting_timer: None,
-            last_updated: String::new(),
+            last_updated: None,
             status: None,
             profile: None,
             trees: Vec::new(),
@@ -2245,7 +2245,7 @@ impl ArmadaApp {
         }
         self.vault = snap.vault;
         self.vault_changed();
-        self.last_updated = current_hhmm();
+        self.last_updated = Some(chrono::Local::now().time());
         self.close_gone_advanced();
         // (An entry gone is selected no more; nothing is selected for the person: what is
         // selected is what a message from Status's bar is said to be about.)
@@ -8923,8 +8923,6 @@ fn format_elapsed_ms(started_at: Option<i64>, finished_at: Option<i64>, now_ms: 
     }
 }
 
-/// Now, by this computer's clock. (By the epoch's: "Updated 06:14" when the person's clock
-/// said otherwise.)
 /// The keys Agent ▸ Send Key sends a harness `cli` without unlocking its terminal (each
 /// the daemon's name for it: `SendKey`), named for what each does there where it has a
 /// name of its own: Claude Code's Shift+Tab changes its mode. (Escape is Interrupt, above
@@ -8946,11 +8944,9 @@ fn send_keys(cli: Option<CliKind>) -> Vec<(&'static str, &'static str)> {
     ]
 }
 
-/// Now, as the Deskbar clock says it: "14:05", or "2:05 PM" in its twelve hours, as the
-/// kit's times are said (Activity's "today at 2:05 PM" beside "Checked").
-fn current_hhmm() -> String {
-    let h24 = olo_kit::when::twenty_four_hour();
-    olo_kit::when::time(olo_kit::when::now(), h24)
+/// Format at display time so an earlier update follows a clock change too.
+fn hhmm(at: chrono::NaiveTime) -> String {
+    olo_kit::when::clock_time(at, olo_kit::when::twenty_four_hour(), false)
 }
 
 /// The fields of `item` the fill sheet offers: its own, or a password where it names none.
@@ -9136,8 +9132,6 @@ fn cli_short(cli: CliKind) -> &'static str {
     }
 }
 
-/// When a start waiting by the clock runs, as this computer's clock says it: "2:47:10"
-/// (a wait of a minute at most).
 /// How long after a person's last key their typing is said to have stopped.
 const TYPING_QUIET: std::time::Duration = std::time::Duration::from_millis(olo_armada_proto::presence::TYPING_QUIET_MS);
 
@@ -9157,16 +9151,17 @@ fn people_marks(people: Vec<olo_kit::person::Someone>, size: f32, align: style::
 }
 
 fn start_wait_time(wait: &olo_armada_proto::StartWait) -> String {
-    let at = olo_kit::clock::local(wait.at_ms.div_euclid(1000));
-    format!("{}:{:02}", at.time(), at.second)
+    let Some(at) = chrono::DateTime::from_timestamp_millis(wait.at_ms) else { return String::new() };
+    olo_kit::when::clock_time(at.with_timezone(&chrono::Local).time(), olo_kit::when::twenty_four_hour(), true)
 }
 
-/// When an agent out of quota is to have its limit reset, by its moment (`reset_at`), in
-/// the person's time and clock: "Dec 15, 12:50 AM". None where none is known.
-fn reset_ahead(state: &AgentState) -> Option<String> {
-    let AgentState::QuotaExhausted { reset_at: Some(at), .. } = state else { return None };
-    let h24 = olo_kit::when::twenty_four_hour();
-    Some(olo_kit::when::ahead(at.div_euclid(1000), olo_kit::when::now(), h24))
+/// The provider may describe the reset in a different time zone. Keep
+/// its words only when there is no instant to show on the local clock.
+fn reset_ahead(state: &AgentState, now: i64, h24: bool) -> Option<String> {
+    match state {
+        AgentState::QuotaExhausted { reset_at: Some(at), .. } => Some(olo_kit::when::ahead(at.div_euclid(1000), now, h24)),
+        _ => state.resets_said().map(str::to_owned),
+    }
 }
 
 /// What an agent's second line says: what stops it, first; else what it says it is doing
@@ -9201,19 +9196,16 @@ pub(crate) fn agent_line_in(agent: &AgentView, project_root: Option<&str>) -> (S
         AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(olo_armada_proto::CODEX_RATE_LIMIT_SWITCH_DIALOG) => olo_kit::words::tr("Account’s limit: asks to switch model").into(),
         AgentState::WaitingQuestion(_) | AgentState::QueuedQuestion(_) => olo_kit::words::tr("Asks a question").into(),
         AgentState::ProviderCapacity { retry_after_secs, .. } => olo_kit::tr!("Provider busy · retry {}s", retry_after_secs.unwrap_or(15)),
-        // (Claude Code's menu at the limit, a person's to answer: what is wanted of the person
-        // first, in words that fit whole at the sidebar's least width (the Agent tab's tip
-        // says "agents need you"), so a narrow sidebar cuts the reset, never that; then its
-        // reset as it says it.)
-        AgentState::QuotaExhausted { .. } if agent.state.limit_menu_stands() => match agent.state.resets_said().map(str::to_owned).or_else(|| reset_ahead(&agent.state)) {
-            Some(when) => olo_kit::tr!("Its menu needs you: out of quota till {}", when),
-            None => olo_kit::tr!("Its menu needs you: out of quota").to_owned(),
-        },
-        AgentState::QuotaExhausted { .. } if agent.state.resets_said().is_some() => olo_kit::tr!("Out of quota till {}", agent.state.resets_said().unwrap_or_default()),
-        // (A harness that counts the time left (Antigravity's "Resets in 148h13m48s."): its
-        // moment, said here as the person's clock says it.)
-        AgentState::QuotaExhausted { .. } if reset_ahead(&agent.state).is_some() => olo_kit::tr!("Out of quota till {}", reset_ahead(&agent.state).unwrap_or_default()),
-        AgentState::QuotaExhausted { provider, .. } => olo_kit::tr!("Out of quota ({})", provider),
+        // A narrow sidebar must still show that the menu needs attention.
+        AgentState::QuotaExhausted { provider, .. } => {
+            let reset = reset_ahead(&agent.state, olo_kit::when::now(), olo_kit::when::twenty_four_hour());
+            match (agent.state.limit_menu_stands(), reset) {
+                (true, Some(when)) => olo_kit::tr!("Its menu needs you: out of quota till {}", when),
+                (true, None) => olo_kit::tr!("Its menu needs you: out of quota").to_owned(),
+                (false, Some(when)) => olo_kit::tr!("Out of quota till {}", when),
+                (false, None) => olo_kit::tr!("Out of quota ({})", provider),
+            }
+        }
         AgentState::AuthExpired { provider, .. } => olo_kit::tr!("Signed out ({})", provider),
         AgentState::ResumeMismatch { .. } => olo_kit::words::tr("Resumed another conversation").into(),
         // (A start waiting by the clock, for Codex to let go of its conversation: when.)
@@ -9454,6 +9446,21 @@ mod tree_rows {
 
     fn agent(handle: &str, state: AgentState) -> AgentView {
         serde_json::from_value(serde_json::json!({ "agent_id": handle, "handle": handle, "tree_id": "t", "cli": CliKind::Claude, "cwd": "/var/tmp", "state": state, "updated_at": 0 })).unwrap()
+    }
+
+    #[test]
+    fn quota_reset_uses_the_local_clock_when_the_provider_also_gives_an_instant() {
+        let state = |reset_at| AgentState::QuotaExhausted {
+            provider: "codex".into(),
+            account: None,
+            reset_at,
+            detail: "Resets Dec 18, 3:21 PM (UTC)".into(),
+            dialog: None,
+        };
+        use chrono::TimeZone as _;
+        let at = chrono::Utc.with_ymd_and_hms(2026, 12, 18, 15, 21, 0).unwrap().timestamp();
+        assert_eq!(reset_ahead(&state(Some(at * 1000)), at, true), Some(olo_kit::when::time(at, true)));
+        assert_eq!(reset_ahead(&state(None), at, true).as_deref(), Some("Dec 18, 3:21 PM (UTC)"));
     }
 
     #[test]

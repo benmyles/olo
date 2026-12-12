@@ -608,8 +608,8 @@ impl ArmadaApp {
             footer = footer.child(Button::new(self.remove_vault_label()).enabled(has_item && idle).on_click(cx.msg(Msg::RemoveSelectedVaultItem)));
         }
         footer = footer.child(div().flex_1().min_w_0());
-        if avail_w >= 820.0 {
-            footer = footer.child(StringView::new(olo_kit::tr!("Updated {}", self.last_updated)).small(true).beside(style::PLAIN_SIZE).dim(true).height(m::LABEL_ROW));
+        if avail_w >= 820.0 && let Some(at) = self.last_updated {
+            footer = footer.child(StringView::new(olo_kit::tr!("Updated {}", crate::hhmm(at))).small(true).beside(style::PLAIN_SIZE).dim(true).height(m::LABEL_ROW));
         }
         if avail_w >= 700.0 {
             footer = footer.child(Button::new("Refresh").on_click(cx.listener(|this, _, cx| this.refresh_live(cx))));

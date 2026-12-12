@@ -114,7 +114,7 @@ pub struct ActivityPane {
     pub saving: Option<Saving>,
     pub saved: Saved,
     /// When the list was last answered ("Checked 14:02").
-    pub checked: String,
+    pub checked: Option<chrono::NaiveTime>,
     /// A list asked for and not answered; another wanted once it is; one due to be asked.
     pub asking: bool,
     pub again: bool,
@@ -166,7 +166,7 @@ impl ActivityPane {
             confirm: None,
             saving: None,
             saved: Saved::load_at(saved_at),
-            checked: String::new(),
+            checked: None,
             asking: false,
             again: false,
             due: false,
@@ -604,7 +604,7 @@ impl ArmadaApp {
     /// front, seen.
     fn activity_took(&mut self, mut page: ActivityPage, past: bool, cx: &mut Cx<Self>) {
         let pane = &mut self.activity;
-        pane.checked = crate::current_hhmm();
+        pane.checked = Some(chrono::Local::now().time());
         // (Nothing listed from part of the host's history, nor taken for listed: what was
         // done while it was read is no burst of notes after.)
         pane.reading = page.reading;
@@ -1334,7 +1334,7 @@ impl ArmadaApp {
         let mut footer = div().flex().flex_row().items_center().gap(px(m::TIGHT)).w_full().flex_shrink_0();
         let save_label = if unsaved_files > 1 { olo_kit::words::count(unsaved_files as u64, "Save {n} File", "Save {n} Files") } else { olo_kit::tr!("Save").to_owned() };
         let save_default = unsaved_files > 0 && idle && self.page_default();
-        let checked = (!self.activity.checked.is_empty()).then(|| olo_kit::tr!("Checked {}", self.activity.checked));
+        let checked = self.activity.checked.map(|at| olo_kit::tr!("Checked {}", crate::hhmm(at)));
         let (archive, archive_tip) = if archived { ("Unarchive", "Back to the list and its count.") } else { ("Archive", "Out of the list and the tab’s count, for you alone: under Archived.") };
         // (What else the footer holds, in the order it gives way as the page narrows: the
         // time checked, then each button, every one only where it fits whole beside Save and
@@ -1827,7 +1827,7 @@ mod tests {
             app.tab = MainTab::Activity;
             app.activity.items = (1..=3).map(|seq| ActivityItem { line: format!("Line {seq} of what passed"), ..item(seq) }).collect();
             app.activity.listed = true;
-            app.activity.checked = "10:10 PM".into();
+            app.activity.checked = chrono::NaiveTime::from_hms_opt(22, 10, 0);
             // (Counts on two other tabs: the tabs fold in a page as wide as the footer's last
             // parts come at only with them.)
             app.activity.pins_new = (0..999).map(|i| olo_armada_proto::activity::PinNew { name: format!("pin-{i}"), added: true, seqs: Vec::new() }).collect();
@@ -1837,7 +1837,7 @@ mod tests {
             app.side_pane.set_collapsed(true);
             cx.invalidate();
         });
-        let checked = olo_kit::tr!("Checked {}", "10:10 PM");
+        let checked = olo_kit::tr!("Checked {}", crate::hhmm(chrono::NaiveTime::from_hms_opt(22, 10, 0).unwrap()));
         let labels = ["Save", "Save All", "Open", "Show in Folder", "Archive", "Remove File…"].map(olo_kit::words::tr);
         // (The footer's parts as drawn, left to right: its buttons, on Save's line, and the
         // time checked.)

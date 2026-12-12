@@ -853,7 +853,7 @@ impl ArmadaApp {
             }
         }
 
-        let checked = (!self.last_updated.is_empty()).then(|| olo_kit::tr!("Updated {}", self.last_updated));
+        let checked = self.last_updated.map(|at| olo_kit::tr!("Updated {}", crate::hhmm(at)));
         let mut footer = div().flex().flex_row().items_center().justify_end().gap(px(m::SPACING)).w_full().flex_shrink_0();
         if let Some(checked) = checked {
             footer = footer.child(StringView::new(checked).small(true).beside(style::PLAIN_SIZE).dim(true).height(m::LABEL_ROW));
