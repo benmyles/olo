@@ -292,6 +292,7 @@ dependencies = [
  "olo-crash",
  "olo-hvif",
  "olo-images",
+ "olo-interface",
  "olo-kit-base",
  "olo-palm",
  "olo-protocol",

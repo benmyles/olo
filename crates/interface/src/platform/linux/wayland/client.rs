@@ -2582,11 +2582,8 @@ impl Dispatch<wl_data_device::WlDataDevice, ()> for WaylandClientStatePtr {
                             move |data: Vec<u8>| crate::Dropped { target: accept.target.clone(), mime: accept.mime.clone(), data, action, position, types: types.clone(), from_us };
                         if from_us {
                             let data = state.drag_out.as_ref().and_then(|out| out.types.iter().find(|(t, _)| *t == mime)).map(|(_, d)| d.to_vec()).unwrap_or_default();
-                            // Finish the offer, as the path for other
-                            // programs' drops does. app_server cancels a drag
-                            // whose offer is destroyed unfinished, so this
-                            // program's own `dnd::start` heard a drop on one
-                            // of its windows as a cancel (no action).
+                            // Destroying an unfinished offer cancels the drag,
+                            // even when the target read its own data.
                             if data_offer.version() >= 3 {
                                 data_offer.finish();
                             }
