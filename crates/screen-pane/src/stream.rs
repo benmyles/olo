@@ -3809,11 +3809,31 @@ mod tests {
         history_opens: AtomicUsize,
         export_opens: AtomicUsize,
         plan: Mutex<VecDeque<Result<UnixStream, String>>>,
-        history_plan: Mutex<VecDeque<Result<UnixStream, String>>>,
+        history_plan: Mutex<VecDeque<LiveStream>>,
         export_plan: Mutex<VecDeque<LiveStream>>,
         export_args: Mutex<Vec<(String, Vec<String>)>>,
         cmd_plan: Mutex<VecDeque<Result<CommandOutput, String>>>,
         cmd_calls: Mutex<Vec<Vec<String>>>,
+    }
+
+    /// The reader asks the socket for more only after consuming the prefix.
+    fn stream_with_prefix(data: Vec<u8>) -> (LiveStream, UnixStream, Receiver<()>) {
+        struct Waiting(UnixStream, Option<std::sync::mpsc::Sender<()>>);
+        impl Read for Waiting {
+            fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+                if let Some(tx) = self.1.take() {
+                    let _ = tx.send(());
+                }
+                self.0.read(buf)
+            }
+        }
+
+        let (tx, rx) = channel();
+        let (sock, host) = UnixStream::pair().unwrap();
+        let reader = io::Cursor::new(data).chain(Waiting(sock.try_clone().unwrap(), Some(tx)));
+        let closer = sock.try_clone().unwrap();
+        let stream = LiveStream::with_cancel(reader, sock, move || closer.shutdown(Shutdown::Both).unwrap());
+        (stream, host, rx)
     }
 
     impl MockOpener {
@@ -3857,10 +3877,22 @@ mod tests {
                 let (c, h) = UnixStream::pair().expect("socketpair");
                 let _ = h.set_read_timeout(Some(Duration::from_secs(5)));
                 let _ = h.set_write_timeout(Some(Duration::from_secs(5)));
-                m.history_plan.lock().unwrap().push_back(Ok(c));
+                m.history_plan.lock().unwrap().push_back(m.open_sock(c).unwrap());
                 hosts.push(h);
             }
             (Arc::new(m), hosts)
+        }
+
+        fn stage_snapshot(&self, chunks: &[HistoryMsg]) -> (UnixStream, Receiver<()>) {
+            let mut data = Vec::new();
+            for chunk in chunks {
+                write_history_msg(&mut data, chunk).unwrap();
+            }
+            let (stream, host, waiting) = stream_with_prefix(data);
+            host.set_read_timeout(Some(crate::test_wait::HANG_GUARD)).unwrap();
+            host.set_write_timeout(Some(crate::test_wait::HANG_GUARD)).unwrap();
+            self.history_plan.lock().unwrap().push_back(stream);
+            (host, waiting)
         }
 
         fn with_export_hosts(count: usize) -> (Arc<MockOpener>, Vec<UnixStream>) {
@@ -3924,8 +3956,7 @@ mod tests {
                 return Err("cancelled".into());
             }
             self.history_opens.fetch_add(1, Ordering::AcqRel);
-            let sock = self.history_plan.lock().unwrap().pop_front().unwrap_or_else(|| Err("no more mock history streams".into()))?;
-            self.open_sock(sock)
+            self.history_plan.lock().unwrap().pop_front().ok_or_else(|| "no more mock history streams".into())
         }
 
         fn open_export(&self, name: &str, args: &[String], cancelled: Arc<AtomicBool>) -> Result<LiveStream, String> {
@@ -3948,6 +3979,21 @@ mod tests {
 
     fn recv_within<T>(rx: &Receiver<T>, label: &str) -> T {
         rx.recv_timeout(Duration::from_secs(5)).unwrap_or_else(|e| panic!("timed out waiting for {label}: {e}"))
+    }
+
+    // A status can replace an earlier status. It cannot replace a picture
+    // or a control grant. Read the very next event before sending anything else.
+    fn expect_marker(host: &mut UnixStream, events: &Receiver<LiveEvent>, marker: &str) {
+        write_server_msg(host, &ServerMsg::Status(StreamStatus { message: marker.into(), reconnecting: false, error: false })).unwrap();
+        let next = events.recv_timeout(crate::test_wait::HANG_GUARD).expect("waiting for the marker");
+        assert!(matches!(next, LiveEvent::Status(LiveStatus::Message(m)) if m == marker), "unexpected event instead of the marker {marker}");
+    }
+
+    // The history reader calls back on its own thread. When it asks for
+    // the next message, it has finished processing every staged chunk.
+    fn assert_staged(waiting: Receiver<()>, events: &Receiver<HistoryEvent>) {
+        waiting.recv_timeout(crate::test_wait::HANG_GUARD).expect("waiting for the history reader");
+        assert!(matches!(events.try_recv(), Err(std::sync::mpsc::TryRecvError::Empty)), "history published before SnapshotDone");
     }
 
     // ---- Step 3b live tests ------------------------------------------------
@@ -4015,28 +4061,19 @@ mod tests {
 
     #[test]
     fn three_frames_while_busy_show_only_the_last() {
-        let (opener, mut hosts) = MockOpener::with_hosts(1);
+        let (opener, mut hosts) = MockOpener::with_host_timeout(1, crate::test_wait::HANG_GUARD);
         let mut host = hosts.remove(0);
         let src = StreamScreenSource::new(remote_info("qa"), opener);
 
-        let gate = Arc::new((Mutex::new(false), Condvar::new()));
-        let gate_cb = gate.clone();
-        let (entered_tx, entered_rx) = channel();
-        let (shots_tx, shots_rx) = channel();
-        let seen_first = AtomicBool::new(false);
-
+        let (resume, wait) = channel();
+        let first = Mutex::new(Some(wait));
+        let (tx, rx) = channel();
         let handle = src.watch_live(
             Vec::new(),
             Box::new(move |ev| {
-                if let LiveEvent::Rgba(shot) = ev {
-                    let _ = shots_tx.send(shot);
-                    if !seen_first.swap(true, Ordering::AcqRel) {
-                        let _ = entered_tx.send(());
-                        let mut open = gate_cb.0.lock().unwrap();
-                        while !*open {
-                            open = gate_cb.1.wait(open).unwrap();
-                        }
-                    }
+                let _ = tx.send(ev);
+                if let Some(wait) = first.lock().unwrap().take() {
+                    wait.recv_timeout(crate::test_wait::HANG_GUARD).expect("resume frame delivery");
                 }
             }),
         );
@@ -4044,7 +4081,7 @@ mod tests {
         let f1 = solid_frame(64, 64, [10, 10, 10, 255]);
         write_server_msg(&mut host, &ServerMsg::Frame { seq: 1, delta: encode_delta(&f1, None, TileEncoding::PackedStream, 1).unwrap().encode_bytes() }).unwrap();
         assert_eq!(read_client_msg(&mut host).unwrap(), Some(ClientMsg::Ack { seq: 1 }));
-        recv_within(&entered_rx, "callback entered on frame 1");
+        assert!(matches!(rx.recv_timeout(crate::test_wait::HANG_GUARD).unwrap(), LiveEvent::Rgba(shot) if shot.rgba == f1.rgba));
 
         let f2 = solid_frame(64, 64, [20, 20, 20, 255]);
         let f3 = solid_frame(64, 64, [30, 30, 30, 255]);
@@ -4055,15 +4092,9 @@ mod tests {
             assert_eq!(read_client_msg(&mut host).unwrap(), Some(ClientMsg::Ack { seq }));
         }
 
-        {
-            *gate.0.lock().unwrap() = true;
-            gate.1.notify_all();
-        }
-        let s1 = recv_within(&shots_rx, "first shot");
-        assert_eq!(s1.rgba, f1.rgba);
-        let s_last = recv_within(&shots_rx, "latest shot");
-        assert_eq!(s_last.rgba, f4.rgba);
-        assert!(shots_rx.recv_timeout(Duration::from_millis(80)).is_err());
+        resume.send(()).unwrap();
+        assert!(matches!(rx.recv_timeout(crate::test_wait::HANG_GUARD).unwrap(), LiveEvent::Rgba(shot) if shot.rgba == f4.rgba));
+        expect_marker(&mut host, &rx, "after busy frames");
 
         drop(handle);
     }
@@ -4187,7 +4218,7 @@ mod tests {
 
     #[test]
     fn dropped_mid_frame_reconnects_and_awaits_keyframe() {
-        let (opener, mut hosts) = MockOpener::with_hosts(2);
+        let (opener, mut hosts) = MockOpener::with_host_timeout(2, crate::test_wait::HANG_GUARD);
         let mut host1 = hosts.remove(0);
         let mut host2 = hosts.remove(0);
         let src = StreamScreenSource::with_reconnect(remote_info("qa"), opener.clone(), ReconnectPolicy { delays: vec![Duration::from_millis(15), Duration::from_millis(30)] });
@@ -4215,7 +4246,7 @@ mod tests {
         assert!(!delta_only.keyframe);
         write_server_msg(&mut host2, &ServerMsg::Frame { seq: 1, delta: delta_only.encode_bytes() }).unwrap();
         assert_eq!(read_client_msg(&mut host2).unwrap(), Some(ClientMsg::Ack { seq: 1 }));
-        assert!(ev_rx.recv_timeout(Duration::from_millis(60)).is_err(), "non-keyframe after reconnect must not produce a picture");
+        expect_marker(&mut host2, &ev_rx, "after delta");
 
         let f2 = solid_frame(64, 64, [44, 55, 66, 255]);
         write_server_msg(&mut host2, &ServerMsg::Frame { seq: 2, delta: encode_delta(&f2, None, TileEncoding::PackedStream, 1).unwrap().encode_bytes() }).unwrap();
@@ -4429,8 +4460,11 @@ mod tests {
 
     #[test]
     fn history_actions_appended_in_pieces_reset_and_index_grown() {
-        let (opener, mut hosts) = MockOpener::with_history_hosts(1);
-        let mut host = hosts.remove(0);
+        let opener = Arc::new(MockOpener::empty());
+        let (mut host, waiting) = opener.stage_snapshot(&[
+            HistoryMsg::Actions { reset: true, lines: vec![action_line(1_000, 20, "start", &[]), action_line(2_000, 15, "click", &["--name", "Save"])] },
+            HistoryMsg::Index { reset: true, last_size: Some((1440, 900)), frames: vec![HistoryFrameMark { at: 1_000, key: true }, HistoryFrameMark { at: 2_000, key: false }] },
+        ]);
         let src = StreamScreenSource::new(remote_info("qa"), opener);
         assert!(src.lazy_history());
 
@@ -4439,14 +4473,7 @@ mod tests {
             let _ = tx.send(ev);
         }));
 
-        // Initial snapshot: 2 actions + 2 frame marks + SnapshotDone commits together.
-        write_history_msg(&mut host, &HistoryMsg::Actions { reset: true, lines: vec![action_line(1_000, 20, "start", &[]), action_line(2_000, 15, "click", &["--name", "Save"])] }).unwrap();
-        write_history_msg(
-            &mut host,
-            &HistoryMsg::Index { reset: true, last_size: Some((1440, 900)), frames: vec![HistoryFrameMark { at: 1_000, key: true }, HistoryFrameMark { at: 2_000, key: false }] },
-        )
-        .unwrap();
-        assert!(rx.recv_timeout(Duration::from_millis(40)).is_err(), "snapshot must wait for SnapshotDone");
+        assert_staged(waiting, &rx);
         write_history_msg(&mut host, &HistoryMsg::SnapshotDone { actions_gen: 1, index_gen: 1 }).unwrap();
         match recv_within(&rx, "initial snapshot") {
             HistoryEvent::Loaded { actions, texts, reset, frames, .. } => {
@@ -4892,25 +4919,13 @@ mod tests {
         // Cancel when the download asks for the next message after a chunk.
         // The host sends no more progress and keeps its end open until EOF.
         {
-            struct Waiting(UnixStream, std::sync::mpsc::Sender<()>);
-            impl Read for Waiting {
-                fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-                    let _ = self.1.send(());
-                    self.0.read(buf)
-                }
-            }
-
             let out_w = out.clone();
             crate::test_wait::guarded(move || {
                 let mut data = Vec::new();
                 write_export_msg(&mut data, &ExportMsg::Progress { done: 1.0 }).unwrap();
                 write_export_msg(&mut data, &ExportMsg::Meta(ExportMeta { bytes: 65_536, frames: 20, encoded: 10, encoder: "cpu".into(), size: (640, 480) })).unwrap();
                 write_export_msg(&mut data, &ExportMsg::Chunk(vec![42u8; 1024])).unwrap();
-                let (tx, rx) = channel();
-                let (sock, mut host) = UnixStream::pair().unwrap();
-                let reader = io::Cursor::new(data).chain(Waiting(sock.try_clone().unwrap(), tx));
-                let closer = sock.try_clone().unwrap();
-                let stream = LiveStream::with_cancel(reader, sock, move || closer.shutdown(Shutdown::Both).unwrap());
+                let (stream, mut host, rx) = stream_with_prefix(data);
                 let opener = Arc::new(MockOpener::empty());
                 opener.export_plan.lock().unwrap().push_back(stream);
                 let src = StreamScreenSource::new(remote_info("qa"), opener);
@@ -4934,28 +4949,29 @@ mod tests {
         // 1. Finding #50: multi-chunk reconnect actions snapshot (2 chunks) matches
         //    delivered prefix across chunks without resetting, appending only new tail.
         {
-            let (opener, mut hosts) = MockOpener::with_history_hosts(2);
+            let (opener, mut hosts) = MockOpener::with_history_hosts(1);
             let mut host1 = hosts.remove(0);
-            let mut host2 = hosts.remove(0);
+            let lines: Vec<String> = (1..=6).map(|i| action_line(i * 1_000, 10, "click", &[&i.to_string()])).collect();
+            // Replay the existing actions in two chunks with two new actions.
+            // The new index generation must reset the index even at the same timestamp.
+            let (mut host2, waiting) = opener.stage_snapshot(&[
+                HistoryMsg::Actions { reset: true, lines: lines[0..2].to_vec() },
+                HistoryMsg::Actions { reset: false, lines: lines[2..6].to_vec() },
+                HistoryMsg::Index { reset: true, last_size: Some((640, 480)), frames: vec![HistoryFrameMark { at: 1_000, key: true }] },
+            ]);
             let src = StreamScreenSource::with_reconnect(remote_info("qa"), opener, ReconnectPolicy { delays: vec![Duration::from_millis(10)] });
             let (tx, rx) = channel();
             let handle = src.follow_history(Box::new(move |ev| {
                 let _ = tx.send(ev);
             }));
 
-            let lines: Vec<String> = (1..=6).map(|i| action_line(i * 1_000, 10, "click", &[&i.to_string()])).collect();
             write_history_msg(&mut host1, &HistoryMsg::Actions { reset: true, lines: lines[0..4].to_vec() }).unwrap();
             write_history_msg(&mut host1, &HistoryMsg::Index { reset: true, last_size: Some((640, 480)), frames: vec![HistoryFrameMark { at: 1_000, key: true }] }).unwrap();
             write_history_msg(&mut host1, &HistoryMsg::SnapshotDone { actions_gen: 1, index_gen: 1 }).unwrap();
             let _ = recv_within(&rx, "init snapshot");
 
-            // Drop conn 1; conn 2 replays the 4 existing actions in TWO chunks (2 + 2) plus 2 new ones!
             drop(host1);
-            write_history_msg(&mut host2, &HistoryMsg::Actions { reset: true, lines: lines[0..2].to_vec() }).unwrap();
-            write_history_msg(&mut host2, &HistoryMsg::Actions { reset: false, lines: lines[2..6].to_vec() }).unwrap();
-            // Finding #40: new `index_gen` with IDENTICAL timestamp must STILL emit index_reset: true!
-            write_history_msg(&mut host2, &HistoryMsg::Index { reset: true, last_size: Some((640, 480)), frames: vec![HistoryFrameMark { at: 1_000, key: true }] }).unwrap();
-            assert!(rx.recv_timeout(Duration::from_millis(40)).is_err(), "multi-chunk reconnect must wait for SnapshotDone");
+            assert_staged(waiting, &rx);
             write_history_msg(&mut host2, &HistoryMsg::SnapshotDone { actions_gen: 1, index_gen: 2 }).unwrap();
 
             match recv_within(&rx, "multi-chunk reconnect tail + index_reset") {
@@ -5299,7 +5315,7 @@ mod tests {
     #[test]
     fn review2_host_wire_control_state_warning_frame_error_and_snapshot_done() {
         // Live wire: MSG_CONTROL_STATE (0x04) + MSG_WARNING (0x05).
-        let (opener, mut hosts) = MockOpener::with_hosts(1);
+        let (opener, mut hosts) = MockOpener::with_host_timeout(1, crate::test_wait::HANG_GUARD);
         let mut host = hosts.remove(0);
         let src = Arc::new(StreamScreenSource::new(remote_info("qa"), opener));
         let (ev_tx, ev_rx) = channel();
@@ -5323,7 +5339,7 @@ mod tests {
         };
         // Stale/wrong seq grant must be ignored and must NOT unlock control or input.
         write_server_msg(&mut host, &ServerMsg::Control { held: true, seq: take_seq + 99, reason: None }).unwrap();
-        assert!(ev_rx.recv_timeout(Duration::from_millis(40)).is_err(), "mismatched seq must not grant control");
+        expect_marker(&mut host, &ev_rx, "after stale grant");
         assert!(!src.info().controlled);
 
         // Exact seq grants control.
@@ -5430,25 +5446,23 @@ mod tests {
 
     #[test]
     fn follow_wire_multichunk_history_oversized_last_size_none_and_index_gen_reset() {
-        let (opener, mut hosts) = MockOpener::with_history_hosts(1);
-        let mut host = hosts.remove(0);
+        let opener = Arc::new(MockOpener::empty());
+        let l0 = action_line(1_000, 10, "start", &[]);
+        let l1 = r#"{"at":0,"ms":0,"kind":"oversized","args":[]}"#.to_owned();
+        let l2 = action_line(3_000, 15, "click", &["--name", "Save"]);
+        let (mut host, waiting) = opener.stage_snapshot(&[
+            HistoryMsg::Actions { reset: true, lines: vec![l0, l1] },
+            HistoryMsg::Actions { reset: false, lines: vec![l2] },
+            HistoryMsg::Index { reset: true, last_size: Some((1280, 720)), frames: vec![HistoryFrameMark { at: 1_000, key: true }] },
+            HistoryMsg::Index { reset: false, last_size: None, frames: vec![HistoryFrameMark { at: 3_000, key: false }] },
+        ]);
         let src = Arc::new(StreamScreenSource::new(remote_info("qa"), opener));
         let (tx, rx) = channel();
         let handle = src.follow_history(Box::new(move |ev| {
             let _ = tx.send(ev);
         }));
 
-        // Multi-chunk initial snapshot: 2 Actions chunks (including an oversized placeholder at index 1)
-        // + 2 Index chunks with `last_size: None` -> nothing emitted until SnapshotDone!
-        let l0 = action_line(1_000, 10, "start", &[]);
-        let l1 = r#"{"at":0,"ms":0,"kind":"oversized","args":[]}"#.to_owned();
-        let l2 = action_line(3_000, 15, "click", &["--name", "Save"]);
-        write_history_msg(&mut host, &HistoryMsg::Actions { reset: true, lines: vec![l0, l1] }).unwrap();
-        write_history_msg(&mut host, &HistoryMsg::Actions { reset: false, lines: vec![l2] }).unwrap();
-        write_history_msg(&mut host, &HistoryMsg::Index { reset: true, last_size: Some((1280, 720)), frames: vec![HistoryFrameMark { at: 1_000, key: true }] }).unwrap();
-        write_history_msg(&mut host, &HistoryMsg::Index { reset: false, last_size: None, frames: vec![HistoryFrameMark { at: 3_000, key: false }] }).unwrap();
-        assert!(rx.recv_timeout(Duration::from_millis(50)).is_err(), "must stage all chunks until SnapshotDone");
-
+        assert_staged(waiting, &rx);
         write_history_msg(&mut host, &HistoryMsg::SnapshotDone { actions_gen: 1, index_gen: 1 }).unwrap();
         match recv_within(&rx, "multi-chunk initial snapshot") {
             HistoryEvent::Loaded { actions, texts, reset, index_reset, frames } => {
@@ -5544,7 +5558,7 @@ mod tests {
         let mut live_host = live_hosts.remove(0);
         let (hc, mut hist_host) = UnixStream::pair().unwrap();
         let _ = hist_host.set_read_timeout(Some(Duration::from_secs(5)));
-        legacy_opener.history_plan.lock().unwrap().push_back(Ok(hc));
+        legacy_opener.history_plan.lock().unwrap().push_back(legacy_opener.open_sock(hc).unwrap());
         let (ec, mut exp_host) = UnixStream::pair().unwrap();
         let _ = exp_host.set_read_timeout(Some(Duration::from_secs(5)));
         legacy_opener.export_plan.lock().unwrap().push_back(legacy_opener.open_sock(ec).unwrap());
