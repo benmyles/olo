@@ -530,9 +530,25 @@ impl Hub {
 
     fn handle_args(&mut self, args: &[String]) {
         let mut opened = false;
+        let mut trash = Vec::new();
         let mut left = args.iter();
         while let Some(a) = left.next() {
             match a.as_str() {
+                // Another program's Move to Trash (`olo_kit_base::tracker::
+                // trash`: the Shelf's Trash), one job for all of them.
+                "--trash" => {
+                    trash.extend(left.next().map(PathBuf::from).filter(|p| p.is_absolute()));
+                    opened = true;
+                }
+                // Another program's Empty Trash: asked over the Trash's
+                // window.
+                "--empty-trash" => {
+                    let id = self.open_folder(&fs::trash_files());
+                    if let Some(f) = self.folder(id) {
+                        f.messenger().send(FolderMsg::AskEmptyTrash);
+                    }
+                    opened = true;
+                }
                 "--find" => {
                     self.open_find();
                     opened = true;
@@ -565,6 +581,9 @@ impl Hub {
                     opened = true;
                 }
             }
+        }
+        if !trash.is_empty() {
+            self.start_job(ops::Kind::Trash, trash, None, None);
         }
         if !opened && !args.iter().any(|a| a == "--desktop" || a == FILE_MANAGER_ARG) {
             self.open_folder(&fs::home());

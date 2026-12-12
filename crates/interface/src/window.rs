@@ -520,6 +520,14 @@ fn clocks_began() -> Instant {
     *BEGAN.get_or_init(Instant::now)
 }
 
+/// The moment now on the windows' clock (`Painter::moment`'s), for a
+/// view starting something that moves: kept as when it began, and drawn
+/// by how far `Painter::moment` has gone past it (the Shelf sliding away,
+/// its icons easing back to their size).
+pub fn moment_now() -> Duration {
+    clocks_began().elapsed()
+}
+
 impl Clock {
     fn new() -> Clock {
         let moment = clocks_began().elapsed();
@@ -2489,6 +2497,15 @@ impl<'a> WindowCx<'a> {
     /// corner or edge of its display, without being opened again.
     pub fn set_layer_place(&self, anchor: (bool, bool, bool, bool), exclusive_zone: i32) {
         self.on_display(move |window| window.set_layer_place(anchor, exclusive_zone));
+    }
+
+    /// Where the window takes the pointer, in points from its top left
+    /// (None: all of it). The pointer passes through the rest to what is
+    /// under it: the Shelf's surface is as tall as an icon grown under the
+    /// pointer, and only its shelf and the icons take clicks. Each
+    /// rectangle is grown out to whole points.
+    pub fn set_input_region(&self, region: Option<Vec<Bounds<Pixels>>>) {
+        self.on_display(move |window| window.set_input_region(region));
     }
 
     /// A layer surface takes the keyboard, or doesn't (a strip of

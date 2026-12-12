@@ -338,6 +338,9 @@ pub enum FolderMsg {
     /// Goes to a folder in this window (a link opened here found one:
     /// `fs::open_files`).
     GoTo(PathBuf),
+    /// Empty Trash, asked over this window (another program's, such as
+    /// the Shelf's: `olo-tracker --empty-trash`).
+    AskEmptyTrash,
     /// Something it shows that isn't its own changed (Undo's name, the
     /// places, a backup's marks, a thumbnail): shown again.
     Refresh,
@@ -3522,6 +3525,7 @@ impl View for FolderWin {
             FolderMsg::Leftovers(left) => crate::say_leftovers(cx, left),
             FolderMsg::CameFrom(from) => self.came_from(from),
             FolderMsg::GoTo(path) => self.go_to(path, None, cx),
+            FolderMsg::AskEmptyTrash => crate::confirm_empty_trash(cx, self.id),
             FolderMsg::Refresh => {}
             FolderMsg::Step(d) => {
                 if let Some(e) = self.step_selection(d) {

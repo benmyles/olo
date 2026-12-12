@@ -742,7 +742,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             Request::DesktopActivationToken { app } => {
                 // Only a launcher we know can identify a child. Keep the
                 // receipt on the connection that asked for this token.
-                let launcher = conn.peer_is_one_of(&["olo-deskbar", "olo-palette", "olo-tracker", "olo-open"]);
+                let launcher = conn.peer_is_one_of(&["olo-deskbar", "olo-palette", "olo-tracker", "olo-open", "olo-shelf"]);
                 let entry = launcher.then(|| app.id.clone());
                 let token = self.issue_activation_token(Some((app, launcher)));
                 *conn.launch.borrow_mut() = entry.map(crate::state::LaunchReceipt::new);

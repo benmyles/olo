@@ -21,7 +21,7 @@ use olo_protocol::Settings;
 
 use crate::{
     PanelView, about, ai, airplay, airpods, appearance, backup, bluetooth, datetime, default_apps, deskbar, display, form::Ui, integrations, keyboard, network, notifications, performance, phone,
-    power, prefs, rex, screensaver, security, services, sound, terminal, themes, touchpad, tracker, windows, workspaces,
+    power, prefs, rex, screensaver, security, services, shelf, sound, terminal, themes, touchpad, tracker, windows, workspaces,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -56,6 +56,8 @@ pub enum Panel {
     Security,
     /// The session's services: how each stands, restarted, stopped.
     Services,
+    /// The Shelf (`olo-shelf`): its own file, `shelf.json`.
+    Shelf,
     Sound,
     Terminal,
     Themes,
@@ -252,6 +254,7 @@ impl Panel {
         Panel::ScreenSaver,
         Panel::Security,
         Panel::Services,
+        Panel::Shelf,
         Panel::Sound,
         Panel::Themes,
         Panel::Touchpad,
@@ -451,6 +454,7 @@ impl Panel {
             Panel::DefaultApps => "default-apps",
             Panel::Deskbar => "deskbar",
             Panel::Display => "display",
+            Panel::Shelf => "shelf",
             Panel::Integrations => "integrations",
             Panel::Keyboard => "keyboard",
             Panel::Language => "language",
@@ -497,6 +501,7 @@ impl Panel {
             Panel::DateTime => "Date & Time",
             Panel::DefaultApps => "Default Apps",
             Panel::Deskbar => "Deskbar",
+            Panel::Shelf => "Shelf",
             Panel::Display => "Display",
             Panel::Integrations => "Integrations",
             Panel::Keyboard => "Keyboard",
@@ -562,6 +567,7 @@ impl Panel {
             // which needs the image model's key.)
             Panel::Deskbar => "deskbar",
             Panel::Display => "display",
+            Panel::Shelf => "shelf",
             Panel::Integrations => "integrations",
             Panel::Keyboard => "keyboard",
             Panel::Language => "language",
@@ -645,6 +651,7 @@ impl Panel {
             // (As tall as its page in Token Pool's pane, which wraps more:
             // 686 with "List running applications", 718 in German.)
             Panel::Deskbar => (760, 718),
+            Panel::Shelf => (440, 300),
             // With its panel beside it: what it is, how Olo draws for it
             // and why. Leave room for both columns after their translated
             // labels, and let the height follow the display's rows.
@@ -717,6 +724,7 @@ impl Panel {
                 | Panel::Backup
                 | Panel::Integrations
                 | Panel::DefaultApps
+                | Panel::Shelf
         )
     }
 
@@ -738,6 +746,7 @@ impl Panel {
                 | Panel::Backup
                 | Panel::Integrations
                 | Panel::DefaultApps
+                | Panel::Shelf
         )
     }
 
@@ -793,6 +802,7 @@ impl Panel {
             // English. Said where they're pressed: `reset_pressed`.)
             Panel::Language => settings.language = from.language.clone(),
             Panel::Deskbar => settings.deskbar = from.deskbar.clone(),
+            Panel::Shelf => {}
             Panel::Power => settings.power = from.power.clone(),
             Panel::ScreenSaver => settings.screen_saver = from.screen_saver.clone(),
             Panel::Security => settings.security = from.security.clone(),
@@ -845,6 +855,7 @@ pub enum State {
     DateTime(Box<datetime::State>),
     DefaultApps(Box<default_apps::State>),
     Deskbar(Box<deskbar::State>),
+    Shelf(Box<shelf::State>),
     Network(Box<network::State>),
     Notifications(Box<notifications::State>),
     Performance(Box<performance::State>),
@@ -874,6 +885,7 @@ impl State {
             Panel::DateTime => State::DateTime(Box::new(datetime::State::new(cx))),
             Panel::DefaultApps => State::DefaultApps(Box::new(default_apps::State::new(cx))),
             Panel::Deskbar => State::Deskbar(Box::new(deskbar::State::new(cx))),
+            Panel::Shelf => State::Shelf(Box::new(shelf::State::new())),
             Panel::Themes => State::Themes(Box::new(themes::State::new())),
             Panel::Network => State::Network(Box::new(network::State::new(cx))),
             Panel::Notifications => State::Notifications(Box::new(notifications::State::new(cx))),
@@ -974,6 +986,7 @@ pub fn render(v: &mut PanelView, cx: &mut Cx<PanelView>) -> Element {
                 (Panel::DateTime, State::DateTime(st)) => datetime::ui(&mut ui, st),
                 (Panel::DefaultApps, State::DefaultApps(st)) => default_apps::ui(&mut ui, st),
                 (Panel::Deskbar, State::Deskbar(st)) => deskbar::ui(&mut ui, st),
+                (Panel::Shelf, State::Shelf(st)) => shelf::ui(&mut ui, st),
                 (Panel::Network, State::Network(st)) => network::ui(&mut ui, st),
                 (Panel::Notifications, State::Notifications(st)) => notifications::ui(&mut ui, st),
                 (Panel::Performance, State::Performance(st)) => performance::ui(&mut ui, st),

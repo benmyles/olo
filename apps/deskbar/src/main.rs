@@ -56,7 +56,7 @@ use olo_kit::{
 use olo_protocol::deskbar::Spot;
 use olo_protocol::{Client, DisplayWorkspace, Event, KeyboardProfile, NoteApp, OutputInfo, Reply, Request, WindowInfo, WindowingMode, shortcuts};
 use olo_xdg::{
-    apps::{APP_PANES, OUR_APPS, PREFERENCE_PANELS, our_app, preference_panes},
+    apps::{APP_PANES, OUR_APPS, PREFERENCE_PANELS, new_window_app, our_app, preference_panes},
     desktop_entry::{self, DesktopEntry},
     open::Handler,
 };
@@ -2215,10 +2215,6 @@ fn on_a_screen(what: &Chosen) -> Option<(olo_kit::moving::RunningScreen, String,
         }
     }
     None
-}
-
-fn new_window_app(app_id: &str) -> bool {
-    app_id.strip_prefix("olo.").is_some_and(|rest| olo_xdg::apps::NEW_WINDOW.contains(&format!("olo-{rest}").as_str()))
 }
 
 /// Show beside each of the Olo menu's commands that app_server also has

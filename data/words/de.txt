@@ -905,6 +905,9 @@ Zeile darüber einfügen
 Add Row Below
 Zeile darunter einfügen
 
+Add Spacer
+Abstandhalter hinzufügen
+
 Add Tab to Group
 Tab zur Gruppe hinzufügen
 
@@ -1609,6 +1612,12 @@ other: Und {n} weitere
 
 And {} more
 Und {} weitere
+
+Animation
+Animation
+
+Animation:
+Animation:
 
 Anonymous identity:
 Anonyme Identität:
@@ -2668,6 +2677,9 @@ Um zurückzugehen, müssen beide Hosts in Olo Rex Client sein.
 
 Both hosts must be in Olo Rex Client to move an account.
 Um ein Konto zu verschieben, müssen beide Hosts in Olo Rex Client sein.
+
+Bottom
+Unten
 
 Bottom Half
 Untere Hälfte
@@ -4962,6 +4974,9 @@ Deskbar-Uhr
 Deskbar folds only at the top right, where it covers no window.
 Deskbar lässt sich nur oben rechts einklappen, wo sie kein Fenster verdeckt.
 
+Deskbar lists running applications too. To list them only on the Shelf, turn off “List running applications” in Preferences ▸ Deskbar.
+Deskbar listet laufende Programme ebenfalls auf. Damit sie nur im Regal stehen, schalten Sie unter Einstellungen ▸ Deskbar „Laufende Programme auflisten“ aus.
+
 Deskbar shows: {}
 Die Deskbar zeigt: {}
 
@@ -7167,6 +7182,9 @@ HTML
 Haiku 5.5
 Haiku 5.5
 
+Half Width
+Halbe Breite
+
 Halves
 Hälften
 
@@ -7305,6 +7323,9 @@ Ausblenden
 Hide All
 Alle ausblenden
 
+Hide Automatically
+Automatisch ausblenden
+
 Hide Chat List
 Chatliste ausblenden
 
@@ -7325,6 +7346,9 @@ Seitenleiste ausblenden
 
 Hide Tab When Tiled
 Tab beim Kacheln ausblenden
+
+Hide automatically
+Automatisch ausblenden
 
 Hide or show Deskbar
 Deskbar aus- oder einblenden
@@ -7499,6 +7523,9 @@ IP-Adresse:
 
 Ice pellets
 Eiskörner
+
+Icon Size
+Symbolgröße
 
 Icon View
 Symbolansicht
@@ -8574,6 +8601,9 @@ In Passwords aufbewahren
 Keep its driver ready
 Ihren Treiber bereithalten
 
+Keep on Shelf
+Im Regal behalten
+
 Keep palms from moving the pointer
 Handflächen bewegen den Zeiger nicht
 
@@ -9506,6 +9536,12 @@ Magic Keyboard with Touch ID and Numeric Keypad
 
 Magic Trackpad
 Magic Trackpad
+
+Magnification
+Vergrößerung
+
+Magnification:
+Vergrößerung:
 
 Mail
 Mail
@@ -11069,6 +11105,9 @@ Keine. Um eine App hinzuzufügen, wählen Sie „{}“ im Fenstermenü eines ihr
 
 Nonfree (NVIDIA’s drivers, Steam, …)
 Unfrei (NVIDIA-Treiber, Steam, …)
+
+Normal
+Normal
 
 Norwegian
 Norwegisch
@@ -13073,6 +13112,12 @@ Portugiesisch
 Portuguese (Brazil)
 Portugiesisch (Brasilien)
 
+Position on Screen
+Position auf dem Bildschirm
+
+Position:
+Position:
+
 Power
 Energie
 
@@ -13944,6 +13989,9 @@ Repository entfernen
 Remove Repository…
 Repository entfernen …
 
+Remove Spacer
+Abstandhalter entfernen
+
 Remove Tab
 Tab entfernen
 
@@ -13967,6 +14015,9 @@ Aus der Gruppe entfernen
 
 Remove from Pool…
 Aus dem Pool entfernen …
+
+Remove from Shelf
+Aus dem Regal entfernen
 
 Remove from {}…
 Von {} entfernen …
@@ -15504,6 +15555,9 @@ Freigabe
 Sharing this computer's connection as “{}”.
 Teilt die Verbindung dieses Computers als „{}“.
 
+Shelf
+Regal
+
 Shell
 Shell
 
@@ -15719,6 +15773,9 @@ Quelltext ein- oder ausblenden
 
 Show seconds
 Sekunden zeigen
+
+Show the Shelf
+Regal anzeigen
 
 Show the desktop
 Schreibtisch zeigen
@@ -16121,6 +16178,9 @@ Abstand zwischen Fenstern
 
 Space only
 Nur Leertaste
+
+Spacer
+Abstandhalter
 
 Spanish
 Spanisch

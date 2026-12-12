@@ -901,6 +901,9 @@ Add Row Above
 Add Row Below
 下に行を挿入
 
+Add Spacer
+スペーサーを追加
+
 Add Tab to Group
 グループにタブを追加
 
@@ -1602,6 +1605,12 @@ other: ほか{n}件
 
 And {} more
 ほか{}件
+
+Animation
+アニメーション
+
+Animation:
+アニメーション:
 
 Anonymous identity:
 匿名ID:
@@ -2655,6 +2664,9 @@ Both hosts must be in Olo Rex Client to go back.
 
 Both hosts must be in Olo Rex Client to move an account.
 アカウントを移動するには、両方のホストがOlo Rex Clientにある必要があります。
+
+Bottom
+下
 
 Bottom Half
 下半分
@@ -4933,6 +4945,9 @@ Deskbarの時計
 Deskbar folds only at the top right, where it covers no window.
 Deskbarを折りたためるのは、ウインドウを隠さない右上だけです。
 
+Deskbar lists running applications too. To list them only on the Shelf, turn off “List running applications” in Preferences ▸ Deskbar.
+Deskbarにも実行中のアプリが表示されます。シェルフだけに表示するには、環境設定 ▸ Deskbarで「実行中のアプリを表示」をオフにしてください。
+
 Deskbar shows: {}
 Deskbarの表示：{}
 
@@ -7126,6 +7141,9 @@ HTML
 Haiku 5.5
 Haiku 5.5
 
+Half Width
+半幅
+
 Halves
 2分割
 
@@ -7264,6 +7282,9 @@ Hide
 Hide All
 すべて隠す
 
+Hide Automatically
+自動的に隠す
+
 Hide Chat List
 チャット一覧を隠す
 
@@ -7284,6 +7305,9 @@ Hide Sidebar
 
 Hide Tab When Tiled
 タイル表示時にタイトルタブを隠す
+
+Hide automatically
+自動的に隠す
 
 Hide or show Deskbar
 Deskbarを隠す／表示
@@ -7458,6 +7482,9 @@ IP アドレス:
 
 Ice pellets
 凍雨
+
+Icon Size
+アイコンのサイズ
 
 Icon View
 アイコン表示
@@ -8527,6 +8554,9 @@ Passwordsに保存
 Keep its driver ready
 ドライバーを待機させる
 
+Keep on Shelf
+シェルフに追加
+
 Keep palms from moving the pointer
 手のひらでポインターが動かないようにする
 
@@ -9459,6 +9489,12 @@ Magic Keyboard with Touch ID and Numeric Keypad
 
 Magic Trackpad
 Magic Trackpad
+
+Magnification
+拡大
+
+Magnification:
+拡大:
 
 Mail
 Mail
@@ -11022,6 +11058,9 @@ None. Choose {} in an app's window menu to add it.
 
 Nonfree (NVIDIA’s drivers, Steam, …)
 非フリー（NVIDIAドライバー、Steamなど）
+
+Normal
+標準
 
 Norwegian
 ノルウェー語
@@ -13024,6 +13063,12 @@ Portuguese
 Portuguese (Brazil)
 ポルトガル語 (ブラジル)
 
+Position on Screen
+画面上の位置
+
+Position:
+位置:
+
 Power
 電源
 
@@ -13894,6 +13939,9 @@ Remove Repository
 Remove Repository…
 リポジトリを削除…
 
+Remove Spacer
+スペーサーを削除
+
 Remove Tab
 タブを削除
 
@@ -13917,6 +13965,9 @@ Remove from Group
 
 Remove from Pool…
 プールから削除…
+
+Remove from Shelf
+シェルフから削除
 
 Remove from {}…
 {}から削除…
@@ -15448,6 +15499,9 @@ Sharing
 Sharing this computer's connection as “{}”.
 このコンピューターの接続を「{}」として共有しています。
 
+Shelf
+シェルフ
+
 Shell
 Shell
 
@@ -15663,6 +15717,9 @@ Show or hide the source
 
 Show seconds
 秒を表示
+
+Show the Shelf
+シェルフを表示
 
 Show the desktop
 デスクトップを表示
@@ -16065,6 +16122,9 @@ Space between windows
 
 Space only
 領域のみ
+
+Spacer
+スペーサー
 
 Spanish
 スペイン語

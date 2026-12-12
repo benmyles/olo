@@ -905,6 +905,9 @@ Inserisci riga sopra
 Add Row Below
 Inserisci riga sotto
 
+Add Spacer
+Aggiungi spaziatore
+
 Add Tab to Group
 Aggiungi scheda al gruppo
 
@@ -1609,6 +1612,12 @@ other: E ancora {n}
 
 And {} more
 E altri {}
+
+Animation
+Animazione
+
+Animation:
+Animazione:
 
 Anonymous identity:
 Identità anonima:
@@ -2668,6 +2677,9 @@ Per tornare indietro, entrambi gli host devono essere in Olo Rex Client.
 
 Both hosts must be in Olo Rex Client to move an account.
 Per spostare un account, entrambi gli host devono essere in Olo Rex Client.
+
+Bottom
+In basso
 
 Bottom Half
 Metà inferiore
@@ -4962,6 +4974,9 @@ Orologio della Deskbar
 Deskbar folds only at the top right, where it covers no window.
 Deskbar si ripiega solo in alto a destra, dove non copre alcuna finestra.
 
+Deskbar lists running applications too. To list them only on the Shelf, turn off “List running applications” in Preferences ▸ Deskbar.
+Anche Deskbar elenca le applicazioni aperte. Per elencarle solo sulla Mensola, disattiva “Mostra le applicazioni aperte” in Preferenze ▸ Deskbar.
+
 Deskbar shows: {}
 La Deskbar mostra: {}
 
@@ -7167,6 +7182,9 @@ HTML
 Haiku 5.5
 Haiku 5.5
 
+Half Width
+Metà larghezza
+
 Halves
 Metà
 
@@ -7305,6 +7323,9 @@ Nascondi
 Hide All
 Nascondi tutto
 
+Hide Automatically
+Nascondi automaticamente
+
 Hide Chat List
 Nascondi elenco chat
 
@@ -7325,6 +7346,9 @@ Nascondi barra laterale
 
 Hide Tab When Tiled
 Nascondi linguetta se affiancata
+
+Hide automatically
+Nascondi automaticamente
 
 Hide or show Deskbar
 Nascondi o mostra Deskbar
@@ -7499,6 +7523,9 @@ Indirizzo IP:
 
 Ice pellets
 Granuli di ghiaccio
+
+Icon Size
+Dimensione icone
 
 Icon View
 Vista a icone
@@ -8574,6 +8601,9 @@ Salva in Passwords
 Keep its driver ready
 Tieni pronto il driver
 
+Keep on Shelf
+Mantieni sulla Mensola
+
 Keep palms from moving the pointer
 Impedisci al palmo di spostare il puntatore
 
@@ -9506,6 +9536,12 @@ Magic Keyboard with Touch ID and Numeric Keypad
 
 Magic Trackpad
 Magic Trackpad
+
+Magnification
+Ingrandimento
+
+Magnification:
+Ingrandimento:
 
 Mail
 Mail
@@ -11069,6 +11105,9 @@ Nessuna app. Scegli {} nel menu della finestra di un’app per aggiungerla.
 
 Nonfree (NVIDIA’s drivers, Steam, …)
 Non libero (driver NVIDIA, Steam, …)
+
+Normal
+Normale
 
 Norwegian
 Norvegese
@@ -13073,6 +13112,12 @@ Portoghese
 Portuguese (Brazil)
 Portoghese (Brasile)
 
+Position on Screen
+Posizione sullo schermo
+
+Position:
+Posizione:
+
 Power
 Alimentazione
 
@@ -13944,6 +13989,9 @@ Rimuovi repository
 Remove Repository…
 Rimuovi repository…
 
+Remove Spacer
+Rimuovi spaziatore
+
 Remove Tab
 Rimuovi scheda
 
@@ -13967,6 +14015,9 @@ Rimuovi dal gruppo
 
 Remove from Pool…
 Rimuovi dal pool…
+
+Remove from Shelf
+Rimuovi dalla Mensola
 
 Remove from {}…
 Rimuovi da {}…
@@ -15504,6 +15555,9 @@ Condivisione
 Sharing this computer's connection as “{}”.
 Connessione del computer condivisa come “{}”.
 
+Shelf
+Mensola
+
 Shell
 Shell
 
@@ -15719,6 +15773,9 @@ Mostra o nascondi il sorgente
 
 Show seconds
 Mostra i secondi
+
+Show the Shelf
+Mostra la Mensola
 
 Show the desktop
 Mostra la scrivania
@@ -16121,6 +16178,9 @@ Spazio tra le finestre
 
 Space only
 Solo spazio
+
+Spacer
+Spaziatore
 
 Spanish
 Spagnolo

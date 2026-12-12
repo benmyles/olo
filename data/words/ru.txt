@@ -913,6 +913,9 @@ Add Row Above
 Add Row Below
 Вставить строку ниже
 
+Add Spacer
+Добавить промежуток
+
 Add Tab to Group
 Добавить вкладку в группу
 
@@ -1623,6 +1626,12 @@ other: И ещё {n}
 
 And {} more
 И ещё {}
+
+Animation
+Анимация
+
+Animation:
+Анимация:
 
 Anonymous identity:
 Анонимная идентификация:
@@ -2694,6 +2703,9 @@ Both hosts must be in Olo Rex Client to go back.
 
 Both hosts must be in Olo Rex Client to move an account.
 Чтобы перенести учётную запись, оба узла должны быть в Olo Rex Client.
+
+Bottom
+Внизу
 
 Bottom Half
 Нижняя половина
@@ -5020,6 +5032,9 @@ Deskbar clock
 Deskbar folds only at the top right, where it covers no window.
 Deskbar сворачивается только в правом верхнем углу, где он не закрывает окна.
 
+Deskbar lists running applications too. To list them only on the Shelf, turn off “List running applications” in Preferences ▸ Deskbar.
+Deskbar тоже показывает запущенные приложения. Чтобы они были только на Полке, отключите «Показывать запущенные приложения» в разделе «Настройки ▸ Deskbar».
+
 Deskbar shows: {}
 В Deskbar: {}
 
@@ -7249,6 +7264,9 @@ HTML
 Haiku 5.5
 Haiku 5.5
 
+Half Width
+В половину ширины
+
 Halves
 Половины
 
@@ -7387,6 +7405,9 @@ Hide
 Hide All
 Скрыть все
 
+Hide Automatically
+Скрывать автоматически
+
 Hide Chat List
 Скрыть список чатов
 
@@ -7407,6 +7428,9 @@ Hide Sidebar
 
 Hide Tab When Tiled
 Скрывать заголовок в мозаике
+
+Hide automatically
+Скрывать автоматически
 
 Hide or show Deskbar
 Скрыть или показать Deskbar
@@ -7581,6 +7605,9 @@ IP-адрес:
 
 Ice pellets
 Ледяная крупа
+
+Icon Size
+Размер значков
 
 Icon View
 Вид значками
@@ -8668,6 +8695,9 @@ Keep it in Passwords
 Keep its driver ready
 Держать драйвер наготове
 
+Keep on Shelf
+Оставить на Полке
+
 Keep palms from moving the pointer
 Не двигать указатель ладонью
 
@@ -9600,6 +9630,12 @@ Magic Keyboard with Touch ID and Numeric Keypad
 
 Magic Trackpad
 Magic Trackpad
+
+Magnification
+Увеличение
+
+Magnification:
+Увеличение:
 
 Mail
 Mail
@@ -11163,6 +11199,9 @@ None. Choose {} in an app's window menu to add it.
 
 Nonfree (NVIDIA’s drivers, Steam, …)
 Несвободное ПО (драйверы NVIDIA, Steam и др.)
+
+Normal
+Обычно
 
 Norwegian
 Норвежский
@@ -13171,6 +13210,12 @@ Portuguese
 Portuguese (Brazil)
 Португальский (Бразилия)
 
+Position on Screen
+Положение на экране
+
+Position:
+Положение:
+
 Power
 Питание
 
@@ -14044,6 +14089,9 @@ Remove Repository
 Remove Repository…
 Удалить репозиторий…
 
+Remove Spacer
+Удалить промежуток
+
 Remove Tab
 Удалить вкладку
 
@@ -14067,6 +14115,9 @@ Remove from Group
 
 Remove from Pool…
 Удалить из пула…
+
+Remove from Shelf
+Убрать с Полки
 
 Remove from {}…
 Удалить с {}…
@@ -15616,6 +15667,9 @@ Sharing
 Sharing this computer's connection as “{}”.
 Компьютер раздаёт интернет через сеть «{}».
 
+Shelf
+Полка
+
 Shell
 Оболочка
 
@@ -15831,6 +15885,9 @@ Show or hide the source
 
 Show seconds
 Показать секунды
+
+Show the Shelf
+Показывать Полку
 
 Show the desktop
 Показать рабочий стол
@@ -16233,6 +16290,9 @@ Space between windows
 
 Space only
 Только пробел
+
+Spacer
+Промежуток
 
 Spanish
 Испанский

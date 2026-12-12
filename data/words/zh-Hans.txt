@@ -901,6 +901,9 @@ Add Row Above
 Add Row Below
 在下方插入行
 
+Add Spacer
+添加间隔
+
 Add Tab to Group
 将标签页添加到组
 
@@ -1602,6 +1605,12 @@ other: 另有 {n} 项
 
 And {} more
 另有 {} 项
+
+Animation
+动画
+
+Animation:
+动画：
 
 Anonymous identity:
 匿名身份：
@@ -2655,6 +2664,9 @@ Both hosts must be in Olo Rex Client to go back.
 
 Both hosts must be in Olo Rex Client to move an account.
 要迁移账户，两台主机都必须在 Olo Rex Client 中。
+
+Bottom
+底部
 
 Bottom Half
 下半部分
@@ -4933,6 +4945,9 @@ Deskbar 时钟
 Deskbar folds only at the top right, where it covers no window.
 Deskbar 只能在右上角折叠，那里不会遮挡窗口。
 
+Deskbar lists running applications too. To list them only on the Shelf, turn off “List running applications” in Preferences ▸ Deskbar.
+Deskbar 也会列出正在运行的应用程序。若只想在应用架中列出，请在“偏好设置 ▸ Deskbar”中关闭“列出正在运行的应用程序”。
+
 Deskbar shows: {}
 Deskbar 显示：{}
 
@@ -7126,6 +7141,9 @@ HTML
 Haiku 5.5
 Haiku 5.5
 
+Half Width
+半宽
+
 Halves
 二等分
 
@@ -7264,6 +7282,9 @@ Hide
 Hide All
 全部隐藏
 
+Hide Automatically
+自动隐藏
+
 Hide Chat List
 隐藏聊天列表
 
@@ -7284,6 +7305,9 @@ Hide Sidebar
 
 Hide Tab When Tiled
 平铺时隐藏标题标签
+
+Hide automatically
+自动隐藏
 
 Hide or show Deskbar
 隐藏或显示 Deskbar
@@ -7458,6 +7482,9 @@ IP 地址：
 
 Ice pellets
 冰粒
+
+Icon Size
+图标大小
 
 Icon View
 图标视图
@@ -8527,6 +8554,9 @@ Keep it in Passwords
 Keep its driver ready
 让驱动保持就绪
 
+Keep on Shelf
+在应用架中保留
+
 Keep palms from moving the pointer
 防止手掌移动指针
 
@@ -9459,6 +9489,12 @@ Magic Keyboard with Touch ID and Numeric Keypad
 
 Magic Trackpad
 Magic Trackpad
+
+Magnification
+放大
+
+Magnification:
+放大：
 
 Mail
 Mail
@@ -11022,6 +11058,9 @@ None. Choose {} in an app's window menu to add it.
 
 Nonfree (NVIDIA’s drivers, Steam, …)
 非自由软件（NVIDIA 驱动、Steam 等）
+
+Normal
+正常
 
 Norwegian
 挪威语
@@ -13024,6 +13063,12 @@ Portuguese
 Portuguese (Brazil)
 葡萄牙语（巴西）
 
+Position on Screen
+在屏幕上的位置
+
+Position:
+位置：
+
 Power
 电源
 
@@ -13894,6 +13939,9 @@ Remove Repository
 Remove Repository…
 移除软件源…
 
+Remove Spacer
+移除间隔
+
 Remove Tab
 移除标签页
 
@@ -13917,6 +13965,9 @@ Remove from Group
 
 Remove from Pool…
 从池中移除…
+
+Remove from Shelf
+从应用架中移除
 
 Remove from {}…
 从 {} 移除…
@@ -15448,6 +15499,9 @@ Sharing
 Sharing this computer's connection as “{}”.
 正以“{}”为网络名称共享本机连接。
 
+Shelf
+应用架
+
 Shell
 Shell
 
@@ -15663,6 +15717,9 @@ Show or hide the source
 
 Show seconds
 显示秒数
+
+Show the Shelf
+显示应用架
 
 Show the desktop
 显示桌面
@@ -16065,6 +16122,9 @@ Space between windows
 
 Space only
 仅空格
+
+Spacer
+间隔
 
 Spanish
 西班牙语

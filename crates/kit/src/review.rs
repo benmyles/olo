@@ -93,6 +93,25 @@ pub(crate) fn fill(g: &mut Painter, b: Bounds<Pixels>) {
     });
 }
 
+/// Tells the review that `b` is an opaque panel the window paints itself
+/// with `paint_quad` (the Shelf's panel, rounded and edged). Where it
+/// touches the window's edge, it sets the insets of what it holds, as a
+/// bar does, so the review measures them from the panel's edges. It is
+/// recorded as a cover only, unlike `style`'s fills, so the off-centre
+/// check doesn't treat it as a band to centre its contents in (the
+/// Shelf's icons sit high in it, over their running dots).
+pub fn panel(g: &mut Painter, b: Bounds<Pixels>) {
+    if !recording(g) {
+        return;
+    }
+    with_parts(g, |parts, clip| {
+        let seen = kb(b).intersect(clip);
+        if seen.is_positive() {
+            parts.covers.push(seen);
+        }
+    });
+}
+
 /// An opaque gradient filling `b`.
 pub(crate) fn gradient(g: &mut Painter, b: Bounds<Pixels>) {
     if !recording(g) {

@@ -143,6 +143,8 @@ pub struct Lint {
     room: f32,
     /// The next window is to stay as tall as it opens (`Lint::keeps_size`).
     held: bool,
+    /// The next window is drawn at 1.25× and 1.75× too (`Lint::fractional`).
+    fractional: bool,
     /// Tabs it has clicked to look at their pages (`Lint::tabs_clicked`).
     clicked: usize,
     _one: MutexGuard<'static, ()>,
@@ -279,7 +281,7 @@ fn check<V: View>(window: &WindowHandle<V>, dark: bool) -> (Vec<(String, String)
 impl Lint {
     pub fn new() -> Self {
         program();
-        Lint { room: 0.0, held: false, clicked: 0, _one: ONE.lock().unwrap_or_else(|e| e.into_inner()) }
+        Lint { room: 0.0, held: false, fractional: false, clicked: 0, _one: ONE.lock().unwrap_or_else(|e| e.into_inner()) }
     }
 
     /// How many tabs it has clicked so far, to look at their pages: none
@@ -311,6 +313,15 @@ impl Lint {
         self
     }
 
+    /// The next window is drawn at 1.25× and 1.75× as well as at 1×,
+    /// 1.5× and 2×. For one whose drawing depends on the scale (icons put
+    /// on device pixels, sizes cached by the scale): a picture a device
+    /// pixel off shows at those scales first.
+    pub fn fractional(&mut self) -> &mut Self {
+        self.fractional = true;
+        self
+    }
+
     /// Window `options` showing the view `build` makes, drawn in every
     /// look at every scale: what's wrong with it, if anything.
     pub fn window<V: View>(&mut self, options: &WindowOptions, build: impl Fn(&mut Cx<V>) -> V + Clone + Send + 'static) -> Vec<Found> {
@@ -319,7 +330,8 @@ impl Lint {
             crate::theme::set_palette(palette.clone());
             let dark = palette.mode != olo_theme::ThemeMode::Light;
             let window = crate::open_window(options.clone(), build.clone());
-            for &scale in SCALES {
+            let more: &[f32] = if self.fractional { &[1.25, 1.75] } else { &[] };
+            for &scale in SCALES.iter().chain(more) {
                 on(&window, move |cx| cx.set_headless_scale(scale));
                 until(&window, move |cx| cx.scale_factor() == scale);
                 settle(&window);
@@ -369,6 +381,7 @@ impl Lint {
         }
         self.room = 0.0;
         self.held = false;
+        self.fractional = false;
         found
     }
 
