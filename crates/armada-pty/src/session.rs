@@ -1132,6 +1132,8 @@ impl PtySession {
 
     /// Its third: read on till between sequences, or `deadline`, and then held where it is.
     fn held_by(&self, deadline: Instant) {
+        #[cfg(test)]
+        let deadline = tests::read_deadline(deadline);
         let (held, let_go) = &*self.handing_over;
         let mut hand = held.lock().unwrap_or_else(|e| e.into_inner());
         while *hand == Hand::ReadOn {
@@ -1995,45 +1997,83 @@ mod tests {
         assert!(text_of(&shot).contains("end"), "{:?}", text_of(&shot));
     }
 
-    /// Every terminal, agents' and jobs', is handed to the daemon's next build with its
-    /// screen, those in the middle of a sequence too: one that ends it is read on to its end,
-    /// one that never does is cut at the bound, and all of them together hold the update
-    /// that bound, not that bound each. (Mid-sequence, its screen was none: the next build started it blank.)
+    // Only the thread handing this test's terminals over uses this clock.
+    // Reader threads and other tests keep their own time.
+    thread_local! {
+        static READ_CLOCK: std::cell::RefCell<Option<ReadClock>> = const { std::cell::RefCell::new(None) };
+    }
+
+    struct ReadClock {
+        finish: std::fs::File,
+        output: mpsc::Receiver<PtyEvent>,
+        guard: Instant,
+        deadlines: Vec<Instant>,
+    }
+
+    /// At the first wait, let one terminal finish its escape sequence.
+    /// Once the reader has drawn it, expire the wait for every terminal.
+    pub(super) fn read_deadline(deadline: Instant) -> Instant {
+        use std::io::Write as _;
+        READ_CLOCK.with_borrow_mut(|clock| {
+            let Some(clock) = clock else { return deadline };
+            if clock.deadlines.is_empty() {
+                clock.finish.write_all(b"\n").unwrap();
+                let event = clock.output.recv_timeout(clock.guard.saturating_duration_since(Instant::now())).expect("the terminal never finished the erase");
+                assert!(matches!(event, PtyEvent::Output { ref handle, ref bytes, .. } if handle == "ends" && bytes == b"K"), "{event:?}");
+            }
+            clock.deadlines.push(deadline);
+            Instant::now()
+        })
+    }
+
+    /// An update gives agents and jobs one deadline to finish a sequence.
+    /// The next build gets a screen from each, including the ones cut short.
     #[test]
     fn every_terminal_is_handed_over_with_its_screen_within_one_bound() {
+        const HANDOVER_HANG_GUARD: Duration = Duration::from_secs(75);
         let dir = super::scratch::TestDir::make("olo-pty-fleet-", "", usize::MAX, None);
         let mgr = PtyManager::new();
-        // (Twelve stopped in the middle of a colour for good; one whose colour ends once the
-        // hand-over has begun, when a file is there.)
-        let stuck: Vec<_> = (0..12).map(|i| mgr.spawn("t1".into(), format!("stuck{i}"), &run_of(&format!("printf 'stuck-{i} \\033[3'; sleep 30")), None).expect("spawn pty")).collect();
-        // (And six jobs' terminals the same, handed over with the agents': prepared after
-        // them, each on its own, they held the update the bound again for each, 3 s.)
-        let jobs: Vec<_> = (0..6).map(|i| mgr.job_spawn(&format!("j{i}"), "t1".into(), &run_of(&format!("printf 'job-{i} \\033[3'; sleep 30")), None).expect("spawn a job's pty")).collect();
+        let (tx, output) = mpsc::channel();
+        let stuck: Vec<_> = (0..12)
+            .map(|i| mgr.spawn("t1".into(), format!("stuck{i}"), &run_of(&format!("printf 'stuck-{i} \\033[2'; read hold")), Some(tx.clone())).expect("spawn pty"))
+            .collect();
+        let jobs: Vec<_> = (0..6)
+            .map(|i| mgr.job_spawn(&format!("j{i}"), "t1".into(), &run_of(&format!("printf 'job-{i} \\033[2'; read hold")), Some(tx.clone())).expect("spawn a job's pty"))
+            .collect();
+
+        // One byte completes the erase and changes the screen in the same read.
         let go = dir.join("go");
-        let ends = mgr.spawn("t1".into(), "ends".into(), &run_of(&format!("printf 'ends \\033[3'; while [ ! -e {} ]; do sleep 0.02; done; printf '2mgreen'; sleep 30", go.display())), None).expect("spawn pty");
-        let end = Instant::now() + Duration::from_secs(10);
-        while !(stuck.iter().all(|s| s.plain_text(0).contains("stuck-")) && jobs.iter().all(|s| s.plain_text(0).contains("job-")) && ends.plain_text(0).contains("ends")) {
-            assert!(Instant::now() < end, "never all shown");
-            std::thread::sleep(Duration::from_millis(10));
+        let fifo = std::ffi::CString::new(go.as_os_str().as_encoded_bytes()).unwrap();
+        // SAFETY: fifo is a terminated path in this test's directory.
+        assert_eq!(unsafe { libc::mkfifo(fifo.as_ptr(), 0o600) }, 0);
+        let finish = std::fs::OpenOptions::new().read(true).write(true).open(go).unwrap();
+        let mut cfg = run_of("printf 'ends\\nerase me\\033[2'; read go < go; printf K; read hold");
+        cfg.cwd = dir.clone();
+        let ends = mgr.spawn("t1".into(), "ends".into(), &cfg, Some(tx)).expect("spawn pty");
+
+        let guard = Instant::now() + HANDOVER_HANG_GUARD;
+        let mut seen = HashMap::<String, Vec<u8>>::new();
+        while seen.values().filter(|bytes| bytes.ends_with(b"\x1b[2")).count() < 19 {
+            let event = output.recv_timeout(guard.saturating_duration_since(Instant::now())).expect("never saw all 19 partial sequences");
+            let PtyEvent::Output { handle, bytes, .. } = event else { panic!("unexpected terminal event: {event:?}") };
+            seen.entry(handle).or_default().extend(bytes);
         }
-        let going = std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(150));
-            std::fs::write(go, b"").unwrap();
-        });
-        let began = Instant::now();
+        READ_CLOCK.set(Some(ReadClock { finish, output, guard, deadlines: Vec::new() }));
         let (entries, job_entries) = mgr.prepare_handoffs_with_jobs(&dir, true);
-        let took = began.elapsed();
-        going.join().unwrap();
+        let deadlines = READ_CLOCK.take().unwrap().deadlines;
         assert_eq!((entries.len(), job_entries.len()), (13, 6));
-        // (The bound once, 0.5 s, and not 0.5 s for each of eighteen, 9 s.)
-        assert!(took < Duration::from_millis(2500), "the hand-over took {took:?}");
+        assert_eq!(deadlines.len(), 19);
+        assert!(deadlines.iter().all(|by| *by == deadlines[0]), "the handover gave terminals separate deadlines");
         for entry in entries.iter().chain(job_entries.iter().map(|j| &j.entry)) {
             let file = entry.screen.as_ref().unwrap_or_else(|| panic!("{} handed over with no screen", entry.handle));
             let (term, _) = olo_rex_vt::snapshot::SnapshotDecoder::decode_all(std::fs::read(file).unwrap(), false, None).unwrap();
             let text = term.format(FormatKind::Plain, false, true).unwrap_or_default();
             let shown = match crate::job::job_of(&entry.handle) {
                 Some(job) => format!("job-{}", &job[1..]),
-                None if entry.handle == "ends" => "ends green".to_owned(),
+                None if entry.handle == "ends" => {
+                    assert!(!text.contains("erase me"), "the handover cut the erase short: {text:?}");
+                    "ends".to_owned()
+                }
                 None => format!("stuck-{}", &entry.handle[5..]),
             };
             assert!(text.contains(&shown), "{}'s screen: {text:?}", entry.handle);
