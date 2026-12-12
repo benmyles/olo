@@ -3326,6 +3326,28 @@ mod tests {
         assert!(!same_standing(&first, &again), "the same asked again after an answer is another box");
     }
 
+    #[test]
+    fn codexs_queue_edit_hint_never_asks_for_an_answer() {
+        let rule = "─".repeat(64);
+        let screen = format!(
+            "• Working (12s • esc to interrupt)
+• Queued follow-up inputs
+  ↳ Check Amber for sam
+    shift+← edit last queued message
+{rule}
+› Show ana Blue
+{rule}
+  model high · Amber · 62% left
+  ← back · ? for shortcuts"
+        );
+        // The status, heading and queued message scroll away in that order.
+        for skipped in 0..=3 {
+            let visible = screen.lines().skip(skipped).collect::<Vec<_>>().join("\n");
+            let (state, _) = classify_screen(CliKind::Codex, &visible, &AgentState::Working);
+            assert!(matches!(state, AgentState::Idle | AgentState::Working), "{visible}\n{state:?}");
+        }
+    }
+
     /// Codex 0.174 out of quota, as its screens were seen on the mock: its last message,
     /// read with its curly apostrophe, the time it names given in this host's zone; and its
     /// screens that are a person's each a question named so, in its own words, never
