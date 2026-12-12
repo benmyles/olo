@@ -844,6 +844,11 @@ impl ShortcutInfo {
     /// Whether it acts on the focused window, so does nothing without one
     /// (the palette offers it only with a window in front).
     pub fn acts_on_window(&self) -> bool {
+        // Without a focused window, app_server searches from the active
+        // display's centre or starts at the first tile. Swaps need a window.
+        if matches!(self.action, Shortcut::Focus(_) | Shortcut::FocusInOrder(_)) {
+            return false;
+        }
         [HALVES, THIRDS, ZOOM, FOCUS, EDGES, FLOATING, WINDOWS, TO_WORKSPACES].contains(&self.group) || self.action == Shortcut::AllWorkspaces
     }
 
@@ -1989,6 +1994,20 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn the_palette_can_focus_without_a_front_window_but_cannot_swap_tiles() {
+        let mut wrong = Vec::new();
+        for side in ["left", "right", "up", "down", "next-tile", "previous-tile"] {
+            for (command, needs_window) in [("focus", false), ("swap", true)] {
+                let id = format!("{command}-{side}");
+                if by_id(&id).unwrap().acts_on_window() != needs_window {
+                    wrong.push(id);
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:?}");
+    }
 
     #[test]
     fn a_chord_is_pressed_as_its_keys() {
