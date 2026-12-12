@@ -1090,7 +1090,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             Request::Gpus => {
                 let now = self.backend_data.render_node();
                 let priorities = self.backend_data.queue_priorities();
-                let gpus = olo_system::gpus::list()
+                let gpus = olo_system::gpus::list_cached()
                     .into_iter()
                     .map(|g| olo_protocol::GpuInfo {
                         rendering: now.is_some() && (g.render == now || g.card == now),

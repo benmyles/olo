@@ -3061,10 +3061,29 @@ and Tab type, if not what they would (the bytes replaced, the text, and
 where the caret goes in it): a Markdown list's next marker, code's
 indent.
 
-Spelling (`olo_kit_base::spell`): the system's Hunspell dictionaries
-(`/usr/share/hunspell`, `~/.local/share/hunspell`) in the language of
-`LANG` (else another of that language, else `en_US`), read by spellbook
-on a worker the first time `olo_kit::spell::checker(&cx.invalidator())` is asked (None
+Spelling and PCI names use `olo_xdg::reference`. User processes look
+in `XDG_DATA_HOME` (default `~/.local/share`), then `XDG_DATA_DIRS`
+(default `/usr/local/share:/usr/share` when unset or empty), then
+`/var/lib/flatpak/exports/share` and `/usr/share`. They skip relative
+paths and keep each absolute path at its first position. Root processes
+such as GPU tuning ignore the environment and use only
+`/usr/local/share`, `/usr/share` and `/run/current-system/sw/share`.
+Profile links must resolve to regular files. Icons keep their own search.
+
+For each PCI ID, the first match in `hwdata/pci.ids`, `misc/pci.ids`
+or `pci.ids` wins, in directory order. A partial database leaves later
+ones in play. The 16 MiB limit allows room for growth from the usual
+roughly 1.5 MiB database. The compositor answers with cached names or
+the numeric vendor and device IDs while a worker reads the database.
+A later request sees the finished names.
+
+Spelling (`olo_kit_base::spell`) tries `hunspell`, `myspell` and
+`myspell/dicts`. It prefers the exact locale across all directories,
+then another dictionary for the language, then `en_US`. Each pair
+must load together from one folder. Word lists can contain millions of
+entries (64 MiB limit). The smaller affix rules have an 8 MiB limit.
+The kit loads the dictionary with spellbook on a worker the first time
+`olo_kit::spell::checker(&cx.invalidator())` is asked (None
 until then; the windows draw again when it's ready). `Checker::check`,
 `misspelled(text)`, `suggest(word)` (eight at most), `learn(word)`
 (every app's, in `~/.config/olo/words`) and `ignore(word)` (until the

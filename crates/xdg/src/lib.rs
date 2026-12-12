@@ -24,6 +24,7 @@ pub mod mime;
 pub mod open;
 pub mod quirks;
 pub mod realtime;
+pub mod reference;
 pub mod scope;
 pub mod session;
 pub mod settings;
