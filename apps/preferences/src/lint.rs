@@ -220,9 +220,8 @@ fn ui_lint_every_panel() {
 #[test]
 fn ui_lint_terminal_appearance() {
     let mut lint = Lint::new();
-    let (w, h) = crate::terminal::SIZE;
-    let options = WindowOptions::new(Panel::Terminal.title(), w as f32, h as f32).fits_content();
-    lint.keeps_size("Terminal's Appearance fits its pane");
+    let (w, h) = Panel::Terminal.design();
+    let options = WindowOptions::new(Panel::Terminal.window_title(), w, h).fits_content();
     let at = Panel::Terminal.sections().iter().position(|section| section.name == "Appearance").unwrap();
     let long = "North Coast Type Foundry Monospaced Book Extended";
     for family in [long, "Retired Typewriter"] {
@@ -237,6 +236,7 @@ fn ui_lint_terminal_appearance() {
         settings.terminal.look.text_size = 18.0;
         p.settings = Some(settings.clone());
         crate::set_for_tests(p);
+        lint.keeps_size("Terminal's Appearance fits its pane");
         let found = lint.window(&options, move |cx| PanelView::at(Panel::Terminal, at, settings.clone(), cx));
         assert_clean("Terminal's Appearance", &found);
     }
