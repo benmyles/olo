@@ -261,7 +261,10 @@ def inside(case):
             result.check_returncode()
             if b"test result: ok. 1 passed;" not in result.stdout:
                 raise RuntimeError(f"{case} did not run in the private namespace")
-        except BaseException:
+        except BaseException as error:
+            if isinstance(error, subprocess.TimeoutExpired) and error.stdout:
+                sys.stdout.buffer.write(error.stdout)
+                sys.stdout.buffer.flush()
             for logfile in ["sshd.log", "rex.log"]:
                 if (ROOT / logfile).exists():
                     print((ROOT / logfile).read_text()[-1800:], file=sys.stderr)
