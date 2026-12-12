@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-12
 
+### More room for counts in Agent Armada
+
+*12:45* — The Agent tab shows one agent waiting for help. Status shows 108 decisions. Both counts now have three points above and below the digits, as does the count beside Amber in the project menu.
+
+![More room for counts in Agent Armada](2026-12-12/124511-more-room-for-counts-in-agent-armada.png)
+
 ### Model names in a short Token Pool window
 
 *12:11* — The German Activity tab used to show “gpt…” next to “Fehlgeschlagen · 502”. The row now shows gpt-5.4-codex and 502. Its tip gives the weekday and the full status. The Time and Account headings line up with their rows at fractional scales.

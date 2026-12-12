@@ -43,13 +43,11 @@ const FIRST: f32 = 8.0;
 /// square.)
 const TAB_DOT_GAP: f32 = m::MARK_GAP;
 const TAB_DOT: f32 = super::LIGHT;
-/// A tab's count (`TabView::badges`): its disc as tall as a mark beside a
-/// word of plain text (a check box's), its figures in bold 10 points.
-/// (A 14-point disc, its figures on the name's baseline, filled the tab's
-/// face nearly top to bottom with a point more of it over a figure than
-/// under it: Ben, 2026-12-10.)
-pub(crate) const TAB_BADGE: f32 = m::MARK_SIZE;
-pub(crate) const TAB_BADGE_FONT_SIZE: f32 = 10.0;
+/// Tabs and menu fields leave 3 points above and below the figures and
+/// 3.5 at each end, within half a device pixel. At 1.25×, 10-point
+/// figures would leave too little room above them.
+pub(crate) const TAB_BADGE: f32 = 13.0;
+pub(crate) const TAB_BADGE_FONT_SIZE: f32 = 9.5;
 
 fn tab_badge_width(badge: Option<&(SharedString, olo_theme::Rgba)>) -> f32 {
     badge.map_or(0.0, |(text, _)| TAB_DOT_GAP + style::count_width(text, TAB_BADGE, TAB_BADGE_FONT_SIZE))
@@ -654,13 +652,8 @@ mod tests {
         }
     }
 
-    /// A tab's count beside its name: its figures in the middle of its disc by their own
-    /// height (as much of the disc over their capitals as under them, to a device pixel), the
-    /// disc's middle on the middle of the name's capitals, and the disc as tall as a mark
-    /// beside a word of plain text (a check box's), round for one figure and as tall for two
-    /// and for "99+", at 1× and 2×. (Fault: a 14-point disc with its figures on the name's
-    /// baseline, at 2× nine pixels of it over a figure and five under, nearly as tall as the
-    /// tab's face: Ben, 2026-12-10.)
+    /// Leave room around the figures in tabs and menu fields. The old 12-point disc
+    /// crowded them. On a 14-point disc they sat too low and filled the tab's face.
     #[test]
     fn a_tabs_count_is_in_the_middle_of_its_disc() {
         use olo_interface::{Cx, Element, IntoElement as _, View};
@@ -671,13 +664,16 @@ mod tests {
             fn body(&mut self, _: &mut Cx<Self>) -> Element {
                 let amber: olo_theme::Rgba = [0xE3, 0xA0, 0x08, 0xFF];
                 let count = |n: &str| Some((SharedString::from(n.to_owned()), amber));
-                TabView::new("t", ["Status", "Providers", "Activity", "Vault"].map(SharedString::from).to_vec(), 0).badges(vec![count("1"), count("12"), count("99+"), None]).into_element()
+                TabView::new("t", ["Status", "Providers", "Activity", "Vault"].map(SharedString::from).to_vec(), 0)
+                    .badges(vec![count("1"), count("18"), count("108"), count("99+")])
+                    .child(crate::widgets::MenuField::new("project", vec!["Amber".into()], 0).mark("8", amber, "Blue needs you"))
+                    .into_element()
             }
         }
+        let _lint = crate::lint::Lint::new();
         let window = crate::open_window(crate::WindowOptions::new("Counts", 640.0, 200.0), |_| Counts);
-        // (Every fault at both scales, said together.)
         let mut faults = Vec::new();
-        for scale in [1.0f32, 2.0] {
+        for scale in [1.0f32, 1.25, 1.5, 1.75, 2.0] {
             let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
             while crate::lint::on(&window, move |cx| {
                 cx.set_headless_scale(scale);
@@ -689,8 +685,10 @@ mod tests {
             }
             let parts = crate::lint::on(&window, crate::review::drawn_parts).expect("the window draws");
             let text = |label: &str| parts.texts.iter().find(|t| t.label == label).unwrap_or_else(|| panic!("{scale}×: “{label}” isn't drawn"));
-            let mut heights = Vec::new();
-            for (figures, name) in [("1", "Status"), ("12", "Providers"), ("99+", "Activity")] {
+            let nodes = crate::lint::nodes(&window);
+            for (figures, name) in [("1", "Status"), ("18", "Providers"), ("108", "Activity"), ("99+", "Vault"), ("8", "Amber")] {
+                let (role, label) = if name == "Amber" { ("Status", "Blue needs you") } else { ("Tab", name) };
+                assert!(nodes.iter().any(|n| n.role == role && n.name.as_deref() == Some(label) && n.value.as_deref() == Some(figures)), "{scale}× {label} {figures}");
                 let (figures_at, name_at) = (text(figures), text(name));
                 let inside = olo_kit_base::layout_review::Pos2 { x: figures_at.rect.center().x, y: figures_at.middle };
                 let disc =
@@ -705,14 +703,17 @@ mod tests {
                 if off.abs() > 1.0 {
                     faults.push(format!("{scale}×: “{figures}”'s disc is {off:.2} px off the middle of {name}'s capitals"));
                 }
-                if figures == "1" && (disc.width() - disc.height()).abs() * scale >= 0.5 {
+                if figures.len() == 1 && (disc.width() - disc.height()).abs() * scale >= 0.5 {
                     faults.push(format!("{scale}×: a lone figure's disc isn't round: {} by {}", disc.width(), disc.height()));
                 }
-                heights.push(disc.height());
+                if (disc.height() * scale - (13.0 * scale).round()).abs() >= 0.5 {
+                    faults.push(format!("{scale}×: “{figures}” has a {} pt disc", disc.height()));
+                }
             }
-            let mark = (m::MARK_SIZE * scale).round() / scale;
-            if heights.iter().any(|h| (h - mark).abs() * scale >= 0.5) {
-                faults.push(format!("{scale}×: the discs aren't as tall as a mark beside a word ({mark}): {heights:?}"));
+            for finding in olo_kit_base::layout_review::review(&parts, 640.0, 200.0, scale) {
+                if finding.kind == "cramped" {
+                    faults.push(format!("{scale}×: {}", finding.text));
+                }
             }
         }
         window.close();
