@@ -25426,3 +25426,60 @@ Effort saved for the next start.
 
 Unexpected reply from the daemon.
 डेमन से अप्रत्याशित जवाब मिला।
+
+Font:
+फ़ॉन्ट:
+
+Loading installed fonts…
+स्थापित फ़ॉन्ट लोड हो रहे हैं…
+
+Couldn’t load installed fonts: {}
+स्थापित फ़ॉन्ट लोड नहीं हो सके: {}
+
+This font is missing or not monospaced. Choose another font.
+यह फ़ॉन्ट स्थापित नहीं है या मोनोस्पेस नहीं है। दूसरा फ़ॉन्ट चुनें।
+
+Choose a monospaced font. All open terminals follow this setting.
+समान चौड़ाई वाला फ़ॉन्ट चुनें। यह सेटिंग सभी खुले टर्मिनलों पर लागू होती है।
+
+Weight:
+मोटाई:
+
+Thin (100)
+पतला (100)
+
+Extra light (200)
+अतिहल्का (200)
+
+Light (300)
+हल्का (300)
+
+Regular (400)
+सामान्य (400)
+
+Medium (500)
+मध्यम (500)
+
+Semibold (600)
+अर्धमोटा (600)
+
+Bold (700)
+मोटा (700)
+
+Extra bold (800)
+अतिमोटा (800)
+
+Black (900)
+सबसे मोटा (900)
+
+Style:
+शैली:
+
+Loading font styles…
+फ़ॉन्ट शैलियाँ लोड हो रही हैं…
+
+Couldn’t load font styles: {}
+फ़ॉन्ट शैलियाँ लोड नहीं हो सकीं: {}
+
+Style missing; using {}.
+शैली उपलब्ध नहीं; {} उपयोग में है।

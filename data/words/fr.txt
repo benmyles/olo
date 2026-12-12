@@ -25428,3 +25428,60 @@ Effort enregistré pour le prochain démarrage.
 
 Unexpected reply from the daemon.
 Réponse inattendue du démon.
+
+Font:
+Police :
+
+Loading installed fonts…
+Chargement des polices installées…
+
+Couldn’t load installed fonts: {}
+Impossible de charger les polices installées : {}
+
+This font is missing or not monospaced. Choose another font.
+Cette police manque ou n’est pas à chasse fixe. Choisissez une autre police.
+
+Choose a monospaced font. All open terminals follow this setting.
+Choisissez une police à chasse fixe. Ce réglage s’applique à tous les terminaux ouverts.
+
+Weight:
+Graisse :
+
+Thin (100)
+Fine (100)
+
+Extra light (200)
+Extra-légère (200)
+
+Light (300)
+Légère (300)
+
+Regular (400)
+Normale (400)
+
+Medium (500)
+Moyenne (500)
+
+Semibold (600)
+Demi-grasse (600)
+
+Bold (700)
+Grasse (700)
+
+Extra bold (800)
+Extra-grasse (800)
+
+Black (900)
+Noire (900)
+
+Style:
+Style :
+
+Loading font styles…
+Chargement des styles de police…
+
+Couldn’t load font styles: {}
+Impossible de charger les styles de police : {}
+
+Style missing; using {}.
+Style absent ; utilisation de {}.

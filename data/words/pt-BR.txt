@@ -25429,3 +25429,60 @@ Esforço salvo para a próxima inicialização.
 
 Unexpected reply from the daemon.
 Resposta inesperada do serviço.
+
+Font:
+Fonte:
+
+Loading installed fonts…
+Carregando fontes instaladas…
+
+Couldn’t load installed fonts: {}
+Não foi possível carregar as fontes instaladas: {}
+
+This font is missing or not monospaced. Choose another font.
+Esta fonte não está instalada ou não é monoespaçada. Escolha outra fonte.
+
+Choose a monospaced font. All open terminals follow this setting.
+Escolha uma fonte monoespaçada. Esta configuração se aplica a todos os terminais abertos.
+
+Weight:
+Peso:
+
+Thin (100)
+Fina (100)
+
+Extra light (200)
+Extraleve (200)
+
+Light (300)
+Leve (300)
+
+Regular (400)
+Normal (400)
+
+Medium (500)
+Média (500)
+
+Semibold (600)
+Seminegrito (600)
+
+Bold (700)
+Negrito (700)
+
+Extra bold (800)
+Extranegrito (800)
+
+Black (900)
+Preta (900)
+
+Style:
+Estilo:
+
+Loading font styles…
+Carregando estilos de fonte…
+
+Couldn’t load font styles: {}
+Não foi possível carregar os estilos de fonte: {}
+
+Style missing; using {}.
+Estilo ausente; usando {}.

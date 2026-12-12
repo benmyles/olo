@@ -13,6 +13,32 @@ Each note: what to do, then why (what happened), then how to apply it.
 
 ## Running and testing
 
+- **A displayed fallback must be selectable even when it is checked.**
+  Terminal's missing-style menu showed Medium but choosing Medium did
+  nothing: `MenuField` normally skips its selected index. Use
+  `notify_reselect(true)` where an explicit selection must replace a
+  missing saved value, and keep Reset probing the saved value.
+- **Private font fixtures need the loader's search path.** On this
+  NixOS host, set up the private HOME's `.local/share/fonts`, not only
+  `XDG_DATA_HOME/fonts`, before starting test apps. Check each copy
+  succeeds: `/var/tmp` here does not support `cp --reflink=always`.
+  Ordinary copies suffice for small font fixtures; never copy builds
+  without the prescribed reflink.
+- **The bundled Noto Sans Mono leaves `post.isFixedPitch` unset.** Its
+  printable ASCII glyphs have equal advances, while some other glyphs
+  occupy zero or several cells. Terminal's font catalog checks the
+  regular face's actual advances in Rust. Requiring the flag would hide
+  Olo's own monospaced family; trusting it alone would admit a
+  proportional face with bad metadata.
+- **Check fitted panes at quarter scales live too.** The panel lint
+  checks 1×, 1.5× and 2×, not 1.25× or 1.75×. Terminal's new Appearance
+  content needed 530 points, but its window kept reporting `settling`
+  at 1.25× when the nominal height was 530 (662.5 device pixels).
+  A 532-point design height fits the content and lands on whole device
+  pixels at every quarter scale. The live font review checked all five
+  scales, changing scale without restarting Preferences.
+  Adding the weight selector raised the design height to 564 points,
+  also a multiple of four.
 **Keep zbus on the masked worker in pam_olo_face.** On Debian 13 and
 Fedora 44, sudo sometimes waited forever with a dead child after face
 unlock fell back to the password. In sudo's path without a pty,

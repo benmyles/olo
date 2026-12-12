@@ -8393,3 +8393,22 @@ F12
 Effort changed for this session and the next start.
 Effort saved for the next start.
 Unexpected reply from the daemon.
+Font:
+Loading installed fonts…
+Couldn’t load installed fonts: {}
+This font is missing or not monospaced. Choose another font.
+Choose a monospaced font. All open terminals follow this setting.
+Weight:
+Thin (100)
+Extra light (200)
+Light (300)
+Regular (400)
+Medium (500)
+Semibold (600)
+Bold (700)
+Extra bold (800)
+Black (900)
+Style:
+Loading font styles…
+Couldn’t load font styles: {}
+Style missing; using {}.

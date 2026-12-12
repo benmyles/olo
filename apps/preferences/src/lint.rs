@@ -103,6 +103,10 @@ fn fresh_prefs() -> Prefs {
     crate::form::EVERY_RESET.store(false, std::sync::atomic::Ordering::Relaxed);
     Prefs {
         settings: Some(Settings::default()),
+        fonts: Some(Ok(vec![olo_kit::style::MONO_FONT.to_owned()].into())),
+        fonts_loading: false,
+        font_styles: Default::default(),
+        font_styles_loading: Default::default(),
         outputs: outputs(),
         outputs_in: true,
         holds: Vec::new(),
@@ -207,6 +211,26 @@ fn ui_lint_every_panel() {
         }
     }
     assert_clean("Preferences' panels", &found);
+}
+
+#[ignore = "live: rendering, headless windows"]
+#[test]
+fn ui_lint_terminal_appearance() {
+    let mut lint = Lint::new();
+    let mut settings = Settings::default();
+    let names = olo_kit::text_system().monospaced_font_names();
+    settings.terminal.font_family = names.iter().max_by_key(|name| name.len()).cloned().unwrap_or_default();
+    settings.terminal.font_weight = olo_protocol::TermFontWeight::Medium;
+    settings.terminal.look.text_size = 18.0;
+    let styles = olo_kit::text_system().font_styles(&settings.terminal.font_family).unwrap();
+    let family = settings.terminal.font_family.clone();
+    crate::set_for_tests(Prefs { settings: Some(settings.clone()), fonts: Some(Ok(names.into())), font_styles: [(family, Ok(std::sync::Arc::new(styles)))].into(), ..fresh_prefs() });
+    let (w, h) = crate::terminal::SIZE;
+    let options = WindowOptions::new(Panel::Terminal.title(), w as f32, h as f32).fits_content();
+    lint.keeps_size("Terminal's Appearance fits its pane");
+    let at = Panel::Terminal.sections().iter().position(|section| section.name == "Appearance").unwrap();
+    let found = lint.window(&options, move |cx| PanelView::at(Panel::Terminal, at, settings.clone(), cx));
+    assert_clean("Terminal's Appearance", &found);
 }
 
 /// Deskbar's widget editor for each kind of widget, chosen (the panel

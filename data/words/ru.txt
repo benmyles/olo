@@ -25914,3 +25914,60 @@ Effort saved for the next start.
 
 Unexpected reply from the daemon.
 Неожиданный ответ службы.
+
+Font:
+Шрифт:
+
+Loading installed fonts…
+Загрузка установленных шрифтов…
+
+Couldn’t load installed fonts: {}
+Не удалось загрузить установленные шрифты: {}
+
+This font is missing or not monospaced. Choose another font.
+Этот шрифт отсутствует или не является моноширинным. Выберите другой шрифт.
+
+Choose a monospaced font. All open terminals follow this setting.
+Выберите моноширинный шрифт. Настройка применяется ко всем открытым терминалам.
+
+Weight:
+Насыщенность:
+
+Thin (100)
+Тонкий (100)
+
+Extra light (200)
+Сверхлёгкий (200)
+
+Light (300)
+Лёгкий (300)
+
+Regular (400)
+Обычный (400)
+
+Medium (500)
+Средний (500)
+
+Semibold (600)
+Полужирный (600)
+
+Bold (700)
+Жирный (700)
+
+Extra bold (800)
+Сверхжирный (800)
+
+Black (900)
+Чёрный (900)
+
+Style:
+Начертание:
+
+Loading font styles…
+Загрузка начертаний…
+
+Couldn’t load font styles: {}
+Не удалось загрузить начертания: {}
+
+Style missing; using {}.
+Начертание отсутствует; используется {}.

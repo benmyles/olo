@@ -22608,7 +22608,44 @@ the difference.
 
 **Its settings are its pane's** (Preferences ▸ Terminal: General,
 Appearance, Coding Agents, GitHub; "Preferences: panels and the apps'
-panes"). The look (the text's size, light or dark, each mode's colours,
+panes"). Appearance ▸ Font selects an installed monospaced family for
+every open terminal. The first choice keeps Olo's default monospaced
+font. Style lists only that family's upright faces and named variable
+instances, using their names from the font files, as BeOS's
+`get_font_style` does. `TextSystem::font_styles()` reads the subfamily
+names, weights and named-instance coordinates in Rust. A `Font`'s
+`face_style` selects that exact face or instance, including width axes;
+numeric weight alone cannot identify distinct styles at the same weight.
+ANSI bold uses the next heavier installed style, or the chosen style
+when none is heavier. Italic uses the selected weight. Rex is unchanged.
+A missing saved style uses Regular, or the closest upright face if
+the family has no Regular. A short note beside Style names the fallback;
+the saved name is retained until another style or Reset is chosen.
+`MenuField::notify_reselect(true)` lets an explicit click on the displayed
+fallback save it, even when it is already checked. Other menus keep
+their existing change-only behavior.
+`MenuField::verbatim_options` keeps names read from fonts unchanged,
+instead of translating names that happen to match UI words.
+`TextSystem::monospaced_font_names()` checks the regular face's
+printable ASCII advances at regular weight, in Rust. It uses actual
+widths rather than trusting names or `post`'s fixed-pitch flag: Olo's
+Noto Sans Mono leaves that flag unset. It snapshots font metadata before
+reading files, without holding the rendering lock or calling fontconfig
+tools.
+Unavailable or proportional saved choices remain visible in the closed
+field, with guidance, but are not offered in its menu. An unavailable
+family makes Terminal log the missing font and use its default; an
+existing proportional setting is kept until changed. The choice is saved in
+`settings.terminal.font_family` and `settings.terminal.font_style`
+and copied to `terminal.json`. Older `font_weight` settings carry over
+when an installed style has that weight; otherwise the regular-face
+fallback applies. An empty style keeps the regular face as the default.
+Font enumeration and face loading run on workers. A live font change
+remeasures cells, keeps the visible windows' rows and columns, and
+invalidates both row images and cached ASCII glyphs, including when
+the two families have equal cell dimensions.
+
+The look (the text's size, light or dark, each mode's colours,
 where the tabs are: `olo_protocol::TermLook`, `settings.terminal.look`)
 and sudo's window (`sudo_window`) were a Settings menu and
 `terminal.json` until 2026-12-01. Terminal follows the desktop's
