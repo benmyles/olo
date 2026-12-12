@@ -33232,12 +33232,24 @@ made-up Arch (`OLO_PACMAN_ROOT`). No release upgrade: Arch has none.
   pacman's lock, fetches the lists (`alpm_db_update`, as `pacman -Sy`),
   and works the change out: `alpm_sync_sysupgrade` for an update,
   `alpm_remove_pkg` with `RECURSE | NOSAVE` for a removal (`-Rns`),
-  `alpm_pkg_load` and `alpm_add_pkg` for files of the cache. Its plan
+  `alpm_pkg_load` and `alpm_add_pkg` for files of the cache (a package
+  added is the transaction's to free; one it refuses is freed at once).
+  Every question libalpm asks on the way is put to the person while it
+  waits, in the review window as it's being worked out: a package
+  another replaces (asked in `alpm_sync_sysupgrade`), one to remove for
+  a conflict, a held-back one the update needs, packages to leave out
+  whose dependencies can't be met, which of several packages provides
+  what's needed. Each is answered with the person's choice, its default
+  button pacman's own default; nobody to ask (the window closed) is no.
+  A removal that takes a package pacman.conf holds (`HoldPkg`) can't be
+  done, as pacman refuses it. Every setting from pacman.conf is checked
+  as it's applied (`DownloadUser`, the signature levels, the servers):
+  one libalpm refuses stops it there, naming the setting. Its plan
   (`alpm_trans_prepare`, then `alpm_trans_get_add` and `_remove`) is
   sent up (`Reply::Plan`) and is the review: every package added with
   old → new version and its download, and every package taken away,
-  with why (chosen, needed, replaced by another: the package whose
-  `replaces` names it, or that conflicts with it; no longer needed).
+  with why (chosen, needed, replaced by or conflicting with the package
+  named, as the person agreed; no longer needed).
   The helper then waits with the transaction held. Install Now sends
   `Down::Go`, and the same transaction is committed: nothing is worked
   out again, so what was reviewed is what happens. The window closed or
@@ -33258,23 +33270,18 @@ made-up Arch (`OLO_PACMAN_ROOT`). No release upgrade: Arch has none.
   `Reply::Heard`: each download (`dlcb`), the bytes downloaded of the
   total libalpm gives as downloads start, the checks (keys, integrity,
   file conflicts, disk space), each package (`PACKAGE_OPERATION_START`),
-  each hook, a package script's lines and each `.pacnew` written. A key
-  to import (its owner, its fingerprint) is asked inline, as dnf's keys
-  are, the answer going down as `Down::Answer`; libalpm's other
-  questions are answered as pacman answers them under `--noconfirm`
-  (replace, remove a conflicting package: both were in the plan
-  reviewed; the first provider). Stop works until the packages begin to
-  change (`alpm::Stop`). While it downloads, libalpm's download
-  process (forked, its `DownloadUser`'s) is ended with SIGTERM, which
-  libalpm reports as a failed download; it then passes the same signal
-  to its own process, which the helper ignores when it comes from
-  itself. Once downloads are done, Stop interrupts the transaction at
-  `TRANSACTION_START`, the event before its first change, where libalpm
-  changes nothing more (`alpm_trans_interrupt`: its loops look before
-  each package). From there the commit finishes: it would otherwise stop
-  between two packages. If the packages begin to change anyway (Stop
-  came too late), the window replaces "Stopping…" with a line saying
-  it's too late to stop. Done counts the packages libalpm said it
+  each hook, a package script's lines and each `.pacnew` written. The
+  questions asked during the commit (a key to import, with its owner
+  and fingerprint; a damaged download to delete) are asked inline, as
+  dnf's keys are, the answer going down as `Down::Answer`. Once Install
+  Now is pressed the commit runs to its end, its downloads included:
+  Stop is off and the window says so (the maintainers' review,
+  2026-12-12; libalpm can only be stopped by ending its download
+  process or interrupting between packages). The helper writes to OS
+  Updates on a descriptor of its own, the output it was started with;
+  its own output and error output go to the error output OS Updates
+  doesn't read, so nothing libalpm or a hook writes can pass for one of
+  its replies. Done counts the packages libalpm said it
   changed, which match its log. The failures a person can act on (the
   lock taken, a download that failed, a key not trusted, no disk space)
   are said plainly, in the person's language. The helper, still root,
@@ -33378,7 +33385,9 @@ made-up Arch (`OLO_PACMAN_ROOT`). No release upgrade: Arch has none.
   change as the user, with libalpm in OS Updates' own process (libalpm
   needs no root against a root the user owns; with no `DownloadUser`
   its downloads aren't sandboxed). `olo_pacman::fake` makes one with
-  real package files in a `file://` repository, for the tests.
+  real package files in a `file://` repository, for the tests. Each
+  test makes its made-up Arch in a folder of its own under `/var/tmp`
+  (`tempfile`), readable only by the user and removed when it ends.
 
 ## Speed Test (apps/speedtest; olo_net::tcp_info)
 

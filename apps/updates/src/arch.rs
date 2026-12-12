@@ -517,21 +517,24 @@ pub fn version(p: &dnf::Package) -> String {
 /// What a change comes to, worked out without changing anything: as the
 /// person, against Olo's copy of the lists (for an update) or pacman's own
 /// databases, without pacman's lock (`pacman -Sup`, `-Rsp`, `-Up`). Where
-/// this session can't change the system, this is the review.
-pub fn preview(held: &[String], removing: &[String], files: &[PathBuf]) -> Result<dnf::Resolved, String> {
-    preview_under(&root(), held, removing, files)
+/// this session can't change the system, this is the review. Each
+/// question libalpm asks on the way goes to `ask`, as it would in the
+/// review that changes the system, and its answer shapes the plan.
+pub fn preview(held: &[String], removing: &[String], files: &[PathBuf], ask: &mut dyn FnMut(pac::alpm::Question) -> i32) -> Result<dnf::Resolved, String> {
+    preview_under(&root(), held, removing, files, ask)
 }
 
-fn preview_under(root: &Path, held: &[String], removing: &[String], files: &[PathBuf]) -> Result<dnf::Resolved, String> {
+pub(crate) fn preview_under(root: &Path, held: &[String], removing: &[String], files: &[PathBuf], ask: &mut dyn FnMut(pac::alpm::Question) -> i32) -> Result<dnf::Resolved, String> {
     let config = pac::Config::read(root).map_err(|e| format!("pacman.conf: {e}"))?;
     let db = if removing.is_empty() && files.is_empty() { copy_dir_of(root) } else { config.db_path.clone() };
     let mut t = pac::alpm::Transaction::preview(root, &config, &db)?;
+    let mut hear = |h: pac::alpm::Heard| if let pac::alpm::Heard::Asked(q) = h { ask(q) } else { pac::alpm::NO };
     let plan = if !files.is_empty() {
-        t.install(files, &mut |_| false)
+        t.install(files, &mut hear)
     } else if !removing.is_empty() {
-        t.remove(removing, &mut |_| false)
+        t.remove(removing, &mut hear)
     } else {
-        t.upgrade(held, &mut |_| false)
+        t.upgrade(held, &mut hear)
     }?;
     Ok(reviewed(root, &plan))
 }
@@ -552,11 +555,13 @@ pub fn reviewed(root: &Path, plan: &pac::alpm::Planned) -> dnf::Resolved {
             Action::Downgrade => "Downgrade",
             Action::Remove => "Remove",
         };
+        // (Taken away for another package: that one named.)
         let reason = match &c.reason {
-            Reason::Chosen => "User",
-            Reason::Needed => "Dependency",
-            Reason::ReplacedBy(_) | Reason::ConflictsWith(_) => "Obsoleted",
-            Reason::Unneeded => "Clean",
+            Reason::Chosen => "User".to_owned(),
+            Reason::Needed => "Dependency".to_owned(),
+            Reason::ReplacedBy(by) => olo_kit::tr!("Replaced by {}", by),
+            Reason::ConflictsWith(by) => olo_kit::tr!("Conflicts with {}", by),
+            Reason::Unneeded => "Clean".to_owned(),
         };
         let p = if c.action == Action::Remove {
             old.cloned().unwrap_or_else(|| pac::Package { name: c.name.clone(), version: c.version.clone(), isize: c.size, ..Default::default() })
@@ -568,7 +573,7 @@ pub fn reviewed(root: &Path, plan: &pac::alpm::Planned) -> dnf::Resolved {
             let repo = if c.repo == "local" { olo_kit::words::tr("cache").to_owned() } else { c.repo.clone() };
             pac::Package { name: c.name.clone(), version: c.version.clone(), repo, csize: c.download, isize: c.size, arch: old.map(|o| o.arch.clone()).unwrap_or_default(), ..Default::default() }
         };
-        items.push(dnf::Item { object: "Package".into(), action: action.into(), reason: reason.into(), package: package(&p, c.action == Action::Remove), group: None, replaces: Vec::new() });
+        items.push(dnf::Item { object: "Package".into(), action: action.into(), reason, package: package(&p, c.action == Action::Remove), group: None, replaces: Vec::new() });
     }
     dnf::Resolved { items, result: if plan.ok { u32::from(!plan.problems.is_empty()) } else { 2 }, problems: plan.problems.clone() }
 }
@@ -731,15 +736,16 @@ mod tests {
     /// plan worked out as the person against Olo's copy of the lists,
     /// without pacman's lock. It lists what the update takes away (a
     /// package another of its packages replaces), which `pacman -Sup`
-    /// didn't print, and changes nothing.
+    /// didn't print, by the package that replaces it, once the person
+    /// says yes to libalpm's question; and changes nothing.
     #[test]
     fn the_preview_lists_what_is_replaced() {
         // (Not on a computer without pacman; where it is, libalpm must open.)
         if !Path::new("/usr/lib/libalpm.so.16").exists() {
             return;
         }
-        let root = PathBuf::from(format!("/var/tmp/olo-updates-replaced-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let tmp = tempfile::Builder::new().prefix("olo-updates-replaced-").tempdir_in("/var/tmp").unwrap();
+        let root = tmp.path().to_path_buf();
         pac::fake::installed(&root, &[("pipewire-media-session", "1:0.4.2-3", &["usr/bin/pipewire-media-session"]), ("nano", "8.6-1", &["usr/bin/nano"])]);
         pac::fake::repository(&root, &[("wireplumber", "0.5.12-1", "pipewire-media-session", &["usr/bin/wireplumber"]), ("nano", "8.7-1", "", &["usr/bin/nano"])]);
         // The lists in Olo's copy, as a check leaves them.
@@ -748,11 +754,16 @@ mod tests {
         pac::refresh::prepare(&config, &copy).unwrap();
         std::fs::create_dir_all(copy.join("sync")).unwrap();
         std::fs::copy(root.join("repo/core.db"), copy.join("sync/core.db")).unwrap();
-        let r = preview_under(&root, &[], &[], &[]).unwrap();
+        let mut asked = Vec::new();
+        let r = preview_under(&root, &[], &[], &[], &mut |q| {
+            asked.push(q);
+            pac::alpm::YES
+        })
+        .unwrap();
+        assert_eq!(asked, [pac::alpm::Question::Replace { old: "pipewire-media-session".into(), new: "wireplumber".into(), repo: "core".into() }]);
         let mut shown: Vec<(&str, &str, &str)> = r.items.iter().filter(|i| i.action != "Replaced").map(|i| (i.action.as_str(), i.package.name.as_str(), i.reason.as_str())).collect();
         shown.sort();
-        assert_eq!(shown, [("Install", "wireplumber", "Dependency"), ("Remove", "pipewire-media-session", "Obsoleted"), ("Upgrade", "nano", "User")]);
+        assert_eq!(shown, [("Install", "wireplumber", "Dependency"), ("Remove", "pipewire-media-session", "Replaced by wireplumber"), ("Upgrade", "nano", "User")]);
         assert!(!root.join("var/lib/pacman/db.lck").exists() && root.join("usr/bin/pipewire-media-session").exists());
-        let _ = std::fs::remove_dir_all(&root);
     }
 }

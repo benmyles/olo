@@ -514,8 +514,8 @@ mod tests {
     #[test]
     fn arch_installs_with_pacman() {
         use std::os::unix::fs::PermissionsExt as _;
-        let root = Path::new("/var/tmp").join(format!("olo-pacman-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let tmp = tempfile::Builder::new().prefix("olo-pacman-test-").tempdir_in("/var/tmp").unwrap();
+        let root = tmp.path().to_path_buf();
         std::fs::create_dir_all(root.join("usr/bin")).unwrap();
         let calls = root.join("calls");
         // (As pacman: `-Q` answers for what's installed, bash; an unknown
@@ -543,7 +543,6 @@ mod tests {
         );
         std::fs::write(root.join("usr/bin/dnf5"), "").unwrap();
         assert!(pacman(&root).is_none(), "Fedora (dnf there) goes through PackageKit");
-        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

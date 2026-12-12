@@ -7846,6 +7846,7 @@ dependencies = [
  "sha2 0.11.1",
  "ssh-key",
  "tar",
+ "tempfile",
  "toml_edit",
  "tracing",
  "ureq",
@@ -8309,6 +8310,7 @@ name = "olo-kmod"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "tempfile",
 ]
 
 [[package]]
@@ -8513,6 +8515,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tar",
+ "tempfile",
  "ureq",
  "zstd 0.14.3",
 ]
@@ -9636,6 +9639,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tar",
+ "tempfile",
  "tracing",
  "ureq",
 ]

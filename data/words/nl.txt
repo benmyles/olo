@@ -7990,6 +7990,66 @@ Sommige pakketten konden niet worden gedownload: de mirrors waren niet bereikbaa
 Stopped before anything was changed.
 Gestopt voordat er iets werd gewijzigd.
 
+Install {}, which is held back?
+{} installeren, dat wordt tegengehouden?
+
+The update needs {}, which pacman.conf (IgnorePkg or IgnoreGroup) or this review holds back. Without it, the update can’t be done.
+De update heeft {} nodig, dat pacman.conf (IgnorePkg of IgnoreGroup) of dit overzicht tegenhoudt. Zonder dat pakket kan de update niet worden uitgevoerd.
+
+Don’t Install
+Niet installeren
+
+Replace {} with {}?
+{} vervangen door {}?
+
+{} from {} replaces {}, which is removed.
+{} uit {} vervangt {}, dat wordt verwijderd.
+
+Don’t Replace
+Niet vervangen
+
+Remove {}?
+{} verwijderen?
+
+{} conflicts with {}, which is installed. If {} stays, the update can’t be done.
+{} conflicteert met {}, dat geïnstalleerd is. Als {} blijft, kan de update niet worden uitgevoerd.
+
+Don’t Remove
+Niet verwijderen
+
+Delete a damaged download?
+Beschadigde download verwijderen?
+
+{} is damaged ({}), so the update stopped before changing anything. If it’s deleted, the next update downloads it again.
+{} is beschadigd ({}), dus de update is gestopt voordat er iets veranderde. Als het wordt verwijderd, downloadt de volgende update het opnieuw.
+
+Update without these packages?
+Bijwerken zonder deze pakketten?
+
+These packages need something that can’t be found: {}. The rest can be updated without them, which Arch calls a partial upgrade.
+Deze pakketten hebben iets nodig dat niet te vinden is: {}. De rest kan zonder ze worden bijgewerkt, wat Arch een gedeeltelijke upgrade noemt.
+
+Don’t Update
+Niet bijwerken
+
+Update the Rest
+De rest bijwerken
+
+Which package should provide {}?
+Welk pakket moet {} leveren?
+
+The update needs {}, and several packages provide it. Choose the one to install.
+De update heeft {} nodig, en meerdere pakketten leveren het. Kies het pakket dat wordt geïnstalleerd.
+
+Once begun, an update on Arch can’t be stopped.
+Een begonnen update op Arch kan niet worden gestopt.
+
+Replaced by {}
+Vervangen door {}
+
+Conflicts with {}
+Conflicteert met {}
+
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 De geschiedenis en afbeeldingen van het scherm worden verwijderd. Het Chrome-profiel en de overige bestanden gaan naar de prullenmand op de host.
 
@@ -18197,9 +18257,6 @@ Doorgegeven aan {}.
 
 Tomorrow
 Morgen
-
-Too late to stop: pacman had begun changing the packages, so it finishes.
-Te laat om te stoppen: pacman was al begonnen met het wijzigen van de pakketten, dus het maakt het af.
 
 Took
 Duur

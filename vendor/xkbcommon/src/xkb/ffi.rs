@@ -113,7 +113,7 @@ pub type xkb_keymap_key_iter_t =
 
 // Olo: opened when first called (`dl!`), not linked: a program of the kit
 // starts without libxkbcommon installed (vendor/README.md).
-crate::dl! {
+dl! {
 
     pub fn xkb_keysym_get_name(keysym: xkb_keysym_t, buffer: *mut c_char, size: usize) -> c_int;
 
@@ -388,7 +388,7 @@ pub mod compose {
     pub type xkb_compose_feed_result = u32;
 
     // Olo: opened when first called, as above.
-    crate::dl! {
+    dl! {
 
         pub fn xkb_compose_table_new_from_locale(
             context: *mut xkb_context,

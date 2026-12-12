@@ -51,15 +51,12 @@ impl Places {
     }
 
     /// Whether kernel `release` comes with a module named `name` of its
-    /// own, in `dir` of its tree (`kernel/net/ipv4`), compressed or not.
-    /// Olo's modules go in `extra/olo`, so they never count.
+    /// own, in `dir` of its tree (`kernel/net/ipv4`): `NAME.ko`, or that
+    /// compressed as the kernel's build compresses modules (`.zst`, `.xz`,
+    /// `.gz`). Olo's modules go in `extra/olo`, so they never count.
     pub fn ships(&self, release: &str, dir: &str, name: &str) -> bool {
-        let file = format!("{name}.ko");
-        std::fs::read_dir(self.kernels().join(release).join(dir))
-            .into_iter()
-            .flatten()
-            .flatten()
-            .any(|e| e.file_name().to_str().is_some_and(|n| n == file || n.strip_prefix(&file).is_some_and(|rest| rest.starts_with('.'))))
+        let dir = self.kernels().join(release).join(dir);
+        ["", ".zst", ".xz", ".gz"].iter().any(|ext| dir.join(format!("{name}.ko{ext}")).is_file())
     }
 
     pub fn headers(&self, release: &str) -> PathBuf {
@@ -404,7 +401,8 @@ mod tests {
     /// here fails with what that kernel's build printed.
     #[test]
     fn a_failed_build_says_the_compilers_error() {
-        let dir = std::path::PathBuf::from(format!("/var/tmp/olo-kmod-build-{}", std::process::id()));
+        let tmp = tempfile::Builder::new().prefix("olo-kmod-build-").tempdir_in("/var/tmp").unwrap();
+        let dir = tmp.path().to_path_buf();
         let headers = dir.join("headers");
         std::fs::create_dir_all(&headers).unwrap();
         std::fs::write(headers.join("Makefile"), "modules:\n\t@cat said >&2; exit 1\n").unwrap();
@@ -414,7 +412,6 @@ mod tests {
         )
         .unwrap();
         let said = Running.build(&headers, &dir);
-        let _ = std::fs::remove_dir_all(&dir);
         assert_eq!(said, Err("the kernel's build failed: tcp_bbr3.c:2800:10: error: 'struct tcp_congestion_ops' has no member named 'min_tso_segs'; did you mean 'tso_segs'?".to_owned()));
     }
 

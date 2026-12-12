@@ -7990,6 +7990,66 @@ Certains paquets n’ont pas pu être téléchargés : les miroirs étaient in
 Stopped before anything was changed.
 Arrêté avant que quoi que ce soit ne soit modifié.
 
+Install {}, which is held back?
+Installer {}, qui est retenu ?
+
+The update needs {}, which pacman.conf (IgnorePkg or IgnoreGroup) or this review holds back. Without it, the update can’t be done.
+La mise à jour a besoin de {}, que pacman.conf (IgnorePkg ou IgnoreGroup) ou cette revue retient. Sans lui, la mise à jour ne peut pas se faire.
+
+Don’t Install
+Ne pas installer
+
+Replace {} with {}?
+Remplacer {} par {} ?
+
+{} from {} replaces {}, which is removed.
+{} de {} remplace {}, qui est supprimé.
+
+Don’t Replace
+Ne pas remplacer
+
+Remove {}?
+Supprimer {} ?
+
+{} conflicts with {}, which is installed. If {} stays, the update can’t be done.
+{} est en conflit avec {}, qui est installé. Si {} reste, la mise à jour ne peut pas se faire.
+
+Don’t Remove
+Ne pas supprimer
+
+Delete a damaged download?
+Supprimer un téléchargement endommagé ?
+
+{} is damaged ({}), so the update stopped before changing anything. If it’s deleted, the next update downloads it again.
+{} est endommagé ({}), la mise à jour s’est donc arrêtée avant de rien changer. S’il est supprimé, la prochaine mise à jour le télécharge de nouveau.
+
+Update without these packages?
+Mettre à jour sans ces paquets ?
+
+These packages need something that can’t be found: {}. The rest can be updated without them, which Arch calls a partial upgrade.
+Ces paquets ont besoin de quelque chose d’introuvable : {}. Le reste peut être mis à jour sans eux, ce qu’Arch appelle une mise à jour partielle.
+
+Don’t Update
+Ne pas mettre à jour
+
+Update the Rest
+Mettre à jour le reste
+
+Which package should provide {}?
+Quel paquet doit fournir {} ?
+
+The update needs {}, and several packages provide it. Choose the one to install.
+La mise à jour a besoin de {}, que plusieurs paquets fournissent. Choisissez celui à installer.
+
+Once begun, an update on Arch can’t be stopped.
+Une fois commencée, une mise à jour sous Arch ne peut pas être arrêtée.
+
+Replaced by {}
+Remplacé par {}
+
+Conflicts with {}
+En conflit avec {}
+
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 L’historique et les images de l’écran seront effacés. Son profil Chrome et ses autres fichiers iront dans la corbeille de l’hôte.
 
@@ -18197,9 +18257,6 @@ Transmis à {}.
 
 Tomorrow
 Demain
-
-Too late to stop: pacman had begun changing the packages, so it finishes.
-Trop tard pour arrêter : pacman avait commencé à modifier les paquets, il termine donc.
 
 Took
 A pris

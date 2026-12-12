@@ -11,11 +11,16 @@
 //! libalpm transaction, held from the review to the commit: the helper
 //! takes pacman's lock, works the change out and sends the plan (`Plan`),
 //! and waits. The person reviews it; `Go` on its input commits that same
-//! transaction, which sends each step, the bytes downloaded and each
-//! question as it goes (each answer a line of its own, `Answer`), then how
-//! it ended. Its input closed means Stop: before `Go` the transaction is
-//! dropped, after it the commit stops while nothing has changed
-//! (`olo_pacman::alpm::Stop`).
+//! transaction, which sends each step and the bytes downloaded as it goes,
+//! then how it ended. Each question libalpm asks, from the lists fetched
+//! to the commit, is sent as it's asked, and libalpm waits for its answer
+//! (a line of its own, `Answer`). Its input closed before `Go` drops the
+//! transaction; once committing, it runs to its end.
+//!
+//! What it says to OS Updates goes on its own channel: the output it was
+//! started with, which nothing else is let write to. What else writes to
+//! its output (libalpm, a program a hook runs) goes to its error output
+//! instead, which OS Updates doesn't read.
 //!
 //! It checks what it's handed itself: a .repo file's name is a plain name
 //! ending .repo, its text a .repo file's (every repository saying where
@@ -70,8 +75,6 @@ enum Reply {
     /// A step, the bytes downloaded, or a question (its answer is sent
     /// down: `Down::Answer`).
     Heard(Heard),
-    /// A line said (a file taken out of the cache).
-    Line(String),
     Done(String),
     Failed(String),
 }
@@ -81,20 +84,21 @@ enum Reply {
 enum Down {
     /// The plan, reviewed: commit it.
     Go,
-    /// The answer to the question asked last.
-    Answer(bool),
+    /// The answer to the question asked last (`alpm::Question`'s).
+    Answer(i32),
 }
 
 /// What the helper says of a change to the packages.
 pub enum Said {
-    /// What it comes to: the answer, whether to commit it.
+    /// What it comes to: the answer, whether to commit it ([`alpm::YES`]).
     Plan(Planned),
+    /// A step, or a question: the answer, a question's.
     Heard(Heard),
 }
 
-/// Stops a change to the packages, from another thread: before the
-/// review's Go, the change is dropped; after it, the commit stops while
-/// nothing has changed yet.
+/// Stops a change to the packages from another thread, before the
+/// review's Go: the change is dropped, with nothing changed. A commit
+/// isn't stopped.
 #[derive(Clone, Default)]
 pub struct Stop(Arc<std::sync::Mutex<StopState>>);
 
@@ -170,13 +174,13 @@ pub fn remove_repo(path: &str) -> Result<(), String> {
 }
 
 fn ask(request: Request) -> Result<String, String> {
-    ask_hearing(request, &mut |_| false, &Stop::default())
+    ask_hearing(request, &mut |_| alpm::NO, &Stop::default())
 }
 
 /// Change the packages, as root: the plan, each step and each question to
 /// `hear`, which answers whether to commit the plan and each question;
-/// `stop` stops it while nothing has changed. How it ended.
-pub fn pacman(what: Pacman, hear: &mut dyn FnMut(Said) -> bool, stop: &Stop) -> Result<Ended, String> {
+/// `stop` drops it before it's committed. How it ended.
+pub fn pacman(what: Pacman, hear: &mut dyn FnMut(Said) -> i32, stop: &Stop) -> Result<Ended, String> {
     let r = ask_hearing(Request::Pacman(what), hear, stop)?;
     serde_json::from_str(&r).map_err(|e| format!("The helper’s answer couldn’t be read: {e}"))
 }
@@ -184,7 +188,7 @@ pub fn pacman(what: Pacman, hear: &mut dyn FnMut(Said) -> bool, stop: &Stop) -> 
 /// `request` carried out as root (or as a test has it), what's said and
 /// asked on the way to `hear`; `stop` closes the helper's input, which it
 /// takes as Stop.
-fn ask_hearing(request: Request, hear: &mut dyn FnMut(Said) -> bool, stop: &Stop) -> Result<String, String> {
+fn ask_hearing(request: Request, hear: &mut dyn FnMut(Said) -> i32, stop: &Stop) -> Result<String, String> {
     match way() {
         Way::Off(why) => Err(why),
         Way::Direct(dir) => match request {
@@ -244,20 +248,19 @@ fn ask_hearing(request: Request, hear: &mut dyn FnMut(Said) -> bool, stop: &Stop
                 match serde_json::from_str::<Reply>(l.trim()) {
                     Ok(Reply::Plan(p)) => {
                         // (Stopping: no, without asking.)
-                        if !stop.asked() && hear(Said::Plan(p)) {
+                        if !stop.asked() && hear(Said::Plan(p)) == alpm::YES {
                             down(Down::Go);
                         } else {
                             stop.stop();
                         }
                     }
                     Ok(Reply::Heard(Heard::Asked(q))) => {
-                        let yes = !stop.asked() && hear(Said::Heard(Heard::Asked(q)));
-                        down(Down::Answer(yes));
+                        let answer = hear(Said::Heard(Heard::Asked(q)));
+                        down(Down::Answer(answer));
                     }
                     Ok(Reply::Heard(h)) => {
                         hear(Said::Heard(h));
                     }
-                    Ok(Reply::Line(_)) => {}
                     Ok(end) => answer = Some(end),
                     Err(_) => {}
                 }
@@ -280,8 +283,8 @@ fn ask_hearing(request: Request, hear: &mut dyn FnMut(Said) -> bool, stop: &Stop
 
 /// Change the packages under `root` (`/`: this computer), as root: one
 /// libalpm transaction, its plan to `hear` (which says whether to commit
-/// it), then each step and question.
-fn carry_out_pacman(root: &Path, what: Pacman, hear: &mut dyn FnMut(Said) -> bool, stop: &Stop) -> Result<String, String> {
+/// it), and each step and question; `stop`, asked before then, drops it.
+fn carry_out_pacman(root: &Path, what: Pacman, hear: &mut dyn FnMut(Said) -> i32, stop: &Stop) -> Result<String, String> {
     let config = olo_pacman::Config::read(root).map_err(|e| format!("pacman.conf: {e}"))?;
     if let Pacman::Clean { files } = &what {
         let mut freed = 0;
@@ -303,10 +306,6 @@ fn carry_out_pacman(root: &Path, what: Pacman, hear: &mut dyn FnMut(Said) -> boo
     let here = root == Path::new("/");
     let before = if here { olo_pacman::care::stale_mappings(proc) } else { Default::default() };
     let mut t = alpm::Transaction::open(root, &config)?;
-    let stopper = t.stopper();
-    stop.then(move || {
-        stopper.stop();
-    });
     let planned = match what {
         Pacman::Upgrade { held } => {
             t.sync(&mut |h| hear(Said::Heard(h)))?;
@@ -336,7 +335,7 @@ fn carry_out_pacman(root: &Path, what: Pacman, hear: &mut dyn FnMut(Said) -> boo
     let problems = planned.problems.join("\n");
     // The plan reviewed; dropped (and pacman's lock let go) unless it's to
     // be carried out.
-    if !hear(Said::Plan(planned)) || !can || stop.asked() {
+    if hear(Said::Plan(planned)) != alpm::YES || !can || stop.asked() {
         return Err(if can { alpm::STOPPED.into() } else { problems });
     }
     t.commit(&mut |h| hear(Said::Heard(h)))?;
@@ -420,10 +419,20 @@ pub fn serve() -> std::process::ExitCode {
     if input.read_line(&mut line).is_err() {
         return std::process::ExitCode::FAILURE;
     }
+    // Its own channel to OS Updates: the output it was started with, kept
+    // apart (and from the programs it starts); its output from now on is
+    // its error output, where whatever else is written there goes.
+    // SAFETY: descriptors of this process's own; the copy is owned below.
+    let channel = unsafe { libc::fcntl(1, libc::F_DUPFD_CLOEXEC, 3) };
+    // SAFETY: as above.
+    if channel < 0 || unsafe { libc::dup2(2, 1) } < 0 {
+        return std::process::ExitCode::FAILURE;
+    }
+    // SAFETY: the copy just made, which nothing else holds.
+    let channel = unsafe { <std::fs::File as std::os::fd::FromRawFd>::from_raw_fd(channel) };
     let send = |r: &Reply| {
-        let mut out = std::io::stdout().lock();
+        let mut out = &channel;
         let _ = writeln!(out, "{}", serde_json::to_string(r).unwrap_or_default());
-        let _ = out.flush();
     };
     let result = match serde_json::from_str::<Request>(line.trim()) {
         Ok(Request::Pacman(what)) => {
@@ -440,7 +449,8 @@ pub fn serve() -> std::process::ExitCode {
                     }
                     line.clear();
                 }
-                // (Closed: Stop, and no to anything being asked.)
+                // (Closed: Stop, which drops it before Go; none to anything
+                // asked.)
                 drop(downs);
                 s.stop();
             });
@@ -450,15 +460,19 @@ pub fn serve() -> std::process::ExitCode {
                 &mut |said| match said {
                     Said::Plan(p) => {
                         send(&Reply::Plan(p));
-                        matches!(down.recv(), Ok(Down::Go))
+                        if matches!(down.recv(), Ok(Down::Go)) { alpm::YES } else { alpm::NO }
                     }
+                    // (Its input closed: none, to anything asked.)
                     Said::Heard(Heard::Asked(q)) => {
                         send(&Reply::Heard(Heard::Asked(q)));
-                        matches!(down.recv(), Ok(Down::Answer(true)))
+                        match down.recv() {
+                            Ok(Down::Answer(a)) => a,
+                            _ => -1,
+                        }
                     }
                     Said::Heard(h) => {
                         send(&Reply::Heard(h));
-                        false
+                        alpm::NO
                     }
                 },
                 &stop,
@@ -478,11 +492,16 @@ pub fn serve() -> std::process::ExitCode {
 mod tests {
     use super::*;
 
+    /// A test's own scratch folder on disk (never /tmp, which is RAM),
+    /// removed when it's dropped.
+    fn scratch(what: &str) -> tempfile::TempDir {
+        tempfile::Builder::new().prefix(&format!("olo-updates-{what}-")).tempdir_in("/var/tmp").unwrap()
+    }
+
     #[test]
     fn only_repo_files_in_their_folder() {
-        // (Beside the test's program, on disk: never /tmp, which is RAM.)
-        let dir = std::env::current_exe().unwrap().parent().unwrap().join(format!("olo-updates-helper-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let tmp = scratch("helper");
+        let dir = tmp.path().to_path_buf();
         let text = "[olo]\nname=Olo\nbaseurl=https://example.org/\n";
         let path = carry_out(&dir, Request::Write { name: "olo.repo".into(), text: text.into() }).unwrap();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
@@ -492,19 +511,21 @@ mod tests {
         assert!(carry_out(&dir, Request::Write { name: "bad.repo".into(), text: "<html>".into() }).is_err());
         assert!(carry_out(&dir, Request::Remove { path: "/etc/passwd".into() }).is_err());
         carry_out(&dir, Request::Remove { path }).unwrap();
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// A change to the packages as the helper makes it, on a made-up Arch:
     /// nothing changes until the plan is reviewed and Go said, a plan
     /// turned down lets pacman's lock go, and Go carries out that plan.
+    /// Undo puts back a package of pacman's cache the same way: previewed
+    /// as the person, turned down at the review, then carried out.
     /// What it's handed is checked first: no file outside pacman's cache
     /// (or not a package's) installed or taken away, a link never followed.
     #[test]
     fn changes_wait_for_the_review() {
-        let root = std::env::current_exe().unwrap().parent().unwrap().join(format!("olo-updates-pacman-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let tmp = scratch("pacman");
+        let root = tmp.path().to_path_buf();
         olo_pacman::fake::installed(&root, &[("nano", "8.6-1", &["usr/bin/nano"])]);
+        olo_pacman::fake::repository(&root, &[("nano", "8.6-1", "", &["usr/bin/nano"])]);
         olo_pacman::fake::repository(&root, &[("nano", "8.7-1", "", &["usr/bin/nano"])]);
         let installed = || olo_pacman::local(&root.join("var/lib/pacman")).unwrap().into_iter().map(|p| p.version).collect::<Vec<_>>();
         let run = |what: Pacman, go: bool| {
@@ -515,14 +536,17 @@ mod tests {
                 &mut |said| match said {
                     Said::Plan(p) => {
                         plans.push(p.changes.iter().map(|c| format!("{} {}", c.name, c.version)).collect::<Vec<_>>());
-                        go
+                        if go { alpm::YES } else { alpm::NO }
                     }
-                    Said::Heard(_) => false,
+                    Said::Heard(_) => alpm::NO,
                 },
                 &Stop::default(),
             );
             (r, plans)
         };
+        let cache = root.join("var/cache/pacman/pkg");
+        std::fs::create_dir_all(&cache).unwrap();
+        let path = |n: &str| cache.join(n).display().to_string();
         // (Not on a computer without pacman; where it is, libalpm must open.)
         if Path::new("/usr/lib/libalpm.so.16").exists() {
             let (r, plans) = run(Pacman::Upgrade { held: Vec::new() }, false);
@@ -533,16 +557,23 @@ mod tests {
             let (r, _) = run(Pacman::Upgrade { held: Vec::new() }, true);
             assert_eq!(serde_json::from_str::<Ended>(&r.unwrap()).unwrap(), Ended::default());
             assert_eq!(installed(), ["8.7-1"]);
+            // Undo: the older one, from the cache.
+            std::fs::copy(root.join("repo/nano-8.6-1-x86_64.pkg.tar"), cache.join("nano-8.6-1-x86_64.pkg.tar")).unwrap();
+            let file = path("nano-8.6-1-x86_64.pkg.tar");
+            let preview = crate::arch::preview_under(&root, &[], &[], &[PathBuf::from(&file)], &mut |_| alpm::NO).unwrap();
+            assert_eq!(preview.items.iter().map(|i| (i.action.as_str(), i.package.name.as_str())).collect::<Vec<_>>(), [("Replaced", "nano"), ("Downgrade", "nano")]);
+            let (r, plans) = run(Pacman::Install { files: vec![file.clone()] }, false);
+            assert_eq!((r, plans), (Err(alpm::STOPPED.to_owned()), vec![vec!["nano 8.6-1".to_owned()]]));
+            assert_eq!(installed(), ["8.7-1"]);
+            run(Pacman::Install { files: vec![file] }, true).0.unwrap();
+            assert_eq!(installed(), ["8.6-1"]);
         }
         // The cache: a package's file in it goes; anything else is refused.
-        let cache = root.join("var/cache/pacman/pkg");
-        std::fs::create_dir_all(&cache).unwrap();
         let elsewhere = root.join("etc/pacman.conf");
         std::fs::write(cache.join("bash-5.2-1-x86_64.pkg.tar.zst"), "12345").unwrap();
         std::fs::write(cache.join("notes.txt"), "keep").unwrap();
         std::os::unix::fs::symlink(&elsewhere, cache.join("evil-1-1-x86_64.pkg.tar.zst")).unwrap();
         std::fs::write(cache.join("bash-5.2-1-x86_64.pkg.tar.zst.sig"), "sig").unwrap();
-        let path = |n: &str| cache.join(n).display().to_string();
         assert!(run(Pacman::Clean { files: vec![path("notes.txt")] }, true).0.is_err());
         assert!(run(Pacman::Clean { files: vec![elsewhere.display().to_string()] }, true).0.is_err());
         assert!(run(Pacman::Clean { files: vec![path("evil-1-1-x86_64.pkg.tar.zst")] }, true).0.is_err(), "a link");
@@ -557,6 +588,5 @@ mod tests {
         let (r, _) = run(Pacman::Clean { files: vec![path("bash-5.2-1-x86_64.pkg.tar.zst")] }, true);
         assert_eq!(serde_json::from_str::<Ended>(&r.unwrap()).unwrap().freed, 5);
         assert!(!cache.join("bash-5.2-1-x86_64.pkg.tar.zst").exists() && cache.join("notes.txt").exists());
-        let _ = std::fs::remove_dir_all(&root);
     }
 }

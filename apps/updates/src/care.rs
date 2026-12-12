@@ -237,7 +237,7 @@ fn clean_cache(app: &mut OsUpdates, cx: &mut Cx<OsUpdates>) {
             let to = to.clone();
             to.send(AppMsg::Care(Msg::Busy(olo_kit::words::tr("Cleaning the cache…").into())));
             std::thread::spawn(move || {
-                let r = helper::pacman(helper::Pacman::Clean { files }, &mut |_| false, &helper::Stop::default()).map(|e| e.freed);
+                let r = helper::pacman(helper::Pacman::Clean { files }, &mut |_| olo_pacman::alpm::NO, &helper::Stop::default()).map(|e| e.freed);
                 to.send(AppMsg::Care(Msg::Cleaned(r)));
             });
         }

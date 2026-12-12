@@ -100,7 +100,8 @@ mod tests {
     /// DKMS modules with them), none for what Arch doesn't need.
     #[test]
     fn packages_are_named_as_the_system_names_them() {
-        let fs = std::path::PathBuf::from(format!("/var/tmp/olo-doctor-distro-{}", std::process::id()));
+        let tmp = tempfile::Builder::new().prefix("olo-doctor-distro-").tempdir_in("/var/tmp").unwrap();
+        let fs = tmp.path().to_path_buf();
         let w = |p: &str, t: &str| {
             let p = fs.join(p);
             std::fs::create_dir_all(p.parent().unwrap()).unwrap();
@@ -123,6 +124,5 @@ mod tests {
         assert_eq!(packages(&fs, &["akmod-nvidia"]), ["linux-cachyos-lts-nvidia-open"]);
         w("etc/os-release", "ID=debian\n");
         assert_eq!(of(&fs), System::Other);
-        let _ = std::fs::remove_dir_all(&fs);
     }
 }

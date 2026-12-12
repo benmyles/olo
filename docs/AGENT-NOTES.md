@@ -5684,21 +5684,20 @@ their host's"):
   makes the packages and the repository). `olo-xdg`'s
   `what_olos_apps_open` fails on this computer whatever the change: WPS
   Office claims .docx here.
-- **Where libalpm can be stopped** (pacman 7.1's source, 2026-12-12).
-  `alpm_trans_interrupt` works only once the transaction is committing:
-  libalpm sets that state after the downloads, the checks and the
-  pre-transaction hooks, just before `ALPM_EVENT_TRANSACTION_START`.
-  Called there (in the event callback, on the committing thread), it
-  stops the transaction before its first change: its loops over the
-  packages to remove and to add look at the state before each one, and
-  `alpm_trans_commit` then returns 0 having changed nothing. Called any
-  later, it stops between two packages. Before that state, the
-  downloads can't be interrupted from libalpm's side: with
-  `DownloadUser`, they run in a process libalpm forks, which resets its
-  signal handlers, and SIGTERM to it makes the download fail
-  (`ALPM_ERR_RETRIEVE`). libalpm then sends the same signal to its own
-  process, so a program using it has to keep its own SIGTERM from
-  killing it (`olo_pacman::alpm`'s handler ignores one sent by itself).
+- **When libalpm asks, and what it owns** (pacman 7.1's source,
+  2026-12-12). It asks whether to replace a package in
+  `alpm_sync_sysupgrade`, before `alpm_trans_prepare`; about conflicts,
+  held-back packages, packages to leave out and providers in prepare;
+  about a key to import and a damaged download in `alpm_trans_commit`.
+  A question callback with nobody to hear must answer no, and a
+  provider question -1: 0 there chooses the first provider. A package
+  `alpm_add_pkg` takes is the transaction's, freed by
+  `alpm_trans_release`; free only one it refuses. `alpm_trans_interrupt`
+  works only once the transaction is committing (just before
+  `ALPM_EVENT_TRANSACTION_START`), and the downloads before that run in
+  a forked process (with `DownloadUser`) that only a signal ends, which
+  libalpm then sends to its own process too. OS Updates doesn't stop a
+  commit at all.
 - **What a transaction takes away is in its plan, not pacman's print.**
   `pacman -Sp --print-format` prints only what a transaction adds; a
   package it removes (another's `replaces`, a conflict) never appears,

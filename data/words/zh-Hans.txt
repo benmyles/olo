@@ -7945,6 +7945,66 @@ Some packages couldn’t be downloaded: the mirrors couldn’t be reached, or ar
 Stopped before anything was changed.
 在做任何更改之前已停止。
 
+Install {}, which is held back?
+要安装被保留的 {} 吗？
+
+The update needs {}, which pacman.conf (IgnorePkg or IgnoreGroup) or this review holds back. Without it, the update can’t be done.
+更新需要 {}，但 pacman.conf（IgnorePkg 或 IgnoreGroup）或此审核保留了它。没有它，更新无法完成。
+
+Don’t Install
+不安装
+
+Replace {} with {}?
+要将 {} 替换为 {} 吗？
+
+{} from {} replaces {}, which is removed.
+来自 {1} 的 {0} 替换 {2}，被替换的软件包将被移除。
+
+Don’t Replace
+不替换
+
+Remove {}?
+要移除 {} 吗？
+
+{} conflicts with {}, which is installed. If {} stays, the update can’t be done.
+{} 与已安装的 {} 冲突。如果保留 {}，更新无法完成。
+
+Don’t Remove
+不移除
+
+Delete a damaged download?
+要删除损坏的下载吗？
+
+{} is damaged ({}), so the update stopped before changing anything. If it’s deleted, the next update downloads it again.
+{} 已损坏（{}），因此更新在做出任何更改前已停止。删除后，下次更新会重新下载它。
+
+Update without these packages?
+不带这些软件包更新吗？
+
+These packages need something that can’t be found: {}. The rest can be updated without them, which Arch calls a partial upgrade.
+这些软件包需要的内容找不到：{}。其余部分可以不带它们更新，Arch 称之为部分升级。
+
+Don’t Update
+不更新
+
+Update the Rest
+更新其余部分
+
+Which package should provide {}?
+由哪个软件包提供 {}？
+
+The update needs {}, and several packages provide it. Choose the one to install.
+更新需要 {}，而有多个软件包提供它。请选择要安装的那个。
+
+Once begun, an update on Arch can’t be stopped.
+Arch 上的更新一旦开始就无法停止。
+
+Replaced by {}
+被 {} 替换
+
+Conflicts with {}
+与 {} 冲突
+
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 屏幕的历史记录和截图将被删除。Chrome 配置文件和其他文件将移到主机的回收站。
 
@@ -18120,9 +18180,6 @@ Told {}.
 
 Tomorrow
 明天
-
-Too late to stop: pacman had begun changing the packages, so it finishes.
-来不及停止了：pacman 已开始更改软件包，因此会完成操作。
 
 Took
 用时

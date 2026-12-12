@@ -15,15 +15,19 @@
 //! committed: what the person sees when this session can't change the
 //! system, worked out against Olo's copy of the lists.
 //!
-//! [`Stop`] stops a commit until packages begin to change: a download is
-//! ended (its process, libalpm's sandbox, is stopped), and a transaction
-//! that reaches its first change is interrupted there, before it.
+//! Every question libalpm asks ([`Question`]: a package to replace, one to
+//! remove for a conflict, a held-back one to install, a damaged download
+//! to delete, a provider to choose, a key to trust) goes to the caller
+//! while libalpm waits for the answer, whether it comes while the lists
+//! are fetched, while the plan is worked out or while it's committed.
+//! Dropping a transaction before its commit is the only way to stop it: a
+//! commit, downloads included, runs to its end.
 
 use std::{
     collections::{BTreeMap, HashMap},
     ffi::{CStr, CString, c_char, c_int, c_uint, c_ushort, c_void},
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, OnceLock},
+    sync::OnceLock,
 };
 
 use serde::{Deserialize, Serialize};
@@ -113,15 +117,35 @@ pub enum Step {
     Warning(String),
 }
 
-/// A question libalpm asks that only the person can answer.
+/// A question libalpm asks, which only the person can answer. Each is
+/// answered with [`YES`] or [`NO`], but [`Question::Provider`], which is
+/// answered with the place of the package chosen in its list.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Question {
     /// A packager's key to import into pacman's keyring.
     Key { fingerprint: String, owner: String },
+    /// A package pacman.conf holds back (`IgnorePkg`, `IgnoreGroup`, or
+    /// one held back in the review), which the update needs: install it
+    /// anyway?
+    Ignored { name: String },
+    /// An installed package replaced by another of `repo`'s: replace it?
+    Replace { old: String, new: String, repo: String },
+    /// An installed package that conflicts with one coming: remove it?
+    Conflict { installed: String, coming: String },
+    /// A downloaded package file that is damaged: delete it?
+    Corrupted { file: String, why: String },
+    /// Packages whose dependencies can't be met: update without them?
+    Skip { names: Vec<String> },
+    /// Several packages provide what `needed` names: which one?
+    Provider { needed: String, choices: Vec<String> },
 }
 
-/// What a transaction says as it goes. The answer to `Asked` is what the
-/// callback returns (`false` to anything else).
+/// The answers to a yes-or-no [`Question`].
+pub const YES: i32 = 1;
+pub const NO: i32 = 0;
+
+/// What a transaction says as it goes. What the callback returns answers
+/// `Asked` (a [`Question`]'s answer), and is ignored for anything else.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Heard {
     Step(Step),
@@ -130,12 +154,16 @@ pub enum Heard {
     Asked(Question),
 }
 
+/// Where a transaction says what it hears, and is answered.
+pub type Hear<'a> = dyn FnMut(Heard) -> i32 + 'a;
+
 /// The failures a person can act on, said plainly (OS Updates translates
 /// them: each is in its catalogs).
 pub const LOCKED: &str = "Another program is changing packages (pacman, perhaps in a terminal). Try again once it’s done.";
 pub const NOT_DOWNLOADED: &str = "Some packages couldn’t be downloaded: the mirrors couldn’t be reached, or are behind. Try again later.";
 pub const UNTRUSTED: &str = "A package’s signing key wasn’t trusted, so nothing was changed.";
 pub const NO_SPACE: &str = "There isn’t enough free disk space for the update. Clean the package cache (Maintenance), then try again.";
+/// A plan the person turned down, dropped with nothing changed.
 pub const STOPPED: &str = "Stopped before anything was changed.";
 
 // libalpm 16's numbers (alpm.h).
@@ -299,7 +327,6 @@ alpm! {
     fn alpm_trans_prepare(*mut c_void, *mut *mut List) -> c_int;
     fn alpm_trans_commit(*mut c_void, *mut *mut List) -> c_int;
     fn alpm_trans_release(*mut c_void) -> c_int;
-    fn alpm_trans_interrupt(*mut c_void) -> c_int;
     fn alpm_trans_get_add(*mut c_void) -> *mut List;
     fn alpm_trans_get_remove(*mut c_void) -> *mut List;
     fn alpm_sync_sysupgrade(*mut c_void, c_int) -> c_int;
@@ -416,11 +443,42 @@ struct QuestionAny {
 }
 
 #[repr(C)]
-struct QuestionPackages {
+struct QuestionPackage {
+    kind: c_int,
+    answer: c_int,
+    pkg: *mut c_void,
+}
+
+#[repr(C)]
+struct QuestionReplace {
     kind: c_int,
     answer: c_int,
     old: *mut c_void,
     new: *mut c_void,
+    db: *mut c_void,
+}
+
+#[repr(C)]
+struct QuestionCorrupted {
+    kind: c_int,
+    answer: c_int,
+    filepath: *const c_char,
+    reason: c_int,
+}
+
+#[repr(C)]
+struct QuestionList {
+    kind: c_int,
+    answer: c_int,
+    list: *mut List,
+}
+
+#[repr(C)]
+struct QuestionProvider {
+    kind: c_int,
+    answer: c_int,
+    providers: *mut List,
+    depend: *mut Depend,
 }
 
 #[repr(C)]
@@ -474,14 +532,9 @@ fn cstring(s: impl AsRef<std::ffi::OsStr>) -> CString {
 /// questions while preparing were answered with.
 #[derive(Default)]
 struct Shared {
-    hear: Option<*mut (dyn FnMut(Heard) -> bool + 'static)>,
-    /// The handle, to interrupt at the first change when Stop was asked.
-    handle: Option<*mut c_void>,
-    stop: Stop,
-    /// Whether it was interrupted there.
-    interrupted: bool,
+    hear: Option<*mut Hear<'static>>,
     /// Each package taken away, by the one that replaces it or conflicts
-    /// with it.
+    /// with it (the person said yes to each).
     replaced: HashMap<String, String>,
     conflicted: HashMap<String, String>,
     problems: Vec<String>,
@@ -491,12 +544,13 @@ struct Shared {
 }
 
 impl Shared {
-    fn hear(&mut self, h: Heard) -> bool {
+    /// `h` said, and its answer: [`NO`] where nobody hears.
+    fn hear(&mut self, h: Heard) -> i32 {
         match self.hear {
             // SAFETY: set by `Transaction::hearing` for as long as the call
             // it wraps, on this thread.
             Some(f) => unsafe { (*f)(h) },
-            None => false,
+            None => NO,
         }
     }
 }
@@ -508,16 +562,14 @@ pub struct Transaction {
     handle: *mut c_void,
     shared: Box<Shared>,
     begun: bool,
-    /// Packages loaded from files, freed once the transaction is.
-    loaded: Vec<*mut c_void>,
     /// What was asked for (removals and files): chosen, not needed.
     chosen: Vec<String>,
     /// The signature level a package file is loaded with.
     local_file_level: c_int,
+    /// Packages never removed (`HoldPkg`; `*` and `?` as a shell's).
+    hold: Vec<String>,
     /// A preview: no lock, never committed.
     preview: bool,
-    /// Whether downloads run in libalpm's sandbox, a process of their own.
-    sandboxed: bool,
 }
 
 impl Transaction {
@@ -544,78 +596,89 @@ impl Transaction {
         if handle.is_null() {
             return Err(format!("pacman’s databases couldn’t be opened: {}", text(unsafe { (lib.alpm_strerror)(err) })));
         }
-        // (Downloads are sandboxed where root and pacman.conf names a user.)
-        // SAFETY: no arguments; never fails.
-        let sandboxed = config.download_user.is_some() && !(config.disable_sandbox_filesystem && config.disable_sandbox_syscalls) && unsafe { libc::geteuid() } == 0;
-        let mut t = Transaction { lib, handle, shared: Box::default(), begun: false, loaded: Vec::new(), chosen: Vec::new(), local_file_level: sig_levels(config).local_file, preview, sandboxed };
-        t.shared.handle = Some(handle);
+        let mut t = Transaction { lib, handle, shared: Box::default(), begun: false, chosen: Vec::new(), local_file_level: sig_levels(config).local_file, hold: config.hold.clone(), preview };
         t.configure(root, config)?;
         if preview {
             // (Nothing is logged by a preview.)
-            // SAFETY: the handle we own; a NUL-terminated path.
-            unsafe { (lib.alpm_option_set_logfile)(handle, c"/dev/null".as_ptr()) };
+            t.set("LogFile", |l, h| unsafe { (l.alpm_option_set_logfile)(h, c"/dev/null".as_ptr()) })?;
         }
         Ok(t)
     }
 
+    /// One of libalpm's settings made by `f`, which calls its setter on
+    /// the handle: pacman.conf's `what`, named where it's refused.
+    fn set(&self, what: &str, f: impl FnOnce(&Lib, *mut c_void) -> c_int) -> Result<(), String> {
+        if f(self.lib, self.handle) < 0 {
+            return Err(format!("pacman.conf’s {what} couldn’t be applied: {}", self.error()));
+        }
+        Ok(())
+    }
+
     fn configure(&mut self, root: &Path, config: &Config) -> Result<(), String> {
-        let (l, h) = (self.lib, self.handle);
         let ctx = (&mut *self.shared as *mut Shared).cast::<c_void>();
         let levels = sig_levels(config);
-        // SAFETY: the handle we own; NUL-terminated strings, which libalpm
-        // copies; callbacks of the types libalpm calls them as, with a
-        // context that lives as long as the handle (boxed, freed after it).
-        unsafe {
-            for d in &config.cache_dirs {
-                (l.alpm_option_add_cachedir)(h, cstring(d).as_ptr());
+        // SAFETY (each setter below): the handle we own; NUL-terminated
+        // strings, which libalpm copies; callbacks of the types libalpm
+        // calls them as, with a context that lives as long as the handle
+        // (boxed, freed after it).
+        for d in &config.cache_dirs {
+            self.set("CacheDir", |l, h| unsafe { (l.alpm_option_add_cachedir)(h, cstring(d).as_ptr()) })?;
+        }
+        // libalpm's own hooks first, as pacman adds them.
+        for d in std::iter::once(&root.join("usr/share/libalpm/hooks")).chain(&config.hook_dirs) {
+            self.set("HookDir", |l, h| unsafe { (l.alpm_option_add_hookdir)(h, cstring(d).as_ptr()) })?;
+        }
+        self.set("GPGDir", |l, h| unsafe { (l.alpm_option_set_gpgdir)(h, cstring(&config.gpg_dir).as_ptr()) })?;
+        self.set("LogFile", |l, h| unsafe { (l.alpm_option_set_logfile)(h, cstring(&config.log_file).as_ptr()) })?;
+        if let Some(u) = &config.download_user {
+            self.set("DownloadUser", |l, h| unsafe { (l.alpm_option_set_sandboxuser)(h, cstring(u).as_ptr()) })?;
+        }
+        self.set("DisableSandboxFilesystem", |l, h| unsafe { (l.alpm_option_set_disable_sandbox_filesystem)(h, c_ushort::from(config.disable_sandbox_filesystem)) })?;
+        self.set("DisableSandboxSyscalls", |l, h| unsafe { (l.alpm_option_set_disable_sandbox_syscalls)(h, c_ushort::from(config.disable_sandbox_syscalls)) })?;
+        if config.disable_sandbox_network {
+            // (Newer than 7.1.0: refused where the library hasn't it.)
+            let Some(set) = lib_network() else {
+                return Err("pacman.conf’s DisableSandboxNetwork needs a newer pacman than this one.".into());
+            };
+            self.set("DisableSandboxNetwork", |_, h| unsafe { set(h, 1) })?;
+        }
+        let lists: [(&str, unsafe extern "C" fn(*mut c_void, *const c_char) -> c_int, &Vec<String>); 5] = [
+            ("NoUpgrade", self.lib.alpm_option_add_noupgrade, &config.no_upgrade),
+            ("NoExtract", self.lib.alpm_option_add_noextract, &config.no_extract),
+            ("IgnorePkg", self.lib.alpm_option_add_ignorepkg, &config.ignore),
+            ("IgnoreGroup", self.lib.alpm_option_add_ignoregroup, &config.ignore_groups),
+            ("Architecture", self.lib.alpm_option_add_architecture, &config.architectures),
+        ];
+        for (what, add, list) in lists {
+            for v in list {
+                self.set(what, |_, h| unsafe { add(h, cstring(v).as_ptr()) })?;
             }
-            // libalpm's own hooks first, as pacman adds them.
-            (l.alpm_option_add_hookdir)(h, cstring(root.join("usr/share/libalpm/hooks")).as_ptr());
-            for d in &config.hook_dirs {
-                (l.alpm_option_add_hookdir)(h, cstring(d).as_ptr());
+        }
+        self.set("CheckSpace", |l, h| unsafe { (l.alpm_option_set_checkspace)(h, c_int::from(config.check_space)) })?;
+        self.set("DisableDownloadTimeout", |l, h| unsafe { (l.alpm_option_set_disable_dl_timeout)(h, c_ushort::from(config.disable_download_timeout)) })?;
+        self.set("ParallelDownloads", |l, h| unsafe { (l.alpm_option_set_parallel_downloads)(h, config.parallel_downloads.max(1)) })?;
+        self.set("SigLevel", |l, h| unsafe { (l.alpm_option_set_default_siglevel)(h, levels.default) })?;
+        self.set("LocalFileSigLevel", |l, h| unsafe { (l.alpm_option_set_local_file_siglevel)(h, levels.local_file) })?;
+        self.set("RemoteFileSigLevel", |l, h| unsafe { (l.alpm_option_set_remote_file_siglevel)(h, levels.remote_file) })?;
+        // (Olo's own callbacks: their names aren't pacman.conf's.)
+        self.set("(events)", |l, h| unsafe { (l.alpm_option_set_eventcb)(h, on_event as Cb, ctx) })?;
+        self.set("(questions)", |l, h| unsafe { (l.alpm_option_set_questioncb)(h, on_question as Cb, ctx) })?;
+        self.set("(downloads)", |l, h| unsafe { (l.alpm_option_set_dlcb)(h, on_download as Cb, ctx) })?;
+        #[cfg(target_arch = "x86_64")]
+        self.set("(log)", |l, h| unsafe { (l.alpm_option_set_logcb)(h, on_log as Cb, ctx) })?;
+        for r in &config.repos {
+            let level = levels.repos.get(&r.name).copied().unwrap_or(levels.default);
+            // SAFETY: the handle we own; a NUL-terminated name, copied.
+            let db = unsafe { (self.lib.alpm_register_syncdb)(self.handle, cstring(&r.name).as_ptr(), level) };
+            if db.is_null() {
+                return Err(format!("[{}] couldn’t be set up: {}", r.name, self.error()));
             }
-            (l.alpm_option_set_gpgdir)(h, cstring(&config.gpg_dir).as_ptr());
-            (l.alpm_option_set_logfile)(h, cstring(&config.log_file).as_ptr());
-            if let Some(u) = &config.download_user {
-                (l.alpm_option_set_sandboxuser)(h, cstring(u).as_ptr());
-            }
-            (l.alpm_option_set_disable_sandbox_filesystem)(h, c_ushort::from(config.disable_sandbox_filesystem));
-            (l.alpm_option_set_disable_sandbox_syscalls)(h, c_ushort::from(config.disable_sandbox_syscalls));
-            // (Newer than 7.1.0: where the library has it.)
-            // (The library already open: its handle again.)
-            let own = libc::dlopen(c"libalpm.so.16".as_ptr(), libc::RTLD_NOW | libc::RTLD_NOLOAD);
-            let network = if own.is_null() { own } else { libc::dlsym(own, c"alpm_option_set_disable_sandbox_network".as_ptr()) };
-            if !network.is_null() && config.disable_sandbox_network {
-                let set = std::mem::transmute::<*mut c_void, unsafe extern "C" fn(*mut c_void, c_ushort) -> c_int>(network);
-                set(h, 1);
-            }
-            for (add, list) in [(l.alpm_option_add_noupgrade, &config.no_upgrade), (l.alpm_option_add_noextract, &config.no_extract), (l.alpm_option_add_ignorepkg, &config.ignore), (l.alpm_option_add_ignoregroup, &config.ignore_groups), (l.alpm_option_add_architecture, &config.architectures)] {
-                for v in list {
-                    add(h, cstring(v).as_ptr());
-                }
-            }
-            (l.alpm_option_set_checkspace)(h, c_int::from(config.check_space));
-            (l.alpm_option_set_disable_dl_timeout)(h, c_ushort::from(config.disable_download_timeout));
-            (l.alpm_option_set_parallel_downloads)(h, config.parallel_downloads.max(1));
-            (l.alpm_option_set_default_siglevel)(h, levels.default);
-            (l.alpm_option_set_local_file_siglevel)(h, levels.local_file);
-            (l.alpm_option_set_remote_file_siglevel)(h, levels.remote_file);
-            (l.alpm_option_set_eventcb)(h, on_event as Cb, ctx);
-            (l.alpm_option_set_questioncb)(h, on_question as Cb, ctx);
-            (l.alpm_option_set_dlcb)(h, on_download as Cb, ctx);
-            #[cfg(target_arch = "x86_64")]
-            (l.alpm_option_set_logcb)(h, on_log as Cb, ctx);
-            for r in &config.repos {
-                let level = levels.repos.get(&r.name).copied().unwrap_or(levels.default);
-                let db = (l.alpm_register_syncdb)(h, cstring(&r.name).as_ptr(), level);
-                if db.is_null() {
-                    return Err(format!("[{}] couldn’t be set up: {}", r.name, self.error()));
-                }
-                let usage = usage(&r.usage);
-                (l.alpm_db_set_usage)(db, usage);
-                for s in &r.servers {
-                    (l.alpm_db_add_server)(db, cstring(s).as_ptr());
-                }
+            let what = format!("[{}]", r.name);
+            // SAFETY: a database of the handle we own; NUL-terminated
+            // addresses, copied.
+            self.set(&what, |l, _| unsafe { (l.alpm_db_set_usage)(db, usage(&r.usage)) })?;
+            for s in &r.servers {
+                self.set(&what, |l, _| unsafe { (l.alpm_db_add_server)(db, cstring(s).as_ptr()) })?;
             }
         }
         Ok(())
@@ -632,12 +695,12 @@ impl Transaction {
         unsafe { (self.lib.alpm_errno)(self.handle) }
     }
 
-    /// `f` run with what libalpm says going to `hear`.
-    fn hearing<R>(&mut self, hear: &mut dyn FnMut(Heard) -> bool, f: impl FnOnce(&mut Self) -> R) -> R {
+    /// `f` run with what libalpm says (and asks) going to `hear`.
+    fn hearing<R>(&mut self, hear: &mut Hear<'_>, f: impl FnOnce(&mut Self) -> R) -> R {
         // SAFETY: the closure's lifetime is erased only for as long as `f`
         // runs: it's taken away again before this returns.
-        let hear: *mut (dyn FnMut(Heard) -> bool + '_) = hear;
-        self.shared.hear = Some(unsafe { std::mem::transmute::<*mut (dyn FnMut(Heard) -> bool + '_), *mut (dyn FnMut(Heard) -> bool + 'static)>(hear) });
+        let hear: *mut Hear<'_> = hear;
+        self.shared.hear = Some(unsafe { std::mem::transmute::<*mut Hear<'_>, *mut Hear<'static>>(hear) });
         let r = f(self);
         self.shared.hear = None;
         r
@@ -645,17 +708,12 @@ impl Transaction {
 
     /// The repositories' lists fetched afresh, where they've changed
     /// (`pacman -Sy`).
-    pub fn sync(&mut self, hear: &mut dyn FnMut(Heard) -> bool) -> Result<(), String> {
+    pub fn sync(&mut self, hear: &mut Hear<'_>) -> Result<(), String> {
         self.hearing(hear, |t| {
             // SAFETY: the handle we own, and its own list of databases.
             let r = unsafe { (t.lib.alpm_db_update)(t.handle, (t.lib.alpm_get_syncdbs)(t.handle), 0) };
             if r < 0 { Err(t.failure()) } else { Ok(()) }
         })
-    }
-
-    /// What stops this transaction's commit, from another thread.
-    pub fn stopper(&self) -> Stop {
-        self.shared.stop.clone()
     }
 
     /// The transaction begun (pacman's lock taken, but for a preview),
@@ -671,23 +729,24 @@ impl Transaction {
     }
 
     /// Every package updated, but those in `held` (`pacman -Syu
-    /// --ignore`), worked out.
-    pub fn upgrade(&mut self, held: &[String], hear: &mut dyn FnMut(Heard) -> bool) -> Result<Planned, String> {
+    /// --ignore`), worked out. (libalpm asks about replacements here.)
+    pub fn upgrade(&mut self, held: &[String], hear: &mut Hear<'_>) -> Result<Planned, String> {
         for name in held {
-            // SAFETY: the handle we own; a NUL-terminated name, copied.
-            unsafe { (self.lib.alpm_option_add_ignorepkg)(self.handle, cstring(name).as_ptr()) };
+            self.set("IgnorePkg", |l, h| unsafe { (l.alpm_option_add_ignorepkg)(h, cstring(name).as_ptr()) })?;
         }
         self.begin(0)?;
         // SAFETY: the handle we own, its transaction begun.
-        if unsafe { (self.lib.alpm_sync_sysupgrade)(self.handle, 0) } < 0 {
+        if self.hearing(hear, |t| unsafe { (t.lib.alpm_sync_sysupgrade)(t.handle, 0) }) < 0 {
             return Err(self.failure());
         }
         self.prepare(hear)
     }
 
     /// `names` removed, with what only they needed and their saved
-    /// settings (`pacman -Rns`), worked out.
-    pub fn remove(&mut self, names: &[String], hear: &mut dyn FnMut(Heard) -> bool) -> Result<Planned, String> {
+    /// settings (`pacman -Rns`), worked out. A plan that would remove a
+    /// package pacman.conf holds (`HoldPkg`) can't be done, as pacman
+    /// refuses it unless told otherwise.
+    pub fn remove(&mut self, names: &[String], hear: &mut Hear<'_>) -> Result<Planned, String> {
         self.begin(FLAG_RECURSE | FLAG_NOSAVE)?;
         // SAFETY: the handle we own.
         let local = unsafe { (self.lib.alpm_get_localdb)(self.handle) };
@@ -704,36 +763,46 @@ impl Transaction {
             }
             self.chosen.push(name.clone());
         }
-        self.prepare(hear)
+        let mut plan = self.prepare(hear)?;
+        let held: Vec<&str> = plan.changes.iter().filter(|c| c.action == Action::Remove && self.hold.iter().any(|h| matches(h, &c.name))).map(|c| c.name.as_str()).collect();
+        if !held.is_empty() {
+            plan.problems.push(format!("pacman.conf holds {} (HoldPkg), so it isn’t removed.", held.join(", ")));
+            plan.ok = false;
+        }
+        Ok(plan)
     }
 
     /// Package `files` installed (`pacman -U`: an older version put back,
     /// one reinstalled), worked out.
-    pub fn install(&mut self, files: &[PathBuf], hear: &mut dyn FnMut(Heard) -> bool) -> Result<Planned, String> {
+    pub fn install(&mut self, files: &[PathBuf], hear: &mut Hear<'_>) -> Result<Planned, String> {
         self.begin(0)?;
         for f in files {
             let mut p: *mut c_void = std::ptr::null_mut();
             // SAFETY: the handle we own; a NUL-terminated path; where to put
-            // the package, which we free once the transaction is.
+            // the package.
             let r = unsafe { (self.lib.alpm_pkg_load)(self.handle, cstring(f).as_ptr(), 1, self.local_file_level, &mut p) };
             if r < 0 || p.is_null() {
                 return Err(format!("{}: {}", f.display(), self.error()));
             }
-            self.loaded.push(p);
-            // SAFETY: the handle we own, its transaction begun; a package
-            // libalpm loaded.
-            if unsafe { (self.lib.alpm_add_pkg)(self.handle, p) } < 0 {
-                return Err(format!("{}: {}", f.display(), self.error()));
-            }
             // SAFETY: a package libalpm loaded.
-            self.chosen.push(text(unsafe { (self.lib.alpm_pkg_get_name)(p) }));
+            let name = text(unsafe { (self.lib.alpm_pkg_get_name)(p) });
+            // SAFETY: the handle we own, its transaction begun; a package
+            // libalpm loaded. Added, the transaction owns it and frees it
+            // when it's released; refused, it's still ours to free.
+            if unsafe { (self.lib.alpm_add_pkg)(self.handle, p) } < 0 {
+                let e = format!("{}: {}", f.display(), self.error());
+                // SAFETY: the package we loaded, which nothing else holds.
+                unsafe { (self.lib.alpm_pkg_free)(p) };
+                return Err(e);
+            }
+            self.chosen.push(name);
         }
         self.prepare(hear)
     }
 
     /// The transaction worked out: what it adds and takes away, or why it
     /// can't be.
-    fn prepare(&mut self, hear: &mut dyn FnMut(Heard) -> bool) -> Result<Planned, String> {
+    fn prepare(&mut self, hear: &mut Hear<'_>) -> Result<Planned, String> {
         self.shared.problems.clear();
         let mut data: *mut List = std::ptr::null_mut();
         // SAFETY: the handle we own, its transaction begun.
@@ -822,29 +891,17 @@ impl Transaction {
         }
     }
 
-    /// The prepared transaction carried out: what it says as it goes to
-    /// `hear`. [`Stop`] stops it until packages begin to change
-    /// ([`STOPPED`]); from there it finishes.
-    pub fn commit(&mut self, hear: &mut dyn FnMut(Heard) -> bool) -> Result<(), String> {
+    /// The prepared transaction carried out: what it says and asks as it
+    /// goes to `hear`. Once begun, it runs to its end: nothing stops a
+    /// commit, its downloads included.
+    pub fn commit(&mut self, hear: &mut Hear<'_>) -> Result<(), String> {
         if self.preview {
             return Err("A preview isn’t carried out.".into());
-        }
-        if self.sandboxed {
-            stop_signal_kept();
-            self.shared.stop.0.lock().unwrap_or_else(|e| e.into_inner()).sandboxed = true;
-        }
-        if self.shared.stop.asked() {
-            return Err(STOPPED.into());
         }
         self.shared.problems.clear();
         let mut data: *mut List = std::ptr::null_mut();
         // SAFETY: the handle we own, its transaction prepared.
         let r = self.hearing(hear, |t| unsafe { (t.lib.alpm_trans_commit)(t.handle, &mut data) });
-        if self.shared.interrupted || (r < 0 && self.shared.stop.asked() && !self.shared.stop.changing()) {
-            // (What libalpm handed back with the download it was told to end.)
-            let _ = self.failed_with(data);
-            return Err(STOPPED.into());
-        }
         if r < 0 {
             let errno = self.errno();
             let mut said = self.failed_with(data);
@@ -948,18 +1005,40 @@ fn usage(words: &[String]) -> c_int {
 
 impl Drop for Transaction {
     fn drop(&mut self) {
-        // SAFETY: the handle we own: its transaction released (its lock
-        // with it), the packages loaded from files freed, then the handle.
+        // SAFETY: the handle we own: its transaction released (its lock,
+        // and the packages added to it, with it), then the handle.
         unsafe {
             if self.begun {
                 (self.lib.alpm_trans_release)(self.handle);
             }
-            for p in self.loaded.drain(..) {
-                (self.lib.alpm_pkg_free)(p);
-            }
             (self.lib.alpm_release)(self.handle);
         }
     }
+}
+
+/// Whether `name` is what pacman.conf's `pattern` names (`*` and `?` as a
+/// shell's, as pacman matches `HoldPkg`).
+fn matches(pattern: &str, name: &str) -> bool {
+    // SAFETY: two NUL-terminated strings.
+    unsafe { libc::fnmatch(cstring(pattern).as_ptr(), cstring(name).as_ptr(), 0) == 0 }
+}
+
+/// libalpm's `alpm_option_set_disable_sandbox_network`, where the
+/// library has it (pacman newer than 7.1.0).
+fn lib_network() -> Option<unsafe extern "C" fn(*mut c_void, c_ushort) -> c_int> {
+    lib().ok()?;
+    // SAFETY: the library is open already (`lib`): this takes another
+    // reference to it, kept for good as `lib`'s is, and looks up a
+    // NUL-terminated name.
+    let f = unsafe {
+        let own = libc::dlopen(c"libalpm.so.16".as_ptr(), libc::RTLD_NOW | libc::RTLD_NOLOAD);
+        if own.is_null() {
+            return None;
+        }
+        libc::dlsym(own, c"alpm_option_set_disable_sandbox_network".as_ptr())
+    };
+    // SAFETY: that function, whose C type this is (alpm.h).
+    (!f.is_null()).then(|| unsafe { std::mem::transmute::<*mut c_void, unsafe extern "C" fn(*mut c_void, c_ushort) -> c_int>(f) })
 }
 
 /// The shared state behind a callback's context.
@@ -969,98 +1048,6 @@ impl Drop for Transaction {
 unsafe fn shared<'a>(ctx: *mut c_void) -> &'a mut Shared {
     // SAFETY: as the function says.
     unsafe { &mut *ctx.cast::<Shared>() }
-}
-
-/// Stops a transaction's commit, from another thread, until its packages
-/// begin to change.
-#[derive(Clone, Default)]
-pub struct Stop(Arc<Mutex<StopState>>);
-
-#[derive(Default)]
-struct StopState {
-    asked: bool,
-    changing: bool,
-    sandboxed: bool,
-}
-
-impl Stop {
-    /// Stop asked: a download running is ended, and the transaction stops
-    /// before its first change. False when it's too late: packages are
-    /// being changed, and it finishes.
-    pub fn stop(&self) -> bool {
-        let mut st = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        if st.changing {
-            return false;
-        }
-        st.asked = true;
-        if st.sandboxed {
-            end_downloads();
-        }
-        true
-    }
-
-    pub fn asked(&self) -> bool {
-        self.0.lock().unwrap_or_else(|e| e.into_inner()).asked
-    }
-
-    fn changing(&self) -> bool {
-        self.0.lock().unwrap_or_else(|e| e.into_inner()).changing
-    }
-
-    fn end_downloads(&self) {
-        if self.0.lock().unwrap_or_else(|e| e.into_inner()).sandboxed {
-            end_downloads();
-        }
-    }
-}
-
-/// libalpm's download processes ended: this process's children that are
-/// forks of it (a hook's program has a name of its own), sent SIGTERM.
-/// libalpm then says the download failed, and changes nothing.
-fn end_downloads() {
-    let me = std::process::id();
-    let own = std::fs::read_to_string("/proc/self/comm").unwrap_or_default();
-    let Ok(dir) = std::fs::read_dir("/proc") else { return };
-    for e in dir.flatten() {
-        let Some(pid) = e.file_name().to_str().and_then(|n| n.parse::<i32>().ok()) else { continue };
-        let Ok(stat) = std::fs::read_to_string(e.path().join("stat")) else { continue };
-        // pid (comm) state ppid …: the name can hold spaces and brackets.
-        let Some(after) = stat.rfind(')').map(|i| &stat[i + 1..]) else { continue };
-        let ppid = after.split_whitespace().nth(1).and_then(|p| p.parse::<u32>().ok());
-        if ppid == Some(me) && std::fs::read_to_string(e.path().join("comm")).ok() == Some(own.clone()) {
-            // SAFETY: a signal to a child of ours.
-            unsafe { libc::kill(pid, libc::SIGTERM) };
-        }
-    }
-}
-
-/// SIGTERM kept from ending this process when libalpm passes it on: once
-/// its download process is ended by it, libalpm sends this process the
-/// same signal (pacman's way to leave when Ctrl+C ended it). From anyone
-/// else, SIGTERM ends it as ever.
-fn stop_signal_kept() {
-    static KEPT: OnceLock<()> = OnceLock::new();
-    KEPT.get_or_init(|| {
-        extern "C" fn on_term(_: c_int, info: *mut libc::siginfo_t, _: *mut c_void) {
-            // SAFETY: the kernel's siginfo for this signal; getpid, signal
-            // and raise are safe in a handler.
-            unsafe {
-                if (*info).si_pid() == libc::getpid() {
-                    return;
-                }
-                libc::signal(libc::SIGTERM, libc::SIG_DFL);
-                libc::raise(libc::SIGTERM);
-            }
-        }
-        // SAFETY: a handler of the type SA_SIGINFO calls, set once.
-        unsafe {
-            let mut sa: libc::sigaction = std::mem::zeroed();
-            sa.sa_sigaction = on_term as *const () as usize;
-            sa.sa_flags = libc::SA_SIGINFO | libc::SA_RESTART;
-            libc::sigemptyset(&mut sa.sa_mask);
-            libc::sigaction(libc::SIGTERM, &sa, std::ptr::null_mut());
-        }
-    });
 }
 
 // libalpm 16's event numbers (alpm_event_type_t).
@@ -1082,26 +1069,10 @@ extern "C" fn on_event(ctx: *mut c_void, event: *mut c_void) {
         let s = shared(ctx);
         let kind = *event.cast::<c_int>();
         let step = match kind {
-            EVENT_TRANSACTION_START => {
-                // From here packages change: stopped here, or never.
-                let mut st = s.stop.0.lock().unwrap_or_else(|e| e.into_inner());
-                if st.asked {
-                    if let (Ok(lib), Some(h)) = (lib(), s.handle) {
-                        (lib.alpm_trans_interrupt)(h);
-                    }
-                    s.interrupted = true;
-                    return;
-                }
-                st.changing = true;
-                drop(st);
-                Step::Committing
-            }
+            EVENT_TRANSACTION_START => Step::Committing,
             EVENT_PACKAGE_OPERATION_START => {
                 let e = event.cast::<PackageOperation>();
-                let lib = match lib() {
-                    Ok(l) => l,
-                    Err(_) => return,
-                };
+                let Ok(lib) = lib() else { return };
                 let action = match (*e).operation {
                     1 => Action::Install,
                     2 => Action::Upgrade,
@@ -1136,40 +1107,83 @@ const QUESTION_INSTALL_IGNOREPKG: c_int = 1;
 const QUESTION_REPLACE_PKG: c_int = 1 << 1;
 const QUESTION_CONFLICT_PKG: c_int = 1 << 2;
 const QUESTION_CORRUPTED_PKG: c_int = 1 << 3;
+const QUESTION_REMOVE_PKGS: c_int = 1 << 4;
+const QUESTION_SELECT_PROVIDER: c_int = 1 << 5;
 const QUESTION_IMPORT_KEY: c_int = 1 << 6;
 
-/// libalpm's questions, answered as pacman answers them under
-/// `--noconfirm`, but for a key to trust, which is put to the person, and
-/// a package to take away for a conflict, which is taken away and shown
-/// in the review (where the person can still say no to all of it).
+/// Each of libalpm's questions put to whoever hears the transaction, and
+/// answered as they say while libalpm waits. A question nobody hears is
+/// answered no (a provider: none), so nothing is done that wasn't asked.
 extern "C" fn on_question(ctx: *mut c_void, question: *mut c_void) {
-    // SAFETY: our context; a question of the type its first field says.
+    // SAFETY: our context; a question of the type its first field says,
+    // whose structure (alpm.h) is read and answered before it returns.
     unsafe {
         let s = shared(ctx);
         let q = question.cast::<QuestionAny>();
         let Ok(lib) = lib() else { return };
         let name = |p: *mut c_void| if p.is_null() { String::new() } else { text((lib.alpm_pkg_get_name)(p)) };
+        let yes = |a: i32| a == YES;
         (*q).answer = match (*q).kind {
-            QUESTION_INSTALL_IGNOREPKG | QUESTION_CORRUPTED_PKG => 1,
+            QUESTION_INSTALL_IGNOREPKG => {
+                let p = (*question.cast::<QuestionPackage>()).pkg;
+                i32::from(yes(s.hear(Heard::Asked(Question::Ignored { name: name(p) }))))
+            }
             QUESTION_REPLACE_PKG => {
-                let r = question.cast::<QuestionPackages>();
-                s.replaced.insert(name((*r).old), name((*r).new));
-                1
+                let r = question.cast::<QuestionReplace>();
+                let (old, new) = (name((*r).old), name((*r).new));
+                let repo = if (*r).db.is_null() { String::new() } else { text((lib.alpm_db_get_name)((*r).db)) };
+                let answer = yes(s.hear(Heard::Asked(Question::Replace { old: old.clone(), new: new.clone(), repo })));
+                if answer {
+                    s.replaced.insert(old, new);
+                }
+                i32::from(answer)
             }
             QUESTION_CONFLICT_PKG => {
                 let c = (*question.cast::<QuestionConflict>()).conflict;
-                if !c.is_null() {
+                if c.is_null() {
+                    NO
+                } else {
                     // (package1 is the one coming, package2 the one installed.)
-                    s.conflicted.insert(name((*c).package2), name((*c).package1));
+                    let (coming, installed) = (name((*c).package1), name((*c).package2));
+                    let answer = yes(s.hear(Heard::Asked(Question::Conflict { installed: installed.clone(), coming: coming.clone() })));
+                    if answer {
+                        s.conflicted.insert(installed, coming);
+                    }
+                    i32::from(answer)
                 }
-                1
+            }
+            QUESTION_CORRUPTED_PKG => {
+                let c = question.cast::<QuestionCorrupted>();
+                let file = text((*c).filepath);
+                let why = text((lib.alpm_strerror)((*c).reason));
+                i32::from(yes(s.hear(Heard::Asked(Question::Corrupted { file, why }))))
+            }
+            QUESTION_REMOVE_PKGS => {
+                let names = items((*question.cast::<QuestionList>()).list).into_iter().map(name).collect();
+                i32::from(yes(s.hear(Heard::Asked(Question::Skip { names }))))
+            }
+            QUESTION_SELECT_PROVIDER => {
+                let p = question.cast::<QuestionProvider>();
+                let choices: Vec<String> = items((*p).providers).into_iter().map(name).collect();
+                let needed = if (*p).depend.is_null() {
+                    String::new()
+                } else {
+                    let d = (lib.alpm_dep_compute_string)((*p).depend);
+                    let t = text(d);
+                    libc::free(d.cast());
+                    t
+                };
+                let count = choices.len() as i32;
+                // (Anything but one of them, or nobody to ask: none, and it
+                // can't be done.)
+                let chosen = if s.hear.is_some() { s.hear(Heard::Asked(Question::Provider { needed, choices })) } else { -1 };
+                if (0..count).contains(&chosen) { chosen } else { -1 }
             }
             QUESTION_IMPORT_KEY => {
                 let k = question.cast::<QuestionKey>();
-                c_int::from(s.hear(Heard::Asked(Question::Key { fingerprint: text((*k).fingerprint), owner: text((*k).uid) })))
+                i32::from(yes(s.hear(Heard::Asked(Question::Key { fingerprint: text((*k).fingerprint), owner: text((*k).uid) }))))
             }
-            // Which provider: the first; packages to skip: none.
-            _ => 0,
+            _ => NO,
         };
     }
 }
@@ -1184,7 +1198,6 @@ extern "C" fn on_download(ctx: *mut c_void, file: *const c_char, event: c_int, d
         let s = shared(ctx);
         let file = text(file);
         match event {
-            DOWNLOAD_INIT if s.stop.asked() => s.stop.end_downloads(),
             DOWNLOAD_INIT => {
                 let step = match file.strip_suffix(".db") {
                     Some(repo) => Step::Syncing(repo.to_owned()),
@@ -1242,12 +1255,20 @@ mod tests {
         tests::scratch,
     };
 
+    fn versions(config: &Config) -> Vec<String> {
+        crate::local(&config.db_path).unwrap().into_iter().map(|p| format!("{} {}", p.name, p.version)).collect()
+    }
+
     /// An update through libalpm, on a made-up Arch: what it plans is what
-    /// it does. The review has the package another one replaces, which
-    /// pacman's printed plan left out; nothing changes until it's
-    /// committed, while pacman's lock is held; committing does what was
-    /// planned and says each package as it goes; a plan dropped changes
-    /// nothing and lets the lock go.
+    /// it does. libalpm's questions reach the person while it waits, and
+    /// the answer shapes the plan: a replacement turned down leaves the
+    /// package, one accepted is in the review with the package that
+    /// replaces it. Nothing changes until the plan is committed, while
+    /// pacman's lock is held; committing does what was planned; a plan
+    /// dropped changes nothing and lets the lock go. A package pacman.conf
+    /// holds isn't removed. A file of pacman's cache (Undo) is previewed
+    /// as the person and dropped, then installed: libalpm frees each
+    /// package it was given once, and a file it refuses is ours to free.
     #[test]
     fn what_is_reviewed_is_what_is_committed() {
         // (Not on a computer without pacman; where it is, it must open.)
@@ -1255,19 +1276,34 @@ mod tests {
             return;
         }
         assert!(available(), "{:?}", lib().err());
-        let root = scratch("alpm");
+        let tmp = scratch("alpm");
+        let root = tmp.path().to_path_buf();
         installed(&root, &[("pipewire-media-session", "1:0.4.2-3", &["usr/bin/pipewire-media-session"]), ("nano", "8.6-1", &["usr/bin/nano"])]);
+        // (An older nano's file first, for the cache later.)
+        repository(&root, &[("nano", "8.6-1", "", &["usr/bin/nano"])]);
         repository(&root, &[("wireplumber", "0.5.12-1", "pipewire-media-session", &["usr/bin/wireplumber"]), ("nano", "8.7-1", "", &["usr/bin/nano"])]);
         let config = Config::read(&root).unwrap();
         let lock = root.join("var/lib/pacman/db.lck");
-        let mut heard = Vec::new();
+        // The replacement asked about while libalpm works it out, and
+        // turned down: the plan leaves it.
         let mut t = Transaction::open(&root, &config).unwrap();
-        t.sync(&mut |h| {
-            heard.push(h);
-            false
-        })
-        .unwrap();
-        let mut plan = t.upgrade(&[], &mut |_| false).unwrap();
+        t.sync(&mut |_| NO).unwrap();
+        let mut asked = Vec::new();
+        let plan = t
+            .upgrade(&[], &mut |h| {
+                if let Heard::Asked(q) = h {
+                    asked.push(q);
+                }
+                NO
+            })
+            .unwrap();
+        assert_eq!(asked, [Question::Replace { old: "pipewire-media-session".into(), new: "wireplumber".into(), repo: "core".into() }]);
+        assert_eq!(plan.changes.iter().map(|c| (c.name.as_str(), c.action)).collect::<Vec<_>>(), [("nano", Action::Upgrade)]);
+        drop(t);
+        assert!(!lock.exists());
+        // Accepted: in the plan, by the package that replaces it.
+        let mut t = Transaction::open(&root, &config).unwrap();
+        let mut plan = t.upgrade(&[], &mut |h| if matches!(h, Heard::Asked(Question::Replace { .. })) { YES } else { NO }).unwrap();
         assert!(plan.ok, "{plan:?}");
         assert!(lock.exists(), "pacman's lock is held while it's reviewed");
         plan.changes.sort_by(|a, b| a.name.cmp(&b.name));
@@ -1282,37 +1318,15 @@ mod tests {
         );
         assert!(plan.changes.iter().filter(|c| c.action != Action::Remove).all(|c| c.download > 0), "{plan:?}");
         assert!(root.join("usr/bin/pipewire-media-session").exists(), "nothing changed while it's reviewed");
-        // Stopped as it downloads: interrupted before its first change.
-        let stop = t.stopper();
         let mut t2 = Transaction::open(&root, &config).unwrap();
-        assert!(t2.upgrade(&[], &mut |_| false).is_err(), "a second transaction waits for the lock");
+        assert_eq!(t2.upgrade(&[], &mut |_| NO).err().as_deref(), Some(LOCKED), "a second transaction waits for the lock");
         drop(t2);
-        let r = t.commit(&mut |h| {
-            if matches!(h, Heard::Step(Step::Downloading(_))) {
-                assert!(stop.stop());
-            }
-            false
-        });
-        assert_eq!(r, Err(STOPPED.to_owned()));
-        drop(t);
-        assert!(!lock.exists());
-        let still: Vec<String> = crate::local(&config.db_path).unwrap().into_iter().map(|p| format!("{} {}", p.name, p.version)).collect();
-        assert_eq!(still, ["nano 8.6-1", "pipewire-media-session 1:0.4.2-3"]);
-        // Reviewed again, and carried out.
-        let mut t = Transaction::open(&root, &config).unwrap();
-        let plan = t.upgrade(&[], &mut |_| false).unwrap();
-        assert_eq!(plan.changes.len(), 3);
         let mut steps = Vec::new();
-        let stop = t.stopper();
         t.commit(&mut |h| {
             if let Heard::Step(s) = h {
-                // Too late once packages change: it finishes.
-                if matches!(s, Step::Package { .. }) {
-                    assert!(!stop.stop());
-                }
                 steps.push(s);
             }
-            false
+            NO
         })
         .unwrap();
         drop(t);
@@ -1320,19 +1334,46 @@ mod tests {
         let mut done: Vec<(Action, String)> = steps.iter().filter_map(|s| if let Step::Package { action, name } = s { Some((*action, name.clone())) } else { None }).collect();
         done.sort_by(|a, b| a.1.cmp(&b.1));
         assert_eq!(done, [(Action::Upgrade, "nano".into()), (Action::Remove, "pipewire-media-session".into()), (Action::Install, "wireplumber".into())]);
-        let now: Vec<(String, String)> = crate::local(&config.db_path).unwrap().into_iter().map(|p| (p.name, p.version)).collect();
-        assert_eq!(now, [("nano".to_owned(), "8.7-1".to_owned()), ("wireplumber".to_owned(), "0.5.12-1".to_owned())]);
+        assert_eq!(versions(&config), ["nano 8.7-1", "wireplumber 0.5.12-1"]);
         assert!(root.join("usr/bin/wireplumber").exists() && !root.join("usr/bin/pipewire-media-session").exists());
         assert!(!lock.exists());
         // Another update, reviewed and then dropped: nothing changes.
-        repository(&root, &[("wireplumber", "0.5.12-1", "pipewire-media-session", &["usr/bin/wireplumber"]), ("nano", "8.8-1", "", &["usr/bin/nano"])]);
+        repository(&root, &[("wireplumber", "0.5.12-1", "", &["usr/bin/wireplumber"]), ("nano", "8.8-1", "", &["usr/bin/nano"])]);
         let mut t = Transaction::open(&root, &config).unwrap();
-        t.sync(&mut |_| false).unwrap();
-        let plan = t.upgrade(&[], &mut |_| false).unwrap();
+        t.sync(&mut |_| NO).unwrap();
+        let plan = t.upgrade(&[], &mut |_| NO).unwrap();
         assert_eq!(plan.changes.iter().map(|c| (c.name.as_str(), c.version.as_str())).collect::<Vec<_>>(), [("nano", "8.8-1")]);
         drop(t);
         assert!(!lock.exists());
-        assert!(crate::local(&config.db_path).unwrap().iter().any(|p| p.name == "nano" && p.version == "8.7-1"));
-        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(versions(&config), ["nano 8.7-1", "wireplumber 0.5.12-1"]);
+        // A package pacman.conf holds: never removed.
+        let conf = root.join("etc/pacman.conf");
+        std::fs::write(&conf, std::fs::read_to_string(&conf).unwrap().replace("[options]\n", "[options]\nHoldPkg = wire*\n")).unwrap();
+        let holding = Config::read(&root).unwrap();
+        let mut t = Transaction::open(&root, &holding).unwrap();
+        let plan = t.remove(&["wireplumber".into()], &mut |_| NO).unwrap();
+        assert!(!plan.ok && plan.problems.iter().any(|p| p.contains("HoldPkg")), "{plan:?}");
+        drop(t);
+        assert_eq!(versions(&config), ["nano 8.7-1", "wireplumber 0.5.12-1"]);
+        // The older nano from pacman's cache: previewed and dropped, then
+        // put back. The same file twice is refused, and freed by us.
+        let cache = root.join("var/cache/pacman/pkg");
+        std::fs::create_dir_all(&cache).unwrap();
+        let file = cache.join("nano-8.6-1-x86_64.pkg.tar");
+        std::fs::copy(root.join("repo/nano-8.6-1-x86_64.pkg.tar"), &file).unwrap();
+        let mut t = Transaction::preview(&root, &config, &config.db_path).unwrap();
+        let plan = t.install(std::slice::from_ref(&file), &mut |_| NO).unwrap();
+        let said: Vec<(Action, &str, &str, Option<&str>, &str)> = plan.changes.iter().map(|c| (c.action, c.name.as_str(), c.version.as_str(), c.old.as_deref(), c.repo.as_str())).collect();
+        assert_eq!(said, [(Action::Downgrade, "nano", "8.6-1", Some("8.7-1"), "local")]);
+        assert!(!lock.exists(), "a preview takes no lock");
+        drop(t);
+        let mut t = Transaction::open(&root, &config).unwrap();
+        assert!(t.install(&[file.clone(), file.clone()], &mut |_| NO).is_err());
+        drop(t);
+        let mut t = Transaction::open(&root, &config).unwrap();
+        assert!(t.install(std::slice::from_ref(&file), &mut |_| NO).unwrap().ok);
+        t.commit(&mut |_| NO).unwrap();
+        drop(t);
+        assert_eq!(versions(&config), ["nano 8.6-1", "wireplumber 0.5.12-1"]);
     }
 }

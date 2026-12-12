@@ -8080,6 +8080,66 @@ Some packages couldn’t be downloaded: the mirrors couldn’t be reached, or ar
 Stopped before anything was changed.
 Остановлено до каких-либо изменений.
 
+Install {}, which is held back?
+Установить {}, который удерживается?
+
+The update needs {}, which pacman.conf (IgnorePkg or IgnoreGroup) or this review holds back. Without it, the update can’t be done.
+Обновлению нужен {}, но pacman.conf (IgnorePkg или IgnoreGroup) или этот просмотр его удерживает. Без него обновление выполнить нельзя.
+
+Don’t Install
+Не устанавливать
+
+Replace {} with {}?
+Заменить {} на {}?
+
+{} from {} replaces {}, which is removed.
+{} из {} заменяет {}, который будет удалён.
+
+Don’t Replace
+Не заменять
+
+Remove {}?
+Удалить {}?
+
+{} conflicts with {}, which is installed. If {} stays, the update can’t be done.
+{} конфликтует с установленным {}. Если {} останется, обновление выполнить нельзя.
+
+Don’t Remove
+Не удалять
+
+Delete a damaged download?
+Удалить повреждённую загрузку?
+
+{} is damaged ({}), so the update stopped before changing anything. If it’s deleted, the next update downloads it again.
+{} повреждён ({}), поэтому обновление остановилось, ничего не изменив. Если удалить его, следующее обновление загрузит его снова.
+
+Update without these packages?
+Обновить без этих пакетов?
+
+These packages need something that can’t be found: {}. The rest can be updated without them, which Arch calls a partial upgrade.
+Этим пакетам нужно то, что не найдено: {}. Остальное можно обновить без них, что в Arch называется частичным обновлением.
+
+Don’t Update
+Не обновлять
+
+Update the Rest
+Обновить остальное
+
+Which package should provide {}?
+Какой пакет должен предоставлять {}?
+
+The update needs {}, and several packages provide it. Choose the one to install.
+Обновлению нужен {}, и его предоставляют несколько пакетов. Выберите, какой установить.
+
+Once begun, an update on Arch can’t be stopped.
+Начатое обновление в Arch остановить нельзя.
+
+Replaced by {}
+Заменён на {}
+
+Conflicts with {}
+Конфликтует с {}
+
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 История и снимки экрана будут удалены. Профиль Chrome и остальные файлы попадут в корзину на хосте.
 
@@ -18351,9 +18411,6 @@ Told {}.
 
 Tomorrow
 Завтра
-
-Too late to stop: pacman had begun changing the packages, so it finishes.
-Слишком поздно останавливать: pacman уже начал изменять пакеты, поэтому он завершит работу.
 
 Took
 Затрачено

@@ -338,7 +338,8 @@ mod tests {
         assert_eq!((news[0].title.as_str(), news[0].link.as_str(), news[0].time()), ("Valkey & Redis: manual step", "https://archlinux.org/news/valkey/", Some(1_796_479_391)));
         assert_eq!((news[1].title.as_str(), news[1].time()), ("NVIDIA 590 drops Pascal", Some(1_796_108_400)));
 
-        let root = scratch("care");
+        let tmp = scratch("care");
+        let root = tmp.path().to_path_buf();
         let db = root.join("var/lib/pacman");
         write(&db, "local/pacman-7.0-1/desc", "%NAME%\npacman\n\n%VERSION%\n7.0-1\n\n%DEPENDS%\nlibalpm.so=15\nbash\n\n%OPTDEPENDS%\nperl-locale-gettext: translations\n\n");
         write(&db, "local/pacman-7.0-1/files", "%FILES%\netc/\netc/pacman.conf\n\n%BACKUP%\netc/pacman.conf\t0123abcd\netc/makepkg.conf\t4567\n\n");
@@ -373,7 +374,6 @@ mod tests {
         let clean: Vec<(String, String, u64)> = cache_to_clean(&[cache], &installed, 2).into_iter().map(|c| (c.name, c.version, c.size)).collect();
         // bash keeps 5.10-1 and 5.3-1 (by pacman's order, 5.10 > 5.3).
         assert_eq!(clean, [("bash".into(), "5.2-1".into(), 7), ("bash".into(), "5.2.37-1".into(), 5), ("gone".into(), "1:1.0-1".into(), 5)]);
-        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// Services to restart after an update, read from processes as
@@ -383,7 +383,8 @@ mod tests {
     /// running a library an earlier update replaced.
     #[test]
     fn services_on_replaced_libraries() {
-        let root = scratch("services");
+        let tmp = scratch("services");
+        let root = tmp.path().to_path_buf();
         let process = |pid: u32, cgroup: &str, maps: &str| {
             write(&root, &format!("{pid}/cgroup"), cgroup);
             write(&root, &format!("{pid}/maps"), maps);
@@ -406,7 +407,6 @@ mod tests {
         assert_eq!(stale_since(&before, &root), ["upowerd.service"]);
         process(10, "0::/system.slice/sshd.service\n", &format!("{ssl}7f20-7f30 r-xp 00000000 103:02 88 /usr/lib/libglib-2.0.so.0 (deleted)\n"));
         assert_eq!(stale_since(&before, &root), ["sshd.service", "upowerd.service"]);
-        let _ = std::fs::remove_dir_all(&root);
         assert_eq!(package_file("lib32-glibc-2.42+r3-1-x86_64.pkg.tar.zst"), Some(("lib32-glibc", "2.42+r3-1")));
     }
 }

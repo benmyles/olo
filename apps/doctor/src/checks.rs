@@ -5857,11 +5857,11 @@ fn own_login_screen(roots: &Roots, r: &mut Report) {
                 severity: Severity::Problem,
                 title: "Olo's login screen can't log anyone in".into(),
                 detail: format!(
-                    "{} {}, so PAM has no rules for checking the password typed at Olo's login screen, and refuses it. The fix puts back the login screen's PAM services and brings its copies up to date.",
+                    "{} {}, so PAM has no rules for checking the password typed at Olo's login screen, and refuses it. The fix puts back what's missing and changes nothing else.",
                     files.join(" and "),
                     if files.len() == 1 { "is missing" } else { "are missing" }
                 ),
-                fix: Some(Fix { label: "Repair the Login Screen".into(), root: true, steps: ls::steps(&roots.bin, &share, None) }),
+                fix: Some(Fix { label: "Repair the Login Screen".into(), root: true, steps: ls::pam_repair(&roots.fs) }),
             });
             return;
         }
@@ -5890,8 +5890,7 @@ fn own_login_screen(roots: &Roots, r: &mut Report) {
         }
         let title = "Olo's own login screen greets you";
         // The way back, to the login screen it took the place of.
-        let units = |u: &str| ["usr/lib/systemd/system", "etc/systemd/system"].iter().any(|d| roots.fs.join(d).join(u).exists());
-        let previous = [("gdm.service", "GDM"), ("sddm.service", "SDDM")].into_iter().find(|(u, _)| units(u));
+        let previous = ls::previous(&roots.fs);
         let detail = match previous {
             Some((_, name)) => format!("In {name}'s place, running the installed version of Olo."),
             None => "Running the installed version of Olo.".to_owned(),
@@ -7780,6 +7779,7 @@ mod tests {
         assert!(fix.root);
         assert!(fix.steps.iter().any(|s| matches!(s, Step::WriteFile { path, .. } if path == Path::new("/etc/systemd/system/olo-login.service"))));
         assert!(fix.steps.iter().any(|s| matches!(s, Step::Unit { name, action: crate::fix::UnitAction::Disable } if name == "gdm.service")));
+        assert!(fix.steps.iter().any(|s| matches!(s, Step::WriteFile { path, content, .. } if path == Path::new("/etc/olo/login-replaced") && content == "gdm.service\n")), "the one replaced, kept for the way back");
         assert!(matches!(fix.steps.last(), Some(Step::Unit { name, action: crate::fix::UnitAction::Enable }) if name == "olo-login.service"));
         assert_eq!(fix.steps.iter().filter(|s| matches!(s, Step::CopyFile { to, .. } if to.starts_with(crate::login_screen::LIBEXEC))).count(), 5);
         // Olo's in use, its copies made after the programs: fine, and the
@@ -7796,8 +7796,14 @@ mod tests {
         let f = r.find("login:own-pam").expect("said");
         assert_eq!(f.severity, Severity::Problem);
         assert!(f.detail.starts_with("/etc/pam.d/olo-login and /etc/pam.d/olo-login-greeter are missing"), "{}", f.detail);
-        assert!(f.fix.as_ref().unwrap().steps.iter().any(|s| matches!(s, Step::WriteFile { path, .. } if path == Path::new("/etc/pam.d/olo-login"))));
         assert!(!r.fine.iter().any(|f| f.title == "Olo's own login screen greets you"));
+        // Only what's missing is put back: the greeter's service there,
+        // the fix writes olo-login's alone.
+        let (_, greeter) = crate::login_screen::pam(&fs)[1];
+        w(&fs.join("etc/pam.d/olo-login-greeter"), greeter);
+        let r = scan(&roots);
+        let steps = &r.find("login:own-pam").expect("said").fix.as_ref().unwrap().steps;
+        assert!(matches!(steps.as_slice(), [Step::WriteFile { path, .. }] if path == Path::new("/etc/pam.d/olo-login")), "{steps:?}");
         for (name, text) in crate::login_screen::pam(&fs) {
             w(&fs.join("etc/pam.d").join(name), text);
         }
@@ -7806,6 +7812,21 @@ mod tests {
         assert!(r.fine.iter().any(|f| f.title == "Olo's own login screen greets you"));
         let back = r.undo.iter().find(|u| u.id == "login:own-undo").expect("a way back");
         assert_eq!(back.fix.label, "Go Back to GDM");
+        // SDDM installed too: the one Olo's took the place of is the way
+        // back, as its fix kept it; or, kept nowhere, the one running.
+        w(&fs.join("usr/lib/systemd/system/sddm.service"), "[Unit]\n");
+        let back = |r: &Report| r.undo.iter().find(|u| u.id == "login:own-undo").map(|u| u.fix.label.clone());
+        assert_eq!(back(&scan(&roots)).as_deref(), Some("Go Back to GDM"));
+        w(&fs.join("run/systemd/units/invocation:sddm.service"), "");
+        assert_eq!(back(&scan(&roots)).as_deref(), Some("Go Back to SDDM"));
+        w(&fs.join(crate::login_screen::REPLACED), "gdm.service\n");
+        assert_eq!(back(&scan(&roots)).as_deref(), Some("Go Back to GDM"));
+        std::fs::remove_file(fs.join("run/systemd/units/invocation:sddm.service")).unwrap();
+        w(&fs.join(crate::login_screen::REPLACED), "sddm.service\n");
+        let r = scan(&roots);
+        let undo = r.undo.iter().find(|u| u.id == "login:own-undo").unwrap();
+        assert_eq!(undo.fix.label, "Go Back to SDDM");
+        assert!(matches!(&undo.fix.steps[1], Step::Unit { name, action: crate::fix::UnitAction::Enable } if name == "sddm.service"));
         // An upgrade writes the programs again: the copies are older.
         std::thread::sleep(std::time::Duration::from_millis(20));
         w(&roots.bin.join("olo-greeter"), "newer");

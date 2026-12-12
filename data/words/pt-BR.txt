@@ -7990,6 +7990,66 @@ Alguns pacotes não puderam ser baixados: os espelhos não puderam ser alcançad
 Stopped before anything was changed.
 Parado antes que qualquer coisa fosse alterada.
 
+Install {}, which is held back?
+Instalar {}, que está retido?
+
+The update needs {}, which pacman.conf (IgnorePkg or IgnoreGroup) or this review holds back. Without it, the update can’t be done.
+A atualização precisa de {}, que o pacman.conf (IgnorePkg ou IgnoreGroup) ou esta revisão retém. Sem ele, a atualização não pode ser feita.
+
+Don’t Install
+Não Instalar
+
+Replace {} with {}?
+Substituir {} por {}?
+
+{} from {} replaces {}, which is removed.
+{} de {} substitui {}, que é removido.
+
+Don’t Replace
+Não Substituir
+
+Remove {}?
+Remover {}?
+
+{} conflicts with {}, which is installed. If {} stays, the update can’t be done.
+{} entra em conflito com {}, que está instalado. Se {} ficar, a atualização não pode ser feita.
+
+Don’t Remove
+Não Remover
+
+Delete a damaged download?
+Apagar um download danificado?
+
+{} is damaged ({}), so the update stopped before changing anything. If it’s deleted, the next update downloads it again.
+{} está danificado ({}), então a atualização parou antes de mudar qualquer coisa. Se ele for apagado, a próxima atualização o baixa de novo.
+
+Update without these packages?
+Atualizar sem estes pacotes?
+
+These packages need something that can’t be found: {}. The rest can be updated without them, which Arch calls a partial upgrade.
+Estes pacotes precisam de algo que não foi encontrado: {}. O resto pode ser atualizado sem eles, o que o Arch chama de atualização parcial.
+
+Don’t Update
+Não Atualizar
+
+Update the Rest
+Atualizar o Resto
+
+Which package should provide {}?
+Qual pacote deve fornecer {}?
+
+The update needs {}, and several packages provide it. Choose the one to install.
+A atualização precisa de {}, e vários pacotes o fornecem. Escolha o que será instalado.
+
+Once begun, an update on Arch can’t be stopped.
+Depois de começar, uma atualização no Arch não pode ser interrompida.
+
+Replaced by {}
+Substituído por {}
+
+Conflicts with {}
+Em conflito com {}
+
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 O histórico e as imagens da tela serão apagados. O perfil do Chrome e os outros arquivos vão para a lixeira do host.
 
@@ -18197,9 +18257,6 @@ Told {}.
 
 Tomorrow
 Amanhã
-
-Too late to stop: pacman had begun changing the packages, so it finishes.
-Tarde demais para parar: o pacman já tinha começado a alterar os pacotes, então ele termina.
 
 Took
 Duração

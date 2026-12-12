@@ -454,7 +454,8 @@ mod tests {
     /// A kernel that comes with a "bbr3" module of its own (the PX13's
     /// zen kernel, 2026-12-12, whose patched TCP Olo's module doesn't
     /// build against) has it chosen, with nothing built or loaded by
-    /// hand, headers or not.
+    /// hand, headers or not. Only the module's own file counts, as is
+    /// or compressed: a file whose name merely starts with it doesn't.
     #[test]
     fn the_kernels_own_bbr3_module_is_chosen() {
         let tree = Tree::new("kernels-module");
@@ -463,6 +464,9 @@ mod tests {
         let ipv4 = places.kernels().join(K).join("kernel/net/ipv4");
         std::fs::create_dir_all(&ipv4).unwrap();
         std::fs::write(ipv4.join("tcp_bbr.ko.zst"), "").unwrap();
+        // (A file only named like one is no module: a backup, a signature.)
+        std::fs::write(ipv4.join("tcp_bbr3.ko.orig"), "").unwrap();
+        std::fs::write(ipv4.join("tcp_bbr3.ko.zst.sig"), "").unwrap();
         assert!(!kernels_module(places, K));
         std::fs::write(ipv4.join("tcp_bbr3.ko.zst"), "").unwrap();
         tree.headers(K);

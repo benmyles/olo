@@ -105,6 +105,9 @@ pub fn steps(bin: &Path, share: &Path, instead: Option<&str>) -> Vec<Step> {
     steps.push(Step::WriteFile { path: PathBuf::from("/etc/systemd/system").join(SERVICE), content: UNIT.to_owned(), mode: 0o644 });
     steps.push(Step::Unit { name: SERVICE.into(), action: UnitAction::Reload });
     if let Some(other) = instead.filter(|u| *u != SERVICE) {
+        // (Kept, so going back starts this one again, not another also
+        // installed.)
+        steps.push(Step::WriteFile { path: PathBuf::from("/").join(REPLACED), content: format!("{other}\n"), mode: 0o644 });
         steps.push(Step::Unit { name: other.into(), action: UnitAction::Disable });
     }
     // (A computer that starts to its console, a minimal Fedora's
@@ -149,6 +152,37 @@ pub fn folders(tmpfiles: &str) -> Vec<Step> {
 pub fn display_manager(fs: &Path) -> Option<String> {
     let link = std::fs::read_link(fs.join("etc/systemd/system/display-manager.service")).ok()?;
     link.file_name().map(|n| n.to_string_lossy().into_owned())
+}
+
+/// Where the display manager Olo's login screen took the place of is
+/// kept (its unit's name, a line), under the root: by Olo Doctor's fix
+/// and by tools/install-login.sh --switch.
+pub const REPLACED: &str = "etc/olo/login-replaced";
+
+/// The display managers Olo's login screen can go back to: each unit and
+/// its name.
+const OTHERS: [(&str, &str); 2] = [("gdm.service", "GDM"), ("sddm.service", "SDDM")];
+
+/// The display manager to go back to from Olo's login screen, under the
+/// root `fs` (its unit and its name), of those installed: the one it took
+/// the place of, as kept; else one running now (systemd started it after
+/// Olo's failed); else the only one installed, or GDM where both are.
+pub fn previous(fs: &Path) -> Option<(&'static str, &'static str)> {
+    let installed: Vec<(&str, &str)> = OTHERS.into_iter().filter(|(u, _)| ["usr/lib/systemd/system", "etc/systemd/system"].iter().any(|d| fs.join(d).join(u).exists())).collect();
+    let kept = std::fs::read_to_string(fs.join(REPLACED)).unwrap_or_default();
+    let running = |u: &str| fs.join("run/systemd/units").join(format!("invocation:{u}")).symlink_metadata().is_ok();
+    installed.iter().find(|(u, _)| kept.trim() == *u).or_else(|| installed.iter().find(|(u, _)| running(u))).or(installed.first()).copied()
+}
+
+/// The steps that put back Olo's login screen's PAM services missing
+/// under `fs` (`missing_pam`), and nothing else.
+pub fn pam_repair(fs: &Path) -> Vec<Step> {
+    let missing = missing_pam(fs);
+    pam(fs)
+        .iter()
+        .filter(|(name, _)| missing.contains(name))
+        .map(|(name, text)| Step::WriteFile { path: PathBuf::from("/etc/pam.d").join(name), content: (*text).to_owned(), mode: 0o644 })
+        .collect()
 }
 
 /// Olo's login screen's PAM services (`pam`) not in `/etc/pam.d` under
@@ -222,7 +256,8 @@ mod tests {
     /// the fix writes Arch's.
     #[test]
     fn arch_gets_pam_services_of_its_own() {
-        let base = std::path::PathBuf::from(format!("/var/tmp/olo-doctor-pam-arch-{}", std::process::id()));
+        let tmp = tempfile::Builder::new().prefix("olo-doctor-pam-arch-").tempdir_in("/var/tmp").unwrap();
+        let base = tmp.path().to_path_buf();
         let (fs, bin) = (base.join("fs"), base.join("bin"));
         std::fs::create_dir_all(fs.join("etc/pam.d")).unwrap();
         std::fs::create_dir_all(&bin).unwrap();
@@ -242,7 +277,6 @@ mod tests {
         assert!(stale(&fs, &bin).is_empty());
         std::fs::write(fs.join("etc/os-release"), "ID=fedora\n").unwrap();
         assert_eq!(pam(&fs), PAM);
-        let _ = std::fs::remove_dir_all(&base);
     }
 
     /// The module that opens the keyring with the login password, as an

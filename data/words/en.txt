@@ -2647,6 +2647,26 @@ Its folder’s developer instructions stand; Olo Agent Armada’s rules go with 
 Its harness says it is in this one
 Some packages couldn’t be downloaded: the mirrors couldn’t be reached, or are behind. Try again later.
 Stopped before anything was changed.
+Install {}, which is held back?
+The update needs {}, which pacman.conf (IgnorePkg or IgnoreGroup) or this review holds back. Without it, the update can’t be done.
+Don’t Install
+Replace {} with {}?
+{} from {} replaces {}, which is removed.
+Don’t Replace
+Remove {}?
+{} conflicts with {}, which is installed. If {} stays, the update can’t be done.
+Don’t Remove
+Delete a damaged download?
+{} is damaged ({}), so the update stopped before changing anything. If it’s deleted, the next update downloads it again.
+Update without these packages?
+These packages need something that can’t be found: {}. The rest can be updated without them, which Arch calls a partial upgrade.
+Don’t Update
+Update the Rest
+Which package should provide {}?
+The update needs {}, and several packages provide it. Choose the one to install.
+Once begun, an update on Arch can’t be stopped.
+Replaced by {}
+Conflicts with {}
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 Its id, for oa, is made from its name.
 Its id, for oa, stays {}.
@@ -6039,7 +6059,6 @@ Token Pool…
 Token:
 Told {}.
 Tomorrow
-Too late to stop: pacman had begun changing the packages, so it finishes.
 Took
 Tool
 Tools

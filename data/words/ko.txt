@@ -7945,6 +7945,66 @@ Some packages couldn’t be downloaded: the mirrors couldn’t be reached, or ar
 Stopped before anything was changed.
 아무것도 바꾸기 전에 멈췄습니다.
 
+Install {}, which is held back?
+보류된 {}을(를) 설치할까요?
+
+The update needs {}, which pacman.conf (IgnorePkg or IgnoreGroup) or this review holds back. Without it, the update can’t be done.
+업데이트에 {}이(가) 필요하지만 pacman.conf(IgnorePkg 또는 IgnoreGroup)나 이 검토에서 보류하고 있습니다. 이것이 없으면 업데이트할 수 없습니다.
+
+Don’t Install
+설치 안 함
+
+Replace {} with {}?
+{}을(를) {}(으)로 바꿀까요?
+
+{} from {} replaces {}, which is removed.
+{1}의 {0}이(가) {2}을(를) 대체하며, 대체되는 패키지는 제거됩니다.
+
+Don’t Replace
+바꾸지 않음
+
+Remove {}?
+{}을(를) 제거할까요?
+
+{} conflicts with {}, which is installed. If {} stays, the update can’t be done.
+{}이(가) 설치된 {}와(과) 충돌합니다. {}을(를) 그대로 두면 업데이트할 수 없습니다.
+
+Don’t Remove
+제거 안 함
+
+Delete a damaged download?
+손상된 다운로드를 삭제할까요?
+
+{} is damaged ({}), so the update stopped before changing anything. If it’s deleted, the next update downloads it again.
+{}이(가) 손상되어({}) 업데이트가 아무것도 바꾸기 전에 멈췄습니다. 삭제하면 다음 업데이트에서 다시 다운로드합니다.
+
+Update without these packages?
+이 패키지 없이 업데이트할까요?
+
+These packages need something that can’t be found: {}. The rest can be updated without them, which Arch calls a partial upgrade.
+이 패키지들에 필요한 것을 찾을 수 없습니다: {}. 나머지는 이 패키지 없이 업데이트할 수 있으며, Arch에서는 이를 부분 업그레이드라고 합니다.
+
+Don’t Update
+업데이트 안 함
+
+Update the Rest
+나머지 업데이트
+
+Which package should provide {}?
+{}을(를) 제공할 패키지는 무엇인가요?
+
+The update needs {}, and several packages provide it. Choose the one to install.
+업데이트에 {}이(가) 필요하며 여러 패키지가 이를 제공합니다. 설치할 패키지를 고르세요.
+
+Once begun, an update on Arch can’t be stopped.
+Arch의 업데이트는 한번 시작하면 멈출 수 없습니다.
+
+Replaced by {}
+{}(으)로 대체됨
+
+Conflicts with {}
+{}와(과) 충돌
+
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 화면 기록과 사진이 삭제됩니다. Chrome 프로필과 나머지 파일은 호스트의 휴지통으로 이동합니다.
 
@@ -18120,9 +18180,6 @@ Told {}.
 
 Tomorrow
 내일
-
-Too late to stop: pacman had begun changing the packages, so it finishes.
-중지하기에는 너무 늦었습니다. pacman이 이미 패키지를 변경하기 시작했으므로 끝까지 진행합니다.
 
 Took
 소요 시간

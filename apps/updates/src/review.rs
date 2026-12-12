@@ -15,9 +15,13 @@
 //!
 //! On Arch (`Plan::arch`) libalpm works it out and does it, as root
 //! through the helper, in one transaction held from the review to the
-//! commit: what the person reviews is what Install Now carries out, and
-//! Stop works until packages begin to change. Where this session can't
-//! change the system, the review is a preview (`arch::preview`). It
+//! commit: what the person reviews is what Install Now carries out.
+//! Cancel drops it; once Install Now is pressed it runs to its end, and
+//! Stop stays off. Each question libalpm asks (a package to replace or to
+//! remove for a conflict, a key to trust) is put to the person while it
+//! waits, as the review is worked out or as it runs. Where this session
+//! can't change the system, the review is a preview (`arch::preview`),
+//! which asks the same questions. It
 //! installs now only (Arch has no updates at the next start). Updates
 //! held back are said to be a partial upgrade, and Arch's news since the
 //! last update is shown above the list, to read first.
@@ -32,7 +36,7 @@ use olo_kit::{
     Cx, Element, IntoElement as _, Messenger, ParentElement as _, ScrollHandle, Styled as _, View, WindowOptions, div, metrics as m, px, style, theme,
     widgets::{Banner, Button, Column, ColumnListView, ListModel, ScrollView, StatusBar, StringView, Tone, button_row},
 };
-use olo_pacman::alpm::{Heard, Question, Step};
+use olo_pacman::alpm::{self, Heard, Question, Step};
 use olo_system::dnf::{self, Event, KeyRequest, Open, Resolved, Session};
 
 use crate::{Msg as AppMsg, arch, helper, words};
@@ -108,16 +112,13 @@ struct Run {
     /// What's being done now.
     now: String,
     fraction: f32,
-    /// On Arch: what stops it.
-    stop: helper::Stop,
+    /// Whether Stop can stop it (not on Arch: a commit runs to its end).
+    stoppable: bool,
     /// Past the downloads: RPM has it, and it can't be stopped.
     installing: bool,
     stopping: bool,
     /// The key being asked about.
     key: Option<KeyRequest>,
-    /// On Arch: what pacman asks, and where its answer goes.
-    asked: Option<Asked>,
-    answers: Option<mpsc::Sender<bool>>,
     /// On Arch: bytes downloaded, of how many (what isn't in pacman's
     /// cache already).
     bytes: (u64, u64),
@@ -129,29 +130,79 @@ struct Run {
     did: Vec<(String, String)>,
 }
 
-/// A question libalpm asks, put to the person as it runs.
+/// A question libalpm asks, put to the person while it waits: its
+/// buttons, each with the answer it gives, and the one that's the
+/// default (pacman's own).
 #[derive(Clone, Debug)]
 pub struct Asked {
     title: String,
     detail: String,
-    no: &'static str,
-    yes: &'static str,
-    default_yes: bool,
+    choices: Vec<(String, i32)>,
+    default: usize,
 }
 
 impl Asked {
     fn of(q: Question) -> Asked {
+        use olo_kit::{tr, words::tr as word};
+        use olo_pacman::alpm::{NO, YES};
+        let two = |title: String, detail: String, no: &'static str, yes: &'static str, default_yes: bool| Asked {
+            title,
+            detail,
+            choices: vec![(word(no).to_owned(), NO), (word(yes).to_owned(), YES)],
+            default: usize::from(default_yes),
+        };
         match q {
-            Question::Key { fingerprint, owner } => Asked {
-                title: olo_kit::words::tr("Trust this packager’s key?").into(),
-                detail: olo_kit::tr!(
+            Question::Key { fingerprint, owner } => two(
+                word("Trust this packager’s key?").into(),
+                tr!(
                     "A package is signed with a key pacman doesn’t have yet:\n{}\nFingerprint: {}\nTrust it only if it belongs to a packager of your distribution.",
                     if owner.is_empty() { "(no name given)" } else { owner.as_str() },
                     fingerprint
                 ),
-                no: "Don’t Trust",
-                yes: "Trust",
-                default_yes: true,
+                "Don’t Trust",
+                "Trust",
+                true,
+            ),
+            Question::Ignored { name } => two(
+                tr!("Install {}, which is held back?", name),
+                tr!("The update needs {}, which pacman.conf (IgnorePkg or IgnoreGroup) or this review holds back. Without it, the update can’t be done.", name),
+                "Don’t Install",
+                "Install",
+                true,
+            ),
+            Question::Replace { old, new, repo } => two(
+                tr!("Replace {} with {}?", old, new),
+                tr!("{} from {} replaces {}, which is removed.", new, repo, old),
+                "Don’t Replace",
+                "Replace",
+                true,
+            ),
+            Question::Conflict { installed, coming } => two(
+                tr!("Remove {}?", installed),
+                tr!("{} conflicts with {}, which is installed. If {} stays, the update can’t be done.", coming, installed, installed),
+                "Don’t Remove",
+                "Remove",
+                false,
+            ),
+            Question::Corrupted { file, why } => two(
+                word("Delete a damaged download?").into(),
+                tr!("{} is damaged ({}), so the update stopped before changing anything. If it’s deleted, the next update downloads it again.", file, why),
+                "Keep It",
+                "Delete",
+                true,
+            ),
+            Question::Skip { names } => two(
+                word("Update without these packages?").into(),
+                tr!("These packages need something that can’t be found: {}. The rest can be updated without them, which Arch calls a partial upgrade.", names.join(", ")),
+                "Don’t Update",
+                "Update the Rest",
+                false,
+            ),
+            Question::Provider { needed, choices } => Asked {
+                title: tr!("Which package should provide {}?", needed),
+                detail: tr!("The update needs {}, and several packages provide it. Choose the one to install.", needed),
+                choices: choices.into_iter().zip(0..).collect(),
+                default: 0,
             },
         }
     }
@@ -173,7 +224,7 @@ pub enum Msg {
     /// On Arch: a question libalpm asks, put to the person; their answer;
     /// bytes downloaded, of how many.
     Asked(Asked),
-    Answer(bool),
+    Answer(i32),
     Downloaded(u64, u64),
     Go(bool),
     Stop,
@@ -197,15 +248,17 @@ pub struct Review {
     /// On Arch, once it's run: services still running a library it
     /// replaced.
     services: Vec<String>,
-    /// On Arch: the helper's session, held from the review to the commit:
-    /// Go (true) to it, the answers to its questions, and its Stop.
+    /// On Arch: the helper's session, held from the review to the commit
+    /// (Go, true, to it), or the preview's; where the answers to
+    /// libalpm's questions go, and the question waiting for one.
     arch: Option<ArchSession>,
+    asked: Option<Asked>,
 }
 
 struct ArchSession {
-    go: mpsc::Sender<bool>,
-    answers: mpsc::Sender<bool>,
-    stop: helper::Stop,
+    /// None for a preview, which is never carried out.
+    go: Option<mpsc::Sender<bool>>,
+    answers: mpsc::Sender<i32>,
 }
 
 impl Review {
@@ -217,7 +270,20 @@ impl Review {
             if arch::may_change() {
                 session = Some(Self::start_arch(a, removing, &to_main, cx));
             } else {
-                cx.work(move || arch::preview(&a.held, &removing, &a.files).map(Arc::new), Msg::ArchResolved);
+                // (Its questions put to the person as the helper's are.)
+                let (answers, answered) = mpsc::channel::<i32>();
+                let said = cx.messenger();
+                cx.work(
+                    move || {
+                        arch::preview(&a.held, &removing, &a.files, &mut |q| {
+                            said.send(Msg::Asked(Asked::of(q)));
+                            answered.recv().unwrap_or(-1)
+                        })
+                        .map(Arc::new)
+                    },
+                    Msg::ArchResolved,
+                );
+                session = Some(ArchSession { go: None, answers });
             }
         } else {
             cx.work(move || resolve(&p), |r| Msg::Resolved(r.map(|(s, r, left)| (s, Arc::new(r), left))));
@@ -234,6 +300,7 @@ impl Review {
             left_out: Vec::new(),
             services: Vec::new(),
             arch: session,
+            asked: None,
         }
     }
 
@@ -242,8 +309,7 @@ impl Review {
     /// Now to carry out that plan, or for the window to close to drop it.
     fn start_arch(a: ArchPlan, removing: Vec<String>, to_main: &Messenger<AppMsg>, cx: &mut Cx<Self>) -> ArchSession {
         let (go, gone) = mpsc::channel::<bool>();
-        let (answers, answered) = mpsc::channel::<bool>();
-        let stop = helper::Stop::default();
+        let (answers, answered) = mpsc::channel::<i32>();
         let what = if !a.files.is_empty() {
             helper::Pacman::Install { files: a.files.iter().map(|f| f.to_string_lossy().into_owned()).collect() }
         } else if removing.is_empty() {
@@ -253,7 +319,6 @@ impl Review {
         };
         let said = cx.messenger();
         let to_main = to_main.clone();
-        let stopping = stop.clone();
         cx.work(
             move || {
                 let root = arch::root();
@@ -267,26 +332,30 @@ impl Review {
                             let can = p.ok && !p.changes.is_empty();
                             said.send(Msg::ArchResolved(Ok(Arc::new(arch::reviewed(&root, &p)))));
                             went = can && gone.recv().unwrap_or(false);
-                            went
+                            if went { alpm::YES } else { alpm::NO }
                         }
                         helper::Said::Heard(Heard::Step(step)) => {
                             said.send(Msg::Step(step));
-                            false
+                            alpm::NO
                         }
                         helper::Said::Heard(Heard::Downloaded { done, total }) => {
                             if last.elapsed() >= Duration::from_millis(50) || done >= total {
                                 last = Instant::now();
                                 said.send(Msg::Downloaded(done, total));
                             }
-                            false
+                            alpm::NO
                         }
-                        // Put to the person, and waited for.
+                        // Put to the person, and waited for (none once the
+                        // window's gone).
                         helper::Said::Heard(Heard::Asked(q)) => {
                             said.send(Msg::Asked(Asked::of(q)));
-                            answered.recv().unwrap_or(false)
+                            answered.recv().unwrap_or(-1)
                         }
                     },
-                    &stopping,
+                    // (The window closed before Go: its channel gone, the
+                    // plan's answer is no, which stops it and drops the
+                    // change.)
+                    &helper::Stop::default(),
                 );
                 if went {
                     if let Ok(e) = &r {
@@ -299,7 +368,7 @@ impl Review {
             },
             |r| Msg::ArchRan(r.map(|e| e.services)),
         );
-        ArchSession { go, answers, stop }
+        ArchSession { go: Some(go), answers }
     }
 
     /// Whether this may change packages here.
@@ -423,7 +492,7 @@ impl Review {
         let Stage::Resolved(r) = &self.stage else { return };
         self.restart = r.items.iter().any(|i| i.action != "Replaced" && needs_restart(&i.package.name));
         let total = r.items.iter().filter(|i| i.action != "Replaced").count() as u64;
-        self.stage = Stage::Running(Box::new(Run { offline, now: "Starting…".into(), packages: (0, total), ..Default::default() }));
+        self.stage = Stage::Running(Box::new(Run { offline, now: "Starting…".into(), packages: (0, total), stoppable: true, ..Default::default() }));
         let events = cx.messenger();
         let to_main = self.to_main.clone();
         let comment = self.plan.comment.clone();
@@ -459,16 +528,10 @@ impl Review {
         let Stage::Resolved(r) = &self.stage else { return };
         self.restart = r.items.iter().any(|i| i.action != "Replaced" && i.action != "Remove" && arch::needs_restart(&i.package.name));
         let total = r.items.iter().filter(|i| i.action != "Replaced").count() as u64;
-        if session.go.send(true).is_err() {
+        if !session.go.as_ref().is_some_and(|go| go.send(true).is_ok()) {
             return;
         }
-        self.stage = Stage::Running(Box::new(Run {
-            now: olo_kit::words::tr("Starting…").into(),
-            packages: (0, total),
-            stop: session.stop.clone(),
-            answers: Some(session.answers.clone()),
-            ..Default::default()
-        }));
+        self.stage = Stage::Running(Box::new(Run { now: olo_kit::words::tr("Starting…").into(), packages: (0, total), stoppable: false, ..Default::default() }));
     }
 
     /// A step libalpm took, into how it's going.
@@ -479,23 +542,17 @@ impl Review {
             Step::Downloading(what) => {
                 run.downloads.push((what.clone(), what.clone(), 1, 1));
                 run.log.push(olo_kit::tr!("Downloading {}", what));
-                if run.bytes.1 == 0 && !run.stopping {
+                if run.bytes.1 == 0 {
                     run.now = olo_kit::tr!("Downloading {}", what);
                 }
             }
-            Step::Checking => {
-                if !run.stopping {
-                    run.now = olo_kit::words::tr("Checking the packages…").into();
-                }
-            }
+            Step::Checking => run.now = olo_kit::words::tr("Checking the packages…").into(),
             Step::Committing => {
-                Self::past_stopping(run);
                 run.installing = true;
                 run.now = olo_kit::words::tr("Changing the packages…").into();
             }
             Step::Package { action, name } => {
                 use olo_pacman::alpm::Action;
-                Self::past_stopping(run);
                 run.installing = true;
                 run.packages.0 += 1;
                 let (verb, did) = match action {
@@ -521,15 +578,6 @@ impl Review {
         let keep = 200;
         if run.log.len() > keep {
             run.log.drain(..run.log.len() - keep);
-        }
-    }
-
-    /// Packages began to change after Stop was pressed, too late to stop
-    /// it. It finishes, and the window says so in place of "Stopping…".
-    fn past_stopping(run: &mut Run) {
-        if run.stopping && !run.installing {
-            run.stopping = false;
-            run.log.push(olo_kit::words::tr("Too late to stop: pacman had begun changing the packages, so it finishes.").into());
         }
     }
 
@@ -609,14 +657,36 @@ impl Review {
         }
     }
 
+    /// A question put to the person: its title, what it means, and its
+    /// buttons (the one at `default` the default), each sending its
+    /// message.
+    fn question(cx: &mut Cx<Self>, title: String, detail: String, choices: Vec<(String, Msg)>, default: usize) -> Element {
+        let p = theme::palette();
+        let mut buttons = button_row();
+        for (i, (label, msg)) in choices.into_iter().enumerate() {
+            buttons = buttons.child(Button::new(label).default(i == default).on_click(cx.msg(msg)));
+        }
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(m::TIGHT))
+            .p(px(m::SPACING))
+            .bg(style::c(p.list_background))
+            .child(StringView::new(title).bold(true).wrap(true))
+            .child(StringView::new(detail).wrap(true))
+            .child(buttons)
+            .into_element()
+    }
+
     fn items_list(&self, cx: &mut Cx<Self>) -> Element {
         let columns: Rc<[Column]> = Rc::from(vec![
             Column::new("Action", 84.0),
             Column::new("Package", 168.0),
-            Column::new("Version", 186.0),
-            Column::new("From", 92.0),
+            Column::new("Version", 160.0),
+            Column::new("From", 76.0),
             Column::new("Size", 62.0).right(),
-            Column::new("Why", 104.0),
+            // (Room for the package that replaces one: "Replaced by wireplumber".)
+            Column::new("Why", 150.0),
         ]);
         let rows = self.rows.clone();
         let names = rows.clone();
@@ -736,30 +806,18 @@ impl View for Review {
                 self.take_step(step);
                 self.log_scroll.scroll_to_bottom(cx);
             }
+            // A question as the review is worked out, or as it runs.
             Msg::Asked(a) => {
                 if let Stage::Running(run) = &mut self.stage {
-                    if run.stopping {
-                        // (Stop was pressed as it asked: no.)
-                        if let Some(answers) = &run.answers {
-                            let _ = answers.send(false);
-                        }
-                    } else {
-                        run.now = olo_kit::words::tr("Waiting for your answer").into();
-                        run.asked = Some(a);
-                    }
+                    run.now = olo_kit::words::tr("Waiting for your answer").into();
                 }
+                self.asked = Some(a);
             }
-            Msg::Answer(yes) => {
-                if let Stage::Running(run) = &mut self.stage
-                    && run.asked.take().is_some()
+            Msg::Answer(answer) => {
+                if self.asked.take().is_some()
+                    && let Some(session) = &self.arch
                 {
-                    if let Some(a) = &run.answers {
-                        let _ = a.send(yes);
-                    }
-                    if !yes {
-                        run.stopping = true;
-                        run.now = olo_kit::words::tr("Stopping…").into();
-                    }
+                    let _ = session.answers.send(answer);
                 }
             }
             Msg::Downloaded(n, total) => {
@@ -767,7 +825,7 @@ impl View for Review {
                     && !run.installing
                 {
                     run.bytes = (n, total.max(run.bytes.1));
-                    if run.bytes.1 > 0 && !run.stopping {
+                    if run.bytes.1 > 0 {
                         run.now = olo_kit::tr!("Downloading: {} of {}", dnf::size_words(n), dnf::size_words(run.bytes.1));
                     }
                     Self::arch_fraction(run);
@@ -815,23 +873,9 @@ impl View for Review {
                 }
             }
             Msg::Go(offline) => self.go(offline, cx),
-            Msg::Stop if self.plan.arch.is_some() => {
-                if let Stage::Running(run) = &mut self.stage
-                    && !run.installing
-                {
-                    run.stopping = true;
-                    run.now = olo_kit::words::tr("Stopping…").into();
-                    run.stop.stop();
-                    // (A question waiting: no, which stops it too.)
-                    if run.asked.take().is_some()
-                        && let Some(a) = &run.answers
-                    {
-                        let _ = a.send(false);
-                    }
-                }
-            }
             Msg::Stop => {
                 if let (Some(s), Stage::Running(run)) = (self.session.clone(), &mut self.stage)
+                    && run.stoppable
                     && !run.installing
                 {
                     run.stopping = true;
@@ -889,9 +933,12 @@ impl View for Review {
                 col = col
                     .child(title(self.plan.title.clone()))
                     .child(StringView::new("Working out what it comes to: every package it needs, and what it replaces…").dim(true).wrap(true))
-                    .child(div().w(px(240.0)).child(StatusBar::new(0.0).bar_height(10.0)))
-                    .child(div().flex_1())
-                    .child(button_row().child(Button::new("Cancel").on_click(cx.msg(Msg::Close))));
+                    .child(div().w(px(240.0)).child(StatusBar::new(0.0).bar_height(10.0)));
+                // (libalpm asks as it works it out: a package to replace, …)
+                if let Some(a) = &self.asked {
+                    col = col.child(Self::question(cx, a.title.clone(), a.detail.clone(), a.choices.iter().map(|(label, answer)| (label.clone(), Msg::Answer(*answer))).collect(), a.default));
+                }
+                col = col.child(div().flex_1()).child(button_row().child(Button::new("Cancel").on_click(cx.msg(Msg::Close))));
             }
             Stage::Failed(e) => {
                 col = col
@@ -966,37 +1013,27 @@ impl View for Review {
                     let who = if k.user_ids.is_empty() { k.key_id.clone() } else { k.user_ids.join(", ") };
                     let detail =
                         format!("To install its packages, the key that signs them has to be trusted:\n{who}\nFingerprint: {}\nFrom: {}\nMade on {}", k.fingerprint, k.url, words::date(k.created));
-                    Some(("Trust this repository’s key?".to_owned(), detail, ("Don’t Trust", Msg::Trust(false)), ("Trust", Msg::Trust(true)), true))
+                    Some(("Trust this repository’s key?".to_owned(), detail, vec![("Don’t Trust".to_owned(), Msg::Trust(false)), ("Trust".to_owned(), Msg::Trust(true))], 1))
                 } else {
-                    run.asked.as_ref().map(|a| (a.title.clone(), a.detail.clone(), (a.no, Msg::Answer(false)), (a.yes, Msg::Answer(true)), a.default_yes))
+                    self.asked.as_ref().map(|a| (a.title.clone(), a.detail.clone(), a.choices.iter().map(|(label, answer)| (label.clone(), Msg::Answer(*answer))).collect(), a.default))
                 };
-                if let Some((t, detail, (no, no_msg), (yes, yes_msg), default_yes)) = asked {
-                    col = col.child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap(px(m::TIGHT))
-                            .p(px(m::SPACING))
-                            .bg(style::c(p.list_background))
-                            .child(StringView::new(t).bold(true).wrap(true))
-                            .child(StringView::new(detail).wrap(true))
-                            .child(button_row().child(Button::new(no).default(!default_yes).on_click(cx.msg(no_msg))).child(Button::new(yes).default(default_yes).on_click(cx.msg(yes_msg)))),
-                    );
+                if let Some((t, detail, choices, default)) = asked {
+                    col = col.child(Self::question(cx, t, detail, choices, default));
                 }
                 let mut log = div().w_full().flex().flex_col().p(px(m::TIGHT));
                 for l in &run.log {
                     log = log.child(StringView::new(l.clone()).small(true).cut(true));
                 }
                 col = col.child(div().flex_1().min_h_0().child(crate::well(cx, p.document_background, ScrollView::new(&self.log_scroll).border(false).background(p.document_background).child(log))));
-                let stop = Button::new(if run.stopping { "Stopping…" } else { "Stop" }).id("stop").enabled(!run.installing && !run.stopping).on_click(cx.msg(Msg::Stop));
-                col = col.child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(m::SPACING))
-                        .child(div().flex_1().child(StringView::new(if run.installing { "Installing: this can’t be stopped now." } else { "" }).dim(true).small(true)))
-                        .child(stop),
-                );
+                let stop = Button::new(if run.stopping { "Stopping…" } else { "Stop" }).id("stop").enabled(run.stoppable && !run.installing && !run.stopping).on_click(cx.msg(Msg::Stop));
+                let note = if !run.stoppable {
+                    "Once begun, an update on Arch can’t be stopped."
+                } else if run.installing {
+                    "Installing: this can’t be stopped now."
+                } else {
+                    ""
+                };
+                col = col.child(div().flex().items_center().gap(px(m::SPACING)).child(div().flex_1().child(StringView::new(note).dim(true).small(true))).child(stop));
             }
             Stage::Done(r) => {
                 col = col.child(match r {

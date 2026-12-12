@@ -6,6 +6,24 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-12
 
+### OS Updates on Arch: no Stop once the update begins
+
+*14:56* — Install Now begins one libalpm commit that runs to its end, so Stop is disabled from that moment and a note says why (the maintainers' review, 2026-12-12). Dark, 2x.
+
+![OS Updates on Arch: no Stop once the update begins](2026-12-12/145639-os-updates-on-arch-no-stop-once-the-update-begin.png)
+
+### OS Updates on Arch: the review names the replacing package
+
+*14:56* — The removed package's reason names what replaces it (Replaced by wireplumber), and the Why column now has room for it. Light, 1.5x.
+
+![OS Updates on Arch: the review names the replacing package](2026-12-12/145638-os-updates-on-arch-the-review-names-the-replacin.png)
+
+### OS Updates on Arch: a question while the update is worked out
+
+*14:56* — libalpm asks whether wireplumber may replace pipewire-media-session while it works out the update, and the review shows the question in place with Replace as the default, as pacman's. Every question libalpm asks there (held-back packages, conflicts, providers, a partial upgrade) is shown the same way and answered before the plan is made. Dark, 2x.
+
+![OS Updates on Arch: a question while the update is worked out](2026-12-12/145636-os-updates-on-arch-a-question-while-the-update-i.png)
+
 ### OS Updates on Arch: the review, dark at 2x
 
 *06:39* — The same review in dark mode at 2x, with the scale changed while it ran.

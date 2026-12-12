@@ -1,6 +1,6 @@
 //! `olo-updates --check`, the check Olo's session starts every hour.
 
-use std::{path::PathBuf, process::Command};
+use std::process::Command;
 
 /// The check writes down that it looked before it exits, so the next
 /// hour's check waits 12 hours. It saved on the store's thread and
@@ -8,8 +8,8 @@ use std::{path::PathBuf, process::Command};
 /// run looked again and told the same updates again.
 #[test]
 fn the_check_keeps_when_it_looked() {
-    let dir = PathBuf::from(format!("/var/tmp/olo-updates-check-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let tmp = tempfile::Builder::new().prefix("olo-updates-check-").tempdir_in("/var/tmp").unwrap();
+    let dir = tmp.path().to_path_buf();
     // An Arch with nothing installed and no repositories: nothing waits,
     // so the check notifies nothing and only writes what it keeps.
     let root = dir.join("root");
@@ -30,5 +30,4 @@ fn the_check_keeps_when_it_looked() {
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     let kept = std::fs::read_to_string(state.join("olo/os-updates-check.json")).expect("the check wrote what it keeps");
     assert!(kept.contains("\"looked\""), "{kept}");
-    let _ = std::fs::remove_dir_all(&dir);
 }

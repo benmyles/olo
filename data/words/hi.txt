@@ -7990,6 +7990,66 @@ Some packages couldn’t be downloaded: the mirrors couldn’t be reached, or ar
 Stopped before anything was changed.
 कुछ भी बदले जाने से पहले रोक दिया गया।
 
+Install {}, which is held back?
+{} इंस्टॉल करें, जिसे रोका गया है?
+
+The update needs {}, which pacman.conf (IgnorePkg or IgnoreGroup) or this review holds back. Without it, the update can’t be done.
+अपडेट को {} चाहिए, जिसे pacman.conf (IgnorePkg या IgnoreGroup) या यह समीक्षा रोकती है। इसके बिना अपडेट नहीं हो सकता।
+
+Don’t Install
+इंस्टॉल न करें
+
+Replace {} with {}?
+{} को {} से बदलें?
+
+{} from {} replaces {}, which is removed.
+{1} का {0} {2} की जगह लेता है, जिसे हटाया जाता है।
+
+Don’t Replace
+न बदलें
+
+Remove {}?
+{} हटाएँ?
+
+{} conflicts with {}, which is installed. If {} stays, the update can’t be done.
+{} का इंस्टॉल किए गए {} से टकराव है। अगर {} रहता है, तो अपडेट नहीं हो सकता।
+
+Don’t Remove
+न हटाएँ
+
+Delete a damaged download?
+खराब डाउनलोड मिटाएँ?
+
+{} is damaged ({}), so the update stopped before changing anything. If it’s deleted, the next update downloads it again.
+{} खराब है ({}), इसलिए अपडेट कुछ भी बदलने से पहले रुक गया। अगर इसे मिटाया जाता है, तो अगला अपडेट इसे फिर से डाउनलोड करता है।
+
+Update without these packages?
+इन पैकेजों के बिना अपडेट करें?
+
+These packages need something that can’t be found: {}. The rest can be updated without them, which Arch calls a partial upgrade.
+इन पैकेजों को कुछ ऐसा चाहिए जो नहीं मिला: {}। बाकी को इनके बिना अपडेट किया जा सकता है, जिसे Arch आंशिक अपग्रेड कहता है।
+
+Don’t Update
+अपडेट न करें
+
+Update the Rest
+बाकी को अपडेट करें
+
+Which package should provide {}?
+कौन सा पैकेज {} देगा?
+
+The update needs {}, and several packages provide it. Choose the one to install.
+अपडेट को {} चाहिए, और कई पैकेज इसे देते हैं। इंस्टॉल करने के लिए एक चुनें।
+
+Once begun, an update on Arch can’t be stopped.
+Arch पर अपडेट शुरू होने के बाद रोका नहीं जा सकता।
+
+Replaced by {}
+{} ने बदला
+
+Conflicts with {}
+{} से टकराव
+
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 स्क्रीन का इतिहास और तस्वीरें मिट जाएँगी। उसका Chrome प्रोफ़ाइल और बाकी फ़ाइलें होस्ट की रद्दी में जाएँगी।
 
@@ -18197,9 +18257,6 @@ Told {}.
 
 Tomorrow
 कल
-
-Too late to stop: pacman had begun changing the packages, so it finishes.
-रोकने में देर हो गई: pacman पैकेज बदलना शुरू कर चुका था, इसलिए वह पूरा करेगा।
 
 Took
 लगा समय

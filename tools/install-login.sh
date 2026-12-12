@@ -70,9 +70,16 @@ remake_initramfs() {
         exit 1
     fi
 }
-# The display manager the person's system had before Olo's: GDM where
-# it's installed, else SDDM.
+# The display manager Olo's took the place of, as --switch kept it (Olo
+# Doctor's fix keeps it there too), where it's still installed; else GDM
+# where it's installed, else SDDM.
+REPLACED=/etc/olo/login-replaced
 previous_dm() {
+    kept=$(basename "$(cat "$REPLACED" 2>/dev/null)" .service)
+    if [ -n "$kept" ] && systemctl cat "$kept.service" >/dev/null 2>&1; then
+        echo "$kept"
+        return
+    fi
     for dm in gdm sddm; do
         if systemctl cat "$dm.service" >/dev/null 2>&1; then
             echo "$dm"
@@ -172,6 +179,9 @@ if [ "${1:-}" = --switch ]; then
     # (The display manager the system starts now, whichever it is.)
     current=$(basename "$(readlink /etc/systemd/system/display-manager.service 2>/dev/null)" .service)
     if [ -n "$current" ] && [ "$current" != olo-login ]; then
+        # (Kept, so --revert starts this one again, not another also
+        # installed.)
+        echo "$current.service" | as_root install -D -m 644 /dev/stdin "$REPLACED"
         as_root systemctl disable "$current.service"
     fi
     as_root systemctl enable olo-login.service

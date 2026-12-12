@@ -7990,6 +7990,66 @@ Einige Pakete konnten nicht heruntergeladen werden: Die Spiegelserver waren nich
 Stopped before anything was changed.
 Angehalten, bevor etwas geändert wurde.
 
+Install {}, which is held back?
+{} installieren, obwohl es zurückgehalten wird?
+
+The update needs {}, which pacman.conf (IgnorePkg or IgnoreGroup) or this review holds back. Without it, the update can’t be done.
+Das Update benötigt {}, das pacman.conf (IgnorePkg oder IgnoreGroup) oder diese Übersicht zurückhält. Ohne dieses Paket kann das Update nicht ausgeführt werden.
+
+Don’t Install
+Nicht installieren
+
+Replace {} with {}?
+{} durch {} ersetzen?
+
+{} from {} replaces {}, which is removed.
+{} aus {} ersetzt {}, das entfernt wird.
+
+Don’t Replace
+Nicht ersetzen
+
+Remove {}?
+{} entfernen?
+
+{} conflicts with {}, which is installed. If {} stays, the update can’t be done.
+{} steht im Konflikt mit dem installierten {}. Bleibt {} installiert, kann das Update nicht ausgeführt werden.
+
+Don’t Remove
+Nicht entfernen
+
+Delete a damaged download?
+Beschädigten Download löschen?
+
+{} is damaged ({}), so the update stopped before changing anything. If it’s deleted, the next update downloads it again.
+{} ist beschädigt ({}), daher wurde das Update angehalten, bevor etwas geändert wurde. Wird die Datei gelöscht, lädt das nächste Update sie erneut herunter.
+
+Update without these packages?
+Ohne diese Pakete aktualisieren?
+
+These packages need something that can’t be found: {}. The rest can be updated without them, which Arch calls a partial upgrade.
+Diese Pakete benötigen etwas, das nicht gefunden wird: {}. Der Rest kann ohne sie aktualisiert werden, was Arch ein partielles Upgrade nennt.
+
+Don’t Update
+Nicht aktualisieren
+
+Update the Rest
+Den Rest aktualisieren
+
+Which package should provide {}?
+Welches Paket soll {} bereitstellen?
+
+The update needs {}, and several packages provide it. Choose the one to install.
+Das Update benötigt {}, und mehrere Pakete stellen es bereit. Wählen Sie das Paket, das installiert werden soll.
+
+Once begun, an update on Arch can’t be stopped.
+Ein begonnenes Update unter Arch kann nicht angehalten werden.
+
+Replaced by {}
+Ersetzt durch {}
+
+Conflicts with {}
+Im Konflikt mit {}
+
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 Der Bildschirmverlauf und die Bilder werden gelöscht. Das Chrome-Profil und die übrigen Dateien kommen auf dem Host in den Papierkorb.
 
@@ -18197,9 +18257,6 @@ Told {}.
 
 Tomorrow
 Morgen
-
-Too late to stop: pacman had begun changing the packages, so it finishes.
-Zu spät zum Anhalten: pacman hatte schon begonnen, die Pakete zu ändern, und macht deshalb fertig.
 
 Took
 Dauer

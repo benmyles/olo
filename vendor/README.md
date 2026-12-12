@@ -221,8 +221,12 @@ in the workspace `Cargo.toml`. Drop each one once upstream has the fix.
   before it could install the package. The patch (`src/lib.rs`'s `dl!`,
   used by `src/xkb/ffi.rs`) gives each function a body that calls
   through a table of the library's symbols, opened with `dlopen` the
-  first time one is called. A program without the library then stops
-  at its first keymap and names the library. The two variadic functions
+  first time one is called. The lookup is the crate's own: the
+  handle kept open for good, each name a C string, each symbol taken as
+  its function's type. Where the library or a function of it is
+  missing, the table isn't made and nothing panics: `xkbcommon::loaded()`
+  says why (the kit logs it at the first keymap and goes on without
+  one), and each function gives what the C function gives when it fails. The two variadic functions
   (`xkb_state_mod_names_are_active`, `xkb_state_mod_index_are_active`)
   are left out, since a stable Rust function can't forward varargs and
   no wrapper or Olo code calls them. The X11 module, its example and its

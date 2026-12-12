@@ -255,7 +255,8 @@ mod tests {
     /// said, its list kept.
     #[test]
     fn lists_are_fetched_into_olos_copy() {
-        let root = scratch("refresh");
+        let tmp = scratch("refresh");
+        let root = tmp.path().to_path_buf();
         let mirror = root.join("mirror");
         write(&mirror, "core.db", "core list v2");
         write(&mirror, "core.db.sig", "sig v2");
@@ -289,6 +290,5 @@ mod tests {
         prepare(&c, &copy).unwrap();
         assert_eq!(read(&copy.join("sync/core.db")), "core list v3");
         assert!(std::fs::symlink_metadata(copy.join("sync/core.db")).unwrap().file_type().is_symlink());
-        let _ = std::fs::remove_dir_all(&root);
     }
 }

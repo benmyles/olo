@@ -1871,8 +1871,8 @@ mod tests {
     /// of both. What the next start gets is read back from them.
     #[test]
     fn arch_boot_loaders_keep_the_argument() {
-        let root = std::path::Path::new("/var/tmp").join(format!("olo-doctor-arch-kargs-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let tmp = tempfile::Builder::new().prefix("olo-doctor-arch-kargs-").tempdir_in("/var/tmp").unwrap();
+        let root = tmp.path().to_path_buf();
         let w = |p: &str, t: &str| {
             let p = root.join(p);
             std::fs::create_dir_all(p.parent().unwrap()).unwrap();
@@ -1896,7 +1896,6 @@ mod tests {
         assert_eq!(kernel_argument(&root, "splash").as_deref(), Some("splash"));
         remove_kernel_argument(&root, "splash").unwrap();
         assert_eq!(r("etc/default/limine"), "TIMEOUT=5\nKERNEL_CMDLINE[default]=\"root=UUID=1 rw\"\nKERNEL_CMDLINE[default]+=\"quiet nowatchdog=0\"\n");
-        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// What's run on Arch after the command line changes, so the next
@@ -1908,8 +1907,8 @@ mod tests {
     /// kernel-install).
     #[test]
     fn the_boot_loader_is_told() {
-        let root = std::path::Path::new("/var/tmp").join(format!("olo-doctor-boot-tools-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let tmp = tempfile::Builder::new().prefix("olo-doctor-boot-tools-").tempdir_in("/var/tmp").unwrap();
+        let root = tmp.path().to_path_buf();
         let w = |p: &str, t: &str| {
             let p = root.join(p);
             std::fs::create_dir_all(p.parent().unwrap()).unwrap();
@@ -1927,7 +1926,6 @@ mod tests {
         assert!(super::boot_tools(&root, false, false, false).is_empty());
         w("usr/bin/dracut", "");
         assert!(super::boot_tools(&root, false, false, true).is_empty(), "Fedora's are dracut's, made by kernel-install");
-        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
