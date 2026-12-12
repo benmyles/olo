@@ -1888,6 +1888,9 @@ Armada 已将无法读取的设置另存为 {}，并从现在起保存其设置�
 Armada renames the file it can’t read to {}, beside it, and saves its settings from now on: This Computer and what you’ve changed since it started. Rename the file back to use it again.
 Armada 会将无法读取的文件在原位置重命名为 {}，并从现在起保存其设置：这台电脑以及启动后你所做的更改。要再次使用该文件，请将它改回原名。
 
+Armada stops any remaining olo-agent-armada processes and deletes the account and /home/olo-agent-armada. It also removes the Vault service, its account and its data.
+Armada 会终止 olo-agent-armada 的所有剩余进程，删除该账户和 /home/olo-agent-armada，还会移除保险库服务及其账户和数据。
+
 Armada will move the Vault. Backups made before the move may still contain the old key.
 Armada 将迁移保险库。迁移前的备份可能仍含有旧密钥。
 
@@ -4819,6 +4822,9 @@ Deleting the backups’ folder in Google Drive
 Deleting the unfinished backup
 正在删除未完成的备份
 
+Deleting this data permanently deletes the Vault’s passwords and keys on this host.
+删除这些数据会永久删除此主机保险库中的密码和密钥。
+
 Deleting {}
 正在删除{}
 
@@ -7720,6 +7726,9 @@ Inspects this computer and removes Olo Agent Armada binaries, systemd unit, and 
 Install
 安装
 
+Install Again…
+重新安装…
+
 Install It
 安装
 
@@ -7764,6 +7773,9 @@ Install the Helper…
 
 Install the Rule
 安装规则
+
+Install the Vault service again if it doesn’t start.
+如果保险库服务无法启动，请重新安装。
 
 Install the program on the host first.
 请先在主机上安装该程序。
@@ -8109,6 +8121,9 @@ Remove Items
 
 Remove Items…
 移除条目…
+
+Remove the olo-agent-armada account, its home and the Vault
+移除 olo-agent-armada 账户、其主目录和保险库
 
 Remove {} Vault items?
 移除 {} 个保险库条目？
@@ -13792,9 +13807,6 @@ Remove Worktree…
 Remove brush
 移除 brush
 
-Remove dedicated olo-agent-armada user and home directory
-移除专用的 olo-agent-armada 用户及其主目录
-
 Remove files unused for {} days from ~/tmp
 移除 ~/tmp 中超过 {} 天未使用的文件
 
@@ -16767,9 +16779,6 @@ Terminal 会显示各标签页对应的 GitHub 拉取请求及其检查结果。
 
 Terminal's shells here belong to this screen and end with it: open the person's own Terminal for work to keep
 此屏幕中的 Terminal shell 会随屏幕关闭而结束。需要保留的工作请在您自己的 Terminal 中进行
-
-Terminates any remaining processes of olo-agent-armada and deletes the dedicated account and /home/olo-agent-armada.
-终止 olo-agent-armada 剩余的所有进程，并删除专用账户和 /home/olo-agent-armada。
 
 Terra 6.1
 Terra 6.1

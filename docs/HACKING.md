@@ -42969,6 +42969,9 @@ move once the service is ready. The daemon verifies the
 moved items against a durable receipt, overwrites the deleted rows with
 SQLite’s `secure_delete`, truncates the WAL and unlinks the old key.
 Repacking the whole database with `VACUUM` would block event writers.
+Pages freed by earlier edits can still hold old ciphertext, and unlinking
+the key leaves its disk blocks intact. Anyone who recovers the old key
+can read that ciphertext.
 The Vault tab shows progress. A restart can resume the move. If the
 service is unavailable at startup, the daemon retries after one second
 and doubles the delay up to a minute. A host where the person skips
@@ -42977,11 +42980,15 @@ Set Up keeps its legacy Vault.
 The service reports its running executable’s SHA-256 on startup. If the
 host daemon has a different build, the Vault tab offers Update. The same
 administrator step replaces the service executable and restarts the unit
-with its existing data. Update also works when the service cannot answer.
+with its existing data. Each Armada update changes the daemon’s hash, so
+an administrator must approve a separate Vault update until the host
+updater handles both. If the service cannot answer, the Vault tab offers
+Install Again.
 Removing Armada with the dedicated daemon account stops and disables the
 Vault service, removes its files and account, and deletes the Vault on
 that host before the daemon UID can be reused. Keeping the account keeps
-the Vault service and its data.
+the Vault service and its data. On a host without that service, removing
+`~/.local/state/olo-armada` deletes the legacy Vault.
 
 Backups made before the move may still have the old key. Rolling back to
 an older daemon shows an empty legacy Vault. The moved items reappear on

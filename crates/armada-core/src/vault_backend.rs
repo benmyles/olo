@@ -137,9 +137,8 @@ pub(crate) fn worker(engine: &Arc<ArmadaEngine>, receiver: mpsc::Receiver<()>) -
                     engine.broadcast_vaults();
                 }
                 let result = match call(&installation, Call::Check) {
-                    Ok(reply @ (Reply::Build(_) | Reply::Ok)) => {
-                        // Earlier services acknowledged Check without a build ID.
-                        let current = matches!(reply, Reply::Build(Some(build)) if Some(&build) == crate::engine::own_build_sha256().as_ref());
+                    Ok(Reply::Build(build)) => {
+                        let current = build.is_some() && build == crate::engine::own_build_sha256();
                         engine.vault.service_update.store(!current, Ordering::Release);
                         engine.db.move_legacy_vault(|key, rows| {
                             let stream = installation.connect()?;

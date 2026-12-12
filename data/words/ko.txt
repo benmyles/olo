@@ -1888,6 +1888,9 @@ Armada가 읽지 못한 설정을 {}(으)로 따로 두었고 지금부터 설�
 Armada renames the file it can’t read to {}, beside it, and saves its settings from now on: This Computer and what you’ve changed since it started. Rename the file back to use it again.
 Armada는 읽을 수 없는 파일의 이름을 같은 위치에서 {}(으)로 바꾸고 지금부터 설정을 저장합니다: 이 컴퓨터와 시작한 뒤 바꾼 내용입니다. 파일을 다시 쓰려면 이름을 원래대로 바꾸세요.
 
+Armada stops any remaining olo-agent-armada processes and deletes the account and /home/olo-agent-armada. It also removes the Vault service, its account and its data.
+Armada가 남은 olo-agent-armada 프로세스를 모두 종료하고 계정과 /home/olo-agent-armada를 삭제합니다. 금고 서비스와 해당 계정 및 데이터도 제거합니다.
+
 Armada will move the Vault. Backups made before the move may still contain the old key.
 Armada가 금고를 옮깁니다. 이전 백업에는 기존 키가 남아 있을 수 있습니다.
 
@@ -4819,6 +4822,9 @@ Google Drive의 백업 폴더 삭제 중
 Deleting the unfinished backup
 미완료 백업 삭제 중
 
+Deleting this data permanently deletes the Vault’s passwords and keys on this host.
+이 데이터를 삭제하면 이 호스트의 금고에 있는 암호와 키가 영구 삭제됩니다.
+
 Deleting {}
 {} 삭제 중
 
@@ -7720,6 +7726,9 @@ Inspects this computer and removes Olo Agent Armada binaries, systemd unit, and 
 Install
 설치
 
+Install Again…
+다시 설치…
+
 Install It
 설치
 
@@ -7764,6 +7773,9 @@ Install the Helper…
 
 Install the Rule
 규칙 설치
+
+Install the Vault service again if it doesn’t start.
+금고 서비스가 시작되지 않으면 다시 설치하세요.
 
 Install the program on the host first.
 먼저 호스트에 프로그램을 설치하세요.
@@ -8109,6 +8121,9 @@ Remove Items
 
 Remove Items…
 항목 제거…
+
+Remove the olo-agent-armada account, its home and the Vault
+olo-agent-armada 계정, 홈 디렉터리 및 금고 제거
 
 Remove {} Vault items?
 금고 항목 {}개를 제거할까요?
@@ -13792,9 +13807,6 @@ Remove Worktree…
 Remove brush
 brush 제거
 
-Remove dedicated olo-agent-armada user and home directory
-전용 olo-agent-armada 사용자와 홈 디렉터리 제거
-
 Remove files unused for {} days from ~/tmp
 {}일 동안 쓰이지 않은 파일을 ~/tmp에서 제거
 
@@ -16767,9 +16779,6 @@ Terminal에 각 탭의 GitHub 풀 리퀘스트와 검사 통과 여부가 표시
 
 Terminal's shells here belong to this screen and end with it: open the person's own Terminal for work to keep
 이 Terminal의 셸은 에이전트 화면 전용이며 화면 종료 시 함께 끝납니다. 계속 보관할 작업은 사용자 본인의 Terminal에서 여세요
-
-Terminates any remaining processes of olo-agent-armada and deletes the dedicated account and /home/olo-agent-armada.
-olo-agent-armada의 남은 프로세스를 모두 종료하고 전용 계정과 /home/olo-agent-armada를 삭제합니다.
 
 Terra 6.1
 Terra 6.1

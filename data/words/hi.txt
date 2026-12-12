@@ -1896,6 +1896,9 @@ Armada ने जो सेटिंग नहीं पढ़ पाया, उ
 Armada renames the file it can’t read to {}, beside it, and saves its settings from now on: This Computer and what you’ve changed since it started. Rename the file back to use it again.
 Armada जिस फ़ाइल को नहीं पढ़ पाता, उसका नाम उसी जगह {} कर देता है और अब से अपनी सेटिंग सहेजता है: यह कंप्यूटर और शुरू होने के बाद आपने जो बदला। फ़ाइल को फिर से इस्तेमाल करने के लिए उसका पुराना नाम वापस रखें।
 
+Armada stops any remaining olo-agent-armada processes and deletes the account and /home/olo-agent-armada. It also removes the Vault service, its account and its data.
+Armada, olo-agent-armada की बची हुई सभी प्रक्रियाएँ बंद करता है और खाता और /home/olo-agent-armada मिटाता है। यह तिजोरी सेवा, उसका खाता और उसका डेटा भी हटाता है।
+
 Armada will move the Vault. Backups made before the move may still contain the old key.
 Armada तिजोरी स्थानांतरित करेगा। पुराने बैकअप में उसकी पुरानी कुंजी रह सकती है।
 
@@ -4848,6 +4851,9 @@ Google Drive का बैकअप फ़ोल्डर मिटा रहे
 Deleting the unfinished backup
 अधूरा बैकअप मिटा रहे हैं
 
+Deleting this data permanently deletes the Vault’s passwords and keys on this host.
+यह डेटा मिटाने पर इस होस्ट की तिजोरी के पासवर्ड और कुंजियाँ हमेशा के लिए मिट जाएँगे।
+
 Deleting {}
 {} मिटा रहे हैं
 
@@ -7765,6 +7771,9 @@ Inspects this computer and removes Olo Agent Armada binaries, systemd unit, and 
 Install
 इंस्टॉल करें
 
+Install Again…
+फिर से इंस्टॉल करें…
+
 Install It
 इंस्टॉल करें
 
@@ -7809,6 +7818,9 @@ Install the Helper…
 
 Install the Rule
 नियम इंस्टॉल करें
+
+Install the Vault service again if it doesn’t start.
+अगर तिजोरी सेवा शुरू नहीं होती है, तो उसे फिर से इंस्टॉल करें।
 
 Install the program on the host first.
 पहले होस्ट पर प्रोग्राम इंस्टॉल करें।
@@ -8154,6 +8166,9 @@ Remove Items
 
 Remove Items…
 आइटम हटाएँ…
+
+Remove the olo-agent-armada account, its home and the Vault
+olo-agent-armada खाता, उसकी होम डायरेक्टरी और तिजोरी हटाएँ
 
 Remove {} Vault items?
 तिजोरी से {} आइटम हटाएँ?
@@ -13842,9 +13857,6 @@ Remove Worktree…
 Remove brush
 brush हटाएँ
 
-Remove dedicated olo-agent-armada user and home directory
-अलग olo-agent-armada उपयोगकर्ता और होम डायरेक्टरी हटाएँ
-
 Remove files unused for {} days from ~/tmp
 {} दिन से इस्तेमाल न हुई फ़ाइलें ~/tmp से हटाएँ
 
@@ -16827,9 +16839,6 @@ Terminal हर टैब का GitHub पुल अनुरोध और उ�
 
 Terminal's shells here belong to this screen and end with it: open the person's own Terminal for work to keep
 यहाँ के शेल इस स्क्रीन के साथ बंद होते हैं। काम जारी रखना हो तो अपने सत्र का Terminal खोलें
-
-Terminates any remaining processes of olo-agent-armada and deletes the dedicated account and /home/olo-agent-armada.
-olo-agent-armada की बची हुई सभी प्रक्रियाएँ बंद करता है और अलग खाता और /home/olo-agent-armada मिटाता है।
 
 Terra 6.1
 Terra 6.1

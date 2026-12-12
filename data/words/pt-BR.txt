@@ -1896,6 +1896,9 @@ O Armada deixou de lado como {} as configurações que não conseguia ler e salv
 Armada renames the file it can’t read to {}, beside it, and saves its settings from now on: This Computer and what you’ve changed since it started. Rename the file back to use it again.
 O Armada renomeia o arquivo que não consegue ler para {}, ao lado dele, e salva suas configurações a partir de agora: Este computador e o que você mudou desde que ele abriu. Devolva o nome ao arquivo para usá-lo de novo.
 
+Armada stops any remaining olo-agent-armada processes and deletes the account and /home/olo-agent-armada. It also removes the Vault service, its account and its data.
+O Armada encerra os processos restantes de olo-agent-armada e apaga a conta e /home/olo-agent-armada. Também remove o serviço do cofre, a conta do serviço e seus dados.
+
 Armada will move the Vault. Backups made before the move may still contain the old key.
 O Armada moverá o cofre. Backups anteriores podem guardar a chave antiga.
 
@@ -4848,6 +4851,9 @@ Excluindo a pasta de backups no Google Drive
 Deleting the unfinished backup
 Excluindo o backup incompleto
 
+Deleting this data permanently deletes the Vault’s passwords and keys on this host.
+Se você apagar esses dados, as senhas e chaves do cofre neste host serão excluídas permanentemente.
+
 Deleting {}
 Excluindo {}
 
@@ -7765,6 +7771,9 @@ Inspeciona este computador e remove os binários, a unidade systemd e o estado d
 Install
 Instalar
 
+Install Again…
+Instalar novamente…
+
 Install It
 Instalar
 
@@ -7809,6 +7818,9 @@ Instalar componente auxiliar…
 
 Install the Rule
 Instalar regra
+
+Install the Vault service again if it doesn’t start.
+Se o serviço do cofre não iniciar, instale-o novamente.
 
 Install the program on the host first.
 Instale o programa no host primeiro.
@@ -8154,6 +8166,9 @@ Remover itens
 
 Remove Items…
 Remover itens…
+
+Remove the olo-agent-armada account, its home and the Vault
+Remover a conta olo-agent-armada, a pasta pessoal e o cofre
 
 Remove {} Vault items?
 Remover {} itens do cofre?
@@ -13842,9 +13857,6 @@ Remover árvore de trabalho…
 Remove brush
 Remover o brush
 
-Remove dedicated olo-agent-armada user and home directory
-Remover o usuário dedicado olo-agent-armada e a pasta pessoal dele
-
 Remove files unused for {} days from ~/tmp
 Remover de ~/tmp os arquivos sem uso há {} dias
 
@@ -16827,9 +16839,6 @@ O Terminal mostra o pull request do GitHub de cada aba e o resultado das verific
 
 Terminal's shells here belong to this screen and end with it: open the person's own Terminal for work to keep
 Os shells do Terminal desta tela são encerrados junto com ela. Para manter o trabalho, abra o Terminal da sua sessão
-
-Terminates any remaining processes of olo-agent-armada and deletes the dedicated account and /home/olo-agent-armada.
-Encerra os processos restantes de olo-agent-armada e apaga a conta dedicada e /home/olo-agent-armada.
 
 Terra 6.1
 Terra 6.1

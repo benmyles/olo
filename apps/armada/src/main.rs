@@ -345,7 +345,7 @@ enum Msg {
     /// names them (`Request::PathLimitsRemove`).
     RemovePathLimits,
     OpenDeprovisionWizard,
-    OpenDeprovisionPreview(bool),
+    OpenDeprovisionPreview(host_setup::VaultWarning),
     HostsUpdated(Vec<HostEntry>, Option<String>, LocalUserConfig, bool),
     HostSaved(HostEntry, LocalUserConfig),
     HostDeprovisioned(String),
@@ -1319,8 +1319,9 @@ impl ArmadaApp {
                 "setup-confirm" => Some(Msg::OpenSetupConfirmPreview(false)),
                 "setup-confirm-older" => Some(Msg::OpenSetupConfirmPreview(true)),
                 "deprovision" => Some(Msg::OpenDeprovisionWizard),
-                "deprovision-confirm" => Some(Msg::OpenDeprovisionPreview(true)),
-                "deprovision-keep" => Some(Msg::OpenDeprovisionPreview(false)),
+                "deprovision-confirm" => Some(Msg::OpenDeprovisionPreview(host_setup::VaultWarning::DeleteAccount)),
+                "deprovision-keep" => Some(Msg::OpenDeprovisionPreview(host_setup::VaultWarning::KeepService)),
+                "deprovision-legacy" => Some(Msg::OpenDeprovisionPreview(host_setup::VaultWarning::DeleteState)),
                 // (A file manager over the host's home, shown: for the layout lint and pictures.)
                 "files" => Some(Msg::NewFileManager),
                 // (The Vault's Add, for the lint and pictures: on the project the host's first
@@ -5671,7 +5672,7 @@ impl ArmadaApp {
                     }),
                 );
             }
-            Msg::OpenDeprovisionPreview(remove) => HostDeprovisionWizard::open_confirm_preview(remove),
+            Msg::OpenDeprovisionPreview(warning) => HostDeprovisionWizard::open_confirm_preview(warning),
             Msg::OpenDeprovisionWizard => {
                 let host = self.config.active_host_id.as_deref().and_then(|id| self.config.hosts.iter().find(|h| h.id == id)).or_else(|| self.config.hosts.first()).cloned();
                 if let Some(h) = host {

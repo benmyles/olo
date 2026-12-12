@@ -4465,6 +4465,7 @@ pub struct DeprovisionProbe {
     pub has_user_quic_wrapper: bool,
     pub has_user_oa_link: bool,
     pub has_user_state_dir: bool,
+    pub has_vault_service: bool,
     pub dedicated_user_exists: bool,
     pub has_dedicated_sudoers: bool,
     /// Its text is no Set Up's ([`AgentsSudo::ByHand`]): left where the agents' account
@@ -4520,7 +4521,26 @@ impl LimitsOurs {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VaultWarning {
+    DeleteAccount,
+    KeepService,
+    DeleteState,
+}
+
 impl DeprovisionProbe {
+    pub fn vault_warning(&self, steps: &[DeprovisionStep]) -> Option<VaultWarning> {
+        if steps.iter().any(|step| step.id == "rm-dedicated-user") {
+            Some(VaultWarning::DeleteAccount)
+        } else if self.has_vault_service {
+            Some(VaultWarning::KeepService)
+        } else if steps.iter().any(|step| step.id == "rm-user-state") {
+            Some(VaultWarning::DeleteState)
+        } else {
+            None
+        }
+    }
+
     pub fn summary_line(&self, target_host: Option<&str>) -> String {
         let mut parts = Vec::new();
         if let Some(h) = target_host
@@ -4912,8 +4932,8 @@ pub fn plan_deprovision(probe: &DeprovisionProbe, req: &DeprovisionRequest) -> R
         let action = DeprovisionAction::RemoveDedicatedUser { user: DEFAULT_HOST_USER.into(), delete_home: true };
         steps.push(DeprovisionStep {
             id: "rm-dedicated-user",
-            title: olo_kit::words::tr("Remove dedicated olo-agent-armada user and home directory").into(),
-            detail: olo_kit::words::tr("Terminates any remaining processes of olo-agent-armada and deletes the dedicated account and /home/olo-agent-armada.").into(),
+            title: olo_kit::words::tr("Remove the olo-agent-armada account, its home and the Vault").into(),
+            detail: olo_kit::words::tr("Armada stops any remaining olo-agent-armada processes and deletes the account and /home/olo-agent-armada. It also removes the Vault service, its account and its data.").into(),
             needs_root: true,
             preview_cmd: render_deprovision_script(&action, true),
             action,
@@ -5025,6 +5045,12 @@ echo "USR_LOCAL_OF=$([ -e "{INSTALL_CLI_PATH}" ] || [ -L "{INSTALL_CLI_PATH}" ] 
 echo "USR_WRAP=$([ -e "$HOME/.local/bin/olo-armadad" ] && echo 1 || echo 0)"
 echo "USR_OA_LINK=$([ -L "$HOME/.local/bin/oa" ] && echo 1 || echo 0)"
 echo "USR_STATE=$([ -d "$HOME/.local/state/olo-armada" ] && echo 1 || echo 0)"
+for record in /etc/olo-armada/vault.json /etc/olo-armada/vault-active.json; do
+  if [ -f "$record" ] && [ ! -L "$record" ] && [ "$(stat -c %u "$record" 2>/dev/null)" = 0 ]; then
+    echo VAULT_SERVICE=1
+    break
+  fi
+done
 echo "DED_USER=$(id -u {DEFAULT_HOST_USER} >/dev/null 2>&1 && echo 1 || echo 0)"
 {sudoers}
 echo "SYS_RECEIPT_DIR=$([ -d /etc/olo-agent-armada ] && echo 1 || echo 0)"
@@ -5101,6 +5127,7 @@ pub fn parse_deprovision_probe(stdout: &str, is_local: bool) -> DeprovisionProbe
         has_user_quic_wrapper: flag("USR_WRAP"),
         has_user_oa_link: flag("USR_OA_LINK"),
         has_user_state_dir: flag("USR_STATE"),
+        has_vault_service: flag("VAULT_SERVICE"),
         dedicated_user_exists: flag("DED_USER"),
         has_dedicated_sudoers: matches!(sudoers, AgentsSudo::SetUps | AgentsSudo::ByHand),
         dedicated_sudoers_by_hand: sudoers == AgentsSudo::ByHand,
@@ -7357,6 +7384,7 @@ if [ "$n" -lt 20 ]; then echo activating; else echo active; fi"#,
             has_user_quic_wrapper: false,
             has_user_oa_link: false,
             has_user_state_dir: false,
+            has_vault_service: false,
             dedicated_user_exists: user_exists,
             has_dedicated_sudoers: false,
             dedicated_sudoers_by_hand: false,
@@ -10442,6 +10470,7 @@ step() { label=$1; shift; out=$("$@" 2>&1); code=$?; echo "$label: exit $code"; 
                 has_user_quic_wrapper: false,
                 has_user_oa_link: false,
                 has_user_state_dir: false,
+                has_vault_service: false,
                 dedicated_user_exists: true,
                 has_dedicated_sudoers: false,
                 dedicated_sudoers_by_hand: false,
@@ -10487,6 +10516,24 @@ step() { label=$1; shift; out=$("$@" 2>&1); code=$?; echo "$label: exit $code"; 
     }
 
     #[test]
+    fn deprovision_warns_when_deleting_user_data_also_deletes_the_legacy_vault() {
+        let warning = |records: &str, remove_data_and_user| {
+            let probe = parse_deprovision_probe(&format!("OS=Linux\nUSER=dana\nHOME=/home/dana\nHAS_SUDO=1\nUSR_UNIT=1\nUSR_STATE=1\n{records}"), false);
+            let req = DeprovisionRequest {
+                host_id: "box".into(),
+                label: "build-box".into(),
+                target: SetupTarget::Remote { address: "dana@build-box.invalid".into(), auth: SshAuth::Auto },
+                remove_data_and_user,
+            };
+            probe.vault_warning(&plan_deprovision(&probe, &req).unwrap())
+        };
+        assert_eq!(warning("DED_USER=1\nVAULT_SERVICE=1", true), Some(VaultWarning::DeleteAccount));
+        assert_eq!(warning("VAULT_SERVICE=1", true), Some(VaultWarning::KeepService));
+        assert_eq!(warning("", true), Some(VaultWarning::DeleteState));
+        assert_eq!(warning("", false), None);
+    }
+
+    #[test]
     fn deprovision_undoes_dedicated_install_and_preserves_rex_linger() {
         let probe = DeprovisionProbe {
             receipt_unread: RecordsUnread::default(),
@@ -10510,6 +10557,7 @@ step() { label=$1; shift; out=$("$@" 2>&1); code=$?; echo "$label: exit $code"; 
             has_user_quic_wrapper: false,
             has_user_oa_link: false,
             has_user_state_dir: false,
+            has_vault_service: false,
             dedicated_user_exists: true,
             has_dedicated_sudoers: true,
             dedicated_sudoers_by_hand: false,
@@ -10594,6 +10642,7 @@ step() { label=$1; shift; out=$("$@" 2>&1); code=$?; echo "$label: exit $code"; 
             has_user_quic_wrapper: false,
             has_user_oa_link: false,
             has_user_state_dir: false,
+            has_vault_service: false,
             dedicated_user_exists: true,
             has_dedicated_sudoers: false,
             dedicated_sudoers_by_hand: false,
@@ -10708,6 +10757,7 @@ step() { label=$1; shift; out=$("$@" 2>&1); code=$?; echo "$label: exit $code"; 
             has_user_quic_wrapper: true,
             has_user_oa_link: true,
             has_user_state_dir: true,
+            has_vault_service: false,
             dedicated_user_exists: false,
             has_dedicated_sudoers: false,
             dedicated_sudoers_by_hand: false,
@@ -10802,6 +10852,7 @@ step() { label=$1; shift; out=$("$@" 2>&1); code=$?; echo "$label: exit $code"; 
             has_user_quic_wrapper: false,
             has_user_oa_link: false,
             has_user_state_dir: false,
+            has_vault_service: false,
             dedicated_user_exists: true,
             has_dedicated_sudoers: true,
             dedicated_sudoers_by_hand: false,

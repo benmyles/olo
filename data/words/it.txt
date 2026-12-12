@@ -1896,6 +1896,9 @@ Armada ha messo da parte come {} le impostazioni che non riusciva a leggere e sa
 Armada renames the file it can’t read to {}, beside it, and saves its settings from now on: This Computer and what you’ve changed since it started. Rename the file back to use it again.
 Armada rinomina il file che non riesce a leggere in {}, accanto, e salva le sue impostazioni da ora in poi: Questo computer e ciò che hai cambiato da quando è stato aperto. Ridai al file il suo nome per usarlo di nuovo.
 
+Armada stops any remaining olo-agent-armada processes and deletes the account and /home/olo-agent-armada. It also removes the Vault service, its account and its data.
+Armada termina gli eventuali processi rimasti di olo-agent-armada ed elimina l’account e /home/olo-agent-armada. Rimuove anche il servizio della cassaforte, il relativo account e i dati.
+
 Armada will move the Vault. Backups made before the move may still contain the old key.
 Armada sposterà la cassaforte. I backup precedenti possono ancora contenere la vecchia chiave.
 
@@ -4848,6 +4851,9 @@ Eliminazione della cartella dei backup su Google Drive
 Deleting the unfinished backup
 Rimozione del backup incompleto
 
+Deleting this data permanently deletes the Vault’s passwords and keys on this host.
+Se elimini questi dati, le password e le chiavi della cassaforte su questo host verranno eliminate definitivamente.
+
 Deleting {}
 Eliminazione di {}
 
@@ -7765,6 +7771,9 @@ Ispeziona questo computer e rimuove i binari, l’unità systemd e lo stato di O
 Install
 Installa
 
+Install Again…
+Installa di nuovo…
+
 Install It
 Installa
 
@@ -7809,6 +7818,9 @@ Installa componente ausiliario…
 
 Install the Rule
 Installa la regola
+
+Install the Vault service again if it doesn’t start.
+Se il servizio della cassaforte non si avvia, installalo di nuovo.
 
 Install the program on the host first.
 Installa prima il programma sull’host.
@@ -8154,6 +8166,9 @@ Rimuovi elementi
 
 Remove Items…
 Rimuovi elementi…
+
+Remove the olo-agent-armada account, its home and the Vault
+Rimuovi l’account olo-agent-armada, la sua directory home e la cassaforte
 
 Remove {} Vault items?
 Rimuovere {} elementi dalla cassaforte?
@@ -13842,9 +13857,6 @@ Rimuovi albero di lavoro…
 Remove brush
 Rimuovi brush
 
-Remove dedicated olo-agent-armada user and home directory
-Rimuovi l’utente dedicato olo-agent-armada e la sua directory home
-
 Remove files unused for {} days from ~/tmp
 Rimuovi da ~/tmp i file inutilizzati da {} giorni
 
@@ -16827,9 +16839,6 @@ Terminal mostra la pull request su GitHub per ogni scheda e l’esito delle veri
 
 Terminal's shells here belong to this screen and end with it: open the person's own Terminal for work to keep
 Le shell di Terminal su questo schermo terminano insieme allo schermo. Per conservare il lavoro, apri Terminal nella tua sessione
-
-Terminates any remaining processes of olo-agent-armada and deletes the dedicated account and /home/olo-agent-armada.
-Termina gli eventuali processi rimasti di olo-agent-armada ed elimina l’account dedicato e /home/olo-agent-armada.
 
 Terra 6.1
 Terra 6.1

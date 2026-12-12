@@ -1896,6 +1896,9 @@ Armada apartó los ajustes que no podía leer como {} y guarda sus ajustes desde
 Armada renames the file it can’t read to {}, beside it, and saves its settings from now on: This Computer and what you’ve changed since it started. Rename the file back to use it again.
 Armada cambia el nombre del archivo que no puede leer a {}, a su lado, y guarda sus ajustes desde ahora: Este ordenador y lo que has cambiado desde que se abrió. Devuélvele su nombre al archivo para volver a usarlo.
 
+Armada stops any remaining olo-agent-armada processes and deletes the account and /home/olo-agent-armada. It also removes the Vault service, its account and its data.
+Armada detiene los procesos de olo-agent-armada que queden y elimina la cuenta y /home/olo-agent-armada. También elimina el servicio de la bóveda, su cuenta y sus datos.
+
 Armada will move the Vault. Backups made before the move may still contain the old key.
 Armada trasladará la bóveda. Las copias de seguridad anteriores pueden conservar la clave antigua.
 
@@ -4848,6 +4851,9 @@ Eliminando la carpeta de copias en Google Drive
 Deleting the unfinished backup
 Eliminando la inacabada
 
+Deleting this data permanently deletes the Vault’s passwords and keys on this host.
+Si eliminas estos datos, las contraseñas y las claves de la bóveda de este host se borrarán de forma permanente.
+
 Deleting {}
 Eliminando {}
 
@@ -7765,6 +7771,9 @@ Inspecciona este ordenador y elimina los binarios, la unidad de systemd y el est
 Install
 Instalar
 
+Install Again…
+Volver a instalar…
+
 Install It
 Instalar
 
@@ -7809,6 +7818,9 @@ Instalar el ayudante…
 
 Install the Rule
 Instalar la regla
+
+Install the Vault service again if it doesn’t start.
+Si el servicio de la bóveda no se inicia, vuelve a instalarlo.
 
 Install the program on the host first.
 Instala primero el programa en el host.
@@ -8155,6 +8167,9 @@ Quitar elementos
 Remove Items…
 Quitar elementos…
 
+Remove the olo-agent-armada account, its home and the Vault
+Eliminar la cuenta olo-agent-armada, su directorio personal y la bóveda
+
 Remove {} Vault items?
 ¿Quitar {} elementos de la bóveda?
 
@@ -8162,7 +8177,7 @@ Removed the selected Vault items.
 Se quitaron los elementos seleccionados de la bóveda.
 
 Removing this account permanently deletes the Vault’s passwords and keys on this host.
-Si eliminas esta cuenta, las contraseñas y las claves de la bóveda de este equipo se borrarán de forma permanente.
+Si eliminas esta cuenta, las contraseñas y las claves de la bóveda de este host se borrarán de forma permanente.
 
 Saving which Chrome to start…
 Guardando la elección de Chrome…
@@ -8177,7 +8192,7 @@ Share with project’s agents
 Compartir con los agentes del proyecto
 
 The Vault service and its passwords and keys stay on this host.
-El servicio de la bóveda, sus contraseñas y sus claves se conservarán en este equipo.
+El servicio de la bóveda, sus contraseñas y sus claves se conservarán en este host.
 
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 Se borrarán el historial y las imágenes de la pantalla. Su perfil de Chrome y los demás archivos irán a la papelera del servidor.
@@ -13842,9 +13857,6 @@ Quitar worktree…
 Remove brush
 Eliminar brush
 
-Remove dedicated olo-agent-armada user and home directory
-Eliminar el usuario dedicado olo-agent-armada y su directorio personal
-
 Remove files unused for {} days from ~/tmp
 Eliminar de ~/tmp los archivos sin usar durante {} días
 
@@ -16828,9 +16840,6 @@ Terminal muestra la pull request de cada pestaña en GitHub y si pasan sus compr
 Terminal's shells here belong to this screen and end with it: open the person's own Terminal for work to keep
 Las shells de Terminal aquí pertenecen a esta pantalla y terminan con ella: abre el propio Terminal de la persona para el trabajo que haya que conservar
 
-Terminates any remaining processes of olo-agent-armada and deletes the dedicated account and /home/olo-agent-armada.
-Termina los procesos de olo-agent-armada que queden y elimina la cuenta dedicada y /home/olo-agent-armada.
-
 Terra 6.1
 Terra 6.1
 
@@ -19261,7 +19270,7 @@ Update olo-armadad and the “oa” command
 Actualizar olo-armadad y el comando «oa»
 
 Update the Vault service to match this host’s Armada daemon.
-Actualiza el servicio de la bóveda a la versión del demonio de Armada de este equipo.
+Actualiza el servicio de la bóveda a la versión del demonio de Armada de este host.
 
 Update the power service in Olo Doctor to use these policies.
 Actualiza el servicio de energía en Olo Doctor para utilizar estos modos.

@@ -1888,6 +1888,9 @@ Armadaは読み込めなかった設定を{}として別にし、これから設
 Armada renames the file it can’t read to {}, beside it, and saves its settings from now on: This Computer and what you’ve changed since it started. Rename the file back to use it again.
 Armadaは読み込めないファイルの名前を同じ場所で{}に変え、これから設定を保存します：このコンピューターと、起動してから変更した内容です。もう一度使うには、ファイルの名前を元に戻してください。
 
+Armada stops any remaining olo-agent-armada processes and deletes the account and /home/olo-agent-armada. It also removes the Vault service, its account and its data.
+Armada は olo-agent-armada の残りのプロセスをすべて終了し、アカウントと /home/olo-agent-armada を削除します。保管庫サービスとそのアカウント、データも削除します。
+
 Armada will move the Vault. Backups made before the move may still contain the old key.
 Armada が保管庫を移行します。移行前のバックアップには以前の鍵が残っている場合があります。
 
@@ -4819,6 +4822,9 @@ Google Driveのバックアップフォルダーを削除中
 Deleting the unfinished backup
 未完了のバックアップを削除中
 
+Deleting this data permanently deletes the Vault’s passwords and keys on this host.
+このデータを削除すると、このホストの保管庫にあるパスワードと鍵も完全に削除されます。
+
 Deleting {}
 {}を削除中
 
@@ -7720,6 +7726,9 @@ Inspects this computer and removes Olo Agent Armada binaries, systemd unit, and 
 Install
 インストール
 
+Install Again…
+もう一度インストール…
+
 Install It
 インストール
 
@@ -7764,6 +7773,9 @@ Install the Helper…
 
 Install the Rule
 ルールをインストール
+
+Install the Vault service again if it doesn’t start.
+保管庫サービスが起動しない場合は、もう一度インストールしてください。
 
 Install the program on the host first.
 先にホストにプログラムをインストールしてください。
@@ -8109,6 +8121,9 @@ Remove Items
 
 Remove Items…
 項目を削除…
+
+Remove the olo-agent-armada account, its home and the Vault
+olo-agent-armada アカウント、ホームディレクトリ、保管庫を削除
 
 Remove {} Vault items?
 保管庫から {} 件の項目を削除しますか？
@@ -13792,9 +13807,6 @@ Remove Worktree…
 Remove brush
 brush を削除
 
-Remove dedicated olo-agent-armada user and home directory
-専用の olo-agent-armada ユーザーとホームディレクトリを削除
-
 Remove files unused for {} days from ~/tmp
 {} 日間使われていないファイルを ~/tmp から削除
 
@@ -16767,9 +16779,6 @@ Terminalは各タブに対応するGitHubのプルリクエストとチェック
 
 Terminal's shells here belong to this screen and end with it: open the person's own Terminal for work to keep
 この画面のTerminalで開いたシェルは画面とともに終了します。作業を残すには、自分のセッションでTerminalを開いてください
-
-Terminates any remaining processes of olo-agent-armada and deletes the dedicated account and /home/olo-agent-armada.
-olo-agent-armada の残りのプロセスをすべて終了し、専用アカウントと /home/olo-agent-armada を削除します。
 
 Terra 6.1
 Terra 6.1

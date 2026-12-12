@@ -1896,6 +1896,9 @@ Armada hat die Einstellungen, die es nicht lesen konnte, als {} beiseitegelegt u
 Armada renames the file it can’t read to {}, beside it, and saves its settings from now on: This Computer and what you’ve changed since it started. Rename the file back to use it again.
 Armada benennt die Datei, die es nicht lesen kann, in {} daneben um und sichert seine Einstellungen von jetzt an: Dieser Computer und was Sie seit dem Start geändert haben. Benennen Sie die Datei zurück, um sie wieder zu verwenden.
 
+Armada stops any remaining olo-agent-armada processes and deletes the account and /home/olo-agent-armada. It also removes the Vault service, its account and its data.
+Armada beendet alle verbleibenden Prozesse von olo-agent-armada und löscht das Konto und /home/olo-agent-armada. Es entfernt auch den Tresordienst, sein Konto und seine Daten.
+
 Armada will move the Vault. Backups made before the move may still contain the old key.
 Armada verschiebt den Tresor. Frühere Sicherungen können noch den alten Schlüssel enthalten.
 
@@ -4848,6 +4851,9 @@ Der Sicherungsordner in Google Drive wird gelöscht
 Deleting the unfinished backup
 Löscht unfertige Sicherung
 
+Deleting this data permanently deletes the Vault’s passwords and keys on this host.
+Wenn Sie diese Daten löschen, werden die Passwörter und Schlüssel im Tresor auf diesem Host dauerhaft gelöscht.
+
 Deleting {}
 {} wird gelöscht
 
@@ -7765,6 +7771,9 @@ Prüft diesen Computer und entfernt Programme, systemd-Unit und Zustand von Olo 
 Install
 Installieren
 
+Install Again…
+Erneut installieren …
+
 Install It
 Installieren
 
@@ -7809,6 +7818,9 @@ Hilfsprogramm installieren …
 
 Install the Rule
 Regel installieren
+
+Install the Vault service again if it doesn’t start.
+Wenn der Tresordienst nicht startet, installieren Sie ihn erneut.
 
 Install the program on the host first.
 Installieren Sie das Programm zuerst auf dem Host.
@@ -8154,6 +8166,9 @@ Objekte entfernen
 
 Remove Items…
 Objekte entfernen …
+
+Remove the olo-agent-armada account, its home and the Vault
+Konto olo-agent-armada, Benutzerordner und Tresor entfernen
 
 Remove {} Vault items?
 {} Objekte im Tresor entfernen?
@@ -13842,9 +13857,6 @@ Worktree entfernen …
 Remove brush
 brush entfernen
 
-Remove dedicated olo-agent-armada user and home directory
-Eigenen Benutzer olo-agent-armada und seinen Benutzerordner entfernen
-
 Remove files unused for {} days from ~/tmp
 Dateien, die {} Tage lang nicht benutzt wurden, aus ~/tmp entfernen
 
@@ -16827,9 +16839,6 @@ Terminal zeigt den Pull Request jedes Tabs auf GitHub und ob seine Prüfungen be
 
 Terminal's shells here belong to this screen and end with it: open the person's own Terminal for work to keep
 Die Shells von Terminal hier gehören zu diesem Bildschirm und enden mit ihm: Öffnen Sie für bleibende Arbeit das eigene Terminal der Person
-
-Terminates any remaining processes of olo-agent-armada and deletes the dedicated account and /home/olo-agent-armada.
-Beendet alle verbleibenden Prozesse von olo-agent-armada und löscht das eigene Konto und /home/olo-agent-armada.
 
 Terra 6.1
 Terra 6.1

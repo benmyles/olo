@@ -541,17 +541,15 @@ impl ArmadaApp {
 
         let mut page = div().size_full().flex().flex_col().gap(px(m::STACK)).child(heading);
         if self.can_install_vault() {
-            let legacy = storage == VaultStorage::Legacy;
-            let setting_up = self.vault_setting_up.as_ref() == Some(&self.host_key());
-            let said = if setting_up {
-                "Setting up the Vault service…"
-            } else if legacy {
-                "Give the Vault its own account to protect the files that hold its passwords and keys."
-            } else {
-                "Update the Vault service to match this host’s Armada daemon."
+            let (label, description) = match storage {
+                VaultStorage::Legacy => ("Set Up…", "Give the Vault its own account to protect the files that hold its passwords and keys."),
+                VaultStorage::Unavailable => ("Install Again…", "Install the Vault service again if it doesn’t start."),
+                _ => ("Update…", "Update the Vault service to match this host’s Armada daemon."),
             };
-            let mut install = Button::new(if legacy { "Set Up…" } else { "Update…" }).enabled(!setting_up && self.conn.is_some()).on_click(cx.msg(Msg::VaultSetUp));
-            if legacy {
+            let setting_up = self.vault_setting_up.as_ref() == Some(&self.host_key());
+            let said = if setting_up { "Setting up the Vault service…" } else { description };
+            let mut install = Button::new(label).enabled(!setting_up && self.conn.is_some()).on_click(cx.msg(Msg::VaultSetUp));
+            if storage == VaultStorage::Legacy {
                 install = install.tip("Armada will move the Vault. Backups made before the move may still contain the old key.");
             }
             page = page.child(

@@ -7,6 +7,8 @@ mod vault_service_tests {
     use std::os::unix::net::{UnixListener, UnixStream};
     use std::sync::atomic::{AtomicI64, Ordering};
 
+    const HANG_GUARD: Duration = Duration::from_secs(30);
+
     fn login(source: Option<&str>) -> VaultPrivateImport {
         VaultPrivateImport {
             tree_id: "website".into(), title: "Private login".into(), category: "LOGIN".into(), url: None, username: None,
@@ -64,7 +66,7 @@ mod vault_service_tests {
             let mut failures = 0;
             loop {
                 // A guard against a hung worker. The assertion counts failed starts.
-                if let ServerPush::VaultUpdated(snapshot) = pushes.recv_timeout(Duration::from_secs(30)).unwrap()
+                if let ServerPush::VaultUpdated(snapshot) = pushes.recv_timeout(HANG_GUARD).unwrap()
                     && snapshot.tree_id == "website"
                 {
                     match snapshot.storage {
@@ -106,7 +108,7 @@ mod vault_service_tests {
         let _service = Service::start(&eng, false);
         let its = FromItsRun::start(&eng, "website", "qa");
         let mut agent = its.daemon();
-        agent.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+        agent.set_read_timeout(Some(HANG_GUARD)).unwrap();
         agent.write_all(b"SUBSCRIBE_PUSH\n").unwrap();
         let person = CallerContext::operator();
         for source in [None, Some("op://Private/Private login")] {
@@ -161,7 +163,7 @@ mod vault_service_tests {
         service.clock.store(end, Ordering::Release);
         eng.vault.wake();
         loop {
-            if let ServerPush::Event(event) = pushes.recv_timeout(Duration::from_secs(30)).unwrap()
+            if let ServerPush::Event(event) = pushes.recv_timeout(HANG_GUARD).unwrap()
                 && event.payload["vault_share_expired"] == id
             {
                 assert!(!event.summary.contains("Private login"));

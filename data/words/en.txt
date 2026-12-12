@@ -628,6 +628,7 @@ Armada kept the model at Codex’s rate-limit menu.
 Armada may not write in its folder.
 Armada put the settings it couldn’t read aside as {}, and saves its settings from now on.
 Armada renames the file it can’t read to {}, beside it, and saves its settings from now on: This Computer and what you’ve changed since it started. Rename the file back to use it again.
+Armada stops any remaining olo-agent-armada processes and deletes the account and /home/olo-agent-armada. It also removes the Vault service, its account and its data.
 Armada will move the Vault. Backups made before the move may still contain the old key.
 Arranging
 Arrived out of order
@@ -1605,6 +1606,7 @@ Deleting a backup
 Deleting backups
 Deleting the backups’ folder in Google Drive
 Deleting the unfinished backup
+Deleting this data permanently deletes the Vault’s passwords and keys on this host.
 Deleting {}
 Deleting {} of {}
 Deleting {}: {} of {}
@@ -2572,6 +2574,7 @@ Inspects the host first and shows every removal command before changing anything
 Inspects the host first and shows every step before changing anything. Olo Rex stays untouched.
 Inspects this computer and removes Olo Agent Armada binaries, systemd unit, and state while leaving Olo Rex and your files untouched.
 Install
+Install Again…
 Install It
 Install Now
 Install Olo’s Bridge
@@ -2587,6 +2590,7 @@ Install just
 Install olo-armadad and the “oa” command
 Install the Helper…
 Install the Rule
+Install the Vault service again if it doesn’t start.
 Install the program on the host first.
 Install what Agent Screens draw with
 Install {}?
@@ -2702,6 +2706,7 @@ Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own
 Olo saved your choice but couldn’t start the installed Chrome.
 Remove Items
 Remove Items…
+Remove the olo-agent-armada account, its home and the Vault
 Remove {} Vault items?
 Removed the selected Vault items.
 Removing this account permanently deletes the Vault’s passwords and keys on this host.
@@ -4596,7 +4601,6 @@ Remove Tab from Group
 Remove Token Pool from {}? Its service stops, and Claude Code and Codex there go back to their own sign-ins.
 Remove Worktree…
 Remove brush
-Remove dedicated olo-agent-armada user and home directory
 Remove files unused for {} days from ~/tmp
 Remove from Group
 Remove from Pool…
@@ -5588,7 +5592,6 @@ Terminal Unlocked
 Terminal leaves a settings file it can’t read as it is: what’s turned on for coding agents in Preferences ▸ Terminal isn’t in it until it’s mended or moved aside, and the setting turned off and on again.
 Terminal shows each tab’s pull request on GitHub and whether its checks pass.
 Terminal's shells here belong to this screen and end with it: open the person's own Terminal for work to keep
-Terminates any remaining processes of olo-agent-armada and deletes the dedicated account and /home/olo-agent-armada.
 Terra 6.1
 Test
 Tested

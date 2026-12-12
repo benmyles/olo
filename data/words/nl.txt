@@ -1896,6 +1896,9 @@ Armada heeft de instellingen die het niet kon lezen opzijgezet als {} en bewaart
 Armada renames the file it can’t read to {}, beside it, and saves its settings from now on: This Computer and what you’ve changed since it started. Rename the file back to use it again.
 Armada geeft het bestand dat het niet kan lezen de naam {}, ernaast, en bewaart zijn instellingen vanaf nu: Deze computer en wat je hebt gewijzigd sinds het werd geopend. Geef het bestand zijn naam terug om het weer te gebruiken.
 
+Armada stops any remaining olo-agent-armada processes and deletes the account and /home/olo-agent-armada. It also removes the Vault service, its account and its data.
+Armada stopt de resterende processen van olo-agent-armada en verwijdert het account en /home/olo-agent-armada. Ook de kluisdienst en het bijbehorende account en de gegevens worden verwijderd.
+
 Armada will move the Vault. Backups made before the move may still contain the old key.
 Armada verplaatst de kluis. Oudere back-ups kunnen de oude sleutel nog bevatten.
 
@@ -4848,6 +4851,9 @@ Back-upmap in Google Drive verwijderen
 Deleting the unfinished backup
 Onvoltooide back-up wissen
 
+Deleting this data permanently deletes the Vault’s passwords and keys on this host.
+Als je deze gegevens verwijdert, worden de wachtwoorden en sleutels in de kluis op deze host definitief gewist.
+
 Deleting {}
 {} verwijderen
 
@@ -7765,6 +7771,9 @@ Inspecteert deze computer en verwijdert de binaire bestanden, de systemd-unit en
 Install
 Installeren
 
+Install Again…
+Opnieuw installeren…
+
 Install It
 Installeren
 
@@ -7809,6 +7818,9 @@ Hulpprogramma installeren…
 
 Install the Rule
 Regel installeren
+
+Install the Vault service again if it doesn’t start.
+Installeer de kluisdienst opnieuw als deze niet start.
 
 Install the program on the host first.
 Installeer het programma eerst op de host.
@@ -8154,6 +8166,9 @@ Items verwijderen
 
 Remove Items…
 Items verwijderen…
+
+Remove the olo-agent-armada account, its home and the Vault
+Het account olo-agent-armada, de thuismap en de kluis verwijderen
 
 Remove {} Vault items?
 {} kluisitems verwijderen?
@@ -13842,9 +13857,6 @@ Werkboom verwijderen…
 Remove brush
 brush verwijderen
 
-Remove dedicated olo-agent-armada user and home directory
-Aparte gebruiker olo-agent-armada en zijn thuismap verwijderen
-
 Remove files unused for {} days from ~/tmp
 Bestanden die {} dagen niet zijn gebruikt uit ~/tmp verwijderen
 
@@ -16827,9 +16839,6 @@ Terminal toont voor elk tabblad de pull request op GitHub en de uitslag van de c
 
 Terminal's shells here belong to this screen and end with it: open the person's own Terminal for work to keep
 De shells in Terminal horen bij dit scherm en stoppen tegelijk met het scherm. Gebruik Terminal in uw eigen sessie om door te kunnen werken
-
-Terminates any remaining processes of olo-agent-armada and deletes the dedicated account and /home/olo-agent-armada.
-Beëindigt resterende processen van olo-agent-armada en verwijdert het aparte account en /home/olo-agent-armada.
 
 Terra 6.1
 Terra 6.1

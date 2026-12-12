@@ -23,7 +23,7 @@ use zeroize::Zeroizing;
 use crate::config::{AgentsSudo, HostEntry, LocalUserConfig, SshAuth};
 use crate::host_setup::{
     AgentScreensDesktop, ContainersProbe, DeprovisionProbe, DeprovisionRequest, DeprovisionStep, DeprovisionSuccess, Fetcher, HostPoolProbe, HostProbe, KeptReason,
-    LOGIN_MODE_AGENTS_ARE_YOU, LimitsDone, LimitsProbe, SetupFailure, SetupMode, SetupProgress, SetupRequest, SetupStep, SetupSuccess, SetupTarget, execute_deprovision, execute_setup,
+    LOGIN_MODE_AGENTS_ARE_YOU, LimitsDone, LimitsProbe, SetupFailure, SetupMode, SetupProgress, SetupRequest, SetupStep, SetupSuccess, SetupTarget, VaultWarning, execute_deprovision, execute_setup,
     find_local_armadad_binary, inspect_for_deprovision, inspect_host, plan_setup, plan_setup_for_release,
 };
 use crate::transport::HostKey;
@@ -1680,16 +1680,20 @@ impl HostDeprovisionWizard {
         }
     }
 
-    /// Exercise both removal confirmations without inspecting a host. There is
+    /// Preview the removal warnings without inspecting a host. There is
     /// no saved request for begin_execute to run.
-    pub fn open_confirm_preview(remove: bool) {
+    pub fn open_confirm_preview(warning: VaultWarning) {
         let host = Self::preview_host();
         let opts = WindowOptions { fixed: true, ..WindowOptions::new(olo_kit::tr!("Deprovision {}", host.shown_label()), WIZARD_WIDTH, 120.0).dialog().child() };
         open_window(opts, move |cx| {
             let mut this = Self::new(host, false, Arc::new(|_| {}), cx);
-            this.remove_data_and_user = remove;
+            this.remove_data_and_user = warning != VaultWarning::KeepService;
+            let installed = match warning {
+                VaultWarning::DeleteAccount | VaultWarning::KeepService => "SYS_UNIT=1\nUSR_LOCAL_FD=1\nDED_USER=1\nVAULT_SERVICE=1",
+                VaultWarning::DeleteState => "USR_UNIT=1\nUSR_STATE=1",
+            };
             let probe = Box::new(crate::host_setup::parse_deprovision_probe(
-                "OS=Linux\nARCH=x86_64\nDISTRO=Fedora Linux 44\nUSER=dana\nHOME=/home/dana\nHAS_SUDO=1\nNOPASS_SUDO=1\nSYS_UNIT=1\nUSR_LOCAL_FD=1\nDED_USER=1", false,
+                &format!("OS=Linux\nARCH=x86_64\nDISTRO=Fedora Linux 44\nUSER=dana\nHOME=/home/dana\nHAS_SUDO=1\nNOPASS_SUDO=1\n{installed}"), false,
             ));
             let request = this.build_request(cx).unwrap();
             let steps = crate::host_setup::plan_deprovision(&probe, &request).unwrap();
@@ -2052,19 +2056,21 @@ impl HostDeprovisionWizard {
             } else {
                 "Stops olo-armadad and removes Olo Agent Armada binaries and systemd units. Existing state directories and Olo\u{00a0}Rex are left intact."
             };
+            let mut warnings = vec![StringView::new(warn_detail).small(true).dim(true).wrap(true).into_element()];
+            if let Some(warning) = probe.vault_warning(steps) {
+                let text = match warning {
+                    VaultWarning::DeleteAccount => "Removing this account permanently deletes the Vault’s passwords and keys on this host.",
+                    VaultWarning::KeepService => "The Vault service and its passwords and keys stay on this host.",
+                    VaultWarning::DeleteState => "Deleting this data permanently deletes the Vault’s passwords and keys on this host.",
+                };
+                warnings.push(StringView::new(text).small(true).wrap(true).into_element());
+            }
             let warn_banner = crate::beos_alert_card_opt(
                 "deprov-destructive-warn",
                 "warning",
                 WARNING_AMBER,
                 if removes_user || removes_state { "Stops running agents and deletes Olo Agent Armada data" } else { "Stops running agents and removes Olo Agent Armada" },
-                vec![
-                    StringView::new(warn_detail).small(true).dim(true).wrap(true).into_element(),
-                    StringView::new(if removes_user {
-                        "Removing this account permanently deletes the Vault’s passwords and keys on this host."
-                    } else {
-                        "The Vault service and its passwords and keys stay on this host."
-                    }).small(true).wrap(true).into_element(),
-                ],
+                warnings,
                 None,
             );
             col = col.child(warn_banner);

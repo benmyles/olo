@@ -1912,6 +1912,9 @@ Armada отложила настройки, которые не смогла п�
 Armada renames the file it can’t read to {}, beside it, and saves its settings from now on: This Computer and what you’ve changed since it started. Rename the file back to use it again.
 Armada переименует файл, который не может прочитать, в {} рядом с ним и с этого момента сохраняет свои настройки: Этот компьютер и то, что вы изменили с момента запуска. Чтобы снова использовать файл, верните ему прежнее имя.
 
+Armada stops any remaining olo-agent-armada processes and deletes the account and /home/olo-agent-armada. It also removes the Vault service, its account and its data.
+Armada завершит все оставшиеся процессы olo-agent-armada и удалит учётную запись и /home/olo-agent-armada. Также будут удалены служба сейфа, её учётная запись и данные.
+
 Armada will move the Vault. Backups made before the move may still contain the old key.
 Armada перенесёт сейф. В старых резервных копиях может остаться прежний ключ.
 
@@ -4906,6 +4909,9 @@ Deleting the backups’ folder in Google Drive
 Deleting the unfinished backup
 Удаление неполной копии
 
+Deleting this data permanently deletes the Vault’s passwords and keys on this host.
+При удалении этих данных все пароли и ключи из сейфа на этом хосте будут удалены навсегда.
+
 Deleting {}
 Удаление {}
 
@@ -7855,6 +7861,9 @@ Inspects this computer and removes Olo Agent Armada binaries, systemd unit, and 
 Install
 Установить
 
+Install Again…
+Установить снова…
+
 Install It
 Установить
 
@@ -7899,6 +7908,9 @@ Install the Helper…
 
 Install the Rule
 Установить правило
+
+Install the Vault service again if it doesn’t start.
+Если служба сейфа не запускается, установите её снова.
 
 Install the program on the host first.
 Сначала установите программу на хосте.
@@ -8244,6 +8256,9 @@ Remove Items
 
 Remove Items…
 Удалить элементы…
+
+Remove the olo-agent-armada account, its home and the Vault
+Удалить учётную запись olo-agent-armada, её домашний каталог и сейф
 
 Remove {} Vault items?
 Удалить элементы из сейфа ({})?
@@ -13942,9 +13957,6 @@ Remove Worktree…
 Remove brush
 Удалить brush
 
-Remove dedicated olo-agent-armada user and home directory
-Удалить отдельного пользователя olo-agent-armada и его домашний каталог
-
 Remove files unused for {} days from ~/tmp
 Удалять из ~/tmp файлы, не использовавшиеся {} дн.
 
@@ -16947,9 +16959,6 @@ Terminal показывает запрос на слияние текущей в
 
 Terminal's shells here belong to this screen and end with it: open the person's own Terminal for work to keep
 Оболочки Terminal на этом экране закроются вместе с ним. Для работы, которую нужно продолжить позже, откройте Terminal в своём сеансе
-
-Terminates any remaining processes of olo-agent-armada and deletes the dedicated account and /home/olo-agent-armada.
-Завершает все оставшиеся процессы olo-agent-armada и удаляет отдельную учётную запись и /home/olo-agent-armada.
 
 Terra 6.1
 Terra 6.1
