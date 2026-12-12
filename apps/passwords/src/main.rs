@@ -560,6 +560,9 @@ pub struct Problems {
 /// The screen locked.
 struct ScreenLocked;
 
+/// The screen unlocked: the person answered the lock screen.
+struct ScreenUnlocked;
+
 /// What's shared with this agent screen changed: opened again.
 struct SharedChanged;
 
@@ -711,6 +714,11 @@ pub struct Passwords {
     /// The sockets this Passwords serves (the keychain, the SSH agent),
     /// let go of as it quits (`Served`).
     served: Vec<Served>,
+    /// It serves the SSH agent: closing its window doesn't end it.
+    agent: bool,
+    /// The screen's lock locked it, and nothing has since: the screen's
+    /// unlock unlocks it too.
+    screen_locked_it: bool,
     proxy: Proxy,
     /// On an agent screen: what's shared with it, followed (the person's
     /// Passwords writes it again as they share more or less).
@@ -2112,6 +2120,8 @@ impl Passwords {
     /// Just unlocked (Touch ID, the password, or approved): the store
     /// opens and what waited is answered.
     fn now_unlocked(&mut self) {
+        // Unlocked: a lock by hand from here on isn't the screen's to undo.
+        self.screen_locked_it = false;
         self.last_use = Instant::now();
         self.unlocked = true;
         self.ui.clear_lock = true;
@@ -2124,6 +2134,26 @@ impl Passwords {
         }
         self.fetch_selected();
         self.serve_waiting();
+    }
+
+    /// The screen unlocked. Locked by the screen's lock, Passwords
+    /// unlocks with it: the person answered the lock screen with the same
+    /// password, finger or face its own lock takes, and isn't asked twice.
+    /// Not if it was locked before (or since), or if it would have locked
+    /// itself meanwhile, idle for its Lock After time.
+    fn screen_unlocked(&mut self) {
+        if !std::mem::take(&mut self.screen_locked_it) {
+            return;
+        }
+        let idle = self.security.lock_minutes > 0 && self.last_use.elapsed() >= Duration::from_secs(self.security.lock_minutes as u64 * 60);
+        if idle || !self.lock.approved() {
+            return;
+        }
+        // Idle as long as it was: the Lock After time still counts.
+        let last_use = self.last_use;
+        self.now_unlocked();
+        self.last_use = last_use;
+        self.changed();
     }
 
     /// Answer what waited for an unlock or for the items.
@@ -2888,15 +2918,20 @@ impl Passwords {
     }
 
     /// Passwords ends (its main window closed, or Quit): the generator's
-    /// recipe kept. With a secret it copied still on the clipboard it
-    /// runs on without its windows until that has left (so it can still
-    /// be pasted), and ends then; opened meanwhile, it carries on.
+    /// recipe kept. While it is the SSH agent only its windows go, and it
+    /// stays as locked or unlocked as it was: ended, olo-session would
+    /// start it again at once, locked, and the next ssh, `op` or login
+    /// in Chrome would ask for the password again. With a secret it
+    /// copied still on the clipboard it runs on without its windows until
+    /// that has left (so it can still be pasted), and ends then; opened
+    /// meanwhile, it carries on.
     fn quit(&mut self) {
         self.save_settings();
-        if self.secret_until.is_some_and(|t| t > Instant::now()) {
+        let agent = self.agent && self.security.ssh_agent;
+        if agent || self.secret_until.is_some_and(|t| t > Instant::now()) {
             // (Its windows go; nothing else of it does.)
             olo_kit::stay_resident();
-            self.leaving = true;
+            self.leaving = !agent;
             if let Some(w) = self.main.take() {
                 w.close();
             }
@@ -3650,7 +3685,15 @@ impl Passwords {
                 // Not with changes still unsaved: they'd be lost.
                 if self.security.lock_with_screen && !self.lock.locked && self.editor.as_ref().is_none_or(|e| !e.changed()) {
                     self.do_lock();
+                    self.screen_locked_it = self.lock.locked;
                 }
+                return;
+            }
+            Err(m) => m,
+        };
+        let msg = match msg.downcast::<ScreenUnlocked>() {
+            Ok(_) => {
+                self.screen_unlocked();
                 return;
             }
             Err(m) => m,
@@ -3947,12 +3990,14 @@ fn main() {
         if agent_only && !security.ssh_agent {
             std::process::exit(olo_xdg::SERVICE_NOT_WANTED);
         }
+        let mut agent = false;
         if security.ssh_agent {
             let to = proxy.clone();
             let path = olo_xdg::ssh_agent_socket();
             match agent::serve(&path, move |incoming| to.send(incoming)) {
                 Ok(()) => {
                     served.extend(Served::now(path));
+                    agent = true;
                     olo_kit::stay_resident();
                 }
                 Err(e) => tracing::warn!("ssh agent: {e}"),
@@ -3971,11 +4016,13 @@ fn main() {
             olo_kit::settings::watch(move |s| proxy.send(s.security.passwords));
             let was = AtomicBool::new(false);
             olo_kit::settings::watch_power(move |status| {
-                // Only as it locks, not every time something else changes.
+                // Only as it locks and unlocks, not every time something
+                // else changes. (Only olo-lock ends app_server's lock, once
+                // the person's password, finger or face answered it.)
                 if status.locked && !was.swap(true, Ordering::Relaxed) {
                     proxy_lock.send(ScreenLocked);
-                } else if !status.locked {
-                    was.store(false, Ordering::Relaxed);
+                } else if !status.locked && was.swap(false, Ordering::Relaxed) {
+                    proxy_lock.send(ScreenUnlocked);
                 }
             });
         }
@@ -4054,6 +4101,8 @@ fn main() {
             secret_until: None,
             leaving: false,
             served,
+            agent,
+            screen_locked_it: false,
             proxy: proxy.clone(),
             _shared: olo_keychain::shared::this_screen().and_then(|screen| {
                 let proxy = proxy.clone();

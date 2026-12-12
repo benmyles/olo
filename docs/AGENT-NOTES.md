@@ -8783,6 +8783,22 @@ above is of the days before). What met:
   dedicated account run its `olo-rex-link screen install --no-chrome`.
   `tools/dev/host-upgrade` updates only the calling user's `$HOME`, not
   `olo-agent-armada`'s desktop bundle.
+- **Locking and unlocking a test session's screen with Passwords in it
+  (2026-12-12).** `tools/dev/passwords-lock-check` does it, and shows
+  how. Export `OLO_PAM_CONFDIR` and `OLO_PAM_SERVICE` (a `pam_exec`
+  stand-in in a folder of your own, accepting "test") before `tsession
+  start`: app_server passes them to the olo-lock it starts, and only a
+  debug olo-lock reads them, so a release build would check the real
+  PAM. `tsession ipc NAME '{"type":"lock"}'` locks, and `tsession type
+  NAME test` then key 28 unlocks. app_server refuses a window's
+  screenshot while the screen is locked, so read Passwords' state from
+  its menus instead (`{"menus":true}` on `olo-menus-PID.sock`: File ▸
+  Lock is enabled only while it is unlocked). Give each
+  run that makes a vault a session name of its own, and remove
+  `/var/tmp/olo-dev/NAME` when it ends: `tsession stop` keeps that
+  folder, and a later session of the same name has Passwords find the
+  old vault, locked with the old run's key file, instead of its first
+  window.
 
 ## Tracker drag modifiers (2026-12-11)
 
