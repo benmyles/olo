@@ -333,10 +333,24 @@ pub fn read_curve(dir: &Path, fan: u8) -> Option<Curve> {
 }
 
 /// The firmware's own curve for fan `fan` in the power mode in force:
-/// its curve put back (`enable` 2, which reads the mode's from the
-/// firmware), then read. Root's.
+/// the fan given back to the firmware with its curve read from it again
+/// (`enable` 3), then read. Root's.
+///
+/// `enable` 2 gives the fan back but, where the power modes are the
+/// firmware's (asus-wmi's `throttle_thermal_policy`, as on a PX13),
+/// keeps the points last written: read after it, Olo's own last curve
+/// came back as the firmware's, and each curve given was moved sooner
+/// from the one before. Measured on a PX13 (2026-12-12): Coolest given
+/// right after Cooler had 87/255 at 48 °C where it should have 69, and
+/// Cool given after it ran the processor's fan at 94/255 by 48 °C and
+/// full speed by 54 °C. A kernel without 3 refuses it
+/// (EINVAL), and 2 is all there is.
 pub fn firmware_curve(dir: &Path, fan: u8) -> std::io::Result<Curve> {
-    std::fs::write(dir.join(format!("pwm{fan}_enable")), "2")?;
+    let enable = dir.join(format!("pwm{fan}_enable"));
+    match std::fs::write(&enable, "3") {
+        Err(e) if e.kind() == std::io::ErrorKind::InvalidInput => std::fs::write(&enable, "2")?,
+        r => r?,
+    }
     read_curve(dir, fan).ok_or_else(|| std::io::Error::other(format!("fan {fan}'s curve can't be read")))
 }
 
@@ -445,9 +459,14 @@ mod tests {
             }
         }
         assert_eq!((p.curves(), curve_fans(&dir)), (Some(dir.clone()), vec![1, 2]));
-        assert_eq!(firmware_curve(&dir, 2).unwrap(), px13);
         write_curve(&dir, 2, &cool).unwrap();
         assert_eq!((read_curve(&dir, 2), std::fs::read_to_string(dir.join("pwm2_enable")).unwrap()), (Some(cool), "1".to_owned()));
+        // The firmware's own asked for with its points read again (3),
+        // not only the fan given back (2, which keeps Olo's last curve,
+        // so the next one given would be moved sooner from it).
+        let enable = |fan: u8| std::fs::read_to_string(dir.join(format!("pwm{fan}_enable"))).unwrap();
+        firmware_curve(&dir, 2).unwrap();
+        assert_eq!(enable(2), "3");
         put(p.program(), "");
         put(p.unit(), "");
         put(p.profile(), "cool-1\n");

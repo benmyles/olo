@@ -18397,15 +18397,21 @@ from a test: `--status` and its unit tests only.
 **An ASUS laptop's fans** follow curves its firmware keeps (asus-wmi's
 `asus_custom_fan_curve`, eight points a fan, one set a power mode), so
 `olo-fans` runs no controller there: for Cool, Cooler and Coolest it
-puts the firmware's own curve for the mode back (`pwmN_enable` 2),
-reads it, and gives the firmware an earlier one
+puts the firmware's own curve for the mode back with its points read
+from the firmware again (`pwmN_enable` 3), reads it, and gives the
+firmware an earlier one
 (`olo_system::fans::earlier`; `enable` 1). Every fan's own is read
 before any is given (`give_curves`): putting one fan's own back turns
 every fan's given curve off where the power modes are the firmware's
 (asus-wmi's `throttle_thermal_policy`), and given one after the other,
 the PX13's first fan went back to its own as the second's was read
-(2026-12-12). For Auto, and as it ends, it
-puts the firmware's own back. The first point is the firmware's, so an
+(2026-12-12). `enable` 2 alone gives the fan back but keeps the points
+last written where the power modes are the firmware's, so read after
+it, Olo's last curve came back as the firmware's and each curve given
+was moved sooner from the one before: on the PX13, Cool given after a
+night of restarts and a run through the strengths had the processor's
+fan at full speed by 54 °C (`firmware_curve`; 2 only where a kernel
+refuses 3). For Auto, and as it ends, it puts the firmware's own back. The first point is the firmware's, so an
 idle computer is as quiet; each point after it comes 2 °C a strength
 sooner, its speed raised toward full by a third a strength, more at
 each point, so Coolest's last point is full speed (a PX13's Balanced,
@@ -18422,8 +18428,13 @@ install, so the PX13, whose follower was there before Olo could set its
 fans, was never offered it (2026-12-12). Its fix restarts the follower,
 which writes the profile the mode wants. Without the follower, the
 follower's own finding (`power-modes:missing`) installs both, so this
-one stays quiet. The strengths are a
-design, not yet measured under load on the PX13. `olo-fans --status`
+one stays quiet. Under a full load
+(every core busy for 3 minutes, Balanced, on the PX13, 2026-12-12) the
+processor runs to its limit, Tctl 95 °C, whatever the fans do, and the
+fans buy clock speed instead: on the firmware's own curve they held
+6,100 rpm and the cores 3.08 GHz; near full speed (7,500 and 7,800 rpm,
+the compounded curves above) 3.44 GHz, 11% more. The three strengths
+as designed are to be measured again with the fix. `olo-fans --status`
 shows each fan's curve now and what each strength would give.
 
 **It never ends for something it can't do**, and what it can't do is
