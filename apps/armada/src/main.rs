@@ -4658,11 +4658,16 @@ impl ArmadaApp {
             FillTargetState::Typing => (olo_kit::tr!("Typing into the checked field…").to_owned(), false),
             FillTargetState::Refused(report) => {
                 use olo_screen_fill_wire::Refusal;
-                let why = match report.reason {
-                    Some(Refusal::Unsupported) => olo_kit::tr!("Update Olo on the host to use guarded fills."),
-                    Some(Refusal::NoTextInput) => olo_kit::tr!("This field cannot receive guarded text."),
-                    Some(reason) => olo_kit::words::tr(reason.words()),
-                    None => olo_kit::tr!("Check the focused field again."),
+                let detail;
+                let why = match (report.reason, &report.focused_name) {
+                    (Some(Refusal::NoMatch), Some(name)) => {
+                        detail = olo_kit::tr!("No match. The accessibility bus names the focused field “{}”.", name);
+                        detail.as_str()
+                    }
+                    (Some(Refusal::Unsupported), _) => olo_kit::tr!("Update Olo on the host to use guarded fills."),
+                    (Some(Refusal::NoTextInput), _) => olo_kit::tr!("This field cannot receive guarded text."),
+                    (Some(reason), _) => olo_kit::words::tr(reason.words()),
+                    (None, _) => olo_kit::tr!("Check the focused field again."),
                 };
                 (olo_kit::tr!("{} Confirmed characters: {}.", why, report.confirmed), true)
             }

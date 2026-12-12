@@ -24730,6 +24730,9 @@ Give --window ID and a field to find with --name, --role or --match.
 No shown editable field matches.
 表示中の編集可能なフィールドに一致するものがありません。
 
+No match. The accessibility bus names the focused field “{}”.
+一致する項目がありません。アクセシビリティバスでは、フォーカスのあるフィールドの名前は「{}」です。
+
 Focus an editable text field on the Agent Screen, then check again.
 エージェント画面で編集可能なテキストフィールドにフォーカスを移し、もう一度確認してください。
 

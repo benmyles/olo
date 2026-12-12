@@ -604,7 +604,7 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
         parse_request(&clean).map(|req| (req, None))
     } {
         Ok(parsed) => parsed,
-        Err(e) if guarded_fill && e == FillRefusal::FindRequired.words() => return print_screen_fill(FillReport::refused(FillRefusal::FindRequired), json_out),
+        Err(e) if guarded_fill && e == FillRefusal::FindRequired.words() => return print_screen_fill(&FillReport::refused(FillRefusal::FindRequired), json_out),
         Err(e) => {
             eprintln!("error: {e}");
             return 2;
@@ -693,10 +693,10 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
                 return show_agent(reply, target, json_out);
             }
             if let Some(ResponseData::ScreenFillReport(report)) = &reply.data {
-                return print_screen_fill(*report, json_out);
+                return print_screen_fill(report, json_out);
             }
             if guarded_fill && reply.error_code.as_deref() == Some("invalid_json") {
-                return print_screen_fill(FillReport::refused(FillRefusal::Unsupported), json_out);
+                return print_screen_fill(&FillReport::refused(FillRefusal::Unsupported), json_out);
             }
             if json_out {
                 println!("{}", serde_json::to_string_pretty(&reply).unwrap_or_default());
@@ -753,9 +753,11 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
     }
 }
 
-fn print_screen_fill(report: FillReport, json: bool) -> i32 {
+fn print_screen_fill(report: &FillReport, json: bool) -> i32 {
     if json {
         println!("{}", serde_json::json!(report));
+    } else if let (Some(FillRefusal::NoMatch), Some(name)) = (report.reason, &report.focused_name) {
+        eprintln!("No match. The accessibility bus names the focused field “{name}”. Confirmed characters: {}.", report.confirmed);
     } else if let Some(reason) = report.reason {
         eprintln!("{} Confirmed characters: {}.", reason.words(), report.confirmed);
     } else {
@@ -3121,7 +3123,7 @@ fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool, sorted_p
             }
         }
         ResponseData::ScreenFillReport(report) => {
-            print_screen_fill(*report, false);
+            print_screen_fill(report, false);
         }
         ResponseData::ScreenFillTarget(_) => {}
         ResponseData::AgyAuthStatus(st) => {

@@ -8,9 +8,13 @@
 //! coordinates: on Wayland a program doesn't know where on screen it is).
 //! Only what is showing is walked, and at most `MAX_NODES` of it.
 
+use std::collections::HashMap;
+
 use olo_kit::commands::{FieldLabel, UiNode, WindowTree};
 use olo_screen_fill_wire::Refusal;
 use zbus::{blocking::Connection, zvariant::OwnedObjectPath};
+
+use crate::screen_fill::Fields;
 
 const ACCESSIBLE: &str = "org.a11y.atspi.Accessible";
 const COMPONENT: &str = "org.a11y.atspi.Component";
@@ -161,7 +165,7 @@ fn frames(c: &Connection, pid: u32) -> Option<Vec<Ref>> {
 /// this process has one toplevel on the screen. The compositor pins its
 /// keyboard focus before this read and checks it again afterwards. Chrome
 /// under Wayland does not report ACTIVE on its AT-SPI frame.
-pub fn field_labels(address: &str, pid: u32, title: &str) -> Result<Vec<FieldLabel>, Refusal> {
+pub fn field_labels(address: &str, pid: u32, title: &str) -> Result<Fields, Refusal> {
     let c = a11y_at(address).ok_or(Refusal::AccessibilityUnavailable)?;
     let frames = frames(&c, pid).ok_or(Refusal::WindowUnidentified)?;
     let reports = frames
@@ -175,7 +179,7 @@ pub fn field_labels(address: &str, pid: u32, title: &str) -> Result<Vec<FieldLab
         .ok_or(Refusal::FieldReadFailed)?;
     let mut left = MAX_NODES;
     let selected = select_fill_frame(&reports, title, |index| focused_editor_under(&c, &frames[index], 0, &mut left).ok_or(Refusal::FieldReadFailed))?;
-    let mut fields = Vec::new();
+    let mut fields = Fields::default();
     field_labels_under(&c, &frames[selected], 0, &mut left, &mut fields).ok_or(Refusal::FieldReadFailed)?;
     Ok(fields)
 }
@@ -232,7 +236,73 @@ fn a_guarded_fill_requires_one_showing_frame_with_the_window_title() {
     assert_eq!(find(&hidden_match), Err(Refusal::WindowUnidentified));
 }
 
-fn field_labels_under(c: &Connection, node: &Ref, depth: usize, left: &mut usize, fields: &mut Vec<FieldLabel>) -> Option<()> {
+/// Chrome can name a field after an SVG's title inside its label. The
+/// screen tree uses the label's own text and skips the icon. Only read
+/// static text from a wrapping label on the same connection.
+fn wrapping_label(c: &Connection, node: &Ref, left: &mut usize, name: String) -> Option<String> {
+    const LABELLED_BY: u32 = 2;
+    let relations: Vec<(u32, Vec<Ref>)> = call(c, node, ACCESSIBLE, "GetRelationSet", &())?;
+    let mut labels = relations.iter().filter(|(kind, _)| *kind == LABELLED_BY).flat_map(|(_, refs)| refs);
+    let Some(label) = labels.next() else { return Some(name) };
+    if labels.next().is_some() || label.0 != node.0 || call::<String>(c, label, ACCESSIBLE, "GetRoleName", &())? != "label" {
+        return Some(name);
+    }
+    let children: Vec<Ref> = call(c, label, ACCESSIBLE, "GetChildren", &())?;
+    if !children.contains(node) {
+        return Some(name);
+    }
+    let mut words = Vec::new();
+    for child in children.iter().filter(|child| *child != node) {
+        *left = left.checked_sub(1)?;
+        if child.0 != node.0 {
+            return Some(name);
+        }
+        match call::<String>(c, child, ACCESSIBLE, "GetRoleName", &())?.as_str() {
+            "image" | "icon" => {}
+            "static" => words.push(property::<String>(c, child, ACCESSIBLE, "Name")?),
+            _ => return Some(name),
+        }
+    }
+    Some(words.join(" "))
+}
+
+/// Match the field that Chrome's screen tree names, using only the
+/// editor's AT-SPI metadata. A datalist changes its role to combo box.
+fn editor(c: &Connection, node: &Ref, focused: bool, left: &mut usize, fields: &mut Fields) -> Option<()> {
+    let kind: String = call(c, node, ACCESSIBLE, "GetRoleName", &())?;
+    let (mut role, _) = role(&kind);
+    if !matches!(role.as_str(), "TextInput" | "PasswordInput" | "MultilineTextInput" | "ComboBox") {
+        return Some(());
+    }
+    let attrs: HashMap<String, String> = call(c, node, ACCESSIBLE, "GetAttributes", &())?;
+    let attr = |key: &str| attrs.get(key).map(String::as_str).unwrap_or_default();
+    let input = attr("tag") == "input";
+    if role == "ComboBox" {
+        role = match (input, attr("text-input-type")) {
+            (true, "email" | "text" | "tel" | "url") => "TextInput".into(),
+            (true, "search") => "SearchInput".into(),
+            _ => return Some(()),
+        };
+    }
+    let mut name: String = property(c, node, ACCESSIBLE, "Name")?;
+    if focused && !name.trim().is_empty() {
+        fields.focused_name = Some(name.clone());
+    }
+    if input || attr("tag") == "textarea" {
+        let source = attr("name-from");
+        if source == "related-element" {
+            name = wrapping_label(c, node, left, name)?;
+        }
+        let placeholder = attr("placeholder").trim();
+        if (name.trim().is_empty() || source == "tooltip") && !placeholder.is_empty() {
+            name = placeholder.to_owned();
+        }
+    }
+    fields.labels.push(FieldLabel { role, name: (!name.is_empty()).then_some(name), focused });
+    Some(())
+}
+
+fn field_labels_under(c: &Connection, node: &Ref, depth: usize, left: &mut usize, fields: &mut Fields) -> Option<()> {
     if *left == 0 || depth > MAX_DEPTH {
         return None;
     }
@@ -242,12 +312,7 @@ fn field_labels_under(c: &Connection, node: &Ref, depth: usize, left: &mut usize
         return Some(());
     }
     if has(&states, state::EDITABLE) && has(&states, state::ENABLED) && has(&states, state::SENSITIVE) {
-        let name: String = call(c, node, ACCESSIBLE, "GetRoleName", &())?;
-        let (role, _) = role(&name);
-        if matches!(role.as_str(), "TextInput" | "PasswordInput" | "MultilineTextInput") {
-            let name = property::<String>(c, node, ACCESSIBLE, "Name")?;
-            fields.push(FieldLabel { role, name: (!name.is_empty()).then_some(name), focused: has(&states, state::FOCUSED) });
-        }
+        editor(c, node, has(&states, state::FOCUSED), left, fields)?;
     }
     for child in call::<Vec<Ref>>(c, node, ACCESSIBLE, "GetChildren", &())? {
         field_labels_under(c, &child, depth + 1, left, fields)?;

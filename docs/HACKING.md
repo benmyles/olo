@@ -47047,6 +47047,19 @@ in it is a fixture, a demo or a painted stand-in):
   answer `tree` and `click` even when the screen has no AT-SPI bus.
   Guarded fill needs the bus to check the field. Restart an Agent Screen
   if its fill report says its accessibility bus is unavailable.
+
+  For a Chrome page, give `--name` the field name shown by
+  `olo-screen tree`. The extension uses the first nonempty text from
+  `aria-labelledby`, `aria-label`, the control's labels, its placeholder
+  and its title, in that order. The helper checks the same field on
+  AT-SPI. It uses the editor's accessible name, reads the static text
+  of a wrapping label through its labelled-by relation, and uses the
+  editor's own placeholder ahead of a tooltip or an icon alone.
+  A text input with suggestions can appear as an editable combo box.
+  Its HTML tag and input type identify it as a text or search field.
+  Each editor counts once. Two matches still refuse the fill, even when
+  one has focus. The helper never matches a field by its value.
+
   A preview gives that person a one-use ticket
   for that screen. If you used Take Control to focus the field, choose
   Stop Controlling before filling. The daemon checks the pin before
@@ -47057,7 +47070,10 @@ in it is a fixture, a demo or a painted stand-in):
   locking or replacing the window ends the guard. A refusal exits `3`
   with a fixed reason and the count the compositor confirmed it
   dispatched. `--json` gives the reason code in `reason` and the count in
-  `confirmed`. A reader that receives an unfamiliar reason still records
+  `confirmed`. When a name search fails and the only focused editor has
+  a different AT-SPI name, `no_match` includes that name in
+  `focused_name`. Only the probe can report it. A reader that receives
+  an unfamiliar reason still records
   a refusal and keeps its confirmed count. When the compositor loses a
   reply, the last character's delivery is unknown. When the CLI loses the daemon's whole reply,
   `confirmed` is `null`. Older daemons, helpers and compositors refuse

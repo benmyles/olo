@@ -24730,6 +24730,9 @@ Give --window ID and a field to find with --name, --role or --match.
 No shown editable field matches.
 没有匹配的可见可编辑字段。
 
+No match. The accessibility bus names the focused field “{}”.
+没有匹配项。辅助功能总线将当前焦点所在的字段命名为“{}”。
+
 Focus an editable text field on the Agent Screen, then check again.
 请在智能体屏幕上将焦点移到可编辑的文本字段，然后重新检查。
 

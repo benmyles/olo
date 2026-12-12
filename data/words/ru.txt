@@ -25456,6 +25456,9 @@ Give --window ID and a field to find with --name, --role or --match.
 No shown editable field matches.
 Подходящее видимое поле для ввода не найдено.
 
+No match. The accessibility bus names the focused field “{}”.
+Совпадений нет. На шине специальных возможностей поле в фокусе называется «{}».
+
 Focus an editable text field on the Agent Screen, then check again.
 Переведите фокус на редактируемое текстовое поле на экране агента и проверьте его снова.
 

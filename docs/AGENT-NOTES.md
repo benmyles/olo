@@ -6663,10 +6663,18 @@ their host's"):
   reports the exact Wayland title on a SHOWING frame and reports a
   focused editable email input as `entry`. It serves those objects
   on the screen's own `olo-bus` even without `at-spi2-registryd` on
-  that bus. Set `OLO_TEST_SCREEN_BUNDLE` to the Agent Screens
+  that bus. An email field in a label containing only an icon
+  (2026-12-12) had an empty AT-SPI Name with an untitled SVG or
+  an empty-alt image. With a titled SVG it had the icon's title
+  and a LABELLED_BY relation to the wrapping label. Even a label
+  with visible text had an empty Name on the label itself. Its
+  static children carried the text. All three icon cases exposed
+  the field's placeholder in `GetAttributes`. A datalist changed
+  the role to `combo box` while keeping `tag=input` and
+  `text-input-type=email`. Set `OLO_TEST_SCREEN_BUNDLE` to the Agent Screens
   bundle's `bin` directory and `OLO_TEST_CHROME` to the Google
   Chrome executable to run
-  `jato test -p olo-screen --test screens_state_isolation headless_chrome_can_prove_the_focused_field_to_guarded_fill -- --ignored`.
+  `jato test -p olo-screen --test screens_state_isolation -- --ignored`.
 - **The dev server has no Google Chrome, but `tree.js`'s test pages run
   in any headless Chromium** (2026-11-24, a browser-testing tool's
   build in `~/.cache/ms-playwright/chromium-*/`, where there is one):

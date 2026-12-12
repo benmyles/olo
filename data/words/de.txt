@@ -24970,6 +24970,9 @@ Geben Sie --window ID und das gesuchte Feld mit --name, --role oder --match an.
 No shown editable field matches.
 Kein sichtbares, bearbeitbares Feld stimmt überein.
 
+No match. The accessibility bus names the focused field “{}”.
+Kein Treffer. Auf dem Barrierefreiheitsbus heißt das fokussierte Feld „{}“.
+
 Focus an editable text field on the Agent Screen, then check again.
 Wählen Sie ein bearbeitbares Textfeld auf dem Agenten-Bildschirm und prüfen Sie es erneut.
 

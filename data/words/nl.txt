@@ -24970,6 +24970,9 @@ Geef --window ID op en zoek het veld met --name, --role of --match.
 No shown editable field matches.
 Geen zichtbaar, bewerkbaar veld komt overeen.
 
+No match. The accessibility bus names the focused field “{}”.
+Geen overeenkomst. Op de toegankelijkheidsbus heet het veld met de focus ‘{}’.
+
 Focus an editable text field on the Agent Screen, then check again.
 Geef een bewerkbaar tekstveld op het agentscherm de focus en controleer het opnieuw.
 

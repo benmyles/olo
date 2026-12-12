@@ -24967,6 +24967,9 @@ Give --window ID and a field to find with --name, --role or --match.
 No shown editable field matches.
 दिख रहे संपादन योग्य फ़ील्ड में कोई मेल नहीं मिला।
 
+No match. The accessibility bus names the focused field “{}”.
+कोई मिलान नहीं मिला। सुलभता बस पर फ़ोकस वाले फ़ील्ड का नाम “{}” है।
+
 Focus an editable text field on the Agent Screen, then check again.
 एजेंट स्क्रीन पर किसी संपादन योग्य टेक्स्ट फ़ील्ड पर फ़ोकस करें, फिर दोबारा जाँचें।
 
