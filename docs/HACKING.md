@@ -10959,6 +10959,16 @@ Each item shows the keys the person has for it (`add_keys`:
 `shortcuts::keys_for` with the keyboard profile, as its platform writes
 them, sent on every settings change).
 
+Below them are Lock Screen, Log Out, Sleep, Restart and Shut Down.
+Restart and Shut Down ask first. Sleep loses nothing, so it asks logind
+to suspend at once, from a worker (`olo_system::power::suspend`; polkit
+may ask the person). With automatic locking on, app_server locks the
+screen before the computer sleeps, as for any other sleep ("The lock
+screen"). A refusal is logged. A test desktop shares the computer's system
+bus, so choosing Sleep there suspends the computer unless
+`DBUS_SYSTEM_BUS_ADDRESS` names a bus of the test's own
+(`apps/deskbar/tests/sleep.rs`).
+
 Every display has workspaces of its own (see "Workspaces, one set per
 display" below), and each Deskbar groups the applications as a
 BOutlineListView would group them, display by display (its own first),

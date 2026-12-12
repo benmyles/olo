@@ -30,6 +30,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Doctor used English commas in German](2026-12-17/112627-doctor-used-english-commas-in-german.png)
 
+### Sleep in the Olo menu
+
+*11:18* — Sleep sits between Log Out and Restart and asks logind to suspend. It isn't asked first, because sleeping loses nothing.
+
+![Sleep in the Olo menu](2026-12-17/111800-sleep-in-the-olo-menu.png)
+
 ### Counts and lock buttons in the kit
 
 *11:02* — The kit’s counts example shows a count beside a name, in a segment, in a menu field, on an icon and on a tab. The lock button is square: 24 points beside regular buttons and 20 beside small ones.

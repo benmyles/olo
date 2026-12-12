@@ -13,6 +13,16 @@ Each note: what to do, then why (what happened), then how to apply it.
 
 ## Running and testing
 
+- **A `tsession` keeps the computer's system bus.** Sleep, Restart and
+  Shut Down in a test desktop's Deskbar reach the real logind. Before a
+  session that opens the Olo menu, set `DBUS_SYSTEM_BUS_ADDRESS` to a socket of your own (a
+  missing one does for pictures) for `start` and every `run`
+  (2026-12-17, testing Sleep in the menu).
+- **A click right after `tsession run` can be lost.** A kit program's
+  widget tree lists a button before the first frame is on screen, and a
+  click sent then lands on the desktop behind. Wait for the frame itself
+  (`apps/deskbar/tests/sleep.py` waits for the bar in a screenshot).
+
 - **On NixOS, run `ui-lint` with Python that has Pillow.**
   `/usr/bin/python3` may not exist. Invoke `python3 tools/dev/ui-lint`;
   the lint starts `tsession` with that same interpreter.
