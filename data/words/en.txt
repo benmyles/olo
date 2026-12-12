@@ -2927,6 +2927,7 @@ Launch Lead Agent…
 Launch it only if you know where it came from. After that it opens without asking, until what it runs changes.
 Launch the project’s lead or open a terminal, and its fleet is charted here: who works on what, and what passes between them.
 Launch “{}”?
+Launch “{}” from “{}”?
 Launched lead agent {} (full permissions).
 Launched lead agent {}.
 Launcher
@@ -7100,6 +7101,7 @@ its session has ended.
 its shells have all ended
 its turn
 its updates are failing
+it’s a link, and its name comes from the launcher it leads to
 just now
 kache is stopped
 kache is stopped: builds go on uncached

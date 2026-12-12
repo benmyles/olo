@@ -8832,6 +8832,9 @@ Avvia l’agente principale del progetto o apri un terminale, e qui ne vedrai la
 Launch “{}”?
 Avviare “{}”?
 
+Launch “{}” from “{}”?
+Avviare “{}” da “{}”?
+
 Launched lead agent {} (full permissions).
 Agente principale {} avviato (permessi completi).
 
@@ -21391,6 +21394,9 @@ il suo turno
 
 its updates are failing
 i suoi aggiornamenti non riescono
+
+it’s a link, and its name comes from the launcher it leads to
+è un collegamento, e il suo nome viene dall’avviatore a cui porta
 
 just now
 proprio ora

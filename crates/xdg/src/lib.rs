@@ -9,6 +9,10 @@ use std::{
     sync::OnceLock,
 };
 
+#[cfg(test)]
+#[path = "../../../tools/dev/test_dir.rs"]
+mod test_dir;
+
 pub mod apps;
 pub mod chrome;
 pub mod cursors;

@@ -8785,6 +8785,9 @@ Launch the project’s lead or open a terminal, and its fleet is charted here: w
 Launch “{}”?
 「{}」を起動しますか？
 
+Launch “{}” from “{}”?
+「{1}」の「{0}」を起動しますか？
+
 Launched lead agent {} (full permissions).
 リードエージェント {} を起動しました（フル権限）。
 
@@ -21303,6 +21306,9 @@ its turn
 
 its updates are failing
 更新が失敗しています
+
+it’s a link, and its name comes from the launcher it leads to
+リンクのため、名前はリンク先のランチャーのものです
 
 just now
 たった今

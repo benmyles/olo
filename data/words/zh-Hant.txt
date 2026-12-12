@@ -8785,6 +8785,9 @@ Launch the project’s lead or open a terminal, and its fleet is charted here: w
 Launch “{}”?
 啟動「{}」？
 
+Launch “{}” from “{}”?
+啟動「{1}」中的「{0}」？
+
 Launched lead agent {} (full permissions).
 已啟動主導代理 {}（完整權限）。
 
@@ -21303,6 +21306,9 @@ its turn
 
 its updates are failing
 更新一直失敗
+
+it’s a link, and its name comes from the launcher it leads to
+它是連結，名稱來自它指向的啟動器
 
 just now
 剛剛

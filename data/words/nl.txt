@@ -8832,6 +8832,9 @@ Start de hoofdagent van het project of open een terminal, dan wordt de vloot hie
 Launch “{}”?
 ‘{}’ starten?
 
+Launch “{}” from “{}”?
+‘{}’ uit ‘{}’ starten?
+
 Launched lead agent {} (full permissions).
 Hoofdagent {} gestart (volledige rechten).
 
@@ -21391,6 +21394,9 @@ zijn beurt
 
 its updates are failing
 de updates mislukken
+
+it’s a link, and its name comes from the launcher it leads to
+het is een koppeling, en de naam komt van de starter waarnaar die leidt
 
 just now
 zojuist

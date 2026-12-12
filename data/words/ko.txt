@@ -8785,6 +8785,9 @@ Launch the project’s lead or open a terminal, and its fleet is charted here: w
 Launch “{}”?
 ‘{}’을(를) 실행할까요?
 
+Launch “{}” from “{}”?
+‘{1}’의 ‘{0}’을(를) 실행할까요?
+
 Launched lead agent {} (full permissions).
 리드 에이전트 {}을(를) 시작했습니다(전체 권한).
 
@@ -21303,6 +21306,9 @@ its turn
 
 its updates are failing
 업데이트가 실패하고 있음
+
+it’s a link, and its name comes from the launcher it leads to
+링크이므로 이름은 연결된 실행기의 이름을 따릅니다
 
 just now
 지금

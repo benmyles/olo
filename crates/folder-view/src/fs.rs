@@ -452,14 +452,16 @@ pub fn join_os(dir: &Path, name: &std::ffi::OsStr) -> PathBuf {
 }
 
 pub fn entry(path: &Path) -> Option<Entry> {
-    entry_checked(path).ok().flatten()
+    entry_checked(path, true).ok().flatten()
 }
 
 /// Fallible local/remote entry read used by strict listing verification so
 /// metadata I/O and permission errors (e.g. a mode-`0444` directory whose names
 /// can be enumerated without search permission) propagate instead of yielding
 /// an apparently empty directory.
-fn entry_checked(path: &Path) -> std::io::Result<Option<Entry>> {
+/// With `launchers`, a launcher's file is read (`launchers::read`): its
+/// name and icon, and whether its program is there.
+fn entry_checked(path: &Path, launchers: bool) -> std::io::Result<Option<Entry>> {
     if let Some(rex) = rex_path(path) {
         return Ok(crate::remote::stat(&rex).ok().and_then(|s| s.entry));
     }
@@ -488,9 +490,9 @@ fn entry_checked(path: &Path) -> std::io::Result<Option<Entry>> {
         .flatten()
         .map(|done| (done, olo_kit_base::files::expected_size(path)));
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "/".into());
-    // (A launcher is read as it is listed. It is a file of a few hundred
-    // bytes, and only a name ending in `.desktop` is read.)
-    let launcher = if is_dir || broken || downloading.is_some() { None } else { crate::launchers::read(path, &name) };
+    // (A launcher is read as it is listed, on the lister's worker: a file
+    // of a few hundred bytes, and only one named `….desktop`.)
+    let launcher = if !launchers || is_dir || broken || downloading.is_some() { None } else { crate::launchers::read(path) };
     Ok(Some(Entry {
         name,
         path: path.to_owned(),
@@ -604,17 +606,31 @@ pub fn list_counting(dir: &Path, hidden: bool, count: &std::sync::atomic::Atomic
         count.fetch_add(res.entries.len() as u64, std::sync::atomic::Ordering::Relaxed);
         return Ok(res.entries);
     }
-    list_local_entries(dir, hidden, count, None, false)
+    list_local_entries(dir, hidden, count, None, false, true)
+}
+
+/// [`list`] of a local folder with no launcher's file read: each listed
+/// as the file it is. For a list made on the UI thread (the desktop's),
+/// whose launchers a worker reads after.
+pub fn list_quick(dir: &Path, hidden: bool) -> std::io::Result<Vec<Entry>> {
+    list_local_entries(dir, hidden, &std::sync::atomic::AtomicU64::new(0), None, false, false)
 }
 
 /// List a local directory with per-entry cancellation checks and strict I/O
 /// error propagation (for inline address verification, where a partial read
 /// must not replace the currently shown folder).
 pub fn list_local_cancellable(dir: &Path, hidden: bool, count: &std::sync::atomic::AtomicU64, cancel: &std::sync::atomic::AtomicBool) -> std::io::Result<Vec<Entry>> {
-    list_local_entries(dir, hidden, count, Some(cancel), true)
+    list_local_entries(dir, hidden, count, Some(cancel), true, true)
 }
 
-fn list_local_entries(dir: &Path, hidden: bool, count: &std::sync::atomic::AtomicU64, cancel: Option<&std::sync::atomic::AtomicBool>, strict_errors: bool) -> std::io::Result<Vec<Entry>> {
+fn list_local_entries(
+    dir: &Path,
+    hidden: bool,
+    count: &std::sync::atomic::AtomicU64,
+    cancel: Option<&std::sync::atomic::AtomicBool>,
+    strict_errors: bool,
+    launchers: bool,
+) -> std::io::Result<Vec<Entry>> {
     if cancel.is_some_and(|c| c.load(std::sync::atomic::Ordering::Acquire)) {
         return Err(std::io::Error::new(std::io::ErrorKind::Interrupted, "cancelled"));
     }
@@ -634,7 +650,7 @@ fn list_local_entries(dir: &Path, hidden: bool, count: &std::sync::atomic::Atomi
         if !hidden && name.to_string_lossy().starts_with('.') {
             continue;
         }
-        let en = match entry_checked(&e.path()) {
+        let en = match entry_checked(&e.path(), launchers) {
             Ok(en) => en,
             Err(err) if strict_errors => return Err(err),
             Err(_) => None,
@@ -1220,13 +1236,14 @@ pub(crate) mod tests {
     /// "Broken Launcher". A text file named `.desktop` stays text.
     #[test]
     fn a_launcher_is_listed_as_the_application_it_starts() {
-        let dir = fresh_test_dir("olo-tracker-launchers-test");
+        let scratch = crate::test_dir::new("olo-tracker-launchers");
+        let dir = scratch.path();
         let app = "[Desktop Entry]\nType=Application\nName=Zeta Mail\nExec=/bin/sh --app-id=zeta\nIcon=no-such-icon-anywhere\n";
         std::fs::write(dir.join("chrome-zeta-Default.desktop"), app).unwrap();
         std::fs::write(dir.join("chrome-gone-Default.desktop"), app.replace("Zeta Mail", "Alpha Drive").replace("/bin/sh", "/nonexistent/chromium-browser.sh")).unwrap();
         std::fs::write(dir.join("notes.desktop"), "some text\n").unwrap();
         std::fs::write(dir.join("beta.txt"), "b").unwrap();
-        let mut all = list(&dir, false).unwrap();
+        let mut all = list(dir, false).unwrap();
         crate::model::sort_entries(&mut all, Some((crate::model::SortKey::Name, true)));
         let shown: Vec<_> = all.iter().map(|e| (e.label(), e.shown().kind.to_string(), crate::items::icon_of(e), e.faded())).collect();
         assert_eq!(
@@ -1239,7 +1256,8 @@ pub(crate) mod tests {
             ]
         );
         assert_eq!(opener_name(&all[3]), None, "it opens as itself, not in StyledEdit");
-        let _ = std::fs::remove_dir_all(&dir);
+        // Listed for the UI thread, none is read: each is the file it is.
+        assert!(list_quick(dir, false).unwrap().iter().all(|e| e.launcher.is_none()));
     }
 
     /// A link is what it points to; one whose target is gone says "Broken

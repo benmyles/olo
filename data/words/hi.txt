@@ -8832,6 +8832,9 @@ Launch the project’s lead or open a terminal, and its fleet is charted here: w
 Launch “{}”?
 “{}” लॉन्च करें?
 
+Launch “{}” from “{}”?
+“{1}” से “{0}” लॉन्च करें?
+
 Launched lead agent {} (full permissions).
 लीड एजेंट {} शुरू हुआ (पूर्ण अनुमतियाँ)।
 
@@ -21391,6 +21394,9 @@ its turn
 
 its updates are failing
 इसके अपडेट विफल हो रहे हैं
+
+it’s a link, and its name comes from the launcher it leads to
+यह एक लिंक है, और इसका नाम उस लॉन्चर से आता है जिस तक यह ले जाता है
 
 just now
 बस अभी

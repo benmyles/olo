@@ -8926,6 +8926,9 @@ Launch the project’s lead or open a terminal, and its fleet is charted here: w
 Launch “{}”?
 Запустить «{}»?
 
+Launch “{}” from “{}”?
+Запустить «{}» из «{}»?
+
 Launched lead agent {} (full permissions).
 Ведущий агент {} запущен (полные права).
 
@@ -21567,6 +21570,9 @@ its turn
 
 its updates are failing
 обновления не удаются
+
+it’s a link, and its name comes from the launcher it leads to
+это ссылка, и её имя берётся из ярлыка запуска, на который она указывает
 
 just now
 только что

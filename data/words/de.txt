@@ -8832,6 +8832,9 @@ Starten Sie den Leitagenten des Projekts oder öffnen Sie ein Terminal, dann wir
 Launch “{}”?
 „{}“ starten?
 
+Launch “{}” from “{}”?
+„{}“ aus „{}“ starten?
+
 Launched lead agent {} (full permissions).
 Leitagent {} gestartet (volle Rechte).
 
@@ -21391,6 +21394,9 @@ bis er an der Reihe ist
 
 its updates are failing
 Aktualisierungen schlagen fehl
+
+it’s a link, and its name comes from the launcher it leads to
+es ist ein Link, und sein Name kommt aus dem Starter, zu dem er führt
 
 just now
 gerade eben

@@ -202,7 +202,7 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ### Tracker: a launcher Olo can't vouch for
 
-*17:14* — Opening a launcher whose commands match no installed application shows what it runs and asks first. Launch keeps those commands, so it opens without asking after that.
+*17:14* — Opening a launcher, or one of its actions, whose command no installed application runs shows that command and asks first. Characters that don't show as themselves are escaped. Cancel is the default, so Return and Escape both cancel. Launch allows that one command once its program has started; the launcher's other commands still ask.
 
 ![Tracker: a launcher Olo can't vouch for](2026-12-11/171438-tracker-a-launcher-olo-can-t-vouch-for.png)
 

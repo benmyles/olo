@@ -94,6 +94,16 @@ pub enum ToHub {
         old: PathBuf,
         result: Result<PathBuf, String>,
     },
+    /// A `.desktop` file renamed on a worker (a launcher, its name): what
+    /// it was shown as, what was typed (`None` where typing again can't
+    /// help) and how it went.
+    Renamed {
+        win: Option<u64>,
+        old: PathBuf,
+        current: String,
+        again: Option<String>,
+        result: Result<PathBuf, String>,
+    },
     /// A step done there and then (a new folder, a paste, icons placed).
     Done(String, undo::Change),
     /// Quick Look's arrows: its window's selection a step on.
@@ -292,7 +302,7 @@ impl Hub {
         }
         olo_kit::stay_resident();
         let id = self.take_id();
-        let window = olo_kit::open_window(desktop::options(), move |_| Desktop::new(id, selected));
+        let window = olo_kit::open_window(desktop::options(), move |cx| Desktop::new(id, selected, cx));
         self.windows.push(Shown { id, win: Win::Desktop(window), path: None });
         self.sync_watches();
     }
@@ -545,12 +555,33 @@ impl Hub {
 
     /// Rename `p` to `name`; reports failures and returns the new path.
     /// A launcher shows its application's name, so renaming one changes
-    /// that name (`launchers::set_name`) and keeps the file's name.
+    /// that name (`launchers::set_name`) and keeps the file's name. Its
+    /// file is read and written on a worker, which says how it went
+    /// (`ToHub::Renamed`), as a `.desktop` file that isn't a launcher is
+    /// renamed there too.
     fn rename(&mut self, win: Option<u64>, p: &Path, name: &str) -> Option<PathBuf> {
-        let launcher = (!fs::is_remote(p)).then(|| fs::entry(p).and_then(|e| e.launcher)).flatten();
-        let current = launcher.as_ref().map_or_else(|| fs::leaf_name(p), |l| l.entry.name.clone());
+        let current = fs::leaf_name(p);
         let name = name.trim();
-        if name.is_empty() || name == current {
+        if name.is_empty() {
+            return None;
+        }
+        if launchers::may_be(p) {
+            let (old, typed) = (p.to_owned(), name.to_owned());
+            std::thread::spawn(move || {
+                // (A launcher that is a link refuses every name, so its
+                // name field isn't opened again.)
+                let (current, result, again) = match fs::entry(&old).and_then(|e| e.launcher) {
+                    Some(l) if l.entry.name == typed => return,
+                    Some(l) => (l.entry.name.clone(), launchers::set_name(&old, &typed).map(|()| old.clone()), !old.is_symlink()),
+                    None if fs::leaf_name(&old) == typed => return,
+                    None => (fs::leaf_name(&old), fs::rename(&old, &typed), true),
+                };
+                let again = again.then_some(typed);
+                to_hub(ToHub::Renamed { win, old, current, again, result: result.map_err(|e| e.to_string()) });
+            });
+            return None;
+        }
+        if name == current {
             return None;
         }
         if fs::is_remote(p) {
@@ -562,18 +593,22 @@ impl Hub {
             });
             return None;
         }
-        let r = match launcher {
-            Some(_) => launchers::set_name(p, name).map(|()| p.to_owned()),
-            None => fs::rename(p, name),
-        };
+        let r = fs::rename(p, name).map_err(|e| e.to_string());
+        self.renamed(win, p, &current, Some(name), r)
+    }
+
+    /// What renaming `old` (shown as `current`) came to: the new path, or
+    /// the failure said, then the name field open again with `again`, what
+    /// was typed, where it is given.
+    fn renamed(&mut self, win: Option<u64>, old: &Path, current: &str, again: Option<&str>, r: Result<PathBuf, String>) -> Option<PathBuf> {
         if let Ok(new) = &r
-            && new != p
+            && new != old
         {
             if let Some(d) = self.desktop() {
                 // A desktop icon keeps its place under its new name.
-                d.messenger().send(DesktopMsg::Renamed(vec![(p.to_owned(), new.clone())]));
+                d.messenger().send(DesktopMsg::Renamed(vec![(old.to_owned(), new.clone())]));
             }
-            self.done("Rename", undo::Change::Moved(vec![(p.to_owned(), new.clone())]));
+            self.done("Rename", undo::Change::Moved(vec![(old.to_owned(), new.clone())]));
         }
         self.reload_all();
         match r {
@@ -585,10 +620,10 @@ impl Hub {
                 // alert, not under it: the alert takes the keyboard, which
                 // ends an edit by taking its name, and the same failure
                 // was said twice.)
-                let again = win.and_then(|w| self.folder(w)).map(|f| f.messenger());
-                let (path, typed) = (p.to_owned(), name.to_owned());
+                let folder = win.and_then(|w| self.folder(w)).map(|f| f.messenger());
+                let again = again.map(|typed| (old.to_owned(), typed.to_owned()));
                 let _ = open_app_alert("Tracker", "warning", &olo_kit::tr!("Couldn’t rename “{}”: {}", current, e), &["OK"], move |_| {
-                    if let Some(folder) = &again {
+                    if let (Some(folder), Some((path, typed))) = (&folder, &again) {
                         folder.send(FolderMsg::EditNameAgain(path.clone(), typed.clone()));
                     }
                 });
@@ -1036,6 +1071,13 @@ impl Hub {
             ToHub::Asked(FolderAsk::GoTo(base)) => self.open_go_to(base),
             ToHub::Asked(FolderAsk::Rename { win, path, name }) => {
                 if let Some(new) = self.rename(win, &path, &name)
+                    && let Some(f) = win.and_then(|w| self.folder(w))
+                {
+                    f.messenger().send(FolderMsg::Select(vec![new]));
+                }
+            }
+            ToHub::Renamed { win, old, current, again, result } => {
+                if let Some(new) = self.renamed(win, &old, &current, again.as_deref(), result)
                     && let Some(f) = win.and_then(|w| self.folder(w))
                 {
                     f.messenger().send(FolderMsg::Select(vec![new]));

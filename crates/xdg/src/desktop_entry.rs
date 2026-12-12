@@ -65,8 +65,47 @@ pub fn parse_file(path: &Path) -> Option<DesktopEntry> {
     parse(path)
 }
 
+/// The largest desktop entry read, in bytes. The largest installed on
+/// the computer it was set on is 37 KB (KDE's Spectacle, with its name in
+/// every language); Chrome's web apps write about 1 KB.
+pub const LARGEST: u64 = 128 * 1024;
+
+/// The most actions an entry offers: those `Actions=` lists first. Chrome
+/// gives a web app up to 10, and KDE's Spectacle has 9.
+pub const MOST_ACTIONS: usize = 16;
+
+/// The text of the regular file at `path`, of at most `limit` bytes.
+/// Nothing else is opened (a FIFO named like one would hold its reader
+/// for good, a device can act on being opened), and the file is checked
+/// again once it is open. With `follow` false a link at `path` is
+/// refused (`ELOOP`), as a file that's to be written again must be.
+pub(crate) fn read_regular(path: &Path, follow: bool, limit: u64) -> std::io::Result<(std::fs::File, String)> {
+    use std::{io::Read as _, os::unix::fs::OpenOptionsExt as _};
+    let refuse = |why: &str| std::io::Error::new(std::io::ErrorKind::InvalidData, format!("{}: {why}", path.display()));
+    let meta = if follow { std::fs::metadata(path)? } else { std::fs::symlink_metadata(path)? };
+    if !meta.is_file() {
+        return Err(if meta.is_symlink() { std::io::Error::from_raw_os_error(libc::ELOOP) } else { refuse("not a regular file") });
+    }
+    let no_follow = if follow { 0 } else { libc::O_NOFOLLOW };
+    let file = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK | no_follow).open(path)?;
+    let meta = file.metadata()?;
+    if !meta.is_file() {
+        return Err(refuse("not a regular file"));
+    }
+    if meta.len() > limit {
+        return Err(refuse("too large"));
+    }
+    let mut bytes = Vec::with_capacity(meta.len() as usize);
+    (&file).take(limit + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > limit {
+        return Err(refuse("too large"));
+    }
+    let text = String::from_utf8(bytes).map_err(|_| refuse("not UTF-8"))?;
+    Ok((file, text))
+}
+
 pub(crate) fn parse(path: &Path) -> Option<DesktopEntry> {
-    let text = std::fs::read_to_string(path).ok()?;
+    let (_, text) = read_regular(path, true, LARGEST).ok()?;
     let lang = std::env::var("LANG").ok().and_then(|l| l.split(['.', '_']).next().map(str::to_owned));
     let mut e = DesktopEntry { id: path.file_stem()?.to_string_lossy().into_owned(), path: path.to_owned(), ..Default::default() };
     // The group a line is in: the entry's own, an action's (its index in
@@ -79,7 +118,10 @@ pub(crate) fn parse(path: &Path) -> Option<DesktopEntry> {
     let mut group = Group::Other;
     let mut localized_name = None;
     let mut listed: Vec<String> = Vec::new();
+    // Each action's group, the first of its id, and where it is in
+    // `actions` by its id.
     let mut actions: Vec<(EntryAction, Option<String>)> = Vec::new();
+    let mut action_at: HashMap<String, usize> = HashMap::new();
     let mut is_app = false;
     let mut hidden = false;
     let localized = |k: &str| lang.as_ref().is_some_and(|l| k.strip_prefix("Name[").and_then(|r| r.strip_suffix(']')) == Some(l.as_str()));
@@ -88,7 +130,9 @@ pub(crate) fn parse(path: &Path) -> Option<DesktopEntry> {
         if let Some(name) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
             group = match name.strip_prefix("Desktop Action ") {
                 _ if name == "Desktop Entry" => Group::Main,
+                Some(id) if action_at.contains_key(id) => Group::Other,
                 Some(id) => {
+                    action_at.insert(id.to_owned(), actions.len());
                     actions.push((EntryAction { id: id.to_owned(), ..Default::default() }, None));
                     Group::Action(actions.len() - 1)
                 }
@@ -132,18 +176,20 @@ pub(crate) fn parse(path: &Path) -> Option<DesktopEntry> {
     if let Some(n) = localized_name {
         e.name = n;
     }
-    // Those `Actions=` names, in its order, each said once with a name.
+    // Those `Actions=` names, in its order, each once, with a name and a
+    // command (one without has nothing to start, and Olo doesn't start
+    // programs over D-Bus), and no more than `MOST_ACTIONS`.
     for id in listed {
-        if e.actions.iter().any(|a| a.id == id) {
-            continue;
+        if e.actions.len() == MOST_ACTIONS {
+            break;
         }
-        if let Some((mut a, local)) = actions.iter().find(|(a, _)| a.id == id).cloned() {
-            if let Some(n) = local {
-                a.name = n;
-            }
-            if !a.name.is_empty() {
-                e.actions.push(a);
-            }
+        let Some(&i) = action_at.get(&id) else { continue };
+        let Some((mut a, local)) = actions.get_mut(i).map(std::mem::take) else { continue };
+        if let Some(n) = local {
+            a.name = n;
+        }
+        if !a.name.is_empty() && a.exec.as_deref().is_some_and(|x| !x.trim().is_empty()) {
+            e.actions.push(a);
         }
     }
     // Olo's own icon for a program it has one for (Chrome, Slack), over

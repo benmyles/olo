@@ -8832,6 +8832,9 @@ Lancez l’agent principal du projet ou ouvrez un terminal, et sa flotte est tra
 Launch “{}”?
 Lancer « {} » ?
 
+Launch “{}” from “{}”?
+Lancer « {} » de « {} » ?
+
 Launched lead agent {} (full permissions).
 Agent principal {} lancé (autorisations complètes).
 
@@ -21391,6 +21394,9 @@ son tour
 
 its updates are failing
 ses mises à jour échouent
+
+it’s a link, and its name comes from the launcher it leads to
+c’est un lien, et son nom vient du lanceur vers lequel il mène
 
 just now
 à l’instant

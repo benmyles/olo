@@ -8832,6 +8832,9 @@ Inicia el agente líder del proyecto o abre un terminal, y su flota se muestra a
 Launch “{}”?
 ¿Iniciar «{}»?
 
+Launch “{}” from “{}”?
+¿Iniciar «{}» de «{}»?
+
 Launched lead agent {} (full permissions).
 Agente líder {} iniciado (permisos completos).
 
@@ -21391,6 +21394,9 @@ su turno
 
 its updates are failing
 sus actualizaciones fallan
+
+it’s a link, and its name comes from the launcher it leads to
+es un enlace, y su nombre viene del lanzador al que lleva
 
 just now
 ahora mismo

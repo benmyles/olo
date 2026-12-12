@@ -8832,6 +8832,9 @@ Inicie o agente líder do projeto ou abra um terminal, e a frota aparece aqui: q
 Launch “{}”?
 Iniciar “{}”?
 
+Launch “{}” from “{}”?
+Iniciar “{}” de “{}”?
+
 Launched lead agent {} (full permissions).
 Agente líder {} iniciado (permissões totais).
 
@@ -21391,6 +21394,9 @@ a vez dele
 
 its updates are failing
 as atualizações estão falhando
+
+it’s a link, and its name comes from the launcher it leads to
+é um link, e o nome vem do lançador para o qual ele aponta
 
 just now
 agora mesmo
