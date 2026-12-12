@@ -6,9 +6,10 @@
 //! that handed its tabs over is listed: the one in front open, the
 //! others folded to their heading, each opened by its arrow.
 //!
-//! A tab's row shows its title, its group (the app's chip, then a bar of
-//! the group's colour beside its tabs) and a red dot while something in
-//! it is unread; the one each window shows sits recessed, in bold. A
+//! A tab's row shows its title and a red dot while something in it is
+//! unread; a group's chip heads its tabs. The tab each window shows sits
+//! recessed, in bold, tinted with its group's colour where the window
+//! tints it (`WindowTabs::tint`). A
 //! click shows it and brings its window forward; the middle button or
 //! its × closes it; the right button opens the app's own menu for it
 //! (`olo_kit_base::commands::TabDo::Menu`), fetched off the UI thread.
@@ -462,7 +463,6 @@ impl Deskbar {
     }
 }
 
-/// What of `r` shows in `area`, if any.
 /// A group's name as its chip fits in `room`: cut short with an
 /// ellipsis where whole it wouldn't (a Rex host's long name ran past
 /// Deskbar's edge).
@@ -480,6 +480,7 @@ fn fitted(name: &str, room: f32) -> SharedString {
     "\u{2026}".into()
 }
 
+/// What of `r` shows in `area`, if any.
 fn intersect(r: Bounds<Pixels>, area: Bounds<Pixels>) -> Option<Bounds<Pixels>> {
     let top = r.top().max(area.top());
     let bottom = r.bottom().min(area.bottom());

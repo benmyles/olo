@@ -751,8 +751,14 @@ impl<B: Backend + 'static> AnvilState<B> {
                 Reply::Ok
             }
             Request::SetWindowTabs { pid, surface, tabs } => {
-                // (A window not here, gone or not yet mapped: nothing to keep.)
-                self.set_window_tabs(pid, surface, tabs);
+                // Only a program can say what its own windows hold: the
+                // request's pid must be the one at the socket's other end.
+                if conn.peer_pid().and_then(|p| u32::try_from(p).ok()) == Some(pid) {
+                    // (A window not here, gone or not yet mapped: nothing to keep.)
+                    self.set_window_tabs(pid, surface, tabs);
+                } else {
+                    tracing::info!(pid, by = %conn.peer(), "refused another program's window tabs");
+                }
                 Reply::Ok
             }
             Request::SetOnTop { id, on } => match self.window_by_id(id) {

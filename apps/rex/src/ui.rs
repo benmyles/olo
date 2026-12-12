@@ -3430,10 +3430,6 @@ impl RexWindow {
         cx.invalidate();
     }
 
-    /// The tab to show when the top-level tab `top` of `sess` is chosen
-    /// (its tab clicked, its number's key, Next and Previous Tab): the
-    /// one last shown under it, a child tab of its; `top` itself where
-    /// that is gone, and where `top` is the tab in front already.
     /// The top-level tabs of `sess` on `hk` as its strip shows them
     /// (native child subagent tabs nest under their parent's tree
     /// button), each tab's id, what choosing it shows, and the one in
@@ -3600,6 +3596,10 @@ impl RexWindow {
             .to_deskbar(cx, true);
     }
 
+    /// The tab to show when the top-level tab `top` of `sess` is chosen
+    /// (its tab clicked, its number's key, Next and Previous Tab): the
+    /// one last shown under it, a child tab of its; `top` itself where
+    /// that is gone, and where `top` is the tab in front already.
     fn tab_to_show(&self, st: &crate::hub::HubState, hk: &str, sess: &olo_rex_client::SessionView, top: &str, live: &HashSet<String>) -> String {
         let in_front = sess.active_window_id.as_deref().is_some_and(|id| st.subagents.root_ancestor(hk, &sess.session_id, id, live) == top);
         self.went.chosen(hk, &sess.session_id, top, in_front, |w| live.contains(w) && st.subagents.root_ancestor(hk, &sess.session_id, w, live) == top)

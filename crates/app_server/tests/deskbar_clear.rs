@@ -644,7 +644,8 @@ fn a_windows_tabs_are_listed_for_deskbar_until_taken_back() {
         tint: true,
     };
 
-    // Another program can't say what this window holds.
+    // Another program can't say what this window holds (here, a request
+    // naming a pid other than the sender's own).
     assert!(matches!(server.request(&Request::SetWindowTabs { pid: pid + 1, surface, tabs: Some(tabs.clone()) }), Reply::Ok));
     for _ in 0..10 {
         w.pump();

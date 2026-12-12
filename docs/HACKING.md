@@ -2201,7 +2201,8 @@ strip along the top never moves.
   pid, surface, tabs }` (`widgets::deskbar_tabs`) only when the list
   changed, from a thread of its own that sends the latest list of each
   window after a 30 ms pause, so a burst is one request. app_server
-  keeps it on the window (`WindowMeta::tabs`) and puts it in
+  takes it only from the program it names (the pid at the socket's
+  other end, `SO_PEERCRED`) and keeps it on the window (`WindowMeta::tabs`) and puts it in
   `WindowInfo::tabs`, which `WindowsChanged` carries to Deskbar and
   `list_windows` gives agents: `WindowTabs { version, active, tabs,
   groups, new_tab, tint }`, each `WindowTab { title, status, group, unread,
@@ -2209,8 +2210,10 @@ strip along the top never moves.
   look showing. What was handed over is kept in the window's
   `window_state`, which goes with the window, so a later window given
   the same surface id starts afresh. After app_server restarts, the
-  settings watch fires again and every window sends its list again, at
-  once and 2 s later, when its window is surely back.
+  settings watch connects again and hands over the same settings as
+  before; then every window sends its list again, at once and 2 s
+  later, when its window is surely back. A real change of the settings
+  comes different and sends nothing.
 - **What comes back.** Deskbar, or an agent, asks the app on its
   commands socket: `{"tab":{"surface":S,"version":V,"index":I,"do":
   "show"|"close"|"menu"|"new"}}` (`commands::tab`). The kit gives the

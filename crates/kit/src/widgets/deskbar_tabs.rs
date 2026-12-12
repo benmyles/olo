@@ -205,16 +205,19 @@ fn send(surface: u32, tabs: Option<WindowTabs>) {
 /// Once, at the first hand-over: when app_server restarts, every window
 /// hands its tabs over again, now and once more a moment later, when its
 /// windows are surely back. The settings watch is what hears of a
-/// restart; it fires on any change of the settings too, which sends the
-/// same lists again (app_server keeps them as they are and tells nobody).
+/// restart: once connected again it hands over the settings as they are,
+/// the same as last time. A real change of the settings comes different,
+/// and sends nothing (an app_server that restarts with other settings
+/// than it had is told at the window's next change).
 fn watch_restarts() {
     static WATCHING: OnceLock<()> = OnceLock::new();
     WATCHING.get_or_init(|| {
-        let first = std::sync::atomic::AtomicBool::new(true);
-        olo_kit_base::settings::watch(move |_| {
+        let last: Mutex<Option<olo_protocol::Settings>> = Mutex::new(None);
+        olo_kit_base::settings::watch(move |now| {
+            let before = last.lock().unwrap_or_else(|e| e.into_inner()).replace(now.clone());
             // (The first call is the settings as they are now: nothing
-            // forgotten yet.)
-            if first.swap(false, Ordering::Relaxed) {
+            // forgotten yet. A different one is a change, not a restart.)
+            if before.as_ref() != Some(&now) {
                 return;
             }
             for wait in [Duration::ZERO, Duration::from_secs(2)] {
