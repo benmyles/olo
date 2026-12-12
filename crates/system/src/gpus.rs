@@ -131,9 +131,22 @@ pub fn pci_name(vendor: u16, device: u16) -> Option<String> {
     if let Some((_, name)) = names.iter().find(|(id, _)| *id == (vendor, device)) {
         return name.clone();
     }
-    let name = ["/usr/share/hwdata/pci.ids", "/usr/share/misc/pci.ids", "/usr/share/pci.ids"].iter().map(read).find(|t| !t.is_empty()).and_then(|db| model_in(&db, vendor, device));
+    let name = pci_ids_paths(&olo_xdg::xdg_data_dirs()).iter().map(read).find(|t| !t.is_empty()).and_then(|db| model_in(&db, vendor, device));
     names.push(((vendor, device), name.clone()));
     name
+}
+
+/// Where the PCI ID database may be: hwdata's, pciutils' or its own, in
+/// each data directory (a distribution that keeps them outside /usr/share,
+/// as NixOS does, names it in `XDG_DATA_DIRS`), and always /usr/share's.
+fn pci_ids_paths(data: &[PathBuf]) -> Vec<PathBuf> {
+    let mut paths: Vec<PathBuf> = data.iter().flat_map(|base| ["hwdata/pci.ids", "misc/pci.ids", "pci.ids"].map(|f| base.join(f))).collect();
+    for usual in ["/usr/share/hwdata/pci.ids", "/usr/share/misc/pci.ids", "/usr/share/pci.ids"].map(PathBuf::from) {
+        if !paths.contains(&usual) {
+            paths.push(usual);
+        }
+    }
+    paths
 }
 
 fn model_in(db: &str, vendor: u16, device: u16) -> Option<String> {
@@ -236,6 +249,18 @@ fn xe_max_priority_in(answer: &[u64]) -> Option<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pci_ids_in_every_data_directory() {
+        // NixOS keeps hwdata's database in the system profile, which
+        // XDG_DATA_DIRS names.
+        let data = ["/home/a/.local/share", "/run/current-system/sw/share"].map(PathBuf::from);
+        let paths = pci_ids_paths(&data);
+        assert!(paths.contains(&PathBuf::from("/run/current-system/sw/share/hwdata/pci.ids")));
+        assert!(paths.ends_with(&["/usr/share/hwdata/pci.ids", "/usr/share/misc/pci.ids", "/usr/share/pci.ids"].map(PathBuf::from)));
+        let usual = ["/usr/share".into()];
+        assert_eq!(pci_ids_paths(&usual).len(), 3);
+    }
 
     #[test]
     fn the_drivers_word_on_priority() {
