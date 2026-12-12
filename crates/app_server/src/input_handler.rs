@@ -137,6 +137,41 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             }
             return KeyAction::None;
         }
+        // An ASUS laptop's own keyboard: its display, camera and ASUS keys
+        // (asus_keys.rs).
+        let pressed = evt.state() == KeyState::Pressed;
+        match self.asus_rows.route(|| evt.device().id(), key, pressed, Event::time(&evt).micros()) {
+            crate::asus_keys::Route::Pass => {}
+            crate::asus_keys::Route::Swallow => return KeyAction::None,
+            crate::asus_keys::Route::Display => {
+                // (The firmware's Super is let go now, not a tap: no
+                // palette; its own release later is taken. Let go as it
+                // was pressed: Alt, where this keyboard's Alt and Super
+                // change places.)
+                self.keymap.command_used();
+                let held = self.as_swapped(&evt.device().name(), crate::asus_keys::KEY_LEFTMETA);
+                let _ = self.physical_key(held, false, Event::time(&evt));
+                self.spawn_program("olo-preferences", &["display"]);
+                return KeyAction::None;
+            }
+            crate::asus_keys::Route::Camera => {
+                let device = evt.device().id();
+                self.asus_rows.release(&device);
+                // (Olo Doctor's rule may have come since the keyboard did:
+                // the presses after this one are read there.)
+                self.asus_rows.read_again(&device);
+                self.camera_key();
+                return KeyAction::None;
+            }
+            crate::asus_keys::Route::CameraHeld => {
+                self.asus_rows.release(&evt.device().id());
+                return KeyAction::None;
+            }
+            crate::asus_keys::Route::Control => {
+                self.spawn_program("olo-preferences", &["power"]);
+                return KeyAction::None;
+            }
+        }
         // A keyboard with Apple's row (a Magic Keyboard, a MacBook's own):
         // its top row (F-keys first, if chosen for it), its Do Not
         // Disturb key, its Globe key alone (apple_keys.rs).
@@ -169,10 +204,17 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         };
         // A keyboard whose Alt and Super change places (its own setting:
         // a PC keyboard's, not an Apple one's on the same computer).
-        let swap = &self.settings.keyboard.swap_alt_super;
-        let key = if !swap.is_empty() && matches!(key, 56 | 100 | 125 | 126) && swap.contains(&evt.device().name()) { crate::keymap::swap_alt_super(key) } else { key };
+        let key = self.as_swapped(&evt.device().name(), key);
         let pressed = evt.state() == KeyState::Pressed;
         self.physical_key(key, pressed, Event::time(&evt))
+    }
+
+    /// `key` from the keyboard named `device` as Olo takes it: Alt for
+    /// Super and Super for Alt where that keyboard's change places
+    /// (`KeyboardSettings::swap_alt_super`).
+    fn as_swapped(&self, device: &str, key: u32) -> u32 {
+        let swap = &self.settings.keyboard.swap_alt_super;
+        if !swap.is_empty() && matches!(key, 56 | 100 | 125 | 126) && swap.iter().any(|d| d == device) { crate::keymap::swap_alt_super(key) } else { key }
     }
 
     /// A ring where the pointer is, when clicks are shown (`showing`).
@@ -1738,6 +1780,13 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         {
             info!(name = device.name(), "a keyboard with Apple's top row: its Do Not Disturb key is Olo's");
         }
+        if device.has_capability(DeviceCapability::Keyboard)
+            && let Some((_, vendor)) = device.usb_id()
+            && self.asus_rows.add(device.id(), &device.name(), vendor)
+        {
+            info!(name = device.name(), "an ASUS laptop's keyboard: its display, camera and ASUS keys are Olo's");
+            self.read_asus_keys(device.id(), device.syspath());
+        }
         let dh = &self.display_handle;
         if device.has_capability(DeviceCapability::TabletTool) {
             self.seat.tablet_seat().add_wp_tablet(dh, &TabletDescriptor::from(&device));
@@ -1746,6 +1795,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
 
     fn on_device_removed<B: InputBackend>(&mut self, device: B::Device) {
         self.apple_rows.remove(|| device.id());
+        self.asus_rows.remove(|| device.id());
         if device.has_capability(DeviceCapability::TabletTool) {
             let tablet_seat = self.seat.tablet_seat();
 

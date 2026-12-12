@@ -2897,6 +2897,21 @@ Came from:
 Camera
 कैमरा
 
+Camera key failed
+कैमरा कुंजी विफल रही
+
+Camera off
+कैमरा बंद
+
+Camera on
+कैमरा चालू
+
+Camera still off
+कैमरा अब भी बंद है
+
+Camera still on
+कैमरा अब भी चालू है
+
 Can't make {}: {}
 {} नहीं बना सके: {}
 
@@ -7843,6 +7858,9 @@ Install just
 Install olo-armadad and the “oa” command
 olo-armadad और “oa” कमांड इंस्टॉल करें
 
+Install the Helper
+सहायक इंस्टॉल करें
+
 Install the Helper…
 सहायक इंस्टॉल करें…
 
@@ -8188,11 +8206,29 @@ Moving the Vault
 New items are shared with this project’s agents.
 नए आइटम प्रोजेक्ट के एजेंटों के साथ साझा होते हैं।
 
+No app can use it
+कोई ऐप इसका उपयोग नहीं कर सकता
+
+Olo Doctor sets up this key
+Olo Doctor इस कुंजी को सेट करता है
+
+Olo couldn’t read the cameras
+Olo कैमरे नहीं पढ़ सका
+
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 Olo आपका Chrome का चुनाव सहेज नहीं सका। फिर कोशिश करें या «Olo की अपनी डाउनलोड करें» चुनें।
 
 Olo saved your choice but couldn’t start the installed Chrome.
 Olo ने आपका चुनाव सहेज लिया, लेकिन इंस्टॉल किया हुआ Chrome नहीं चला सका।
+
+Olo's camera key helper is out of date
+Olo का कैमरा कुंजी सहायक पुराना है
+
+Olo's helper is installed (olo-camera@.service): off, no program can open the built-in camera.
+Olo का सहायक इंस्टॉल है (olo-camera@.service): बंद होने पर कोई प्रोग्राम अंतर्निहित कैमरा नहीं खोल सकता।
+
+Olo’s helper couldn’t switch it
+Olo का सहायक इसे बदल नहीं सका
 
 Remove Items
 आइटम हटाएँ
@@ -8226,6 +8262,15 @@ Share with project’s agents
 
 The Vault service and its passwords and keys stay on this host.
 तिजोरी सेवा, उसके पासवर्ड और कुंजियाँ इस होस्ट पर बने रहेंगे।
+
+The camera key can turn the camera off
+कैमरा कुंजी कैमरा बंद कर सकती है
+
+The camera key can't turn the camera off
+कैमरा कुंजी कैमरा बंद नहीं कर सकती
+
+The keyboard's camera key can turn the built-in camera off for every program at once, so that none can open it until you press the key again (its infrared camera too, so Face unlock waits). The kernel does it, which only the administrator can ask for. The fix installs olo-camera-switch, olo-camera@.service, which runs it, and a polkit rule that lets the person at the computer start that service and nothing else. On an ASUS ProArt PX13 it also gives the session the keyboard's ASUS keys (72-olo-asus-keys.rules), where the camera key's presses after the first are; the keys you type on stay the system's.
+कीबोर्ड की कैमरा कुंजी अंतर्निहित कैमरे को एक साथ हर प्रोग्राम के लिए बंद कर सकती है, ताकि जब तक आप कुंजी फिर से न दबाएँ, कोई उसे खोल न सके (उसका इन्फ्रारेड कैमरा भी, इसलिए फ़ेस अनलॉक रुका रहता है)। यह काम कर्नेल करता है, और केवल व्यवस्थापक ही इसके लिए कह सकता है। सुधार olo-camera-switch, उसे चलाने वाली olo-camera@.service, और एक polkit नियम इंस्टॉल करता है जो कंप्यूटर के सामने बैठे व्यक्ति को केवल वह सेवा शुरू करने देता है। ASUS ProArt PX13 पर यह सत्र को कीबोर्ड की ASUS कुंजियाँ भी देता है (72-olo-asus-keys.rules), जहाँ पहली बार के बाद कैमरा कुंजी के दबाव आते हैं; जिन कुंजियों पर आप टाइप करते हैं वे सिस्टम की ही रहती हैं।
 
 The provider account selection will be cleared.
 प्रदाता के खाते का चयन हट जाएगा।
@@ -19346,6 +19391,9 @@ Update it to see its files.
 
 Update olo-armadad and the “oa” command
 olo-armadad और “oa” कमांड अपडेट करें
+
+Update the Helper
+सहायक अपडेट करें
 
 Update the Vault service to match this host’s Armada daemon.
 तिजोरी सेवा को इस होस्ट के Armada डेमन के संस्करण में अपडेट करें।

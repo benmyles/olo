@@ -2897,6 +2897,21 @@ Provenienza:
 Camera
 Fotocamera
 
+Camera key failed
+Tasto fotocamera non riuscito
+
+Camera off
+Fotocamera disattivata
+
+Camera on
+Fotocamera attivata
+
+Camera still off
+Fotocamera ancora disattivata
+
+Camera still on
+Fotocamera ancora attivata
+
 Can't make {}: {}
 Impossibile creare {}: {}
 
@@ -7843,6 +7858,9 @@ Installa solo
 Install olo-armadad and the “oa” command
 Installa olo-armadad e il comando «oa»
 
+Install the Helper
+Installa l’assistente
+
 Install the Helper…
 Installa componente ausiliario…
 
@@ -8188,11 +8206,29 @@ Spostamento della cassaforte
 New items are shared with this project’s agents.
 I nuovi elementi sono condivisi con gli agenti del progetto.
 
+No app can use it
+Nessuna app può usarla
+
+Olo Doctor sets up this key
+Olo Doctor configura questo tasto
+
+Olo couldn’t read the cameras
+Olo non è riuscito a leggere le fotocamere
+
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 Olo non è riuscito a salvare la tua scelta di Chrome. Riprova o scegli «Scarica quella di Olo».
 
 Olo saved your choice but couldn’t start the installed Chrome.
 Olo ha salvato la tua scelta, ma non è riuscito ad avviare il Chrome installato.
+
+Olo's camera key helper is out of date
+L’assistente di Olo per il tasto fotocamera non è aggiornato
+
+Olo's helper is installed (olo-camera@.service): off, no program can open the built-in camera.
+L’assistente di Olo è installato (olo-camera@.service): da disattivata, nessun programma può aprire la fotocamera integrata.
+
+Olo’s helper couldn’t switch it
+L’assistente di Olo non è riuscito a cambiarla
 
 Remove Items
 Rimuovi elementi
@@ -8226,6 +8262,15 @@ Condividi con gli agenti del progetto
 
 The Vault service and its passwords and keys stay on this host.
 Il servizio della cassaforte, le password e le chiavi restano su questo host.
+
+The camera key can turn the camera off
+Il tasto fotocamera può disattivare la fotocamera
+
+The camera key can't turn the camera off
+Il tasto fotocamera non può disattivare la fotocamera
+
+The keyboard's camera key can turn the built-in camera off for every program at once, so that none can open it until you press the key again (its infrared camera too, so Face unlock waits). The kernel does it, which only the administrator can ask for. The fix installs olo-camera-switch, olo-camera@.service, which runs it, and a polkit rule that lets the person at the computer start that service and nothing else. On an ASUS ProArt PX13 it also gives the session the keyboard's ASUS keys (72-olo-asus-keys.rules), where the camera key's presses after the first are; the keys you type on stay the system's.
+Il tasto fotocamera della tastiera può disattivare la fotocamera integrata per tutti i programmi insieme, così che nessuno possa aprirla finché non premi di nuovo il tasto (anche la sua fotocamera a infrarossi, quindi lo sblocco con il volto aspetta). Lo fa il kernel, e solo l’amministratore può chiederglielo. La correzione installa olo-camera-switch, olo-camera@.service, che lo esegue, e una regola polkit che consente alla persona al computer di avviare quel servizio e nient’altro. Su un ASUS ProArt PX13 dà anche alla sessione i tasti ASUS della tastiera (72-olo-asus-keys.rules), da cui arrivano le pressioni del tasto fotocamera dopo la prima; i tasti su cui scrivi restano al sistema.
 
 The provider account selection will be cleared.
 La selezione dell’account del fornitore verrà annullata.
@@ -19346,6 +19391,9 @@ Aggiornalo per vederne i file.
 
 Update olo-armadad and the “oa” command
 Aggiorna olo-armadad e il comando «oa»
+
+Update the Helper
+Aggiorna l’assistente
 
 Update the Vault service to match this host’s Armada daemon.
 Aggiorna il servizio della cassaforte alla versione del demone Armada di questo host.

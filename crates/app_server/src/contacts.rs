@@ -105,7 +105,13 @@ impl smithay::reexports::input::LibinputInterface for Interface {
                 answered.recv().map_err(|_| libc::ENODEV)??
             }
         };
-        if (name(&fd).is_some_and(|n| crate::touch_filter::DEVICES.iter().any(|d| n.contains(d))) || is_touchpad(&fd))
+        let device = name(&fd);
+        // (An ASUS laptop's keyboard: its stuck camera key let go of
+        // through it, asus_keys.rs.)
+        if let Some(n) = &device {
+            crate::asus_keys::opened(path, n, &fd);
+        }
+        if (device.is_some_and(|n| crate::touch_filter::DEVICES.iter().any(|d| n.contains(d))) || is_touchpad(&fd))
             && let Ok(copy) = fd.try_clone()
         {
             self.open.insert(fd.as_raw_fd(), path.to_owned());
@@ -115,6 +121,7 @@ impl smithay::reexports::input::LibinputInterface for Interface {
     }
 
     fn close_restricted(&mut self, fd: OwnedFd) {
+        crate::asus_keys::closed(fd.as_raw_fd());
         if let Some(path) = self.open.remove(&fd.as_raw_fd()) {
             let _ = self.pads.send(Pad::Closed(path));
         }

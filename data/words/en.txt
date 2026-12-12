@@ -960,6 +960,11 @@ Calling…
 Calls
 Came from:
 Camera
+Camera key failed
+Camera off
+Camera on
+Camera still off
+Camera still on
 Can't make {}: {}
 Can't move it: {}
 Can't remove {}: {}
@@ -2598,6 +2603,7 @@ Install brush and make it olo-agent-armada’s shell
 Install from:
 Install just
 Install olo-armadad and the “oa” command
+Install the Helper
 Install the Helper…
 Install the Rule
 Install the Vault service again if it doesn’t start.
@@ -2713,8 +2719,14 @@ Its harness says it is in this one
 Launch options to remove · {}
 Moving the Vault
 New items are shared with this project’s agents.
+No app can use it
+Olo Doctor sets up this key
+Olo couldn’t read the cameras
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 Olo saved your choice but couldn’t start the installed Chrome.
+Olo's camera key helper is out of date
+Olo's helper is installed (olo-camera@.service): off, no program can open the built-in camera.
+Olo’s helper couldn’t switch it
 Remove Items
 Remove Items…
 Remove the olo-agent-armada account, its home and the Vault
@@ -2726,6 +2738,9 @@ Setting up the Vault service…
 Share For
 Share with project’s agents
 The Vault service and its passwords and keys stay on this host.
+The camera key can turn the camera off
+The camera key can't turn the camera off
+The keyboard's camera key can turn the built-in camera off for every program at once, so that none can open it until you press the key again (its infrared camera too, so Face unlock waits). The kernel does it, which only the administrator can ask for. The fix installs olo-camera-switch, olo-camera@.service, which runs it, and a polkit rule that lets the person at the computer start that service and nothing else. On an ASUS ProArt PX13 it also gives the session the keyboard's ASUS keys (72-olo-asus-keys.rules), where the camera key's presses after the first are; the keys you type on stay the system's.
 The provider account selection will be cleared.
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 Its id, for oa, is made from its name.
@@ -6422,6 +6437,7 @@ Update hands over to the new one: nothing it’s answering is cut.
 Update installs it, with Rex’s installer.
 Update it to see its files.
 Update olo-armadad and the “oa” command
+Update the Helper
 Update the Vault service to match this host’s Armada daemon.
 Update the power service in Olo Doctor to use these policies.
 Update this host: {}

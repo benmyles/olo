@@ -125,6 +125,11 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *00:07* — With two screens connected, Preferences labels the menu “Verwenden als”. The selected display extends the desktop and has touch enabled.
 
 ![Display shows the use of a second screen in German](2026-12-12/000729-display-shows-the-use-of-a-second-screen-in-germ.png)
+### The camera key's indicator
+
+*00:18* — An ASUS ProArt PX13's camera key (F10) now turns the built-in cameras off for every program, through a helper Olo Doctor installs. The indicator says Camera off or Camera on. It says Camera still on (or off) with a pointer to Olo Doctor where the helper isn't installed, Camera still on (or off) where the helper ran and a camera didn't switch, and Camera key failed where the cameras couldn't be read. Its keyboard light key, which the kernel handles, now shows the keyboard light indicator too. Every state in light, dark and night, at 1×, 1.5× and 2×.
+
+![The camera key's indicator](2026-12-12/001828-the-camera-key-s-indicator.png)
 
 ## 2026-12-11
 

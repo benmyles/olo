@@ -2884,6 +2884,21 @@ Came from:
 Camera
 カメラ
 
+Camera key failed
+カメラキーが失敗しました
+
+Camera off
+カメラ オフ
+
+Camera on
+カメラ オン
+
+Camera still off
+カメラはオフのまま
+
+Camera still on
+カメラはオンのまま
+
 Can't make {}: {}
 {}を作成できません：{}
 
@@ -7798,6 +7813,9 @@ Install just
 Install olo-armadad and the “oa” command
 olo-armadad と “oa” コマンドをインストール
 
+Install the Helper
+ヘルパーをインストール
+
 Install the Helper…
 補助プログラムをインストール…
 
@@ -8143,11 +8161,29 @@ Moving the Vault
 New items are shared with this project’s agents.
 新しい項目はプロジェクトのエージェントと共有されます。
 
+No app can use it
+どのアプリも使えません
+
+Olo Doctor sets up this key
+このキーは Olo Doctor で設定します
+
+Olo couldn’t read the cameras
+Olo はカメラを読み取れませんでした
+
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 起動するChromeの選択を保存できませんでした。もう一度試すか、「Olo独自のものをダウンロード」を選んでください。
 
 Olo saved your choice but couldn’t start the installed Chrome.
 選択を保存しましたが、インストール済みのChromeを起動できませんでした。
+
+Olo's camera key helper is out of date
+Olo のカメラキー用ヘルパーが古くなっています
+
+Olo's helper is installed (olo-camera@.service): off, no program can open the built-in camera.
+Olo のヘルパーがインストールされています (olo-camera@.service)。オフの間は、どのプログラムも内蔵カメラを開けません。
+
+Olo’s helper couldn’t switch it
+Olo のヘルパーが切り替えられませんでした
 
 Remove Items
 項目を削除
@@ -8181,6 +8217,15 @@ Share with project’s agents
 
 The Vault service and its passwords and keys stay on this host.
 保管庫サービスと保管庫内のパスワードと鍵はこのホストに残ります。
+
+The camera key can turn the camera off
+カメラキーでカメラをオフにできます
+
+The camera key can't turn the camera off
+カメラキーでカメラをオフにできません
+
+The keyboard's camera key can turn the built-in camera off for every program at once, so that none can open it until you press the key again (its infrared camera too, so Face unlock waits). The kernel does it, which only the administrator can ask for. The fix installs olo-camera-switch, olo-camera@.service, which runs it, and a polkit rule that lets the person at the computer start that service and nothing else. On an ASUS ProArt PX13 it also gives the session the keyboard's ASUS keys (72-olo-asus-keys.rules), where the camera key's presses after the first are; the keys you type on stay the system's.
+キーボードのカメラキーで、内蔵カメラをすべてのプログラムに対して一度にオフにできます。もう一度キーを押すまで、どのプログラムも開けません（赤外線カメラも同様なので、顔認証も待機します）。これはカーネルが行い、管理者だけが依頼できます。修正では olo-camera-switch、それを実行する olo-camera@.service、そしてコンピューターの前にいる人がそのサービスだけを開始できる polkit ルールをインストールします。ASUS ProArt PX13 では、キーボードの ASUS キー (72-olo-asus-keys.rules) もセッションに渡します。2 回目以降のカメラキーの押下はここから届きます。入力に使うキーはシステムのままです。
 
 The provider account selection will be cleared.
 プロバイダーのアカウントの選択が解除されます。
@@ -19269,6 +19314,9 @@ Update it to see its files.
 
 Update olo-armadad and the “oa” command
 olo-armadad と “oa” コマンドを更新
+
+Update the Helper
+ヘルパーを更新
 
 Update the Vault service to match this host’s Armada daemon.
 保管庫サービスをこのホストの Armada デーモンと同じバージョンに更新してください。

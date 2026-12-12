@@ -2923,6 +2923,21 @@ Came from:
 Camera
 Камера
 
+Camera key failed
+Клавиша камеры не сработала
+
+Camera off
+Камера выключена
+
+Camera on
+Камера включена
+
+Camera still off
+Камера всё ещё выключена
+
+Camera still on
+Камера всё ещё включена
+
 Can't make {}: {}
 Не удалось создать {}: {}
 
@@ -7933,6 +7948,9 @@ Install just
 Install olo-armadad and the “oa” command
 Установить olo-armadad и команду «oa»
 
+Install the Helper
+Установить помощник
+
 Install the Helper…
 Установить помощник…
 
@@ -8278,11 +8296,29 @@ Moving the Vault
 New items are shared with this project’s agents.
 Новые элементы доступны агентам проекта.
 
+No app can use it
+Недоступна приложениям
+
+Olo Doctor sets up this key
+Olo Doctor настраивает эту клавишу
+
+Olo couldn’t read the cameras
+Olo не смог прочитать камеры
+
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 Olo не удалось сохранить ваш выбор Chrome. Повторите попытку или выберите «Скачать копию Olo».
 
 Olo saved your choice but couldn’t start the installed Chrome.
 Olo сохранил ваш выбор, но не смог запустить установленный Chrome.
+
+Olo's camera key helper is out of date
+Помощник Olo для клавиши камеры устарел
+
+Olo's helper is installed (olo-camera@.service): off, no program can open the built-in camera.
+Помощник Olo установлен (olo-camera@.service): когда камера выключена, ни одна программа не может открыть встроенную камеру.
+
+Olo’s helper couldn’t switch it
+Помощник Olo не смог её переключить
 
 Remove Items
 Удалить элементы
@@ -8316,6 +8352,15 @@ Share with project’s agents
 
 The Vault service and its passwords and keys stay on this host.
 Служба сейфа, пароли и ключи останутся на этом хосте.
+
+The camera key can turn the camera off
+Клавиша камеры может выключить камеру
+
+The camera key can't turn the camera off
+Клавиша камеры не может выключить камеру
+
+The keyboard's camera key can turn the built-in camera off for every program at once, so that none can open it until you press the key again (its infrared camera too, so Face unlock waits). The kernel does it, which only the administrator can ask for. The fix installs olo-camera-switch, olo-camera@.service, which runs it, and a polkit rule that lets the person at the computer start that service and nothing else. On an ASUS ProArt PX13 it also gives the session the keyboard's ASUS keys (72-olo-asus-keys.rules), where the camera key's presses after the first are; the keys you type on stay the system's.
+Клавиша камеры на клавиатуре может выключить встроенную камеру сразу для всех программ, так что ни одна не сможет открыть её, пока вы снова не нажмёте клавишу (и её инфракрасную камеру тоже, поэтому разблокировка по лицу ждёт). Это делает ядро, и попросить его об этом может только администратор. Исправление устанавливает olo-camera-switch, olo-camera@.service, которая его запускает, и правило polkit, разрешающее человеку за компьютером запускать эту службу и ничего больше. На ASUS ProArt PX13 оно также передаёт сеансу клавиши ASUS на клавиатуре (72-olo-asus-keys.rules), через которые приходят нажатия клавиши камеры после первого; клавиши, на которых вы печатаете, остаются за системой.
 
 The provider account selection will be cleared.
 Выбор учётной записи провайдера будет отменён.
@@ -19500,6 +19545,9 @@ Update it to see its files.
 
 Update olo-armadad and the “oa” command
 Обновить olo-armadad и команду «oa»
+
+Update the Helper
+Обновить помощник
 
 Update the Vault service to match this host’s Armada daemon.
 Обновите службу сейфа до версии демона Armada на этом хосте.

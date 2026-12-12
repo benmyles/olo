@@ -2897,6 +2897,21 @@ Veio de:
 Camera
 Câmera
 
+Camera key failed
+A tecla da câmera falhou
+
+Camera off
+Câmera desligada
+
+Camera on
+Câmera ligada
+
+Camera still off
+A câmera continua desligada
+
+Camera still on
+A câmera continua ligada
+
 Can't make {}: {}
 Não foi possível criar {}: {}
 
@@ -7843,6 +7858,9 @@ Instalar só
 Install olo-armadad and the “oa” command
 Instalar o olo-armadad e o comando “oa”
 
+Install the Helper
+Instalar o auxiliar
+
 Install the Helper…
 Instalar componente auxiliar…
 
@@ -8188,11 +8206,29 @@ Movendo o cofre
 New items are shared with this project’s agents.
 Os novos itens são compartilhados com os agentes do projeto.
 
+No app can use it
+Nenhum app pode usá-la
+
+Olo Doctor sets up this key
+O Olo Doctor configura esta tecla
+
+Olo couldn’t read the cameras
+O Olo não conseguiu ler as câmeras
+
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 O Olo não conseguiu salvar sua escolha do Chrome. Tente de novo ou selecione «Baixar a do Olo».
 
 Olo saved your choice but couldn’t start the installed Chrome.
 O Olo salvou sua escolha, mas não conseguiu abrir o Chrome instalado.
+
+Olo's camera key helper is out of date
+O auxiliar do Olo para a tecla da câmera está desatualizado
+
+Olo's helper is installed (olo-camera@.service): off, no program can open the built-in camera.
+O auxiliar do Olo está instalado (olo-camera@.service): desligada, nenhum programa consegue abrir a câmera integrada.
+
+Olo’s helper couldn’t switch it
+O auxiliar do Olo não conseguiu alterná-la
 
 Remove Items
 Remover itens
@@ -8226,6 +8262,15 @@ Compartilhar com os agentes do projeto
 
 The Vault service and its passwords and keys stay on this host.
 O serviço do cofre, suas senhas e chaves permanecem neste host.
+
+The camera key can turn the camera off
+A tecla da câmera consegue desligar a câmera
+
+The camera key can't turn the camera off
+A tecla da câmera não consegue desligar a câmera
+
+The keyboard's camera key can turn the built-in camera off for every program at once, so that none can open it until you press the key again (its infrared camera too, so Face unlock waits). The kernel does it, which only the administrator can ask for. The fix installs olo-camera-switch, olo-camera@.service, which runs it, and a polkit rule that lets the person at the computer start that service and nothing else. On an ASUS ProArt PX13 it also gives the session the keyboard's ASUS keys (72-olo-asus-keys.rules), where the camera key's presses after the first are; the keys you type on stay the system's.
+A tecla da câmera do teclado pode desligar a câmera integrada para todos os programas de uma vez, de modo que nenhum consiga abri-la até você pressionar a tecla de novo (a câmera infravermelha também, então o desbloqueio facial espera). Quem faz isso é o kernel, e só o administrador pode pedir. A correção instala o olo-camera-switch, o olo-camera@.service, que o executa, e uma regra do polkit que permite à pessoa no computador iniciar esse serviço e nada mais. Em um ASUS ProArt PX13, ela também dá à sessão as teclas ASUS do teclado (72-olo-asus-keys.rules), por onde chegam os toques na tecla da câmera depois do primeiro; as teclas em que você digita continuam com o sistema.
 
 The provider account selection will be cleared.
 A seleção da conta do provedor será desfeita.
@@ -19346,6 +19391,9 @@ Atualize-o para ver os arquivos dele.
 
 Update olo-armadad and the “oa” command
 Atualizar o olo-armadad e o comando “oa”
+
+Update the Helper
+Atualizar o auxiliar
 
 Update the Vault service to match this host’s Armada daemon.
 Atualize o serviço do cofre para a versão do daemon do Armada neste host.

@@ -59,6 +59,19 @@ pub const PRESENCE_RULE: &str = include_str!("../../../data/udev/73-olo-presence
 /// computer start it.
 pub const POWER_NOW_UNIT: &str = include_str!("../../../data/systemd/olo-power-now@.service");
 pub const POWER_NOW_RULES: &str = include_str!("../../../data/polkit/49-olo-power-now.rules");
+/// Olo's helper for a camera key (`olo_system::camera`): its program, the
+/// unit that runs it as root, and the polkit rule that lets the person at
+/// the computer start it.
+pub const CAMERA_UNIT: &str = include_str!("../../../data/systemd/olo-camera@.service");
+pub const CAMERA_RULES: &str = include_str!("../../../data/polkit/49-olo-camera.rules");
+const CAMERA_PROGRAM: &str = "olo-camera-switch";
+const CAMERA_PROGRAM_PATH: &str = "usr/local/libexec/olo/olo-camera-switch";
+const CAMERA_UNIT_PATH: &str = "etc/systemd/system/olo-camera@.service";
+const CAMERA_RULES_PATH: &str = "etc/polkit-1/rules.d/49-olo-camera.rules";
+/// An ASUS laptop keyboard's ASUS interface for the session, where its
+/// camera key's presses after the first are (app_server asus_keys.rs).
+pub const ASUS_KEYS_RULE: &str = include_str!("../../../data/udev/72-olo-asus-keys.rules");
+const ASUS_KEYS_RULE_PATH: &str = "etc/udev/rules.d/72-olo-asus-keys.rules";
 const PRESENCE_RULE_PATH: &str = "etc/udev/rules.d/73-olo-presence.rules";
 /// Where the login screen's entry goes (tools/install-session.sh): where
 /// GDM and SDDM always look, or on an atomic system (its /usr read-only)
@@ -858,6 +871,7 @@ pub fn scan(roots: &Roots) -> Report {
     secrets_store(roots, &procs, &mut r);
     presence_rule(roots, &mut r);
     power_now(roots, &mut r);
+    camera_switch(roots, &mut r);
     power_modes(roots, &mut r);
     security_keys(roots, &mut r);
     panel_hdr(roots, &mut r);
@@ -5151,6 +5165,84 @@ fn power_now(roots: &Roots, r: &mut Report) {
     });
 }
 
+/// Whether an input device in `/proc/bus/input/devices`' text has one of
+/// `keys` (evdev codes), by its `B: KEY=` bits (64-bit words in hex,
+/// the lowest written last).
+fn input_has_key(devices: &str, keys: &[u32]) -> bool {
+    devices.lines().filter_map(|l| l.strip_prefix("B: KEY=")).any(|bits| {
+        let words: Vec<u64> = bits.split_whitespace().rev().filter_map(|w| u64::from_str_radix(w, 16).ok()).collect();
+        keys.iter().any(|&k| words.get(k as usize / 64).is_some_and(|w| w >> (k % 64) & 1 == 1))
+    })
+}
+
+/// A camera key (`KEY_CAMERA`, `KEY_CAMERA_ACCESS_TOGGLE`: an ASUS
+/// ProArt PX13's F10) turns the built-in cameras off for every program
+/// through Olo's helper (`olo_system::camera`), which only root can
+/// install. Offered where there's a built-in camera and a keyboard with
+/// such a key. The program and the unit are what's checked: polkit's
+/// rules folder isn't readable by the person, and the fix writes all
+/// three.
+/// Whether a keyboard in `/proc/bus/input/devices`' text has a camera key
+/// app_server acts on: KEY_CAMERA_ACCESS_TOGGLE (589) on any keyboard,
+/// KEY_CAMERA (212) only on an ASUS laptop's own (USB 0b05, "N-KEY
+/// Device": asus_keys.rs). Another keyboard's KEY_CAMERA does nothing in
+/// Olo, so the helper isn't offered for it (Ben's review, 2026-12-12).
+fn camera_key_handled(devices: &str) -> bool {
+    devices.split("\n\n").any(|device| {
+        let name = device.lines().find_map(|l| l.strip_prefix("N: Name=")).unwrap_or_default();
+        let asus = device.lines().find_map(|l| l.strip_prefix("I: ")).is_some_and(|ids| ids.split_whitespace().any(|f| f.eq_ignore_ascii_case("Vendor=0b05"))) && name.contains("N-KEY Device");
+        input_has_key(device, &[589]) || asus && input_has_key(device, &[212])
+    })
+}
+
+fn camera_switch(roots: &Roots, r: &mut Report) {
+    let fs = &roots.fs;
+    if olo_system::camera::built_in(&fs.join("sys")).map_or(true, |c| c.is_empty()) || !read(&fs.join("proc/bus/input/devices")).is_some_and(|d| camera_key_handled(&d)) {
+        return;
+    }
+    let from = roots.bin.join(CAMERA_PROGRAM);
+    if !from.is_file() {
+        return;
+    }
+    let program_current = same_contents(&from, &fs.join(CAMERA_PROGRAM_PATH));
+    let unit = std::fs::read_to_string(fs.join(CAMERA_UNIT_PATH)).ok();
+    // An ASUS ProArt PX13's keyboard (0b05:19b6): its hidraw nodes, to
+    // apply the rule to now.
+    let asus: Vec<PathBuf> = std::fs::read_dir(fs.join("sys/class/hidraw"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| read(&e.path().join("device/uevent")).is_some_and(|u| u.to_ascii_uppercase().contains("HID_ID=0003:00000B05:000019B6")))
+        .map(|e| PathBuf::from("/sys/class/hidraw").join(e.file_name()).join("uevent"))
+        .collect();
+    let rule_current = asus.is_empty() || std::fs::read_to_string(fs.join(ASUS_KEYS_RULE_PATH)).ok().as_deref() == Some(ASUS_KEYS_RULE);
+    if program_current && unit.as_deref() == Some(CAMERA_UNIT) && rule_current {
+        r.fine.push(Fine { title: "The camera key can turn the camera off".into(), detail: "Olo's helper is installed (olo-camera@.service): off, no program can open the built-in camera.".into() });
+        return;
+    }
+    let older = unit.is_some() || fs.join(CAMERA_PROGRAM_PATH).is_file();
+    let program = PathBuf::from("/").join(CAMERA_PROGRAM_PATH);
+    let mut steps = vec![
+        Step::CopyFile { from, to: program.clone(), mode: 0o755 },
+        Step::SelinuxLabels { rules: Vec::new(), restore: vec![program] },
+        Step::WriteFile { path: PathBuf::from("/").join(CAMERA_UNIT_PATH), content: CAMERA_UNIT.into(), mode: 0o644 },
+        Step::WriteFile { path: PathBuf::from("/").join(CAMERA_RULES_PATH), content: CAMERA_RULES.into(), mode: 0o644 },
+        Step::Unit { name: "olo-camera@.service".into(), action: UnitAction::Reload },
+    ];
+    if !asus.is_empty() {
+        steps.push(Step::WriteFile { path: PathBuf::from("/").join(ASUS_KEYS_RULE_PATH), content: ASUS_KEYS_RULE.into(), mode: 0o644 });
+        // (A "change" applies it to the nodes already there.)
+        steps.extend(asus.into_iter().map(|path| Step::WriteSysfs { path, value: "change".into() }));
+    }
+    r.findings.push(Finding {
+        id: "camera-switch".into(),
+        severity: Severity::Advice,
+        title: if older { "Olo's camera key helper is out of date".into() } else { "The camera key can't turn the camera off".into() },
+        detail: "The keyboard's camera key can turn the built-in camera off for every program at once, so that none can open it until you press the key again (its infrared camera too, so Face unlock waits). The kernel does it, which only the administrator can ask for. The fix installs olo-camera-switch, olo-camera@.service, which runs it, and a polkit rule that lets the person at the computer start that service and nothing else. On an ASUS ProArt PX13 it also gives the session the keyboard's ASUS keys (72-olo-asus-keys.rules), where the camera key's presses after the first are; the keys you type on stay the system's.".into(),
+        fix: Some(Fix { label: if older { "Update the Helper".into() } else { "Install the Helper".into() }, root: true, steps }),
+    });
+}
+
 /// What Olo's power mode follower does (`olo-gpu-tune follow`), said in
 /// each finding about it.
 const FOLLOWER_DOES: &str = "Olo applies Battery Saver, Adaptive Performance and Low Latency to the processors, graphics and cooling. It restores the CPU floor and lets an unused discrete GPU sleep.";
@@ -8181,6 +8273,58 @@ mod tests {
         w("etc/systemd/system/olo-power-now@.service", POWER_NOW_UNIT);
         let r = scan(&roots);
         assert!(ours(&r).is_none() && r.fine.iter().any(|f| f.title == "The power button can restart and shut down at once"));
+        let _ = std::fs::remove_dir_all(&fs);
+    }
+
+    /// The camera key's helper: offered on a laptop with a built-in
+    /// camera and a camera key (an ASUS ProArt PX13's, read 2026-12-11),
+    /// never on one without the key; its program, unit and rule written;
+    /// fine once the program and unit are this build's.
+    #[test]
+    fn the_camera_keys_helper() {
+        let (fs, roots) = machine("camera-switch");
+        let w = |p: &str, c: &str| {
+            let path = fs.join(p);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, c).unwrap();
+        };
+        let ours = |r: &Report| r.findings.iter().find(|f| f.id == "camera-switch").cloned();
+        w("sys/bus/usb/devices/1-1/removable", "fixed\n");
+        w("sys/bus/usb/devices/1-1/authorized", "1\n");
+        w("sys/bus/usb/devices/1-1/product", "ASUS FHD webcam\n");
+        w("sys/bus/usb/devices/1-1/1-1:1.0/bInterfaceClass", "0e\n");
+        std::fs::write(roots.bin.join(CAMERA_PROGRAM), "the helper").unwrap();
+        // A camera, but no key for it: nothing said.
+        assert!(ours(&scan(&roots)).is_none());
+        // KEY_CAMERA on a keyboard that isn't an ASUS laptop's own: Olo
+        // does nothing with it, so nothing said either.
+        let px13_keys = "B: KEY=733eff 0 20000 483ffff17aff32d bfd4444600000000 1 1b30c730b17cc00 9fa67bfad9715fed 9e168000004400 10000002\n";
+        w("proc/bus/input/devices", "I: Bus=0003 Vendor=3434 Product=0b60 Version=0111\nN: Name=\"Keychron Q6 Max Keyboard\"\nB: KEY=100000 0 0 0\n");
+        assert!(ours(&scan(&roots)).is_none());
+        // Its toggle (KEY_CAMERA_ACCESS_TOGGLE, 589), on any keyboard.
+        w("proc/bus/input/devices", "I: Bus=0003 Vendor=17ef Product=6047 Version=0111\nN: Name=\"Lenovo Keyboard\"\nB: KEY=2000 0 0 0 0 0 0 0 0 0\n");
+        assert!(ours(&scan(&roots)).is_some(), "a keyboard with the toggle is offered the helper");
+        w("proc/bus/input/devices", &format!("I: Bus=0003 Vendor=0b05 Product=19b6 Version=0110\nN: Name=\"ASUSTeK Computer Inc. N-KEY Device\"\n{px13_keys}"));
+        let f = ours(&scan(&roots)).expect("offered");
+        assert_eq!(f.title, "The camera key can't turn the camera off");
+        let steps = &f.fix.as_ref().unwrap().steps;
+        assert!(matches!(&steps[0], Step::CopyFile { to, .. } if to == Path::new("/usr/local/libexec/olo/olo-camera-switch")));
+        assert!(steps.iter().any(|s| matches!(s, Step::WriteFile { path, content, .. } if path == Path::new("/etc/polkit-1/rules.d/49-olo-camera.rules") && content == CAMERA_RULES)));
+        w(CAMERA_PROGRAM_PATH, "the helper");
+        w(CAMERA_UNIT_PATH, "an older one");
+        assert_eq!(ours(&scan(&roots)).unwrap().title, "Olo's camera key helper is out of date");
+        w(CAMERA_UNIT_PATH, CAMERA_UNIT);
+        let r = scan(&roots);
+        assert!(ours(&r).is_none() && r.fine.iter().any(|f| f.title == "The camera key can turn the camera off"));
+        // A PX13's keyboard: its ASUS interface's rule too, applied to its
+        // nodes now.
+        w("sys/class/hidraw/hidraw1/device/uevent", "HID_ID=0003:00000B05:000019B6\n");
+        let f = ours(&scan(&roots)).expect("the keyboard's rule offered");
+        let steps = &f.fix.as_ref().unwrap().steps;
+        assert!(steps.iter().any(|s| matches!(s, Step::WriteFile { path, content, .. } if path == Path::new("/etc/udev/rules.d/72-olo-asus-keys.rules") && content == ASUS_KEYS_RULE)));
+        assert!(steps.iter().any(|s| matches!(s, Step::WriteSysfs { path, .. } if path == Path::new("/sys/class/hidraw/hidraw1/uevent"))));
+        w(ASUS_KEYS_RULE_PATH, ASUS_KEYS_RULE);
+        assert!(ours(&scan(&roots)).is_none());
         let _ = std::fs::remove_dir_all(&fs);
     }
 

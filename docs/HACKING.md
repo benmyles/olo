@@ -12948,6 +12948,88 @@ app in front and can be shortcuts); the brightness keys act on the
 display under the pointer when its brightness can be set, else the
 built-in one.
 
+**An ASUS laptop's keys** (`asus_keys.rs`; a ProArt PX13, 2026-12-11).
+Its own keyboard ("N-KEY Device", USB 0b05) sends three of its row's
+keys as nothing Olo knew. The display key is Windows' shortcut, Super
+and then P a millisecond later, with Super held until Fn is let go:
+from that keyboard, a P within 10 ms of its Super opens Preferences ▸
+Display, Super is let go at once (no palette), and its late release and
+P's are taken. A person's Super+P, tens of milliseconds apart, stays
+Super+P. The camera key reaches the kernel once: each press sends
+ASUS's report `5a 85 XX` (XX the firmware's state, `10` and `01` in
+turn), hid-asus makes usage 0x85 KEY_CAMERA, and with 0x85 in every
+report the HID layer sees no change after the first press, sends no
+more presses, and the kernel repeats the first 30 times a second until
+F12, the only other key of ASUS's page, comes (a PX13, 2026-12-12:
+three presses, one KEY_CAMERA, 568 repeats). So app_server reads the
+keyboard's ASUS interface itself and takes each `5a 85` report as a
+press. KEY_CAMERA itself only gets a release written back through the
+keyboard's input device, which stops the repeating. Each ASUS keyboard
+has a reader of its own (`asus_keys::Reader`, after Ben's review of
+2026-12-12), on a thread asleep in `poll`, which does all of that
+keyboard's device I/O: the compositor's loop only asks it to write a
+release or to look for its interface again, and never waits. The
+interface it reads is the one of the same USB device as the input
+device libinput reads (`interface_for`: their sysfs folders share the
+USB device, whose vendor is 0b05), found by its report descriptor, never
+the interface typed on and never another keyboard's; the releases go to
+that input device (a copy of the descriptor libinput reads, kept by
+`contacts`). As the keyboard goes, its reader is dropped, which wakes
+the thread through an eventfd and ends it. Where this keyboard's Alt and
+Super change places, the display key lets go of Alt, the key its Super
+became. The node is root's: Olo
+Doctor's camera-key fix also installs `72-olo-asus-keys.rules`
+(`uaccess` for interface 0 of 0b05:19b6, through `usb_id`, since one
+rule can't match attributes of two parents; before systemd's
+`73-seat-late.rules`). Without it, the first press works and the rest
+don't. The reader looks for the interface as the keyboard comes and
+again at a KEY_CAMERA while it isn't reading it, so a rule installed
+while Olo runs is taken up at the next press. The firmware's own fault, or hid-asus's: the kernel should let
+go of usage 0x85 at once. ASUS's own key
+(KEY_PROG1) opens Preferences ▸ Power. Any keyboard's emoji key
+(KEY_EMOJI_PICKER) opens the emoji picker, and its camera key
+(KEY_CAMERA_ACCESS_TOGGLE, 589; 587 and 588 are its enable and disable,
+which Olo doesn't take) does what the ASUS one does.
+
+**The camera key** (`olo_system::camera`, power.rs's `toggle_camera`)
+turns the built-in cameras off for every program, or back on: a USB
+device on a fixed port with a video interface gets `authorized` 0, the
+kernel lets its drivers go and its nodes vanish, so nothing can open it
+by any route; its infrared camera, in the same device, goes too. That is
+root's to write, so app_server starts `olo-camera@off.service` or
+`@on.service` (systemd's D-Bus, on a thread of its own), which runs
+`olo-camera-switch`; Olo's polkit rule `49-olo-camera.rules` lets the
+person at the computer start those two and nothing else. Olo Doctor
+installs all three ("camera-switch", where there's a built-in camera and
+a camera key app_server acts on: KEY_CAMERA_ACCESS_TOGGLE on any
+keyboard, KEY_CAMERA only on an ASUS laptop's own). The helper turns
+each camera by itself and reads each write back: a camera that fails is
+named in the service's log, left as it was, and the service fails. A
+camera turned off is marked in `/run/olo-camera` with its USB identity
+(vendor, product, serial), since the kernel takes its interfaces away,
+and only a camera whose mark is there and whose identity still matches
+is turned on again, never another device on that port. Off lasts until
+it's turned on or the computer starts again. The indicator says
+"Camera off" or "Camera on"; without the helper, "Camera still on" (or
+off) and that Olo Doctor sets up the key; where the helper ran and a
+camera didn't switch, "Camera still on" (or off) and that the helper
+couldn't switch it; where the cameras couldn't be read, "Camera key
+failed". Its words are in the language chosen, as each indicator's are
+where the catalogs have them. Who may turn the cameras back on (the
+person at the computer, as now, or the administrator alone) is Ben's
+to decide (his review of 2026-12-12).
+
+**The keyboard's light, as its hardware changes it.** Some keyboards
+change their light themselves: an ASUS laptop's light key sends nothing,
+and the kernel cycles `asus::kbd_backlight`. Olo had read the level once
+at start, so the indicator never showed, Preferences was wrong, and
+waking the displays put the start's level back. app_server now follows
+`brightness_hw_changed` (`Backlight::watch_hw_changed`: a thread asleep
+in `poll` until sysfs says it changed), keeps the new level and shows
+it. The light keys step a light of few levels (that one has four, 0 to
+3) a level at a time (`backlight::step`); in sixteenths on the
+perceptual curve, eleven presses went by on its first level.
+
 **A display's brightness in HDR is SDR's white** (Ben, 2026-11-17:
 "the brightness settings on my builtin monitor are broken i can't turn
 them up or down ... it's like i change it and then it just goes back

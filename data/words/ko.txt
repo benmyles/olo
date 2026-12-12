@@ -2884,6 +2884,21 @@ Came from:
 Camera
 카메라
 
+Camera key failed
+카메라 키 실패
+
+Camera off
+카메라 꺼짐
+
+Camera on
+카메라 켜짐
+
+Camera still off
+카메라가 아직 꺼져 있음
+
+Camera still on
+카메라가 아직 켜져 있음
+
 Can't make {}: {}
 {} 생성 실패: {}
 
@@ -7798,6 +7813,9 @@ Install just
 Install olo-armadad and the “oa” command
 olo-armadad와 “oa” 명령 설치
 
+Install the Helper
+도우미 설치
+
 Install the Helper…
 보조 프로그램 설치…
 
@@ -8143,11 +8161,29 @@ Moving the Vault
 New items are shared with this project’s agents.
 새 항목은 프로젝트 에이전트와 공유됩니다.
 
+No app can use it
+어떤 앱도 사용할 수 없음
+
+Olo Doctor sets up this key
+Olo Doctor에서 이 키를 설정합니다
+
+Olo couldn’t read the cameras
+Olo가 카메라를 읽지 못했습니다
+
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 Olo가 Chrome 선택을 저장하지 못했습니다. 다시 시도하거나 ‘Olo 자체 사본 다운로드’를 선택하세요.
 
 Olo saved your choice but couldn’t start the installed Chrome.
 선택을 저장했지만 설치된 Chrome을 실행하지 못했습니다.
+
+Olo's camera key helper is out of date
+Olo의 카메라 키 도우미가 오래되었습니다
+
+Olo's helper is installed (olo-camera@.service): off, no program can open the built-in camera.
+Olo 도우미가 설치되어 있습니다(olo-camera@.service). 꺼져 있으면 어떤 프로그램도 내장 카메라를 열 수 없습니다.
+
+Olo’s helper couldn’t switch it
+Olo 도우미가 전환하지 못했습니다
 
 Remove Items
 항목 제거
@@ -8181,6 +8217,15 @@ Share with project’s agents
 
 The Vault service and its passwords and keys stay on this host.
 금고 서비스와 저장된 암호 및 키는 이 호스트에 그대로 남습니다.
+
+The camera key can turn the camera off
+카메라 키로 카메라를 끌 수 있음
+
+The camera key can't turn the camera off
+카메라 키로 카메라를 끌 수 없음
+
+The keyboard's camera key can turn the built-in camera off for every program at once, so that none can open it until you press the key again (its infrared camera too, so Face unlock waits). The kernel does it, which only the administrator can ask for. The fix installs olo-camera-switch, olo-camera@.service, which runs it, and a polkit rule that lets the person at the computer start that service and nothing else. On an ASUS ProArt PX13 it also gives the session the keyboard's ASUS keys (72-olo-asus-keys.rules), where the camera key's presses after the first are; the keys you type on stay the system's.
+키보드의 카메라 키로 내장 카메라를 모든 프로그램에 대해 한 번에 끌 수 있으며, 키를 다시 누를 때까지 어떤 프로그램도 열 수 없습니다(적외선 카메라도 마찬가지이므로 얼굴 잠금 해제도 기다립니다). 이 작업은 커널이 하며 관리자만 요청할 수 있습니다. 수정하면 olo-camera-switch, 이를 실행하는 olo-camera@.service, 그리고 컴퓨터 앞에 있는 사람이 그 서비스만 시작할 수 있게 하는 polkit 규칙이 설치됩니다. ASUS ProArt PX13에서는 키보드의 ASUS 키(72-olo-asus-keys.rules)도 세션에 넘겨 주며, 첫 번째 이후의 카메라 키 입력은 여기로 들어옵니다. 입력에 쓰는 키는 계속 시스템이 관리합니다.
 
 The provider account selection will be cleared.
 제공업체 계정 선택이 해제됩니다.
@@ -19269,6 +19314,9 @@ Update it to see its files.
 
 Update olo-armadad and the “oa” command
 olo-armadad와 “oa” 명령 업데이트
+
+Update the Helper
+도우미 업데이트
 
 Update the Vault service to match this host’s Armada daemon.
 금고 서비스를 이 호스트의 Armada 데몬과 같은 버전으로 업데이트하세요.

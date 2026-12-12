@@ -1,0 +1,8 @@
+# Olo: an ASUS laptop keyboard's ASUS interface (USB interface 0 of the
+# ProArt PX13's "N-KEY Device", 0b05:19b6: its vendor keys and media
+# keys, never the interface typed on), read by the session for the
+# camera key: the kernel hears its first press only (app_server
+# asus_keys.rs). Named before systemd's 73-seat-late.rules, which turns
+# uaccess into the person's access. Installed by Olo Doctor.
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0b05", ATTRS{idProduct}=="19b6", IMPORT{builtin}="usb_id"
+SUBSYSTEM=="hidraw", ENV{ID_VENDOR_ID}=="0b05", ENV{ID_MODEL_ID}=="19b6", ENV{ID_USB_INTERFACE_NUM}=="00", TAG+="uaccess"

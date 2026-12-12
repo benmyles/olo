@@ -2884,6 +2884,21 @@ Came from:
 Camera
 相机
 
+Camera key failed
+摄像头键失败
+
+Camera off
+摄像头已关闭
+
+Camera on
+摄像头已打开
+
+Camera still off
+摄像头仍处于关闭状态
+
+Camera still on
+摄像头仍处于打开状态
+
 Can't make {}: {}
 无法创建 {}：{}
 
@@ -7798,6 +7813,9 @@ Install just
 Install olo-armadad and the “oa” command
 安装 olo-armadad 和“oa”命令
 
+Install the Helper
+安装辅助程序
+
 Install the Helper…
 安装辅助程序…
 
@@ -8143,11 +8161,29 @@ Moving the Vault
 New items are shared with this project’s agents.
 新条目会与项目智能体共享。
 
+No app can use it
+任何应用都无法使用
+
+Olo Doctor sets up this key
+Olo Doctor 可设置此键
+
+Olo couldn’t read the cameras
+Olo 无法读取摄像头
+
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 Olo 无法保存你选择的 Chrome 版本。请重试，或选择“下载 Olo 自己的副本”。
 
 Olo saved your choice but couldn’t start the installed Chrome.
 Olo 已保存你的选择，但无法启动已安装的 Chrome。
+
+Olo's camera key helper is out of date
+Olo 的摄像头键辅助程序已过时
+
+Olo's helper is installed (olo-camera@.service): off, no program can open the built-in camera.
+Olo 的辅助程序已安装 (olo-camera@.service)：关闭时，任何程序都无法打开内置摄像头。
+
+Olo’s helper couldn’t switch it
+Olo 的辅助程序无法切换它
 
 Remove Items
 移除条目
@@ -8181,6 +8217,15 @@ Share with project’s agents
 
 The Vault service and its passwords and keys stay on this host.
 保险库服务及其中的密码和密钥将保留在此主机上。
+
+The camera key can turn the camera off
+摄像头键可以关闭摄像头
+
+The camera key can't turn the camera off
+摄像头键无法关闭摄像头
+
+The keyboard's camera key can turn the built-in camera off for every program at once, so that none can open it until you press the key again (its infrared camera too, so Face unlock waits). The kernel does it, which only the administrator can ask for. The fix installs olo-camera-switch, olo-camera@.service, which runs it, and a polkit rule that lets the person at the computer start that service and nothing else. On an ASUS ProArt PX13 it also gives the session the keyboard's ASUS keys (72-olo-asus-keys.rules), where the camera key's presses after the first are; the keys you type on stay the system's.
+键盘上的摄像头键可以一次为所有程序关闭内置摄像头，在你再次按下该键之前，任何程序都无法打开它（红外摄像头也一样，因此人脸解锁会等待）。这由内核完成，只有管理员可以请求。修复会安装 olo-camera-switch、运行它的 olo-camera@.service，以及一条 polkit 规则，让电脑前的人只能启动该服务。在 ASUS ProArt PX13 上，它还会把键盘的 ASUS 键 (72-olo-asus-keys.rules) 交给会话，第一次之后的摄像头键按下会从这里传来；你打字用的键仍由系统管理。
 
 The provider account selection will be cleared.
 将取消选择提供商账户。
@@ -19269,6 +19314,9 @@ Update it to see its files.
 
 Update olo-armadad and the “oa” command
 更新 olo-armadad 和“oa”命令
+
+Update the Helper
+更新辅助程序
 
 Update the Vault service to match this host’s Armada daemon.
 请将保险库服务更新到与此主机上的 Armada 守护进程相同的版本。

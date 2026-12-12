@@ -4863,6 +4863,25 @@ Pro 14" (M1 Pro, 2021: J314s)". What met an agent working on it:
   and compares it with the files in the current checkout. A binary
   reused from another checkout may compare the two checkouts' icons.
 
+## An ASUS ProArt PX13 under CachyOS (2026-12-11)
+
+- What a key sends depends on how long the person holds Fn. The display
+  key's Super stays down until Fn is let go, so every key pressed in the
+  same Fn hold arrives with Super held. A recording of the Fn keys needs
+  each key on its own, with Fn let go between keys, or the keys mix.
+- The camera key's reports on the keyboard's ASUS interface are
+  `5a 85 10 …` and `5a 85 01 …`, one a press. The tests in
+  `crates/app_server/src/asus_keys.rs` stand in for that interface with a
+  socket pair and a sysfs tree of their own (`the_camera_key`,
+  `quick_presses_and_the_reader_ends_with_its_keyboard`); a change to
+  the reader is tested there, not on the keyboard.
+- `/sys/class/leds/asus::kbd_backlight/brightness_hw_changed` can't be
+  read (ENODATA) until the light key has been pressed once since boot.
+- The kernel's ring buffer here fills with overlayfs lines from rootless
+  containers, so the boot's own messages (firmware, the amplifiers) were
+  gone by the evening: read `journalctl -k -b` early, or grep for the
+  driver by name.
+
 ## Working with the repository
 
 - **A shell script isn't edited while it runs.** bash reads a script

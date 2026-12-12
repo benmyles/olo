@@ -2509,6 +2509,9 @@ impl<B: Backend + 'static> AnvilState<B> {
     /// set), from what's live now: only what changed is done again.
     pub fn apply_settings(&mut self, mut settings: Settings) {
         keep_brightness(&mut settings, &self.settings);
+        if settings.language != self.settings.language {
+            olo_kit_base::words::set(&settings.language);
+        }
         let mode_choices_changed = settings.power.modes != self.settings.power.modes;
         if settings.power.saver_percent != self.settings.power.saver_percent
             && let Some(tx) = &self.power.policy_tx

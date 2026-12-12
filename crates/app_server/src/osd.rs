@@ -65,6 +65,25 @@ pub enum Indicator {
     DoNotDisturb {
         on: bool,
     },
+    /// The camera key: what came of it.
+    Camera(CameraKey),
+}
+
+/// What came of a press of the camera key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CameraKey {
+    /// The built-in cameras off for every program.
+    Off,
+    /// Back on.
+    On,
+    /// Olo's helper isn't installed (Olo Doctor installs it): the cameras
+    /// as they were, `off` or not.
+    NoHelper { off: bool },
+    /// The helper ran and a camera didn't switch: the cameras as they are
+    /// now, `off` only where every one is.
+    NotSwitched { off: bool },
+    /// The cameras couldn't be read: nothing is known of them.
+    Unread,
 }
 
 /// How long the panel stays up after the last change.
@@ -136,6 +155,11 @@ impl Indicator {
             },
             Indicator::DoNotDisturb { on: true } => "Do Not Disturb on",
             Indicator::DoNotDisturb { on: false } => "Do Not Disturb off",
+            Indicator::Camera(CameraKey::Off) => "Camera off",
+            Indicator::Camera(CameraKey::On) => "Camera on",
+            Indicator::Camera(CameraKey::NoHelper { off: true } | CameraKey::NotSwitched { off: true }) => "Camera still off",
+            Indicator::Camera(CameraKey::NoHelper { off: false } | CameraKey::NotSwitched { off: false }) => "Camera still on",
+            Indicator::Camera(CameraKey::Unread) => "Camera key failed",
         }
     }
 
@@ -146,6 +170,10 @@ impl Indicator {
             Indicator::Mode(m) => Some(Cow::Borrowed(m.detail())),
             Indicator::Pinned(true) => Some(Cow::Borrowed("It keeps its place")),
             Indicator::Pinned(false) => Some(Cow::Borrowed("A new window takes it")),
+            Indicator::Camera(CameraKey::Off) => Some(Cow::Borrowed("No app can use it")),
+            Indicator::Camera(CameraKey::NoHelper { .. }) => Some(Cow::Borrowed("Olo Doctor sets up this key")),
+            Indicator::Camera(CameraKey::NotSwitched { .. }) => Some(Cow::Borrowed("Olo’s helper couldn’t switch it")),
+            Indicator::Camera(CameraKey::Unread) => Some(Cow::Borrowed("Olo couldn’t read the cameras")),
             Indicator::SlotLocked { locked, window, .. } => {
                 let tail = if *locked { "Others tile around it" } else { "Back to Auto-Tiling" };
                 match window.as_deref().map(str::trim).filter(|w| !w.is_empty()) {
@@ -170,7 +198,8 @@ impl Indicator {
             | Indicator::SlotLocked { .. }
             | Indicator::Microphone { .. }
             | Indicator::Airplane { .. }
-            | Indicator::DoNotDisturb { .. } => None,
+            | Indicator::DoNotDisturb { .. }
+            | Indicator::Camera(_) => None,
         }
     }
 }
@@ -188,7 +217,12 @@ fn draw(ind: &Indicator, s: f64) -> Pixmap {
     let u = px(1.0).max(1);
     let title_size = TITLE * s as f32;
     let detail_size = (TITLE - 1.0) * s as f32;
-    let detail_owned = ind.detail();
+    // (In the language chosen, where the catalogs have the words.)
+    let title = olo_kit_base::words::lookup(ind.title()).unwrap_or(ind.title());
+    let detail_owned = ind.detail().map(|d| match olo_kit_base::words::lookup(&d) {
+        Some(said) => std::borrow::Cow::Borrowed(said),
+        None => d,
+    });
     let is_slot = matches!(ind, Indicator::SlotLocked { .. });
     let pad = px(if is_slot { 16.0 } else { PAD });
     let gap = px(GAP);
@@ -197,7 +231,7 @@ fn draw(ind: &Indicator, s: f64) -> Pixmap {
     let content_w = if ind.level().is_some() {
         bar_w
     } else {
-        let title_w = text::measure(ind.title(), title_size, true).ceil() as i32;
+        let title_w = text::measure(title, title_size, true).ceil() as i32;
         let detail_w = detail_owned.as_deref().map_or(0, |d| text::measure(d, detail_size, false).ceil() as i32);
         title_w.max(detail_w).max(px(110.0)).min(px(if is_slot { 280.0 } else { 230.0 }))
     };
@@ -222,7 +256,7 @@ fn draw(ind: &Indicator, s: f64) -> Pixmap {
         // with 16 pt padding on all four sides.
         let cy = h as f32 / 2.0;
         let title_y = text::top_for_centre(cy - (7.0 * s) as f32, title_size, true);
-        text::draw(&mut pm, ind.title(), x as f32, title_y, title_size, true, p.panel_text);
+        text::draw(&mut pm, title, x as f32, title_y, title_size, true, p.panel_text);
         if let Some(detail) = detail_owned.as_deref() {
             let detail = text::ellipsize(detail, detail_size, false, content_w as f32);
             let sub_ink = olo_theme::mix(p.panel_text, bg, 0.30);
@@ -233,7 +267,7 @@ fn draw(ind: &Indicator, s: f64) -> Pixmap {
     }
     let line = (title_size * 1.25).ceil() as i32;
     let top = (h - line - px(5.0) - px(BAR)) / 2;
-    text::draw(&mut pm, ind.title(), x as f32, top as f32, title_size, true, p.panel_text);
+    text::draw(&mut pm, title, x as f32, top as f32, title_size, true, p.panel_text);
     let y = top + line + px(5.0);
     match ind.level() {
         Some(level) => {
@@ -432,6 +466,50 @@ fn draw_icon(pm: &mut Pixmap, ind: &Indicator, (x, y, size): (f32, f32, f32), rg
                     let mut gap = paint.clone();
                     let bg = theme::palette().panel_background;
                     gap.set_color_rgba8(bg[0], bg[1], bg[2], bg[3]);
+                    pm.stroke_path(&slash, &gap, &stroke(5.0), id, None);
+                    pm.stroke_path(&slash, &paint, &stroke(2.2), id, None);
+                }
+            }
+        }
+        Indicator::Camera(key) => {
+            let off = matches!(key, CameraKey::Off | CameraKey::NoHelper { off: true } | CameraKey::NotSwitched { off: true });
+            // A camera: its body with the viewfinder's step on top, and
+            // its lens; a slash across while it's off.
+            let bg = theme::palette().panel_background;
+            let mut gap = paint.clone();
+            gap.set_color_rgba8(bg[0], bg[1], bg[2], bg[3]);
+            let mut pb = PathBuilder::new();
+            let r = 3.0;
+            let (l, t, rt, b) = (3.0, 10.0, 29.0, 27.0);
+            let pt = |px: f32, py: f32| at(px, py);
+            let (a, c) = pt(l, t + r);
+            pb.move_to(a, c);
+            let ((q1, q2), (e1, e2)) = (pt(l, t), pt(l + r, t));
+            pb.quad_to(q1, q2, e1, e2);
+            for (px, py) in [(11.0, t), (12.5, 6.5), (19.5, 6.5), (21.0, t), (rt - r, t)] {
+                let (a, c) = pt(px, py);
+                pb.line_to(a, c);
+            }
+            for ((qx, qy), (ex, ey), (lx, ly)) in [((rt, t), (rt, t + r), (rt, b - r)), ((rt, b), (rt - r, b), (l + r, b)), ((l, b), (l, b - r), (l, t + r))] {
+                let ((q1, q2), (e1, e2), (l1, l2)) = (pt(qx, qy), pt(ex, ey), pt(lx, ly));
+                pb.quad_to(q1, q2, e1, e2);
+                pb.line_to(l1, l2);
+            }
+            pb.close();
+            if let Some(body) = pb.finish() {
+                pm.fill_path(&body, &paint, FillRule::Winding, id, None);
+            }
+            let (cx, cy) = at(16.0, 18.5);
+            if let (Some(ring), Some(glass)) = (PathBuilder::from_circle(cx, cy, 6.0 * k), PathBuilder::from_circle(cx, cy, 3.5 * k)) {
+                pm.fill_path(&ring, &gap, FillRule::Winding, id, None);
+                pm.fill_path(&glass, &paint, FillRule::Winding, id, None);
+            }
+            if off {
+                let mut pb = PathBuilder::new();
+                let ((p, q), (r, s)) = (at(5.0, 4.0), at(27.0, 28.0));
+                pb.move_to(p, q);
+                pb.line_to(r, s);
+                if let Some(slash) = pb.finish() {
                     pm.stroke_path(&slash, &gap, &stroke(5.0), id, None);
                     pm.stroke_path(&slash, &paint, &stroke(2.2), id, None);
                 }
@@ -757,17 +835,54 @@ mod tests {
             Indicator::SlotLocked { tile: olo_protocol::Tile::Left, locked: false, window: Some("Kache".into()) },
             Indicator::DoNotDisturb { on: true },
             Indicator::DoNotDisturb { on: false },
+            Indicator::Camera(CameraKey::Off),
+            Indicator::Camera(CameraKey::On),
+            Indicator::Camera(CameraKey::NoHelper { off: false }),
+            Indicator::Camera(CameraKey::NotSwitched { off: true }),
+            Indicator::Camera(CameraKey::Unread),
+            Indicator::KeyboardBacklight(olo_system::backlight::to_level(1, 3)),
         ];
-        // A row for each look at each scale, 1× to 2×.
+        sheet(&inds, &[1.0, 1.25, 1.5, 1.75, 2.0], out);
+    }
+
+    /// The camera key's indicator in each of its states, failures too, in
+    /// light, dark and night at 1×, 1.5× and 2× (Ben's review,
+    /// 2026-12-12):
+    /// `OLO_OSD_CAMERA_SHEET=/var/tmp/camera.png [OLO_LANGUAGE=de] cargo test -p app_server camera_sheet`
+    #[test]
+    fn camera_sheet() {
+        let Some(out) = std::env::var_os("OLO_OSD_CAMERA_SHEET") else { return };
+        // (In `$OLO_LANGUAGE`, where it's set.)
+        olo_kit_base::words::start("");
+        let inds = [
+            Indicator::Camera(CameraKey::Off),
+            Indicator::Camera(CameraKey::On),
+            Indicator::Camera(CameraKey::NoHelper { off: false }),
+            Indicator::Camera(CameraKey::NoHelper { off: true }),
+            Indicator::Camera(CameraKey::NotSwitched { off: false }),
+            Indicator::Camera(CameraKey::NotSwitched { off: true }),
+            Indicator::Camera(CameraKey::Unread),
+        ];
+        sheet(&inds, &[1.0, 1.5, 2.0], out);
+    }
+
+    /// A row of `inds` for each look (light, dark, and night: BeOS's own
+    /// palette at night) at each scale, written to `out`.
+    fn sheet(inds: &[Indicator], scales: &[f64], out: std::ffi::OsString) {
+        let looks = [
+            olo_theme::looks::palette(olo_theme::looks::DEFAULT, olo_theme::ThemeMode::Light),
+            olo_theme::looks::palette(olo_theme::looks::DEFAULT, olo_theme::ThemeMode::Dark),
+            olo_theme::Palette::dark(),
+        ];
         let mut rows = Vec::new();
-        for scale in [1.0, 1.25, 1.5, 1.75, 2.0] {
-            for mode in [olo_theme::ThemeMode::Light, olo_theme::ThemeMode::Dark] {
-                theme::set(olo_theme::looks::palette(olo_theme::looks::DEFAULT, mode));
+        for &scale in scales {
+            for look in &looks {
+                theme::set(look.clone());
                 rows.push(inds.iter().map(|i| draw(i, scale)).collect::<Vec<_>>());
             }
         }
         let w = rows.iter().map(|r| r.iter().map(|pm| pm.width() + 16).sum::<u32>()).max().unwrap();
-        let h = rows.iter().map(|r| r[0].height() + 16).sum::<u32>();
+        let h = rows.iter().map(|r| r.iter().map(|pm| pm.height()).max().unwrap() + 16).sum::<u32>();
         let mut sheet = Pixmap::new(w, h).unwrap();
         sheet.fill(tiny_skia::Color::from_rgba8(51, 102, 152, 255));
         let mut y = 8;
@@ -777,7 +892,7 @@ mod tests {
                 sheet.draw_pixmap(x, y, pm.as_ref(), &Default::default(), tiny_skia::Transform::identity(), None);
                 x += pm.width() as i32 + 16;
             }
-            y += row[0].height() as i32 + 16;
+            y += row.iter().map(|pm| pm.height()).max().unwrap() as i32 + 16;
         }
         sheet.save_png(out).unwrap();
     }
