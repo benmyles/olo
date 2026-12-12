@@ -79,7 +79,7 @@ lint and what the lint runs beside them, `cargo build -p app_server -p
 olo-preview -p olo-fakesound -p PACKAGE` (and `-p olo-dnf-fake` for OS
 Updates' fake package service), not the whole workspace in release.
 """
-import hashlib, json, os, runpy, secrets, signal, socket, subprocess, sys, threading, time
+import hashlib, json, os, runpy, secrets, signal, socket, struct, subprocess, sys, threading, time
 from typing import NamedTuple
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -524,10 +524,14 @@ def window_section(name, pid, wid, trees=None):
     n = next((n for n in nodes if n.get("role") == "ComboBox" and n.get("name") == said_in(SECTION) and n.get("enabled", True)), None)
     if n is None or not w:
         return None
-    x = w["content"]["x"] + n["x"]
-    y = w["content"]["y"] + n["y"] + n["height"] / 2
+    # The tree prints UiNode's f32 coordinates directly. tree_after_input
+    # widens them to f64 in a JSON value. Read both at the kit's precision
+    # before computing the two points we compare across replies.
+    left, top, width, height = struct.unpack("4f", struct.pack("4f", n["x"], n["y"], n["width"], n["height"]))
+    x = w["content"]["x"] + left
+    y = w["content"]["y"] + top + height / 2
     # MenuField draws its arrow 11 points from the right edge (paint_field).
-    return Section(page_name(n.get("value")), (x + n["width"] / 2, y), (x + n["width"] - 11, y), w.get("surface"))
+    return Section(page_name(n.get("value")), (x + width / 2, y), (x + width - 11, y), w.get("surface"))
 
 
 def section_rows(name, pid, wid):
@@ -645,12 +649,14 @@ def reach_page(name, pid, wid, page, pages):
 def section_pages(name, pid, wid, field):
     """Read the pages the Section menu offers, then close it."""
     # A tile can put Section where we clicked the old tab in window coordinates.
-    # Cross the field from its arrow so the kit sees a new gesture. Wait for the
-    # app to draw it before pressing, then check the target is still there.
+    # Cross the field from its arrow so the kit sees a new gesture. A move
+    # within the field can leave the drawing unchanged. Check the field in
+    # the tree the window returns after handling that move.
     hover(name, *field.arrow)
-    if why := wait_for_picture(pid, field.surface):
+    trees, why = after_input(pid)
+    if why:
         return [], why
-    if window_section(name, pid, wid) != field:
+    if window_section(name, pid, wid, trees) != field:
         return [], "the Section field changed before the click"
     rows, why = open_section(name, pid, wid, field.middle)
     closed = shut_menu(name, pid, wid)
@@ -2882,19 +2888,23 @@ def folded_cases(saved):
         field = {"x": 10, "y": 40, "width": 160, "height": 24}
         # Armada restored the Agent tab at (324, 204) before tiling. The new
         # Section field's centre was only (2.5, 1) away in the window.
-        guarded = drawing = retiled
+        guarded = retiled
+        if retiled:
+            field.update(x=31, width=117.33334)  # English Section at 1.5×.
 
         def near_tab(x, y):
             return (x - 87.5) ** 2 + (y - 51) ** 2 <= 4 ** 2
         popup = {"x": 10, "y": 30, "width": 180, "height": 20 * len(choices)}
 
-        def trees():
+        def trees(after_move=False):
             # (A page in `unfolds` shows the tabs unfolded, named shorter, in place of the pop-up.)
             if choices[state["shown"]] in unfolds or state.get("unfolded"):
                 names = short | ({"Vault": "Keys"} if state["renamed"] else {})
                 heads = [{"name": names.get(c, c).split(" (")[0], "role": "Tab", "clickable": True, "selected": i == state["shown"], "x": 200 + 60 * i, "y": 10, "width": 50, "height": 20} for i, c in enumerate(choices)]
             else:
                 heads = [{"name": said_in(SECTION), "role": "ComboBox", "value": choices[state["shown"]], "enabled": True, **field}]
+                if retiled and after_move:
+                    heads[0]["width"] = 117.33334350585938  # Same width in tree_after_input.
             window = {"title": "A", "width": 400, "height": 600, "nodes": [{"name": "A", "role": "Window", "x": 0, "y": 0, "width": 400, "height": 600}, *heads]}
             menu = {"title": "section", "width": popup["width"], "height": popup["height"],
                     "nodes": [{"name": "section", "role": "Window"}] + [{"name": c, "role": "MenuItem", "clickable": True, "x": 0, "y": 20 * i, "width": 180, "height": 20} for i, c in enumerate(choices)]}
@@ -2921,14 +2931,15 @@ def folded_cases(saved):
                 state["menu"] = True
 
         def ask(pid, req, timeout=6, bound=None):
-            nonlocal drawing, guarded
+            nonlocal guarded
             if req.get("window_picture") == 35:
-                if drawing:
-                    drawing = False
-                    return {"ready": False}
+                # Moving within Section leaves its appearance unchanged. No
+                # frame follows the move, even after the window has handled it.
+                return {"ready": not retiled}
+            if req.get("tree_after_input"):
                 if clicks and clicks[-1][0] == "over" and not near_tab(*clicks[-1][1:]):
                     guarded = False
-                return {"ready": True}
+                return {"trees": trees(after_move=True)}
             return trees() if req.get("tree") else None
 
         g["ask_app"] = ask
@@ -2939,7 +2950,6 @@ def folded_cases(saved):
             return trees(), None
 
         g["press"] = press_tab
-        g["after_input"] = lambda pid: (trees(), None)
         g["hover"] = lambda name, x, y: clicks.append(("over", x, y))
         g["escape"] = lambda name: state.update(menu=False)
         # (`over_tabs`: a window over the tabs from Providers' on, the pop-up's field clear.)
@@ -2967,8 +2977,12 @@ def folded_cases(saved):
                    looked == ["Agent", "Status", "Agent Pins", "Providers", "Vault"] and missed == [] and lost == []
                    and looks == [("Status", "Status"), ("Agent Pins", "Agent Pins"), ("Providers", "Providers (3)"), ("Vault", "Vault")] and last == "Agent" and not menu
                    and len(rows) == 5 and back))
-    (looked, missed, lost), looks, last, menu, _ = case(retiled=True)
-    checks.append((f"Section replaced the tab under the pointer: looked at {looked}, lost {lost}, restored {last}",
+    # Advance the clock so a wait for a picture fails without a minute's delay.
+    from itertools import count
+    from unittest.mock import patch
+    with patch.object(time, "monotonic", side_effect=count()), patch.object(time, "sleep"):
+        (looked, missed, lost), looks, last, menu, _ = case(retiled=True)
+    checks.append((f"Section replaced the tab and the move changed no pixels: looked at {looked}, lost {lost}, restored {last}",
                    looked == ["Agent", "Status", "Agent Pins", "Providers", "Vault"] and not missed and not lost and last == "Agent" and not menu))
     (looked, missed, lost), looks, last, menu, _ = case(language="de")
     checks.append((f"the same in German, its pop-up named in German (\"Bereich\"): looked at {looked}, not {missed}, lost {lost}; shown at the end {last}",
