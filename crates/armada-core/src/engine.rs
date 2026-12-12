@@ -15922,9 +15922,9 @@ for a in "$@"; do printf '%s\n' "$a"; done > "$OLO_ARMADA_AGENT-argv.part"
 mv "$OLO_ARMADA_AGENT-argv.part" "$OLO_ARMADA_AGENT-argv"
 cr=$(printf '\r')
 draw() {
-  printf '\033[2J\033[H@HEAD@'
-  if [ -n "$line" ]; then printf '@FIELD@%.40s\r\n' "$(printf '%s' "$line" | tr -d '\n')"; else printf '@FIELD@@HINT@\r\n'; fi
-  printf '@TAIL@'
+  field='@HINT@'
+  if [ -n "$line" ]; then field=$(printf '%s' "$line" | tr -d '\n'); fi
+  printf '\033[2J\033[H@HEAD@@FIELD@%.40s\r\n@TAIL@' "$field"
 }
 stty raw -echo
 line=
@@ -15952,15 +15952,39 @@ done
             }
             assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest, start_now: false } }).ok);
         }
+        // The stand-in publishes its arguments before the first prompt and writes each
+        // submitted line before drawing the next one. Subscribe before looking so a
+        // redraw between the look and the wait is already in the channel.
+        let read_at_prompt = |handle: &str, sent: Option<(&str, &SendReceipt)>| {
+            const HANG_GUARD: Duration = Duration::from_secs(75);
+            let sess = eng.ptys.get("site", handle).unwrap();
+            let (tx, events) = mpsc::channel();
+            sess.subscribe(tx);
+            let guard = Instant::now() + HANG_GUARD;
+            loop {
+                let (screen, _, since_return) = sess.screen_since_typed(u16::MAX);
+                if screen.contains("ready") || screen.contains("for shortcuts") {
+                    let Some((text, _)) = sent else {
+                        return std::fs::read_to_string(work.join(format!("{handle}-argv"))).unwrap();
+                    };
+                    let file = work.join(format!("{handle}-typed"));
+                    if since_return && let Ok(got) = std::fs::read_to_string(&file) && got.contains(text) {
+                        std::fs::write(file, "").unwrap();
+                        return got;
+                    }
+                }
+                assert!(sess.is_alive(), "{handle} exited before its prompt, sent {sent:?}");
+                let left = guard.checked_duration_since(Instant::now()).expect("prompt hang guard");
+                if let Err(e) = events.recv_timeout(left) {
+                    panic!("{handle} didn't draw its prompt, sent {sent:?}, screen {screen:?}: {e}");
+                }
+            }
+        };
         let start = |handle: &str| {
             let _ = std::fs::remove_file(work.join(format!("{handle}-argv")));
             let r = eng.handle(RpcEnvelope { id: 2, caller: CallerContext::operator(), request: Request::AgentStart { tree_id: "site".into(), handle: handle.into() } });
             assert!(r.ok, "{handle} didn't start: {:?}", r.error);
-            let deadline = Instant::now() + Duration::from_secs(5);
-            while !work.join(format!("{handle}-argv")).exists() && Instant::now() < deadline {
-                std::thread::sleep(Duration::from_millis(30));
-            }
-            std::fs::read_to_string(work.join(format!("{handle}-argv"))).unwrap_or_default().lines().map(str::to_owned).collect::<Vec<String>>()
+            read_at_prompt(handle, None).lines().map(str::to_owned).collect::<Vec<String>>()
         };
         // (Each agent's own: they name its own folder in the daemon's state, by its whole
         // path, as the one `files` puts its long messages and what people send it in.)
@@ -15975,27 +15999,9 @@ done
             rules
         };
         let stop = |handle: &str| assert!(eng.handle(RpcEnvelope { id: 3, caller: CallerContext::operator(), request: Request::AgentStop { tree_id: "site".into(), handle: handle.into(), tree_subtree: false } }).ok);
-        // (What the run was typed, once `text`, sent by a person as `oa send` sends it, has
-        // reached it by the typed road; the file then emptied, never removed, for its `cat`
-        // keeps writing to it. Sent once its prompt is drawn, as its harness's reader reads it.)
         let typed = |handle: &str, text: &str| {
-            let sess = eng.ptys.get("site", handle).unwrap();
-            let drawn = Instant::now() + Duration::from_secs(5);
-            while !sess.active_bottom_text_unfaint(u16::MAX).0.contains("ready") && !sess.active_bottom_text_unfaint(u16::MAX).0.contains("for shortcuts") && Instant::now() < drawn {
-                std::thread::sleep(Duration::from_millis(20));
-            }
             let receipt = send_to(&eng, handle, text);
-            let file = work.join(format!("{handle}-typed"));
-            let deadline = Instant::now() + Duration::from_secs(5);
-            loop {
-                let got = std::fs::read_to_string(&file).unwrap_or_default();
-                if got.contains(text) {
-                    std::fs::write(&file, "").unwrap();
-                    return got;
-                }
-                assert!(Instant::now() < deadline, "{handle} wasn't typed {text:?}: {receipt:?}, typed {got:?}");
-                std::thread::sleep(Duration::from_millis(30));
-            }
+            read_at_prompt(handle, Some((text, &receipt)))
         };
         let developer = |argv: &[String]| -> Option<String> {
             let settings: Vec<&str> = argv.windows(2).filter(|w| w[0] == "-c").map(|w| w[1].as_str()).collect();
