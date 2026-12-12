@@ -3,7 +3,7 @@ use std::io;
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
-use std::path::Path;
+use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 
 use olo_armada_elevation_wire::{ACCOUNT, wire};
@@ -132,7 +132,8 @@ struct Install<'a> {
 
 impl Install<'_> {
     fn matches(&self, pid: i32) -> io::Result<bool> {
-        let installed = fs::OpenOptions::new().read(true).custom_flags(libc::O_PATH).open(self.executable)?;
+        let Some(path) = self.trusted_path()? else { return Ok(false) };
+        let installed = fs::OpenOptions::new().read(true).custom_flags(libc::O_PATH | libc::O_NOFOLLOW).open(&path)?;
         let current = installed.metadata()?;
         if !current.is_file() || !self.trusts(&current) {
             return Ok(false);
@@ -149,28 +150,67 @@ impl Install<'_> {
         // Read the former name from the same open file as the inode. Hold both
         // descriptors while checking the mount, so its ID cannot be recycled.
         let former = fs::read_link(format!("/proc/self/fd/{}", executable.as_raw_fd()))?;
-        if former.as_os_str().as_bytes().strip_suffix(b" (deleted)") != Some(self.executable.as_os_str().as_bytes())
+        if former.as_os_str().as_bytes().strip_suffix(b" (deleted)") != Some(path.as_os_str().as_bytes())
             || mount_id(&executable)? != mount_id(&installed)?
         {
             return Ok(false);
         }
         let ours = fs::metadata("/proc/self/ns/mnt")?;
         let theirs = fs::metadata(format!("/proc/{pid}/ns/mnt"))?;
-        if (ours.dev(), ours.ino()) != (theirs.dev(), theirs.ino()) {
-            return Ok(false);
-        }
+        Ok((ours.dev(), ours.ino()) == (theirs.dev(), theirs.ino()))
+    }
 
-        // A host admin must control every directory leading to the old name.
-        for directory in self.executable.ancestors().skip(1) {
-            let info = fs::symlink_metadata(directory)?;
-            if !info.is_dir() || !self.trusts(&info) {
-                return Ok(false);
+    // Atomic Fedora links /usr/local to ../var/usrlocal. Check the directories
+    // we leave through a link or .. too. canonicalize() would hide them.
+    fn trusted_path(&self) -> io::Result<Option<PathBuf>> {
+        let Ok(relative) = self.executable.strip_prefix(self.root) else { return Ok(None) };
+        let mut pending = relative.to_owned();
+        let mut path = self.root.to_owned();
+        let mut links = 0;
+        let root = fs::symlink_metadata(&path)?;
+        if !root.is_dir() || !self.trusts(&root) {
+            return Ok(None);
+        }
+        loop {
+            let mut parts = pending.components();
+            match parts.next() {
+                Some(Component::Normal(name)) => path.push(name),
+                Some(Component::ParentDir) if path != self.root => {
+                    path.pop();
+                    pending = parts.as_path().to_owned();
+                    continue;
+                }
+                Some(Component::CurDir) => {
+                    pending = parts.as_path().to_owned();
+                    continue;
+                }
+                _ => return Ok(None),
             }
-            if directory == self.root {
-                return Ok(true);
+            let info = fs::symlink_metadata(&path)?;
+            let rest = parts.as_path();
+            if info.is_symlink() {
+                links += 1;
+                if links > 40 || info.uid() != self.owner {
+                    return Ok(None);
+                }
+                let target = fs::read_link(&path)?;
+                path.pop();
+                pending = if target.is_absolute() {
+                    let Ok(relative) = target.strip_prefix(self.root) else { return Ok(None) };
+                    path = self.root.to_owned();
+                    relative.join(rest)
+                } else {
+                    target.join(rest)
+                };
+            } else if rest.as_os_str().is_empty() {
+                return Ok(Some(path));
+            } else {
+                if !info.is_dir() || !self.trusts(&info) {
+                    return Ok(None);
+                }
+                pending = rest.to_owned();
             }
         }
-        Ok(false)
     }
 
     fn trusts(&self, info: &fs::Metadata) -> bool {
@@ -222,7 +262,6 @@ mod tests {
     use super::*;
     use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
     use std::os::unix::process::CommandExt;
-    use std::path::PathBuf;
     use std::process::{Child, Stdio};
 
     // A concurrent fork can inherit a writable copy of the other test’s
@@ -286,6 +325,29 @@ mod tests {
         assert!(child.wait().unwrap().success());
         assert!(!run.is_live().unwrap());
         assert!(identify(start, parent, uid).is_err());
+    }
+
+    #[test]
+    fn an_updated_init_uses_the_resolved_install_path_only_through_trusted_links() {
+        let _guard = INSTALL_AND_SPAWN.lock().unwrap_or_else(|e| e.into_inner());
+        let fixture = Fixture::new("atomic");
+        let usr = fixture.0.join("usr");
+        fs::create_dir(&usr).unwrap();
+        fs::create_dir_all(fixture.0.join("var/usrlocal/bin")).unwrap();
+        std::os::unix::fs::symlink("../var/usrlocal", usr.join("local")).unwrap();
+        let path = usr.join("local/bin/olo-armadad");
+        let uid = fs::metadata(&fixture.0).unwrap().uid();
+        let install = Install { executable: &path, root: &fixture.0, owner: uid };
+        fixture.install(&path);
+        let mut child = fixture.start(&path, &path);
+        let pid = child.id() as i32;
+        let start = stat(pid).unwrap().start;
+        let identify = || Run::identify_run(pid, start, 1, std::process::id() as i32, uid, &install);
+        fixture.install(&path);
+        assert!(identify().unwrap().is_live().unwrap());
+        fs::set_permissions(&usr, fs::Permissions::from_mode(0o770)).unwrap();
+        assert!(identify().is_err());
+        assert!(child.wait().unwrap().success());
     }
 
     #[test]

@@ -22,7 +22,18 @@ verify() {
 }
 
 root_directory /usr 755
-root_directory /usr/local 755
+if [ -L /usr/local ]; then
+    # Atomic Fedora keeps local installs under /var. The final dot keeps
+    # command substitution from dropping a newline in a different target.
+    root_directory / 755
+    [ "$(stat -c '%u:%g' -- /usr/local)" = 0:0 ]
+    [ "$(readlink -n -- /usr/local && printf .)" = ../var/usrlocal. ]
+    [ -d /var ] && [ -d /var/usrlocal ] || exit 1
+    root_directory /var 755
+    root_directory /var/usrlocal 755
+else
+    root_directory /usr/local 755
+fi
 if [ ! -d /usr/local/libexec ]; then mkdir -m 755 /usr/local/libexec; fi
 root_directory /usr/local/libexec 755
 root_directory "$base" 755

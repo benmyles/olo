@@ -20,6 +20,12 @@ group plugin left `rust_eh_personality` undefined. The helper confirmed
 the grant, but sudo could not load the plugin. Check that the selected
 run can use sudo in the guest, then end the grant.
 
+To check the atomic Fedora layout in a disposable Fedora 44 guest, move
+`/usr/local` to `/var/usrlocal` and give `/usr/local` the root-owned link
+`../var/usrlocal` before installing Armada. After an update the kernel
+shows the old init as `/var/usrlocal/bin/olo-armadad (deleted)`. Check
+the link’s parent too. It does not appear in the resolved path.
+
 For Calendar RSVP tests, give the test desktop its own bus and set
 `OLO_CALENDAR_ACCOUNTS` and `OLO_CALENDAR_SECRETS` to fixture paths.
 Use different loopback URLs in the CalDAV account records to exercise
