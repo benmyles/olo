@@ -22629,8 +22629,11 @@ that weight. If no style is heavier, it keeps the selected style.
 Italic follows the weight. Rex has its own settings.
 
 Preferences calls `TextSystem::monospaced_font_names()` on a worker.
-Both programs use `monospaced_font_styles(family)` for the chosen
-family. They check printable ASCII advances at regular weight and at
+With the default family, style and weight, Terminal keeps its bundled
+Regular and Bold faces without loading the system font database.
+For an explicit choice, Terminal calls `monospaced_font_styles(family)`
+on its settings watcher thread. Preferences uses the same lookup on
+its worker. Both check printable ASCII advances at regular weight and at
 each style's actual coordinates. The text system opens files and
 prepares shapers outside the rendering lock. Ordinary font loads skip
 the list of named instances. A change of face clears the row and ASCII

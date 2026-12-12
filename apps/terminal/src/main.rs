@@ -3928,6 +3928,11 @@ fn main() {
             let mut cached = font_cache.borrow_mut();
             if cached.as_ref().is_none_or(|c| c.family != family || c.style != selected_style || c.weight != weight) {
                 let prepare = || -> Result<view::Fonts, String> {
+                    // The initial faces already match the defaults. Even a
+                    // lookup of the bundled family would scan system fonts.
+                    if family.is_empty() && selected_style.is_empty() && weight == olo_protocol::TermFontWeight::Normal {
+                        return Ok(view::Fonts::default());
+                    }
                     let text = olo_kit::text_system();
                     let mut catalogs = font_styles.borrow_mut();
                     let requested = if family.is_empty() { style::MONO_FONT } else { &family };
@@ -3941,7 +3946,18 @@ fn main() {
                     if selected.missing {
                         tracing::warn!("Terminal style '{selected_style}' is missing; using {}", selected.normal.name);
                     }
-                    Ok(view::Fonts { normal: selected.normal.font(requested.to_owned()), bold: selected.bold.font(requested.to_owned()) })
+                    let fonts = view::Fonts { normal: selected.normal.font(requested.to_owned()), bold: selected.bold.font(requested.to_owned()) };
+                    for font in [&fonts.normal, &fonts.bold] {
+                        for style in [olo_kit::FontStyle::Normal, olo_kit::FontStyle::Italic] {
+                            let mut face = font.clone();
+                            face.style = style;
+                            if style != olo_kit::FontStyle::Normal {
+                                face.face_style = None;
+                            }
+                            text.resolve_font(&face);
+                        }
+                    }
+                    Ok(fonts)
                 };
                 let fonts = match prepare() {
                     Ok(fonts) => fonts,
@@ -3950,16 +3966,6 @@ fn main() {
                         view::Fonts::default()
                     }
                 };
-                for font in [&fonts.normal, &fonts.bold] {
-                    for style in [olo_kit::FontStyle::Normal, olo_kit::FontStyle::Italic] {
-                        let mut face = font.clone();
-                        face.style = style;
-                        if style != olo_kit::FontStyle::Normal {
-                            face.face_style = None;
-                        }
-                        olo_kit::text_system().resolve_font(&face);
-                    }
-                }
                 *cached = Some(FontChoice { family, style: selected_style, weight, fonts });
             }
             proxy.send(AgentContext { groups: s.terminal.agent_context, titles: s.terminal.agent_titles, screens: s.terminal.agent_screens });
