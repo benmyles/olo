@@ -22626,6 +22626,7 @@ one: {n} événement
 other: {n} événements
 
 {n} failed
+one: {n} échec
 other: {n} échecs
 
 {n} files

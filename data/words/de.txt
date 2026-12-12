@@ -22626,6 +22626,7 @@ one: {n} Termin
 other: {n} Termine
 
 {n} failed
+one: {n} fehlgeschlagen
 other: {n} fehlgeschlagen
 
 {n} files

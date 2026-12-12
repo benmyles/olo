@@ -22625,6 +22625,7 @@ one: {n} कार्यक्रम
 other: {n} कार्यक्रम
 
 {n} failed
+one: {n} विफल
 other: {n} विफल
 
 {n} files
@@ -22888,6 +22889,7 @@ one: {n} अनुशंसा
 other: {n} अनुशंसाएँ
 
 {n} requests
+one: {n} अनुरोध
 other: {n} अनुरोध
 
 {n} running

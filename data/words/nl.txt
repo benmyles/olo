@@ -22626,6 +22626,7 @@ one: {n} afspraak
 other: {n} afspraken
 
 {n} failed
+one: {n} mislukt
 other: {n} mislukt
 
 {n} files
