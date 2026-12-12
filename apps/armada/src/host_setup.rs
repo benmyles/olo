@@ -6821,42 +6821,47 @@ if [ "$n" -lt 20 ]; then echo activating; else echo active; fi"#,
         }
     }
 
-    /// `script` run here by `/bin/sh -c` with `args`, its PATH `path` and its HOME `home`, as
-    /// a probe's piece runs on a host: the first 1 MiB it wrote, and how much it wrote in all.
-    /// None where it hadn't ended within [`PROBE_WAIT`], Set Up's own wait for the probe on a
-    /// host (a test fails where Set Up would, never on a clock of its own): it, and all it
-    /// started, are then ended (a reader held by a FIFO too).
+    /// Run a probe in the fixture home. Keep the first MiB and count all the bytes.
+    /// The test guard covers both the shell and any child holding its output pipe open.
     fn ended_within(script: &str, args: &[&str], path: &str, home: &Path) -> Option<(String, usize)> {
-        use std::io::Read as _;
-        use std::os::unix::process::CommandExt as _;
-        let started = std::time::Instant::now();
-        let mut child = Command::new("/bin/sh").arg("-c").arg(script).arg("sh").args(args).env("PATH", path).env("HOME", home).stdout(Stdio::piped()).stderr(Stdio::null()).process_group(0).spawn().unwrap();
-        let mut out = child.stdout.take().unwrap();
-        let reader = std::thread::spawn(move || {
-            let (mut kept, mut all, mut buf) = (Vec::new(), 0, vec![0; 64 << 10]);
-            while let Ok(n) = out.read(&mut buf) {
-                if n == 0 {
-                    break;
+        use tokio::io::AsyncReadExt as _;
+        const PROBE_HANG_GUARD: Duration = Duration::from_secs(75);
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        runtime.block_on(async {
+            let mut child = tokio::process::Command::new("/bin/sh")
+                .arg("-c")
+                .arg(script)
+                .arg("sh")
+                .args(args)
+                .env("PATH", path)
+                .env("HOME", home)
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .process_group(0)
+                .spawn()
+                .unwrap();
+            let mut out = child.stdout.take().unwrap();
+            let result = tokio::time::timeout(PROBE_HANG_GUARD, async {
+                let (mut kept, mut all, mut buf) = (Vec::new(), 0, vec![0; 64 << 10]);
+                loop {
+                    let n = out.read(&mut buf).await.unwrap();
+                    if n == 0 {
+                        break;
+                    }
+                    all += n;
+                    kept.extend_from_slice(&buf[..n.min((1 << 20) - kept.len())]);
                 }
-                all += n;
-                if kept.len() < 1 << 20 {
-                    kept.extend_from_slice(&buf[..n]);
-                }
+                child.wait().await.unwrap();
+                (String::from_utf8_lossy(&kept).into_owned(), all)
+            })
+            .await;
+            if result.is_err() {
+                // SAFETY: the shell leads its own group. We keep it unreaped until the pipe closes.
+                unsafe { libc::kill(-(child.id().unwrap() as i32), libc::SIGKILL) };
+                let _ = child.wait().await;
             }
-            (kept, all)
-        });
-        while child.try_wait().unwrap().is_none() {
-            if started.elapsed() > PROBE_WAIT {
-                // SAFETY: the group the test started for it, and nothing else.
-                unsafe { libc::kill(-(child.id() as i32), libc::SIGKILL) };
-                let _ = child.wait();
-                let _ = reader.join();
-                return None;
-            }
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        let (kept, all) = reader.join().unwrap();
-        Some((String::from_utf8_lossy(&kept).into_owned(), all))
+            result.ok()
+        })
     }
 
     /// A FIFO at `at`, of the test's own.
@@ -6866,13 +6871,9 @@ if [ "$n" -lt 20 ]; then echo activating; else echo active; fi"#,
         assert_eq!(unsafe { libc::mkfifo(fifo.as_ptr(), mode) }, 0, "{}", at.display());
     }
 
-    /// Both probes read Set Up's records bounded (ARMADA-HOST-9 S-3): each only where it is a
-    /// regular file with something in it, and 16 KiB and a byte of it at most, so one too long
-    /// is known as such and never read in part as if it were whole. Whatever else is there (4
-    /// TiB, a record padded past the bound, a FIFO, a device, a garbled one, an empty file) is
-    /// unread, a state of its own, said in a line within the probe's wait; none there is none;
-    /// a real one is read. The piece runs as on a host, its own shell here, in a home of the
-    /// test's, root's record at a path of the test's too. (No clock: a whole read is a hold.)
+    /// Both probes read at most 16 KiB plus one byte from a Set Up record
+    /// (ARMADA-HOST-9 S-3). A missing record and an unreadable one give
+    /// different answers. A FIFO must never hold up the probe.
     #[test]
     fn a_record_of_set_ups_that_cant_be_read_is_known_unread_at_once() {
         use std::os::unix::fs::PermissionsExt as _;
@@ -6884,7 +6885,7 @@ if [ "$n" -lt 20 ]; then echo activating; else echo active; fi"#,
         let piece = records_read_sh().replace(SYSTEM_RECEIPT_PATH, &sys.display().to_string());
         let path = std::env::var("PATH").unwrap_or_default();
         let found = |what: &str| {
-            let (said, all) = ended_within(&piece, &[], &path, &home).unwrap_or_else(|| panic!("{what}: the probe held past its wait"));
+            let (said, all) = ended_within(&piece, &[], &path, &home).unwrap_or_else(|| panic!("{what}: the probe hit the test hang guard"));
             assert!(all < 32 << 10, "{what}: {all} bytes said");
             let probe = parse_deprovision_probe(&said, false);
             (probe.receipt, probe.receipt_unread)
@@ -6897,9 +6898,7 @@ if [ "$n" -lt 20 ]; then echo activating; else echo active; fi"#,
         assert_eq!(found("a real one"), (Some(record.clone()), RecordsUnread::default()));
         std::fs::write(&user, format!("{}{json}", " ".repeat(RECEIPT_MOST))).unwrap();
         assert_eq!(found("a real one padded past the bound"), (None, user_unread));
-        // (Its 16 KiB and a byte read at once; read whole, its holes come as zeros at memory's
-        // speed, minutes at the least: a read past the bound is held past the probe's wait,
-        // and found so with no clock.)
+        // A sparse file makes a whole read impractical without using 4 TiB of disk.
         std::fs::File::create(&user).unwrap().set_len(4 << 40).unwrap();
         assert_eq!(found("4 TiB"), (None, user_unread));
         std::fs::write(&user, &json[..json.len() / 2]).unwrap();
@@ -7054,7 +7053,7 @@ if [ "$n" -lt 20 ]; then echo activating; else echo active; fi"#,
         std::fs::set_permissions(base.join("bin/getent"), std::fs::Permissions::from_mode(0o755)).unwrap();
         let path = format!("{}:{}", base.join("bin").display(), std::env::var("PATH").unwrap_or_default());
         let daemon = base.join("home/.local/bin/olo-armadad");
-        // Whether the look saw Set Up's wrapper; None where it hadn't ended within the probe's wait.
+        // A hung probe must fail even when we expect it to find no wrapper.
         let look = || ended_within(reads, &[&me, ""], &path, &base.join("home")).map(|(said, _)| said.lines().any(|l| l == "QUIC_WRAP=1"));
         make_fifo(&daemon, 0o755);
         assert_eq!(look(), Some(false), "a FIFO in the home held Set Up's look");
@@ -7192,7 +7191,7 @@ if [ "$n" -lt 20 ]; then echo activating; else echo active; fi"#,
         let (blob, pubkey) = ("AAAAC3NzaC1lZDI1NTE5AAAAITestKey", "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITestKey sam@workstation");
         let part = the_accounts_part(Some(blob));
         let probe = |what: &str| {
-            let (said, _) = ended_within(&part, &[], &path, &home).unwrap_or_else(|| panic!("{what}: the probe held past its wait"));
+            let (said, _) = ended_within(&part, &[], &path, &home).unwrap_or_else(|| panic!("{what}: the probe hit the test hang guard"));
             let p = parse_probe_output(&said, false, Some(pubkey.into()));
             (p.dedicated_key_authorized, p.dedicated_keys_unread)
         };
@@ -7259,12 +7258,48 @@ if [ "$n" -lt 20 ]; then echo activating; else echo active; fi"#,
         assert_eq!(std::fs::read_to_string(&keys).unwrap(), format!("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOther dana@laptop\n{}\n", key.line()));
     }
 
-    /// Of the agents' `~/.ssh`, the probe looks in [`SSH_FILES_MOST`] files for private keys
-    /// and counts the rest (ARMADA-HOST-9 S-4): 10,000 files there held it a file at a time,
-    /// past its wait. Every one of them a private key here, the probe's own count says how many
-    /// it looked in, with no clock: [`SSH_FILES_MOST`], never all 10,001 (a 5 s clock failed on
-    /// a release's machine slow to start processes, found-11, the probe well within its bound).
-    /// Those not looked in are said with what every agent can use.
+    /// Count file opens in the fixture directory. Watching closes too keeps inotify
+    /// from merging two successive opens of the same file into one event.
+    fn watch_file_opens(dir: &Path) -> impl FnOnce() -> usize {
+        use std::io::Read as _;
+        use std::os::fd::FromRawFd as _;
+        let path = std::ffi::CString::new(dir.as_os_str().as_encoded_bytes()).unwrap();
+        // SAFETY: inotify_init1 takes only flags.
+        let fd = unsafe { libc::inotify_init1(libc::IN_NONBLOCK | libc::IN_CLOEXEC) };
+        assert!(fd >= 0, "inotify: {}", std::io::Error::last_os_error());
+        // SAFETY: the file takes sole ownership of the new descriptor.
+        let mut watch = unsafe { std::fs::File::from_raw_fd(fd) };
+        // SAFETY: watch holds the descriptor open and path is NUL-terminated.
+        let wd = unsafe { libc::inotify_add_watch(fd, path.as_ptr(), libc::IN_OPEN | libc::IN_CLOSE_NOWRITE) };
+        assert!(wd >= 0, "watch {}: {}", dir.display(), std::io::Error::last_os_error());
+        move || {
+            let mut count = 0;
+            let mut buf = [0u8; 8192];
+            loop {
+                let n = match watch.read(&mut buf) {
+                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => return count,
+                    Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                    result => result.unwrap(),
+                };
+                assert!(n > 0, "inotify closed");
+                let mut events = &buf[..n];
+                while !events.is_empty() {
+                    let header = size_of::<libc::inotify_event>();
+                    assert!(events.len() >= header);
+                    // SAFETY: inotify returns complete events. The buffer may be unaligned.
+                    let event = unsafe { events.as_ptr().cast::<libc::inotify_event>().read_unaligned() };
+                    assert_eq!(event.mask & libc::IN_Q_OVERFLOW, 0, "inotify lost events");
+                    if event.mask & (libc::IN_OPEN | libc::IN_ISDIR) == libc::IN_OPEN {
+                        count += 1;
+                    }
+                    events = &events[header + event.len as usize..];
+                }
+            }
+        }
+    }
+
+    /// The probe lists `~/.ssh` to count the names but opens only the first
+    /// [`SSH_FILES_MOST`] files (ARMADA-HOST-9 S-4). Check both the opens and the report.
     #[test]
     fn ten_thousand_files_in_the_agents_ssh_hold_no_probe() {
         const KEY: &str = "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaA==\n";
@@ -7277,7 +7312,9 @@ if [ "$n" -lt 20 ]; then echo activating; else echo active; fi"#,
             std::fs::write(ssh.join(format!("f{i:05}")), KEY).unwrap();
         }
         let path = probe_bin(&base, &home).display().to_string();
-        let (said, all) = ended_within(&the_accounts_part(None), &[], &path, &home).expect("the probe held past its wait");
+        let opens = watch_file_opens(&ssh);
+        let (said, all) = ended_within(&the_accounts_part(None), &[], &path, &home).expect("the probe hit the test hang guard");
+        assert_eq!(opens(), SSH_FILES_MOST, "files opened in ~/.ssh");
         assert!(all < 64 << 10, "{all} bytes said");
         let p = parse_probe_output(&said, false, None);
         let looked_in = p.account_secrets.len() + p.account_keys_unnamed;
@@ -7306,7 +7343,7 @@ if [ "$n" -lt 20 ]; then echo activating; else echo active; fi"#,
         let from = script.find(&format!("if [ -x \"{INSTALL_BIN_PATH}\" ]; then")).unwrap();
         let piece = script[from..from + script[from..].find("\nfi\n").unwrap() + 4].replace(INSTALL_BIN_PATH, &base.join("none/olo-armadad").display().to_string());
         let path = format!("{}:{}", probe_bin(&base, &home).display(), found.display());
-        let (said, all) = ended_within(&piece, &[], &path, &home).expect("the probe held past its wait");
+        let (said, all) = ended_within(&piece, &[], &path, &home).expect("the probe hit the test hang guard");
         assert!(!home.join("ran").exists() && all < 4096, "{all} bytes said");
         assert_eq!(said.trim(), format!("ARMADAD_PATH={}", daemon.display()));
     }
