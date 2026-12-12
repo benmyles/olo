@@ -7334,6 +7334,7 @@ dependencies = [
  "liblzma",
  "sevenz-rust2",
  "tar",
+ "tempfile",
  "unrar",
  "zip",
  "zstd 0.14.3",
@@ -8265,6 +8266,7 @@ dependencies = [
  "olo-xdg",
  "serde",
  "serde_json",
+ "tempfile",
  "toml_edit",
  "zstd 0.14.3",
 ]
@@ -8865,6 +8867,7 @@ dependencies = [
 name = "olo-release"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "olo-crash",
  "olo-net",
  "olo-pqc",
@@ -8874,6 +8877,7 @@ dependencies = [
  "serde_json",
  "sha2 0.11.1",
  "tar",
+ "tempfile",
  "ureq",
  "zstd 0.14.3",
 ]
