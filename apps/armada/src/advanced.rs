@@ -295,6 +295,8 @@ pub struct AdvancedWindow {
     /// (its tip): said until the host answers again.
     said_tip: Option<(String, String)>,
     conversation: conversation_pane::ConversationPane,
+    #[cfg(test)]
+    pub(super) opening: (std::sync::mpsc::Sender<Asked>, Option<std::sync::mpsc::Receiver<Asked>>),
 }
 
 impl AdvancedWindow {
@@ -360,6 +362,11 @@ impl AdvancedWindow {
             said: None,
             said_tip: None,
             conversation: Default::default(),
+            #[cfg(test)]
+            opening: {
+                let (tx, rx) = std::sync::mpsc::channel();
+                (tx, Some(rx))
+            },
             agent,
         };
         me.model_from_agent(cx);
@@ -1045,6 +1052,13 @@ impl View for AdvancedWindow {
                 }
                 if got.is_ok() {
                     self.host_heard(cx);
+                }
+                #[cfg(test)]
+                if got.is_ok() && matches!(asked, Asked::Probe | Asked::Reminders) {
+                    let (tx, reply) = (self.opening.0.clone(), asked.clone());
+                    cx.after_flush(move |_| {
+                        let _ = tx.send(reply);
+                    });
                 }
                 match (asked, got) {
                     (_, Err(Failure::Older)) => {

@@ -9358,6 +9358,7 @@ mod tree_rows {
     use std::{sync::mpsc, time::Duration};
 
     const WAIT: Duration = Duration::from_secs(10);
+    const ADVANCED_HANG_GUARD: Duration = Duration::from_secs(75);
     const FILES_WINDOW_HANG_GUARD: Duration = Duration::from_secs(60);
 
     fn ask<V: View, R: Send + 'static>(window: &WindowHandle<V>, f: impl FnOnce(&mut V, &mut Cx<V>) -> R + Send + 'static) -> R {
@@ -12253,10 +12254,10 @@ mod tree_rows {
         // (Its requests are answered whether or not they are read.)
         let asked = one_agent_host(&sock);
         let user = UserIdentity { handle: "zoe".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
-        let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: sock, user, next_id: Default::default(), wait: crate::transport::ANSWER_WAIT });
+        let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: sock, user, next_id: Default::default(), wait: ADVANCED_HANG_GUARD });
         let config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
         let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 680.0), move |cx| ArmadaApp::with_config(None, config, cx));
-        let advanced = ask(&window, move |app, cx| {
+        let advanced = ask_with_guard(&window, ADVANCED_HANG_GUARD, move |app, cx| {
             app.conn = Some(conn);
             app.selected_agent = Some(shown.handle.clone());
             app.agents = vec![shown];
@@ -12266,22 +12267,21 @@ mod tree_rows {
             cx.invalidate();
             app.advanced_windows.values().next().cloned().expect("its Advanced window opened")
         });
-        let until = std::time::Instant::now() + WAIT;
-        while !named_node(&advanced, "Button", "Add Reminder…").is_some_and(|b| b.enabled) {
-            assert!(std::time::Instant::now() < until, "Add Reminder… never enabled");
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        // (The window's probe, an empty setting sent from a worker as it opens, waited for:
-        // under a whole run's load it reached the host after the drain below, and was taken
-        // for the first of a test's settings, the last of them left unread.)
-        loop {
-            match asked.recv_timeout(WAIT) {
-                Ok(request) if advanced_sets(&request).is_some_and(|set| set.is_empty()) => break,
-                Ok(_) => {}
-                Err(_) => panic!("the Advanced window's probe never reached the host"),
+        // The host reports each request before sending its reply. Either
+        // opening reply can clear a warning, so wait for the window to
+        // apply both and draw the result before the test starts.
+        let applied = ask_with_guard(&advanced, ADVANCED_HANG_GUARD, |w, _| w.opening.1.take().unwrap());
+        let (mut probe, mut reminders) = (false, false);
+        while !probe || !reminders {
+            match applied.recv_timeout(ADVANCED_HANG_GUARD).expect("Advanced should show the probe and reminders replies") {
+                advanced::Asked::Probe => probe = true,
+                advanced::Asked::Reminders => reminders = true,
+                _ => unreachable!(),
             }
         }
-        while asked.try_recv().is_ok() {}
+        let opening: Vec<_> = asked.try_iter().collect();
+        assert!(opening.iter().any(|request| advanced_sets(request).is_some_and(|set| set.is_empty())), "the opening probe should leave every setting alone");
+        assert!(olo_kit::lint::nodes(&advanced).iter().any(|n| n.role == "Button" && n.name.as_deref() == Some("Add Reminder…") && n.enabled), "Add Reminder… should be enabled");
         (window, advanced, dir, asked)
     }
 
@@ -12354,11 +12354,9 @@ mod tree_rows {
         let _lint = olo_kit::lint::Lint::new();
         let shown = agent("a", AgentState::Idle);
         let (_window, advanced, _dir, _) = advanced_of(shown.clone(), PoolStatus::default(), Vec::new());
-        let says = |words: &str| {
-            ask(&advanced, |_, _| ());
-            olo_kit::lint::nodes(&advanced).into_iter().filter_map(|n| n.name).any(|n| n == words)
-        };
-        let news: [(&str, advanced::AdvancedMsg); 3] = [
+        let says = |words: &str| olo_kit::lint::nodes(&advanced).into_iter().filter_map(|n| n.name).any(|n| n == words);
+        let news = [
+            ("a successful probe", advanced::AdvancedMsg::Answered(advanced::Asked::Probe, Ok(Box::new(ResponseData::Agent(shown.clone()))))),
             ("the agent", advanced::AdvancedMsg::Agent(Box::new(AgentView { keep_going: true, updated_at: shown.updated_at + 1, ..shown.clone() }))),
             ("the pool", advanced::AdvancedMsg::PoolChanged(Box::new((PoolStatus::default(), Vec::new())))),
             // (Last: it reads the reminders again, and that answer would clear what the next
@@ -12368,9 +12366,9 @@ mod tree_rows {
         for (what, told) in news {
             // (As its worker tells it of a request the host never answered.)
             let unanswered = advanced::Failure::Unanswered("Resource temporarily unavailable (os error 11)".into());
-            ask(&advanced, move |w, cx| w.message(advanced::AdvancedMsg::Answered(advanced::Asked::KeepGoing, Err(unanswered)), cx));
+            ask_with_guard(&advanced, ADVANCED_HANG_GUARD, move |w, cx| w.message(advanced::AdvancedMsg::Answered(advanced::Asked::KeepGoing, Err(unanswered)), cx));
             assert!(says("The host didn’t answer"), "the unanswered request unsaid, before news of {what}");
-            ask(&advanced, move |w, cx| w.message(told, cx));
+            ask_with_guard(&advanced, ADVANCED_HANG_GUARD, move |w, cx| w.message(told, cx));
             assert!(!says("The host didn’t answer"), "still said after the host told news of {what}");
         }
     }
