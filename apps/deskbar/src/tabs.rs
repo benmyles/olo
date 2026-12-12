@@ -28,10 +28,6 @@ use olo_protocol::WindowTabs;
 /// a desktop cell (`folder_view::items::ICON_CELL`, 100 points) from its
 /// edge (`metrics::SPACING`): the tabs end above it, with a row's room.
 const TRASH_ROOM: f32 = 100.0 + olo_kit::metrics::SPACING + ROW_H;
-/// The bar of a group's colour beside its tabs.
-const GROUP_BAR: f32 = 3.0;
-/// From that bar to the tab's title.
-const GROUP_GAP: f32 = 6.0;
 /// A tab's ×, and the + of a window's heading: square, at the row's end.
 const MARK: f32 = 16.0;
 /// How far the wheel moves the list a notch.
@@ -374,14 +370,9 @@ impl Deskbar {
                         style::fill_rect(g, r, style::tint(ground, 0.8));
                     }
                     style::hline_above(g, r.left(), r.right(), r.bottom(), shade(&p, ground, 1.14));
-                    let mut text_x = ICON_INSET;
-                    if let Some(color) = group {
-                        let s = g.scale_factor();
-                        let snap = |v: f32| (v * s).round() / s;
-                        let bar = Bounds::from_corners(point(px(snap(ICON_INSET)), px(snap(f32::from(r.top()) + 3.0))), point(px(snap(ICON_INSET + GROUP_BAR)), px(snap(f32::from(r.bottom()) - 3.0))));
-                        style::fill_rect(g, bar, color);
-                        text_x += GROUP_BAR + GROUP_GAP;
-                    }
+                    // (A group shows in its chip over its tabs and, on the
+                    // tab chosen, its tint: no bar of its colour by each.)
+                    let text_x = ICON_INSET;
                     let ink = if open {
                         c(p.menu_selected_item_text)
                     } else if faded {

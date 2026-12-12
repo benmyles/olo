@@ -27566,8 +27566,8 @@ Deskbar of the display that window is on. With one window, a heading
 "Tabs"; with several, each window's title as its heading, the one in
 front open and the others folded behind an arrow with their count
 (`Deskbar::tab_folds`, opened by hand). A heading's + makes a new tab
-where the app takes one. A group's tabs follow its chip, a bar of its
-colour beside each. The tab its window shows sits recessed, in bold,
+where the app takes one. A group's tabs follow its chip (no bar of its
+colour beside each: Terminal's own strip has none either). The tab its window shows sits recessed, in bold,
 as the application in front does, filled with a dimmed shade of its
 group's colour where the window fills its chosen tab so
 (`WindowTabs::tint`, `strip::tinted`); something unread in a tab is a red
