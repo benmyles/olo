@@ -1,24 +1,14 @@
 use std::{
     io::{BufRead, BufReader, Write},
     os::{
-        fd::{AsFd, AsRawFd, FromRawFd, OwnedFd},
+        fd::{AsFd, AsRawFd},
         unix::net::UnixStream,
     },
-    path::Path,
-    process::Command,
-    time::{Duration, Instant},
+    time::Instant,
 };
 
 use olo_protocol::{Event as OloEvent, EventKind, OutputInfo, Reply, Request};
-use smithay::{
-    backend::input::TouchSlot,
-    input::keyboard::LedState,
-    output::{Mode, PhysicalProperties, Scale, Subpixel},
-    reexports::{
-        calloop::EventLoop,
-        wayland_server::{Display, protocol::wl_surface::WlSurface},
-    },
-};
+use smithay::backend::input::TouchSlot;
 use wayland_client::{
     Connection, Dispatch, EventQueue, QueueHandle, delegate_noop,
     protocol::{wl_buffer, wl_callback, wl_compositor, wl_pointer, wl_registry, wl_seat, wl_shm, wl_shm_pool, wl_surface, wl_touch},
@@ -28,52 +18,9 @@ use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_ba
 use super::*;
 use crate::{input_thread::{Abs, Dev, Ev, Threaded, TouchAt, TouchOf, test_touch_device}, state::ClientState};
 
-const HANG_GUARD: Duration = Duration::from_secs(75);
-const CASE_ENV: &str = "OLO_TEST_TOUCH_CASE";
-const WIDTH: i32 = 640;
-const HEIGHT: i32 = 480;
-
-struct TestBackend;
-
-impl Backend for TestBackend {
-    fn seat_name(&self) -> String {
-        "touch-test".into()
-    }
-    fn reset_buffers(&mut self, _: &Output) {}
-    fn early_import(&mut self, _: &WlSurface) {}
-    fn update_led_state(&mut self, _: LedState) {}
-}
-
-struct Rig {
-    events: EventLoop<'static, AnvilState<TestBackend>>,
-    state: AnvilState<TestBackend>,
-    panels: [Output; 2],
-}
+use crate::test_panels::{HANG_GUARD, HEIGHT, Rig, WIDTH, isolated, ready};
 
 impl Rig {
-    fn start() -> Self {
-        let events = EventLoop::try_new().unwrap();
-        let mut state = AnvilState::init(Display::new().unwrap(), events.handle(), TestBackend, false);
-        state.ipc = crate::ipc::init(&events.handle(), "touch-test").unwrap();
-        let panels = std::array::from_fn(|n| {
-            let output = Output::new(format!("DSI-{}", n + 1), PhysicalProperties {
-                size: (150, 100).into(), subpixel: Subpixel::Unknown, make: "Test".into(), model: format!("Panel {}", n + 1), serial_number: n.to_string(),
-            });
-            let mode = Mode { size: (WIDTH, HEIGHT).into(), refresh: 60_000 };
-            let location = ((n as i32) * WIDTH, 0);
-            output.change_current_state(Some(mode), Some(Transform::Normal), Some(Scale::Integer(1)), Some(location.into()));
-            output.set_preferred(mode);
-            state.space.map_output(&output, location);
-            output
-        });
-        Self { events, state, panels }
-    }
-
-    fn step(&mut self) {
-        self.events.dispatch(Duration::from_millis(5), &mut self.state).unwrap();
-        self.state.display_handle.flush_clients().unwrap();
-    }
-
     fn add(&mut self, device: &Dev) {
         let (output, capacity) = device.touch_info();
         self.state.touch_screen_added(device.touch_id(), output, capacity);
@@ -319,45 +266,9 @@ impl Window {
     }
 }
 
-fn ready(fd: i32, ms: i32) -> bool {
-    let mut fd = libc::pollfd { fd, events: libc::POLLIN, revents: 0 };
-    // The caller owns the descriptor for the whole wait.
-    (unsafe { libc::poll(&mut fd, 1, ms) }) > 0
-}
-
-fn isolated(case: &str, test: impl FnOnce()) {
-    if std::env::var(CASE_ENV).as_deref() == Ok(case) {
-        test();
-        return;
-    }
-    let dirs = tempfile::tempdir().unwrap();
-    let executable = std::env::current_exe().unwrap();
-    let name = format!("input_handler::touch_input_tests::{case}");
-    let mut cmd = Command::new(executable);
-    cmd.args(["--exact", &name, "--nocapture"]).env_clear().env(CASE_ENV, case).env("TMPDIR", dirs.path());
-    cmd.env("RUST_LIB_BACKTRACE", "1");
-    cmd.env("OLO_DATA", Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data"));
-    for (var, leaf) in [("HOME", "h"), ("XDG_RUNTIME_DIR", "r"), ("XDG_CONFIG_HOME", "c"), ("XDG_CACHE_HOME", "k"), ("XDG_STATE_HOME", "s"), ("XDG_DATA_HOME", "d")] {
-        let path = dirs.path().join(leaf);
-        std::fs::create_dir(&path).unwrap();
-        cmd.env(var, path);
-    }
-    let mut child = cmd.spawn().unwrap();
-    // Only wait on the process started above. A pidfd becomes readable on exit.
-    let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, child.id(), 0) };
-    assert!(fd >= 0, "open the fixture's pidfd: {}", std::io::Error::last_os_error());
-    let fd = unsafe { OwnedFd::from_raw_fd(fd as i32) };
-    if !ready(fd.as_raw_fd(), HANG_GUARD.as_millis() as i32) {
-        let _ = child.kill();
-        let _ = child.wait();
-        panic!("hit the fixture hang guard in {case}");
-    }
-    assert!(child.wait().unwrap().success(), "the isolated fixture failed in {case}");
-}
-
 #[test]
 fn each_panel_owns_its_touch_switch_and_pointer_gesture() {
-    isolated("each_panel_owns_its_touch_switch_and_pointer_gesture", || {
+    isolated("input_handler::touch_input_tests::each_panel_owns_its_touch_switch_and_pointer_gesture", || {
         let mut rig = Rig::start();
         let left = test_touch_device(1, "left", "DSI-1");
         let right = test_touch_device(2, "right", "DSI-2");
@@ -426,7 +337,7 @@ fn each_panel_owns_its_touch_switch_and_pointer_gesture() {
 
 #[test]
 fn native_touch_survives_the_other_panels_pointer_and_cancels_after_a_frame() {
-    isolated("native_touch_survives_the_other_panels_pointer_and_cancels_after_a_frame", || {
+    isolated("input_handler::touch_input_tests::native_touch_survives_the_other_panels_pointer_and_cancels_after_a_frame", || {
         let mut rig = Rig::start();
         let left = test_touch_device(1, "left", "DSI-1");
         let right = test_touch_device(2, "right", "DSI-2");
@@ -455,7 +366,7 @@ fn native_touch_survives_the_other_panels_pointer_and_cancels_after_a_frame() {
 
 #[test]
 fn native_contacts_on_two_panels_get_distinct_ids_even_without_slots() {
-    isolated("native_contacts_on_two_panels_get_distinct_ids_even_without_slots", || {
+    isolated("input_handler::touch_input_tests::native_contacts_on_two_panels_get_distinct_ids_even_without_slots", || {
         let mut rig = Rig::start();
         let left = test_touch_device(1, "left", "DSI-1");
         let right = test_touch_device(2, "right", "DSI-2");

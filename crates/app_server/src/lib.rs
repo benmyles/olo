@@ -69,6 +69,8 @@ pub mod showing;
 pub mod sockfile;
 pub mod spotlight;
 pub mod tabtip;
+#[cfg(all(test, feature = "udev"))]
+mod test_panels;
 pub mod text;
 pub mod theme;
 pub mod tiles;

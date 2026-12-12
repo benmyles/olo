@@ -1417,6 +1417,73 @@ mod tests {
         assert!(off_at(sdr_level(MIN_SDR_NITS)) && !off_at(sdr_level(sdr_nits_at(STEP))));
     }
 
+    #[cfg(feature = "udev")]
+    #[test]
+    fn each_slider_and_key_reaches_its_own_backlight() {
+        use crate::test_panels::{Rig, WIDTH, isolated};
+        use std::fs;
+
+        isolated("power::tests::each_slider_and_key_reaches_its_own_backlight", || {
+            let mut rig = Rig::start();
+            let state = &mut rig.state;
+            // Record the jobs instead of starting a worker with access to logind.
+            let (tx, rx) = channel();
+            state.power.jobs = Some(tx);
+            let root = tempfile::tempdir().unwrap();
+            let class = root.path().join("backlight");
+            let data = root.path().join("data");
+            fs::create_dir(&data).unwrap();
+            for (panel, name, max, level) in [(&rig.panels[0], "bottom", "4095", 0.25), (&rig.panels[1], "top", "2047", 0.5)] {
+                let dir = class.join(name);
+                fs::create_dir_all(&dir).unwrap();
+                fs::write(dir.join("max_brightness"), max).unwrap();
+                fs::write(dir.join("brightness"), "1").unwrap();
+                state.settings.display.config_mut(&crate::desktop::display_key(panel), &panel.name()).brightness = Some(level);
+            }
+            fs::write(data.join("+backlight:bottom"), "E:OLO_CONNECTOR=DSI-1\n").unwrap();
+            state.discover_brightness();
+            let Job::FindDisplays(names) = rx.try_recv().unwrap() else { panic!("expected display discovery") };
+            let scan = || Displays::backlights(names.clone(), Backlights::read_from(&class, &data));
+            let writes = || {
+                rx.try_iter().map(|job| match job {
+                    Job::Brightness(b, raw) => (b.name.clone(), raw),
+                    _ => panic!("unexpected power job"),
+                }).collect::<Vec<_>>()
+            };
+
+            // Only one udev record has arrived. Neither saved level can
+            // safely be applied to a default backlight yet.
+            state.displays_found(scan());
+            assert!(state.set_output_brightness("DSI-2", 0.5).is_err());
+            assert!(writes().is_empty());
+            fs::write(data.join("+backlight:top"), "E:OLO_CONNECTOR=DSI-2\nE:OLO_INTERNAL=1\n").unwrap();
+            state.displays_found(scan());
+            let mut restored = writes();
+            restored.sort();
+            assert_eq!(restored, [("bottom".into(), 256), ("top".into(), 512)]);
+
+            state.set_output_brightness("DSI-1", 0.5).unwrap();
+            state.set_output_brightness("DSI-2", 0.75).unwrap();
+            assert_eq!(writes(), [("bottom".into(), 1024), ("top".into(), 1151)]);
+            state.pointer.set_location((10.0, 20.0).into());
+            assert!(state.media_key(keys::BRIGHTNESS_UP, true));
+            state.pointer.set_location((f64::from(WIDTH + 10), 20.0).into());
+            assert!(state.media_key(keys::BRIGHTNESS_DOWN, true));
+            assert_eq!(writes(), [("bottom".into(), 1296), ("top".into(), 968)]);
+
+            state.displays_found(scan());
+            assert!(writes().is_empty(), "discovery reset a slider");
+            assert_eq!(state.power_status().brightness, Some(0.6875));
+            let outputs = state.output_infos();
+            for (name, level) in [("DSI-1", 0.5625), ("DSI-2", 0.6875)] {
+                let output = outputs.iter().find(|o| o.name == name).unwrap();
+                assert!(is_internal(name));
+                assert_eq!(output.brightness, Some(level));
+                assert_eq!(state.settings.display.brightness_for(&output.key, name), level);
+            }
+        });
+    }
+
     #[test]
     fn built_in_panels() {
         assert!(is_internal("eDP-1") && is_internal("LVDS-1") && is_internal("DSI-1"));

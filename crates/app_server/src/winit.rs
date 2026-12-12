@@ -166,6 +166,7 @@ pub fn run_winit() {
     state.shm_state.update_formats(state.backend_data.backend.renderer().shm_formats());
     state.apply_output_settings(&output);
     state.space.map_output(&output, (0, 0));
+    state.discover_brightness();
 
     info!("Initialization completed, starting the main loop.");
 
