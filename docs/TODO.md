@@ -13,6 +13,96 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 01:36 UTC, 2026-12-12: Each built-in panel gets its own brightness on a handheld with two (pull request #27)
+
+- An outside contributor's pull request #27. The AYN Thor, a handheld
+  with two built-in panels, has two backlights whose kernel paths don't
+  name their displays, so Olo couldn't tell which backlight belonged to
+  which panel. A udev rule of the owner's own can now say so:
+  `OLO_CONNECTOR` names a backlight's panel (a DSI, LVDS or eDP
+  connector, and only where the kernel path names none) and
+  `OLO_INTERNAL=1` marks the main one. Olo installs no rule itself;
+  HACKING has the example.
+- The contributor's head `32af3f371` is merged as it is (`84bbc2309`),
+  followed by pr-agent-2's (Codex) five commits, `889f8ab47` to
+  `5ad1d93d8`:
+  - The two properties are read together. Exactly one panel may be
+    marked main, a connector claimed by two backlights gets neither, and
+    a partial mapping isn't used. A brightness rule changes nothing
+    about which displays Rescue and the refresh cap treat as built in.
+  - Discovery runs on the power worker when displays change and during
+    its existing retries, and the chosen device goes with its range to
+    each write, so a rule that appears late still counts. Each mapped
+    panel has its own slider and saved level. The brightness keys act on
+    the screen under the pointer, with the marked panel as the fallback.
+    HDR and Rescue use the same choice.
+  - Each panel starts at its saved level before discovery ends: the two
+    test panels, 480 nits each, start at 120 and 360 nits, where both
+    started at 203.
+- Tests: `crates/system/src/backlight.rs` on private device trees (two
+  cases shared one and could remove each other's files), and a rig of
+  two DSI outputs shared with the touch tests
+  (`crates/app_server/src/test_panels.rs`) that records the device and
+  raw value of each restore, slider move and key against a recording
+  power worker. A machine with no rule keeps the kernel's connector and
+  the firmware's preference as before.
+- I read every line, ran `stay-home` on both packages and the backlight,
+  power and touch tests myself, and looked at Display's two sliders in
+  the 36 pictures, in English and German. Not run here: the AYN Thor
+  itself, which the contributor is asked to confirm.
+
+### 01:35 UTC, 2026-12-12: GPT 6.3 Astra in Armada, the Token Pool and Preferences (request 174)
+
+- Ben, 22:19 UTC on Dec 11: "gpt-6.3-astra just released from openai.
+  please make sure that armada, token pool and everything else relevant
+  supports it", his first priority, with a release of its own.
+- Armada: Launch Lead and Agent ▸ Advanced offer `gpt-6.3-astra` first
+  after the account's default. Agent ▸ Effort and `oa verb … set-effort`
+  take Persistent and Ultra for it, in Codex's own order (low, medium,
+  high, xhigh, persistent, max, then ultra through its model picker).
+  Armada saves the effort for the next start whatever the agent is
+  doing, and changes the running session only at an idle, empty prompt,
+  one key at a time with the redraw checked after each; a person's key
+  or a screen it doesn't know stops it, and the reply says whether the
+  running session changed too. `oa assist TREE HANDLE --effort LEVEL`
+  sets the next effort, and Agent ▸ Send Key ▸ Function Keys (and `oa
+  key … f2`) opens Codex's warnings. The screen reader knows Codex
+  0.177.1's prompts, footers, warning counts and wrapped menus, from
+  fixtures taken off the real CLI on the live model.
+- Mixed versions: wire level 4 carries the two new efforts. An app or
+  `oa` at level 3 or below reads Max in their place in every reply and
+  push, since the old reader refuses a whole agent list for one unknown
+  effort. A manifest such a client writes back keeps the stored
+  Persistent or Ultra wherever it says Max, and names each one kept. On
+  a host below level 4 the app hides the two levels, and `oa` says the
+  host needs an update before it sends an edit the host would half
+  apply.
+- Token Pool: a Responses stream has no overall time limit now, so a
+  persistent task that says nothing for a day keeps its connection and
+  its completed turn is counted. A dead peer is found by the transport
+  instead: TCP keepalive, and HTTP/2 pings after 45 seconds of silence
+  with 30 seconds to answer. A drain waits for open responses to their
+  last chunk. Usage windows are read by metered feature, so a model's
+  own limit blocks that model alone.
+- Preferences ▸ AI offers Astra 6.3 (the default stays), and a Max
+  request for it reaches OpenAI as `max`. All 13 catalogs, the manuals,
+  the website, the installed skill, HACKING and AGENT-NOTES are updated.
+  Codex agents are now told to run long commands as daemon jobs.
+- builder-23, Codex on the new model: `ae89905b4`. It checked against
+  the installed Codex 0.177.1 with live Astra 6.3 (a short Persistent
+  task, the Ultra picker, Shift-Up and Shift-Down, F2), 1,299 fast tests
+  and 36 live ones over 11 packages, and 16 forced reds in two rounds. I
+  read every line over three rounds (ten fixes asked, among them the
+  dead-peer detection, the old-client mapping and backing out of an
+  abandoned Ultra picker), ran the Token Pool, screen reader, protocol,
+  daemon, app and engine tests myself, and looked at the 42 desktop
+  pictures and the website at four widths.
+- Left for its own item: the test
+  `codex_faster_model_one_stray_digit_is_erased_if_the_picker_closed`
+  timed out for one builder on main and passed five times alone for
+  another; an empty prompt seen between two redraws can clear the sent
+  digit before it arrives.
+
 ### 01:01 UTC, 2026-12-12: Telegram pastes pictures and files, and shows attachments as tiles (pull request #25)
 
 - An outside contributor's pull request #25. Telegram's composer read
