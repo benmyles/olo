@@ -6,16 +6,17 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-12
 
-### Check a range of tabs in a bundle
-
-*17:36* — Typing “b” finds Amber and Blue among six Terminal windows. Shift and the Down arrow check both rows. Show Selected brings them back with Blue in front.
-
-![Check a range of tabs in a bundle](2026-12-12/173639-check-a-range-of-tabs-in-a-bundle.png)
 ### Focus a window from the Command Palette
 
 *17:40* — When no window has focus, pick a direction to search from the centre of the active display. With two or more tiled windows, Next and Previous both focus the first tile. The swap commands stay dim.
 
 ![Focus a window from the Command Palette](2026-12-12/174008-focus-a-window-from-the-command-palette.png)
+
+### Check a range of tabs in a bundle
+
+*17:36* — Typing “b” finds Amber and Blue among six Terminal windows. Shift and the Down arrow check both rows. Show Selected brings them back with Blue in front.
+
+![Check a range of tabs in a bundle](2026-12-12/173639-check-a-range-of-tabs-in-a-bundle.png)
 
 ### Six Terminal windows in one tab bundle
 
