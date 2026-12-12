@@ -12247,6 +12247,15 @@ Show All. A new login starts numbering again. Undo applies only to
 windows still put away by the last Bundle command. The frame checks
 its current members again before it acts on a menu choice.
 
+`sync_groups` gets the windows from Smithay back to front. A window
+can come forward before the next sync, so the command reads that
+order again. The bundle follows the surviving window IDs across
+displays and workspaces. An app group number alone can refer to
+several workspaces. On a split the original frame keeps its name.
+If neither half can be identified as the original, both show all
+their tabs. A merge keeps the destination name. Hide Group parks
+the whole stack together, apart from individually minimized windows.
+
 A bundle keeps no window titles. It asks for a public title only when
 neither the app nor the bundle has Use App Names Only set. The server
 keeps Passwords out. It also leaves out apps whose ordinary windows

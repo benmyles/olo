@@ -5,6 +5,9 @@
 //! the title nor the app ID identifies a window. Ask for titles only when
 //! making the permitted rows, so a bundle never retains them.
 
+mod frames;
+pub use frames::Bundles;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use olo_kit_base::tr;
@@ -80,35 +83,39 @@ impl Tab {
     }
 }
 
+// As in keep_children_above, an app-modal alert need not have
+// named its parent. Match its connection, never its title.
+fn blocks(child: &WindowElement, window: &WindowElement) -> bool {
+    if let Some(parent) = child.0.toplevel().and_then(|t| t.parent()) {
+        return window.wl_surface().as_deref() == Some(&parent);
+    }
+    let client = |w: &WindowElement| w.wl_surface().and_then(|s| s.client()).map(|c| c.id());
+    groups::is_parentless_alert(child) && client(child).is_some_and(|id| client(window) == Some(id))
+}
+
 impl<B: Backend + 'static> AnvilState<B> {
+    fn bundle_tab(&self, w: &WindowElement, hidden: bool) -> Tab {
+        let meta = w.meta();
+        let ordinary = self.groupable(w) && !meta.fullscreen.get() && !autotile::fullscreen(w) && !meta.scratch.get() && !meta.all_workspaces.get() && (hidden || !meta.minimized.get());
+        Tab::new(w.id(), w.app_id(), ordinary, self.shared_windows.contains(&w.id()))
+    }
+
     /// Read only the group present on this display's current workspace.
-    /// A change of grouping or display can precede the next sync_groups.
+    /// A raise or a change of membership can precede the next sync_groups.
     pub fn bundle_frame(&self, window: &WindowElement) -> Option<Frame> {
         let key = self.group_key(window)?;
-        let output = self.window_output(window)?;
+        let display = self.group_display(window);
         let mates = self.groups.mates(window);
-        if mates.len() < 2 {
+        if mates.len() < 2 || display.is_empty() || self.tab_drag.is_some() || self.twitch.is_some() {
             return None;
         }
-        let front = mates.last()?.id();
-        let mut tabs = Vec::with_capacity(mates.len());
-        for w in groups::in_tab_order(&mates) {
-            if !w.alive() || self.space.element_location(&w).is_none() || self.window_output(&w).as_ref() != Some(&output) || self.group_key(&w).as_ref() != Some(&key) {
-                return None;
-            }
-            let meta = w.meta();
-            let ordinary = self.groupable(&w) && !meta.fullscreen.get() && !autotile::fullscreen(&w) && !meta.scratch.get() && !meta.all_workspaces.get() && !meta.minimized.get();
-            tabs.push(Tab::new(w.id(), w.app_id(), ordinary, self.shared_windows.contains(&w.id())));
+        let live: Vec<_> = self.space.elements().filter(|w| w.alive() && self.groupable(w) && self.group_key(w).as_ref() == Some(&key) && self.group_display(w) == display).collect();
+        if live.len() != mates.len() || !live.iter().all(|w| mates.contains(w)) {
+            return None;
         }
-        // As in keep_children_above, an app-modal alert need not have
-        // named its parent. Match its connection, never its title.
-        let client = |w: &WindowElement| w.wl_surface().and_then(|s| s.client()).map(|c| c.id());
-        let prompt = self.space.elements().any(|child| {
-            if let Some(parent) = child.0.toplevel().and_then(|t| t.parent()) {
-                return mates.iter().any(|w| w.wl_surface().as_deref() == Some(&parent));
-            }
-            groups::is_parentless_alert(child) && client(child).is_some_and(|id| mates.iter().any(|w| client(w).as_ref() == Some(&id)))
-        });
+        let front = live.last()?.id();
+        let tabs = groups::in_tab_order(&mates).iter().map(|w| self.bundle_tab(w, false)).collect();
+        let prompt = self.space.elements().any(|child| mates.iter().any(|w| blocks(child, w)));
         let hold = if prompt {
             Some(Block::Prompt)
         } else if self.pointer_constrained || self.pointer.is_grabbed() || self.seat.get_keyboard().is_some_and(|k| k.is_grabbed()) || self.seat.get_touch().is_some_and(|t| t.is_grabbed()) {

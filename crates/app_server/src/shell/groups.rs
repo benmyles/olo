@@ -151,6 +151,10 @@ pub struct Groups {
 }
 
 impl Groups {
+    pub(super) fn stacks(&self) -> impl Iterator<Item = &[WindowElement]> {
+        self.list.iter().map(|(_, group)| group.as_slice())
+    }
+
     /// `w` was put somewhere on purpose (`Request::Place`): it leads its
     /// group from now, drawn at the group's size yet or not, and the
     /// others follow it there.
@@ -546,9 +550,13 @@ impl<BackendData: Backend> AnvilState<BackendData> {
     /// 2026-11-06: "in focus mode an ungrouped window for the same app
     /// should get its own focus without the other window tabs").
     pub fn group_key(&self, w: &WindowElement) -> Option<GroupKey> {
+        self.group_key_in(w, || self.in_focus_mode(w))
+    }
+
+    pub(super) fn group_key_in(&self, w: &WindowElement, focus: impl FnOnce() -> bool) -> Option<GroupKey> {
         let grouping = w.meta().grouping.borrow().clone();
         match grouping {
-            Grouping::Auto if self.in_focus_mode(w) && !w.app_id().is_empty() => Some(GroupKey::App(w.app_id())),
+            Grouping::Auto if focus() && !w.app_id().is_empty() => Some(GroupKey::App(w.app_id())),
             Grouping::Auto => {
                 let app = w.app_id();
                 self.groups_app(&app).then_some(GroupKey::App(app))
@@ -584,7 +592,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
     /// it, its group and the window it was put with (by window id) is on,
     /// the same for all of them, so a group's windows aren't split by
     /// their sizes' few points (Terminal's grid).
-    fn group_display(&self, w: &WindowElement) -> String {
+    pub(super) fn group_display(&self, w: &WindowElement) -> String {
         let under = |o: &WindowElement| self.heading_frame(o).and_then(|f| self.space.output_under((f.loc + f.size.downscale(2).to_point()).to_f64()).next().cloned());
         if let Some(o) = under(w) {
             return o.name();
@@ -834,6 +842,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         // (Compared in place, nothing made: this is each tick's.)
         let same = list.len() == before.list.len() && list.iter().all(|(k, g)| before.list.iter().any(|(bk, bg)| bk == k && bg.len() == g.len() && g.iter().all(|w| bg.contains(w))));
         if !same {
+            self.bundles.changed();
             self.auto.changed();
         }
         self.groups = Groups { seen, seen_on, list, away, known: all, numbers, joining, settling, leads: None };

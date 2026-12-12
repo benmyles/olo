@@ -775,6 +775,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             Request::SharedWindows { ids } => {
                 if self.shared_windows != ids {
                     self.shared_windows = ids;
+                    self.bundles.changed();
                     self.backend_data.wake(None);
                 }
                 Reply::Ok

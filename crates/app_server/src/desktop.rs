@@ -967,7 +967,9 @@ impl<B: Backend + 'static> AnvilState<B> {
         for (name, took) in crate::render::take_parts() {
             self.timings.add(name, took);
         }
-        if infos != self.last_window_infos {
+        let changed = infos != self.last_window_infos;
+        self.sync_bundles(&infos, changed);
+        if changed {
             self.backend_data.wake(None);
             crate::twitcher::prewarm(infos.iter().map(|i| i.app_id.as_str()));
             self.sync_toplevel_handles(&infos);
@@ -1058,7 +1060,24 @@ impl<B: Backend + 'static> AnvilState<B> {
         self.space.outputs().filter_map(|o| Some((o.name(), self.space.output_geometry(o)?))).collect()
     }
 
+    fn unhide_stack(&mut self, window: &WindowElement) {
+        let Some(ids) = self.bundles.unhide(window.id()) else { return };
+        // Keep the parking order. A window moved to another workspace
+        // while hidden stays there, even before the next group sync.
+        let others: Vec<_> = self.parked.0.borrow().iter().filter(|w| *w != window && ids.contains(&w.id()) && self.shows(w) && self.display_of(w) == self.display_of(window)).cloned().collect();
+        for w in others {
+            self.unpark_one(&w);
+        }
+    }
+
     fn unpark(&mut self, window: &WindowElement) {
+        if self.twitch.is_none() {
+            self.unhide_stack(window);
+        }
+        self.unpark_one(window);
+    }
+
+    fn unpark_one(&mut self, window: &WindowElement) {
         let ws = self.workspace_of(window);
         self.parked.0.borrow_mut().retain(|w| w != window);
         window.meta().minimized.set(false);
@@ -1241,6 +1260,16 @@ impl<B: Backend + 'static> AnvilState<B> {
         }
     }
 
+    pub(crate) fn minimize_stack(&mut self, mates: &[WindowElement]) {
+        // Park bottom first and give up focus once, after the last tab.
+        let windows: Vec<_> = self.space.elements().filter(|w| mates.contains(w)).cloned().collect();
+        for w in windows {
+            self.park(&w);
+            w.meta().minimized.set(true);
+        }
+        self.focus_topmost();
+    }
+
     pub fn minimize(&mut self, window: &WindowElement) {
         if self.space.element_location(window).is_none() {
             return;
@@ -1251,6 +1280,9 @@ impl<B: Backend + 'static> AnvilState<B> {
     }
 
     pub fn restore(&mut self, window: &WindowElement) {
+        if self.twitch.is_none() {
+            self.bundles.reveal(window.id());
+        }
         self.overview_interrupted();
         // On another of its display's workspaces: the display goes there.
         if !self.shows(window)
@@ -1687,7 +1719,15 @@ impl<B: Backend + 'static> AnvilState<B> {
     /// ⌘ released: the chosen window stays in front, the rest where they
     /// were (`twitch_step` put each back as it passed it).
     pub fn twitch_done(&mut self) {
-        self.twitch = None;
+        if let Some(t) = self.twitch.take()
+            && let Some(&id) = t.rows.get(t.row).and_then(|(_, ids)| ids.get(t.index))
+            && self.bundles.of(id).is_some()
+            && let Some(w) = self.window_by_id(id)
+        {
+            self.unhide_stack(&w);
+            self.bundles.reveal(w.id());
+            self.focus_window(&w);
+        }
         self.twitcher.forget();
         crate::spotlight::end(true);
     }

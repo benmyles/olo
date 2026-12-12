@@ -459,6 +459,7 @@ pub struct AnvilState<BackendData: Backend + 'static> {
     pub arrangement: Option<crate::shell::tiling::Arranged>,
     /// Window groups as of the last loop iteration (`shell::groups`).
     pub groups: crate::shell::groups::Groups,
+    pub bundles: crate::shell::bundles::Bundles,
     /// Counts shortcut recordings (a timer only ends its own).
     pub recording_shortcut: u64,
 }
@@ -1888,6 +1889,7 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
             arranged_among: Vec::new(),
             arrangement: None,
             groups: Default::default(),
+            bundles: Default::default(),
             recording_shortcut: 0,
         };
         // Each display back on the workspace it showed, after an in-place
