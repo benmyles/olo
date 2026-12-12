@@ -359,11 +359,11 @@ impl ScreensPane {
 #[derive(Clone)]
 pub(crate) enum ScreensMsg {
     /// The helper was put on the host (or not), and what it can do.
-    HelperPut(String, Result<HelperSays, String>),
+    HelperPut(std::sync::Weak<ArmadaScreens>, Result<HelperSays, String>),
     Told(String, u64, Box<FollowEvent>),
     TellingEnded(String, u64),
     /// What the helper in an agent's sandbox told of its screens: the host, the run.
-    AgentTold(String, String, Box<FollowEvent>),
+    AgentTold(std::sync::Weak<crate::screens_host::Following>, String, Box<FollowEvent>),
     Selected,
     OpenRow(usize),
     ShowList,
@@ -685,13 +685,14 @@ impl ArmadaApp {
         self.screens_pane.helper = Helper::Putting;
         let shell = conn.shell();
         let opener = Arc::new(ArmadaScreens::new(shell.clone()));
+        let from = Arc::downgrade(&opener);
         self.screens_pane.opener = Some(opener.clone());
         cx.work(
             move || {
                 crate::screens_host::put_helper(&shell)?;
                 crate::screens_host::protocol(&opener)
             },
-            move |put| Msg::Screens(ScreensMsg::HelperPut(host_id.clone(), put)),
+            move |put| Msg::Screens(ScreensMsg::HelperPut(from.clone(), put)),
         );
     }
 
@@ -728,9 +729,10 @@ impl ArmadaApp {
     /// there to ask (it couldn't be put, or the host was connected to again), it is put
     /// and asked from the start; while it is being put, that answer is awaited.
     fn screens_ask_again(&mut self, cx: &mut Cx<Self>) {
-        match (&self.screens_pane.helper, self.screens_pane.opener.clone(), self.screens_pane.host.clone()) {
-            (Helper::Ready(_), Some(opener), Some(host_id)) => {
-                cx.work(move || crate::screens_host::protocol(&opener), move |says| Msg::Screens(ScreensMsg::HelperPut(host_id.clone(), says)));
+        match (&self.screens_pane.helper, self.screens_pane.opener.clone()) {
+            (Helper::Ready(_), Some(opener)) => {
+                let from = Arc::downgrade(&opener);
+                cx.work(move || crate::screens_host::protocol(&opener), move |says| Msg::Screens(ScreensMsg::HelperPut(from.clone(), says)));
             }
             (Helper::Putting, ..) => {}
             _ => {
@@ -745,7 +747,7 @@ impl ArmadaApp {
     /// what it told with it. A telling that ends isn't asked again till its run comes back
     /// or the host is connected to again: never asked again and again while it fails.
     fn screens_follow_agents(&mut self, cx: &mut Cx<Self>) {
-        let (Some(conn), Some(host_id)) = (self.conn.clone(), self.screens_pane.host.clone()) else { return };
+        let (Some(conn), Some(_)) = (self.conn.clone(), &self.screens_pane.host) else { return };
         if !matches!(self.screens_pane.helper, Helper::Ready(_)) {
             return;
         }
@@ -764,7 +766,7 @@ impl ArmadaApp {
                 continue;
             }
             let following = Arc::new(crate::screens_host::Following::default());
-            let (shell, messenger, of, run_of) = (conn.shell(), cx.messenger(), host_id.clone(), run.clone());
+            let (shell, messenger, of, run_of) = (conn.shell(), cx.messenger(), Arc::downgrade(&following), run.clone());
             let held = following.clone();
             let spawned = std::thread::Builder::new().name("armada-agent-screens-follow".into()).spawn(move || {
                 let told_of = run_of.clone();
@@ -1295,8 +1297,10 @@ impl ArmadaApp {
     pub(crate) fn screens_message(&mut self, msg: ScreensMsg, cx: &mut Cx<Self>) {
         let of_this_host = |pane: &ScreensPane, host: &str| pane.host.as_deref() == Some(host);
         match msg {
-            ScreensMsg::HelperPut(host, put) => {
-                if !of_this_host(&self.screens_pane, &host) {
+            ScreensMsg::HelperPut(from, put) => {
+                // The same host can have a new connection by the time the old
+                // helper answers. Its failure would hide the live screens.
+                if !self.screens_pane.opener.as_ref().is_some_and(|current| std::ptr::eq(from.as_ptr(), Arc::as_ptr(current))) {
                     return;
                 }
                 match put {
@@ -1359,8 +1363,8 @@ impl ArmadaApp {
                 }
                 self.screens_listed(cx);
             }
-            ScreensMsg::AgentTold(host, run, event) => {
-                if !of_this_host(&self.screens_pane, &host) || !self.screens_pane.agent_follows.contains_key(&run) {
+            ScreensMsg::AgentTold(from, run, event) => {
+                if !self.screens_pane.agent_follows.get(&run).is_some_and(|current| std::ptr::eq(from.as_ptr(), Arc::as_ptr(current))) {
                     return;
                 }
                 let told = &mut self.screens_pane.agent_told;
@@ -3331,6 +3335,25 @@ mod tests {
             assert!(std::time::Instant::now() < until, "the host's answers never came");
             std::thread::yield_now();
         }
+    }
+
+    #[test]
+    fn reconnect_keeps_screens_visible_when_the_previous_helper_fails_late() {
+        let _lint = olo_kit::lint::Lint::new();
+        let (window, _, dir) = screens_on_a_host(|_| (true, String::new()));
+        let shell = crate::transport::test_roads::shell(&dir.join("d.sock"));
+        assert_eq!(rows_shown(&window), ["mail", "shop", "web"]);
+        screen_tree_ask(&window, move |app, cx| {
+            let pane = &mut app.screens_pane;
+            let previous = Arc::downgrade(pane.opener.as_ref().unwrap());
+            pane.reconnected();
+            pane.opener = Some(Arc::new(ArmadaScreens::new(shell)));
+            pane.helper = Helper::Ready(current_helper_says());
+            app.screens_listed(cx);
+            app.screens_message(ScreensMsg::HelperPut(previous, Err("SSH closed".into())), cx);
+        });
+        assert_eq!(rows_shown(&window), ["mail", "shop", "web"], "the previous connection hid the new one's screens");
+        window.close();
     }
 
     /// The Agent Screens tab lists the project shown's screens, then the account's under

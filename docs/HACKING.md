@@ -45514,6 +45514,32 @@ in it is a fixture, a demo or a painted stand-in):
   connection is said once it is past
   (`the_status_line_says_the_connections_trouble_only_while_it_lasts`,
   at both widths).
+  **When the network changes** (request 178), the client checks both
+  SSH and the daemon on a worker. QUIC can move to the new address
+  while SSH still uses the old one. The host keeps its QUIC bridge
+  open through that SSH connection. The Linux client, including the
+  AppImage, gets address and route changes from the kernel through
+  `olo_net`. It needs no desktop service. If it can't follow changes,
+  the push stream ending still starts the retries. The client sends a
+  QUIC keepalive every 10 s.
+
+  When the connection drops, the window says which host it lost. It
+  tries again after 300 ms, then after 1, 2, 4 and 8 s, then every
+  15 s while the host is out of reach. Without a route it waits for
+  the next route change. Reconnect asks for a try now. Choosing a host
+  cancels the old host's retries. Each dial has one 75 s deadline
+  through the first listing. If the network changes during a dial,
+  the window checks the connection it gets or tries again on failure.
+  A host key that needs checking or a refused sign-in stops the retries.
+  For an `op://` key the client keeps the unlocked key in memory for
+  that host choice so a retry doesn't open another 1Password prompt.
+
+  Each window lists the host again, listens for pushes and attaches
+  to its terminal again. Jobs opens the selected job's output again,
+  even if the old log ended. Agent Screens asks for fresh pictures
+  and each open File Manager lists its folder again. The rules for
+  keys typed during a break in the connection stay the same (below).
+
   **An agent's terminal is locked until the person unlocks it**
   (`terminal_view.rs`'s `Lock`; ARMADA-HOST-4 B): what is typed in it
   could land in the middle of a message arriving, and the bar can't be

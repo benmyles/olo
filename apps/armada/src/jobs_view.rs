@@ -233,7 +233,7 @@ pub(crate) enum JobsMsg {
     Saving(String, u64),
     Saved(String, Result<PathBuf, String>),
     StopSaving,
-    Output(String, Took),
+    Output(String, Arc<AtomicBool>, Took),
     /// Typed in the job's terminal, unlocked: its bytes and their number ([`OnInput`]'s).
     Typed(Vec<u8>, u64),
     /// A key pressed in it ([`terminal_view::OnKey`]'s).
@@ -476,6 +476,14 @@ impl JobsPane {
         // (Nothing asked or pushed of the terminal shown before holds for what is shown next.)
         self.sync.show(None);
         (self.resizing, self.resize_wanted) = (None, None);
+    }
+
+    /// A job without a terminal follows a separate log stream. Ask for it again
+    /// even when the same row stays selected across the outage.
+    pub(crate) fn reconnected(&mut self) {
+        // EOF can mean the connection ended while the job kept running.
+        self.channel_changed();
+        self.let_go();
     }
 
     /// This window's channel told again (a new connection): a job's terminal refused on the
@@ -943,7 +951,7 @@ pub(crate) fn first_line(reader: &mut BufReader<std::os::unix::net::UnixStream>)
 /// till it ends; until `stop`.
 fn read_output(conn: Arc<transport::ArmadaConn>, job_id: String, follow: bool, grid: (u16, u16), stop: Stop, to: olo_kit::Messenger<Msg>) {
     let said = |took: Took| {
-        to.send(Msg::Jobs(JobsMsg::Output(job_id.clone(), took)));
+        to.send(Msg::Jobs(JobsMsg::Output(job_id.clone(), stop.0.clone(), took)));
     };
     let stream = match conn.open_job_log(&JobLogAsk { job_id: job_id.clone(), tail_lines: Some(KEPT_LINES), follow }) {
         Ok(stream) => stream,
@@ -1594,8 +1602,10 @@ impl ArmadaApp {
                     cx.invalidate();
                 }
             }
-            JobsMsg::Output(job_id, took) => {
-                if self.jobs_pane.shown.job() != Some(job_id.as_str()) {
+            JobsMsg::Output(job_id, stopped, took) => {
+                // A reconnect can start another reader for the same job before this
+                // reader's final message reaches the window.
+                if stopped.load(Ordering::SeqCst) || self.jobs_pane.shown.job() != Some(job_id.as_str()) {
                     return;
                 }
                 match took {

@@ -97,7 +97,11 @@ fn op_command(op: impl AsRef<std::path::Path>) -> Command {
 }
 
 fn read_with(op: &std::path::Path, parsed: &OpRef) -> Result<String, OpError> {
-    let out = op_command(op).args(["read", &parsed.raw]).output().map_err(|e| OpError::CommandFailed(e.to_string()))?;
+    read_output(op_command(op).args(["read", &parsed.raw]).output(), parsed)
+}
+
+fn read_output(result: std::io::Result<std::process::Output>, parsed: &OpRef) -> Result<String, OpError> {
+    let out = result.map_err(|e| OpError::CommandFailed(e.to_string()))?;
     if !out.status.success() {
         let err = String::from_utf8_lossy(&out.stderr).trim().to_owned();
         return Err(OpError::CommandFailed(if err.is_empty() { format!("exit {}", out.status) } else { err }));
@@ -114,19 +118,23 @@ fn read_with(op: &std::path::Path, parsed: &OpRef) -> Result<String, OpError> {
 /// Accepts either `op://VAULT/ITEM/private key` (direct `op read`) or `op://VAULT/ITEM`
 /// (tries `op read "<ref>/private key"` and falls back to `op item get` JSON).
 pub fn read_ssh_private_key(raw_ref: &str) -> Result<String, OpError> {
+    read_ssh_private_key_with(raw_ref, |mut cmd| cmd.output())
+}
+
+/// The desktop runs both commands under the same sign-in deadline.
+pub fn read_ssh_private_key_with(raw_ref: &str, mut run: impl FnMut(Command) -> std::io::Result<std::process::Output>) -> Result<String, OpError> {
     let parsed = OpRef::parse(raw_ref)?;
-    if parsed.field.is_some() {
-        return read_secret(&parsed.raw);
-    }
-    // Try standard "private key" field first (matches both Olo Passwords & 1Password SSH items).
-    let with_field = format!("op://{}/{}/private key", parsed.vault, parsed.item);
-    if let Ok(key) = read_secret(&with_field)
-        && key.contains("PRIVATE KEY")
-    {
-        return Ok(key);
-    }
     let op = find_op_binary().ok_or(OpError::NotInstalled)?;
-    let out = op_command(op).args(["item", "get", &parsed.item, "--vault", &parsed.vault, "--format", "json"]).output().map_err(|e| OpError::CommandFailed(e.to_string()))?;
+    let mut cmd = op_command(&op);
+    let field = if parsed.field.is_some() { parsed.raw.clone() } else { format!("op://{}/{}/private key", parsed.vault, parsed.item) };
+    cmd.args(["read", &field]);
+    let read = read_output(run(cmd), &parsed);
+    if parsed.field.is_some() || read.as_ref().is_ok_and(|key| key.contains("PRIVATE KEY")) {
+        return read;
+    }
+    let mut cmd = op_command(op);
+    cmd.args(["item", "get", &parsed.item, "--vault", &parsed.vault, "--format", "json"]);
+    let out = run(cmd).map_err(|e| OpError::CommandFailed(e.to_string()))?;
     if !out.status.success() {
         let err = String::from_utf8_lossy(&out.stderr).trim().to_owned();
         return Err(OpError::CommandFailed(err));

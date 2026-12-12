@@ -7356,6 +7356,7 @@ dependencies = [
  "olo-keychain",
  "olo-kit",
  "olo-kit-base",
+ "olo-net",
  "olo-pool",
  "olo-pqc",
  "olo-protocol",

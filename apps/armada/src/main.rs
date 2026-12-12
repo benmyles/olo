@@ -551,10 +551,11 @@ enum Msg {
     ReopenKeysChannel(u64),
     /// A choice in View ▸ Terminal.
     TerminalLook(TerminalLook),
-    /// The connection (by its address) whose host stopped telling it what happens.
-    PushEnded(usize),
-    /// Connect again after that, by itself.
-    AutoReconnect,
+    /// The host stopped sending updates, or a probe found the connection gone.
+    PushEnded(std::sync::Weak<ArmadaConn>),
+    /// Only the attempt that scheduled this retry can still need it.
+    AutoReconnect(u64),
+    NetworkChanged(bool),
     /// The host's key, never seen before, trusted: remembered, and connected to again.
     TrustHost(Box<crate::transport::HostKey>),
     ToggleStandaloneTheme(ThemeMode),
@@ -686,6 +687,10 @@ struct ArmadaApp {
     connecting: bool,
     /// Which try at connecting again by itself this is, after the host went quiet; 0: none.
     reconnect_try: u32,
+    retry_pending: bool,
+    online: bool,
+    moved_during_dial: bool,
+    sign_in: Arc<transport::SignIn>,
     connection_error: Option<String>,
     /// What became of the person's own last action (its words, whether it failed), for a
     /// moment ([`Self::say`]): gone when another replaces it, the tree shown changes, or its
@@ -952,6 +957,18 @@ struct ArmadaApp {
 
 impl ArmadaApp {
     fn new(saved: Option<SavedWindowState>, cx: &mut Cx<Self>) -> Self {
+        // Only the main window owns the connection. The kernel wakes this hook on
+        // a change of address or route, including on standalone Wayland desktops.
+        #[cfg(target_os = "linux")]
+        {
+            let to = cx.messenger();
+            olo_kit::app_kit::pool::run(move || {
+                olo_net::on_change(move || {
+                    to.send(Msg::NetworkChanged(olo_net::online()));
+                });
+            })
+            .detach();
+        }
         let files = AppFiles::the_accounts();
         let settings = load_settings_at(&files.hosts);
         Self::with_files(saved, settings, files, cx)
@@ -1085,6 +1102,10 @@ impl ArmadaApp {
             ever_connected: false,
             connecting: false,
             reconnect_try: 0,
+            retry_pending: false,
+            online: true,
+            moved_during_dial: false,
+            sign_in: Arc::default(),
             connection_error: None,
             toast: None,
             upload: None,
@@ -1645,6 +1666,11 @@ impl ArmadaApp {
 
     /// A connection to `host_id` the person asked for (or the window's first).
     fn connect_host(&mut self, host_id: &str, cx: &mut Cx<Self>) {
+        // Reconnect during an outage asks for the next try now. Keep the key
+        // and the retry policy only for the same host and sign-in.
+        if self.reconnect_try == 0 || !self.config.hosts.iter().any(|host| host.id == host_id && self.sign_in.matches(host)) {
+            self.cancel_reconnect();
+        }
         self.connect_gives_keyboard = true;
         self.make_connection(host_id, cx);
     }
@@ -1654,6 +1680,59 @@ impl ArmadaApp {
     fn connect_again(&mut self, host_id: &str, cx: &mut Cx<Self>) {
         self.connect_gives_keyboard = false;
         self.make_connection(host_id, cx);
+    }
+
+    fn cancel_reconnect(&mut self) {
+        self.connect_generation += 1;
+        self.connecting = false;
+        self.retry_pending = false;
+        self.reconnect_try = 0;
+        self.sign_in = Arc::default();
+    }
+
+    fn remote_chosen(&self) -> bool {
+        self.config.hosts.iter().any(|host| Some(&host.id) == self.config.active_host_id.as_ref() && !host.is_local())
+    }
+
+    fn retry_connection(&mut self, cx: &mut Cx<Self>) {
+        // A dial can lose its route before the old push stream ends.
+        if self.conn.take().is_some() {
+            self.hearing = None;
+            self.presence_out = None;
+            self.place_said = None;
+            self.attached_agent = None;
+            self.people.gone();
+            self.people_changed();
+            // Keep the host and PTY ids for keys queued during the outage.
+            self.typing_through_conn();
+            if let Some(host) = self.connected_host_id.clone() {
+                self.file_managers_reconnecting(&host, cx);
+            }
+        }
+        self.connecting = true;
+        self.retry_pending = true;
+        self.reconnect_try = self.reconnect_try.saturating_add(1);
+        if self.online || !self.remote_chosen() {
+            let delay = match self.reconnect_try {
+                1 => 300,
+                n => (1000 << (n - 2).min(4)).min(15_000),
+            };
+            // Window tests wait for the host to answer, with the gaps shortened.
+            let delay = if cfg!(test) { 20 } else { delay };
+            cx.after(std::time::Duration::from_millis(delay), Msg::AutoReconnect(self.connect_generation));
+        }
+        cx.invalidate();
+    }
+
+    fn probe_connection(&self, cx: &mut Cx<Self>) {
+        let Some(conn) = self.conn.clone() else { return };
+        let to = cx.messenger();
+        olo_kit::app_kit::pool::run(move || {
+            if !conn.probe() {
+                to.send(Msg::PushEnded(Arc::downgrade(&conn)));
+            }
+        })
+        .detach();
     }
 
     fn make_connection(&mut self, host_id: &str, cx: &mut Cx<Self>) {
@@ -1673,9 +1752,15 @@ impl ArmadaApp {
         if self.connected_host_id.as_deref().is_some_and(|shown| shown != host.id) {
             self.set_active_tree(None, cx);
         }
-        self.config.active_host_id = Some(host.id.clone());
-        self.keep_settings(cx);
+        if self.reconnect_try == 0 || self.config.active_host_id.as_deref() != Some(host_id) {
+            self.config.active_host_id = Some(host.id.clone());
+            self.keep_settings(cx);
+        }
         self.connecting = true;
+        self.retry_pending = false;
+        self.moved_during_dial = false;
+        self.sign_in = Arc::new(self.sign_in.next(&host));
+        let sign_in = self.sign_in.clone();
         self.connection_error = None;
         self.call_trouble = None;
         let user = self.config.user.clone();
@@ -1694,7 +1779,8 @@ impl ArmadaApp {
 
         cx.work(
             move || -> Result<Box<ConnectedPayload>, String> {
-                let (conn, hello) = ArmadaConn::connect(&host, &user)?;
+                let deadline = std::time::Instant::now() + transport::CONNECT_WAIT;
+                let (conn, hello) = ArmadaConn::connect_until(&host, &user, &sign_in, deadline)?;
                 let conn = Arc::new(conn);
                 let (status, profile) = match hello {
                     ResponseData::Hello { status, profile, .. } => (status, profile),
@@ -1704,8 +1790,8 @@ impl ArmadaApp {
                 // listing: one pushed between the listing and a stream opened after it was
                 // never shown. On its presence channel, which makes its person present and
                 // says what it has in front of it; on an older daemon's push stream.)
-                let hearing = conn.hear(status.presence_channel, replaces)?;
-                let snapshot = fetch_snapshot(&conn, active_tree.or(profile.active_tree.clone()), None)?;
+                let hearing = conn.hear(status.presence_channel, replaces, transport::remaining(deadline)?)?;
+                let snapshot = fetch_snapshot_until(&conn, active_tree.or(profile.active_tree.clone()), None, deadline)?;
                 let daemon_behind = crate::host_setup::daemon_is_behind(&status);
                 Ok(Box::new(ConnectedPayload { host_id: hid, host, conn, status, daemon_behind, profile, snapshot, hearing }))
             },
@@ -1717,7 +1803,9 @@ impl ArmadaApp {
     fn refresh_live(&mut self, cx: &mut Cx<Self>) {
         self.clear_message_history_asked();
         let Some(conn) = self.conn.clone() else {
-            if let Some(hid) = self.config.active_host_id.clone() {
+            if !self.connecting
+                && let Some(hid) = self.config.active_host_id.clone()
+            {
                 self.connect_again(&hid, cx);
             }
             return;
@@ -5599,6 +5687,7 @@ impl ArmadaApp {
                     if let Some(hid) = active_id {
                         self.connect_host(&hid, cx);
                     } else {
+                        self.cancel_reconnect();
                         self.conn = None;
                         self.close_fill_sheet();
                         self.typing_through_conn();
@@ -5626,6 +5715,9 @@ impl ArmadaApp {
                 let is_local = self.config.hosts.iter().find(|h| h.id == host_id).is_some_and(HostEntry::is_local);
                 if !is_local && self.config.hosts.len() > 1 {
                     self.config.hosts.retain(|h| h.id != host_id);
+                }
+                if self.config.active_host_id.as_deref() == Some(host_id.as_str()) {
+                    self.cancel_reconnect();
                 }
                 if self.connected_host_id.as_deref() == Some(host_id.as_str()) {
                     self.conn = None;
@@ -6115,7 +6207,7 @@ impl ArmadaApp {
                         self.profile = Some(payload.profile);
                         let messenger = cx.messenger();
                         let ended = cx.messenger();
-                        let which = Arc::as_ptr(&payload.conn) as usize;
+                        let which = Arc::downgrade(&payload.conn);
                         let from = Arc::downgrade(&payload.conn);
                         // (Its pushes heard while it was listed, applied once the listing is,
                         // in the host's order; each after them as it comes. The last
@@ -6133,6 +6225,7 @@ impl ArmadaApp {
                         self.hearing = Some(payload.hearing);
                         self.place_said = None;
                         self.reconnect_try = 0;
+                        self.jobs_pane.reconnected();
                         // (A question open was of the last connection's host: confirmed, it
                         // removed the item of the same id from this one's. So was a fill
                         // sheet, and what it asked still out.)
@@ -6144,6 +6237,9 @@ impl ArmadaApp {
                             self.file_managers_reached(&host, cx);
                         }
                         self.conn = Some(payload.conn);
+                        if self.moved_during_dial {
+                            self.probe_connection(cx);
+                        }
                         self.pins_pane.link += 1;
                         self.activity.preview.retry_link_failures();
                         self.typing_through_conn();
@@ -6195,15 +6291,11 @@ impl ArmadaApp {
                             );
                         }
                     }
-                    // (Connecting again by itself after the host went quiet: a daemon being
-                    // restarted is back in a second or two, so a few tries before saying so.)
-                    Err(_) if self.reconnect_try > 0 && self.reconnect_try < RECONNECT_TRIES => {
-                        self.reconnect_try += 1;
-                        self.connecting = true;
-                        cx.after(std::time::Duration::from_millis(500 * u64::from(self.reconnect_try)), Msg::AutoReconnect);
+                    Err(_) if (self.reconnect_try > 0 || self.moved_during_dial) && !self.sign_in.needs_person() => {
+                        self.retry_connection(cx);
                     }
                     Err(e) => {
-                        self.reconnect_try = 0;
+                        self.cancel_reconnect();
                         self.conn = None;
                         self.close_fill_sheet();
                         self.host_let_go(cx);
@@ -6296,29 +6388,29 @@ impl ArmadaApp {
                 cx.invalidate();
             }
             Msg::PushEnded(which) => {
-                // The host stopped telling this connection what happens (its daemon restarted
-                // or updated, the network gone): connected again, to hear on and to show
-                // things as they are now. One that was replaced meanwhile is nobody's.
-                if self.conn.as_ref().is_some_and(|c| Arc::as_ptr(c) as usize == which) && !self.connecting {
-                    // (Who was here is no longer known to be: the next connection says.)
-                    self.presence_out = None;
-                    self.place_said = None;
-                    self.attached_agent = None;
-                    self.people.gone();
-                    self.people_changed();
-                    cx.invalidate();
-                    self.reconnect_try = 1;
-                    if let Some(host) = self.connected_host_id.clone() {
-                        self.file_managers_reconnecting(&host, cx);
-                    }
-                    cx.after(std::time::Duration::from_millis(300), Msg::AutoReconnect);
+                if self.still_connected_by(&which) && !self.connecting {
+                    self.retry_connection(cx);
                 }
             }
-            Msg::AutoReconnect => {
-                if self.reconnect_try > 0
-                    && let Some(hid) = self.connected_host_id.clone().or_else(|| self.config.active_host_id.clone())
+            Msg::AutoReconnect(generation) => {
+                if generation == self.connect_generation
+                    && self.retry_pending
+                    && (self.online || !self.remote_chosen())
+                    && let Some(hid) = self.config.active_host_id.clone()
                 {
                     self.connect_again(&hid, cx);
+                }
+            }
+            Msg::NetworkChanged(online) => {
+                self.online = online;
+                if self.remote_chosen() {
+                    if self.retry_pending {
+                        self.message(Msg::AutoReconnect(self.connect_generation), cx);
+                    } else if self.connecting {
+                        self.moved_during_dial = true;
+                    } else {
+                        self.probe_connection(cx);
+                    }
                 }
             }
             // (Of the connection now: a reply slower than a switch to another host put that
@@ -7194,7 +7286,7 @@ impl ArmadaApp {
     /// The host the app is connected to, or connecting to, by the name the person gave
     /// it: for words about the connection.
     fn host_label(&self) -> Option<String> {
-        let id = self.connected_host_id.as_deref().or(self.config.active_host_id.as_deref())?;
+        let id = if self.connecting { self.config.active_host_id.as_deref() } else { self.connected_host_id.as_deref().or(self.config.active_host_id.as_deref()) }?;
         self.config.hosts.iter().find(|h| h.id == id).map(|h| h.shown_label().trim().to_owned()).filter(|l| !l.is_empty())
     }
 
@@ -7243,6 +7335,8 @@ impl ArmadaApp {
                 None => olo_kit::words::tr("Waiting for the host…").to_owned(),
             };
             (waiting, style::secondary_text(&p), None, true)
+        } else if self.reconnect_try > 0 {
+            (trouble_said(self.host_label().as_deref(), ""), failure_ink, None, false)
         } else if let Some(trouble) = &self.call_trouble {
             // (In a person's words, the transport's in its tip: the line said "QUIC read:
             // connection lost", "Resource temporarily unavailable (os error 11)".)
@@ -7390,10 +7484,6 @@ pub(crate) fn is_standalone_csd_env() -> bool {
     let standalone = std::env::args().skip(1).any(|a| a == "--standalone") || std::env::var_os("OLO_SOCKET").is_none_or(|v| v.is_empty());
     needs_standalone_csd(standalone)
 }
-
-/// How many times the app connects again by itself, after a host goes quiet, before it
-/// says it can't reach it.
-const RECONNECT_TRIES: u32 = 6;
 
 /// A change to the terminals' look, from the View menu.
 #[derive(Clone)]
@@ -8729,11 +8819,15 @@ fn fill_default_field(item: &VaultItemSummary) -> String {
 /// The host's state as the window shows it, of project `requested_tree` where it is shown;
 /// `asked`, of a listing asked again, the count of pushes the window had applied then.
 fn fetch_snapshot(conn: &Arc<ArmadaConn>, requested_tree: Option<String>, asked: Option<u64>) -> Result<FullSnapshot, String> {
+    fetch_snapshot_until(conn, requested_tree, asked, std::time::Instant::now() + transport::CONNECT_WAIT)
+}
+
+fn fetch_snapshot_until(conn: &Arc<ArmadaConn>, requested_tree: Option<String>, asked: Option<u64>, deadline: std::time::Instant) -> Result<FullSnapshot, String> {
     // (All of it over one line to the daemon: over the SSH fallback each `call` is a
     // channel and a process on the host, and this is a dozen of them.)
     let mut link = conn.ordered();
     let mut call = |request: Request| -> Result<ResponseData, String> {
-        let reply = link.call_reply(request, std::time::Duration::from_secs(30))?;
+        let reply = link.call_reply(request, transport::remaining(deadline)?.min(transport::ANSWER_WAIT))?;
         if !reply.ok {
             // (In English: it is the connection's trouble, matched where it is said
             // (`trouble_said`), and in the person's language there.)
@@ -8823,6 +8917,9 @@ fn fetch_snapshot(conn: &Arc<ArmadaConn>, requested_tree: Option<String>, asked:
         Some(Ok(ResponseData::Pins(pins))) => pins,
         _ => Vec::new(),
     };
+    // Optional requests may be refused by an older host. A deadline reached
+    // during one of them still means the listing did not finish.
+    transport::remaining(deadline)?;
     Ok(FullSnapshot { trees, agents, board, jobs, slots, locks, pool, providers, agy_auth, vault, screens, presence, pins, active_tree, status, asked, asked_for: requested_tree, project_only: false })
 }
 
@@ -12992,7 +13089,7 @@ mod tree_rows {
         ask(&window, |app, cx| app.message(Msg::NewFileManager, cx));
         assert!(comes_listed(&window, "README.md"), "the host's home was never shown");
         let state = ask(&window, |app, cx| {
-            let which = app.conn.as_ref().map(|c| Arc::as_ptr(c) as usize).expect("connected");
+            let which = Arc::downgrade(app.conn.as_ref().expect("connected"));
             app.message(Msg::PushEnded(which), cx);
             app.shown_file_manager().expect("the file manager shown").view.read(cx).remote_state.clone()
         });
@@ -13820,8 +13917,8 @@ mod heard_while_listed {
     /// pushes `first`, and as its board first is (after its agents) `then`, and as it is next
     /// `again`, to whoever hears it then, as a daemon pushes what changes while it is read.
     /// What it gives back pushes more. Its jobs, `migrate` and `seed`, run on terminals it
-    /// shows to whoever attaches; `migrate` is asking once a `job_asking` event has been
-    /// pushed (its record saved before it is told, as a daemon's).
+    /// shows to whoever attaches (on older hosts, only their logs). A `job_asking` event
+    /// marks `migrate` as asking before the window hears it.
     fn host(sock: &std::path::Path, today: bool, first: Vec<ServerPush>, then: Vec<ServerPush>, again: Vec<ServerPush>) -> impl Fn(ServerPush) + use<> {
         let streams: Arc<Mutex<Vec<std::os::unix::net::UnixStream>>> = Arc::default();
         let asking = Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -13867,6 +13964,16 @@ mod heard_while_listed {
                             streams.push(out);
                             return;
                         }
+                        let job = |id: &str, name: &str, asks: bool| -> olo_armada_proto::JobRecord {
+                            serde_json::from_value(serde_json::json!({ "job_id": id, "tree_id": "t", "requested_by": "@dana", "name": name, "command": ["sh", name], "cwd": "/var/tmp", "status": "running", "created_at": 1, "tty": today, "asking": asks }))
+                                .unwrap()
+                        };
+                        if line.starts_with(olo_armada_proto::job_log::JOB_LOG_HEADER) {
+                            let said = serde_json::json!({"job":job("j1", "migrate", false)});
+                            let text = if listings.load(std::sync::atomic::Ordering::SeqCst) == 1 { "before" } else { "after" };
+                            writeln!(out, "{said}\n{text}").unwrap();
+                            return;
+                        }
                         let Ok(env) = serde_json::from_str::<RpcEnvelope>(&line) else { continue };
                         let listed = || vec![project("t", "Site", 2)];
                         let data = match env.request {
@@ -13889,10 +13996,6 @@ mod heard_while_listed {
                             }
                             Request::JobList { .. } => {
                                 let asks = asking.load(std::sync::atomic::Ordering::SeqCst);
-                                let job = |id: &str, name: &str, asks: bool| -> olo_armada_proto::JobRecord {
-                                    serde_json::from_value(serde_json::json!({ "job_id": id, "tree_id": "t", "requested_by": "@dana", "name": name, "command": ["sh", name], "cwd": "/var/tmp", "status": "running", "created_at": 1, "tty": true, "asking": asks }))
-                                        .unwrap()
-                                };
                                 ResponseData::Jobs(vec![job("j1", "migrate", asks), job("j2", "seed", false)])
                             }
                             Request::PtyAttach { handle, cols, rows, .. } => ResponseData::PtyAttached { pty_id: format!("pty-{handle}"), snapshot: b"Apply? [y/N] ".to_vec(), cols, rows, seq: None },
@@ -13972,6 +14075,92 @@ mod heard_while_listed {
             std::thread::sleep(Duration::from_millis(20));
         }
         false
+    }
+
+    /// The network hook is absent in these windows. Six dials fail while the daemon
+    /// is away. Once it answers again the same window must hear fresh pushes.
+    #[test]
+    fn reconnect_after_six_failed_dials_without_network_events() {
+        use std::os::unix::net::UnixListener;
+        let _lint = olo_kit::lint::Lint::new();
+        let dir = crate::test_dir::TestDir::new("reconnect-outage");
+        let sock = dir.join("d.sock");
+        let push = host(&sock, true, vec![], vec![], vec![]);
+        let window = window_of(vec![local("box", &sock)]);
+        assert!(comes_saying(&window, "a", "as listed", || ()));
+        let away = dir.join("away");
+        std::fs::rename(&sock, &away).unwrap();
+        let down = UnixListener::bind(&sock).unwrap();
+        let back = std::thread::spawn(move || {
+            for _ in 0..6 {
+                let (stream, _) = down.accept().unwrap();
+                drop(stream);
+            }
+            std::fs::rename(away, sock).unwrap();
+        });
+        ask(&window, |app, cx| {
+            let old = Arc::downgrade(app.conn.as_ref().unwrap());
+            app.message(Msg::PushEnded(old), cx);
+        });
+        assert!(comes_saying(&window, "a", "listed again", || ()), "the window stopped retrying before the host came back");
+        back.join().unwrap();
+        assert!(comes_saying(&window, "a", "back online", || push(ServerPush::AgentUpdated(working("a", "back online", 3)))));
+        window.close();
+    }
+
+    /// Office's queued retry arrived while the manually chosen Studio was connecting.
+    /// It rewrote the saved host and connected the window back to Office.
+    #[test]
+    fn reconnect_timer_cannot_replace_a_host_chosen_while_offline() {
+        let _lint = olo_kit::lint::Lint::new();
+        let dir = crate::test_dir::TestDir::new("reconnect-choice");
+        let (office, studio) = (dir.join("office.sock"), dir.join("studio.sock"));
+        let _first = host(&office, true, vec![], vec![], vec![]);
+        let studio_push = host(&studio, true, vec![], vec![], vec![]);
+        let window = window_of(vec![local("Office", &office), local("Studio", &studio)]);
+        assert!(comes_saying(&window, "a", "as listed", || ()));
+        ask(&window, |app, cx| {
+            let old = Arc::downgrade(app.conn.as_ref().unwrap());
+            app.message(Msg::PushEnded(old), cx);
+            let queued = Msg::AutoReconnect(app.connect_generation);
+            app.message(Msg::SelectHost(1), cx);
+            app.message(queued, cx);
+        });
+        assert!(comes_saying(&window, "a", "from Studio", || studio_push(ServerPush::AgentUpdated(working("a", "from Studio", 3)))));
+        window.close();
+    }
+
+    #[test]
+    fn reconnect_reads_a_running_jobs_log_again_after_eof() {
+        let _lint = olo_kit::lint::Lint::new();
+        let dir = crate::test_dir::TestDir::new("reconnect-log");
+        let sock = dir.join("d.sock");
+        let _host = host(&sock, false, vec![], vec![], vec![]);
+        let window = window_of(vec![local("box", &sock)]);
+        assert!(comes_saying(&window, "a", "as listed", || ()));
+        ask(&window, |app, cx| {
+            app.command("tab.board", cx);
+            app.board_pane.view = crate::board::BoardView::Jobs;
+            app.jobs_pane.show_job("j1".into());
+            cx.invalidate();
+        });
+        let shows = |text: &str| {
+            let until = std::time::Instant::now() + WAIT;
+            while std::time::Instant::now() < until {
+                if ask(&window, |app, cx| app.jobs_pane.output.read(cx).copy_text()).contains(text) {
+                    return true;
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            false
+        };
+        assert!(shows("before"), "the job never showed its output");
+        ask(&window, |app, cx| {
+            let old = Arc::downgrade(app.conn.as_ref().unwrap());
+            app.message(Msg::PushEnded(old), cx);
+        });
+        assert!(shows("after"), "the log stayed on the old connection");
+        window.close();
     }
 
     /// What a host pushes while a window lists it as it connects is shown once the listing

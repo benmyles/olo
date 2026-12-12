@@ -12,6 +12,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Separate brightness levels for two built-in screens](2026-12-12/010220-separate-brightness-levels-for-two-built-in-scre.png)
 
+### Armada reconnects when the network changes
+
+*00:53* — The laptop lost its wired connection to Office. Armada keeps the terminal visible and waits for a route. When Wi-Fi comes up, each window reconnects and shows what happened on the host while it was away.
+
+![Armada reconnects when the network changes](2026-12-12/005339-armada-reconnects-when-the-network-changes.png)
+
 ### GPT 6.3 Astra in Launch Lead Agent
 
 *00:13* — Choose gpt-6.3-astra to see all seven Codex efforts. Persistent lets Codex work for hours. Use Agent ▸ Effort to change the level after launch.
