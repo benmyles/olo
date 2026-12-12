@@ -220,6 +220,8 @@ pub(crate) struct WindowCore {
     /// The last input from the stage taken (`WindowEvent::Input`'s
     /// number): what's committed says so (`Commit::answered`).
     pub(crate) answered: u64,
+    /// Last input already on its way when this window tried to draw.
+    flush_after: u64,
     pub(crate) entered: Instant,
     /// When it was made: a pointer it opened under may have been on its
     /// way to click what was there before (`dispatch::ClickGuard`).
@@ -730,6 +732,7 @@ impl WindowCore {
             started: Some(Instant::now()),
             busy: Duration::ZERO,
             answered: 0,
+            flush_after: 0,
             entered: Instant::now(),
             opened_at: Instant::now(),
             pointer_came: false,
@@ -1719,15 +1722,26 @@ impl<'a> WindowCx<'a> {
 
     /// Shows what changed: views say what they show, the tree follows,
     /// layout and drawing catch up, and the stage is told.
-    fn flush(&mut self) {
+    fn flush(&mut self) -> bool {
         if self.core.closed || self.core.awaits_size {
-            return;
+            return false;
         }
+        // A busy looper tries to draw between messages. Keep the hit
+        // targets for input already queued, or a press can select the
+        // row moving into place. Later input can't put this draw off.
+        if self.core.flush_after == 0 {
+            self.core.flush_after = self.core.pace.targeted.load(std::sync::atomic::Ordering::Acquire);
+        }
+        if self.core.answered < self.core.flush_after {
+            return false;
+        }
+        self.core.flush_after = 0;
         self.flush_once();
         // (Asked for in what it drew, too: done now, not a flush later.)
         for f in std::mem::take(&mut self.core.after_flush) {
             f(self);
         }
+        true
     }
 
     fn flush_once(&mut self) {
@@ -3005,10 +3019,21 @@ impl<'a> WindowCx<'a> {
         std::mem::replace(&mut self.core.gfx.ext, ext)
     }
 
-    /// Shows what changed now, not when the looper's queue is next dry
-    /// (for what must read the window as it will be: a review).
-    pub fn flush_now(&mut self) {
-        self.flush();
+    /// Tries to show what changed. False while input needs the current
+    /// layout, before the first size arrives or after the window closes.
+    #[must_use = "Use flush_then to read the layout if it cannot be drawn yet"]
+    pub fn flush_now(&mut self) -> bool {
+        self.flush()
+    }
+
+    /// Read the new layout as soon as the window can draw it. Closing
+    /// the window drops the request along with its other callbacks.
+    pub fn flush_then(&mut self, read: impl FnOnce(&mut WindowCx) + 'static) {
+        if self.flush_now() {
+            read(self);
+        } else {
+            self.after_flush(read);
+        }
     }
 
     /// Whether the window has the keyboard. (A view whose `body` asks

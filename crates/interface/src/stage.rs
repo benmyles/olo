@@ -14,7 +14,7 @@ use std::{
     rc::Rc,
     sync::{
         Arc,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
     time::{Duration, Instant},
 };
@@ -322,6 +322,9 @@ pub(crate) struct FramePace {
     /// (`INPUT_HOLD`): a looper that makes nothing to show of what it
     /// was sent says so, and the frame is drawn.
     pub(crate) holding: AtomicBool,
+    /// Number of the last input that needs the targets in the current
+    /// layout. The stage sets it before posting to the window's looper.
+    pub(crate) targeted: AtomicU64,
 }
 
 /// How long a new size waits for the looper to lay out for it before
@@ -760,17 +763,30 @@ impl Stage {
                             window.hold_wheel();
                         }
                     }
-                    self.break_motion();
-                    let number = self.input_sent();
-                    self.link.send(WindowEvent::Input(PlatformInput::ScrollWheel(event), number, command));
+                    self.send_input(PlatformInput::ScrollWheel(event), command);
                 }
             }
-            other => {
-                self.break_motion();
-                let number = self.input_sent();
-                self.link.send(WindowEvent::Input(other, number, command));
-            }
+            other => self.send_input(other, command),
         }
+    }
+
+    fn send_input(&self, input: PlatformInput, command: bool) {
+        use crate::FileDropEvent;
+        self.break_motion();
+        let number = self.input_sent();
+        // Hover and drag previews follow whatever moves under the pointer.
+        // An action belongs to what was there when it arrived.
+        if matches!(
+            input,
+            PlatformInput::MouseDown(_)
+                | PlatformInput::MouseUp(_)
+                | PlatformInput::ScrollWheel(_)
+                | PlatformInput::Pinch(_)
+                | PlatformInput::FileDrop(FileDropEvent::Submit { .. } | FileDropEvent::Contents { .. } | FileDropEvent::Dropped(_))
+        ) {
+            self.pace.targeted.store(number, Ordering::Release);
+        }
+        self.link.send(WindowEvent::Input(input, number, command));
     }
 
     /// Scrolls what's under the pointer, if something there scrolls;

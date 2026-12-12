@@ -830,6 +830,18 @@ How Olo keeps it (do the same):
   a frame that didn't move in five drags of eight, the steps spread
   0.22 to 0.26 of the fingers' speed about it; numbered, none in 12
   of 12, the spread under 0.005, steps 0.97 to 1.02 of the fingers').
+* **Queued presses keep their targets.** A busy looper can try to draw
+  between messages. In Armada, a working agent moved up the list and a
+  press on its old row selected the agent that took its place.
+  Before posting a press, release, wheel step, pinch or drop, the stage
+  records its input number in `FramePace::targeted`. The window keeps
+  its layout until it takes the inputs up to the number it saw when it
+  tried to draw. Later arrivals cannot extend that wait. Other windows
+  keep drawing. The stage still handles ordinary scrolling itself.
+  `WindowCx::flush_now` returns false if the window cannot draw yet.
+  Use `flush_then` to read the layout when it can. A review keeps its
+  recorder installed through that draw. A focus request with an old
+  node index is declined if the layout is pending.
 * **What isn't to be seen isn't drawn.** The editor draws on whole
   device pixels, so a scroll step that leaves the text on the same ones
   (the end of a glide, a fraction of a pixel a frame) is kept, not
@@ -46060,7 +46072,8 @@ in it is a fixture, a demo or a painted stand-in):
   never changes which agent is shown. The app's own window proves it
   with no display (`tree_rows` in `main.rs`): its rows drawn, then a
   press queued at a drawn row and a push that moves the rows in one
-  turn of its looper, before the next frame.
+  turn of its looper. A deferred task tries to redraw the list before
+  the looper takes the press, as it can when busy.
   **The keyboard follows what is looked at** (`keyboard.rs`; Ben,
   2026-12-07: "when i change tabs it doesn't auto-focus the terminal").
   The terminal takes it when the Agent tab is shown, by a click on its

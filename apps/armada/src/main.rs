@@ -9743,6 +9743,12 @@ mod tree_rows {
         ask(window, move |app, cx| {
             cx.headless_button(at, MouseButton::Left, true).recv_timeout(WAIT).expect("the display thread queues the press");
             app.message(Msg::Push(Box::new(ServerPush::AgentUpdated(news))), cx);
+            // A busy looper can try to draw before taking the next message.
+            // Try as soon as the view returns, with the press still queued.
+            let id = cx.window_id();
+            cx.looper().defer(move |looper| {
+                let _ = olo_kit::with_window_on(looper, id, |cx| cx.flush_now()).expect("the agent window is open");
+            });
         });
         ask(window, move |_, cx| cx.headless_button(at, MouseButton::Left, false)).recv_timeout(WAIT).expect("the display thread takes the release");
         ask(window, |app, _| app.selected_agent.clone())
@@ -11313,9 +11319,10 @@ mod tree_rows {
             app.connecting = true;
             app
         });
-        assert_eq!(press_as_news_arrives(&window, "b", "a", "b").as_deref(), Some("a"), "a's row pressed as b, shown, moved to where a was drawn");
-        assert_eq!(press_as_news_arrives(&window, "a", "c", "c").as_deref(), Some("c"), "c's row pressed as c moved to the top and b to where c was drawn");
+        let first = press_as_news_arrives(&window, "b", "a", "b");
+        let last = press_as_news_arrives(&window, "a", "c", "c");
         window.close();
+        assert_eq!((first.as_deref(), last.as_deref()), (Some("a"), Some("c")), "b moved into each pressed row");
     }
 
     /// The bar's hint of a harness's own command is there exactly while its field holds

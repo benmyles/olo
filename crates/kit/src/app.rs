@@ -1360,7 +1360,7 @@ mod tests {
         });
         saw(now(720.0 + SCROLL_BAR, 736.0), px(720.0));
         let scroll = crate::lint::on(&window, |cx| {
-            cx.flush_now();
+            assert!(cx.flush_now());
             crate::lint::frame_scroll(cx.window_id()).unwrap().1.height
         });
         assert!(scroll.is_some_and(|range| range > px(0.0)), "the bottom of the Files page is reachable");

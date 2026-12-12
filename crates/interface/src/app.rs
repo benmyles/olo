@@ -166,31 +166,30 @@ pub fn all_windows(f: impl Fn(&mut WindowCx) + Send + Sync + 'static) {
 /// offscreen is no window of the program's here: nobody sees it.
 /// For a worker or a service's thread, never a looper: it blocks.
 pub fn ask_windows<T: Send + 'static>(wait: std::time::Duration, f: impl Fn(&mut WindowCx) -> Option<T> + Send + Sync + 'static) -> Vec<T> {
+    ask_windows_with(wait, move |cx, reply| {
+        if let Some(answer) = f(cx) {
+            let _ = reply.send(answer);
+        }
+    })
+}
+
+/// Like [`ask_windows`], but a window can send its answer after a
+/// pending draw. A window that closes drops its sender.
+pub fn ask_windows_with<T: Send + 'static>(wait: std::time::Duration, f: impl Fn(&mut WindowCx, std::sync::mpsc::Sender<T>) + Send + Sync + 'static) -> Vec<T> {
     let Some(shared) = shared() else { return Vec::new() };
     debug_assert!(!Looper::on_looper_thread(), "a looper must not wait on the others");
     let f = std::sync::Arc::new(f);
-    let (tx, rx) = std::sync::mpsc::channel::<Option<Vec<T>>>();
+    let (tx, rx) = std::sync::mpsc::channel();
     let loopers: Vec<LooperHandle> = shared.loopers.lock().unwrap_or_else(|e| e.into_inner()).iter().filter(|l| !l.is_gone()).cloned().collect();
-    let mut asked = 0;
     for looper in loopers {
         let (f, tx) = (f.clone(), tx.clone());
-        if looper.post(move |looper| {
-            let mut found = Vec::new();
-            crate::window::each(looper, true, |cx| found.extend(f(cx)));
-            let _ = tx.send(Some(found));
-        }) {
-            asked += 1;
-        }
+        looper.post(move |looper| crate::window::each(looper, true, |cx| f(cx, tx.clone())));
     }
     drop(tx);
     let deadline = std::time::Instant::now() + wait;
     let mut all = Vec::new();
-    for _ in 0..asked {
-        match rx.recv_timeout(deadline.saturating_duration_since(std::time::Instant::now())) {
-            Ok(Some(found)) => all.extend(found),
-            Ok(None) => {}
-            Err(_) => break,
-        }
+    while let Ok(answer) = rx.recv_timeout(deadline.saturating_duration_since(std::time::Instant::now())) {
+        all.push(answer);
     }
     all
 }

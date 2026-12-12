@@ -237,6 +237,78 @@ fn ask<V: View, R: Send + 'static>(window: &olo_kit::WindowHandle<V>, f: impl Fn
     rx.recv_timeout(std::time::Duration::from_secs(10)).expect("the window's looper answers")
 }
 
+/// The top two rows trade places while the display thread queues input.
+/// A busy looper tries to draw between messages. It must keep the old
+/// targets for that input, then draw even if more presses are coming.
+#[test]
+fn queued_input_reaches_the_row_drawn_before_the_list_moves() {
+    use olo_kit::{FileDropEvent, InteractiveElement as _, MouseButton, point, with_window_on};
+    use std::{sync::mpsc, time::Duration};
+
+    type Log = Vec<&'static str>;
+    struct Rows([&'static str; 2]);
+    impl View for Rows {
+        type Message = ();
+
+        fn body(&mut self, _: &mut Cx<Self>) -> Element {
+            let mut list = div().size_full().flex().flex_col();
+            for name in self.0 {
+                let row = div()
+                    .h(px(30.0))
+                    .child(name)
+                    .on_mouse_down(MouseButton::Left, move |_, cx| cx.window_state::<Log>().push(name))
+                    .on_mouse_up(MouseButton::Left, move |_, cx| cx.window_state::<Log>().push(name))
+                    .on_scroll_wheel(move |_, cx| cx.window_state::<Log>().push(name))
+                    .on_drop(move |_, cx| cx.window_state::<Log>().push(name));
+                list = list.child(row);
+            }
+            list.on_mouse_down(MouseButton::Right, |_, cx| cx.window_state::<Log>().push("next press"))
+        }
+    }
+
+    const GUARD: Duration = Duration::from_secs(10);
+    let _lint = Lint::new();
+    let window = olo_kit::open_window(WindowOptions::new("Projects", 160.0, 120.0), |_| Rows(["Amber", "Blue"]));
+    let at = point(px(12.0), px(12.0));
+    let queued = |rx: mpsc::Receiver<()>| rx.recv_timeout(GUARD).expect("input queued");
+    let mut results = Vec::new();
+    for event in ["press", "release", "wheel", "drop"] {
+        ask(&window, |rows, cx| {
+            rows.0 = ["Amber", "Blue"];
+            cx.invalidate();
+        });
+        let next = window.clone();
+        let (tx, rx) = mpsc::channel();
+        window.update(move |rows, cx| {
+            match event {
+                "press" => queued(cx.headless_button(at, MouseButton::Left, true)),
+                "release" => queued(cx.headless_button(at, MouseButton::Left, false)),
+                "wheel" => queued(cx.headless_wheel(at, point(px(0.), px(4.)))),
+                _ => {
+                    let paths = [std::path::PathBuf::from("plan.txt")].into_iter().collect();
+                    queued(cx.headless_drop(FileDropEvent::Entered { position: at, paths }));
+                    queued(cx.headless_drop(FileDropEvent::Submit { position: at }));
+                }
+            }
+            rows.0.swap(0, 1);
+            cx.invalidate();
+            cx.after_flush(|cx| cx.window_state::<Log>().push("draw"));
+            cx.looper().defer(move |looper| {
+                with_window_on(looper, next.id(), |cx| {
+                    let _ = cx.flush_now();
+                    // Try again after the first input with a second already queued.
+                    next.with(|cx| { let _ = cx.flush_now(); });
+                    queued(cx.headless_button(at, MouseButton::Right, true));
+                    next.with(move |cx| tx.send(std::mem::take(cx.window_state::<Log>())).unwrap());
+                }).expect("the list is open");
+            });
+        });
+        results.push((event, rx.recv_timeout(GUARD).expect("the window took both inputs")));
+    }
+    window.close();
+    assert!(results.iter().all(|(_, log)| log.as_slice() == ["Amber", "draw", "next press"]), "{results:?}");
+}
+
 /// `Due` wakes its view once, at the time set; set to the same time
 /// again it keeps its timer, set to none it's gone, and `by` keeps the
 /// soonest. (In real time, on the window's looper: each answer comes
