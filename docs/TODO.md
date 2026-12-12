@@ -13,6 +13,122 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 11:02 UTC, 2026-12-12: P0: Token Pool says when a client goes direct, answers usage checks itself and keeps reset credits (request 187, parts three to five)
+
+- Ben, 12:08 AM: "the pool should never tunnel silently it should always
+  use the pool". The first two parts are in v2026.12.12.3. These three
+  close what was left.
+- Activity gave no sign when Claude Code or Codex used its own sign-in
+  because the pool was off, the client was paused, no account was left
+  or the sign-ins had moved to another computer. Recent Requests now
+  lists the first such request of the day for each client and reason.
+  The notices are in the activity file, the host view and status JSON. A
+  notice whose host has gone is skipped.
+- The proxy forwarded usage checks with the client's own sign-in, so on
+  the last pool account a client could see another account's weekly
+  limit. The scheduler now chooses the account for the check, clients
+  share one reading for up to five minutes or until a meter resets, and
+  an earlier 429 is respected.
+- Codex could list and redeem its own resets while the pool handled its
+  turns, and Claude Code could send a grant claim. Each credit request
+  is
+  now answered by the route in effect: pooled clients see no grants, and
+  a stale claim gets the provider's refusal.
+- Ben chose "Leave the Socket As It Is" (PL1, 1:45 AM): the pool passes
+  Codex's `codex.rate_limits` socket events unchanged, because later
+  compressed messages can refer back to their bytes. The code and
+  HACKING
+  say so.
+- Checked: I read all five commits. My runs: test-changed (19 live pool
+  tests), the routing live tests, and four forced failures that failed
+  as
+  they should; clippy clean.
+
+### 11:02 UTC, 2026-12-12: A restarted agent gets on with its next turn, and a Codex turn stays working through an update (P1-DRAINED-AFTER-RESTART, IDLE-AFTER-UPDATE)
+
+- A new run could receive its predecessor's pause through a tool hook.
+  Acknowledging it made a drain nobody had asked of this run, the watch
+  kept saying drained, and the lead never got the reply. The hold is now
+  recorded before the notice can reach the agent, pending automatic
+  requests are retired on stop, start and restore, and a late
+  acknowledgment leaves the agent alone.
+- Codex can show its prompt in the middle of a tool call. After an
+  update the new daemon took that prompt for the turn's end and said the
+  agent was idle. The handover plan now carries the reader's position
+  and
+  the open turn by terminal ID, and the next build resumes there. A
+  build
+  without the field still reads the plan and hands it back.
+- Checked: builder-18's tests through a real exec; my runs with two
+  forced failures and clippy. One unrelated test
+  (`codex_changes_effort_only_at_an_empty_prompt_and_keeps_it_for_restart`)
+  failed once under load and then passed five of five. It is queued as a
+  clock fault to find.
+- Antigravity has the same fault at an update. Its fix (IDLE-ROWS) is in
+  review.
+
+### 11:02 UTC, 2026-12-12: Stopped screens leave room for the Vault's tab names (TAB-LABEL-CUT)
+
+- In a quarter tile the Vault sheet's three tabs had 250 points and need
+  275 in English, so a name was cut. The pane now uses as much of its
+  side margins as the names need. Where the pane is still too narrow,
+  this tab view fits names with an ellipsis and keeps the full names in
+  tips and the agent tree.
+- The layout review still reports clipped text and shortened names in
+  views that did not opt in.
+- Checked: builder-23's pictures at three scales and my own test run.
+
+### 11:02 UTC, 2026-12-12: Three more tests stop depending on timing (CLOCK4)
+
+- Glance's provider test could miss a late callback. It now records each
+  call and checks the whole sequence after the provider exits.
+- The watcher test removed a run's socket folder in two steps, and the
+  watcher could remake the sockets between them. The folder is renamed
+  in
+  one step, and the test waits for each repair and the final cut-off.
+- The limit-menu test could take the previous Idle for a new one. It
+  lets
+  the scan in progress finish and checks two more.
+- Checked: each test three of three in my run; clippy clean.
+
+### 11:02 UTC, 2026-12-12: Token Pool, Passwords, Secrets and PAM tests get private folders (TMPDIR-2)
+
+- A test could reuse another run's PID path and remove its files. The
+  tests of five packages now take each folder from
+  `tools/dev/test_dir.rs`: made exclusively with mode 0700 under TMPDIR
+  (never `/tmp`), falling back to `/var/tmp`, and removed by its
+  owner. Passwords keeps its switch for looking at a failed test's
+  folder.
+- A CA unit test can open only the folder it registered. A test that
+  opens a sibling is refused.
+- Checked: stay-home on 27 test programs, none wrote outside; with the
+  check widened to the parent folder the new test failed; clippy clean.
+  `takes_over_from_a_running_gnome_keyring` needs its own bus and did
+  not run here.
+- Found by my run under an empty TMPDIR: one Token Pool window test
+  leaves a folder behind (a late `.cancelled` write). builder-22 fixes
+  it with TMPDIR-3.
+
+### 11:02 UTC, 2026-12-12: Two outside pull requests: Mesa's EGL manifest on NixOS (#36) and Terminal's font and style (#18)
+
+- #36: `tsession` finds Mesa's EGL manifest on NixOS. On top of the
+  contributor's commit, malformed EGL entries are skipped and the test
+  is
+  named beside the desktop stop test.
+- #18: Terminal's Appearance pane chooses a fixed-width font and a
+  style.
+  Eleven commits of ours follow the contributor's: the font is prepared
+  outside the rendering lock, a saved font and each style are checked
+  against the grid, the default ANSI bold stays at weight 700, the
+  system
+  font catalog is skipped for the defaults, and the pane is checked at
+  the width Preferences opens.
+- Checked: both went through the malice pass and review before any
+  build. The pull request agent ran test-changed (8 packages, 14 live)
+  and the English and German layout suites. I read both and compared
+  #18's remade branch with the version I had accepted: the same lines in
+  all 40 files.
+
 ### 08:49 UTC, 2026-12-12: P0: Token Pool never passes a request through unpooled while it has accounts (request 187, first part)
 
 - Ben, 12:02 AM: agents showed "out of quota" while the pool had plenty;
