@@ -28,6 +28,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *10:44* — Switching from Amber to Blue hides Amber’s folder and terminal. Returning to Amber brings both rows back.
 
 ![Armada keeps file managers with their project](2026-12-12/104429-armada-keeps-file-managers-with-their-project.png)
+### Short scroll bars give the knob room to move
+
+*11:06* — With the update strip open, the arrows in Armada’s History tab left one point for the track. The kit now gives the knob the whole track on bars up to 46 points long. Both History and the Vault sheet scroll here.
+
+![Short scroll bars give the knob room to move](2026-12-12/110640-short-scroll-bars-give-the-knob-room-to-move.png)
+
 ### Armada fits the German Vault title and update
 
 *10:45* — The Vault sheet gives the screen name and instruction two lines in a quarter tile. The menu bar shows which component needs an update and keeps the full message in a tip.

@@ -4004,7 +4004,12 @@ it.
   `style::disabled_text`: the panel shaded came out near black on
   the arrow's face in the dark looks, 2.2:1 where a greyed button's
   label beside it had 4.2:1); agents read it as a
-  `ScrollBar` with its position, 0 to 1. In a frame it places itself
+  `ScrollBar` with its position, 0 to 1. At 46 pt or less along
+  either axis the two 14 pt arrows would leave the 18 pt knob no
+  room to move. The track takes the whole bar instead and the
+  knob's minimum length drops to at most half the track. At 8 pt
+  or less only the gutter remains. It ignores clicks, and the wheel
+  still scrolls the view. In a frame the bar places itself
   inside the frame's two lines on device pixels (`in_frame`).
   `margin(top, bottom)`: room inside the frame above and below what
   scrolls, which nothing scrolled is drawn in, the bars still the
@@ -8762,7 +8767,7 @@ What adapting means:
 
 How the kit helps: a side pane gives way and shows one at a time in a
 narrow window (`SidePane::panes`, above); an empty state's lines wrap to
-its room; a scroll bar too short for its arrows halves them; the tool
+its room; a short scroll bar gives the arrows' space to the knob; the tool
 bar wraps and has its » menu. Calendar shows the rest of the patterns:
 its toolbar's search field narrows to its least before its title takes
 a shorter form (the longest that fits: "Thursday, November 19, 2026",

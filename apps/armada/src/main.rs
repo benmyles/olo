@@ -3960,8 +3960,7 @@ impl ArmadaApp {
             // and the title stood as "‥", B4's pictures.)
             let title_w = f32::from(style::text_width(SharedString::from(title.clone()), style::PLAIN_SIZE, style::ui_font(FontWeight::BOLD))) + 1.0;
             let title_w = title_w.min((avail_w * 0.4).max(80.0));
-            // (Two rows where its words are more than its well shows on one, so its scroll
-            // arrows have room: one row stacked them a point apart, B4's 2× review. The well:
+            // (Give a longer command two rows to read and scroll. The well:
             // the row less the card's insets, the mark, the title, the button, the gaps and the
             // view's margins and scroll bar.)
             let button_w = (f32::from(style::text_width(SharedString::from(olo_kit::tr!("Answer in Terminal")), style::DETAIL_SIZE, style::ui_font(FontWeight::NORMAL))) + 2.0 * m::CONTROL_PAD * 0.6).max(48.0);
@@ -12179,16 +12178,11 @@ mod tree_rows {
             };
             let words: Vec<&str> = nodes.iter().filter(|n| n.role == "Document").filter_map(|n| n.value.as_deref()).collect();
             assert_eq!(words, [whole.as_str()], "{height} tall: its words not whole");
-            // (Its view's scroll arrows where its words are longer than it, with room between
-            // them: in a short tab's one row they stood a point apart; and none where they fit,
-            // B4's 2× reviews.)
+            // The two-line card has a knob without arrows. A command that fits
+            // should have no bar at all, including at 2×.
             let doc = nodes.iter().find(|n| n.role == "Document").unwrap();
-            let arrow = |name: &str| nodes.iter().find(|n| n.role == "Button" && n.name.as_deref() == Some(name) && n.x >= doc.x - 2.0 && n.x + n.width <= doc.x + doc.width + 2.0 && n.y >= doc.y - 2.0 && n.y + n.height <= doc.y + doc.height + 2.0);
-            match (arrow("Scroll Up"), arrow("Scroll Down"), call.lines().count()) {
-                (Some(up), Some(down), 12) => assert!(down.y - (up.y + up.height) >= m::TIGHT - 0.5, "{height} tall: its scroll arrows {:.1} pt apart", down.y - (up.y + up.height)),
-                (None, None, 1) => {}
-                (up, down, lines) => panic!("{height} tall at {scale}×, {lines} line(s): scroll arrows {up:?} and {down:?}: words that fit don't scroll, longer ones do"),
-            }
+            let track = nodes.iter().find(|n| n.role == "ScrollBar" && n.x >= doc.x - 2.0 && n.x + n.width <= doc.x + doc.width + 2.0 && n.y >= doc.y - 2.0 && n.y + n.height <= doc.y + doc.height + 2.0);
+            assert_eq!(track.map(|n| n.enabled), (call.lines().count() > 1).then_some(true), "{height} tall at {scale}×: {track:?}");
             for answer in ["Yes", "No", "Allow Once", "Allow", "Deny"] {
                 assert!(!nodes.iter().any(|n| n.role == "Button" && n.name.as_deref() == Some(answer)), "{height} tall: {answer} on a box nothing may answer");
             }
