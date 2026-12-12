@@ -4484,6 +4484,8 @@ Learned on the second pass (2026-11-20):
   display. If the sockets have gone or changed owners, only the config
   folder identifies clients beyond the recorded groups.
   `tools/dev/test-tsession-stop` checks the two-desktop case.
+  `tools/dev/test-tsession-egl` checks the Mesa manifest search order
+  and which entries Olo skips in a private folder tree.
 - **Notifications in a test session**: `tsession start NAME --session`
   has no notification service; run `olo-notifications --bus
   "$DBUS_SESSION_BUS_ADDRESS"` in it (`tsession run`). They show at the
