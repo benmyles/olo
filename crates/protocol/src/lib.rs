@@ -1655,6 +1655,11 @@ pub struct WindowTabs {
     /// The app takes a new tab from Deskbar (the + its strip had).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub new_tab: bool,
+    /// The chosen tab is filled with a dimmed shade of its group's colour,
+    /// as the window draws it (Terminal's "Fill the chosen tab with its
+    /// group's colour"); Deskbar's row for it is tinted the same way.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tint: bool,
 }
 
 /// One tab in [`WindowTabs`].

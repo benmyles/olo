@@ -2194,7 +2194,7 @@ strip along the top never moves.
   keeps it on the window (`WindowMeta::tabs`) and puts it in
   `WindowInfo::tabs`, which `WindowsChanged` carries to Deskbar and
   `list_windows` gives agents: `WindowTabs { version, active, tabs,
-  groups, new_tab }`, each `WindowTab { title, status, group, unread,
+  groups, new_tab, tint }`, each `WindowTab { title, status, group, unread,
   faded }`, each group's name and colour as the app draws it in the
   look showing. What was handed over is kept in the window's
   `window_state`, which goes with the window, so a later window given
@@ -27568,7 +27568,9 @@ front open and the others folded behind an arrow with their count
 (`Deskbar::tab_folds`, opened by hand). A heading's + makes a new tab
 where the app takes one. A group's tabs follow its chip, a bar of its
 colour beside each. The tab its window shows sits recessed, in bold,
-as the application in front does; something unread in a tab is a red
+as the application in front does, filled with a dimmed shade of its
+group's colour where the window fills its chosen tab so
+(`WindowTabs::tint`, `strip::tinted`); something unread in a tab is a red
 dot at its row's end; under the pointer, its ×. A click shows the tab
 and brings its window forward (`Request::Activate` once the app said
 it showed it); the middle button and the × close it; the right button

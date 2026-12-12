@@ -486,6 +486,7 @@ impl TabStrip {
                 .collect(),
             groups: self.groups.iter().map(|g| olo_protocol::TabGroup { name: g.name.to_string(), color: rgb(g.color) }).collect(),
             new_tab: self.new_tab,
+            tint: self.tint,
         }
     }
 }
@@ -1430,16 +1431,22 @@ impl TabStrip {
     /// moved toward white or black until it does).
     fn chosen_folder(&self, f: Folder, i: usize) -> Folder {
         let Some(color) = self.tint_of(i) else { return f };
-        // (More of a pale colour on a light ground, yellow's on white,
-        // until it stands off the ground.)
-        let base = if luminance(f.front) < 0.2 { TINT_DARK } else { TINT_LIGHT };
-        let fill = (0..=10).map(|k| lerp(f.front, color, (base + k as f32 * 0.04).min(TINT_MOST))).find(|c| contrast(*c, f.front) >= TINT_OFF).unwrap_or_else(|| lerp(f.front, color, TINT_MOST));
-        // (The content's ink where it reads, else toward white or black
-        // until it does.)
-        let toward = if luminance(fill) < 0.2 { white() } else { black() };
-        let ink = (0..=10).map(|k| lerp(f.front_ink, toward, k as f32 * 0.1)).find(|c| contrast(*c, fill) >= 4.5).unwrap_or(toward);
-        Folder::of(Some((fill, ink)))
+        Folder::of(Some(tinted(f.front, f.front_ink, color)))
     }
+}
+
+/// A chosen tab's fill and ink, `ground` and `ink` mixed with its
+/// group's `color` as [`TabStrip::tint_chosen`] draws it: Deskbar's list
+/// of a window's tabs tints the chosen one's row the same way.
+pub fn tinted(ground: Hsla, ink: Hsla, color: Hsla) -> (Hsla, Hsla) {
+    // (More of a pale colour on a light ground, yellow's on white,
+    // until it stands off the ground.)
+    let base = if luminance(ground) < 0.2 { TINT_DARK } else { TINT_LIGHT };
+    let fill = (0..=10).map(|k| lerp(ground, color, (base + k as f32 * 0.04).min(TINT_MOST))).find(|c| contrast(*c, ground) >= TINT_OFF).unwrap_or_else(|| lerp(ground, color, TINT_MOST));
+    // (The ink where it reads, else toward white or black until it does.)
+    let toward = if luminance(fill) < 0.2 { white() } else { black() };
+    let ink = (0..=10).map(|k| lerp(ink, toward, k as f32 * 0.1)).find(|c| contrast(*c, fill) >= 4.5).unwrap_or(toward);
+    (fill, ink)
 }
 
 /// Device pixels, for shapes drawn on them.

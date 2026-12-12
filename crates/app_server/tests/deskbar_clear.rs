@@ -641,6 +641,7 @@ fn a_windows_tabs_are_listed_for_deskbar_until_taken_back() {
         tabs: vec![WindowTab { title: "build".into(), ..Default::default() }, WindowTab { title: "agent".into(), unread: true, status: Some("waiting for an answer".into()), ..Default::default() }],
         groups: Vec::new(),
         new_tab: true,
+        tint: true,
     };
 
     // Another program can't say what this window holds.

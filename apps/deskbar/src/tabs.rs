@@ -350,6 +350,8 @@ impl Deskbar {
         let (open, close_hot) = (pointer.open(&key), pointer.hot(&close_key));
         let hovered = pointer.hot(&key) || close_hot;
         let active = l.tabs.active as usize == i;
+        // (Tinted with its group's colour where its window tints it.)
+        let tint = group.filter(|_| active && l.tabs.tint);
         let close_r = rect(f32::from(r.right()) - ICON_INSET - MARK + 4.0, f32::from(r.center().y) - MARK / 2.0, MARK, MARK);
         let (title, unread, faded) = (SharedString::from(tab.title.clone()), tab.unread, tab.faded.is_some());
         let said: Vec<String> = [tab.status.clone(), tab.faded.clone(), unread.then(|| olo_kit::words::tr("unread").to_owned())].into_iter().flatten().collect();
@@ -360,12 +362,13 @@ impl Deskbar {
                 g.with_content_mask(Some(clip.clone()), |g| {
                     let p = theme::palette();
                     let ground = p.panel_background;
+                    let tinted = tint.map(|color| olo_kit::widgets::strip::tinted(shade(&p, ground, 1.1), c(p.panel_text), color));
                     if open {
                         style::fill_rect(g, r, c(p.menu_selected_background));
                     } else if active {
                         // The tab its window shows sits recessed, as the
                         // application in front does.
-                        style::fill_rect(g, r, shade(&p, ground, 1.1));
+                        style::fill_rect(g, r, tinted.map_or_else(|| shade(&p, ground, 1.1), |(fill, _)| fill));
                         style::hline(g, r.left(), r.right(), r.top(), shade(&p, ground, 1.25));
                     } else if hovered {
                         style::fill_rect(g, r, style::tint(ground, 0.8));
@@ -383,6 +386,8 @@ impl Deskbar {
                         c(p.menu_selected_item_text)
                     } else if faded {
                         style::disabled_text(&p)
+                    } else if let Some((_, ink)) = tinted {
+                        ink
                     } else {
                         c(p.panel_text)
                     };
