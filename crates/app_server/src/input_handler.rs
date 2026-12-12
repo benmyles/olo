@@ -373,7 +373,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         use olo_protocol::Shortcut as S;
         let focused = target.or_else(|| self.focused_window());
         if let Some(w) = &focused {
-            w.meta().moved_on_purpose.set(true);
+            w.meta().moved_by_hand();
         }
         let workspaces = self.settings.workspace_count.max(1);
         // (A part zoom's own frame to go back to, taken before Focus or
@@ -2362,6 +2362,12 @@ impl AnvilState<UdevData> {
                     self.touch_screen_removed(device.touch_id());
                 }
                 self.on_device_removed::<B>(device);
+            }
+            InputEvent::SwitchToggle { event } => {
+                use smithay::backend::input::{Switch, SwitchState, SwitchToggleEvent as _};
+                if event.switch() == Some(Switch::TabletMode) {
+                    self.tablet_mode(event.state() == SwitchState::On);
+                }
             }
             _ => {
                 // other events are not handled in anvil (yet)

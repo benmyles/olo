@@ -102,10 +102,10 @@ struct DisplayLevel {
 
 /// Whether a connector is the built-in panel.
 pub fn is_internal(connector: &str) -> bool {
-    // (A test's stand-in for the built-in panel: `OLO_INTERNAL_OUTPUT`,
-    // a headless screen's name.)
-    static STAND_IN: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
-    if STAND_IN.get_or_init(|| std::env::var("OLO_INTERNAL_OUTPUT").ok().filter(|n| !n.is_empty())).as_deref() == Some(connector) {
+    // (A test's stand-ins for built-in panels: `OLO_INTERNAL_OUTPUT`,
+    // headless screens' names, a comma between two.)
+    static STAND_IN: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    if STAND_IN.get_or_init(|| std::env::var("OLO_INTERNAL_OUTPUT").unwrap_or_default().split(',').filter(|n| !n.is_empty()).map(str::to_owned).collect()).iter().any(|n| n == connector) {
         return true;
     }
     ["eDP", "LVDS", "DSI"].iter().any(|p| connector.starts_with(p))
@@ -292,6 +292,12 @@ impl Power {
             looked: (Vec::new(), Instant::now()),
             unsaved: false,
         }
+    }
+
+    /// Whether the displays are lit: not asleep, not dimmed, and the
+    /// built-in one not switched off at the bottom of its brightness.
+    pub fn lit(&self) -> bool {
+        self.brightness.is_some() && !self.display_asleep && !self.dimmed && !self.panel_off
     }
 
     pub(crate) fn default_panel(&self, connector: &str) -> bool {
@@ -766,6 +772,8 @@ impl<B: Backend> AnvilState<B> {
     }
 
     pub fn power_changed(&mut self) {
+        // (The light is read only while the display is lit.)
+        self.follow_sensors();
         self.backend_data.wake(None);
         let status = self.power_status();
         self.ipc.broadcast(Event::PowerChanged { status });
@@ -963,10 +971,29 @@ impl<B: Backend> AnvilState<B> {
         self.power_changed();
     }
 
-    /// The built-in display's brightness (kept for it).
+    /// `output`'s brightness as it shows: in HDR, SDR's white
+    /// ([`sdr_level`]), else its backlight's or its own control's.
+    pub fn level_of(&self, output: &smithay::output::Output) -> Option<f32> {
+        if in_hdr(output) {
+            return Some(sdr_level(crate::color::applied(output).sdr_nits));
+        }
+        self.power.brightness_for(&output.name())
+    }
+
+    /// The built-in display's brightness (kept for it), as the person
+    /// sets it.
     pub fn set_brightness(&mut self, level: f32) {
+        self.set_brightness_by(level, true);
+    }
+
+    /// The built-in display's brightness, set by the person (`chosen`: the
+    /// keys, the slider) or by the room's light (sensors.rs).
+    pub fn set_brightness_by(&mut self, level: f32, chosen: bool) {
         let level = level.clamp(0.0, 1.0);
         let internal = self.space.outputs().chain(self.mirrors.iter()).find(|o| self.power.default_panel(&o.name())).cloned();
+        if chosen && let Some(o) = &internal {
+            self.brightness_chosen(&o.name(), level);
+        }
         // In HDR its backlight does nothing: SDR's white, as the keys
         // move ([`sdr_level`]).
         if let Some(o) = internal.as_ref().filter(|o| in_hdr(o)) {
@@ -987,6 +1014,16 @@ impl<B: Backend> AnvilState<B> {
         // (`OutputInfo::brightness`): whoever shows it is told. (Untold,
         // Preferences' slider went back to the level it had before.)
         self.ipc.broadcast(Event::OutputsChanged { outputs: self.output_infos() });
+    }
+
+    /// SDR's white at `level` as the person set it (the keys, the slider):
+    /// on the sensors' panel, while it follows the light, a fade under way
+    /// ends and their bias from the light is kept, as without HDR
+    /// (`brightness_chosen`). Without this, a key in HDR was undone by
+    /// the next change of the light.
+    fn set_sdr_level_chosen(&mut self, output: &smithay::output::Output, level: f32) {
+        self.brightness_chosen(&output.name(), level.clamp(0.0, 1.0));
+        self.set_sdr_level(output, level);
     }
 
     /// The brightness of a display in HDR: SDR's white at `level`
@@ -1038,16 +1075,29 @@ impl<B: Backend> AnvilState<B> {
 
     /// Any display's brightness, by connector (kept for it).
     pub fn set_output_brightness(&mut self, connector: &str, level: f32) -> Result<(), String> {
+        self.set_output_brightness_by(connector, level, true)
+    }
+
+    /// `connector`'s brightness, set by the person (`chosen`: the keys,
+    /// the slider) or by the room's light (sensors.rs).
+    pub fn set_output_brightness_by(&mut self, connector: &str, level: f32, chosen: bool) -> Result<(), String> {
         let level = level.clamp(0.0, 1.0);
         // In HDR, any display's is SDR's white: what the keys move.
         let hdr = self.space.outputs().chain(self.mirrors.iter()).find(|o| o.name() == connector && in_hdr(o)).cloned();
         if let Some(o) = hdr {
-            self.set_sdr_level(&o, level);
+            if chosen {
+                self.set_sdr_level_chosen(&o, level);
+            } else {
+                self.set_sdr_level(&o, level);
+            }
             return Ok(());
         }
         if self.power.default_panel(connector) && self.power.brightness.is_some() {
-            self.set_brightness(level);
+            self.set_brightness_by(level, chosen);
             return Ok(());
+        }
+        if chosen {
+            self.brightness_chosen(connector, level);
         }
         let Some(e) = self.power.others.iter_mut().find(|e| e.output == connector) else {
             return Err(format!("{connector}'s brightness can't be set from here"));
@@ -1311,7 +1361,7 @@ impl<B: Backend> AnvilState<B> {
     fn step_sdr_white(&mut self, output: &smithay::output::Output, delta: f32) {
         let level = sdr_level(crate::color::applied(output).sdr_nits);
         let level = (((level + delta) / STEP).round() * STEP).clamp(0.0, 1.0);
-        self.set_sdr_level(output, level);
+        self.set_sdr_level_chosen(output, level);
         self.show_indicator(crate::osd::Indicator::Brightness(level));
     }
 
