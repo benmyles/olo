@@ -30606,8 +30606,15 @@ meanwhile, it carries on). A field (or website) drags out as text onto
 another app's field (`Detail::drag`, what goes `Passwords::dragged_field`:
 a one-time password's current code;
 the picture shows the field's name, never the value). It opens locked and locks after
-`lock_minutes` idle, and when the screen locks if `lock_with_screen`
-(`lock.rs`): Touch ID through fprintd, claimed only
+`lock_minutes` idle, and when the screen locks if `lock_with_screen`.
+Locked by the screen's lock and nothing else, it unlocks when the
+screen does (`Passwords::screen_unlocked`), so the person types their
+password once: only olo-lock ends app_server's lock, after the same
+password, finger or face Passwords takes. It stays locked if it was
+locked before the screen locked, or if its `lock_minutes` ran out
+meanwhile. `tools/dev/passwords-lock-check` tries both, and that the
+agent's Passwords stays unlocked when its window closes, in a headless
+session with a stand-in PAM service. Its own unlock (`lock.rs`): Touch ID through fprintd, claimed only
 while the locked window has the keyboard, or the account password through
 PAM. Those, and `auto_sync`, are Preferences ▸ Security's
 (`Settings::security.passwords`, followed live through
@@ -30967,8 +30974,11 @@ and locking refused, Passwords keeps the keys) on
 `SSH_AUTH_SOCK` as a login starts (unless the login gave one) and
 exports to systemd and D-Bus activation. olo-session starts `olo-passwords
 --agent` at login (`REAL_SHELL`): Passwords without a window, staying
-when its window closes (`stay_resident`), opened by a launch as before;
-off, it exits `SERVICE_NOT_WANTED` and isn't started again. Each request
+when its window closes or it is quit (`stay_resident`; `Passwords::quit`
+closes its windows only), as locked or unlocked as it was, and opened by
+a launch as before. Ended, olo-session would start it again at once,
+locked, and the next ssh or login would ask for the password again. With
+the agent turned off, it exits `SERVICE_NOT_WANTED` and isn't started again. Each request
 of a program of the person's own (`SO_PEERCRED`) is a keychain request
 (`Request::SshKeys`, `SshSign`, made in process with
 `Incoming::local` and the program's pid), so it's answered as `op`'s:
