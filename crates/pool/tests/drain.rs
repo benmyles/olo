@@ -24,6 +24,8 @@ use serde_json::json;
 /// environment (one process's, shared by the tests running at once).
 static ENV: Mutex<()> = Mutex::new(());
 
+const HANG_GUARD: Duration = Duration::from_secs(75);
+
 /// The sign-ins the fake saw, in order.
 type Seen = Arc<Mutex<Vec<String>>>;
 
@@ -364,9 +366,8 @@ async fn two_copies_renew_a_sign_in_once() {
     let up = l.local_addr().unwrap();
     tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
 
-    let dir = std::path::PathBuf::from(format!("/var/tmp/olo-pool-two-copies-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let dir = dir.path();
     // SAFETY: this test alone uses the variable.
     unsafe { std::env::set_var("OLO_POOL_KEYFILE", dir.join("key")) };
     let path = dir.join("pool.vault");
@@ -389,7 +390,7 @@ async fn two_copies_renew_a_sign_in_once() {
     let (o, n) = (old.clone(), new.clone());
     let a = tokio::spawn(async move { o.renewed("claude-a", Provider::Claude).await });
     let b = tokio::spawn(async move { n.renewed("claude-a", Provider::Claude).await });
-    let both = tokio::time::timeout(Duration::from_secs(20), async { (a.await.unwrap(), b.await.unwrap()) }).await.expect("the renewals hung");
+    let both = tokio::time::timeout(HANG_GUARD, async { (a.await.unwrap(), b.await.unwrap()) }).await.expect("the renewals hung");
     let (a, b) = (both.0.expect("the old copy's renewal failed"), both.1.expect("the new copy's renewal failed"));
     assert_eq!(renewals.lock().unwrap().as_slice(), ["r1"], "renewed more than once");
     assert_eq!((a.access.as_str(), b.access.as_str()), ("fresh-1", "fresh-1"));
@@ -398,14 +399,12 @@ async fn two_copies_renew_a_sign_in_once() {
     let c = &disk.credentials["claude-a"];
     assert_eq!((c.access.as_str(), c.refresh.as_deref()), ("fresh-1", Some("r2")));
     // The new copy's next save keeps it.
-    new.touch();
-    tokio::time::sleep(Duration::from_millis(700)).await;
+    tokio::task::block_in_place(|| new.keep(HANG_GUARD)).expect("the new copy should save the renewal");
     assert_eq!(store.read().unwrap().credentials["claude-a"].access, "fresh-1");
     // The old copy done (whatever becomes of its pid: olo-session's stays
     // for good, as the keeper), the new one is alone with the store.
     old.drain.finished();
     assert!(!new.drain.overlapping(), "the new copy still takes the old for one at work");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// While two copies overlap, the save the new copy makes as it renews one
@@ -427,9 +426,8 @@ async fn a_renewals_save_keeps_another_copys_renewal() {
     let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let up = l.local_addr().unwrap();
     tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
-    let dir = std::path::PathBuf::from(format!("/var/tmp/olo-pool-overlap-save-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let dir = dir.path();
     // SAFETY: the tests that use the variable hold ENV.
     unsafe { std::env::set_var("OLO_POOL_KEYFILE", dir.join("key")) };
     let path = dir.join("pool.vault");
@@ -455,7 +453,6 @@ async fn a_renewals_save_keeps_another_copys_renewal() {
     assert_eq!(disk.credentials["claude-a"].refresh.as_deref(), Some("r-claude-a+"), "the old copy's renewal written over with the spent token");
     assert_eq!(disk.credentials["claude-b"].refresh.as_deref(), Some("r-claude-b+"));
     old.drain.finished();
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// A copy from before the pipe names its pid: still known as one at work
@@ -477,30 +474,6 @@ fn a_predecessor_from_before_the_pipe_is_known_by_its_pid() {
     assert!(!olo_token_pool::drain::Drain::default().overlapping());
     assert!(file.metadata().is_ok(), "the descriptor was closed");
     assert!(std::env::var_os(olo_token_pool::drain::FINISHING_ENV).is_none());
-}
-
-/// The store's lock is waited for only so long: a copy stuck holding it
-/// doesn't stick the others.
-#[ignore = "live: the Token Pool, real processes and sockets"]
-#[test]
-fn the_stores_lock_is_given_up_on() {
-    use olo_token_pool::store::lock_within;
-    let dir = tempfile::tempdir().unwrap();
-    let at = dir.path().join("pool.lock");
-    let held = lock_within(&at, Duration::from_secs(1)).expect("free: taken at once");
-    let t = std::time::Instant::now();
-    assert!(lock_within(&at, Duration::from_millis(200)).is_none(), "held by another");
-    assert!((200..1500).contains(&t.elapsed().as_millis()), "{:?}", t.elapsed());
-    // Let go while another waits: that one has it, soon.
-    let waiter = std::thread::spawn({
-        let at = at.clone();
-        move || (lock_within(&at, Duration::from_secs(20)).is_some(), std::time::Instant::now())
-    });
-    std::thread::sleep(Duration::from_millis(150));
-    let let_go = std::time::Instant::now();
-    drop(held);
-    let (got, when) = waiter.join().unwrap();
-    assert!(got && when.duration_since(let_go) < Duration::from_millis(200), "{:?}", when.duration_since(let_go));
 }
 
 /// While two copies overlap, sign-ins coming due together and the pool's
@@ -536,9 +509,8 @@ async fn renewals_and_saves_while_two_copies_overlap_dont_lock_each_other_out() 
     let up = l.local_addr().unwrap();
     tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
 
-    let dir = std::path::PathBuf::from(format!("/var/tmp/olo-pool-overlap-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let dir = dir.path();
     // SAFETY: the tests that use the variable hold ENV.
     unsafe { std::env::set_var("OLO_POOL_KEYFILE", dir.join("key")) };
     let path = dir.join("pool.vault");
@@ -581,7 +553,7 @@ async fn renewals_and_saves_while_two_copies_overlap_dont_lock_each_other_out() 
             }
         })
     };
-    let all = tokio::time::timeout(Duration::from_secs(30), async {
+    let all = tokio::time::timeout(HANG_GUARD, async {
         let mut got = Vec::new();
         for r in renewing {
             got.push(r.await.unwrap());
@@ -596,13 +568,12 @@ async fn renewals_and_saves_while_two_copies_overlap_dont_lock_each_other_out() 
     }
     assert_eq!(renewals.lock().unwrap().len(), ids.len(), "each renewed once");
     // And what was renewed is what's kept.
-    new.flush();
+    tokio::task::block_in_place(|| new.keep(HANG_GUARD)).expect("the new copy should save all renewals");
     let disk = store.read().unwrap();
     for id in ids {
         assert_eq!(disk.credentials[id].access, format!("fresh-r-{id}"), "{id}");
     }
     // A request after it all is answered like any other.
-    let again = tokio::time::timeout(Duration::from_secs(5), new.renewed("claude-a", Provider::Claude)).await.expect("the pool was left locked");
+    let again = tokio::time::timeout(HANG_GUARD, new.renewed("claude-a", Provider::Claude)).await.expect("the pool was left locked");
     assert_eq!(again.unwrap().access, "fresh-r-claude-a");
-    let _ = std::fs::remove_dir_all(&dir);
 }

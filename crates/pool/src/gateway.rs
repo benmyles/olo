@@ -255,6 +255,9 @@ enum Save {
     /// Write what's waiting now, then say how that went: a sign-in's
     /// only copy is let go once it's in the vault ([`Shared::keep`]).
     Kept(std::sync::mpsc::Sender<Result<(), String>>),
+    /// Acknowledge earlier work without requesting a write.
+    #[cfg(test)]
+    Checked(std::sync::mpsc::Sender<()>),
 }
 
 /// The longest a request's bookkeeping waits to be written (Ben's pool,
@@ -741,6 +744,11 @@ impl Shared {
                         later.get_or_insert_with(|| std::time::Instant::now() + USAGE_EVERY);
                         continue;
                     }
+                    #[cfg(test)]
+                    Some(Save::Checked(done)) => {
+                        let _ = done.send(());
+                        continue;
+                    }
                     Some(Save::Now) => std::thread::sleep(Duration::from_millis(300)),
                     Some(Save::Flush(done)) => flushed.push(done),
                     Some(Save::Kept(done)) => kept.push(done),
@@ -748,6 +756,8 @@ impl Shared {
                 }
                 while let Ok(m) = rx.try_recv() {
                     match m {
+                        #[cfg(test)]
+                        Save::Checked(done) => flushed.push(done),
                         Save::Flush(done) => flushed.push(done),
                         Save::Kept(done) => kept.push(done),
                         Save::Now | Save::Later => {}
@@ -6217,6 +6227,43 @@ mod tests {
         assert_eq!((p.account("a").unwrap().total.input_tokens, p.served.len()), (11, 1));
     }
 
+    const HANG_GUARD: Duration = Duration::from_secs(75);
+
+    /// Each request used to trigger a vault write. Bookkeeping should
+    /// wait for an account change or a flush at handover.
+    #[test]
+    fn bookkeeping_waits_changes_dont_and_a_flush_writes_all() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("pool.vault");
+        let store = Store::with_key(path.clone(), [7; 32]);
+        let mut saved = Saved::default();
+        saved.accounts.push(Account::new("claude-a".into(), "claude-a".into(), Provider::Claude));
+        store.save(&saved).unwrap();
+        let shared = Shared::new(saved, Some(store), Upstreams::fake("http://127.0.0.1:9"), || {});
+        // Each save replaces the vault. Keep its old inode open so
+        // the filesystem cannot reuse that number for the next save.
+        use std::os::unix::fs::MetadataExt as _;
+        let vault = || std::fs::File::open(&path).unwrap();
+        let inode = |file: &std::fs::File| file.metadata().unwrap().ino();
+        let after_batch = || {
+            let (tx, rx) = std::sync::mpsc::channel();
+            shared.save.send(Save::Checked(tx)).unwrap();
+            rx.recv_timeout(HANG_GUARD).expect("the saver did not finish its batch");
+            vault()
+        };
+        let before = vault();
+        for _ in 0..10 {
+            shared.noted();
+        }
+        assert_eq!(inode(&after_batch()), inode(&before), "bookkeeping wrote the vault immediately");
+        shared.touch();
+        let changed = after_batch();
+        assert_ne!(inode(&changed), inode(&before), "the account change did not write the vault");
+        shared.noted();
+        shared.flush();
+        assert_ne!(inode(&after_batch()), inode(&changed), "the flush left bookkeeping unwritten");
+    }
+
     /// A sign-in is said to be kept only on the saver's own word that its
     /// write went into the vault, and a write that didn't is said as such
     /// (Astra's review, 2026-11-28: "You can quit agy" came before the only
@@ -6236,7 +6283,6 @@ mod tests {
     /// Stopped" for good).
     #[test]
     fn a_failed_save_is_the_vaults_and_clears_once_it_goes() {
-        const HANG_GUARD: Duration = Duration::from_secs(75);
         let scratch = tempfile::Builder::new().prefix("olo-pool-save-").tempdir_in(std::env::var_os("TMPDIR").unwrap_or_else(|| "/var/tmp".into())).unwrap();
         let blocked = scratch.path().join("vault");
         std::fs::write(&blocked, b"a file where its folder goes").unwrap();
