@@ -191,6 +191,10 @@ pub fn run() {
         Some("services" | "restart" | "stop" | "start") => std::process::exit(services::command(&args)),
         Some("-h" | "--help") => println!("{USAGE}"),
         _ => {
+            // The priority lookup can start D-Bus threads. They must
+            // inherit the mask or a services request can deliver SIGIO
+            // to one of them and end the session during a reload.
+            block_signals();
             take_tmpdir();
             // The session runs the shell: above apps and background work
             // (olo_protocol::performance::tier; -5, the shell's).
@@ -426,7 +430,6 @@ const RESUME_ENV: &str = "OLO_SESSION_RESUME";
 
 impl Session {
     fn start(args: Vec<String>) -> Session {
-        block_signals();
         if let Some(state) = std::env::var_os(RESUME_ENV) {
             // SAFETY: single-threaded.
             unsafe { std::env::remove_var(RESUME_ENV) };

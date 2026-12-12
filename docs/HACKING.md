@@ -7051,7 +7051,10 @@ the olo services and their status and lets me manage/restart them".
   list now and again each time it changes, on that connection). No
   thread: the socket and its connections raise SIGIO (O_ASYNC), which
   the session waits for with its other signals, and what's waiting is
-  taken without blocking; the list is made only while someone watches.
+  taken without blocking. The session makes the list for updates only
+  while someone watches. Block the session signals before the priority
+  lookup starts D-Bus threads. A thread that inherits an empty mask
+  can take SIGIO and end the session while the main thread is busy.
   Measured at rest, release builds, 10 s: 14,050 instructions before,
   16,560 after (one non-blocking accept a turn of a loop that already
   wakes every two seconds).
