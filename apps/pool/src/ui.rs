@@ -51,7 +51,7 @@ use crate::{
         demo_off, demo_spending, demo_waiting, folder, hue, keeper_name, last_synced_at, live_requests, merged_activity, middle_truncate, provider_hue, recent_requests, sorted_accounts,
         sorted_providers, tab_lights,
     },
-    client_index, clock, duration, plan_name, span, tokens,
+    ClockLabel, client_index, clock, duration, plan_name, span, tokens,
 };
 
 const SIGN_IN_WAIT: Duration = Duration::from_secs(20 * 60);
@@ -4329,7 +4329,7 @@ impl PoolWindow {
 
         // Requests per Minute chart: crisp lines (no overlapping muddy wash),
         // draw series largest-total-first so smaller curves (Codex) stay visible on top,
-        // and use plain `HH:MM` X-axis ticks (weekday only on `00:00` midnight).
+        // and label midnight with the weekday.
         let t = now();
         let since = t - span_mins * 60;
         let combined = merged_activity(local_activity);
@@ -4342,16 +4342,13 @@ impl PoolWindow {
         let series: Vec<Series> = draw_order.iter().map(|&i| Series::new(clients_list[i].clone(), client_color(p, &clients_list[i]), Rc::new(lines[i].clone())).fill(false)).collect();
         let fmt = |v: f64| if v >= 10.0 || (v - v.round()).abs() < 1e-6 { format!("{v:.0}/min") } else { format!("{v:.1}/min") };
         let span_secs = (span_mins * 60) as f64;
+        let h24 = olo_kit::when::twenty_four_hour();
         let graph = Graph::new(format!("pool-activity-{span_name}"), series, t as f64 + span_secs * 0.015)
             .span(span_secs)
             .grid(grid_secs)
             .unit(fmt)
             .y_labels(true)
-            .x_labels(|sec| {
-                use chrono::{Datelike, Local, TimeZone, Timelike};
-                let Some(at) = Local.timestamp_opt(sec as i64, 0).single() else { return String::new() };
-                if at.hour() == 0 && at.minute() == 0 { crate::clock_with_weekday(at.weekday(), at.format("%H:%M")) } else { at.format("%H:%M").to_string() }
-            })
+            .x_labels(move |sec| ClockLabel::Tick.format(sec as i64, h24))
             .smooth(false);
 
         // Stacked 18pt legend with fixed provider column whenever 3 entries would wrap
@@ -4532,7 +4529,6 @@ impl PoolWindow {
     fn recent_requests_well(&self, live: &[LiveReq], recent: &[RecentReq], direct: &[DirectUse], inner_w: f32, t_ms: i64, span_name: &str, p: &olo_kit::palette::Palette, cx: &mut Cx<Self>) -> Element {
         let sec_panel = secondary_ink(p, p.panel_background);
         let sec_list = secondary_ink(p, p.list_background);
-        let time_w = 38.0;
         let account_w = 88.0;
         let header_width = |text| f32::from(style::text_width(text, style::SMALL_SIZE, style::ui_font(FontWeight::BOLD))).ceil() + 4.0;
         let in_w = header_width(olo_kit::tr!("Input")).max(42.0);
@@ -4543,6 +4539,12 @@ impl PoolWindow {
         // Neon's reviews, 2026-11-28.)
         let small = style::ui_font(FontWeight::NORMAL);
         let said_w = |t: &str| f32::from(style::text_width(t.to_owned(), style::SMALL_SIZE, small.clone())).ceil();
+        let row = ClockLabel::Row(chrono::Local::now().date_naive());
+        let h24 = olo_kit::when::twenty_four_hour();
+        let starts: Vec<_> = live.iter().map(|o| if o.started_ms > 0 { row.format(o.started_ms / 1000, h24) } else { olo_kit::tr!("now").into() }).collect();
+        let times: Vec<_> = recent.iter().map(|r| row.format(r.request.at, h24)).collect();
+        let notice_times: Vec<_> = direct.iter().map(|d| row.format(d.at, h24)).collect();
+        let time_w = starts.iter().chain(&times).chain(&notice_times).map(|s| said_w(s)).fold(header_width(olo_kit::tr!("Time")), f32::max);
         let mut status_w = f32::from(style::text_width(olo_kit::tr!("Status"), style::SMALL_SIZE, style::ui_font(FontWeight::BOLD))).ceil();
         let running = olo_kit::tr!("Running");
         if !live.is_empty() {
@@ -4554,11 +4556,13 @@ impl PoolWindow {
         for r in recent {
             status_w = status_w.max(said_w(&status_said(r)));
         }
-        let status_w = status_w.min(96.0);
-        // Exact column sums (including 1pt divider + 10pt gaps per boundary, model_min = 128pt):
-        // 6 cols: 485pt; 4 cols (no In/Out): 383pt; 3 cols: 284pt.
-        let show_io_cols = inner_w >= 408.0 + in_w + out_w;
-        let show_account_col = inner_w >= 386.0;
+        const STATUS_CAP: f32 = 96.0;
+        let status_w = status_w.min(STATUS_CAP);
+        // Each boundary takes a point for the divider and five on either side.
+        // Reserve the full status width so a new status cannot hide a column.
+        let with_account = time_w + 128.0 + account_w + STATUS_CAP + 3.0 * 11.0;
+        let show_io_cols = inner_w >= with_account + in_w + out_w + 2.0 * 11.0;
+        let show_account_col = inner_w >= with_account;
         // (Wide: each column as wide as what it holds, the spare width after
         // Status, never one column taking it all and the counts far from
         // the names they're of; Opus's second look, 2026-11-28, #11.)
@@ -4584,7 +4588,7 @@ impl PoolWindow {
         header_row = header_row.child(hdr_div()).child(if wide_account_flex {
             div().w(px(176.0)).pr(px(8.0)).flex_shrink_0().child(hdr_label("Model"))
         } else {
-            div().flex_1().min_w(px(116.0)).pr(px(8.0)).child(hdr_label("Model"))
+            div().flex_1().min_w_0().pr(px(8.0)).child(hdr_label("Model"))
         });
         if show_account_col {
             header_row = header_row.child(hdr_div()).child(if wide_account_flex {
@@ -4611,11 +4615,10 @@ impl PoolWindow {
 
         let col_gap = || div().w(px(1.0)).flex_shrink_0();
 
-        for o in live {
+        for (o, start_clock) in live.iter().zip(starts) {
             let selected = matches!(&self.activity_picked, Some(Pick::Live(k)) if k == &o.key);
             let fg = if selected { sel_fg } else { style::c(p.panel_text) };
             let dim_fg = if selected { sel_fg } else { sec_list };
-            let start_clock = if o.started_ms > 0 { clock(o.started_ms / 1000) } else { olo_kit::tr!("now").into() };
             let key = o.key.clone();
             let mut line = div()
                 .w_full()
@@ -4641,7 +4644,7 @@ impl PoolWindow {
                 .gap(px(5.0))
                 .child(swatch_dot(provider_color(p, o.provider), 6.0))
                 .child(div().flex_1().min_w_0().child(StringView::new(o.model.clone()).size(style::SMALL_SIZE).color(fg).cut(true).height(DETAIL_ROW)));
-            line = line.child(col_gap()).child(if wide_account_flex { model_cell.w(px(176.0)).flex_shrink_0() } else { model_cell.flex_1().min_w(px(116.0)) });
+            line = line.child(col_gap()).child(if wide_account_flex { model_cell.w(px(176.0)).flex_shrink_0() } else { model_cell.flex_1().min_w_0() });
             if show_account_col {
                 let acct_txt = StringView::new(o.account.clone()).size(style::SMALL_SIZE).color(fg).cut(true).height(DETAIL_ROW);
                 line = line.child(col_gap()).child(if wide_account_flex {
@@ -4667,7 +4670,7 @@ impl PoolWindow {
             rows = rows.child(line);
         }
 
-        let notice = |d: &DirectUse| {
+        let notice = |d: &DirectUse, time: String| {
             div()
                 .w_full()
                 .px(px(m::TIGHT))
@@ -4675,14 +4678,14 @@ impl PoolWindow {
                 .flex()
                 .flex_row()
                 .gap(px(5.0))
-                .child(div().w(px(time_w)).flex_shrink_0().child(StringView::new(clock(d.at)).size(style::SMALL_SIZE).color(sec_list).height(DETAIL_ROW)))
+                .child(div().w(px(time_w)).flex_shrink_0().child(StringView::new(time).size(style::SMALL_SIZE).color(sec_list).height(DETAIL_ROW)))
                 .child(col_gap())
                 .child(div().flex_1().min_w_0().child(StringView::new(direct_use(d)).size(style::SMALL_SIZE).color(style::c(p.panel_text)).wrap(true)))
         };
-        let mut notices = direct.iter().rev().peekable();
-        for r in recent {
-            while let Some(d) = notices.next_if(|d| d.at >= r.request.at) {
-                rows = rows.child(notice(d));
+        let mut notices = direct.iter().zip(notice_times).rev().peekable();
+        for (r, time) in recent.iter().zip(times) {
+            while let Some((d, at)) = notices.next_if(|(d, _)| d.at >= r.request.at) {
+                rows = rows.child(notice(d, at));
             }
             let selected = matches!(&self.activity_picked, Some(Pick::Recent(pk)) if pk.key == r.key);
             let fg = if selected { sel_fg } else { style::c(p.panel_text) };
@@ -4720,7 +4723,7 @@ impl PoolWindow {
             if selected {
                 line = line.bg(sel_bg);
             }
-            line = line.child(div().w(px(time_w)).flex_shrink_0().child(StringView::new(clock(r.request.at)).size(style::SMALL_SIZE).color(dim_fg).height(DETAIL_ROW)));
+            line = line.child(div().w(px(time_w)).flex_shrink_0().child(StringView::new(time).size(style::SMALL_SIZE).color(dim_fg).height(DETAIL_ROW)));
             let model_cell = div()
                 .pr(px(8.0))
                 .overflow_hidden()
@@ -4730,7 +4733,7 @@ impl PoolWindow {
                 .gap(px(5.0))
                 .child(swatch_dot(provider_color(p, r.provider), 6.0))
                 .child(div().flex_1().min_w_0().child(StringView::new(r.request.model.clone()).size(style::SMALL_SIZE).color(fg).cut(true).height(DETAIL_ROW)));
-            line = line.child(col_gap()).child(if wide_account_flex { model_cell.w(px(176.0)).flex_shrink_0() } else { model_cell.flex_1().min_w(px(116.0)) });
+            line = line.child(col_gap()).child(if wide_account_flex { model_cell.w(px(176.0)).flex_shrink_0() } else { model_cell.flex_1().min_w_0() });
             if show_account_col {
                 let acct_txt = StringView::new(r.account.clone()).size(style::SMALL_SIZE).color(fg).cut(true).height(DETAIL_ROW);
                 line = line.child(col_gap()).child(if wide_account_flex {
@@ -4757,8 +4760,8 @@ impl PoolWindow {
             rows = rows.child(line);
         }
 
-        for d in notices {
-            rows = rows.child(notice(d));
+        for (d, at) in notices {
+            rows = rows.child(notice(d, at));
         }
         if live.is_empty() && recent.is_empty() && direct.is_empty() {
             let empty_msg = format!("No requests in the {}.", span_name.to_ascii_lowercase());
