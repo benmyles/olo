@@ -13,6 +13,98 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 17:19 UTC, 2026-12-12: Outside pull request #42: cameras that send NV12, and a key for each camera
+
+- The recording's camera bubble and inset can use a camera that offers
+  only NV12, such as the one the contributor reports testing on a
+  MacBook Pro with Asahi. Each camera has a key that stays the same when
+  it is unplugged and plugged in again, and `olo_camera::open` takes a
+  key, a node or a name, in that order.
+- Listing now opens each device's first video node for a moment, with no
+  stream started, to ask what it captures. Only the bubble's own process
+  and the recording inset call it, so no window's thread waits on a
+  camera.
+- YUYV and NV12 frames are checked against the driver's stride before
+  anything is allocated; a frame cut short is an error. Colours use
+  BT.709 for Rec709 and BT.601 otherwise, with the range the driver
+  reports.
+- On top, ours: attribute reads go through an open `sys/devices` folder
+  and refuse any link; the video node is pinned and checked before it is
+  opened; two cameras with the same name each get a numbered label and
+  the bare name alone is refused.
+- Checked: I read the merge and both follow-ups whole. Every test uses
+  the stand-in or a private sysfs fixture: no real camera was opened
+  here. The pull request agent ran the camera and Screenshot tests,
+  clippy and the bubble in a private headless session. Which camera is
+  the default, and a Camera app, are still Ben's (CM1, CM2).
+
+### 17:19 UTC, 2026-12-12: Outside pull request #43: a display reset leaves out idle controllers
+
+- The contributor reports that restarting after unplugging HDMI can end
+  the session on a MacBook Pro, because the driver rejects a reset that
+  names the idle controller. Smithay's reset now leaves a controller out
+  only when both ACTIVE and MODE_ID read zero; a missing value or a
+  failed read still writes both.
+- On top, ours: a test of exactly which writes the reset sends (shuffled
+  properties, partial state, a failed read), and a live reset on a
+  virtual display card that resets a running display after a page flip
+  and sets the mode again.
+- Checked: I read the merge and the follow-up whole. The live check ran
+  in a Fedora 44 guest on VKMS and is red when the reset is left out.
+  The MacBook result is the contributor's report; we have no such
+  hardware.
+
+### 17:19 UTC, 2026-12-12: Outside pull request #21: launchers on the desktop and in Tracker
+
+- Tracker opens application launchers (`.desktop` files) on the desktop
+  and in folders. It asks before starting a command it does not know and
+  remembers the answer only after the launch succeeds.
+- On top, ours: a launcher that has not been allowed shows its file name
+  and a generic icon, so it cannot borrow a document's name and icon;
+  saved permissions are read and replaced through one verified folder
+  handle; empty and oversized commands are refused before asking;
+  launchers are read on workers.
+- The fix round: Edit Name on a launcher that has not been allowed
+  renames the file (with Undo) instead of changing a hidden name; a
+  selected desktop icon stays selected while a changed launcher is read
+  again; Tracker warns when it cannot read saved permissions, without
+  putting commands in the log.
+- Checked: I read the merge, the follow-ups and the fix round whole and
+  opened the pictures. That an unapproved launcher shows its file name
+  is my call; Ben may overrule it.
+
+### 17:19 UTC, 2026-12-12: A queued press lands on the row the window showed (P2-ROW-PRESS-RACE)
+
+- The app message loop could redraw a window before it took a press
+  already queued, so a click hit the layout that replaced the one the
+  person saw; in Armada a click on one agent's row selected another.
+  Every kit app.
+- A window's draw now waits through the positioned input queued when it
+  first tries to run (button down and up, drops, pinch, wheel steps).
+  `flush_now` says whether it drew, and every caller that reads the
+  layout after it checks.
+- A live review keeps its recorder through the held draw, so the layout
+  check and the app's own tree both describe what was drawn. A missing
+  recorder is an empty review in a release build, never a panic.
+- Checked: I read the diff whole and every caller of `flush_now`. Three
+  tests force the order: 20 of 20 failed before. Its tests, stay-home,
+  clippy and the live layout lint on Armada's Board passed; the three
+  witnesses ran again from an empty private build on the rebased commit.
+
+### 17:19 UTC, 2026-12-12: Three Armada tests check what they name (ENGINE-ATTACH-LUCK, SKILLS-PIPE-CLOCK, CODEX-QUEUED-HINT)
+
+- The engine test that wanted 5 of 20 attaches to overlap a writer by
+  luck now feeds the terminal one byte at a time and attaches at five
+  counted points. Its hook is compiled only for armada-core's tests.
+- The skills test no longer judges a pipe and a second skill's disk sync
+  by one five-second wait: it queues text in the pipe, closes the writer
+  and checks that the status query and the install both return with the
+  text untouched, under a named hang guard.
+- A test pins that Codex's queue edit hint above a draft never reads as
+  a question for a person; the fix was already in.
+- Checked: I read all three diffs whole. Each was red with its check
+  removed and ran from a private empty build.
+
 ### 16:31 UTC, 2026-12-12: search on the shortcuts sheet and in Keyboard Preferences, and smaller groups (pull request #22)
 
 - The Keyboard Shortcuts sheet opens with a search field that has the
@@ -105,7 +197,7 @@ something nobody here has is in "Blocked", with what it waits for.
   network mounts are out of the automatic index. Left, queued below:
   Disk Backup, Find and Rex's move repair near such mounts.
 
-### 15:59 UTC, 2026-12-12: Tab Bundles, stage 1: parts 1 to 5b of 8 (request 185)
+### 15:59 UTC, 2026-12-12: Tab Bundles, stage 1: parts 1 to 5c of 8 (request 185)
 
 - Ben's request 185: put a group's tabs away in a list. Stage 1 is the
   server's part. Nothing of it shows to a person until all eight parts
@@ -134,8 +226,16 @@ something nobody here has is in "Blocked", with what it waits for.
   when the window carrying the panel closes its mate comes out with the
   keyboard. Next Tab and Previous Tab step through the bundle and the
   exposed tabs; Ctrl+Page Down and Up stay the app's.
-- Checked: I read every line of the six parts and their pictures. Left:
-  5c (the window menu, the live trial, pictures), parts 6 to 8.
+- Part 5c: Bundle sits beside Remove from Group in the window menu,
+  counts the tabs it can put away and names the apps that stay out. A
+  narrow frame opens Show Selected and Show All from one button. The
+  offer stays on the window menu's own connection and is spent once; the
+  frame, focus, sharing, selection and grabs are checked again when the
+  choice arrives, and a second menu or a changed frame cancels it. The
+  palette has no bundle entry and gets counts and excluded app names
+  only. A resize repaints the strip and panel at the new size.
+- Checked: I read every line of the seven parts and their pictures.
+  Left: parts 6 to 8.
 
 ### 15:22 UTC, 2026-12-12: 1Password: Approve Without Asking answers the unlock action only (request 169)
 
@@ -17433,16 +17533,31 @@ spaces when another filter changes. Four tests, each failing on main
 
 ## Not started (highest priority first)
 
-- **A click can land on what a busy window drew after it was aimed
-  (P2-ROW-PRESS-RACE)** (found 2026-12-12 by a builder from an Armada
-  test that failed once under load). The app message loop's busy turn
-  (`crates/app/src/looper.rs:520`) can flush a window's redraw before it
-  takes a press already queued, so the press hits the layout that
-  replaced the one the person saw; in Armada a click on one agent's row
-  selected another. Every kit app. Forced order: 20 of 20 fail. In work:
-  the window's flush waits through the positioned input already queued
-  when it first tries to run (button down and up, drops, pinch, wheel
-  steps), with a kit test and Armada's as witnesses. builder-16.
+- **The layout check's Section pop-up wait runs out with a window over
+  Armada's (LINT-SECTION-HANG, holds the push)**: in the gate on
+  2026-12-12 `section_pages` in `tools/dev/ui-lint` failed four times in
+  three runs with "the drawing hang guard expired before the frame
+  reached app_server" at a vertical third: Armada's File Manager
+  (English once, German once) and Armada's Remove Agent in German twice
+  in a row, the second time on a nearly idle run. Every ordinary
+  capture's same wait passed. Find whether the app commits no frame
+  after the hover, app_server sends no frame callback to a covered
+  surface, or the wait asks for a picture nothing will draw; a longer
+  guard is not a fix, and a window that really stops drawing is a
+  product fault. builder-23, in work.
+- **Deskbar and the desktop are gone after the only display leaves and
+  returns (P1, outside pull request #47)**: with no display left,
+  `move_auto_layers` returns before moving or closing any layer, and the
+  display that returns is a new object, so the desktop and the bar never
+  come back until a reload. The pull request keeps the layers that
+  follow the main display and closes the named ones. In integration with
+  a test on two headless displays. pr-agent-4.
+- **A home-files test still judges by five seconds
+  (HOME-FILES-PIPE-CLOCK)**:
+  `a_pipe_or_a_socket_is_listed_and_never_read` at
+  `crates/armada-core/src/home_files.rs:1223` asserts `asked.elapsed() <
+  Duration::from_secs(5)`. Check what is read from the pipe and socket
+  instead, with a named hang guard. Test only. builder-19.
 - **Disk Backup reads a mount point's metadata before it compares
   devices (P2-BACKUP-MOUNTS)** (from pull request #44's read,
   2026-12-12). `crates/diskbackup/src/backup.rs:86` and `456` call
@@ -17463,11 +17578,6 @@ spaces when another filter changes. Four tests, each failing on main
   happens on a change or a pressed Reset, with a test that watches the
   private config folder; every other menu whose setter reaches a file or
   a service is checked the same way. builder-22, in work.
-- **An Armada engine test passes by luck (ENGINE-ATTACH-LUCK)**:
-  `engine::tests::a_copy_from_any_attach_with_what_is_pushed_after_it_is_the_hosts_screen`
-  wants 5 of 20 attaches to overlap a writer and got 4 on a busy host
-  (2026-12-12). Make each attach happen at a known point of the stream.
-  builder-19, in work.
 - **Tests' icon cache is shared under `/var/tmp`
   (XDG-ICON-TEST-CACHE)**: `crates/xdg/src/svg.rs:172` chooses
   `/var/tmp/olo-test-cache/icons` whenever `CARGO_MANIFEST_DIR` is set,
@@ -17492,7 +17602,7 @@ spaces when another filter changes. Four tests, each failing on main
   screen alone), then look for the edit hint directly above the field's
   upper rule, keep the boundary for older output, and check an idle
   screen that quotes the hint higher up still reads Idle. Stand-in only.
-  builder-18, after CODEX-QUEUED-HINT.
+  builder-18, in work.
 - **The palette offers no focus commands when no window is focused (P3,
   PALETTE-FOCUS-NO-WINDOW)**: with nothing focused the compositor's keys
   still act (directional focus searches from the active display's
