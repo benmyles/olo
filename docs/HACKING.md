@@ -18412,11 +18412,12 @@ was moved sooner from the one before: on the PX13, Cool given after a
 night of restarts and a run through the strengths had the processor's
 fan at full speed by 54 °C (`firmware_curve`; 2 only where a kernel
 refuses 3). For Auto, and as it ends, it puts the firmware's own back. The first point is the firmware's, so an
-idle computer is as quiet; each point after it comes 2 °C a strength
-sooner, its speed raised toward full by a third a strength, more at
-each point, so Coolest's last point is full speed (a PX13's Balanced,
-which stops at 48% at 70 °C: Cool 65% by 68 °C, Cooler 83% by 66 °C,
-Coolest full by 64 °C). Then it sleeps until the profile's file, the
+idle computer is as quiet; each point after it comes sooner (4, 5 and
+6 °C for Cool, Cooler and Coolest), its speed raised toward full (by
+two thirds, five sixths and all the way at the last point, less at
+the points before), so Coolest's last point is full speed (a PX13's
+Balanced, which stops at 48% at 70 °C: Cool 83% by 66 °C, Cooler 91%
+by 65 °C, Coolest full by 64 °C). Then it sleeps until the profile's file, the
 power mode (`platform_profile`'s POLLPRI: a new mode puts the firmware's
 curves back) or a wake from sleep (logind) asks again. Its unit no
 longer needs `/proc/acpi/ibm/fan`; Olo Doctor installs it on either kind
@@ -18428,14 +18429,29 @@ install, so the PX13, whose follower was there before Olo could set its
 fans, was never offered it (2026-12-12). Its fix restarts the follower,
 which writes the profile the mode wants. Without the follower, the
 follower's own finding (`power-modes:missing`) installs both, so this
-one stays quiet. Under a full load
-(every core busy for 3 minutes, Balanced, on the PX13, 2026-12-12) the
-processor runs to its limit, Tctl 95 °C, whatever the fans do, and the
-fans buy clock speed instead: on the firmware's own curve they held
-6,100 rpm and the cores 3.08 GHz; near full speed (7,500 and 7,800 rpm,
-the compounded curves above) 3.44 GHz, 11% more. The three strengths
-as designed are to be measured again with the fix. `olo-fans --status`
-shows each fan's curve now and what each strength would give.
+one stays quiet.
+
+Measured on the PX13 under a full load (every core busy for 3 minutes,
+Balanced, 2026-12-12; the last minute's averages, the second fan's
+speed after the first's):
+
+| Curve | Fans | Tctl | Cores | A minute after |
+|---|---|---|---|---|
+| The firmware's own (Auto) | 6,100 / 6,000 rpm | 82 °C | 3.11 GHz | 76 °C |
+| Raised by a third (Cool until then) | 5,700 / 5,400 rpm | 75 °C | 2.95 GHz | 68 °C |
+| Cool (Cooler until then) | 6,600 / 6,700 rpm | 85 °C | 3.15 GHz | 66 °C |
+| Cooler | to be measured | | | |
+| Coolest | 7,500 / 7,800 rpm (full) | 95 °C | 3.40 GHz | 53 °C |
+
+On every curve the processor reaches Tctl 95 °C, its limit, within 8
+seconds, and runs as fast as the heat lets it: the fans buy clock
+speed, not a cooler processor. The firmware's curve is not what it
+does: on its own the fans ran past that curve's 48%, so a curve raised
+by a third from it ran them slower than the firmware, and the
+processor 5% slower with it. Cool was made what Cooler had been, and
+each strength now runs the fans at least as fast as the firmware does.
+`olo-fans --status` shows each fan's curve now and what each strength
+would give.
 
 **It never ends for something it can't do**, and what it can't do is
 said where people look. Two things went wrong on Ben's P1 on

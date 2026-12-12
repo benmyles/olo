@@ -297,19 +297,26 @@ pub type Curve = [(u8, u8); 8];
 /// Olo's curve at `strength` (1 Cool, 2 Cooler, 3 Coolest) from the
 /// firmware's own for the power mode in force. The first point is the
 /// firmware's, so an idle computer is as quiet as it was. Each point
-/// after it comes 2 °C a strength sooner, and its speed is raised toward
-/// full by a third a strength, more at each point: the last point of
-/// Coolest is full speed. (A PX13's Balanced, 2026-12-12: 2/255 at 47°
-/// to 122/255, 48%, at 70°; Cool has 166 by 68°, Cooler 211 by 66°,
-/// Coolest 255 by 64°.)
+/// after it comes sooner (4, 5 and 6 °C), and its speed is raised toward
+/// full (by two thirds, five sixths and all of the way at the last
+/// point, less at the ones before): the last point of Coolest is full
+/// speed. (A PX13's Balanced, 2026-12-12: 2/255 at 47° to 122/255, 48%,
+/// at 70°; Cool has 211 by 66°, Cooler 233 by 65°, Coolest 255 by 64°.)
+///
+/// The curve the firmware gives is not what it does: on its own the
+/// PX13's fans held 6,100 rpm under a full load, past that curve's 48%.
+/// Raised by a third, as Cool first was, Olo's curve ran them at 5,700,
+/// slower than the firmware's own and the processor 5% slower with it;
+/// Cool is now what Cooler was, which held 6,600.
 pub fn earlier(firmware: &Curve, strength: u8) -> Curve {
-    let s = f32::from(strength.min(3));
+    let strength = usize::from(strength.clamp(1, 3)) - 1;
+    let (most, sooner) = ([2.0 / 3.0, 5.0 / 6.0, 1.0][strength], [4, 5, 6][strength]);
     let mut out = *firmware;
     for i in 1..8 {
         let (t, pwm) = firmware[i];
-        let reach = s / 3.0 * i as f32 / 7.0;
+        let reach = most * i as f32 / 7.0;
         let pwm = (f32::from(pwm) + reach * (255.0 - f32::from(pwm))).round() as u8;
-        let t = t.saturating_sub(2 * strength.min(3));
+        let t = t.saturating_sub(sooner);
         // (Both still rising, as the firmware takes them.)
         out[i] = (t.max(out[i - 1].0 + 1), pwm.max(out[i - 1].1));
     }
@@ -441,7 +448,9 @@ mod tests {
             assert_eq!(c[0], px13[0]);
             assert!(c.windows(2).all(|w| w[1].0 > w[0].0 && w[1].1 >= w[0].1), "{c:?}");
         }
-        assert_eq!((cool[7], cooler[7], coolest[7]), ((68, 166), (66, 211), (64, 255)));
+        // Cool at least as fast as the firmware is on its own under a
+        // full load (6,100 rpm): what was Cooler, 6,600.
+        assert_eq!((cool[7], cooler[7], coolest[7]), ((66, 211), (65, 233), (64, 255)));
         for i in 1..8 {
             assert!(px13[i].1 < cool[i].1 && cool[i].1 < cooler[i].1 && cooler[i].1 < coolest[i].1, "point {i}");
         }
