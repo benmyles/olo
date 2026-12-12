@@ -171,3 +171,38 @@ fn the_strip_and_rows_take_clicks_and_show_the_last_tab() {
         assert!(tabs.iter().all(|w| !w.has_bundle()));
     });
 }
+
+#[test]
+fn resizing_a_bundle_without_changing_tabs_repaints_the_panel_at_the_new_size() {
+    isolated("input_handler::bundle_input_tests::resizing_a_bundle_without_changing_tabs_repaints_the_panel_at_the_new_size", || {
+        let mut rig = Rig::start();
+        let (mut clients, _) = bundle(&mut rig);
+        let infos = rig.state.window_infos();
+        rig.state.sync_bundles(&infos, true);
+        let front = rig.state.focused_bundle().unwrap();
+        for c in &mut clients {
+            c.resize(&mut rig, 310, 222);
+        }
+        rig.state.sync_groups();
+        assert_eq!(front.content_size(), (310, 222).into());
+        let infos = rig.state.window_infos();
+        rig.state.sync_bundles(&infos, false);
+        let face = front.decoration().bundle.as_ref().unwrap().face.clone();
+        while !face.ready() {
+            rig.step();
+        }
+        let (_, size) = face.body().unwrap();
+        assert_eq!((size.w, size.h), (310, 222), "the frame would discard the old picture and show a blank panel");
+
+        rig.state.restore(&front);
+        assert_eq!(rig.state.focused_window(), Some(front.clone()));
+        for c in &mut clients {
+            c.resize(&mut rig, 95, 210);
+        }
+        rig.state.sync_groups();
+        let infos = rig.state.window_infos();
+        rig.state.sync_bundles(&infos, false);
+        let strip = front.decoration();
+        assert!(strip.tab_offset + strip.tab_width.unwrap() <= 105, "the exposed tab extends beyond the resized strip");
+    });
+}

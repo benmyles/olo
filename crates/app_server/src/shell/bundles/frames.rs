@@ -237,9 +237,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             return;
         }
         if !self.bundles.dirty {
-            if changed || self.bundle_look_changed() {
-                self.refresh_panels();
-            }
+            self.refresh_panels(changed);
             return;
         }
         if !self.bundles.returns.claimed.is_empty() {

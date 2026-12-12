@@ -171,13 +171,40 @@ impl<B: Backend + 'static> AnvilState<B> {
         let _ = painter.0.send(work);
     }
 
-    pub(super) fn bundle_look_changed(&self) -> bool {
-        self.bundles.look != look()
+    fn panel_geometry(&self, front: &WindowElement) -> (f64, (i32, i32)) {
+        let scale = self.window_output(front).map_or(1., |o| o.current_scale().fractional_scale());
+        let content = front.content_size();
+        let px = |v: i32| (v as f64 * scale).round().max(1.) as i32;
+        (scale, (px(content.w), px(content.h)))
     }
 
-    pub(super) fn refresh_panels(&mut self) {
-        self.bundles.look = look();
-        let fronts: Vec<_> = self.groups.stacks().filter_map(|g| g.last()).filter(|w| self.bundles.of(w.id()).is_some()).cloned().collect();
+    pub(super) fn refresh_panels(&mut self, changed: bool) {
+        let now = look();
+        let all = changed || self.bundles.look != now;
+        self.bundles.look = now;
+        // WindowInfo omits geometry. A client can commit its new size
+        // after the last arrangement notification. The strip also has
+        // to fit while an exposed tab is in front.
+        let fronts: Vec<_> = self
+            .groups
+            .stacks()
+            .filter_map(|g| {
+                let front = g.last()?;
+                if all {
+                    self.bundles.of(front.id())?;
+                } else {
+                    let previous = {
+                        let d = front.decoration();
+                        let scene = &d.bundle.as_ref()?.face.scene;
+                        (scene.scale, scene.size)
+                    };
+                    if previous == self.panel_geometry(front) {
+                        return None;
+                    }
+                }
+                Some(front.clone())
+            })
+            .collect();
         for front in fronts {
             self.attach_tabs(&front);
         }
@@ -209,9 +236,8 @@ impl<B: Backend + 'static> AnvilState<B> {
         if !frame.same_group(b) {
             return;
         }
-        let scale = self.window_output(front).map_or(1., |o| o.current_scale().fractional_scale());
+        let (scale, size) = self.panel_geometry(front);
         let px = |v: i32| (v as f64 * scale).round() as i32;
-        let size = (px(content.w).max(1), px(content.h).max(1));
         let duplicate = !b.custom.is_empty() && self.bundles.records.iter().any(|r| r.bundle.id != b.id && r.bundle.custom == b.custom);
         let suffix = duplicate.then(|| b.automatic_name(twitcher::app_label));
         let name = if b.custom.is_empty() { b.automatic_name(twitcher::app_label) } else { b.custom.clone() };

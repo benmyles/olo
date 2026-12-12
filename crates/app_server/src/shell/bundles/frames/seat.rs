@@ -65,7 +65,7 @@ impl<B: Backend + 'static> AnvilState<B> {
                 w.decoration().bundle = None;
             }
         }
-        self.refresh_panels();
+        self.refresh_panels(true);
         let keyboard = self.seat.get_keyboard().unwrap();
         if self.lock.locked() || keyboard.is_grabbed() {
             return;
