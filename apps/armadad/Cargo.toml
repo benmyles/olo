@@ -40,6 +40,7 @@ tracing.workspace = true
 tracing-subscriber = { workspace = true, features = ["env-filter"] }
 
 [dev-dependencies]
+olo-watch.workspace = true
 tempfile = "3"
 # (A test's own terminal, opened as the daemon opens its agents'.)
 olo-pty.workspace = true

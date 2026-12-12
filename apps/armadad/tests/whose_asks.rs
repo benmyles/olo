@@ -845,10 +845,8 @@ fn no_program_started_as_the_daemon_hands_itself_over_holds_its_sockets_or_termi
         }
     };
     for round in 0..10 {
-        // (The round before's jobs all ended before this round's are asked: what an update
-        // leaves waiting its turn is the next build's to start, and carried from round to
-        // round, this round's eight waited behind every one of them (340 at the sixth
-        // update) and weren't done within their 10 s.)
+        // The new daemon starts jobs still queued at handover. Finish the
+        // previous round so this round starts with all four places free.
         ran(&daemon, &jobs, &signalled, &mut left);
         jobs.clear();
         let go = d.join(format!("go-{round}"));
@@ -871,11 +869,22 @@ fn no_program_started_as_the_daemon_hands_itself_over_holds_its_sockets_or_termi
                 let name = e.file_name().to_string_lossy().into_owned();
                 name.starts_with(&prefix) && !name.ends_with(".tmp")
             });
-            done.count() >= 8
+            done.take(8).count() == 8
         };
         daemon.hand_over_after(|| {
+            const JOB_START_HANG_GUARD: Duration = Duration::from_secs(75);
+            // Each job publishes its descriptor list by renaming it. Watch
+            // before releasing the slot so the first eight cannot go unseen.
+            let (changed, changes) = std::sync::mpsc::sync_channel(1);
+            let _watch = olo_watch::watch_dir_entries([d.join("fds")], &[], move |_| {
+                let _ = changed.try_send(());
+            })
+            .expect("watch the jobs' descriptor lists");
             std::fs::write(&go, "").unwrap();
-            within("the jobs in turn starting", started);
+            let guard = Instant::now() + JOB_START_HANG_GUARD;
+            while !started() {
+                changes.recv_timeout(guard.saturating_duration_since(Instant::now())).unwrap_or_else(|e| panic!("round {round} waiting for eight jobs to start: {e}"));
+            }
             signalled.push(olo_armada_proto::now_ms());
         });
     }

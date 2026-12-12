@@ -7479,6 +7479,7 @@ dependencies = [
  "olo-pty",
  "olo-screen-fill-wire",
  "olo-sync",
+ "olo-watch",
  "quinn",
  "rustls",
  "serde",
