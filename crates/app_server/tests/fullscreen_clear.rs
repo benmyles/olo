@@ -411,6 +411,7 @@ fn wait_for(server: &TestServer, conn: &Connection, app: &mut ClientState, queue
             return windows;
         }
         assert!(Instant::now() < deadline, "timed out waiting for {desc}; last windows = {windows:#?}");
+        std::thread::sleep(Duration::from_millis(20));
     }
 }
 
@@ -424,6 +425,7 @@ fn assert_background_not_fullscreen_black(server: &TestServer, tag: &str) {
             return;
         }
         assert!(Instant::now() < deadline, "screen stayed stuck on black CLEAR_COLOR_FULLSCREEN at {tag}: pixel = {px:?}");
+        std::thread::sleep(Duration::from_millis(30));
     }
 }
 
@@ -437,6 +439,7 @@ fn assert_background_is_fullscreen_black(server: &TestServer, tag: &str) {
             return;
         }
         assert!(Instant::now() < deadline, "expected black fullscreen background at {tag}, got pixel = {px:?}");
+        std::thread::sleep(Duration::from_millis(30));
     }
 }
 
