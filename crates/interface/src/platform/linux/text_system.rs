@@ -1408,11 +1408,11 @@ mod tests {
         let catalog = system.monospaced_font_styles("Noto Sans").unwrap();
         assert!(catalog.select("Narrow", crate::FontWeight::NORMAL).unwrap().missing);
         let regular = catalog.select("Regular", crate::FontWeight::NORMAL).unwrap();
-        assert_eq!(regular.bold.name, "Medium");
+        assert_eq!(regular.bold.name, "Bold");
     }
 
     #[test]
-    fn font_styles_use_declared_instances_and_next_heavier_face() {
+    fn font_styles_keep_the_contrast_between_regular_and_bold() {
         let mono = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/fonts/NotoSansMono[wght].ttf")).unwrap();
         let italic = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/fonts/NotoSans-Italic[wght].ttf")).unwrap();
         let system = font_catalog(vec![mono, italic]);
@@ -1421,7 +1421,15 @@ mod tests {
         let medium = catalog.select("Medium", crate::FontWeight::NORMAL).unwrap();
         assert!(!medium.missing);
         assert_eq!(medium.normal.weight, crate::FontWeight(500.0));
-        assert_eq!(medium.bold.weight, crate::FontWeight(600.0), "bold is the next available style, not a fixed 700");
+        assert_eq!(medium.bold.weight, crate::FontWeight::EXTRA_BOLD);
+        assert_eq!(catalog.select("Light", crate::FontWeight::NORMAL).unwrap().bold.weight, crate::FontWeight::SEMIBOLD);
+        let mut sparse = catalog.clone();
+        sparse.styles.retain(|s| matches!(s.name.as_str(), "Regular" | "Bold"));
+        assert_eq!(sparse.select("", crate::FontWeight::NORMAL).unwrap().bold.name, "Bold");
+        sparse.styles.clone_from(&catalog.styles);
+        sparse.styles.retain(|s| s.weight != crate::FontWeight::BOLD);
+        let tied = sparse.select("", crate::FontWeight::NORMAL).unwrap();
+        assert_eq!(tied.bold.weight, crate::FontWeight::EXTRA_BOLD, "a tie goes to the heavier face");
         let normal = system.font_id(&medium.normal.font(catalog.family.clone())).unwrap();
         let bold = system.font_id(&medium.bold.font(catalog.family.clone())).unwrap();
         assert_ne!(normal, bold);

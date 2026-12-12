@@ -1117,8 +1117,15 @@ impl FontFamilyStyles {
             self.styles.iter().find(|s| s.name == name)
         };
         let normal = requested.unwrap_or(regular);
-        let next = self.styles.iter().find(|s| s.weight > normal.weight);
-        let bold = next.and_then(|next| self.styles.iter().filter(|s| s.weight == next.weight).min_by_key(|s| s.other_axes != normal.other_axes)).unwrap_or(normal);
+        // Keep the contrast of Regular (400) and Bold (700). At equal
+        // distances choose the heavier weight, then match the other axes.
+        let target = normal.weight.0 + 300.0;
+        let bold = self
+            .styles
+            .iter()
+            .filter(|s| s.weight > normal.weight)
+            .min_by_key(|s| ((s.weight.0 - target).abs().to_bits(), s.weight.0 < target, s.other_axes != normal.other_axes))
+            .unwrap_or(normal);
         Some(FontStyleSelection { normal, bold, missing: requested.is_none() && (!name.is_empty() || legacy_weight != FontWeight::NORMAL) })
     }
 }

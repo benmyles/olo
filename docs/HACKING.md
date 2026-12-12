@@ -22621,9 +22621,12 @@ selects Regular or carries over an older `font_weight` setting. If the
 saved style is missing, Terminal uses Regular or the closest weight.
 Preferences names the substitute beside Style. Selecting it explicitly
 saves it even when it is already checked (`MenuField::notify_reselect`).
-Terminal also keeps the saved names in `terminal.json`. ANSI bold uses
-the next heavier available style or the selected style if none is
-heavier. Italic follows the weight. Rex has its own settings.
+Terminal also keeps the saved names in `terminal.json`. ANSI bold
+aims for 300 more weight units, so Regular (400) pairs with Bold
+(700). Terminal chooses the nearest heavier style, breaking ties
+in favour of the heavier weight and matching the other axes at
+that weight. If no style is heavier, it keeps the selected style.
+Italic follows the weight. Rex has its own settings.
 
 Preferences calls `TextSystem::monospaced_font_names()` on a worker.
 Both programs use `monospaced_font_styles(family)` for the chosen

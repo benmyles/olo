@@ -2835,7 +2835,7 @@ impl Default for ScreenRecordingSettings {
     }
 }
 
-/// Older Terminal settings chose a weight. ANSI bold uses the next heavier style.
+/// Older Terminal settings chose a weight instead of a named style.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "kebab-case")]
 #[repr(u16)]

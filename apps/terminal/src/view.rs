@@ -289,9 +289,7 @@ pub(crate) struct Fonts {
 
 impl Default for Fonts {
     fn default() -> Self {
-        // Medium follows Regular in Olo's copy of Noto Sans Mono. Keep
-        // bold visible even before the settings worker answers.
-        Self { normal: style::mono_font(olo_kit::FontWeight::NORMAL), bold: style::mono_font(olo_kit::FontWeight::MEDIUM) }
+        Self { normal: style::mono_font(olo_kit::FontWeight::NORMAL), bold: style::mono_font(olo_kit::FontWeight::BOLD) }
     }
 }
 

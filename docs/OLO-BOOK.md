@@ -855,8 +855,11 @@ For a fixed-width font picker, call `text_system().monospaced_font_names()`
 on a worker. Use `monospaced_font_styles(family)` to get the upright
 styles that fit the grid. Pass each name as an owned string so a name
 such as “Medium” stays as the font supplies it in every language.
-`catalog.select(name, legacy_weight)` returns the chosen face and the
-next heavier face. Use `style.font(family)` to keep the exact variation
+`catalog.select(name, legacy_weight)` returns the chosen face and a
+bold face. Among heavier styles it picks the weight closest to 300
+above the chosen weight, preferring the heavier one on a tie. If
+none is heavier, it uses the chosen face for both. Use
+`style.font(family)` to keep the exact variation
 coordinates. If the saved style is missing, `MenuField::notify_reselect(true)`
 lets the user accept the checked substitute.
 
