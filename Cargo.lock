@@ -8861,12 +8861,14 @@ dependencies = [
 name = "olo-protocol"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "olo-color",
  "olo-screen-fill-wire",
  "olo-theme",
  "olo-xdg",
  "serde",
  "serde_json",
+ "tempfile",
  "thiserror 2.0.21",
  "zeroize",
 ]

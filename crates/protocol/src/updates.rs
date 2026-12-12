@@ -259,9 +259,8 @@ mod tests {
 
     #[test]
     fn update_settings_round_trip_and_reject_bad_forks() {
-        let dir = std::env::temp_dir().join(format!("olo-update-settings-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        let file = dir.join("updates.json");
+        let dir = crate::test_dir::new("updates-");
+        let file = dir.path().join("updates.json");
         assert_eq!(UpdateSettings::load_from(&file), UpdateSettings::default());
         assert_eq!(UpdateSettings::default().active_fork(), None);
 
@@ -281,7 +280,5 @@ mod tests {
         assert_eq!(bad.active_fork(), None);
         let official = UpdateSettings { use_fork: true, fork: "benmyles/olo".into() };
         assert_eq!(official.active_fork(), None);
-
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }
