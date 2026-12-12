@@ -4908,6 +4908,33 @@ Pro 14" (M1 Pro, 2021: J314s)". What met an agent working on it:
   it.** The olo-xdg icon test finds the `data/` folder beside its binary
   and compares it with the files in the current checkout. A binary
   reused from another checkout may compare the two checkouts' icons.
+- **A test desktop runs the installed Olo for programs not built in
+  the tree.** `tsession run` puts `target/debug` first on the PATH and
+  keeps `~/.local/bin` after it, so the Shelf's first start found
+  Tracker, Terminal, Mail and the rest there and kept them, and a click
+  on Tracker ran the installed one in the test desktop.
+- **A program rebuilt while it runs keeps running under a new name**
+  (2026-12-12). Once cargo replaces its file, `readlink /proc/PID/exe`
+  reads `PATH (deleted)`, so a `case` pattern ending in the program's
+  name (`*olo-shelf)`) no longer matches it, and a kill loop leaves it
+  up. A single-instance app started again then hands over to it and
+  exits: two layout reviews of the Shelf's new build and its old one
+  were both of the first build. Match `*olo-shelf*`, and after starting a
+  program, check which file the running PID is.
+- **Chrome in a test desktop, offline.** `tsession run NAME
+  /usr/bin/google-chrome --ozone-platform=wayland
+  --user-data-dir=SCRATCH --no-first-run --password-store=basic
+  "--host-resolver-rules=MAP * ~NOTFOUND" --disable-sync
+  --disable-background-networking --disable-component-update
+  --app=URL`: no host name resolves, so Chrome reaches no server by
+  name, and the keyring isn't asked. The test desktop has a D-Bus bus
+  and runtime folder of its own. An `--app=URL` window's app id is
+  `chrome-HOST__PATH-PROFILE` (`chrome-127.0.0.1__-Default`), as an
+  installed web app's is `chrome-ID-PROFILE`; a desktop entry named for
+  it in the test HOME's `.local/share/applications` stands in for the
+  one Chrome writes for an installed web app. `tsession stop` ended
+  Chrome here (2026-12-12); check for processes whose command line
+  holds the scratch profile all the same, and end them by PID.
 
 ## Working with the repository
 

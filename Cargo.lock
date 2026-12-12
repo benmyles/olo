@@ -9276,6 +9276,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "olo-shelf"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "olo-appimage",
+ "olo-crash",
+ "olo-files",
+ "olo-folder-view",
+ "olo-kit",
+ "olo-protocol",
+ "olo-xdg",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tracing",
+]
+
+[[package]]
 name = "olo-slack"
 version = "0.1.0"
 dependencies = [

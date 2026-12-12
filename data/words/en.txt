@@ -299,6 +299,7 @@ Add Repository
 Add Repository…
 Add Row Above
 Add Row Below
+Add Spacer
 Add Tab to Group
 Add Text
 Add To-Do: {}
@@ -533,6 +534,8 @@ An upload specifies invalid file permissions. Choose the files again.
 And I/O under
 And {n} More
 And {} more
+Animation
+Animation:
 Anonymous identity:
 Another Window
 Another account
@@ -884,6 +887,7 @@ Boosted {} dB (suggested)
 Both hosts must be connected in Olo Rex Client to move an account.
 Both hosts must be in Olo Rex Client to go back.
 Both hosts must be in Olo Rex Client to move an account.
+Bottom
 Bottom Half
 Bottom Left
 Bottom Left Quarter
@@ -1643,6 +1647,7 @@ DeskCalc
 Deskbar
 Deskbar clock
 Deskbar folds only at the top right, where it covers no window.
+Deskbar lists running applications too. To list them only on the Shelf, turn off “List running applications” in Preferences ▸ Deskbar.
 Deskbar shows: {}
 Deskbar:
 Deskbar: a {} widget measured “{}”, which this computer hasn't; it measures {} instead.
@@ -2374,6 +2379,7 @@ HDR video and pictures shine up to {} cd/m²; everything else is shown this brig
 HEVC (about half the size)
 HTML
 Haiku 5.5
+Half Width
 Halves
 Halves and Quarters
 Handle
@@ -2420,6 +2426,7 @@ Here
 Hidden and ignored files
 Hide
 Hide All
+Hide Automatically
 Hide Chat List
 Hide Deskbar
 Hide List
@@ -2427,6 +2434,7 @@ Hide Others
 Hide Preview
 Hide Sidebar
 Hide Tab When Tiled
+Hide automatically
 Hide or show Deskbar
 Hide or show the details
 Hide or show the sidebar
@@ -2485,6 +2493,7 @@ INI
 IP Address: {}
 IP address:
 Ice pellets
+Icon Size
 Icon View
 Icons
 Id
@@ -2841,6 +2850,7 @@ Keep foreground work ready between tasks. Fans start sooner.
 Keep graphics ready between tasks
 Keep it in Passwords
 Keep its driver ready
+Keep on Shelf
 Keep palms from moving the pointer
 Keep proportions
 Keep scrolling after a flick
@@ -3047,6 +3057,7 @@ Linux’s own
 Linux’s usual way (cubic) sends until the queues along the path fill, which adds delay; this one measures the path and stays under it (Olo’s module, tcp_bbr3).
 List
 List View
+List running applications
 List:
 Listeners:
 Listening
@@ -3151,6 +3162,8 @@ Made {}
 Magenta
 Magic Keyboard with Touch ID and Numeric Keypad
 Magic Trackpad
+Magnification
+Magnification:
 Mail
 Mail and Calendar sign in to Fastmail with an app password of each account’s own, with access to mail and calendars. Tick what each account is used for: Mail looks in its new mail for one-time codes, Calendar shows its calendars.
 Mail for {}
@@ -3672,6 +3685,7 @@ None. An alert’s Ignore This Process adds one here.
 None. Choose {} in an app's window menu to add it, when windows tile ({} or {}).
 None. Choose {} in an app's window menu to add it.
 Nonfree (NVIDIA’s drivers, Steam, …)
+Normal
 Norwegian
 Not Answered
 Not Chosen
@@ -4339,6 +4353,8 @@ Portal
 Ports
 Portuguese
 Portuguese (Brazil)
+Position on Screen
+Position:
 Power
 Power Button
 Power Mode
@@ -4629,6 +4645,7 @@ Remove Pool
 Remove Reminder
 Remove Repository
 Remove Repository…
+Remove Spacer
 Remove Tab
 Remove Tab from Group
 Remove Token Pool from {}? Its service stops, and Claude Code and Codex there go back to their own sign-ins.
@@ -4637,6 +4654,7 @@ Remove brush
 Remove files unused for {} days from ~/tmp
 Remove from Group
 Remove from Pool…
+Remove from Shelf
 Remove from {}…
 Remove it from the pool? Its sign-in here is deleted; the account itself isn’t touched.
 Remove the Token Pool from {}?
@@ -5147,6 +5165,7 @@ Shares the coding agents’ accounts between them.
 Shares this computer's connection as a Wi-Fi network of its own; the adapter leaves the network it's on while it does.
 Sharing
 Sharing this computer's connection as “{}”.
+Shelf
 Shell
 Shift gradually, starting at From
 Shift over
@@ -5219,6 +5238,7 @@ Show or hide the assistant
 Show or hide the scratchpad
 Show or hide the source
 Show seconds
+Show the Shelf
 Show the desktop
 Show the phone’s other notifications
 Show the places a window can go
@@ -5353,6 +5373,7 @@ Space Around Arranged Windows
 Space at the edges
 Space between windows
 Space only
+Spacer
 Spanish
 Spare
 Speaker

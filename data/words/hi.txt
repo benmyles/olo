@@ -905,6 +905,9 @@ Add Row Above
 Add Row Below
 नीचे पंक्ति जोड़ें
 
+Add Spacer
+स्पेसर जोड़ें
+
 Add Tab to Group
 समूह में टैब जोड़ें
 
@@ -1609,6 +1612,12 @@ other: {n} और
 
 And {} more
 {} और
+
+Animation
+एनिमेशन
+
+Animation:
+एनिमेशन:
 
 Anonymous identity:
 अनाम पहचान:
@@ -2668,6 +2677,9 @@ Both hosts must be in Olo Rex Client to go back.
 
 Both hosts must be in Olo Rex Client to move an account.
 खाता ले जाने के लिए दोनों होस्ट Olo Rex Client में होने चाहिए।
+
+Bottom
+नीचे
 
 Bottom Half
 निचला आधा
@@ -4962,6 +4974,9 @@ Deskbar की घड़ी
 Deskbar folds only at the top right, where it covers no window.
 Deskbar केवल ऊपर दाईं ओर ही सिमटता है, जहाँ वह किसी विंडो को नहीं ढकता।
 
+Deskbar lists running applications too. To list them only on the Shelf, turn off “List running applications” in Preferences ▸ Deskbar.
+Deskbar भी चल रही ऐप्लिकेशन दिखाता है। उन्हें केवल शेल्फ़ पर दिखाने के लिए, वरीयताएँ ▸ Deskbar में “चल रही ऐप्लिकेशन दिखाएँ” बंद करें।
+
 Deskbar shows: {}
 Deskbar पर: {}
 
@@ -7167,6 +7182,9 @@ HTML
 Haiku 5.5
 Haiku 5.5
 
+Half Width
+आधी चौड़ाई
+
 Halves
 दो हिस्से
 
@@ -7305,6 +7323,9 @@ Hide
 Hide All
 सभी छिपाएँ
 
+Hide Automatically
+अपने आप छिपाएँ
+
 Hide Chat List
 चैट सूची छिपाएँ
 
@@ -7325,6 +7346,9 @@ Hide Sidebar
 
 Hide Tab When Tiled
 टाइल होने पर शीर्षक टैब छिपाएँ
+
+Hide automatically
+अपने आप छिपाएँ
 
 Hide or show Deskbar
 Deskbar छिपाएँ या दिखाएँ
@@ -7499,6 +7523,9 @@ IP पता:
 
 Ice pellets
 बर्फ़ के दाने
+
+Icon Size
+आइकन का आकार
 
 Icon View
 आइकन दृश्य
@@ -8574,6 +8601,9 @@ Passwords में रखें
 Keep its driver ready
 ड्राइवर तैयार रखें
 
+Keep on Shelf
+शेल्फ़ पर रखें
+
 Keep palms from moving the pointer
 हथेली से पॉइंटर न हिले
 
@@ -9192,6 +9222,9 @@ List
 List View
 सूची दृश्य
 
+List running applications
+चल रही ऐप्लिकेशन दिखाएँ
+
 List:
 सूची:
 
@@ -9503,6 +9536,12 @@ Magic Keyboard with Touch ID and Numeric Keypad
 
 Magic Trackpad
 Magic Trackpad
+
+Magnification
+आवर्धन
+
+Magnification:
+आवर्धन:
 
 Mail
 Mail
@@ -11066,6 +11105,9 @@ None. Choose {} in an app's window menu to add it.
 
 Nonfree (NVIDIA’s drivers, Steam, …)
 गैर-मुक्त (NVIDIA ड्राइवर, Steam आदि)
+
+Normal
+सामान्य
 
 Norwegian
 नॉर्वेजियन
@@ -13070,6 +13112,12 @@ Portuguese
 Portuguese (Brazil)
 पुर्तगाली (ब्राज़ील)
 
+Position on Screen
+स्क्रीन पर स्थिति
+
+Position:
+स्थिति:
+
 Power
 पावर
 
@@ -13941,6 +13989,9 @@ Remove Repository
 Remove Repository…
 सॉफ़्टवेयर स्रोत हटाएँ…
 
+Remove Spacer
+स्पेसर हटाएँ
+
 Remove Tab
 टैब हटाएँ
 
@@ -13964,6 +14015,9 @@ Remove from Group
 
 Remove from Pool…
 पूल से हटाएँ…
+
+Remove from Shelf
+शेल्फ़ से हटाएँ
 
 Remove from {}…
 {} से हटाएँ…
@@ -15501,6 +15555,9 @@ Sharing
 Sharing this computer's connection as “{}”.
 इस कंप्यूटर का कनेक्शन “{}” नाम से साझा हो रहा है।
 
+Shelf
+शेल्फ़
+
 Shell
 Shell
 
@@ -15716,6 +15773,9 @@ Show or hide the source
 
 Show seconds
 सेकंड दिखाएँ
+
+Show the Shelf
+शेल्फ़ दिखाएँ
 
 Show the desktop
 डेस्कटॉप दिखाएँ
@@ -16118,6 +16178,9 @@ Space between windows
 
 Space only
 केवल जगह
+
+Spacer
+स्पेसर
 
 Spanish
 स्पैनिश

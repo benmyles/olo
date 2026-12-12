@@ -905,6 +905,9 @@ Ajouter une ligne au-dessus
 Add Row Below
 Ajouter une ligne en dessous
 
+Add Spacer
+Ajouter un espace
+
 Add Tab to Group
 Ajouter l’onglet au groupe
 
@@ -1609,6 +1612,12 @@ other: Et {n} de plus
 
 And {} more
 Et {} de plus
+
+Animation
+Animation
+
+Animation:
+Animation :
 
 Anonymous identity:
 Identité anonyme :
@@ -2668,6 +2677,9 @@ Pour revenir en arrière, les deux hôtes doivent être dans Olo Rex Client.
 
 Both hosts must be in Olo Rex Client to move an account.
 Pour déplacer un compte, les deux hôtes doivent être dans Olo Rex Client.
+
+Bottom
+En bas
 
 Bottom Half
 Moitié inférieure
@@ -4962,6 +4974,9 @@ Horloge de la Deskbar
 Deskbar folds only at the top right, where it covers no window.
 La Deskbar ne se replie qu’en haut à droite, où elle ne couvre aucune fenêtre.
 
+Deskbar lists running applications too. To list them only on the Shelf, turn off “List running applications” in Preferences ▸ Deskbar.
+La Deskbar affiche aussi les applications ouvertes. Pour ne les afficher que sur l’Étagère, désactivez « Afficher les applications ouvertes » dans Préférences ▸ Deskbar.
+
 Deskbar shows: {}
 La Deskbar affiche : {}
 
@@ -7167,6 +7182,9 @@ HTML
 Haiku 5.5
 Haiku 5.5
 
+Half Width
+Demi-largeur
+
 Halves
 Moitiés
 
@@ -7305,6 +7323,9 @@ Masquer
 Hide All
 Tout masquer
 
+Hide Automatically
+Masquer automatiquement
+
 Hide Chat List
 Masquer la liste des discussions
 
@@ -7325,6 +7346,9 @@ Masquer la barre latérale
 
 Hide Tab When Tiled
 Masquer l’onglet en mosaïque
+
+Hide automatically
+Masquer automatiquement
 
 Hide or show Deskbar
 Masquer ou afficher la Deskbar
@@ -7499,6 +7523,9 @@ Adresse IP :
 
 Ice pellets
 Grésil
+
+Icon Size
+Taille des icônes
 
 Icon View
 Présentation en icônes
@@ -8574,6 +8601,9 @@ La garder dans Passwords
 Keep its driver ready
 Garder son pilote prêt
 
+Keep on Shelf
+Garder sur l’Étagère
+
 Keep palms from moving the pointer
 Empêcher les paumes de déplacer le pointeur
 
@@ -9192,6 +9222,9 @@ Liste
 List View
 Présentation en liste
 
+List running applications
+Afficher les applications ouvertes
+
 List:
 Liste :
 
@@ -9503,6 +9536,12 @@ Magic Keyboard avec Touch ID et pavé numérique
 
 Magic Trackpad
 Magic Trackpad
+
+Magnification
+Agrandissement
+
+Magnification:
+Agrandissement :
 
 Mail
 Mail
@@ -11066,6 +11105,9 @@ Aucune. Choisissez {} dans le menu de fenêtre d’une app pour l’ajouter.
 
 Nonfree (NVIDIA’s drivers, Steam, …)
 Non libre (pilotes NVIDIA, Steam, …)
+
+Normal
+Normal
 
 Norwegian
 Norvégien
@@ -13070,6 +13112,12 @@ Portugais
 Portuguese (Brazil)
 Portugais (Brésil)
 
+Position on Screen
+Position à l’écran
+
+Position:
+Position :
+
 Power
 Énergie
 
@@ -13941,6 +13989,9 @@ Retirer le dépôt
 Remove Repository…
 Retirer le dépôt…
 
+Remove Spacer
+Supprimer l’espace
+
 Remove Tab
 Retirer l’onglet
 
@@ -13964,6 +14015,9 @@ Retirer du groupe
 
 Remove from Pool…
 Retirer du pool…
+
+Remove from Shelf
+Retirer de l’Étagère
 
 Remove from {}…
 Supprimer de {}…
@@ -15501,6 +15555,9 @@ Partage
 Sharing this computer's connection as “{}”.
 Partage de la connexion de cet ordinateur sous « {} ».
 
+Shelf
+Étagère
+
 Shell
 Shell
 
@@ -15716,6 +15773,9 @@ Afficher ou masquer la source
 
 Show seconds
 Afficher les secondes
+
+Show the Shelf
+Afficher l’Étagère
 
 Show the desktop
 Afficher le bureau
@@ -16118,6 +16178,9 @@ Espace entre les fenêtres
 
 Space only
 Espace seulement
+
+Spacer
+Espace
 
 Spanish
 Espagnol

@@ -330,6 +330,33 @@ pub fn hover(cx: &mut WindowCx, key: impl Into<SharedString>, text: impl Into<Sh
     hover_body(cx, key.into(), Body::text(crate::words::of(text)), anchor, Place { at: anchor, side: TipPlace::Below, rests: false }, hovered);
 }
 
+/// [`hover`] for something drawn by hand at a screen's foot (the Shelf's
+/// icons): the tip opens above `anchor`, centred on it, as wide as its
+/// words need.
+pub fn hover_above(cx: &mut WindowCx, key: impl Into<SharedString>, text: impl Into<SharedString>, anchor: Bounds<Pixels>, hovered: bool) {
+    let text = crate::words::of(text);
+    let (w, _) = text_size(&text);
+    // (Above, a tip's left is its anchor's: an anchor as wide as the tip,
+    // centred on what it's about, centres it.)
+    let left = (f32::from(anchor.center().x) - w / 2.0).round();
+    let at = Bounds { origin: olo_interface::point(px(left), anchor.top()), size: olo_interface::size(px(w), anchor.size.height) };
+    hover_body(cx, key.into(), Body::text(text), at, Place { at, side: TipPlace::Above, rests: false }, hovered);
+}
+
+/// [`hover_above`] for something drawn by hand along a screen's side
+/// (the Shelf's icons on the left or the right): the tip opens at `side`
+/// ([`TipPlace::Left`] or [`TipPlace::Right`]) of `anchor`, its middle
+/// level with the anchor's.
+pub fn hover_beside(cx: &mut WindowCx, key: impl Into<SharedString>, text: impl Into<SharedString>, anchor: Bounds<Pixels>, side: TipPlace, hovered: bool) {
+    let text = crate::words::of(text);
+    let (_, h) = text_size(&text);
+    // (Beside, a tip's top is its anchor's: an anchor as tall as the tip,
+    // centred on what it's about, centres it.)
+    let top = (f32::from(anchor.center().y) - h / 2.0).round();
+    let at = Bounds { origin: olo_interface::point(anchor.left(), px(top)), size: olo_interface::size(anchor.size.width, px(h)) };
+    hover_body(cx, key.into(), Body::text(text), at, Place { at, side, rests: false }, hovered);
+}
+
 /// [`hover`], the tip a card: `card` (shared, so it isn't copied as the
 /// widget is drawn again), below the widget. The pointer may move onto
 /// it: it stays while the pointer is on it, and goes once the pointer

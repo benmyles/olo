@@ -905,6 +905,9 @@ Inserir linha acima
 Add Row Below
 Inserir linha abaixo
 
+Add Spacer
+Adicionar espaçador
+
 Add Tab to Group
 Adicionar aba ao grupo
 
@@ -1609,6 +1612,12 @@ other: E mais {n}
 
 And {} more
 E mais {}
+
+Animation
+Animação
+
+Animation:
+Animação:
 
 Anonymous identity:
 Identidade anônima:
@@ -2668,6 +2677,9 @@ Para voltar, os dois hosts precisam estar no Olo Rex Client.
 
 Both hosts must be in Olo Rex Client to move an account.
 Para mover uma conta, os dois hosts precisam estar no Olo Rex Client.
+
+Bottom
+Embaixo
 
 Bottom Half
 Metade inferior
@@ -4962,6 +4974,9 @@ Relógio da Deskbar
 Deskbar folds only at the top right, where it covers no window.
 A Deskbar só se recolhe no canto superior direito, onde não cobre nenhuma janela.
 
+Deskbar lists running applications too. To list them only on the Shelf, turn off “List running applications” in Preferences ▸ Deskbar.
+A Deskbar também mostra os aplicativos abertos. Para mostrá-los só na Estante, desative “Mostrar os aplicativos abertos” em Preferências ▸ Deskbar.
+
 Deskbar shows: {}
 A Deskbar mostra: {}
 
@@ -7167,6 +7182,9 @@ HTML
 Haiku 5.5
 Haiku 5.5
 
+Half Width
+Meia largura
+
 Halves
 Metades
 
@@ -7305,6 +7323,9 @@ Ocultar
 Hide All
 Ocultar tudo
 
+Hide Automatically
+Ocultar automaticamente
+
 Hide Chat List
 Ocultar lista de conversas
 
@@ -7325,6 +7346,9 @@ Ocultar barra lateral
 
 Hide Tab When Tiled
 Ocultar aba em mosaico
+
+Hide automatically
+Ocultar automaticamente
 
 Hide or show Deskbar
 Ocultar ou mostrar a Deskbar
@@ -7499,6 +7523,9 @@ Endereço IP:
 
 Ice pellets
 Grãos de gelo
+
+Icon Size
+Tamanho dos ícones
 
 Icon View
 Visualização em ícones
@@ -8574,6 +8601,9 @@ Guardar no Passwords
 Keep its driver ready
 Manter o driver pronto
 
+Keep on Shelf
+Manter na Estante
+
 Keep palms from moving the pointer
 Impedir que a palma mova o ponteiro
 
@@ -9192,6 +9222,9 @@ Lista
 List View
 Visualização em lista
 
+List running applications
+Mostrar os aplicativos abertos
+
 List:
 Lista:
 
@@ -9503,6 +9536,12 @@ Magic Keyboard with Touch ID and Numeric Keypad
 
 Magic Trackpad
 Magic Trackpad
+
+Magnification
+Ampliação
+
+Magnification:
+Ampliação:
 
 Mail
 Mail
@@ -11066,6 +11105,9 @@ Nenhum. Escolha {} no menu de janela de um app para adicioná-lo.
 
 Nonfree (NVIDIA’s drivers, Steam, …)
 Proprietário (drivers da NVIDIA, Steam, …)
+
+Normal
+Normal
 
 Norwegian
 Norueguês
@@ -13070,6 +13112,12 @@ Português
 Portuguese (Brazil)
 Português (Brasil)
 
+Position on Screen
+Posição na tela
+
+Position:
+Posição:
+
 Power
 Energia
 
@@ -13941,6 +13989,9 @@ Remover repositório
 Remove Repository…
 Remover repositório…
 
+Remove Spacer
+Remover espaçador
+
 Remove Tab
 Remover aba
 
@@ -13964,6 +14015,9 @@ Remover do grupo
 
 Remove from Pool…
 Remover do pool…
+
+Remove from Shelf
+Remover da Estante
 
 Remove from {}…
 Remover de {}…
@@ -15501,6 +15555,9 @@ Compartilhamento
 Sharing this computer's connection as “{}”.
 Compartilhando a conexão deste computador como “{}”.
 
+Shelf
+Estante
+
 Shell
 Shell
 
@@ -15716,6 +15773,9 @@ Mostrar ou ocultar o código-fonte
 
 Show seconds
 Mostrar segundos
+
+Show the Shelf
+Mostrar a Estante
 
 Show the desktop
 Mostrar a área de trabalho
@@ -16118,6 +16178,9 @@ Espaço entre as janelas
 
 Space only
 Somente espaço
+
+Spacer
+Espaçador
 
 Spanish
 Espanhol

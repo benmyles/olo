@@ -52,8 +52,8 @@ thread_local! {
 
 /// The launcher in the file at `path`, if it is one. It reads the file
 /// and looks for its icon and program: for a worker, as a folder is
-/// listed.
-pub(crate) fn read(path: &Path, permissions: &OnceLock<xl::Permissions>) -> Option<Arc<Launcher>> {
+/// listed, or as the Shelf reads a launcher it keeps.
+pub fn read(path: &Path, permissions: &OnceLock<xl::Permissions>) -> Option<Arc<Launcher>> {
     if !may_be(path) {
         return None;
     }
@@ -111,6 +111,16 @@ pub fn run_action(path: &Path, id: &str) {
             open(&e, Some(&id));
         }
     });
+}
+
+/// Opens the launcher at `path` as Tracker opens one ([`open`]), for
+/// another program that keeps launchers (the Shelf). The file is read
+/// again first, so what runs is what it says now. It reads files and may
+/// start a program: for a worker.
+pub fn open_path(path: &Path) {
+    if let Some(e) = crate::fs::entry_on_worker(path) {
+        open(&e, None);
+    }
 }
 
 /// Opens launcher `e`, or its action `action`. What it runs starts at

@@ -79,6 +79,10 @@ pub enum ToHub {
     Settings(olo_protocol::TrackerSettings),
     /// Deskbar moved (Preferences ▸ Deskbar ▸ Place): redraw any open desktop window.
     Deskbar(olo_protocol::deskbar::Spot),
+    /// The Shelf or Deskbar's row took, moved or gave back a strip of a
+    /// display (`olo_kit::theme::on_free_areas_changed`): the desktop lays
+    /// its icons out again.
+    FreeAreas,
     /// A picture is ready: a thumbnail, an AppImage's icon.
     Thumb,
     /// DiskBackup's service said which of a folder's files are backed up
@@ -477,6 +481,16 @@ impl Hub {
         }
     }
 
+    /// Every open desktop window lays its icons out again (Deskbar moved,
+    /// or a strip of the display was taken or given back).
+    fn desktop_refresh(&self) {
+        for s in &self.windows {
+            if let Win::Desktop(d) = &s.win {
+                d.messenger().send(DesktopMsg::Refresh);
+            }
+        }
+    }
+
     /// The windows that show folders say what they show again (Undo's
     /// name, the places, marks, a thumbnail).
     fn refresh(&self) {
@@ -516,9 +530,25 @@ impl Hub {
 
     fn handle_args(&mut self, args: &[String]) {
         let mut opened = false;
+        let mut trash = Vec::new();
         let mut left = args.iter();
         while let Some(a) = left.next() {
             match a.as_str() {
+                // Another program's Move to Trash (`olo_kit_base::tracker::
+                // trash`: the Shelf's Trash), one job for all of them.
+                "--trash" => {
+                    trash.extend(left.next().map(PathBuf::from).filter(|p| p.is_absolute()));
+                    opened = true;
+                }
+                // Another program's Empty Trash: asked over the Trash's
+                // window.
+                "--empty-trash" => {
+                    let id = self.open_folder(&fs::trash_files());
+                    if let Some(f) = self.folder(id) {
+                        f.messenger().send(FolderMsg::AskEmptyTrash);
+                    }
+                    opened = true;
+                }
                 "--find" => {
                     self.open_find();
                     opened = true;
@@ -551,6 +581,9 @@ impl Hub {
                     opened = true;
                 }
             }
+        }
+        if !trash.is_empty() {
+            self.start_job(ops::Kind::Trash, trash, None, None);
         }
         if !opened && !args.iter().any(|a| a == "--desktop" || a == FILE_MANAGER_ARG) {
             self.open_folder(&fs::home());
@@ -983,13 +1016,10 @@ impl Hub {
             }
             ToHub::Deskbar(spot) => {
                 if desktop::set_deskbar_spot(spot) {
-                    for s in &self.windows {
-                        if let Win::Desktop(d) = &s.win {
-                            d.messenger().send(DesktopMsg::Refresh);
-                        }
-                    }
+                    self.desktop_refresh();
                 }
             }
+            ToHub::FreeAreas => self.desktop_refresh(),
             ToHub::Thumb | ToHub::Asked(FolderAsk::Refresh) => self.refresh(),
             ToHub::JobSlow(id) => {
                 if self.jobs.iter().any(|(j, _)| j.id == id) && self.status.as_ref().is_none_or(|w| !w.is_open()) {
@@ -1244,6 +1274,9 @@ fn main() {
             to_hub(ToHub::Settings(s.tracker))
         });
         let desktop = args.iter().any(|a| a == "--desktop");
+        if desktop {
+            olo_kit::theme::on_free_areas_changed(|| to_hub(ToHub::FreeAreas));
+        }
         let file_manager = desktop || args.iter().any(|a| a == FILE_MANAGER_ARG);
         // Folders opened at startup can't wait for the watcher's first
         // read: how they show, whether Navigator shows, how wide their columns

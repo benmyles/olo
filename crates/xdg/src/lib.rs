@@ -588,6 +588,35 @@ pub fn config_dir() -> PathBuf {
     std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| home().join(".config")).join("olo")
 }
 
+/// Writes `bytes` to `path` in place of what was there, making its folder
+/// if need be. They go into a new file beside it first, named for this
+/// process and this write and never opened through a link left at that
+/// name, which is then renamed over `path`: a reader sees the old file or
+/// the new one whole, and two programs or threads writing at once don't
+/// mix their bytes. Writes to disk: on a worker.
+pub fn replace_file(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    static WRITES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let mut name = path.file_name().ok_or_else(|| std::io::Error::other("no file name"))?.to_os_string();
+    name.push(format!(".new.{}.{}", std::process::id(), WRITES.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+    let new = path.with_file_name(name);
+    // (One left by an earlier process of this id that stopped mid-write:
+    // removed, a link there too, rather than followed.)
+    match std::fs::remove_file(&new) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+        _ => {}
+    }
+    let written = std::fs::OpenOptions::new().write(true).create_new(true).open(&new).and_then(|mut f| f.write_all(bytes));
+    if let Err(e) = written.and_then(|()| std::fs::rename(&new, path)) {
+        let _ = std::fs::remove_file(&new);
+        return Err(e);
+    }
+    Ok(())
+}
+
 /// Olo Doctor's opt-in welcome for newly opened interactive Terminal shells.
 pub fn terminal_welcome_path() -> PathBuf {
     config_dir().join("terminal-welcome")

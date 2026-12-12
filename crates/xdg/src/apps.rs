@@ -58,6 +58,12 @@ pub fn window_app_id(given: String) -> String {
 /// (`--new-window`, handed to the running copy): Tracker's New Window.
 pub const NEW_WINDOW: &[&str] = &["olo-tracker", "olo-terminal", "olo-rex", "olo-styled-edit"];
 
+/// Whether the app with windows of app id `app_id` is one of ours that
+/// opens another window when asked ([`NEW_WINDOW`]).
+pub fn new_window_app(app_id: &str) -> bool {
+    app_id.strip_prefix("olo.").is_some_and(|rest| NEW_WINDOW.contains(&format!("olo-{rest}").as_str()))
+}
+
 /// The app id our program `bin` runs as ("olo-styled-edit" is
 /// "olo.styled-edit"), for `instance`.
 pub fn app_id_of(bin: &str) -> Option<String> {
@@ -89,6 +95,7 @@ pub const PREFERENCE_PANELS: &[(&str, &str, &str)] = &[
     ("screensaver", "Screen Saver", "screensaver"),
     ("security", "Security", "security"),
     ("services", "Services", "process"),
+    ("shelf", "Shelf", "shelf"),
     ("sound", "Sound", "sound"),
     ("themes", "Themes", "themes"),
     ("touchpad", "Touchpad & Mouse", "touchpad"),
@@ -156,6 +163,8 @@ pub fn our_app(app_id: &str) -> Option<(&'static str, &'static str)> {
         "polkit-agent" => Some(("Authentication", "authentication")),
         // Its windows are the alerts about stuck processes and memory.
         "supervisor" => Some(("Performance", "performance")),
+        // Its windows are the questions a launcher kept on it asks first.
+        "shelf" => Some(("Shelf", "shelf")),
         "kit-demo" => Some(("Kit Demo", "application")),
         _ => None,
     })

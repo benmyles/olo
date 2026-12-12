@@ -1,0 +1,27 @@
+[package]
+name = "olo-shelf"
+description = "The Shelf: kept and running applications along an edge of the screen"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "olo-shelf"
+path = "src/main.rs"
+
+[dependencies]
+olo-appimage.workspace = true
+olo-crash.workspace = true
+olo-files.workspace = true
+olo-folder-view.workspace = true
+olo-kit.workspace = true
+olo-protocol.workspace = true
+olo-xdg.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+libc = "0.2"
+olo-kit = { workspace = true, features = ["lint"] }
+tempfile = "3"

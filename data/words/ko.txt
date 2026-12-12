@@ -901,6 +901,9 @@ Add Row Above
 Add Row Below
 아래에 행 추가
 
+Add Spacer
+스페이서 추가
+
 Add Tab to Group
 그룹에 탭 추가
 
@@ -1602,6 +1605,12 @@ other: 외 {n}개
 
 And {} more
 외 {}개
+
+Animation
+애니메이션
+
+Animation:
+애니메이션:
 
 Anonymous identity:
 익명 ID:
@@ -2655,6 +2664,9 @@ Both hosts must be in Olo Rex Client to go back.
 
 Both hosts must be in Olo Rex Client to move an account.
 계정을 이동하려면 두 호스트 모두 Olo Rex Client에 있어야 합니다.
+
+Bottom
+아래쪽
 
 Bottom Half
 아래 절반
@@ -4933,6 +4945,9 @@ Deskbar 시계
 Deskbar folds only at the top right, where it covers no window.
 Deskbar는 창을 가리지 않는 오른쪽 위에서만 접을 수 있습니다.
 
+Deskbar lists running applications too. To list them only on the Shelf, turn off “List running applications” in Preferences ▸ Deskbar.
+Deskbar에도 실행 중인 앱이 표시됩니다. 선반에만 표시하려면 환경설정 ▸ Deskbar에서 “실행 중인 앱 표시”를 끄세요.
+
 Deskbar shows: {}
 Deskbar 표시: {}
 
@@ -7126,6 +7141,9 @@ HTML
 Haiku 5.5
 Haiku 5.5
 
+Half Width
+절반 너비
+
 Halves
 이등분
 
@@ -7264,6 +7282,9 @@ Hide
 Hide All
 모두 가리기
 
+Hide Automatically
+자동으로 가리기
+
 Hide Chat List
 채팅 목록 가리기
 
@@ -7284,6 +7305,9 @@ Hide Sidebar
 
 Hide Tab When Tiled
 타일 배치 시 제목 탭 가리기
+
+Hide automatically
+자동으로 가리기
 
 Hide or show Deskbar
 Deskbar 가리기 또는 표시
@@ -7458,6 +7482,9 @@ IP 주소:
 
 Ice pellets
 얼음싸라기
+
+Icon Size
+아이콘 크기
 
 Icon View
 아이콘 보기
@@ -8527,6 +8554,9 @@ Passwords에 보관
 Keep its driver ready
 드라이버 준비 상태 유지
 
+Keep on Shelf
+선반에 유지
+
 Keep palms from moving the pointer
 손바닥이 포인터를 움직이지 않게 하기
 
@@ -9145,6 +9175,9 @@ List
 List View
 목록 보기
 
+List running applications
+실행 중인 앱 표시
+
 List:
 목록:
 
@@ -9456,6 +9489,12 @@ Magic Keyboard with Touch ID and Numeric Keypad
 
 Magic Trackpad
 Magic Trackpad
+
+Magnification
+확대
+
+Magnification:
+확대:
 
 Mail
 Mail
@@ -11019,6 +11058,9 @@ None. Choose {} in an app's window menu to add it.
 
 Nonfree (NVIDIA’s drivers, Steam, …)
 비자유 소프트웨어 (NVIDIA 드라이버, Steam 등)
+
+Normal
+보통
 
 Norwegian
 노르웨이어
@@ -13021,6 +13063,12 @@ Portuguese
 Portuguese (Brazil)
 포르투갈어 (브라질)
 
+Position on Screen
+화면상의 위치
+
+Position:
+위치:
+
 Power
 전원
 
@@ -13891,6 +13939,9 @@ Remove Repository
 Remove Repository…
 저장소 제거…
 
+Remove Spacer
+스페이서 제거
+
 Remove Tab
 탭 제거
 
@@ -13914,6 +13965,9 @@ Remove from Group
 
 Remove from Pool…
 풀에서 제거…
+
+Remove from Shelf
+선반에서 제거
 
 Remove from {}…
 {}에서 제거…
@@ -15445,6 +15499,9 @@ Sharing
 Sharing this computer's connection as “{}”.
 이 컴퓨터의 연결을 ‘{}’ 이름으로 공유합니다.
 
+Shelf
+선반
+
 Shell
 Shell
 
@@ -15660,6 +15717,9 @@ Show or hide the source
 
 Show seconds
 초 표시
+
+Show the Shelf
+선반 보기
 
 Show the desktop
 데스크톱 보기
@@ -16062,6 +16122,9 @@ Space between windows
 
 Space only
 공백만
+
+Spacer
+스페이서
 
 Spanish
 스페인어

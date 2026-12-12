@@ -54,6 +54,7 @@ mod security;
 mod security_keys;
 mod server;
 mod services;
+mod shelf;
 mod shortcuts;
 mod sound;
 mod telegram;

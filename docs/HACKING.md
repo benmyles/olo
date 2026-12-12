@@ -1906,7 +1906,12 @@ the Book: a worker with progress, a child view, a drawing, a menu.)
   in `message_handler`.
 * Periodic refresh (clocks, graphs): a timer (`cx.every(interval, ..)`,
   `cx.after(delay, msg)`, the kit's `Due`), or, for a drawing that
-  moves with time, `Painter::paint_again_within(seconds)` as it draws;
+  moves with time, `Painter::paint_again_within(seconds)` as it draws.
+  A view that starts a movement (a slide, an ease) keeps when it began
+  as `olo_kit::moment_now()`, the windows' clock that
+  `Painter::moment` counts on, and draws by how far `g.moment()` has
+  gone past it, asking `paint_again_within(0.0)` until it ends (the
+  Shelf's `Ease`);
   never to look for changes on disk: watch them (rule 7 above). The
   window's clock draws again only what can be seen: a drawing that
   asked and is out of sight when it's due (scrolled out of its list, in
@@ -2335,7 +2340,9 @@ with no grab and an empty input region, so it takes no clicks; a
 card's takes the pointer, below), below
 the thing or else above it, slid to stay on the screen; it comes after
 a rest, at once if another showed a moment ago, and not after a click
-(`tip::pressed`). A text tip says at most 12 lines and 600 characters,
+(`tip::pressed`). `tip::hover_above` places one centred over its
+anchor and above it, for a thing along the bottom of the screen (the
+Shelf's icons, whose tips would otherwise start at their left edge). A text tip says at most 12 lines and 600 characters,
 cut short with "…" past them: a tip is a glance, and a cut text's whole
 (a file's line) can be any length. `tip::retext(cx, key, text)` changes what a
 tip showing says (a live value: Deskbar's widgets' tips), resized and
@@ -5262,6 +5269,14 @@ it.
   `WindowCx::set_layer_keyboard(LayerKeyboard)` changes a layer surface's
   keyboard as it shows (`OnDemand` while a banner has a reply field,
   `None` otherwise).
+  `WindowCx::set_input_region(Some(rects))` limits where the window takes
+  the pointer to those rectangles, in points (each grown out to whole
+  points); `None` gives it the whole surface again. The compositor
+  passes the pointer anywhere else to what is under the window. The
+  Shelf's surface is as wide as the display and as tall as a magnified
+  icon, so its icons can grow without the surface changing size; its
+  region is its panel and the icons over it, and the clear band above
+  lets clicks through to the windows under it.
 - External pictures: another program's dmabuf shown in a
   window by the compositor itself, never copied (Agent Screens' Live).
   - `WindowCx::set_external_buffer(key, Some(ExternalBuffer))` sets the
@@ -8655,7 +8670,13 @@ what is above it. A scrolled `ScrollView` marks its content so itself:
 a list's heading is a row apart from its first row only at whole-row
 offsets. `review::band(window, bounds)`: what is in `bounds` is centred
 across it though nothing fills it (a `TabStrip` tab, its top below the
-strip's), so centring is measured against it. Call either as it paints.
+strip's), so centring is measured against it. `review::panel(g,
+bounds)`: an opaque panel the view paints itself with `paint_quad`
+(the Shelf's rounded panel). Where it touches the window's edge, it
+sets the insets of what it holds, as a bar does, so the window-edge
+check measures them from the panel. The off-centre check doesn't
+treat it as a band, since the Shelf's icons sit high in it, over
+their running dots. Call each as it paints.
 
 Run it:
 
@@ -8739,6 +8760,15 @@ either (Deskbar folded or brought back, the window put on another
 display) has each such window fit again. A 1,200-point panel on the
 smallest screen: 1,104 wide (scrolled across) beside Deskbar, 1,210
 with it folded.
+
+Each display's area also says what of it is free (`UsableArea::free`,
+None from an older app_server): the display less the strips layer
+surfaces keep along its edges (Deskbar's row, the Shelf), Deskbar's
+column still in it. Tracker's desktop lays its icons out there
+(`theme::free_area_in`, measured from the display's top left), and
+`theme::on_free_areas_changed` calls back on the kit's thread when one
+changes, so the desktop draws its icons again when the Shelf takes room
+or moves to another edge.
 
 Scrolled down or across past the screen's room, a window's menu bar
 stays at its top, the rest scrolled under it (`menu::BarPinned`: the
@@ -9074,7 +9104,9 @@ it is with that tab showing: one that fits what it shows (DiskBackup's)
 is as tall as each tab needs, and a finding names its tab. A window
 that is to stay as tall as it opens whatever it shows
 (`Lint::keeps_size(why)`: a pane of Preferences', one size for all its
-sections) is found when it grows for a page.
+sections) is found when it grows for a page. `Lint::fractional()` draws
+the next window at 1.25× and 1.75× too, for one whose drawing depends on
+the scale (the Shelf's magnified icons).
 A control never shrinks below its height in a squeezed column, and a
 Preferences panel's body never below its content, so too little room
 shows as overflow the check can measure. `Lint::window(options, build)`
@@ -28113,6 +28145,13 @@ corner of every display unless it's put elsewhere (a layer surface
 each, namespace `deskbar`, no keyboard: its menus take the keys as they
 open), on olo-kit.
 
+**Deskbar's applications** (`deskbar.list_apps`, on by default;
+Preferences ▸ Deskbar ▸ Applications, "List running applications"):
+turned off, a row holds only the Olo menu, the tray and the clock, a
+column in a corner only its tile, tray and widgets (the workspaces'
+headings go with their applications, as a row has none), and the Shelf
+(below) lists the running applications.
+
 **Where it is** (`deskbar.place`, a `deskbar::Spot`; Preferences ▸
 Deskbar ▸ Place, shown first in that pane): a column in any corner, or
 a row along the top or the bottom, as BeOS's could be put. `open_bar`
@@ -28134,7 +28173,13 @@ corner-to-row switch cannot clobber the display width.
   and Deskbar restarts at the same spot keep the last known spot without
   moving windows, and windows dragged under Deskbar afterwards are left
   where the person put them; tiled and zoomed windows refit via
-  `tiling_space_changed`. Its
+  `tiling_space_changed`. A strip another program's layer surface newly
+  keeps along an edge (the Shelf taking room, or moving to another edge:
+  `panel_insets`, `newly_kept`) moves the floating windows it covers
+  just clear of it, into the display's free part, so a window the
+  person put under Deskbar's column stays under it. A strip that goes
+  and comes back as it was (the Shelf restarted, or set to hide and
+  shown again) moves nothing. Its
   edge line sits on the side facing the desktop. Deskbar
   folds only at the top right (`Spot::can_fold`), where its folded
   button sits in the tab row's empty end and covers no window: elsewhere
@@ -28170,7 +28215,10 @@ corner-to-row switch cannot clobber the display width.
   `desktop::set_deskbar_spot`) so recreated desktop windows update too;
   the grid avoids `desktop::room`, and the Trash stays in the screen's
   bottom-right corner (`trash_cell`) except when Deskbar occupies that
-  corner (`BottomRight` or `Bottom`). One
+  corner (`BottomRight` or `Bottom`). All of it is laid out in the
+  display's free part (`free_part`, from `theme::free_area_in`): left
+  of the Shelf on the right, above it at the bottom, and icons placed by
+  hand are kept out of the strips too. One
 model (`Deskbar`: app_server's windows, workspaces and displays as
 events say, the tray's status, other programs' tray items and launcher
 badges) behind a lock (`Model`), kept by the app's looper (`Hub`:
@@ -28964,6 +29012,180 @@ app only to make what's next.
   frames a minute at 762 µs (no widgets: 9 at 712 µs, 3 wakeups a
   second, its status watches in the runtime folder); the provider,
   0.0%, 0 wakeups a second, 14 MB resident.
+
+## Shelf (apps/shelf)
+
+`olo-shelf` is optional, and off until it is turned on in Preferences ▸
+Shelf. docs/SHELF.md has its design and the choices behind it. It shows the applications the person keeps, a
+separator and the running applications nobody keeps, then a separator,
+the folders the person keeps and the Trash, on a panel along an edge
+of a display: the bottom, the left or the right.
+
+- **The surface.** A layer surface (namespace `shelf`, the Top layer,
+  anchored to its edge and both ends of it, `file::Edge::anchor`, no
+  keyboard), as long as the edge and as deep as the panel plus the room
+  a magnified icon rises into (`layout::surface_height`). Its exclusive
+  zone is the panel's depth (`layout::zone`), its icons fitted to the
+  edge as they are at rest (no drag's gap open), so tiled and zoomed
+  windows stop beside it; while it hides automatically the zone is 0.
+  It opens with no zone and asks for one once it knows what it shows
+  (the installed apps read, the windows listed, its launchers read):
+  app_server moves floating windows clear of a strip that grows and
+  leaves them when it shrinks, so a zone that started at the chosen
+  icon size and then shrank to fit a short edge would leave them too
+  far from the panel.
+  Its input region (`WindowCx::set_input_region`) is the panel, the
+  magnified icons and the strip between the panel and the screen's
+  edge; while hidden, a one-point strip along the edge by the panel. A
+  fullscreen window covers it, because app_server draws no layer surface
+  over one. Changing the edge opens it again (`AppMsg::File`).
+- **Displays.** The app's looper (`main.rs`, `Hub`) opens the Shelf on
+  the main display and, on every other, a clear strip one point deep
+  along the same edge (`catch.rs`, namespace `shelf-catcher`, exclusive
+  zone -1 so it is on the very edge). The pointer resting on a strip
+  for 0.3 s moves the Shelf to that display; when the display goes, the
+  Shelf goes back to the main one. Only displays whose edge is open in
+  the middle, where the Shelf sits, take part (`displays` and `outer`,
+  worked out from each display's position, mode, scale and rotation):
+  where two displays share an edge, the pointer can't be pushed against
+  it, it goes on to the other display.
+- **Layout** (`layout.rs`). Pure geometry in points, which the drawing
+  and the hit testing both use, worked out as if along the bottom and
+  turned onto a side's surface (`layout::Turn`: `rect`, `point`,
+  `back`). Icons are 48 points (32 to 64: Small, Medium and Large in its
+  menu) and shrink to 24 to fit the screen. Magnification
+  (`file::Magnification`: Off, Small, Medium or Large, an icon growing
+  by a third, two thirds or four thirds, on even points and at most 128;
+  Medium by default, 48 points to 80) grows each icon by a cosine bump
+  of the distance from its place at rest to the pointer, a few icons
+  wide. Cells widen smoothly; each icon is drawn at a size rounded to 2
+  points, from a bitmap made at exactly that size and asked for ahead
+  (`ask_bitmaps`). While one is being made the icon is drawn at its rest
+  size, never scaled. Tips go above the icons along the bottom and
+  beside them on a side (`tip::hover_beside`), over the icon as it is
+  magnified with the pointer on its middle (`layout::tip_spot`), so the
+  tip doesn't move as the pointer crosses the icon. When the icons move
+  under a still pointer (an app starting or quitting, the edge's length
+  or the display's scale changing: `ShelfView::placing`), the tip moves
+  with its icon, or to the icon now under the pointer (`Msg::Relaid`).
+  It stays put after a press and while a menu is open. Menus open
+  up from the bottom and toward the screen's middle from a side. The
+  panel is a `review::panel` to the layout review.
+- **Clicks.** An app that isn't running is launched, and the running
+  dot under its icon pulses until a window shows (10 s at most; `PULSE`,
+  drawn again 30 times a second only while one pulses). A running
+  app's windows come forward together (`ActivateAll`): those on the workspaces
+  showing, else those on the workspace of its last window, which
+  switches there. A click on the app in front does nothing. A middle
+  click, or a click with Ctrl or Super held, opens a new window; the
+  Shelf asks app_server which keys are held (`HeldModifiers`), since it
+  never has the keyboard. A kept folder's click reads its 20 newest
+  files on a worker (hidden ones left out) and shows them as a menu,
+  with their kinds' icons (`olo_kit::files::kind_for`) and Open in
+  Tracker. The Trash's click shows it in Tracker.
+- **Spacers.** Gaps among the kept apps, the person's own (macOS has
+  them only through `defaults`), as wide as an icon or half that, as
+  macOS's spacer and small spacer: Add Spacer in a kept app's menu puts
+  a full one after it, and in the Shelf's own menu at the kept apps' end;
+  a spacer's menu sets its width (Full Width, Half Width). `shelf.json`
+  keeps each in `kept` as `"spacer"` or `"small_spacer"`
+  (`apps::Item::Spacer`, `Item::SmallSpacer`; `Item::space` says which),
+  and the Shelf keys each by its place (`spacer:N`). A small one is a
+  `layout::Cell::Narrow`: half an icon's cell, growing by half as much
+  under the pointer and counted as half an icon when the Shelf shrinks
+  its icons to fit. Nothing is drawn in a spacer but a dashed outline
+  while it is pressed, open in its menu or dragged, not while it is only
+  pointed at. It moves along the
+  kept apps as they do; dragged off the panel it stays at the Shelf's edge
+  (it has no picture for a system drag) and goes when let go, as it does
+  on the Trash or by its menu's Remove Spacer.
+- **Menus.** An app's menu lists its windows, then New Window, Keep on
+  Shelf or Remove from Shelf (and Add Spacer), Open in Tracker (for an
+  installed app, its desktop entry; for a launcher or an AppImage, its
+  file), the Shelf's own menu as a submenu,
+  and Quit, which closes
+  each window. A folder's has Open in Tracker and Remove from Shelf; the
+  Trash's, Open and Empty Trash. The separators and the panel's ends
+  open the Shelf's own menu: Magnification (Off, Small, Medium, Large),
+  Icon Size, Position on Screen (Left, Bottom, Right), Add Spacer, Hide
+  Automatically, Animation (Off, Fast, Normal, Slow) and Shelf
+  Preferences….
+- **Drags.** An icon dragged along the Shelf moves among the kept apps
+  (or the kept folders), and a running app nobody kept is kept where it
+  lands. Dragged well off the panel it is lifted: a drag of the
+  system's (`dnd::start`, its picture from `dnd::picture`, offered only
+  as `application/x-olo-shelf-icon`, which only the Shelf takes) follows
+  the pointer anywhere. Let go off the Shelf (the drag ends with no
+  action) or on the Trash, a kept app or folder is removed; let go on
+  the Shelf, it is put there (`View::dropped`, the key in the drop's
+  data). An installed app's own desktop entry dropped on the Shelf is
+  kept as that app (`View::installed`); another launcher, or an AppImage
+  in `~/AppImages`, by its path (`Item::File`); a folder among the
+  folders. A launcher is read and opened as Tracker reads and opens one
+  (`olo_folder_view::launchers::read` and `open_path`, Launchers above):
+  until Olo can vouch for what it runs it shows its file's name and the
+  application icon and owns no windows, and a click shows what it runs
+  and asks first, with no starting dot. The question is a window of the
+  Shelf's own, which the Shelf leaves out of its list and Deskbar names
+  Shelf. The Shelf watches the allowed launches
+  (`olo_xdg::launcher::trust_file`) and reads its launchers again when
+  they change, so one allowed from the Shelf or from Tracker shows by its
+  own name at once. An AppImage runs as Deskbar's menu runs the ones in
+  `~/AppImages` (`olo_appimage::launch`). Files dropped on the Trash
+  go to Tracker (`olo_kit::tracker::trash`: `olo-tracker --trash
+  PATH…`, one job with its progress, Undo and leftovers). Other files
+  dropped on an icon open with that app when Open With offers it for
+  every one of them.
+- **The Trash.** Its icon is `trash-full` while the Trash's folder
+  (`olo_files::trash::trash_files`) has anything in it, watched with
+  inotify and looked at on a worker. Empty Trash asks Tracker
+  (`olo_kit::tracker::empty_trash`: `olo-tracker --empty-trash`), which
+  opens its window of the Trash and asks there (`FolderMsg::
+  AskEmptyTrash`, the same alert as its own Empty Trash).
+- **Hiding automatically.** The Shelf slides out of sight 0.25 s after
+  the pointer leaves it (`hide_after_ms`) and comes back when the
+  pointer reaches the edge by it, at the Animation speed (Fast, 0.12 s,
+  by default). An open menu, a press or a drag keeps it out.
+- **On disk.** `~/.config/olo/shelf.json` (`file::ShelfFile`: `shown`, `kept`,
+  `folders`, `edge`, `size`, `magnification`, `autohide`, `speed`,
+  `hide_after_ms`) is written whole on a worker and watched, so an edit
+  by Preferences or by hand shows at once. The Shelf is off until it is
+  turned on (`shown`, false by default): Olo starts without it. Started
+  with no file, from Preferences or by hand, it writes one that is on
+  and keeps the starter set (Tracker, Terminal, Chrome, Mail, Calendar,
+  To-Do and Preferences, each if installed). The login item
+  `~/.config/autostart/olo-shelf.desktop` (`OnlyShowIn=Olo;`) is there
+  while the Shelf is shown and gone while it is off. There is no
+  setting of its own: Show the Shelf writes or removes it, and the
+  Shelf mends it as it starts if it was lost or left behind.
+- **Preferences ▸ Shelf** (`apps/preferences/src/shelf.rs`) edits the same
+  file: Show the Shelf; Position, Hide automatically and Animation in
+  Place; Size and Magnification in Icons. Under Show the Shelf, a note
+  says how to keep running apps out of Deskbar, shown while app_server's
+  settings have `deskbar.list_apps` on (whether the Shelf is on or not,
+  so the panel doesn't grow once its file is read on a worker). In
+  tests the panel shows the Shelf on, at once, rather than this
+  computer's file.
+  Show the Shelf turned off writes `"shown": false` and removes the login item, and the Shelf
+  quits when it reads it; turned on, the panel writes the login item
+  and starts `olo-shelf` once the file is written (with no file yet, it
+  writes none, and the Shelf writes its own as it starts). The other settings stay, greyed,
+  while it is off. It reads the file on a worker
+  and watches it, and writes one key at a time on a worker, reading the
+  file again first so the Shelf's own changes (its kept apps) stay. It
+  has no Defaults or Revert: those are app_server's settings'.
+- **Agents.** Each icon is a button named for its app, folder or
+  "Trash". Its value gives its state ("running", "running, minimized",
+  "starting" or "not running", then "unread" and "kept"; "folder";
+  "empty" or "full"; "spacer" or "small spacer") and its key. `View::command` takes an icon's
+  commands as `CMD:KEY` (`open`, `new-window`, `keep`, `unkeep`,
+  `quit`, `open-in-tracker`, `empty-trash`, `spacer-after`; `unkeep`
+  takes a spacer out, `full-width` and `half-width` set its width), a window brought forward
+  as `win:ID`, and the Shelf menu's commands, which `menu::offer` also
+  lists.
+- **At rest** the Shelf does nothing. app_server's events tell it of
+  windows, workspaces and displays, inotify of its file and the Trash,
+  and it draws only for them and while something moves.
 
 ## The lock screen (crates/app_server/src/lock.rs, apps/lock)
 

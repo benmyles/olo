@@ -6,6 +6,66 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-12
 
+### Preferences ▸ Shelf, dark, 2×
+
+*18:47* — Preferences ▸ Shelf: Show the Shelf, then where it sits and how its icons look. The Shelf is off until Show the Shelf is ticked.
+
+![Preferences ▸ Shelf, dark, 2×](2026-12-12/184715-preferences-shelf-dark-2.png)
+
+### Preferences ▸ Shelf, light, 2×
+
+*18:47* — Preferences ▸ Shelf: Show the Shelf, then where it sits and how its icons look. The Shelf is off until Show the Shelf is ticked.
+
+![Preferences ▸ Shelf, light, 2×](2026-12-12/184714-preferences-shelf-light-2.png)
+
+### Shelf magnified under the pointer, dark, 2×
+
+*18:47* — The pointer on Calendar's icon: the icons near it are magnified, and its tip is centred over it.
+
+![Shelf magnified under the pointer, dark, 2×](2026-12-12/184711-shelf-magnified-under-the-pointer-dark-2.png)
+
+### Shelf magnified under the pointer, light, 1×
+
+*18:47* — The pointer on Calendar's icon: the icons near it are magnified, and its tip is centred over it.
+
+![Shelf magnified under the pointer, light, 1×](2026-12-12/184709-shelf-magnified-under-the-pointer-light-1.png)
+
+### Shelf along the bottom, dark, 2×
+
+*18:47* — Deskbar is a row along the top with “List running applications” off, and the Shelf is along the bottom. Calendar is kept and running, and StyledEdit runs without being kept, after the divider.
+
+![Shelf along the bottom, dark, 2×](2026-12-12/184706-shelf-along-the-bottom-dark-2.png)
+
+### Shelf along the bottom, light, 2×
+
+*18:47* — Deskbar is a row along the top with “List running applications” off, and the Shelf is along the bottom. Calendar is kept and running, and StyledEdit runs without being kept, after the divider.
+
+![Shelf along the bottom, light, 2×](2026-12-12/184703-shelf-along-the-bottom-light-2.png)
+
+### Shelf along the bottom, dark, 1.5×
+
+*18:47* — Deskbar is a row along the top with “List running applications” off, and the Shelf is along the bottom. Calendar is kept and running, and StyledEdit runs without being kept, after the divider.
+
+![Shelf along the bottom, dark, 1.5×](2026-12-12/184701-shelf-along-the-bottom-dark-1-5.png)
+
+### Shelf along the bottom, light, 1.5×
+
+*18:46* — Deskbar is a row along the top with “List running applications” off, and the Shelf is along the bottom. Calendar is kept and running, and StyledEdit runs without being kept, after the divider.
+
+![Shelf along the bottom, light, 1.5×](2026-12-12/184659-shelf-along-the-bottom-light-1-5.png)
+
+### Shelf along the bottom, dark, 1×
+
+*18:46* — Deskbar is a row along the top with “List running applications” off, and the Shelf is along the bottom. Calendar is kept and running, and StyledEdit runs without being kept, after the divider.
+
+![Shelf along the bottom, dark, 1×](2026-12-12/184658-shelf-along-the-bottom-dark-1.png)
+
+### Shelf along the bottom, light, 1×
+
+*18:46* — Deskbar is a row along the top with “List running applications” off, and the Shelf is along the bottom. Calendar is kept and running, and StyledEdit runs without being kept, after the divider.
+
+![Shelf along the bottom, light, 1×](2026-12-12/184656-shelf-along-the-bottom-light-1.png)
+
 ### Focus a window from the Command Palette
 
 *17:40* — When no window has focus, pick a direction to search from the centre of the active display. With two or more tiled windows, Next and Previous both focus the first tile. The swap commands stay dim.

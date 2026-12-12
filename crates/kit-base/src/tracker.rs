@@ -320,16 +320,34 @@ pub fn open(path: &Path) -> io::Result<()> {
     open_uri(&path.display().to_string())
 }
 
-/// Show a local path or `rex://HOST/PATH` URI in Tracker.
-pub fn open_uri(target: &str) -> io::Result<()> {
-    let args = ["--reveal".to_owned(), target.to_owned()];
-    if crate::instance::forward("olo.tracker", &args) {
+/// Move `paths` to the Trash, as Tracker's Move to Trash does (`olo-tracker
+/// --trash PATH…`): its progress, its Undo and what it couldn't move are
+/// Tracker's. Tracker starts if it isn't running.
+pub fn trash(paths: &[std::path::PathBuf]) -> io::Result<()> {
+    let args: Vec<String> = paths.iter().flat_map(|p| ["--trash".to_owned(), p.display().to_string()]).collect();
+    ask(&args)
+}
+
+/// Empty Trash, asked over Tracker's window of the Trash (`olo-tracker
+/// --empty-trash`), which opens for it.
+pub fn empty_trash() -> io::Result<()> {
+    ask(&["--empty-trash".to_owned()])
+}
+
+/// Tracker given `args`: the one running, else started with them.
+fn ask(args: &[String]) -> io::Result<()> {
+    if crate::instance::forward("olo.tracker", args) {
         return Ok(());
     }
     let tracker = crate::find_program("olo-tracker").ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "Tracker isn’t installed"))?;
     let mut argv = vec![tracker.into_os_string()];
     argv.extend(args.iter().map(Into::into));
     crate::open::spawn(&argv)
+}
+
+/// Show a local path or `rex://HOST/PATH` URI in Tracker.
+pub fn open_uri(target: &str) -> io::Result<()> {
+    ask(&["--reveal".to_owned(), target.to_owned()])
 }
 
 #[cfg(test)]

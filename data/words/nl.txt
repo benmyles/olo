@@ -905,6 +905,9 @@ Rij erboven invoegen
 Add Row Below
 Rij eronder invoegen
 
+Add Spacer
+Tussenruimte toevoegen
+
 Add Tab to Group
 Tabblad aan groep toevoegen
 
@@ -1609,6 +1612,12 @@ other: En nog {n}
 
 And {} more
 En nog {}
+
+Animation
+Animatie
+
+Animation:
+Animatie:
 
 Anonymous identity:
 Anonieme identiteit:
@@ -2668,6 +2677,9 @@ Om terug te gaan, moeten beide hosts in Olo Rex Client staan.
 
 Both hosts must be in Olo Rex Client to move an account.
 Om een account te verplaatsen, moeten beide hosts in Olo Rex Client staan.
+
+Bottom
+Onder
 
 Bottom Half
 Onderste helft
@@ -4962,6 +4974,9 @@ Deskbar-klok
 Deskbar folds only at the top right, where it covers no window.
 Deskbar kan alleen rechtsboven inklappen, waar hij geen venster bedekt.
 
+Deskbar lists running applications too. To list them only on the Shelf, turn off “List running applications” in Preferences ▸ Deskbar.
+Deskbar toont de actieve apps ook. Om ze alleen op de Plank te tonen, zet je ‘Actieve apps tonen’ uit in Voorkeuren ▸ Deskbar.
+
 Deskbar shows: {}
 Deskbar toont: {}
 
@@ -7167,6 +7182,9 @@ HTML
 Haiku 5.5
 Haiku 5.5
 
+Half Width
+Halve breedte
+
 Halves
 Helften
 
@@ -7305,6 +7323,9 @@ Verbergen
 Hide All
 Alles verbergen
 
+Hide Automatically
+Automatisch verbergen
+
 Hide Chat List
 Chatlijst verbergen
 
@@ -7325,6 +7346,9 @@ Zijbalk verbergen
 
 Hide Tab When Tiled
 Titelrand verbergen in tegelindeling
+
+Hide automatically
+Automatisch verbergen
 
 Hide or show Deskbar
 Deskbar verbergen of tonen
@@ -7499,6 +7523,9 @@ IP-adres:
 
 Ice pellets
 IJsregen
+
+Icon Size
+Pictogramgrootte
 
 Icon View
 Pictogramweergave
@@ -8574,6 +8601,9 @@ In Passwords bewaren
 Keep its driver ready
 Stuurprogramma gereedhouden
 
+Keep on Shelf
+Op de Plank houden
+
 Keep palms from moving the pointer
 Voorkomen dat de handpalm de aanwijzer verplaatst
 
@@ -9192,6 +9222,9 @@ Lijst
 List View
 Lijstweergave
 
+List running applications
+Actieve apps tonen
+
 List:
 Lijst:
 
@@ -9503,6 +9536,12 @@ Magic Keyboard with Touch ID and Numeric Keypad
 
 Magic Trackpad
 Magic Trackpad
+
+Magnification
+Vergroting
+
+Magnification:
+Vergroting:
 
 Mail
 Mail
@@ -11066,6 +11105,9 @@ Geen. Kies {} in het venstermenu van een app om die toe te voegen.
 
 Nonfree (NVIDIA’s drivers, Steam, …)
 Niet-vrij (NVIDIA-stuurprogramma’s, Steam, …)
+
+Normal
+Normaal
 
 Norwegian
 Noors
@@ -13070,6 +13112,12 @@ Portugees
 Portuguese (Brazil)
 Portugees (Brazilië)
 
+Position on Screen
+Positie op scherm
+
+Position:
+Positie:
+
 Power
 Energie
 
@@ -13941,6 +13989,9 @@ Pakketbron verwijderen
 Remove Repository…
 Pakketbron verwijderen…
 
+Remove Spacer
+Tussenruimte verwijderen
+
 Remove Tab
 Tabblad verwijderen
 
@@ -13964,6 +14015,9 @@ Uit groep verwijderen
 
 Remove from Pool…
 Uit pool verwijderen…
+
+Remove from Shelf
+Van de Plank verwijderen
 
 Remove from {}…
 Verwijderen van {}…
@@ -15501,6 +15555,9 @@ Delen
 Sharing this computer's connection as “{}”.
 Deze computer deelt zijn verbinding als ‘{}’.
 
+Shelf
+Plank
+
 Shell
 Shell
 
@@ -15716,6 +15773,9 @@ Toon of verberg de bron
 
 Show seconds
 Seconden tonen
+
+Show the Shelf
+Plank tonen
 
 Show the desktop
 Bureaublad tonen
@@ -16118,6 +16178,9 @@ Ruimte tussen vensters
 
 Space only
 Alleen ruimte
+
+Spacer
+Tussenruimte
 
 Spanish
 Spaans
