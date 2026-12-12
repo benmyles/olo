@@ -2014,8 +2014,8 @@ impl ArmadaApp {
         // the page over its foot. (Under it in a quarter of the smallest screen, the screen
         // was a strip 6 points high; by a fixed width for beside, a tab 480 wide had it under,
         // 60 high, where beside it was twice that.)
-        // (Measured once, it wraps what the sheet says; not where the sheet is beside anyway.)
-        let sheet_under_h = if side_by_side { None } else { filling_on.as_ref().map(|screen| self.fill_sheet_height(screen, page_w)) };
+        // Measure the full-width sheet only if it might go below the screen.
+        let sheet_under_h = if side_by_side { None } else { filling_on.as_ref().map(|screen| self.fill_sheet_height(screen, page_w, false)) };
         let beside = side_by_side
             || filling_on.as_ref().zip(sheet_under_h).is_some_and(|(screen, sheet_h)| {
                 let (sw, sh) = if screen.width > 0 && screen.height > 0 { (screen.width as f32, screen.height as f32) } else { (1280.0, 800.0) };
@@ -2025,10 +2025,19 @@ impl ArmadaApp {
                 let by = beside_w(FILL_SHEET_W);
                 by >= 120.0 && olo_screen_pane::fit_scale_in(by, pane_h_over(0.0, 120.0), true, sw, sh).unwrap_or(0.0) > under
             });
+        // In a short tile, put the menus side by side and the actions on
+        // one line if that still leaves a full column for the screen.
+        let wide_sheet = compact && beside_w(WIDE_FILL_SHEET_W) >= FILL_SHEET_W;
+        let sheet_w = if wide_sheet { WIDE_FILL_SHEET_W } else { FILL_SHEET_W };
         let stacked = filling && !beside;
         let show_list_over_pane = !beside && !((self.screens_pane.rows.len() <= 1 && selected.is_some()) || filling);
-        let pane_w = if beside { beside_w(if filling { FILL_SHEET_W } else { list_w }) } else { page_w };
-        let sheet_h = if stacked { sheet_under_h.unwrap_or(0.0) } else { 0.0 };
+        let pane_w = if beside { beside_w(if filling { sheet_w } else { list_w }) } else { page_w };
+        let sheet_h = if stacked {
+            // Leave the same 48 points for the screen that pane_h reserves below.
+            sheet_under_h.unwrap_or(0.0).min((pane_h_over(0.0, 0.0) - m::STACK - 48.0).max(0.0))
+        } else {
+            0.0
+        };
         let pane_h = if compact_preview {
             let heading = if headless && !section_back { m::LABEL_ROW + m::STACK } else { 0.0 };
             let footer = if hide_preview_footer { foot } else { 0.0 };
@@ -2107,7 +2116,15 @@ impl ArmadaApp {
         // screen, it pressed that screen to a strip 13 points high.)
         let kept = self.current_screen();
         let mut fill_sheet = match (&self.sheet, &kept) {
-            (InlineSheet::FillScreenVault, Some(screen)) => Some(self.build_fill_screen_vault_sheet(cx, &theme::palette(), screen, beside, if beside { FILL_SHEET_W } else { page_w })),
+            (InlineSheet::FillScreenVault, Some(screen)) => {
+                let narrow = beside && !wide_sheet;
+                let (width, height) = if beside {
+                    (sheet_w, self.fill_sheet_height(screen, sheet_w, narrow).min(pane_h))
+                } else {
+                    (page_w, sheet_h)
+                };
+                Some(self.build_fill_screen_vault_sheet(cx, &theme::palette(), screen, narrow, width, height))
+            }
             _ => None,
         };
         let list_with_filter = |filter: Option<Element>, list: Element| -> Element {
@@ -2154,7 +2171,7 @@ impl ArmadaApp {
             filled(armada_empty_well_with("agent-screens", title, empty_detail, empty_compact, 300.0, more))
         } else if beside {
             let left: Element = match fill_sheet.take() {
-                Some(sheet) => div().w(px(FILL_SHEET_W)).flex_shrink_0().h_full().child(sheet).into_element(),
+                Some(sheet) => div().w(px(sheet_w)).flex_shrink_0().h_full().child(sheet).into_element(),
                 None => div().w(px(list_w)).flex_shrink_0().h_full().child(list_with_filter(screens_filter, list_or_empty)).into_element(),
             };
             div().flex().flex_row().gap(px(GUTTER)).size_full().overflow_hidden().child(left).child(div().flex_1().min_w_0().h_full().overflow_hidden().child(filled(shown))).into_element()
@@ -2586,6 +2603,7 @@ pub(crate) fn compute_screens_update_prompt(check: &ScreensUpdateCheck<'_>) -> O
 
 /// The width of Fill Password…'s sheet in the list's place, beside the screen.
 const FILL_SHEET_W: f32 = 260.0;
+const WIDE_FILL_SHEET_W: f32 = 440.0;
 
 /// What the footer says while a screen's command runs (`Starting`, `Stopping`, `Deleting`:
 /// the command's own name for it): whole words, each language's own.
@@ -3056,6 +3074,43 @@ mod tests {
             assert_eq!(shown(), want, "pressing {label} kept the pane on another tab");
             assert!(olo_kit::lint::nodes(&window).iter().any(|n| n.role == "Tab" && n.name.as_deref() == Some(label) && n.selected == Some(true)));
         }
+        window.close();
+    }
+
+    #[test]
+    fn a_refused_vault_fill_keeps_the_actions_in_short_tiles() {
+        use crate::projects::test_host::drawn_sized;
+        use olo_screen_fill_wire::{Refusal, Report};
+
+        let _lint = olo_kit::lint::Lint::new();
+        let (window, _, _dir) = screens_on_a_host(|_| (true, String::new()));
+        screen_tree_ask(&window, |app, cx| {
+            app.screens_select("web@r3", cx);
+            let id = app.current_screen().unwrap().screen_id;
+            let item = serde_json::from_value(serde_json::json!({
+                "tree_id": "website", "item_id": "shop", "title": "Storefront", "category": "login",
+                "created_by": "dana", "created_at": 0, "updated_at": 0
+            }))
+            .unwrap();
+            let vault = VaultSnapshot { tree_id: "website".into(), shared_with_project: true, items: vec![item], ..Default::default() };
+            app.sheet = InlineSheet::FillScreenVault;
+            app.screen_fill = Some((id.clone(), None));
+            app.handle(Msg::ScreenFillItems(app.fill_asked, Ok((id, vault))), cx);
+            app.handle(Msg::FillTargetChecked(app.fill_target_ticket, Err(Report::refused(Refusal::DeliveryUnknown))), cx);
+        });
+        // A quarter, a horizontal half and a horizontal third of a 1280 × 800 desktop.
+        for (width, height) in [(618.0, 356.0), (1254.0, 356.0), (1254.0, 226.0)] {
+            let (nodes, _) = drawn_sized(&window, width, height, |nodes| nodes.iter().any(|n| n.name.as_deref() == Some(olo_kit::tr!("Check Focused Field"))));
+            for label in ["Check Focused Field", "Cancel", "Type It"] {
+                let button = nodes
+                    .iter()
+                    .find(|n| n.role == "Button" && n.name.as_deref() == Some(olo_kit::words::tr(label)))
+                    .unwrap_or_else(|| panic!("{width} × {height} lost {label}"));
+                assert!(button.y + button.height <= height && button.height >= m::CONTROL_HEIGHT && !button.offscreen, "{width} × {height}: {button:?}");
+            }
+        }
+        screen_tree_click(&window, olo_kit::tr!("Cancel"), olo_kit::MouseButton::Left, 12.0);
+        assert!(!crate::projects::test_host::shows(&window, olo_kit::tr!("Check Focused Field")));
         window.close();
     }
 

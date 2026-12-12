@@ -6,6 +6,18 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-12
 
+### Armada keeps the Vault buttons in view
+
+*04:34* — The menus and the reply scroll between the title and the buttons. When the screen refuses a fill, the sheet shows the reason and the confirmed character count.
+
+![Armada keeps the Vault buttons in view](2026-12-12/043420-armada-keeps-the-vault-buttons-in-view.png)
+
+### Armada’s Vault sheet before the fix
+
+*04:34* — A refusal in a quarter tile pushed Cancel and Type It below the window and cut off Check Focused Field.
+
+![Armada’s Vault sheet before the fix](2026-12-12/043420-armada-s-vault-sheet-before-the-fix.png)
+
 ### Separate brightness levels for two built-in screens
 
 *01:02* — On devices such as the AYN Thor, a local udev rule can match each backlight to its screen. Choose a screen in Preferences ▸ Display to adjust its brightness, or move the pointer there and use the brightness keys. Olo remembers each level at login.

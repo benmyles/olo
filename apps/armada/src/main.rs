@@ -901,6 +901,7 @@ struct ArmadaApp {
     /// coming late, is no answer of this sheet's (its error closed the one opened since).
     fill_asked: u64,
     fill_target: FillTargetState,
+    fill_scroll: olo_kit::ScrollHandle,
     fill_target_ticket: u64,
 
     terminal: Child<TerminalView>,
@@ -1222,6 +1223,7 @@ impl ArmadaApp {
             fill_again: false,
             screen_fill: None,
             fill_target: FillTargetState::default(),
+            fill_scroll: Default::default(),
             fill_target_ticket: 0,
             fill_asked: 0,
             terminal,
@@ -4546,6 +4548,7 @@ impl ArmadaApp {
         let (Some(scr), Some(conn)) = (self.current_screen(), self.conn.clone()) else { return };
         let id = scr.screen_id.clone();
         if fresh {
+            self.fill_scroll = Default::default();
             self.screen_fill = Some((id.clone(), None));
             self.fill_offered.clear();
             self.fill_choice = None;
@@ -4703,10 +4706,8 @@ impl ArmadaApp {
         (said, false)
     }
 
-    /// The height of Fill Password…'s sheet for `scr`, `width` wide, its menus side by side:
-    /// what it says measured as it wraps there (assumed two lines, a third ran the page over
-    /// its foot).
-    pub(crate) fn fill_sheet_height(&self, scr: &RemoteScreenInfo, width: f32) -> f32 {
+    /// With the menus stacked beside the screen, the sheet needs one more row.
+    pub(crate) fn fill_sheet_height(&self, scr: &RemoteScreenInfo, width: f32, narrow: bool) -> f32 {
         let (said, _) = self.fill_sheet_says(scr);
         // (Inside the card: its padding, as `olo_card_inner` has it.)
         let inner = width - (m::CARD_INSET + 2.0) - m::CARD_INSET;
@@ -4716,12 +4717,12 @@ impl ArmadaApp {
         let target_lines = 1 + wrapper.wrap_line(&[olo_kit::LineFragment::text(&target)], px(inner)).count();
         let text = ((lines + target_lines) as f32 * style::SMALL_SIZE * style::LINE_HEIGHT).ceil();
         let footer = m::CONTROL_HEIGHT + if fill_footer_stacks(width) { m::STACK + m::CONTROL_HEIGHT } else { 0.0 };
-        2.0 * m::STACK + m::LABEL_ROW + text + m::CONTROL_HEIGHT + footer + 4.0 * m::TIGHT
+        let menus = m::CONTROL_HEIGHT + if narrow { m::TIGHT + m::CONTROL_HEIGHT } else { 0.0 };
+        2.0 * m::STACK + m::LABEL_ROW + text + menus + footer + 4.0 * m::TIGHT
     }
 
-    /// Fill Password…'s sheet; `narrow`, in a column of its own beside the screen (its
-    /// controls one under another), as the Screens tab puts it where the screens' list was.
-    fn build_fill_screen_vault_sheet(&self, cx: &mut Cx<Self>, p: &olo_theme::Palette, scr: &RemoteScreenInfo, narrow: bool, width: f32) -> Element {
+    /// The Vault sheet replaces the screen list. Its menus stack in a narrow column.
+    fn build_fill_screen_vault_sheet(&self, cx: &mut Cx<Self>, p: &olo_theme::Palette, scr: &RemoteScreenInfo, narrow: bool, width: f32, height: f32) -> Element {
         let asked = self.screen_fill.as_ref().filter(|(id, _)| *id == scr.screen_id);
         let known = asked.and_then(|(_, snap)| snap.as_ref());
         let items = self.vault_items_for_screen(scr);
@@ -4787,16 +4788,19 @@ impl ArmadaApp {
         } else {
             div().flex().flex_row().items_center().justify_between().gap(px(m::TIGHT)).w_full().child(check).child(done)
         };
+        // The result can wrap over several lines. Keep the actions in place
+        // when the menus and the result have to scroll.
+        let body = div().flex().flex_col().gap(px(m::TIGHT)).w_full().child(said).child(controls).child(target);
+        let scroll = olo_kit::widgets::ScrollView::new(&self.fill_scroll).border(false).auto_hide(true).child(body);
         let inner = div()
             .flex()
             .flex_col()
             .gap(px(m::TIGHT))
             .w_full()
+            .h(px((height - 2.0 * m::STACK).max(0.0)))
             .child(StringView::new(olo_kit::tr!("Type a Password into “{}”", scr.name)).bold(true).cut(true).height(m::LABEL_ROW))
-            .child(said)
-            .child(controls)
-            .child(target)
-            .child(footer);
+            .child(div().flex_1().min_h_0().w_full().child(scroll))
+            .child(footer.flex_shrink_0());
         olo_card("screen-fill-vault-sheet", Some(p.keyboard_navigation), Some(p.keyboard_navigation), inner)
     }
 
@@ -6143,11 +6147,13 @@ impl ArmadaApp {
                     Ok(target) => FillTargetState::Ready(target),
                     Err(report) => FillTargetState::Refused(report),
                 };
+                self.fill_scroll.scroll_to_bottom(cx);
                 cx.invalidate();
             }
             Msg::ScreenFillDone(ticket, report) if ticket == self.fill_target_ticket && self.sheet == InlineSheet::FillScreenVault => {
                 if report.reason.is_some() {
                     self.fill_target = FillTargetState::Refused(report);
+                    self.fill_scroll.scroll_to_bottom(cx);
                 } else {
                     self.close_fill_sheet();
                     self.say(olo_kit::tr!("Sent {} characters to the checked window.", report.confirmed), false, cx);
