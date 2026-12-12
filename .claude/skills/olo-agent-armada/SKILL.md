@@ -360,6 +360,13 @@ oa inbox <TREE_ID> <HANDLE> --id <ID> [--json]
 # at an agent out of quota till its reset (`out_of_quota`): a person's message, or the reset, moves it
 oa key <TREE_ID> <HANDLE> esc
 
+# Armada asks Codex to skip its update check at each start and resume.
+# If the shared program still offers an update (codex_update_offer), only
+# a person can answer in the terminal. They can press Escape or use
+# oa key TREE HANDLE esc to skip it. Even a person's oa answer is refused.
+# Codex ignores the paste and Return takes the highlighted choice, initially
+# "Update now". Messages wait for the prompt.
+#
 # Structured approvals: --allow-mode-change is REQUIRED for choices that change permission mode
 oa approve <TREE_ID> <HANDLE> <APPROVAL_ID> 1
 oa approve <TREE_ID> <HANDLE> <APPROVAL_ID> 2 --allow-mode-change

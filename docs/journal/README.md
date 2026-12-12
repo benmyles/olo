@@ -45,6 +45,11 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *10:34* — The Vault sheet loses the end of the instruction to type a password into “Review notes”. The update beside the menus stops at “Diesen Hos…”.
 
 ![Two cuts in Armada’s German quarter tile](2026-12-12/103437-two-cuts-in-armada-s-german-quarter-tile.png)
+### Armada names the Codex update offer
+
+*11:27* — Codex can offer to update the program every project uses. Armada holds messages until a person answers in the terminal. Press Escape to skip the update.
+
+![Armada names the Codex update offer](2026-12-12/112720-armada-names-the-codex-update-offer.png)
 
 ### Token Pool shows when clients use their own sign-ins
 

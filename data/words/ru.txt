@@ -3703,6 +3703,9 @@ Codes texted to this phone aren’t looked for.
 Codex
 Codex
 
+Codex update offer
+Обновление Codex
+
 Codex’s own review decides its commands; Auto Approve answers only a box Codex itself shows.
 Собственная проверка Codex решает судьбу его команд; автоодобрение отвечает только на окно, которое Codex показывает сам.
 

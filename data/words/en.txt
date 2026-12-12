@@ -1212,6 +1212,7 @@ Code:
 Codes texted to this phone are offered in the browser tab waiting for them.
 Codes texted to this phone aren’t looked for.
 Codex
+Codex update offer
 Codex’s own review decides its commands; Auto Approve answers only a box Codex itself shows.
 Codex’s rate-limit menu has changed. Choose an option in the terminal.
 Codex’s rate-limit menu stayed open. Choose an option in the terminal.

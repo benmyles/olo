@@ -688,6 +688,8 @@ enum PersonsDialog {
     CodexHooksReview,
     /// Codex's Command Center, its list holding the keyboard.
     CodexCommandCenter,
+    /// Codex offers to replace the program every project uses.
+    CodexUpdateOffer,
     /// Codex's rate-limit menu after Armada has left the choice to a person.
     CodexRateLimitSwitch,
     /// Claude Code's menu at its account's usage limit, one of whose choices spends the
@@ -707,6 +709,9 @@ impl PersonsDialog {
             return Some(PersonsDialog::Trust { folder: trust.folder });
         }
         if cli == CliKind::Codex {
+            if olo_agent_screen::codex_update_offer(screen) {
+                return Some(PersonsDialog::CodexUpdateOffer);
+            }
             if olo_agent_screen::codex_open_elsewhere(screen).is_some() {
                 return Some(PersonsDialog::CodexOpenElsewhere);
             }
@@ -733,6 +738,7 @@ impl PersonsDialog {
             AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(olo_armada_proto::FULL_PERMISSIONS_DIALOG) => Some(PersonsDialog::FullPermissions),
             AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(olo_armada_proto::CODEX_OPEN_ELSEWHERE_DIALOG) => Some(PersonsDialog::CodexOpenElsewhere),
             AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(olo_armada_proto::CODEX_HOOKS_REVIEW_DIALOG) => Some(PersonsDialog::CodexHooksReview),
+            AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(olo_armada_proto::CODEX_UPDATE_OFFER_DIALOG) => Some(PersonsDialog::CodexUpdateOffer),
             AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(olo_armada_proto::CODEX_COMMAND_CENTER_DIALOG) => Some(PersonsDialog::CodexCommandCenter),
             AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(olo_armada_proto::CODEX_RATE_LIMIT_SWITCH_DIALOG) => Some(PersonsDialog::CodexRateLimitSwitch),
             AgentState::QuotaExhausted { dialog: Some(d), .. } if d == olo_armada_proto::AGY_QUOTA_CHOOSER_DIALOG => Some(PersonsDialog::AgyQuotaChooser),
@@ -748,6 +754,7 @@ impl PersonsDialog {
             PersonsDialog::FullPermissions => "Claude Code's warning before it runs with Full Permissions".into(),
             PersonsDialog::CodexOpenElsewhere => "Codex's screen saying its conversation is open in another app".into(),
             PersonsDialog::CodexHooksReview => "Codex's review of hooks new or changed".into(),
+            PersonsDialog::CodexUpdateOffer => "Codex’s offer to update the shared program".into(),
             PersonsDialog::CodexCommandCenter => "Codex's Command Center, whose list of tasks has the keyboard".into(),
             PersonsDialog::CodexRateLimitSwitch => "Codex’s rate-limit menu".into(),
             PersonsDialog::ClaudeLimitMenu => "Claude Code's menu at its account's usage limit, one of whose choices spends the account's usage credits".into(),
@@ -4781,6 +4788,11 @@ impl ArmadaEngine {
             Request::AnswerQuestion { tree_id, handle, question_id, answer } => {
                 self.require_lead_or_operator(Some(&tree_id), caller, "answer_question")?;
                 let mut ag = self.db.get_agent(&tree_id, &handle).map_err(dbe)?;
+                // A person can send Escape, but a pasted answer followed
+                // by Return would accept the highlighted choice.
+                if ag.manifest.cli == CliKind::Codex && self.persons_dialog(&ag) == Some(PersonsDialog::CodexUpdateOffer) {
+                    return Err(("persons_dialog".into(), "Codex ignores the answer that `oa answer` pastes. Return then accepts the highlighted choice, initially “Update now”. Press Escape in the agent’s terminal to skip the update.".into()));
+                }
                 let is_queued = match &ag.state {
                     AgentState::WaitingQuestion(q) if q.question_id == question_id => false,
                     AgentState::QueuedQuestion(q) if q.question_id == question_id => true,
@@ -7303,6 +7315,7 @@ impl ArmadaEngine {
             reported_model: None,
             allow_token_pool: stored.manifest.policy.allow_token_pool,
             own_server: stored.manifest.cli == CliKind::Codex,
+            codex_update_check_disabled: stored.manifest.cli == CliKind::Codex,
             hook_secs: if stored.manifest.cli == CliKind::Claude && no_hooks.is_none() { hooks::CLAUDE_PERMISSION_HOOK_SECS } else { 0 },
             brings: brings.clone().map(Box::new),
             codex_hooks: codex_hooked,
@@ -7367,6 +7380,12 @@ impl ArmadaEngine {
         }
         if let Some(said) = backup_said {
             started.push_str(&format!("; {said}"));
+        }
+        if stored.manifest.cli == CliKind::Codex {
+            started.push_str("; passed -c check_for_update_on_startup=false to skip Codex’s update check");
+            if crate::harness::codex_flags_set_update_check(&stored.manifest.flags) {
+                started.push_str(", so Armada set aside the manifest’s value");
+            }
         }
         for said in [&codex_defaults_said, &codex_hooks_said].into_iter().flatten() {
             started.push_str(&format!("; {said}"));
@@ -7599,6 +7618,14 @@ impl ArmadaEngine {
         let dbe = |e: crate::db::DbError| e.refusal();
         self.require_lead_or_operator(Some(&tree_id), caller, "approve")?;
         let mut ag = self.db.get_agent(&tree_id, &handle).map_err(dbe)?;
+        // Check the live picker even if the previous screen asked for
+        // folder trust and the agent wants to decline it.
+        if matches!(caller.principal, olo_armada_proto::Principal::Agent { .. })
+            && ag.manifest.cli == CliKind::Codex
+            && self.persons_dialog(&ag) == Some(PersonsDialog::CodexUpdateOffer)
+        {
+            return Err(("persons_dialog".into(), "Only a person can answer Codex’s update offer. They can press Escape in the agent’s terminal to skip it.".into()));
+        }
         let AgentState::WaitingApproval(ref box_) = ag.state else {
             return Err(("no_approval_pending".into(), format!("`{handle}` is not standing on an approval box")));
         };
@@ -19327,6 +19354,8 @@ done"#;
         assert!(!said.iter().any(|s| s.starts_with("sandbox_workspace_write")), "{argv:?}");
         assert!(said.contains(&trusts(&work)), "{argv:?}");
         assert!(!started_said("cx").contains(".codex"));
+        assert!(said.contains(&"check_for_update_on_startup=false".to_owned()));
+        assert!(started_said("cx").contains("check_for_update_on_startup=false"));
 
         // (Something at its `.codex`, a link to nowhere: its permissions all the same, and its
         // own folder trusted whatever it brings (ARMADA-HOST-21), the link said unread and
@@ -19334,7 +19363,13 @@ done"#;
         let own = dir.join("own-settings");
         std::fs::create_dir_all(&own).unwrap();
         std::os::unix::fs::symlink("/nowhere", own.join(".codex")).unwrap();
-        let argv = started_argv(&eng, "cx2", CliKind::Codex, &own, codex_home(&account));
+        let argv = started_argv(&eng, "cx2", CliKind::Codex, &own, |m| {
+            codex_home(&account)(m);
+            m.flags = vec!["-c=check_for_update_on_startup=true".into(), "--".into()];
+        });
+        let end = argv.iter().position(|a| a == "--").unwrap();
+        assert!(argv[..end].ends_with(&["-c".into(), "check_for_update_on_startup=false".into()]), "{argv:?}");
+        assert!(started_said("cx2").contains("set aside"), "{}", started_said("cx2"));
         assert!(given(&argv).contains(&"sandbox_mode=\"danger-full-access\"".to_owned()) && given(&argv).contains(&trusts(&own)), "{argv:?}");
         assert!(started_said("cx2").contains("couldn’t be read: not a regular file"), "{}", started_said("cx2"));
 
@@ -19506,6 +19541,8 @@ done"#;
         // (Turned on as its start is waited for: its stand-in never answers whether it takes
         // the flag, which is waited for `PROBE_TIME` by this clock.)
         turned_until(&eng, "Codex never started", &ran);
+        let argv = std::fs::read_to_string(work.join("cx.argv")).unwrap();
+        assert!(argv.lines().any(|arg| arg == "check_for_update_on_startup=false"), "{argv}");
         assert!(eng.view_of(&eng.db.get_agent("site", "cx").unwrap()).start_waits.is_none());
         stop();
 

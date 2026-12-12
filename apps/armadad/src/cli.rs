@@ -966,6 +966,9 @@ fn show_agent(reply: RpcReply, target: ShowTarget<'_>, json_out: bool) -> i32 {
     // review decides its commands.)
     if let Some(with) = &a.lineage.started_with {
         if a.cli == CliKind::Codex {
+            if with.codex_update_check_disabled {
+                println!("  updates: passed -c check_for_update_on_startup=false to skip Codex’s update check");
+            }
             if with.codex_hooks {
                 println!("  hooks:   Olo Agent Armada’s, the account’s and its folder’s, run unreviewed (Codex’s check of hooks is off for it)");
             } else {

@@ -847,6 +847,9 @@ pub struct CodexStart<'a> {
 /// 105 s, seen, 0.174), the rest are reports.
 pub const CODEX_HOOK_EVENTS: &[(&str, u32)] = &[("SessionStart", 5), ("UserPromptSubmit", 5), ("PermissionRequest", 600), ("Stop", 5), ("PostCompact", 5)];
 
+/// Key Codex reads for its startup update check.
+const CODEX_UPDATE_CHECK: &str = "check_for_update_on_startup";
+
 /// Codex's `-c` settings for a start, each a `KEY=VALUE` to follow a `-c`, to go after its
 /// manifest's flags (`own`): the one list of what the daemon gives Codex by `-c`. A key its
 /// manifest's flags set themselves (`-c KEY=…`, or `--sandbox`, `--ask-for-approval` and
@@ -908,7 +911,19 @@ pub fn codex_settings(start: &CodexStart<'_>, own: &[String]) -> Vec<String> {
             out.push(format!("mcp_servers={{{}}}", off.join(",")));
         }
     }
+    // An update would replace the program every project uses. Put this
+    // last even when the manifest asks Codex to check for updates.
+    out.push(format!("{CODEX_UPDATE_CHECK}=false"));
     out
+}
+
+pub fn codex_flags_set_update_check(flags: &[String]) -> bool {
+    // Codex also accepts an equals sign after the short option. Recognize
+    // that spelling here without changing which permission flags win.
+    codex_own_keys(flags).iter().any(|key| key == CODEX_UPDATE_CHECK)
+        || flags.iter().take_while(|f| *f != "--").any(|f| {
+            f.strip_prefix("-c=").and_then(|s| s.split_once('=')).is_some_and(|(key, _)| key.trim() == CODEX_UPDATE_CHECK)
+        })
 }
 
 /// The keys a Codex manifest's own flags set by `-c` (`-c KEY=…`, `-cKEY=…`, `--config
@@ -2037,8 +2052,7 @@ pub fn classify_screen(cli: CliKind, screen_text: &str, prev_state: &AgentState)
         );
     }
 
-    // Codex's shared-server lock, hook review and Command Center all require a
-    // person at the terminal. Each question identifies the screen in `dialog`.
+    // Each of these Codex screens needs a person at the terminal.
     if cli == CliKind::Codex {
         let named = olo_agent_screen::codex_open_elsewhere(screen_text)
             .map(|said| (olo_armada_proto::CODEX_OPEN_ELSEWHERE_DIALOG, format!("Codex says: “{said}” Its conversation is still held by Codex’s shared background server from a run before. A person presses R in its terminal once that has let it go; an agent may stop it (`oa stop`), never answer it.")))
@@ -2046,6 +2060,12 @@ pub fn classify_screen(cli: CliKind, screen_text: &str, prev_state: &AgentState)
                 olo_agent_screen::codex_hooks_review(screen_text).map(|said| {
                     (olo_armada_proto::CODEX_HOOKS_REVIEW_DIALOG, format!("Codex says: “{said}” Trusting them is kept in the account’s Codex settings: a person answers it in its terminal; an agent may stop it (`oa stop`), never answer it."))
                 })
+            })
+            .or_else(|| {
+                olo_agent_screen::codex_update_offer(screen_text).then(|| (
+                    olo_armada_proto::CODEX_UPDATE_OFFER_DIALOG,
+                    "Codex offers to update the program shared by all projects. A person can press Escape in the agent’s terminal to skip it.".to_owned(),
+                ))
             })
             .or_else(|| {
                 olo_agent_screen::codex_command_center(screen_text).then(|| {

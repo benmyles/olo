@@ -92,6 +92,10 @@ while True:
     if mode == "hold-draft" and key == b"2":
         fcntl.ioctl(0, termios.TIOCNXCL)
     keys.write(key)
+    if mode == "offer" and key == b"\x1b":
+        mode = "prompt"
+        prompt()
+        continue
     if mode == "effort":
         if key == b"\x1b" and effort == "models":
             mode = "prompt"
@@ -480,6 +484,73 @@ fn codex_faster_model_changed_words_get_no_key() {
     until("changed menu left as a question", HANG_GUARD_SECS, &|| matches!(rig.state(), AgentState::WaitingQuestion(_)) || !rig.keys().is_empty());
     assert_eq!(rig.all_queued_bytes(), b"");
     assert_eq!(rig.count(), 0);
+}
+
+/// Codex ignores a pasted answer here. The Return after it would accept
+/// the highlighted “Update now” for everyone using this installation.
+#[test]
+fn only_a_person_at_the_terminal_can_answer_codexs_update_offer() {
+    let menu = include_str!("../../../../agent-screen/tests/fixtures/codex-0.177.1-update.txt");
+    let narrow = include_str!("../../../../agent-screen/tests/fixtures/codex-0.177.1-update-narrow.txt");
+    let short = include_str!("../../../../agent-screen/tests/fixtures/codex-0.177.1-update-short.txt");
+    let rig = CodexWaitPty::new(CliKind::Codex, true, menu, false);
+    let eng = &rig.eng;
+    eng.hold_clock();
+    let lead = agent_caller(eng, "site", "lead");
+    let dana = person("dana");
+    let assist = ask(eng, &lead, Request::AgentSetAssist {
+        tree_id: "site".into(), handle: "builder".into(), keep_going: Some(true), auto_approve: None,
+        full_permissions: None, keep_going_message: None, account_mcp: None,
+    });
+    assert!(assist.ok, "{:?}", assist.error);
+    rig.draw("offer");
+    until("the update picker", HANG_GUARD_SECS, &|| rig.visible(|s| s.contains("Update available")));
+    rig.wait_for_redraw_check();
+    let AgentState::WaitingQuestion(q) = rig.state() else { panic!("expected the update offer, got {:?}", rig.state()) };
+    let answer = || Request::AnswerQuestion { tree_id: "site".into(), handle: "builder".into(), question_id: q.question_id.clone(), answer: "2".into() };
+    let esc = || Request::SendKey { tree_id: "site".into(), handle: "builder".into(), key: "esc".into() };
+    for request in [
+        answer(),
+        esc(),
+        Request::Approve { tree_id: "site".into(), handle: "builder".into(), approval_id: "old".into(), choice_index: 1, allow_mode_change: false, reason: None },
+        Request::SlowMenuAction { tree_id: "site".into(), handle: "builder".into(), keep_waiting: true },
+        Request::VerbCompact { tree_id: "site".into(), handle: "builder".into() },
+        Request::VerbSetEffort { tree_id: "site".into(), handle: "builder".into(), effort: Effort::High },
+    ] {
+        let reply = ask(eng, &lead, request);
+        assert_eq!(reply.error_code.as_deref(), Some("persons_dialog"), "{reply:?}");
+    }
+    let refused = ask(eng, &dana, answer());
+    assert_eq!(refused.error_code.as_deref(), Some("persons_dialog"), "{refused:?}");
+    assert_eq!(q.dialog.as_deref(), Some("codex_update_offer"));
+    assert!(q.options.is_empty());
+    let receipt = rig.send("Check the totals.");
+    assert_eq!(receipt.kept_because, Some(KeptBecause::PersonsDialog));
+    for picker in [narrow, short] {
+        std::fs::write(rig.dir.join("work/menu"), picker).unwrap();
+        rig.draw("offer");
+        until("the resized picker", HANG_GUARD_SECS, &|| rig.visible(|s| s.contains("esc skip") && s.contains("› 3.") == (picker == narrow)));
+        eng.turn_clock(10_000);
+        rig.wait_for_redraw_check();
+        assert_eq!(rig.state(), AgentState::WaitingQuestion(q.clone()));
+    }
+    let view = rig.agent_view();
+    assert!(view.auto_approve && view.keep_going && view.auto_answer.is_none());
+    assert_eq!(view.state, AgentState::WaitingQuestion(q));
+    assert_eq!(events_of(eng, EventKind::QuestionNeeded).len(), 1);
+    assert_eq!(rig.all_queued_bytes(), b"");
+
+    let skipped = ask(eng, &dana, esc());
+    assert!(skipped.ok, "{:?}", skipped.error);
+    until("the kept message reached the prompt", HANG_GUARD_SECS, &|| rig.keys().ends_with(b"\r") && kept_ids(eng, "builder").is_empty());
+    let keys = rig.all_queued_bytes();
+    assert!(keys.starts_with(b"\x1b"), "{keys:?}");
+    assert_eq!(String::from_utf8_lossy(&keys).matches("Check the totals.").count(), 1);
+    rig.draw("quote");
+    until("the quoted offer over a prompt", HANG_GUARD_SECS, &|| rig.visible(|s| s.contains("Update available") && s.contains("Ask Codex to do anything")));
+    rig.wait_for_redraw_check();
+    assert_eq!(rig.state(), AgentState::Idle);
+    assert_eq!(events_of(eng, EventKind::QuestionNeeded).len(), 1);
 }
 
 #[test]

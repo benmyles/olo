@@ -241,6 +241,10 @@ pub struct StartedWith {
     /// screen ends (false for a run of an older daemon's, which may have had it).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub own_server: bool,
+    /// This start asked Codex to skip its update check. Managed settings
+    /// can override the request.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub codex_update_check_disabled: bool,
     /// Claude Code's limit for its `PermissionRequest` hook, in seconds: 0 where it was
     /// given none, or by a daemon from before (which gave 5). Auto Approve holds the hook's
     /// answer only where this outlasts the hold.

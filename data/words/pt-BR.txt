@@ -3661,6 +3661,9 @@ Os códigos enviados por SMS a este celular não são procurados.
 Codex
 Codex
 
+Codex update offer
+Atualização do Codex
+
 Codex’s own review decides its commands; Auto Approve answers only a box Codex itself shows.
 A revisão do próprio Codex decide seus comandos; a Aprovação automática responde só a uma caixa que o próprio Codex mostra.
 

@@ -3661,6 +3661,9 @@ Codes texted to this phone aren’t looked for.
 Codex
 Codex
 
+Codex update offer
+Codex अपडेट का प्रस्ताव
+
 Codex’s own review decides its commands; Auto Approve answers only a box Codex itself shows.
 Codex की अपनी समीक्षा इसके कमांड तय करती है; अपने आप मंज़ूरी सिर्फ़ उसी बॉक्स का जवाब देती है जो Codex खुद दिखाता है।
 

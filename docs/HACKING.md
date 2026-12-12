@@ -41665,7 +41665,20 @@ Seen on Codex 0.174 against `tools/dev/mock-openai` and on Antigravity
   limit … try again at 2:23 PM" (its curly apostrophe read as `'`),
   "Quota exceeded …". The time it names is the next such time in this
   host's zone; none where the agent's environment names another `TZ`.
-- **Three Codex screens require a person at the terminal**, each a question
+- **Codex's update offer.** Every start and resume passes
+  `-c check_for_update_on_startup=false` after the manifest's flags
+  and before `--`. The start event says when Armada set aside the
+  manifest's value. `oa agent show` says what this run received.
+  Codex's managed requirements can override that setting. If the
+  picker appears, Armada shows "Codex update offer" and raises one
+  question (`codex_update_offer`). Only a person can answer in the
+  terminal. Escape skips once. A person can also send `oa key TREE
+  HANDLE esc`. Even a person's `oa answer` is refused. Codex ignores
+  pasted text on this screen, so the Return after a pasted 2 would
+  take the highlighted choice, initially "Update now". That would
+  replace the program every project uses. Auto Approve and Keep It
+  Going send no keys. Messages wait for the prompt.
+- **Three other Codex screens require a person at the terminal**, each a question
   named by its `dialog` that no agent's key reaches, nothing is typed
   into (`at_prompt` is false on each) and nothing answers:
   `codex_open_elsewhere` (its lock screen: R once the other has let

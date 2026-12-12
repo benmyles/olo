@@ -3661,6 +3661,9 @@ Naar codes die per sms op deze telefoon binnenkomen, wordt niet gezocht.
 Codex
 Codex
 
+Codex update offer
+Codex-update beschikbaar
+
 Codex’s own review decides its commands; Auto Approve answers only a box Codex itself shows.
 De eigen controle van Codex beslist over zijn opdrachten; Automatisch goedkeuren beantwoordt alleen een venster dat Codex zelf toont.
 

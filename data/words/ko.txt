@@ -3640,6 +3640,9 @@ Codes texted to this phone aren’t looked for.
 Codex
 Codex
 
+Codex update offer
+Codex 업데이트 제안
+
 Codex’s own review decides its commands; Auto Approve answers only a box Codex itself shows.
 명령은 Codex 자체 검토가 결정합니다. 자동 승인은 Codex가 직접 표시하는 상자에만 응답합니다.
 
