@@ -5,7 +5,7 @@ use smithay::wayland::drm_syncobj::DrmSyncobjCachedState;
 
 use smithay::{
     backend::renderer::utils::{RendererSurfaceStateUserData, on_commit_buffer_handler},
-    desktop::{LayerSurface, PopupKind, PopupManager, Space, WindowSurfaceType, layer_map_for_output, space::SpaceElement},
+    desktop::{LayerMap, LayerSurface, PopupKind, PopupManager, Space, WindowSurfaceType, layer_map_for_output, space::SpaceElement},
     input::pointer::{CursorImageStatus, CursorImageSurfaceData},
     output::Output,
     reexports::{
@@ -25,7 +25,7 @@ use smithay::{
         },
         dmabuf::get_dmabuf,
         shell::{
-            wlr_layer::{KeyboardInteractivity, LAYER_SURFACE_ROLE, Layer, LayerSurface as WlrLayerSurface, LayerSurfaceCachedState, LayerSurfaceData, WlrLayerShellHandler, WlrLayerShellState},
+            wlr_layer::{Anchor, KeyboardInteractivity, LAYER_SURFACE_ROLE, Layer, LayerSurface as WlrLayerSurface, LayerSurfaceCachedState, LayerSurfaceData, WlrLayerShellHandler, WlrLayerShellState},
             xdg::{SurfaceCachedState, XdgToplevelSurfaceData},
         },
     },
@@ -64,6 +64,59 @@ pub(crate) use self::deco::fill;
 pub use self::element::*;
 pub use self::grabs::*;
 
+/// A layer's position on one output. Smithay arranges layers in whole
+/// points. Rounding a scaled height or width can put the last pixel past
+/// the screen, or a pixel short. Count back from the physical edge,
+/// keeping the gap for any margin or exclusive zone.
+pub(crate) struct LayerFrame {
+    /// The origin where the layer is drawn and the span it takes for input.
+    pub rect: Rectangle<f64, Logical>,
+    /// The surface's own coordinate space.
+    pub size: Size<i32, Logical>,
+}
+
+pub(crate) fn layer_frame(output: &Output, map: &LayerMap, layer: &LayerSurface) -> Option<LayerFrame> {
+    let g = map.layer_geometry(layer)?;
+    let mut rect = g.to_f64();
+    let scale = output.current_scale().fractional_scale();
+    if scale != 1.0 {
+        let anchor = layer.cached_state().anchor;
+        let right = anchor.contains(Anchor::RIGHT) && !anchor.contains(Anchor::LEFT);
+        let bottom = anchor.contains(Anchor::BOTTOM) && !anchor.contains(Anchor::TOP);
+        if (right || bottom) && let Some(screen) = crate::capture::size(output) {
+            let place = |pixels: i32, start: i32, length: i32| {
+                let edge = pixels as f64 / scale;
+                let gap = edge.round() - start as f64 - length as f64;
+                let end = pixels as f64 - (gap * scale).round();
+                let at = (end - (length as f64 * scale).round()) / scale;
+                // Pointer motion spans the output rounded up to whole points.
+                let limit = if gap == 0.0 { edge.ceil() } else { end / scale };
+                (at, limit - at)
+            };
+            if right {
+                (rect.loc.x, rect.size.w) = place(screen.w, g.loc.x, g.size.w);
+            }
+            if bottom {
+                (rect.loc.y, rect.size.h) = place(screen.h, g.loc.y, g.size.h);
+            }
+        }
+    }
+    Some(LayerFrame { rect, size: g.size })
+}
+
+impl LayerFrame {
+    /// Keep the last pixel inside the surface even when its rounded
+    /// edge runs past the client's last point. Wayland sends 24.8 coordinates.
+    pub fn local(&self, at: Point<f64, Logical>) -> Point<f64, Logical> {
+        let axis = |p: f64, span: f64, length: i32| {
+            let end = length as f64;
+            if span == end { p } else if p < span { p.min(end - 1.0 / 256.0) } else { p.max(end) }
+        };
+        let p = at - self.rect.loc;
+        Point::from((axis(p.x, self.rect.size.w, self.size.w), axis(p.y, self.rect.size.h, self.size.h)))
+    }
+}
+
 /// The menus of the layer surfaces on `on` (in that order, each layer's
 /// front first), each with where it is on `output`. Like any menu they go
 /// over the windows and every layer surface but the Overlay layer's, not
@@ -71,13 +124,16 @@ pub use self::grabs::*;
 /// (Background, Bottom) would go under the windows, and Deskbar's under a
 /// notification banner, a Top layer surface that came after it. render.rs
 /// draws them there, and `surface_under` finds them there.
-pub fn layer_menus(output: &Output, on: &[Layer]) -> Vec<(WlSurface, Point<i32, Logical>)> {
+pub fn layer_menus(output: &Output, on: &[Layer]) -> Vec<(WlSurface, Point<f64, Logical>)> {
     let map = layer_map_for_output(output);
     on.iter()
         .flat_map(|&layer| map.layers_on(layer).rev())
         .filter(|l| crate::rescue::shows_layer(l))
-        .filter_map(|l| map.layer_geometry(l).map(|g| (l, g.loc)))
-        .flat_map(|(l, at)| PopupManager::popups_for_surface(l.wl_surface()).map(move |(p, offset)| (p.wl_surface().clone(), at + offset - p.geometry().loc)))
+        .flat_map(|l| PopupManager::popups_for_surface(l.wl_surface()).map(move |(p, offset)| (l, p, offset)))
+        .filter_map(|(l, p, offset)| {
+            let at = layer_frame(output, &map, l)?.rect.loc;
+            Some((p.wl_surface().clone(), at + (offset - p.geometry().loc).to_f64()))
+        })
         .collect()
 }
 

@@ -3819,7 +3819,7 @@ impl ArmadaApp {
                 h += m::CONTROL_HEIGHT + gap;
             }
             if !self.side_rows.is_empty() && self.side_hidden_stopped > 0 {
-                h += olo_kit::widgets::SMALL_BUTTON_HEIGHT + gap;
+                h += m::CONTROL_HEIGHT + gap;
             }
         }
         h
@@ -12135,6 +12135,33 @@ mod tree_rows {
             let _ = tx.send((olo_kit::review::drawn_lines(cx), cx.cut_texts().into_iter().map(|(_, whole)| whole.to_string()).collect::<Vec<_>>()));
         });
         rx.recv_timeout(WAIT).expect("the window's looper answers")
+    }
+
+    #[test]
+    fn show_stopped_and_dismiss_item_share_a_baseline_when_status_folds() {
+        let _lint = olo_kit::lint::Lint::new();
+        let window = sidebar_with_a_host();
+        ask(&window, |app, cx| {
+            app.status = Some(crate::projects::test_host::status(true));
+            app.trees = vec![crate::projects::test_host::project("t", "Amber", 2)];
+            app.active_tree = Some("t".into());
+            app.agents = vec![agent("sam", AgentState::Idle), agent("kim", AgentState::Stopped)];
+            app.tab = MainTab::Board;
+            app.side_pane = SidePane::new(380.0, SIDEBAR_MIN);
+            cx.invalidate();
+        });
+        let (_, folded) = crate::projects::test_host::drawn_at(&window, 880.0, |_| true);
+        assert!(folded);
+        for scale in [1.0, 1.25, 1.5, 1.75, 2.0] {
+            let (lines, _) = drawn_at(&window, scale);
+            let baseline = |name: &str| {
+                let (_, y, _) = lines.iter().find(|(text, ..)| text == name).unwrap_or_else(|| panic!("{scale}×: missing {name} in {lines:?}"));
+                (y * scale).round() as i32
+            };
+            assert_eq!(baseline("Show"), baseline("Dismiss Item"), "{scale}×");
+            assert_eq!(baseline("Show"), baseline("1 stopped, hidden"), "{scale}×");
+        }
+        window.close();
     }
 
     /// A box taller than its terminal (`ApprovalBox::unread`, B4): its card shows its hook's

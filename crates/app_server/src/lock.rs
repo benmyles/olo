@@ -119,9 +119,9 @@ where
         let map = smithay::desktop::layer_map_for_output(output);
         for layer in map.layers() {
             if smithay::reexports::wayland_server::Resource::client(layer.wl_surface()).is_some_and(|c| c.id() == *saver)
-                && let Some(geo) = map.layer_geometry(layer)
+                && let Some(geo) = crate::shell::layer_frame(output, &map, layer)
             {
-                let at = geo.loc.to_physical_precise_round(scale);
+                let at = geo.rect.loc.to_physical(scale).to_i32_round();
                 out.extend(render_elements_from_surface_tree(renderer, layer.wl_surface(), at, scale, 1.0, Kind::Unspecified));
             }
         }

@@ -262,7 +262,7 @@ fn make_buffer(dir: &Path, tag: &str, seq: u32, w: i32, h: i32, shm: &wl_shm::Wl
     let len = (stride * h) as usize;
     let path = dir.join(format!("shm-{tag}-{seq}.bin"));
     let mut file = OpenOptions::new().read(true).write(true).create(true).truncate(true).open(&path).unwrap();
-    file.write_all(&vec![0xd8u8; len]).unwrap();
+    file.write_all(&vec![0xff; len]).unwrap();
     let pool = shm.create_pool(file.as_fd(), len as i32, qh, ());
     let buffer = pool.create_buffer(0, w, h, stride, wl_shm::Format::Argb8888, qh, ());
     (file, pool, buffer)
@@ -413,6 +413,15 @@ impl FakeDeskbar {
         let _ = &self.conn;
     }
 
+    fn click(&mut self, server: &TestServer, x: f64, y: f64) {
+        use olo_protocol::SyntheticEvent::{Button, Move};
+
+        let events = vec![Move { x, y }, Button { button: 0x110, pressed: true }, Button { button: 0x110, pressed: false }];
+        assert!(matches!(server.request(&Request::Synthetic { events }), Reply::Ok));
+        self.queue.roundtrip(&mut self.app).unwrap();
+        assert_eq!(std::mem::take(&mut self.app.presses), 1, "Deskbar click at ({x}, {y})");
+    }
+
     fn destroy(mut self) {
         self.layer.destroy();
         self.surface.destroy();
@@ -441,17 +450,38 @@ fn wait_until<T>(server: &TestServer, wins: &mut [&mut FloatWindow], desc: &str,
 #[test]
 #[ignore = "live: app_server routes clicks at the screen edge to Deskbar"]
 fn bottom_row_gets_clicks_against_the_screen_edges() {
-    use olo_protocol::SyntheticEvent::{Button, Move};
-
     let server = TestServer::start("2560x1600");
     let mut bar = FakeDeskbar::open(&server, Anchor::Bottom | Anchor::Left | Anchor::Right, 30, 1280, 30);
     // A mouse pushed past the bottom stops at 799.999. At 2× the last
     // device pixel on the right starts at 1279.5 points.
     for (x, y) in [(640.0, 799.999), (1279.5, 785.0)] {
-        let events = vec![Move { x, y }, Button { button: 0x110, pressed: true }, Button { button: 0x110, pressed: false }];
-        assert!(matches!(server.request(&Request::Synthetic { events }), Reply::Ok));
-        bar.queue.roundtrip(&mut bar.app).unwrap();
-        assert_eq!(std::mem::take(&mut bar.app.presses), 1, "Deskbar click at ({x}, {y})");
+        bar.click(&server, x, y);
+    }
+}
+
+/// Measure both edges and click the first and last pixels of the layer.
+/// A 1600-pixel display at 1.5× rounds to 1067 points, which put its last row off screen.
+#[test]
+fn deskbar_reaches_the_last_pixel_without_losing_a_row() {
+    for (width, height, scale) in [(2560, 1600, 1.5), (2559, 1599, 1.25), (2561, 1601, 1.75), (2559, 1599, 2.0)] {
+        let server = TestServer::start(&format!("{width}x{height}"));
+        let Reply::Settings { mut settings } = server.request(&Request::GetSettings) else { panic!("no settings") };
+        settings.display.scale = scale;
+        assert!(matches!(server.request(&Request::SetSettings { settings }), Reply::Ok));
+        let mut bar = FakeDeskbar::open(&server, Anchor::Bottom | Anchor::Right, 0, 172, 110);
+        let path = server.guard.dir.join("bar.png");
+        let shot = Request::Screenshot { path: path.to_string_lossy().into_owned(), format: olo_protocol::ImageFormat::Png, output: None, window: None, border: true, pointer: false, as_shown: false };
+        assert!(matches!(server.request(&shot), Reply::Ok));
+        let frame = image::open(path).unwrap().to_rgb8();
+        // The test layer is opaque white. Count through the middle of each edge.
+        let white = |x, y| frame.get_pixel(x, y).0.iter().all(|&channel| channel >= 250);
+        let rows = (0..height).rev().take_while(|&y| white(width - 100, y)).count();
+        let cols = (0..width).rev().take_while(|&x| white(x, height - 80)).count();
+        assert_eq!((cols, rows), ((172.0 * scale).round() as usize, (110.0 * scale).round() as usize), "{width}×{height} at {scale}×");
+        let (w, h) = (width as f64, height as f64);
+        bar.click(&server, (w - cols as f64 + 0.1) / scale, (h - rows as f64 + 0.1) / scale);
+        bar.click(&server, (w - 0.1) / scale, (h - 0.1) / scale);
+        bar.click(&server, (w / scale).ceil() - 0.001, (h / scale).ceil() - 0.001);
     }
 }
 

@@ -294,18 +294,24 @@ where
 {
     let scale = output.current_scale().fractional_scale();
     let capturing = CAPTURING.with(std::cell::Cell::get);
-    let layers: Vec<(LayerSurface, Point<i32, Logical>)> = {
+    let layers: Vec<(LayerSurface, Point<f64, Logical>)> = {
         let map = layer_map_for_output(output);
         // (In Rescue, only Rescue's own. In a recording or a share, never a
         // recording's controls nor a saved picture's card: on the screen,
         // not in what's recorded; in a screenshot, never that card:
         // `left_out`.)
-        map.layers().rev().filter(|l| crate::rescue::shows_layer(l)).filter(|l| !left_out(capturing, l.namespace())).filter_map(|l| map.layer_geometry(l).map(|g| (l.clone(), g.loc))).collect()
+        map
+            .layers()
+            .rev()
+            .filter(|l| crate::rescue::shows_layer(l))
+            .filter(|l| !left_out(capturing, l.namespace()))
+            .filter_map(|l| crate::shell::layer_frame(output, &map, l).map(|g| (l.clone(), g.rect.loc)))
+            .collect()
     };
     let mut out = Vec::new();
     // A surface alone (`tree`): the Overlay layer's with its menus below.
-    let tree = |renderer: &mut R, out: &mut Vec<_>, surface: &WlSurface, at: Point<i32, Logical>| {
-        let elements: Vec<WaylandSurfaceRenderElement<R>> = render_elements_from_surface_tree(renderer, surface, at.to_physical_precise_round(scale), scale, 1.0, Kind::Unspecified);
+    let tree = |renderer: &mut R, out: &mut Vec<_>, surface: &WlSurface, at: Point<f64, Logical>| {
+        let elements: Vec<WaylandSurfaceRenderElement<R>> = render_elements_from_surface_tree(renderer, surface, at.to_physical(scale).to_i32_round(), scale, 1.0, Kind::Unspecified);
         out.extend(elements.into_iter().map(|e| OutputRenderElements::Space(SpaceRenderElements::Surface(e))));
     };
     let t = std::time::Instant::now();
@@ -315,7 +321,7 @@ where
     // (Astra's review, 2026-11-28).
     for (l, at) in layers.iter().filter(|(l, _)| l.layer() == Layer::Overlay) {
         let start = std::time::Instant::now();
-        let location = at.to_physical_precise_round(scale);
+        let location = at.to_physical(scale).to_i32_round();
         for (popup, offset) in smithay::desktop::PopupManager::popups_for_surface(l.wl_surface()) {
             let from = (offset - popup.geometry().loc).to_f64().to_physical(scale).to_i32_round();
             let elements: Vec<WaylandSurfaceRenderElement<R>> = render_elements_from_surface_tree(renderer, popup.wl_surface(), location + from, scale, 1.0, Kind::Unspecified);
@@ -334,7 +340,7 @@ where
         tree(renderer, &mut out, &menu, at);
         // Its shadow, under it (`shell::shadow`), as a window's menu has.
         if let Some(shown) = crate::shell::shadow::casts(&menu) {
-            let rect = Rectangle::new((at + shown.loc).to_physical_precise_round(scale), shown.size.to_physical_precise_round(scale));
+            let rect = Rectangle::new((at + shown.loc.to_f64()).to_physical(scale).to_i32_round(), shown.size.to_physical_precise_round(scale));
             let shadow = crate::shell::shadow::elements(renderer, &menu, rect, scale, 1.0);
             out.extend(shadow.into_iter().map(|e| OutputRenderElements::Space(SpaceRenderElements::Element(Wrap::from(crate::shell::WindowRenderElement::Tab(e))))));
         }
@@ -1091,14 +1097,19 @@ where
 {
     let scale = output.current_scale().fractional_scale();
     let Some(region) = space.output_geometry(output) else { return Vec::new() };
-    let layers: Vec<(LayerSurface, Point<i32, Logical>)> = {
+    let layers: Vec<(LayerSurface, Point<f64, Logical>)> = {
         let map = layer_map_for_output(output);
-        map.layers().rev().filter(|l| !olo_protocol::recording::only_on_the_screen(l.namespace())).filter_map(|l| map.layer_geometry(l).map(|g| (l.clone(), g.loc))).collect()
+        map
+            .layers()
+            .rev()
+            .filter(|l| !olo_protocol::recording::only_on_the_screen(l.namespace()))
+            .filter_map(|l| crate::shell::layer_frame(output, &map, l).map(|g| (l.clone(), g.rect.loc)))
+            .collect()
     };
     let mut out: Vec<OutputRenderElements<R, WindowRenderElement<R>>> = Vec::new();
     let surfaces = |renderer: &mut R, out: &mut Vec<_>, of: &[Layer]| {
         for (l, at) in layers.iter().filter(|(l, _)| of.contains(&l.layer())) {
-            let elements: Vec<WaylandSurfaceRenderElement<R>> = render_elements_from_surface_tree(renderer, l.wl_surface(), at.to_physical_precise_round(scale), scale, 1.0, Kind::Unspecified);
+            let elements: Vec<WaylandSurfaceRenderElement<R>> = render_elements_from_surface_tree(renderer, l.wl_surface(), at.to_physical(scale).to_i32_round(), scale, 1.0, Kind::Unspecified);
             out.extend(elements.into_iter().map(|e| OutputRenderElements::Space(SpaceRenderElements::Surface(e))));
         }
     };

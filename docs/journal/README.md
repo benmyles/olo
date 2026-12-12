@@ -6,6 +6,18 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-12
 
+### Deskbar’s bottom bevel
+
+*14:28* — At 1.5×, a 1600-pixel screen rounds to 1067 points. That put the bottom line of the Deskbar tile one pixel off screen (above). Counting back from the physical edge keeps the line visible (below). Both tiles are enlarged four times.
+
+![Deskbar’s bottom bevel](2026-12-12/142800-deskbar-s-bottom-bevel.png)
+
+### Level buttons under Armada’s lists
+
+*14:28* — Above, Show sat two pixels lower than Dismiss Item when Status folded into the Section menu. Below, the two buttons and the count of hidden agents share a baseline. Both rows are enlarged three times.
+
+![Level buttons under Armada’s lists](2026-12-12/142800-level-buttons-under-armada-s-lists.png)
+
 ### More room for counts in Agent Armada
 
 *12:45* — The Agent tab shows one agent waiting for help. Status shows 108 decisions. Both counts now have three points above and below the digits, as does the count beside Amber in the project menu.

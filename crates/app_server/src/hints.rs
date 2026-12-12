@@ -780,14 +780,15 @@ impl<B: Backend + 'static> AnvilState<B> {
             let map = layer_map_for_output(output);
             // Deskbar, the desktop's icons, notifications…
             for l in map.layers() {
-                let Some(g) = map.layer_geometry(l) else { continue };
+                let Some(g) = crate::shell::layer_frame(output, &map, l) else { continue };
                 let shown = with_states(l.wl_surface(), |states| surface_primary_scanout_output(l.wl_surface(), states)).is_some();
                 if !shown {
                     continue;
                 }
                 let Some(client) = self.display_handle.get_client(l.wl_surface().id()).ok() else { continue };
                 let Some(pid) = crate::state::client_pid(&client, &self.display_handle) else { continue };
-                let rect = Rect { x: (geo.loc.x + g.loc.x) as f64, y: (geo.loc.y + g.loc.y) as f64, w: g.size.w as f64, h: g.size.h as f64 };
+                let at = geo.loc.to_f64() + g.rect.loc;
+                let rect = Rect { x: at.x, y: at.y, w: g.size.w as f64, h: g.size.h as f64 };
                 let what = What::Layer { namespace: l.namespace().to_owned(), rect };
                 places.push((Place { pid: pid as u32, id: Some(l.wl_surface().id().protocol_id()), what }, Some(l.wl_surface().clone())));
             }

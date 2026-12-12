@@ -1018,7 +1018,11 @@ impl<BackendData: Backend> AnvilState<BackendData> {
                 let front = |layer, kind| {
                     let at = location - output_geo.loc.to_f64();
                     let layers = layer_map_for_output(output);
-                    layers.layers_on(layer).rev().find(|l| crate::rescue::shows_layer(l) && layers.layer_geometry(l).is_some_and(|g| l.surface_under(at - g.loc.to_f64(), kind).is_some())).cloned()
+                    layers
+                        .layers_on(layer)
+                        .rev()
+                        .find(|l| crate::rescue::shows_layer(l) && crate::shell::layer_frame(output, &layers, l).is_some_and(|g| l.surface_under(g.local(at), kind).is_some()))
+                        .cloned()
                 };
                 // One that takes the keyboard gets it; one that never does
                 // (Deskbar) leaves it where it is: a click on Deskbar went
@@ -1053,10 +1057,15 @@ impl<BackendData: Backend> AnvilState<BackendData> {
                 let output_geo = self.space.output_geometry(output).unwrap();
                 let layers = layer_map_for_output(output);
                 let at = location - output_geo.loc.to_f64();
-                let under = |layer| layers.layers_on(layer).rev().find(|l| crate::rescue::shows_layer(l) && layers.layer_geometry(l).is_some_and(|g| g.to_f64().contains(at)));
-                if let Some(layer) = under(WlrLayer::Bottom).or_else(|| under(WlrLayer::Background))
+                let under = |layer| {
+                    layers.layers_on(layer).rev().filter(|l| crate::rescue::shows_layer(l)).find_map(|l| {
+                        let g = crate::shell::layer_frame(output, &layers, l)?;
+                        g.rect.contains(at).then(|| (l, g.local(at)))
+                    })
+                };
+                if let Some((layer, local)) = under(WlrLayer::Bottom).or_else(|| under(WlrLayer::Background))
                     && layer.can_receive_keyboard_focus()
-                    && let Some((_, _)) = layer.surface_under(location - output_geo.loc.to_f64() - layers.layer_geometry(layer).unwrap().loc.to_f64(), WindowSurfaceType::ALL)
+                    && layer.surface_under(local, WindowSurfaceType::ALL).is_some()
                 {
                     keyboard.set_focus(self, Some(layer.clone().into()), serial);
                     return;
@@ -1139,15 +1148,15 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             let kind = if layer == WlrLayer::Overlay { WindowSurfaceType::ALL } else { WindowSurfaceType::ALL - WindowSurfaceType::POPUP };
             let at = pos - output_geo.loc.to_f64();
             layers.layers_on(layer).rev().filter(|l| crate::rescue::shows_layer(l)).find_map(|l| {
-                let layer_loc = layers.layer_geometry(l)?.loc;
-                l.surface_under(at - layer_loc.to_f64(), kind).map(|(surface, loc)| (PointerFocusTarget::from(surface), loc + layer_loc + output_geo.loc))
+                let local = crate::shell::layer_frame(output, &layers, l)?.local(at);
+                l.surface_under(local, kind).map(|(surface, loc)| (PointerFocusTarget::from(surface), pos - local + loc.to_f64()))
             })
         };
 
         // The overview out: only what is over it (Deskbar) takes the
         // pointer; windows and the desktop under it don't.
         if self.overview.as_ref().is_some_and(|o| !o.leaving()) {
-            return layer_under(WlrLayer::Overlay).or(menu).or_else(|| layer_under(WlrLayer::Top)).map(|(s, l)| (s, l.to_f64()));
+            return layer_under(WlrLayer::Overlay).or(menu).or_else(|| layer_under(WlrLayer::Top));
         }
         let mut under = None;
         // (In Rescue a full-screen window is put away with the rest.)
@@ -1166,16 +1175,16 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         } else if let Some(focus) = layer_under(WlrLayer::Overlay)
             .or(menu)
             // A window's menus, drawn over Deskbar (`menu_elements`).
-            .or_else(|| self.window_menu_under(pos))
+            .or_else(|| self.window_menu_under(pos).map(|(s, l)| (s, l.to_f64())))
             .or_else(|| layer_under(WlrLayer::Top))
         {
-            under = Some(focus)
+            return Some(focus);
         } else if let Some(focus) =
             self.window_under(pos).and_then(|(window, loc)| window.surface_under(pos - loc.to_f64(), WindowSurfaceType::ALL).map(|(surface, surf_loc)| (surface, surf_loc + loc)))
         {
             under = Some(focus);
         } else if let Some(focus) = layer_under(WlrLayer::Bottom).or_else(|| layer_under(WlrLayer::Background)) {
-            under = Some(focus)
+            return Some(focus);
         };
         under.map(|(s, l)| (s, l.to_f64()))
     }
@@ -1206,9 +1215,12 @@ impl<BackendData: Backend> AnvilState<BackendData> {
     /// The surface of a layer surface's menu at `pos` (global), Deskbar's
     /// or the desktop's, and where it is (`shell::layer_menus`). Takes
     /// `output`'s layer map.
-    fn layer_menu_under(&self, output: &smithay::output::Output, pos: Point<f64, Logical>) -> Option<(smithay::reexports::wayland_server::protocol::wl_surface::WlSurface, Point<i32, Logical>)> {
-        let origin = self.space.output_geometry(output)?.loc;
-        crate::shell::layer_menus(output, &crate::shell::MENU_LAYERS).into_iter().find_map(|(menu, at)| under_from_surface_tree(&menu, pos, origin + at, WindowSurfaceType::ALL))
+    fn layer_menu_under(&self, output: &smithay::output::Output, pos: Point<f64, Logical>) -> Option<(smithay::reexports::wayland_server::protocol::wl_surface::WlSurface, Point<f64, Logical>)> {
+        let origin = self.space.output_geometry(output)?.loc.to_f64();
+        crate::shell::layer_menus(output, &crate::shell::MENU_LAYERS).into_iter().find_map(|(menu, at)| {
+            let start = origin + at;
+            under_from_surface_tree(&menu, pos - start, (0, 0), WindowSurfaceType::ALL).map(|(s, loc)| (s, start + loc.to_f64()))
+        })
     }
 
     fn on_pointer_axis<B: InputBackend>(&mut self, evt: B::PointerAxisEvent) {
