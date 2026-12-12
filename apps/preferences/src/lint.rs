@@ -222,7 +222,7 @@ fn ui_lint_terminal_appearance() {
     settings.terminal.font_family = names.iter().max_by_key(|name| name.len()).cloned().unwrap_or_default();
     settings.terminal.font_weight = olo_protocol::TermFontWeight::Medium;
     settings.terminal.look.text_size = 18.0;
-    let styles = olo_kit::text_system().font_styles(&settings.terminal.font_family).unwrap();
+    let styles = olo_kit::text_system().monospaced_font_styles(&settings.terminal.font_family).unwrap();
     let family = settings.terminal.font_family.clone();
     crate::set_for_tests(Prefs { settings: Some(settings.clone()), fonts: Some(Ok(names.into())), font_styles: [(family, Ok(std::sync::Arc::new(styles)))].into(), ..fresh_prefs() });
     let (w, h) = crate::terminal::SIZE;

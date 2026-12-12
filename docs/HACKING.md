@@ -22612,7 +22612,7 @@ panes"). Appearance ▸ Font selects an installed monospaced family for
 every open terminal. The first choice keeps Olo's default monospaced
 font. Style lists only that family's upright faces and named variable
 instances, using their names from the font files, as BeOS's
-`get_font_style` does. `TextSystem::font_styles()` reads the subfamily
+`get_font_style` does. `TextSystem::monospaced_font_styles()` reads the subfamily
 names, weights and named-instance coordinates in Rust. A `Font`'s
 `face_style` selects that exact face or instance, including width axes;
 numeric weight alone cannot identify distinct styles at the same weight.

@@ -851,7 +851,7 @@ vanished.
 
 **Controls** (`olo_kit::widgets`), each a builder that's an element:
 
-For a font-family style picker, call `text_system().font_styles(family)`
+For a font-family style picker, call `text_system().monospaced_font_styles(family)`
 on a worker. It returns the upright faces and named variable instances
 declared by the font files. `catalog.select(name, legacy_weight)` resolves
 the selected and next heavier style, including a missing-style fallback;

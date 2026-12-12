@@ -145,10 +145,10 @@ impl TextSystem {
         self.platform_text_system.monospaced_font_names()
     }
 
-    /// Upright faces and named variable instances, read from font files.
+    /// Fixed-width upright faces and named instances of a monospaced family.
     /// Call on a worker; names are the font's own, not translated labels.
-    pub fn font_styles(&self, family: &str) -> Result<FontFamilyStyles> {
-        self.platform_text_system.font_styles(family)
+    pub fn monospaced_font_styles(&self, family: &str) -> Result<FontFamilyStyles> {
+        self.platform_text_system.monospaced_font_styles(family)
     }
 
     /// Add a font's data to the text system.

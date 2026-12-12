@@ -1544,6 +1544,10 @@ impl Terminal {
     fn set_text_size(&mut self, cx: &mut Cx, size: f32) {
         self.settings.text_size = size;
         self.settings.save();
+        self.refit_grid(cx);
+    }
+
+    fn refit_grid(&mut self, cx: &mut Cx) {
         self.metrics = None;
         // Keep each window's grid size: resize the windows to fit. Not
         // those away (another workspace, hidden): they draw nothing till
@@ -1560,14 +1564,15 @@ impl Terminal {
     fn set_font(&mut self, cx: &mut Cx, choice: FontChoice) {
         let FontChoice { family, weight, style, fonts: font } = choice;
         let changed = self.settings.font_family != family || self.settings.font_weight != weight || self.settings.font_style != style;
-        self.settings.font_family = family;
-        self.settings.font_weight = weight;
-        self.settings.font_style = style;
+        if changed {
+            self.settings.font_family = family;
+            self.settings.font_weight = weight;
+            self.settings.font_style = style;
+            self.settings.save();
+        }
         if self.font != font {
             self.font = font;
-            self.set_text_size(cx, self.settings.text_size);
-        } else if changed {
-            self.settings.save();
+            self.refit_grid(cx);
         }
     }
 
@@ -3849,7 +3854,7 @@ fn main() {
             closing_as: HashMap::new(),
             detaching_as: None,
             settings: Settings::load(),
-            font: view::Fonts { normal: style::mono_font(FontWeight::NORMAL), bold: style::mono_font(FontWeight::NORMAL) },
+            font: view::Fonts::default(),
             metrics: None,
             look: look.clone(),
             search: find::Search::default(),
@@ -3927,19 +3932,12 @@ fn main() {
                     let mut catalogs = font_styles.borrow_mut();
                     let requested = if family.is_empty() { style::MONO_FONT } else { &family };
                     if !catalogs.contains_key(requested) {
-                        catalogs.insert(requested.to_owned(), text.font_styles(requested).map_err(|error| error.to_string())?);
+                        catalogs.insert(requested.to_owned(), text.monospaced_font_styles(requested).map_err(|error| error.to_string())?);
                     }
-                    let requested = if catalogs[requested].styles.is_empty() && requested != style::MONO_FONT {
-                        tracing::warn!("Terminal font '{family}' has no upright styles; using {}", style::MONO_FONT);
-                        style::MONO_FONT
-                    } else {
-                        requested
+                    let Some(selected) = catalogs[requested].select(&selected_style, FontWeight(weight as u16 as f32)) else {
+                        tracing::warn!("Terminal needs a fixed-width font. Using {} in place of '{requested}'.", style::MONO_FONT);
+                        return Ok(view::Fonts::default());
                     };
-                    if !catalogs.contains_key(requested) {
-                        catalogs.insert(requested.to_owned(), text.font_styles(requested).map_err(|error| error.to_string())?);
-                    }
-                    let catalog = &catalogs[requested];
-                    let selected = catalog.select(&selected_style, FontWeight(weight as u16 as f32)).ok_or_else(|| format!("no upright styles for {requested}"))?;
                     if selected.missing {
                         tracing::warn!("Terminal style '{selected_style}' is missing; using {}", selected.normal.name);
                     }
@@ -3949,8 +3947,7 @@ fn main() {
                     Ok(fonts) => fonts,
                     Err(error) => {
                         tracing::error!("couldn't prepare Terminal font: {error}");
-                        let normal = style::mono_font(FontWeight::NORMAL);
-                        view::Fonts { bold: normal.clone(), normal }
+                        view::Fonts::default()
                     }
                 };
                 for font in [&fonts.normal, &fonts.bold] {

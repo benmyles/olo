@@ -203,6 +203,34 @@ struct DeclaredStyle {
     variations: Vec<(skrifa::Tag, f32)>,
 }
 
+// Noto Sans Mono leaves the fixed-pitch flag unset. Check the advances
+// Terminal actually uses, including each named instance's width axis.
+fn fixed_width(font: &FontRef<'_>, location: &Location) -> bool {
+    let metrics = GlyphMetrics::new(font, Ppem::unscaled(), location);
+    let charmap = font.charmap();
+    let mut advance = None;
+    for ch in ' '..='~' {
+        let Some(width) = charmap.map(ch).and_then(|glyph| metrics.advance_width(glyph)) else {
+            return false;
+        };
+        if !width.is_finite() || width <= 0.0 || (width - *advance.get_or_insert(width)).abs() > 0.01 {
+            return false;
+        }
+    }
+    true
+}
+
+fn regular_key((i, face): &(usize, &fontdb::FaceInfo)) -> (usize, bool, u16) {
+    (*i, face.style != fontdb::Style::Normal, face.weight.0.abs_diff(400))
+}
+
+fn regular_is_mono(db: &fontdb::Database, face: &fontdb::FaceInfo) -> bool {
+    face.style == fontdb::Style::Normal
+        && db.with_face_data(face.id, |bytes, index| {
+            FontRef::from_index(bytes, index).is_ok_and(|font| fixed_width(&font, &font.axes().location([(WGHT, 400.0)])))
+        }).unwrap_or(false)
+}
+
 fn declared_styles(font: &FontRef<'_>) -> Vec<DeclaredStyle> {
     use skrifa::string::StringId;
     let axes = font.axes();
@@ -314,7 +342,7 @@ impl PlatformTextSystem for OloTextSystem {
             std::iter::once(state.own.clone()).chain(state.system.iter().cloned()).collect()
         };
         let mut faces: Vec<_> = databases.iter().enumerate().flat_map(|(i, db)| db.faces().map(move |face| (i, face))).collect();
-        faces.sort_by_key(|(i, face)| (*i, face.style != fontdb::Style::Normal, face.weight.0.abs_diff(400)));
+        faces.sort_by_key(regular_key);
         let mut seen = FxHashSet::default();
         let mut names = Vec::new();
         for (i, face) in faces {
@@ -323,59 +351,40 @@ impl PlatformTextSystem for OloTextSystem {
             };
             // Choose the regular face before filtering. A fixed-width
             // bold or italic face must not qualify a proportional family.
-            if !seen.insert(family) || face.style != fontdb::Style::Normal {
-                continue;
-            }
-            let checked = databases[i].with_face_data(face.id, |data, index| -> Result<bool> {
-                let font = FontRef::from_index(data, index).context("font tables")?;
-                let location = font.axes().location([(WGHT, 400.0)]);
-                let metrics = GlyphMetrics::new(&font, Ppem::unscaled(), &location);
-                let charmap = font.charmap();
-                // Noto Sans Mono leaves post's fixed-pitch flag unset.
-                // Actual advances must decide, even when the flag is set.
-                let mut advance: Option<f32> = None;
-                for ch in ' '..='~' {
-                    let width = match charmap.map(ch).and_then(|glyph| metrics.advance_width(glyph)) {
-                        Some(width) if width.is_finite() && width > 0.0 => width,
-                        _ => return Ok(false),
-                    };
-                    if advance.is_some_and(|first| (first - width).abs() > 0.01) {
-                        return Ok(false);
-                    }
-                    advance = Some(width);
-                }
-                Ok(true)
-            });
-            match checked {
-                Some(Ok(true)) => names.push(family.clone()),
-                Some(Ok(false)) => {}
-                Some(Err(error)) => tracing::warn!("couldn't inspect font {family}: {error}"),
-                None => tracing::warn!("couldn't read font {family}"),
+            if seen.insert(family) && regular_is_mono(&databases[i], face) {
+                names.push(family.clone());
             }
         }
         names.sort();
         names
     }
 
-    fn font_styles(&self, family: &str) -> Result<crate::FontFamilyStyles> {
+    fn monospaced_font_styles(&self, family: &str) -> Result<crate::FontFamilyStyles> {
         self.preload_system_fonts();
         let databases: Vec<_> = {
             let state = self.0.read();
             std::iter::once(state.own.clone()).chain(state.system.iter().cloned()).collect()
         };
+        // A saved setting can name a family the picker would reject.
+        // Inspect only that family, in the same order as find_style.
+        let faces: Vec<_> = databases.iter().enumerate().flat_map(|(i, db)| {
+            db.faces().filter(|face| face.families.iter().any(|(name, _)| name == family)).map(move |face| (i, face))
+        }).collect();
         let mut styles = Vec::new();
+        if !faces.iter().copied().min_by_key(regular_key).is_some_and(|(i, face)| regular_is_mono(&databases[i], face)) {
+            return Ok(crate::FontFamilyStyles { family: family.into(), styles });
+        }
         let mut seen = FxHashSet::default();
-        for (i, db) in databases.iter().enumerate() {
-            for face in db.faces().filter(|face| face.families.iter().any(|(name, _)| name == family)) {
-                let source = {
-                    let mut state = FontAccess(self.0.write());
-                    let index = state.source(i != 0, face.id).with_context(|| format!("couldn't read font {family}"))?;
-                    state.sources[index].clone()
-                };
-                for style in source.declared() {
-                    if seen.insert(style.face.name.clone()) {
-                        styles.push(style.face.clone());
-                    }
+        for (i, face) in faces {
+            let source = {
+                let mut state = FontAccess(self.0.write());
+                let index = state.source(i != 0, face.id).with_context(|| format!("couldn't read font {family}"))?;
+                state.sources[index].clone()
+            };
+            let font = source.font().context("font tables")?;
+            for style in source.declared() {
+                if seen.insert(style.face.name.clone()) && fixed_width(&font, &font.axes().location(style.variations.iter().copied())) {
+                    styles.push(style.face.clone());
                 }
             }
         }
@@ -1349,6 +1358,8 @@ mod tests {
         let proportional = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/fonts/NotoSans[wght].ttf")).unwrap();
         let system = font_catalog(vec![mono, proportional]);
         assert_eq!(system.monospaced_font_names(), ["Noto Sans Mono"]);
+        assert!(system.monospaced_font_styles("Noto Sans").unwrap().styles.is_empty(), "a saved proportional family must not reach Terminal");
+        assert!(system.monospaced_font_styles("Gone").unwrap().styles.is_empty());
     }
 
     #[test]
@@ -1362,12 +1373,38 @@ mod tests {
     }
 
     #[test]
+    fn a_fixed_width_family_can_have_a_proportional_style() {
+        // Give the two bundled fonts the same family name and give the
+        // proportional face one style name of its own.
+        let mut mono = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/fonts/NotoSansMono[wght].ttf")).unwrap();
+        let mut proportional = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/fonts/NotoSans[wght].ttf")).unwrap();
+        let names = mono[12..].chunks_exact(16).find(|entry| &entry[..4] == b"name").unwrap();
+        let offset = u32::from_be_bytes(names[8..12].try_into().unwrap()) as usize;
+        let family = mono[offset + 6..].chunks_exact_mut(12).find(|record| record[6..8] == 1u16.to_be_bytes()).unwrap();
+        family[8..10].copy_from_slice(&(2 * "Noto Sans".len() as u16).to_be_bytes());
+        let encoded = |name: &str| name.encode_utf16().flat_map(u16::to_be_bytes).collect::<Vec<_>>();
+        let medium = encoded("Medium");
+        let at = proportional.windows(medium.len()).position(|bytes| bytes == medium).unwrap();
+        proportional[at..at + medium.len()].copy_from_slice(&encoded("Narrow"));
+
+        let system = font_catalog(vec![mono, proportional]);
+        assert_eq!(system.monospaced_font_names(), ["Noto Sans"]);
+        let mut narrow = crate::font("Noto Sans");
+        narrow.face_style = Some("Narrow".into());
+        system.font_id(&narrow).expect("the proportional style exists");
+        let catalog = system.monospaced_font_styles("Noto Sans").unwrap();
+        assert!(catalog.select("Narrow", crate::FontWeight::NORMAL).unwrap().missing);
+        let regular = catalog.select("Regular", crate::FontWeight::NORMAL).unwrap();
+        assert_eq!(regular.bold.name, "Medium");
+    }
+
+    #[test]
     fn font_styles_use_declared_instances_and_next_heavier_face() {
         let mono = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/fonts/NotoSansMono[wght].ttf")).unwrap();
         let italic = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/fonts/NotoSans-Italic[wght].ttf")).unwrap();
         let system = font_catalog(vec![mono, italic]);
-        assert!(system.font_styles("Noto Sans").unwrap().styles.is_empty(), "italic instances aren't upright styles");
-        let catalog = system.font_styles("Noto Sans Mono").unwrap();
+        assert!(system.monospaced_font_styles("Noto Sans").unwrap().styles.is_empty(), "italic instances aren't upright styles");
+        let catalog = system.monospaced_font_styles("Noto Sans Mono").unwrap();
         let medium = catalog.select("Medium", crate::FontWeight::NORMAL).unwrap();
         assert!(!medium.missing);
         assert_eq!(medium.normal.weight, crate::FontWeight(500.0));
@@ -1412,7 +1449,7 @@ mod tests {
         let fvar = data[12..].chunks_exact(16).position(|r| &r[..4] == b"fvar").unwrap();
         data[12 + fvar * 16..16 + fvar * 16].copy_from_slice(b"xvar");
         let system = font_catalog(vec![data]);
-        let catalog = system.font_styles("Noto Sans Mono").unwrap();
+        let catalog = system.monospaced_font_styles("Noto Sans Mono").unwrap();
         assert_eq!(catalog.styles.iter().map(|s| (s.name.as_str(), s.weight)).collect::<Vec<_>>(), [("Medium", crate::FontWeight(500.0))]);
         let selected = catalog.select("Removed style", crate::FontWeight::NORMAL).unwrap();
         assert!(selected.missing);

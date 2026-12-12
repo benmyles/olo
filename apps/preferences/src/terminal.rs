@@ -136,7 +136,7 @@ fn font_style(ui: &mut Ui, divider: f32, family: &str, fonts_loaded: bool) {
             let worker_proxy = proxy.clone();
             let worker_family = family.clone();
             if let Err(error) = std::thread::Builder::new().name("font-styles".into()).spawn(move || {
-                let styles = olo_kit::text_system().font_styles(&worker_family).map(std::sync::Arc::new).map_err(|error| {
+                let styles = olo_kit::text_system().monospaced_font_styles(&worker_family).map(std::sync::Arc::new).map_err(|error| {
                     tracing::warn!("couldn't load font styles: {error}");
                     error.to_string()
                 });
