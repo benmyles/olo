@@ -13,6 +13,83 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 18:01 UTC, 2026-12-12: The layout check reads Section after a pointer move that changes nothing (LINT-SECTION-HANG)
+
+- The push was held by three failed runs of our own layout check, at
+  Armada's File Manager and Remove Agent in a vertical third. The fault
+  was in the tool: after moving the pointer onto the Section pop-up's
+  arrow it waited for a new picture, and when Section was already under
+  the pointer the move changed nothing on screen, so no picture came.
+  The window was drawing normally.
+- `section_pages` in `tools/dev/ui-lint` now reads the tree the window
+  returns after it has handled the move and checks the field there. The
+  picture wait stays for screenshots, where a review comes first.
+- The two tree replies print the same f32 width at different precision
+  (117.33334 and 117.33334350585938 for the English field at 1.5×), so
+  the driver reads both at the kit's precision before comparing.
+- Checked: I read both versions of the fix whole. The folded self-test
+  fails for a driver that waits for a frame and for one that rejects the
+  unchanged field, then passes 9 of 9. On a build of the gathered work,
+  Remove Agent and File Manager ran in every tile in German and English,
+  three times with and three without every pointer move reported: 24
+  runs, no errors.
+
+### 18:01 UTC, 2026-12-12: olo-session no longer dies when requests reach its services socket (SESSION-SIGIO)
+
+- Found while testing pull request #47: olo-session was killed by SIGIO
+  during a reload, and then in an ordinary session too, five times of
+  five, when several list requests reached its services socket at once.
+- Cause: the priority lookup at start opened the system bus, which
+  starts worker threads, before the session blocked its signals. Those
+  threads had an empty mask, the services socket raises SIGIO for the
+  whole process, and a worker that took it ended the session.
+- The session now blocks its signals before anything can start a thread.
+  The services listener and its accepted streams are the only users of
+  process-wide SIGIO in the session.
+- Checked: I read the diff whole. A new test starts the real session
+  with a stand-in window server, asks for the services list after the
+  old server has acknowledged TERM, and checks that every thread of the
+  session has the signals blocked and that the reply names the
+  replacement server. It failed on the old code with signal 29 and two
+  exposed threads.
+
+### 18:01 UTC, 2026-12-12: The Palette offers the six focus commands with no window in front (PALETTE-FOCUS-NO-WINDOW)
+
+- With no window focused the compositor's focus keys still work (a
+  direction searches from the middle of the active display; Next and
+  Previous focus the first tile when two or more are tiled), but the
+  Palette disabled Focus and Swap alike. `ShortcutInfo::acts_on_window`
+  now leaves the six focus commands out of the window requirement; the
+  six tile swaps stay off, and so does Swap with the previous main
+  window.
+- Checked: I read the diff and its picture. A test names all twelve ids;
+  it failed both ways round before the change settled. In a headless
+  session with no windows the six focus rows were enabled and the swaps
+  disabled; on two displays, with focus cleared on the empty one, "Focus
+  the window to the left" focused the window on the other.
+
+### 18:01 UTC, 2026-12-12: A working Codex agent reads Working from its screen alone (CODEX-QUEUED-IDLE)
+
+- In Codex's views the rule above the input field stopped
+  `codex_at_work`, so the screen read Idle while Codex was working and
+  the engine had to correct it from the conversation record. The reader
+  now treats Codex's queue edit hint directly above the field's upper
+  rule as work. A screen that only quotes the hint higher up still reads
+  Idle.
+- Checked: I read the diff whole. Stand-in screens only; red before the
+  change.
+
+### 18:01 UTC, 2026-12-12: olo-protocol's tests keep to folders of their own (PROTOCOL-TESTS-VARTMP)
+
+- Two notification tests and the performance migration test made folders
+  under `/var/tmp` named by process id, and the update settings test
+  removed such a folder before making it, so a stale one from another
+  run could be deleted. All four use `tools/dev/test_dir.rs` now. Test
+  only.
+- Checked: I read the diff whole. The crate's tests pass under stay-home
+  with no redirect, and a file placed under the old name survives the
+  new test.
+
 ### 17:19 UTC, 2026-12-12: Outside pull request #42: cameras that send NV12, and a key for each camera
 
 - The recording's camera bubble and inset can use a camera that offers
@@ -197,7 +274,7 @@ something nobody here has is in "Blocked", with what it waits for.
   network mounts are out of the automatic index. Left, queued below:
   Disk Backup, Find and Rex's move repair near such mounts.
 
-### 15:59 UTC, 2026-12-12: Tab Bundles, stage 1: parts 1 to 5c of 8 (request 185)
+### 15:59 UTC, 2026-12-12: Tab Bundles, stage 1: parts 1 to 6b of 8 (request 185)
 
 - Ben's request 185: put a group's tabs away in a list. Stage 1 is the
   server's part. Nothing of it shows to a person until all eight parts
@@ -234,8 +311,21 @@ something nobody here has is in "Blocked", with what it waits for.
   choice arrives, and a second menu or a changed frame cancels it. The
   palette has no bundle entry and gets counts and excluded app names
   only. A resize repaints the strip and panel at the new size.
-- Checked: I read every line of the seven parts and their pictures.
-  Left: parts 6 to 8.
+- Part 6a: typing in the panel filters the permitted names and apps.
+  While the worker redraws, the frame keeps the previous picture only if
+  the group and bundle have the same members and every old row still has
+  the same permitted text; sharing, a change of group or an input grab
+  drops it, and presses wait for the new picture.
+- Part 6b: Shift with the arrows, Home, End or a page key checks a
+  range, and Shift-click extends it to a row. The range follows its
+  anchor by window id and gives back earlier checks when it shrinks. The
+  footer shows how many are selected and, where both fit, how many
+  match. Pressing the scroll bar no longer blanks the list: for painting
+  only, the panel's own left press on its decoration keeps the previous
+  picture, and commands still wait for the button to come up. No screen
+  reader can read the panel through a client interface yet.
+- Checked: I read every line of the nine parts and their pictures. Left:
+  parts 7 and 8.
 
 ### 15:22 UTC, 2026-12-12: 1Password: Approve Without Asking answers the unlock action only (request 169)
 
@@ -17533,18 +17623,6 @@ spaces when another filter changes. Four tests, each failing on main
 
 ## Not started (highest priority first)
 
-- **The layout check's Section pop-up wait runs out with a window over
-  Armada's (LINT-SECTION-HANG, holds the push)**: in the gate on
-  2026-12-12 `section_pages` in `tools/dev/ui-lint` failed four times in
-  three runs with "the drawing hang guard expired before the frame
-  reached app_server" at a vertical third: Armada's File Manager
-  (English once, German once) and Armada's Remove Agent in German twice
-  in a row, the second time on a nearly idle run. Every ordinary
-  capture's same wait passed. Find whether the app commits no frame
-  after the hover, app_server sends no frame callback to a covered
-  surface, or the wait asks for a picture nothing will draw; a longer
-  guard is not a fix, and a window that really stops drawing is a
-  product fault. builder-23, in work.
 - **Deskbar and the desktop are gone after the only display leaves and
   returns (P1, outside pull request #47)**: with no display left,
   `move_auto_layers` returns before moving or closing any layer, and the
@@ -17593,23 +17671,53 @@ spaces when another filter changes. Four tests, each failing on main
   forget nothing, count a readable empty folder as read, and leave older
   records with no paths out of the count without deleting them.
   builder-20, after P2-BACKUP-MOUNTS.
-- **A Codex agent at work reads Idle from its screen alone
-  (CODEX-QUEUED-IDLE)**: in all four of Codex's views the upper rule
-  over the input field stops `codex_at_work`
-  (`crates/agent-screen/src/lib.rs:163`), so the screen reads Idle while
-  "Working" shows; the engine corrects it from the open turn in the
-  conversation record. Tests first (four views read Working from the
-  screen alone), then look for the edit hint directly above the field's
-  upper rule, keep the boundary for older output, and check an idle
-  screen that quotes the hint higher up still reads Idle. Stand-in only.
-  builder-18, in work.
-- **The palette offers no focus commands when no window is focused (P3,
-  PALETTE-FOCUS-NO-WINDOW)**: with nothing focused the compositor's keys
-  still act (directional focus searches from the active display's
-  centre; Next and Previous focus the first tile when two or more are
-  tiled), but Palette disables focus and swap alike. Offer the focus
-  commands then and keep swaps off. Seen with pull request #22, which
-  kept the old behaviour.
+- **"Swap with the previous main window" is offered with no window in
+  front (P3, PALETTE-SWAP-MAIN-NO-WINDOW)**: the key passes no window
+  (`input_handler.rs:597`) and `autotile.rs:3968` falls back to the
+  active display, so it can act with nothing focused, but the Palette
+  disables it with the floating group (`shortcuts.rs:847`). The Palette
+  should agree with the key. builder-18, in work.
+- **One folder-watch test can miss the file it waits for
+  (FV-WATCH-SWAP-RACE)**:
+  `watch::tests::a_folder_swapped_for_another_is_still_followed` in
+  `crates/folder-view/src/watch.rs` gave up after its 30 s wait in one
+  run under heavy load. Find whether the watcher can send Rescan before
+  the new folder is watched, and whether a window can miss a file that
+  way or only the test. builder-19, in work.
+- **The layout check's picture query refuses when nothing is owed
+  (LINT-PICTURE-READY-IDLE)**: `Stage::picture_ready` answers false
+  after an input that changed nothing, because the stage's answered
+  count moves only while a draw is held. Confirm a current picture once
+  the window has handled the input and owes no drawing; keep waiting on
+  queued input and outstanding draws. builder-23, after
+  P3-NOTICE-BUTTON.
+- **Doctor's post-quantum SSH drop-ins name algorithms the installed
+  OpenSSH lacks (P1, outside pull request #48)**: Ubuntu 26.04's OpenSSH
+  has no `mlkem1024nistp384-sha384` or `mlkem768nistp256-sha256`, so the
+  drop-in Doctor writes can stop ssh and sshd from starting. The pull
+  request filters the lists by what the installed programs report. In
+  integration with our own commits on top: a failed probe stops the
+  offer, the server's candidate is checked before it is written, and
+  the tests use stand-in programs. pr-agent-3.
+- **Doctor's older tests write under `/var/tmp` by process id
+  (DOCTOR-TESTS-VARTMP)**: about 24 tests in 13 files. Moved to
+  `tools/dev/test_dir.rs` as a test-only commit with pull request #48.
+  pr-agent-3.
+- **A failed in-place upgrade leaves SIGPIPE at its default
+  (UPGRADE-SIGPIPE-DEFAULT, P2)** (found 2026-12-12 in the signal
+  audit). Before exec the daemon (`apps/armadad/src/server.rs:671`,
+  `handoff.rs:349`), the kit (`crates/kit/src/upgrade.rs:446`) and the
+  session (`crates/session/src/lib.rs:1412`) set SIGPIPE to default for
+  the whole process. A thread writing to a closed pipe in that window
+  ends the daemon, and after an exec that fails the old process goes on
+  unprotected, so a later broken pipe (a cancelled clipboard transfer)
+  can end Deskbar, Tracker or the session. builder-16, PLAN first.
+- **A second reload can end the new window server before it saves
+  (APPSERVER-EARLY-TERM, P3)**: olo-app-server installs its TERM, INT
+  and HUP handlers (`state.rs:1945`) after the priority lookup, the
+  renderer and the IPC listener are up, so a TERM that arrives sooner
+  takes the default action and skips `save_layout`. Install them first.
+  After UPGRADE-SIGPIPE-DEFAULT.
 - **Tracker wraps `Archive.desktop` as `Archive.deskto` and `p`** (P3,
   seen with pull request #21): a name's last letter goes to a line of
   its own. Break before the extension or keep at least a few letters
