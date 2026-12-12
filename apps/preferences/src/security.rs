@@ -91,8 +91,25 @@ fn sign_in(ui: &mut Ui, st: &mut State) {
         touchid::ui(ui, &mut st.touchid);
         crate::face_unlock::ui(ui, &mut st.keys.face);
     });
-    let right = ui.collect(|ui| security_keys::ui(ui, &mut st.keys));
+    let right = ui.collect(|ui| {
+        security_keys::ui(ui, &mut st.keys);
+        screen_lock(ui);
+    });
     ui.add_columns(left, right);
+}
+
+/// Whether the screen locks by itself (idle, the screen saver, walking
+/// away, sleep). Never is for a device with no keyboard to unlock it with
+/// (a handheld), and says plainly what it gives up.
+fn screen_lock(ui: &mut Ui) {
+    let never = ui.s.security.never_lock_by_itself;
+    ui.bbox("Screen Lock", |ui| {
+        ui.radio("Lock by itself when idle or asleep", !never, |s| s.security.never_lock_by_itself = false);
+        ui.radio("Never lock by itself", never, |s| s.security.never_lock_by_itself = true);
+        // (Shown under Never whichever is chosen, as a problem once it is.)
+        let warning = "Anyone who picks up this computer can use it while it’s on.";
+        if never { ui.problem_note(warning) } else { ui.note(warning) }
+    });
 }
 
 fn passwords(ui: &mut Ui) {

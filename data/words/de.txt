@@ -1754,6 +1754,9 @@ Jeder im Tailnet
 Anyone who is identified
 Jeder, der identifiziert ist
 
+Anyone who picks up this computer can use it while it’s on.
+Wer diesen Computer in die Hand nimmt, kann ihn benutzen, solange er an ist.
+
 App
 App
 
@@ -9207,6 +9210,9 @@ Sperren nach
 Lock after idle for:
 Sperren nach Leerlauf von:
 
+Lock by itself when idle or asleep
+Von selbst sperren, wenn inaktiv oder im Ruhezustand
+
 Lock the Screen
 Bildschirm sperren
 
@@ -10265,6 +10271,9 @@ Nie gewarnt
 
 Never fade
 Nie verblassen
+
+Never lock by itself
+Nie von selbst sperren
 
 Never since the computer started
 Nie, seit der Computer gestartet ist
@@ -14845,6 +14854,9 @@ Wert {} von 2000
 
 Screen
 Bildschirm
+
+Screen Lock
+Bildschirmsperre
 
 Screen Recordings
 Bildschirmaufnahmen

@@ -1754,6 +1754,9 @@ Toute personne sur le tailnet
 Anyone who is identified
 Toute personne identifiée
 
+Anyone who picks up this computer can use it while it’s on.
+Quiconque prend cet ordinateur peut s’en servir tant qu’il est allumé.
+
 App
 App
 
@@ -9207,6 +9210,9 @@ Verrouiller après
 Lock after idle for:
 Verrouiller après inactivité de :
 
+Lock by itself when idle or asleep
+Verrouiller tout seul en cas d’inactivité ou de veille
+
 Lock the Screen
 Verrouiller l’écran
 
@@ -10265,6 +10271,9 @@ Jamais signalés
 
 Never fade
 Ne jamais estomper
+
+Never lock by itself
+Ne jamais verrouiller tout seul
 
 Never since the computer started
 Jamais depuis le démarrage de l’ordinateur
@@ -14845,6 +14854,9 @@ Score {} sur 2000
 
 Screen
 Écran
+
+Screen Lock
+Verrouillage de l’écran
 
 Screen Recordings
 Enregistrements d’écran

@@ -2153,6 +2153,13 @@ pub const AI_EFFORTS: &[(&str, &str)] = &[("low", "Low"), ("medium", "Medium"), 
 pub struct SecuritySettings {
     pub passwords: PasswordsSecurity,
     pub keys: SecurityKeySettings,
+    /// The screen never locks by itself: not when the computer is idle
+    /// (the displays turning off, the screen saver, the person walking
+    /// away), nor when it sleeps (the lid closing). For a device with no
+    /// keyboard to type the password on, such as a handheld; anyone who
+    /// picks it up can use it while it's on. Asked for, it still locks
+    /// (⌃⌘Q, the power button set to Lock, logind's Lock).
+    pub never_lock_by_itself: bool,
 }
 
 /// Security keys (a YubiKey): set up in Preferences ▸ Security, a touch

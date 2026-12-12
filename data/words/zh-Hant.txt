@@ -1747,6 +1747,9 @@ tailnet 上的任何人
 Anyone who is identified
 任何已驗證身分的人
 
+Anyone who picks up this computer can use it while it’s on.
+任何人拿起這部電腦，在它開著時都能使用。
+
 App
 應用程式
 
@@ -9160,6 +9163,9 @@ Lock after
 Lock after idle for:
 閒置多久後鎖定：
 
+Lock by itself when idle or asleep
+閒置或睡眠時自動鎖定
+
 Lock the Screen
 鎖定螢幕
 
@@ -10218,6 +10224,9 @@ Never Warned About
 
 Never fade
 不淡出
+
+Never lock by itself
+永不自動鎖定
 
 Never since the computer started
 開機以來從未發生
@@ -14790,6 +14799,9 @@ Score {} of 2000
 
 Screen
 螢幕
+
+Screen Lock
+螢幕鎖定
 
 Screen Recordings
 螢幕錄影
