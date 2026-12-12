@@ -4214,6 +4214,9 @@ No se pudo descargar {}
 Couldn’t fetch the file “{}”. {}
 No se pudo traer el archivo «{}». {}
 
+Couldn’t find the PAM module folder containing pam_unix.so.
+No se encontró la carpeta de módulos PAM que contiene pam_unix.so.
+
 Couldn’t forward the port
 No se pudo reenviar el puerto
 

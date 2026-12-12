@@ -1395,6 +1395,7 @@ Couldn’t delete it in 1Password. {}
 Couldn’t delete this vault from 1Password. {}
 Couldn’t download {}
 Couldn’t fetch the file “{}”. {}
+Couldn’t find the PAM module folder containing pam_unix.so.
 Couldn’t forward the port
 Couldn’t get a sign-in link: {}.
 Couldn’t install

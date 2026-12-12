@@ -4189,6 +4189,9 @@ Couldn’t download {}
 Couldn’t fetch the file “{}”. {}
 ファイル「{}」を取得できませんでした。{}
 
+Couldn’t find the PAM module folder containing pam_unix.so.
+pam_unix.so が入っている PAM モジュールフォルダが見つかりませんでした。
+
 Couldn’t forward the port
 ポートを転送できませんでした
 

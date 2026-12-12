@@ -4189,6 +4189,9 @@ Couldn’t download {}
 Couldn’t fetch the file “{}”. {}
 파일 ‘{}’을(를) 가져올 수 없습니다. {}
 
+Couldn’t find the PAM module folder containing pam_unix.so.
+pam_unix.so가 있는 PAM 모듈 폴더를 찾을 수 없습니다.
+
 Couldn’t forward the port
 포트를 포워딩할 수 없습니다
 

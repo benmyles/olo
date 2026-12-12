@@ -4214,6 +4214,9 @@ Impossible de télécharger {}
 Couldn’t fetch the file “{}”. {}
 Impossible de récupérer le fichier « {} ». {}
 
+Couldn’t find the PAM module folder containing pam_unix.so.
+Le dossier des modules PAM contenant pam_unix.so est introuvable.
+
 Couldn’t forward the port
 Impossible de rediriger le port
 

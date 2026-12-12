@@ -4214,6 +4214,9 @@ Couldn’t download {}
 Couldn’t fetch the file “{}”. {}
 फ़ाइल “{}” नहीं लाई जा सकी। {}
 
+Couldn’t find the PAM module folder containing pam_unix.so.
+pam_unix.so वाला PAM मॉड्यूल फ़ोल्डर नहीं मिला।
+
 Couldn’t forward the port
 पोर्ट फ़ॉरवर्ड नहीं हो सका
 

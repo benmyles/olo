@@ -4189,6 +4189,9 @@ Couldn’t download {}
 Couldn’t fetch the file “{}”. {}
 無法取得檔案「{}」。{}
 
+Couldn’t find the PAM module folder containing pam_unix.so.
+找不到含有 pam_unix.so 的 PAM 模組資料夾。
+
 Couldn’t forward the port
 無法轉送連接埠
 

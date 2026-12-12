@@ -4264,6 +4264,9 @@ Couldn’t download {}
 Couldn’t fetch the file “{}”. {}
 Не удалось получить файл «{}». {}
 
+Couldn’t find the PAM module folder containing pam_unix.so.
+Не удалось найти папку модулей PAM с файлом pam_unix.so.
+
 Couldn’t forward the port
 Не удалось перенаправить порт
 

@@ -51,16 +51,24 @@ struct Link {
 /// program, or in the tree it was built in (`share/olo/build-dir`). A
 /// package puts the module in `lib/olo` beside `bin` instead, keeping
 /// libraries out of `/usr/bin`.
-fn sources() -> Option<(PathBuf, PathBuf, PathBuf)> {
+fn service_dirs() -> Option<impl Iterator<Item = PathBuf>> {
     let exe = std::env::current_exe().ok()?;
     let exe = PathBuf::from(exe.to_string_lossy().trim_end_matches(" (deleted)"));
     let here = exe.parent()?.to_path_buf();
     let built = std::fs::read_to_string(here.join("../share/olo/build-dir")).ok().map(|s| PathBuf::from(s.trim()));
-    let (dir, pam) = [Some(here), built].into_iter().flatten().find_map(|d| {
+    Some([Some(here), built].into_iter().flatten().filter(|d| d.join("olo-faced").is_file()))
+}
+
+fn sources() -> Option<(PathBuf, PathBuf, PathBuf)> {
+    let (dir, pam) = service_dirs()?.find_map(|d| {
         let pam = [d.join("libpam_olo_face.so"), d.join("../lib/olo/libpam_olo_face.so")].into_iter().find(|p| p.is_file())?;
-        d.join("olo-faced").is_file().then_some((d, pam))
+        Some((d, pam))
     })?;
-    let models = olo_xdg::data_dirs().iter().map(|d| d.join("face")).chain(dir.ancestors().nth(2).map(|repo| repo.join("data/face"))).find(|m| m.join("sface.onnx").is_file())?;
+    let models = olo_xdg::data_dirs()
+        .iter()
+        .map(|d| d.join("face"))
+        .chain(dir.ancestors().nth(2).map(|repo| repo.join("data/face")))
+        .find(|m| m.join("sface.onnx").is_file() && m.join("yunet.onnx").is_file())?;
     Some((dir.join("olo-faced"), models, pam))
 }
 
@@ -74,7 +82,11 @@ fn as_root(faced: &Path, args: &[&str]) -> Result<(), String> {
     match out.status.code() {
         Some(0) => Ok(()),
         Some(126 | 127) => Err(olo_kit::words::tr("An administrator’s password is needed.").into()),
-        _ => Err(String::from_utf8_lossy(&out.stdout).lines().find_map(|l| l.strip_prefix("error: ").map(str::to_owned)).unwrap_or_else(|| olo_kit::words::tr("It didn’t work.").into())),
+        _ => {
+            let output = String::from_utf8_lossy(&out.stdout);
+            let reason = output.lines().find_map(|l| l.strip_prefix("error: ")).unwrap_or("It didn’t work.");
+            Err(olo_kit::words::lookup(reason).unwrap_or(reason).to_owned())
+        }
     }
 }
 
@@ -112,9 +124,9 @@ fn link(proxy: olo_kit::Proxy) -> &'static Link {
                                 Err(e) => said(&sh, Some(olo_kit::tr!("Face unlock wasn’t installed: {}", e)), None),
                             },
                         },
-                        Request::Uninstall => match sources() {
+                        Request::Uninstall => match service_dirs().and_then(|mut dirs| dirs.next()) {
                             None => said(&sh, Some(olo_kit::words::tr("Face unlock’s service isn’t in this build.").into()), None),
-                            Some((faced, ..)) => match as_root(&faced, &["uninstall"]) {
+                            Some(dir) => match as_root(&dir.join("olo-faced"), &["uninstall"]) {
                                 Ok(()) => said(&sh, None, Some("Face unlock was removed.")),
                                 Err(e) => said(&sh, Some(olo_kit::tr!("Face unlock wasn’t removed: {}", e)), None),
                             },
