@@ -40,6 +40,7 @@ pub struct Bundles {
     returns: reload::Returns,
     dirty: bool,
     painter: Option<display::Painter>,
+    pending: Vec<std::rc::Weak<display::Face>>,
     look: (u64, u64, &'static str),
     pub(crate) keys: BTreeSet<u32>,
 }
@@ -68,6 +69,7 @@ impl Bundles {
     }
 
     pub fn changed(&mut self) {
+        self.discard_previous_panels();
         self.dirty = !self.records.is_empty() || !self.returns.waiting.is_empty();
     }
 

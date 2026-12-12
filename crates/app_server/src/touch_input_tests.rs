@@ -253,6 +253,7 @@ impl Window {
         let xdg = client.shell.as_ref().unwrap().get_xdg_surface(&surface, &qh, surface.clone());
         let toplevel = xdg.get_toplevel(&qh, ());
         if frame {
+            toplevel.set_title(if n == 0 { "Amber" } else { "Blue" }.into());
             client.decoration = Some(client.manager.as_ref().unwrap().get_toplevel_decoration(&toplevel, &qh, ()));
         }
         let app_id = format!("olo.test.touch-{n}");

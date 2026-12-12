@@ -12356,9 +12356,16 @@ blocking dialog, the frame brings its owner out of the bundle.
 
 The painter reads icons at the display scale and draws on a worker.
 It wakes the server when a picture is ready. The frame covers the
-client even before the first picture arrives. The panel and its tab
-follow the server's language. Twitcher can choose a window in a
-bundle, but only a completed switch brings it out.
+client even before the first picture arrives. While the worker redraws
+a filtered list, the frame keeps the previous picture only if the
+group and bundle still have the same members and each old row still
+has the same permitted text before filtering. Sharing, a change of
+group or an input grab drops the old picture. The panel ignores
+presses until the new picture arrives so a click cannot open a row
+that has moved.
+
+The panel and its tab follow the server's language. Twitcher can
+choose a window in a bundle, but only a completed switch brings it out.
 
 A bundle saves no window titles on disk. It asks for a public title only when
 neither the app nor the bundle has Use App Names Only set. The server

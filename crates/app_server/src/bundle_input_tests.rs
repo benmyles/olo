@@ -237,3 +237,55 @@ fn a_tab_menu_cannot_substitute_a_different_window_or_hide_a_new_screen_share() 
         assert_eq!(state.focused_window(), Some(other));
     });
 }
+
+#[test]
+fn filtering_keeps_the_panel_until_a_row_must_disappear() {
+    isolated("input_handler::bundle_input_tests::filtering_keeps_the_panel_until_a_row_must_disappear", || {
+        enum Change {
+            Sharing,
+            Grab,
+            Mask,
+        }
+        for change in [Change::Sharing, Change::Grab, Change::Mask] {
+            let mut rig = Rig::start();
+            let (_clients, windows) = bundle(&mut rig);
+            let front = rig.state.focused_bundle().unwrap();
+            let face = || front.decoration().bundle.as_ref().unwrap().face.clone();
+            let full = face();
+            while !full.ready() {
+                rig.step();
+            }
+            assert_eq!(full.layout().rows.len(), 2);
+            // Hold the next picture in the painter's queue so a fast worker
+            // cannot hide a blank frame or a row that should have gone.
+            let painting = rig.state.pause_bundle_painter();
+            rig.state.press_physical(&[45]); // x matches neither window
+            assert!(face().layout().rows.is_empty());
+            assert!(!face().ready());
+            assert!(face().body().is_some(), "typing cleared the whole panel before the new picture arrived");
+            let other = windows.iter().find(|w| **w != front).unwrap();
+            rig.state.tick();
+            assert!(face().body().is_some(), "the next frame lost the permitted picture");
+            match change {
+                Change::Sharing => {
+                    let (connection, _peer) = crate::ipc::Conn::test_pair();
+                    let share = olo_protocol::Request::SharedWindows { ids: vec![other.id()] };
+                    assert!(matches!(rig.state.handle_ipc(share, &connection), Some(olo_protocol::Reply::Ok)));
+                    assert!(face().body().is_none(), "the previous picture still shows the shared window");
+                }
+                Change::Grab => {
+                    rig.state.pointer_constrained = true;
+                    rig.state.tick();
+                    assert!(face().body().is_none(), "a grab left the previous picture on screen");
+                }
+                Change::Mask => {
+                    rig.state.bundles.session.use_app_names_only(&other.app_id(), true);
+                    let infos = rig.state.window_infos();
+                    rig.state.sync_bundles(&infos, true);
+                    assert!(face().body().is_none(), "a filtered row still shows its old title");
+                }
+            }
+            drop(painting);
+        }
+    });
+}

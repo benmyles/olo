@@ -40,6 +40,8 @@ impl Label {
 pub(super) struct Scene {
     pub panel: Panel,
     pub layout: Layout,
+    frame: Frame,
+    members: Vec<u64>,
     label: Label,
     look: Look,
     size: (i32, i32),
@@ -55,6 +57,13 @@ struct Pictures {
 }
 
 impl Scene {
+    // Compare before filtering. Every row in the previous picture must
+    // still have exactly the same permitted words in the same order.
+    fn still_permitted(&self, rows: &[Row]) -> bool {
+        let mut available = rows.iter();
+        self.panel.rows.iter().all(|old| available.any(|row| row == old))
+    }
+
     fn draw(&self, icons: &Icons) -> Option<Pictures> {
         let palette = theme::palette();
         let icon = |app: &str, px: u32| {
@@ -88,8 +97,6 @@ pub(crate) struct Face {
 }
 
 impl Face {
-    // While the worker paints a scroll or a key press, keep the last
-    // picture at this size. Never use one from a different set of rows.
     fn painted(&self) -> Option<Arc<Scene>> {
         if self.ready() {
             self.previous.take();
@@ -121,7 +128,18 @@ impl Face {
     }
 }
 
+impl Bundles {
+    // A share or a regroup can arrive before the next group sync.
+    pub(super) fn discard_previous_panels(&mut self) {
+        for face in self.pending.drain(..).filter_map(|f| f.upgrade()) {
+            face.previous.take();
+        }
+    }
+}
+
 enum Work {
+    #[cfg(test)]
+    Pause(mpsc::Receiver<()>),
     Language(String),
     Paint(Weak<Scene>),
 }
@@ -129,8 +147,38 @@ enum Work {
 pub(super) struct Painter(mpsc::Sender<Work>);
 
 impl<B: Backend + 'static> AnvilState<B> {
+    // A grab can start while the painter is busy. Check outside the
+    // input callback, which still holds the seat lock. Only frames
+    // waiting for a replacement picture need a look.
+    pub(crate) fn check_previous_panels(&mut self) {
+        if self.bundles.pending.is_empty() {
+            return;
+        }
+        let mut pending = std::mem::take(&mut self.bundles.pending);
+        pending.retain(|weak| {
+            let Some(face) = weak.upgrade() else { return false };
+            if face.previous.borrow().is_none() {
+                return false;
+            }
+            let frame = &face.scene.frame;
+            if face.ready() || self.window_by_id(frame.front).and_then(|w| self.bundle_frame(&w)).as_ref() != Some(frame) {
+                face.previous.take();
+                return false;
+            }
+            true
+        });
+        self.bundles.pending = pending;
+    }
+
     pub(crate) fn bundle_language(&mut self, language: &str) {
         self.queue_paint(Work::Language(language.to_owned()));
+    }
+
+    #[cfg(test)]
+    pub(crate) fn pause_bundle_painter(&mut self) -> mpsc::Sender<()> {
+        let (tx, rx) = mpsc::channel();
+        self.queue_paint(Work::Pause(rx));
+        tx
     }
 
     fn queue_paint(&mut self, work: Work) {
@@ -151,6 +199,10 @@ impl<B: Backend + 'static> AnvilState<B> {
                     let mut generation = None;
                     for request in rx {
                         match request {
+                            #[cfg(test)]
+                            Work::Pause(rx) => {
+                                let _ = rx.recv();
+                            }
                             Work::Language(language) => olo_kit_base::words::start(&language),
                             Work::Paint(request) => {
                                 let Some(scene) = request.upgrade() else { continue };
@@ -265,20 +317,27 @@ impl<B: Backend + 'static> AnvilState<B> {
         } else {
             Vec::new()
         };
+        let members: Vec<_> = b.members(&frame).collect();
+        let prior = front.decoration().bundle.as_ref().map(|s| s.face.clone());
+        let look = look();
+        let fits = |s: &Scene| s.look == look && s.open == open && s.size == size && s.scale == scale && s.tab == tab && s.label == label && s.frame == frame && s.members == members;
+        let previous = prior.as_ref().and_then(|f| f.painted()).filter(|s| fits(s) && s.still_permitted(&rows));
         let record = self.bundles.record_mut(w.id()).unwrap();
         let b = &record.bundle;
         let view = &mut record.view;
         let (panel, layout) = view.navigation.view(heading, label.app.is_none(), rows, size, scale);
-        let look = look();
-        let old = view.shown.as_ref().filter(|s| s.look == look && s.label == label && s.size == size && s.scale == scale && s.tab == tab && s.open == open && s.panel == panel);
+        let old = view.shown.as_ref().filter(|s| fits(s) && s.panel == panel);
         let paint = old.is_none();
-        let scene = old.cloned().unwrap_or_else(|| Arc::new(Scene { label, panel, layout, look, size, scale, tab, open, pictures: OnceLock::new() }));
+        let scene = old.cloned().unwrap_or_else(|| Arc::new(Scene { frame, members, label, panel, layout, look, size, scale, tab, open, pictures: OnceLock::new() }));
         view.shown = Some(scene.clone());
-        let prior = front.decoration().bundle.as_ref().map(|s| s.face.clone());
-        let face = if let Some(face) = prior.as_ref().filter(|f| Arc::ptr_eq(&scene, &f.scene) && f.width == take) {
-            face.clone()
+        let reused = prior.filter(|f| Arc::ptr_eq(&scene, &f.scene) && f.width == take);
+        let track = reused.is_none() && previous.is_some();
+        let face = if let Some(face) = reused {
+            if previous.is_none() {
+                face.previous.take();
+            }
+            face
         } else {
-            let previous = prior.and_then(|f| f.painted()).filter(|s| s.look == look && s.size == size && s.scale == scale && s.label == scene.label && s.panel.rows == scene.panel.rows);
             Rc::new(Face { width: take, scene: scene.clone(), previous: RefCell::new(previous), backdrop: smithay::backend::renderer::element::Id::new() })
         };
         let mut exposed = slots.into_iter().skip(1);
@@ -289,6 +348,9 @@ impl<B: Backend + 'static> AnvilState<B> {
             d.tab_width = Some(width);
             d.tab_offset = x;
             d.bundle = Some(Slot { hidden, panel: open && &m == front, face: face.clone() });
+        }
+        if track {
+            self.bundles.pending.push(Rc::downgrade(&face));
         }
         if paint {
             self.queue_paint(Work::Paint(Arc::downgrade(&scene)));
