@@ -65,6 +65,14 @@ What Olo changed, so far (see "Every frame on time" in
   it already chose the GPUs it starts with (upstream offered every new
   card, and logind refused app_server the other seat's, which it logged
   as an error: found loading vkms on a seat of its own for a test).
+- An atomic device's reset (`reset_state`, at the start and after a
+  refused test) switches off only the CRTCs that are on or still hold a
+  mode. Upstream names every CRTC, and apple-drm refuses one that a
+  commit doesn't modeset while its port is unplugged but the driver
+  still remembers a mode for it. The kernel's console leaves it that
+  way when an app_server lets go of the display after a monitor was
+  unplugged, so the next app_server's reset was refused, and it gave up
+  the display and ended the session (an M1 Pro on Asahi, 2026-12-12).
 - The damage tracker warns of a step of a frame over 4 ms: beginning
   it, an element's draw (naming the element, its place and kind), or
   finishing it (`slow frame: …`), so a slow frame says where it went.

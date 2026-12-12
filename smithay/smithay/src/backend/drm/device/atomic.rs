@@ -223,6 +223,15 @@ impl AtomicDrmDevice {
         }
         // A crtc without a connector has no mode, we also need to reset that.
         // Otherwise the commit will not be accepted.
+        //
+        // Olo: only a CRTC that is on or still holds a mode goes in the
+        // commit. Naming one that is already off changes nothing, but the
+        // driver still checks it, and apple-drm refuses a CRTC that a
+        // commit doesn't modeset while its port is unplugged and the driver
+        // still remembers a mode for it ("disconnected but no modeset").
+        // The kernel's console sets that mode when a compositor lets go of
+        // the display after a monitor was unplugged. The next app_server's
+        // reset was refused, it gave up the display, and the session ended.
         for crtc in res_handles.crtcs() {
             let mode_prop = prop_mapping
                 .crtc_prop_handle(*crtc, "MODE_ID")
@@ -230,6 +239,9 @@ impl AtomicDrmDevice {
             let active_prop = prop_mapping
                 .crtc_prop_handle(*crtc, "ACTIVE")
                 .expect("Unknown property ACTIVE");
+            if crtc_is_off(&self.fd, *crtc, active_prop, mode_prop) {
+                continue;
+            }
             req.add_property(*crtc, active_prop, property::Value::Boolean(false));
             req.add_property(*crtc, mode_prop, property::Value::Unknown(0));
         }
@@ -337,6 +349,18 @@ impl Drop for AtomicDrmDevice {
             }
         }
     }
+}
+
+/// Olo: whether `crtc` is off and holds no mode, its `ACTIVE` and `MODE_ID`
+/// both 0 as the kernel has them now. A CRTC whose properties can't be read
+/// counts as on.
+fn crtc_is_off(fd: &DrmDeviceFd, crtc: crtc::Handle, active: property::Handle, mode: property::Handle) -> bool {
+    let Ok(props) = fd.get_properties(crtc) else {
+        return false;
+    };
+    let (handles, values) = props.as_props_and_values();
+    let value = |prop: property::Handle| handles.iter().position(|&h| h == prop).map(|i| values[i]);
+    value(active) == Some(0) && value(mode) == Some(0)
 }
 
 // Add all properties of given handles to a given drm resource type to state.
