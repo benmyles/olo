@@ -649,8 +649,14 @@ fn children(pid: i32) -> Result<Vec<i32>> {
     Ok(fs::read_to_string(format!("/proc/{pid}/task/{pid}/children"))?.split_whitespace().map(str::parse).collect::<std::result::Result<_, _>>()?)
 }
 
+fn sshd_pid() -> Result<i32> {
+    let path = "/fixture/sshd.pid";
+    let text = fs::read_to_string(path).map_err(|e| format!("reading {path}: {e}"))?;
+    Ok(text.trim().parse().map_err(|e| format!("invalid PID in {path}: {e}"))?)
+}
+
 fn ssh_children() -> Result<Vec<i32>> {
-    let parent: i32 = fs::read_to_string("/fixture/sshd.pid")?.trim().parse()?;
+    let parent: i32 = sshd_pid()?;
     let mut sessions = children(parent)?;
     for pid in sessions.clone() {
         sessions.extend(children(pid).unwrap_or_default());
@@ -1271,7 +1277,7 @@ case!(ssh_screen_fallback_protocol_follow_and_drop, {
     use olo_rex_link::screen_wire::{self, FollowEvent, HistoryMsg, PROTO, ServerMsg};
     use tokio::io::BufReader;
 
-    let sshd_pid: i32 = fs::read_to_string("/fixture/sshd.pid")?.trim().parse()?;
+    let sshd_pid: i32 = sshd_pid()?;
     let pool = Arc::new(SshSessionPool::default());
     pool.set_helper(Some("test"));
     let target = SshTarget::parse("fixture")?;
@@ -1366,7 +1372,7 @@ case!(ssh_screen_over_quic_link, {
     use olo_rex_link::screen_wire::{self, FollowEvent, PROTO, ServerMsg};
     use tokio::io::BufReader;
 
-    let sshd_pid: i32 = fs::read_to_string("/fixture/sshd.pid")?.trim().parse()?;
+    let sshd_pid: i32 = sshd_pid()?;
     let pool = Arc::new(SshSessionPool::default());
     pool.set_helper(Some("test"));
     let target = SshTarget::parse("fixture")?;
@@ -1697,7 +1703,7 @@ case!(ssh_r3_finished_stream_kept, {
 case!(ssh_screen_unread_isolation, {
     use olo_rex_link::screen_wire::ServerMsg;
 
-    let sshd_pid: i32 = fs::read_to_string("/fixture/sshd.pid")?.trim().parse()?;
+    let sshd_pid: i32 = sshd_pid()?;
     let pool = Arc::new(SshSessionPool::default());
     pool.set_helper(Some("test"));
     let target = SshTarget::parse("fixture")?;

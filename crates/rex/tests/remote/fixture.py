@@ -201,7 +201,7 @@ def inside(case):
                                         "Host protected\n HostName 127.0.0.1\n Port 2222\n User scratch\n IdentityFile /fixture/protected\n"
                                         "Host proxied\n ProxyCommand /usr/bin/ncat %h %p\nHost *\n ConnectTimeout 2\n")
             (ROOT / "sshd.conf").write_text("Port 2222\nListenAddress 127.0.0.1\nHostKey /fixture/host\nAuthorizedKeysFile /fixture/authorized_keys\n"
-                                           "PidFile /fixture/sshd.pid\nUsePAM no\nPasswordAuthentication no\nKbdInteractiveAuthentication no\n"
+                                           "PidFile none\nUsePAM no\nPasswordAuthentication no\nKbdInteractiveAuthentication no\n"
                                            "StrictModes no\nForceCommand /fixture/dial\n")
             if case.startswith(("ssh_password", "ssh_interactive")):
                 conf = ROOT / "sshd.conf"
@@ -244,6 +244,9 @@ def inside(case):
                                    "esac\n")
             sshd = resources.enter_context(service([shutil.which("sshd"), "-D", "-e", "-f", "/fixture/sshd.conf"], "sshd.log"))
             wait_ready(sshd, ("127.0.0.1", 2222), "sshd.log")
+            # sshd can listen before writing its PID. We launched it in
+            # the foreground inside this namespace, so we have its PID.
+            (ROOT / "sshd.pid").write_text(str(sshd.pid))
             if case == "ssh_agent":
                 agent = resources.enter_context(service(["ssh-agent", "-D", "-a", "/fixture/agent.sock"], "agent.log"))
                 wait_ready(agent, "/fixture/agent.sock", "agent.log")
