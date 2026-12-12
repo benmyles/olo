@@ -17,6 +17,9 @@ use tokio::{
 };
 use zeroize::Zeroizing;
 
+#[path = "../../../tools/dev/test_dir.rs"]
+pub mod test_dir;
+
 type Result<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
 type Events = tokio::sync::mpsc::UnboundedReceiver<ControlEventEnvelope>;
 
@@ -31,6 +34,9 @@ fn outer(case: &str) -> bool {
         return false;
     }
     let mut cmd = Command::new("/usr/bin/python3");
+    if std::env::var_os("OLO_REX_TEST_DIR").is_none() {
+        cmd.env("OLO_REX_TEST_DIR", test_dir::root());
+    }
     cmd.args(["-I", concat!(env!("CARGO_MANIFEST_DIR"), "/tests/remote/fixture.py")]).arg(&exe).arg(case).env_remove("REX_SESSION").env_remove("REX_BLOCK").env_remove("SSH_AUTH_SOCK");
     if case.starts_with("ssh_screen") {
         if let Some(helper) = find_screen_helper(&exe) {

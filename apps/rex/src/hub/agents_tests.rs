@@ -55,8 +55,8 @@ fn the_app_shows_and_asks_what_a_hosts_service_says() {
     // (Run again in an account of its own: a home, a runtime folder and
     // a Rex server that are nobody's but this test's.)
     if std::env::var_os(CASE).is_none() {
-        let dir = PathBuf::from(format!("/var/tmp/rx-agents-{}", uuid::Uuid::new_v4().simple()));
-        std::fs::create_dir(&dir).unwrap();
+        let scratch = crate::test_dir::with_limit("agents-", 107 - "/agents/0000000000000000/sock".len());
+        let dir = scratch.path().to_owned();
         let mut cmd = Command::new(std::env::current_exe().unwrap());
         cmd.args(["--exact", "hub::agents_tests::the_app_shows_and_asks_what_a_hosts_service_says", "--nocapture"])
             .env_clear()
@@ -76,7 +76,6 @@ fn the_app_shows_and_asks_what_a_hosts_service_says() {
             cmd.env("LD_LIBRARY_PATH", path);
         }
         let output = cmd.output().unwrap();
-        let _ = std::fs::remove_dir_all(&dir);
         assert!(output.status.success(), "{}\n{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
         return;
     }
@@ -239,8 +238,8 @@ fn the_app_follows_the_server_its_control_is_on() {
         return;
     }
     if std::env::var_os(CASE).is_none() {
-        let dir = PathBuf::from(format!("/var/tmp/rx-two-{}", uuid::Uuid::new_v4().simple()));
-        std::fs::create_dir(&dir).unwrap();
+        let scratch = crate::test_dir::with_limit("two-", 107 - "/agents/0000000000000000/sock".len());
+        let dir = scratch.path().to_owned();
         let mut cmd = Command::new(std::env::current_exe().unwrap());
         cmd.args(["--exact", "hub::agents_tests::the_app_follows_the_server_its_control_is_on", "--nocapture"])
             .env_clear()
@@ -261,7 +260,6 @@ fn the_app_follows_the_server_its_control_is_on() {
             cmd.env("LD_LIBRARY_PATH", path);
         }
         let output = cmd.output().unwrap();
-        let _ = std::fs::remove_dir_all(&dir);
         assert!(output.status.success(), "{}\n{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
         return;
     }

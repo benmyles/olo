@@ -1192,9 +1192,8 @@ fn fixture(case: &str) {
         return;
     }
     if std::env::var("OLO_REX_RECONNECT_CASE").as_deref() != Ok(case) {
-        let tmp = std::env::var_os("TMPDIR").map(PathBuf::from).filter(|p| p.starts_with("/var/tmp")).unwrap_or_else(|| "/var/tmp".into());
-        let dir = tmp.join(format!("rx-{}", uuid::Uuid::new_v4().simple()));
-        std::fs::create_dir(&dir).unwrap();
+        let scratch = crate::test_dir::with_limit("rx-", 107 - "/backend.sock".len());
+        let dir = scratch.path().to_owned();
         let mut cmd = Command::new(std::env::current_exe().unwrap());
         cmd.args(["--exact", &format!("hub::reconnect_tests::{case}"), "--nocapture"])
             .env_clear()
@@ -1211,6 +1210,7 @@ fn fixture(case: &str) {
             // not about the seconds a retry waits: 1 s, 2 s, 4 s, 8 s.)
             .env("OLO_REX_RETRY_MS", "50")
             .env("OLO_REX_RECONNECT_CASE", case)
+            .env("OLO_REX_RECONNECT_DIR", &dir)
             .current_dir(&dir);
         if let Some(path) = std::env::var_os("LD_LIBRARY_PATH") {
             cmd.env("LD_LIBRARY_PATH", path);
@@ -1232,13 +1232,14 @@ fn fixture(case: &str) {
             _ => {}
         }
         let output = cmd.output().unwrap();
-        std::fs::remove_dir_all(&dir).unwrap();
         assert!(output.status.success(), "{}\n{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
         eprint!("{}", String::from_utf8_lossy(&output.stderr));
         return;
     }
     let dir = PathBuf::from(std::env::var_os("HOME").unwrap());
-    assert!(dir.starts_with("/var/tmp") && dir.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.strip_prefix("rx-").is_some_and(|id| uuid::Uuid::parse_str(id).is_ok())));
+    assert_eq!(std::env::var_os("OLO_REX_RECONNECT_DIR").as_deref(), Some(dir.as_os_str()));
+    assert_eq!(std::env::current_dir().unwrap(), dir);
+    assert!(dir.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.strip_prefix("rx-").is_some_and(|id| id.len() == 6 && id.bytes().all(|b| b.is_ascii_alphanumeric()))));
     assert_eq!(std::env::var_os("REX_SERVER_SOCKET"), Some(dir.join("rex.sock").into_os_string()));
     assert_eq!(std::env::var_os("XDG_RUNTIME_DIR").as_deref(), Some(dir.as_os_str()));
     let mut server = Server::start(&dir);

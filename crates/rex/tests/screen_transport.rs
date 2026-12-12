@@ -21,7 +21,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-use olo_rex_client::quic::{QuicLink, TestTempDir, announced, find_test_helper, hex, make_test_quic_cert, new_token};
+use olo_rex_client::quic::{QuicLink, announced, find_test_helper, hex, make_test_quic_cert, new_token};
 use olo_rex_link::screen_wire::{
     ClientMsg, FollowEvent, MAX_JSON_LINE, MSG_FRAME, PROTO, ServerMsg, decode_server_msg, encode_client_msg, max_server_payload_for, read_follow_event, validate_quic_screen_args,
 };
@@ -32,14 +32,14 @@ fn find_helper() -> Option<PathBuf> {
     find_test_helper(&std::env::current_exe().unwrap())
 }
 
-struct ScratchDir(TestTempDir);
+#[path = "../../../tools/dev/test_dir.rs"]
+pub mod test_dir;
+
+struct ScratchDir(tempfile::TempDir);
 
 impl ScratchDir {
     fn new(tag: &str) -> Self {
-        // Exclusive `mkdtemp(3)` under `/var/tmp` with a short prefix so
-        // AF_UNIX socket paths stay well under Linux's 108-byte `sun_path` limit
-        // and concurrent runs can never collide (Test Finding 11).
-        let dir = TestTempDir::new(&format!("olo-st-{tag}"));
+        let dir = test_dir::with_limit(&format!("st-{tag}-"), 107 - "/run/olo-screens/qa.sock".len());
         for sub in ["home", "run/olo-screens", "state", "home/.config", "desktop"] {
             fs::create_dir_all(dir.path().join(sub)).unwrap();
         }

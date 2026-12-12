@@ -67,6 +67,7 @@ regex = { version = "1", optional = true }
 # of the test's own, spoken to as the app speaks to it. (The app's Rex
 # client depends on this crate; only this crate's tests on it.)
 [dev-dependencies]
+tempfile = "3"
 olo-rex-client.workspace = true
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "process", "time", "io-util", "net"] }
 uuid = { version = "1", features = ["v4"] }
