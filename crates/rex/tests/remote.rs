@@ -1024,7 +1024,6 @@ async fn wait_pidfd(pidfd: PidFd, deadline: Instant) -> Option<Instant> {
 
 /// Stand-in `olo-session` compositor inside the fixture namespace so
 /// `olo-rex-link screen stream qa` can run end-to-end over real `sshd` and QUIC.
-#[ignore = "live: ssh, a real server on a host"]
 #[test]
 #[ignore]
 fn fake_screen_session() {
