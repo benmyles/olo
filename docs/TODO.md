@@ -16585,6 +16585,38 @@ something nobody here has is in "Blocked", with what it waits for.
   pair-flow skills; whether a face unlock install should check where its
   files came from; an agent's status note left saying idle after an
   update.
+- **Tab Bundles: put a group's tabs away in a list** (Ben, 2026-12-12,
+  request 185, after three design rounds on the pin "Condense Tabs":
+  "ohh i love bundle. let's do it: go with bundle and the latest design
+  with the recommendations looks great. get it into the feature build
+  list"). Right-click an outer window tab and choose **Bundle 6 Tabs**:
+  the group's windows leave the strip and a list tab takes their place
+  at the left of the same frame, with a mark, a name and a count. The
+  list fills the frame; a click on a row brings that window back beside
+  it, Show All brings back the rest, and the list goes with its last
+  row. Every window stays open and running. Decided with it: one bundle
+  a frame (two can be open side by side); told apart by the list mark,
+  the app's icon, a stable name (Terminal 1, Terminal 2, Mixed 1,
+  numbered per app for this login) and the count left, yellow kept for
+  focus; Rename Bundle… replaces the name; the Deskbar's workspace
+  heading lists every bundle (Tab Bundles (9)) and an app's menu its
+  own; Twitcher keeps one cell an app and adds the bundle's name to its
+  caption; moving one member shows it at the destination, moving the
+  frame takes its bundle. Rows are drawn by Olo from fields an app may
+  add (kind, name, detail, state flags, one count: level 2), from the
+  title, app and icon where it adds none; an inner-tab count before any
+  expandable children; outside apps by their plain titles; an app may
+  show less (title only, app only, keep out) and a person may choose app
+  names only; the list opens first; original order, with name and by-app
+  as views; one live group, this login only. The whole specification,
+  its acceptance list and the order to build it in are design-1's
+  `Tab-Bundles.md` on that pin (asked 07:54 UTC; the lead reads it
+  before a builder starts). Stages, each usable by itself: the server's
+  bundle for any window, with names, the tab's menu, focus and keys; the
+  Deskbar, Twitcher and the palette; the fields interface in the kit and
+  the proxy; each Olo app's fields; the agents' query and verbs. All 13
+  catalogs each stage; pictures light and dark at 1x, 1.5x and 2x in
+  every tile.
 - **The retired reviewers' tools go** (Ben, 2026-12-07: "don't worry
   about any codex reviews -- actually remove that from the olo
   workflow/rules and instead just make the rule that the lead agent
