@@ -3078,11 +3078,8 @@ mod tests {
         window.close();
     }
 
-    #[test]
-    fn a_stopped_screen_shows_whole_tab_names_beside_the_vault_sheet_in_a_quarter() {
-        use crate::projects::test_host::drawn_sized;
-        let _lint = olo_kit::lint::Lint::new();
-        let (window, _, _dir) = screens_on_a_host(|_| (true, String::new()));
+    fn stopped_screen_with_vault_sheet() -> (WindowHandle<ArmadaApp>, crate::test_dir::TestDir) {
+        let (window, _, dir) = screens_on_a_host(|_| (true, String::new()));
         screen_tree_ask(&window, |app, cx| {
             app.screens_message(ScreensMsg::ShowStopped(true), cx);
             app.screens_select("api@r3", cx);
@@ -3090,6 +3087,67 @@ mod tests {
             app.screen_fill = Some((app.current_screen().unwrap().screen_id, Some(VaultSnapshot::default())));
             cx.invalidate();
         });
+        (window, dir)
+    }
+
+    #[test]
+    fn the_vault_actions_line_up_in_russian() {
+        use crate::projects::test_host::{alone_in, drawn_sized};
+        if !alone_in("ru", "screens_tab::tests::the_vault_actions_line_up_in_russian") {
+            return;
+        }
+        let _lint = olo_kit::lint::Lint::new();
+        assert_eq!(olo_kit::words::current().code, "ru");
+        let (window, _dir) = stopped_screen_with_vault_sheet();
+        for (width, height) in [(618.0, 357.0), (1060.0, 680.0)] {
+            let (nodes, _) = drawn_sized(&window, width, height, |nodes| nodes.iter().any(|n| n.name.as_deref() == Some(olo_kit::tr!("Check Focused Field"))));
+            let button = |name| nodes.iter().find(|n| n.role == "Button" && n.name.as_deref() == Some(olo_kit::words::tr(name)) && !n.offscreen).unwrap();
+            let (check, cancel, fill) = (button("Check Focused Field"), button("Cancel"), button("Type It"));
+            assert!(check.y + check.height < cancel.y && cancel.y == fill.y);
+            assert_eq!(check.x, cancel.x, "at {width} pt");
+            assert!(cancel.x + cancel.width < fill.x && fill.x + fill.width <= check.x + check.width);
+        }
+        window.close();
+    }
+
+    #[test]
+    fn the_german_screen_header_keeps_the_name_and_folds_the_screenshot() {
+        if !crate::projects::test_host::alone_in("de", "screens_tab::tests::the_german_screen_header_keeps_the_name_and_folds_the_screenshot") {
+            return;
+        }
+        let mut lint = olo_kit::lint::Lint::new();
+        assert_eq!(olo_kit::words::current().code, "de");
+        // The pane beside a Vault sheet in a horizontal third, a wide pane
+        // and one whose second row can hold only the Screen menu.
+        for (width, show_shot, show_start) in [(482.0, false, true), (750.0, true, true), (250.0, false, false)] {
+            let options = olo_kit::WindowOptions::new("Agent Screens", width, 134.0);
+            let nodes = lint.tree_after(
+                &options,
+                |cx| {
+                    let mut pane = ScreenPane::new(Tab::History, cx);
+                    pane.set_source(Some(Arc::new(Stopped(ScreenId::local("review")))), cx);
+                    pane
+                },
+                |_, _| (),
+            );
+            let button = |name| nodes.iter().find(|n| n.role == "Button" && n.name.as_deref() == Some(olo_kit::words::tr(name)));
+            let title = nodes.iter().find(|n| n.role == "Heading" && n.name.as_deref() == Some("review")).expect("the screen name beside the monitor");
+            let start = button("Start Screen");
+            let menu = button("Screen").expect("Screen menu");
+            let shot = button("Take Screenshot…");
+            assert_eq!((shot.is_some(), start.is_some()), (show_shot, show_start));
+            assert!(menu.x + menu.width <= width);
+            if let Some(start) = start {
+                assert!(title.x + title.width < shot.unwrap_or(start).x && start.x + start.width < menu.x);
+            }
+        }
+    }
+
+    #[test]
+    fn a_stopped_screen_shows_whole_tab_names_beside_the_vault_sheet_in_a_quarter() {
+        use crate::projects::test_host::drawn_sized;
+        let _lint = olo_kit::lint::Lint::new();
+        let (window, _dir) = stopped_screen_with_vault_sheet();
         let (nodes, _) = drawn_sized(&window, 618.0, 357.0, |nodes| nodes.iter().any(|n| n.role == "Button" && n.name.as_deref() == Some("Check Focused Field")));
         let cuts = screen_tree_ask(&window, |_, cx| cx.cut_texts());
         for name in ["History", "Stats", "Vault Passwords"] {

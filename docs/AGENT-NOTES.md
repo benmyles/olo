@@ -3748,6 +3748,17 @@ its token address a made-up code to see how it reads a request.
   challenge and the redirect it was given). A real one needs the
   person's browser.
 
+### Restoring a source file after a failing test (2026-12-12)
+
+Restore the bytes with `cp` and check them with `cmp`. Leave the new
+modification time on the source. After a test with the old layout
+review, `cp -p` put back the fix with a date older than the library
+the test had built. The next Armada build reused that library. Its
+binary lacked the new diagnostic and its review missed the German
+screenshot button covering the monitor. A later `touch` alone could
+still give a whole-build hit in Jato 0.22.43. Check the running app
+against the original fault too.
+
 ### Jato's instant checker and a file this session has open (2026-12-01)
 
 `jato diag FILE` once answered for the copy of FILE that this Claude

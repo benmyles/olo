@@ -466,6 +466,16 @@ fn controls(p: &Parts, screen: Rect, out: &mut Vec<Finding>) {
         let (kind, said) = if !screen.expand(SAME).contains_rect(c.rect) { ("outside", "runs past the window") } else { ("cut", "is cut off by what it's in") };
         push(out, finding(Level::Error, kind, format!("{} ({:.0}×{:.0}) {said}: give it room", c.said(), c.rect.width(), c.rect.height()), c.rect));
     }
+    // A disabled button still paints over its neighbours. Ignore an icon
+    // inside the button and anything clipped at the edge of a scroll view.
+    for button in p.controls.iter().filter(|c| c.role == "Button" && c.clip.expand(SAME).contains_rect(c.rect)) {
+        for icon in p.icons.iter().filter(|i| i.whole) {
+            let over = button.rect.intersect(icon.rect);
+            if over.width() > 1.0 && over.height() > 1.0 && !button.rect.contains_rect(icon.rect) && !icon.rect.contains_rect(button.rect) {
+                push(out, finding(Level::Error, "overlap", format!("{} and an icon overlap by {:.1}×{:.1}", button.said(), over.width(), over.height()), over));
+            }
+        }
+    }
     let shown: Vec<&Control> = showing(p).collect();
     for (i, a) in shown.iter().enumerate() {
         for b in &shown[i + 1..] {
@@ -1578,6 +1588,19 @@ mod tests {
 
     fn text(label: &str, x: f32, width: f32) -> Text {
         Text { rect: Rect::from_min_max(pos2(x, 20.0), pos2(x + width, 52.0)), baseline: 44.0, middle: 36.0, left: x, label: label.into(), size: 26.0 }
+    }
+
+    #[test]
+    fn a_disabled_button_may_contain_an_icon_but_must_not_cover_its_neighbour() {
+        let mut shot = button("Take Screenshot…", 250.0, "[shot]");
+        shot.clickable = false;
+        for (x, covered) in [(230.0, true), (260.0, false), (220.0, false)] {
+            let rect = Rect::from_min_max(pos2(x, 20.0), pos2(x + 24.0, 44.0));
+            let icon = Icon { rect, texture: Some([24, 24]), whole: true };
+            let parts = Parts { controls: vec![shot.clone()], icons: vec![icon], ..Parts::default() };
+            let found = review(&parts, 400.0, 300.0, 1.0);
+            assert_eq!(found.iter().any(|f| f.kind == "overlap" && f.text.contains("Take Screenshot")), covered, "{found:?}");
+        }
     }
 
     #[test]

@@ -23,6 +23,11 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *11:27* — Codex can offer to update the program every project uses. Armada holds messages until a person answers in the terminal. Press Escape to skip the update.
 
 ![Armada names the Codex update offer](2026-12-12/112720-armada-names-the-codex-update-offer.png)
+### Agent Screens keeps the screen name beside the Vault
+
+*12:46* — In this German horizontal third, Take Screenshot moves into the Screen menu so the monitor and the name both fit. When the Vault buttons stack, Check Focused Field and Cancel share a left edge.
+
+![Agent Screens keeps the screen name beside the Vault](2026-12-12/124647-agent-screens-keeps-the-screen-name-beside-the-v.png)
 
 ### Short scroll bars give the knob room to move
 

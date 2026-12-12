@@ -3632,11 +3632,14 @@ it.
   looked up as `Button::new` looks it up, and `button_width_of(words,
   small)` for words made in the language shown (a count's sentence, a
   `tr!`), which `Button::new` shows as they are: `button_width` would
-  look them up a second time (Activity's "Save 3 Files", found-6 c); a
-  `small` one's 11-point label is raised over its middle by whole device
-  pixels, up to a point and no further than keeps its capitals within
-  the point of centre the layout review allows, so a "Copy"'s p and y
-  clear its bottom bevel (Opus's look at the notification banners);
+  look them up a second time (Activity's "Save 3 Files", found-6 c).
+  `Button::natural_width()` includes the button's minimum and menu mark
+  before any width cap. Allow `DEFAULT_RING` on each side of the default
+  button as well. A `small` one's 11-point label is raised over its
+  middle by whole device pixels, up to a point and no further than keeps
+  its capitals within the point of centre the layout review allows,
+  so a "Copy"'s p and y clear its bottom bevel (Opus's look at the
+  notification banners);
   `beside(size)`: its label on the baseline of text of `size` beside it
   in its row, its box moved there by whole device pixels (a small
   button in a line of plain text, where its raised, smaller words stood
@@ -8483,8 +8486,11 @@ Preferences ▸ Rex's caution, isn't empty space at the foot).
     viewport's width, shorter than it, across one of its edges), or a
     cell of a row wholly past that edge, made in the band (its cell cut
     by the viewport comes to nothing at the edge, the wrong way up), not
-    any clip with a scroll view somewhere in it), `overlap` (two controls over each other,
-    neither inside the other), `text-outside` and `text-cut` (text past
+    any clip with a scroll view somewhere in it), `overlap` (two controls
+    over each other, neither inside the other, or a button crossing an
+    icon's edge even when disabled. The icon and button must both be
+    fully in view. A button may contain its own icon), `text-outside`
+    and `text-cut` (text past
     the window, or cut off: give it room or `style::fit` it; it says how
     much shows across, and the line's and its clip's tops and bottoms,
     for a line cut above or below),
@@ -25992,10 +25998,25 @@ the screen as it was at the time shown (the playhead, `Replay::now`),
 (Actual Size, 2×, 3× as far as fits, each pixel that many times over,
 the last chosen again), decoded from its keyframe and written on a
 worker (`save_shot`: through a `.png.part` renamed once whole), then
-the same alert. The header leaves the screen's name out where a narrow
-window leaves it no room (it drew an "…" over the buttons at 2×). The sidebar (the
-kit's `Sidebar`) has every screen running and every one stopped, under
-Running and Stopped, by last use (`viewer::rows`,
+the same alert.
+
+The shared screen header measures the buttons in the current language
+inside the pane's insets. A single row reserves 96 pt for the name.
+With the monitor and gaps that comes to 140 pt in a compact header,
+152 pt in a full one. The Screen menu always stays on the right.
+Each extra button costs its width plus 8 pt.
+On a stopped screen, Take Screenshot… moves into Screen first, then
+Start Screen. In German a compact row needs 570 pt for both buttons
+and 374 pt for Start Screen alone. Below 460 pt of pane width, the
+stopped screen puts its buttons on a second row. That row keeps Start
+Screen beside the menu down to 234 pt inside the insets in German
+(128 + 8 + 98). Below that, both commands are in the menu.
+A running screen has no Start button. Its second row keeps Take
+Screenshot… beside the menu if the two fit. Live's short control
+bar has its own layout.
+
+The sidebar (the kit's `Sidebar`) has every screen running and every
+one stopped, under Running and Stopped, by last use (`viewer::rows`,
 read on a worker; every listed one's as it acts: its history's folder
 watched, `follow_use`, a file's time read as an action is added, so a
 row's time is right without being chosen: it used to change only when

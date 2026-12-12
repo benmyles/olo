@@ -4784,7 +4784,7 @@ impl ArmadaApp {
         let target = self.fill_target_words().0;
         let target_lines = 1 + wrapper.wrap_line(&[olo_kit::LineFragment::text(&target)], px(inner)).count();
         let text = ((lines + target_lines) as f32 * style::SMALL_SIZE * style::LINE_HEIGHT).ceil();
-        let footer = m::CONTROL_HEIGHT + if fill_footer_stacks(width) { m::STACK + m::CONTROL_HEIGHT } else { 0.0 };
+        let footer = m::CONTROL_HEIGHT + if fill_footer(width, self.page_default()).stacked { m::STACK + m::CONTROL_HEIGHT } else { 0.0 };
         let menus = m::CONTROL_HEIGHT + if narrow { m::TIGHT + m::CONTROL_HEIGHT } else { 0.0 };
         2.0 * m::STACK + title + text + menus + footer + 4.0 * m::TIGHT
     }
@@ -4842,16 +4842,17 @@ impl ArmadaApp {
         } else {
             div().flex().flex_row().items_center().gap(px(m::SPACING)).w_full().child(item).child(field).into_element()
         };
-        let check = Button::new("Check Focused Field").enabled(!checking && drawn.is_some()).on_click(cx.msg(Msg::CheckFillTarget));
+        let sizes = fill_footer(width, self.page_default());
+        let check = Button::new("Check Focused Field").min_width(sizes.check).enabled(!checking && drawn.is_some()).on_click(cx.msg(Msg::CheckFillTarget));
         let done = div()
             .flex()
             .flex_row()
             .items_center()
             .justify_end()
             .gap(px(m::TIGHT))
-            .child(Button::new("Cancel").on_click(cx.msg(Msg::CloseSheet)))
+            .child(Button::new("Cancel").min_width(sizes.cancel).on_click(cx.msg(Msg::CloseSheet)))
             .child(Button::new("Type It").default(self.page_default()).enabled(ready).on_click(cx.msg(Msg::SubmitSheet)));
-        let footer = if fill_footer_stacks(width) {
+        let footer = if sizes.stacked {
             div().flex().flex_col().gap(px(m::STACK)).w_full().child(div().flex().flex_row().justify_end().child(check)).child(done.w_full())
         } else {
             div().flex().flex_row().items_center().justify_between().gap(px(m::TIGHT)).w_full().child(check).child(done)
@@ -4885,9 +4886,24 @@ fn agent_reference(agent: &AgentView, project: &str, host: Option<&str>) -> Stri
     format!("{address} (project “{}”, {kind}, ID {}{host}). oa agent show {address}", one_line(project), agent.agent_id)
 }
 
-fn fill_footer_stacks(width: f32) -> bool {
-    let buttons: f32 = ["Check Focused Field", "Cancel", "Type It"].iter().map(|label| olo_kit::widgets::button_width(label, false)).sum();
-    2.0 * m::CARD_INSET + 2.0 + buttons + 2.0 * m::TIGHT > width
+struct FillFooter {
+    stacked: bool,
+    check: f32,
+    cancel: f32,
+}
+
+fn fill_footer(width: f32, default: bool) -> FillFooter {
+    use olo_kit::widgets::{DEFAULT_RING, button_width};
+
+    let check = button_width("Check Focused Field", false);
+    let cancel = button_width("Cancel", false);
+    let ring = if default { 2.0 * DEFAULT_RING } else { 0.0 };
+    let done = cancel + m::TIGHT + button_width("Type It", false) + ring;
+    if 2.0 * m::CARD_INSET + 2.0 + check + m::TIGHT + done <= width {
+        return FillFooter { stacked: false, check, cancel };
+    }
+    // Give both rows the same left edge. Keep Type It against the right edge.
+    FillFooter { stacked: true, check: check.max(done), cancel: cancel + (check - done).max(0.0) }
 }
 
 impl View for ArmadaApp {

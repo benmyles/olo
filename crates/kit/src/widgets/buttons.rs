@@ -212,6 +212,12 @@ impl Button {
         self
     }
 
+    /// Width of the button with its whole label, including a menu mark.
+    /// This excludes the default ring and ignores any cap from `max_width`.
+    pub fn natural_width(&self) -> f32 {
+        measured_width(self.label.clone(), self.small, self.min_width, self.menu)
+    }
+
     /// Working on the job it started, its progress shown on itself while
     /// it can't be pressed again: its face the status bar's sunken well,
     /// filled to `done` (0–1) as the job goes, its label over it (light on
@@ -250,11 +256,15 @@ pub fn button_width_of(words: impl Into<SharedString>, small: bool) -> f32 {
 }
 
 fn button_width_shown(label: SharedString, small: bool) -> f32 {
+    measured_width(label, small, if small { 48.0 } else { m::BUTTON_MIN_WIDTH }, false)
+}
+
+fn measured_width(label: SharedString, small: bool, min: f32, menu: bool) -> f32 {
     let size = if small { style::DETAIL_SIZE } else { style::PLAIN_SIZE };
     let pad = if small { m::CONTROL_PAD * 0.6 } else { m::CONTROL_PAD };
-    let min = if small { 48.0 } else { m::BUTTON_MIN_WIDTH };
+    let mark = if menu { MENU_MARK_ROOM } else { 0.0 };
     let tw = f32::from(style::text_width(label, size, style::ui_font(FontWeight::NORMAL)));
-    (((tw + 2.0 * pad).max(min)) / 2.0).ceil() * 2.0
+    (((tw + 2.0 * pad + mark).max(min)) / 2.0).ceil() * 2.0
 }
 
 /// A check box's width for `label`, its mark and its words on one line, in
@@ -273,9 +283,7 @@ impl IntoElement for Button {
     fn into_element(self) -> Element {
         let font_size = if self.small { style::DETAIL_SIZE } else { style::PLAIN_SIZE };
         let pad = if self.small { m::CONTROL_PAD * 0.6 } else { m::CONTROL_PAD };
-        let tw = f32::from(style::text_width(self.label.clone(), font_size, style::ui_font(FontWeight::NORMAL)));
-        let mark = if self.menu { MENU_MARK_ROOM } else { 0.0 };
-        let natural = (((tw + 2.0 * pad + mark).max(self.min_width)) / 2.0).ceil() * 2.0;
+        let natural = self.natural_width();
         // (Held to its room on the two-point grid, its label cut where it then doesn't fit.)
         let w = self.max_width.map_or(natural, |most| natural.min(((most / 2.0).floor() * 2.0).max(2.0 * pad + 12.0)));
         let cut = w < natural && !self.menu;
