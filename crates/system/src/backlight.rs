@@ -226,11 +226,10 @@ mod tests {
 
     /// A stand-in for the AYN Thor: two DSI panels, each backlight under
     /// its DSI host (no `cardN-CONNECTOR` to read), named by udev rules.
-    fn thor(marks: bool) -> (PathBuf, PathBuf, PathBuf) {
-        let root = std::env::temp_dir().join(format!("olo-backlight-{}-{marks}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        let class = root.join("sys/class/backlight");
-        let run = root.join("run/udev");
+    fn thor(marks: bool) -> (tempfile::TempDir, PathBuf, PathBuf) {
+        let root = tempfile::tempdir().unwrap();
+        let class = root.path().join("sys/class/backlight");
+        let run = root.path().join("run/udev");
         std::fs::create_dir_all(run.join("data")).unwrap();
         for (name, max, connector, main) in [("ae94000.dsi.0", 4095, "DSI-1", false), ("ae96000.dsi.0", 2047, "DSI-2", true)] {
             let dir = class.join(name);
@@ -247,7 +246,7 @@ mod tests {
 
     #[test]
     fn two_panels_each_their_own_backlight() {
-        let (root, class, run) = thor(true);
+        let (_root, class, run) = thor(true);
         // The main panel's is the one marked, not the first by name.
         assert_eq!(internal_in(&class, &run).map(|b| b.name).as_deref(), Some("ae96000.dsi.0"));
         // Each connector finds its own.
@@ -256,12 +255,11 @@ mod tests {
         // The bottom panel is one of the others; the top isn't.
         assert!(other_panel_in(&class, &run, "DSI-1"));
         assert!(!other_panel_in(&class, &run, "DSI-2"));
-        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]
     fn any_number_of_panels() {
-        let (root, class, run) = thor(true);
+        let (_root, class, run) = thor(true);
         // A third panel, named by a rule of its own.
         let dir = class.join("ae98000.dsi.0");
         std::fs::create_dir_all(&dir).unwrap();
@@ -271,17 +269,15 @@ mod tests {
         assert_eq!(for_connector_in(&class, &run, "DSI-3").map(|b| b.name).as_deref(), Some("ae98000.dsi.0"));
         assert!(other_panel_in(&class, &run, "DSI-1") && other_panel_in(&class, &run, "DSI-3"));
         assert!(!other_panel_in(&class, &run, "DSI-2"));
-        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]
     fn unmarked_panels_as_before() {
-        let (root, class, run) = thor(false);
+        let (_root, class, run) = thor(false);
         // No rules: the first by name, as before, and no other panel.
         assert_eq!(internal_in(&class, &run).map(|b| b.name).as_deref(), Some("ae94000.dsi.0"));
         assert_eq!(for_connector_in(&class, &run, "DSI-1"), None);
         assert!(!other_panel_in(&class, &run, "DSI-1"));
-        let _ = std::fs::remove_dir_all(root);
     }
 
     /// Which backlight is whose (read only): `cargo test -p olo-system
