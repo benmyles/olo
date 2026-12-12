@@ -7522,11 +7522,14 @@ performance is the item's point.
 account's files are: its home, XDG folders and runtime folder are the
 person's whenever tests run as people run them. Two of Rex's tests
 replaced this computer's palette index until 2026-12-09 (found-8).
-`tools/dev/stay-home PKG…` checks a package: each test program run
-alone with those folders empty, no display, bus or Armada daemon, and
-the Token Pool's ports 0, and what is in the folders after named, by
-program (live tests never run by it; the 12 packages of the Token Pool,
-Rex and Terminal took 121 s, half of it building them together).
+`tools/dev/stay-home PKG…` runs each test program alone with those
+folders empty, no display, bus or Armada daemon, and the Token Pool's
+ports set to 0. It skips live tests and lists what each program wrote.
+It creates the folders under `TMPDIR` (at most 56 bytes for the full
+path) or under `/var/tmp` if unset. It prints each failing program's
+log and removes all its temporary files and folders after the run.
+The 12 packages of the Token Pool, Rex and Terminal took 121 s, half
+of it building them together.
 Something that writes a file of the person's when it runs is kept off
 in a test the way Rex keeps its panes' file (`kept_panes::on`:
 `!cfg!(test)` and not the demo), or is given its folder.
