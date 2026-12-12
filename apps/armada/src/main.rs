@@ -4769,11 +4769,17 @@ impl ArmadaApp {
         (said, false)
     }
 
+    fn fill_sheet_title(scr: &RemoteScreenInfo) -> StringView {
+        StringView::new(olo_kit::tr!("Type a Password into “{}”", scr.name)).bold(true).lines(2)
+    }
+
     /// With the menus stacked beside the screen, the sheet needs one more row.
     pub(crate) fn fill_sheet_height(&self, scr: &RemoteScreenInfo, width: f32, narrow: bool) -> f32 {
         let (said, _) = self.fill_sheet_says(scr);
         // (Inside the card: its padding, as `olo_card_inner` has it.)
         let inner = width - (m::CARD_INSET + 2.0) - m::CARD_INSET;
+        let title_lines = Self::fill_sheet_title(scr).lines_at(inner).min(2);
+        let title = (title_lines as f32 * style::PLAIN_SIZE * style::LINE_HEIGHT).ceil();
         let mut wrapper = olo_kit::text_system().line_wrapper(style::ui_font(FontWeight::NORMAL), px(style::SMALL_SIZE));
         let lines = 1 + wrapper.wrap_line(&[olo_kit::LineFragment::text(&said)], px(inner)).count();
         let target = self.fill_target_words().0;
@@ -4781,7 +4787,7 @@ impl ArmadaApp {
         let text = ((lines + target_lines) as f32 * style::SMALL_SIZE * style::LINE_HEIGHT).ceil();
         let footer = m::CONTROL_HEIGHT + if fill_footer_stacks(width) { m::STACK + m::CONTROL_HEIGHT } else { 0.0 };
         let menus = m::CONTROL_HEIGHT + if narrow { m::TIGHT + m::CONTROL_HEIGHT } else { 0.0 };
-        2.0 * m::STACK + m::LABEL_ROW + text + menus + footer + 4.0 * m::TIGHT
+        2.0 * m::STACK + title + text + menus + footer + 4.0 * m::TIGHT
     }
 
     /// The Vault sheet replaces the screen list. Its menus stack in a narrow column.
@@ -4861,7 +4867,7 @@ impl ArmadaApp {
             .gap(px(m::TIGHT))
             .w_full()
             .h(px((height - 2.0 * m::STACK).max(0.0)))
-            .child(StringView::new(olo_kit::tr!("Type a Password into “{}”", scr.name)).bold(true).cut(true).height(m::LABEL_ROW))
+            .child(div().w_full().flex_shrink_0().child(Self::fill_sheet_title(scr)))
             .child(div().flex_1().min_h_0().w_full().child(scroll))
             .child(footer.flex_shrink_0());
         olo_card("screen-fill-vault-sheet", Some(p.keyboard_navigation), Some(p.keyboard_navigation), inner)

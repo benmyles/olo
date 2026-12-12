@@ -28,6 +28,11 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *10:44* — Switching from Amber to Blue hides Amber’s folder and terminal. Returning to Amber brings both rows back.
 
 ![Armada keeps file managers with their project](2026-12-12/104429-armada-keeps-file-managers-with-their-project.png)
+### Two cuts in Armada’s German quarter tile
+
+*10:34* — The Vault sheet loses the end of the instruction to type a password into “Review notes”. The update beside the menus stops at “Diesen Hos…”.
+
+![Two cuts in Armada’s German quarter tile](2026-12-12/103437-two-cuts-in-armada-s-german-quarter-tile.png)
 
 ### Token Pool shows when clients use their own sign-ins
 

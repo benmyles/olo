@@ -47479,6 +47479,10 @@ in it is a fixture, a demo or a painted stand-in):
   (`ArmadaApp::fill_sheet_height`), and the pane told the room it
   leaves; meanwhile, cramped, the pane shows the screen alone. The foot
   gives way while the sheet is open (unless it has something to say).
+  The sheet measures its bold title with `StringView::lines_at` and
+  gives it up to two lines. A longer title stays in the tip and the
+  agent tree. The menus and reply scroll between the title and the
+  buttons.
   The sheet types into the screen it was opened for, on the connection
   it was opened on: another screen selected in its place, by a person
   or as the first's run ended, or another connection, puts it away and

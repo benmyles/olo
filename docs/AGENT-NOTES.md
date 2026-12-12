@@ -7863,6 +7863,13 @@ above is of the days before). What met:
   already made, signal it: it hands its terminals over and re-executes
   the new build, agents kept (`oa daemon status` says `uptime 2s`). Only
   the seeded daemon: never the host's own service.
+- **Check titles in the drawing too (2026-12-12).** The layout lint
+  never reports the shortening that `StringView::cut(true)` does.
+  The ellipsis already fits when the review sees the text. Armada's
+  German Vault sheet lost the end of its title in a quarter tile.
+  Use `StringView::lines_at` to make room for a title people need to
+  read in full. If a screen name can outgrow even that space, test
+  that the tip and the agent tree still give the whole title.
 - **Checking the tabs beside Armada's Vault sheet (2026-12-12).**
   Build `olo-armada` with its Rex helper and build `olo-screen` too.
   With `OLO_REX_LINK_SKIP=1`, the “Armada's Screens” lint can report

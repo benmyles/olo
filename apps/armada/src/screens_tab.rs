@@ -3104,9 +3104,11 @@ mod tests {
         use crate::projects::test_host::drawn_sized;
         use olo_screen_fill_wire::{Refusal, Report};
 
+        const NAME: &str = "Review the storefront";
         let _lint = olo_kit::lint::Lint::new();
         let (window, _, _dir) = screens_on_a_host(|_| (true, String::new()));
         screen_tree_ask(&window, |app, cx| {
+            app.screens.iter_mut().find(|s| s.screen_id == "web@r3").unwrap().name = NAME.into();
             app.screens_select("web@r3", cx);
             let id = app.current_screen().unwrap().screen_id;
             let item = serde_json::from_value(serde_json::json!({
@@ -3123,6 +3125,11 @@ mod tests {
         // A quarter, a horizontal half and a horizontal third of a 1280 × 800 desktop.
         for (width, height) in [(618.0, 356.0), (1254.0, 356.0), (1254.0, 226.0)] {
             let (nodes, _) = drawn_sized(&window, width, height, |nodes| nodes.iter().any(|n| n.name.as_deref() == Some(olo_kit::tr!("Check Focused Field"))));
+            let title = olo_kit::tr!("Type a Password into “{}”", NAME);
+            let heading = nodes.iter().find(|n| n.name.as_deref() == Some(&title)).expect("the sheet names the screen");
+            assert!(!heading.offscreen && heading.y + heading.height <= height);
+            let cuts = screen_tree_ask(&window, |_, cx| cx.cut_texts());
+            assert!(!cuts.iter().any(|(_, text)| text.as_ref() == title), "the sheet cut {title} at {width}");
             for label in ["Check Focused Field", "Cancel", "Type It"] {
                 let button = nodes
                     .iter()
@@ -3131,6 +3138,14 @@ mod tests {
                 assert!(button.y + button.height <= height && button.height >= m::CONTROL_HEIGHT && !button.offscreen, "{width} × {height}: {button:?}");
             }
         }
+        screen_tree_ask(&window, |app, cx| {
+            app.screens.iter_mut().find(|s| s.screen_id == "web@r3").unwrap().name = NAME.repeat(6);
+            cx.invalidate();
+        });
+        let full = olo_kit::tr!("Type a Password into “{}”", NAME.repeat(6));
+        let (nodes, _) = drawn_sized(&window, 618.0, 356.0, |nodes| nodes.iter().any(|n| n.name.as_deref() == Some(&full)));
+        assert!(screen_tree_ask(&window, |_, cx| cx.cut_texts()).iter().any(|(_, text)| text.as_ref() == full), "missing title tip");
+        assert!(nodes.iter().any(|n| n.name.as_deref() == Some("Type It") && !n.offscreen && n.y + n.height <= 356.0));
         screen_tree_click(&window, olo_kit::tr!("Cancel"), olo_kit::MouseButton::Left, 12.0);
         assert!(!crate::projects::test_host::shows(&window, olo_kit::tr!("Check Focused Field")));
         window.close();
