@@ -15,7 +15,7 @@ use crate::{
     SubpixelLayout, TextRendering, point, px, size,
 };
 use anyhow::{Context as _, Result, anyhow};
-use parking_lot::RwLock;
+use parking_lot::{RwLock, RwLockWriteGuard};
 use rustc_hash::{FxHashMap, FxHashSet};
 use skrifa::{
     FontRef, MetadataProvider,
@@ -24,7 +24,10 @@ use skrifa::{
     outline::{DrawSettings, HintingInstance, OutlinePen, SmoothMode, Target},
     raw::TableProvider,
 };
-use std::{borrow::Cow, sync::Arc};
+use std::{
+    borrow::Cow,
+    sync::{Arc, OnceLock},
+};
 use vello_cpu::kurbo;
 
 type Data = Arc<dyn AsRef<[u8]> + Send + Sync>;
@@ -40,13 +43,80 @@ struct Source {
     weight: f32,
     /// The `wght` axis's range, if it has one.
     wght: Option<(f32, f32)>,
-    styles: Vec<DeclaredStyle>,
+    styles: OnceLock<Vec<DeclaredStyle>>,
     /// Colour glyphs (COLR, CBDT, sbix): emoji.
     color: bool,
     shaper: harfrust::ShaperData,
 }
 
 impl Source {
+    fn load(info: &fontdb::FaceInfo) -> Option<Self> {
+        let family = info.families.first()?.0.clone();
+        let weight = f32::from(info.weight.0);
+        let data: Data = match &info.source {
+            fontdb::Source::Binary(data) => data.clone(),
+            fontdb::Source::File(path) | fontdb::Source::SharedFile(path, _) => {
+                let file = std::fs::File::open(path).ok()?;
+                // SAFETY: font files aren't written to while in use; a
+                // file replaced on disk keeps the mapped copy.
+                let map = unsafe { memmap2::Mmap::map(&file) }.ok()?;
+                Arc::new(map)
+            }
+        };
+        let index = info.index;
+        let font = FontRef::from_index((*data).as_ref(), index).ok()?;
+        let wght = font.axes().iter().find(|a| a.tag() == WGHT).map(|a| (a.min_value(), a.max_value()));
+        let weight = font.axes().iter().find(|a| a.tag() == WGHT).map_or(weight, |a| a.default_value());
+        let color = font.colr().is_ok() || font.cbdt().is_ok() || font.sbix().is_ok() || font.ebdt().is_ok();
+        let shaper = harfrust::ShaperData::new(&font);
+        Some(Self { data, index, family, weight, wght, styles: OnceLock::new(), color, shaper })
+    }
+
+    /// Only the picker and an exact style request need the named instances.
+    fn declared(&self) -> &[DeclaredStyle] {
+        self.styles.get_or_init(|| self.font().map_or_else(Vec::new, |font| declared_styles(&font)))
+    }
+
+    fn prepare(&self, source: usize, weight: f32, features: &[(String, u32)], declared: Option<&DeclaredStyle>) -> Result<Instance> {
+        let font = self.font().context("font")?;
+        let (location, shaper_instance) = if let Some(declared) = declared {
+            (
+                font.axes().location(declared.variations.iter().copied()),
+                Some(harfrust::ShaperInstance::from_variations(&font, declared.variations.iter().map(|(tag, value)| harfrust::Variation { tag: *tag, value: *value }))),
+            )
+        } else if self.wght.is_some() {
+            (font.axes().location([(WGHT, weight)]), Some(harfrust::ShaperInstance::from_variations(&font, [harfrust::Variation { tag: WGHT, value: weight }])))
+        } else {
+            (Location::default(), None)
+        };
+        let m = font.metrics(Ppem::unscaled(), &location);
+        let units_per_em = f32::from(m.units_per_em);
+        let ascent = m.ascent;
+        let descent = -m.descent;
+        let metrics = FontMetrics {
+            units_per_em: u32::from(m.units_per_em),
+            ascent,
+            descent,
+            line_gap: m.leading,
+            underline_position: m.underline.map_or(-units_per_em * 0.1, |u| u.offset),
+            underline_thickness: m.underline.map_or(units_per_em * 0.05, |u| u.thickness),
+            cap_height: m.cap_height.unwrap_or(ascent * 0.7),
+            x_height: m.x_height.unwrap_or(ascent * 0.5),
+            bounding_box: m.bounds.map_or(Bounds { origin: point(0.0, -descent), size: size(units_per_em, ascent + descent) }, |b| Bounds {
+                origin: point(b.x_min, b.y_min),
+                size: size(b.x_max - b.x_min, b.y_max - b.y_min),
+            }),
+        };
+        let features = features
+            .iter()
+            .filter_map(|(name, value)| {
+                let tag: [u8; 4] = name.as_bytes().try_into().ok()?;
+                Some(harfrust::Feature::new(harfrust::Tag::new(&tag), *value, ..))
+            })
+            .collect();
+        Ok(Instance { source, weight, location, shaper_instance, features, units_per_em, metrics, fallbacks: OnceLock::new() })
+    }
+
     fn font(&self) -> Option<FontRef<'_>> {
         FontRef::from_index((*self.data).as_ref(), self.index).ok()
     }
@@ -63,19 +133,19 @@ struct Instance {
     units_per_em: f32,
     metrics: FontMetrics,
     /// The faces after it for characters it lacks.
-    fallbacks: Option<Arc<[FontId]>>,
+    fallbacks: OnceLock<Arc<[FontId]>>,
 }
 
 pub(crate) struct OloTextSystem(RwLock<State>);
 
 struct State {
     /// Olo's own faces, and any an app adds.
-    own: fontdb::Database,
+    own: Arc<fontdb::Database>,
     /// The system's, loaded the first time they're needed.
-    system: Option<fontdb::Database>,
-    sources: Vec<Source>,
+    system: Option<Arc<fontdb::Database>>,
+    sources: Vec<Arc<Source>>,
     source_ids: FxHashMap<(bool, fontdb::ID), usize>,
-    instances: Vec<Instance>,
+    instances: Vec<Arc<Instance>>,
     instance_ids: FxHashMap<FontInstanceKey, FontId>,
     font_ids: FxHashMap<FontDescriptorKey, FontId>,
     /// The face found for a character none of a chain has, if any.
@@ -90,7 +160,7 @@ struct State {
     /// Each face's shape plans, by the text's direction, script and
     /// language: harfrust's `shape` made one for every run it shaped, most
     /// of the time a row of a log took (a screen of new rows, 20–30 ms).
-    plans: FxHashMap<(usize, harfrust::Direction, harfrust::Script, Option<harfrust::Language>), harfrust::ShapePlan>,
+    plans: FxHashMap<(usize, harfrust::Direction, harfrust::Script, Option<harfrust::Language>), Arc<harfrust::ShapePlan>>,
     /// Words of plain ASCII text as each face shaped them, in its units,
     /// by a hash of the face and the word (the word kept to check): a word
     /// is shaped once, as browsers do (harfrust takes ~220 ns a character
@@ -184,7 +254,7 @@ impl OloTextSystem {
             own.load_font_data(font_bytes.to_vec());
         }
         Self(RwLock::new(State {
-            own,
+            own: Arc::new(own),
             system: None,
             sources: Vec::new(),
             source_ids: FxHashMap::default(),
@@ -213,7 +283,7 @@ impl PlatformTextSystem for OloTextSystem {
     fn add_fonts(&self, fonts: Vec<Cow<'static, [u8]>>) -> Result<()> {
         let mut state = self.0.write();
         for bytes in fonts {
-            state.own.load_font_data(bytes.into_owned());
+            Arc::make_mut(&mut state.own).load_font_data(bytes.into_owned());
         }
         state.font_ids.clear();
         Ok(())
@@ -223,20 +293,12 @@ impl PlatformTextSystem for OloTextSystem {
         if self.0.read().system.is_some() {
             return;
         }
-        // Read without the lock held: text goes on being laid out (in the
-        // faces Olo ships) meanwhile.
-        let mut db = fontdb::Database::new();
-        db.load_system_fonts();
-        let mut state = self.0.write();
-        if state.system.is_none() {
-            state.system = Some(db);
-        }
+        FontAccess(self.0.write()).ensure_system();
     }
 
     fn all_font_names(&self) -> Vec<String> {
         self.preload_system_fonts();
-        let mut state = self.0.write();
-        state.system();
+        let state = self.0.read();
         let mut names: Vec<String> = state.own.faces().chain(state.system.iter().flat_map(|db| db.faces())).filter_map(|face| face.families.first().map(|f| f.0.clone())).collect();
         names.sort();
         names.dedup();
@@ -245,8 +307,8 @@ impl PlatformTextSystem for OloTextSystem {
 
     fn monospaced_font_names(&self) -> Vec<String> {
         self.preload_system_fonts();
-        // Clone metadata, not font bytes: inspecting files must not hold
-        // up the text system's rendering and glyph-cache writes.
+        // Hold a snapshot of the databases while reading the files.
+        // Other windows can keep drawing and caching glyphs.
         let databases: Vec<_> = {
             let state = self.0.read();
             std::iter::once(state.own.clone()).chain(state.system.iter().cloned()).collect()
@@ -303,17 +365,16 @@ impl PlatformTextSystem for OloTextSystem {
         };
         let mut styles = Vec::new();
         let mut seen = FxHashSet::default();
-        for db in databases {
+        for (i, db) in databases.iter().enumerate() {
             for face in db.faces().filter(|face| face.families.iter().any(|(name, _)| name == family)) {
-                let declared = db
-                    .with_face_data(face.id, |data, index| {
-                        let font = FontRef::from_index(data, index).context("font tables")?;
-                        Ok::<_, anyhow::Error>(declared_styles(&font))
-                    })
-                    .with_context(|| format!("couldn't read font {family}"))??;
-                for style in declared {
+                let source = {
+                    let mut state = FontAccess(self.0.write());
+                    let index = state.source(i != 0, face.id).with_context(|| format!("couldn't read font {family}"))?;
+                    state.sources[index].clone()
+                };
+                for style in source.declared() {
                     if seen.insert(style.face.name.clone()) {
-                        styles.push(style.face);
+                        styles.push(style.face.clone());
                     }
                 }
             }
@@ -329,7 +390,7 @@ impl PlatformTextSystem for OloTextSystem {
         if let Some(id) = self.0.read().font_ids.get(&key) {
             return Ok(*id);
         }
-        let mut state = self.0.write();
+        let mut state = FontAccess(self.0.write());
         let exact = key.4.as_deref().filter(|_| !italic);
         let source = match exact {
             Some(name) => state.find_style(&font.family, name),
@@ -446,7 +507,7 @@ impl PlatformTextSystem for OloTextSystem {
     }
 
     fn layout_line(&self, text: &str, font_size: Pixels, runs: &[FontRun]) -> LineLayout {
-        self.0.write().layout_line(text, font_size, runs)
+        FontAccess(self.0.write()).layout_line(text, font_size, runs)
     }
 
     /// Olo: draws `chars` of `font_id` at every subpixel offset without
@@ -502,13 +563,35 @@ impl PlatformTextSystem for OloTextSystem {
     }
 }
 
-impl State {
-    fn system(&mut self) -> &fontdb::Database {
-        self.system.get_or_insert_with(|| {
-            let mut db = fontdb::Database::new();
-            db.load_system_fonts();
-            db
-        })
+/// A layout can discover a font it hasn't used before. Release the
+/// rendering lock while opening it or preparing the shaper. Font and
+/// source IDs stay valid across that gap because both tables only grow.
+struct FontAccess<'a>(RwLockWriteGuard<'a, State>);
+
+impl std::ops::Deref for FontAccess<'_> {
+    type Target = State;
+
+    fn deref(&self) -> &State {
+        &self.0
+    }
+}
+
+impl std::ops::DerefMut for FontAccess<'_> {
+    fn deref_mut(&mut self) -> &mut State {
+        &mut self.0
+    }
+}
+
+impl FontAccess<'_> {
+    fn ensure_system(&mut self) {
+        if self.system.is_none() {
+            let db = RwLockWriteGuard::unlocked(&mut self.0, || {
+                let mut db = fontdb::Database::new();
+                db.load_system_fonts();
+                Arc::new(db)
+            });
+            self.system.get_or_insert(db);
+        }
     }
 
     /// The best face of the first of `names` there is, Olo's own first.
@@ -517,7 +600,7 @@ impl State {
             if let Some(found) = self.find_in(false, name, weight, italic) {
                 return Some(found);
             }
-            self.system();
+            self.ensure_system();
             if let Some(found) = self.find_in(true, name, weight, italic) {
                 return Some(found);
             }
@@ -528,15 +611,15 @@ impl State {
     fn find_style(&mut self, family: &str, name: &str) -> Option<usize> {
         for system in [false, true] {
             if system {
-                self.system();
+                self.ensure_system();
             }
             let db = if system { self.system.as_ref()? } else { &self.own };
             let ids: Vec<_> = db.faces().filter(|f| f.families.iter().any(|(n, _)| n == family)).map(|f| f.id).collect();
             for id in ids {
-                if let Some(source) = self.source(system, id)
-                    && self.sources[source].styles.iter().any(|s| s.face.name == name)
-                {
-                    return Some(source);
+                let Some(index) = self.source(system, id) else { continue };
+                let source = self.sources[index].clone();
+                if RwLockWriteGuard::unlocked(&mut self.0, || source.declared().iter().any(|s| s.face.name == name)) {
+                    return Some(index);
                 }
             }
         }
@@ -573,80 +656,37 @@ impl State {
         if let Some(source) = self.source_ids.get(&(system, id)) {
             return Some(*source);
         }
-        let db = if system { self.system.as_ref()? } else { &self.own };
-        let info = db.face(id)?;
-        let family = info.families.first()?.0.clone();
-        let weight = f32::from(info.weight.0);
-        let data: Data = match &info.source {
-            fontdb::Source::Binary(data) => data.clone(),
-            fontdb::Source::File(path) | fontdb::Source::SharedFile(path, _) => {
-                let file = std::fs::File::open(path).ok()?;
-                // SAFETY: font files aren't written to while in use; a
-                // file replaced on disk keeps the mapped copy.
-                let map = unsafe { memmap2::Mmap::map(&file) }.ok()?;
-                Arc::new(map)
-            }
-        };
-        let index = info.index;
-        let font = FontRef::from_index((*data).as_ref(), index).ok()?;
-        let wght = font.axes().iter().find(|a| a.tag() == WGHT).map(|a| (a.min_value(), a.max_value()));
-        let weight = font.axes().iter().find(|a| a.tag() == WGHT).map_or(weight, |a| a.default_value());
-        let color = font.colr().is_ok() || font.cbdt().is_ok() || font.sbix().is_ok() || font.ebdt().is_ok();
-        let shaper = harfrust::ShaperData::new(&font);
-        let styles = declared_styles(&font);
+        let db = if system { self.system.clone()? } else { self.own.clone() };
+        let loaded = RwLockWriteGuard::unlocked(&mut self.0, || Source::load(db.face(id)?))?;
+        // Another window may have loaded the same face meanwhile.
+        if let Some(source) = self.source_ids.get(&(system, id)) {
+            return Some(*source);
+        }
         let source = self.sources.len();
-        self.sources.push(Source { data: data.clone(), index, family, weight, wght, styles, color, shaper });
+        self.sources.push(Arc::new(loaded));
         self.source_ids.insert((system, id), source);
         Some(source)
     }
 
     /// `source` at `weight`, with `features`.
     fn instance(&mut self, source: usize, weight: f32, features: &[(String, u32)], style: Option<&str>) -> Result<FontId> {
-        let s = &self.sources[source];
-        let declared = style.map(|name| s.styles.iter().find(|s| s.face.name == name).with_context(|| format!("missing font style {name}"))).transpose()?;
-        let weight = declared.map_or_else(|| s.wght.map_or(s.weight, |(lo, hi)| weight.clamp(lo, hi)), |s| s.face.weight.0);
+        let face = self.sources[source].clone();
+        // find_style already read the declarations outside the lock.
+        let declared = match style {
+            Some(name) => Some(face.styles.get().and_then(|styles| styles.iter().find(|s| s.face.name == name)).context("missing font style")?),
+            None => None,
+        };
+        let weight = declared.map_or_else(|| face.wght.map_or(face.weight, |(lo, hi)| weight.clamp(lo, hi)), |s| s.face.weight.0);
         let key = (source, weight.to_bits(), features.to_vec(), style.map(String::from));
         if let Some(id) = self.instance_ids.get(&key) {
             return Ok(*id);
         }
-        let font = s.font().context("font")?;
-        let (location, shaper_instance) = if let Some(declared) = declared {
-            (
-                font.axes().location(declared.variations.iter().copied()),
-                Some(harfrust::ShaperInstance::from_variations(&font, declared.variations.iter().map(|(tag, value)| harfrust::Variation { tag: *tag, value: *value }))),
-            )
-        } else if s.wght.is_some() {
-            (font.axes().location([(WGHT, weight)]), Some(harfrust::ShaperInstance::from_variations(&font, [harfrust::Variation { tag: WGHT, value: weight }])))
-        } else {
-            (Location::default(), None)
-        };
-        let m = font.metrics(Ppem::unscaled(), &location);
-        let units_per_em = f32::from(m.units_per_em);
-        let ascent = m.ascent;
-        let descent = -m.descent;
-        let metrics = FontMetrics {
-            units_per_em: u32::from(m.units_per_em),
-            ascent,
-            descent,
-            line_gap: m.leading,
-            underline_position: m.underline.map_or(-units_per_em * 0.1, |u| u.offset),
-            underline_thickness: m.underline.map_or(units_per_em * 0.05, |u| u.thickness),
-            cap_height: m.cap_height.unwrap_or(ascent * 0.7),
-            x_height: m.x_height.unwrap_or(ascent * 0.5),
-            bounding_box: m.bounds.map_or(Bounds { origin: point(0.0, -descent), size: size(units_per_em, ascent + descent) }, |b| Bounds {
-                origin: point(b.x_min, b.y_min),
-                size: size(b.x_max - b.x_min, b.y_max - b.y_min),
-            }),
-        };
-        let features = features
-            .iter()
-            .filter_map(|(name, value)| {
-                let tag: [u8; 4] = name.as_bytes().try_into().ok()?;
-                Some(harfrust::Feature::new(harfrust::Tag::new(&tag), *value, ..))
-            })
-            .collect();
+        let prepared = RwLockWriteGuard::unlocked(&mut self.0, || face.prepare(source, weight, features, declared))?;
+        if let Some(id) = self.instance_ids.get(&key) {
+            return Ok(*id);
+        }
         let id = FontId(self.instances.len());
-        self.instances.push(Instance { source, weight, location, shaper_instance, features, units_per_em, metrics, fallbacks: None });
+        self.instances.push(Arc::new(prepared));
         self.instance_ids.insert(key, id);
         Ok(id)
     }
@@ -654,7 +694,7 @@ impl State {
     /// The faces after `id` for what it lacks: Olo's symbol faces, the
     /// other of the UI and mono faces, DejaVu Sans, CJK, emoji.
     fn fallbacks(&mut self, id: FontId) -> Arc<[FontId]> {
-        if let Some(chain) = &self.instances[id.0].fallbacks {
+        if let Some(chain) = self.instances[id.0].fallbacks.get() {
             return chain.clone();
         }
         let weight = self.instances[id.0].weight;
@@ -676,9 +716,7 @@ impl State {
                 chain.push(fid);
             }
         }
-        let chain: Arc<[FontId]> = chain.into();
-        self.instances[id.0].fallbacks = Some(chain.clone());
-        chain
+        self.instances[id.0].fallbacks.get_or_init(|| chain.into()).clone()
     }
 
     fn has(&self, id: FontId, ch: char) -> bool {
@@ -702,8 +740,10 @@ impl State {
         let source = match self.last_resort.get(&ch) {
             Some(found) => *found,
             None => {
-                self.system();
-                let found = self.system.as_ref().and_then(|db| {
+                self.ensure_system();
+                let db = self.system.clone();
+                let found = RwLockWriteGuard::unlocked(&mut self.0, || {
+                    let db = db?;
                     db.faces()
                         .find(|f| {
                             db.with_face_data(f.id, |data, index| FontRef::from_index(data, index).ok().and_then(|font| font.charmap().map(ch)).is_some_and(|g| g.to_u32() != 0)).unwrap_or(false)
@@ -819,18 +859,28 @@ impl State {
     /// direction, script and language), in the face's units, each glyph's
     /// cluster from `text`'s start.
     fn shape_units(&mut self, text: &str, face: FontId) -> Vec<WordGlyph> {
-        let instance = &self.instances[face.0];
-        let source = &self.sources[instance.source];
-        let Some(font) = source.font() else {
-            return Vec::new();
-        };
-        let shaper = source.shaper.shaper(&font).instance(instance.shaper_instance.as_ref()).build();
         let mut buffer = self.buffer.take().unwrap_or_default();
         buffer.push_str(text);
         buffer.guess_segment_properties();
         let key = (face.0, buffer.direction(), buffer.script(), buffer.language());
-        let plan = self.plans.entry(key).or_insert_with_key(|(_, direction, script, language)| harfrust::ShapePlan::new(&shaper, *direction, Some(*script), language.as_ref(), &instance.features));
-        let glyphs = shaper.shape(buffer, harfrust::ShapeOptions::new().features(&instance.features).plan(Some(plan)));
+        let cached = self.plans.get(&key).cloned();
+        let instance = self.instances[face.0].clone();
+        let source = self.sources[instance.source].clone();
+        // A new script needs its own plan. Other windows can draw while
+        // harfrust builds the plan and shapes this run.
+        let Some((glyphs, new_plan)) = RwLockWriteGuard::unlocked(&mut self.0, || {
+            let font = source.font()?;
+            let shaper = source.shaper.shaper(&font).instance(instance.shaper_instance.as_ref()).build();
+            let (_, direction, script, language) = &key;
+            let new_plan = cached.is_none().then(|| harfrust::ShapePlan::new(&shaper, *direction, Some(*script), language.as_ref(), &instance.features));
+            let options = harfrust::ShapeOptions::new().features(&instance.features).plan(cached.as_deref().or(new_plan.as_ref()));
+            Some((shaper.shape(buffer, options), new_plan))
+        }) else {
+            return Vec::new();
+        };
+        if let Some(plan) = new_plan {
+            self.plans.entry(key).or_insert_with(|| Arc::new(plan));
+        }
         let out = glyphs
             .glyph_infos()
             .iter()
@@ -840,7 +890,9 @@ impl State {
         self.buffer = Some(glyphs.clear());
         out
     }
+}
 
+impl State {
     /// Draws a glyph: its bounds (in device pixels from its origin on
     /// the baseline) and its pixels (coverage; BGRA for colour glyphs).
     /// Keeps a glyph drawn: an outline one until a frame takes it, a
@@ -1232,11 +1284,63 @@ mod tests {
         let system = OloTextSystem::new();
         {
             let mut state = system.0.write();
-            state.own = fontdb::Database::new();
-            state.system = Some(fontdb::Database::new());
+            state.own = Arc::new(fontdb::Database::new());
+            state.system = Some(Arc::new(fontdb::Database::new()));
         }
         system.add_fonts(fonts.into_iter().map(Cow::Owned).collect()).unwrap();
         system
+    }
+
+    #[test]
+    fn an_open_window_can_draw_while_another_face_is_loading() {
+        use std::{
+            sync::{Mutex, mpsc},
+            time::Duration,
+        };
+
+        const FONT_HANG_GUARD: Duration = Duration::from_secs(75);
+
+        // fontdb inspects the bytes at registration too. Hold only the
+        // next read, when the other window asks for this face.
+        struct HeldFont {
+            bytes: Vec<u8>,
+            gate: Mutex<Option<(mpsc::Sender<()>, mpsc::Receiver<()>)>>,
+        }
+        impl AsRef<[u8]> for HeldFont {
+            fn as_ref(&self) -> &[u8] {
+                let gate = self.gate.lock().unwrap().take();
+                if let Some((started, release)) = gate {
+                    started.send(()).unwrap();
+                    release.recv_timeout(FONT_HANG_GUARD).expect("hang guard waiting for the first window to draw");
+                }
+                &self.bytes
+            }
+        }
+
+        let bytes = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/fonts/NotoSans[wght].ttf")).unwrap();
+        let system = font_catalog(vec![bytes]);
+        let ui = system.font_id(&crate::font("Noto Sans")).unwrap();
+        let line = || system.layout_line("Now", px(13.0), &[FontRun { len: 3, font_id: ui, size: None }]);
+        let width = line().width;
+        assert!(width > px(0.0));
+
+        let bytes = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/fonts/NotoSansMono[wght].ttf")).unwrap();
+        let held = Arc::new(HeldFont { bytes, gate: Mutex::new(None) });
+        Arc::make_mut(&mut system.0.write().own).load_font_source(fontdb::Source::Binary(held.clone()));
+        let (started, reading) = mpsc::channel();
+        let (release, resume) = mpsc::channel();
+        *held.gate.lock().unwrap() = Some((started, resume));
+        std::thread::scope(|scope| {
+            let worker = scope.spawn(|| {
+                let mut font = crate::font("Noto Sans Mono");
+                font.face_style = Some("Medium".into());
+                system.font_id(&font).unwrap()
+            });
+            reading.recv_timeout(FONT_HANG_GUARD).expect("hang guard waiting for the font read");
+            assert_eq!(line().width, width);
+            release.send(()).unwrap();
+            assert_ne!(worker.join().unwrap(), ui);
+        });
     }
 
     #[test]
