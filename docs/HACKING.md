@@ -5833,8 +5833,12 @@ it.
   look's tabs, so a count grown or a language changed in Preferences is
   measured anew at once; compared with a whole-point width, a window
   that fits by less than a point keeps one form, never two by turns.
-  The tab view itself never folds: past its least, its widest names are
-  cut, the last resort, and the review hears of it.
+  A tab view never folds itself. The review reports any name it has
+  to shorten. If the view already has all the room the window can
+  spare, `TabView::fit_names()` allows an ellipsis on that view alone.
+  The tip and the agent tree keep the full name. In Armada, a stopped
+  screen beside the Vault sheet gives its tabs as much of the pane's
+  outer margins as they need before using this option.
 - `widgets::dashboard`: `Card::new(id, title)
   .figure(..).caption(..).selected(..).figure_ink(..).on_click(..)`
   holds its content as children under its head (`Card::height(content,
@@ -8509,17 +8513,16 @@ Preferences ▸ Rex's caution, isn't empty space at the foot).
     a press among it, so a click on either is lost; a kit Button's id is
     its label unless given one, and Preferences ▸ Security's two Remove
     buttons, in no element with an id, did nothing; the controls record
-    their ids only while a review records, so nothing else pays);
-    a tab view's tab whose name it had to cut short with "…" is
-    `text-cut` too, said by the tab view (`review::cut_name`: a label
-    `style::label_fit` shortens fits what it's in, so the review alone
-    can't tell, and a tab strip's document titles may be cut; the
-    Network panel's "Service Ord…" in English and "Ordre des se…" in
-    French went by; a sidebar of sections, `Sidebar::sections`, says
-    its cut names the same). Such a name is a fault in a scroll view
-    too (`CutText::named`), where other text a clip cuts is taken for
-    scrolled out of sight: a sidebar's rows scroll, and its cut names
-    went unsaid. `widgets::tabs_width` is how wide a tab view must
+    their ids only while a review records, so nothing else pays).
+    A tab view reports a name shortened with "…" as `text-cut` unless
+    it uses `fit_names()`. The review still reports text clipped by
+    its container. A label drawn with `style::label_fit` fits its box,
+    so the review missed "Service Ord…" in English and "Ordre des se…"
+    in French in the Network panel. The tab view and `Sidebar::sections`
+    now call `review::cut_name` for shortened names. The review checks
+    them even in a scroll view (`CutText::named`), where other text can
+    scroll out of sight. A tab strip can shorten document titles.
+    `widgets::tabs_width` is how wide a tab view must
     be for its names, in the language shown (the Network panel's window
     is at least that wide), and `sidebar::width` a sidebar; `label-column` (labelled fields under each
     other whose labels line up but whose fields start a column apart:

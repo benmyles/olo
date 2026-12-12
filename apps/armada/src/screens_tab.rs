@@ -2081,6 +2081,7 @@ impl ArmadaApp {
             (Some(pane), Some(_)) => {
                 pane.update(cx, |p, cx| {
                     p.set_size(pane_w, pane_h, cx);
+                    p.set_beside_sheet(filling && beside, cx);
                     p.set_live_only_when_cramped(filling || short_beside || pane_h < 160.0, cx);
                 });
                 pane.element()
@@ -3073,6 +3074,27 @@ mod tests {
             screen_tree_click(&window, label, olo_kit::MouseButton::Left, tab.width / 2.0);
             assert_eq!(shown(), want, "pressing {label} kept the pane on another tab");
             assert!(olo_kit::lint::nodes(&window).iter().any(|n| n.role == "Tab" && n.name.as_deref() == Some(label) && n.selected == Some(true)));
+        }
+        window.close();
+    }
+
+    #[test]
+    fn a_stopped_screen_shows_whole_tab_names_beside_the_vault_sheet_in_a_quarter() {
+        use crate::projects::test_host::drawn_sized;
+        let _lint = olo_kit::lint::Lint::new();
+        let (window, _, _dir) = screens_on_a_host(|_| (true, String::new()));
+        screen_tree_ask(&window, |app, cx| {
+            app.screens_message(ScreensMsg::ShowStopped(true), cx);
+            app.screens_select("api@r3", cx);
+            app.sheet = InlineSheet::FillScreenVault;
+            app.screen_fill = Some((app.current_screen().unwrap().screen_id, Some(VaultSnapshot::default())));
+            cx.invalidate();
+        });
+        let (nodes, _) = drawn_sized(&window, 618.0, 357.0, |nodes| nodes.iter().any(|n| n.role == "Button" && n.name.as_deref() == Some("Check Focused Field")));
+        let cuts = screen_tree_ask(&window, |_, cx| cx.cut_texts());
+        for name in ["History", "Stats", "Vault Passwords"] {
+            assert!(nodes.iter().any(|n| n.role == "Tab" && n.name.as_deref() == Some(name) && !n.offscreen), "missing {name}");
+            assert!(!cuts.iter().any(|(_, text)| text.as_ref() == name), "{name} was shortened beside the sheet");
         }
         window.close();
     }

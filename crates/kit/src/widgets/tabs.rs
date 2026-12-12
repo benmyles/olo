@@ -94,6 +94,7 @@ pub struct TabView {
     enabled: bool,
     /// Every tab keeps room for a status mark (`light_room`).
     light_room: bool,
+    fit_names: bool,
 }
 
 impl TabView {
@@ -112,6 +113,7 @@ impl TabView {
             fill: SmallVec::new(),
             enabled: true,
             light_room: false,
+            fit_names: false,
         }
     }
 
@@ -140,6 +142,15 @@ impl TabView {
             kept.insert(key, width);
         });
         width
+    }
+
+    /// Allow the widest names to end in an ellipsis when the view has
+    /// less than [`Self::whole_width`] even with all available space.
+    /// The tip and the agent tree keep the whole name. By default the
+    /// layout review reports any shortened tab name.
+    pub fn fit_names(mut self) -> Self {
+        self.fit_names = true;
+        self
     }
 
     /// Its tabs can't be chosen now (with nothing to show: Calendar with
@@ -367,7 +378,7 @@ fn places(scale: f32, outer: Bounds<Pixels>, tabs: &[SharedString], lights: &[Op
 
 impl IntoElement for TabView {
     fn into_element(self) -> Element {
-        let TabView { id, tabs, lights, badges, badge_tips, selected, on_select, children, grows, paged, fill: fills, enabled, light_room } = self;
+        let TabView { id, tabs, lights, badges, badge_tips, selected, on_select, children, grows, paged, fill: fills, enabled, light_room, fit_names } = self;
         let filled = paged && fills.contains(&selected);
         // (Every page in one grid cell, as tall as the tallest: the one
         // chosen shown.)
@@ -387,8 +398,8 @@ impl IntoElement for TabView {
         let (painted_badges, pressed_badges) = (badges.clone(), badges.clone());
         let (clicked, keys) = (on_select.clone(), on_select);
         let painted_tips = badge_tips.clone();
-        let face = canvas(move |g, outer| paint_face(g, outer, &painted, &painted_lights, &painted_badges, &painted_tips, selected, filled, enabled, light_room))
-            .paint_key(style::key((&*tabs, &*lights, &*badges, &*badge_tips, selected, filled, enabled, light_room)))
+        let face = canvas(move |g, outer| paint_face(g, outer, &painted, &painted_lights, &painted_badges, &painted_tips, selected, filled, enabled, light_room, fit_names))
+            .paint_key(style::key((&*tabs, &*lights, &*badges, &*badge_tips, selected, filled, enabled, light_room, fit_names)))
             .absolute()
             .inset_0()
             .on_mouse_down(MouseButton::Left, move |e, cx| {
@@ -453,6 +464,7 @@ fn paint_face(
     filled: bool,
     enabled: bool,
     keep: bool,
+    fit_names: bool,
 ) {
     let p = theme::palette();
     let sh = Shape::now();
@@ -534,7 +546,7 @@ fn paint_face(
         // (A page's name cut short hides what the page is for: the
         // review hears of it. French's Network tabs were "Ordre des se…"
         // and "Mise en form…", and a label cut with "…" fits.)
-        if crate::review::recording(g) && text_w > room {
+        if !fit_names && crate::review::recording(g) && text_w > room {
             crate::review::cut_name(g, *r, &label);
         }
         // (A tab with no mark has its name in the middle, its room kept
@@ -584,6 +596,41 @@ fn paint_face(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fitting_a_tab_name_allows_an_ellipsis_but_still_reports_a_clip() {
+        use olo_interface::{Cx, View};
+        const NAME: &str = "Storefront passwords";
+        struct Tabs {
+            fit: bool,
+            clip: bool,
+        }
+        impl View for Tabs {
+            type Message = ();
+
+            fn body(&mut self, _: &mut Cx<Self>) -> Element {
+                let tabs = TabView::new("tabs", vec![NAME.into()], 0);
+                let tabs = if self.fit { tabs.fit_names() } else { tabs };
+                // The wider view draws the whole name behind the edge of its parent.
+                div().w(px(100.0)).h_full().overflow_hidden().child(div().w(px(if self.clip { 240.0 } else { 100.0 })).h_full().child(tabs)).into_element()
+            }
+        }
+
+        let _lint = crate::lint::Lint::new();
+        for (fit, clip) in [(false, false), (true, false), (true, true)] {
+            let window = crate::open_window(crate::WindowOptions::new("Tabs", 300.0, 120.0), move |_| Tabs { fit, clip });
+            let found = crate::lint::on(&window, |cx| crate::review::review_window(cx, false).0.findings).unwrap();
+            let cut = found.iter().any(|f| f.kind == "text-cut" && f.text.contains(NAME));
+            assert_eq!(cut, !fit || clip, "fit {fit}, clip {clip}, {found:?}");
+            if fit && !clip {
+                let (lines, tips) = crate::lint::on(&window, |cx| (crate::review::drawn_lines(cx), cx.cut_texts())).unwrap();
+                assert!(lines.iter().any(|(s, _, _)| s.starts_with("Store") && s.ends_with('…')), "{lines:?}");
+                assert!(tips.iter().any(|(_, s)| s.as_ref() == NAME), "{tips:?}");
+                assert!(crate::lint::nodes(&window).iter().any(|n| n.role == "Tab" && n.name.as_deref() == Some(NAME)));
+            }
+            window.close();
+        }
+    }
 
     /// Each tab's place, as `places` gives it at `scale` in a tab view `width` wide: "x+w"
     /// a tab, to a hundredth.

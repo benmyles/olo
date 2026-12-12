@@ -6,6 +6,18 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-12
 
+### Armada shows the full Dutch tab name on hover
+
+*08:46* — Even with both margins gone, the three Dutch names need 64 more points than the pane has. The tab ends in an ellipsis. Hovering reveals “Wachtwoorden”, and the agent tree keeps the same full name.
+
+![Armada shows the full Dutch tab name on hover](2026-12-12/084603-armada-shows-the-full-dutch-tab-name-on-hover.png)
+
+### Armada shows the full Vault Passwords tab
+
+*08:44* — In a quarter tile, a stopped screen used to show “Vault Passw…” beside the Vault sheet. The pane now lends the tabs 13 points from each side so all three names fit.
+
+![Armada shows the full Vault Passwords tab](2026-12-12/084447-armada-shows-the-full-vault-passwords-tab.png)
+
 ### Armada keeps the Vault buttons in view
 
 *04:34* — The menus and the reply scroll between the title and the buttons. When the screen refuses a fill, the sheet shows the reason and the confirmed character count.

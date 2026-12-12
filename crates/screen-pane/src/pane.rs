@@ -1494,6 +1494,7 @@ pub struct ScreenPane {
     /// Whether a running screen on the Live tab is shown alone in a cramped pane: the
     /// host's to ask, where something of its own names the screen ([`LIVE_ONLY_H`]).
     live_only_when_cramped: bool,
+    beside_sheet: bool,
     /// Whether the header subtitle includes `· W × H` (`true` for standalone
     /// Agent Screens; `false` when embedded in Rex which displays size + zoom
     /// in its status bar — Opus Minor).
@@ -1555,6 +1556,7 @@ impl ScreenPane {
             source_binding_gen: 0,
             hide_header_actions: false,
             live_only_when_cramped: false,
+            beside_sheet: false,
             show_header_size: true,
             watching: None,
             pending_live: Arc::new(Mutex::new(None)),
@@ -1617,6 +1619,15 @@ impl ScreenPane {
     pub fn set_live_only_when_cramped(&mut self, live_only: bool, cx: &mut Cx<Self>) {
         if self.live_only_when_cramped != live_only {
             self.live_only_when_cramped = live_only;
+            cx.invalidate();
+        }
+    }
+
+    /// A sheet beside the pane already leaves a gutter. A stopped screen
+    /// can give its tabs the outer margins before shortening any names.
+    pub fn set_beside_sheet(&mut self, beside: bool, cx: &mut Cx<Self>) {
+        if self.beside_sheet != beside {
+            self.beside_sheet = beside;
             cx.invalidate();
         }
     }
@@ -3686,8 +3697,20 @@ impl View for ScreenPane {
             layout.outer_py = m::TIGHT;
             layout.outer_gap = m::TIGHT;
         }
-        // The tab's area: inside the pane's inset, then the tab view's.
-        let area_w = (pane_w - 4.0 * m::WINDOW_INSET).max(120.0);
+        let tabs = self.state.tabs();
+        let labels: Vec<SharedString> = tabs.iter().map(|t| SharedString::from(t.label())).collect();
+        let i = tabs.iter().position(|t| *t == shown).unwrap_or(0);
+        let mut tab_view = TabView::new("screen-tabs", labels, i);
+        let mut inset = m::WINDOW_INSET;
+        if self.beside_sheet && !running {
+            let whole = tab_view.whole_width();
+            inset = ((pane_w - whole) / 2.0).floor().clamp(0.0, m::WINDOW_INSET);
+            if pane_w < whole {
+                tab_view = tab_view.fit_names();
+            }
+        }
+        // The tab view keeps its own inset inside the pane's margins.
+        let area_w = (pane_w - 2.0 * (inset + m::WINDOW_INSET)).max(120.0);
         if let Some(replay) = &self.replay {
             replay.update(cx, |r, cx| {
                 if r.width != area_w || r.running != running || r.compact_empty != compact_page {
@@ -3698,10 +3721,6 @@ impl View for ScreenPane {
                 }
             });
         }
-        let tabs = self.state.tabs();
-        let tab_strs: Vec<&str> = tabs.iter().map(|t| t.label()).collect();
-        let labels: Vec<SharedString> = tabs.iter().map(|t| SharedString::from(t.label())).collect();
-        let i = tabs.iter().position(|t| *t == shown).unwrap_or(0);
         let show_disconnected_history = matches!(shown, Tab::History | Tab::Stats)
             && should_show_disconnected_for_history(
                 info.capabilities.host_disconnected,
@@ -3743,7 +3762,8 @@ impl View for ScreenPane {
             return div().size_full().child(content).into_any_element();
         }
         let tab_count = tabs.len();
-        let tab_view = TabView::new("screen-tabs", labels, i).on_select(cx.listener(move |p: &mut ScreenPane, i: &usize, cx| {
+        let tab_strs: Vec<&str> = tabs.iter().map(|t| t.label()).collect();
+        let tab_view = tab_view.on_select(cx.listener(move |p: &mut ScreenPane, i: &usize, cx| {
             if let Some(tab) = tabs.get(*i) {
                 p.set_tab(*tab, cx);
             }
@@ -3800,7 +3820,7 @@ impl View for ScreenPane {
         } else {
             tab_view.child(content).into_any_element()
         };
-        div().size_full().px(px(m::WINDOW_INSET)).py(px(layout.outer_py)).flex().flex_col().gap(px(layout.outer_gap)).child(header).child(div().flex_1().min_h_0().child(tab_body)).into_any_element()
+        div().size_full().px(px(inset)).py(px(layout.outer_py)).flex().flex_col().gap(px(layout.outer_gap)).child(header).child(div().flex_1().min_h_0().child(tab_body)).into_any_element()
     }
 }
 

@@ -7838,6 +7838,15 @@ above is of the days before). What met:
   already made, signal it: it hands its terminals over and re-executes
   the new build, agents kept (`oa daemon status` says `uptime 2s`). Only
   the seeded daemon: never the host's own service.
+- **Checking the tabs beside Armada's Vault sheet (2026-12-12).**
+  Build `olo-armada` with its Rex helper and build `olo-screen` too.
+  With `OLO_REX_LINK_SKIP=1`, the “Armada's Screens” lint can report
+  zero errors while the window shows only a missing-helper alert.
+  The normal fixture has two stopped screens. In a quarter of 1280 × 800
+  the list fills the page. To check the tabs beside Fill Password…,
+  open the sheet on a selected screen and keep it open when the screen
+  stops. Choosing another section dismisses the sheet. Check that the
+  tree shows History, Stats and Vault Passwords beside the sheet.
 - **Armada's lint uses the carried daemon when it is built (2026-12-11).**
   A standalone build of `olo-armadad` passed while Remove Agent's lint
   still showed the old working-folder line. `tools/dev/armada-lint`
