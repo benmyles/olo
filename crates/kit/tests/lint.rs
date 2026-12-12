@@ -30,6 +30,9 @@
 //! column sorts nothing; a column as wide as its title shows it whole
 //! when its list is sorted by it.
 
+#[path = "../../../tools/dev/test_dir.rs"]
+mod test_dir;
+
 use olo_kit::{
     Child, Cx, Element, ParentElement as _, Styled as _, View, WindowOptions, div,
     lint::{Found, Lint, assert_clean},
@@ -2345,18 +2348,15 @@ fn in_a_home_of_its_own(name: &str) -> Option<std::path::PathBuf> {
     if let Some(home) = std::env::var_os(CHILD_HOME) {
         return Some(home.into());
     }
-    let scratch = std::env::var_os("TMPDIR").map(std::path::PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| "/var/tmp".into());
-    let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos();
-    let home = scratch.join(format!("olo-kit-test-{}-{since}", std::process::id()));
-    std::fs::create_dir_all(&home).unwrap();
+    let scratch = test_dir::new("kit-");
+    let home = scratch.path();
     let out = std::process::Command::new(std::env::current_exe().unwrap())
         .args([name, "--exact", "--nocapture", "--test-threads", "1"])
-        .env(CHILD_HOME, &home)
-        .env("HOME", &home)
+        .env(CHILD_HOME, home)
+        .env("HOME", home)
         .env("XDG_CACHE_HOME", home.join("cache"))
         .output()
         .unwrap();
-    let _ = std::fs::remove_dir_all(&home);
     let said = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     assert!(out.status.success() && said.contains("1 passed"), "{name}, in a home of its own:\n{said}");
     None

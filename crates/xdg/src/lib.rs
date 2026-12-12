@@ -4,6 +4,10 @@
 //! drawing, `svg/NAME.svg`, rendered for the size asked ([`svg`]), else
 //! its pre-scaled pictures; then freedesktop icon themes) and decoding.
 
+#[cfg(test)]
+#[path = "../../../tools/dev/test_dir.rs"]
+mod test_dir;
+
 use std::{
     path::{Path, PathBuf},
     sync::OnceLock,
@@ -703,27 +707,26 @@ pub fn link_op_here(on: bool) {
 mod op_link_tests {
     #[test]
     fn links_only_ours() {
-        let dir = std::env::temp_dir().join(format!("op-link-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let scratch = crate::test_dir::new("op-link-");
+        let dir = scratch.path();
         std::fs::write(dir.join("olo-op"), "").unwrap();
-        super::link_op(&dir, true).unwrap();
+        super::link_op(dir, true).unwrap();
         assert_eq!(std::fs::read_link(dir.join("op")).unwrap(), std::path::Path::new("olo-op"));
-        super::link_op(&dir, false).unwrap();
+        super::link_op(dir, false).unwrap();
         assert!(std::fs::symlink_metadata(dir.join("op")).is_err());
         // One from before the rename is ours: made new, or taken away.
         std::os::unix::fs::symlink("tabula-op", dir.join("op")).unwrap();
-        super::link_op(&dir, true).unwrap();
+        super::link_op(dir, true).unwrap();
         assert_eq!(std::fs::read_link(dir.join("op")).unwrap(), std::path::Path::new("olo-op"));
         let _ = std::fs::remove_file(dir.join("op"));
         std::os::unix::fs::symlink("tabula-op", dir.join("op")).unwrap();
-        super::link_op(&dir, false).unwrap();
+        super::link_op(dir, false).unwrap();
         assert!(std::fs::symlink_metadata(dir.join("op")).is_err());
         // Someone else's op stays, on or off.
         std::fs::write(dir.join("op"), "theirs").unwrap();
-        super::link_op(&dir, true).unwrap();
-        super::link_op(&dir, false).unwrap();
+        super::link_op(dir, true).unwrap();
+        super::link_op(dir, false).unwrap();
         assert_eq!(std::fs::read_to_string(dir.join("op")).unwrap(), "theirs");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 

@@ -1189,7 +1189,8 @@ mod tests {
 
     #[test]
     fn olo_opens_for_others() {
-        let dir = std::env::temp_dir().join(format!("olo-for-others-{}", std::process::id()));
+        let scratch = crate::test_dir::new("for-others-");
+        let dir = scratch.path();
         let bin = dir.join("bin");
         std::fs::create_dir_all(&bin).unwrap();
         for b in ["olo-viewer", "olo-styled-edit"] {
@@ -1221,7 +1222,6 @@ mod tests {
         if !mime::known().is_empty() {
             assert!(cache.contains("\napplication/pdf=kde-okular.desktop;olo.viewer.desktop;\n"), "{cache}");
         }
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

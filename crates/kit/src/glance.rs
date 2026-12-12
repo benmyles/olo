@@ -1926,11 +1926,10 @@ mod tests {
 
         use olo_protocol::glance::{self as g, Entry, Request, Requests, Timeline};
         const PROVIDER_HANG_GUARD: Duration = Duration::from_secs(75);
-        let root = std::path::PathBuf::from(format!("/var/tmp/olo-glance-serve-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        let dir = root.join("glance");
+        let root = crate::test_dir::new("glance-serve-");
+        let dir = root.path().join("glance");
         std::fs::create_dir_all(&dir).unwrap();
-        let (own, settings) = (root.join("own.json"), root.join("app_server.json"));
+        let (own, settings) = (root.path().join("own.json"), root.path().join("app_server.json"));
         std::fs::write(&own, "1").unwrap();
         std::fs::write(&settings, "{}").unwrap();
         let ask = |widgets: Vec<u32>| {
@@ -1990,7 +1989,7 @@ mod tests {
         for n in 0..20 {
             g::write_json(&g::content_path(&dir, 8), &Timeline { made: n, ..Default::default() }).unwrap();
             g::write_json(&g::requests_path(&dir, "other"), &Requests::default()).unwrap();
-            std::fs::write(root.join("someone-elses.json"), n.to_string()).unwrap();
+            std::fs::write(root.path().join("someone-elses.json"), n.to_string()).unwrap();
             std::thread::sleep(Duration::from_millis(5));
         }
         // Replace each input in one step so a callback sees the whole file.
@@ -2032,6 +2031,5 @@ mod tests {
                 ("3".into(), "{ }".into(), vec![7, 9]),
             ]
         );
-        let _ = std::fs::remove_dir_all(&root);
     }
 }

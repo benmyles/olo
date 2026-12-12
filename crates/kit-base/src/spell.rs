@@ -234,7 +234,7 @@ mod tests {
     #[test]
     fn dictionaries_in_every_data_directory() {
         use std::fs;
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::test_dir::new("spell-");
         let roots = ["user", "profile"].map(|p| tmp.path().join(p));
         let home = roots[0].join("hunspell");
         let profile = roots[1].join("myspell/dicts");

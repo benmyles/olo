@@ -66,7 +66,7 @@ mod tests {
 
     #[test]
     fn a_profile_link_must_lead_to_a_bounded_regular_file() {
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::test_dir::new("reference-");
         let file = tmp.path().join("pci.ids");
         let link = tmp.path().join("profile");
         std::fs::write(&file, "data").unwrap();
@@ -81,7 +81,7 @@ mod tests {
 
     #[test]
     fn a_system_lookup_ignores_the_callers_data() {
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::test_dir::new("reference-");
         let home = tmp.path().join("user");
         let profile = tmp.path().join("profile");
         let env = |key: &str| match key {
