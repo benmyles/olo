@@ -1645,6 +1645,10 @@ fn read_proc_lineage(pid: u32) -> Option<(u32, u32, u32)> {
 }
 
 #[cfg(test)]
+#[path = "../../armada-proto/tests/scratch/mod.rs"]
+mod scratch;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::collections::BTreeMap;
@@ -1842,24 +1846,7 @@ mod tests {
 
     #[test]
     fn a_terminal_handed_over_keeps_its_screen_and_what_was_written_meanwhile() {
-        // (A name of its own: another agent's run of this test, in a PID namespace of its
-        // own, can have the same pid.)
-        let id = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos() as u64 ^ (u64::from(std::process::id()) << 32);
-        let dir = PathBuf::from(format!("/var/tmp/olo-armada-pty-handoff-{:012x}", id & 0xffff_ffff_ffff));
-        std::fs::create_dir_all(&dir).unwrap();
-        // (Removed as the test ends, a failing one's too, but where OLO_KEEP_TEST_DIRS=1
-        // keeps a failed one's.)
-        struct Gone(PathBuf);
-        impl Drop for Gone {
-            fn drop(&mut self) {
-                if std::thread::panicking() && std::env::var_os("OLO_KEEP_TEST_DIRS").is_some_and(|v| v == "1") {
-                    eprintln!("kept {} (OLO_KEEP_TEST_DIRS=1)", self.0.display());
-                    return;
-                }
-                let _ = std::fs::remove_dir_all(&self.0);
-            }
-        }
-        let _gone = Gone(dir.clone());
+        let dir = super::scratch::TestDir::make("olo-pty-handoff-", "", usize::MAX, None);
         let mgr = PtyManager::new();
         let cfg = PtySpawnConfig {
             argv: vec!["/bin/sh".into(), "-c".into(), "echo shown-before; read a; echo meanwhile-$a; read b; echo after-$b; sleep 30".into()],
@@ -2014,17 +2001,7 @@ mod tests {
     /// that bound, not that bound each. (Mid-sequence, its screen was none: the next build started it blank.)
     #[test]
     fn every_terminal_is_handed_over_with_its_screen_within_one_bound() {
-        // (As `a_terminal_handed_to_the_next_build_keeps_its_screen`'s.)
-        let id = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos() as u64 ^ (u64::from(std::process::id()) << 32);
-        let dir = PathBuf::from(format!("/var/tmp/olo-armada-pty-fleet-{:012x}", id & 0xffff_ffff_ffff));
-        std::fs::create_dir_all(&dir).unwrap();
-        struct Gone(PathBuf);
-        impl Drop for Gone {
-            fn drop(&mut self) {
-                let _ = std::fs::remove_dir_all(&self.0);
-            }
-        }
-        let _gone = Gone(dir.clone());
+        let dir = super::scratch::TestDir::make("olo-pty-fleet-", "", usize::MAX, None);
         let mgr = PtyManager::new();
         // (Twelve stopped in the middle of a colour for good; one whose colour ends once the
         // hand-over has begun, when a file is there.)
@@ -2114,15 +2091,7 @@ mod tests {
     /// restart", -1.)
     #[test]
     fn a_runs_end_across_a_hand_over_is_told_once_with_its_own_code() {
-        let dir = PathBuf::from(format!("/var/tmp/olo-armada-pty-ends-{}-{:x}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos() & 0xffff_ffff_ffff));
-        std::fs::create_dir_all(&dir).unwrap();
-        struct Gone(PathBuf);
-        impl Drop for Gone {
-            fn drop(&mut self) {
-                let _ = std::fs::remove_dir_all(&self.0);
-            }
-        }
-        let _gone = Gone(dir.clone());
+        let dir = super::scratch::TestDir::make("olo-pty-ends-", "", usize::MAX, None);
         let cfg = |script: String| PtySpawnConfig {
             argv: vec!["/bin/sh".into(), "-c".into(), script],
             cwd: PathBuf::from("/var/tmp"),

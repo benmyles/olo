@@ -3831,7 +3831,7 @@ mod tests {
     /// given ones were never taken away: they piled up for good.)
     #[test]
     fn retention_takes_the_messages_given_before_it_and_keeps_the_rest() {
-        let dir = PathBuf::from("/var/tmp").join(format!("olo-db-test-{}", new_id()));
+        let dir = crate::engine::tests::TestDir::make("olo-db-", "", usize::MAX, None);
         let db = Db::open(dir.join("armada.db")).unwrap();
         let person = MessageEnvelope::Human { user: olo_armada_proto::UserIdentity { handle: "sam".into(), email: String::new(), display_name: "Sam".into(), auth_level: olo_armada_proto::AuthLevel::LocalPeer { uid: 1 } }, place: None };
         let entry = |body: &str, pinned: bool, given: bool| {
@@ -3849,6 +3849,5 @@ mod tests {
         for (kept, what) in [(&old_waiting, "a message not yet given"), (&old_reminder, "a reminder"), (&new_given, "a message given since")] {
             assert!(left.contains(kept), "{what} was taken away");
         }
-        let _ = std::fs::remove_dir_all(dir);
     }
 }

@@ -10,6 +10,9 @@
 //! followed where its harness says both halves of it, and every other fork is asked; and
 //! the `SessionEnd` it says at a stop is refused without a warning in the daemon's log.
 
+#[path = "../src/test_dir.rs"]
+mod test_dir;
+
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
@@ -20,7 +23,7 @@ use serde_json::{Value, json};
 
 struct Daemon {
     child: Child,
-    dir: PathBuf,
+    dir: test_dir::TestDir,
     sock: PathBuf,
     work: PathBuf,
     project: PathBuf,
@@ -33,7 +36,6 @@ impl Drop for Daemon {
         }
         let _ = self.child.kill();
         let _ = self.child.wait();
-        let _ = std::fs::remove_dir_all(&self.dir);
     }
 }
 
@@ -76,12 +78,7 @@ done
 impl Daemon {
     fn start() -> Daemon {
         use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
-        // (A short folder of its own: a run's sockets are made under `rt/olo-armada`, whose
-        // path ARMADA-HOST-19 bounds at 59 bytes.)
-        let mut random = [0u8; 6];
-        std::io::Read::read_exact(&mut std::fs::File::open("/dev/urandom").unwrap(), &mut random).unwrap();
-        let dir = PathBuf::from(format!("/var/tmp/olo-cf-{}", random.iter().map(|b| format!("{b:02x}")).collect::<String>()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = test_dir::TestDir::new("conversation");
         let home = dir.join("home");
         let (state, runtime, bin, work) = (home.join(".local/state/olo-armada"), dir.join("rt"), home.join(".local/bin"), dir.join("work"));
         for d in [&state, &runtime, &bin, &work, &dir.join("fake/do")] {

@@ -61,6 +61,7 @@ zeroize = "1"
 olo-net.workspace = true
 
 [dev-dependencies]
+tempfile = "3"
 # (A test reads the keys each key set gives the app's menus: `app_keys`, `shortcuts`.)
 olo-protocol.workspace = true
 

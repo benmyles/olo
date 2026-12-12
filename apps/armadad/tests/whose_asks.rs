@@ -48,15 +48,6 @@ fn ended_how(status: std::process::ExitStatus) -> String {
     }
 }
 
-/// A test's folder beside its daemons', removed as it is dropped, a failing test's too. Made
-/// before the daemons that use it, so it is dropped after them.
-struct Gone(PathBuf);
-impl Drop for Gone {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-
 impl Daemon {
     /// A daemon whose state is where the account's would be in `HOME` (so that an `oa` that
     /// lost its socket finds the people's there), with `bin/oa` on its agents' PATH; its state
@@ -1167,8 +1158,7 @@ fn a_second_daemon_on_the_same_runtime_folder_leaves_the_firsts_runs_alone() {
     let a_sock = PathBuf::from(written(&d, "a.sock"));
     // (Its own state folder short enough for a run's sockets: where the runtime folder's
     // `olo-armada` is the first's, its runs go there.)
-    let state = PathBuf::from(format!("/var/tmp/olo-aw-{}-2", std::process::id()));
-    let _gone = Gone(state.clone());
+    let state = test_dir::TestDir::new("second");
     let second = Daemon::start_in("second", false, Some(state.clone()), Some(d.join("rt")));
     second.run("x", &format!("echo \"$OLO_ARMADA_SOCK\" > {d}/x.sock; sleep 600", d = second.dir.display()), false);
     let x_sock = written(&second.dir, "x.sock");
@@ -1193,8 +1183,7 @@ fn runtime_of(base: &Path, len: usize) -> PathBuf {
 /// to a screen's, a home of more than about 31 bytes started no agent at all.)
 #[test]
 fn a_folder_too_long_for_an_agents_sockets_starts_no_agent_in_words() {
-    let base = PathBuf::from(format!("/var/tmp/olo-aw-{}-edge", std::process::id()));
-    let _gone = Gone(base.clone());
+    let base = test_dir::TestDir::new("edge");
     let fits = Daemon::start_in("edge81", false, None, Some(runtime_of(&base, 81)));
     let d = fits.dir.clone();
     fits.run("a", &format!("echo \"$OLO_ARMADA_SOCK\" > {d}/a.sock; {}; sleep 600", oa_into(&d, "a-own", "whoami"), d = d.display()), false);
@@ -1222,8 +1211,7 @@ fn a_folder_too_long_for_an_agents_sockets_starts_no_agent_in_words() {
 /// its sockets (whatever else this test's host lacks to show one).
 #[test]
 fn a_screen_whose_sockets_dont_fit_isnt_opened_and_its_agent_runs_on() {
-    let base = PathBuf::from(format!("/var/tmp/olo-aw-{}-screen", std::process::id()));
-    let _gone = Gone(base.clone());
+    let base = test_dir::TestDir::within("screen", 59 - "/x/olo-armada".len());
     for (len, fits) in [(59, true), (60, false)] {
         let daemon = Daemon::start_in(&format!("screen{len}"), false, None, Some(runtime_of(&base, len)));
         daemon.in_project();

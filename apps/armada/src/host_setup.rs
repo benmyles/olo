@@ -7657,15 +7657,13 @@ if [ "$n" -lt 20 ]; then echo activating; else echo active; fi"#,
     struct TestHost {
         name: String,
         port: u16,
-        dir: PathBuf,
+        dir: crate::test_dir::TestDir,
+        known: Arc<crate::test_dir::TestDir>,
         /// Who signs in to set it up, and with which key.
         login: &'static str,
         key: PathBuf,
         vm: bool,
     }
-
-    /// The test hosts there are now: the known-hosts file they share goes with the last.
-    static TEST_HOSTS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
     fn podman(args: &[&str], stdin: Option<&[u8]>) -> (bool, String) {
         let mut child = Command::new("podman")
@@ -7703,20 +7701,20 @@ if [ "$n" -lt 20 ]; then echo activating; else echo active; fi"#,
             }
         }
 
-        fn known_hosts() {
-            // (Host keys the tests trust go in a file of their own, never the person's.)
-            crate::transport::TEST_KNOWN_HOSTS.get_or_init(|| PathBuf::from(format!("/var/tmp/olo-armada-host-test-{}-known_hosts", std::process::id())));
-            TEST_HOSTS.fetch_add(1, Ordering::SeqCst);
+        /// The last test host to leave removes the shared file of trusted host keys.
+        fn known_hosts() -> Arc<crate::test_dir::TestDir> {
+            let mut shared = crate::transport::TEST_KNOWN_HOSTS.lock().unwrap();
+            if let Some(dir) = shared.upgrade() {
+                return dir;
+            }
+            let dir = Arc::new(crate::test_dir::TestDir::new("trusted"));
+            *shared = Arc::downgrade(&dir);
+            dir
         }
 
         /// A virtual machine of `distribution` (`tools/dev/armada-vm`'s images), booted
         /// fresh with ports of its own: SSH, and the UDP port its QUIC bridge binds.
         fn start_vm(distribution: &str, tag: &str) -> Self {
-            Self::known_hosts();
-            let name = format!("t{}-{tag}", std::process::id());
-            let dir = std::env::temp_dir().join(format!("olo-armada-host-test-{}-{tag}", std::process::id()));
-            let _ = std::fs::remove_dir_all(&dir);
-            std::fs::create_dir_all(&dir).unwrap();
             // (Ports free when asked, which another may take before the VM binds them: the
             // tool says so, 4, and another pair is tried.)
             for _ in 0..3 {
@@ -7724,7 +7722,10 @@ if [ "$n" -lt 20 ]; then echo activating; else echo active; fi"#,
                 let udp = std::net::UdpSocket::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
                 // (Dropped, however `up` ends, it is taken down: but for one of its name that
                 // was there before, which is someone else's.)
-                let host = Self { name: name.clone(), port: tcp, dir: dir.clone(), login: "sam", key: Self::vm_root().join("key"), vm: true };
+                let id = olo_armada_proto::new_id();
+                let name = format!("t{}", &id[id.len() - 12..]);
+                let dir = crate::test_dir::TestDir::new(tag);
+                let mut host = Self { name, port: tcp, dir, known: Self::known_hosts(), login: "sam", key: Self::vm_root().join("key"), vm: true };
                 let out = Command::new(Self::vm_tool())
                     // (Down with this run however it ends: killed, its VMs ran on for hours.)
                     .args([
@@ -7750,15 +7751,10 @@ if [ "$n" -lt 20 ]; then echo activating; else echo active; fi"#,
                         return host;
                     }
                     Some(3) => {
-                        std::mem::forget(host);
+                        let name = std::mem::take(&mut host.name);
                         panic!("a VM called {name} is there already, and is left as it is:\n{said}");
                     }
-                    Some(4) => {
-                        // (Taken down, with its folder and its count: made again for the next.)
-                        drop(host);
-                        Self::known_hosts();
-                        std::fs::create_dir_all(&dir).unwrap();
-                    }
+                    Some(4) => continue,
                     _ => panic!("the test VM did not come up:\n{said}"),
                 }
             }
@@ -7823,16 +7819,13 @@ if [ "$n" -lt 20 ]; then echo activating; else echo active; fi"#,
             let (built, said) = podman(&["build", "-q", "--http-proxy=false", "-f", context.join(file).to_str().unwrap(), "-t", named, context.to_str().unwrap()], None);
             assert!(built, "the test host's image did not build:\n{said}");
 
-            Self::known_hosts();
-            let name = format!("olo-armada-host-test-{}-{tag}", std::process::id());
-            let dir = PathBuf::from(format!("/var/tmp/{name}"));
-            let _ = std::fs::remove_dir_all(&dir);
-            std::fs::create_dir_all(&dir).unwrap();
+            let dir = crate::test_dir::TestDir::new(tag);
+            let name = dir.file_name().unwrap().to_str().unwrap().to_owned();
             let key = dir.join("key");
-            let mut host = Self { name, port: 0, dir, login: "admin", key, vm: false };
             let unmask: &[&str] = if own_proc { &["--security-opt", "unmask=ALL"] } else { &[] };
-            let (ran, said) = podman(&[&["run", "-d", "--rm", "--systemd=always", "--http-proxy=false", "--name", &host.name, "-p", "127.0.0.1::22"][..], unmask, &[named]].concat(), None);
+            let (ran, said) = podman(&[&["run", "-d", "--rm", "--systemd=always", "--http-proxy=false", "--name", &name, "-p", "127.0.0.1::22"][..], unmask, &[named]].concat(), None);
             assert!(ran, "the test host did not start:\n{said}");
+            let mut host = Self { name, port: 0, dir, known: Self::known_hosts(), login: "admin", key, vm: false };
 
             let deadline = std::time::Instant::now() + Duration::from_secs(40);
             // (Debian's is `ssh.service`.)
@@ -8052,17 +8045,13 @@ if [ "$n" -lt 20 ]; then echo activating; else echo active; fi"#,
 
     impl Drop for TestHost {
         fn drop(&mut self) {
+            if self.name.is_empty() {
+                return; // The VM with that name belonged to another run.
+            }
             if self.vm {
                 let _ = Command::new(Self::vm_tool()).args(["down", &self.name]).status();
             } else {
                 let _ = podman(&["rm", "-f", "-t", "0", &self.name], None);
-            }
-            let _ = std::fs::remove_dir_all(&self.dir);
-            // (Each run left its file in /var/tmp for good.)
-            if TEST_HOSTS.fetch_sub(1, Ordering::SeqCst) == 1
-                && let Some(known) = crate::transport::TEST_KNOWN_HOSTS.get()
-            {
-                let _ = std::fs::remove_file(known);
             }
         }
     }
@@ -9020,7 +9009,7 @@ esac
             let user = LocalUserConfig { handle: "dana".into(), email: "dana@example.invalid".into(), display_name: "Dana".into() };
             let app = crate::config::ClientConfig { user, hosts: vec![done.host_entry.clone()], active_host_id: Some(done.host_entry.id.clone()), ..Default::default() };
             std::fs::write(config.join("hosts.json"), serde_json::to_string_pretty(&app).unwrap()).unwrap();
-            std::fs::copy(crate::transport::TEST_KNOWN_HOSTS.get().unwrap(), home.join(".ssh/known_hosts")).unwrap();
+            std::fs::copy(old.known.join("known_hosts"), home.join(".ssh/known_hosts")).unwrap();
             std::fs::write(pictures.join("ready"), home.to_string_lossy().as_bytes()).unwrap();
             let until = std::time::Instant::now() + Duration::from_secs(20 * 60);
             while !pictures.join("done").exists() && std::time::Instant::now() < until {
@@ -10295,13 +10284,11 @@ step() { label=$1; shift; out=$("$@" 2>&1); code=$?; echo "$label: exit $code"; 
     /// as, at every run of them, and that account's agents lost their sockets when its
     /// last login ended: 2026-12-08.) Each fake writes how it was called to `calls`, in
     /// order.
-    struct Fakes(PathBuf);
+    struct Fakes(crate::test_dir::TestDir);
 
     impl Fakes {
         fn new(name: &str, fakes: &[(&str, &str)]) -> Self {
-            let made = Self(PathBuf::from(format!("/var/tmp/olo-armada-test-{name}-{}", std::process::id())));
-            let _ = std::fs::remove_dir_all(&made.0);
-            std::fs::create_dir_all(&made.0).unwrap();
+            let made = Self(crate::test_dir::TestDir::new(name));
             for (fake, body) in fakes {
                 made.set(fake, body);
             }
@@ -10319,7 +10306,7 @@ step() { label=$1; shift; out=$("$@" 2>&1); code=$?; echo "$label: exit $code"; 
 
         /// `script` run by `/bin/sh`, its PATH the fakes alone.
         fn run(&self, script: &str) -> std::process::Output {
-            let out = Command::new("/bin/sh").arg("-c").arg(script).env("PATH", &self.0).output().unwrap();
+            let out = Command::new("/bin/sh").arg("-c").arg(script).env("PATH", &*self.0).output().unwrap();
             let said = String::from_utf8_lossy(&out.stderr);
             assert!(!said.contains("not found"), "the script ran a command the test didn't fake: {said}");
             out
@@ -10338,12 +10325,6 @@ step() { label=$1; shift; out=$("$@" 2>&1); code=$?; echo "$label: exit $code"; 
 
         fn calls(&self) -> Vec<String> {
             std::fs::read_to_string(self.0.join("calls")).unwrap_or_default().lines().map(str::to_owned).collect()
-        }
-    }
-
-    impl Drop for Fakes {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
         }
     }
 

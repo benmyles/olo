@@ -634,16 +634,7 @@ pub(crate) mod tests {
     #[test]
     fn no_new_run_is_put_in_a_logins_folder() {
         use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
-        let dir = PathBuf::from(format!("/var/tmp/olo-armada-roots-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        // (Removed as the test ends, a failing one's too.)
-        struct Gone(PathBuf);
-        impl Drop for Gone {
-            fn drop(&mut self) {
-                let _ = std::fs::remove_dir_all(&self.0);
-            }
-        }
-        let _gone = Gone(dir.clone());
+        let dir = crate::engine::tests::TestDir::make("olo-roots-", "", usize::MAX, None);
         let (logins, service, state) = (dir.join("user"), dir.join("service"), dir.join("state"));
         let login = logins.join("1002");
         for d in [&login.join("olo-armada"), &service.join("olo-armada"), &state] {

@@ -1502,15 +1502,15 @@ impl HostKey {
 /// Where host keys are known: the person's own `~/.ssh/known_hosts`.
 fn known_hosts_file() -> PathBuf {
     #[cfg(test)]
-    if let Some(file) = TEST_KNOWN_HOSTS.get() {
-        return file.clone();
+    if let Some(dir) = TEST_KNOWN_HOSTS.lock().unwrap().upgrade() {
+        return dir.join("known_hosts");
     }
     crate::config::account_file(PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".ssh/known_hosts"))
 }
 
 /// A known-hosts file of the tests' own: a test never writes in the person's.
 #[cfg(test)]
-pub(crate) static TEST_KNOWN_HOSTS: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+pub(crate) static TEST_KNOWN_HOSTS: std::sync::Mutex<std::sync::Weak<crate::test_dir::TestDir>> = std::sync::Mutex::new(std::sync::Weak::new());
 
 /// Where a test of the app may connect: a daemon's socket in a test's own folder (a fake
 /// daemon's, in a [`crate::test_dir::TestDir`]), and a host over SSH or QUIC only where the

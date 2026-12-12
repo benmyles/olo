@@ -282,6 +282,10 @@ pub fn fetch_item(item_or_ref: &str, vault: Option<&str>) -> Result<ImportedOpIt
 }
 
 #[cfg(test)]
+#[path = "../tests/scratch/mod.rs"]
+mod scratch;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -303,22 +307,7 @@ mod tests {
 
     #[test]
     fn resolves_ssh_key_and_vault_items_through_op_command() {
-        // Test with a tiny fake `op` script in /var/tmp covering `op read`, `op item list`, and `op item get`.
-        let dir = PathBuf::from("/var/tmp").join(format!("olo-op-test-{}", crate::new_id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        // (Removed as the test ends, a failing one's too, but where OLO_KEEP_TEST_DIRS=1
-        // keeps a failed one's.)
-        struct Gone(PathBuf);
-        impl Drop for Gone {
-            fn drop(&mut self) {
-                if std::thread::panicking() && std::env::var_os("OLO_KEEP_TEST_DIRS").is_some_and(|v| v == "1") {
-                    eprintln!("kept {} (OLO_KEEP_TEST_DIRS=1)", self.0.display());
-                    return;
-                }
-                let _ = std::fs::remove_dir_all(&self.0);
-            }
-        }
-        let _gone = Gone(dir.clone());
+        let dir = super::scratch::TestDir::make("olo-op-", "", usize::MAX, None);
         let fake_op = dir.join("op");
         std::fs::write(
             &fake_op,

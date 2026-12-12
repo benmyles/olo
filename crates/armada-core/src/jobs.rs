@@ -3120,7 +3120,7 @@ mod tests {
     /// nothing ended them, and logs gathered in agents' folders for good.)
     #[test]
     fn a_tree_keeps_its_jobs_for_its_retention_alone() {
-        let dir = PathBuf::from("/var/tmp").join(format!("olo-jobs-test-{}", new_id()));
+        let dir = crate::engine::tests::TestDir::make("olo-jobs-", "", usize::MAX, None);
         let db = Arc::new(Db::open(dir.join("armada.db")).unwrap());
         let runner = JobRunner::new(db.clone(), dir.clone(), Arc::new(olo_sync::Mutex::new(Vec::new())), Arc::new(PtyManager::new()));
         db.upsert_tree(&olo_armada_proto::TreeManifest { tree_id: "t1".into(), name: "T".into(), root_cwd: "/var/tmp".into(), retention_days: 1, ..Default::default() }).unwrap();
@@ -3141,7 +3141,6 @@ mod tests {
         let said = db.list_events_since("t1", 0, &[EventKind::DaemonNotice], 10).unwrap();
         assert_eq!(said.len(), 1, "{said:?}");
         assert!(said[0].summary.contains("removed 1 job (1 log)"), "{}", said[0].summary);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// A daemon started in place of one that went (an update: the same process) waits again
@@ -3151,7 +3150,7 @@ mod tests {
     /// forgotten, `Running` for good, and its places with it.)
     #[test]
     fn jobs_running_as_the_daemon_went_are_taken_up_or_said_to_have_ended() {
-        let dir = PathBuf::from("/var/tmp").join(format!("olo-jobs-test-{}", new_id()));
+        let dir = crate::engine::tests::TestDir::make("olo-jobs-", "", usize::MAX, None);
         let db = Arc::new(Db::open(dir.join("armada.db")).unwrap());
         let saved = |id: &str, by: &str, pid: i32| {
             let record = JobRecord { pid: Some(pid), pid_started: proc_start(pid).map(|(at, _)| at), started_at: Some(now_ms()), ..a_job(id, by, JobStatus::Running) };
@@ -3206,7 +3205,6 @@ mod tests {
         let waiting = runner.wait_job("waiting", 10).unwrap();
         assert_eq!(waiting.status, JobStatus::Succeeded, "{}", how_it_ended(&waiting));
         assert_eq!(lines(&waited), 1);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// A stale handover must not pass off another process's exit as

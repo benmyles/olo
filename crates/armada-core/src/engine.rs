@@ -9381,6 +9381,10 @@ fn lower_first(text: &str) -> String {
 }
 
 #[cfg(test)]
+#[path = "../../armada-proto/tests/scratch/mod.rs"]
+mod scratch;
+
+#[cfg(test)]
 pub(crate) mod tests {
     #[path = "codex_wait_tests.rs"]
     mod codex_wait_tests;
@@ -12146,44 +12150,11 @@ for i in range(0, len(args), 2):
         let _ = std::fs::remove_dir_all(dir);
     }
 
-    /// A test's own folder, removed as it is dropped: when its test passes and when it fails
-    /// (a panic's unwinding drops it too), so none is left standing in `/var/tmp` (1,435
-    /// engine tests' folders were, 2026-12-08); a failed test's is kept, and its path said,
-    /// only with `OLO_KEEP_TEST_DIRS=1`. It is its path wherever one is asked.
-    pub(crate) struct TestDir(pub(crate) PathBuf);
+    pub(crate) use super::scratch::TestDir;
 
-    impl std::ops::Deref for TestDir {
-        type Target = PathBuf;
-        fn deref(&self) -> &PathBuf {
-            &self.0
-        }
-    }
-
-    impl AsRef<std::path::Path> for TestDir {
-        fn as_ref(&self) -> &std::path::Path {
-            &self.0
-        }
-    }
-
-    impl Drop for TestDir {
-        fn drop(&mut self) {
-            // (A failed test's folder kept, and where it is said, only with OLO_KEEP_TEST_DIRS=1:
-            // the one switch to look at a failure's leftovers.)
-            if std::thread::panicking() && std::env::var_os("OLO_KEEP_TEST_DIRS").is_some_and(|v| v == "1") {
-                eprintln!("kept {} (OLO_KEEP_TEST_DIRS=1)", self.0.display());
-                return;
-            }
-            let _ = std::fs::remove_dir_all(&self.0);
-        }
-    }
-
-    /// A test's own folder under `/var/tmp`, its name short (`olo-KIND-` and 12 random hex
-    /// digits): a run's sockets in it within what a socket's path may have, a screen's
-    /// (59 bytes for the folder, [`crate::screens::sockets_fit`]) as well as its agent's
-    /// own (81, [`crate::endpoints::longest_socket_path`]). Removed with its [`TestDir`].
+    /// An agent needs 26 bytes after its runtime root in a 107-byte socket path.
     pub(crate) fn short_test_dir(kind: &str) -> TestDir {
-        let id = new_id();
-        TestDir(PathBuf::from("/var/tmp").join(format!("olo-{kind}-{}", &id[id.len() - 12..])))
+        TestDir::make("", &format!("olo-{kind}-"), 81 - "/run/olo-armada".len(), None)
     }
 
     #[test]
