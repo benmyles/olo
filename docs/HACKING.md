@@ -39807,17 +39807,8 @@ skill says it once.
   both projects' events (`peer_message`, the sender's naming `to_project` and `to`),
   listed in the app's fleet with the other project named and nothing
   drawn, and kept in the audit log (`tell_across`, both projects named).
-  Two leads answering each other for ever are held at
-  `LEADS_TALK_MOST` (20) messages between them, both ways, since a
-  person last wrote to either, counted in their inboxes whole by a
-  query of its own (`Db::messages_between_since_a_person`;
-  `leads_talk_left`, refused `leads_talk_bound`). A listing of an inbox
-  keeps its newest 200 entries, and a lead's builders fill that, so a
-  count from it lost both the other lead's messages and the person's.
-  Retention takes given entries older than each project's
-  `retention_days` out of the inbox (`purge_retention`): a message taken
-  out is no longer counted, and a person's message taken out no longer
-  lifts the hold. Messages within a project have no such bound. `oa project list` (`TreeList`) names each
+  Leads can exchange any number of messages without a person writing to either.
+  `oa project list` (`TreeList`) names each
   project's lead (`TreeSummary::lead`, from `access::lead_of`, the rule
   `tree_owner` keeps); to a lead it lists every project, another's
   without its folder or what needs a person there, and to any other

@@ -1833,30 +1833,6 @@ impl Db {
         Ok(out)
     }
 
-    /// How many messages agents `a` and `b` (each a project and a handle) were sent by each
-    /// other since a person's message last came to either, counted whole: what holds two
-    /// projects' leads (`ArmadaEngine::leads_talk_left`). (Not from
-    /// [`Self::list_inbox`]: it keeps an inbox's newest 200, and a lead's builders fill that,
-    /// so the leads' messages and the person's fell out of it.) What retention has removed
-    /// is not counted.
-    pub fn messages_between_since_a_person(&self, a: (&str, &str), b: (&str, &str)) -> Result<usize, DbError> {
-        let c = self.conn.lock().unwrap();
-        let person: i64 = c.query_row(
-            "SELECT COALESCE(MAX(created_at), -1) FROM inbox WHERE kind = 'message' AND json_extract(envelope_json, '$.envelope') = 'human' \
-             AND ((tree_id = ?1 AND agent_handle = ?2) OR (tree_id = ?3 AND agent_handle = ?4))",
-            params![a.0, a.1, b.0, b.1],
-            |r| r.get(0),
-        )?;
-        let sent: i64 = c.query_row(
-            "SELECT COUNT(*) FROM inbox WHERE created_at > ?5 AND json_extract(envelope_json, '$.envelope') = 'peer' AND ( \
-             (tree_id = ?1 AND agent_handle = ?2 AND json_extract(envelope_json, '$.sender_tree') = ?3 AND json_extract(envelope_json, '$.sender_agent') = ?4) \
-             OR (tree_id = ?3 AND agent_handle = ?4 AND json_extract(envelope_json, '$.sender_tree') = ?1 AND json_extract(envelope_json, '$.sender_agent') = ?2))",
-            params![a.0, a.1, b.0, b.1, person],
-            |r| r.get(0),
-        )?;
-        Ok(usize::try_from(sent).unwrap_or(0))
-    }
-
     /// A reminder no longer one; and a copy of it waiting in the queue, given again and not
     /// yet taken by any road, taken back with it (a person's Remove after a compaction gave
     /// its words still).

@@ -21,8 +21,6 @@ use olo_sync::Mutex;
 
 #[path = "access.rs"]
 pub(crate) mod access;
-/// The most messages two projects' leads send each other before a person writes to one.
-pub use access::LEADS_TALK_MOST;
 #[path = "auto_answer.rs"]
 mod auto_answer;
 #[path = "activity.rs"]
@@ -4539,13 +4537,11 @@ impl ArmadaEngine {
                 } else {
                     self.db.get_agent(&target_tree, &target_handle).map_err(dbe)?
                 };
-                // (Checked as found: a session's id may lead to another agent than the one
-                // named, a person's terminal or another tree's among them. To another tree,
-                // lead to lead alone, and so many before a person writes to one of them.)
+                // Check the resolved recipient. A reply can follow a session to a
+                // different agent, even one in another project.
                 let across = match self.resolve_caller_agent(caller)? {
                     Some(me) if me.manifest.tree_id != ag.manifest.tree_id => {
                         self.may_tell_across(&me, &ag.manifest.tree_id, &ag.manifest.handle, &verified_env)?;
-                        self.leads_talk_left(&me, &ag)?;
                         Some(me)
                     }
                     _ => {
@@ -10611,39 +10607,42 @@ for i in range(0, len(args), 2):
         MessageEnvelope::Peer { sender_agent: String::new(), sender_tree: String::new(), sender_session_id: String::new(), msg_id: String::new(), reply_to: None }
     }
 
-    /// Request 100 (Ben, 2026-12-10: "make it so that any lead agent can message any other
-    /// lead agent"): a project's lead tells another project's lead, both ways, under its own
-    /// line, told in both projects and the audit; every other asker, and every other agent
-    /// there, is refused in words that say what is allowed, and nothing reaches the inbox.
+    /// Both leads can keep talking without a person writing to either.
+    /// Every message must reach the other lead under the sender’s own name.
     #[test]
-    fn a_lead_messages_another_projects_lead_and_no_one_else_crosses() {
+    fn project_leads_can_keep_messaging_each_other_and_no_one_else_crosses() {
         let (eng, dir) = test_engine();
         std::fs::create_dir_all(dir.join("home")).unwrap();
         let cwd = dir.join("home").to_str().unwrap().to_owned();
         two_projects_with_leads(&eng, &cwd);
         let inbox = |tree: &str, handle: &str| eng.db.list_inbox(tree, handle, false).unwrap();
 
-        // Lead to lead, both ways: under the sender's own line, as a peer's.
-        let told = tell_from(&eng, Some(("website", "lead")), "billing/boss", "Which port does the API listen on?", as_peer(), None);
-        assert!(told.ok, "{:?}", told.error);
-        let got = inbox("billing", "boss");
-        assert!(
-            matches!(&got[..], [one] if matches!(&one.envelope, MessageEnvelope::Peer { sender_tree, sender_agent, .. } if sender_tree == "website" && sender_agent == "lead")),
-            "{got:?}"
-        );
-        assert!(deliver::sender_line(&got[0]).starts_with("[Message from the agent website/lead, through Olo Agent Armada; id "), "{}", deliver::sender_line(&got[0]));
-        let back = tell_from(&eng, Some(("billing", "boss")), "website/lead", "8443", as_peer(), None);
-        assert!(back.ok, "{:?}", back.error);
-        assert_eq!(inbox("website", "lead").len(), 1);
+        const MESSAGES: usize = 64;
+        let mut from = ("website", "lead");
+        let mut to = ("billing", "boss");
+        for n in 1..=MESSAGES {
+            let text = format!("Review note {n}");
+            let target = format!("{}/{}", to.0, to.1);
+            let told = tell_from(&eng, Some(from), &target, &text, as_peer(), None);
+            let Some(ResponseData::Receipts(receipts)) = told.data else { panic!("message {n} to {target}: {:?}", told.error) };
+            let read = Request::InboxGet { tree_id: to.0.into(), handle: to.1.into(), item_id: receipts[0].msg_id.clone() };
+            let reply = ask(&eng, &agent_caller(&eng, to.0, to.1), read);
+            let Some(ResponseData::InboxEntry(item)) = reply.data else { panic!("{target} couldn’t read message {n}: {:?}", reply.error) };
+            assert_eq!(item.body, text);
+            let sender = format!("[Message from the agent {}/{}, through Olo Agent Armada; id ", from.0, from.1);
+            assert!(deliver::sender_line(&item).starts_with(&sender), "{item:?}");
+            std::mem::swap(&mut from, &mut to);
+        }
 
-        // Told in both projects: the receiver's naming who sent it, the sender's where it went.
         let said = |tree: &str| eng.db.list_events_since(tree, 0, &[EventKind::PeerMessage], 100).unwrap();
         let theirs = said("billing");
+        assert_eq!(theirs.len(), MESSAGES);
         assert!(theirs.iter().any(|e| e.handle.as_deref() == Some("boss") && e.summary.starts_with("message from website/lead ")), "{theirs:?}");
         let ours = said("website");
+        assert_eq!(ours.len(), MESSAGES);
         assert!(ours.iter().any(|e| e.handle.as_deref() == Some("lead") && e.payload["to_project"] == "billing" && e.payload["to"] == "boss"), "{ours:?}");
         let audit = eng.db.audit_details("tell_across");
-        assert_eq!(audit.len(), 2, "{audit:?}");
+        assert_eq!(audit.len(), MESSAGES, "{audit:?}");
         assert_eq!((&audit[0]["from"], &audit[0]["from_project"], &audit[0]["to_project"]), (&"website/lead".into(), &"website".into(), &"billing".into()));
 
         // Each other asker, and each other agent there, refused in words that say what is
@@ -10669,43 +10668,6 @@ for i in range(0, len(args), 2):
         }
         assert_eq!((inbox("billing", "boss").len(), inbox("billing", "b-2").len()), before, "a refused message reached an inbox");
         assert!(tell_from(&eng, None, "billing/b-2", "a person's", human, None).ok, "a person was refused");
-    }
-
-    /// Two leads answering each other for ever are held at `LEADS_TALK_MOST` messages
-    /// between them, both ways, until a person writes to either, however many others write
-    /// to them meanwhile; within a project nothing bounds it.
-    #[test]
-    fn two_leads_are_held_at_the_most_messages_until_a_person_writes() {
-        let (eng, dir) = test_engine();
-        std::fs::create_dir_all(dir.join("home")).unwrap();
-        let cwd = dir.join("home").to_str().unwrap().to_owned();
-        two_projects_with_leads(&eng, &cwd);
-        let mut sides = [(("website", "lead"), "billing/boss"), (("billing", "boss"), "website/lead")].into_iter().cycle();
-        for n in 0..access::LEADS_TALK_MOST {
-            let (from, to) = sides.next().unwrap();
-            let told = tell_from(&eng, Some(from), to, &format!("answer {n}"), as_peer(), None);
-            assert!(told.ok, "message {n}: {:?}", told.error);
-        }
-        let (from, to) = sides.next().unwrap();
-        let held = tell_from(&eng, Some(from), to, "one more", as_peer(), None);
-        assert_eq!(held.error_code.as_deref(), Some("leads_talk_bound"), "{:?}", held.error);
-        assert!(held.error.as_deref().is_some_and(|e| e.contains(&format!("have sent each other {} messages since a person last wrote to either", access::LEADS_TALK_MOST))), "{:?}", held.error);
-        // A lead's builders writing to it more than a listing of its inbox keeps (200): the
-        // other lead's messages are still counted.
-        for n in 0..=200 {
-            assert!(tell_from(&eng, Some(("website", "b-1")), "website/lead", &format!("done {n}"), as_peer(), None).ok);
-        }
-        let held = tell_from(&eng, Some(from), to, "one more", as_peer(), None);
-        assert_eq!(held.error_code.as_deref(), Some("leads_talk_bound"), "a busy inbox let two leads go on: {:?}", held.error);
-        // (Within a project, as before: no bound.)
-        for n in 0..=access::LEADS_TALK_MOST {
-            assert!(tell_from(&eng, Some(("website", "lead")), "website/b-1", &format!("go on {n}"), as_peer(), None).ok);
-        }
-        // A person writes to one of them: the talk goes on.
-        let human = MessageEnvelope::Human { user: UserIdentity { handle: "ana".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 1000 } }, place: None };
-        assert!(tell_from(&eng, None, "billing/boss", "carry on", human, None).ok);
-        let again = tell_from(&eng, Some(from), to, "one more", as_peer(), None);
-        assert!(again.ok, "{:?}", again.error);
     }
 
     /// `oa agent set`'s request for `handle` of `website`: each variable, tool, tag and flag

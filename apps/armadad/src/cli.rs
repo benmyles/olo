@@ -19,10 +19,8 @@ use crate::quic_server::run_quic_bridge;
 use crate::server::{RpcFailure, default_socket_path, default_state_dir, run_daemon, unix_rpc, unix_rpc_tracked};
 use crate::stdio_bridge::run_stdio_bridge;
 
-/// `oa --help`, its numbers from the rules they are said of ([`olo_armada_core::temp::RUNS_DAYS`],
-/// [`olo_armada_core::engine::LEADS_TALK_MOST`]), so the words can't drift from them.
 fn help() -> String {
-    HELP.replace("{RUNS_DAYS}", &olo_armada_core::temp::RUNS_DAYS.to_string()).replace("{LEADS_TALK_MOST}", &olo_armada_core::engine::LEADS_TALK_MOST.to_string())
+    HELP.replace("{RUNS_DAYS}", &olo_armada_core::temp::RUNS_DAYS.to_string())
 }
 
 const HELP: &str = "\
@@ -205,12 +203,11 @@ INBOX, MESSAGING & APPROVALS:
                                                  own folder first, then named to it (no words: by their
                                                  names). An agent sends files with `oa file send`
   oa tell TREE/HANDLE TEXT|--file PATH [--reply-to SID] [--relayed-from PERSON]
-                                                 A message by durable identity, marked as its sender's:
-                                                 an agent's own, or a person's it passes on (--relayed-from,
-                                                 agents only); from a person's shell, the person's.
-                                                 An agent writes in its own project; its lead to another
-                                                 project's lead too, as itself, {LEADS_TALK_MOST} messages
-                                                 between the two at most till a person writes to either
+                                                 The daemon names the sender. People can write to any
+                                                 agent. Only agents can use --relayed-from to pass on
+                                                 a person's words within their own project.
+                                                 To write outside its project, an agent must be the
+                                                 lead and write as itself to the other project's lead.
   oa inbox TREE HANDLE [--pinned]                List agent durable inbox (--pinned: its reminders)
   oa inbox unpin TREE HANDLE ITEM_ID             Remove a reminder (as oa reminder rm)
   oa reminder list TREE HANDLE                   An agent's reminders: given to it again, under the

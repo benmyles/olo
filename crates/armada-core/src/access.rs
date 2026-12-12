@@ -64,10 +64,6 @@ fn flags_held_to(me: &StoredAgent, existing: Option<&StoredAgent>, cli: CliKind,
     )))
 }
 
-/// The most messages two projects' leads send each other, both ways, before a person writes
-/// to one of them again ([`ArmadaEngine::leads_talk_left`]): ten exchanges.
-pub const LEADS_TALK_MOST: usize = 20;
-
 fn refuse(why: impl Into<String>) -> Refusal {
     ("forbidden".into(), why.into())
 }
@@ -267,26 +263,6 @@ impl ArmadaEngine {
             Some(_) if self.is_persons_terminal(to_tree, to) => Err(refuse(format!("`{to}` is a person’s terminal: no agent types in it"))),
             Some(_) => Ok(()),
         }
-    }
-
-    /// Whether lead `me` may send one more message to lead `to` of another project: two
-    /// leads answering each other for ever is held at [`LEADS_TALK_MOST`] messages between
-    /// them, both ways, since a person last wrote to either (counted in their inboxes as
-    /// kept, whole: [`crate::db::Db::messages_between_since_a_person`]; nothing else stored).
-    /// Between agents of one project nothing bounds it, as before.
-    pub(crate) fn leads_talk_left(&self, me: &StoredAgent, to: &StoredAgent) -> Result<(), Refusal> {
-        let (a, b) = ((me.manifest.tree_id.as_str(), me.manifest.handle.as_str()), (to.manifest.tree_id.as_str(), to.manifest.handle.as_str()));
-        let sent = self.db.messages_between_since_a_person(a, b).map_err(|e| ("db".to_owned(), e.to_string()))?;
-        if sent < LEADS_TALK_MOST {
-            return Ok(());
-        }
-        Err((
-            "leads_talk_bound".into(),
-            format!(
-                "`{}/{}` and `{}/{}` have sent each other {sent} messages since a person last wrote to either: the next waits for a person’s message to one of you, so two leads can’t answer each other for ever. Tell the person you work for, in words, what you need from `{}`",
-                me.manifest.tree_id, me.manifest.handle, to.manifest.tree_id, to.manifest.handle, to.manifest.tree_id
-            ),
-        ))
     }
 
     pub(crate) fn is_project_owner(&self, me: &StoredAgent) -> bool {
