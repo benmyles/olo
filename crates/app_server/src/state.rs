@@ -673,6 +673,7 @@ impl<BackendData: Backend> smithay::wayland::xdg_toplevel_icon::XdgToplevelIconH
 /// (`AnvilState::floats`). Kept with its surface.
 impl<BackendData: Backend> smithay::wayland::xdg_toplevel_tag::XdgToplevelTagHandler for AnvilState<BackendData> {
     fn set_tag(&mut self, _toplevel: smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::XdgToplevel, _tag: String) {
+        self.bundles.changed();
         self.auto.changed();
     }
 }
@@ -1871,6 +1872,7 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
             timings: Default::default(),
             felt: Default::default(),
             last_window_infos: Vec::new(),
+            bundles: crate::layout::load_bundles(),
             layout: crate::layout::load(),
             veil: None,
             closing_stack: None,
@@ -1889,7 +1891,6 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
             arranged_among: Vec::new(),
             arrangement: None,
             groups: Default::default(),
-            bundles: Default::default(),
             recording_shortcut: 0,
         };
         // Each display back on the workspace it showed, after an in-place

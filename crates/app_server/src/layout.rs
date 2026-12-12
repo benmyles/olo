@@ -29,7 +29,10 @@ use smithay::{reexports::wayland_server::protocol::wl_surface::WlSurface, utils:
 use tracing::{info, warn};
 
 use crate::{
-    shell::WindowElement,
+    shell::{
+        WindowElement,
+        bundles::{Bundles, reload},
+    },
     state::{AnvilState, Backend},
 };
 
@@ -201,6 +204,9 @@ pub struct Placement {
     /// then or however many have the same.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub key: Option<String>,
+    /// Only a keyed window can take this part of a placement.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) bundle: Option<Box<reload::SavedTab>>,
 }
 
 /// The key a window's app gave it to be known by across its restarts and
@@ -231,6 +237,25 @@ fn path() -> Option<PathBuf> {
     Some(olo_xdg::legacy::runtime_file(std::path::Path::new(&dir), &format!("olo-layout-{display}.json")))
 }
 
+// olo-session removes the layout at logout and before a new login.
+// Read the counters before load() consumes that file. Even an empty
+// layout can have numbers in use earlier in this login.
+pub(crate) fn load_bundles() -> Bundles {
+    let mut bundles = Bundles::default();
+    let Some(layout) = path() else { return bundles };
+    let file = layout.with_extension("bundles.json");
+    if let Ok(bytes) = std::fs::read(&file) {
+        let _ = std::fs::remove_file(file);
+        if layout.exists()
+            && let Ok(session) = std::env::var("OLO_SESSION_PID")
+            && let Ok(login) = serde_json::from_slice(&bytes)
+        {
+            bundles.resume(&session, login);
+        }
+    }
+    bundles
+}
+
 /// Where the auto-tiling trees go, beside the layout.
 fn trees_path() -> Option<PathBuf> {
     path().map(|p| p.with_extension("tiles.json"))
@@ -255,6 +280,7 @@ pub fn load() -> Vec<Placement> {
     for e in &mut list {
         e.app_id = olo_xdg::legacy::new_app_id(&e.app_id);
     }
+    reload::check_places(&mut list);
     let fresh: Vec<Placement> = list.into_iter().filter(|e| now().saturating_sub(e.at) < RESTART_KEEP.as_secs()).collect();
     info!(windows = fresh.len(), "restoring window layout");
     // The groups made by hand that are coming back keep their numbers:
@@ -361,6 +387,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             screen,
             screen_key,
             key: restore_key(w),
+            bundle: self.bundles.save_tab(w.id()).map(Box::new),
             floating: Self::float_override(w),
             slot: 0,
             stacking: None,
@@ -450,6 +477,7 @@ impl<B: Backend + 'static> AnvilState<B> {
                 self.layout.remove(0);
             }
             self.layout.push(p);
+            reload::check_places(&mut self.layout);
         }
     }
 
@@ -563,6 +591,16 @@ impl<B: Backend + 'static> AnvilState<B> {
                     let _ = std::fs::remove_file(&tp);
                 }
             }
+        }
+        reload::check_places(&mut list);
+        let file = path.with_extension("bundles.json");
+        if let Some(login) = self.bundles.login(std::env::var("OLO_SESSION_PID").unwrap_or_default()) {
+            if let Err(e) = serde_json::to_vec(&login).map_err(std::io::Error::other).and_then(|bytes| std::fs::write(&file, bytes)) {
+                let _ = std::fs::remove_file(file);
+                warn!(?e, "could not save tab bundle numbers");
+            }
+        } else {
+            let _ = std::fs::remove_file(file);
         }
         match serde_json::to_string(&list) {
             Ok(text) => {
@@ -716,6 +754,9 @@ impl<B: Backend + 'static> AnvilState<B> {
         let at = self.space.element_location(&window).filter(|_| in_tile).unwrap_or_else(|| self.saved_location(&p));
         self.space.map_element(window.clone(), at, p.focused);
         info!(window = window.id(), app_id = window.app_id(), slot = p.slot, key = ?p.key, tab_order = p.tab_order, x = at.x, y = at.y, display = ?p.screen_key.as_ref().or(p.screen.as_ref().map(|s| &s.0)), "put back where it was");
+        if p.bundle.is_some() {
+            self.bundles.claim(window.id(), &window.app_id(), restore_key(&window).as_deref(), &p);
+        }
         self.restored.push((window.clone(), p.clone()));
         meta.put_back.set(true);
         self.auto_note_returning(&window);

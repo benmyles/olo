@@ -2,6 +2,8 @@
 //! different frames on different workspaces, or to a new group after
 //! every window in the old one has closed.
 
+pub(crate) mod reload;
+
 use super::*;
 use groups::GroupKey;
 
@@ -29,6 +31,7 @@ struct Record {
 pub struct Bundles {
     pub session: Session,
     records: Vec<Record>,
+    returns: reload::Returns,
     dirty: bool,
 }
 
@@ -52,7 +55,7 @@ impl Bundles {
     }
 
     pub fn changed(&mut self) {
-        self.dirty = !self.records.is_empty();
+        self.dirty = !self.records.is_empty() || !self.returns.waiting.is_empty();
     }
 
     /// A command names the exact exposed tabs the menu offered.
@@ -68,6 +71,9 @@ impl Bundles {
             return Err(Block::Changed);
         }
         let bundle = frame.bundle(&mut self.session, expected)?;
+        for t in frame.tabs {
+            self.returns.waiting.remove(&t.id);
+        }
         self.records.push(Record { bundle, place });
         Ok(())
     }
@@ -75,6 +81,7 @@ impl Bundles {
     /// An explicit request for one window, including a dialog that
     /// needs its parent. A preview never makes this request.
     pub fn reveal(&mut self, window: u64) {
+        self.returns.waiting.remove(&window);
         if let Some(record) = self.record_mut(window) {
             record.bundle.activate(window);
         }
@@ -104,6 +111,7 @@ impl Bundles {
 
     fn reconcile(&mut self, stacks: Vec<Stack>) {
         self.dirty = false;
+        self.restore_groups(&stacks);
         let mut owners: Vec<Vec<Record>> = (0..stacks.len()).map(|_| Vec::new()).collect();
         for old in self.records.drain(..) {
             if let Some(index) = old.destination(&stacks) {
@@ -189,7 +197,7 @@ impl<B: Backend + 'static> AnvilState<B> {
     /// A preview can pass through a workspace or temporarily separate a
     /// tab from its group. Reconcile when the choice or drop is final.
     pub(crate) fn sync_bundles(&mut self, infos: &[olo_protocol::WindowInfo], changed: bool) {
-        if self.bundles.records.is_empty() {
+        if self.bundles.records.is_empty() && self.bundles.returns.claimed.is_empty() {
             return;
         }
         if changed && !self.bundles.dirty {
@@ -213,9 +221,12 @@ impl<B: Backend + 'static> AnvilState<B> {
         if !self.bundles.dirty || self.twitch.is_some() || self.tab_drag.is_some() {
             return;
         }
+        if !self.bundles.returns.claimed.is_empty() {
+            self.bundles.check_returned(&self.all_windows());
+        }
         let mut stacks = Vec::new();
         for mates in self.groups.stacks() {
-            if !mates.iter().any(|w| self.bundles.of(w.id()).is_some()) {
+            if !mates.iter().any(|w| self.bundles.knows(w.id())) {
                 continue;
             }
             let front = mates.last().unwrap();
@@ -227,7 +238,7 @@ impl<B: Backend + 'static> AnvilState<B> {
         // windows still have a display, a workspace and a grouping rule.
         let mut away: Vec<(Place, Vec<WindowElement>)> = Vec::new();
         for w in self.parked.0.borrow().iter().filter(|w| w.alive() && self.groupable(w)) {
-            let hidden = self.bundles.record(w.id()).and_then(|r| r.place.hidden);
+            let hidden = self.bundles.hidden_group(w.id());
             if w.meta().minimized.get() && hidden.is_none() {
                 continue;
             }
@@ -242,7 +253,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             }
         }
         for (place, mates) in away {
-            if mates.len() > 1 && mates.iter().any(|w| self.bundles.of(w.id()).is_some()) {
+            if mates.len() > 1 && mates.iter().any(|w| self.bundles.knows(w.id())) {
                 stacks.push(self.known_stack(place, &mates));
             }
         }

@@ -7,6 +7,7 @@
 
 mod frames;
 pub use frames::Bundles;
+pub(crate) use frames::reload;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -129,7 +130,7 @@ impl<B: Backend + 'static> AnvilState<B> {
 
 /// The two kinds of automatic name. An app with no ID is still distinct
 /// from a group with several apps.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 enum Kind {
     App(String),
     Mixed,

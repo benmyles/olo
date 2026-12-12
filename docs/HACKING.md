@@ -12256,6 +12256,20 @@ If neither half can be identified as the original, both show all
 their tabs. A merge keeps the destination name. Hide Group parks
 the whole stack together, apart from individually minimized windows.
 
+On reload, a window can take back a bundled tab only through a
+saved placement with the same app ID and a unique, nonempty
+`restore:KEY`. Terminal and Rex set keys. Tracker folders come
+back exposed. Neither a matching title nor a process ID proves which
+tab returned. The first survivor stays exposed until a second one
+returns to the same frame. If two windows claim one key, both stay
+exposed. No bundle reads an app's saved drafts or keeps its row text.
+
+The layout carries the bundle name, tab numbers and membership.
+`olo-layout-<display>.bundles.json` beside it keeps the login's
+number counters and app masking choices even if every window closed.
+The server accepts it only with the layout from the same
+`OLO_SESSION_PID`. The session removes the layout at login and logout.
+
 A bundle keeps no window titles. It asks for a public title only when
 neither the app nor the bundle has Use App Names Only set. The server
 keeps Passwords out. It also leaves out apps whose ordinary windows
