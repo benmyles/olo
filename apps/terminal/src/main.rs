@@ -850,6 +850,7 @@ pub(crate) enum Win {
     /// `about` saying which tab and what it is called now.
     RenameTab {
         shell: u64,
+        initial: String,
         about: String,
     },
     /// Name (or rename) a group of a window's (`group`), or make one of
@@ -2261,29 +2262,24 @@ impl Terminal {
         let Some((win, i)) = self.find_shell(shell) else { return };
         let Some(Win::Term(t)) = self.windows.get(&win) else { return };
         let tab = &t.tabs[i];
-        let own = tab.own_title.clone();
+        let initial = tab.title.clone();
         let auto = tab.auto_title();
         let about = olo_kit::tr!("The name the tab “{}” goes by, whatever runs in it:", tab.title).to_string();
         let field = FieldSpec {
-            text: own.unwrap_or_else(|| tab.title.clone()),
+            text: initial.clone(),
             hint: Some(auto),
             name: Some(olo_kit::words::tr("Tab name").into()),
             select_all: true,
             entered: Some(|t, cx, id| t.tab_name_done(cx, id, true)),
             ..Default::default()
         };
-        let text_w = KEEP_GOING_W as f32 - widgets::alert::ALERT_TEXT_X - m::WINDOW_INSET;
-        let words = widgets::alert::paragraph_height(&about, text_w) + widgets::alert::paragraph_height(olo_kit::words::tr(RENAME_TAB_NOTE), text_w);
-        let h = 2.0 * m::WINDOW_INSET + m::LABEL_ROW + 2.0 * m::TIGHT + 2.0 * m::SPACING + 2.0 * m::CONTROL_HEIGHT + words;
-        let id = cx.open_window(WindowOptions::dialog("Rename Tab", KEEP_GOING_W, h.ceil() as u32).field(field));
-        self.windows.insert(id, Win::RenameTab { shell, about });
+        let id = cx.open_window(WindowOptions::dialog("Rename Tab", KEEP_GOING_W, 1).field(field));
+        self.windows.insert(id, Win::RenameTab { shell, about, initial });
     }
 
-    /// The Rename Tab window answered: the tab's own name (none, if left
-    /// empty: it follows what runs in it again); or not.
+    /// Clearing the name lets the program set the title again.
     pub(crate) fn tab_name_done(&mut self, cx: &mut Cx, window: WindowId, ok: bool) {
-        let Some(Win::RenameTab { shell, .. }) = self.windows.remove(&window) else { return };
-        // (What its field says, before the window goes.)
+        let Some(Win::RenameTab { shell, initial, .. }) = self.windows.remove(&window) else { return };
         let name = cx.field_text(window).trim().to_owned();
         cx.close_window(window);
         if !ok {
@@ -2291,10 +2287,9 @@ impl Terminal {
         }
         let Some((win, i)) = self.find_shell(shell) else { return };
         let Some(Win::Term(t)) = self.windows.get_mut(&win) else { return };
-        // (Its title as it is without a name, left as it was: it goes on
-        // following what runs in it.)
+        // The program may have changed its title while the dialog was open.
         let tab = &mut t.tabs[i];
-        tab.own_title = (!name.is_empty() && (tab.own_title.is_some() || name != tab.auto_title())).then_some(name);
+        tab.own_title = (!name.is_empty() && (tab.own_title.is_some() || name != initial.trim())).then_some(name);
         tracing::info!(shell, own = tab.own_title.is_some(), "tab renamed");
         retitle(cx, win, t);
         cx.redraw(win);
