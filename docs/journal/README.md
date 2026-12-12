@@ -28,6 +28,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *10:44* — Switching from Amber to Blue hides Amber’s folder and terminal. Returning to Amber brings both rows back.
 
 ![Armada keeps file managers with their project](2026-12-12/104429-armada-keeps-file-managers-with-their-project.png)
+### Armada fits the German Vault title and update
+
+*10:45* — The Vault sheet gives the screen name and instruction two lines in a quarter tile. The menu bar shows which component needs an update and keeps the full message in a tip.
+
+![Armada fits the German Vault title and update](2026-12-12/104537-armada-fits-the-german-vault-title-and-update.png)
+
 ### Two cuts in Armada’s German quarter tile
 
 *10:34* — The Vault sheet loses the end of the instruction to type a password into “Review notes”. The update beside the menus stops at “Diesen Hos…”.

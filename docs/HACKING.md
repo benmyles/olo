@@ -47192,7 +47192,16 @@ in it is a fixture, a demo or a painted stand-in):
     (`v2026.12.10.3`), never raw hashes, and routing to Set Up Again…
     (when Daemon, Helper, or Token Pool need updating) or directly to
     Agent Screens (when only Agent Screens lag the host's daemon, or
-    **View Screens** when held by running screens). Comparisons use
+    **View Screens** when held by running screens).
+    On a short tile the bar reserves the dot and the whole action
+    button first. In every language it shows the full summary if it
+    fits, then the component names alone without versions, then the
+    dot and action alone. The tip and the agent tree keep the full
+    summary. If a warning, failure, wait or progress message cannot
+    fit, the strip below the menus shows it instead. The strip also
+    takes over if the action cannot fit or a settings notice already
+    uses the menu bar.
+    Comparisons use
     numerical release ordering (`compare_release_tags`) whenever both
     sides carry release names (falling back to build hashes only on dev
     builds), so an older app never offers to downgrade a newer host:

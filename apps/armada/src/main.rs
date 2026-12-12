@@ -12088,7 +12088,7 @@ mod tree_rows {
     const SIDEBAR_WINDOW: (f32, f32) = (1060.0, 680.0);
 
     /// The app connected to a host (a socket nothing answers on), with its status read.
-    fn sidebar_with_a_host() -> WindowHandle<ArmadaApp> {
+    pub(super) fn sidebar_with_a_host() -> WindowHandle<ArmadaApp> {
         let config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
         let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", SIDEBAR_WINDOW.0, SIDEBAR_WINDOW.1), move |cx| ArmadaApp::with_config(None, config, cx));
         let user = UserIdentity { handle: "dana".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
