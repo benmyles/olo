@@ -1208,10 +1208,10 @@ const HANG_GUARD: Duration = Duration::from_secs(75);
 /// The agents service detaches from its launcher and saves its registry
 /// when Rex exits. This child runs exactly one test. Have it adopt its
 /// descendants so the parent can keep their home until the last save.
-struct Children;
+pub(super) struct Children;
 
 impl Children {
-    fn adopt() -> Self {
+    pub(super) fn adopt() -> Self {
         // SAFETY: prctl sets a flag on this test process alone.
         assert_eq!(unsafe { libc::prctl(libc::PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) }, 0);
         Self

@@ -80,6 +80,7 @@ fn the_app_shows_and_asks_what_a_hosts_service_says() {
         assert!(output.status.success() && stdout.contains("test result: ok. 1 passed;"), "{stdout}\n{}", String::from_utf8_lossy(&output.stderr));
         return;
     }
+    let _children = super::reconnect_tests::Children::adopt();
     let dir = PathBuf::from(std::env::var_os("HOME").unwrap());
     let sock = dir.join("rex.sock");
     let at = format!("unix://{}", sock.display());
@@ -265,6 +266,7 @@ fn the_app_follows_the_server_its_control_is_on() {
         assert!(output.status.success() && stdout.contains("test result: ok. 1 passed;"), "{stdout}\n{}", String::from_utf8_lossy(&output.stderr));
         return;
     }
+    let _children = super::reconnect_tests::Children::adopt();
     let dir = PathBuf::from(std::env::var_os("HOME").unwrap());
     // (The first at the place a helper finds by itself, the second at a
     // path only Rex's settings name.)
