@@ -9145,6 +9145,9 @@ List
 List View
 列表顯示
 
+List running applications
+列出執行中的應用程式
+
 List:
 清單：
 

@@ -462,6 +462,9 @@ struct Settings {
     /// Every workspace but the one its own display shows begins
     /// collapsed, in each display's Deskbar.
     others_collapsed: bool,
+    /// It lists the running applications, in a row or a column
+    /// (`DeskbarSettings::list_apps`).
+    list_apps: bool,
     /// Where it is on each display.
     spot: Spot,
 }
@@ -570,6 +573,11 @@ struct Deskbar {
     /// display's Deskbar alone, until Deskbar starts again).
     others_collapsed: bool,
     others_shown: std::collections::HashSet<String>,
+    /// It lists the running applications: a row between its tile and its
+    /// tray, a column under each workspace's heading
+    /// (`DeskbarSettings::list_apps`). Off, a row leaves that room empty
+    /// and a column holds only its tile, tray and widgets, for the Shelf.
+    list_apps: bool,
     approval: approve::Status,
     approval_notes: Option<olo_kit::notify::Notifier>,
     /// What Undo and Redo Window Arrangement would do, by name (app_server's).
@@ -1966,6 +1974,7 @@ impl Deskbar {
                 self.unread_dots = s.unread_dots;
                 self.folded = s.folded && s.spot.can_fold();
                 self.others_collapsed = s.others_collapsed;
+                self.list_apps = s.list_apps;
                 self.spot = s.spot;
                 self.glances.set(&s.widgets, &proxy);
                 self.live.set(s.widgets, &proxy);
@@ -2273,6 +2282,7 @@ fn settings_msg(settings: olo_protocol::Settings) -> Msg {
         unread_dots: settings.deskbar.unread_dots,
         folded: settings.deskbar.is_folded(),
         others_collapsed: settings.deskbar.others_collapsed,
+        list_apps: settings.deskbar.list_apps,
         spot: settings.deskbar.spot(),
         widgets: widgets_here(settings.deskbar.widgets),
     })
@@ -4144,11 +4154,12 @@ impl Deskbar {
         // shows)
         // ---- on a row: the applications of the workspace this display
         // shows, as buttons between the tile and the tray, sharing the
-        // room; then the line where it meets the desktop.
+        // room (none with `list_apps` off: the Shelf lists them); then
+        // the line where it meets the desktop.
         if row {
             let on = display.as_deref();
             let ws = self.showing(on);
-            let teams = self.teams(on, Some(ws));
+            let teams = if self.list_apps { self.teams(on, Some(ws)) } else { Vec::new() };
             let strip = rect(ROW_TILE_W, 0.0, (f32::from(tray.left()) - ROW_TILE_W).max(0.0), BAR_ROW);
             d.paint(move |g| {
                 let p = theme::palette();
@@ -4180,7 +4191,11 @@ impl Deskbar {
         } else {
             self.widget_rows(&mut d, olo_protocol::deskbar::Place::Top, TILE_H + tray_height(rows), pointer, view, &model)
         };
-        for on in self.displays_from(display.as_deref()) {
+        // (Not with `list_apps` off: the Shelf lists them, and the column
+        // keeps its tile, tray and widgets. The workspaces' headings go
+        // with their applications, as a row has none.)
+        let displays = if self.list_apps { self.displays_from(display.as_deref()) } else { Vec::new() };
+        for on in displays {
             let on = on.as_deref();
             let current = self.showing(on);
             let mut workspaces: Vec<u32> = self.windows_on(on).map(|w| w.workspace).chain([current]).collect();
@@ -5524,6 +5539,7 @@ fn main() {
             over_tray: HashMap::new(),
             others_collapsed: false,
             others_shown: Default::default(),
+            list_apps: true,
             approval: approve::Status::default(),
             approval_notes: None,
             arrangement: (None, None),

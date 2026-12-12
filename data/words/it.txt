@@ -9192,6 +9192,9 @@ Elenco
 List View
 Vista a elenco
 
+List running applications
+Mostra le applicazioni aperte
+
 List:
 Elenco:
 

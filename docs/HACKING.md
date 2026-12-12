@@ -28122,6 +28122,13 @@ corner of every display unless it's put elsewhere (a layer surface
 each, namespace `deskbar`, no keyboard: its menus take the keys as they
 open), on olo-kit.
 
+**Deskbar's applications** (`deskbar.list_apps`, on by default;
+Preferences ▸ Deskbar ▸ Applications, "List running applications"):
+turned off, a row holds only the Olo menu, the tray and the clock, a
+column in a corner only its tile, tray and widgets (the workspaces'
+headings go with their applications, as a row has none), and the Shelf
+(below) lists the running applications.
+
 **Where it is** (`deskbar.place`, a `deskbar::Spot`; Preferences ▸
 Deskbar ▸ Place, shown first in that pane): a column in any corner, or
 a row along the top or the bottom, as BeOS's could be put. `open_bar`

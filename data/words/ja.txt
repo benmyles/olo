@@ -9145,6 +9145,9 @@ List
 List View
 一覧表示
 
+List running applications
+実行中のアプリを表示
+
 List:
 リスト：
 

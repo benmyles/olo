@@ -642,7 +642,9 @@ impl Panel {
             // said 662, and an app's pane grew four points for it.)
             Panel::DefaultApps => (496, 666),
             // Place, the widgets, and Applications beside the chosen widget's settings.
-            Panel::Deskbar => (760, 684),
+            // (As tall as its page in Token Pool's pane, which wraps more:
+            // 686 with "List running applications", 718 in German.)
+            Panel::Deskbar => (760, 718),
             // With its panel beside it: what it is, how Olo draws for it
             // and why. Leave room for both columns after their translated
             // labels, and let the height follow the display's rows.

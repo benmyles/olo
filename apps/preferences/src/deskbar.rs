@@ -260,6 +260,12 @@ pub fn ui(ui: &mut Ui, st: &mut State) {
             let collapsed = ui.s.deskbar.others_collapsed;
             ui.check("Other workspaces’ applications start collapsed", collapsed, |s, v| s.deskbar.others_collapsed = v);
             ui.note("Each display’s Deskbar keeps the workspace that display shows open; each other one is its heading, with an arrow that shows its applications and puts them away again, in that Deskbar alone.");
+            // (Off, a row's middle is left empty and a column holds only
+            // its tile, tray and widgets, for the Shelf to list the
+            // applications. No note under it: with one, the panel was
+            // taller than the smallest screen.)
+            let list_apps = ui.s.deskbar.list_apps;
+            ui.check("List running applications", list_apps, |s, v| s.deskbar.list_apps = v);
         });
     });
     let right = ui.collect(|ui| match selected.and_then(|i| widgets.get(i)) {

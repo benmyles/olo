@@ -9286,6 +9286,9 @@ List
 List View
 Вид списком
 
+List running applications
+Показывать запущенные приложения
+
 List:
 Список:
 

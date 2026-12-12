@@ -9192,6 +9192,9 @@ Lista
 List View
 Visualização em lista
 
+List running applications
+Mostrar os aplicativos abertos
+
 List:
 Lista:
 

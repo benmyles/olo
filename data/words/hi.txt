@@ -9192,6 +9192,9 @@ List
 List View
 सूची दृश्य
 
+List running applications
+चल रही ऐप्लिकेशन दिखाएँ
+
 List:
 सूची:
 

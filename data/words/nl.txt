@@ -9192,6 +9192,9 @@ Lijst
 List View
 Lijstweergave
 
+List running applications
+Actieve apps tonen
+
 List:
 Lijst:
 

@@ -49,6 +49,13 @@ pub struct DeskbarSettings {
     /// a given display is the one expanded by default"). Its key is the
     /// one the other displays' rows had: a box ticked stays ticked.
     pub others_collapsed: bool,
+    /// Deskbar lists the running applications: a row along the top or
+    /// bottom between the Olo tile and the tray, a column in a corner
+    /// under each workspace's heading. Off, a row shows only the tile,
+    /// the tray and the clock, and a column only its tile, tray and
+    /// widgets, for the Shelf to list the applications. On unless turned
+    /// off.
+    pub list_apps: bool,
     /// Where it is on each display ([`Spot`]); `None` from a client
     /// built before it could move (app_server keeps the place it has),
     /// and read as the top right.
@@ -62,7 +69,7 @@ fn omitted_place() -> Option<Spot> {
 
 impl Default for DeskbarSettings {
     fn default() -> Self {
-        DeskbarSettings { widgets: Vec::new(), unread_dots: true, folded: false, others_collapsed: false, place: Some(Spot::TopRight) }
+        DeskbarSettings { widgets: Vec::new(), unread_dots: true, folded: false, others_collapsed: false, list_apps: true, place: Some(Spot::TopRight) }
     }
 }
 

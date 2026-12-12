@@ -9192,6 +9192,9 @@ Liste
 List View
 Listenansicht
 
+List running applications
+Laufende Programme auflisten
+
 List:
 Liste:
 
