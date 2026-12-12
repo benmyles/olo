@@ -2940,7 +2940,9 @@ language, its `Facet`s and `suggest` are `olo_kit_base::search`: words
 leave out, and the app's filters as `key:value`, `key:a,b` for either,
 `-key:value`, `key:"two words"`; a `key:` the app doesn't know is a word
 (`https://…` finds itself), a part still being typed (`key:`, `-`) asks
-nothing. `Query::parse(text, &search::keys(&facets))`, then
+nothing. Unicode whitespace separates words and ends bare filter values.
+Inside quotes it stays part of the phrase or value, even when someone
+changes another filter. `Query::parse(text, &search::keys(&facets))`, then
 `query.matches(|key, needle| …)`: the app says whether an item has the
 needle under the key (`None`: anywhere in its text); `Needle` matches
 without case, memchr-fast for ASCII (`in_text`, `is`, `starts`, `find`,
