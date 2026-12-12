@@ -2,9 +2,11 @@
 //! one the Armada daemon answers a file manager's Find with. Walked once,
 //! then each folder followed ([`olo_watch`]) and only a folder that
 //! changed listed again, so a new download is found at once and nothing
-//! is walked on a timer ([`keep`]).
+//! is walked on a timer ([`keep`]). FUSE and network mounts under the home
+//! are left out ([`Index::walk`]).
 
 use std::{
+    os::unix::ffi::OsStrExt,
     path::{Path, PathBuf},
     sync::{
         Arc,
@@ -37,17 +39,68 @@ pub struct Index {
     /// a home of code, at each one made or removed).
     came: Vec<PathBuf>,
     went: Vec<PathBuf>,
+    /// Where the mounts are listed: `/proc/self/mountinfo` unless a test
+    /// gives a file of its own.
+    mountinfo: Option<PathBuf>,
 }
+
+/// Filesystems served over the network. FUSE ones are left out too
+/// ([`Index::left_out`]).
+const NETWORK: &[&str] = &["nfs", "nfs4", "cifs", "smb3", "smbfs", "9p", "afs", "ceph", "glusterfs", "lustre", "davfs", "ncpfs"];
 
 impl Index {
     fn depth(home: &Path, p: &Path) -> usize {
         p.strip_prefix(home).map_or(0, |r| r.components().count())
     }
 
-    /// Add `root`'s items, and everything under them.
+    /// The mount points under `home` that the index leaves out: FUSE
+    /// filesystems (a cloud drive through rclone, sshfs, a disk through
+    /// ntfs-3g) and network ones (NFS, SMB). A program or a server lists
+    /// each of their folders, so walking a cloud drive lists all of it
+    /// over the network. Before a suspend, systemd pauses the person's
+    /// programs, the FUSE program among them, and a walk waiting on that
+    /// program can't be paused: the suspend waited a minute with the
+    /// desktop frozen, though the lid was open again (2026-12-12). The
+    /// list is read from mountinfo at each walk and each burst of
+    /// changes, so a drive mounted later is left out too. Its paths are
+    /// under `home` as the caller spells it (mountinfo has the real path
+    /// of a home reached through a link).
+    fn left_out(&self, home: &Path) -> Vec<PathBuf> {
+        let Ok(info) = std::fs::read(self.mountinfo.as_deref().unwrap_or(Path::new("/proc/self/mountinfo"))) else {
+            return Vec::new();
+        };
+        let real = std::fs::canonicalize(home).unwrap_or_else(|_| home.to_owned());
+        info.split(|&b| b == b'\n')
+            .filter_map(|line| {
+                // "ID PARENT MAJ:MIN ROOT POINT OPTIONS [TAGS…] - TYPE SOURCE OPTIONS"
+                let dash = line.windows(3).position(|w| w == b" - ")?;
+                let point = unescape(line[..dash].split(|&b| b == b' ').nth(4)?);
+                let kind = line[dash + 3..].split(|&b| b == b' ').next()?;
+                let far = kind == b"fuse" || kind == b"fuseblk" || kind.starts_with(b"fuse.") || NETWORK.iter().any(|n| n.as_bytes() == kind);
+                let inside = point.strip_prefix(&real).ok().filter(|r| !r.as_os_str().is_empty())?;
+                far.then(|| home.join(inside))
+            })
+            .collect()
+    }
+
+    /// Add `root`'s items, and everything under them, leaving out FUSE and
+    /// network mounts ([`Index::left_out`]).
     pub fn walk(&mut self, home: &Path, root: &Path) {
+        let out = self.left_out(home);
+        self.walk_leaving(home, root, out);
+    }
+
+    fn walk_leaving(&mut self, home: &Path, root: &Path, out: Vec<PathBuf>) {
+        if out.iter().any(|m| root.starts_with(m)) {
+            return;
+        }
         let left = MAX_DEPTH.saturating_sub(Self::depth(home, root));
-        for entry in ignore::WalkBuilder::new(root).hidden(true).git_global(false).follow_links(false).max_depth(Some(left)).build().flatten() {
+        let mut walker = ignore::WalkBuilder::new(root);
+        walker.hidden(true).git_global(false).follow_links(false).max_depth(Some(left));
+        if !out.is_empty() {
+            walker.filter_entry(move |e| !out.iter().any(|m| e.path() == m));
+        }
+        for entry in walker.build().flatten() {
             if entry.depth() == 0 {
                 continue;
             }
@@ -84,16 +137,36 @@ impl Index {
     /// Folder `dir` changed (or went): list it again, walking what is new
     /// in it.
     pub fn changed(&mut self, home: &Path, dir: &Path) {
+        let out = self.left_out(home);
+        self.changed_leaving(home, dir, &out);
+    }
+
+    /// [`Index::changed`], with the mounts left out read once for a burst.
+    fn changed_leaving(&mut self, home: &Path, dir: &Path, out: &[PathBuf]) {
         // (An item in a folder followed: its folder is listed again.)
         if dir != home && !self.dirs.contains(dir) {
+            return;
+        }
+        // (Not a left-out mount's folder, nor one in it: listing one is
+        // what asks its program.)
+        if out.iter().any(|m| dir.starts_with(m)) {
             return;
         }
         if !dir.is_dir() {
             self.forget(dir);
             return;
         }
-        let now: std::collections::BTreeSet<PathBuf> =
-            ignore::WalkBuilder::new(dir).hidden(true).git_global(false).follow_links(false).max_depth(Some(1)).build().flatten().filter(|e| e.depth() == 1).map(|e| e.into_path()).collect();
+        let now: std::collections::BTreeSet<PathBuf> = ignore::WalkBuilder::new(dir)
+            .hidden(true)
+            .git_global(false)
+            .follow_links(false)
+            .max_depth(Some(1))
+            .build()
+            .flatten()
+            .filter(|e| e.depth() == 1)
+            .map(|e| e.into_path())
+            .filter(|p| !out.contains(p))
+            .collect();
         let had: Vec<PathBuf> = self.files.range(dir.to_owned()..).take_while(|q| q.starts_with(dir)).filter(|q| q.parent() == Some(dir)).cloned().collect();
         for gone in had.iter().filter(|p| !now.contains(*p)) {
             self.forget(gone);
@@ -107,7 +180,7 @@ impl Index {
                 if self.dirs.insert(new.clone()) {
                     self.came.push(new.clone());
                 }
-                self.walk(home, &new);
+                self.walk_leaving(home, &new, out.to_vec());
             }
             self.files.insert(new);
         }
@@ -117,6 +190,24 @@ impl Index {
     pub fn folders(&self, home: &Path) -> Vec<PathBuf> {
         std::iter::once(home.to_owned()).chain(self.dirs.iter().cloned()).collect()
     }
+}
+
+/// A path as mountinfo writes it, with a space, tab, newline or backslash
+/// as three octal digits ("Google\040Drive").
+fn unescape(field: &[u8]) -> PathBuf {
+    let mut out = Vec::with_capacity(field.len());
+    let mut i = 0;
+    while i < field.len() {
+        let octal = field.get(i + 1..i + 4).filter(|d| field[i] == b'\\' && (b'0'..=b'3').contains(&d[0]) && d[1..].iter().all(|b| (b'0'..=b'7').contains(b)));
+        if let Some(d) = octal {
+            out.push((d[0] - b'0') * 64 + (d[1] - b'0') * 8 + (d[2] - b'0'));
+            i += 4;
+        } else {
+            out.push(field[i]);
+            i += 1;
+        }
+    }
+    PathBuf::from(std::ffi::OsStr::from_bytes(&out))
 }
 
 /// The most folders the index follows however many watches the kernel
@@ -201,8 +292,9 @@ pub fn keep(name: &str, home: PathBuf, changed: impl Fn() + Send + 'static) -> K
             }
             dirs.sort();
             dirs.dedup();
+            let out = ix.left_out(&walk_home);
             for d in &dirs {
-                ix.changed(&walk_home, d);
+                ix.changed_leaving(&walk_home, d, &out);
             }
             // The watch gains the folders that came, loses those that went.
             let (came, went) = ix.take_moved();
@@ -258,5 +350,41 @@ mod tests {
         went.sort();
         assert_eq!((came, went), (vec![], vec![home.join("Documents"), home.join("Documents/new"), home.join("Documents/new/deep")]));
         let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn the_index_leaves_out_cloud_drives_and_shares() {
+        let home = std::env::temp_dir().join(format!("olo-file-index-mounts-{}", std::process::id()));
+        let mountinfo = std::env::temp_dir().join(format!("olo-file-index-mountinfo-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        for dir in ["Google Drive/Photos", "Share", "Disk"] {
+            std::fs::create_dir_all(home.join(dir)).unwrap();
+        }
+        for file in ["Google Drive/Photos/a.jpg", "Share/b.txt", "Disk/c.txt", "d.txt"] {
+            std::fs::write(home.join(file), "x").unwrap();
+        }
+        // As the kernel lists them: a cloud drive through rclone (FUSE,
+        // its name's space escaped), an NFS share and a second disk.
+        let real = std::fs::canonicalize(&home).unwrap();
+        let at = |dir: &str| real.join(dir).display().to_string().replace(' ', "\\040");
+        let lines = [
+            "1 0 0:30 / / rw,relatime shared:1 - btrfs /dev/nvme0n1p9 rw".to_owned(),
+            format!("2 1 0:50 / {} rw,nosuid,nodev shared:2 - fuse.rclone GoogleDrive: rw,user_id=1000", at("Google Drive")),
+            format!("3 1 0:51 / {} rw shared:3 - nfs4 server:/share rw", at("Share")),
+            format!("4 1 8:1 / {} rw - ext4 /dev/sda1 rw", at("Disk")),
+        ];
+        std::fs::write(&mountinfo, lines.join("\n") + "\n").unwrap();
+        let mut ix = Index { mountinfo: Some(mountinfo.clone()), ..Index::default() };
+        ix.walk(&home, &home);
+        let inside = |ix: &Index, dir: &str| ix.files.iter().any(|p| p.starts_with(home.join(dir)));
+        assert!(ix.files.contains(&home.join("d.txt")) && ix.files.contains(&home.join("Disk/c.txt")), "{:?}", ix.files);
+        assert!(!inside(&ix, "Google Drive") && !inside(&ix, "Share"), "{:?}", ix.files);
+        // Home listed again (a file came): the drive still left out.
+        std::fs::write(home.join("e.txt"), "x").unwrap();
+        ix.changed(&home, &home);
+        assert!(ix.files.contains(&home.join("e.txt")));
+        assert!(!inside(&ix, "Google Drive") && !inside(&ix, "Share"), "{:?}", ix.files);
+        let _ = std::fs::remove_dir_all(&home);
+        let _ = std::fs::remove_file(&mountinfo);
     }
 }
