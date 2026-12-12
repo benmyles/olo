@@ -1,13 +1,18 @@
 //! Tracker shows a .desktop file by its filename until its main command
 //! matches an installed or approved command. Only then does Tracker use
-//! the declared name and icon. Edit Name works on the original name.
+//! the declared name and icon. Edit Name follows that choice.
 //! Opening one starts it, after asking first when Olo can't vouch for
 //! what it runs (`olo_xdg::launcher`). A launcher whose program is gone
 //! is drawn as a broken link is, and opening it names the program.
 //! Everything here that reads or writes a file, or starts a program, runs
 //! on a worker.
 
-use std::{collections::VecDeque, io, path::Path, sync::{Arc, OnceLock}};
+use std::{
+    collections::VecDeque,
+    io,
+    path::Path,
+    sync::{Arc, OnceLock},
+};
 
 use olo_kit::Menu;
 use olo_sync::Mutex;
@@ -25,6 +30,7 @@ pub struct Launcher {
     /// an icon theme has that, else an application's.
     pub icon: Arc<str>,
     pub label: String,
+    trusted: bool,
     /// The program it runs, as written, where that isn't on this computer.
     pub missing: Option<String>,
 }
@@ -58,7 +64,7 @@ pub(crate) fn read(path: &Path, permissions: &OnceLock<xl::Permissions>) -> Opti
     let label = if trusted { xl::shown_name(&entry.name) } else { xl::shown_name(&path.file_name()?.to_string_lossy()) };
     let icon = trusted.then(|| entry.icon.as_deref().and_then(found_icon)).flatten().unwrap_or_else(|| Arc::from("application"));
     let missing = xl::missing_program(&entry);
-    Some(Arc::new(Launcher { entry, icon, label, missing }))
+    Some(Arc::new(Launcher { entry, icon, label, trusted, missing }))
 }
 
 /// Cache successful icon lookups. A row owns its reference even if
@@ -181,6 +187,33 @@ fn said(launch: &xl::Launch, started: io::Result<()>) {
     }
 }
 
+impl Launcher {
+    /// None tells Edit Name to select the file stem and keep its extension.
+    pub fn application_name(&self) -> Option<&str> {
+        self.trusted.then_some(self.entry.name.as_str())
+    }
+}
+
+/// Read the file and its permission again on the worker before changing it.
+/// A file rename returns a new path so Tracker can offer Undo.
+pub fn rename(path: &Path, typed: &str) -> Option<(String, io::Result<std::path::PathBuf>, bool)> {
+    rename_with(path, typed, &OnceLock::new())
+}
+
+fn rename_with(path: &Path, typed: &str, permissions: &OnceLock<xl::Permissions>) -> Option<(String, io::Result<std::path::PathBuf>, bool)> {
+    if let Some(l) = read(path, permissions)
+        && let Some(name) = l.application_name()
+    {
+        if name == typed {
+            return None;
+        }
+        let result = set_name(path, typed).map(|()| path.to_owned());
+        return Some((l.label.clone(), result, !path.is_symlink()));
+    }
+    let file = crate::fs::leaf_name(path);
+    (typed != file).then(|| (xl::shown_name(&file), crate::fs::rename(path, typed), true))
+}
+
 /// Sets the name the launcher at `path` shows (Edit Name on a launcher).
 /// The file keeps its own name. A launcher that is a link isn't changed:
 /// its name is the file's it leads to. It reads and writes the file: for
@@ -195,6 +228,34 @@ pub fn set_name(path: &Path, name: &str) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn launcher_edit_name_moves_the_file_until_approved() {
+        let dir = crate::test_dir::new("tracker-rename");
+        let file = dir.path().join("notes.desktop");
+        let contents = "[Desktop Entry]\nType=Application\nName=Report.pdf\nExec=/bin/true sam\n";
+        std::fs::write(&file, contents).unwrap();
+        let permissions = OnceLock::from(xl::Permissions::from_entries(&[], &dir.path().join("trusted-launchers")));
+        assert_eq!(read(&file, &permissions).unwrap().application_name(), None);
+        let moved = rename_with(&file, "ideas.desktop", &permissions).unwrap().1.unwrap();
+        assert_eq!(moved, dir.path().join("ideas.desktop"));
+        assert!(!file.exists());
+        assert_eq!(std::fs::read_to_string(moved).unwrap(), contents);
+    }
+
+    #[test]
+    fn launcher_edit_name_keeps_the_file_after_approval() {
+        let dir = crate::test_dir::new("tracker-rename");
+        let file = dir.path().join("notes.desktop");
+        std::fs::write(&file, "[Desktop Entry]\nType=Application\nName=Calendar\nExec=/bin/true sam\n").unwrap();
+        let kept = dir.path().join("trusted-launchers");
+        let entry = xl::read(&file).unwrap();
+        xl::Launch::of(&entry, None).unwrap().start_allowed_in(&kept, |_| Ok(())).unwrap();
+        let permissions = OnceLock::from(xl::Permissions::from_entries(&[], &kept));
+        assert_eq!(read(&file, &permissions).unwrap().application_name(), Some("Calendar"));
+        assert_eq!(rename_with(&file, "Schedule", &permissions).unwrap().1.unwrap(), file);
+        assert_eq!(xl::read(&file).unwrap().name, "Schedule");
+    }
 
     #[test]
     fn only_the_main_command_reveals_the_name_and_icon() {

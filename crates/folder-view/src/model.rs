@@ -456,8 +456,8 @@ impl FolderWin {
         }
         let e = self.current().0.iter().find(|e| e.path == p);
         let link = e.is_some_and(|e| e.is_link);
-        let shown = e.and_then(|e| e.launcher.as_ref()).map(|l| l.entry.name.clone());
-        let rename = crate::items::Rename::new(p.to_owned(), link, shown.as_deref(), cx);
+        let shown = e.and_then(|e| e.launcher.as_ref()).and_then(|l| l.application_name());
+        let rename = crate::items::Rename::new(p.to_owned(), link, shown, cx);
         // Return takes the name; typing grows the field.
         cx.subscribe(&rename.field, |f: &mut FolderWin, e: &TextFieldEvent, cx| {
             if matches!(e, TextFieldEvent::Entered) {

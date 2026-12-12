@@ -25835,9 +25835,11 @@ deferred so the Tracker can update the window back):
     icon. Then it uses the localised `Name` and the available `Icon`.
     Sorting, type selection and agent nodes use the displayed label.
     Labels, menus and the warning escape literal backslashes, controls
-    and invisible formatting characters. Edit Name edits the original
-    `Name` on a worker. It leaves the file name alone, refuses links and
-    has no Undo step.
+    and invisible formatting characters. While Tracker shows the file
+    name, Edit Name selects its stem and renames the file with Undo.
+    Once Tracker shows the application name, Edit Name changes the
+    original `Name` in the file. That edit refuses links and has no Undo.
+    The worker checks the command again before deciding which to change.
   - `fs::entry` and `fs::list_quick` skip launcher reads. Workers parse
     launchers and look up programs and icons, including when Info and
     Find refresh. A listing shares one set of permissions. Opening an

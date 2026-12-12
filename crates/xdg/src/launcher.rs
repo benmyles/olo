@@ -133,7 +133,7 @@ impl Permissions {
     }
 
     pub fn from_entries(installed: &[DesktopEntry], kept: &Path) -> Self {
-        let mut lines: HashSet<_> = trust_dir(kept).map(|dir| kept_lines(&dir, kept)).unwrap_or_default().into_iter().collect();
+        let mut lines: HashSet<_> = saved_lines(kept, trust_dir(kept).and_then(|dir| kept_lines(&dir, kept))).into_iter().collect();
         for entry in installed {
             for action in std::iter::once(None).chain(entry.actions.iter().map(|a| Some(a.id.as_str()))) {
                 if let Some(command) = Launch::of(entry, action) {
@@ -173,27 +173,36 @@ fn trust_dir(path: &Path) -> io::Result<File> {
     Ok(dir)
 }
 
-fn kept_lines(dir: &File, path: &Path) -> Vec<String> {
-    let read = || -> io::Result<String> {
-        let name = path.file_name().ok_or(io::ErrorKind::InvalidInput)?;
-        let meta = fs::statat(dir, name, AtFlags::SYMLINK_NOFOLLOW)?;
-        if fs::FileType::from_raw_mode(meta.st_mode) != fs::FileType::RegularFile {
-            return Err(io::ErrorKind::InvalidData.into());
+fn saved_lines(path: &Path, read: io::Result<String>) -> Vec<String> {
+    match read {
+        Ok(text) => text.lines().map(str::to_owned).collect(),
+        Err(e) => {
+            if e.kind() != io::ErrorKind::NotFound {
+                tracing::warn!("Ignoring saved launcher permissions in {}: {e}", path.display());
+            }
+            Vec::new()
         }
-        let file = File::from(fs::openat(dir, name, OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC, Mode::empty())?);
-        let meta = file.metadata()?;
-        check_owner(&meta)?;
-        if !meta.is_file() || meta.len() > KEPT_MOST {
-            return Err(io::ErrorKind::InvalidData.into());
-        }
-        let mut text = String::new();
-        file.take(KEPT_MOST + 1).read_to_string(&mut text)?;
-        if text.len() as u64 > KEPT_MOST {
-            return Err(io::ErrorKind::InvalidData.into());
-        }
-        Ok(text)
-    };
-    read().unwrap_or_default().lines().map(str::to_owned).collect()
+    }
+}
+
+fn kept_lines(dir: &File, path: &Path) -> io::Result<String> {
+    let name = path.file_name().ok_or(io::ErrorKind::InvalidInput)?;
+    let meta = fs::statat(dir, name, AtFlags::SYMLINK_NOFOLLOW)?;
+    if fs::FileType::from_raw_mode(meta.st_mode) != fs::FileType::RegularFile {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    let file = File::from(fs::openat(dir, name, OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC, Mode::empty())?);
+    let meta = file.metadata()?;
+    check_owner(&meta)?;
+    if !meta.is_file() || meta.len() > KEPT_MOST {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    let mut text = String::new();
+    file.take(KEPT_MOST + 1).read_to_string(&mut text)?;
+    if text.len() as u64 > KEPT_MOST {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    Ok(text)
 }
 
 /// Adds `line` to the launches kept in `kept`, written whole again (by
@@ -208,7 +217,7 @@ fn keep(kept: &Path, line: &str) -> io::Result<()> {
         std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
     }
     let dir = trust_dir(kept)?;
-    let mut lines = kept_lines(&dir, kept);
+    let mut lines = saved_lines(kept, kept_lines(&dir, kept));
     if lines.iter().any(|l| l == line) {
         return Ok(());
     }

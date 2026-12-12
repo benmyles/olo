@@ -157,6 +157,8 @@ pub struct Desktop {
     /// The Trash, pinned to the bottom-right corner.
     trash: Item,
     selected: BTreeSet<usize>,
+    /// Selected paths temporarily missing from the grid during a launcher read.
+    waiting: BTreeSet<PathBuf>,
     /// A band: where it began, what was selected, where it reaches now.
     band: Option<(Point<Pixels>, SelectionBand, Point<Pixels>)>,
     /// A ~/Desktop item whose name is being edited in place.
@@ -277,6 +279,19 @@ fn pressed(k: &Keystroke, command: &str) -> bool {
     olo_kit_base::keys::shortcut(command).is_some_and(|s| olo_kit::keys::pressed(&s, k))
 }
 
+// A reload can hide a changed launcher before either the watch or the
+// worker supplies its new label. Keep its path until it has an index again.
+fn desktop_selection<'a>(visible: impl Iterator<Item = &'a PathBuf>, selected: &[PathBuf], reading: &BTreeSet<PathBuf>, waiting: &mut BTreeSet<PathBuf>) -> BTreeSet<usize> {
+    waiting.extend(selected.iter().filter(|p| reading.contains(*p)).cloned());
+    let mut indices = BTreeSet::new();
+    for (i, path) in visible.enumerate() {
+        if waiting.remove(path) || selected.contains(path) {
+            indices.insert(i);
+        }
+    }
+    indices
+}
+
 impl Desktop {
     pub fn new(id: u64, selected: Vec<PathBuf>, cx: &mut Cx<Self>) -> Self {
         // Made up front so it can be watched from the start.
@@ -286,6 +301,7 @@ impl Desktop {
             items: Vec::new(),
             trash: trash_item(),
             selected: BTreeSet::new(),
+            waiting: BTreeSet::new(),
             band: None,
             editing: None,
             focus_after_edit: false,
@@ -323,6 +339,7 @@ impl Desktop {
             let mut unread = Vec::new();
             let present: std::collections::HashSet<_> = list.iter().map(|e| &e.path).collect();
             self.launchers.retain(|p, _| present.contains(p));
+            self.waiting.retain(|p| present.contains(p));
             for entry in list {
                 let Some(entry) = self.as_read(entry, &mut unread) else { continue };
                 let icon = items::icon_of(&entry).to_owned();
@@ -336,7 +353,7 @@ impl Desktop {
         std::thread::spawn(move || olo_xdg::open::warm(kinds));
         self.items = items;
         self.trash = trash_item();
-        self.select_paths(&selected);
+        self.restore_selection(&selected);
     }
 
     /// `listed` as the desktop shows it. A `.desktop` file is shown as a
@@ -364,7 +381,15 @@ impl Desktop {
         let me = self.me.clone();
         std::thread::spawn(move || {
             let read = fs::worker_reader();
-            me.send(DesktopMsg::Launchers(paths.into_iter().map(|p| { let entry = read(&p); (p, entry) }).collect()));
+            me.send(DesktopMsg::Launchers(
+                paths
+                    .into_iter()
+                    .map(|p| {
+                        let entry = read(&p);
+                        (p, entry)
+                    })
+                    .collect(),
+            ));
         });
     }
 
@@ -384,6 +409,7 @@ impl Desktop {
                 }
                 // (Gone: the watch says so.)
                 None => {
+                    self.waiting.remove(&path);
                     self.launchers.remove(&path);
                 }
             }
@@ -429,6 +455,9 @@ impl Desktop {
                             self.launchers.remove(path);
                         }
                     }
+                    if entry.is_none() {
+                        self.waiting.remove(path);
+                    }
                     let at = self.items.iter().position(|it| it.entry.path == *path);
                     match (at, entry) {
                         (Some(i), Some(e)) => {
@@ -453,7 +482,7 @@ impl Desktop {
             }
         }
         if changed {
-            self.select_paths(&selected);
+            self.restore_selection(&selected);
         }
         changed
     }
@@ -477,16 +506,23 @@ impl Desktop {
     }
 
     pub fn select_paths(&mut self, paths: &[PathBuf]) {
-        self.selected = (0..=self.items.len()).filter(|&i| self.item(i).is_some_and(|it| paths.contains(&it.entry.path))).collect();
+        self.waiting.clear();
+        self.restore_selection(paths);
+    }
+
+    fn restore_selection(&mut self, paths: &[PathBuf]) {
+        let visible = self.items.iter().chain([&self.trash]).map(|it| &it.entry.path);
+        self.selected = desktop_selection(visible, paths, &self.reading, &mut self.waiting);
     }
 
     /// Select `p` and start editing its name in place.
     pub fn edit_name(&mut self, p: &Path, cx: &mut Cx<Self>) {
         if let Some(i) = self.items.iter().position(|it| it.entry.path == p) {
+            self.waiting.clear();
             self.selected = BTreeSet::from([i]);
             let e = &self.items[i].entry;
-            let shown = e.launcher.as_ref().map(|l| l.entry.name.clone());
-            let rename = Rename::new(p.to_owned(), e.is_link, shown.as_deref(), cx);
+            let shown = e.launcher.as_ref().and_then(|l| l.application_name());
+            let rename = Rename::new(p.to_owned(), e.is_link, shown, cx);
             cx.subscribe(&rename.field, |d: &mut Desktop, e: &TextFieldEvent, cx| {
                 if matches!(e, TextFieldEvent::Entered) {
                     d.end_rename(true, cx);
@@ -777,6 +813,7 @@ impl Desktop {
             // adds it (icons placed anywhere have no order for a range).
             Some(i) if !was_selected => {
                 if !(ctrl || shift) {
+                    self.waiting.clear();
                     self.selected.clear();
                 }
                 self.selected.insert(i);
@@ -790,6 +827,7 @@ impl Desktop {
                     self.band = Some((pos, SelectionBand { base, flip: ctrl }, pos));
                 }
                 if !(ctrl || shift) {
+                    self.waiting.clear();
                     self.selected.clear();
                 }
             }
@@ -865,6 +903,7 @@ impl Desktop {
         match (press.button, press.item) {
             (MouseButton::Left, Some(i)) if press.was_selected => {
                 if !(press.ctrl || press.shift) {
+                    self.waiting.clear();
                     self.selected = BTreeSet::from([i]);
                 } else {
                     self.selected.remove(&i);
@@ -1178,6 +1217,27 @@ fn trash_item() -> Item {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn desktop_launcher_selection_survives_a_reread() {
+        let launcher = PathBuf::from("Calendar.desktop");
+        let other = PathBuf::from("notes");
+        for watch_first in [true, false] {
+            let mut reading = BTreeSet::from([launcher.clone()]);
+            let mut waiting = BTreeSet::new();
+            let paths = [launcher.clone(), other.clone()];
+            let visible = desktop_selection([&other].into_iter(), &paths, &reading, &mut waiting);
+            assert_eq!(visible, BTreeSet::from([0]));
+            if !watch_first {
+                reading.clear();
+            }
+            let visible = desktop_selection([&other, &launcher].into_iter(), &paths[1..], &reading, &mut waiting);
+            assert_eq!(visible, BTreeSet::from([0, 1]));
+            // A later worker reply cannot select it again after a click elsewhere.
+            let visible = desktop_selection([&launcher, &other].into_iter(), &paths[1..], &BTreeSet::new(), &mut waiting);
+            assert_eq!(visible, BTreeSet::from([1]));
+        }
+    }
 
     /// On the smallest screen the review measured (720 × 450 points) the
     /// grid has its four rows again, its twentieth slot (the last whole

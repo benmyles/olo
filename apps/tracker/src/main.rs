@@ -557,12 +557,8 @@ impl Hub {
         }
     }
 
-    /// Rename `p` to `name`; reports failures and returns the new path.
-    /// A launcher shows its application's name, so renaming one changes
-    /// that name (`launchers::set_name`) and keeps the file's name. Its
-    /// file is read and written on a worker, which says how it went
-    /// (`ToHub::Renamed`), as a `.desktop` file that isn't a launcher is
-    /// renamed there too.
+    /// A worker reads a .desktop file again to decide whether Edit Name
+    /// changes the application name or renames the file.
     fn rename(&mut self, win: Option<u64>, p: &Path, name: &str) -> Option<PathBuf> {
         let current = fs::leaf_name(p);
         let name = name.trim();
@@ -572,14 +568,7 @@ impl Hub {
         if launchers::may_be(p) {
             let (old, typed) = (p.to_owned(), name.to_owned());
             std::thread::spawn(move || {
-                // (A launcher that is a link refuses every name, so its
-                // name field isn't opened again.)
-                let (current, result, again) = match fs::entry_on_worker(&old).and_then(|e| e.launcher) {
-                    Some(l) if l.entry.name == typed => return,
-                    Some(l) => (l.label.clone(), launchers::set_name(&old, &typed).map(|()| old.clone()), !old.is_symlink()),
-                    None if fs::leaf_name(&old) == typed => return,
-                    None => (fs::leaf_name(&old), fs::rename(&old, &typed), true),
-                };
+                let Some((current, result, again)) = launchers::rename(&old, &typed) else { return };
                 let again = again.then_some(typed);
                 to_hub(ToHub::Renamed { win, old, current, again, result: result.map_err(|e| e.to_string()) });
             });
@@ -1116,9 +1105,7 @@ impl Hub {
                 } else {
                     std::thread::spawn(move || {
                         let read = fs::worker_reader();
-                        let changes = paths.into_iter().filter_map(|path| {
-                            Some(watch::Change::Item { dir: path.parent()?.to_owned(), entry: read(&path), path })
-                        }).collect();
+                        let changes = paths.into_iter().filter_map(|path| Some(watch::Change::Item { dir: path.parent()?.to_owned(), entry: read(&path), path })).collect();
                         to_hub(ToHub::Changed(changes));
                     });
                 }
