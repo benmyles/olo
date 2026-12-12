@@ -13,6 +13,24 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 16:12 UTC, 2026-12-12: olo-kit-base's tests no longer take each other's child processes or judge by the clock (KITBASE-REAP-RACE)
+
+- `restore::tests::inherited_children_are_reaped` waited on every child
+  of the test program, so a test running beside it could lose its own
+  child and fail with `ECHILD`
+  (`words::tests::audit_keeps_paths_and_translated_status_words` did,
+  2026-12-12). The reaping test now runs itself again as a child of its
+  own and checks that child's result, so it waits only on what it
+  started.
+- `instance.rs` lost two checks of elapsed time.
+  `the_running_copy_is_waited_for` holds its stand-in open until the
+  waiter has the process open, then lets it end and checks the waiter
+  saw it. `a_launch_is_taken_or_refused` reads the socket's two answers
+  in order.
+- Tests only, no product code. Each new check failed first with its
+  guard taken out (the builder's logs), and I read both commits whole
+  and ran the package's tests on the stack.
+
 ### 15:59 UTC, 2026-12-12: Outside pull request #20: Terminal's chosen tab in its group's colour, and Rename Tab
 
 - A group's chosen tab is tinted with a dimmed shade of the group's
@@ -17411,12 +17429,6 @@ spaces when another filter changes. Four tests, each failing on main
   wants 5 of 20 attaches to overlap a writer and got 4 on a busy host
   (2026-12-12). Make each attach happen at a known point of the stream.
   builder-19, in work.
-- **One olo-kit-base test can take another's child process
-  (KITBASE-REAP-RACE)**: `restore::tests::inherited_children_are_reaped`
-  waits on every child of the test program, so
-  `words::tests::audit_keeps_paths_and_translated_status_words` got
-  `ECHILD` (2026-12-12). The reaping test moves to a child of its own;
-  `instance.rs` loses two elapsed-time checks. builder-18, in work.
 - **Tests' icon cache is shared under `/var/tmp`
   (XDG-ICON-TEST-CACHE)**: `crates/xdg/src/svg.rs:172` chooses
   `/var/tmp/olo-test-cache/icons` whenever `CARGO_MANIFEST_DIR` is set,
