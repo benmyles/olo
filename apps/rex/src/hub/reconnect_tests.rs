@@ -1195,7 +1195,7 @@ fn fixture(case: &str) {
         let scratch = crate::test_dir::with_limit("rx-", 107 - "/backend.sock".len());
         let dir = scratch.path().to_owned();
         let mut cmd = Command::new(std::env::current_exe().unwrap());
-        cmd.args(["--exact", &format!("hub::reconnect_tests::{case}"), "--nocapture"])
+        cmd.args(["--ignored", "--exact", &format!("hub::reconnect_tests::{case}"), "--nocapture"])
             .env_clear()
             .env("PATH", "/usr/bin:/bin")
             .env("SHELL", "/bin/sh")
@@ -1232,7 +1232,8 @@ fn fixture(case: &str) {
             _ => {}
         }
         let output = cmd.output().unwrap();
-        assert!(output.status.success(), "{}\n{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(output.status.success() && stdout.contains("test result: ok. 1 passed;"), "{stdout}\n{}", String::from_utf8_lossy(&output.stderr));
         eprint!("{}", String::from_utf8_lossy(&output.stderr));
         return;
     }

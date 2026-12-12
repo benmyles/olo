@@ -58,7 +58,7 @@ fn the_app_shows_and_asks_what_a_hosts_service_says() {
         let scratch = crate::test_dir::with_limit("agents-", 107 - "/agents/0000000000000000/sock".len());
         let dir = scratch.path().to_owned();
         let mut cmd = Command::new(std::env::current_exe().unwrap());
-        cmd.args(["--exact", "hub::agents_tests::the_app_shows_and_asks_what_a_hosts_service_says", "--nocapture"])
+        cmd.args(["--ignored", "--exact", "hub::agents_tests::the_app_shows_and_asks_what_a_hosts_service_says", "--nocapture"])
             .env_clear()
             .env("PATH", "/usr/bin:/bin")
             .env("SHELL", "/bin/sh")
@@ -76,7 +76,8 @@ fn the_app_shows_and_asks_what_a_hosts_service_says() {
             cmd.env("LD_LIBRARY_PATH", path);
         }
         let output = cmd.output().unwrap();
-        assert!(output.status.success(), "{}\n{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(output.status.success() && stdout.contains("test result: ok. 1 passed;"), "{stdout}\n{}", String::from_utf8_lossy(&output.stderr));
         return;
     }
     let dir = PathBuf::from(std::env::var_os("HOME").unwrap());
@@ -241,7 +242,7 @@ fn the_app_follows_the_server_its_control_is_on() {
         let scratch = crate::test_dir::with_limit("two-", 107 - "/agents/0000000000000000/sock".len());
         let dir = scratch.path().to_owned();
         let mut cmd = Command::new(std::env::current_exe().unwrap());
-        cmd.args(["--exact", "hub::agents_tests::the_app_follows_the_server_its_control_is_on", "--nocapture"])
+        cmd.args(["--ignored", "--exact", "hub::agents_tests::the_app_follows_the_server_its_control_is_on", "--nocapture"])
             .env_clear()
             .env("PATH", "/usr/bin:/bin")
             .env("SHELL", "/bin/sh")
@@ -260,7 +261,8 @@ fn the_app_follows_the_server_its_control_is_on() {
             cmd.env("LD_LIBRARY_PATH", path);
         }
         let output = cmd.output().unwrap();
-        assert!(output.status.success(), "{}\n{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(output.status.success() && stdout.contains("test result: ok. 1 passed;"), "{stdout}\n{}", String::from_utf8_lossy(&output.stderr));
         return;
     }
     let dir = PathBuf::from(std::env::var_os("HOME").unwrap());
