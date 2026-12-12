@@ -19,6 +19,17 @@ use tracing::{debug, info, warn};
 
 use crate::state::{AnvilState, Backend};
 
+/// The running program can outlive its installed copy across an upgrade.
+pub(crate) fn sibling(pid: i32, names: &[&str]) -> bool {
+    use std::os::unix::ffi::OsStrExt;
+
+    let (Ok(theirs), Ok(mine)) = (std::fs::read_link(format!("/proc/{pid}/exe")), std::env::current_exe()) else { return false };
+    let Some(name) = theirs.file_name() else { return false };
+    let bytes = name.as_bytes();
+    let name = bytes.strip_suffix(b" (deleted)").unwrap_or(bytes);
+    theirs.parent() == mine.parent() && names.iter().any(|n| n.as_bytes() == name)
+}
+
 /// One client connection. Writes are blocking; replies are small.
 pub struct Conn {
     stream: UnixStream,
@@ -70,13 +81,7 @@ impl Conn {
         if got != 0 || cred.uid != unsafe { libc::getuid() } {
             return false;
         }
-        let dir = |p: std::path::PathBuf| {
-            let s = p.to_string_lossy().into_owned();
-            std::path::PathBuf::from(s.strip_suffix(" (deleted)").unwrap_or(&s))
-        };
-        let (Ok(theirs), Ok(mine)) = (std::fs::read_link(format!("/proc/{}/exe", cred.pid)), std::env::current_exe()) else { return false };
-        let (theirs, mine) = (dir(theirs), dir(mine));
-        theirs.file_name().is_some_and(|n| names.iter().any(|name| n == *name)) && theirs.parent().is_some() && theirs.parent() == mine.parent()
+        sibling(cred.pid, names)
     }
 
     /// The process at the other end, as "name (pid)", for the log.

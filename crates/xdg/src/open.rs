@@ -7,7 +7,6 @@ use olo_sync::Mutex;
 use std::{
     ffi::OsString,
     io,
-    os::unix::process::CommandExt,
     path::{Path, PathBuf},
 };
 
@@ -1120,7 +1119,7 @@ pub fn open_with_activated(handler: &Handler, paths: &[PathBuf], activate: Activ
     }
 }
 
-/// Run `argv` detached (own session, no stdio), reaping it when it exits.
+/// Run `argv` in its own session and reap it when it exits.
 pub fn spawn(argv: &[OsString]) -> io::Result<()> {
     spawn_pid(argv, None, false).map(drop)
 }
@@ -1150,36 +1149,61 @@ fn spawn_scoped(argv: &[OsString], app_id: &str, launch: Option<LaunchToken>, ne
 
 /// `spawn`, giving the process's id.
 fn spawn_pid(argv: &[OsString], launch: Option<LaunchToken>, new_instance: bool) -> io::Result<u32> {
-    let (program, args) = argv.split_first().ok_or_else(|| io::Error::other("empty command"))?;
-    let mut c = std::process::Command::new(program);
-    if let Some(launch) = &launch {
-        c.env("XDG_ACTIVATION_TOKEN", &launch.token);
-    }
-    if new_instance {
-        c.env(crate::NEW_INSTANCE, "1");
-    }
-    c.args(args).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
-    // (Its language, where we were started with none: `locale`.)
-    crate::locale::give(&mut c);
-    crate::electron::on_screen(&mut c, program);
-    crate::quirks::apply(&mut c, program);
-    // SAFETY: setsid is async-signal-safe.
-    unsafe {
-        c.pre_exec(|| {
-            libc::setsid();
-            Ok(())
-        });
-    }
-    let child = c.spawn()?;
+    let child = spawn_child(argv, launch.as_ref(), new_instance)?;
     if let Some(launch) = launch {
         (launch.started)(child.id());
     }
     Ok(crate::reap_child(child))
 }
 
+fn spawn_child(argv: &[OsString], launch: Option<&LaunchToken>, new_instance: bool) -> io::Result<std::process::Child> {
+    let (program, args) = argv.split_first().ok_or_else(|| io::Error::other("empty command"))?;
+    let mut c = std::process::Command::new(program);
+    crate::detach(&mut c, Some(program));
+    if let Some(launch) = launch {
+        c.env("XDG_ACTIVATION_TOKEN", &launch.token);
+    }
+    if new_instance {
+        c.env(crate::NEW_INSTANCE, "1");
+    }
+    c.args(args).spawn()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn desktop_children_keep_olos_log_and_only_requested_copies() {
+        use std::process::Command;
+
+        // Give the launcher an inherited flag and capture its stderr
+        // without changing either for any other test.
+        const PROBE: &str = "OLO_TEST_DESKTOP_CHILD";
+        if let Some(dir) = std::env::var_os(PROBE) {
+            for (name, copy) in [("olo-reader", false), ("olo-copy", true), ("other", false)] {
+                let path = Path::new(&dir).join(name);
+                std::os::unix::fs::symlink("/bin/sh", &path).unwrap();
+                let argv = [path.into_os_string(), "-c".into(), r#"echo "${0##*/}" >&2; printf %s "${OLO_NEW_INSTANCE-unset}" > "$0.flag""#.into()];
+                assert!(spawn_child(&argv, None, copy).unwrap().wait().unwrap().success());
+            }
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let output = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "open::tests::desktop_children_keep_olos_log_and_only_requested_copies"])
+            .env(PROBE, dir.path())
+            .env(crate::NEW_INSTANCE, "1")
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        let flag = |name: &str| std::fs::read_to_string(dir.path().join(name)).unwrap();
+        assert_eq!(flag("olo-reader.flag"), "unset");
+        assert_eq!(flag("olo-copy.flag"), "1");
+        assert_eq!(flag("other.flag"), "unset");
+        let log = String::from_utf8(output.stderr).unwrap();
+        assert_eq!(log.lines().collect::<Vec<_>>(), ["olo-reader", "olo-copy"]);
+    }
 
     #[test]
     fn choices_listed_and_changed() {

@@ -822,20 +822,11 @@ impl LaunchReceipt {
     }
 
     pub(crate) fn pin(&mut self, pid: u32) -> bool {
-        use std::os::fd::FromRawFd;
-        let Ok(pid) = i32::try_from(pid) else { return false };
         if self.child.is_some() || self.entry.is_empty() {
             return false;
         }
-        // SAFETY: pidfd_open takes a PID and flags and returns a new fd or -1.
-        let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, pid, 0u32) } as i32;
-        if fd < 0 {
-            return false;
-        }
-        // SAFETY: the descriptor returned above belongs to us.
-        let fd = unsafe { std::os::fd::OwnedFd::from_raw_fd(fd) };
-        self.child = Some(DesktopChild { pid, fd, entry: std::mem::take(&mut self.entry), issued: self.issued });
-        true
+        self.child = DesktopChild::open(pid, std::mem::take(&mut self.entry), self.issued);
+        self.child.is_some()
     }
 }
 
@@ -848,12 +839,32 @@ pub(crate) struct DesktopChild {
 }
 
 impl DesktopChild {
+    fn open(pid: u32, entry: String, issued: Instant) -> Option<Self> {
+        use std::os::fd::FromRawFd;
+        let pid = i32::try_from(pid).ok()?;
+        // SAFETY: pidfd_open takes a PID and flags and returns a new fd or -1.
+        let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, pid, 0u32) } as i32;
+        if fd < 0 {
+            return None;
+        }
+        // SAFETY: the descriptor returned above belongs to us.
+        let fd = unsafe { std::os::fd::OwnedFd::from_raw_fd(fd) };
+        Some(Self { pid, fd, entry, issued })
+    }
+
     fn alive(&self) -> bool {
         use std::os::fd::AsRawFd;
         let mut pfd = libc::pollfd { fd: self.fd.as_raw_fd(), events: libc::POLLIN, revents: 0 };
         // SAFETY: one pollfd with a live descriptor. Never wait on the UI thread.
         unsafe { libc::poll(&mut pfd, 1, 0) == 0 }
     }
+}
+
+/// Only the association survives a reload. No token or permission to raise a window does.
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+pub(crate) struct ReturningApp {
+    started: u64,
+    entry: String,
 }
 
 struct DesktopLaunch {
@@ -867,6 +878,8 @@ struct DesktopLaunch {
 struct Launches {
     desktop: Vec<DesktopLaunch>,
     waiting: Vec<DesktopChild>,
+    returning: HashMap<i32, ReturningApp>,
+    proxied: Vec<std::sync::Weak<ClientState>>,
     restoring: bool,
     client: Option<(ClientId, Instant)>,
 }
@@ -899,10 +912,45 @@ impl Launches {
         self.waiting.push(child);
     }
 
+    fn returning_apps(&self) -> HashMap<i32, ReturningApp> {
+        self.proxied
+            .iter()
+            .filter_map(|weak| {
+                let state = weak.upgrade()?;
+                let child = state.launched.get()?;
+                let started = olo_system::background::started(child.pid as u32)?;
+                // Check after the read in case the PID changed hands.
+                child.alive().then(|| (child.pid, ReturningApp { started, entry: child.entry.clone() }))
+            })
+            .collect()
+    }
+
+    /// Only a checked proxy can reconnect an app. Open the new pidfd
+    /// before reading the start time, then check that it still pins the app.
+    fn proxy_connected(&mut self, state: &Arc<ClientState>, peer: impl FnOnce() -> Option<i32>) {
+        let Some(pid) = state.pid else { return };
+        self.proxied.retain(|weak| weak.strong_count() != 0);
+        self.proxied.push(Arc::downgrade(state));
+        if !self.returning.contains_key(&pid) || peer() != Some(pid) {
+            return;
+        }
+        let Some(app) = self.returning.remove(&pid) else { return };
+        if let Some(child) = DesktopChild::open(pid as u32, app.entry, state.connected.0)
+            && olo_system::background::started(pid as u32) == Some(app.started)
+            && child.alive()
+        {
+            let _ = state.launched.set(child);
+        }
+    }
+
     /// A wrapper that execs the app keeps its PID. A grandchild cannot
     /// claim the launch. Only one connection can take the association.
     fn bind<'a>(&mut self, state: &'a ClientState, pid: impl FnOnce() -> Option<i32>) -> Option<&'a DesktopChild> {
         if state.launched.get().is_none() && !self.waiting.is_empty() {
+            // A reported PID can rule a proxy out. Only the socket check can let it in.
+            if state.proxied && !self.waiting.iter().any(|c| Some(c.pid) == state.pid) {
+                return None;
+            }
             let pid = pid()?;
             let i = self.waiting.iter().position(|c| c.pid == pid && c.issued <= state.connected.0 && c.alive())?;
             let child = self.waiting.swap_remove(i);
@@ -944,15 +992,15 @@ fn launch_app_id(surface: &WlSurface) -> Option<String> {
 /// A direct connection identifies its process by the socket credentials.
 /// Only Olo's own proxy can speak for another socket's peer.
 fn launch_pid(client: &Client, display: &DisplayHandle) -> Option<i32> {
-    let pid = client.get_credentials(display).ok()?.pid;
+    let cred = client.get_credentials(display).ok()?;
     if let Some(state) = client.get_data::<ClientState>().filter(|s| s.proxied) {
-        let proxy = std::fs::read_link(format!("/proc/{pid}/exe")).ok()?;
-        if proxy != std::env::current_exe().ok()?.with_file_name("olo-wlproxy") {
+        // SAFETY: getuid has no preconditions.
+        if cred.uid != unsafe { libc::getuid() } || !crate::ipc::sibling(cred.pid, &["olo-wlproxy"]) {
             return None;
         }
         return state.pid;
     }
-    Some(pid)
+    Some(cred.pid)
 }
 
 impl<BackendData: Backend> AnvilState<BackendData> {
@@ -961,6 +1009,14 @@ impl<BackendData: Backend> AnvilState<BackendData> {
     /// windows anyway (`Request::Activate`).
     pub fn issue_activation_token(&mut self, app: Option<(olo_protocol::launch::DesktopApp, bool)>) -> String {
         self.activation_token_with(None, app)
+    }
+
+    pub(crate) fn returning_apps(&self) -> HashMap<i32, ReturningApp> {
+        self.launches.returning_apps()
+    }
+
+    pub(crate) fn expect_returning_apps(&mut self, apps: HashMap<i32, ReturningApp>) {
+        self.launches.returning = apps;
     }
 
     pub(crate) fn confirm_child(&mut self, receipt: LaunchReceipt) {
@@ -983,6 +1039,9 @@ impl<BackendData: Backend> AnvilState<BackendData> {
     }
 
     /// A normal first window or a click can also finish a launch.
+    /// While a child is waiting, an unbound direct client costs one
+    /// SO_PEERCRED per focus change and a scan of at most 64 PIDs.
+    /// A proxy needs a peer check only if its reported PID is waiting.
     pub(crate) fn finish_launch(&mut self, window: &WindowElement) {
         if !self.launches.restoring
             && (!self.launches.desktop.is_empty() || !self.launches.waiting.is_empty())
@@ -1089,6 +1148,40 @@ impl<BackendData: Backend> XdgActivationHandler for AnvilState<BackendData> {
             self.launches.restoring = false;
         }
     }
+}
+
+#[test]
+fn only_the_same_live_app_can_return_through_the_proxy() {
+    let pid = std::process::id() as i32;
+    let proxy = || Arc::new(ClientState { pid: Some(pid), proxied: true, ..Default::default() });
+    let mut receipt = LaunchReceipt::new("Maple".into());
+    assert!(receipt.pin(pid as u32));
+    let mut before = Launches::default();
+    before.confirm(receipt);
+    let first = proxy();
+    before.proxy_connected(&first, || Some(pid));
+    before.bind(&first, || Some(pid)).unwrap();
+
+    let apps = before.returning_apps();
+    let mut after = Launches { returning: apps, ..Default::default() };
+    let impostor = proxy();
+    after.proxy_connected(&impostor, || None);
+    assert!(impostor.launched.get().is_none());
+    let app = proxy();
+    after.proxy_connected(&app, || Some(pid));
+    let child = app.launched.get().unwrap();
+    let now = child.issued + Duration::from_secs(1);
+    assert!(after.matching(now, "Maple", child, true).is_none());
+    let entry = olo_protocol::launch::DesktopApp { id: "Maple".into(), startup_wm_class: None };
+    after.issue(DesktopLaunch { app: entry, launcher: true, token: String::from("reopen").into(), at: now });
+    assert!(after.matching(now, "Maple", child, true).is_some());
+
+    let mut recycled = before.returning_apps();
+    recycled.get_mut(&pid).unwrap().started += 1;
+    after.returning = recycled;
+    let other = proxy();
+    after.proxy_connected(&other, || Some(pid));
+    assert!(other.launched.get().is_none(), "a different process with the same PID inherited the launch");
 }
 
 #[test]
@@ -2370,8 +2463,10 @@ fn proxied_wayland_socket<BackendData: Backend + 'static>(handle: &LoopHandle<'s
                 }
                 if let Ok(s) = (**stream).try_clone() {
                     let state = ClientState { pid: (pid > 0).then_some(pid), proxied: true, ..Default::default() };
-                    if let Err(err) = data.display_handle.insert_client(s, Arc::new(state)) {
-                        warn!("Error adding wayland client: {}", err);
+                    let state = Arc::new(state);
+                    match data.display_handle.insert_client(s, state.clone()) {
+                        Ok(client) => data.launches.proxy_connected(&state, || launch_pid(&client, &data.display_handle)),
+                        Err(err) => warn!("Error adding wayland client: {}", err),
                     }
                 }
                 Ok(PostAction::Remove)

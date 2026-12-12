@@ -1965,7 +1965,10 @@ the Book: a worker with progress, a child view, a drawing, a menu.)
   the launcher still holds its child. This proves which child it
   started. A wrapper can exec another program and keep that PID.
   A grandchild or an app started in a terminal needs the original
-  token. The association ends on exit or disconnect.
+  token. The association ends on exit or disconnect. Across a reload,
+  `olo-wlproxy` keeps the connection. The next app_server checks the
+  proxy, the child's PID and its start time before binding it to the
+  same entry again. The app still needs a fresh launch.
   The launch ends when a window comes forward or ten seconds after
   issue, whichever comes first. The app chooses its window. Olo shows
   its workspace, restores it if minimized and brings its tab forward.

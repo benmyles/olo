@@ -515,17 +515,20 @@ pub fn reap_child(mut child: std::process::Child) -> u32 {
 }
 
 fn spawn_detached_pid(cmd: &str, env: &[(&str, &str)]) -> std::io::Result<u32> {
-    use std::os::unix::process::CommandExt;
     let mut c = std::process::Command::new("/bin/sh");
-    c.arg("-c").arg(cmd);
-    // (A copy of its own only when asked: never inherited.)
+    detach(&mut c, cmd.split_whitespace().next().map(AsRef::as_ref));
+    c.arg("-c").arg(cmd).envs(env.iter().copied()).spawn().map(reap_child)
+}
+
+/// Give shell commands and expanded desktop entries the same session,
+/// search path and log destination. Only an explicit request starts a copy.
+fn detach(c: &mut std::process::Command, program: Option<&std::ffi::OsStr>) {
+    use std::os::unix::process::CommandExt;
     c.env_remove(NEW_INSTANCE);
-    // (Its language, where we were started with none: `locale`.)
-    locale::give(&mut c);
-    c.envs(env.iter().copied());
-    if let Some(program) = cmd.split_whitespace().next() {
-        electron::on_screen(&mut c, program.as_ref());
-        quirks::apply(&mut c, program.as_ref());
+    locale::give(c);
+    if let Some(program) = program {
+        electron::on_screen(c, program);
+        quirks::apply(c, program);
     }
     if let Some(dir) = std::env::current_exe().ok().and_then(|e| Some(e.parent()?.to_owned())) {
         let path = std::env::var_os("PATH").unwrap_or_default();
@@ -536,7 +539,7 @@ fn spawn_detached_pid(cmd: &str, env: &[(&str, &str)]) -> std::io::Result<u32> {
     c.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null());
     // Olo's own programs log where we do (the session's journal); others'
     // chatter is theirs.
-    if !cmd.split_whitespace().next().is_some_and(|p| scope::ours(p.as_ref())) {
+    if !program.is_some_and(scope::ours) {
         c.stderr(std::process::Stdio::null());
     }
     // SAFETY: setsid is async-signal-safe.
@@ -546,7 +549,6 @@ fn spawn_detached_pid(cmd: &str, env: &[(&str, &str)]) -> std::io::Result<u32> {
             Ok(())
         });
     }
-    c.spawn().map(reap_child)
 }
 
 /// Olo's settings directory (`$XDG_CONFIG_HOME/olo`); apps keep their

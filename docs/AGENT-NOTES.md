@@ -7662,6 +7662,14 @@ above is of the days before). What met:
   The guest denied app_server access to `/proc/PID/exe` for the running
   app even under the same user. The launcher can still identify its
   child to app_server before it lets the child be reaped.
+  For a restart test, check the session log as well as the windows.
+  During `tsession reload`, calling `with_all_clients` in the handover
+  with wayland-backend 0.3.17 left app_server stuck after saving the
+  layout. The session stopped it and the proxy still restored both
+  windows. Keeping weak references to the proxy connections let the
+  handover finish. Replace the test's copy of `olo-wlproxy` before
+  reloading too. Existing clients keep the old process, whose
+  `/proc/PID/exe` link then ends in ` (deleted)`.
 - **Chrome's singleton and the place of a new window (request 150):**
   on stock `3d8871fb2` a two-window split left `where PID` on the
   desktop. Launching the same profile from the screen opened on the
