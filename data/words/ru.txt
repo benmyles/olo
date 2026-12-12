@@ -6598,11 +6598,17 @@ Float out of its group, or tile
 Float over the tiles, or tile
 Плавающее поверх мозаики или уложить
 
+Floating and Main Window
+Плавающие окна и главное окно
+
 Flurries
 Кратковременный снег
 
 Focus
 Фокус
+
+Focus and Swap
+Активация и обмен
 
 Focus follows the pointer
 Фокус следует за указателем
@@ -7236,6 +7242,9 @@ Haiku 5.5
 
 Halves
 Половины
+
+Halves and Quarters
+Половины и четверти
 
 Handle
 Псевдоним
@@ -13702,6 +13711,9 @@ Real-time priority
 Real-time timeout
 Лимит времени реального времени
 
+Rearranging Tiles
+Перестановка плиток
+
 Received
 Получено
 
@@ -18121,6 +18133,9 @@ Thinking…
 Third folder
 Третья папка
 
+Thirds
+Трети
+
 This Computer
 Этот компьютер
 
@@ -18600,6 +18615,9 @@ Tile All
 
 Tile All Tabs
 Уложить все вкладки
+
+Tile Edges and Splits
+Края и разделение плиток
 
 Tile With
 Уложить рядом с
@@ -20620,6 +20638,9 @@ Windows
 Windows stay where you put them.
 Окна остаются там, где вы их оставили.
 
+Windows to Workspaces
+Окна в рабочие пространства
+
 Wireless Router
 Беспроводной маршрутизатор
 
@@ -21015,6 +21036,9 @@ Zoom Pane
 
 Zoom Vertically
 Развернуть по вертикали
+
+Zoom and Size
+Масштаб и размер
 
 Zoom horizontally
 Развернуть по горизонтали

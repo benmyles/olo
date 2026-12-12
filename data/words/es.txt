@@ -6516,11 +6516,17 @@ Flotante fuera de su grupo, o en mosaico
 Float over the tiles, or tile
 Flotante sobre el mosaico, o en mosaico
 
+Floating and Main Window
+Flotante y ventana principal
+
 Flurries
 Nevisca
 
 Focus
 Enfoque
+
+Focus and Swap
+Activar e intercambiar
 
 Focus follows the pointer
 El foco sigue al puntero
@@ -7154,6 +7160,9 @@ Haiku 5.5
 
 Halves
 Mitades
+
+Halves and Quarters
+Mitades y cuartos
 
 Handle
 Identificador
@@ -13602,6 +13611,9 @@ Prioridad de tiempo real
 Real-time timeout
 Límite de tiempo real
 
+Rearranging Tiles
+Reordenar el mosaico
+
 Received
 Recibido
 
@@ -17991,6 +18003,9 @@ Pensando…
 Third folder
 Tercera carpeta
 
+Thirds
+Tercios
+
 This Computer
 Este ordenador
 
@@ -18446,6 +18461,9 @@ Todo en mosaico
 
 Tile All Tabs
 Todas las pestañas en mosaico
+
+Tile Edges and Splits
+Bordes y divisiones de las casillas
 
 Tile With
 Mosaico con
@@ -20466,6 +20484,9 @@ Ventanas
 Windows stay where you put them.
 Las ventanas se quedan donde las pones.
 
+Windows to Workspaces
+Ventanas a espacios de trabajo
+
 Wireless Router
 Router inalámbrico
 
@@ -20859,6 +20880,9 @@ Ampliar panel
 
 Zoom Vertically
 Zoom vertical
+
+Zoom and Size
+Zoom y tamaño
 
 Zoom horizontally
 Zoom horizontal

@@ -368,7 +368,7 @@ pub fn context() -> (Option<WindowInfo>, Vec<Item>) {
         ));
         item.keys = keys.first().map(|c| c.label(profile.platform));
         // Window shortcuts need a window to act on; Deskbar fold needs TopRight.
-        item.enabled = fold_enabled && (front.is_some() || info.group != shortcuts::WINDOWS);
+        item.enabled = fold_enabled && (front.is_some() || !info.acts_on_window());
         items.push(item);
     }
     items.extend(text_items(profile.platform, front.is_some()));
@@ -442,7 +442,7 @@ fn rex_items(bytes: &[u8]) -> Vec<Item> {
 
 fn shortcut_icon(group: &str) -> &'static str {
     match group {
-        shortcuts::WORKSPACES => "workspaces",
+        shortcuts::WORKSPACES | shortcuts::TO_WORKSPACES => "workspaces",
         shortcuts::SCREENSHOTS => "screenshot",
         shortcuts::DESKTOP => "olo",
         _ => "desktop",

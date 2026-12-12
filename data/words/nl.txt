@@ -6516,11 +6516,17 @@ Buiten zijn groep laten zweven, of tegelen
 Float over the tiles, or tile
 Boven de tegels zweven, of tegelen
 
+Floating and Main Window
+Zweven en hoofdvenster
+
 Flurries
 Lichte sneeuwbuien
 
 Focus
 Focus
+
+Focus and Swap
+Activeren en wisselen
 
 Focus follows the pointer
 Focus volgt de aanwijzer
@@ -7154,6 +7160,9 @@ Haiku 5.5
 
 Halves
 Helften
+
+Halves and Quarters
+Helften en kwarten
 
 Handle
 Handle
@@ -13602,6 +13611,9 @@ Realtimeprioriteit
 Real-time timeout
 Tijdslimiet voor realtime
 
+Rearranging Tiles
+Tegels herschikken
+
 Received
 Ontvangen
 
@@ -17991,6 +18003,9 @@ Nadenken…
 Third folder
 Derde map
 
+Thirds
+Derden
+
 This Computer
 Deze computer
 
@@ -18446,6 +18461,9 @@ Alle vensters tegelen
 
 Tile All Tabs
 Alle tabbladen tegelen
+
+Tile Edges and Splits
+Tegelranden en splitsingen
 
 Tile With
 Tegelen met
@@ -20466,6 +20484,9 @@ Vensters
 Windows stay where you put them.
 Vensters blijven waar u ze neerzet.
 
+Windows to Workspaces
+Vensters naar werkbladen
+
 Wireless Router
 Draadloze router
 
@@ -20859,6 +20880,9 @@ Paneel zoomen
 
 Zoom Vertically
 Verticaal zoomen
+
+Zoom and Size
+Zoom en grootte
 
 Zoom horizontally
 Horizontaal zoomen

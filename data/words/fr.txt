@@ -6516,11 +6516,17 @@ Flottante hors de son groupe, ou en mosaïque
 Float over the tiles, or tile
 Flottante au-dessus de la mosaïque, ou en mosaïque
 
+Floating and Main Window
+Flottante et fenêtre principale
+
 Flurries
 Quelques flocons
 
 Focus
 Focus
+
+Focus and Swap
+Activer et échanger
 
 Focus follows the pointer
 Le focus suit le pointeur
@@ -7154,6 +7160,9 @@ Haiku 5.5
 
 Halves
 Moitiés
+
+Halves and Quarters
+Moitiés et quarts
 
 Handle
 Identifiant
@@ -13602,6 +13611,9 @@ Priorité temps réel
 Real-time timeout
 Délai temps réel
 
+Rearranging Tiles
+Réorganiser les tuiles
+
 Received
 Reçu
 
@@ -17991,6 +18003,9 @@ Réflexion…
 Third folder
 Troisième dossier
 
+Thirds
+Tiers
+
 This Computer
 Cet ordinateur
 
@@ -18446,6 +18461,9 @@ Tout en mosaïque
 
 Tile All Tabs
 Tous les onglets en mosaïque
+
+Tile Edges and Splits
+Bords et divisions des tuiles
 
 Tile With
 Mosaïque avec
@@ -20466,6 +20484,9 @@ Fenêtres
 Windows stay where you put them.
 Les fenêtres restent là où vous les placez.
 
+Windows to Workspaces
+Fenêtres vers les espaces de travail
+
 Wireless Router
 Routeur sans fil
 
@@ -20859,6 +20880,9 @@ Agrandir le volet
 
 Zoom Vertically
 Zoom vertical
+
+Zoom and Size
+Zoom et taille
 
 Zoom horizontally
 Zoom horizontal

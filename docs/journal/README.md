@@ -325,12 +325,23 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *16:11* — The Bildschirm window shows German automatic and manual choices for panel technology, colour stripes and text rendering.
 
 ![Display choices in German](2026-12-11/161153-display-choices-in-german.png)
+### Preferences: a search field above the shortcuts
+
+*23:17* — Keyboard ▸ Shortcuts has a search field above the list. Typing "tab" leaves the shortcuts whose title, group or keys contain it: two in Windows, one in Arranging, and the tab shortcuts of every app. A group whose name matches shows whole, and "Nothing matches." shows when no shortcut does.
+
+![Preferences: a search field above the shortcuts](2026-12-11/231718-preferences-a-search-field-above-the-shortcuts.png)
 
 ### German labels in narrow windows
 
 *14:41* — Weather keeps the full forecast range names in a menu when there is too little room for tabs. OS Updates wraps the Fedora heading in the same tile.
 
 ![German labels in narrow windows](2026-12-11/144141-german-labels-in-narrow-windows.png)
+
+### Shortcuts split into smaller groups
+
+*14:29* — Windows (62 shortcuts), Arranging (34) and Workspaces (31) are split into groups of a dozen at most: Halves and Quarters, Thirds, Zoom and Size, Focus and Swap, Tile Edges and Splits, Floating and Main Window, Windows, Auto-Tiling, Rearranging Tiles, Arranging, Workspaces, Windows to Workspaces. The shortcuts sheet's cards and Preferences' sections follow them.
+
+![Shortcuts split into smaller groups](2026-12-11/142952-shortcuts-split-into-smaller-groups.png)
 
 ### Touchpad controls for a pad outside Olo’s filter
 
@@ -451,6 +462,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *06:45* — Armada shows the focused field and its full window title before it enables Type It. The narrow sheet sits beside the Agent Screen.
 
 ![Check the field and window before filling from the Vault](2026-12-11/064549-check-the-field-and-window-before-filling-from-t.png)
+
+### Shortcuts sheet: a search field with the keyboard
+
+*05:54* — The Keyboard Shortcuts sheet (Shift-Cmd-/) opens with a search field focused over its first column; typing narrows the cards by a shortcut's name, its card's title or its keys. Esc clears the search, then closes the sheet.
+
+![Shortcuts sheet: a search field with the keyboard](2026-12-11/055459-shortcuts-sheet-a-search-field-with-the-keyboard.png)
 
 ### Check the window before filling a Vault field
 

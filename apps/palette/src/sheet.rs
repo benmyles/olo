@@ -7,13 +7,23 @@
 //! Chrome table, sent as Chrome takes them by app_server), then text
 //! editing's, then the desktop's (app_server's), each group a
 //! card in columns. Esc, a click outside or the keys again put it away.
+//!
+//! A search field above the cards has the keyboard as the sheet opens, so
+//! typing narrows it at once (the kit's search words: words in any order,
+//! `"phrases"`, `-word`): a shortcut shows when its title, its card's
+//! title or its keys as written ("⌘O", "Tab") have every word, and a card
+//! whose title has them shows whole. Esc clears the search, then puts the
+//! sheet away. The panel keeps the size it has with every card, so it
+//! doesn't move while typing.
 
 use olo_kit::{
-    Bounds, Cx, Element, FocusHandle, FontWeight, InteractiveElement as _, KeyDownEvent, MouseButton, MouseDownEvent, Painter, ParentElement as _, Pixels, Proxy, ScrollHandle, Styled as _, View,
-    WindowHandle, agent, commands, div, metrics as m, point, px, size,
+    Bounds, Child, Cx, Element, FocusHandle, FontWeight, InteractiveElement as _, IntoElement as _, KeyDownEvent, MouseButton, MouseDownEvent, Painter, ParentElement as _, Pixels, Proxy, ScrollHandle,
+    Styled as _, View, WindowHandle, agent, commands, div, metrics as m, point, px,
+    search::{Query, SearchEvent, SearchField, search_field},
+    size,
     style::{self, c},
     theme,
-    widgets::{SCROLL_BAR, ScrollView},
+    widgets::{SCROLL_BAR, ScrollView, StringView},
 };
 use olo_kit_base::masonry;
 use olo_protocol::{Chord, Client, KeyboardProfile, Platform, Reply, Request, shortcuts};
@@ -160,10 +170,35 @@ fn text_editing(platform: Platform) -> Group {
     Group { title: olo_kit::words::tr("Text").into(), rows }
 }
 
+/// The cards that agree with `text`: a card whose title has every word
+/// whole, else only its shortcuts whose title or keys (or the card's
+/// title with them) have every word; no card left with none. Every card
+/// when `text` has no words.
+pub fn found(groups: &[Group], text: &str) -> Vec<Group> {
+    let query = Query::parse(text, &[]);
+    if query.is_empty() {
+        return groups.to_vec();
+    }
+    groups
+        .iter()
+        .filter_map(|g| {
+            if query.words_in(&[&g.title]) {
+                return Some(g.clone());
+            }
+            let rows: Vec<(String, String)> = g.rows.iter().filter(|(title, keys)| query.words_in(&[title, keys, &g.title])).cloned().collect();
+            (!rows.is_empty()).then(|| Group { title: g.title.clone(), rows })
+        })
+        .collect()
+}
+
 /// The sheet's window.
 pub struct Sheet {
     profile: String,
     groups: Vec<Group>,
+    /// The search field above the cards, with the keyboard.
+    search: Child<SearchField>,
+    /// The cards that agree with the search (all of them with none).
+    shown: Vec<Group>,
     scroll: ScrollHandle,
     focus: FocusHandle,
     /// Where it was last laid out: the panel, and each card in it.
@@ -175,9 +210,18 @@ pub struct Sheet {
 /// Covers the screen with the sheet.
 pub fn open(learned: Learned) -> WindowHandle<Sheet> {
     olo_kit::open_window(crate::overlay("Keyboard Shortcuts", "shortcuts", None), move |cx| {
-        let focus = FocusHandle::new();
-        focus.focus(cx);
-        Sheet { profile: learned.profile, groups: learned.groups, scroll: ScrollHandle::new(), focus, panel: Bounds::default(), places: Vec::new(), scrolls: false }
+        let search = search_field(cx, "Search");
+        cx.subscribe(&search, |s: &mut Sheet, e: &SearchEvent, cx| {
+            if let SearchEvent::Changed = e {
+                s.shown = found(&s.groups, s.search.read(cx).text(cx));
+                // What's found, from the top.
+                s.scroll.set_offset(cx, point(px(0.0), px(0.0)));
+                cx.notify();
+            }
+        });
+        search.update(cx, |s, cx| s.focus(cx));
+        let shown = learned.groups.clone();
+        Sheet { profile: learned.profile, groups: learned.groups, search, shown, scroll: ScrollHandle::new(), focus: FocusHandle::new(), panel: Bounds::default(), places: Vec::new(), scrolls: false }
     })
 }
 
@@ -188,6 +232,9 @@ const ROW: f32 = 20.0;
 const GAP: f32 = ROW;
 const HEADING: f32 = ROW;
 const TITLE: f32 = 40.0;
+/// The search field's row, under the title: the field, and a card's gap
+/// less the title's own room under its words.
+const SEARCH: f32 = m::CONTROL_HEIGHT + GAP - 4.0;
 const FOOT: f32 = 30.0;
 
 impl Sheet {
@@ -216,7 +263,7 @@ impl Sheet {
         let p = theme::palette();
         let fg = c(p.panel_text);
         let font = style::ui_font(FontWeight::NORMAL);
-        for (group, place) in self.groups.iter().zip(&self.places) {
+        for (group, place) in self.shown.iter().zip(&self.places) {
             let r = Bounds { origin: point(self.panel.left() + px(place.x), b.top() - px(GAP) + px(place.y)), size: size(px(place.w), px(place.h)) };
             let heading = Bounds { origin: r.origin, size: size(r.size.width, px(HEADING)) };
             style::label_fit(g, r.left(), r.top() + px(HEADING / 2.0), style::Align::Left, group.title.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::BOLD), fg, r.size.width);
@@ -242,14 +289,17 @@ impl View for Sheet {
         let room = (f32::from(screen.width) - 4.0 * GAP, f32::from(screen.height) - 4.0 * GAP);
         let (cols, col_w) = masonry::columns(room.0.min(COLUMN * 4.0 + GAP * 5.0), COLUMN, GAP);
         let cols = cols.min(self.groups.len().max(1));
-        let items: Vec<(usize, f32)> = self.groups.iter().map(|g| (1, HEADING + g.rows.len() as f32 * ROW)).collect();
-        let (places, content_h) = masonry::arrange(cols, col_w, GAP, &items);
-        let body_h = content_h.min(room.1 - TITLE - FOOT).max(ROW);
+        let heights = |groups: &[Group]| -> Vec<(usize, f32)> { groups.iter().map(|g| (1, HEADING + g.rows.len() as f32 * ROW)).collect() };
+        // (The panel's size is the one every card needs, so it stays put
+        // while a search narrows what's in it.)
+        let (_, all_h) = masonry::arrange(cols, col_w, GAP, &heights(&self.groups));
+        let body_h = all_h.min(room.1 - TITLE - SEARCH - FOOT).max(ROW);
         // Room for the scroll bar beside the cards if they don't all fit.
+        let bar = if all_h > body_h { SCROLL_BAR } else { 0.0 };
+        let (places, content_h) = masonry::arrange(cols, col_w, GAP, &heights(&self.shown));
         let scrolls = content_h > body_h;
-        let bar = if scrolls { SCROLL_BAR } else { 0.0 };
         let width = masonry::span_width(cols, col_w, GAP) + 2.0 * GAP + bar;
-        let height = TITLE + body_h + FOOT;
+        let height = TITLE + SEARCH + body_h + FOOT;
         let panel = crate::snapped(cx.scale_factor(), Bounds { origin: point((screen.width - px(width)) / 2.0, (screen.height - px(height)) / 2.0), size: size(px(width), px(height)) });
         (self.panel, self.places, self.scrolls) = (panel, places, scrolls);
 
@@ -262,15 +312,38 @@ impl View for Sheet {
                 }
             }),
         );
-        // The cards, in a scroll view if they don't all fit.
-        let cards = cx.canvas(|s: &Sheet, g, b| s.paint_cards(g, b)).w(px(width - 4.0 - bar)).h(px(content_h - GAP));
-        let body = div().absolute().left(panel.left() + px(2.0)).top(panel.top() + px(TITLE)).w(px(width - 4.0)).h(px(body_h));
-        let body = if scrolls { body.child(ScrollView::new(&self.scroll).border(false).background(theme::palette().panel_background).child(cards)) } else { body.child(cards) };
-        div().size_full().relative().track_focus(&self.focus).child(backdrop).child(body).on_key_down(cx.listener(|_: &mut Self, e: &KeyDownEvent, cx| {
-            if e.keystroke.key == "escape" {
-                cx.close_window();
-            }
-        }))
+        // The search field, as wide as a column, over the first.
+        let search = div().absolute().left(panel.left() + px(GAP)).top(panel.top() + px(TITLE)).w(px(col_w)).child(&self.search);
+        // The cards, in a scroll view if they don't all fit; a line where
+        // none agree with the search.
+        let body = div().absolute().left(panel.left() + px(2.0)).top(panel.top() + px(TITLE + SEARCH)).w(px(width - 4.0)).h(px(body_h));
+        let body = if self.shown.is_empty() {
+            body.child(div().w_full().flex().justify_center().child(StringView::new("Nothing matches.").dim(true))).into_element()
+        } else {
+            let cards = cx.canvas(|s: &Sheet, g, b| s.paint_cards(g, b)).w(px(width - 4.0 - bar)).h(px(content_h - GAP));
+            if scrolls { body.child(ScrollView::new(&self.scroll).border(false).background(theme::palette().panel_background).child(cards)) } else { body.child(cards) }.into_element()
+        };
+        div()
+            .size_full()
+            .relative()
+            .track_focus(&self.focus)
+            .child(backdrop)
+            .child(search)
+            .child(body)
+            // Esc with nothing searched puts the sheet away at once (the
+            // field would only let go of the keyboard); with a search,
+            // the field clears it.
+            .capture_key_down(cx.listener(|s: &mut Self, e: &KeyDownEvent, cx| {
+                if e.keystroke.key == "escape" && !e.keystroke.modifiers.modified() && s.search.read(cx).text(cx).is_empty() {
+                    cx.stop_propagation();
+                    cx.close_window();
+                }
+            }))
+            .on_key_down(cx.listener(|_: &mut Self, e: &KeyDownEvent, cx| {
+                if e.keystroke.key == "escape" {
+                    cx.close_window();
+                }
+            }))
     }
 }
 
@@ -311,5 +384,22 @@ mod tests {
         assert!(w.iter().any(|g| g.rows.contains(&("History".into(), "Ctrl+H".into()))));
         // Not for another browser.
         assert!(groups(&mac, None, Some("firefox")).iter().all(|g| !g.title.starts_with("Chrome")));
+    }
+
+    #[test]
+    fn search_narrows_the_cards() {
+        let g = groups(&KeyboardProfile::default(), None, Some("google-chrome"));
+        // A shortcut by its title: only its card, with only it.
+        let f = found(&g, "reopen");
+        assert_eq!(f, vec![Group { title: "Chrome: Tabs and Windows".into(), rows: vec![("Reopen Closed Tab".into(), "⇧⌘T".into())] }]);
+        // By its keys as written.
+        assert!(found(&g, "⌘T").iter().any(|c| c.rows.contains(&("New Tab".into(), "⌘T".into()))));
+        // A card by its title: whole.
+        let dev = found(&g, "developer");
+        assert_eq!(dev.len(), 1);
+        assert_eq!(dev[0].rows.len(), g.iter().find(|c| c.title == "Chrome: Developer").unwrap().rows.len());
+        // Nothing, and everything.
+        assert!(found(&g, "zzzz").is_empty());
+        assert_eq!(found(&g, "  "), g);
     }
 }

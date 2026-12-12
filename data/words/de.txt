@@ -6516,11 +6516,17 @@ Aus seiner Gruppe schweben lassen oder kacheln
 Float over the tiles, or tile
 Über den Kacheln schweben oder kacheln
 
+Floating and Main Window
+Schweben und Hauptfenster
+
 Flurries
 Schneegestöber
 
 Focus
 Fokus
+
+Focus and Swap
+Aktivieren und tauschen
 
 Focus follows the pointer
 Fokus folgt dem Zeiger
@@ -7154,6 +7160,9 @@ Haiku 5.5
 
 Halves
 Hälften
+
+Halves and Quarters
+Hälften und Viertel
 
 Handle
 Handle
@@ -13602,6 +13611,9 @@ Echtzeitpriorität
 Real-time timeout
 Echtzeit-Zeitlimit
 
+Rearranging Tiles
+Kacheln umordnen
+
 Received
 Empfangen
 
@@ -17991,6 +18003,9 @@ Denkt nach …
 Third folder
 Dritter Ordner
 
+Thirds
+Drittel
+
 This Computer
 Dieser Computer
 
@@ -18446,6 +18461,9 @@ Alle kacheln
 
 Tile All Tabs
 Alle Tabs kacheln
+
+Tile Edges and Splits
+Kachelränder und Teilungen
 
 Tile With
 Kacheln mit
@@ -20466,6 +20484,9 @@ Fenster
 Windows stay where you put them.
 Fenster bleiben dort, wo Sie sie ablegen.
 
+Windows to Workspaces
+Fenster auf Arbeitsflächen
+
 Wireless Router
 WLAN-Router
 
@@ -20859,6 +20880,9 @@ Bereich zoomen
 
 Zoom Vertically
 Vertikal zoomen
+
+Zoom and Size
+Zoom und Größe
 
 Zoom horizontally
 Horizontal zoomen

@@ -6475,11 +6475,17 @@ Float out of its group, or tile
 Float over the tiles, or tile
 タイルの上にフローティング表示（またはタイル表示）
 
+Floating and Main Window
+フローティングとメインウィンドウ
+
 Flurries
 にわか雪
 
 Focus
 フォーカス
+
+Focus and Swap
+アクティブ化と入れ替え
 
 Focus follows the pointer
 ポインターにフォーカスを合わせる
@@ -7113,6 +7119,9 @@ Haiku 5.5
 
 Halves
 2分割
+
+Halves and Quarters
+半分と4分の1
 
 Handle
 ハンドル
@@ -13552,6 +13561,9 @@ Real-time priority
 Real-time timeout
 リアルタイム実行の制限時間
 
+Rearranging Tiles
+タイルの並べ替え
+
 Received
 受信
 
@@ -17926,6 +17938,9 @@ Thinking…
 Third folder
 3番目のフォルダー
 
+Thirds
+3分の1
+
 This Computer
 このコンピューター
 
@@ -18369,6 +18384,9 @@ Tile All
 
 Tile All Tabs
 すべてのタブをタイル表示
+
+Tile Edges and Splits
+タイルの端と分割
 
 Tile With
 並べて表示
@@ -20389,6 +20407,9 @@ Windows
 Windows stay where you put them.
 ウィンドウは置いた場所にとどまります。
 
+Windows to Workspaces
+ウィンドウをワークスペースへ
+
 Wireless Router
 無線ルーター
 
@@ -20781,6 +20802,9 @@ Zoom Pane
 
 Zoom Vertically
 縦にズーム
+
+Zoom and Size
+ズームとサイズ
 
 Zoom horizontally
 横方向にズーム

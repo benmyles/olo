@@ -11,13 +11,23 @@
 //! shortcut just given a chord, records the second. It is asked for, not
 //! waited for after every chord: the next key typed after giving a
 //! shortcut its keys is as likely that shortcut being tried.
+//!
+//! The search field above the list shows only the shortcuts that agree
+//! with the search text. The search uses the `olo_kit::search` rules:
+//! words, `"phrases"` and `-word`. A shortcut shows when its title, the
+//! name of its group or its keys (for example "Tab" or "F11") contain
+//! all the words. When the name of a group contains all the words, all
+//! the shortcuts in that group show. The heading of a group shows when
+//! one or more of its shortcuts show.
 
 use std::rc::Rc;
 
 use olo_kit::{
-    Bounds, Child, Cx, FontWeight, InteractiveElement as _, MouseButton, MouseDownEvent, Painter, ParentElement as _, Pixels, ScrollHandle, Styled as _, canvas, div, metrics as m,
+    Bounds, Child, Cx, FontWeight, InteractiveElement as _, IntoElement as _, MouseButton, MouseDownEvent, Painter, ParentElement as _, Pixels, ScrollHandle, Styled as _, canvas, div, metrics as m,
     palette::Palette,
-    point, px, size,
+    point, px,
+    search::{Query, SearchEvent, SearchField, search_field},
+    size,
     style::{self, c},
     theme,
     widgets::{Button, ScrollView, StringView, TextField},
@@ -54,6 +64,17 @@ pub struct State {
     pub saving: Option<Child<TextField>>,
     scroll: ScrollHandle,
     rows: Rc<Vec<Row>>,
+    /// The search field above the list.
+    search: Child<SearchField>,
+    /// The text in the search field. Each `SearchEvent::Changed` sets
+    /// this value again.
+    searched: String,
+    /// The rows that show (indices into `rows`).
+    shown: Rc<Vec<usize>>,
+    /// The search text and the profile that `shown` agrees with. When one
+    /// of them changes, the panel finds the rows again. The panel examines
+    /// the keys as the profile writes them.
+    shown_for: Option<(String, olo_protocol::shortcuts::KeyboardProfile)>,
 }
 
 impl State {
@@ -63,8 +84,32 @@ impl State {
         self.recording.is_some()
     }
 
-    pub fn new(_: &mut Cx<PanelView>) -> State {
-        State { recording: None, first: None, last: None, lit: None, note: None, saving: None, scroll: ScrollHandle::new(), rows: Rc::new(rows()) }
+    pub fn new(cx: &mut Cx<PanelView>) -> State {
+        let search = search_field(cx, "Search");
+        cx.subscribe(&search, |v: &mut PanelView, e: &SearchEvent, cx| {
+            if let SearchEvent::Changed = e
+                && let Some(st) = keyboard::state_of(v).map(|k| &mut k.shortcuts)
+            {
+                st.searched = st.search.read(cx).text(cx).to_owned();
+                // Show the results from the top of the list.
+                st.scroll.set_offset(cx, point(px(0.0), px(0.0)));
+                cx.notify();
+            }
+        });
+        State {
+            recording: None,
+            first: None,
+            last: None,
+            lit: None,
+            note: None,
+            saving: None,
+            scroll: ScrollHandle::new(),
+            rows: Rc::new(rows()),
+            search,
+            searched: String::new(),
+            shown: Rc::default(),
+            shown_for: None,
+        }
     }
 }
 
@@ -88,6 +133,42 @@ fn rows() -> Vec<Row> {
         }
     }
     rows
+}
+
+/// Returns the rows that agree with `text` (indices into `rows`). The
+/// keys are written as the profile in `s` writes them. If `text` has no
+/// words, the function returns all the rows.
+fn found(rows: &[Row], text: &str, s: &Settings) -> Vec<usize> {
+    let query = Query::parse(text, &[]);
+    if query.is_empty() {
+        return (0..rows.len()).collect();
+    }
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < rows.len() {
+        let Row::Group(name) = &rows[i] else {
+            i += 1;
+            continue;
+        };
+        let group = olo_kit::words::tr(name);
+        let end = rows[i + 1..].iter().position(|r| matches!(r, Row::Group(_))).map_or(rows.len(), |n| i + 1 + n);
+        let whole = query.words_in(&[group, name]);
+        let hits: Vec<usize> = (i + 1..end)
+            .filter(|&j| {
+                whole
+                    || match &rows[j] {
+                        Row::Shortcut(e) => query.words_in(&[olo_kit::words::tr(e.title), e.title, group, name, &keys_text(e, s)]),
+                        Row::Group(_) => false,
+                    }
+            })
+            .collect();
+        if !hits.is_empty() {
+            out.push(i);
+            out.extend(hits);
+        }
+        i = end;
+    }
+    out
 }
 
 /// The keys' place in the row whose keys are being typed: a field waiting
@@ -179,20 +260,25 @@ pub fn ui(ui: &mut Ui, server: &Server, st: &mut State) {
 
     keyboard::profile(ui, st.saving.as_ref());
 
-    let rows = st.rows.clone();
     let s = ui.s.clone();
+    if st.shown_for.as_ref().is_none_or(|(text, profile)| *text != st.searched || *profile != s.keyboard.profile) {
+        st.shown = Rc::new(found(&st.rows, &st.searched, &s));
+        st.shown_for = Some((st.searched.clone(), s.keyboard.profile.clone()));
+    }
+    let rows = st.rows.clone();
+    let shown = st.shown.clone();
     let has_own = !s.keyboard.profile.shortcuts.is_empty();
     let recording = st.recording;
     let has_first = st.first;
     // (The shortcut last changed: the one Add a Second Key is for,
     // while that's offered.)
     let given = st.lit.filter(|_| st.recording.is_none());
-    let n = rows.len();
+    let n = shown.len();
     // A click on a shortcut records its keys (again: stops).
     let server2 = server.clone();
     let click = Rc::new(ui.on_view(move |v, i: &usize, cx| {
         let Some(st) = keyboard::state_of(v).map(|k| &mut k.shortcuts) else { return };
-        let Some(Row::Shortcut(info)) = st.rows.get(*i) else { return };
+        let Some(Row::Shortcut(info)) = st.shown.get(*i).and_then(|r| st.rows.get(*r)) else { return };
         let id = info.id;
         st.first = None;
         if st.recording == Some(id) {
@@ -230,7 +316,7 @@ pub fn ui(ui: &mut Ui, server: &Server, st: &mut State) {
         let text = c(p.document_text);
         for i in first..last {
             let r = Bounds { origin: point(b.left(), b.top() + px(i as f32 * m::LIST_ROW)), size: size(b.size.width, px(m::LIST_ROW)) };
-            match &rows[i] {
+            match &rows[shown[i]] {
                 // (The list is painted here, so its words are asked for
                 // here: a shortcut's title and its group are the
                 // protocol's, in English, for every program that shows
@@ -324,7 +410,14 @@ pub fn ui(ui: &mut Ui, server: &Server, st: &mut State) {
             .flex()
             .flex_col()
             .gap(px(m::TIGHT))
-            .child(div().flex_1().min_h_0().child(ScrollView::new(&st.scroll).background(p.document_background).child(list)))
+            .child(div().w_full().flex_shrink_0().child(&st.search))
+            .child(div().flex_1().min_h_0().child(ScrollView::new(&st.scroll).background(p.document_background).child(if n == 0 {
+                // When no row agrees with the search, show "Nothing
+                // matches." in the list, one row below its top.
+                div().w_full().pt(px(m::LIST_ROW)).flex().justify_center().child(StringView::new("Nothing matches.").dim(true)).into_element()
+            } else {
+                list.into_element()
+            })))
             .child(div().w_full().min_w_0().flex_shrink_0().child(StringView::new(text).dim(dim).wrap(true))),
     );
     ui.add(
@@ -350,4 +443,40 @@ pub fn ui(ui: &mut Ui, server: &Server, st: &mut State) {
                 clear_note(window, cx);
             })),
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What the found rows are: a group's name, or a shortcut's id.
+    fn names(rows: &[Row], found: &[usize]) -> Vec<&'static str> {
+        found
+            .iter()
+            .map(|&i| match &rows[i] {
+                Row::Group(g) => *g,
+                Row::Shortcut(e) => e.id,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn search_narrows_the_list() {
+        let rows = rows();
+        let mut s = Settings::default();
+        // A shortcut by its title: its group's heading, then only it.
+        assert_eq!(names(&rows, &found(&rows, "left half", &s)), [shortcuts::HALVES, "tile-left"]);
+        // A group by its name: all of it, heading first.
+        let rearrange: Vec<&str> = std::iter::once(shortcuts::REARRANGE).chain(SHORTCUTS.iter().filter(|i| i.group == shortcuts::REARRANGE).map(|i| i.id)).collect();
+        assert_eq!(names(&rows, &found(&rows, "rearranging", &s)), rearrange);
+        // By its keys as the profile has them, not as they came.
+        let keys: Keys = "Ctrl+Alt+Shift+Cmd+Q".parse().unwrap();
+        let label = Keys::labels(std::slice::from_ref(&keys), s.keyboard.profile.platform);
+        assert!(found(&rows, &label, &s).is_empty());
+        shortcuts::assign(&mut s.keyboard.profile, "tile-left", Some(keys));
+        assert_eq!(names(&rows, &found(&rows, &label, &s)), [shortcuts::HALVES, "tile-left"]);
+        // Nothing, and everything.
+        assert!(found(&rows, "zzzz", &s).is_empty());
+        assert_eq!(found(&rows, "  ", &s).len(), rows.len());
+    }
 }

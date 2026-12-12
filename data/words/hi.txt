@@ -6516,11 +6516,17 @@ Float out of its group, or tile
 Float over the tiles, or tile
 टाइलों के ऊपर तैरती रखें, या टाइल करें
 
+Floating and Main Window
+तैरती विंडो और मुख्य विंडो
+
 Flurries
 हल्की बर्फ़ की फुहारें
 
 Focus
 फ़ोकस
+
+Focus and Swap
+सक्रिय करें और अदल-बदल करें
 
 Focus follows the pointer
 पॉइंटर के साथ फ़ोकस बदलें
@@ -7154,6 +7160,9 @@ Haiku 5.5
 
 Halves
 दो हिस्से
+
+Halves and Quarters
+आधे और चौथाई
 
 Handle
 हैंडल
@@ -13602,6 +13611,9 @@ Real-time priority
 Real-time timeout
 रीयल-टाइम समय सीमा
 
+Rearranging Tiles
+टाइलें फिर से जमाएँ
+
 Received
 प्राप्त
 
@@ -17991,6 +18003,9 @@ Thinking…
 Third folder
 तीसरा फ़ोल्डर
 
+Thirds
+तिहाई
+
 This Computer
 यह कंप्यूटर
 
@@ -18446,6 +18461,9 @@ Tile All
 
 Tile All Tabs
 सभी टैब टाइल करें
+
+Tile Edges and Splits
+टाइल के किनारे और विभाजन
 
 Tile With
 इसके साथ टाइल करें
@@ -20466,6 +20484,9 @@ Windows
 Windows stay where you put them.
 विंडो वहीं रहती हैं जहाँ आप उन्हें रखते हैं।
 
+Windows to Workspaces
+विंडो कार्यक्षेत्रों में
+
 Wireless Router
 वायरलेस राउटर
 
@@ -20859,6 +20880,9 @@ Zoom Pane
 
 Zoom Vertically
 लंबवत ज़ूम
+
+Zoom and Size
+ज़ूम और आकार
 
 Zoom horizontally
 क्षैतिज ज़ूम करें

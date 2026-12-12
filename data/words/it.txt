@@ -6516,11 +6516,17 @@ Rendi mobile fuori dal gruppo, o affianca
 Float over the tiles, or tile
 Rendi mobile sopra i riquadri, o affianca
 
+Floating and Main Window
+Mobile e finestra principale
+
 Flurries
 Rovesci di neve
 
 Focus
 Concentrazione
+
+Focus and Swap
+Attiva e scambia
 
 Focus follows the pointer
 Il fuoco segue il puntatore
@@ -7154,6 +7160,9 @@ Haiku 5.5
 
 Halves
 Metà
+
+Halves and Quarters
+Metà e quarti
 
 Handle
 Identificativo
@@ -13602,6 +13611,9 @@ Priorità in tempo reale
 Real-time timeout
 Tempo massimo in tempo reale
 
+Rearranging Tiles
+Riordina i riquadri
+
 Received
 Ricevuti
 
@@ -17991,6 +18003,9 @@ Elaborazione…
 Third folder
 Terza cartella
 
+Thirds
+Terzi
+
 This Computer
 Questo computer
 
@@ -18446,6 +18461,9 @@ Affianca tutte
 
 Tile All Tabs
 Affianca tutte le schede
+
+Tile Edges and Splits
+Bordi e divisioni dei riquadri
 
 Tile With
 Affianca a
@@ -20466,6 +20484,9 @@ Finestre
 Windows stay where you put them.
 Le finestre restano dove le metti.
 
+Windows to Workspaces
+Finestre agli spazi di lavoro
+
 Wireless Router
 Router wireless
 
@@ -20859,6 +20880,9 @@ Ingrandisci riquadro
 
 Zoom Vertically
 Zoom verticale
+
+Zoom and Size
+Zoom e dimensioni
 
 Zoom horizontally
 Zoom orizzontale
