@@ -23430,6 +23430,9 @@ while True:
         eng.with_run(&key_solo, |m| m.unknown_screen_tries = deliver::UNKNOWN_SCREEN_TRIES - 1);
         until("ag-solo stall event raised", STALL_HANG_GUARD_SECS, &|| stall_events("ag-solo").len() == 1);
         assert_eq!(stall_events("ag-solo")[0].payload["no_lead"], serde_json::json!(true));
+        // We triggered ag-solo after the first inbox check. The same monitor
+        // handles one session at a time, so it has finished ag-under-cmd's turn.
+        assert!(lead_stall_msgs("cmd-lead").is_empty(), "plain command lead got a late stall message");
         let solo_activity_states = || -> Vec<olo_armada_proto::activity::ActivityState> {
             activity_of_tree(&eng, "site")
                 .into_iter()
