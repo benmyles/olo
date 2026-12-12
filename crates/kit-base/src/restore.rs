@@ -237,44 +237,54 @@ mod tests {
         assert!(cmd.get_envs().all(|(k, _)| k != ENV));
     }
 
-    /// Children the previous self left are waited for whichever ends
-    /// first: one that ends while an older one runs on isn't left a
-    /// zombie behind it (Deskbar's, 2026-11-19: waited for in turn, its
-    /// oldest app held the rest).
+    // A zombie still has a /proc entry. Waiting on the child here would
+    // collect it ourselves and hide a missing wait in the reaper.
+    fn wait_for_reap(pid: u32) {
+        use std::time::{Duration, Instant};
+        const REAP_HANG_GUARD: Duration = Duration::from_secs(75);
+        let deadline = Instant::now() + REAP_HANG_GUARD;
+        let path = PathBuf::from(format!("/proc/{pid}"));
+        while path.try_exists().unwrap() {
+            assert!(Instant::now() < deadline, "child {pid} was never reaped");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    /// Deskbar's oldest app once held up the wait for every later app.
     #[test]
     fn inherited_children_are_reaped_whichever_ends_first() {
-        let long = Command::new("sleep").arg("30").spawn().expect("sleep runs");
-        let short = Command::new("true").spawn().expect("true runs");
+        let mut long = Command::new("cat").stdin(std::process::Stdio::piped()).spawn().unwrap();
+        let hold = long.stdin.take().unwrap();
+        let short = Command::new("true").spawn().unwrap();
         let (long_pid, short_pid) = (long.id(), short.id());
         std::mem::forget(long);
         std::mem::forget(short);
-        // (The test's own children are many: only these two.)
-        let _ = std::thread::Builder::new().spawn(move || super::reap(vec![long_pid as libc::pid_t, short_pid as libc::pid_t]));
-        let gone = |pid: u32| {
-            (0..300).any(|_| {
-                std::thread::sleep(std::time::Duration::from_millis(10));
-                !std::path::Path::new(&format!("/proc/{pid}")).exists()
-            })
-        };
-        assert!(gone(short_pid), "{short_pid} is still there, behind {long_pid}");
-        assert!(std::path::Path::new(&format!("/proc/{long_pid}")).exists());
-        // SAFETY: ends a child of this test.
-        unsafe { libc::kill(long_pid as libc::pid_t, libc::SIGKILL) };
-        assert!(gone(long_pid), "{long_pid} is still there");
+        let reaper = std::thread::spawn(move || super::reap(vec![long_pid as libc::pid_t, short_pid as libc::pid_t]));
+        wait_for_reap(short_pid);
+        assert!(std::path::Path::new(&format!("/proc/{long_pid}")).try_exists().unwrap());
+        drop(hold);
+        wait_for_reap(long_pid);
+        reaper.join().unwrap();
     }
 
     /// A child the previous self left (forgotten, as an exec forgets it)
     /// is waited for, so it doesn't stay a zombie.
     #[test]
     fn inherited_children_are_reaped() {
+        // The snapshot includes every thread's children. Give it a
+        // process of its own or it can take another test's exit status.
+        const CHILD: &str = "OLO_KIT_TEST_REAP";
+        const CASE: [&str; 3] = ["--exact", "restore::tests::inherited_children_are_reaped", "--nocapture"];
+        if std::env::var_os(CHILD).is_none() || !std::env::args().skip(1).eq(CASE) {
+            let out = Command::new(std::env::current_exe().unwrap()).args(CASE).env(CHILD, "1").output().unwrap();
+            let stdout = String::from_utf8_lossy(&out.stdout);
+            assert!(out.status.success() && stdout.contains("1 passed"), "{stdout}{}", String::from_utf8_lossy(&out.stderr));
+            return;
+        }
         let child = Command::new("true").spawn().expect("true runs");
         let pid = child.id();
         std::mem::forget(child);
         reap_inherited_except(&[]);
-        let gone = (0..300).any(|_| {
-            std::thread::sleep(std::time::Duration::from_millis(10));
-            !std::path::Path::new(&format!("/proc/{pid}")).exists()
-        });
-        assert!(gone, "{pid} is still there");
+        wait_for_reap(pid);
     }
 }
