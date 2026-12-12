@@ -43,6 +43,7 @@ pub use hosted::{Synced, Taken, Took, same_account};
 
 use crate::{
     activity::Activity,
+    intercept::{Direct, Route},
     model::{Account, BucketRefusal, ClearedScope, Credential, Outcome, Provider, RemoteClaim, RemoteClaimRecord, Request, Usage, Window, model_family, now, request_family, today},
     schedule,
     store::{Saved, Store},
@@ -661,7 +662,11 @@ impl Shared {
     fn reopen(&self) {
         let Some(me) = self.me.get().and_then(std::sync::Weak::upgrade) else { return };
         tracing::info!("pool: its accounts were put back from a backup: opened again");
-        me.pool.lock().unwrap().loaded = false;
+        {
+            let mut p = me.pool.lock().unwrap();
+            p.loaded = false;
+            p.open_tries = 0;
+        }
         *me.store.lock().unwrap() = None;
         me.say_changed();
         Shared::open_vault(&me);
@@ -1121,11 +1126,41 @@ impl Shared {
         self.paused[provider_index(provider)].store(paused, std::sync::atomic::Ordering::SeqCst);
     }
 
-    /// Whether `provider`'s requests are the pool's to serve now (else
-    /// passed through on the client's own sign-in): it serves them, and
-    /// the client isn't turned off.
-    pub fn routes(&self, provider: Provider) -> bool {
-        !self.is_off() && !self.paused(provider) && self.serves(provider)
+    /// Decide for one request. An unopened store says nothing about
+    /// whether this provider has accounts. The last sign-in can also be
+    /// waiting for its first save after an account change.
+    pub(crate) fn route(&self, provider: Provider) -> Route {
+        if self.is_off() {
+            return Route::Direct(Direct::Off);
+        }
+        if self.paused(provider) {
+            return Route::Direct(Direct::Paused);
+        }
+        let p = self.pool.lock().unwrap();
+        if !p.loaded {
+            return if p.open_tries == 0 { Route::Opening } else { Route::Failed };
+        }
+        let mut route = Route::Direct(Direct::Empty);
+        for a in p.saved.accounts.iter().filter(|a| a.provider == provider) {
+            if a.kept_on.is_some() {
+                if matches!(route, Route::Direct(_)) {
+                    route = Route::Direct(Direct::Elsewhere);
+                }
+                continue;
+            }
+            if matches!(route, Route::Direct(_)) {
+                route = Route::Unavailable;
+            }
+            if a.enabled && a.signed_out.is_none() {
+                if p.usable(a) {
+                    return Route::Pool;
+                }
+                if p.unsaved.contains_key(&a.id) {
+                    route = Route::Opening;
+                }
+            }
+        }
+        route
     }
 
     /// Whether the pool has more to draw from for `provider`'s `family`
@@ -1145,9 +1180,7 @@ impl Shared {
         crate::told::more(&p.saved.accounts, provider, family, chosen.as_deref(), now(), |a| p.usable(a))
     }
 
-    /// Whether the pool serves `provider`'s requests now: it has an
-    /// account for it that's on and signed in, its sign-in in the vault.
-    /// (If not, the proxy lets the client through on its own sign-in.)
+    /// Whether a saved sign-in is available, independent of the client switch.
     pub fn serves(&self, provider: Provider) -> bool {
         let p = self.pool.lock().unwrap();
         p.loaded && p.saved.accounts.iter().any(|a| a.provider == provider && a.enabled && a.signed_out.is_none() && p.usable(a))
@@ -3033,22 +3066,18 @@ pub fn start_in(shared: Arc<Shared>, port: u16, proxy_port: u16, config_dir: std
                         Err(e) => Err(format!("CA task failed: {e}")),
                     };
                     match opened_ca {
-                        Ok(a) => {
-                            let s = s_proxy.clone();
-                            let serving: crate::intercept::Serving = Arc::new(move |p| s.routes(p));
-                            match crate::intercept::serve(s_proxy.clone(), Arc::new(a), proxy_port, serving, crate::intercept::Who::Clients).await {
-                                Ok(_) => {
-                                    s_proxy.set_proxy_ready(ProxyReady { finished: true, proxy_ok: true, error: None });
-                                    s_proxy.touch();
-                                }
-                                Err(e) => {
-                                    tracing::warn!("pool: {e}");
-                                    s_proxy.pool.lock().unwrap().error = Some(e.clone());
-                                    s_proxy.set_proxy_ready(ProxyReady { finished: true, proxy_ok: false, error: Some(e) });
-                                    s_proxy.touch();
-                                }
+                        Ok(a) => match crate::intercept::serve(s_proxy.clone(), Arc::new(a), proxy_port, crate::intercept::Who::Clients).await {
+                            Ok(_) => {
+                                s_proxy.set_proxy_ready(ProxyReady { finished: true, proxy_ok: true, error: None });
+                                s_proxy.touch();
                             }
-                        }
+                            Err(e) => {
+                                tracing::warn!("pool: {e}");
+                                s_proxy.pool.lock().unwrap().error = Some(e.clone());
+                                s_proxy.set_proxy_ready(ProxyReady { finished: true, proxy_ok: false, error: Some(e) });
+                                s_proxy.touch();
+                            }
+                        },
                         Err(e) => {
                             let msg = format!("The pool’s certificate: {e}");
                             tracing::warn!("pool: {msg}");
@@ -4636,9 +4665,9 @@ async fn relay_socket(s: Arc<Shared>, turns: Turns, on: hyper::upgrade::OnUpgrad
         let guard = crate::drain::Underway::request(&s, true);
         let current = {
             let p = s.pool.lock().unwrap();
-            p.still(&turns.id, turns.revision, turns.identity) && p.account(&turns.id).is_some_and(|a| schedule::eligible(a, Provider::Codex, &turns.family, now(), true))
+            p.still(&turns.id, turns.revision, turns.identity) && p.account(&turns.id).is_some_and(|a| schedule::eligible(a, Provider::Codex, &turns.family, now(), p.usable(a)))
         };
-        if !current || drain.draining() || s.paused(Provider::Codex) || !s.jars.lock().unwrap().get(&turns.id).is_some_and(|jar| Arc::ptr_eq(jar, &turns.jar)) {
+        if !current || drain.draining() || s.is_off() || s.paused(Provider::Codex) || !s.jars.lock().unwrap().get(&turns.id).is_some_and(|jar| Arc::ptr_eq(jar, &turns.jar)) {
             return false;
         }
         *active = Some(guard);

@@ -105,8 +105,7 @@ async fn an_upgrade_finishes_what_is_under_way_and_hands_the_rest_over() {
 
     let old = shared_with_account(up);
     let authority = Arc::new(Authority::ephemeral());
-    let s = old.clone();
-    let proxy = intercept::serve(old.clone(), authority.clone(), 0, Arc::new(move |p| s.routes(p)), intercept::Who::Anyone).await.unwrap();
+    let proxy = intercept::serve(old.clone(), authority.clone(), 0, intercept::Who::Anyone).await.unwrap();
 
     // One under way when the upgrade comes.
     let first = tokio::spawn({
@@ -149,8 +148,7 @@ async fn an_upgrade_finishes_what_is_under_way_and_hands_the_rest_over() {
     // SAFETY: this test alone uses the variable.
     unsafe { std::env::set_var(olo_token_pool::drain::LISTENERS_ENV, format!("{port}={copy}")) };
     let new = shared_with_account(up);
-    let s = new.clone();
-    let again = intercept::serve(new.clone(), authority.clone(), proxy.port(), Arc::new(move |p| s.routes(p)), intercept::Who::Anyone).await.unwrap();
+    let again = intercept::serve(new.clone(), authority.clone(), proxy.port(), intercept::Who::Anyone).await.unwrap();
     assert_eq!(again, proxy);
     let text = tokio::time::timeout(Duration::from_secs(10), second).await.expect("what waited wasn't answered").unwrap().expect("what waited failed");
     assert!(text.contains("part 2"), "{text}");
@@ -163,7 +161,7 @@ async fn an_upgrade_finishes_what_is_under_way_and_hands_the_rest_over() {
 /// for all three requests), and nothing reaches the network: through a
 /// client of reqwest's it flaked under load (2026-11-28: its pool, finding
 /// no connection idle for an instant, opened a second while the client was
-/// turned off, which the proxy tunnels to the provider's own host, and the
+/// turned off, which the proxy tunnelled to the provider's own host, and the
 /// next request went out on that, to the real api.anthropic.com, answered
 /// 401). `OLO_POOL_NO_TUNNEL` refuses any tunnel here.
 #[ignore = "live: the Token Pool, real processes and sockets"]
@@ -183,8 +181,7 @@ async fn a_client_turned_off_passes_through_from_its_next_request() {
     tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
     let shared = shared_with_account(up);
     let authority = Arc::new(Authority::ephemeral());
-    let s = shared.clone();
-    let proxy = intercept::serve(shared.clone(), authority.clone(), 0, Arc::new(move |p| s.routes(p)), intercept::Who::Anyone).await.unwrap();
+    let proxy = intercept::serve(shared.clone(), authority.clone(), 0, intercept::Who::Anyone).await.unwrap();
     // (All of it within half a minute: a handshake that broke never hangs
     // the test; Astra's review, #38.)
     tokio::time::timeout(Duration::from_secs(30), async move {
@@ -246,8 +243,7 @@ async fn an_upgrade_that_never_comes_takes_connections_again() {
     tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
     let shared = shared_with_account(up);
     let authority = Arc::new(Authority::ephemeral());
-    let s = shared.clone();
-    let proxy = intercept::serve(shared.clone(), authority.clone(), 0, Arc::new(move |p| s.routes(p)), intercept::Who::Anyone).await.unwrap();
+    let proxy = intercept::serve(shared.clone(), authority.clone(), 0, intercept::Who::Anyone).await.unwrap();
     shared.drain.begin();
     let waiting = tokio::spawn({
         let c = client(proxy, &authority);
@@ -276,8 +272,7 @@ async fn a_new_copy_answers_at_once_while_the_old_finishes() {
 
     let old = shared_with_account(up);
     let authority = Arc::new(Authority::ephemeral());
-    let s = old.clone();
-    let proxy = intercept::serve(old.clone(), authority.clone(), 0, Arc::new(move |p| s.routes(p)), intercept::Who::Anyone).await.unwrap();
+    let proxy = intercept::serve(old.clone(), authority.clone(), 0, intercept::Who::Anyone).await.unwrap();
     let first = tokio::spawn({
         let c = client(proxy, &authority);
         async move { ask(&c).await }
@@ -300,8 +295,7 @@ async fn a_new_copy_answers_at_once_while_the_old_finishes() {
     unsafe { std::env::set_var(olo_token_pool::drain::LISTENERS_ENV, format!("{port}={copy}")) };
     old.drain.retire();
     let new = shared_with_account(up);
-    let s = new.clone();
-    let again = intercept::serve(new.clone(), authority.clone(), proxy.port(), Arc::new(move |p| s.routes(p)), intercept::Who::Anyone).await.unwrap();
+    let again = intercept::serve(new.clone(), authority.clone(), proxy.port(), intercept::Who::Anyone).await.unwrap();
     assert_eq!(again, proxy);
 
     // A new client now: the new copy takes it at once (the provider has

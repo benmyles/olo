@@ -118,8 +118,7 @@ async fn opens_the_providers_hosts_and_tunnels_the_rest() {
     saved.credentials.insert("codex-a".into(), Credential { access: "pooled-codex".into(), refresh: None, expires_at: Some(now() + 3600), account_id: Some("acct-1".into()) });
     let shared = Shared::new(saved, None, Upstreams::fake(&format!("http://{up}")), || {});
     let authority = Arc::new(Authority::ephemeral());
-    let s = shared.clone();
-    let proxy = intercept::serve(shared.clone(), authority.clone(), 0, Arc::new(move |p| s.serves(p)), intercept::Who::Anyone).await.unwrap();
+    let proxy = intercept::serve(shared.clone(), authority.clone(), 0, intercept::Who::Anyone).await.unwrap();
 
     // A client as Claude Code and Codex are: through the proxy, trusting
     // the pool's certificate besides the usual ones.
@@ -260,8 +259,7 @@ async fn switches_protocols_where_it_passes_through_not_where_it_pools() {
     saved.credentials.insert("claude-a".into(), Credential { access: "pooled".into(), refresh: None, expires_at: Some(now() + 3600), account_id: None });
     let shared = Shared::new(saved, None, Upstreams::fake(&format!("http://{up}")), || {});
     let authority = Arc::new(Authority::ephemeral());
-    let s = shared.clone();
-    let proxy = intercept::serve(shared.clone(), authority.clone(), 0, Arc::new(move |p| s.serves(p)), intercept::Who::Anyone).await.unwrap();
+    let proxy = intercept::serve(shared.clone(), authority.clone(), 0, intercept::Who::Anyone).await.unwrap();
     let client = reqwest::Client::builder()
         .http1_only()
         .proxy(reqwest::Proxy::https(format!("http://{proxy}")).unwrap())
@@ -306,8 +304,7 @@ async fn a_client_that_doesnt_wait_for_the_connect_answer() {
     saved.credentials.insert("claude-a".into(), Credential { access: "pooled".into(), refresh: None, expires_at: Some(now() + 3600), account_id: None });
     let shared = Shared::new(saved, None, Upstreams::fake(&format!("http://{up}")), || {});
     let authority = Arc::new(Authority::ephemeral());
-    let s = shared.clone();
-    let proxy = intercept::serve(shared.clone(), authority.clone(), 0, Arc::new(move |p| s.serves(p)), intercept::Who::Anyone).await.unwrap();
+    let proxy = intercept::serve(shared.clone(), authority.clone(), 0, intercept::Who::Anyone).await.unwrap();
 
     let mut roots = rustls::RootCertStore::empty();
     roots.add(CertificateDer::from_pem_slice(authority.cert_pem.as_bytes()).unwrap()).unwrap();
@@ -414,8 +411,7 @@ async fn passes_claude_requests_on_exactly() {
     saved.credentials.insert("claude-a".into(), Credential { access: "pooled".into(), refresh: None, expires_at: Some(now() + 3600), account_id: None });
     let shared = Shared::new(saved, None, Upstreams::fake(&format!("http://{up}")), || {});
     let authority = Arc::new(Authority::ephemeral());
-    let s = shared.clone();
-    let proxy = intercept::serve(shared.clone(), authority.clone(), 0, Arc::new(move |p| s.serves(p)), intercept::Who::Anyone).await.unwrap();
+    let proxy = intercept::serve(shared.clone(), authority.clone(), 0, intercept::Who::Anyone).await.unwrap();
 
     // Claude Code: a CONNECT, its TLS, then its head as its SDK writes it.
     let mut tcp = tokio::net::TcpStream::connect(proxy).await.unwrap();
@@ -516,8 +512,7 @@ async fn pass_on_cost() {
     saved.credentials.insert("codex-a".into(), Credential { access: "pooled-codex".into(), refresh: None, expires_at: Some(now() + 3600), account_id: Some("acct-1".into()) });
     let shared = Shared::new(saved, None, Upstreams::fake(&format!("http://{up}")), || {});
     let authority = Arc::new(Authority::ephemeral());
-    let s = shared.clone();
-    let proxy = intercept::serve(shared.clone(), authority.clone(), 0, Arc::new(move |p| s.serves(p)), intercept::Who::Anyone).await.unwrap();
+    let proxy = intercept::serve(shared.clone(), authority.clone(), 0, intercept::Who::Anyone).await.unwrap();
     let cpu = || {
         let mut u: libc::rusage = unsafe { std::mem::zeroed() };
         unsafe { libc::getrusage(libc::RUSAGE_SELF, &mut u) };
@@ -709,8 +704,7 @@ async fn connections_follow_the_clients() {
     saved.credentials.insert("claude-a".into(), Credential { access: "pooled".into(), refresh: None, expires_at: Some(now() + 3600), account_id: None });
     let shared = Shared::new(saved, None, Upstreams::fake(&format!("http://{up}")), || {});
     let authority = Arc::new(Authority::ephemeral());
-    let s = shared.clone();
-    let proxy = intercept::serve(shared.clone(), authority.clone(), 0, Arc::new(move |p| s.serves(p)), intercept::Who::Anyone).await.unwrap();
+    let proxy = intercept::serve(shared.clone(), authority.clone(), 0, intercept::Who::Anyone).await.unwrap();
 
     let mut one = claude_conn(proxy, &authority).await;
     let answer = exchange(&mut one, "GET", "/api/oauth/profile", "one").await;
@@ -959,8 +953,7 @@ async fn codex_sockets_are_the_pools() {
     }
     let shared = Shared::new(saved, None, Upstreams::fake(&format!("http://{up}")), || {});
     let authority = Arc::new(Authority::ephemeral());
-    let s = shared.clone();
-    let proxy = intercept::serve(shared.clone(), authority.clone(), 0, Arc::new(move |p| s.serves(p)), intercept::Who::Anyone).await.unwrap();
+    let proxy = intercept::serve(shared.clone(), authority.clone(), 0, intercept::Who::Anyone).await.unwrap();
     let key = "dGhlIHNhbXBsZSBub25jZQ==";
     let order = |heads: &[String]| heads.iter().map(|h| h.lines().find(|l| l.starts_with("authorization")).unwrap().to_owned()).collect::<Vec<_>>();
 
@@ -1023,8 +1016,13 @@ async fn codex_sockets_are_the_pools() {
 /// host the test speaks for itself: the handshake answered 101, then
 /// whatever the test writes, frame by frame, and reads.
 async fn one_socket() -> (Arc<Shared>, tokio_rustls::client::TlsStream<tokio::net::TcpStream>, tokio::net::TcpStream) {
+    socket_with_pause(false).await
+}
+
+async fn socket_with_pause(paused: bool) -> (Arc<Shared>, tokio_rustls::client::TlsStream<tokio::net::TcpStream>, tokio::net::TcpStream) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let shared = one_account(listener.local_addr().unwrap()).await;
+    shared.set_paused(Provider::Codex, paused);
     let (proxy, authority) = proxy_for(&shared).await;
     let key = "dGhlIHNhbXBsZSBub25jZQ==";
     let host = async {
@@ -1033,6 +1031,8 @@ async fn one_socket() -> (Arc<Shared>, tokio_rustls::client::TlsStream<tokio::ne
         while !head.ends_with(b"\r\n\r\n") {
             head.push(tcp.read_u8().await.unwrap());
         }
+        let expected = if paused { "bearer theirs" } else { "bearer pooled" };
+        assert!(String::from_utf8_lossy(&head).to_ascii_lowercase().contains(expected));
         let accept = tungstenite::handshake::derive_accept_key(key.as_bytes());
         tcp.write_all(format!("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accept}\r\n\r\n").as_bytes()).await.unwrap();
         tcp
@@ -1052,8 +1052,7 @@ async fn one_account(up: SocketAddr) -> Arc<Shared> {
 
 async fn proxy_for(shared: &Arc<Shared>) -> (SocketAddr, Arc<Authority>) {
     let authority = Arc::new(Authority::ephemeral());
-    let s = shared.clone();
-    let proxy = intercept::serve(shared.clone(), authority.clone(), 0, Arc::new(move |p| s.serves(p)), intercept::Who::Anyone).await.unwrap();
+    let proxy = intercept::serve(shared.clone(), authority.clone(), 0, intercept::Who::Anyone).await.unwrap();
     (proxy, authority)
 }
 
@@ -1148,6 +1147,27 @@ async fn a_paused_pool_takes_no_next_turn() {
     assert!(host_closed(&mut host, std::time::Duration::from_secs(2)).await, "the turn went on");
     let (_, _, closed) = heard(&mut client, "never").await;
     assert!(closed);
+}
+
+/// On resuming, Codex must reconnect before sending another turn on
+/// the direct socket it opened while the pool was paused.
+#[ignore = "live: the Token Pool proxy on loopback"]
+#[tokio::test]
+async fn a_direct_socket_cannot_keep_sending_after_the_pool_resumes() {
+    const HANG_GUARD: std::time::Duration = std::time::Duration::from_secs(60);
+    tokio::time::timeout(HANG_GUARD, async {
+        let (shared, mut client, mut host) = socket_with_pause(true).await;
+        let turn = client_frame(1, br#"{"type":"response.create","model":"gpt-5"}"#);
+        client.write_all(&turn).await.unwrap();
+        let mut got = vec![0; turn.len()];
+        host.read_exact(&mut got).await.unwrap();
+        assert_eq!(got, turn);
+        shared.set_paused(Provider::Codex, false);
+        client.write_all(&turn).await.unwrap();
+        assert!(matches!(host.read(&mut got).await, Ok(0) | Err(_)), "a second turn went direct");
+    })
+    .await
+    .expect("socket hung");
 }
 
 /// Only the account's quota closes a socket: a burst's 429 (another kind
@@ -1320,8 +1340,7 @@ async fn a_client_is_told_nothing_is_used_while_the_pool_has_more() {
     }
     let shared = Shared::new(saved, None, Upstreams::fake(&format!("http://{up}")), || {});
     let authority = Arc::new(Authority::ephemeral());
-    let s = shared.clone();
-    let proxy = intercept::serve(shared.clone(), authority.clone(), 0, Arc::new(move |p| s.serves(p)), intercept::Who::Anyone).await.unwrap();
+    let proxy = intercept::serve(shared.clone(), authority.clone(), 0, intercept::Who::Anyone).await.unwrap();
     let client = reqwest::Client::builder()
         .proxy(reqwest::Proxy::https(format!("http://{proxy}")).unwrap())
         .add_root_certificate(reqwest::Certificate::from_pem(authority.cert_pem.as_bytes()).unwrap())

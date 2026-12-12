@@ -8319,6 +8319,15 @@ above is of the days before). What met:
   inet_addr("127.0.0.1")}, 16) = -1 EINPROGRESS (…)`, and an AF_UNIX one
   carries its socket's path in quotes: a reader of the trace for files
   changed must skip `connect`, or a socket under HOME reads as a write.
+- **A Token Pool update can leave an old connection on the client's
+  own sign-in (2026-12-12).** Earlier builds tunnelled a CONNECT that
+  arrived before the successor opened its accounts. The successor
+  inherits the listeners, so it cannot reroute an existing tunnel
+  in the old process. After updating, stop and start any Claude Code
+  or Codex agent that still shows a limit menu. The loopback tests in
+  `crates/pool/tests/routing.rs` hand a listener to a child and open
+  the store only after a request arrives. `OLO_POOL_NO_TUNNEL=1`
+  makes an attempted tunnel return 403 without going to the network.
 - **Claude Code 2.1.339's own roads for words that aren't a prompt
   (ARMADA-HOST-1 D's probes, 2026-12-08, the real program on a scratch
   daemon; `/var/tmp/olo-builder/probes/prove-d.py`).** Each of these

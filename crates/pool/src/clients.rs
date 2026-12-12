@@ -13,7 +13,7 @@
 //! there before is kept in `pool-clients.json`, so putting it back (`put_back`)
 //! restores it exactly. Turning a client off in the pool only pauses it:
 //! still pointed at the proxy, its requests pass straight through on its
-//! own sign-in (`Shared::routes`, request by request), so turning it off
+//! own sign-in (`Shared::route`, request by request), so turning it off
 //! and on again needs no restart of it (nor of Codex's service), and cuts
 //! nothing under way. A client pointed at the pool the old way (Claude Code's
 //! `ANTHROPIC_BASE_URL`, Codex's `olo_pool` provider: an API endpoint of

@@ -81,8 +81,7 @@ async fn claude_code_on_its_subscription_through_the_proxy() {
     let authority = Arc::new(Authority::ephemeral());
     let ca = dir.path().join("pool-ca.pem");
     std::fs::write(&ca, &authority.cert_pem).unwrap();
-    let s = shared.clone();
-    let proxy = intercept::serve(shared.clone(), authority, 0, Arc::new(move |p| s.serves(p)), intercept::Who::Clients).await.unwrap();
+    let proxy = intercept::serve(shared.clone(), authority, 0, intercept::Who::Clients).await.unwrap();
 
     // Claude Code as the pool leaves it: its own subscription sign-in
     // (a fake one), the proxy and the pool's certificate in its settings.
@@ -182,8 +181,7 @@ async fn codex_on_its_subscription_through_the_proxy() {
     let roots = ["/etc/pki/tls/certs/ca-bundle.crt", "/etc/ssl/certs/ca-certificates.crt"].iter().find_map(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
     let bundle = dir.path().join("pool-ca-bundle.pem");
     std::fs::write(&bundle, format!("{roots}\n{}", authority.cert_pem)).unwrap();
-    let s = shared.clone();
-    let proxy = intercept::serve(shared.clone(), authority, 0, Arc::new(move |p| s.serves(p)), intercept::Who::Clients).await.unwrap();
+    let proxy = intercept::serve(shared.clone(), authority, 0, intercept::Who::Clients).await.unwrap();
 
     // Codex as the pool leaves it: its own ChatGPT sign-in (a fake one), the
     // proxy and the bundle in the `.env` it reads as it starts.
@@ -313,8 +311,7 @@ async fn codex_daemon_follows_the_pool() {
     let roots = ["/etc/pki/tls/certs/ca-bundle.crt", "/etc/ssl/certs/ca-certificates.crt"].iter().find_map(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
     let bundle = dir.path().join("pool-ca-bundle.pem");
     std::fs::write(&bundle, format!("{roots}\n{}", authority.cert_pem)).unwrap();
-    let s = shared.clone();
-    let proxy = intercept::serve(shared.clone(), authority, 0, Arc::new(move |p| s.serves(p)), intercept::Who::Clients).await.unwrap();
+    let proxy = intercept::serve(shared.clone(), authority, 0, intercept::Who::Clients).await.unwrap();
 
     // Codex with its daemon started before the pool was turned on (its
     // proxy then one that goes nowhere, to keep it off the network).
@@ -552,8 +549,7 @@ async fn agy_on_its_subscription_through_the_proxy() {
     let authority = Arc::new(Authority::ephemeral());
     let ca = dir.path().join("pool-ca.pem");
     std::fs::write(&ca, &authority.cert_pem).unwrap();
-    let s = shared.clone();
-    let proxy_clients = intercept::serve(shared.clone(), authority.clone(), 0, Arc::new(move |p| s.serves(p)), intercept::Who::Clients).await.unwrap();
+    let proxy_clients = intercept::serve(shared.clone(), authority.clone(), 0, intercept::Who::Clients).await.unwrap();
 
     // Fake agy OAuth token inside isolated sandbox HOME.
     let home = dir.path().join("home");
@@ -609,8 +605,7 @@ async fn agy_on_its_subscription_through_the_proxy() {
     //    so zero real network calls occur, and use a test-only CONNECT dispatcher
     //    that answers `www.googleapis.com` locally while forwarding Cloud Code hosts
     //    verbatim to `intercept::serve`.
-    let s2 = shared.clone();
-    let proxy_any = intercept::serve(shared.clone(), authority.clone(), 0, Arc::new(move |p| s2.serves(p)), intercept::Who::Anyone).await.unwrap();
+    let proxy_any = intercept::serve(shared.clone(), authority.clone(), 0, intercept::Who::Anyone).await.unwrap();
     let (ui_ca_pem, ui_server_cfg) = fake_userinfo_tls();
     let combined_ca = dir.path().join("pool-ca-with-test-userinfo.pem");
     std::fs::write(&combined_ca, format!("{}\n{ui_ca_pem}", authority.cert_pem)).unwrap();

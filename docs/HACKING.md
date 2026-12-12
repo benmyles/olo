@@ -31171,7 +31171,7 @@ Not installed, Needs updating, Can’t reach), which clients use the pool
 the clients on the pool's computer, and in its footer **Turn Off / Turn
 On** and **Restart**. *Off* is the pool passing every client straight
 through on its own sign-in from its next request (`clients::set_off`,
-kept in `pool-clients.json`; `Shared::routes` false): nothing is
+kept in `pool-clients.json`): nothing is
 stopped or restarted, so nothing under way is cut, and On is as quick.
 *Restart* starts the service again as an upgrade does (`hand_over`: a
 copy of itself takes the listening sockets and serves at once while the
@@ -31305,13 +31305,29 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
   so running Claude Code and Codex sessions keep trusting their existing
   CA. (A companion `pool-agy-ca.{pem,key}` an upgraded install once had
   for Antigravity is left where it is; nothing intercepts those hosts
-  now.) On it the model requests (Claude's `/v1/messages…`,
-  Codex's `/backend-api/codex/…`: `intercept::pooled`) are served as the
-  gateway serves them; everything
-  else on those hosts goes through untouched (the client's own sign-in,
-  every header and byte, its compression, WebSockets and other upgrades
-  joined byte for byte after the 101), and every other host is a plain
-  tunnel. Only the clients themselves are opened: the program on the other
+  now.) The proxy checks each model request on that connection
+  (Claude's `/v1/messages…` and Codex's `/backend-api/codex/…`,
+  `intercept::pooled`). It accepts CONNECT even while the store opens.
+  A request waits on `Shared::watch` for the accounts to load or a new
+  sign-in to finish saving. After ten seconds it gets HTTP 503 with
+  `Retry-After: 2`. Once opening has failed, requests get 503 with
+  the reason at once until the store opens. Restoring from a backup
+  starts a new wait. A request also gets 503 if the provider has accounts but
+  none has a usable sign-in. When the accounts are out of quota, the
+  gateway still chooses among them and checks for resets as usual.
+
+  The proxy uses the client's own sign-in for model requests only
+  when the pool is off, the client is paused or the open store has no
+  local accounts for that provider. A sign-in kept on another computer
+  (`Account::kept_on`) belongs to that computer's pool. A local account
+  that is off or signed out still counts as local.
+  Even on a direct request the proxy handles TLS so it can check
+  the next request. It forwards the client's headers and body without
+  saving or logging the body. A Codex socket opened this way closes
+  before the next turn if the pool has taken over. Profile, login,
+  telemetry and unrelated protocol upgrades use the client's own sign-in.
+  Hosts outside the pool and ports other than 443 get a plain tunnel.
+  Only the clients themselves are opened. The program on the other
   end is read from /proc (the socket's inode in `/proc/net/tcp`, the
   process holding it; `peer::program`), and one that isn't Claude Code or
   Codex (a script one of them runs, which inherits the
@@ -31321,8 +31337,7 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
   (`gateway::serve_socket`, below); it was answered 426, Codex's sign to
   use HTTPS for the rest of its session, which Codex left to itself never
   does. A Claude model request asking for one still gets 426 (Claude
-  Code never asks). A provider with no usable account is tunnelled, so its client runs
-  on its own sign-in. A request body compressed (Codex's zstd on
+  Code never asks). A request body compressed (Codex's zstd on
   ChatGPT's backend) is sent on as it came and read decompressed for its
   model (`gateway::plain`). The client's own account's headers
   (`x-organization-uuid`, `chatgpt-account-id` and the like) are the
@@ -31934,10 +31949,9 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
   before is kept in `pool-clients.json`.
   Unchecked, a client is only paused (`pool-clients.json`'s `paused`,
   mirrored in `Shared::paused`): its settings stay pointed at the proxy,
-  which decides for each request (`Shared::routes`: not paused, and an
-  account to serve it) whether the pool serves it or passes it through
-  on the client's own sign-in (`intercept::through`; a new connection
-  for it is only tunnelled). So checking and unchecking takes effect
+  which checks each request (`Shared::route`) and passes it through
+  on the client's own sign-in while paused (`intercept::through`).
+  Checking and unchecking takes effect
   from the client's next request, with nothing restarted (Codex's
   service neither) and nothing under way cut. `olo-pool --put-back
   claude|codex` (`clients::put_back`) takes a client off the proxy

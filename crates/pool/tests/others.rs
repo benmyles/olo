@@ -25,11 +25,10 @@ async fn others_go_straight_through() {
     saved.accounts.push(a);
     saved.credentials.insert("claude-a".into(), Credential { access: "pooled".into(), refresh: None, expires_at: Some(now() + 3600), account_id: None });
     let shared = Shared::new(saved, None, Upstreams::fake("http://127.0.0.1:9"), || {});
-    let s = shared.clone();
     let connect = |who| {
-        let (shared, s) = (shared.clone(), s.clone());
+        let shared = shared.clone();
         async move {
-            let proxy = intercept::serve(shared, Arc::new(Authority::ephemeral()), 0, Arc::new(move |p| s.serves(p)), who).await.unwrap();
+            let proxy = intercept::serve(shared, Arc::new(Authority::ephemeral()), 0, who).await.unwrap();
             let mut c = tokio::net::TcpStream::connect(proxy).await.unwrap();
             c.write_all(b"CONNECT api.anthropic.com:443 HTTP/1.1\r\nHost: api.anthropic.com:443\r\n\r\n").await.unwrap();
             let mut b = vec![0u8; 256];
