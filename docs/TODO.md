@@ -31,6 +31,26 @@ something nobody here has is in "Blocked", with what it waits for.
   packages' tests and clippy. I read the change, searched the tree for
   what was left of the rule (nothing), and ran the test and the two
   packages' tests myself.
+### 04:08 UTC, 2026-12-12: Armada's Advanced window test no longer races its opening replies (ADV-RACE)
+
+- A test of the Advanced window failed now and then: "the unanswered
+  request unsaid, before news of the agent". The test put a warning on
+  screen and looked for it, but the test host reports a request before
+  it writes its answer, so the window's opening probe (or its reminders)
+  could arrive late and clear the warning first. builder-23 reproduced
+  it three times of three by holding the probe's reply.
+- The fault was the test's order alone. What people run is unchanged:
+  the footer says a host is silent until an answer or a push arrives,
+  and a successful probe is such an answer. In tests only, the window
+  now acknowledges its probe and reminders replies after it has drawn
+  them, and the test waits for both before it starts, with a named 75 s
+  hang guard. It also checks that a successful probe clears the warning,
+  beside the news of the agent, the pool and the reminders.
+- Checked: red three of three on the old test with the reply held, green
+  three of three with the same hold after the fix; Armada's 297 fast
+  tests and clippy (builder-23). I read the whole change and ran
+  Armada's tests myself with the batch.
+
 ### 04:00 UTC, 2026-12-12: Spelling dictionaries and GPU names are found outside /usr/share (pull request #35)
 
 - An outside contributor's pull request #35. On a system that keeps
