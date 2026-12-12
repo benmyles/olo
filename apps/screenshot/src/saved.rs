@@ -1159,19 +1159,32 @@ mod tests {
         assert!(written.ends_with('\n'));
         assert_eq!(kept_now(&rec.0, &two), Some((id2, Kind::Recording)));
         assert!(posters_kept(&rec.0).contains(&poster_name(id2)));
-        // Past KEPT, those gone go (those kept since stay until it's past KEPT again); what's still
-        // there stays, however old.
+        // Keep the two repaired rows and write rows 3 through 999 together.
+        // Saving at the limit must keep even missing files. The next save
+        // drops them, except for the file whose receipt it issued.
         std::fs::remove_file(&two).unwrap();
-        for i in 0..KEPT {
-            let p = s.0.path().join(format!("gone{i}.png"));
-            remember_in(&rec, &p, FileId(1, i as u64, 0), Kind::Picture).unwrap();
+        let gone = |i: usize| Kept { path: s.0.path().join(format!("gone{i}.png")), id: FileId(1, i as u64, 0), kind: Kind::Picture };
+        let mut rows = written.into_bytes();
+        for i in 3..1000 {
+            serde_json::to_writer(&mut rows, &gone(i)).unwrap();
+            rows.push(b'\n');
         }
+        std::fs::write(&rec.0, rows).unwrap();
+        let save_missing = |i| {
+            let row = gone(i);
+            remember_in(&rec, &row.path, row.id, row.kind).unwrap();
+        };
+        save_missing(1000);
+        assert_eq!(read_kept(&rec.0).unwrap().len(), 1000);
+        save_missing(1001);
+        assert_eq!(read_kept(&rec.0).unwrap().len(), 2);
+        save_missing(1002);
         let last = s.0.path().join("last.png");
         std::fs::write(&last, b"3").unwrap();
         let id3 = FileId::of(&last).unwrap();
         remember_in(&rec, &last, id3, Kind::Picture).unwrap();
         let left: Vec<PathBuf> = read_kept(&rec.0).unwrap().into_iter().map(|k| k.path).collect();
-        assert_eq!(left, [one.clone(), s.0.path().join(format!("gone{}.png", KEPT - 2)), s.0.path().join(format!("gone{}.png", KEPT - 1)), last.clone()]);
+        assert_eq!(left, [one, gone(1001).path, gone(1002).path, last]);
     }
 
     /// A GIF's picture is the frame that shows the moment asked for (a recording's first frames may be
