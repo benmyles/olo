@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-12
 
+### Deskbar lists the tabs of the app in front
+
+*20:32* — With an app's tabs down the side, Deskbar lists them under the applications and the window gives their column to its content: Terminal's, and Olo Rex Client's on every host, a chip for each host's session. A click shows the tab, a right-click opens its menu. Preferences ▸ Deskbar turns it off for every app, and each app's Appearance ▸ Tabs keeps its tabs in the window. Light, night and dark at 1.5×.
+
+![Deskbar lists the tabs of the app in front](2026-12-12/203239-deskbar-lists-the-tabs-of-the-app-in-front.png)
+
 ### Token Pool shows when clients use their own sign-ins
 
 *09:05* — Activity shows why Claude Code or Codex used its own sign-in. For each reason, Recent Requests lists the first such request of the day. It leaves the chart and totals unchanged.
