@@ -2457,9 +2457,9 @@ def started_at(pid):
         return None
 
 
-def run_procs(mark):
+def run_procs(mark, limit=100):
     """This account's processes but this one whose command line or environment holds `mark`
-    (bytes): each pid and its command line, cut to 100 characters."""
+    (bytes): each pid and its command line, cut to `limit` characters for display."""
     procs = []
     for d in os.listdir("/proc"):
         if not d.isdigit() or int(d) == os.getpid():
@@ -2469,7 +2469,7 @@ def run_procs(mark):
                 continue
             cmd = open(f"/proc/{d}/cmdline", "rb").read()
             if mark in cmd or mark in open(f"/proc/{d}/environ", "rb").read():
-                procs.append((int(d), cmd.replace(b"\0", b" ").decode(errors="replace").strip()[:100]))
+                procs.append((int(d), cmd.replace(b"\0", b" ").decode(errors="replace").strip()[:limit]))
         except OSError:
             pass
     return procs
@@ -3435,20 +3435,25 @@ def looks_self_test(scratch, missing):
     # people, its agents' runs up (their scripts, each harness's stand-in) and its jobs
     # being made: after a bound, nothing it started is running, its seed's `sleep 600` job
     # among them, and its folder is gone.)
-    for sig, when in ((signal.SIGTERM, "armadad.sock"), (signal.SIGKILL, "people.log")):
+    for sig, when in ((signal.SIGTERM, "sock"), (signal.SIGKILL, "people.log")):
         work_in, run = lint_in("t" if sig == signal.SIGTERM else "k", ["Armada's Hosts"])
-        # (Three minutes of the lint's and its children's own time at most, as long again as
-        # they were held, two minutes of that at most.)
-        bound, ready, running = Deadline(180, 120, run.pid), False, []
-        while not ready and run.poll() is None and not bound.reached(*children_of(run.pid)):
-            ready = bool(glob.glob(os.path.join(glob.escape(work_in), "olo-live-lint-*", "home*", ".armada-lint", when)))
-            if ready and sig == signal.SIGKILL:
-                # (Its agents' runs and its people, there to be ended: a second for them.)
-                for _ in range(10):
-                    running = [cmd for _, cmd in left(work_in)[0] if "/src/website/.armada-lint/" in cmd or "armada-people" in cmd]
-                    if any("armada-people" in c for c in running) and any("/src/website/.armada-lint/" in c for c in running):
-                        break
-                    time.sleep(0.1)
+        bound, ready, runs = Deadline(180, 120, run.pid), False, 0
+        while run.poll() is None and not bound.reached(*children_of(run.pid)):
+            marker = next(glob.iglob(os.path.join(glob.escape(work_in), "olo-live-lint-*", "home*", ".armada-lint", when)), None)
+            if marker and sig == signal.SIGTERM:
+                # A long HOME puts the socket elsewhere. The seed records its path before binding.
+                try:
+                    with open(marker) as f:
+                        ready = os.path.exists(f.read().strip())
+                except OSError:
+                    pass
+            elif marker:
+                # A private desktop's path can fill the first 100 characters by itself.
+                commands = [cmd for _, cmd in run_procs(work_in.encode(), limit=None)]
+                runs = sum(cmd.startswith("/bin/sh ") and "/src/website/.armada-lint/" in cmd for cmd in commands)
+                ready = runs > 0 and any("armada-people" in cmd for cmd in commands)
+            if ready:
+                break
             time.sleep(0.1)
         run.send_signal(sig)
         try:
@@ -3457,9 +3462,8 @@ def looks_self_test(scratch, missing):
             run.kill()
             run.communicate()
         after = gone_within(work_in, 90)
-        runs = sum("/src/website/.armada-lint/" in c for c in running)
         checks.append((f"a lint stopped by {sig.name} while it seeds ({'its daemon up' if sig == signal.SIGTERM else f'its people made, {runs} agents running'}): {'reached' if ready else 'never reached that'}, exit {run.returncode}, left {after}",
-                       ready and run.returncode in (128 + sig, -sig) and after == ([], []) and (sig == signal.SIGTERM or (runs > 0 and any("armada-people" in c for c in running)))))
+                       ready and run.returncode in (128 + sig, -sig) and after == ([], [])))
     # (Stopped by SIGINT with apps still to start, one at a time, each seed's daemon held:
     # nothing started after the stop, its end held 20 s (UI_LINT_STOP_HOLD) for the next to
     # have started had anything gone on.)
@@ -3527,13 +3531,13 @@ def looks_self_test(scratch, missing):
                 "if sys.argv[1:2] != ['daemon']:\n    os.execv(real, [real, *sys.argv[1:]])\n"
                 "ctypes.CDLL(None).prctl(4, 0, 0, 0, 0)\n"
                 "print('a stand-in daemon, listening, then ended by SIGSEGV', flush=True)\n"
-                "crashes = os.path.join(os.environ['HOME'], '.local/state/olo/crashes')\n"
+                "crashes = os.path.join(os.environ['XDG_STATE_HOME'], 'olo/crashes')\n"
                 "os.makedirs(crashes, exist_ok=True)\n"
                 "open(os.path.join(crashes, f'olo-armadad-{os.getpid()}-1.json'), 'w').write('{\"kind\":\"signal\",\"signal\":\"SIGSEGV\"}\\n')\n"
                 "s = socket.socket(socket.AF_UNIX)\ns.bind(os.environ['OLO_ARMADA_SOCK'])\ns.listen()\n"
                 "time.sleep(0.5)\nos.kill(os.getpid(), signal.SIGSEGV)\n")
     os.chmod(os.path.join(dying_bin, "olo-armadad"), 0o755)
-    work_in, run = lint_in("v", ["Armada's Hosts"], {"CARGO_TARGET_DIR": dying})
+    work_in, run = lint_in("v", ["Armada's Hosts"], {"CARGO_TARGET_DIR": dying, "XDG_STATE_HOME": os.path.join(scratch, "segv-state")})
     out = run.communicate(timeout=300)[0].splitlines()
     line = next((l for l in out if l.startswith("Armada's Hosts: not linted: its daemon wasn't seeded (tools/dev/armada-lint seed, exit 1)")), "")
     said = re.search(r"; its daemon \(pid (\d+)\) had been ended by SIGSEGV; its crash report: (\S+/olo-armadad-\1-1\.json); its daemon's log kept in (\S+)$", line)
@@ -3543,41 +3547,27 @@ def looks_self_test(scratch, missing):
     checks.append((f"a seed whose daemon is ended by SIGSEGV mid-seed: {line or out[-4:]}, kept {kept}, exit {run.returncode}, left {after}",
                    said is not None and {"daemon.log", f"olo-armadad-{said[1]}-1.json", "seed.txt"} <= set(kept or []) and "ended by SIGSEGV" in log
                    and run.returncode == 1 and after == ([], [])))
-    # (An app that can't reach the daemon it was seeded with, a stand-in's that ends it as
-    # `armada-lint end` would (its agents stopped, its jobs cancelled) once the seed that
-    # started it has ended: the entry not linted, in the app's words, never its "Can't
-    # Reach" page linted under its name.)
+    # Give only the app a missing socket from its first call. Ending the daemon after
+    # seeding could let the app connect first, then keep trying to reconnect.
     gone = os.path.join(scratch, "target-gone")
     gone_bin = os.path.join(gone, PROFILE)
     os.makedirs(gone_bin)
     for f in os.listdir(os.path.join(TARGET, PROFILE)):
-        if f != "olo-armadad":
+        if f != "olo-armada":
             os.symlink(os.path.join(TARGET, PROFILE, f), os.path.join(gone_bin, f))
-    with open(os.path.join(gone_bin, "olo-armadad"), "w") as f:
-        f.write("#!/usr/bin/python3 -I\n# A daemon ended once the seed that started it has (ui-lint's self-test); its other commands (a\n"
-                "# bridge) the daemon's own.\nimport os, select, signal, subprocess, sys\n"
-                f"real = {os.path.join(TARGET, PROFILE, 'olo-armadad')!r}\n"
-                "if sys.argv[1:2] != ['daemon']:\n    os.execv(real, [real, *sys.argv[1:]])\n"
-                "seed = os.pidfd_open(os.getppid())\n"
-                "daemon = subprocess.Popen([real, *sys.argv[1:]])\n"
-                "gone = os.pidfd_open(daemon.pid)\n"
-                "def end(*_):\n"
-                "    # (No Popen here: its wait's lock is the main wait's, held as this runs.)\n"
-                "    for s in (signal.SIGCONT, signal.SIGTERM):\n"
-                "        try:\n            signal.pidfd_send_signal(gone, s)\n        except ProcessLookupError:\n            pass\n"
-                "    select.select([gone], [], [], 30)\n    os._exit(0)\n"
-                "signal.signal(signal.SIGTERM, end)\n"
-                "select.select([seed], [], [])\n"
-                f"subprocess.run([{os.path.join(ROOT, 'tools/dev/armada-lint')!r}, 'end', str(daemon.pid)], env={{**os.environ, 'ARMADA_BIN': os.path.dirname(sys.argv[0])}})\n"
-                "daemon.wait()\n"
-                "while True:\n    signal.pause()\n")
-    os.chmod(os.path.join(gone_bin, "olo-armadad"), 0o755)
+    with open(os.path.join(gone_bin, "olo-armada"), "w") as f:
+        f.write("#!/usr/bin/python3 -I\n"
+                "import os, sys\n"
+                f"real = {os.path.join(TARGET, PROFILE, 'olo-armada')!r}\n"
+                "os.environ['OLO_ARMADA_SOCK'] = os.path.join(os.path.dirname(os.environ['OLO_ARMADA_SOCK']), 'missing.sock')\n"
+                "os.execv(real, [real, *sys.argv[1:]])\n")
+    os.chmod(os.path.join(gone_bin, "olo-armada"), 0o755)
     work_in, run = lint_in("g", ["Armada's Fleet"], {"CARGO_TARGET_DIR": gone})
     out = run.communicate(timeout=300)[0].splitlines()
     line = next((l for l in out if l.startswith("Armada's Fleet: not linted: Olo Agent Armada can't reach its daemon: ")), None)
     after = gone_within(work_in, 60)
     checks.append((f"an app that can't reach its seeded daemon: {line or out[-4:]}, exit {run.returncode}, left {after}",
-                   line is not None and "armadad.sock" in line and run.returncode == 1 and after == ([], [])))
+                   line is not None and "missing.sock" in line and run.returncode == 1 and after == ([], [])))
     # (A seeded daemon that answers nothing for 45 s once its seed has ended, a stand-in's
     # that stops it (as a host whose processors are all taken holds one at the lint's idle
     # priority): the app gives up by its own clock, 30 s, while its daemon lives; Try Again

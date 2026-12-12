@@ -13,6 +13,14 @@ Each note: what to do, then why (what happened), then how to apply it.
 
 ## Running and testing
 
+- **Use a short private path for the layout lint's self-test.** With
+  `TSESSION_DIR="$TMPDIR/u"`, the nested sound sockets fit here. Four
+  more bytes put one past the 107-byte limit. Read the daemon's socket
+  path from `.armada-lint/sock` and match an agent against its full
+  command. The home alone can fill the 100 characters shown in reports.
+  To test a failed first connection, give the app a missing socket
+  before it starts. If it reaches the daemon before the fixture stops
+  it, Armada reconnects automatically and the test sees a different page.
 - **Check the fallback in the Style menu.** When a saved style is
   missing, Preferences checks the style Terminal uses in its place.
   Choosing that checked item must save it. Use `notify_reselect(true)`

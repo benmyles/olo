@@ -48276,8 +48276,9 @@ daemon is held in the kernel at its start (a stand-in whose vfork waits
 on a pipe nobody writes: the entry not linted, its line saying where,
 and that it was held past the ceiling),
 a seed whose `oa` fails (a stand-in's that refuses the board: not
-seeded, in oa's words), an app that can't reach its seeded daemon (a
-stand-in's ended with its seed: not linted, in the app's words), one
+seeded, in oa's words), an app that can't reach its seeded daemon
+(only the app gets a missing socket, so the lint must report the
+app's connection error and skip Fleet), one
 whose daemon answers nothing for 45 s (a stand-in's stopped: Try Again
 pressed once, linted, said), a lint stopped by SIGTERM while it seeds
 and killed once its people and its agents' runs are up, and one stopped
