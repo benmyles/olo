@@ -1014,6 +1014,13 @@ fn estimate(settings: &Settings, cols: usize, rows: usize) -> (u32, u32) {
     ((cols as f32 * cell_w + 2.0 * view::PAD.0).ceil() as u32 + w, (rows as f32 * cell_h + 2.0 * view::PAD.1).ceil() as u32 + h)
 }
 
+/// Compare with the field as it opened. A program can change its title
+/// while Rename Tab is open without turning the old title into a name.
+fn tab_name(typed: &str, initial: &str, named: bool) -> Option<String> {
+    let name = typed.trim();
+    (!name.is_empty() && (named || name != initial.trim())).then(|| name.to_owned())
+}
+
 /// What an upgraded Terminal gets from its previous self, and what the
 /// next Terminal starts with (`layout_path`): which shells were in each
 /// window, and where (olo-termd has the rest, or keeps it when the
@@ -2280,16 +2287,15 @@ impl Terminal {
     /// Clearing the name lets the program set the title again.
     pub(crate) fn tab_name_done(&mut self, cx: &mut Cx, window: WindowId, ok: bool) {
         let Some(Win::RenameTab { shell, initial, .. }) = self.windows.remove(&window) else { return };
-        let name = cx.field_text(window).trim().to_owned();
+        let name = cx.field_text(window);
         cx.close_window(window);
         if !ok {
             return;
         }
         let Some((win, i)) = self.find_shell(shell) else { return };
         let Some(Win::Term(t)) = self.windows.get_mut(&win) else { return };
-        // The program may have changed its title while the dialog was open.
         let tab = &mut t.tabs[i];
-        tab.own_title = (!name.is_empty() && (tab.own_title.is_some() || name != initial.trim())).then_some(name);
+        tab.own_title = tab_name(&name, &initial, tab.own_title.is_some());
         tracing::info!(shell, own = tab.own_title.is_some(), "tab renamed");
         retitle(cx, win, t);
         cx.redraw(win);
@@ -4141,6 +4147,34 @@ fn tile_groups_toggled(chosen: &[String], all: &[String], name: &str) -> Vec<Str
         out.clear();
     }
     out
+}
+
+#[cfg(test)]
+mod tab_name_tests {
+    use super::{Saved, tab_name};
+
+    #[test]
+    fn only_a_chosen_name_overrides_the_program() {
+        // The program moved from build to test while the field was open.
+        assert_eq!(tab_name("build", "build", false).as_deref().unwrap_or("test"), "test");
+        assert_eq!(tab_name("build", "build", true).as_deref(), Some("build"));
+        assert_eq!(tab_name("deploy", "build", false).as_deref(), Some("deploy"));
+        assert_eq!(tab_name("", "deploy", true), None);
+        assert_eq!(tab_name("  logs  ", "deploy", true).as_deref(), Some("logs"));
+    }
+
+    #[test]
+    fn saved_names_stay_with_their_shells_across_an_upgrade() {
+        let old = r#"{"windows":[{"shell":2,"tabs":[1,2,3],"active":1,"size":[800,480]}]}"#;
+        let mut layout: Saved = serde_json::from_str(old).unwrap();
+        assert!(layout.windows[0].own_titles.is_empty());
+        layout.windows[0].own_titles = vec![Some("Build".into()), None, Some("Logs".into())];
+        let saved = serde_json::to_string(&layout).unwrap();
+        let restored: Saved = serde_json::from_str(&saved).unwrap();
+        let window = &restored.windows[0];
+        let names: Vec<_> = window.tabs.iter().copied().zip(window.own_titles.iter().map(Option::as_deref)).collect();
+        assert_eq!(names, [(1, Some("Build")), (2, None), (3, Some("Logs"))]);
+    }
 }
 
 #[cfg(test)]

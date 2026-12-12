@@ -38,15 +38,6 @@ def fixture(path):
             channel.sendall(line)
 
 
-def until(what, condition):
-    end = time.monotonic() + GUARD
-    while time.monotonic() < end:
-        value = condition()
-        if value:
-            return value
-    raise TimeoutError(f"Hit the hang guard waiting for {what}")
-
-
 def ask(path, request):
     with socket.socket(socket.AF_UNIX) as s:
         s.settimeout(GUARD)
@@ -74,9 +65,36 @@ def check(base, listener):
         return subprocess.check_output(["/usr/bin/python3", "-I", ROOT / "tools/dev/tsession",
                                         command, "t", *map(str, args)], env=env, text=True, timeout=GUARD)
 
-    def window(title):
+    def until(what, condition):
+        # Subscribe before the first snapshot so a title change cannot
+        # slip between checking the windows and waiting for a change.
+        # A window can finish settling on a paint with no title change.
+        end = time.monotonic() + GUARD
+        with socket.socket(socket.AF_UNIX) as events:
+            events.settimeout(GUARD)
+            events.connect(server)
+            events.sendall(b'{"type":"subscribe_to","events":["windows","painted"]}\n')
+            with events.makefile() as replies:
+                if json.loads(replies.readline())["type"] != "ok":
+                    raise RuntimeError("Could not subscribe to window changes")
+                while True:
+                    value = condition()
+                    if value:
+                        return value
+                    remaining = end - time.monotonic()
+                    if remaining <= 0:
+                        break
+                    events.settimeout(remaining)
+                    try:
+                        if not replies.readline():
+                            raise EOFError("The desktop closed the subscription")
+                    except TimeoutError:
+                        break
+        raise TimeoutError(f"Hit the hang guard waiting for {what}")
+
+    def window(title, *, settled=True):
         return next((w for w in ask(server, {"type": "list_windows"})["windows"]
-                     if w.get("pid") == pid and w["title"] == title and not w.get("settling")), None)
+                     if w.get("pid") == pid and w["title"] == title and (not settled or not w.get("settling"))), None)
 
     def rename():
         item = next(e for e in ask(menu, {"menus": True})["entries"]
@@ -87,7 +105,7 @@ def check(base, listener):
 
     def submit():
         ts("key", 28)
-        until("the dialog closing", lambda: not window("Rename Tab"))
+        until("the dialog closing", lambda: not window("Rename Tab", settled=False))
 
     def title(text):
         channel.sendall(text.encode() + b"\n")
