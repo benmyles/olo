@@ -31,7 +31,7 @@ pub enum Page {
 /// Every page of the pane, one size (nothing moves from one section to
 /// the next): as wide as Coding Agents' notes read well at, as tall as
 /// its tallest (Appearance, including the installed font selector).
-pub const SIZE: (u32, u32) = (600, 564);
+pub const SIZE: (u32, u32) = (600, 570);
 
 pub fn ui(ui: &mut Ui, page: Page) {
     // (What they say of each setting in the small size, on its 15-point
