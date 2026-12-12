@@ -41823,6 +41823,13 @@ Seen on Codex 0.174 against `tools/dev/mock-openai` and on Antigravity
   is news, its first turn perhaps answered before the conversation was
   found (Antigravity's first answer within one look, live: told
   nothing, a lead's `oa wait` waited its whole time).
+  At an in-place update the daemon passes on an open Codex turn it
+  saw begin, keyed by terminal ID in `handoff-v2.json`. The next build
+  resumes at the same byte in the same rollout before reading the
+  terminal. A prompt during a tool call can look idle. The turn stays
+  open until Codex completes or aborts it, even if a job it started
+  keeps running. A new terminal or a build that handed over no open
+  turn gets the usual first read of history.
 - **Codex's hooks, on from its first start** (ARMADA-HOST-21, Ben's H1):
   `-c hooks.<Event>=…` running the daemon's own program by its path,
   `'…/olo-armadad' hook codex <Event>`, as Claude Code's (by name on its

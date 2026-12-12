@@ -270,10 +270,43 @@ pub struct TurnRecord {
 /// into memory and parsed every line, at every start.
 pub const RECORD_LOOK_BYTES: u64 = 4 << 20;
 
+/// Where the watcher left an open Codex turn at exec. No transcript
+/// text is needed. A long line may still be passing under the reader.
+#[derive(serde::Serialize, serde::Deserialize)]
+pub struct OpenCodexTurn {
+    path: PathBuf,
+    turn: String,
+    read_to: u64,
+    passing: bool,
+}
+
+impl OpenCodexTurn {
+    /// Resume only the rollout the agent already names in its own record.
+    pub(crate) fn resume(self, path: &Path) -> Option<TurnRecord> {
+        (path == self.path).then(|| TurnRecord {
+            path: path.to_owned(),
+            under_way: Some(self.turn),
+            begun_seen: true,
+            read_to: self.read_to,
+            passing: self.passing,
+            look_bytes: RECORD_LOOK_BYTES,
+            ..TurnRecord::default()
+        })
+    }
+}
+
 impl TurnRecord {
     /// `cli`'s record at `path`; none for a harness whose record isn't read so.
     pub fn of(cli: CliKind, path: PathBuf) -> Option<TurnRecord> {
         matches!(cli, CliKind::Codex | CliKind::Antigravity).then(|| TurnRecord { path, agy: cli == CliKind::Antigravity, look_bytes: RECORD_LOOK_BYTES, ..TurnRecord::default() })
+    }
+
+    /// An unfinished turn from the history of an earlier run stays history.
+    pub(crate) fn open_codex_turn(&self) -> Option<OpenCodexTurn> {
+        if self.agy || !self.begun_seen {
+            return None;
+        }
+        Some(OpenCodexTurn { turn: self.under_way.clone()?, path: self.path.clone(), read_to: self.read_to, passing: self.passing })
     }
 
     /// Reads on from where the last look ended, at most [`Self::look_bytes`] of it: how

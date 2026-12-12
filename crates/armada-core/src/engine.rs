@@ -263,6 +263,9 @@ impl AgentViewers {
     }
 }
 
+/// Open Codex turns by terminal ID. A restart gives the agent a new terminal.
+pub type CodexTurns = HashMap<String, crate::harness::OpenCodexTurn>;
+
 /// Live runtime engine behind `olo-armadad`.
 pub struct ArmadaEngine {
     pub db: Arc<Db>,
@@ -1549,6 +1552,40 @@ impl ArmadaEngine {
             (b, k) => format!("typed {b} byte{} and pressed {k} key{}", if b == 1 { "" } else { "s" }, if k == 1 { "" } else { "s" }),
         };
         let _ = self.emit(&job.tree_id, None, job.requested_by.as_deref(), EventKind::JobInput, format!("{by} {what} at job `{}`’s terminal", job.name), said, None);
+    }
+
+    /// Only turns this run saw begin. Release the shared lock before
+    /// waiting for a watcher that may be reading a large rollout.
+    pub fn open_codex_turns(&self) -> CodexTurns {
+        let mut turns = CodexTurns::new();
+        for session in self.ptys.all() {
+            let key = (session.tree_id.clone(), session.handle.clone());
+            let record = self.runs.lock().unwrap_or_else(|e| e.into_inner()).get(&key).and_then(|m| m.turn_record.as_ref().map(|(_, r)| Arc::clone(r)));
+            if let Some(record) = record
+                && let Some(turn) = record.lock().unwrap_or_else(|e| e.into_inner()).open_codex_turn()
+            {
+                turns.insert(session.pty_id.clone(), turn);
+            }
+        }
+        turns
+    }
+
+    /// Install the reader before the terminal becomes visible to the watcher.
+    /// The first screen it sees may be a prompt in the middle of a tool call.
+    pub fn take_up_codex_turns(&self, entries: &[olo_armada_pty::HandoffEntry], mut turns: CodexTurns) {
+        for entry in entries {
+            if let Some(turn) = turns.remove(&entry.pty_id)
+                && let Ok(agent) = self.db.get_agent(&entry.tree_id, &entry.handle)
+                && agent.manifest.cli == CliKind::Codex
+                && let Some(path) = agent.lineage.transcript_path.as_deref()
+                && let Some(record) = turn.resume(std::path::Path::new(path))
+            {
+                let key = (entry.tree_id.clone(), entry.handle.clone());
+                let mut marks = RunMarks::taken_up(&agent);
+                marks.turn_record = Some((record.path.clone(), Arc::new(Mutex::new(record))));
+                self.runs.lock().unwrap_or_else(|e| e.into_inner()).insert(key, marks);
+            }
+        }
     }
 
     /// The terminals the build that ran before handed over (a daemon updated in place) are

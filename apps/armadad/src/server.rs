@@ -413,6 +413,7 @@ pub fn run_daemon(state_dir: PathBuf, sock_path: PathBuf) -> Result<(), String> 
     // a folder every agent's sandbox hid, while there were sandboxes.)
 
     if !taken.terminals.is_empty() {
+        engine.take_up_codex_turns(&taken.terminals, taken.codex_turns);
         // SAFETY: entries came from our previous process right before exec.
         let adopted = unsafe { engine.adopt_handoff(&taken.terminals) };
         tracing::info!(adopted, "adopted inherited PTYs after SIGURG hot-upgrade");

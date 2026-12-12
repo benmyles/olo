@@ -290,6 +290,93 @@ done < steps
     }
 }
 
+/// A Codex prompt can look idle during a tool call. The new build must
+/// remember the turn it saw start, and let it end while a job still runs.
+#[test]
+fn an_open_codex_turn_stays_working_across_an_update() {
+    use std::io::Write as _;
+    use std::os::unix::fs::PermissionsExt as _;
+    use olo_armada_proto::ResponseData;
+
+    let mut daemon = Daemon::start("turn", false);
+    daemon.in_project();
+    let dir = daemon.dir.clone();
+    let codex = daemon.home.join(".local/bin/codex");
+    std::fs::create_dir_all(codex.parent().unwrap()).unwrap();
+    std::fs::write(dir.join("prompt"), include_str!("../../../crates/agent-screen/tests/fixtures/codex-0.174.0-at-prompt.txt")).unwrap();
+    std::fs::write(&codex, r#"#!/bin/sh
+set -e
+if [ "$2" = --version ]; then echo 'codex-cli 0.174.0'; exit; fi
+id=0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5e
+folder=$CODEX_HOME/sessions/2026/12/09
+mkdir -p "$folder"
+log=$folder/rollout-2026-12-09T01-00-17-$id.jsonl
+exec 4>"$log"
+printf '{"type":"session_meta","payload":{"id":"%s","cwd":"%s"}}\n' "$id" "$PWD" >&4
+cat prompt
+exec 3<steps
+read -r step <&3
+echo '{"type":"event_msg","payload":{"type":"task_started","turn_id":"one"}}' >&4
+printf '{"hook_event_name":"SessionStart","source":"startup","session_id":"%s","transcript_path":"%s"}\n' "$id" "$log" | oa hook codex >/dev/null
+oa job run t child -- sh -c 'touch ready; read line < gate' | awk 'NR==1 {print $2}' > job
+read -r step <&3
+printf '\033[40;55H37%% ctx'
+read -r step <&3
+oa status-note t sam checking > note
+echo '{"type":"event_msg","payload":{"type":"task_complete","turn_id":"one","last_agent_message":"Tests finished."}}' >&4
+read -r step <&3
+printf '\033[40;55H54%% ctx'
+read -r step <&3
+"#).unwrap();
+    std::fs::set_permissions(codex, std::fs::Permissions::from_mode(0o700)).unwrap();
+    assert!(Command::new("mkfifo").current_dir(&dir).args(["gate", "steps"]).status().unwrap().success());
+    let mut steps = std::fs::OpenOptions::new().read(true).write(true).open(dir.join("steps")).unwrap();
+    let mut agent = AgentManifest::minimal("t", "sam", CliKind::Codex, dir.to_str().unwrap());
+    agent.env.insert("PATH".into(), format!("{}:/usr/bin:/bin", dir.join("bin").display()));
+    agent.env.insert("CODEX_HOME".into(), daemon.home.join(".codex").to_string_lossy().into_owned());
+    agent.policy.allow_token_pool = false;
+    let made = daemon.ask(Request::AgentUpsert { manifest: agent, start_now: true }).unwrap();
+    assert!(made.ok, "{made:?}");
+
+    let wait = |daemon: &Daemon, what: &str, ready: &dyn Fn(&olo_armada_proto::AgentView) -> bool| {
+        let hang_guard = Instant::now() + Duration::from_secs(75);
+        loop {
+            let reply = daemon.ask(Request::AgentList { tree_id: Some("t".into()), tag: None, include_screens: false }).unwrap();
+            let Some(ResponseData::Agents(agents)) = reply.data else { panic!("{reply:?}") };
+            if ready(&agents[0]) {
+                break;
+            }
+            assert!(Instant::now() < hang_guard, "{what}: {agents:?}");
+            std::thread::sleep(Duration::from_millis(25));
+        }
+    };
+    wait(&daemon, "prompt", &|a| a.state.short_label() == "idle");
+    writeln!(steps, "begin").unwrap();
+    wait(&daemon, "turn and job", &|a| a.state.short_label() == "working" && dir.join("ready").exists());
+    daemon.hand_over();
+    // The new percentage proves the new daemon has read the idle-looking screen.
+    writeln!(steps, "draw").unwrap();
+    wait(&daemon, "new screen", &|a| a.usage.context_pct == 37.0);
+    writeln!(steps, "finish").unwrap();
+    wait(&daemon, "reply", &|a| a.state.short_label() == "idle" && a.last_message.as_deref() == Some("Tests finished."));
+    let note = std::fs::read_to_string(dir.join("note")).unwrap();
+    assert!(note.contains("state=working"), "{note}");
+    let id = std::fs::read_to_string(dir.join("job")).unwrap();
+    assert_eq!(shown(&daemon, id.trim()).status, olo_armada_proto::JobStatus::Running);
+
+    daemon.hand_over();
+    writeln!(steps, "draw again").unwrap();
+    wait(&daemon, "screen after the second update", &|a| {
+        if a.usage.context_pct != 54.0 {
+            return false;
+        }
+        assert_eq!(a.state.short_label(), "idle");
+        assert_eq!(a.last_message.as_deref(), Some("Tests finished."));
+        true
+    });
+    assert_eq!(shown(&daemon, id.trim()).status, olo_armada_proto::JobStatus::Running);
+}
+
 /// Both readers are following before exec. Their job must keep streaming
 /// while it runs, even with a terminal line half drawn at the update.
 #[test]
