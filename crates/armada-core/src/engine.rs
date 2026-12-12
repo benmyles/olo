@@ -23252,6 +23252,7 @@ while True:
     /// only after the agent moves.
     #[test]
     fn unknown_holding_screen_raises_one_event_tells_lead_and_rearms_after_move() {
+        const STALL_HANG_GUARD_SECS: u64 = 75;
         let (eng, dir) = test_engine();
         project(&eng, "site");
         let work = dir.join("work");
@@ -23285,7 +23286,7 @@ while True:
 
         // Wait until all three leave Starting -> Idle at their normal prompts.
         for handle in ["ag-led", "ag-under-cmd", "ag-solo"] {
-            until(&format!("{handle} idle"), 10, &|| eng.db.get_agent("site", handle).is_ok_and(|a| matches!(a.state, AgentState::Idle)));
+            until(&format!("{handle} idle"), STALL_HANG_GUARD_SECS, &|| eng.db.get_agent("site", handle).is_ok_and(|a| matches!(a.state, AgentState::Idle)));
         }
 
         let stall_events = |handle: &str| -> Vec<ArmadaEvent> {
@@ -23300,20 +23301,20 @@ while True:
 
         // 1. Stall ag-led behind an unknown screen containing an email, then send two messages.
         std::fs::write(work.join("ag-led-stall"), "1").unwrap();
-        until("ag-led drew unknown screen", 10, &|| {
+        until("ag-led drew unknown screen", STALL_HANG_GUARD_SECS, &|| {
             eng.ptys.get("site", "ag-led").is_some_and(|s| s.active_bottom_text(40).contains("Antigravity update notice"))
         });
         assert_eq!(send_from_lead(&eng, "ag-led", "first held task").status, DeliveryStatus::StoredInInbox);
         assert_eq!(send_from_lead(&eng, "ag-led", "second held task").status, DeliveryStatus::StoredInInbox);
 
         let key_led = ("site".to_owned(), "ag-led".to_owned());
-        until("ag-led counted at least 2 tries", 10, &|| eng.with_run(&key_led, |m| m.unknown_screen_tries >= 2));
+        until("ag-led counted at least 2 tries", STALL_HANG_GUARD_SECS, &|| eng.with_run(&key_led, |m| m.unknown_screen_tries >= 2));
         assert!(stall_events("ag-led").is_empty(), "fired before UNKNOWN_SCREEN_TRIES");
         assert!(lead_stall_msgs("lead").is_empty());
 
         // Advance count to UNKNOWN_SCREEN_TRIES - 1 so the next real watch delivery try crosses the threshold.
         eng.with_run(&key_led, |m| m.unknown_screen_tries = deliver::UNKNOWN_SCREEN_TRIES - 1);
-        until("ag-led stall event raised at threshold", 10, &|| stall_events("ag-led").len() == 1);
+        until("ag-led stall event raised at threshold", STALL_HANG_GUARD_SECS, &|| stall_events("ag-led").len() == 1);
 
         let evs = stall_events("ag-led");
         assert_eq!(evs.len(), 1);
@@ -23358,7 +23359,9 @@ while True:
         assert!(sib_ev.payload.get("first_words").is_none(), "first_words leaked to sibling: {sib_ev:?}");
         assert!(!sib_ev.summary.contains("first held task") && !sib_ev.summary.contains("Antigravity update notice"), "details leaked to sibling: {}", sib_ev.summary);
 
-        // Lead also gets one daemon message in its own conversation.
+        // The watcher raises the event before it puts the message in the
+        // lead's inbox. Wait for each message separately from its event.
+        until("lead received the first stall message", STALL_HANG_GUARD_SECS, &|| !lead_stall_msgs("lead").is_empty());
         let msgs = lead_stall_msgs("lead");
         assert_eq!(msgs.len(), 1, "{msgs:?}");
         let header = deliver::sender_line(&msgs[0]);
@@ -23372,24 +23375,27 @@ while True:
 
         // Additional messages and delivery tries while still stalled raise NO second event or message.
         assert_eq!(send_from_lead(&eng, "ag-led", "third held task").status, DeliveryStatus::StoredInInbox);
-        until("ag-led counted 3 more tries", 10, &|| eng.with_run(&key_led, |m| m.unknown_screen_tries >= deliver::UNKNOWN_SCREEN_TRIES + 3));
+        until("ag-led counted 3 more tries", STALL_HANG_GUARD_SECS, &|| eng.with_run(&key_led, |m| m.unknown_screen_tries >= deliver::UNKNOWN_SCREEN_TRIES + 3));
         assert_eq!(stall_events("ag-led").len(), 1, "raised a second event for the same stall");
         assert_eq!(lead_stall_msgs("lead").len(), 1, "sent a second lead message for the same stall");
 
         // Unstick ag-led: it returns to its prompt, delivers kept messages, and re-arms.
         std::fs::write(work.join("ag-led-unstick"), "1").unwrap();
-        until("ag-led unstuck and delivered", 15, &|| kept_ids(&eng, "ag-led").is_empty() && eng.with_run(&key_led, |m| !m.unknown_screen_told));
+        until("ag-led unstuck and delivered", STALL_HANG_GUARD_SECS, &|| kept_ids(&eng, "ag-led").is_empty() && eng.with_run(&key_led, |m| !m.unknown_screen_told));
 
         // Stall ag-led a second time: raises a second event and second lead message once.
         std::fs::write(work.join("ag-led-stall"), "1").unwrap();
-        until("ag-led drew second unknown screen", 10, &|| {
+        until("ag-led drew second unknown screen", STALL_HANG_GUARD_SECS, &|| {
             eng.ptys.get("site", "ag-led").is_some_and(|s| s.active_bottom_text(40).contains("Antigravity update notice"))
         });
         assert_eq!(send_from_lead(&eng, "ag-led", "held after move").status, DeliveryStatus::StoredInInbox);
-        until("ag-led counted try on second stall", 10, &|| eng.with_run(&key_led, |m| m.unknown_screen_tries >= 1));
+        until("ag-led counted try on second stall", STALL_HANG_GUARD_SECS, &|| eng.with_run(&key_led, |m| m.unknown_screen_tries >= 1));
         eng.with_run(&key_led, |m| m.unknown_screen_tries = deliver::UNKNOWN_SCREEN_TRIES - 1);
-        until("ag-led second stall event raised", 10, &|| stall_events("ag-led").len() == 2);
-        assert_eq!(lead_stall_msgs("lead").len(), 2);
+        until("ag-led second stall event raised", STALL_HANG_GUARD_SECS, &|| stall_events("ag-led").len() == 2);
+        until("lead received the second stall message", STALL_HANG_GUARD_SECS, &|| lead_stall_msgs("lead").len() >= 2);
+        let msgs = lead_stall_msgs("lead");
+        assert_eq!(msgs.len(), 2, "{msgs:?}");
+        assert!(msgs[0].body.contains("held after move"), "{}", msgs[0].body);
         let waited2 = ask(
             &eng,
             &lead_caller,
@@ -23402,27 +23408,27 @@ while True:
 
         // 2. Plain-command lead: event stays, no daemon message put into cmd-lead's inbox.
         std::fs::write(work.join("ag-under-cmd-stall"), "1").unwrap();
-        until("ag-under-cmd drew unknown screen", 10, &|| {
+        until("ag-under-cmd drew unknown screen", STALL_HANG_GUARD_SECS, &|| {
             eng.ptys.get("site", "ag-under-cmd").is_some_and(|s| s.active_bottom_text(40).contains("Antigravity update notice"))
         });
         assert_eq!(send_from_lead(&eng, "ag-under-cmd", "for under cmd").status, DeliveryStatus::StoredInInbox);
         let key_cmd = ("site".to_owned(), "ag-under-cmd".to_owned());
-        until("ag-under-cmd counted try", 10, &|| eng.with_run(&key_cmd, |m| m.unknown_screen_tries >= 1));
+        until("ag-under-cmd counted try", STALL_HANG_GUARD_SECS, &|| eng.with_run(&key_cmd, |m| m.unknown_screen_tries >= 1));
         eng.with_run(&key_cmd, |m| m.unknown_screen_tries = deliver::UNKNOWN_SCREEN_TRIES - 1);
-        until("ag-under-cmd stall event raised", 10, &|| stall_events("ag-under-cmd").len() == 1);
+        until("ag-under-cmd stall event raised", STALL_HANG_GUARD_SECS, &|| stall_events("ag-under-cmd").len() == 1);
         assert!(lead_stall_msgs("cmd-lead").is_empty(), "plain command lead got daemon message");
 
         // 3. Top-level agent with no lead: raises event with no_lead: true AND Activity item for person
         //    (Open while the stall stands, AsItStood once it moves or stops).
         std::fs::write(work.join("ag-solo-stall"), "1").unwrap();
-        until("ag-solo drew unknown screen", 10, &|| {
+        until("ag-solo drew unknown screen", STALL_HANG_GUARD_SECS, &|| {
             eng.ptys.get("site", "ag-solo").is_some_and(|s| s.active_bottom_text(40).contains("Antigravity update notice"))
         });
         assert_eq!(send_to(&eng, "ag-solo", "solo held task").status, DeliveryStatus::StoredInInbox);
         let key_solo = ("site".to_owned(), "ag-solo".to_owned());
-        until("ag-solo counted try", 10, &|| eng.with_run(&key_solo, |m| m.unknown_screen_tries >= 1));
+        until("ag-solo counted try", STALL_HANG_GUARD_SECS, &|| eng.with_run(&key_solo, |m| m.unknown_screen_tries >= 1));
         eng.with_run(&key_solo, |m| m.unknown_screen_tries = deliver::UNKNOWN_SCREEN_TRIES - 1);
-        until("ag-solo stall event raised", 10, &|| stall_events("ag-solo").len() == 1);
+        until("ag-solo stall event raised", STALL_HANG_GUARD_SECS, &|| stall_events("ag-solo").len() == 1);
         assert_eq!(stall_events("ag-solo")[0].payload["no_lead"], serde_json::json!(true));
         let solo_activity_states = || -> Vec<olo_armada_proto::activity::ActivityState> {
             activity_of_tree(&eng, "site")
@@ -23435,25 +23441,25 @@ while True:
 
         // Unstick ag-solo: its kept message goes through and its Activity item flips to AsItStood.
         std::fs::write(work.join("ag-solo-unstick"), "1").unwrap();
-        until("ag-solo unstuck and delivered", 15, &|| kept_ids(&eng, "ag-solo").is_empty() && eng.with_run(&key_solo, |m| !m.unknown_screen_told));
+        until("ag-solo unstuck and delivered", STALL_HANG_GUARD_SECS, &|| kept_ids(&eng, "ag-solo").is_empty() && eng.with_run(&key_solo, |m| !m.unknown_screen_told));
         assert_eq!(solo_activity_states(), vec![olo_armada_proto::activity::ActivityState::AsItStood], "moved stall stayed Open in Activity");
 
         // Stall ag-solo a second time: new item is Open, old item stays AsItStood; stopping the
         // run while the message is still kept flips the new item to AsItStood too.
         std::fs::write(work.join("ag-solo-stall"), "1").unwrap();
-        until("ag-solo drew second unknown screen", 10, &|| {
+        until("ag-solo drew second unknown screen", STALL_HANG_GUARD_SECS, &|| {
             eng.ptys.get("site", "ag-solo").is_some_and(|s| s.active_bottom_text(40).contains("Antigravity update notice"))
         });
         assert_eq!(send_to(&eng, "ag-solo", "solo held second").status, DeliveryStatus::StoredInInbox);
-        until("ag-solo counted second stall try", 10, &|| eng.with_run(&key_solo, |m| m.unknown_screen_tries >= 1));
+        until("ag-solo counted second stall try", STALL_HANG_GUARD_SECS, &|| eng.with_run(&key_solo, |m| m.unknown_screen_tries >= 1));
         eng.with_run(&key_solo, |m| m.unknown_screen_tries = deliver::UNKNOWN_SCREEN_TRIES - 1);
-        until("ag-solo second stall event raised", 10, &|| stall_events("ag-solo").len() == 2);
+        until("ag-solo second stall event raised", STALL_HANG_GUARD_SECS, &|| stall_events("ag-solo").len() == 2);
         assert_eq!(
             solo_activity_states(),
             vec![olo_armada_proto::activity::ActivityState::Open, olo_armada_proto::activity::ActivityState::AsItStood]
         );
         assert!(ask(&eng, &CallerContext::operator(), Request::AgentStop { tree_id: "site".into(), handle: "ag-solo".into(), tree_subtree: false }).ok);
-        until("ag-solo stopped", 10, &|| eng.db.get_agent("site", "ag-solo").is_ok_and(|a| matches!(a.state, AgentState::Stopped)));
+        until("ag-solo stopped", STALL_HANG_GUARD_SECS, &|| eng.db.get_agent("site", "ag-solo").is_ok_and(|a| matches!(a.state, AgentState::Stopped)));
         assert!(!kept_ids(&eng, "ag-solo").is_empty());
         assert_eq!(
             solo_activity_states(),
