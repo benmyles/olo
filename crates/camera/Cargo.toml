@@ -7,6 +7,7 @@ license.workspace = true
 
 [dependencies]
 libc = "0.2"
+rustix = { version = "1", features = ["fs"] }
 v4l = "0.14"
 zune-jpeg = "0.4"
 zune-core = "0.4"

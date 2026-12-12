@@ -7596,6 +7596,7 @@ name = "olo-camera"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "rustix 1.1.5",
  "tempfile",
  "v4l",
  "zune-core 0.4.12",

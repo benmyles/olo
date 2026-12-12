@@ -23,14 +23,16 @@
 //! ```
 
 use std::{
-    cell::Cell,
+    cell::{Cell, OnceCell},
     collections::HashMap,
     fs::File,
     io::Read as _,
+    os::{fd::AsRawFd, unix::fs::{FileTypeExt, MetadataExt}},
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
 
+use rustix::fs::{self, Mode, OFlags, ResolveFlags};
 use v4l::{
     FourCC,
     buffer::Type,
@@ -92,6 +94,7 @@ fn fake_wanted() -> bool {
 struct Host {
     sys: PathBuf,
     dev: PathBuf,
+    devices: OnceCell<Option<File>>,
     touched: Cell<usize>,
 }
 
@@ -107,7 +110,7 @@ impl Host {
     }
 
     fn at(sys: PathBuf, dev: PathBuf) -> Host {
-        Host { sys, dev, touched: Cell::new(0) }
+        Host { sys, dev, devices: OnceCell::new(), touched: Cell::new(0) }
     }
 
     fn touch(&self) {
@@ -125,8 +128,16 @@ impl Host {
     /// [`ATTRIBUTE`] or not UTF-8.
     fn read(&self, path: &Path) -> Option<String> {
         self.touch();
+        // Open the root lazily so the stand-in never visits sysfs. A link
+        // in any component of an attribute path must fail the open itself.
+        let root = self.sys.join("devices");
+        let relative = path.strip_prefix(&root).ok()?;
+        let dir = self.devices.get_or_init(|| {
+            fs::open(&root, OFlags::PATH | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC, Mode::empty()).ok().map(File::from)
+        }).as_ref()?;
+        let fd = fs::openat2(dir, relative, OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NONBLOCK, Mode::empty(), ResolveFlags::BENEATH | ResolveFlags::NO_SYMLINKS).ok()?;
         let mut text = String::new();
-        File::open(path).ok()?.take(ATTRIBUTE as u64 + 1).read_to_string(&mut text).ok()?;
+        File::from(fd).take(ATTRIBUTE as u64 + 1).read_to_string(&mut text).ok()?;
         (text.len() <= ATTRIBUTE).then(|| text.trim().to_owned())
     }
 
@@ -138,9 +149,17 @@ impl Host {
         to.starts_with(self.sys.join(within)).then_some(to)
     }
 
-    fn open(&self, id: &str) -> Option<v4l::Device> {
+    fn open(&self, node: &Node) -> Option<v4l::Device> {
         self.touch();
-        v4l::Device::with_path(self.dev.join(id)).ok()
+        // O_PATH pins the node without starting the driver. Check the node
+        // before v4l opens it and keep the pin across that open. v4l takes
+        // a path, so use the kernel's reference to this exact descriptor.
+        let pin = File::from(fs::open(self.dev.join(&node.id), OFlags::PATH | OFlags::NOFOLLOW | OFlags::CLOEXEC, Mode::empty()).ok()?);
+        let meta = pin.metadata().ok()?;
+        if !meta.file_type().is_char_device() || meta.rdev() != node.dev {
+            return None;
+        }
+        v4l::Device::with_path(format!("/proc/self/fd/{}", pin.as_raw_fd())).ok()
     }
 }
 
@@ -229,7 +248,7 @@ fn safe(text: &str) -> String {
 /// A name as shown and printed: without control characters (those that
 /// turn text's direction too), trimmed.
 fn clean(name: &str) -> String {
-    let shown = |c: &char| !c.is_control() && !matches!(c, '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
+    let shown = |c: &char| !c.is_control() && !matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
     name.chars().filter(shown).collect::<String>().trim().to_owned()
 }
 
@@ -246,7 +265,7 @@ fn found(host: &Host) -> Vec<Found> {
     let mut found: Vec<Found> = nodes(host)
         .into_iter()
         .filter_map(|node| {
-            let device = host.open(&node.id)?;
+            let device = host.open(&node)?;
             // (The handle is the node sysfs described, not another that
             // took its place in /dev.)
             if char_device(device.handle().fd()) != Some(node.dev) {
@@ -702,14 +721,14 @@ mod tests {
         s.node("video6", 6, &s.usb("3-4", Some("A1B2 C3D4"), "00"), 0, None);
         s.node("video4", 4, &s.usb("3-2", None, "00"), 0, None);
         s.node("video8", 8, &s.usb("3-3", Some("0001"), "02"), 0, None);
-        s.node("video10", 10, &s.usb("3-5", None, "00"), 0, Some("USB\u{7} Cam\u{202e}era\u{1b}"));
+        s.node("video10", 10, &s.usb("3-5", None, "00"), 0, Some("USB\u{7}\u{061c} Cam\u{202e}era\u{1b}\u{2028}\u{2029}!"));
         // Not taken: names that aren't "video" and ASCII digits, a node in
         // class/video4linux that leads out of sysfs, and a node whose
         // device does.
         let elsewhere = "elsewhere/3-6:1.0";
         std::fs::create_dir_all(s.path(elsewhere)).unwrap();
         s.node("video+3", 3, &s.usb("3-7", None, "00"), 0, None);
-        s.node("video٣", 13, &s.usb("3-8", None, "00"), 0, None);
+        s.node("video\u{0663}", 13, &s.usb("3-8", None, "00"), 0, None);
         s.node("video12", 12, elsewhere, 0, None);
         s.node_in("video14", 14, &s.usb("3-9", None, "00"), elsewhere, 0, None);
         let listed: Vec<(String, String, Option<String>)> = nodes(&s.host()).into_iter().map(|n| (n.id, n.key, n.name)).collect();
@@ -722,10 +741,31 @@ mod tests {
                 want("video4", "usb-046d-085e-port-3-2", None),
                 want("video6", "usb-046d-085e-A1B2_C3D4", None),
                 want("video8", "usb-046d-085e-0001-if02", None),
-                want("video10", "usb-046d-085e-port-3-5", Some("USB Camera")),
+                want("video10", "usb-046d-085e-port-3-5", Some("USB Camera!")),
             ]
         );
         assert_eq!(nodes(&s.host())[1].dev, libc::makedev(81, 2));
+    }
+
+    #[test]
+    fn camera_listing_never_opens_link_targets() {
+        use rustix::fs::inotify::{self, CreateFlags, WatchFlags};
+
+        let outside = test_dir::new("outside-camera");
+        let target = outside.path().join("not-a-camera");
+        std::fs::write(&target, "OTHER").unwrap();
+        let watch = inotify::init(CreateFlags::CLOEXEC | CreateFlags::NONBLOCK).unwrap();
+        inotify::add_watch(&watch, &target, WatchFlags::OPEN).unwrap();
+
+        let s = Fixture::new();
+        s.node("video0", 0, &s.usb("3-1", None, "00"), 0, None);
+        symlink(&target, s.path("sys/devices/pci0000:00/usb3/3-1/serial")).unwrap();
+        symlink(&target, s.path("dev/video0")).unwrap();
+        let host = s.host();
+        assert_eq!(nodes(&host)[0].key, "usb-046d-085e-port-3-1");
+        assert!(listed(&host, false).is_empty());
+        let mut events = [0u8; 256];
+        assert_eq!(rustix::io::read(&watch, &mut events[..]), Err(rustix::io::Errno::AGAIN));
     }
 
     #[test]
