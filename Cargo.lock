@@ -8016,8 +8016,11 @@ name = "olo-file-index"
 version = "0.1.0"
 dependencies = [
  "ignore",
+ "libc",
  "olo-sync",
  "olo-watch",
+ "rustix 1.1.5",
+ "tempfile",
  "tracing",
 ]
 

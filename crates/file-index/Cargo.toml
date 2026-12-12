@@ -13,3 +13,8 @@ olo-sync.workspace = true
 olo-watch.workspace = true
 tracing.workspace = true
 ignore = "0.4"
+
+[dev-dependencies]
+libc = "0.2"
+rustix = { version = "1", features = ["fs"] }
+tempfile = "3"

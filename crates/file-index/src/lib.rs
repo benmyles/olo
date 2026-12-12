@@ -314,17 +314,23 @@ pub fn keep(name: &str, home: PathBuf, changed: impl Fn() + Send + 'static) -> K
 }
 
 #[cfg(test)]
+#[path = "../../../tools/dev/test_dir.rs"]
+mod test_dir;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn the_index_follows_folders_that_change() {
-        let home = std::env::temp_dir().join(format!("olo-palette-index-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&home);
+        let scratch = test_dir::new("index");
+        let home = scratch.path().join("home");
+        let mountinfo = scratch.path().join("mountinfo");
+        std::fs::write(&mountinfo, "").unwrap();
         std::fs::create_dir_all(home.join("Documents/old")).unwrap();
         std::fs::write(home.join("Documents/old/a.txt"), "a").unwrap();
         std::fs::write(home.join("Documents/b.txt"), "b").unwrap();
-        let mut ix = Index::default();
+        let mut ix = Index { mountinfo: Some(mountinfo), ..Index::default() };
         ix.walk(&home, &home);
         assert!(ix.files.contains(&home.join("Documents/old/a.txt")));
         let _ = ix.take_moved();
@@ -349,42 +355,93 @@ mod tests {
         let (came, mut went) = ix.take_moved();
         went.sort();
         assert_eq!((came, went), (vec![], vec![home.join("Documents"), home.join("Documents/new"), home.join("Documents/new/deep")]));
-        let _ = std::fs::remove_dir_all(&home);
     }
 
     #[test]
     fn the_index_leaves_out_cloud_drives_and_shares() {
-        let home = std::env::temp_dir().join(format!("olo-file-index-mounts-{}", std::process::id()));
-        let mountinfo = std::env::temp_dir().join(format!("olo-file-index-mountinfo-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&home);
-        for dir in ["Google Drive/Photos", "Share", "Disk"] {
-            std::fs::create_dir_all(home.join(dir)).unwrap();
+        use rustix::fs::inotify::{self, CreateFlags, Reader, WatchFlags};
+        use std::{fs, os::unix::fs::symlink};
+
+        let scratch = test_dir::new("mounts");
+        let home = scratch.path().join("home");
+        let table = scratch.path().join("mountinfo");
+        let drive = home.join(std::ffi::OsStr::from_bytes(b"Drive \t\n\\\xff"));
+        let disk = home.join("Disk");
+        let later = home.join("Later");
+        for dir in [&drive, &disk, &later] {
+            fs::create_dir_all(dir.join("Photos")).unwrap();
+            fs::write(dir.join("Photos/a.jpg"), "x").unwrap();
         }
-        for file in ["Google Drive/Photos/a.jpg", "Share/b.txt", "Disk/c.txt", "d.txt"] {
-            std::fs::write(home.join(file), "x").unwrap();
-        }
-        // As the kernel lists them: a cloud drive through rclone (FUSE,
-        // its name's space escaped), an NFS share and a second disk.
-        let real = std::fs::canonicalize(&home).unwrap();
-        let at = |dir: &str| real.join(dir).display().to_string().replace(' ', "\\040");
-        let lines = [
-            "1 0 0:30 / / rw,relatime shared:1 - btrfs /dev/nvme0n1p9 rw".to_owned(),
-            format!("2 1 0:50 / {} rw,nosuid,nodev shared:2 - fuse.rclone GoogleDrive: rw,user_id=1000", at("Google Drive")),
-            format!("3 1 0:51 / {} rw shared:3 - nfs4 server:/share rw", at("Share")),
-            format!("4 1 8:1 / {} rw - ext4 /dev/sda1 rw", at("Disk")),
-        ];
-        std::fs::write(&mountinfo, lines.join("\n") + "\n").unwrap();
-        let mut ix = Index { mountinfo: Some(mountinfo.clone()), ..Index::default() };
+        let mut info = Vec::new();
+        let line = |info: &mut Vec<u8>, path: &Path, kind: &str| {
+            info.extend_from_slice(b"2 1 0:50 / ");
+            for &b in path.as_os_str().as_bytes() {
+                match b {
+                    b' ' | b'\t' | b'\n' | b'\\' => info.extend(format!("\\{b:03o}").bytes()),
+                    _ => info.push(b),
+                }
+            }
+            info.extend(format!(" rw shared:2 - {kind} drive rw\n").bytes());
+        };
+        line(&mut info, &home, "nfs4");
+        line(&mut info, &drive, "fuse.rclone");
+        line(&mut info, &drive.join("Photos"), "ext4");
+        line(&mut info, &disk, "ext4");
+        fs::write(&table, &info).unwrap();
+
+        // Opening a drive, even without listing its contents, can stop suspend.
+        // Read the queued opens synchronously. A new local folder must be among them.
+        let fd = inotify::init(CreateFlags::NONBLOCK | CreateFlags::CLOEXEC).unwrap();
+        let watch = |p: &Path| inotify::add_watch(&fd, p, WatchFlags::OPEN).unwrap();
+        let cloud = watch(&drive);
+        let local = watch(&disk);
+        let opened = || {
+            let mut buf = [std::mem::MaybeUninit::uninit(); 4096];
+            let mut reader = Reader::new(&fd, &mut buf);
+            let mut seen = Vec::new();
+            loop {
+                match reader.next() {
+                    Ok(event) => seen.push(event.wd()),
+                    Err(rustix::io::Errno::AGAIN) => return seen,
+                    Err(e) => panic!("{e}"),
+                }
+            }
+        };
+        let mut ix = Index { mountinfo: Some(table.clone()), ..Index::default() };
         ix.walk(&home, &home);
-        let inside = |ix: &Index, dir: &str| ix.files.iter().any(|p| p.starts_with(home.join(dir)));
-        assert!(ix.files.contains(&home.join("d.txt")) && ix.files.contains(&home.join("Disk/c.txt")), "{:?}", ix.files);
-        assert!(!inside(&ix, "Google Drive") && !inside(&ix, "Share"), "{:?}", ix.files);
-        // Home listed again (a file came): the drive still left out.
-        std::fs::write(home.join("e.txt"), "x").unwrap();
+        let seen = opened();
+        assert!(seen.contains(&local));
+        assert!(!seen.contains(&cloud), "cold walk opened the drive");
+        assert!(ix.files.contains(&disk.join("Photos/a.jpg")));
+        assert!(ix.files.contains(&later.join("Photos/a.jpg")));
+        assert!(!ix.files.iter().any(|p| p.starts_with(&drive)));
+        ix.take_moved();
+
+        let link = home.join("Link");
+        symlink(&drive, &link).unwrap();
+        let new = home.join("New");
+        fs::create_dir(&new).unwrap();
+        let added = watch(&new);
         ix.changed(&home, &home);
-        assert!(ix.files.contains(&home.join("e.txt")));
-        assert!(!inside(&ix, "Google Drive") && !inside(&ix, "Share"), "{:?}", ix.files);
-        let _ = std::fs::remove_dir_all(&home);
-        let _ = std::fs::remove_file(&mountinfo);
+        let seen = opened();
+        assert!(seen.contains(&added));
+        assert!(!seen.contains(&cloud), "changed parent opened the drive");
+        assert!(!ix.folders(&home).contains(&link));
+        assert!(!ix.files.contains(&link.join("Photos")));
+        ix.take_moved();
+
+        let share = watch(&later);
+        line(&mut info, &later, "nfs");
+        fs::write(&table, info).unwrap();
+        // Even a change elsewhere must retire the old hits and watches.
+        ix.changed(&home, &disk);
+        assert!(!ix.files.iter().any(|p| p.starts_with(&later)));
+        let (_, went) = ix.take_moved();
+        assert_eq!(went, [later.clone(), later.join("Photos")]);
+        ix.changed(&home, &later);
+        ix.changed(&home, &home);
+        let seen = opened();
+        assert!(seen.contains(&local));
+        assert!(!seen.contains(&share) && !seen.contains(&cloud));
     }
 }
