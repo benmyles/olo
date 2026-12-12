@@ -200,20 +200,21 @@ def ipc(name, req):
 def synth(name, events):
     return ipc(name, {"type": "synthetic", "events": events})
 
-def mesa_egl_vendor():
+def mesa_egl_vendor(root="/"):
     """glvnd's vendor file for Mesa's EGL (the one whose library is Mesa's), or None.
 
     NixOS keeps the graphics drivers' files in /run/opengl-driver, not /usr."""
-    for folder in ("/etc/glvnd/egl_vendor.d", "/usr/share/glvnd/egl_vendor.d",
-                   "/run/opengl-driver/share/glvnd/egl_vendor.d"):
+    for base in ("etc", "usr/share", "run/opengl-driver/share"):
+        folder = os.path.join(root, base, "glvnd/egl_vendor.d")
         try:
             names = sorted(os.listdir(folder))
         except OSError:
             continue
         for n in names:
             try:
-                lib = json.load(open(os.path.join(folder, n)))["ICD"]["library_path"]
-            except (OSError, ValueError, KeyError):
+                with open(os.path.join(folder, n)) as file:
+                    lib = json.load(file)["ICD"]["library_path"]
+            except (OSError, ValueError, KeyError, TypeError):
                 continue
             if isinstance(lib, str) and re.fullmatch(r"libEGL_mesa\.so(?:\.\d+)*", os.path.basename(lib)):
                 return os.path.join(folder, n)

@@ -7783,8 +7783,11 @@ review and the lints are as good; judge colour and spacing from
 them as before, and a hairline's exact grey on the GPU.
 
 Kept so by more than the variables (the same review): `tsession`
-refuses to start a software session without Mesa's EGL vendor file,
-gives its programs an empty folder for the loader's implicit layers
+refuses to start a software session without Mesa's EGL vendor file.
+It checks `glvnd/egl_vendor.d` under `/etc`, `/usr/share` and then
+`/run/opengl-driver/share` (the graphics profile on NixOS). It skips
+unreadable or malformed entries and checks the library name in each
+manifest. It gives its programs an empty folder for the loader's implicit layers
 (one of those can load another maker's library whatever driver is
 chosen), and passes the settings through `sudo` where it is run as
 root (they were dropped there: a software session started on the
