@@ -29029,7 +29029,7 @@ of a display: the bottom, the left or the right.
   edge as they are at rest (no drag's gap open), so tiled and zoomed
   windows stop beside it; while it hides automatically the zone is 0.
   It opens with no zone and asks for one once it knows what it shows
-  (the installed apps read, the windows listed):
+  (the installed apps read, the windows listed, its launchers read):
   app_server moves floating windows clear of a strip that grows and
   leaves them when it shrinks, so a zone that started at the chosen
   icon size and then shrank to fit a short edge would leave them too
@@ -29101,7 +29101,8 @@ of a display: the bottom, the left or the right.
   on the Trash or by its menu's Remove Spacer.
 - **Menus.** An app's menu lists its windows, then New Window, Keep on
   Shelf or Remove from Shelf (and Add Spacer), Open in Tracker (for an
-  installed app, its desktop entry), the Shelf's own menu as a submenu,
+  installed app, its desktop entry; for a launcher or an AppImage, its
+  file), the Shelf's own menu as a submenu,
   and Quit, which closes
   each window. A folder's has Open in Tracker and Remove from Shelf; the
   Trash's, Open and Empty Trash. The separators and the panel's ends
@@ -29118,10 +29119,19 @@ of a display: the bottom, the left or the right.
   action) or on the Trash, a kept app or folder is removed; let go on
   the Shelf, it is put there (`View::dropped`, the key in the drop's
   data). An installed app's own desktop entry dropped on the Shelf is
-  kept where it lands (`View::installed`), a folder among the folders.
-  Other launchers and AppImages aren't kept: either can run any program
-  under any name and icon, so they wait until Olo checks what a launcher
-  runs (pull request #21). Files dropped on the Trash
+  kept as that app (`View::installed`); another launcher, or an AppImage
+  in `~/AppImages`, by its path (`Item::File`); a folder among the
+  folders. A launcher is read and opened as Tracker reads and opens one
+  (`olo_folder_view::launchers::read` and `open_path`, Launchers above):
+  until Olo can vouch for what it runs it shows its file's name and the
+  application icon and owns no windows, and a click shows what it runs
+  and asks first, with no starting dot. The question is a window of the
+  Shelf's own, which the Shelf leaves out of its list and Deskbar names
+  Shelf. The Shelf watches the allowed launches
+  (`olo_xdg::launcher::trust_file`) and reads its launchers again when
+  they change, so one allowed from the Shelf or from Tracker shows by its
+  own name at once. An AppImage runs as Deskbar's menu runs the ones in
+  `~/AppImages` (`olo_appimage::launch`). Files dropped on the Trash
   go to Tracker (`olo_kit::tracker::trash`: `olo-tracker --trash
   PATH…`, one job with its progress, Undo and leftovers). Other files
   dropped on an icon open with that app when Open With offers it for

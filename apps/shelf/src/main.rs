@@ -18,6 +18,9 @@ mod apps;
 mod catch;
 mod file;
 mod layout;
+#[cfg(test)]
+#[path = "../../../tools/dev/test_dir.rs"]
+mod test_dir;
 mod view;
 
 use std::time::Duration;

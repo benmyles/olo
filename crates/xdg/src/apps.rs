@@ -163,6 +163,8 @@ pub fn our_app(app_id: &str) -> Option<(&'static str, &'static str)> {
         "polkit-agent" => Some(("Authentication", "authentication")),
         // Its windows are the alerts about stuck processes and memory.
         "supervisor" => Some(("Performance", "performance")),
+        // Its windows are the questions a launcher kept on it asks first.
+        "shelf" => Some(("Shelf", "shelf")),
         "kit-demo" => Some(("Kit Demo", "application")),
         _ => None,
     })

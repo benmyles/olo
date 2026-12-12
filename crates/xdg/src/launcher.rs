@@ -149,8 +149,10 @@ impl Permissions {
     }
 }
 
-/// Where allowed launches are kept.
-fn trust_file() -> PathBuf {
+/// Where allowed launches are kept. A program that shows launchers by
+/// their trust (the Shelf) watches it, to show one by its own name once
+/// the person allows it.
+pub fn trust_file() -> PathBuf {
     crate::state_dir().join("trusted-launchers")
 }
 

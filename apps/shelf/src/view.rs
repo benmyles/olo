@@ -17,10 +17,11 @@
 use std::{
     collections::{HashMap, HashSet},
     path::PathBuf,
-    sync::Arc,
+    sync::{Arc, OnceLock},
     time::Duration,
 };
 
+use olo_folder_view::launchers;
 use olo_kit::{
     Bounds, Corner, Cx, DragAction, DropAccept, DropOffer, Dropped, Element, InteractiveElement as _, LayerShellLayer, Menu, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, OutgoingDrag,
     Painter, ParentElement as _, Pixels, Point, Styled as _, TipPlace, View, agent, canvas, div, dnd, icons, menu, point, px, size,
@@ -31,7 +32,7 @@ use olo_protocol::{DisplayWorkspace, Request, WindowInfo};
 use olo_xdg::desktop_entry::DesktopEntry;
 
 use crate::{
-    apps::{self, Item, Known, Space},
+    apps::{self, FileApp, Item, Known, Space},
     file::{self, Edge, Magnification, ShelfFile, Speed},
     layout::{self, Cell, Shape, Turn},
 };
@@ -62,6 +63,10 @@ pub enum Msg {
     /// `shelf.json` changed on disk, and what it says now.
     FileChanged,
     Reloaded(Option<ShelfFile>),
+    /// The launchers and AppImages the Shelf keeps, read.
+    Resolved(Vec<(PathBuf, Option<FileApp>)>),
+    /// The launches Olo keeps as allowed changed (`launcher::trust_file`).
+    Trusted,
     /// A click on `key`'s icon, with Ctrl or Super held (`again`): a new
     /// window.
     Clicked {
@@ -323,6 +328,7 @@ pub struct ShelfView {
     /// The files listed in a kept folder's open menu.
     folder_files: Vec<PathBuf>,
     entries: Arc<Vec<DesktopEntry>>,
+    files: HashMap<PathBuf, Option<FileApp>>,
     windows: Vec<WindowInfo>,
     /// Running apps no one keeps, by key, in the order they started.
     order: Vec<String>,
@@ -364,8 +370,10 @@ pub struct ShelfView {
     /// listed once.
     entries_read: bool,
     windows_read: bool,
-    /// The Shelf has known what it shows (`entries_read` and
-    /// `windows_read`): from then on it keeps room from windows.
+    /// Reads of kept launchers and AppImages under way.
+    resolving: usize,
+    /// The Shelf has known what it shows (`entries_read`, `windows_read`,
+    /// nothing `resolving`): from then on it keeps room from windows.
     settled: bool,
     _watches: Vec<olo_kit::watch::Watch>,
 }
@@ -373,7 +381,8 @@ pub struct ShelfView {
 impl ShelfView {
     pub fn new(file: ShelfFile, cx: &mut Cx<Self>) -> ShelfView {
         let height = layout::surface_height(file.size(), file.magnified());
-        // What is installed, and the Shelf's file: read on workers.
+        // What is installed, the Shelf's file and the launchers it keeps:
+        // read on workers.
         cx.work(olo_xdg::desktop_entry::all_cached, Msg::Entries);
         cx.work(file::load, Msg::Reloaded);
         let messenger = cx.messenger();
@@ -382,6 +391,14 @@ impl ShelfView {
             let m = messenger.clone();
             move |_| {
                 m.send(Msg::EntriesChanged);
+            }
+        }) {
+            watches.push(w);
+        }
+        if let Some(w) = olo_kit::watch::watch([olo_xdg::launcher::trust_file()], {
+            let m = messenger.clone();
+            move |_| {
+                m.send(Msg::Trusted);
             }
         }) {
             watches.push(w);
@@ -401,7 +418,7 @@ impl ShelfView {
         }) {
             watches.push(w);
         }
-        ShelfView {
+        let mut v = ShelfView {
             // (None until it knows what it shows: `body`.)
             zone: 0,
             slide: Ease::at(if file.autohide { 0.0 } else { 1.0 }),
@@ -411,6 +428,7 @@ impl ShelfView {
             lifted: None,
             folder_files: Vec::new(),
             entries: Arc::new(Vec::new()),
+            files: HashMap::new(),
             windows: Vec::new(),
             order: Vec::new(),
             showing: Vec::new(),
@@ -432,20 +450,57 @@ impl ShelfView {
             placed: 0,
             entries_read: false,
             windows_read: false,
+            resolving: 0,
             settled: false,
             _watches: watches,
-        }
+        };
+        v.resolve_files(false, cx);
+        v
     }
 
     fn known(&self) -> Known<'_> {
-        Known { entries: &self.entries }
+        Known { entries: &self.entries, files: &self.files }
+    }
+
+    /// Reads the launchers and AppImages kept, together on a worker: those
+    /// not read yet, and with `again` every launcher, when what Olo can
+    /// vouch for changed (the person allowed a launch, or an app was
+    /// installed or removed).
+    fn resolve_files(&mut self, again: bool, cx: &mut Cx<Self>) {
+        let paths: Vec<PathBuf> = self
+            .file
+            .kept
+            .iter()
+            .filter_map(|item| match item {
+                Item::File(p) if !self.files.contains_key(p) || (again && launchers::may_be(p)) => Some(p.clone()),
+                _ => None,
+            })
+            .collect();
+        if paths.is_empty() {
+            return;
+        }
+        for p in &paths {
+            self.files.entry(p.clone()).or_insert(None);
+        }
+        self.resolving += 1;
+        cx.work(
+            move || {
+                let permissions = OnceLock::new();
+                paths
+                    .into_iter()
+                    .map(|p| {
+                        let app = apps::resolve_file(&p, &permissions);
+                        (p, app)
+                    })
+                    .collect()
+            },
+            Msg::Resolved,
+        );
     }
 
     /// The id of the installed application whose own desktop entry `path`
-    /// is, the one kind of `.desktop` file the Shelf keeps. Another
-    /// launcher, like an AppImage, can run any program under any name and
-    /// icon, so neither is kept until Olo checks what a launcher runs
-    /// (pull request #21). By its path alone, as a drag comes.
+    /// is, kept as that entry. Another launcher is kept by its path. By its
+    /// path alone, as a drag comes.
     fn installed(&self, path: &std::path::Path) -> Option<String> {
         let id = path.file_stem()?.to_string_lossy().into_owned();
         self.entries.iter().any(|e| e.id == id && e.path == path).then_some(id)
@@ -463,6 +518,7 @@ impl ShelfView {
             }
             app.send(crate::AppMsg::File(Box::new(f)));
         });
+        self.resolve_files(false, cx);
         cx.invalidate();
     }
 
@@ -969,16 +1025,24 @@ impl ShelfView {
         }
     }
 
-    /// What starting an app needs, for a worker: the installed entries.
+    /// What starting an app needs, for a worker: the installed entries and
+    /// the launchers and AppImages read.
     fn launcher(&self) -> impl FnOnce(&dyn Fn(Known<'_>)) + Send + 'static {
-        let entries = self.entries.clone();
-        move |f| f(Known { entries: &entries })
+        let (entries, files) = (self.entries.clone(), self.files.clone());
+        move |f| f(Known { entries: &entries, files: &files })
     }
 
     fn launch(&mut self, tile: &Tile, cx: &mut Cx<Self>) {
         let Some(item) = self.item(tile) else { return };
+        // A click on a launcher Olo can't vouch for only asks. Nothing
+        // starts unless the person allows it, so the Shelf shows no
+        // starting dot.
+        let asks = matches!(&item, Item::File(path) if matches!(self.files.get(path), Some(Some(FileApp::Launcher(l))) if l.application_name().is_none()));
         let known = self.launcher();
         std::thread::spawn(move || known(&|k| k.launch(&item)));
+        if asks {
+            return;
+        }
         self.starts += 1;
         self.starting.insert(tile.key.clone(), self.starts);
         cx.after(STARTING, Msg::StartDue(tile.key.clone(), self.starts));
@@ -1256,7 +1320,10 @@ impl ShelfView {
         }
     }
 
-    fn set_windows(&mut self, windows: Vec<WindowInfo>) {
+    fn set_windows(&mut self, mut windows: Vec<WindowInfo>) {
+        // The Shelf doesn't list itself, so its own windows (the question
+        // a launcher asks first) are left out.
+        windows.retain(|w| w.pid != Some(std::process::id() as i32));
         let known = self.known();
         let unkept = |w: &WindowInfo| !self.file.kept.iter().any(|i| known.is(i, &w.app_id));
         let mut order = self.order.clone();
@@ -1578,7 +1645,7 @@ impl View for ShelfView {
     /// What agents and the command palette ask of the Shelf: an icon's
     /// commands as `CMD:KEY` (`open`, `new-window`, `keep`, `unkeep`,
     /// `quit`, `open-in-tracker`, `empty-trash`; the key as its button's
-    /// value says it: `ours:olo-terminal`, `entry:ID`,
+    /// value says it: `ours:olo-terminal`, `entry:ID`, `file:PATH`,
     /// `app:APP_ID`, `folder:PATH`, `trash`), a window brought forward
     /// (`win:ID`), and the Shelf's own menu's.
     fn command(&mut self, command: &str, cx: &mut Cx<Self>) -> bool {
@@ -1611,7 +1678,16 @@ impl View for ShelfView {
             }
             Msg::EntriesChanged => {
                 cx.work(olo_xdg::desktop_entry::all_cached, Msg::Entries);
+                self.resolve_files(true, cx);
                 return;
+            }
+            Msg::Trusted => {
+                self.resolve_files(true, cx);
+                return;
+            }
+            Msg::Resolved(read) => {
+                self.resolving = self.resolving.saturating_sub(1);
+                self.files.extend(read);
             }
             Msg::FileChanged => {
                 cx.work(file::load, Msg::Reloaded);
@@ -1626,6 +1702,7 @@ impl View for ShelfView {
                 let shown = !f.autohide || self.pointer.is_some();
                 self.file = f;
                 self.slide = Ease::at(if shown { 1.0 } else { 0.0 });
+                self.resolve_files(false, cx);
             }
             Msg::Clicked { key, again } => self.clicked(&key, again, cx),
             Msg::StartDue(key, n) => {
@@ -1700,10 +1777,9 @@ impl View for ShelfView {
 
     /// Something dragged over the Shelf: one of its own icons, lifted off
     /// it, goes where it would be let go (off the Shelf, over the
-    /// Trash); files go to the Trash over it; an installed application's
-    /// launcher is kept where it'd be dropped, folders among the folders;
-    /// other
-    /// files open with the app under them if Open With offers it for
+    /// Trash); files go to the Trash over it; launchers, and AppImages in
+    /// `~/AppImages`, are kept where they'd be dropped, folders among the
+    /// folders; other files open with the app under them if Open With offers it for
     /// every one of them.
     fn drop_over(&mut self, offer: Option<&DropOffer>, at: Point<Pixels>, cx: &mut Cx<Self>) -> Option<DropAccept> {
         let Some(offer) = offer else {
@@ -1736,7 +1812,7 @@ impl View for ShelfView {
         } else if on.is_some_and(|t| t.kind == Kind::Trash) {
             let trash = olo_files::trash::trash_dir();
             offer.paths.iter().all(|p| p.is_absolute() && !p.starts_with(&trash)).then_some(Dropping::Trash)
-        } else if offer.paths.iter().all(|p| self.installed(p).is_some()) {
+        } else if offer.paths.iter().all(|p| apps::keepable(p)) {
             Some(Dropping::Keep(self.place(&tiles, along, x, Section::Kept).0))
         } else if offer.paths.iter().all(|p| p.is_dir()) {
             Some(Dropping::Folder(self.place(&tiles, along, x, Section::Folders).0))
@@ -1788,9 +1864,11 @@ impl View for ShelfView {
         let paths = dropped.paths();
         if let Some(at) = dropped.target.strip_prefix("keep:").and_then(|s| s.parse::<usize>().ok()) {
             let mut at = at.min(self.file.kept.len());
-            let ids: Vec<String> = paths.iter().filter_map(|p| self.installed(p)).collect();
-            for id in ids {
-                let item = Item::Entry(id);
+            for p in paths.into_iter().filter(|p| apps::keepable(p)) {
+                let item = match self.installed(&p) {
+                    Some(id) => Item::Entry(id),
+                    None => Item::File(p),
+                };
                 if !self.file.kept.contains(&item) {
                     self.file.kept.insert(at, item);
                     at += 1;
@@ -1851,7 +1929,7 @@ impl View for ShelfView {
         // leaves them where they are when it shrinks, so a strip sized
         // from the chosen icon size and then shrunk to fit a short edge
         // would leave windows that much further from the panel.
-        self.settled |= self.entries_read && self.windows_read;
+        self.settled |= self.entries_read && self.windows_read && self.resolving == 0;
         let zone = if self.file.autohide || !self.settled {
             0
         } else {

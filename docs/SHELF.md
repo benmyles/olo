@@ -65,7 +65,7 @@ Each icon:
 | Right-click | A menu: the app's windows by title (choosing one activates it), New Window, Keep on Shelf or Remove from Shelf, Open in Tracker, the Shelf's own menu, then Quit. On the separator or the panel's ends, the Shelf's own menu alone. |
 | Quit | Asks each of the app's windows to close (`Request::Close`). The app can still ask to save. |
 | Drag a Shelf icon | Reorders the kept apps, or the kept folders. Dragged off the Shelf, the icon follows the pointer (a drag of the system's, with the icon's picture under the pointer); let go anywhere off the Shelf, or on the Trash, a kept app or folder is removed. Dropped back on the Shelf, it goes where it is let go. |
-| Drag an app in | An installed app's own `.desktop` file, dragged from Tracker, is kept at the drop point. Other launchers and AppImages aren't kept: either can run any program under any name and icon, so they wait until Olo checks what a launcher runs ([#21](https://github.com/benmyles/olo/pull/21)). A running AppImage can be kept from its icon's menu, by the desktop entry Olo keeps for it. |
+| Drag an app in | An installed app's own `.desktop` file, dragged from Tracker, is kept at the drop point as that app. Another launcher is kept by its file and shows as Tracker shows it ([#21](https://github.com/benmyles/olo/pull/21)): by the file's name and the application icon until Olo can vouch for what it runs, and a click shows what it runs and asks first. An AppImage in `~/AppImages` is kept and runs as Deskbar's menu runs it. A running AppImage can also be kept from its icon's menu, by the desktop entry Olo keeps for it. |
 | Drag a folder in | It is kept among the folders, at the drop point. |
 | Drop files on an icon | Opens them with that app (`olo_xdg::open::open_with`). The icon highlights only when Open With offers the app for every one of the files. |
 | Drop files on the Trash | Tracker moves them to the Trash (`olo-tracker --trash PATH…`), with its progress, its Undo and its word on what it couldn't move. |
@@ -145,9 +145,12 @@ Each icon:
   apps from `desktop_entry::find_among` over `all_cached()`, and Chrome's
   web apps through `apps::window_app_id`. A window with no match gets
   the generic application icon and the name `apps::app_name` gives it.
+  The Shelf leaves its own windows out (the question a launcher asks
+  first).
 - **Kept apps and folders:** `~/.config/olo/shelf.json`
-  (`olo_xdg::config_dir()`): a list of desktop entry ids and Olo app
-  programs, a list of folders, and the Shelf's own settings. The file is
+  (`olo_xdg::config_dir()`): a list of desktop entry ids, Olo app
+  programs and the paths of kept launchers and AppImages, a list of
+  folders, and the Shelf's own settings. The file is
   the Shelf's own, out of app_server's `Settings`, so an app that is off
   adds nothing to app_server's protocol. The Shelf and Preferences ▸
   Shelf both write it and both follow it as it changes.
