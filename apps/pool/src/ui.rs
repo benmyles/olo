@@ -5663,8 +5663,25 @@ mod tests {
         }
     }
 
+    type Messages = std::sync::mpsc::Receiver<Box<dyn std::any::Any + Send>>;
+
+    // Each resumed wait owns a proxy until it has finished with the sign-in folder.
+    // Cancellation wakes it but sends no reply. An expired wait can still send one.
+    fn finish_waits(hub: Hub, rx: Messages) {
+        use std::sync::mpsc::RecvTimeoutError;
+        const HANG_GUARD: Duration = Duration::from_secs(75);
+        drop(hub);
+        loop {
+            match rx.recv_timeout(HANG_GUARD) {
+                Ok(_) => continue,
+                Err(RecvTimeoutError::Disconnected) => return,
+                Err(RecvTimeoutError::Timeout) => panic!("a sign-in worker kept its proxy"),
+            }
+        }
+    }
+
     /// What the hub's proxy is sent, on a channel.
-    fn listening() -> (Proxy, std::sync::mpsc::Receiver<Box<dyn std::any::Any + Send>>) {
+    fn listening() -> (Proxy, Messages) {
         let (tx, rx) = std::sync::mpsc::channel::<Box<dyn std::any::Any + Send>>();
         let tx = std::sync::Mutex::new(tx);
         (
@@ -5768,6 +5785,7 @@ mod tests {
         hub.handle(Box::new(Msg::HandedOver));
         hub.open.hand_over_rest();
         assert!(hub.open.in_play.lock().unwrap().entries.iter().all(|e| e.cancel.handed()));
+        finish_waits(hub, rx);
     }
 
     /// A sign-in in play the next copy didn't take (one from before that
@@ -5914,15 +5932,18 @@ mod tests {
         let scratch = Scratch::new("deadline");
         for (name, until_ms) in [("far", olo_token_pool::model::now_ms() + 10 * 3_600_000), ("nonsense", i64::MIN)] {
             let dir = scratch.sign_in(name);
-            let (proxy, _rx) = listening();
+            let (proxy, rx) = listening();
             let mut hub = a_hub(proxy);
+            hub.open = Arc::new(Open { root: Some(scratch.0.path().to_owned()), ..Open::default() });
             let c = Carried { until_ms, ..carried(&dir, "acc-1", false) };
-            hub.resume_beneath(vec![c], scratch.0.path().to_owned(), None);
+            hub.resume_beneath(vec![c], hub.open.root(), None);
             let until = hub.waiting.as_ref().expect("not waited for").until;
             assert!(until <= Instant::now() + SIGN_IN_WAIT, "{name}: waited past a sign-in's wait");
             for e in hub.open.in_play.lock().unwrap().entries.iter() {
                 e.cancel.cancel();
             }
+            finish_waits(hub, rx);
+            assert!(!dir.exists(), "{name}: the cancelled sign-in folder was left behind");
         }
     }
 
