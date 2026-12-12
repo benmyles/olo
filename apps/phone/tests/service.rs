@@ -20,6 +20,15 @@ use std::{
 
 use serde_json::{Value, json};
 
+#[path = "../../../tools/dev/test_dir.rs"]
+pub mod test_dir;
+
+fn home() -> tempfile::TempDir {
+    let scratch = test_dir::with_limit("phone-", 107 - "/run/olo-phone.sock".len());
+    std::fs::create_dir(scratch.path().join("run")).unwrap();
+    scratch
+}
+
 struct Ended(Child);
 
 impl Drop for Ended {
@@ -117,10 +126,8 @@ fn wait_for(what: &str, mut ready: impl FnMut() -> bool) {
 fn a_code_from_mail_to_the_tab_waiting_for_it() {
     let Ok(address) = std::env::var("OLO_TEST_BUS") else { return };
     use olo_mail::standin;
-    // (On disk: /tmp is memory here.)
-    let dir = Path::new("/var/tmp").join(format!("olo-phone-mail-test-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(dir.join("run")).unwrap();
+    let scratch = home();
+    let dir = scratch.path();
     let (run, socket) = (dir.join("run"), dir.join("run/olo-phone.sock"));
     let old = "From: Acme <no-reply@acme.example>\r\nSubject: Your Acme code\r\n\r\nYour Acme verification code is 111111.\r\n";
     let server = standin::Server::start(vec![(standin::ago(3600), old.into())]);
@@ -207,7 +214,6 @@ fn a_code_from_mail_to_the_tab_waiting_for_it() {
     let later = browser(&socket, None, page(22, Some(4)), 800, true);
     assert_eq!(heard(later), [] as [Value; 0]);
     assert_eq!(server.logins().len(), logins);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// One stand-in BlueZ at a time on the test's bus.
@@ -229,9 +235,8 @@ fn a_flaky_phone() {
     if !standin.exists() {
         return;
     }
-    let dir = Path::new("/var/tmp").join(format!("olo-phone-flaky-test-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(dir.join("run")).unwrap();
+    let scratch = home();
+    let dir = scratch.path();
     let (run, state) = (dir.join("run"), dir.join("state"));
     let tell = |words: &[&str]| {
         let out = Command::new(&standin).args(["--address", &address, "--tell"]).args(words).output().unwrap();
@@ -412,7 +417,6 @@ fn a_flaky_phone() {
     }
     // And all the while the service slept between: nothing spins.
     drop(_service);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[ignore = "live: the phone, a real service"]
@@ -426,10 +430,8 @@ fn messages_and_a_code_to_the_tab_waiting_for_it() {
         eprintln!("no {}: build it (cargo build -p olo-system --bin phone-standin)", standin.display());
         return;
     }
-    // (On disk: /tmp is memory here.)
-    let dir = Path::new("/var/tmp").join(format!("olo-phone-test-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(dir.join("run")).unwrap();
+    let scratch = home();
+    let dir = scratch.path();
     let (run, state, socket) = (dir.join("run"), dir.join("state"), dir.join("run/olo-phone.sock"));
     let tell = |words: &[&str]| {
         let out = Command::new(&standin).args(["--address", &address, "--tell"]).args(words).output().unwrap();
@@ -631,7 +633,6 @@ fn messages_and_a_code_to_the_tab_waiting_for_it() {
     wait_for("the state never said no phone is paired", || published()["link"] == "not-paired" && published()["conversations"] == 0);
     drop(_service);
     drop(bluez);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Replies sent directly on the phone sync into Olo's conversations (both live
@@ -649,9 +650,8 @@ fn outgoing_replies_sent_from_the_phone() {
     if !standin.exists() {
         return;
     }
-    let dir = Path::new("/var/tmp").join(format!("olo-phone-sent-test-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(dir.join("run")).unwrap();
+    let scratch = home();
+    let dir = scratch.path();
     let (run, state, socket) = (dir.join("run"), dir.join("state"), dir.join("run/olo-phone.sock"));
     let tell = |words: &[&str]| {
         let out = Command::new(&standin).args(["--address", &address, "--tell"]).args(words).output().unwrap();
@@ -730,5 +730,4 @@ fn outgoing_replies_sent_from_the_phone() {
 
     drop(_service);
     drop(_bluez);
-    let _ = std::fs::remove_dir_all(&dir);
 }

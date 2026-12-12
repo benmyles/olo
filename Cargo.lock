@@ -8655,6 +8655,7 @@ dependencies = [
  "olo-xdg",
  "serde",
  "serde_json",
+ "tempfile",
  "tracing",
  "tracing-subscriber",
  "zbus",
