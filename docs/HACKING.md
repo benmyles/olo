@@ -31325,7 +31325,9 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
   the next request. It forwards the client's headers and body without
   saving or logging the body. A Codex socket opened this way closes
   before the next turn if the pool has taken over. Profile, login,
-  telemetry and unrelated protocol upgrades use the client's own sign-in.
+  telemetry and upgrades outside the pooled paths use the client's own
+  sign-in. Codex's model list and analytics under `/backend-api/codex/`
+  follow the same rule as its model requests.
   Hosts outside the pool and ports other than 443 get a plain tunnel.
   Only the clients themselves are opened. The program on the other
   end is read from /proc (the socket's inode in `/proc/net/tcp`, the
