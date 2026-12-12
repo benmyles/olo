@@ -290,13 +290,27 @@ done < steps
     }
 }
 
+/// Wait for the single agent's screen or record to reach the watcher.
+fn wait_for_view(daemon: &Daemon, what: &str, ready: impl Fn(&olo_armada_proto::AgentView) -> bool) -> olo_armada_proto::AgentView {
+    let hang_guard = Instant::now() + Duration::from_secs(75);
+    loop {
+        let reply = daemon.ask(Request::AgentList { tree_id: Some("t".into()), tag: None, include_screens: false }).unwrap();
+        let Some(olo_armada_proto::ResponseData::Agents(mut agents)) = reply.data else { panic!("{reply:?}") };
+        let agent = agents.pop().unwrap();
+        if ready(&agent) {
+            return agent;
+        }
+        assert!(Instant::now() < hang_guard, "{what}: {agent:?}");
+        std::thread::sleep(Duration::from_millis(25));
+    }
+}
+
 /// A Codex prompt can look idle during a tool call. The new build must
 /// remember the turn it saw start, and let it end while a job still runs.
 #[test]
 fn an_open_codex_turn_stays_working_across_an_update() {
     use std::io::Write as _;
     use std::os::unix::fs::PermissionsExt as _;
-    use olo_armada_proto::ResponseData;
 
     let mut daemon = Daemon::start("turn", false);
     daemon.in_project();
@@ -338,27 +352,15 @@ read -r step <&3
     let made = daemon.ask(Request::AgentUpsert { manifest: agent, start_now: true }).unwrap();
     assert!(made.ok, "{made:?}");
 
-    let wait = |daemon: &Daemon, what: &str, ready: &dyn Fn(&olo_armada_proto::AgentView) -> bool| {
-        let hang_guard = Instant::now() + Duration::from_secs(75);
-        loop {
-            let reply = daemon.ask(Request::AgentList { tree_id: Some("t".into()), tag: None, include_screens: false }).unwrap();
-            let Some(ResponseData::Agents(agents)) = reply.data else { panic!("{reply:?}") };
-            if ready(&agents[0]) {
-                break;
-            }
-            assert!(Instant::now() < hang_guard, "{what}: {agents:?}");
-            std::thread::sleep(Duration::from_millis(25));
-        }
-    };
-    wait(&daemon, "prompt", &|a| a.state.short_label() == "idle");
+    wait_for_view(&daemon, "prompt", |a| a.state.short_label() == "idle");
     writeln!(steps, "begin").unwrap();
-    wait(&daemon, "turn and job", &|a| a.state.short_label() == "working" && dir.join("ready").exists());
+    wait_for_view(&daemon, "turn and job", |a| a.state.short_label() == "working" && dir.join("ready").exists());
     daemon.hand_over();
     // The new percentage proves the new daemon has read the idle-looking screen.
     writeln!(steps, "draw").unwrap();
-    wait(&daemon, "new screen", &|a| a.usage.context_pct == 37.0);
+    wait_for_view(&daemon, "new screen", |a| a.usage.context_pct == 37.0);
     writeln!(steps, "finish").unwrap();
-    wait(&daemon, "reply", &|a| a.state.short_label() == "idle" && a.last_message.as_deref() == Some("Tests finished."));
+    wait_for_view(&daemon, "reply", |a| a.state.short_label() == "idle" && a.last_message.as_deref() == Some("Tests finished."));
     let note = std::fs::read_to_string(dir.join("note")).unwrap();
     assert!(note.contains("state=working"), "{note}");
     let id = std::fs::read_to_string(dir.join("job")).unwrap();
@@ -366,15 +368,103 @@ read -r step <&3
 
     daemon.hand_over();
     writeln!(steps, "draw again").unwrap();
-    wait(&daemon, "screen after the second update", &|a| {
-        if a.usage.context_pct != 54.0 {
-            return false;
-        }
-        assert_eq!(a.state.short_label(), "idle");
-        assert_eq!(a.last_message.as_deref(), Some("Tests finished."));
-        true
-    });
+    let seen = wait_for_view(&daemon, "screen after the second update", |a| a.usage.context_pct == 54.0);
+    assert_eq!(seen.state.short_label(), "idle");
+    assert_eq!(seen.last_message.as_deref(), Some("Tests finished."));
     assert_eq!(shown(&daemon, id.trim()).status, olo_armada_proto::JobStatus::Running);
+}
+
+/// Antigravity can show its prompt during a tool call. Only the planner's
+/// answer ends that turn. The next answer must still reach the lead once.
+#[test]
+fn an_open_antigravity_turn_stays_working_across_an_update() {
+    use std::io::Write as _;
+    use std::os::unix::fs::PermissionsExt as _;
+    use olo_armada_proto::{AgentState, EventKind, ResponseData};
+
+    let mut daemon = Daemon::start("agy", false);
+    daemon.in_project();
+    let dir = daemon.dir.clone();
+    let agy = daemon.home.join(".local/bin/agy");
+    std::fs::create_dir_all(agy.parent().unwrap()).unwrap();
+    std::fs::write(dir.join("prompt"), include_str!("../../../crates/agent-screen/tests/fixtures/agy-1.5.26-auto-notice-at-prompt.txt")).unwrap();
+    std::fs::write(dir.join("limit"), include_str!("../../../crates/agent-screen/tests/fixtures/agy-1.5.26-quota-reached.txt")).unwrap();
+    // The daemon finds this conversation by the lock the program holds
+    // and the workspace URI in its database, as on a real host.
+    std::fs::write(&agy, r#"#!/usr/bin/python3
+import sqlite3, sys
+from pathlib import Path
+if '--version' in sys.argv:
+    print('1.5.26')
+    sys.exit()
+base = Path.home() / '.gemini/antigravity-cli'
+cid = '00000000-0000-4000-8000-0000000a6e01'
+log = base / 'brain' / cid / '.system_generated/logs/transcript.jsonl'
+for folder in (base / 'presence', base / 'conversations', log.parent):
+    folder.mkdir(parents=True, exist_ok=True)
+lock = (base / 'presence' / (cid + '.lock')).open('w')
+out = log.open('w')
+db = sqlite3.connect(base / 'conversations' / (cid + '.db'))
+db.execute('CREATE TABLE trajectory_metadata_blob(id TEXT PRIMARY KEY, data BLOB)')
+uri = Path.cwd().as_uri().encode()
+db.execute("INSERT INTO trajectory_metadata_blob VALUES('main', ?)", (b'\x3a' + bytes([len(uri)]) + uri,))
+db.commit()
+def draw(screen):
+    print('\033[2J\033[999;1H' + screen, flush=True)
+draw(Path('prompt').read_text())
+for step in open('steps'):
+    step = step.strip()
+    if step.startswith('{'):
+        print(step, file=out, flush=True)
+    elif step.isdigit():
+        print('\033[40;55H' + step + '% ctx', flush=True)
+    elif step == 'approval':
+        draw("Command\n" + '─'*70 + "\nRequesting permission for:\n   pwd\nRun this command?\n> 1. Yes, run command\n  2. No, cancel\n  ↑/↓ Navigate · tab Amend · ctrl+g edit/expand command\nesc to cancel")
+    elif step == 'chooser':
+        draw(Path('limit').read_text().split('\n' + '─'*120 + '\n>')[0] + "\n > 1. Upgrade your plan\n   2. Wait for the reset\n\n↑/↓ Navigate · enter Select")
+    else:
+        draw(Path(step).read_text())
+"#).unwrap();
+    std::fs::set_permissions(agy, std::fs::Permissions::from_mode(0o700)).unwrap();
+    assert!(Command::new("mkfifo").current_dir(&dir).arg("steps").status().unwrap().success());
+    let mut steps = std::fs::OpenOptions::new().read(true).write(true).open(dir.join("steps")).unwrap();
+    let mut agent = AgentManifest::minimal("t", "ana", CliKind::Antigravity, dir.to_str().unwrap());
+    agent.policy.allow_token_pool = false;
+    let made = daemon.ask(Request::AgentUpsert { manifest: agent, start_now: true }).unwrap();
+    assert!(made.ok, "{made:?}");
+    let mut step = |line: &str| writeln!(steps, "{line}").unwrap();
+    wait_for_view(&daemon, "conversation", |a| a.state == AgentState::Idle && a.lineage.conversation_id.is_some());
+    step(r#"{"type":"USER_INPUT","content":"Where am I?"}"#);
+    step(r#"{"type":"PLANNER_RESPONSE","tool_calls":[{"name":"run_command"}]}"#);
+    wait_for_view(&daemon, "tool call", |a| a.state == AgentState::Working);
+    daemon.hand_over();
+    step("37");
+    let seen = wait_for_view(&daemon, "screen after exec", |a| a.usage.context_pct == 37.0);
+    assert_eq!(seen.state, AgentState::Working);
+    step("approval");
+    wait_for_view(&daemon, "approval", |a| matches!(a.state, AgentState::WaitingApproval(_)));
+    step("limit");
+    wait_for_view(&daemon, "limit", |a| matches!(a.state, AgentState::QuotaExhausted { dialog: None, .. }));
+    step("chooser");
+    wait_for_view(&daemon, "person's chooser", |a| a.state.limit_menu_stands());
+    step("prompt");
+    wait_for_view(&daemon, "still working", |a| a.state == AgentState::Working);
+    step(r#"{"type":"PLANNER_RESPONSE","content":"Here."}"#);
+    wait_for_view(&daemon, "first reply", |a| a.state == AgentState::Idle && a.last_message.as_deref() == Some("Here."));
+    step(r#"{"type":"USER_INPUT","content":"Go on."}"#);
+    step(r#"{"type":"PLANNER_RESPONSE","content":"Done."}"#);
+    wait_for_view(&daemon, "second reply", |a| a.state == AgentState::Idle && a.last_message.as_deref() == Some("Done."));
+    daemon.hand_over();
+    step("54");
+    let seen = wait_for_view(&daemon, "screen after second exec", |a| a.usage.context_pct == 54.0);
+    assert_eq!(seen.state, AgentState::Idle);
+    assert_eq!(seen.last_message.as_deref(), Some("Done."));
+    let reply = daemon.ask(Request::Watch {
+        tree_id: "t".into(), since: Some(0), role_cursor: None, kinds: vec![EventKind::AgentIdle], timeout_secs: 0,
+        limit: 20, ack_seq: None, auto_ack: false, handles: vec!["ana".into()], full: true,
+    }).unwrap();
+    let Some(ResponseData::Events { events, .. }) = reply.data else { panic!("{reply:?}") };
+    assert_eq!(events.iter().filter(|e| e.last_message.as_deref() == Some("Done.")).count(), 1, "{events:?}");
 }
 
 /// Both readers are following before exec. Their job must keep streaming

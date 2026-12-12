@@ -267,8 +267,8 @@ impl AgentViewers {
     }
 }
 
-/// Open Codex turns by terminal ID. A restart gives the agent a new terminal.
-pub type CodexTurns = HashMap<String, crate::harness::OpenCodexTurn>;
+/// Open turns by terminal ID. A restart gives the agent a new terminal.
+pub type OpenTurns = HashMap<String, crate::harness::OpenTurn>;
 
 /// Live runtime engine behind `olo-armadad`.
 pub struct ArmadaEngine {
@@ -1561,31 +1561,46 @@ impl ArmadaEngine {
         let _ = self.emit(&job.tree_id, None, job.requested_by.as_deref(), EventKind::JobInput, format!("{by} {what} at job `{}`’s terminal", job.name), said, None);
     }
 
+    fn turn_record_path(&self, agent: &StoredAgent) -> Option<PathBuf> {
+        let id = agent.lineage.conversation_id.as_deref()?;
+        match agent.manifest.cli {
+            CliKind::Codex => agent.lineage.transcript_path.as_deref().map(PathBuf::from),
+            CliKind::Antigravity => Some(self.store_of(&agent.manifest).agy_log(id)),
+            _ => None,
+        }
+    }
+
     /// Only turns this run saw begin. Release the shared lock before
-    /// waiting for a watcher that may be reading a large rollout.
-    pub fn open_codex_turns(&self) -> CodexTurns {
-        let mut turns = CodexTurns::new();
+    /// waiting for a watcher that may be reading a large transcript.
+    pub fn open_turns(&self) -> (OpenTurns, OpenTurns) {
+        let (mut codex, mut agy) = (OpenTurns::new(), OpenTurns::new());
         for session in self.ptys.all() {
             let key = (session.tree_id.clone(), session.handle.clone());
             let record = self.runs.lock().unwrap_or_else(|e| e.into_inner()).get(&key).and_then(|m| m.turn_record.as_ref().map(|(_, r)| Arc::clone(r)));
             if let Some(record) = record
-                && let Some(turn) = record.lock().unwrap_or_else(|e| e.into_inner()).open_codex_turn()
+                && let Some((cli, turn)) = record.lock().unwrap_or_else(|e| e.into_inner()).open_turn()
             {
+                let turns = if cli == CliKind::Antigravity { &mut agy } else { &mut codex };
                 turns.insert(session.pty_id.clone(), turn);
             }
         }
-        turns
+        (codex, agy)
     }
 
     /// Install the reader before the terminal becomes visible to the watcher.
     /// The first screen it sees may be a prompt in the middle of a tool call.
-    pub fn take_up_codex_turns(&self, entries: &[olo_armada_pty::HandoffEntry], mut turns: CodexTurns) {
+    pub fn take_up_turns(&self, entries: &[olo_armada_pty::HandoffEntry], mut codex: OpenTurns, mut agy: OpenTurns) {
         for entry in entries {
-            if let Some(turn) = turns.remove(&entry.pty_id)
-                && let Ok(agent) = self.db.get_agent(&entry.tree_id, &entry.handle)
-                && agent.manifest.cli == CliKind::Codex
-                && let Some(path) = agent.lineage.transcript_path.as_deref()
-                && let Some(record) = turn.resume(std::path::Path::new(path))
+            let id = &entry.pty_id;
+            let (cli, turn) = match (codex.remove(id), agy.remove(id)) {
+                (Some(turn), None) => (CliKind::Codex, turn),
+                (None, Some(turn)) => (CliKind::Antigravity, turn),
+                _ => continue,
+            };
+            if let Ok(agent) = self.db.get_agent(&entry.tree_id, &entry.handle)
+                && agent.manifest.cli == cli
+                && let Some(path) = self.turn_record_path(&agent)
+                && let Some(record) = turn.resume(cli, path)
             {
                 let key = (entry.tree_id.clone(), entry.handle.clone());
                 let mut marks = RunMarks::taken_up(&agent);
@@ -2092,12 +2107,7 @@ impl ArmadaEngine {
                         // whole.)
                         let mut record_turn_end = false;
                         let mut record_said: Option<String> = None;
-                        let record_path = match (stored.manifest.cli, stored.lineage.conversation_id.as_deref()) {
-                            (CliKind::Codex, Some(_)) => stored.lineage.transcript_path.clone().map(PathBuf::from),
-                            (CliKind::Antigravity, Some(cid)) => Some(eng.store_of(&stored.manifest).agy_log(cid)),
-                            _ => None,
-                        };
-                        if let Some(path) = record_path {
+                        if let Some(path) = eng.turn_record_path(&stored) {
                             let at_rest = matches!(next_state, AgentState::Idle);
                             let cli = stored.manifest.cli;
                             // (Read with no lock shared between agents held: the engine's `runs`,

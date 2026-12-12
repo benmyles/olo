@@ -270,28 +270,36 @@ pub struct TurnRecord {
 /// into memory and parsed every line, at every start.
 pub const RECORD_LOOK_BYTES: u64 = 4 << 20;
 
-/// Where the watcher left an open Codex turn at exec. No transcript
+/// Where the watcher left an open turn at exec. No transcript
 /// text is needed. A long line may still be passing under the reader.
 #[derive(serde::Serialize, serde::Deserialize)]
-pub struct OpenCodexTurn {
+pub struct OpenTurn {
     path: PathBuf,
     turn: String,
     read_to: u64,
     passing: bool,
 }
 
-impl OpenCodexTurn {
-    /// Resume only the rollout the agent already names in its own record.
-    pub(crate) fn resume(self, path: &Path) -> Option<TurnRecord> {
-        (path == self.path).then(|| TurnRecord {
-            path: path.to_owned(),
-            under_way: Some(self.turn),
-            begun_seen: true,
-            read_to: self.read_to,
-            passing: self.passing,
-            look_bytes: RECORD_LOOK_BYTES,
-            ..TurnRecord::default()
-        })
+impl OpenTurn {
+    /// The saved path is a check. Read only the current conversation's file.
+    pub(crate) fn resume(self, cli: CliKind, path: PathBuf) -> Option<TurnRecord> {
+        if path != self.path {
+            return None;
+        }
+        let mut record = TurnRecord::of(cli, path)?;
+        if record.agy {
+            // Antigravity names no turns. Its next answer needs a new
+            // number or the watcher can mistake it for one already told.
+            record.begun = self.turn.parse().ok()?;
+            if record.begun > self.read_to {
+                return None;
+            }
+        }
+        record.under_way = Some(self.turn);
+        record.begun_seen = true;
+        record.read_to = self.read_to;
+        record.passing = self.passing;
+        Some(record)
     }
 }
 
@@ -302,11 +310,12 @@ impl TurnRecord {
     }
 
     /// An unfinished turn from the history of an earlier run stays history.
-    pub(crate) fn open_codex_turn(&self) -> Option<OpenCodexTurn> {
-        if self.agy || !self.begun_seen {
+    pub(crate) fn open_turn(&self) -> Option<(CliKind, OpenTurn)> {
+        if !self.begun_seen {
             return None;
         }
-        Some(OpenCodexTurn { turn: self.under_way.clone()?, path: self.path.clone(), read_to: self.read_to, passing: self.passing })
+        let cli = if self.agy { CliKind::Antigravity } else { CliKind::Codex };
+        Some((cli, OpenTurn { turn: self.under_way.clone()?, path: self.path.clone(), read_to: self.read_to, passing: self.passing }))
     }
 
     /// Reads on from where the last look ended, at most [`Self::look_bytes`] of it: how
@@ -3511,9 +3520,18 @@ mod tests {
         add(&transcript, &step(serde_json::json!({ "type": "GENERIC", "content": "a.txt" })));
         agy.read_on();
         assert!(agy.under_way_now(), "a tool's call ended its turn");
+        let (cli, open) = agy.open_turn().unwrap();
+        assert!(open.resume(cli, rollout).is_none(), "carried the turn into a different file");
+        let (_, open) = agy.open_turn().unwrap();
         add(&transcript, &step(serde_json::json!({ "type": "PLANNER_RESPONSE", "status": "DONE", "content": "done" })));
         agy.read_on();
         assert_eq!((agy.under_way.clone(), agy.untold_end()), (None, Some(Some("done".to_owned()))));
+        // A shorter transcript after exec belongs to the history the new
+        // watcher finds. Its unfinished turn may belong to an earlier run.
+        fs::write(&transcript, step(serde_json::json!({ "type": "USER_INPUT", "content": "Old" }))).unwrap();
+        let mut resumed = open.resume(cli, transcript.clone()).unwrap();
+        resumed.read_on();
+        assert!(!resumed.under_way_now());
         assert!(TurnRecord::of(CliKind::Claude, transcript).is_none());
     }
 
