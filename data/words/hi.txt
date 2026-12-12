@@ -25584,3 +25584,24 @@ Window {}
 
 Unknown app
 अज्ञात ऐप
+
+Show Selected
+चुने हुए दिखाएँ
+
+Show All {}
+सभी {} दिखाएँ
+
+Show Last Tab
+आखिरी टैब दिखाएँ
+
+Application
+ऐप
+
+Filter tabs
+टैब फ़िल्टर करें
+
+No matching tabs
+कोई टैब मेल नहीं खाता
+
+Click a row to show its tab.
+टैब दिखाने के लिए उसकी पंक्ति पर क्लिक करें।

@@ -394,7 +394,31 @@ pub const ANSI_DARK: [Rgba; 16] = [
     hex(0xeceef1),
 ];
 
+/// Each pair gives the top and left colour, then the bottom and right.
+pub struct Well {
+    pub outer: (Rgba, Rgba),
+    pub inner: (Rgba, Rgba),
+}
+
 impl Palette {
+    /// Keep the far edge visible even where a light field meets a white list.
+    pub fn sunken_well(&self) -> Well {
+        let bg = self.panel_background;
+        let far = if self.is_dark() { self.shine } else { tint(bg, 1.08) };
+        Well { outer: (tint(bg, 1.147), far), inner: (tint(bg, 1.55), tint(bg, 1.06)) }
+    }
+
+    pub fn well_rim(&self, darker: f32) -> Rgba {
+        if self.is_dark() { mix(self.panel_background, self.panel_text, 0.42) } else { self.shade(self.panel_background, darker) }
+    }
+
+    /// A dark check box needs the lighter rim on all four sides.
+    pub fn check_well(&self) -> Well {
+        let bg = self.panel_background;
+        let rim = self.well_rim(1.6);
+        Well { outer: (self.shade(bg, 1.18), self.shine), inner: (rim, if self.is_dark() { rim } else { self.shade(bg, 1.08) }) }
+    }
+
     /// `rgba` tinted as `tint_color` does, darkening further in dark mode
     /// (where a tint's step shows less): how the kit draws its etched
     /// lines, `shade(panel_background, 1.22)`.

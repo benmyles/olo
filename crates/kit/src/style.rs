@@ -129,7 +129,7 @@ pub fn secondary_text(p: &Palette) -> Hsla {
 /// panel on a dark one, where a darker rim round a dark well vanished
 /// (Astra: "unchecked checkboxes almost disappear").
 pub fn well_rim(p: &Palette, darker: f32) -> Hsla {
-    if p.mode == olo_theme::ThemeMode::Dark { c(olo_theme::mix(p.panel_background, p.panel_text, 0.42)) } else { shade(p, p.panel_background, darker) }
+    c(p.well_rim(darker))
 }
 
 /// A key for what a drawing shows (`Element::paint_key`): everything
@@ -303,21 +303,19 @@ pub fn sunken(g: &mut Painter, b: Bounds<Pixels>, palette: &Palette, focused: bo
 /// keyboard's colour on a field that has it, the error's on one whose
 /// words are wrong ([`crate::widgets::TextControl::error`]).
 pub fn sunken_ringed(g: &mut Painter, b: Bounds<Pixels>, palette: &Palette, ring: Option<Hsla>) {
-    let bg = palette.panel_background;
+    well(g, b, palette.sunken_well(), ring);
+}
+
+pub(crate) fn well(g: &mut Painter, b: Bounds<Pixels>, colors: olo_theme::Well, ring: Option<Hsla>) {
     let d = snap(g, b);
     let w = hairline(g);
-    let far = if palette.mode == olo_theme::ThemeMode::Dark { c(palette.shine) } else { tint(bg, WELL_FAR) };
-    bevel_on_pixels(g, d, w, tint(bg, 1.147), far);
+    bevel_on_pixels(g, d, w, c(colors.outer.0), c(colors.outer.1));
     let inner = Bounds::from_corners(point(d.origin.x + w, d.origin.y + w), point(d.right() - w, d.bottom() - w));
     match ring {
         Some(ring) => frame_on_pixels(g, inner, w, ring),
-        None => bevel_on_pixels(g, inner, w, tint(bg, 1.55), tint(bg, 1.06)),
+        None => bevel_on_pixels(g, inner, w, c(colors.inner.0), c(colors.inner.1)),
     }
 }
-
-/// How dark a light look's well is along its bottom and right, against
-/// the panel (`sunken`): #c9d0da on Classic's #dbe3ee.
-const WELL_FAR: f32 = 1.08;
 
 /// A raised panel edge (light top and left, dark bottom and right).
 pub fn raised(g: &mut Painter, b: Bounds<Pixels>, palette: &Palette) {

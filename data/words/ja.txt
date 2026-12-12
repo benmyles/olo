@@ -25338,3 +25338,24 @@ Window {}
 
 Unknown app
 不明なアプリ
+
+Show Selected
+選択した項目を表示
+
+Show All {}
+全 {} 件を表示
+
+Show Last Tab
+最後のタブを表示
+
+Application
+アプリ
+
+Filter tabs
+タブを絞り込む
+
+No matching tabs
+一致するタブはありません
+
+Click a row to show its tab.
+行をクリックするとタブが表示されます。

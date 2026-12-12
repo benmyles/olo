@@ -1159,18 +1159,8 @@ fn mark_well(g: &mut Painter, r: Bounds<Pixels>, p: &olo_theme::Palette, pressed
         style::c(p.panel_background)
     };
     style::fill_rect(g, r, fill);
-    style::bevel(g, r, style::shade(p, p.panel_background, 1.18), style::c(p.shine));
-    let inner = style::inset(g, r, 1.0);
-    if p.mode == olo_theme::ThemeMode::Dark {
-        // (By night the rim all round, lighter than the panel: see
-        // `style::well_rim`; one that can't be used, in the disabled
-        // words' grey, its label's: a dark look's check box dims itself,
-        // `CheckBox`.)
-        let rim = if enabled { style::well_rim(p, 1.6) } else { style::disabled_text(p) };
-        style::bevel(g, inner, rim, rim);
-    } else {
-        style::bevel(g, inner, style::shade(p, p.panel_background, 1.6), style::shade(p, p.panel_background, 1.08));
-    }
+    let ring = (!enabled && p.is_dark()).then(|| style::disabled_text(p));
+    style::well(g, r, p.check_well(), ring);
 }
 
 /// BCheckBox.

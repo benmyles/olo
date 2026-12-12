@@ -25581,3 +25581,24 @@ Fenster {}
 
 Unknown app
 Unbekannte App
+
+Show Selected
+Auswahl anzeigen
+
+Show All {}
+Alle {} anzeigen
+
+Show Last Tab
+Letzten Tab anzeigen
+
+Application
+Anwendung
+
+Filter tabs
+Tabs filtern
+
+No matching tabs
+Keine passenden Tabs
+
+Click a row to show its tab.
+Klicken Sie auf eine Zeile, um den Tab anzuzeigen.

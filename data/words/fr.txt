@@ -25585,3 +25585,24 @@ Fenêtre {}
 
 Unknown app
 Application inconnue
+
+Show Selected
+Afficher la sélection
+
+Show All {}
+Afficher les {}
+
+Show Last Tab
+Afficher le dernier onglet
+
+Application
+Application
+
+Filter tabs
+Filtrer les onglets
+
+No matching tabs
+Aucun onglet correspondant
+
+Click a row to show its tab.
+Cliquez sur une ligne pour afficher son onglet.

@@ -25338,3 +25338,24 @@ Window {}
 
 Unknown app
 未知 App
+
+Show Selected
+顯示所選項目
+
+Show All {}
+全部顯示（{}）
+
+Show Last Tab
+顯示最後一個分頁
+
+Application
+應用程式
+
+Filter tabs
+篩選分頁
+
+No matching tabs
+沒有符合的分頁
+
+Click a row to show its tab.
+按一下某列即可顯示對應的分頁。

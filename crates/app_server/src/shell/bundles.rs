@@ -6,6 +6,7 @@
 //! making the permitted rows, so a bundle never retains them.
 
 mod frames;
+pub mod panel;
 pub use frames::Bundles;
 pub(crate) use frames::reload;
 
@@ -430,9 +431,10 @@ fn name_of(app: &str, resolve: impl FnOnce(&str) -> String) -> String {
 }
 
 /// Only the permitted strings reach filtering, sorting, tips and speech.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Row {
     pub id: u64,
+    pub app_id: String,
     pub app: String,
     pub name: String,
 }
@@ -449,7 +451,7 @@ impl Bundle {
                 name = tr!("Window {}", self.places[&t.id]);
             }
             let app = name_of(&t.app, &resolve);
-            rows.push(Row { id: t.id, app, name });
+            rows.push(Row { id: t.id, app_id: t.app.clone(), app, name });
         }
         let mut first = BTreeMap::new();
         let mut duplicates = BTreeSet::new();

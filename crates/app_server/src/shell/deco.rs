@@ -994,31 +994,28 @@ pub fn lines(s: f64) -> (i32, i32) {
     ((s.floor() as i32).max(1), (s.round() as i32).max(1))
 }
 
-fn draw_tab(palette: &Palette, key: &TabKey, tab: &TabLayout, s: f64) -> Pixmap {
-    let (w, h) = key.phys;
+/// A bundle tab has the same outline and bevel as a window tab.
+pub(super) fn tab_face(palette: &Palette, (w, h): (i32, i32), s: f64, focused: bool, target: bool, closed: bool) -> (Pixmap, Rgba, Rgba, Rgba, Rgba) {
     let mut pixmap = Pixmap::new(w as u32, h as u32).expect("tab pixmap");
-    // Sizes and insets in device pixels, from the tab's own edges, so
-    // every tab looks the same wherever it is.
-    let px = |l: i32| (l as f64 * s).round() as i32;
     let (hair, bevel) = lines(s);
 
-    let (base, light, shadow, text_color) = if key.focused {
+    let (base, light, shadow, text_color) = if focused {
         (palette.tab_focused, palette.tab_focused_light, palette.tab_focused_shadow, palette.tab_text_focused)
     } else {
         (palette.tab_unfocused, palette.tab_unfocused_light, palette.tab_unfocused_shadow, palette.tab_text_unfocused)
     };
-    let outline = if key.focused { palette.frame_focused[0] } else { palette.frame_unfocused[0] };
+    let outline = if focused { palette.frame_focused[0] } else { palette.frame_unfocused[0] };
     // Where a dragged tab would go: tinted, and outlined twice as thick
     // in the focus blue (`Decoration::target`).
     // As thick as the frame's lit outline and light under it.
     let nav = palette.keyboard_navigation;
-    let (base, outline, line) = if key.target { (mix(base, nav, 0.18), nav, hair + bevel) } else { (base, outline, hair) };
+    let (base, outline, line) = if target { (mix(base, nav, 0.18), nav, hair + bevel) } else { (base, outline, hair) };
 
     fill(&mut pixmap, 0, 0, w, h, base);
     // Outline on three sides; the frame's top line closes the bottom, or
     // rolled up, with no frame under it, the tab's own (Ben, 2026-11-13:
     // "just the tab itself but it just needs a bottom border").
-    let foot = if key.closed { line } else { 0 };
+    let foot = if closed { line } else { 0 };
     fill(&mut pixmap, 0, 0, w, line, outline);
     fill(&mut pixmap, 0, 0, line, h, outline);
     fill(&mut pixmap, w - line, 0, line, h, outline);
@@ -1028,9 +1025,18 @@ fn draw_tab(palette: &Palette, key: &TabKey, tab: &TabLayout, s: f64) -> Pixmap 
     fill(&mut pixmap, line, line, w - 2 * line, bevel, light);
     fill(&mut pixmap, line, line, bevel, h - line - foot, light);
     fill(&mut pixmap, w - line - bevel, line, bevel, h - line - foot, shadow);
-    if key.closed {
+    if closed {
         fill(&mut pixmap, line + bevel, h - foot - bevel, w - 2 * line - bevel, bevel, shadow);
     }
+
+    (pixmap, base, light, shadow, text_color)
+}
+
+fn draw_tab(palette: &Palette, key: &TabKey, tab: &TabLayout, s: f64) -> Pixmap {
+    let w = key.phys.0;
+    let (mut pixmap, base, light, shadow, text_color) = tab_face(palette, key.phys, s, key.focused, key.target, key.closed);
+    let px = |l: i32| (l as f64 * s).round() as i32;
+    let (hair, _) = lines(s);
 
     // The boxes: the close box from the left edge, the zoom box from the
     // right, the same size and as far in.

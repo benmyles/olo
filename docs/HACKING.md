@@ -12268,7 +12268,16 @@ The layout carries the bundle name, tab numbers and membership.
 `olo-layout-<display>.bundles.json` beside it keeps the login's
 number counters and app masking choices even if every window closed.
 The server accepts it only with the layout from the same
-`OLO_SESSION_PID`. The session removes the layout at login and logout.
+`OLO_SESSION_PID`. The session removes both files at login and logout.
+Older builds ignore the optional `bundle` field on each placement.
+They can still use the window positions and show every tab.
+
+The bundle tab uses the same outline and bevel as a window tab.
+`shell/bundles/panel.rs` measures the panel in device pixels. A
+single layout places the controls and determines which row or check
+a click reaches. Only the rows scroll. In a narrow tile the app name
+moves below the title. At smaller widths Show collects the actions.
+An icon must match the requested pixel size to appear.
 
 A bundle keeps no window titles. It asks for a public title only when
 neither the app nor the bundle has Use App Names Only set. The server

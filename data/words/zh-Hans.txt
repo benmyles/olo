@@ -25338,3 +25338,24 @@ Window {}
 
 Unknown app
 未知应用
+
+Show Selected
+显示所选项
+
+Show All {}
+全部显示（{}）
+
+Show Last Tab
+显示最后一个标签页
+
+Application
+应用
+
+Filter tabs
+筛选标签页
+
+No matching tabs
+没有匹配的标签页
+
+Click a row to show its tab.
+点按一行即可显示对应的标签页。

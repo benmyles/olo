@@ -25586,3 +25586,24 @@ Finestra {}
 
 Unknown app
 App sconosciuta
+
+Show Selected
+Mostra selezione
+
+Show All {}
+Mostra tutte e {}
+
+Show Last Tab
+Mostra ultima scheda
+
+Application
+Applicazione
+
+Filter tabs
+Filtra schede
+
+No matching tabs
+Nessuna scheda corrispondente
+
+Click a row to show its tab.
+Fai clic su una riga per mostrare la scheda.

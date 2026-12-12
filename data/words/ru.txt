@@ -26070,3 +26070,24 @@ Window {}
 
 Unknown app
 Неизвестное приложение
+
+Show Selected
+Показать выбранные
+
+Show All {}
+Показать все {}
+
+Show Last Tab
+Показать последнюю вкладку
+
+Application
+Приложение
+
+Filter tabs
+Фильтр вкладок
+
+No matching tabs
+Нет подходящих вкладок
+
+Click a row to show its tab.
+Нажмите на строку, чтобы показать вкладку.

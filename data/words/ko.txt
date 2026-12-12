@@ -25338,3 +25338,24 @@ Window {}
 
 Unknown app
 알 수 없는 앱
+
+Show Selected
+선택 항목 보기
+
+Show All {}
+{}개 모두 보기
+
+Show Last Tab
+마지막 탭 보기
+
+Application
+애플리케이션
+
+Filter tabs
+탭 필터링
+
+No matching tabs
+일치하는 탭 없음
+
+Click a row to show its tab.
+행을 클릭하면 해당 탭이 표시됩니다.

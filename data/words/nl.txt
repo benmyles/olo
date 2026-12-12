@@ -25581,3 +25581,24 @@ Venster {}
 
 Unknown app
 Onbekende app
+
+Show Selected
+Selectie tonen
+
+Show All {}
+Alle {} tonen
+
+Show Last Tab
+Laatste tabblad tonen
+
+Application
+Toepassing
+
+Filter tabs
+Tabbladen filteren
+
+No matching tabs
+Geen overeenkomende tabbladen
+
+Click a row to show its tab.
+Klik op een rij om het tabblad te tonen.

@@ -25586,3 +25586,24 @@ Ventana {}
 
 Unknown app
 Aplicación desconocida
+
+Show Selected
+Mostrar selección
+
+Show All {}
+Mostrar las {}
+
+Show Last Tab
+Mostrar última pestaña
+
+Application
+Aplicación
+
+Filter tabs
+Filtrar pestañas
+
+No matching tabs
+Ninguna pestaña coincide
+
+Click a row to show its tab.
+Haz clic en una fila para mostrar su pestaña.

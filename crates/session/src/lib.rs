@@ -457,7 +457,7 @@ impl Session {
         let ipc_path = runtime_dir().join(format!("olo-{display}.sock"));
         let _ = std::fs::remove_file(&ipc_path);
         // Window places carry over a reload, never into a new session.
-        let _ = std::fs::remove_file(layout_path(&display));
+        clear_layout(&layout_path(&display));
         let ipc = UnixListener::bind(&ipc_path).unwrap_or_else(|e| {
             log(format!("could not create the IPC socket: {e}"));
             std::process::exit(1);
@@ -1570,7 +1570,7 @@ impl Session {
                 let _ = std::fs::remove_file(path);
             }
         }
-        let _ = std::fs::remove_file(layout_path(&self.display));
+        clear_layout(&layout_path(&self.display));
         let pid_file = run_file(format!("olo-session-{}.pid", self.display));
         if std::fs::read_to_string(&pid_file).is_ok_and(|p| p.trim() == std::process::id().to_string()) {
             let _ = std::fs::remove_file(pid_file);
@@ -1754,6 +1754,11 @@ fn layout_path(display: &str) -> PathBuf {
     run_file(format!("olo-layout-{display}.json"))
 }
 
+fn clear_layout(layout: &Path) {
+    let _ = std::fs::remove_file(layout);
+    let _ = std::fs::remove_file(layout.with_extension("bundles.json"));
+}
+
 /// How many `wayland-N` names are tried (libwayland's own clients stop at
 /// 32): a fuzzer's sweep runs 50 sessions in one runtime directory, and
 /// the 33rd found none.
@@ -1852,7 +1857,24 @@ fn now_secs() -> u64 {
 }
 
 #[cfg(test)]
+#[path = "../../../tools/dev/test_dir.rs"]
+mod test_dir;
+
+#[cfg(test)]
 mod tmpdir_tests {
+    #[test]
+    fn logout_removes_only_this_displays_layout_and_bundle_names() {
+        let dir = super::test_dir::new("olo-session-layout-");
+        let layout = dir.path().join("olo-layout-wayland-1.json");
+        let names = dir.path().join("olo-layout-wayland-1.bundles.json");
+        let other = dir.path().join("olo-layout-wayland-2.bundles.json");
+        for path in [&layout, &names, &other] {
+            std::fs::write(path, "Amber").unwrap();
+        }
+        super::clear_layout(&layout);
+        assert_eq!([layout.exists(), names.exists(), other.exists()], [false, false, true]);
+    }
+
     #[test]
     fn reads_doctors_file() {
         let text = "# Olo Doctor: ...\n# Remove this file to undo.\nTMPDIR=/var/tmp\nTMP = /var/tmp\nTEMP=\"/var/tmp\"\nPATH=/nope\n";

@@ -25586,3 +25586,24 @@ Janela {}
 
 Unknown app
 Aplicativo desconhecido
+
+Show Selected
+Mostrar seleção
+
+Show All {}
+Mostrar todas as {}
+
+Show Last Tab
+Mostrar última aba
+
+Application
+Aplicativo
+
+Filter tabs
+Filtrar abas
+
+No matching tabs
+Nenhuma aba correspondente
+
+Click a row to show its tab.
+Clique em uma linha para mostrar a aba.
