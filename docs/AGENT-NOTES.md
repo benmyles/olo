@@ -7652,6 +7652,16 @@ above is of the days before). What met:
   cleanly on a side that binds no `wl_output` (using
   `wp_fractional_scale_v1`), and handles keymap re-sends cleanly as
   typing alternates between the two desktops.
+- **A second launch on Wayland (2026-12-12).** In a Fedora guest,
+  1Password 8.12.48 received the exact token from app_server in its
+  second process. The running process asked for two tokens of its own
+  without a serial and used those on its existing Welcome window. To
+  tell which path an app takes, compare the launch token inside the
+  guest with the strings in `xdg_activation_token_v1.done` and
+  `xdg_activation_v1.activate`. Keep the tokens out of reports.
+  The guest denied app_server access to `/proc/PID/exe` for the running
+  app even under the same user. The launcher can still identify its
+  child to app_server before it lets the child be reaped.
 - **Chrome's singleton and the place of a new window (request 150):**
   on stock `3d8871fb2` a two-window split left `where PID` on the
   desktop. Launching the same profile from the screen opened on the

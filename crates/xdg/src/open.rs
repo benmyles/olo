@@ -1018,7 +1018,7 @@ fn split_exec(exec: &str) -> Vec<String> {
 
 enum OpenPlan {
     Direct(Vec<OsString>),
-    DesktopEntry { argv: Vec<OsString>, app_id: String },
+    DesktopEntry { argv: Vec<OsString>, entry: Box<DesktopEntry> },
 }
 
 fn resolve_open_plan(target: &Target) -> io::Result<OpenPlan> {
@@ -1057,7 +1057,7 @@ where
         Some(Handler::Entry(e)) => {
             let argv = command_line(&e, target).ok_or_else(|| io::Error::other(format!("{} has no Exec line", e.name)))?;
             check_ours_utf8_argv(&argv)?;
-            Ok(OpenPlan::DesktopEntry { argv, app_id: e.id })
+            Ok(OpenPlan::DesktopEntry { argv, entry: e })
         }
         None => Err(io::Error::new(io::ErrorKind::NotFound, format!("no application opens {mime}"))),
     }
@@ -1065,9 +1065,22 @@ where
 
 /// Open `target` with its handler, detached from us.
 pub fn open(target: &Target) -> io::Result<()> {
+    open_activated(target, |_| None)
+}
+
+/// The caller supplies a fresh token only for an explicit launch.
+pub type Activation = fn(&DesktopEntry) -> Option<LaunchToken>;
+
+pub struct LaunchToken {
+    pub token: String,
+    /// Called while the child still owns its PID, even if it already exited.
+    pub started: Box<dyn FnOnce(u32)>,
+}
+
+pub fn open_activated(target: &Target, activate: Activation) -> io::Result<()> {
     match resolve_open_plan(target)? {
         OpenPlan::Direct(argv) => spawn(&argv),
-        OpenPlan::DesktopEntry { argv, app_id } => spawn_app(&argv, &app_id),
+        OpenPlan::DesktopEntry { argv, entry } => spawn_entry(&argv, &entry, activate, false),
     }
 }
 
@@ -1075,6 +1088,10 @@ pub fn open(target: &Target) -> io::Result<()> {
 /// them all as arguments; a desktop entry gets them all at once if its
 /// Exec takes several (%F %U), else is started once for each.
 pub fn open_with(handler: &Handler, paths: &[PathBuf]) -> io::Result<()> {
+    open_with_activated(handler, paths, |_| None)
+}
+
+pub fn open_with_activated(handler: &Handler, paths: &[PathBuf], activate: Activation) -> io::Result<()> {
     if paths.is_empty() {
         return Ok(());
     }
@@ -1090,12 +1107,12 @@ pub fn open_with(handler: &Handler, paths: &[PathBuf]) -> io::Result<()> {
         Handler::Entry(e) => {
             if let Some(argv) = command_line_for_many(e, paths) {
                 check_ours_utf8_argv(&argv)?;
-                spawn_app(&argv, &e.id)
+                spawn_entry(&argv, e, activate, false)
             } else {
                 for p in paths {
                     let argv = command_line(e, &Target::Path(p.clone())).ok_or_else(|| io::Error::other(format!("{} has no Exec line", e.name)))?;
                     check_ours_utf8_argv(&argv)?;
-                    spawn_app(&argv, &e.id)?;
+                    spawn_entry(&argv, e, activate, false)?;
                 }
                 Ok(())
             }
@@ -1105,13 +1122,26 @@ pub fn open_with(handler: &Handler, paths: &[PathBuf]) -> io::Result<()> {
 
 /// Run `argv` detached (own session, no stdio), reaping it when it exits.
 pub fn spawn(argv: &[OsString]) -> io::Result<()> {
-    spawn_pid(argv).map(drop)
+    spawn_pid(argv, None, false).map(drop)
 }
 
 /// Run `argv` for desktop entry `app_id`, detached, in a scope of its own
 /// (`scope`; not Olo's own programs).
 pub fn spawn_app(argv: &[OsString], app_id: &str) -> io::Result<()> {
-    let pid = spawn_pid(argv)?;
+    spawn_scoped(argv, app_id, None, false)
+}
+
+/// Launch the expanded desktop command directly. A terminal entry
+/// starts a shell or a command in Terminal with no launch token.
+pub fn spawn_entry(argv: &[OsString], entry: &DesktopEntry, activate: Activation, new_instance: bool) -> io::Result<()> {
+    if entry.terminal {
+        return spawn(argv);
+    }
+    spawn_scoped(argv, &entry.id, activate(entry), new_instance)
+}
+
+fn spawn_scoped(argv: &[OsString], app_id: &str, launch: Option<LaunchToken>, new_instance: bool) -> io::Result<()> {
+    let pid = spawn_pid(argv, launch, new_instance)?;
     if argv.first().is_some_and(|p| !crate::scope::ours(p)) {
         crate::scope::place(pid, app_id);
     }
@@ -1119,9 +1149,15 @@ pub fn spawn_app(argv: &[OsString], app_id: &str) -> io::Result<()> {
 }
 
 /// `spawn`, giving the process's id.
-fn spawn_pid(argv: &[OsString]) -> io::Result<u32> {
+fn spawn_pid(argv: &[OsString], launch: Option<LaunchToken>, new_instance: bool) -> io::Result<u32> {
     let (program, args) = argv.split_first().ok_or_else(|| io::Error::other("empty command"))?;
     let mut c = std::process::Command::new(program);
+    if let Some(launch) = &launch {
+        c.env("XDG_ACTIVATION_TOKEN", &launch.token);
+    }
+    if new_instance {
+        c.env(crate::NEW_INSTANCE, "1");
+    }
     c.args(args).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
     // (Its language, where we were started with none: `locale`.)
     crate::locale::give(&mut c);
@@ -1134,7 +1170,11 @@ fn spawn_pid(argv: &[OsString]) -> io::Result<u32> {
             Ok(())
         });
     }
-    c.spawn().map(crate::reap_child)
+    let child = c.spawn()?;
+    if let Some(launch) = launch {
+        (launch.started)(child.id());
+    }
+    Ok(crate::reap_child(child))
 }
 
 #[cfg(test)]

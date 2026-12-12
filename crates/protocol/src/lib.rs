@@ -24,6 +24,7 @@ pub mod diskbackup;
 pub mod doctor;
 pub mod glance;
 pub mod keyboards;
+pub mod launch;
 pub mod mice;
 pub mod notifications;
 pub mod panels;
@@ -104,6 +105,16 @@ pub enum Request {
     /// Chrome), comes forward, from whatever workspace. For launchers run
     /// without a click to take a token from (a link opened from a shell).
     ActivationToken,
+    /// An explicit desktop launch. Its running instance may ask with
+    /// its own token instead of the one the launcher passes to it.
+    DesktopActivationToken {
+        app: launch::DesktopApp,
+    },
+    /// The direct child of the desktop launch on this connection.
+    DesktopChild { pid: u32 },
+    /// The launcher still held the unreaped child when app_server
+    /// acknowledged opening the child's pidfd.
+    ConfirmDesktopChild,
     /// An activation token for a new toplevel of the running program.
     /// Its output and workspace are the launcher's when this is asked.
     LaunchActivationToken {

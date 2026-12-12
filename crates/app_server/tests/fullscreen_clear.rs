@@ -37,7 +37,8 @@ use wayland_client::{
     protocol::{wl_buffer, wl_compositor, wl_output, wl_registry, wl_shm, wl_shm_pool, wl_surface},
 };
 use wayland_protocols::xdg::{
-    activation::v1::client::xdg_activation_v1,
+    activation::v1::client::{xdg_activation_token_v1, xdg_activation_v1},
+    decoration::zv1::client::{zxdg_decoration_manager_v1, zxdg_toplevel_decoration_v1},
     shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base},
 };
 
@@ -224,6 +225,8 @@ struct ClientState {
     compositor: Option<wl_compositor::WlCompositor>,
     shm: Option<wl_shm::WlShm>,
     wm: Option<xdg_wm_base::XdgWmBase>,
+    decoration: Option<zxdg_decoration_manager_v1::ZxdgDecorationManagerV1>,
+    token: Option<String>,
     activation: Option<xdg_activation_v1::XdgActivationV1>,
     outputs: Vec<wl_output::WlOutput>,
     configured: HashMap<ObjectId, usize>,
@@ -233,7 +236,19 @@ struct ClientState {
 
 impl ClientState {
     fn new(bind_output: bool) -> Self {
-        Self { bind_output, compositor: None, shm: None, wm: None, activation: None, outputs: Vec::new(), configured: HashMap::new(), configured_sizes: HashMap::new(), sync_done: 0 }
+        Self {
+            bind_output,
+            compositor: None,
+            shm: None,
+            wm: None,
+            decoration: None,
+            token: None,
+            activation: None,
+            outputs: Vec::new(),
+            configured: HashMap::new(),
+            configured_sizes: HashMap::new(),
+            sync_done: 0,
+        }
     }
 }
 
@@ -244,6 +259,7 @@ impl Dispatch<wl_registry::WlRegistry, ()> for ClientState {
                 "wl_compositor" => app.compositor = Some(registry.bind(name, version.min(4), qh, ())),
                 "wl_shm" => app.shm = Some(registry.bind(name, 1, qh, ())),
                 "xdg_wm_base" => app.wm = Some(registry.bind(name, version.min(2), qh, ())),
+                "zxdg_decoration_manager_v1" => app.decoration = Some(registry.bind(name, 1, qh, ())),
                 "xdg_activation_v1" => app.activation = Some(registry.bind(name, 1, qh, ())),
                 "wl_output" if app.bind_output => app.outputs.push(registry.bind(name, version.min(4), qh, ())),
                 _ => {}
@@ -284,6 +300,8 @@ delegate_noop!(ClientState: ignore wl_buffer::WlBuffer);
 delegate_noop!(ClientState: ignore wl_surface::WlSurface);
 delegate_noop!(ClientState: ignore wl_output::WlOutput);
 delegate_noop!(ClientState: ignore xdg_activation_v1::XdgActivationV1);
+delegate_noop!(ClientState: ignore zxdg_decoration_manager_v1::ZxdgDecorationManagerV1);
+delegate_noop!(ClientState: ignore zxdg_toplevel_decoration_v1::ZxdgToplevelDecorationV1);
 impl Dispatch<xdg_toplevel::XdgToplevel, ()> for ClientState {
     fn event(app: &mut Self, toplevel: &xdg_toplevel::XdgToplevel, event: xdg_toplevel::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         if let xdg_toplevel::Event::Configure { width, height, .. } = event {
@@ -335,12 +353,20 @@ struct TestWindow {
 
 impl TestWindow {
     fn new(dir: &Path, title: &str, w: i32, h: i32, conn: &Connection, app: &mut ClientState, queue: &mut EventQueue<ClientState>) -> Self {
+        Self::open(dir, title, (w, h), None, conn, app, queue)
+    }
+
+    fn open(dir: &Path, title: &str, (w, h): (i32, i32), framed: Option<&str>, conn: &Connection, app: &mut ClientState, queue: &mut EventQueue<ClientState>) -> Self {
         let qh = queue.handle();
         let surface = app.compositor.as_ref().unwrap().create_surface(&qh, ());
         let xdg_surface = app.wm.as_ref().unwrap().get_xdg_surface(&surface, &qh, ());
         let toplevel = xdg_surface.get_toplevel(&qh, ());
         toplevel.set_title(title.to_string());
-        toplevel.set_app_id("olo.test.fullscreen".to_string());
+        toplevel.set_app_id(framed.unwrap_or("olo.test.fullscreen").to_string());
+        if framed.is_some() {
+            let frame = app.decoration.as_ref().unwrap().get_toplevel_decoration(&toplevel, &qh, ());
+            frame.set_mode(zxdg_toplevel_decoration_v1::Mode::ServerSide);
+        }
         surface.commit();
 
         let sid = xdg_surface.id();
@@ -461,6 +487,82 @@ fn a_windows_replayed_geometry_is_fitted_to_its_agent_screen() {
     pump_until(&mut queue, &mut app, "the first configure for the arriving window", |s| s.configured.contains_key(&xdg.id()));
     let (_, expected) = server.output_logical_size();
     assert_eq!(app.configured_sizes[&toplevel.id()], expected);
+}
+
+impl Dispatch<xdg_activation_token_v1::XdgActivationTokenV1, ()> for ClientState {
+    fn event(app: &mut Self, _: &xdg_activation_token_v1::XdgActivationTokenV1, event: xdg_activation_token_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let xdg_activation_token_v1::Event::Done { token } = event {
+            app.token = Some(token);
+        }
+    }
+}
+
+#[test]
+fn a_background_window_cannot_take_focus_without_input_or_a_launch() {
+    // Maple's second process hands the token to the instance with the
+    // window. It opens no Wayland connection of its own.
+    if let Some(mailbox) = std::env::var_os("MAPLE_HANDOFF") {
+        std::fs::write(mailbox, std::env::var("XDG_ACTIVATION_TOKEN").unwrap()).unwrap();
+        return;
+    }
+
+    let server = TestServer::start("1280x800");
+    let (conn, mut queue, mut app) = connect_client(&server, false);
+    let window = TestWindow::open(&server.guard.dir, "Maple", (320, 220), Some("net.example.Maple"), &conn, &mut app, &mut queue);
+    let _cover = TestWindow::open(&server.guard.dir, "Cover", (320, 220), Some("net.example.Cover"), &conn, &mut app, &mut queue);
+    let named = |title| server.list_windows().into_iter().find(|w| w.title == title).unwrap();
+    let maple = named("Maple").id;
+    let other = named("Cover").id;
+    let action = |req| assert_eq!(server.request(&req), Reply::Ok, "{req:?}");
+    let launch = |id: &str, class: Option<&str>| {
+        let app = olo_protocol::launch::DesktopApp { id: id.into(), startup_wm_class: class.map(String::from) };
+        let Reply::ActivationToken { token } = server.request(&Request::DesktopActivationToken { app }) else { panic!("no launch token") };
+        let mailbox = server.guard.dir.join("handoff");
+        let status = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "a_background_window_cannot_take_focus_without_input_or_a_launch"])
+            .stdout(Stdio::null())
+            .env("MAPLE_HANDOFF", &mailbox)
+            .env("XDG_ACTIVATION_TOKEN", token)
+            .status()
+            .unwrap();
+        assert!(status.success());
+        std::fs::read_to_string(mailbox).unwrap()
+    };
+    let activate = |forwarded: Option<String>, app: &mut ClientState, queue: &mut EventQueue<ClientState>| {
+        let activation = app.activation.clone().unwrap();
+        let token = forwarded.unwrap_or_else(|| {
+            let request = activation.get_activation_token(&queue.handle(), ());
+            request.commit();
+            round_trip(&conn, queue, app, "a token without a serial");
+            app.token.take().unwrap()
+        });
+        activation.activate(token, &window.surface);
+        round_trip(&conn, queue, app, "Maple requested activation");
+        named("Maple")
+    };
+
+    assert!(named("Cover").focused);
+    assert!(!activate(Some("unknown".into()), &mut app, &mut queue).focused);
+    assert!(!activate(None, &mut app, &mut queue).focused);
+    let handed = launch("net.example.Maple", None);
+    assert!(!activate(None, &mut app, &mut queue).focused, "an unrelated process claimed the same app id");
+
+    action(Request::Minimize { id: maple });
+    assert!(named("Maple").minimized);
+    let shown = activate(Some(handed.clone()), &mut app, &mut queue);
+    assert!(shown.focused && !shown.minimized);
+    action(Request::Activate { id: other });
+    assert!(!activate(Some(handed), &mut app, &mut queue).focused, "the same token worked twice");
+    assert!(!activate(None, &mut app, &mut queue).focused, "a forwarded token left another grant");
+
+    action(Request::GroupWindow { id: other, with: maple, index: None });
+    wait_for(&server, &conn, &mut app, &mut queue, "Maple behind Cover", |ws| ws.iter().any(|w| w.id == maple && w.behind));
+    action(Request::SwitchWorkspace { index: 1, output: None });
+    let token = launch("maple", Some("net.example.Maple"));
+    activate(Some(token), &mut app, &mut queue);
+    wait_for(&server, &conn, &mut app, &mut queue, "Maple in front on its workspace", |ws| {
+        ws.iter().any(|w| w.id == maple && w.focused && !w.behind && w.workspace == 0 && w.group.is_some())
+    });
 }
 
 #[test]

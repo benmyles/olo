@@ -964,7 +964,7 @@ fn open_now(entry: &Entry) {
         let name = entry.name.clone();
         std::thread::spawn(move || match crate::remote::read_to_cache(&rp) {
             Ok(local) => {
-                if let Err(e) = opener::open(&opener::Target::Path(local)) {
+                if let Err(e) = olo_protocol::launch::open(&opener::Target::Path(local)) {
                     crate::ask(crate::FolderAsk::Said(olo_kit::tr!("Couldn’t open “{}”: {}", name, e)));
                 }
             }
@@ -980,7 +980,7 @@ fn open_now(entry: &Entry) {
     let (path, program) = (entry.path.clone(), matches!(entry.kind, Kind::Executable | Kind::Application));
     // Finding the handler reads files: not on the UI thread.
     std::thread::spawn(move || {
-        let r = if program { opener::spawn(&[path.clone().into_os_string()]) } else { opener::open(&opener::Target::Path(path.clone())) };
+        let r = if program { opener::spawn(&[path.clone().into_os_string()]) } else { olo_protocol::launch::open(&opener::Target::Path(path.clone())) };
         if let Err(e) = r {
             tracing::warn!("open {}: {e}", path.display());
         }

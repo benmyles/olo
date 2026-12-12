@@ -1949,17 +1949,31 @@ the Book: a worker with progress, a child view, a drawing, a menu.)
   it is visible) until `false` or the window closes; app_server counts
   these in `PowerStatus::app_inhibitors`. The Viewer and Quick Look hold
   one while a video plays.
-* Activation: `cx.activation_token(done)` asks for an xdg-activation
-  token from the latest input in the window, to hand to another program
-  so its window may come forward; app_server honours a request only with
-  fresh input from the asking app (or from the token's maker, when it has
-  the keyboard: an app opening a link in another hands its click on), a
-  click handed on by one of our programs, or a token it issued itself
-  (`olo_protocol::launch_activation_token` asks for one,
-  `Request::ActivationToken`, for launchers run without a click, unless
-  one is in the environment; `issue_activation_token` asks whatever is
-  there, as olo-chrome does: the opener's token in its environment may
-  be long spent, and a Chrome running already is handed the new one).
+* Activation. A focused app can bring a window forward with recent
+  input. It can also pass the token from `cx.activation_token(done)` to
+  another app, as when opening a link. Olo apps can ask directly or
+  hand on a click, as Notifications does.
+  Deskbar, the palette, Tracker and `olo-open` use
+  `olo_protocol::launch` on a worker for a desktop entry the user chose.
+  They give the launched program a fresh `XDG_ACTIVATION_TOKEN` if
+  app_server answers. The program can pass it to a running instance.
+  Some apps ignore that token and ask for their own without input.
+  On a later launch of the same entry, app_server lets the running
+  instance raise its own window if its app id matches the entry id or
+  `StartupWMClass`. It checks the Wayland socket's peer (or the peer
+  reported by Olo's own `olo-wlproxy`) against a pidfd opened while
+  the launcher still holds its child. This proves which child it
+  started. A wrapper can exec another program and keep that PID.
+  A grandchild or an app started in a terminal needs the original
+  token. The association ends on exit or disconnect.
+  The launch ends when a window comes forward or ten seconds after
+  issue, whichever comes first. The app chooses its window. Olo shows
+  its workspace, restores it if minimized and brings its tab forward.
+  A background app with no input or launch cannot raise itself.
+  For launchers such as `olo-chrome`, `Request::ActivationToken`
+  gives a token valid for ten seconds. Chrome can spend it on a picture
+  in picture first. The same client then has two seconds to raise the
+  window with the new tab.
 * Scrolling: `ScrollWheelEvent::kind` says whether a wheel's
   notches (eased in by the Wayland client, 48 points a notch), fingers
   on a touchpad or their glide (app_server's `continuous` scrolls) moved
@@ -27923,7 +27937,7 @@ click on a running application's row with ⌘ held (Super on a Mac's
 keys; Control too), or ⌘ held as an application is chosen in the Olo
 menu (`run:` and `desktop:` items), starts it again as a process of its
 own beside the one running (`launch_again`,
-`DesktopEntry::launch_new_instance`): Olo's apps are started with
+`olo_protocol::launch::Mode::NewInstance`). Deskbar starts Olo’s apps with
 `OLO_NEW_INSTANCE=1` (`olo_xdg::NEW_INSTANCE`), for which the kit's
 `instance::forward` hands nothing over (and clears it; `spawn_detached`
 never passes it on), so the copy opens its own window and leaves the
