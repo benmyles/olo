@@ -31319,11 +31319,11 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
   none has a usable sign-in. When the accounts are out of quota, the
   gateway still chooses among them and checks for resets as usual.
 
-  The proxy uses the client's own sign-in for model and usage requests only
-  when the pool is off, the client is paused or the open store has no
-  local accounts for that provider. A sign-in kept on another computer
-  (`Account::kept_on`) belongs to that computer's pool. A local account
-  that is off or signed out still counts as local.
+  The proxy uses the client's own sign-in for model, usage and reset
+  requests only when the pool is off, the client is paused or the store
+  is open and has no local accounts for that provider. A sign-in kept
+  on another computer (`Account::kept_on`) belongs to that computer's
+  pool. A local account that is off or signed out still counts as local.
   Even on a direct request the proxy handles TLS so it can check
   the next request. It forwards the client's headers and body without
   saving or logging the body. A Codex socket opened this way closes
@@ -31344,10 +31344,10 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
   next connection gets a fresh lookup. A program running under another
   account whose `/proc` entries the pool cannot read gets 503 every time.
 
-  Each local day, Activity lists the first direct model request for
-  each client and reason. Recent Requests shows the time, client,
-  provider and reason. If another computer keeps the accounts, the
-  line names it. The pool keeps these notices with the
+  Each local day, Activity lists the first direct model or reset
+  request for each client and reason. Recent Requests shows the time,
+  client, provider and reason. If another computer keeps the accounts,
+  the line names it. The pool keeps these notices with the
   day's activity in `pool-activity.json` and includes them in `direct`
   in the host view and `olo-pool --status --json`. A notice adds no
   tokens, requests or chart points.
@@ -31477,7 +31477,8 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
   an account without a model preference. If every account is out,
   it uses the account that can work again first, after all its blocking
   windows reset. A check never claims a reset, changes the preferred
-  account, counts as a turn or adds a direct sign-in notice.
+  account or counts as a turn. Ordinary usage checks never add a
+  direct sign-in notice.
 
   `gateway/reports.rs` shares the pool's meter reading with every
   client that asks about that account for five minutes (`SYNC_EVERY`),
@@ -31493,6 +31494,17 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
   The pool applies `told::report` to a copy on each check, so a
   change in the other accounts or reset credits takes effect on the
   next answer.
+
+  Only the pool spends reset credits for pooled clients. Codex gets
+  an empty list from `/backend-api/wham/rate-limit-reset-credits`.
+  A POST to its `/consume` endpoint gets `no_credit`, even if a dialog
+  opened earlier names a credit. Claude Code's `cedar_ember=1` usage
+  check gets meters without grants. A POST to
+  `/api/organizations/{org}/reset_rate_limits` gets `unavailable`.
+  The proxy uses each provider's refusal format because an HTTP error
+  asks the user to retry when no reset is available. On a direct
+  connection both credit checks and claims count for the Activity
+  notice, including Claude's explicit grant check.
 
   A Codex socket still carries the provider's own `codex.rate_limits`
   events, which pass byte for byte in frames the pool only reads

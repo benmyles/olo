@@ -6,7 +6,8 @@
 //! `/v1/messages`, Codex's `/backend-api/codex/…`) are served by the pool
 //! as the gateway serves them: the account it picks, that account's
 //! sign-in in place of the client's. The proxy answers usage checks from
-//! the pool's meters. Everything else on those hosts goes
+//! the pool's meters and keeps reset credits for the pool to spend.
+//! Everything else on those hosts goes
 //! through untouched (the client's own sign-in, every header and byte,
 //! a WebSocket too), and every other host is a tunnel the pool never
 //! looks into. Codex's Responses over a WebSocket are the pool's too, as
@@ -363,25 +364,55 @@ async fn route(shared: &Shared, provider: Provider) -> Route {
     tokio::time::timeout(ACCOUNTS_WITHIN, wait).await.unwrap_or(Route::Opening)
 }
 
+enum Operation {
+    Model(String),
+    Usage,
+    ClaudeGrants,
+    ClaudeReset,
+    CodexCredits,
+    CodexReset,
+}
+
+/// Claude asks for grants on its usage path. Only an explicit grant
+/// check counts as a credit request for a direct sign-in notice.
+fn operation(host: &str, method: &Method, path: &str, query: Option<&str>) -> Option<(Provider, Operation)> {
+    if let Some((provider, rest)) = pooled(host, path) {
+        return Some((provider, Operation::Model(rest)));
+    }
+    if method == Method::GET
+        && let Some(provider) = crate::told::is_report(host, path)
+    {
+        let grants = provider == Provider::Claude && query.is_some_and(|q| q.split('&').any(|pair| pair == "cedar_ember=1"));
+        return Some((provider, if grants { Operation::ClaudeGrants } else { Operation::Usage }));
+    }
+    match (host, method, path) {
+        ("chatgpt.com", &Method::GET, "/backend-api/wham/rate-limit-reset-credits") => Some((Provider::Codex, Operation::CodexCredits)),
+        ("chatgpt.com", &Method::POST, "/backend-api/wham/rate-limit-reset-credits/consume") => Some((Provider::Codex, Operation::CodexReset)),
+        ("api.anthropic.com", &Method::POST, path)
+            if path.strip_prefix("/api/organizations/").and_then(|s| s.strip_suffix("/reset_rate_limits")).is_some_and(|org| !org.is_empty() && !org.contains('/')) =>
+        {
+            Some((Provider::Claude, Operation::ClaudeReset))
+        }
+        _ => None,
+    }
+}
+
 /// One request on an opened connection to `host`: the pool's to serve, or
 /// passed through as it is.
 async fn request(shared: Arc<Shared>, host: &str, req: hyper::Request<hyper::body::Incoming>) -> Response {
     let (mut parts, body) = req.into_parts();
     let path = parts.uri.path().to_owned();
     let query = parts.uri.query().map(str::to_owned);
-    let model = pooled(host, &path);
-    let report = crate::told::is_report(host, &path).filter(|_| parts.method == Method::GET);
-    let provider = model.as_ref().map(|(p, _)| *p).or(report);
     let upgrade = upgrading(&parts.headers);
     let underway = crate::drain::Underway::request(&shared, !upgrade && host == "chatgpt.com" && path == "/backend-api/codex/responses");
-    let use_pool = if let Some(provider) = provider {
+    let pooled = if let Some((provider, operation)) = operation(host, &parts.method, &path, query.as_deref()) {
         match route(&shared, provider).await {
-            Route::Pool => true,
+            Route::Pool => Some((provider, operation)),
             Route::Direct(reason) => {
-                if model.is_some() {
+                if !matches!(operation, Operation::Usage) {
                     shared.note_direct(provider, reason);
                 }
-                false
+                None
             }
             Route::Opening | Route::Failed => {
                 let pool = shared.pool.lock().unwrap();
@@ -399,22 +430,24 @@ async fn request(shared: Arc<Shared>, host: &str, req: hyper::Request<hyper::bod
             }
         }
     } else {
-        false
+        None
     };
     if upgrade {
         let Some(on) = parts.extensions.remove::<hyper::upgrade::OnUpgrade>() else {
             return (StatusCode::BAD_REQUEST, "This connection can’t switch protocols.").into_response();
         };
-        match model.filter(|_| use_pool) {
+        match pooled {
             // Codex's Responses over a WebSocket: the pool's, as it came
             // (under way until its 101 has gone; after, a tunnel).
-            Some((Provider::Codex, ref rest)) if rest == "responses" && parts.method == Method::GET && parts.headers.get(UPGRADE).is_some_and(|v| v.as_bytes().eq_ignore_ascii_case(b"websocket")) => {
+            Some((Provider::Codex, Operation::Model(ref rest)))
+                if rest == "responses" && parts.method == Method::GET && parts.headers.get(UPGRADE).is_some_and(|v| v.as_bytes().eq_ignore_ascii_case(b"websocket")) =>
+            {
                 let answer = crate::gateway::serve_socket(shared, path, query, parts.headers, parts.extensions, on).await;
                 let (parts, body) = answer.into_parts();
                 return Response::from_parts(parts, Body::new(crate::drain::Counted { inner: body, underway }));
             }
-            _ if use_pool => return (StatusCode::UPGRADE_REQUIRED, "The pool answers this over HTTPS.").into_response(),
-            _ => return upgrade_through(&shared, host, &path, query.as_deref(), parts.method, parts.headers, on).await,
+            Some(_) => return (StatusCode::UPGRADE_REQUIRED, "The pool answers this over HTTPS.").into_response(),
+            None => return upgrade_through(&shared, host, &path, query.as_deref(), parts.method, parts.headers, on).await,
         }
     }
     // (No more than `BODY_MOST`: twice what Anthropic takes.)
@@ -427,13 +460,18 @@ async fn request(shared: Arc<Shared>, host: &str, req: hyper::Request<hyper::bod
     // The pool's, unless its client is turned off (or it has no account
     // for it): then the client's own, passed through. Decided for each
     // request, so turning a client off or on needs no restart of it.
-    let answer = match (model, report) {
-        (_, Some(provider)) if use_pool => match shared.client_report(provider).await {
+    let answer = match pooled {
+        // A dialog opened before the pool took over can still send a
+        // claim. Neither sign-in should spend a credit on that request.
+        Some((_, Operation::CodexCredits)) => axum::Json(serde_json::json!({"credits": [], "available_count": 0})).into_response(),
+        Some((_, Operation::CodexReset)) => axum::Json(serde_json::json!({"code": "no_credit", "windows_reset": 0})).into_response(),
+        Some((_, Operation::ClaudeReset)) => axum::Json(serde_json::json!({"result": "unavailable"})).into_response(),
+        Some((provider, Operation::Usage | Operation::ClaudeGrants)) => match shared.client_report(provider).await {
             Some(data) => axum::Json(data).into_response(),
             None => (StatusCode::SERVICE_UNAVAILABLE, [("retry-after", "2")], "Token Pool couldn’t read the quota. Try again.").into_response(),
         },
-        (Some((provider, rest)), _) if use_pool => crate::gateway::serve_host(shared, provider, Some(host.to_owned()), rest, query, parts.method, parts.headers, parts.extensions, body).await,
-        _ => through(&shared, host, &path, query.as_deref(), parts.method, parts.headers, parts.extensions, body).await,
+        Some((provider, Operation::Model(rest))) => crate::gateway::serve_host(shared, provider, Some(host.to_owned()), rest, query, parts.method, parts.headers, parts.extensions, body).await,
+        None => through(&shared, host, &path, query.as_deref(), parts.method, parts.headers, parts.extensions, body).await,
     };
     let (parts, body) = answer.into_parts();
     Response::from_parts(parts, Body::new(crate::drain::Counted { inner: body, underway }))

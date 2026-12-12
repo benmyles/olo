@@ -1508,3 +1508,92 @@ async fn usage_polls_share_the_pools_read_of_the_first_account_back() {
         assert!(p.served.is_empty() && p.activity.direct.is_empty() && p.activity.minutes.is_empty());
     }
 }
+
+/// A client can have a reset dialog open from before the pool took over.
+/// Even a request that names a credit must stop at the proxy.
+#[ignore = "live: the Token Pool proxy on loopback"]
+#[tokio::test(flavor = "multi_thread")]
+async fn clients_cannot_spend_resets_while_the_pool_is_in_charge() {
+    use olo_token_pool::activity::Direct;
+    let seen = Seen::default();
+    let recorded = seen.clone();
+    let up = serve(Router::new().fallback(move |uri: axum::http::Uri, h: HeaderMap| {
+        recorded.lock().unwrap().push((uri.to_string(), bearer(&h), h));
+        async move {
+            axum::Json(json!({"id":"private","credits":[{"id":"private"}],"available_count":1,
+                "cedar_ember":{"grants":[{"id":"private"}]},"five_hour":{"utilization":23},"result":"reset","code":"reset"}))
+        }
+    }))
+    .await;
+    let mut saved = Saved::default();
+    for (id, provider) in [("sam", Provider::Claude), ("ana", Provider::Codex)] {
+        saved.accounts.push(account(id, provider));
+        saved.credentials.insert(id.into(), Credential { access: id.into(), refresh: None, expires_at: Some(now() + 3600), account_id: None });
+    }
+    let shared = Shared::new(saved, None, Upstreams::fake(&format!("http://{up}")), || {});
+    let authority = Arc::new(Authority::ephemeral());
+    let proxy = intercept::serve(shared.clone(), authority.clone(), 0, intercept::Who::Anyone).await.unwrap();
+    let client = reqwest::Client::builder()
+        .proxy(reqwest::Proxy::https(format!("http://{proxy}")).unwrap())
+        .add_root_certificate(reqwest::Certificate::from_pem(authority.cert_pem.as_bytes()).unwrap())
+        .build()
+        .unwrap();
+    let credits = "https://chatgpt.com/backend-api/wham/rate-limit-reset-credits";
+    let grants = "https://api.anthropic.com/api/oauth/usage?skip_spend=1&cedar_ember=1";
+    let claim = "https://api.anthropic.com/api/organizations/org-a/reset_rate_limits";
+    let ask = async |req: reqwest::RequestBuilder| req.bearer_auth("client").send().await.unwrap().error_for_status().unwrap().json::<Value>().await.unwrap();
+    let requests = || {
+        [
+            client.get(credits),
+            client.post(format!("{credits}/consume")).json(&json!({"redeem_request_id":"r1","credit_id":"old"})),
+            client.post(format!("{credits}/consume")).json(&json!({"redeem_request_id":"r2"})),
+            client.get(grants),
+            client.post(claim).json(&json!({"program":"cedar_ember","grant_id":"old","request_id":"r3"})),
+        ]
+    };
+    {
+        let mut p = shared.pool.lock().unwrap();
+        p.loaded = false;
+        p.open_tries = 1;
+    }
+    for req in requests() {
+        assert_eq!(req.send().await.unwrap().status(), 503);
+    }
+    shared.pool.lock().unwrap().loaded = true;
+    assert!(seen.lock().unwrap().is_empty());
+    for reason in [Direct::Paused, Direct::Off, Direct::Empty] {
+        let mut replies = Vec::new();
+        for req in requests() {
+            replies.push(ask(req).await);
+        }
+        let calls = std::mem::take(&mut *seen.lock().unwrap());
+        let paths: Vec<_> = calls.iter().map(|(url, token, _)| (url.as_str(), token.as_str())).collect();
+        // Only the pool's own meter read may reach the provider.
+        assert!(paths.iter().all(|pair| *pair == ("/api/oauth/usage", "sam")), "{paths:?}");
+        assert_eq!(replies[0], json!({"credits":[],"available_count":0}));
+        for reply in &replies[1..3] {
+            assert_eq!(*reply, json!({"code":"no_credit","windows_reset":0}));
+        }
+        assert_eq!(replies[3], json!({"five_hour":{"utilization":23}}));
+        assert_eq!(replies[4], json!({"result":"unavailable"}));
+
+        shared.set_paused(Provider::Claude, reason == Direct::Paused);
+        shared.set_paused(Provider::Codex, reason == Direct::Paused);
+        shared.set_off(reason == Direct::Off);
+        if reason == Direct::Empty {
+            shared.pool.lock().unwrap().saved.accounts.clear();
+        }
+        for (i, req) in requests().into_iter().enumerate() {
+            assert_eq!(ask(req).await["id"], "private");
+            let provider = if i < 3 { Provider::Codex } else { Provider::Claude };
+            let p = shared.pool.lock().unwrap();
+            assert_eq!(p.activity.direct.iter().filter(|d| d.provider == provider && d.reason == reason).count(), 1);
+        }
+        let calls = std::mem::take(&mut *seen.lock().unwrap());
+        assert_eq!(calls.len(), 5);
+        assert!(calls.iter().all(|(_, token, _)| token == "client"));
+        shared.set_off(false);
+        shared.set_paused(Provider::Claude, false);
+        shared.set_paused(Provider::Codex, false);
+    }
+}
