@@ -7239,6 +7239,10 @@ dependencies = [
 [[package]]
 name = "olo-agent-context"
 version = "0.1.0"
+dependencies = [
+ "libc",
+ "tempfile",
+]
 
 [[package]]
 name = "olo-agent-screen"
