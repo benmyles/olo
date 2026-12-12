@@ -7595,6 +7595,8 @@ dependencies = [
 name = "olo-camera"
 version = "0.1.0"
 dependencies = [
+ "libc",
+ "tempfile",
  "v4l",
  "zune-core 0.4.12",
  "zune-jpeg 0.4.21",

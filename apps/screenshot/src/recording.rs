@@ -61,8 +61,8 @@
 //! (`bubble.rs`, its own process: on the screen, so a recording of the
 //! screen or a region has it; a window's doesn't), started before the
 //! countdown and ended after; `camera` in what's printed names it,
-//! `camera_note` says why there's none. ID: a camera's node ("video0"),
-//! else the first colour camera.
+//! `camera_note` says why there's none. ID: a camera's key, node or name
+//! (`olo_camera::open`), else the first camera, in node order.
 //!
 //! `--mark TITLE` marks this moment of the recording going on this
 //! display (SIGRTMIN+1; the title left in the runtime directory beside
