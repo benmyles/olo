@@ -2132,13 +2132,30 @@ impl ArmadaApp {
             .or_else(|| self.agents.iter().filter(top).find(|a| self.agents.iter().any(|c| c.tree_id == a.tree_id && c.parent_handle.as_deref() == Some(a.handle.as_str()))))
     }
 
-    /// A reply can predate the current project. If it would remove that project,
-    /// ask for a fresh snapshot before changing the picker. Pushes arrive in order.
+    /// An old list can omit the current project or one with a folder still open.
+    /// Confirm those removals before switching projects or stopping an upload.
     fn project_list_reply(&mut self, trees: Vec<TreeSummary>, cx: &mut Cx<Self>) {
-        if self.shown_project().is_some_and(|current| !projects::is_shown(&trees, &current.tree_id, self.host_makes_projects())) {
+        if self.shown_project().is_some_and(|current| !projects::is_shown(&trees, &current.tree_id, self.host_makes_projects()))
+            || self.managers_missing_from(&trees).next().is_some()
+        {
             self.refresh_live(cx);
         } else {
             self.trees_told(trees, cx);
+        }
+    }
+
+    fn managers_missing_from<'a>(&'a self, trees: &'a [TreeSummary]) -> impl Iterator<Item = u64> + 'a {
+        self.file_managers.iter().filter_map(move |fm| {
+            let project = fm.tree_id.as_deref()?;
+            (self.connected_host_id.as_ref() == Some(&fm.host) && !projects::is_shown(trees, project, self.host_makes_projects())).then_some(fm.id)
+        })
+    }
+
+    fn set_host_projects(&mut self, trees: Vec<TreeSummary>, cx: &mut Cx<Self>) {
+        let removed: Vec<_> = self.managers_missing_from(&trees).collect();
+        self.trees = trees;
+        for id in removed {
+            self.close_file_manager(id, cx);
         }
     }
 
@@ -2146,7 +2163,7 @@ impl ArmadaApp {
     /// shown kept where it still is, else the first (none where there is none), and what
     /// is shown read again where that changed.
     fn trees_told(&mut self, trees: Vec<TreeSummary>, cx: &mut Cx<Self>) {
-        self.trees = trees;
+        self.set_host_projects(trees, cx);
         // (What was kept of a project gone is let go: one made again of its id is another.)
         let (host, trees) = (self.host_key(), &self.trees);
         self.left_projects.retain(|(on, tree), _| *on != host || trees.iter().any(|t| t.tree_id == *tree));
@@ -2188,6 +2205,21 @@ impl ArmadaApp {
         self.views_ordered() && self.agents.iter().any(|a| view.older_than(a))
     }
 
+    /// The first launch can arrive before the project list. Once the user has
+    /// chosen a project, leave other launches for their own project's listing.
+    fn select_launch(&mut self, view: &AgentView, cx: &mut Cx<Self>) -> bool {
+        if let Some(project) = &self.active_tree {
+            if project != &view.tree_id {
+                return false;
+            }
+        } else {
+            self.set_active_tree(Some(view.tree_id.clone()), cx);
+            self.persist_profile();
+        }
+        self.choose_agent(view.handle.clone());
+        true
+    }
+
     /// A launch's answer, `view`, first in its tree's list in place of its handle's row: what
     /// is shown of it kept where that is newer (told running by a push before this answer
     /// came). (By handle alone, a lead launched took the row of every tree's lead.)
@@ -2211,7 +2243,7 @@ impl ArmadaApp {
             self.status = snap.status;
         }
         if host_too {
-            self.trees = snap.trees;
+            self.set_host_projects(snap.trees, cx);
         }
         // (What the window had of the agents, where the listing puts another project in
         // front: the listing's are set against it below, as against what is restored of the
@@ -5889,11 +5921,11 @@ impl ArmadaApp {
             // (A launch answered after the app connected to another host, or the same one
             // again: let go before it showed its tree, which was then saved as this host's.)
             Msg::LeadLaunched(from, _) | Msg::TerminalOpened(from, _) if !self.still_connected_by(&from) => {}
-            // A launch belongs to its original project. The next listing there includes it.
-            Msg::LeadLaunched(_, view) | Msg::TerminalOpened(_, Ok(view)) if self.active_tree.as_deref() != Some(&view.tree_id) => {}
             Msg::LeadLaunched(_, view) => {
-                let handle = view.handle.clone();
-                self.choose_agent(handle.clone());
+                if !self.select_launch(&view, cx) {
+                    return;
+                }
+                let handle = &view.handle;
                 let said = if view.full_permissions { olo_kit::tr!("Launched lead agent {} (full permissions).", handle) } else { olo_kit::tr!("Launched lead agent {}.", handle) };
                 self.say(said, false, cx);
                 self.show_launched(*view);
@@ -6003,7 +6035,9 @@ impl ArmadaApp {
                 );
             }
             Msg::TerminalOpened(_, Ok(view)) => {
-                self.choose_agent(view.handle.clone());
+                if !self.select_launch(&view, cx) {
+                    return;
+                }
                 // (The Screens tab left: its fill sheet, and what it asked, with it.)
                 self.close_fill_sheet();
                 self.tab = MainTab::Agent;
@@ -14167,6 +14201,48 @@ mod projects_shown {
     }
 
     #[test]
+    fn removing_a_project_closes_its_file_managers_and_releases_their_watches() {
+        let _lint = olo_kit::lint::Lint::new();
+        let dir = crate::test_dir::TestDir::new("files-removed");
+        let sock = dir.join("d.sock");
+        let projects = Arc::new(Mutex::new(amber_and_blue()));
+        let _host = host(&sock, projects.clone(), true, None);
+        let hosts = vec![local_host("box", &sock)];
+        let window = window_on(hosts.clone(), None);
+        assert!(comes_to(&window, "box", Some("amber")));
+        let blue = ask(&window, |app, cx| {
+            app.message(Msg::SelectTree(1), cx);
+            app.status.as_mut().unwrap().home_files = true;
+            app.command("files.new", cx);
+            app.shown_file_manager().unwrap().id
+        });
+        assert!(!olo_folder_view::info_of(blue).unwrap().watched.is_empty());
+        let saved = ask(&window, |app, cx| {
+            app.message(Msg::SelectTree(0), cx);
+            // An old status reply can also omit a project whose manager is out of sight.
+            let from = Arc::downgrade(app.conn.as_ref().unwrap());
+            app.message(Msg::StatusLoaded(from, Some(Box::new((status(true), vec![project("amber", "Amber", 1)])))), cx);
+            serde_json::from_str::<SavedWindowState>(&app.save_state(cx).unwrap()).unwrap()
+        });
+        assert_eq!(saved.file_managers.len(), 1, "a stale reply closed Blue’s manager");
+        // Keep Blue in the fixture's replies so only the push can close its manager.
+        let after = ask(&window, move |app, cx| {
+            app.message(Msg::Push(Box::new(ServerPush::TreesUpdated(vec![project("amber", "Amber", 1)]))), cx);
+            let kept: SavedWindowState = serde_json::from_str(&app.save_state(cx).unwrap()).unwrap();
+            (app.file_managers.len(), kept.file_managers.len(), olo_folder_view::info_of(blue).is_some())
+        });
+        window.close();
+        assert_eq!(after, (0, 0, false), "Blue left an open manager, a saved row or a folder watch");
+
+        // The same removal can happen while the window is disconnected.
+        *projects.lock().unwrap() = vec![project("amber", "Amber", 1)];
+        let window = window_on(hosts, Some(saved));
+        assert!(comes_to(&window, "box", Some("amber")));
+        assert_eq!(ask(&window, |app, _| app.file_managers.len()), 0, "reconnecting brought back a removed project’s manager");
+        window.close();
+    }
+
+    #[test]
     fn late_replies_leave_the_chosen_project_and_its_selection_alone() {
         let _lint = olo_kit::lint::Lint::new();
         let dir = crate::test_dir::TestDir::new("late-project");
@@ -14212,6 +14288,35 @@ mod projects_shown {
         window.close();
         assert!(moved.is_empty(), "these replies took the window away from Blue: {moved:?}");
         assert_eq!(after_return.as_deref(), Some("amber"), "New Project overrode a switch away and back");
+
+        // The first launch can beat the host’s project listing. Older daemons
+        // report the first lead’s tree only after it has started.
+        let mut missed = Vec::new();
+        for (handle, makes_projects) in [("ana", false), ("term-1", true)] {
+            let terminal = handle == "term-1";
+            let sock = dir.join(format!("{handle}.sock"));
+            let trees = Arc::new(Mutex::new(Vec::new()));
+            let mut view = in_project("amber", handle, None, AgentState::Working, 1);
+            if terminal {
+                view.role = Some(TERMINAL_ROLE.into());
+            }
+            let _host = host_of(&sock, trees.clone(), vec![view.clone()], makes_projects, None);
+            let window = window_on(vec![local_host("box", &sock)], None);
+            assert!(comes_to(&window, "box", None));
+            *trees.lock().unwrap() = vec![project("amber", "Amber", 1)];
+            let shown = ask(&window, move |app, cx| {
+                assert_eq!(app.host_makes_projects(), makes_projects);
+                let from = Arc::downgrade(app.conn.as_ref().unwrap());
+                let launch = if terminal { Msg::TerminalOpened(from, Ok(Box::new(view))) } else { Msg::LeadLaunched(from, Box::new(view)) };
+                app.message(launch, cx);
+                app.active_tree.as_deref() == Some("amber") && app.selected_agent.as_deref() == Some(handle)
+            });
+            if !shown {
+                missed.push(handle);
+            }
+            window.close();
+        }
+        assert!(missed.is_empty(), "the first launches went unseen: {missed:?}");
     }
 }
 
