@@ -21247,16 +21247,27 @@ exec cat > "$PWD/keys""#;
         // (Keep It Going's nudge waited at its line too.)
         assert_eq!(kept().len(), 5, "{:?}", kept());
         // Its prompt drawn: all that was kept is typed, what waited at its line first.
+        const DELIVERY_HANG_GUARD_SECS: u64 = 75;
         draw(&line);
-        until("its line typed past its reset", 30, &|| lines_typed() == 3);
+        until("its line typed past its reset", DELIVERY_HANG_GUARD_SECS, &|| lines_typed() == 3);
         let got = given();
         assert!(["second, an agent's at its menu", olo_armada_proto::KEEP_GOING_DEFAULT, "third, an agent's at its line", "fifth, an agent's past its reset", "sixth, sam's past its reset"].iter().all(|w| got.contains(w)), "{got}");
-        until("given past its reset", 10, &|| kept().is_empty());
-        // (Its reset passed by the engine's clock, its line still over its prompt, nothing
-        // kept: at its prompt, idle, and so at every look after.)
-        until("idle past its reset", 10, &|| state() == AgentState::Idle);
-        std::thread::sleep(Duration::from_secs(1));
-        assert_eq!(state(), AgentState::Idle);
+        until("given past its reset", DELIVERY_HANG_GUARD_SECS, &|| kept().is_empty());
+        // The hook can empty the inbox before the watcher saves Working for
+        // that delivery. Idle then still belongs to the previous scan. The
+        // heartbeat starts a scan, so let the current one finish first.
+        let next_scan = || {
+            let at = eng.monitor_heartbeat_ms.load(Ordering::Relaxed);
+            until("the next scan after delivery", DELIVERY_HANG_GUARD_SECS, &|| eng.monitor_heartbeat_ms.load(Ordering::Relaxed) != at);
+        };
+        next_scan();
+        // The prompt still shows the expired limit. It should read idle
+        // on the first full scan after delivery and stay idle on the next.
+        for _ in 0..2 {
+            next_scan();
+            assert_eq!(state(), AgentState::Idle);
+            assert_eq!(lines_typed(), 3, "typed another line after delivery");
+        }
         let _ = ask(&eng, &CallerContext::operator(), Request::AgentStop { tree_id: "site".into(), handle: "b-1".into(), tree_subtree: false });
 
         let _ = std::fs::remove_dir_all(&dir);
