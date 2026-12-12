@@ -193,12 +193,12 @@ fn kept(cache: &Path, path: &Path, px: u32, theme: Option<(&str, &Recolour)>) ->
     let kept = kept_at(cache, path, px, theme.map(|(id, rules)| (id, rules.key())));
     let want = (px as usize).pow(2) * 4;
     if let Some((file, _)) = &kept
-        && let Ok(rgba) = std::fs::read(file)
+        && let Some(rgba) = crate::icon_bytes(file, want)
         && rgba.len() == want
     {
         return Some(Image { width: px, height: px, rgba, premultiplied: true });
     }
-    let drawing = std::fs::read(path).ok()?;
+    let drawing = crate::icon_bytes(path, crate::ICON_LIMIT)?;
     let image = match theme {
         Some((_, rules)) => {
             let name = path.file_stem().unwrap_or_default().to_string_lossy();

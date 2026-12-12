@@ -25825,74 +25825,50 @@ deferred so the Tracker can update the window back):
   Open button (its secondary click). Its commands go through
   `Tracker::open_with`, which opens Other…'s window itself (to keep it
   in its windows' list) and hands the rest to `open_with::run`.
-- **Launchers** (`crates/folder-view/src/launchers.rs`, `olo_xdg::launcher`;
-  2026-12-11, its trust per command 2026-12-12): Tracker lists a
-  `.desktop` file of `Type=Application` with an `Exec` line as the
-  application it starts. Chrome writes one to `~/Desktop` for each web
-  app it installs. BeOS's Tracker showed a link to an application with
-  that application's icon, and Olo does the same: the file's `Name` (in
-  the person's language where it has one) is the label, and sorting and
-  type-to-select use it; its `Icon` is the icon where Olo or an icon
-  theme has it, else `application`; its Kind is "Launcher". A folder's
-  lister reads the file on its worker (`fs::entry`), and
-  `launchers::found_icon` looks each icon up once a run. The desktop
-  lists on its own thread with no launcher read (`fs::list_quick`): a
-  worker reads its `.desktop` files and the desktop lists again with
-  them (`DesktopMsg::Launchers`). Until then one changed since is shown
-  as it was read last, and one never read isn't shown, so a launcher
-  never shows for a moment as the text file it is.
-  - `desktop_entry::parse` reads a regular file of at most
-    `desktop_entry::LARGEST` bytes (128 KB; the largest installed here is
-    37 KB), checked before and after it is opened, never a FIFO or a
-    device named like one. An entry offers at most
-    `desktop_entry::MOST_ACTIONS` actions (16) in `Actions=` order, and
-    only those with an `Exec`.
-  - Open starts the program, never through a shell
-    (`launcher::Launch`, in a scope named for the launcher's id). The
-    file's actions (a web app's pages) follow Open in the item's menu.
-  - Each thing a launcher runs (its own command, each action's) is a
-    `Launch`, allowed on its own: the words passed to the program, with
-    `%c` (its name), `%i` (its icon) and `%k` (its file) expanded, after
-    `olo-terminal -e` for `Terminal=true`. A launch starts without asking
-    only when an installed application's entry (its command or one of
-    its actions') runs the very same words, or the person allowed them
-    before. Chrome's desktop copy is the same file as its
-    `~/.local/share/applications` one, so it opens at once. Anything
-    else opens a warning alert that shows the words as they run
-    (`launcher::shown`): a word with a space, a quote or a backslash
-    quoted, and a character that doesn't show as itself (a control
-    character, a line separator, a direction mark, one with no width)
-    written as an escape, so two commands never read the same. Its
-    buttons are Launch and Cancel, Cancel the default: Return and Escape
-    both cancel. Launch starts on a worker the words that were shown,
-    and once the program has started keeps that line, as shown, in
-    `$XDG_STATE_HOME/olo/trusted-launchers` (one launch a line, at most
-    256 KB, the oldest dropped first). A failed start keeps nothing, and
-    allowing one action leaves the launcher's own command and its other
-    actions asking. GNOME asks with Allow Launching, and Xfce keeps a
-    checksum in the file's metadata. Olo keeps the words, so an edited
-    name keeps a launch allowed unless it passes the name (`%c`), and a
-    changed command asks again.
-  - Edit Name changes the `Name` line, never the file's name
-    (`launcher::set_name`, on a worker: Tracker's hub hands a `.desktop`
-    file's rename to one and hears back `ToHub::Renamed`). It isn't an
-    Undo step. A launcher that is a link is refused, and what it leads
-    to is left as it is. After that refusal the name field isn't opened
-    again with what was typed, as it is after other failures, since
-    every name is refused.
-  - The kept launches and Edit Name never write a file in place: each
-    writes a new file beside it, created for the purpose (`O_EXCL`, mode
-    0600 while it's written), and renames it over the old one, so a link
-    there is replaced and never written through. Each reads only a
-    regular file of bounded size, through no link.
-  - When the program is missing (its `TryExec`, else the first word of
-    its command, as with Chromium's web apps once Chromium is removed),
-    every view draws the item faded with the broken mark
-    (`Entry::faded`), its Kind is "Broken Launcher", and opening it names
-    the missing program.
-  - A `.desktop` file that isn't an application's (a `Type=Link`, plain
-    text) stays a text file, as does every launcher on a `rex://` host.
-    Open With ▸ StyledEdit edits either.
+- **Launchers** (`crates/folder-view/src/launchers.rs`, `olo_xdg::launcher`).
+  Tracker recognises local `.desktop` files with `Type=Application` and
+  an `Exec` line. Like BeOS's Tracker, it shows the application's icon
+  for a link to a known application. A web app installed by Chrome, for
+  example, can put a copy of its installed launcher on the desktop.
+  - Until the main command matches an installed command or one the user
+    allowed, Tracker shows the file name and the generic application
+    icon. Then it uses the localised `Name` and the available `Icon`.
+    Sorting, type selection and agent nodes use the displayed label.
+    Labels, menus and the warning escape literal backslashes, controls
+    and invisible formatting characters. Edit Name edits the original
+    `Name` on a worker. It leaves the file name alone, refuses links and
+    has no Undo step.
+  - `fs::entry` and `fs::list_quick` skip launcher reads. Workers parse
+    launchers and look up programs and icons, including when Info and
+    Find refresh. A listing shares one set of permissions. Opening an
+    item checks again. Tracker caches up to 256 icon names. The icon
+    loader reads at most 4 MiB of icon data and rejects PNG icons above
+    16 megapixels.
+  - `desktop_entry::parse` accepts a regular file up to 128 KiB. The
+    menu lists up to 16 actions with commands in `Actions=` order after
+    Open. Each command needs its own permission. Tracker expands `%c`
+    (name), `%i` (icon option) and `%k` (file) before checking the whole
+    argument list, including `olo-terminal -e` for `Terminal=true`.
+    It refuses an empty program, more than 256 arguments or more than
+    8192 bytes after quoting and escaping. It never asks the user to
+    approve a shortened command.
+  - If no installed entry or saved permission matches, the warning shows
+    the exact arguments. Return and Escape both cancel. Launch starts
+    those arguments on a worker without invoking a shell. Tracker saves
+    permission only after the program starts. For `Terminal=true`, that
+    means Terminal itself started, even if the command inside fails.
+    Editing a name changes the permission needed if `%c` uses it.
+  - Tracker reads `$XDG_STATE_HOME/olo/trusted-launchers` only if the user
+    owns both the file and its folder and neither allows writes by group
+    or others. It opens the folder once and uses that handle for the
+    read, creation and rename. It keeps at most 256 KiB of command lines
+    and drops the oldest first. Both permission updates and Edit Name
+    create an exclusive private file beside the destination and rename
+    it into place. Neither writes through a link.
+  - A missing program (`TryExec` or the first word of the command) gives
+    the item a broken mark and the kind "Broken Launcher". Open names
+    the missing program. Other `.desktop` files and those on a `rex://`
+    host remain text files. Open With ▸ StyledEdit edits either.
 - `goto.rs`: Go ▸ Go to File or Folder… (⇧⌘G, Finder's Go to Folder;
   `tracker.go-to` in the keyboard profile, so Preferences ▸ Keyboard
   lists and changes it): the kit's window (`olo_kit::go_to`, shared

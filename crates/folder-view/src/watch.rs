@@ -39,8 +39,13 @@ pub enum Change {
 /// instant, long enough that a burst arrives as one batch.
 const GATHER: Duration = Duration::from_millis(30);
 
+enum Request {
+    Watch(BTreeSet<PathBuf>),
+    Reread(Vec<PathBuf>),
+}
+
 pub struct Watcher {
-    tx: mpsc::Sender<BTreeSet<PathBuf>>,
+    tx: mpsc::Sender<Request>,
     wake: OwnedFd,
     current: BTreeSet<PathBuf>,
 }
@@ -73,7 +78,16 @@ impl Watcher {
             return;
         }
         self.current = paths.clone();
-        if self.tx.send(paths).is_ok() {
+        self.send(Request::Watch(paths));
+    }
+
+    /// Keep explicit refreshes in order with changes reported by inotify.
+    pub fn reread(&self, paths: Vec<PathBuf>) {
+        self.send(Request::Reread(paths));
+    }
+
+    fn send(&self, request: Request) {
+        if self.tx.send(request).is_ok() {
             // SAFETY: writing one byte to our own non-blocking pipe.
             unsafe { libc::write(self.wake.as_raw_fd(), [1u8].as_ptr().cast(), 1) };
         }
@@ -347,11 +361,12 @@ impl State {
             out.push(Change::Mounts);
         }
         let rescan = std::mem::take(&mut self.rescan);
+        let read = fs::worker_reader();
         for (dir, path) in std::mem::take(&mut self.items) {
             if rescan.contains(&dir) {
                 continue;
             }
-            out.push(Change::Item { entry: fs::entry(&path), dir, path });
+            out.push(Change::Item { entry: read(&path), dir, path });
         }
         out.extend(rescan.into_iter().map(Change::Rescan));
         out.extend(std::mem::take(&mut self.watched).into_iter().map(Change::Watched));
@@ -361,7 +376,7 @@ impl State {
     }
 }
 
-fn run(fd: OwnedFd, wake: OwnedFd, rx: mpsc::Receiver<BTreeSet<PathBuf>>, send: impl Fn(Vec<Change>)) {
+fn run(fd: OwnedFd, wake: OwnedFd, rx: mpsc::Receiver<Request>, send: impl Fn(Vec<Change>)) {
     let mut s = State {
         fd,
         want: BTreeSet::new(),
@@ -402,7 +417,15 @@ fn run(fd: OwnedFd, wake: OwnedFd, rx: mpsc::Receiver<BTreeSet<PathBuf>>, send: 
             let mut latest = None;
             loop {
                 match rx.try_recv() {
-                    Ok(set) => latest = Some(set),
+                    Ok(Request::Watch(set)) => latest = Some(set),
+                    Ok(Request::Reread(paths)) => {
+                        for path in paths {
+                            if let Some(dir) = path.parent() {
+                                s.items.insert((dir.to_owned(), path));
+                            }
+                        }
+                        s.touch();
+                    }
                     Err(mpsc::TryRecvError::Empty) => break,
                     Err(mpsc::TryRecvError::Disconnected) => return,
                 }

@@ -4,10 +4,6 @@
 //! drawing, `svg/NAME.svg`, rendered for the size asked ([`svg`]), else
 //! its pre-scaled pictures; then freedesktop icon themes) and decoding.
 
-#[cfg(test)]
-#[path = "../../../tools/dev/test_dir.rs"]
-mod test_dir;
-
 use std::{
     path::{Path, PathBuf},
     sync::OnceLock,
@@ -294,14 +290,14 @@ pub fn load_icon_in(theme: &str, name: &str, px: u32) -> Option<Image> {
         // the classic set's, filling in for a theme, in the theme's
         // colours.)
         if !svg::is_own(&path) {
-            svg::render(&std::fs::read(&path).ok()?, px, false)
+            svg::render(&icon_bytes(&path, ICON_LIMIT)?, px, false)
         } else if let Some(rules) = themes::recolour(theme).filter(|_| !themes::is_its_own(theme, &path)) {
             svg::own_recoloured(&path, px, themes::resolve(theme).id, rules)
         } else {
             svg::own(&path, px)
         }
     } else {
-        decode_png(&path)
+        decode_pixels(std::io::Cursor::new(icon_bytes(&path, ICON_LIMIT)?), 4096 * 4096)
     }
 }
 
@@ -330,12 +326,39 @@ impl Image {
     }
 }
 
+// A launcher can name a file directly. Check the opened file too, and
+// cap the read even if it grows between the metadata check and EOF.
+const ICON_LIMIT: usize = 4 * 1024 * 1024;
+
+fn icon_bytes(path: &Path, limit: usize) -> Option<Vec<u8>> {
+    use std::{io::Read as _, os::unix::fs::OpenOptionsExt as _};
+    if !path.is_file() {
+        return None;
+    }
+    let file = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK).open(path).ok()?;
+    let meta = file.metadata().ok()?;
+    if !meta.is_file() || meta.len() > limit as u64 {
+        return None;
+    }
+    let mut bytes = Vec::with_capacity(meta.len() as usize);
+    file.take(limit as u64 + 1).read_to_end(&mut bytes).ok()?;
+    (bytes.len() <= limit).then_some(bytes)
+}
+
 pub fn decode_png(path: &Path) -> Option<Image> {
-    let mut decoder = png::Decoder::new(std::io::BufReader::new(std::fs::File::open(path).ok()?));
+    decode_pixels(std::io::BufReader::new(std::fs::File::open(path).ok()?), usize::MAX)
+}
+
+fn decode_pixels(input: impl std::io::BufRead + std::io::Seek, max_pixels: usize) -> Option<Image> {
+    let mut decoder = png::Decoder::new(input);
     // Any PNG as 8 bits a channel: a palette's (an AppImage's icon), 16
     // bits' and a transparent colour's too.
     decoder.set_transformations(png::Transformations::normalize_to_color8());
     let mut reader = decoder.read_info().ok()?;
+    let (w, h) = reader.info().size();
+    if (w as usize).checked_mul(h as usize)? > max_pixels {
+        return None;
+    }
     let mut buf = vec![0; reader.output_buffer_size()?];
     let info = reader.next_frame(&mut buf).ok()?;
     let (w, h) = (info.width as usize, info.height as usize);

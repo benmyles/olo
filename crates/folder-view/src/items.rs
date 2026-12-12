@@ -502,7 +502,7 @@ pub fn paint_progress(window: &mut Painter, icon: Bounds<Pixels>, done: f32, p: 
 }
 
 /// The icon for an entry (folders that are special have their own).
-pub fn icon_of(e: &Entry) -> &'static str {
+pub fn icon_of(e: &Entry) -> &str {
     if e.is_dir {
         // (The three folders with icons of their own, worked out once:
         // this is asked for every row at every painting, and each was a
@@ -526,7 +526,7 @@ pub fn icon_of(e: &Entry) -> &'static str {
         }
     }
     if let Some(l) = &e.launcher {
-        return l.icon;
+        return &l.icon;
     }
     e.app_icon.or_else(|| (!fs::is_remote(&e.path)).then(|| crate::appimages::icon(e)).flatten()).unwrap_or_else(|| e.kind.icon())
 }
@@ -559,7 +559,7 @@ pub struct Drag {
     pub paths: Vec<PathBuf>,
     /// The icon of the one the pointer is on, its size, and where on it
     /// the pointer is.
-    pub icon: &'static str,
+    pub icon: String,
     pub size: f32,
     pub hotspot: Point<Pixels>,
     /// With the secondary button.
@@ -618,7 +618,7 @@ where
     }
     let n = d.paths.len();
     let name = if n > 1 { format!("{n} items") } else { d.name.clone() };
-    drag.icon = olo_kit::dnd::picture(cx, d.icon, d.size, Some(&name), d.hotspot);
+    drag.icon = olo_kit::dnd::picture(cx, &d.icon, d.size, Some(&name), d.hotspot);
     *DRAGGING.lock().unwrap_or_else(|e| e.into_inner()) = Some((view, from));
     olo_kit::dnd::start(cx, drag, move |_| {
         *DRAGGING.lock().unwrap_or_else(|e| e.into_inner()) = None;

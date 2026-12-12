@@ -51,11 +51,11 @@ use olo_sync::Mutex;
 // app's file manager), Find's engine `olo-find`'s; Tracker holds them
 // (`holder.rs`).
 use olo_find as find;
-use olo_folder_view::{columns, folder, fs, goto, items, launchers, watch};
 pub use olo_folder_view::{
     Entry, FolderAsk, JobKind, PendingRemoteSave, SavedFolder, ViewMode, WinInfo, confirm_empty_trash, copy_clip, dropped_into, hidden, info_of, now_on_disk, open_with, publish, say_leftovers,
     say_leftovers_alone, shared,
 };
+use olo_folder_view::{columns, folder, fs, goto, items, launchers, watch};
 
 use crate::{
     desktop::{Desktop, DesktopMsg},
@@ -574,9 +574,9 @@ impl Hub {
             std::thread::spawn(move || {
                 // (A launcher that is a link refuses every name, so its
                 // name field isn't opened again.)
-                let (current, result, again) = match fs::entry(&old).and_then(|e| e.launcher) {
+                let (current, result, again) = match fs::entry_on_worker(&old).and_then(|e| e.launcher) {
                     Some(l) if l.entry.name == typed => return,
-                    Some(l) => (l.entry.name.clone(), launchers::set_name(&old, &typed).map(|()| old.clone()), !old.is_symlink()),
+                    Some(l) => (l.label.clone(), launchers::set_name(&old, &typed).map(|()| old.clone()), !old.is_symlink()),
                     None if fs::leaf_name(&old) == typed => return,
                     None => (fs::leaf_name(&old), fs::rename(&old, &typed), true),
                 };
@@ -1110,6 +1110,19 @@ impl Hub {
                 self.reload_all();
             }
             ToHub::Asked(FolderAsk::ReloadAll) => self.reload_all(),
+            ToHub::Asked(FolderAsk::Reread(paths)) => {
+                if let Some(watcher) = &self.watcher {
+                    watcher.reread(paths);
+                } else {
+                    std::thread::spawn(move || {
+                        let read = fs::worker_reader();
+                        let changes = paths.into_iter().filter_map(|path| {
+                            Some(watch::Change::Item { dir: path.parent()?.to_owned(), entry: read(&path), path })
+                        }).collect();
+                        to_hub(ToHub::Changed(changes));
+                    });
+                }
+            }
             ToHub::Asked(FolderAsk::QuickLook(source)) => self.toggle_quick_look(source),
             ToHub::Asked(FolderAsk::Look(source, entry)) => self.show_quick_look(source, entry),
             ToHub::LookStep(d) => {

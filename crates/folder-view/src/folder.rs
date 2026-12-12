@@ -1838,7 +1838,7 @@ impl FolderWin {
                 let icon = self.icon_layout(i).map(|l| l.icon).unwrap_or_default();
                 let d = items::Drag {
                     paths: self.selected_paths(),
-                    icon: items::icon_of(entry),
+                    icon: items::icon_of(entry).to_owned(),
                     size: f32::from(icon.size.width).max(items::MINI),
                     hotspot: point((at.x - icon.left()).clamp(px(0.0), icon.size.width), (at.y - icon.top()).clamp(px(0.0), icon.size.height)),
                     ask,
@@ -2150,7 +2150,7 @@ impl FolderWin {
             list.on_drag(cx.listener(|f: &mut FolderWin, row: &usize, cx| {
                 let paths: Vec<PathBuf> = f.list_model.state().selected.iter().filter_map(|&i| f.entries.get(i)).map(|e| e.path.clone()).collect();
                 let Some(e) = f.entries.get(*row).cloned() else { return };
-                let d = items::Drag { paths, icon: items::icon_of(&e), size: items::MINI, hotspot: point(px(items::MINI / 2.0), px(items::MINI / 2.0)), ask: false, name: e.label().to_owned() };
+                let d = items::Drag { paths, icon: items::icon_of(&e).to_owned(), size: items::MINI, hotspot: point(px(items::MINI / 2.0), px(items::MINI / 2.0)), ask: false, name: e.label().to_owned() };
                 items::start(cx, f.id, d, || FolderMsg::DragOver);
             }))
         } else {

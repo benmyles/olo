@@ -47,6 +47,11 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *12:46* — In this German horizontal third, Take Screenshot moves into the Screen menu so the monitor and the name both fit. When the Vault buttons stack, Check Focused Field and Cancel share a left edge.
 
 ![Agent Screens keeps the screen name beside the Vault](2026-12-12/124647-agent-screens-keeps-the-screen-name-beside-the-v.png)
+### Tracker keeps the file name until you allow a launcher
+
+*15:42* — Draft.desktop and Notes.desktop still show their file names. Calendar shows its own name and icon because you allowed its command. The warning mark on Archive.desktop means its program is missing.
+
+![Tracker keeps the file name until you allow a launcher](2026-12-12/154256-tracker-keeps-the-file-name-until-you-allow-a-la.png)
 
 ### More room for counts in Agent Armada
 

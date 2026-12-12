@@ -1,19 +1,7 @@
-//! Launchers: `.desktop` files outside the applications folders (the
-//! copy Chrome puts on the desktop when it installs a web app, one
-//! downloaded or copied there), which Tracker shows and opens as the
-//! application they start, as BeOS's Tracker showed a link to an
-//! application with that application's icon.
-//!
-//! A launcher sets its own label and icon, so it can look like anything
-//! (a "report.pdf" whose command runs a script). Each thing it runs, its
-//! own command or one of its actions', is a [`Launch`], and each is
-//! allowed on its own. A launch starts without asking only when an
-//! installed application runs the very same words, or the person allowed
-//! those words before, as they were shown to them. Allowed words are kept
-//! in `trusted-launchers` in Olo's state folder, one launch a line, and
-//! only once the program has started. For anything else Tracker shows the
-//! words and asks first. GNOME asks with Allow Launching, and Xfce keeps a
-//! checksum of the file.
+//! Tracker checks a local launcher's command before showing its name or
+//! icon. Each action has its own command. Only commands that match an
+//! installed application or a previous permission can run without asking.
+//! Tracker keeps the arguments the user saw after the program starts.
 
 use std::{
     ffi::{OsStr, OsString},
@@ -21,6 +9,9 @@ use std::{
     io::{self, Write as _},
     path::{Path, PathBuf},
 };
+
+use rustix::fs::{self, AtFlags, Mode, OFlags};
+use std::{collections::HashSet, fs::File, io::Read as _, os::unix::fs::MetadataExt as _};
 
 use crate::desktop_entry::{self, DesktopEntry};
 
@@ -64,7 +55,7 @@ pub struct Launch {
     /// launcher's name), `%i` (`--icon` and its icon) and `%k` (its file)
     /// expanded and the other field codes dropped, after `olo-terminal -e`
     /// when it runs in a terminal.
-    pub argv: Vec<OsString>,
+    argv: Vec<OsString>,
     /// The launcher's id: the scope it runs in is named for it.
     id: String,
 }
@@ -74,13 +65,14 @@ impl Launch {
     /// is no such action or nothing to run.
     pub fn of(entry: &DesktopEntry, action: Option<&str>) -> Option<Launch> {
         let (argv, action) = match action {
-            None => (crate::open::launch_line(entry)?, None),
+            None => (crate::open::launcher_line(entry, entry.exec.as_deref()?)?, None),
             Some(id) => {
                 let a = entry.actions.iter().find(|a| a.id == id)?;
                 let exec = a.exec.as_deref().filter(|x| !x.trim().is_empty())?;
-                (crate::open::action_line(entry, exec)?, Some(a.name.clone()))
+                (crate::open::launcher_line(entry, exec)?, Some(a.name.clone()))
             }
         };
+        crate::open::check_ours_utf8_argv(&argv).ok()?;
         Some(Launch { launcher: entry.name.clone(), action, argv, id: entry.id.clone() })
     }
 
@@ -101,14 +93,7 @@ impl Launch {
     /// [`Launch::trusted`], against the `installed` entries and the
     /// launches kept in `kept`.
     pub fn trusted_among(&self, installed: &[DesktopEntry], kept: &Path) -> bool {
-        let runs = |e: &DesktopEntry| {
-            crate::open::launch_line(e).as_ref() == Some(&self.argv) || e.actions.iter().filter_map(|a| crate::open::action_line(e, a.exec.as_deref()?)).any(|argv| argv == self.argv)
-        };
-        if installed.iter().any(runs) {
-            return true;
-        }
-        let shown = self.shown();
-        kept_lines(kept).contains(&shown)
+        Permissions::from_entries(installed, kept).allows(self)
     }
 
     /// Starts it, detached, in a scope of its own named for the launcher,
@@ -138,6 +123,32 @@ impl Launch {
     }
 }
 
+/// A folder listing checks all its launchers against the same set of
+/// commands. Opening an item checks again, including changes since the listing.
+pub struct Permissions(HashSet<String>);
+
+impl Permissions {
+    pub fn load() -> Self {
+        Self::from_entries(&desktop_entry::all_cached(), &trust_file())
+    }
+
+    pub fn from_entries(installed: &[DesktopEntry], kept: &Path) -> Self {
+        let mut lines: HashSet<_> = trust_dir(kept).map(|dir| kept_lines(&dir, kept)).unwrap_or_default().into_iter().collect();
+        for entry in installed {
+            for action in std::iter::once(None).chain(entry.actions.iter().map(|a| Some(a.id.as_str()))) {
+                if let Some(command) = Launch::of(entry, action) {
+                    lines.insert(command.shown());
+                }
+            }
+        }
+        Self(lines)
+    }
+
+    pub fn allows(&self, command: &Launch) -> bool {
+        self.0.contains(&command.shown())
+    }
+}
+
 /// Where allowed launches are kept.
 fn trust_file() -> PathBuf {
     crate::state_dir().join("trusted-launchers")
@@ -147,17 +158,42 @@ fn trust_file() -> PathBuf {
 /// go first. A launch takes about 200 bytes, so it holds about a thousand.
 const KEPT_MOST: u64 = 256 * 1024;
 
-/// The launches kept in `kept`: none when it isn't a regular file of at
-/// most [`KEPT_MOST`] bytes (a link at it isn't followed).
-fn kept_lines(kept: &Path) -> Vec<String> {
-    match desktop_entry::read_regular(kept, false, KEPT_MOST) {
-        Ok((_, text)) => text.lines().map(str::to_owned).collect(),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Vec::new(),
-        Err(e) => {
-            tracing::warn!("reading {}: {e}", kept.display());
-            Vec::new()
-        }
+/// Only the user may own or write the directory and the file. Keep the
+/// directory open across the read and rename even if its path changes.
+fn check_owner(meta: &std::fs::Metadata) -> io::Result<()> {
+    if meta.uid() != rustix::process::geteuid().as_raw() || meta.mode() & 0o022 != 0 {
+        return Err(io::ErrorKind::PermissionDenied.into());
     }
+    Ok(())
+}
+
+fn trust_dir(path: &Path) -> io::Result<File> {
+    let dir = File::from(fs::open(path.parent().ok_or(io::ErrorKind::InvalidInput)?, OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC, Mode::empty())?);
+    check_owner(&dir.metadata()?)?;
+    Ok(dir)
+}
+
+fn kept_lines(dir: &File, path: &Path) -> Vec<String> {
+    let read = || -> io::Result<String> {
+        let name = path.file_name().ok_or(io::ErrorKind::InvalidInput)?;
+        let meta = fs::statat(dir, name, AtFlags::SYMLINK_NOFOLLOW)?;
+        if fs::FileType::from_raw_mode(meta.st_mode) != fs::FileType::RegularFile {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        let file = File::from(fs::openat(dir, name, OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC, Mode::empty())?);
+        let meta = file.metadata()?;
+        check_owner(&meta)?;
+        if !meta.is_file() || meta.len() > KEPT_MOST {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        let mut text = String::new();
+        file.take(KEPT_MOST + 1).read_to_string(&mut text)?;
+        if text.len() as u64 > KEPT_MOST {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        Ok(text)
+    };
+    read().unwrap_or_default().lines().map(str::to_owned).collect()
 }
 
 /// Adds `line` to the launches kept in `kept`, written whole again (by
@@ -168,7 +204,11 @@ fn keep(kept: &Path, line: &str) -> io::Result<()> {
     // file as it was, and one would be lost.)
     static ONE_AT_A_TIME: olo_sync::Mutex<()> = olo_sync::Mutex::new(());
     let _one = ONE_AT_A_TIME.lock().map_err(|_| io::Error::other("poisoned"))?;
-    let mut lines = kept_lines(kept);
+    if let Some(dir) = kept.parent().filter(|d| !d.as_os_str().is_empty()) {
+        std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
+    }
+    let dir = trust_dir(kept)?;
+    let mut lines = kept_lines(&dir, kept);
     if lines.iter().any(|l| l == line) {
         return Ok(());
     }
@@ -182,12 +222,9 @@ fn keep(kept: &Path, line: &str) -> io::Result<()> {
     if first == lines.len() {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "too long to keep"));
     }
-    if let Some(dir) = kept.parent().filter(|d| !d.as_os_str().is_empty()) {
-        std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
-    }
     let mut text = lines[first..].join("\n");
     text.push('\n');
-    replace(kept, text.as_bytes(), 0o600, None)
+    replace(&dir, kept, text.as_bytes(), 0o600, None)
 }
 
 /// Writes `bytes` to a new file beside `path` made for it (never one that
@@ -195,18 +232,19 @@ fn keep(kept: &Path, line: &str) -> io::Result<()> {
 /// renames it over `path` with `mode`. A link at `path` is replaced,
 /// never written through. With `was` (the file read before), nothing is
 /// replaced if `path` is another file by then.
-fn replace(path: &Path, bytes: &[u8], mode: u32, was: Option<&std::fs::Metadata>) -> io::Result<()> {
-    use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _, PermissionsExt as _};
+fn replace(dir: &File, path: &Path, bytes: &[u8], mode: u32, was: Option<&std::fs::Metadata>) -> io::Result<()> {
+    use std::os::unix::fs::PermissionsExt as _;
     use std::sync::atomic::{AtomicU64, Ordering};
     static NEXT: AtomicU64 = AtomicU64::new(0);
-    let leaf = path.file_name().ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "no file name"))?.to_string_lossy();
+    let leaf = path.file_name().ok_or(io::ErrorKind::InvalidInput)?;
     let mut tries = 0;
+    let flags = OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC;
     let (new, mut file) = loop {
-        let new = path.with_file_name(format!(".{leaf}.{}-{}.olo-new", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
-        match std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).custom_flags(libc::O_NOFOLLOW).open(&new) {
-            Ok(f) => break (new, f),
-            Err(e) if e.kind() == io::ErrorKind::AlreadyExists && tries < 16 => tries += 1,
-            Err(e) => return Err(e),
+        let new = format!(".olo-new-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed));
+        match fs::openat(dir, new.as_str(), flags, Mode::RUSR | Mode::WUSR) {
+            Ok(f) => break (new, File::from(f)),
+            Err(rustix::io::Errno::EXIST) if tries < 16 => tries += 1,
+            Err(e) => return Err(e.into()),
         }
     };
     let written = (|| {
@@ -214,15 +252,16 @@ fn replace(path: &Path, bytes: &[u8], mode: u32, was: Option<&std::fs::Metadata>
         file.set_permissions(std::fs::Permissions::from_mode(mode & 0o777))?;
         file.sync_all()?;
         if let Some(was) = was {
-            let now = std::fs::symlink_metadata(path)?;
-            if (now.dev(), now.ino()) != (was.dev(), was.ino()) {
+            let now = fs::statat(dir, leaf, AtFlags::SYMLINK_NOFOLLOW)?;
+            if (now.st_dev, now.st_ino) != (was.dev(), was.ino()) {
                 return Err(io::Error::other(format!("{} changed while it was written", path.display())));
             }
         }
-        std::fs::rename(&new, path)
+        fs::renameat(dir, new.as_str(), dir, leaf)?;
+        Ok(())
     })();
     if written.is_err() {
-        let _ = std::fs::remove_file(&new);
+        let _ = fs::unlinkat(dir, new.as_str(), AtFlags::empty());
     }
     written
 }
@@ -238,17 +277,27 @@ pub fn shown(argv: &[OsString]) -> String {
 }
 
 fn shown_word(word: &OsStr) -> String {
+    bounded_word(word, usize::MAX).unwrap()
+}
+
+pub(crate) fn bounded_word(word: &OsStr, left: usize) -> Option<String> {
     use std::os::unix::ffi::OsStrExt as _;
     let bytes = word.as_bytes();
+    if bytes.len() > left {
+        return None;
+    }
     if let Ok(s) = std::str::from_utf8(bytes)
         && !s.is_empty()
         && !s.chars().any(|c| c.is_whitespace() || c == '"' || c == '\\' || unseen(c))
     {
-        return s.to_owned();
+        return Some(s.to_owned());
     }
     let mut out = String::from('"');
     for chunk in bytes.utf8_chunks() {
         for c in chunk.valid().chars() {
+            if out.len() >= left {
+                return None;
+            }
             match c {
                 '"' | '\\' => {
                     out.push('\\');
@@ -259,11 +308,14 @@ fn shown_word(word: &OsStr) -> String {
             }
         }
         for b in chunk.invalid() {
+            if out.len() >= left {
+                return None;
+            }
             let _ = write!(out, "\\x{b:02X}");
         }
     }
     out.push('"');
-    out
+    (out.len() <= left).then_some(out)
 }
 
 /// `name` (a launcher's or an action's) as it is shown beside a command:
@@ -271,7 +323,11 @@ fn shown_word(word: &OsStr) -> String {
 pub fn shown_name(name: &str) -> String {
     let mut out = String::with_capacity(name.len());
     for c in name.chars() {
-        if unseen(c) { escape(&mut out, c) } else { out.push(c) }
+        match c {
+            '\\' => out.push_str("\\\\"),
+            c if unseen(c) => escape(&mut out, c),
+            _ => out.push(c),
+        }
     }
     out
 }
@@ -298,7 +354,15 @@ fn unseen(c: char) -> bool {
             c,
             '\u{AD}'
                 | '\u{34F}'
+                | '\u{600}'..='\u{605}'
                 | '\u{61C}'
+                | '\u{6DD}'
+                | '\u{70F}'
+                | '\u{890}'..='\u{891}'
+                | '\u{8E2}'
+                | '\u{110BD}'
+                | '\u{110CD}'
+                | '\u{13430}'..='\u{1343F}'
                 | '\u{115F}'
                 | '\u{1160}'
                 | '\u{17B4}'
@@ -364,7 +428,11 @@ pub fn set_name(path: &Path, name: &str) -> io::Result<()> {
     if text.ends_with('\n') {
         out.push('\n');
     }
-    replace(path, out.as_bytes(), was.permissions().mode(), Some(&was))
+    if out.len() as u64 > desktop_entry::LARGEST {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    let folder = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    replace(&File::open(folder)?, path, out.as_bytes(), was.permissions().mode(), Some(&was))
 }
 
 #[cfg(test)]
@@ -372,6 +440,71 @@ mod tests {
     use std::os::unix::fs::PermissionsExt as _;
 
     use super::*;
+
+    #[test]
+    fn launcher_ignores_writable_records_and_directories() {
+        let dir = crate::test_dir::new("launcher-permissions");
+        let folder = dir.path().join("state");
+        let kept = folder.join("trusted-launchers");
+        let e = launcher(dir.path(), YOUTUBE);
+        let main = launch(&e, None);
+        let page = launch(&e, Some("Shorts"));
+        main.start_allowed_in(&kept, |_| Ok(())).unwrap();
+        let mode = |p: &Path, bits| std::fs::set_permissions(p, std::fs::Permissions::from_mode(bits)).unwrap();
+        mode(&kept, 0o620);
+        let writable_file = main.trusted_among(&[], &kept);
+        page.start_allowed_in(&kept, |_| Ok(())).unwrap();
+        let copied = main.trusted_among(&[], &kept);
+        mode(&folder, 0o702);
+        let writable_parent = page.trusted_among(&[], &kept);
+        main.start_allowed_in(&kept, |_| Ok(())).unwrap();
+        mode(&folder, 0o700);
+        assert_eq!([writable_file, copied, writable_parent, main.trusted_among(&[], &kept)], [false; 4]);
+        assert!(page.trusted_among(&[], &kept));
+        let link = dir.path().join("link");
+        std::os::unix::fs::symlink(&folder, &link).unwrap();
+        assert!(!page.trusted_among(&[], &link.join("trusted-launchers")));
+    }
+
+    #[test]
+    fn launcher_requires_a_complete_displayable_command() {
+        use std::os::unix::ffi::OsStringExt as _;
+        let mut e = DesktopEntry { name: "x".repeat(1024), ..Default::default() };
+        let mut refused = Vec::new();
+        for cmd in [format!("app {}", "%c ".repeat(80)), format!("app {}", "x ".repeat(1024)), format!("app \"{}\"", "\u{202E}".repeat(2048))] {
+            e.exec = Some(cmd);
+            refused.push(Launch::of(&e, None).is_none());
+        }
+        e.terminal = true;
+        e.exec = Some("%U".into());
+        refused.push(Launch::of(&e, None).is_none());
+        e.path = OsString::from_vec(vec![0xff]).into();
+        e.exec = Some("app %k".into());
+        refused.push(Launch::of(&e, None).is_none());
+        e.terminal = false;
+        e.exec = Some("olo-tracker %k".into());
+        refused.push(Launch::of(&e, None).is_none());
+        assert_eq!(refused, [true; 6]);
+        e.exec = Some("app %k".into());
+        assert_eq!(launch(&e, None).shown(), r#"app "\xFF""#);
+    }
+
+    #[test]
+    fn launcher_names_distinguish_literal_escapes_and_format_marks() {
+        assert_ne!(shown_name("A\nB"), shown_name(r"A\nB"));
+        assert_eq!(shown_name("a\u{0600}b\u{202E}"), r"a\u{0600}b\u{202E}");
+    }
+
+    #[test]
+    fn launcher_icons_reject_oversize_drawings() {
+        let dir = crate::test_dir::new("launcher-icon");
+        let icon = dir.path().join("item.svg");
+        let drawing = r#"<svg width="32" height="32" xmlns="http://www.w3.org/2000/svg"><rect width="32" height="32"/></svg>"#;
+        std::fs::write(&icon, drawing).unwrap();
+        assert!(crate::load_icon(icon.to_str().unwrap(), 32).is_some());
+        std::fs::write(&icon, format!("{drawing}{}", " ".repeat(5 * 1024 * 1024))).unwrap();
+        assert!(crate::load_icon(icon.to_str().unwrap(), 32).is_none());
+    }
 
     /// A Chrome web app's launcher, as Chrome writes it: its name, its
     /// icon and its pages, each page's address one word however it is

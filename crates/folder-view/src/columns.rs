@@ -605,7 +605,7 @@ impl FolderWin {
                 let left = g.map_or(at.x, |g| g.origin.x) + px(m::CELL_INSET);
                 let d = items::Drag {
                     paths,
-                    icon: items::icon_of(entry),
+                    icon: items::icon_of(entry).to_owned(),
                     size: items::MINI,
                     hotspot: point((at.x - left).clamp(px(0.0), px(items::MINI)), (at.y - icon_top).clamp(px(0.0), px(items::MINI))),
                     ask,

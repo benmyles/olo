@@ -89,7 +89,7 @@ impl Entry {
         *self.shown.1.get_or_init(|| {
             // (A launcher's program can be removed or installed while
             // the launcher's file stays the same.)
-            let missing = self.launcher.as_ref().map(|l| l.missing.is_some());
+            let missing = self.launcher.as_ref().map(|l| (l.missing.is_some(), &l.label));
             olo_kit::style::key((&self.path, self.is_link, self.broken, &self.leads_out, self.size, self.modified, self.kind.name(), self.downloading, missing))
         })
     }
@@ -105,11 +105,11 @@ impl Entry {
         })
     }
 
-    /// The name shown: for a download, its name once done; for a
-    /// launcher, the name of the application it starts.
+    /// Downloads show the final name. Launchers keep their file name
+    /// until the main command has permission to run.
     pub fn label(&self) -> &str {
         if let Some(l) = &self.launcher {
-            return &l.entry.name;
+            return &l.label;
         }
         match self.downloading {
             Some(_) => self.name.strip_suffix(olo_kit_base::files::DOWNLOADING).filter(|n| !n.is_empty()).unwrap_or(&self.name),
@@ -285,6 +285,7 @@ fn lexical(path: &Path) -> PathBuf {
 /// that can be opened, read again, and those that can't, and why. It reads
 /// the disk: for a worker thread.
 pub fn reachable(entries: Vec<Entry>) -> (Vec<Entry>, Vec<Unopened>) {
+    let permissions = std::sync::OnceLock::new();
     let (mut fine, mut unopened) = (Vec::new(), Vec::new());
     for e in entries {
         if is_remote(&e.path) {
@@ -295,7 +296,7 @@ pub fn reachable(entries: Vec<Entry>) -> (Vec<Entry>, Vec<Unopened>) {
         match link_problem(&e.path) {
             Some((problem, target)) => unopened.push(unopened_as(problem, target)),
             // (Gone itself: not the row it was, opened as if there.)
-            None => match entry(&e.path) {
+            None => match entry_checked(&e.path, Some(&permissions)).ok().flatten() {
                 Some(fresh) => fine.push(fresh),
                 None => unopened.push(unopened_as(LinkProblem::Gone, None)),
             },
@@ -451,8 +452,20 @@ pub fn join_os(dir: &Path, name: &std::ffi::OsStr) -> PathBuf {
     dir.join(name)
 }
 
+/// Read metadata without opening a launcher or resolving its program or icon.
 pub fn entry(path: &Path) -> Option<Entry> {
-    entry_checked(path, true).ok().flatten()
+    entry_checked(path, None).ok().flatten()
+}
+
+/// Read an item for display or launch on a worker.
+pub fn entry_on_worker(path: &Path) -> Option<Entry> {
+    worker_reader()(path)
+}
+
+/// Use one permission snapshot per listing, search or batch of changes.
+pub fn worker_reader() -> impl Fn(&Path) -> Option<Entry> + Send + Sync {
+    let permissions = std::sync::OnceLock::new();
+    move |path| entry_checked(path, Some(&permissions)).ok().flatten()
 }
 
 /// Fallible local/remote entry read used by strict listing verification so
@@ -461,7 +474,7 @@ pub fn entry(path: &Path) -> Option<Entry> {
 /// an apparently empty directory.
 /// With `launchers`, a launcher's file is read (`launchers::read`): its
 /// name and icon, and whether its program is there.
-fn entry_checked(path: &Path, launchers: bool) -> std::io::Result<Option<Entry>> {
+fn entry_checked(path: &Path, launchers: Option<&std::sync::OnceLock<olo_xdg::launcher::Permissions>>) -> std::io::Result<Option<Entry>> {
     if let Some(rex) = rex_path(path) {
         return Ok(crate::remote::stat(&rex).ok().and_then(|s| s.entry));
     }
@@ -492,7 +505,7 @@ fn entry_checked(path: &Path, launchers: bool) -> std::io::Result<Option<Entry>>
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "/".into());
     // (A launcher is read as it is listed, on the lister's worker: a file
     // of a few hundred bytes, and only one named `….desktop`.)
-    let launcher = if !launchers || is_dir || broken || downloading.is_some() { None } else { crate::launchers::read(path) };
+    let launcher = if is_dir || broken || downloading.is_some() { None } else { launchers.and_then(|permissions| crate::launchers::read(path, permissions)) };
     Ok(Some(Entry {
         name,
         path: path.to_owned(),
@@ -635,6 +648,7 @@ fn list_local_entries(
         return Err(std::io::Error::new(std::io::ErrorKind::Interrupted, "cancelled"));
     }
     let mut v = Vec::new();
+    let permissions = launchers.then(std::sync::OnceLock::new);
     let mut rd = fs::read_dir(dir)?;
     loop {
         if cancel.is_some_and(|c| c.load(std::sync::atomic::Ordering::Acquire)) {
@@ -650,7 +664,7 @@ fn list_local_entries(
         if !hidden && name.to_string_lossy().starts_with('.') {
             continue;
         }
-        let en = match entry_checked(&e.path(), launchers) {
+        let en = match entry_checked(&e.path(), permissions.as_ref()) {
             Ok(en) => en,
             Err(err) if strict_errors => return Err(err),
             Err(_) => None,
@@ -1202,13 +1216,39 @@ pub(crate) mod tests {
         assert_eq!(entry(&odd).unwrap().downloading, None);
     }
 
-    /// A launcher (a web app Chrome put on the desktop) is listed as the
-    /// application it starts: by its name, with Kind "Launcher", sorted
-    /// by that name, and with an application's icon when its own can't
-    /// be found. One whose program is gone is faded and its Kind is
-    /// "Broken Launcher". A text file named `.desktop` stays text.
     #[test]
-    fn a_launcher_is_listed_as_the_application_it_starts() {
+    fn launcher_reads_wait_for_the_worker() {
+        use crate::launchers::READS;
+        let dir = crate::test_dir::new("tracker-reads");
+        let p = dir.path().join("sam.desktop");
+        std::fs::write(&p, "[Desktop Entry]\nType=Application\nName=Sam\nExec=/bin/true sam\n").unwrap();
+        READS.set(0);
+        let item = entry(&p).unwrap();
+        let _ = list_quick(dir.path(), false).unwrap();
+        assert_eq!(READS.get(), 0);
+        let (fresh, _) = reachable(vec![item]);
+        assert!(fresh[0].launcher.is_some());
+        assert_eq!(READS.get(), 1);
+    }
+
+    #[test]
+    fn launcher_hides_an_unapproved_name_and_icon() {
+        let dir = crate::test_dir::new("tracker-unapproved");
+        let icon = dir.path().join("picture.svg");
+        std::fs::write(&icon, "<svg/>").unwrap();
+        let p = dir.path().join("notes.desktop");
+        std::fs::write(&p, format!("[Desktop Entry]\nType=Application\nName=Report.pdf\nIcon={}\nExec=/bin/true %k\n", icon.display())).unwrap();
+        let items = list(dir.path(), false).unwrap();
+        let item = items.iter().find(|e| e.path == p).unwrap();
+        assert_eq!((item.label(), crate::items::icon_of(item)), ("notes.desktop", "application"));
+        assert_eq!(item.shown().name.as_ref(), "notes.desktop");
+        assert_eq!(item.launcher.as_ref().unwrap().entry.name, "Report.pdf");
+    }
+
+    /// A file cannot supply its own display name before approval, even
+    /// when its program is missing. Other text files keep their kind.
+    #[test]
+    fn a_missing_launcher_is_marked_broken_and_plain_text_stays_text() {
         let scratch = crate::test_dir::new("olo-tracker-launchers");
         let dir = scratch.path();
         let app = "[Desktop Entry]\nType=Application\nName=Zeta Mail\nExec=/bin/sh --app-id=zeta\nIcon=no-such-icon-anywhere\n";
@@ -1222,13 +1262,13 @@ pub(crate) mod tests {
         assert_eq!(
             shown,
             [
-                ("Alpha Drive", "Broken Launcher".to_owned(), "application", true),
                 ("beta.txt", "Text".to_owned(), "text", false),
+                ("chrome-gone-Default.desktop", "Broken Launcher".to_owned(), "application", true),
+                ("chrome-zeta-Default.desktop", "Launcher".to_owned(), "application", false),
                 ("notes.desktop", "Text".to_owned(), "text", false),
-                ("Zeta Mail", "Launcher".to_owned(), "application", false),
             ]
         );
-        assert_eq!(opener_name(&all[3]), None, "it opens as itself, not in StyledEdit");
+        assert_eq!(opener_name(&all[2]), None, "it opens as itself, not in StyledEdit");
         // Listed for the UI thread, none is read: each is the file it is.
         assert!(list_quick(dir, false).unwrap().iter().all(|e| e.launcher.is_none()));
     }

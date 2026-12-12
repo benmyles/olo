@@ -127,7 +127,7 @@ type Dragged = Vec<(String, Point<Pixels>)>;
 struct Item {
     entry: Entry,
     label: String,
-    icon: &'static str,
+    icon: String,
 }
 
 /// What the desktop is told: by the app, by itself later.
@@ -313,18 +313,19 @@ impl Desktop {
         let mut items = Vec::new();
         for (label, path, icon) in fs::volumes() {
             if let Some(entry) = fs::entry(&path) {
-                items.push(Item { entry, label, icon });
+                items.push(Item { entry, label, icon: icon.into() });
             }
         }
         if let Some(entry) = fs::entry(&fs::home()) {
-            items.push(Item { entry, label: "Home".into(), icon: "home" });
+            items.push(Item { entry, label: "Home".into(), icon: "home".into() });
         }
         if let Ok(list) = fs::list_quick(&desktop_dir(), false) {
             let mut unread = Vec::new();
-            self.launchers.retain(|p, _| list.iter().any(|e| e.path == *p));
+            let present: std::collections::HashSet<_> = list.iter().map(|e| &e.path).collect();
+            self.launchers.retain(|p, _| present.contains(p));
             for entry in list {
                 let Some(entry) = self.as_read(entry, &mut unread) else { continue };
-                let icon = items::icon_of(&entry);
+                let icon = items::icon_of(&entry).to_owned();
                 items.push(Item { label: entry.label().to_owned(), entry, icon });
             }
             self.read_launchers(unread);
@@ -339,17 +340,16 @@ impl Desktop {
     }
 
     /// `listed` as the desktop shows it. A `.desktop` file is shown as a
-    /// worker last read it while the file is as it was then. One changed
-    /// since is shown as it was and read again (its path added to
-    /// `unread`), and one never read waits for its reading (None), so a
-    /// launcher never shows for a moment as the text file it is.
+    /// worker last read it. Wait for a fresh read if it changed so the
+    /// old command cannot lend its name or icon to a new one.
     fn as_read(&self, listed: Entry, unread: &mut Vec<PathBuf>) -> Option<Entry> {
         if listed.is_dir || listed.broken || !launchers::may_be(&listed.path) {
             return Some(listed);
         }
         let read = self.launchers.get(&listed.path);
         if !read.is_some_and(|r| (r.modified, r.size, r.is_link) == (listed.modified, listed.size, listed.is_link)) {
-            unread.push(listed.path.clone());
+            unread.push(listed.path);
+            return None;
         }
         read.cloned()
     }
@@ -362,7 +362,10 @@ impl Desktop {
             return;
         }
         let me = self.me.clone();
-        std::thread::spawn(move || me.send(DesktopMsg::Launchers(paths.into_iter().map(|p| (p.clone(), fs::entry(&p))).collect())));
+        std::thread::spawn(move || {
+            let read = fs::worker_reader();
+            me.send(DesktopMsg::Launchers(paths.into_iter().map(|p| { let entry = read(&p); (p, entry) }).collect()));
+        });
     }
 
     /// Launchers a worker read: kept, and the desktop listed again when
@@ -370,9 +373,10 @@ impl Desktop {
     /// whether it was.
     fn launchers_read(&mut self, read: Vec<(PathBuf, Option<Entry>)>) -> bool {
         let mut differs = false;
+        let shown: std::collections::HashMap<_, _> = self.items.iter().map(|it| (&it.entry.path, &it.entry)).collect();
         for (path, entry) in read {
             self.reading.remove(&path);
-            let shown = self.items.iter().find(|it| it.entry.path == path).map(|it| &it.entry);
+            let shown = shown.get(&path);
             match entry {
                 Some(e) => {
                     differs |= shown.is_none_or(|s| s.launcher != e.launcher);
@@ -430,12 +434,12 @@ impl Desktop {
                         (Some(i), Some(e)) => {
                             // (An edited launcher name comes from its
                             // file, so the label is read again.)
-                            self.items[i].icon = items::icon_of(e);
+                            self.items[i].icon = items::icon_of(e).to_owned();
                             self.items[i].label = e.label().to_owned();
                             self.items[i].entry = e.clone();
                         }
                         (None, Some(e)) if !e.name.starts_with('.') => {
-                            let icon = items::icon_of(e);
+                            let icon = items::icon_of(e).to_owned();
                             self.items.push(Item { label: e.label().to_owned(), entry: e.clone(), icon });
                         }
                         (Some(i), None) => {
@@ -466,7 +470,7 @@ impl Desktop {
         let (Some(it), Some(l)) = (self.item(i), layouts.get(i)) else { return };
         let p = theme::palette();
         let small = items::small(g, &it.entry);
-        items::paint_item(g, l, it.icon, small.as_ref(), self.selected.contains(&i) || self.drop_on == Some(i), true, label, it.entry.faded(), &p);
+        items::paint_item(g, l, &it.icon, small.as_ref(), self.selected.contains(&i) || self.drop_on == Some(i), true, label, it.entry.faded(), &p);
         if crate::backups::backed_up(&it.entry.path) {
             items::paint_mark(g, l.icon, &l.name, &p);
         }
@@ -820,7 +824,7 @@ impl Desktop {
                 let Some(it) = self.item(i) else { return };
                 let d = items::Drag {
                     paths,
-                    icon: it.icon,
+                    icon: it.icon.clone(),
                     size: f32::from(icon.size.width),
                     hotspot: point((at.x - icon.left()).clamp(px(0.0), icon.size.width), (at.y - icon.top()).clamp(px(0.0), icon.size.height)),
                     ask,
@@ -1105,7 +1109,7 @@ impl View for Desktop {
                 let lit = selected || self.drop_on == Some(i);
                 // (A picture's icon is drawn again as pictures are made small.)
                 let made = items::small_of(&it.entry).map(|_| crate::thumbs::made());
-                let key = style::key((it.entry.look(), &it.label, it.icon, selected, lit, editing == Some(i), crate::backups::backed_up(&it.entry.path), made));
+                let key = style::key((it.entry.look(), &it.label, &it.icon, selected, lit, editing == Some(i), crate::backups::backed_up(&it.entry.path), made));
                 let c = cells[i];
                 cx.canvas(move |d: &Desktop, g, _| d.paint_icon(g, i, editing != Some(i)))
                     .paint_key(key)
@@ -1168,7 +1172,7 @@ fn trash_item() -> Item {
         launcher: None,
         shown: Default::default(),
     });
-    Item { entry, label: "Trash".into(), icon }
+    Item { entry, label: "Trash".into(), icon: icon.into() }
 }
 
 #[cfg(test)]
