@@ -13,6 +13,26 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 18:09 UTC, 2026-12-12: The folder-watch swap test waits for the replacement's watch (FV-WATCH-SWAP-RACE)
+
+- `watch::tests::a_folder_swapped_for_another_is_still_followed` gave up
+  twice in one of my runs. The test renamed the watched folder away and
+  an empty one into its place, then took the first Rescan as proof that
+  the new folder was watched. When the watcher handled the first rename
+  before the second happened, that Rescan was for the vacant path, the
+  test wrote its file too early, and the Item it waited for never came.
+  A window is not affected: it lists the folder again on the second
+  Rescan.
+- The test now takes the Rescan for the vacant path before moving the
+  replacement in, and the second one before it writes. Every wait in the
+  module names what it waits for, under one named 30 s hang guard. Test
+  only.
+- Checked: I read the diff whole. builder-19 forced the order with the
+  real watcher, red on the old test and green on the new, and ran the
+  whole test program 20 times beside two others with no failure. The
+  earlier failures did not name their wait, so that they were this order
+  is the likely reading, not a proven one.
+
 ### 18:01 UTC, 2026-12-12: The layout check reads Section after a pointer move that changes nothing (LINT-SECTION-HANG)
 
 - The push was held by three failed runs of our own layout check, at
@@ -17671,19 +17691,16 @@ spaces when another filter changes. Four tests, each failing on main
   forget nothing, count a readable empty folder as read, and leave older
   records with no paths out of the count without deleting them.
   builder-20, after P2-BACKUP-MOUNTS.
-- **"Swap with the previous main window" is offered with no window in
-  front (P3, PALETTE-SWAP-MAIN-NO-WINDOW)**: the key passes no window
-  (`input_handler.rs:597`) and `autotile.rs:3968` falls back to the
-  active display, so it can act with nothing focused, but the Palette
-  disables it with the floating group (`shortcuts.rs:847`). The Palette
-  should agree with the key. builder-18, in work.
-- **One folder-watch test can miss the file it waits for
-  (FV-WATCH-SWAP-RACE)**:
-  `watch::tests::a_folder_swapped_for_another_is_still_followed` in
-  `crates/folder-view/src/watch.rs` gave up after its 30 s wait in one
-  run under heavy load. Find whether the watcher can send Rescan before
-  the new folder is watched, and whether a window can miss a file that
-  way or only the test. builder-19, in work.
+- **A Palette command run with no window in front can act on another
+  display (PALETTE-NO-FOCUS-TARGET)**: when the Palette closes, focus
+  goes back to the topmost window, which can be on another display,
+  and a command that arrives after that acts there. With "Swap with the
+  previous main window" enabled, one try in five swapped the tiles on
+  the other display; the six focus commands start their search from the
+  wrong place the same way. The Palette asks once for the window list
+  and the active display together and sends that display with these
+  seven commands; Swap Main is offered with no window in front only once
+  this is in. builder-18, in work.
 - **The layout check's picture query refuses when nothing is owed
   (LINT-PICTURE-READY-IDLE)**: `Stage::picture_ready` answers false
   after an input that changed nothing, because the stage's answered
