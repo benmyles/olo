@@ -319,6 +319,17 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *14:41* — Weather keeps the full forecast range names in a menu when there is too little room for tabs. OS Updates wraps the Fedora heading in the same tile.
 
 ![German labels in narrow windows](2026-12-11/144141-german-labels-in-narrow-windows.png)
+### Terminal: Rename Tab…
+
+*16:43* — A tab's context menu and Tabs ▸ have Rename Tab…: a name of the person's, over the program's and an agent's title. Left empty, the tab follows what runs in it again.
+
+![Terminal: Rename Tab…](2026-12-11/164300-terminal-rename-tab.png)
+
+### Terminal: the chosen tab in its group's colour
+
+*16:43* — In dark colours a terminal's ground sits a shade off the tab strip, so the chosen tab hardly stood out. A group's chosen tab is now filled with a dimmed shade of its colour, the line along the strip's foot running under it (Preferences ▸ Terminal ▸ Appearance ▸ Tabs, on by default).
+
+![Terminal: the chosen tab in its group's colour](2026-12-11/164300-terminal-the-chosen-tab-in-its-group-s-colour.png)
 
 ### Touchpad controls for a pad outside Olo’s filter
 

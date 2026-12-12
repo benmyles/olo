@@ -6342,6 +6342,9 @@ Rellenarlo
 Fill Password…
 Escribir contraseña…
 
+Fill the chosen tab with its group’s colour
+Rellenar la pestaña elegida con el color de su grupo
+
 Filter
 Filtrar
 
@@ -7587,6 +7590,9 @@ Importando {} de {}…
 
 Import…
 Importar…
+
+In a dimmed shade, so the chosen tab stands out in dark colours. A tab in no group keeps the terminal’s colours.
+En un tono atenuado, para que la pestaña elegida destaque con colores oscuros. Una pestaña sin grupo conserva los colores del terminal.
 
 In Downloads ▸ Rex ▸ {}.
 En Descargas ▸ Rex ▸ {}.
@@ -8933,6 +8939,9 @@ Alt izquierda
 
 Left Arrow
 Flecha izquierda
+
+Left empty, the tab shows what runs in it again: its program’s or coding agent’s title.
+Si se deja vacío, la pestaña vuelve a mostrar lo que se ejecuta en ella: el título de su programa o agente.
 
 Left Half
 Mitad izquierda
@@ -14053,6 +14062,9 @@ Renombrar sección
 Rename Session…
 Renombrar sesión…
 
+Rename Tab
+Renombrar pestaña
+
 Rename Tab…
 Renombrar pestaña…
 
@@ -16678,6 +16690,9 @@ TCP abierto en
 TCP/IP
 TCP/IP
 
+Tab name
+Nombre de la pestaña
+
 TCP’s own, idle
 La de TCP, en reposo
 
@@ -17034,6 +17049,9 @@ Los de la apariencia
 
 The MTU is a number of bytes.
 La MTU es un número de bytes.
+
+The name the tab “{}” goes by, whatever runs in it:
+El nombre que muestra la pestaña «{}», se ejecute lo que se ejecute en ella:
 
 The New Build
 La compilación nueva

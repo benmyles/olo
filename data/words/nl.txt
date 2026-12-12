@@ -6342,6 +6342,9 @@ Invullen
 Fill Password…
 Wachtwoord invullen…
 
+Fill the chosen tab with its group’s colour
+Het gekozen tabblad vullen met de kleur van zijn groep
+
 Filter
 Filteren
 
@@ -7587,6 +7590,9 @@ Importing {} of {}…
 
 Import…
 Importeren…
+
+In a dimmed shade, so the chosen tab stands out in dark colours. A tab in no group keeps the terminal’s colours.
+In een gedempte tint, zodat het gekozen tabblad opvalt bij donkere kleuren. Een tabblad zonder groep houdt de kleuren van de terminal.
 
 In Downloads ▸ Rex ▸ {}.
 In Downloads ▸ Rex ▸ {}.
@@ -8933,6 +8939,9 @@ Linker Alt
 
 Left Arrow
 Pijl links
+
+Left empty, the tab shows what runs in it again: its program’s or coding agent’s title.
+Leeg gelaten toont het tabblad weer wat erin draait: de titel van zijn programma of codeeragent.
 
 Left Half
 Linkerhelft
@@ -14053,6 +14062,9 @@ Onderdeel hernoemen
 Rename Session…
 Sessie hernoemen…
 
+Rename Tab
+Tabblad hernoemen
+
 Rename Tab…
 Tabblad hernoemen…
 
@@ -16678,6 +16690,9 @@ TCP-verbinding geopend in
 TCP/IP
 TCP/IP
 
+Tab name
+Naam van tabblad
+
 TCP’s own, idle
 Door TCP gemeten, in rust
 
@@ -17034,6 +17049,9 @@ Die van het uiterlijk
 
 The MTU is a number of bytes.
 Geef de MTU op als een aantal bytes.
+
+The name the tab “{}” goes by, whatever runs in it:
+De naam van tabblad ‘{}’, wat er ook in draait:
 
 The New Build
 De nieuwe build

@@ -6301,6 +6301,9 @@ Fill It In
 Fill Password…
 填入密碼…
 
+Fill the chosen tab with its group’s colour
+以所屬群組的顏色填滿選取的分頁
+
 Filter
 篩選
 
@@ -7545,6 +7548,9 @@ Importing {} of {}…
 
 Import…
 匯入…
+
+In a dimmed shade, so the chosen tab stands out in dark colours. A tab in no group keeps the terminal’s colours.
+使用調暗的色調，讓選取的分頁在深色配色中更醒目。不在任何群組中的分頁保留終端機的顏色。
 
 In Downloads ▸ Rex ▸ {}.
 在「下載 ▸ Rex ▸ {}」中。
@@ -8886,6 +8892,9 @@ Left Alt
 
 Left Arrow
 左箭頭
+
+Left empty, the tab shows what runs in it again: its program’s or coding agent’s title.
+留空時，分頁重新顯示其中執行的內容：程式或程式設計代理的標題。
 
 Left Half
 左半部分
@@ -14002,6 +14011,9 @@ Rename Section
 Rename Session…
 重新命名工作階段…
 
+Rename Tab
+重新命名分頁
+
 Rename Tab…
 重新命名分頁…
 
@@ -16618,6 +16630,9 @@ TCP 建連用時
 TCP/IP
 TCP/IP
 
+Tab name
+分頁名稱
+
 TCP’s own, idle
 TCP 自測值（閒置時）
 
@@ -16974,6 +16989,9 @@ The Look’s Own
 
 The MTU is a number of bytes.
 MTU 必須是以位元組為單位的數值。
+
+The name the tab “{}” goes by, whatever runs in it:
+無論其中執行什麼，分頁「{}」都顯示的名稱：
 
 The New Build
 新建置版本

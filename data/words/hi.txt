@@ -6342,6 +6342,9 @@ Fill It In
 Fill Password…
 पासवर्ड भरें…
 
+Fill the chosen tab with its group’s colour
+चुने गए टैब को उसके समूह के रंग से भरें
+
 Filter
 फ़िल्टर
 
@@ -7587,6 +7590,9 @@ Importing {} of {}…
 
 Import…
 आयात करें…
+
+In a dimmed shade, so the chosen tab stands out in dark colours. A tab in no group keeps the terminal’s colours.
+हल्के शेड में, ताकि गहरे रंगों में चुना गया टैब अलग दिखे। बिना समूह वाला टैब टर्मिनल के रंग रखता है।
 
 In Downloads ▸ Rex ▸ {}.
 डाउनलोड ▸ Rex ▸ {} में।
@@ -8933,6 +8939,9 @@ Left Alt
 
 Left Arrow
 बायाँ तीर
+
+Left empty, the tab shows what runs in it again: its program’s or coding agent’s title.
+खाली छोड़ने पर टैब फिर से दिखाता है कि उसमें क्या चल रहा है: उसके प्रोग्राम या कोडिंग एजेंट का शीर्षक।
 
 Left Half
 बायाँ आधा
@@ -14053,6 +14062,9 @@ Rename Section
 Rename Session…
 सत्र का नाम बदलें…
 
+Rename Tab
+टैब का नाम बदलें
+
 Rename Tab…
 टैब का नाम बदलें…
 
@@ -16678,6 +16690,9 @@ TCP कनेक्शन का समय
 TCP/IP
 TCP/IP
 
+Tab name
+टैब का नाम
+
 TCP’s own, idle
 खाली लाइन पर TCP का अपना माप
 
@@ -17034,6 +17049,9 @@ The Look’s Own
 
 The MTU is a number of bytes.
 MTU बाइट की संख्या है।
+
+The name the tab “{}” goes by, whatever runs in it:
+टैब “{}” का नाम, उसमें चाहे जो चले:
 
 The New Build
 नया बिल्ड

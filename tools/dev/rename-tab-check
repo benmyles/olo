@@ -1,0 +1,176 @@
+#!/usr/bin/python3
+"""Terminal's Rename Tab…, end to end, in a headless session.
+
+  rename-tab-check [--keep]
+
+Dev builds (`jato build -p app_server -p olo-terminal`). In a session of
+its own (a new name each run, a scratch home under /var/tmp, removed
+after; --keep leaves both for a look), Terminal with one tab, whose shell
+sets the tab's title as a program does (OSC 0), held a while by a
+sleep (bash's prompt sets its own as soon as a command ends). Rename
+Tab… is chosen from the Tabs menu over the app's command socket, as an
+agent or the command palette chooses it, and its window answered with
+the keyboard.
+The window's title is read back after each step:
+
+- the name given is the tab's, and the window's;
+- a program setting its title afterwards doesn't take it back;
+- an upgrade (the binary touched, SIGURG: Terminal re-executes from its
+  saved state, as under olo-session) keeps it;
+- the name cleared, the tab shows its program's title again.
+
+Exits 1 on a mismatch.
+"""
+import importlib.machinery
+import importlib.util
+import json
+import os
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+spec = importlib.util.spec_from_loader("tsession", importlib.machinery.SourceFileLoader("tsession", os.path.join(HERE, "tsession")))
+ts = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(ts)
+
+NAME = f"rename-tab-check-{os.getpid()}"
+HOME = f"/var/tmp/olo-rename-tab-check-{os.getpid()}"
+BIN = os.path.join(ROOT, "target/debug/olo-terminal")
+failed = []
+
+
+def run(*args):
+    """`tsession ARGS`, what it printed."""
+    return subprocess.run(["/usr/bin/python3", os.path.join(HERE, "tsession"), *args], capture_output=True, text=True).stdout
+
+
+def windows():
+    return (ts.ipc(NAME, {"type": "list_windows"}) or {}).get("windows", [])
+
+
+def wait(found, seconds=20.0, every=0.25):
+    until = time.time() + seconds
+    while time.time() < until:
+        got = found()
+        if got:
+            return got
+        time.sleep(every)
+    return None
+
+
+def terminal():
+    return next((w for w in windows() if "terminal" in w["app_id"] and w["title"] != "Rename Tab"), None)
+
+
+def titled(want):
+    """Terminal's window, once its title is `want`."""
+    return wait(lambda: (lambda w: w if w and w["title"] == want else None)(terminal()), 10)
+
+
+def ask(pid, request):
+    s = socket.socket(socket.AF_UNIX)
+    s.settimeout(6)
+    try:
+        s.connect(f"/run/user/{os.getuid()}/olo-menus-{pid}.sock")
+        s.sendall((json.dumps(request) + "\n").encode())
+        return json.loads(s.makefile().readline() or "null")
+    except (OSError, ValueError) as e:
+        return {"error": str(e)}
+    finally:
+        s.close()
+
+
+def check(what, passed, shown=None):
+    if not passed:
+        failed.append(what)
+    print(("ok   " if passed else "FAIL ") + what + ("" if passed else f": {shown!r}"), flush=True)
+
+
+def shell(line):
+    """`line` typed at the tab's shell, and Enter."""
+    run("type", NAME, line)
+    run("key", NAME, "28")
+
+
+def rename(pid, to):
+    """Tabs ▸ Rename Tab…, its field set to `to` (empty: cleared), Enter."""
+    menus = ask(pid, {"menus": True}) or {}
+    item = next((e for e in menus.get("entries", []) if e["label"] == "Rename Tab…" and e["path"][:1] == ["Tabs"]), None)
+    if item is None:
+        return f"no Tabs ▸ Rename Tab… in {[(e['path'], e['label']) for e in menus.get('entries', [])]}"
+    if not (ask(pid, {"invoke": item["command"]}) or {}).get("ok"):
+        return f"{item['command']} wasn't taken"
+    if not wait(lambda: any(w["title"] == "Rename Tab" and w["focused"] for w in windows()), 10):
+        return "no Rename Tab window"
+    # (Its field opens with the name selected: what's typed replaces it.)
+    if to:
+        run("type", NAME, to)
+    else:
+        run("key", NAME, "14")
+    run("key", NAME, "28")
+    if not wait(lambda: not any(w["title"] == "Rename Tab" for w in windows()), 10):
+        return "the Rename Tab window stayed"
+    return None
+
+
+def main():
+    keep = "--keep" in sys.argv[1:]
+    if not os.path.exists(BIN):
+        sys.exit("build first: jato build -p app_server -p olo-terminal")
+    shutil.rmtree(HOME, ignore_errors=True)
+    os.makedirs(HOME)
+    print(run("start", NAME, "1280x800", "--dark", "--scale", "1", "--home", HOME).strip(), flush=True)
+    try:
+        run("run", NAME, BIN, "-w", HOME)
+        w = wait(terminal)
+        if not w:
+            check("Terminal opens", False, windows())
+            return
+        pid = w["pid"]
+        shell(r"printf '\033]0;build log\007'; sleep 4")
+        check("the program's title is the tab's", bool(titled("build log")), terminal())
+
+        problem = rename(pid, "api server")
+        check("Rename Tab… answered", problem is None, problem)
+        check("the name given is the tab's and the window's", bool(titled("api server")), terminal())
+
+        time.sleep(3)
+        shell(r"printf '\033]0;make test\007'; sleep 4")
+        time.sleep(1.5)
+        check("a program's new title doesn't take the name back", (terminal() or {}).get("title") == "api server", terminal())
+
+        # An upgrade, as olo-session makes one: the file replaced (here
+        # touched), SIGURG; the same process re-executes from its state,
+        # its window opened again (another id: else it didn't).
+        before = terminal()["id"]
+        os.utime(BIN)
+        os.kill(pid, signal.SIGURG)
+        again = wait(lambda: (lambda w: w if w and w["id"] != before else None)(terminal()), 30)
+        check("Terminal re-executes (its window opened again)", bool(again) and again["pid"] == pid, terminal())
+        check("the name is kept across an upgrade", bool(titled("api server")), terminal())
+
+        time.sleep(3)
+        shell(r"printf '\033]0;deploy\007'; sleep 30")
+        time.sleep(1.0)
+        problem = rename(pid, "")
+        check("Rename Tab… answered, the name cleared", problem is None, problem)
+        check("cleared, the tab shows its program's title again", bool(titled("deploy")), terminal())
+    finally:
+        if keep:
+            print(f"kept: tsession {NAME}, {HOME}")
+        else:
+            run("stop", NAME)
+            shutil.rmtree(HOME, ignore_errors=True)
+    if failed:
+        print(f"rename-tab-check: {len(failed)} failed")
+        sys.exit(1)
+    print("rename-tab-check: all passed")
+
+
+if __name__ == "__main__":
+    main()
