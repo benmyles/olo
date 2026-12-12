@@ -29029,6 +29029,15 @@ in layers; done so far, **the engine** (crates/diskbackup):
   counts what it lets through (`Limit::passed`): what's sent, live, and a
   pack's progress while a stop waits for it (`Repo::sending`).
 
+**DiskBackup on a Rex host.** When `olo-diskbackup-host` receives
+`Upgrade` or `StopService`, it saves its state and removes the socket.
+Before exiting it waits for the workers handling those requests to
+flush their replies. Each socket write has a three-second timeout so
+a client that stops reading cannot hold up shutdown indefinitely.
+Idle connections and `watch` streams never hold up shutdown. Both
+`ctl` and `status` fail if the service disconnects before the newline
+that ends its reply.
+
 **The service** (apps/diskbackup, `olo-diskbackup --service`; olo-session
 runs it in the logged-in session): every thread at the priority chosen
 (`Settings::priority`, This Computer ▸ Back up): Idle (SCHED_IDLE and
