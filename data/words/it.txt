@@ -24104,6 +24104,18 @@ Rimasto nel cestino: {}.
 {} upload names are already taken.
 {} nomi da caricare sono già in uso.
 
+{} used its own sign-in. It was paused in Token Pool.
+{} ha usato il proprio accesso. Il suo accesso a Token Pool era in pausa.
+
+{} used its own sign-in. Its accounts were on {}.
+{} ha usato il proprio accesso. I suoi account erano su {}.
+
+{} used its own sign-in. Token Pool had no account for it.
+{} ha usato il proprio accesso. Token Pool non aveva account per questo client.
+
+{} used its own sign-in. Token Pool was off.
+{} ha usato il proprio accesso. Token Pool era disattivato.
+
 {} uses the Token Pool from its next request.
 {} usa il Token Pool dalla prossima richiesta.
 

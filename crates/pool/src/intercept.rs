@@ -33,7 +33,7 @@ use tokio::{
     net::{TcpListener, TcpStream},
 };
 
-use crate::{authority::Authority, gateway::Shared, model::Provider};
+use crate::{activity::Direct, authority::Authority, gateway::Shared, model::Provider};
 
 /// Where the proxy listens unless `OLO_POOL_PROXY_PORT` says otherwise:
 /// beside the gateway.
@@ -68,15 +68,6 @@ pub fn pooled(host: &str, path: &str) -> Option<(Provider, String)> {
         }
         _ => None,
     }
-}
-
-/// Only these choices allow a model request to use the client's sign-in.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Direct {
-    Off,
-    Paused,
-    Empty,
-    Elsewhere,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -385,7 +376,10 @@ async fn request(shared: Arc<Shared>, host: &str, req: hyper::Request<hyper::bod
     let use_pool = if let Some(provider) = provider {
         match route(&shared, provider).await {
             Route::Pool => true,
-            Route::Direct(_) => false,
+            Route::Direct(reason) => {
+                shared.note_direct(provider, reason);
+                false
+            }
             Route::Opening | Route::Failed => {
                 let pool = shared.pool.lock().unwrap();
                 let mut why = if pool.loaded { "Token Pool is still saving a sign-in." } else { "Token Pool is still opening its accounts." }.to_owned();

@@ -24104,6 +24104,18 @@ Se quedó en la papelera: {}.
 {} upload names are already taken.
 Ya se usan {} nombres de esta subida.
 
+{} used its own sign-in. It was paused in Token Pool.
+{} usó su propia sesión. Su uso del Token Pool estaba en pausa.
+
+{} used its own sign-in. Its accounts were on {}.
+{} usó su propia sesión. Sus cuentas estaban en {}.
+
+{} used its own sign-in. Token Pool had no account for it.
+{} usó su propia sesión. No había ninguna cuenta para este cliente en el Token Pool.
+
+{} used its own sign-in. Token Pool was off.
+{} usó su propia sesión. El Token Pool estaba desactivado.
+
 {} uses the Token Pool from its next request.
 {} usa el Token Pool desde su próxima solicitud.
 

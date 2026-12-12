@@ -23869,6 +23869,18 @@ Olo 문구 {1}개 중 {0}개가 {2}(으)로 제공됩니다. 나머지는 영어
 {} upload names are already taken.
 업로드할 이름 {}개가 이미 사용 중입니다.
 
+{} used its own sign-in. It was paused in Token Pool.
+{}에서 자체 로그인 정보를 사용했습니다. Token Pool에서 이 클라이언트의 사용을 일시 중지한 상태였습니다.
+
+{} used its own sign-in. Its accounts were on {}.
+{}에서 자체 로그인 정보를 사용했습니다. 계정은 {}에 있었습니다.
+
+{} used its own sign-in. Token Pool had no account for it.
+{}에서 자체 로그인 정보를 사용했습니다. Token Pool에 이 클라이언트의 계정이 없었습니다.
+
+{} used its own sign-in. Token Pool was off.
+{}에서 자체 로그인 정보를 사용했습니다. Token Pool이 꺼져 있었습니다.
+
 {} uses the Token Pool from its next request.
 {}은(는) 다음 요청부터 Token Pool을 사용합니다.
 

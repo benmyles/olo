@@ -24580,6 +24580,18 @@ The histories and pictures of {} will be deleted. Each screen’s Chrome profile
 {} upload names are already taken.
 {} имён для загрузки уже заняты.
 
+{} used its own sign-in. It was paused in Token Pool.
+{} использовал собственные данные для входа. Для этого клиента работа с Token Pool была приостановлена.
+
+{} used its own sign-in. Its accounts were on {}.
+{} использовал собственные данные для входа. Его учётные записи находились на {}.
+
+{} used its own sign-in. Token Pool had no account for it.
+{} использовал собственные данные для входа. В Token Pool не было учётной записи для этого клиента.
+
+{} used its own sign-in. Token Pool was off.
+{} использовал собственные данные для входа. Token Pool был выключен.
+
 {} uses the Token Pool from its next request.
 {} использует Token Pool со следующего запроса.
 

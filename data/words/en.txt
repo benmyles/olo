@@ -7955,6 +7955,10 @@ The histories and pictures of {} will be deleted. Each screen’s Chrome profile
 {} updated this pin at {}.
 {} updates selected
 {} upload names are already taken.
+{} used its own sign-in. It was paused in Token Pool.
+{} used its own sign-in. Its accounts were on {}.
+{} used its own sign-in. Token Pool had no account for it.
+{} used its own sign-in. Token Pool was off.
 {} uses the Token Pool from its next request.
 {} uses the pool from its next request.
 {} waiting in {}

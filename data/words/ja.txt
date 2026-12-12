@@ -23869,6 +23869,18 @@ Oloの全{1}項目のうち{0}項目を{2}で利用できます。残りは英�
 {} upload names are already taken.
 アップロードする名前のうち {} 件はすでに使われています。
 
+{} used its own sign-in. It was paused in Token Pool.
+{} は自身のサインイン情報を使いました。Token Pool での利用が一時停止中でした。
+
+{} used its own sign-in. Its accounts were on {}.
+{} は自身のサインイン情報を使いました。アカウントは {} にありました。
+
+{} used its own sign-in. Token Pool had no account for it.
+{} は自身のサインイン情報を使いました。Token Pool にこのクライアント用のアカウントがありませんでした。
+
+{} used its own sign-in. Token Pool was off.
+{} は自身のサインイン情報を使いました。Token Pool がオフでした。
+
 {} uses the Token Pool from its next request.
 {} は次のリクエストから Token Pool を使います。
 

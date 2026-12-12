@@ -24104,6 +24104,18 @@ Ficou na lixeira: {}.
 {} upload names are already taken.
 {} nomes deste envio já estão em uso.
 
+{} used its own sign-in. It was paused in Token Pool.
+{} usou o próprio login. O uso do Token Pool estava pausado para esse cliente.
+
+{} used its own sign-in. Its accounts were on {}.
+{} usou o próprio login. As contas desse cliente estavam em {}.
+
+{} used its own sign-in. Token Pool had no account for it.
+{} usou o próprio login. O Token Pool não tinha uma conta para esse cliente.
+
+{} used its own sign-in. Token Pool was off.
+{} usou o próprio login. O Token Pool estava desativado.
+
 {} uses the Token Pool from its next request.
 {} usa o Token Pool a partir da próxima solicitação.
 

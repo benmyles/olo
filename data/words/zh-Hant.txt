@@ -23869,6 +23869,18 @@ Olo 的 {1} 條文案中，已有 {0} 條譯為{2}，其餘仍以英語顯示。
 {} upload names are already taken.
 有 {} 個上傳名稱已被使用。
 
+{} used its own sign-in. It was paused in Token Pool.
+{} 使用了自己的登入資訊。此用戶端已在 Token Pool 中暫停。
+
+{} used its own sign-in. Its accounts were on {}.
+{} 使用了自己的登入資訊。其帳號位於 {} 上。
+
+{} used its own sign-in. Token Pool had no account for it.
+{} 使用了自己的登入資訊。Token Pool 中沒有此用戶端的帳號。
+
+{} used its own sign-in. Token Pool was off.
+{} 使用了自己的登入資訊。Token Pool 已關閉。
+
 {} uses the Token Pool from its next request.
 {} 從下一次要求起使用 Token Pool。
 

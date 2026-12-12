@@ -24101,6 +24101,18 @@ Olo के {1} संदेशों में से {0} अभी {2} मे�
 {} upload names are already taken.
 अपलोड के {} नाम पहले से उपयोग में हैं।
 
+{} used its own sign-in. It was paused in Token Pool.
+{} ने अपने साइन-इन का इस्तेमाल किया। Token Pool में इस क्लाइंट का इस्तेमाल रोका गया था।
+
+{} used its own sign-in. Its accounts were on {}.
+{} ने अपने साइन-इन का इस्तेमाल किया। इसके खाते {} पर थे।
+
+{} used its own sign-in. Token Pool had no account for it.
+{} ने अपने साइन-इन का इस्तेमाल किया। Token Pool में इसके लिए कोई खाता नहीं था।
+
+{} used its own sign-in. Token Pool was off.
+{} ने अपने साइन-इन का इस्तेमाल किया। Token Pool बंद था।
+
 {} uses the Token Pool from its next request.
 {} अपने अगले अनुरोध से Token Pool इस्तेमाल करता है।
 

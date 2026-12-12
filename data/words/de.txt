@@ -24104,6 +24104,18 @@ Im Papierkorb geblieben: {}.
 {} upload names are already taken.
 {} Namen sind bereits vergeben.
 
+{} used its own sign-in. It was paused in Token Pool.
+{} hat die eigene Anmeldung verwendet. Die Nutzung des Token Pools war dafür pausiert.
+
+{} used its own sign-in. Its accounts were on {}.
+{} hat die eigene Anmeldung verwendet. Die zugehörigen Konten lagen auf {}.
+
+{} used its own sign-in. Token Pool had no account for it.
+{} hat die eigene Anmeldung verwendet. Dafür gab es im Token Pool kein Konto.
+
+{} used its own sign-in. Token Pool was off.
+{} hat die eigene Anmeldung verwendet. Der Token Pool war ausgeschaltet.
+
 {} uses the Token Pool from its next request.
 {} nutzt den Token Pool ab seiner nächsten Anfrage.
 

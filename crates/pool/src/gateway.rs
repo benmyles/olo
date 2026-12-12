@@ -42,8 +42,8 @@ mod hosted;
 pub use hosted::{Synced, Taken, Took, same_account};
 
 use crate::{
-    activity::Activity,
-    intercept::{Direct, Route},
+    activity::{Activity, Direct, DirectUse},
+    intercept::Route,
     model::{Account, BucketRefusal, ClearedScope, Credential, Outcome, Provider, RemoteClaim, RemoteClaimRecord, Request, Usage, Window, model_family, now, request_family, today},
     schedule,
     store::{Saved, Store},
@@ -474,6 +474,10 @@ impl Shared {
                     let mut p = s.pool.lock().unwrap();
                     // (Any counted meanwhile go in with it.)
                     let since = std::mem::replace(&mut p.activity, loaded);
+                    p.activity.dirty |= since.dirty;
+                    for notice in since.direct {
+                        p.activity.note_direct(notice);
+                    }
                     for m in since.minutes {
                         let at = p.activity.minutes.partition_point(|k| k.minute <= m.minute);
                         p.activity.minutes.insert(at, m);
@@ -1161,6 +1165,20 @@ impl Shared {
             }
         }
         route
+    }
+
+    pub(crate) fn note_direct(&self, provider: Provider, reason: Direct) {
+        let mut p = self.pool.lock().unwrap();
+        let mut keepers = Vec::new();
+        if reason == Direct::Elsewhere {
+            keepers.extend(p.saved.accounts.iter().filter(|a| a.provider == provider).filter_map(|a| a.kept_on.clone()));
+            keepers.sort();
+            keepers.dedup();
+        }
+        if p.activity.note_direct(DirectUse { at: now(), provider, reason, keepers }) {
+            drop(p);
+            self.nudge();
+        }
     }
 
     /// Whether the pool has more to draw from for `provider`'s `family`
@@ -3170,7 +3188,9 @@ async fn status(State(ctx): State<Ctx>, headers: HeaderMap) -> Response {
     if let Err(r) = local_only(&headers, ctx.port) {
         return *r;
     }
-    let mut v = status_json(&ctx.shared.snapshot());
+    let mut snapshot = ctx.shared.snapshot();
+    snapshot.activity.direct = ctx.shared.activity(|a| a.direct.clone());
+    let mut v = status_json(&snapshot);
     v["drain"] = ctx.shared.drain.status();
     v["capturing"] = json!(ctx.shared.capturing());
     // (The person's "Never use usage credits".)
@@ -3231,7 +3251,7 @@ pub fn status_json(p: &Pool) -> Value {
             })
         })
         .collect();
-    json!({"accounts": accounts, "error": p.error, "loaded": p.loaded, "served": p.served, "open": p.open, "activity": p.activity.minutes})
+    json!({"accounts": accounts, "error": p.error, "loaded": p.loaded, "served": p.served, "open": p.open, "activity": p.activity.minutes, "direct": p.activity.direct})
 }
 
 /// A host's pool serves its clients through its proxy alone, which

@@ -78,7 +78,9 @@ fn exercise(name: &str, case: Case) {
         });
         return;
     }
+    let home = tempfile::tempdir().unwrap();
     let mut child = Command::new(std::env::current_exe().unwrap());
+    child.env("HOME", home.path()).env("XDG_CONFIG_HOME", home.path()).env("OLO_POOL_PROXY_PORT", "0");
     child.args(["--exact", name, "--ignored", "--nocapture"]).env("OLO_POOL_NO_TUNNEL", "1");
     let old = olo_token_pool::drain::Drain::default();
     let mut port = 0;
@@ -219,10 +221,36 @@ async fn check(port: u16, case: Case) {
         r.into_body().collect().await.unwrap();
         if matches!(case, Case::NoLocal | Case::Off) {
             assert_eq!(std::mem::take(&mut *seen.lock().unwrap()), ["Bearer direct"]);
+            // A second direct call must not add another Activity line.
+            let r = client.send_request(request(false)).await.unwrap();
+            assert_eq!(r.status(), 200);
+            r.into_body().collect().await.unwrap();
+            assert_eq!(std::mem::take(&mut *seen.lock().unwrap()), ["Bearer direct"]);
+            let status = shared.hosted_status();
+            let provider = if id == "sam" { "claude" } else { "codex" };
+            let notices: Vec<_> = status["direct"].as_array().expect("direct sign-ins in Activity").iter().filter(|v| v["provider"] == provider).collect();
+            assert_eq!(notices.len(), 1);
+            let reason = if case == Case::Off { "off" } else if id == "sam" { "empty" } else { "elsewhere" };
+            assert_eq!(notices[0]["reason"], reason);
+            if reason == "elsewhere" {
+                assert_eq!(notices[0]["keepers"], serde_json::json!(["work"]));
+            }
             if case == Case::NoLocal {
                 continue;
             }
+            let provider = if id == "sam" { Provider::Claude } else { Provider::Codex };
+            shared.set_paused(provider, true);
             shared.set_off(false);
+            let r = client.send_request(request(false)).await.unwrap();
+            assert_eq!(r.status(), 200);
+            r.into_body().collect().await.unwrap();
+            assert_eq!(std::mem::take(&mut *seen.lock().unwrap()), ["Bearer direct"]);
+            let view = shared.view(false);
+            let shown = serde_json::to_value(view).unwrap();
+            let notices: Vec<_> = shown["direct"].as_array().unwrap().iter().filter(|v| v["provider"] == provider.key()).collect();
+            assert_eq!(notices.len(), 2);
+            assert_eq!(notices[1]["reason"], "paused");
+            shared.set_paused(provider, false);
             let r = client.send_request(request(false)).await.unwrap();
             assert_eq!(r.status(), 200);
             r.into_body().collect().await.unwrap();

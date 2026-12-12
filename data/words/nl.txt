@@ -24104,6 +24104,18 @@ meestal {}, {} op het 99e percentiel, langste {} ({} metingen in de afgelopen mi
 {} upload names are already taken.
 {} namen in deze upload zijn al in gebruik.
 
+{} used its own sign-in. It was paused in Token Pool.
+{} gebruikte de eigen aanmelding. Het gebruik van de Token Pool was hiervoor gepauzeerd.
+
+{} used its own sign-in. Its accounts were on {}.
+{} gebruikte de eigen aanmelding. De bijbehorende accounts stonden op {}.
+
+{} used its own sign-in. Token Pool had no account for it.
+{} gebruikte de eigen aanmelding. De Token Pool had geen account voor deze client.
+
+{} used its own sign-in. Token Pool was off.
+{} gebruikte de eigen aanmelding. De Token Pool stond uit.
+
 {} uses the Token Pool from its next request.
 {} gebruikt de Token Pool vanaf zijn volgende verzoek.
 

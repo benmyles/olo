@@ -24104,6 +24104,18 @@ Resté dans la corbeille : {}.
 {} upload names are already taken.
 {} noms à téléverser sont déjà pris.
 
+{} used its own sign-in. It was paused in Token Pool.
+{} a utilisé sa propre connexion. Son accès au Token Pool était en pause.
+
+{} used its own sign-in. Its accounts were on {}.
+{} a utilisé sa propre connexion. Ses comptes se trouvaient sur {}.
+
+{} used its own sign-in. Token Pool had no account for it.
+{} a utilisé sa propre connexion. Le Token Pool n’avait aucun compte pour ce client.
+
+{} used its own sign-in. Token Pool was off.
+{} a utilisé sa propre connexion. Le Token Pool était désactivé.
+
 {} uses the Token Pool from its next request.
 {} utilise le Token Pool dès sa prochaine requête.
 

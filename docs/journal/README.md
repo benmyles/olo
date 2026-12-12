@@ -29,6 +29,11 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *04:34* — A refusal in a quarter tile pushed Cancel and Type It below the window and cut off Check Focused Field.
 
 ![Armada’s Vault sheet before the fix](2026-12-12/043420-armada-s-vault-sheet-before-the-fix.png)
+### Token Pool shows when clients use their own sign-ins
+
+*09:05* — Activity shows why Claude Code or Codex used its own sign-in. For each reason, Recent Requests lists the first such request of the day. It leaves the chart and totals unchanged.
+
+![Token Pool shows when clients use their own sign-ins](2026-12-12/090545-token-pool-shows-when-clients-use-their-own-sign.png)
 
 ### Separate brightness levels for two built-in screens
 

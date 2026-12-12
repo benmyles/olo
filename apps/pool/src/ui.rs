@@ -34,7 +34,7 @@ use olo_kit::{
     widgets::{self, Button, CheckBox, Graph, Light, MenuField, ScrollView, Series, StringView, TabView, TextControl, TextField, TextFieldEvent, button_width, light, text_field},
 };
 use olo_token_pool::{
-    activity::Activity,
+    activity::{Activity, Direct, DirectUse},
     clients,
     codex_daemon::{self, Followed},
     gateway::{Pool, Shared, SignedInAs},
@@ -2135,6 +2135,23 @@ fn page_height(vp: olo_kit::Size<Pixels>) -> f32 {
 /// Activity's Recent Requests at least, short: its heading and the
 /// table's head and two rows.
 const RECENT_LEAST: f32 = m::LABEL_ROW + 6.0 + 3.0 * (DETAIL_ROW + 6.0) + 2.0;
+
+fn direct_use(d: &DirectUse) -> String {
+    let client = match d.provider {
+        Provider::Claude => "Claude Code (Anthropic)",
+        Provider::Codex => "Codex (OpenAI)",
+        Provider::Antigravity => "Antigravity (Google)",
+    };
+    match d.reason {
+        Direct::Off => olo_kit::tr!("{} used its own sign-in. Token Pool was off.", client),
+        Direct::Paused => olo_kit::tr!("{} used its own sign-in. It was paused in Token Pool.", client),
+        Direct::Empty => olo_kit::tr!("{} used its own sign-in. Token Pool had no account for it.", client),
+        Direct::Elsewhere => {
+            let hosts = d.keepers.iter().map(|k| keeper_name(k)).collect::<Vec<_>>().join(", ");
+            olo_kit::tr!("{} used its own sign-in. Its accounts were on {}.", client, hosts)
+        }
+    }
+}
 
 /// A finished request's status as its row says it: how long it took,
 /// "Failed · 503", or what came of it.
@@ -4450,7 +4467,8 @@ impl PoolWindow {
         let well_w = if two_col { page_width(vp) - left_w - 20.0 } else { page_width(vp) };
         let inner_w = well_w - 4.0 - widgets::SCROLL_BAR - 2.0 * m::TIGHT;
         let recent = recent_requests(pool, since, RECENT_TABLE_LIMIT);
-        let recent_well = self.recent_requests_well(&live, &recent, inner_w, t_ms, span_name, p, cx);
+        let direct = &combined.direct[combined.direct.partition_point(|d| d.at < since)..];
+        let recent_well = self.recent_requests_well(&live, &recent, direct, inner_w, t_ms, span_name, p, cx);
 
         let recent_hdr_h = if two_col { m::CONTROL_HEIGHT } else { m::LABEL_ROW };
         let recent_hdr = div()
@@ -4511,7 +4529,7 @@ impl PoolWindow {
 
     #[inline(never)]
     #[allow(clippy::too_many_arguments)]
-    fn recent_requests_well(&self, live: &[LiveReq], recent: &[RecentReq], inner_w: f32, t_ms: i64, span_name: &str, p: &olo_kit::palette::Palette, cx: &mut Cx<Self>) -> Element {
+    fn recent_requests_well(&self, live: &[LiveReq], recent: &[RecentReq], direct: &[DirectUse], inner_w: f32, t_ms: i64, span_name: &str, p: &olo_kit::palette::Palette, cx: &mut Cx<Self>) -> Element {
         let sec_panel = secondary_ink(p, p.panel_background);
         let sec_list = secondary_ink(p, p.list_background);
         let time_w = 38.0;
@@ -4649,7 +4667,23 @@ impl PoolWindow {
             rows = rows.child(line);
         }
 
+        let notice = |d: &DirectUse| {
+            div()
+                .w_full()
+                .px(px(m::TIGHT))
+                .py(px(3.0))
+                .flex()
+                .flex_row()
+                .gap(px(5.0))
+                .child(div().w(px(time_w)).flex_shrink_0().child(StringView::new(clock(d.at)).size(style::SMALL_SIZE).color(sec_list).height(DETAIL_ROW)))
+                .child(col_gap())
+                .child(div().flex_1().min_w_0().child(StringView::new(direct_use(d)).size(style::SMALL_SIZE).color(style::c(p.panel_text)).wrap(true)))
+        };
+        let mut notices = direct.iter().rev().peekable();
         for r in recent {
+            while let Some(d) = notices.next_if(|d| d.at >= r.request.at) {
+                rows = rows.child(notice(d));
+            }
             let selected = matches!(&self.activity_picked, Some(Pick::Recent(pk)) if pk.key == r.key);
             let fg = if selected { sel_fg } else { style::c(p.panel_text) };
             let dim_fg = if selected { sel_fg } else { sec_list };
@@ -4723,7 +4757,10 @@ impl PoolWindow {
             rows = rows.child(line);
         }
 
-        if live.is_empty() && recent.is_empty() {
+        for d in notices {
+            rows = rows.child(notice(d));
+        }
+        if live.is_empty() && recent.is_empty() && direct.is_empty() {
             let empty_msg = format!("No requests in the {}.", span_name.to_ascii_lowercase());
             rows = rows.child(div().w_full().py(px(32.0)).flex().justify_center().child(StringView::new(empty_msg).color(sec_list)));
         }

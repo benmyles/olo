@@ -31341,7 +31341,18 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
   the name `claude` or its npm package in the arguments. Codex runs
   the `codex` binary. If the socket owner, executable or command line
   cannot be read, CONNECT gets HTTP 503 with `Retry-After: 2`. The
-  next connection gets a fresh lookup. Codex's Responses over a WebSocket
+  next connection gets a fresh lookup. A program running under another
+  account whose `/proc` entries the pool cannot read gets 503 every time.
+
+  The first time each client uses its own sign-in for each reason on
+  a local calendar day, Activity shows the time, client, provider and
+  reason under Recent Requests. Where another computer keeps the
+  accounts, the line names it. The pool keeps these notices with the
+  day's activity in `pool-activity.json` and includes them in `direct`
+  in the host view and `olo-pool --status --json`. A notice adds no
+  tokens, requests or chart points.
+
+  Codex's Responses over a WebSocket
   (Codex 0.170 asks for one first) are the pool's too
   (`gateway::serve_socket`, below); it was answered 426, Codex's sign to
   use HTTPS for the rest of its session, which Codex left to itself never
