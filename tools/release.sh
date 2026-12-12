@@ -6,7 +6,7 @@
 #   tools/release.sh [OUT]     (default OUT: target/dist)
 #
 # Writes, for this machine's architecture (x86_64 or aarch64):
-#   olo-VERSION-ARCH.tar.zst         Olo itself
+#   olo-VERSION-ARCH.tar.zst         Olo itself (zstd -19 --long=27)
 #   olo-wallpapers-VERSION.tar.zst   the wallpapers for any architecture
 #   olo-VERSION-ARCH.tar.zst.sha256  SHA-256 checksums of both archives
 #   olo-VERSION-ARCH.tar.zst.sha512  SHA-512 checksums of both archives
@@ -109,7 +109,7 @@ echo "$VERSION" > "$STAGE/olo/VERSION"
 # (MIT: the notice goes with every copy.)
 cp LICENSE "$STAGE/olo/LICENSE"
 BUNDLE="olo-$VERSION-$ARCH.tar.zst"
-tar -C "$STAGE" --owner=0 --group=0 --numeric-owner --sort=name -cf - olo | zstd -q -19 -T0 -o "$OUT/$BUNDLE" -f
+tar -C "$STAGE" --owner=0 --group=0 --numeric-owner --sort=name -cf - olo | zstd -q -19 --long=27 -T0 -o "$OUT/$BUNDLE" -f
 # (The pictures are compressed already: packed fast.)
 WALLPAPERS="olo-wallpapers-$VERSION.tar.zst"
 bash tools/pack-wallpapers.sh "$OUT/stage-wallpapers" "$OUT/$WALLPAPERS"

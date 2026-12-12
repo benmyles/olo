@@ -19783,8 +19783,16 @@ never a data folder whole, which also holds what its pictures are made
 from) and what goes outside the home folder (`system/`: the session
 entry, udev rules, PAM services, the login screen's unit, user and
 folders), and `VERSION` (the date and the commit) in
-`olo-VERSION-ARCH.tar.zst` (zstd -19, 793 MB on 2026-12-10), and the installer
-beside it, each with its `.sha256`. A released program's crash report
+`olo-VERSION-ARCH.tar.zst`, with the installer beside it. Both have
+`.sha256` and `.sha512` files. The script pipes the main tar through
+`zstd -19 --long=27 -T0`. The 128 MiB window lets zstd match code
+shared by programs far apart in the tar. On v2026.12.12.2 this cut
+the archive from 772 to 543 MiB. The streaming decoder accepts that
+window by default. Allow room for it alongside the installer on a
+live system or in a small guest. The wallpapers stay at `-3` because
+the pictures are already compressed.
+
+A released program's crash report
 names each frame's function, and file and line for the panic itself
 only: plain `strip` left every frame of Ben's v2026.12.10.2 report
 `<unknown>`. Measured on 2026-12-10 (78 programs), names made the

@@ -1269,10 +1269,42 @@ mod tests {
         assert_eq!(beside(Origin::File("/var/tmp/dist/olo-1-x86_64.tar.zst".into())), "/var/tmp/dist/w.tar.zst");
     }
 
+    /// A tar pipe gives zstd no input size. Even this small archive must
+    /// declare the full window that an installed updater has to accept.
+    #[test]
+    fn the_updater_reads_a_release_with_a_128_mib_window() {
+        let dir = std::env::temp_dir().join(format!("olo-release-window-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut encoder = zstd::stream::write::Encoder::new(Vec::new(), 1).unwrap();
+        encoder.window_log(27).unwrap();
+        encoder.include_contentsize(false).unwrap();
+        let mut tar = tar::Builder::new(encoder);
+        let mut header = tar::Header::new_gnu();
+        let body = b"test session";
+        header.set_size(body.len() as u64);
+        header.set_mode(0o755);
+        header.set_cksum();
+        tar.append_data(&mut header, "olo/bin/olo-session", &body[..]).unwrap();
+        let mut encoder = tar.into_inner().unwrap();
+        encoder.flush().unwrap();
+        let frame = encoder.finish().unwrap();
+        // After the magic, the top three bits say whether a size is
+        // present or the frame is a single segment. The window follows.
+        assert_eq!(frame[4] & 0xe0, 0, "expected a stream without a content size");
+        let base = 1usize << (10 + (frame[5] >> 3));
+        let window = base + (base / 8) * usize::from(frame[5] & 7);
+        assert_eq!(window, 128 << 20);
+        let archive = dir.join("olo.tar.zst");
+        std::fs::write(&archive, frame).unwrap();
+        let olo = unpack(&[archive], &dir.join("stage"), &AtomicBool::new(false), Box::new(|_, _| {})).unwrap();
+        assert_eq!(std::fs::read(olo.join("bin/olo-session")).unwrap(), body);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
     /// A release as tools/release.sh made it (`OLO_RELEASE=…/olo-VERSION-ARCH.tar.zst`),
     /// found, checked and unpacked as Setup does, into a folder beside
-    /// it, removed after: it has what an installed Olo needs. `cargo test
-    /// --release -p olo-installer a_real_release -- --ignored --nocapture`.
+    /// it, removed after: it has what an installed Olo needs. `jato test
+    /// --release -p olo-release a_real_release -- --ignored --nocapture`.
     #[test]
     #[ignore]
     fn a_real_release_unpacks() {
