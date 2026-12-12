@@ -97,10 +97,10 @@ def check(base, listener):
     listener.bind(str(base / "titles"))
     listener.settimeout(GUARD)
     listener.listen(1)
-    ts("start", "1280x800", "--home", home, "--owner", os.getpid())
+    ts("start", "1280x800", "--scale", 1, "--home", home, "--owner", os.getpid())
     try:
         server = json.loads((base / "desks/t/env.json").read_text())["OLO_SOCKET"]
-        started = ts("run", exe, "-w", home, "-e", "/usr/bin/python3", "-I",
+        started = ts("run", "OLO_SESSION=1", exe, "-w", home, "-e", "/usr/bin/python3", "-I",
                      Path(__file__).resolve(), "--fixture", base / "titles")
         pid = int(started.split()[-1])
         menu = base / "run" / f"olo-menus-{pid}.sock"
@@ -116,7 +116,8 @@ def check(base, listener):
             title("test")
             until("the program title changing behind the dialog", lambda: window("test"))
             submit()
-            until("the unchanged name following the program", lambda: window("test"))
+            title("package")
+            until("the unchanged name following the program", lambda: window("package"))
             rename()
             ts("type", "api server")
             submit()

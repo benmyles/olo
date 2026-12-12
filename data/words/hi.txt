@@ -7592,7 +7592,7 @@ Import…
 आयात करें…
 
 In a dimmed shade, so the chosen tab stands out in dark colours. A tab in no group keeps the terminal’s colours.
-हल्के शेड में, ताकि गहरे रंगों में चुना गया टैब अलग दिखे। बिना समूह वाला टैब टर्मिनल के रंग रखता है।
+समूह का रंग थोड़ा फीका दिखता है, ताकि गहरे रंगों में चुना गया टैब अलग दिखे। बिना समूह वाले टैब के रंग टर्मिनल के ही रहते हैं।
 
 In Downloads ▸ Rex ▸ {}.
 डाउनलोड ▸ Rex ▸ {} में।

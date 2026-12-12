@@ -32,7 +32,7 @@ pub enum Page {
 /// Every page of the pane, one size (nothing moves from one section to
 /// the next): as wide as Coding Agents' notes read well at, as tall as
 /// its tallest (Appearance, including the installed font selector).
-pub const SIZE: (u32, u32) = (600, 564);
+pub const SIZE: (u32, u32) = (600, 614);
 
 pub fn ui(ui: &mut Ui, page: Page) {
     // (What they say of each setting in the small size, on its 15-point
@@ -295,12 +295,14 @@ mod tests {
         settings.terminal.font_family = "DejaVu Sans Mono".into();
         settings.terminal.font_weight = olo_protocol::TermFontWeight::Medium;
         settings.terminal.font_style = "Medium".into();
+        settings.terminal.tint_chosen_tab = Some(false);
         settings.terminal.look.text_size = 18.0;
         settings.terminal.worktrees = "/work/trees".into();
         super::reset(super::Page::Appearance, &mut settings, &defaults);
         assert_eq!(settings.terminal.font_family, defaults.terminal.font_family);
         assert_eq!(settings.terminal.font_weight, defaults.terminal.font_weight);
         assert_eq!(settings.terminal.font_style, defaults.terminal.font_style);
+        assert_eq!(settings.terminal.tint_chosen_tab, Some(true));
         assert_eq!(settings.terminal.look, defaults.terminal.look);
         assert_eq!(settings.terminal.worktrees, "/work/trees");
     }

@@ -417,6 +417,7 @@ pub const PREFERENCE_SETTINGS: &[Setting] = &[
     Setting { panel: "terminal", tab: "Appearance", group: "Colors", name: "In dark", role: "ComboBox" },
     Setting { panel: "terminal", tab: "Appearance", group: "Tabs", name: "Along the top of the window", role: "RadioButton" },
     Setting { panel: "terminal", tab: "Appearance", group: "Tabs", name: "Down its side", role: "RadioButton" },
+    Setting { panel: "terminal", tab: "Appearance", group: "Tabs", name: "Fill the chosen tab with its group’s colour", role: "CheckBox" },
     Setting { panel: "terminal", tab: "Coding Agents", group: "Coding Agents", name: "Tell coding agents about the repositories in their tab group", role: "CheckBox" },
     Setting { panel: "terminal", tab: "Coding Agents", group: "Coding Agents", name: "Let coding agents keep their tab’s title current", role: "CheckBox" },
     Setting { panel: "terminal", tab: "Coding Agents", group: "Coding Agents", name: "Tell coding agents to use Olo’s Agent Screens", role: "CheckBox" },

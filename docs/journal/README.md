@@ -308,6 +308,18 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![When the authentication helper is unavailable](2026-12-11/180542-when-the-authentication-helper-is-unavailable.png)
 
+### Terminal: Rename Tab…
+
+*16:43* — Choose Rename Tab… from the Tabs menu or the tab’s own menu. The name stays when another program starts in the tab. Clear the field to follow the program’s title again.
+
+![Terminal: Rename Tab…](2026-12-11/164300-terminal-rename-tab.png)
+
+### Terminal: the chosen tab in its group's colour
+
+*16:43* — A selected tab takes a muted shade of its group’s colour. If the colours are too close to tell apart, a line marks the selected tab. Turn the tint off in Preferences ▸ Terminal ▸ Appearance.
+
+![Terminal: the chosen tab in its group's colour](2026-12-11/164300-terminal-the-chosen-tab-in-its-group-s-colour.png)
+
 ### Display choices in German
 
 *16:11* — The Bildschirm window shows German automatic and manual choices for panel technology, colour stripes and text rendering.
@@ -319,17 +331,6 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *14:41* — Weather keeps the full forecast range names in a menu when there is too little room for tabs. OS Updates wraps the Fedora heading in the same tile.
 
 ![German labels in narrow windows](2026-12-11/144141-german-labels-in-narrow-windows.png)
-### Terminal: Rename Tab…
-
-*16:43* — A tab's context menu and Tabs ▸ have Rename Tab…: a name of the person's, over the program's and an agent's title. Left empty, the tab follows what runs in it again.
-
-![Terminal: Rename Tab…](2026-12-11/164300-terminal-rename-tab.png)
-
-### Terminal: the chosen tab in its group's colour
-
-*16:43* — In dark colours a terminal's ground sits a shade off the tab strip, so the chosen tab hardly stood out. A group's chosen tab is now filled with a dimmed shade of its colour, the line along the strip's foot running under it (Preferences ▸ Terminal ▸ Appearance ▸ Tabs, on by default).
-
-![Terminal: the chosen tab in its group's colour](2026-12-11/164300-terminal-the-chosen-tab-in-its-group-s-colour.png)
 
 ### Touchpad controls for a pad outside Olo’s filter
 
