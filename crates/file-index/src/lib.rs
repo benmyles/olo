@@ -5,7 +5,9 @@
 //! is walked on a timer ([`keep`]). FUSE and network mounts under the home
 //! are left out ([`Index::walk`]).
 
+use ignore::gitignore::{Gitignore, GitignoreBuilder};
 use std::{
+    collections::HashSet,
     os::unix::ffi::OsStrExt,
     path::{Path, PathBuf},
     sync::{
@@ -44,74 +46,160 @@ pub struct Index {
     mountinfo: Option<PathBuf>,
 }
 
-/// Filesystems served over the network. FUSE ones are left out too
-/// ([`Index::left_out`]).
-const NETWORK: &[&str] = &["nfs", "nfs4", "cifs", "smb3", "smbfs", "9p", "afs", "ceph", "glusterfs", "lustre", "davfs", "ncpfs"];
+/// Network filesystems and triggers that can mount one on lookup.
+const REMOTE_OR_TRIGGER: &[&str] = &["nfs", "nfs4", "cifs", "smb3", "smbfs", "9p", "afs", "ceph", "glusterfs", "lustre", "davfs", "ncpfs", "coda", "autofs", "orangefs"];
 
-impl Index {
-    fn depth(home: &Path, p: &Path) -> usize {
-        p.strip_prefix(home).map_or(0, |r| r.components().count())
+/// Both walks use the ignore crate's patterns. Its walker opens a folder
+/// before applying its filter, so we list the children ourselves.
+struct Rules {
+    ignore: Option<Gitignore>,
+    git: Option<Gitignore>,
+    exclude: Option<Gitignore>,
+    repo: bool,
+}
+
+impl Rules {
+    fn read(dir: &Path, out: &HashSet<PathBuf>, in_repo: bool) -> Self {
+        let kind = |p: &Path| {
+            if out.contains(p) {
+                return None;
+            }
+            p.symlink_metadata().ok().map(|m| m.file_type())
+        };
+        let load = |path: PathBuf| {
+            if !kind(&path)?.is_file() {
+                return None;
+            }
+            let mut rules = GitignoreBuilder::new(dir);
+            rules.add(path);
+            rules.build().ok()
+        };
+        let git = dir.join(".git");
+        let marker = kind(&git);
+        let repo = marker.is_some() || kind(&dir.join(".jj")).is_some();
+        let exclude = if marker.is_some_and(|t| t.is_dir()) && kind(&git.join("info")).is_some_and(|t| t.is_dir()) { load(git.join("info/exclude")) } else { None };
+        Self { ignore: load(dir.join(".ignore")), git: if repo || in_repo { load(dir.join(".gitignore")) } else { None }, exclude, repo }
     }
 
-    /// The mount points under `home` that the index leaves out: FUSE
-    /// filesystems (a cloud drive through rclone, sshfs, a disk through
-    /// ntfs-3g) and network ones (NFS, SMB). A program or a server lists
-    /// each of their folders, so walking a cloud drive lists all of it
-    /// over the network. Before a suspend, systemd pauses the person's
-    /// programs, the FUSE program among them, and a walk waiting on that
-    /// program can't be paused: the suspend waited a minute with the
-    /// desktop frozen, though the lid was open again (2026-12-12). The
-    /// list is read from mountinfo at each walk and each burst of
-    /// changes, so a drive mounted later is left out too. Its paths are
-    /// under `home` as the caller spells it (mountinfo has the real path
-    /// of a home reached through a link).
-    fn left_out(&self, home: &Path) -> Vec<PathBuf> {
+    fn visible(stack: &[Self], path: &Path, folder: bool) -> bool {
+        // Closest rule first within each class. .ignore overrides Git,
+        // and Git's rules stop at the nearest repository boundary.
+        let repo = stack.iter().rposition(|r| r.repo).unwrap_or(stack.len());
+        let patterns = stack.iter().rev().filter_map(|r| r.ignore.as_ref()).chain(stack[repo..].iter().rev().filter_map(|r| r.git.as_ref())).chain(stack.get(repo).and_then(|r| r.exclude.as_ref()));
+        for pattern in patterns {
+            let matched = pattern.matched(path, folder);
+            if !matched.is_none() {
+                return matched.is_whitelist();
+            }
+        }
+        !path.file_name().unwrap().as_bytes().starts_with(b".")
+    }
+}
+
+impl Index {
+    /// Read one snapshot per walk or burst. A FUSE request can wait for
+    /// a server that has already frozen for suspend. Keep home itself
+    /// searchable, even on NFS, and map kernel paths to the spelling
+    /// used by the caller when home is a link.
+    fn left_out(&mut self, home: &Path) -> HashSet<PathBuf> {
         let Ok(info) = std::fs::read(self.mountinfo.as_deref().unwrap_or(Path::new("/proc/self/mountinfo"))) else {
-            return Vec::new();
+            return HashSet::new();
         };
         let real = std::fs::canonicalize(home).unwrap_or_else(|_| home.to_owned());
-        info.split(|&b| b == b'\n')
+        let out: HashSet<_> = info
+            .split(|&b| b == b'\n')
             .filter_map(|line| {
                 // "ID PARENT MAJ:MIN ROOT POINT OPTIONS [TAGS…] - TYPE SOURCE OPTIONS"
                 let dash = line.windows(3).position(|w| w == b" - ")?;
                 let point = unescape(line[..dash].split(|&b| b == b' ').nth(4)?);
                 let kind = line[dash + 3..].split(|&b| b == b' ').next()?;
-                let far = kind == b"fuse" || kind == b"fuseblk" || kind.starts_with(b"fuse.") || NETWORK.iter().any(|n| n.as_bytes() == kind);
+                let far = kind == b"fuse" || kind == b"fuseblk" || kind.starts_with(b"fuse.") || kind.starts_with(b"fuseblk.") || REMOTE_OR_TRIGGER.iter().any(|n| n.as_bytes() == kind);
                 let inside = point.strip_prefix(&real).ok().filter(|r| !r.as_os_str().is_empty())?;
                 far.then(|| home.join(inside))
             })
-            .collect()
+            .collect();
+        // A mount can cover an indexed folder without changing its parent.
+        for mount in &out {
+            if self.files.contains(mount) {
+                self.forget(mount);
+            }
+        }
+        out
     }
 
     /// Add `root`'s items, and everything under them, leaving out FUSE and
     /// network mounts ([`Index::left_out`]).
     pub fn walk(&mut self, home: &Path, root: &Path) {
         let out = self.left_out(home);
-        self.walk_leaving(home, root, out);
+        self.list(home, root, &out, false);
     }
 
-    fn walk_leaving(&mut self, home: &Path, root: &Path, out: Vec<PathBuf>) {
-        if out.iter().any(|m| root.starts_with(m)) {
+    fn list(&mut self, home: &Path, dir: &Path, out: &HashSet<PathBuf>, changed: bool) {
+        let Ok(relative) = dir.strip_prefix(home) else { return };
+        let mut stack: Vec<Rules> = Vec::new();
+        let mut parent = home.to_owned();
+        // A queued change can arrive after a parent has become a link.
+        // Accept the caller's spelling of home, but no links below it.
+        for part in relative.components() {
+            let child = parent.join(part);
+            if out.contains(&child) || !child.symlink_metadata().is_ok_and(|m| m.is_dir()) {
+                self.forget(&child);
+                return;
+            }
+            stack.push(Rules::read(&parent, out, stack.iter().any(|r| r.repo)));
+            parent = child;
+        }
+        self.children(dir, out, &mut stack, changed);
+    }
+
+    fn children(&mut self, dir: &Path, out: &HashSet<PathBuf>, stack: &mut Vec<Rules>, changed: bool) {
+        if stack.len() >= MAX_DEPTH {
             return;
         }
-        let left = MAX_DEPTH.saturating_sub(Self::depth(home, root));
-        let mut walker = ignore::WalkBuilder::new(root);
-        walker.hidden(true).git_global(false).follow_links(false).max_depth(Some(left));
-        if !out.is_empty() {
-            walker.filter_entry(move |e| !out.iter().any(|m| e.path() == m));
+        let Ok(entries) = std::fs::read_dir(dir) else { return };
+        stack.push(Rules::read(dir, out, stack.iter().any(|r| r.repo)));
+        let mut missing = HashSet::new();
+        if changed {
+            let descendants = self.files.range(dir.to_owned()..).take_while(|p| p.starts_with(dir));
+            missing.extend(descendants.filter(|p| p.parent() == Some(dir)).cloned());
         }
-        for entry in walker.build().flatten() {
-            if entry.depth() == 0 {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            // Even file_type can stat the path when readdir gave no d_type.
+            if out.contains(&path) {
                 continue;
             }
+            let Ok(kind) = entry.file_type() else { continue };
+            let folder = kind.is_dir();
+            if !Rules::visible(stack, &path, folder) {
+                continue;
+            }
+            if missing.remove(&path) {
+                if folder == self.dirs.contains(&path) {
+                    continue;
+                }
+                self.forget(&path);
+            }
             if self.files.len() >= MAX_FILES {
+                if changed {
+                    continue;
+                }
                 break;
             }
-            if entry.file_type().is_some_and(|t| t.is_dir()) && self.dirs.insert(entry.path().to_owned()) {
-                self.came.push(entry.path().to_owned());
+            if folder {
+                if self.dirs.insert(path.clone()) {
+                    self.came.push(path.clone());
+                }
+                self.files.insert(path.clone());
+                self.children(&path, out, stack, false);
+            } else {
+                self.files.insert(path);
             }
-            self.files.insert(entry.into_path());
         }
+        for path in missing {
+            self.forget(&path);
+        }
+        stack.pop();
     }
 
     /// Forget `p` and everything under it.
@@ -141,48 +229,9 @@ impl Index {
         self.changed_leaving(home, dir, &out);
     }
 
-    /// [`Index::changed`], with the mounts left out read once for a burst.
-    fn changed_leaving(&mut self, home: &Path, dir: &Path, out: &[PathBuf]) {
-        // (An item in a folder followed: its folder is listed again.)
-        if dir != home && !self.dirs.contains(dir) {
-            return;
-        }
-        // (Not a left-out mount's folder, nor one in it: listing one is
-        // what asks its program.)
-        if out.iter().any(|m| dir.starts_with(m)) {
-            return;
-        }
-        if !dir.is_dir() {
-            self.forget(dir);
-            return;
-        }
-        let now: std::collections::BTreeSet<PathBuf> = ignore::WalkBuilder::new(dir)
-            .hidden(true)
-            .git_global(false)
-            .follow_links(false)
-            .max_depth(Some(1))
-            .build()
-            .flatten()
-            .filter(|e| e.depth() == 1)
-            .map(|e| e.into_path())
-            .filter(|p| !out.contains(p))
-            .collect();
-        let had: Vec<PathBuf> = self.files.range(dir.to_owned()..).take_while(|q| q.starts_with(dir)).filter(|q| q.parent() == Some(dir)).cloned().collect();
-        for gone in had.iter().filter(|p| !now.contains(*p)) {
-            self.forget(gone);
-        }
-        let new: Vec<PathBuf> = now.into_iter().filter(|p| !self.files.contains(p)).collect();
-        for new in new {
-            if self.files.len() >= MAX_FILES {
-                break;
-            }
-            if new.is_dir() && Self::depth(home, &new) < MAX_DEPTH {
-                if self.dirs.insert(new.clone()) {
-                    self.came.push(new.clone());
-                }
-                self.walk_leaving(home, &new, out.to_vec());
-            }
-            self.files.insert(new);
+    fn changed_leaving(&mut self, home: &Path, dir: &Path, out: &HashSet<PathBuf>) {
+        if dir == home || self.dirs.contains(dir) {
+            self.list(home, dir, out, true);
         }
     }
 
@@ -287,14 +336,15 @@ pub fn keep(name: &str, home: PathBuf, changed: impl Fn() + Send + 'static) -> K
             let mut ix = walked.write().unwrap_or_else(|e| e.into_inner());
             if dirs.is_empty() {
                 // Asked again, not followed: walked whole.
-                *ix = Index::default();
+                *ix = Index { mountinfo: ix.mountinfo.take(), ..Index::default() };
                 ix.walk(&walk_home, &walk_home);
-            }
-            dirs.sort();
-            dirs.dedup();
-            let out = ix.left_out(&walk_home);
-            for d in &dirs {
-                ix.changed_leaving(&walk_home, d, &out);
+            } else {
+                dirs.sort();
+                dirs.dedup();
+                let out = ix.left_out(&walk_home);
+                for d in &dirs {
+                    ix.changed_leaving(&walk_home, d, &out);
+                }
             }
             // The watch gains the folders that came, loses those that went.
             let (came, went) = ix.take_moved();
@@ -330,9 +380,20 @@ mod tests {
         std::fs::create_dir_all(home.join("Documents/old")).unwrap();
         std::fs::write(home.join("Documents/old/a.txt"), "a").unwrap();
         std::fs::write(home.join("Documents/b.txt"), "b").unwrap();
+        std::fs::create_dir_all(home.join(".git/info")).unwrap();
+        std::fs::write(home.join(".git/info/exclude"), "local.txt").unwrap();
+        std::fs::write(home.join(".gitignore"), "*.log\nhidden.txt").unwrap();
+        std::fs::write(home.join(".ignore"), "!*.log").unwrap();
+        for name in ["debug.log", "hidden.txt", "local.txt", ".private"] {
+            std::fs::write(home.join("Documents").join(name), "").unwrap();
+        }
         let mut ix = Index { mountinfo: Some(mountinfo), ..Index::default() };
         ix.walk(&home, &home);
         assert!(ix.files.contains(&home.join("Documents/old/a.txt")));
+        assert!(ix.files.contains(&home.join("Documents/debug.log")));
+        assert!(!ix.files.contains(&home.join("Documents/hidden.txt")));
+        assert!(!ix.files.contains(&home.join("Documents/.private")));
+        assert!(!ix.files.contains(&home.join("Documents/local.txt")));
         let _ = ix.take_moved();
         // A folder gone and one new (with things in it), seen as their
         // parent changing: only that one is listed again.
@@ -341,6 +402,7 @@ mod tests {
         std::fs::write(home.join("Documents/new/deep/c.txt"), "c").unwrap();
         ix.changed(&home, &home.join("Documents"));
         assert!(!ix.files.iter().any(|p| p.starts_with(home.join("Documents/old"))));
+        assert!(!ix.files.contains(&home.join("Documents/hidden.txt")));
         assert!(ix.files.contains(&home.join("Documents/new/deep/c.txt")) && ix.files.contains(&home.join("Documents/b.txt")));
         assert!(ix.folders(&home).contains(&home.join("Documents/new/deep")));
         // What the watch gains and loses: only those folders.
@@ -387,6 +449,11 @@ mod tests {
         line(&mut info, &drive, "fuse.rclone");
         line(&mut info, &drive.join("Photos"), "ext4");
         line(&mut info, &disk, "ext4");
+        for (name, kind) in [("Trigger", "autofs"), ("Share", "coda"), ("USB", "fuseblk.ntfs-3g")] {
+            let mount = home.join(name);
+            fs::create_dir(&mount).unwrap();
+            line(&mut info, &mount, kind);
+        }
         fs::write(&table, &info).unwrap();
 
         // Opening a drive, even without listing its contents, can stop suspend.
@@ -412,6 +479,9 @@ mod tests {
         let seen = opened();
         assert!(seen.contains(&local));
         assert!(!seen.contains(&cloud), "cold walk opened the drive");
+        for name in ["Trigger", "Share", "USB"] {
+            assert!(!ix.files.contains(&home.join(name)));
+        }
         assert!(ix.files.contains(&disk.join("Photos/a.jpg")));
         assert!(ix.files.contains(&later.join("Photos/a.jpg")));
         assert!(!ix.files.iter().any(|p| p.starts_with(&drive)));
