@@ -25664,3 +25664,34 @@ Olo ha autorizzato lo sblocco senza chiedere conferma.
 
 The saved password was rejected. Olo will ask for approval again.
 La password salvata è stata rifiutata. Olo ti chiederà di nuovo l’autorizzazione.
+
+Tab Bundle
+Pacchetto di schede
+
+Bundle Tabs
+Riunisci schede in un pacchetto
+
+{} stayed outside the bundle.
+{} è rimasto fuori dal pacchetto.
+
+At least two tabs must be available.
+Servono almeno due schede disponibili.
+
+Answer the prompt first.
+Rispondi prima alla richiesta.
+
+Release input first.
+Rilascia prima il controllo dell’input.
+
+This window must stay visible.
+Questa finestra deve restare visibile.
+
+This window is being shared.
+Questa finestra è condivisa.
+
+Bundle {n} Tabs
+one: Riunisci {n} scheda
+other: Riunisci {n} schede
+
+The tabs changed. Open the menu again.
+Le schede sono cambiate. Riapri il menu.

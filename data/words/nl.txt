@@ -25659,3 +25659,34 @@ Olo heeft het verzoek om te ontgrendelen zonder te vragen goedgekeurd.
 
 The saved password was rejected. Olo will ask for approval again.
 Het opgeslagen wachtwoord is geweigerd. Olo vraagt weer om toestemming.
+
+Tab Bundle
+Tabbladenbundel
+
+Bundle Tabs
+Tabbladen bundelen
+
+{} stayed outside the bundle.
+{} bleef buiten de bundel.
+
+At least two tabs must be available.
+Er moeten minstens twee tabbladen beschikbaar zijn.
+
+Answer the prompt first.
+Reageer eerst op de vraag.
+
+Release input first.
+Geef eerst de invoer vrij.
+
+This window must stay visible.
+Dit venster moet zichtbaar blijven.
+
+This window is being shared.
+Dit venster wordt gedeeld.
+
+Bundle {n} Tabs
+one: {n} tabblad bundelen
+other: {n} tabbladen bundelen
+
+The tabs changed. Open the menu again.
+De tabbladen zijn gewijzigd. Open het menu opnieuw.

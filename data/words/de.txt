@@ -25659,3 +25659,34 @@ Olo hat das Entsperren ohne Rückfrage genehmigt.
 
 The saved password was rejected. Olo will ask for approval again.
 Das gespeicherte Passwort wurde abgelehnt. Olo fragt wieder nach Ihrer Zustimmung.
+
+Tab Bundle
+Tab-Bündel
+
+Bundle Tabs
+Tabs bündeln
+
+{} stayed outside the bundle.
+{} blieb außerhalb des Bündels.
+
+At least two tabs must be available.
+Mindestens zwei Tabs müssen verfügbar sein.
+
+Answer the prompt first.
+Beantworten Sie zuerst die Frage.
+
+Release input first.
+Geben Sie zuerst die Eingabe frei.
+
+This window must stay visible.
+Dieses Fenster muss sichtbar bleiben.
+
+This window is being shared.
+Dieses Fenster wird geteilt.
+
+Bundle {n} Tabs
+one: {n} Tab bündeln
+other: {n} Tabs bündeln
+
+The tabs changed. Open the menu again.
+Die Tabs haben sich geändert. Öffnen Sie das Menü erneut.

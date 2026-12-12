@@ -26148,3 +26148,36 @@ Olo одобрил запрос на разблокировку без подт�
 
 The saved password was rejected. Olo will ask for approval again.
 Сохранённый пароль отклонён. Olo снова будет запрашивать подтверждение.
+
+Tab Bundle
+Связка вкладок
+
+Bundle Tabs
+Собрать вкладки в связку
+
+{} stayed outside the bundle.
+Вне связки осталось окно {}.
+
+At least two tabs must be available.
+Нужны хотя бы две доступные вкладки.
+
+Answer the prompt first.
+Сначала ответьте на запрос.
+
+Release input first.
+Сначала освободите захват ввода.
+
+This window must stay visible.
+Это окно должно оставаться видимым.
+
+This window is being shared.
+Идёт показ этого окна.
+
+Bundle {n} Tabs
+one: Собрать {n} вкладку в связку
+few: Собрать {n} вкладки в связку
+many: Собрать {n} вкладок в связку
+other: Собрать {n} вкладки в связку
+
+The tabs changed. Open the menu again.
+Вкладки изменились. Откройте меню ещё раз.

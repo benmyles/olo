@@ -25664,3 +25664,34 @@ Olo aprobó una solicitud de desbloqueo sin preguntar.
 
 The saved password was rejected. Olo will ask for approval again.
 Se rechazó la contraseña guardada. Olo volverá a pedirte aprobación.
+
+Tab Bundle
+Paquete de pestañas
+
+Bundle Tabs
+Empaquetar pestañas
+
+{} stayed outside the bundle.
+{} quedó fuera del paquete.
+
+At least two tabs must be available.
+Debe haber al menos dos pestañas disponibles.
+
+Answer the prompt first.
+Responde primero al aviso.
+
+Release input first.
+Libera primero el control de entrada.
+
+This window must stay visible.
+Esta ventana debe seguir visible.
+
+This window is being shared.
+Se está compartiendo esta ventana.
+
+Bundle {n} Tabs
+one: Empaquetar {n} pestaña
+other: Empaquetar {n} pestañas
+
+The tabs changed. Open the menu again.
+Las pestañas han cambiado. Vuelve a abrir el menú.

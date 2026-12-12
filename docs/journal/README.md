@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-12
 
+### Six Terminal windows in one tab bundle
+
+*16:27* — Right-click a window tab and choose Bundle 6 Tabs. The shells keep running while you filter the list. Click a row to bring that window back.
+
+![Six Terminal windows in one tab bundle](2026-12-12/162714-six-terminal-windows-in-one-tab-bundle.png)
+
 ### Armada keeps two rows in a horizontal third
 
 *14:31* — With both notices open, Providers keeps the sign-in warning below the controls. Providers and Status drop the list heading first, then the column titles. Agents can still read each column name in the row.

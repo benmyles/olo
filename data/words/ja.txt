@@ -25416,3 +25416,33 @@ Olo が確認せずにロック解除のリクエストを承認しました。
 
 The saved password was rejected. Olo will ask for approval again.
 保存したパスワードが拒否されました。今後は Olo が再び承認を求めます。
+
+Tab Bundle
+タブの束
+
+Bundle Tabs
+タブを束ねる
+
+{} stayed outside the bundle.
+{} は束に追加されませんでした。
+
+At least two tabs must be available.
+対象のタブが2つ以上必要です。
+
+Answer the prompt first.
+先に確認に応答してください。
+
+Release input first.
+先に入力の占有を解除してください。
+
+This window must stay visible.
+このウインドウは表示したままにしてください。
+
+This window is being shared.
+このウインドウは共有中です。
+
+Bundle {n} Tabs
+other: {n} 個のタブを束ねる
+
+The tabs changed. Open the menu again.
+タブが変更されました。メニューを開き直してください。

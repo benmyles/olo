@@ -25416,3 +25416,33 @@ Olo 已自動核准解鎖要求。
 
 The saved password was rejected. Olo will ask for approval again.
 儲存的密碼遭拒。Olo 會再次請求你的核准。
+
+Tab Bundle
+分頁組合
+
+Bundle Tabs
+組合分頁
+
+{} stayed outside the bundle.
+{} 未加入分頁組合。
+
+At least two tabs must be available.
+至少需要兩個可用的分頁。
+
+Answer the prompt first.
+請先回應提示。
+
+Release input first.
+請先釋放輸入控制。
+
+This window must stay visible.
+此視窗必須保持可見。
+
+This window is being shared.
+正在共享此視窗。
+
+Bundle {n} Tabs
+other: 組合 {n} 個分頁
+
+The tabs changed. Open the menu again.
+分頁已變更。請重新開啟選單。

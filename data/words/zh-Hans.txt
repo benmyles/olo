@@ -25416,3 +25416,33 @@ Olo 已自动批准解锁请求。
 
 The saved password was rejected. Olo will ask for approval again.
 保存的密码被拒绝。Olo 将重新请求你的批准。
+
+Tab Bundle
+标签页束
+
+Bundle Tabs
+捆绑标签页
+
+{} stayed outside the bundle.
+{} 未加入标签页束。
+
+At least two tabs must be available.
+至少需要两个可用的标签页。
+
+Answer the prompt first.
+请先响应提示。
+
+Release input first.
+请先释放输入控制。
+
+This window must stay visible.
+此窗口必须保持可见。
+
+This window is being shared.
+正在共享此窗口。
+
+Bundle {n} Tabs
+other: 捆绑 {n} 个标签页
+
+The tabs changed. Open the menu again.
+标签页已更改。请重新打开菜单。

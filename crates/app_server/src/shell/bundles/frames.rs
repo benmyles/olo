@@ -3,6 +3,8 @@
 //! every window in the old one has closed.
 
 mod display;
+mod menu;
+pub(crate) use menu::Offer;
 mod seat;
 pub(crate) use seat::Slot;
 pub(crate) mod reload;

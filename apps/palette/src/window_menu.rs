@@ -21,11 +21,12 @@ use olo_kit::{
     menu::{self, Menu, MenuPopup},
     point, px, tracker,
 };
-use olo_protocol::{Client, KeyboardProfile, Pin, Reply, Request, Tile, app_keys, shortcuts};
+use olo_protocol::{Client, KeyboardProfile, Pin, Reply, Request, TabBlock, TabChoice, TabMenu, Tile, app_keys, shortcuts};
 
 /// What `--window-menu` asked for.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct Ask {
+    pub show: bool,
     pub window: u64,
     pub at: (f32, f32),
     pub output: Option<String>,
@@ -33,9 +34,9 @@ pub struct Ask {
 
 impl Ask {
     pub fn parse(args: &[String]) -> Option<Ask> {
-        let i = args.iter().position(|a| a == "--window-menu")?;
+        let i = args.iter().position(|a| a == "--window-menu" || a == "--bundle-show")?;
         let num = |n: usize| args.get(i + n).and_then(|a| a.parse::<f32>().ok());
-        Some(Ask { window: args.get(i + 1)?.parse().ok()?, at: (num(2)?, num(3)?), output: args.get(i + 4).filter(|o| !o.starts_with("--")).cloned() })
+        Some(Ask { show: args[i] == "--bundle-show", window: args.get(i + 1)?.parse().ok()?, at: (num(2)?, num(3)?), output: args.get(i + 4).filter(|o| !o.starts_with("--")).cloned() })
     }
 }
 
@@ -49,8 +50,9 @@ fn pin_of(command: &str) -> Option<Pin> {
 }
 
 /// What the menu needs to know, learned off the UI thread.
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct Facts {
+    tabs: Option<TabMenu>,
     pub ask: Ask,
     pub title: String,
     /// The window's workspace, and how many there are (each display has
@@ -136,10 +138,34 @@ pub struct Owner {
     pub quit: Option<(String, Option<String>, bool)>,
 }
 
+pub struct Learned {
+    facts: Facts,
+    // A choice is valid only on the socket that asked for the count.
+    connection: Option<Client>,
+}
+
+fn tabs(c: &mut Client, ask: &Ask) -> Option<TabMenu> {
+    let Reply::TabMenu { mut menu } = c.request(&Request::TabMenu { id: ask.window, show: ask.show }).ok()? else { return None };
+    if let TabMenu::Bundle { outside, .. } = &mut menu {
+        for app in outside {
+            let entry = olo_xdg::desktop_entry::find(app);
+            *app = olo_xdg::apps::app_name(app, entry.as_ref()).0;
+        }
+    }
+    Some(menu)
+}
+
 /// Ask app_server about the window, then hand the answer to the app.
 pub fn learn(ask: Ask, proxy: Proxy) {
     let _ = std::thread::Builder::new().name("window-menu".into()).spawn(move || {
         let Ok(mut c) = Client::connect() else { return };
+        if ask.show {
+            // The folded Show button needs no details from the covered app.
+            let Some(menu) = tabs(&mut c, &ask) else { return };
+            let facts = Facts { ask, tabs: Some(menu), ..Default::default() };
+            proxy.send(Learned { facts, connection: Some(c) });
+            return;
+        }
         let Ok(Reply::Windows { windows }) = c.request(&Request::ListWindows) else { return };
         let Some(w) = windows.iter().find(|w| w.id == ask.window).cloned() else { return };
         let workspaces = match c.request(&Request::Workspaces) {
@@ -218,7 +244,10 @@ pub fn learn(ask: Ask, proxy: Proxy) {
         let app = Owner { pid, surface: w.surface, app_id: w.app_id.clone(), name, close: find("close"), quit: find("quit") };
         let screens = (w.kept && olo_kit::moving::menus_offer()).then(olo_kit::moving::screens);
         let airplay = olo_protocol::airplay::paired();
-        proxy.send(Facts {
+        let tabs = if grouped { tabs(&mut c, &ask) } else { None };
+        let connection = tabs.is_some().then_some(c);
+        let facts = Facts {
+            tabs,
             ask,
             title: w.title,
             workspace: w.workspace,
@@ -251,7 +280,8 @@ pub fn learn(ask: Ask, proxy: Proxy) {
             app,
             screens,
             airplay,
-        });
+        };
+        proxy.send(Learned { facts, connection });
     });
 }
 
@@ -284,6 +314,9 @@ fn quit_label(f: &Facts, own: Option<&str>) -> (olo_kit::SharedString, Option<St
 /// parts that begin with its group's chord (⌃⌥⌘Z V), where it has some:
 /// the same pattern as every menu of Olo's (HACKING, "Menus in groups").
 pub fn build(f: &Facts) -> Menu {
+    if f.ask.show {
+        return tab_items(Menu::new("Show"), f);
+    }
     // A shortcut's item, by its id, with its keys: at the menu's top, its
     // one chord if it has one; in a group, its two in turn.
     let keyed = |m: Menu, id: &str, grouped: bool| {
@@ -493,7 +526,7 @@ pub fn build(f: &Facts) -> Menu {
     }
     if f.grouped {
         // As ⌘-dragging its tab out of the group does.
-        m = m.item("Remove from Group", "ungroup");
+        m = tab_items(m.item("Remove from Group", "ungroup"), f);
     }
     if f.path.is_some() || f.grouped {
         m = m.separator();
@@ -652,10 +685,56 @@ pub fn perform(window: u64, app: &Owner, command: &str) {
     });
 }
 
+fn reason(block: TabBlock) -> &'static str {
+    match block {
+        TabBlock::TooFew => olo_kit::tr!("At least two tabs must be available."),
+        TabBlock::Prompt => olo_kit::tr!("Answer the prompt first."),
+        TabBlock::Input => olo_kit::tr!("Release input first."),
+        TabBlock::KeepVisible => olo_kit::tr!("This window must stay visible."),
+        TabBlock::Shared => olo_kit::tr!("This window is being shared."),
+        TabBlock::Changed => olo_kit::tr!("The tabs changed. Open the menu again."),
+    }
+}
+
+fn tab_items(mut menu: Menu, f: &Facts) -> Menu {
+    match &f.tabs {
+        Some(TabMenu::Bundle { count, outside }) => {
+            menu = menu.item(olo_kit::words::count(*count, "Bundle {n} Tab", "Bundle {n} Tabs"), "bundle");
+            for name in outside {
+                menu = menu.note(olo_kit::tr!("{} stayed outside the bundle.", name));
+            }
+            menu
+        }
+        Some(TabMenu::Show { count, selected }) => {
+            if *selected {
+                menu = menu.item("Show Selected", "show-selected");
+            }
+            let all = if *count == 1 { olo_kit::tr!("Show Last Tab").to_owned() } else { olo_kit::tr!("Show All {}", count) };
+            menu.item(all, "show-all")
+        }
+        Some(TabMenu::Blocked(block)) => menu.item(if f.ask.show { "Show" } else { "Bundle Tabs" }, "blocked").enabled(false).note(reason(*block)),
+        None => menu,
+    }
+}
+
+fn choose_tabs(mut c: Client, choice: TabChoice) {
+    let proxy = olo_kit::proxy();
+    let _ = std::thread::Builder::new().name("window-menu-tabs".into()).spawn(move || {
+        let why = match c.request(&Request::ChooseTabs { choice }) {
+            Ok(Reply::Ok) => return,
+            Ok(Reply::TabMenu { menu: TabMenu::Blocked(reason) }) => reason,
+            _ => TabBlock::Changed,
+        };
+        let notes = olo_kit::notify::Notifier::new(proxy, olo_kit::tr!("Tab Bundle"), "olo-palette");
+        notes.show(None, olo_kit::notify::Note::new(reason(why)));
+    });
+}
+
 /// The menu's clear layer: it pops the menu once it's there, and goes
 /// when the menu does (chosen from, put away with Escape, or a click on
 /// the layer: elsewhere on the screen).
 pub struct Layer {
+    connection: Option<Client>,
     window: u64,
     /// The window's title, naming it where it's shown (Deskbar's tray).
     title: String,
@@ -683,6 +762,7 @@ impl View for Layer {
                 let Some(menu) = self.menu.take() else { return };
                 let (target, app, path, title) = (self.window, self.app.clone(), self.path.clone(), self.title.clone());
                 let gone = cx.messenger();
+                let connection = std::cell::RefCell::new(self.connection.take());
                 self.popup = menu::context_menu_then(
                     cx,
                     menu,
@@ -700,6 +780,16 @@ impl View for Layer {
                         }
                         (_, Some(None)) => {
                             let _ = olo_protocol::airplay::open_settings();
+                        }
+                        _ if matches!(cmd, "bundle" | "show-selected" | "show-all") => {
+                            let choice = match cmd {
+                                "bundle" => TabChoice::Bundle,
+                                "show-selected" => TabChoice::ShowSelected,
+                                _ => TabChoice::ShowAll,
+                            };
+                            if let Some(c) = connection.take() {
+                                choose_tabs(c, choice);
+                            }
                         }
                         _ => perform(target, &app, cmd),
                     },
@@ -729,7 +819,7 @@ impl View for Layer {
 }
 
 /// Covers the window's output with the clear layer and pops its menu.
-pub fn open(facts: Facts) -> WindowHandle<Layer> {
+pub fn open(Learned { facts, connection }: Learned) -> WindowHandle<Layer> {
     let output = facts.ask.output.clone().filter(|o| olo_kit::display_names().iter().any(|d| d.as_deref() == Some(o.as_str())));
     // The menu is a popup of the layer and takes the keyboard itself
     // (app_server gives every key to a layer that holds it exclusively).
@@ -737,6 +827,7 @@ pub fn open(facts: Facts) -> WindowHandle<Layer> {
     olo_kit::open_window(options, move |cx| {
         cx.send(LayerMsg::Pop);
         Layer {
+            connection,
             window: facts.ask.window,
             title: facts.title.clone(),
             app: facts.app.clone(),
@@ -756,13 +847,14 @@ mod tests {
     fn asks_and_items() {
         let args: Vec<String> = ["--window-menu", "7", "120", "40.5", "HEADLESS-1"].iter().map(|s| s.to_string()).collect();
         let ask = Ask::parse(&args).unwrap();
-        assert_eq!(ask, Ask { window: 7, at: (120.0, 40.5), output: Some("HEADLESS-1".into()) });
+        assert_eq!(ask, Ask { show: false, window: 7, at: (120.0, 40.5), output: Some("HEADLESS-1".into()) });
         assert_eq!(Ask::parse(&args[..4]).unwrap().output, None);
         // Every item is a shortcut app_server knows, or one of ours.
         let mut changed = KeyboardProfile::default();
         changed.shortcuts.insert("zoom".into(), vec!["Ctrl+Cmd+Z".into()]);
         changed.shortcuts.insert("center".into(), vec![]);
         let facts = Facts {
+            tabs: Some(TabMenu::Bundle { count: 3, outside: vec![] }),
             ask,
             title: "Notes".into(),
             workspace: 1,
@@ -827,7 +919,7 @@ mod tests {
                 || c.strip_prefix("group-to:").is_some_and(|id| id.parse::<u64>().is_ok())
                 || c.strip_prefix("app-workspace:").is_some_and(|n| n == "none" || n.parse::<u32>().is_ok())
                 || (c.starts_with("app-pin:") && (*c == "app-pin:none" || pin_of(c).is_some()))
-                || ["send-to-back", "on-top", "close", "close-others", "close-all", "hide-others", "hide-all", "quit-all", "ungroup", "float", "float-group", "unfloat", tracker::COMMAND]
+                || ["bundle", "send-to-back", "on-top", "close", "close-others", "close-all", "hide-others", "hide-all", "quit-all", "ungroup", "float", "float-group", "unfloat", tracker::COMMAND]
                     .contains(&c.as_str());
             assert!(known, "{c}");
         }
@@ -840,10 +932,14 @@ mod tests {
         // Each receiver paired with, and the way to pair another.
         assert!(all.contains(&"airplay-on:AA:BB:CC:DD:EE:FF".to_owned()) && all.contains(&"airplay-settings".to_owned()));
         // Remove from Group only for a window in one.
-        assert!(all.contains(&"ungroup".to_owned()));
+        assert!(all.windows(2).any(|items| items == ["ungroup", "bundle"]));
         let mut alone = Vec::new();
         commands(&build(&Facts { grouped: false, ..facts.clone() }), &mut alone);
-        assert!(!alone.contains(&"ungroup".to_owned()));
+        assert!(!alone.iter().any(|c| c == "ungroup" || c == "bundle"));
+        let show = Ask::parse(&["--bundle-show", "7", "100", "50"].map(String::from)).unwrap();
+        let mut actions = Vec::new();
+        commands(&build(&Facts { ask: show, tabs: Some(TabMenu::Show { count: 3, selected: true }), ..facts.clone() }), &mut actions);
+        assert_eq!(actions, ["show-selected", "show-all"]);
         // Others and All, of Close and of Hide, only for a window in one:
         // alone, a plain Hide first and a plain Close before Quit.
         assert!(!alone.iter().any(|c| of_group(c).is_some()) && alone.ends_with(&["close".to_owned(), "quit-all".to_owned()]));
@@ -1092,7 +1188,7 @@ mod tests {
                 _ => "—".to_owned(),
             })
             .collect();
-        assert_eq!(tops, ["Hide ▸", "Roll Up", "Send to Back", "—", "Zoom ▸", "Tile ▸", "—", "Pin ▸", "Move ▸", "Show ▸", "—", "Remove from Group", "—", "Close ▸", "Quit Gedit"]);
+        assert_eq!(tops, ["Hide ▸", "Roll Up", "Send to Back", "—", "Zoom ▸", "Tile ▸", "—", "Pin ▸", "Move ▸", "Show ▸", "—", "Remove from Group", "Bundle 3 Tabs", "—", "Close ▸", "Quit Gedit"]);
         assert_eq!(said(within(&menu, "Zoom")).iter().map(|(l, ..)| l.as_str()).collect::<Vec<_>>(), ["Zoom", "Zoom Vertically", "Zoom Horizontally", "Back to Its Own Size"]);
         assert_eq!(said(within(&menu, "Show")).iter().map(|(l, ..)| l.as_str()).collect::<Vec<_>>(), ["Always on Top", "On All Workspaces", "In the Scratchpad"]);
         // Zoom's others have the keys that begin with its chord.

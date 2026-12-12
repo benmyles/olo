@@ -444,6 +444,25 @@ impl<BackendData: Backend> XdgShellHandler for AnvilState<BackendData> {
 }
 
 impl<BackendData: Backend + 'static> AnvilState<BackendData> {
+    // The kit sends a choice and destroys its popup on separate sockets.
+    // Either can arrive first. Only release this menu's own grabs.
+    pub(super) fn finish_tab_menu(&mut self, pid: i32) -> Result<(), super::bundles::Block> {
+        if let Some(grab) = self.popup_grab.as_ref().filter(|g| !g.has_ended()) {
+            let Some(KeyboardFocusTarget::LayerSurface(layer)) = grab.keyboard_grab_start_data().focus.as_ref() else {
+                return Err(super::bundles::Block::Input);
+            };
+            let client = layer.wl_surface().client();
+            if layer.namespace() != "window-menu" || client.and_then(|c| crate::state::client_pid(&c, &self.display_handle)) != Some(pid) {
+                return Err(super::bundles::Block::Input);
+            }
+            self.put_away_menus_for(None);
+        } else {
+            // Smithay can keep an ended pointer grab until the next motion.
+            self.let_go_of_menu_devices();
+        }
+        Ok(())
+    }
+
     fn grab_inner(&mut self, surface: PopupSurface, seat: wl_seat::WlSeat, serial: Serial) {
         let seat: Seat<AnvilState<BackendData>> = Seat::from_resource(&seat).unwrap();
         let kind = PopupKind::Xdg(surface);

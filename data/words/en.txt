@@ -8471,3 +8471,13 @@ No matching tabs
 Click a row to show its tab.
 Olo approved an unlock request without asking.
 The saved password was rejected. Olo will ask for approval again.
+Tab Bundle
+Bundle Tabs
+{} stayed outside the bundle.
+At least two tabs must be available.
+Answer the prompt first.
+Release input first.
+This window must stay visible.
+This window is being shared.
+Bundle {n} Tabs
+The tabs changed. Open the menu again.

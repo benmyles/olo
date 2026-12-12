@@ -19,25 +19,19 @@ use smithay::{reexports::wayland_server::Resource, utils::IsAlive};
 use super::{WindowElement, autotile, groups};
 use crate::state::{AnvilState, Backend};
 
-/// Why a tab has to stay out, or why the frame can't give up focus.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Block {
-    TooFew,
-    Prompt,
-    Input,
-    KeepVisible,
-    Shared,
-    Changed,
-}
+pub(crate) use frames::Offer;
+pub use olo_protocol::TabBlock as Block;
 
 /// A fresh look at one group. The compositor takes another when the
 /// person chooses an action, since a menu can outlive any of its tabs.
+#[derive(PartialEq, Eq)]
 pub struct Frame {
     tabs: Vec<Tab>,
     front: u64,
     hold: Option<Block>,
 }
 
+#[derive(PartialEq, Eq)]
 struct Tab {
     id: u64,
     app: String,
@@ -106,6 +100,10 @@ impl<B: Backend + 'static> AnvilState<B> {
     /// Read only the group present on this display's current workspace.
     /// A raise or a change of membership can precede the next sync_groups.
     pub fn bundle_frame(&self, window: &WindowElement) -> Option<Frame> {
+        self.frame_for_tabs(window, false)
+    }
+
+    fn frame_for_tabs(&self, window: &WindowElement, preview: bool) -> Option<Frame> {
         let key = self.group_key(window)?;
         let display = self.group_display(window);
         let mates = self.groups.mates(window);
@@ -119,9 +117,20 @@ impl<B: Backend + 'static> AnvilState<B> {
         let front = live.last()?.id();
         let tabs = groups::in_tab_order(&mates).iter().map(|w| self.bundle_tab(w, false)).collect();
         let prompt = self.space.elements().any(|child| mates.iter().any(|w| blocks(child, w)));
+        // A fast menu can ask for the count while its opening button
+        // is still down. Never discount a grab when taking a choice.
+        let pointer_held = self
+            .pointer
+            .with_grab(|_, grab| {
+                !(preview
+                    && grab.is::<smithay::input::pointer::ClickGrab<Self>>()
+                    && grab.start_data().button == 0x111
+                    && matches!(&grab.start_data().focus, Some((crate::focus::PointerFocusTarget::SSD(ssd), _)) if &ssd.0 == window))
+            })
+            .unwrap_or(false);
         let hold = if prompt {
             Some(Block::Prompt)
-        } else if self.pointer_constrained || self.pointer.is_grabbed() || self.seat.get_keyboard().is_some_and(|k| k.is_grabbed()) || self.seat.get_touch().is_some_and(|t| t.is_grabbed()) {
+        } else if self.pointer_constrained || pointer_held || self.seat.get_keyboard().is_some_and(|k| k.is_grabbed()) || self.seat.get_touch().is_some_and(|t| t.is_grabbed()) {
             Some(Block::Input)
         } else {
             None

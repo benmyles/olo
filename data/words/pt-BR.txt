@@ -25664,3 +25664,34 @@ O Olo aprovou uma solicitação de desbloqueio sem perguntar.
 
 The saved password was rejected. Olo will ask for approval again.
 A senha salva foi recusada. Olo voltará a pedir sua aprovação.
+
+Tab Bundle
+Conjunto de abas
+
+Bundle Tabs
+Reunir abas em um conjunto
+
+{} stayed outside the bundle.
+{} ficou fora do conjunto.
+
+At least two tabs must be available.
+É preciso ter pelo menos duas abas disponíveis.
+
+Answer the prompt first.
+Responda primeiro à solicitação.
+
+Release input first.
+Libere o controle de entrada primeiro.
+
+This window must stay visible.
+Esta janela precisa ficar visível.
+
+This window is being shared.
+Esta janela está sendo compartilhada.
+
+Bundle {n} Tabs
+one: Reunir {n} aba
+other: Reunir {n} abas
+
+The tabs changed. Open the menu again.
+As abas mudaram. Abra o menu novamente.

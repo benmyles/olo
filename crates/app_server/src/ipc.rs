@@ -34,6 +34,7 @@ pub(crate) fn sibling(pid: i32, names: &[&str]) -> bool {
 pub struct Conn {
     stream: UnixStream,
     dead: RefCell<bool>,
+    tabs: RefCell<Option<Box<crate::shell::bundles::Offer>>>,
     launch: RefCell<Option<crate::state::LaunchReceipt>>,
 }
 
@@ -41,7 +42,7 @@ impl Conn {
     #[cfg(test)]
     pub(crate) fn test_pair() -> (Rc<Self>, UnixStream) {
         let (stream, peer) = UnixStream::pair().unwrap();
-        (Rc::new(Self { stream, dead: RefCell::new(false), launch: RefCell::default() }), peer)
+        (Rc::new(Self { stream, dead: RefCell::new(false), tabs: RefCell::default(), launch: RefCell::default() }), peer)
     }
 
     pub fn send(&self, reply: &Reply) {
@@ -585,7 +586,7 @@ fn accept<B: Backend + 'static>(state: &mut AnvilState<B>, stream: UnixStream) {
         return;
     };
     let _ = read_half.set_nonblocking(true);
-    let conn = Rc::new(Conn { stream, dead: RefCell::new(false), launch: RefCell::default() });
+    let conn = Rc::new(Conn { stream, dead: RefCell::new(false), tabs: RefCell::default(), launch: RefCell::default() });
     let mut buf = Vec::<u8>::new();
     let res = state.handle.insert_source(Generic::new(read_half, Interest::READ, Mode::Level), move |_, stream: &mut NoIoDrop<UnixStream>, state| {
         let mut chunk = [0u8; 4096];
@@ -827,6 +828,28 @@ impl<B: Backend + 'static> AnvilState<B> {
                 }
                 None => not_found(),
             },
+            Request::TabMenu { id, show } => {
+                conn.tabs.take();
+                if !conn.peer_is_ours("olo-palette") {
+                    return Some(Reply::Error { message: "Only the window menu can ask about tabs.".into() });
+                }
+                let Some(w) = self.window_by_id(id) else { return Some(not_found()) };
+                let menu = match self.offer_tabs(&w, show) {
+                    Ok((offer, menu)) => {
+                        conn.tabs.replace(Some(Box::new(offer)));
+                        menu
+                    }
+                    Err(reason) => olo_protocol::TabMenu::Blocked(reason),
+                };
+                Reply::TabMenu { menu }
+            }
+            Request::ChooseTabs { choice } => {
+                let Some(offer) = conn.tabs.take() else { return Some(Reply::Error { message: "No tab menu on this connection.".into() }) };
+                match self.choose_tabs(*offer, choice, conn.peer_pid()) {
+                    Ok(()) => Reply::Ok,
+                    Err(reason) => Reply::TabMenu { menu: olo_protocol::TabMenu::Blocked(reason) },
+                }
+            }
             Request::GroupWindow { id, with, index } => match (self.window_by_id(id), self.window_by_id(with)) {
                 (Some(w), Some(t)) if self.space.element_location(&w).is_some() && self.space.element_location(&t).is_some() => {
                     if self.put_in_group(&w, &t, index.map(|i| i as usize)) {
@@ -1718,7 +1741,7 @@ mod tests {
         for kinds in [None, Some(vec![EventKind::OwnWindows]), Some(vec![EventKind::Focus]), Some(vec![EventKind::Settings])] {
             let (ours, theirs) = UnixStream::pair().unwrap();
             theirs.set_nonblocking(true).unwrap();
-            ipc.subscribe(&Rc::new(Conn { stream: ours, dead: RefCell::new(false), launch: RefCell::default() }), kinds);
+            ipc.subscribe(&Rc::new(Conn { stream: ours, dead: RefCell::new(false), tabs: RefCell::default(), launch: RefCell::default() }), kinds);
             readers.push(BufReader::new(theirs));
         }
         let mut sent = |ipc: &mut IpcState, windows: Vec<WindowInfo>| -> Vec<Option<Vec<u64>>> {

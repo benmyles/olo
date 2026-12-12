@@ -12306,6 +12306,14 @@ The server accepts it only with the layout from the same
 Older builds ignore the optional `bundle` field on each placement.
 They can still use the window positions and show every tab.
 
+A right-click on a grouped window tab opens the window menu.
+Bundle counts only exposed tabs that the frame can put away. A
+narrow panel uses the same menu for Show Selected and Show All.
+The server keeps the offer on the palette's connection. The menu
+gets counts and the app IDs of excluded tabs. When the user chooses
+an action, the server checks the frame, selection and input grabs
+again. An intervening menu or a changed group cancels the offer.
+
 The bundle tab uses the same outline and bevel as a window tab.
 `shell/bundles/panel.rs` measures the panel in device pixels. A
 single layout places the controls and determines which row or check

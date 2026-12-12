@@ -55,6 +55,32 @@ pub const SOCKET_ENV: &str = "OLO_SOCKET";
 /// Opaque, stable for the lifetime of a window.
 pub type WindowId = u64;
 
+/// The frame menu needs counts and the names of excluded apps. Window IDs,
+/// titles and the selection stay with the server on this connection.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub enum TabMenu {
+    Bundle { count: u64, outside: Vec<String> },
+    Show { count: u64, selected: bool },
+    Blocked(TabBlock),
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub enum TabBlock {
+    TooFew,
+    Prompt,
+    Input,
+    KeepVisible,
+    Shared,
+    Changed,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub enum TabChoice {
+    Bundle,
+    ShowSelected,
+    ShowAll,
+}
+
 fn yes() -> bool {
     true
 }
@@ -159,6 +185,14 @@ pub enum Request {
         id: WindowId,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         on: Option<bool>,
+    },
+    /// Private to the window menu. A choice spends the offer on this socket.
+    TabMenu {
+        id: WindowId,
+        show: bool,
+    },
+    ChooseTabs {
+        choice: TabChoice,
     },
     /// The windows being shared now (olo-portal's window shares): each
     /// ringed on screen while it is, so the person knows (none: none).
@@ -908,6 +942,9 @@ pub enum TouchPhase {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Reply {
     Ok,
+    TabMenu {
+        menu: TabMenu,
+    },
     ScreenFillStarted {
         guard: String,
     },

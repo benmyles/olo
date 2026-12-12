@@ -206,3 +206,34 @@ fn resizing_a_bundle_without_changing_tabs_repaints_the_panel_at_the_new_size() 
         assert!(strip.tab_offset + strip.tab_width.unwrap() <= 105, "the exposed tab extends beyond the resized strip");
     });
 }
+
+#[test]
+fn a_tab_menu_cannot_substitute_a_different_window_or_hide_a_new_screen_share() {
+    isolated("input_handler::bundle_input_tests::a_tab_menu_cannot_substitute_a_different_window_or_hide_a_new_screen_share", || {
+        use olo_protocol::{TabChoice, TabMenu};
+        let mut rig = Rig::start();
+        let (_clients, [amber, blue]) = bundle(&mut rig);
+        let state = &mut rig.state;
+        let front = state.focused_bundle().unwrap();
+        let (all, menu) = state.offer_tabs(&front, true).unwrap();
+        assert_eq!(menu, TabMenu::Show { count: 2, selected: false });
+        state.menus.begun(None);
+        state.choose_tabs(all, TabChoice::ShowAll, Some(1)).unwrap();
+        assert!(state.focused_window().is_some());
+        let front = state.focused_window().unwrap();
+        let (offer, menu) = state.offer_tabs(&front, false).unwrap();
+        assert_eq!(menu, TabMenu::Bundle { count: 2, outside: vec![] });
+        state.menus.begun(None);
+        state.shared_windows.push(amber.id());
+        assert!(state.choose_tabs(offer, TabChoice::Bundle, Some(1)).is_err());
+        assert!(!amber.has_bundle() && !blue.has_bundle());
+
+        state.shared_windows.clear();
+        let (offer, _) = state.offer_tabs(&front, false).unwrap();
+        state.menus.begun(None);
+        let other = if front == amber { blue } else { amber };
+        state.restore(&other);
+        assert!(state.choose_tabs(offer, TabChoice::Bundle, Some(1)).is_err());
+        assert_eq!(state.focused_window(), Some(other));
+    });
+}

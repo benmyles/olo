@@ -271,7 +271,7 @@ impl Hub {
             }
             Err(m) => m,
         };
-        let message = match message.downcast::<window_menu::Facts>() {
+        let message = match message.downcast::<window_menu::Learned>() {
             Ok(facts) => {
                 if let Some(old) = self.window_menu.take() {
                     old.close();

@@ -133,7 +133,7 @@ impl<B: Backend + 'static> AnvilState<B> {
         let response = view.navigation.input(&scene.panel, &scene.layout, input);
         // Pointer and touch dispatch hold the seat lock until the event
         // returns. Check the group and take focus outside that lock.
-        if matches!(response, Response::Show(_) | Response::All | Response::Escape) {
+        if matches!(response, Response::Show(_) | Response::All | Response::Escape | Response::Menu) {
             let id = record.bundle.id;
             let window = w.clone();
             self.handle.insert_idle(move |state| state.finish_bundle_input(&window, id, response));
@@ -153,7 +153,8 @@ impl<B: Backend + 'static> AnvilState<B> {
             return;
         }
         let target = match response {
-            Response::None | Response::Menu | Response::Redraw => return,
+            Response::None | Response::Redraw => return,
+            Response::Menu => return self.show_tabs_menu(w),
             Response::Escape => record.bundle.escape(&self.recent),
             Response::All => record.bundle.show_all(&self.recent),
             Response::Show(ids) => {

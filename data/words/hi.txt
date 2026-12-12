@@ -25662,3 +25662,34 @@ Olo ने बिना पूछे अनलॉक करने का अन�
 
 The saved password was rejected. Olo will ask for approval again.
 सहेजा गया पासवर्ड स्वीकार नहीं हुआ। Olo अब फिर से आपकी मंज़ूरी माँगेगा।
+
+Tab Bundle
+टैब बंडल
+
+Bundle Tabs
+टैब का बंडल बनाएँ
+
+{} stayed outside the bundle.
+{} को बंडल से बाहर रखा गया।
+
+At least two tabs must be available.
+कम से कम दो टैब उपलब्ध होने चाहिए।
+
+Answer the prompt first.
+पहले अनुरोध का जवाब दें।
+
+Release input first.
+पहले इनपुट का नियंत्रण छोड़ें।
+
+This window must stay visible.
+इस विंडो का दिखना ज़रूरी है।
+
+This window is being shared.
+यह विंडो शेयर की जा रही है।
+
+Bundle {n} Tabs
+one: {n} टैब का बंडल बनाएँ
+other: {n} टैब का बंडल बनाएँ
+
+The tabs changed. Open the menu again.
+टैब बदल गए हैं। मेन्यू फिर से खोलें।

@@ -25416,3 +25416,33 @@ Olo가 묻지 않고 잠금 해제 요청을 승인했습니다.
 
 The saved password was rejected. Olo will ask for approval again.
 저장된 비밀번호가 거부되었습니다. 이제 Olo가 다시 승인을 요청합니다.
+
+Tab Bundle
+탭 묶음
+
+Bundle Tabs
+탭 묶기
+
+{} stayed outside the bundle.
+{} 항목은 묶음에서 제외되었습니다.
+
+At least two tabs must be available.
+묶을 수 있는 탭이 두 개 이상 필요합니다.
+
+Answer the prompt first.
+먼저 요청에 응답하세요.
+
+Release input first.
+먼저 입력 제어를 해제하세요.
+
+This window must stay visible.
+이 창은 계속 표시되어야 합니다.
+
+This window is being shared.
+이 창은 공유 중입니다.
+
+Bundle {n} Tabs
+other: 탭 {n}개 묶기
+
+The tabs changed. Open the menu again.
+탭이 변경되었습니다. 메뉴를 다시 여세요.
