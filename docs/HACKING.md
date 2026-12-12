@@ -11241,14 +11241,12 @@ profile in five cards: tabs and windows, going places, view, bookmarks
 and history, developer), text
 editing's for the platform, then app_server's by group, as cards in
 columns (`masonry`), in a scroll view when they don't all fit; Esc, a
-click outside or the keys again put it away. A search field over the
-first column has the keyboard as it opens, so typing narrows it at once
-(`sheet::found`, the kit's search words): a shortcut shows when its
-title, its card's title or its keys as written ("⌘O") have every word,
-and a card whose title has them shows whole; the panel keeps the size it
-has with every card, so it doesn't move while typing. Esc clears the
-search, then puts the sheet away. Its text is in the
-AccessKit tree (`style::key_combo` describes keys as labels do).
+click outside or the keys again put it away. The search field above the
+first column has focus when the sheet opens. `sheet::found` matches
+each shortcut against its name, card heading and keys together. For
+example, `halves -left` keeps Right half and hides Left half. The panel
+keeps its size as you type. Esc clears the field, then closes the sheet.
+The AccessKit tree includes the shortcut names and keys.
 
 ## Desktop shortcuts and tiling (olo_protocol::shortcuts, app_server keymap.rs, shell/tiling.rs)
 
@@ -11262,24 +11260,22 @@ overview, the palette, Find, the shortcuts sheet, Activity Monitor,
 lock, caffeinated, screenshots), a group, a title and its keys on each
 platform. To add one: a `Shortcut` variant, a row in `SHORTCUTS` with
 keys natural to each platform, its case in input_handler's
-`run_shortcut`. The groups (`GROUPS`, in order: Halves and Quarters,
-Thirds, Zoom and Size, Focus and Swap, Tile Edges and Splits, Floating
-and Main Window, Windows, Auto-Tiling, Rearranging Tiles, Arranging,
-Workspaces, Windows to Workspaces, Switching, Desktop, Screenshots) are
-Preferences' sections and the shortcuts sheet's cards, so each holds a
-dozen at most (`defaults_never_clash` checks): a group that would grow
-past that is split, its new title in every catalog of `data/words`.
-A shortcut's settings are kept by its id, so moving it to another group
-changes nothing a person has set.
+`run_shortcut`. The shortcuts sheet and Keyboard Preferences use
+`GROUPS` for their headings and order. Split a group before adding a
+thirteenth shortcut (`defaults_never_clash` checks the limit). Give
+each new heading a translation in every catalog under `data/words`.
+Settings refer to shortcuts by ID, so moving a shortcut to another
+group preserves its keys.
 
 Preferences ▸ Keyboard ▸ Shortcuts lists them and every app's; clicking one sends
 `Request::RecordShortcut`, and app_server takes the next key with its
 physical modifiers (only it can tell ⌘ from Ctrl) and answers with
-`Event::ShortcutRecorded` (Esc cancels, ⌫ clears; it gives up after 30 s). A search
-field above the list narrows it (the kit's search words): a shortcut shows
-when its title, its group's name or its keys as written ("Tab", "F11")
-have every word, a group whose name has them shows whole, and a click on
-a row found records that row's shortcut.
+`Event::ShortcutRecorded` (Esc cancels, ⌫ clears; it gives up after 30 s). Search
+matches the shortcut name, group and displayed keys, including the
+translation of "None". As in the shortcuts sheet, an exclusion hides
+a matching row even when the heading matches the rest of the query.
+Add a Second Key applies only while the last shortcut you changed is
+in the results and still has the first key you gave it.
 
 Tiling (`shell/tiling.rs`) works on the display's usable area (no
 Deskbar or panels) less `Settings::tiling.margin` (`tile_area`), with
