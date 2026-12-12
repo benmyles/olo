@@ -437,11 +437,8 @@ mod tests {
 
     #[test]
     fn final_pass_b5_send_home_bounded_on_stalled_compositor() {
-        use std::os::unix::fs::PermissionsExt as _;
-        let dir = PathBuf::from(format!("/var/tmp/olo-moving-b5-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let folder = crate::test_dir::with_limit("olo-moving-b5-", 107 - "/stalled-comp.sock".len());
+        let dir = folder.path();
         let sock = dir.join("stalled-comp.sock");
         let listener = std::os::unix::net::UnixListener::bind(&sock).unwrap();
         let (done_tx, done_rx) = std::sync::mpsc::channel::<()>();
@@ -457,6 +454,5 @@ mod tests {
         assert!(elapsed < Duration::from_secs(2), "send_home hung past its bounded wait: {elapsed:?}");
         let _ = done_tx.send(());
         srv.join().unwrap();
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }

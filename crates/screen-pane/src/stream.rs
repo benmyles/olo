@@ -3738,7 +3738,6 @@ mod tests {
         io::BufRead as _,
         net::Shutdown,
         os::unix::net::UnixStream,
-        path::PathBuf,
         sync::mpsc::{Receiver, channel},
     };
 
@@ -3793,13 +3792,6 @@ mod tests {
 
     fn action_line(at: u64, ms: u64, kind: &str, args: &[&str]) -> String {
         serde_json::to_string(&Action { at, ms, kind: kind.into(), args: args.iter().map(|s| (*s).to_owned()).collect(), result: None, error: None, ..Default::default() }).unwrap()
-    }
-
-    fn scratch_dir(tag: &str) -> PathBuf {
-        let d = PathBuf::from("/var/tmp").join(format!("olo-screen-pane-stream-{tag}-{}-{:?}", std::process::id(), std::thread::current().id()));
-        let _ = std::fs::remove_dir_all(&d);
-        std::fs::create_dir_all(&d).unwrap();
-        d
     }
 
     /// Stand-in opener returning paired Unix sockets for live, history, and
@@ -4720,7 +4712,8 @@ mod tests {
 
     #[test]
     fn export_streams_progress_writes_part_and_renames_atomically() {
-        let dir = scratch_dir("export-ok");
+        let folder = crate::test_dir::new("olo-stream-export-ok-");
+        let dir = folder.path();
         let out = dir.join("clip.mp4");
         let (opener, mut hosts) = MockOpener::with_export_hosts(1);
         let mut host = hosts.remove(0);
@@ -4749,16 +4742,15 @@ mod tests {
         assert_eq!(seen, vec![0.25, 0.75]);
         assert_eq!(made, export::Made { frames: 42, encoded: 12, encoder: "x264".into(), size: (1280, 720) });
         assert_eq!(std::fs::read(&out).unwrap(), payload);
-        let parts: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().ends_with(".part")).collect();
+        let parts: Vec<_> = std::fs::read_dir(dir).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().ends_with(".part")).collect();
         assert!(parts.is_empty(), "no .part file may linger after atomic rename: {parts:?}");
         assert_eq!(opener.export_args.lock().unwrap().as_slice(), &[("qa".to_owned(), vec!["--part".to_owned(), "2-4,8".to_owned(), "--zoom".to_owned(), "2".to_owned()])]);
-
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn export_cancelled_part_way_tells_host_and_leaves_no_file() {
-        let dir = scratch_dir("export-cancel");
+        let folder = crate::test_dir::new("olo-stream-export-cancel-");
+        let dir = folder.path();
         let out = dir.join("cancelled.mp4");
         let (opener, mut hosts) = MockOpener::with_export_hosts(1);
         let mut host = hosts.remove(0);
@@ -4783,9 +4775,8 @@ mod tests {
         assert_eq!(err, "cancelled");
         assert!(host_saw_eof.load(Ordering::Acquire), "host must be told immediately via EOF on cancel");
         assert!(!out.exists(), "cancelled export must leave no final file");
-        let parts: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().ends_with(".part")).collect();
+        let parts: Vec<_> = std::fs::read_dir(dir).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().ends_with(".part")).collect();
         assert!(parts.is_empty(), "cancelled export must leave no .part file: {parts:?}");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -4856,7 +4847,8 @@ mod tests {
 
     #[test]
     fn review2_f2_f11_f17_export_budget_exclusive_part_and_cancel_during_download() {
-        let dir = scratch_dir("r2-export");
+        let folder = crate::test_dir::new("olo-stream-r2-export-");
+        let dir = folder.path();
         let out = dir.join("clip.mp4");
         let unrelated_part = dir.join("clip.mp4.part");
         std::fs::write(&unrelated_part, b"someone-elses-work").unwrap();
@@ -4927,8 +4919,6 @@ mod tests {
             assert!(!out.exists());
             assert_eq!(std::fs::read(&unrelated_part).unwrap(), b"someone-elses-work");
         }
-
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -5598,7 +5588,8 @@ mod tests {
         drop(hhandle);
 
         // Discontiguous export refused in plain words; contiguous export still succeeds.
-        let dir = scratch_dir("legacy-export");
+        let folder = crate::test_dir::new("olo-stream-legacy-export-");
+        let dir = folder.path();
         let err = legacy_src.export_video(Some(&[0, 2]), 1, &dir.join("gap.mp4"), &mut |_| true).unwrap_err();
         assert!(err.contains("contiguous"), "got: {err}");
         let payload = b"legacy-contiguous-mp4".to_vec();
@@ -5612,7 +5603,6 @@ mod tests {
         legacy_src.export_video(Some(&[0, 1]), 1, &ok_path, &mut |_| true).unwrap();
         exp_t.join().unwrap();
         assert_eq!(std::fs::read(&ok_path).unwrap(), payload);
-        let _ = std::fs::remove_dir_all(&dir);
 
         // Final pass B.3 (#2–#4): a legacy helper lacking `"stop-expected"` fails
         // closed with plain update words and never dispatches `stop`. (Each refusal,
@@ -5954,7 +5944,8 @@ mod tests {
             opener_watch.wait_entered();
             cancel_bg.cancel();
         });
-        let dir = scratch_dir("r3-f22-export-cancel");
+        let folder = crate::test_dir::new("olo-stream-r3-f22-export-cancel-");
+        let dir = folder.path();
         let out_mp4 = dir.join("out.mp4");
         let t0 = Instant::now();
         let exp_err = exp_src.export_video_cancellable(Some(&[0, 2]), 1, &out_mp4, &cancel, &mut |_| true).unwrap_err();
@@ -5962,6 +5953,5 @@ mod tests {
         assert!(t0.elapsed() < Duration::from_secs(1), "cancelled export probe took too long: {:?}", t0.elapsed());
         assert!(exp_err.to_ascii_lowercase().contains("cancel"), "expected cancellation error, got: {exp_err}");
         assert_eq!(exp_opener.export_opens.load(Ordering::Acquire), 0, "cancelled probe must not open export stream");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }

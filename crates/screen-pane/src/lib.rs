@@ -4,6 +4,10 @@
 //! (Rex's Activity sidebar) as its second caller so every local and remote Rex
 //! host screen shares one Live / History / Stats / Passwords UI.
 
+#[cfg(test)]
+#[path = "../../../tools/dev/test_dir.rs"]
+mod test_dir;
+
 mod clip;
 pub mod export;
 pub mod history;

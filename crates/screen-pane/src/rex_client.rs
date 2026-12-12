@@ -451,15 +451,13 @@ mod tests {
     use super::*;
     use std::{
         io::{BufReader, Write},
-        os::unix::{fs::PermissionsExt as _, net::UnixListener},
+        os::unix::net::UnixListener,
     };
 
     #[test]
     fn rex_sock_opener_relays_binary_and_maps_lifecycle_rpcs() {
-        let dir = PathBuf::from(format!("/var/tmp/olo-rex-client-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let folder = crate::test_dir::with_limit("olo-rex-client-test-", 107 - "/rex-test.sock".len());
+        let dir = folder.path();
         let sock = dir.join("rex-test.sock");
         let listener = UnixListener::bind(&sock).unwrap();
 
@@ -570,15 +568,12 @@ mod tests {
         client.open_host("build-farm").unwrap();
 
         srv.join().unwrap();
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn round3_f12_f36_cancel_during_ready_is_prompt_and_open_host_distinguishes_errors() {
-        let dir = PathBuf::from(format!("/var/tmp/olo-rex-client-r3-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let folder = crate::test_dir::with_limit("olo-rex-client-r3-", 107 - "/absent.sock".len());
+        let dir = folder.path();
 
         // Finding 36: missing socket -> Unavailable; explicit server Error -> Refused.
         let missing_client = RexSockClient::with_socket(dir.join("absent.sock"));
@@ -626,16 +621,13 @@ mod tests {
         assert_eq!(client.open_host("ghost"), Err(OpenHostError::Refused("unknown host".into())));
 
         srv.join().unwrap();
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn final_pass_b1_b3_open_live_expected_started_and_strict_flags() {
         use crate::rex_sock::{HostScreenState, RexHost, RexHostConn, STATE_VERSION};
-        let dir = PathBuf::from(format!("/var/tmp/olo-rex-client-b1-b3-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let folder = crate::test_dir::with_limit("olo-rex-client-b1-b3-", 107 - "/rex-b1.sock".len());
+        let dir = folder.path();
         let sock = dir.join("rex-b1.sock");
         let listener = UnixListener::bind(&sock).unwrap();
 
@@ -727,15 +719,12 @@ mod tests {
         assert!(opener.run_command(&s(&["history", "qa", "--expected-started", "0"]), no_cancel.clone()).is_err());
 
         srv.join().unwrap();
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn round3_f35_dropping_writer_alone_signals_eof_while_reader_and_cancel_stay_alive() {
-        let dir = PathBuf::from(format!("/var/tmp/olo-rex-client-f35-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let folder = crate::test_dir::with_limit("olo-rex-client-f35-", 107 - "/rex-f35.sock".len());
+        let dir = folder.path();
         let sock = dir.join("rex-f35.sock");
         let listener = UnixListener::bind(&sock).unwrap();
 
@@ -761,18 +750,15 @@ mod tests {
         drop(reader);
         drop(cancel);
         srv.join().unwrap();
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn agy_r1_f10_verify_expected_started_fails_closed_when_host_missing_or_disconnected() {
         use crate::rex_sock::{HostScreenState, RexHost, RexHostConn, RexScreen, RexScreensState, RexSockResponse, STATE_VERSION};
-        use std::{collections::VecDeque, io::BufRead as _, os::unix::fs::PermissionsExt as _, os::unix::net::UnixListener};
+        use std::{collections::VecDeque, io::BufRead as _, os::unix::net::UnixListener};
 
-        let dir = PathBuf::from("/var/tmp").join(format!("olo-rex-client-f10-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let folder = crate::test_dir::with_limit("olo-rex-client-f10-", 107 - "/screens.sock".len());
+        let dir = folder.path();
         let sock = dir.join("screens.sock");
         let listener = UnixListener::bind(&sock).unwrap();
 
@@ -850,7 +836,6 @@ mod tests {
         opener.verify_expected_started("qa", &cancel).expect("connected matching generation must succeed");
 
         srv.join().unwrap();
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// Finding 38: invoked by E2E scripts (`--ignored`) to verify the REAL desktop
