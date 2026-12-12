@@ -1090,8 +1090,11 @@ impl<B: Backend> AnvilState<B> {
         if self.power.jobs.is_some() {
             self.power.send(Job::FindDisplays(connectors));
         } else {
-            let others = connectors.iter().filter(|n| !is_internal(n)).map(|name| DisplayLevel { output: name.clone(), level: 1.0, control: Control::Simulated }).collect();
-            self.displays_found(Displays { connectors, primary: None, backlight: Some(Control::Simulated), others });
+            // Name the simulated panel too, so discovery restores its
+            // saved level when a headless session reloads.
+            let primary = connectors.iter().find(|name| is_internal(name)).cloned();
+            let others = connectors.iter().filter(|name| Some(*name) != primary.as_ref()).map(|name| DisplayLevel { output: name.clone(), level: 1.0, control: Control::Simulated }).collect();
+            self.displays_found(Displays { connectors, primary, backlight: Some(Control::Simulated), others });
         }
     }
 
@@ -1480,6 +1483,30 @@ mod tests {
                 assert!(is_internal(name));
                 assert_eq!(output.brightness, Some(level));
                 assert_eq!(state.settings.display.brightness_for(&output.key, name), level);
+            }
+        });
+    }
+
+    /// DRM sets the panel colour before the worker can report a backlight.
+    /// Each panel's SDR white should start at its own saved brightness.
+    #[cfg(feature = "udev")]
+    #[test]
+    fn hdr_uses_each_panels_saved_level_before_backlights_arrive() {
+        use crate::test_panels::{Rig, isolated};
+        use olo_protocol::color::DisplayColor;
+
+        isolated("power::tests::hdr_uses_each_panels_saved_level_before_backlights_arrive", || {
+            let mut rig = Rig::start();
+            let state = &mut rig.state;
+            state.power.brightness = None;
+            for (panel, level) in [(&rig.panels[0], 0.25), (&rig.panels[1], 0.75)] {
+                let config = state.settings.display.config_mut(&crate::desktop::display_key(panel), &panel.name());
+                config.brightness = Some(level);
+                config.hdr = Some(true);
+                crate::color::init(panel, DisplayColor { full_nits: Some(480.0), pq: true, ..Default::default() }, true);
+                state.apply_color(panel).unwrap();
+                let output = state.output_infos().into_iter().find(|o| o.name == panel.name()).unwrap();
+                assert_eq!(output.sdr_nits, level * 480.0, "SDR white on {}", panel.name());
             }
         });
     }

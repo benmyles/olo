@@ -2426,9 +2426,13 @@ impl<B: Backend + 'static> AnvilState<B> {
         // was (its full-screen light at the brightness it's at, as macOS
         // keeps it), else BT.2408's 203 cd/m². At 203 the ThinkPad's OLED,
         // at full brightness in SDR (656 cd/m²), looked far dimmer in HDR.
-        let level = self.power.brightness_for(&output.name());
-        let sdr_default = match (crate::power::is_internal(&output.name()), level, crate::color::of(output).and_then(|c| c.display.full_nits)) {
-            (true, Some(level), Some(full)) => (full as f32 * level).clamp(crate::color::MIN_SDR_NITS, crate::color::MAX_SDR_NITS),
+        // DRM sets up colour before the power worker reports backlights.
+        // Start at this panel's saved level until the slider is available.
+        let sdr_default = match (crate::power::is_internal(&output.name()), crate::color::of(output).and_then(|c| c.display.full_nits)) {
+            (true, Some(full)) => {
+                let level = self.power.brightness_for(&output.name()).unwrap_or_else(|| crate::power::starting_level(config.brightness.unwrap_or(1.0).clamp(0.0, 1.0)));
+                (full as f32 * level).clamp(crate::color::MIN_SDR_NITS, crate::color::MAX_SDR_NITS)
+            }
             _ => olo_protocol::color::SDR_NITS,
         };
         let mut sdr_nits = config.sdr_nits.unwrap_or(sdr_default);

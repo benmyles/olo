@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-12
 
+### Separate brightness levels for two built-in screens
+
+*01:02* — On devices such as the AYN Thor, a local udev rule can match each backlight to its screen. Choose a screen in Preferences ▸ Display to adjust its brightness, or move the pointer there and use the brightness keys. Olo remembers each level at login.
+
+![Separate brightness levels for two built-in screens](2026-12-12/010220-separate-brightness-levels-for-two-built-in-scre.png)
+
 ### GPT 6.3 Astra in Launch Lead Agent
 
 *00:13* — Choose gpt-6.3-astra to see all seven Codex efforts. Persistent lets Codex work for hours. Use Agent ▸ Effort to change the level after launch.
