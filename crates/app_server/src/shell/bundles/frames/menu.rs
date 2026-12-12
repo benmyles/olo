@@ -21,8 +21,8 @@ struct Snapshot {
 }
 
 impl<B: Backend + 'static> AnvilState<B> {
-    fn tab_snapshot(&self, window: &WindowElement, show: bool, preview: bool) -> Result<Snapshot, Block> {
-        let frame = self.frame_for_tabs(window, preview).ok_or(Block::Changed)?;
+    fn tab_snapshot(&self, window: &WindowElement, show: bool, purpose: TabRead) -> Result<Snapshot, Block> {
+        let frame = self.frame_for_tabs(window, purpose).ok_or(Block::Changed)?;
         frame.can_open()?;
         let place = self.bundle_place(window).ok_or(Block::Changed)?;
         let record = self.bundles.record(window.id());
@@ -44,7 +44,7 @@ impl<B: Backend + 'static> AnvilState<B> {
     }
 
     pub(crate) fn offer_tabs(&self, window: &WindowElement, show: bool) -> Result<(Offer, TabMenu), Block> {
-        let snapshot = self.tab_snapshot(window, show, true)?;
+        let snapshot = self.tab_snapshot(window, show, TabRead::Menu)?;
         let count = snapshot.members.len() as u64;
         let menu = if show {
             TabMenu::Show { count, selected: !snapshot.checked.is_empty() }
@@ -66,7 +66,7 @@ impl<B: Backend + 'static> AnvilState<B> {
 
     fn take_tabs(&mut self, w: &WindowElement, offer: Offer, choice: TabChoice) -> Result<(), Block> {
         let before = offer.snapshot;
-        if self.tab_snapshot(w, before.show, false)? != before {
+        if self.tab_snapshot(w, before.show, TabRead::Command)? != before {
             return Err(Block::Changed);
         }
         if !before.show {

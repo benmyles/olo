@@ -389,7 +389,13 @@ impl Layout {
         }
         let hint = if !data.checked.is_empty() {
             // English uses one form. French and Russian change the word with the count.
-            olo_kit_base::words::count(data.checked.len() as u64, "{n} selected", "{n} selected")
+            let selected = olo_kit_base::words::count(data.checked.len() as u64, "{n} selected", "{n} selected");
+            if data.filter.is_empty() {
+                selected
+            } else {
+                let both = tr!("{} · {}", selected, tr!("{} of {}", data.rows.len(), data.total));
+                if width(&both, font, false) <= self.hint.w { both } else { selected }
+            }
         } else if !data.filter.is_empty() {
             tr!("{} of {}", data.rows.len(), data.total)
         } else if !self.narrow {

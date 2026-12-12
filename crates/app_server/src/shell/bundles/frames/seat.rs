@@ -126,7 +126,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             return;
         }
         let view = &mut record.view;
-        if matches!(input, Input::Down(..)) && !w.decoration().bundle.as_ref().is_some_and(|slot| slot.face.ready()) {
+        if matches!(input, Input::Down(..) | Input::RangeDown(..)) && !w.decoration().bundle.as_ref().is_some_and(|slot| slot.face.ready()) {
             return;
         }
         let Some(scene) = &view.shown else { return };

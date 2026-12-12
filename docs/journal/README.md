@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-12
 
+### Check a range of tabs in a bundle
+
+*17:36* — Typing “b” finds Amber and Blue among six Terminal windows. Shift and the Down arrow check both rows. Show Selected brings them back with Blue in front.
+
+![Check a range of tabs in a bundle](2026-12-12/173639-check-a-range-of-tabs-in-a-bundle.png)
+
 ### Six Terminal windows in one tab bundle
 
 *16:27* — Right-click a window tab and choose Bundle 6 Tabs. The shells keep running while you filter the list. Click a row to bring that window back.

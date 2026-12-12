@@ -22,6 +22,12 @@ use crate::state::{AnvilState, Backend};
 pub(crate) use frames::Offer;
 pub use olo_protocol::TabBlock as Block;
 
+enum TabRead {
+    Command,
+    Menu,
+    Picture,
+}
+
 /// A fresh look at one group. The compositor takes another when the
 /// person chooses an action, since a menu can outlive any of its tabs.
 #[derive(PartialEq, Eq)]
@@ -100,10 +106,10 @@ impl<B: Backend + 'static> AnvilState<B> {
     /// Read only the group present on this display's current workspace.
     /// A raise or a change of membership can precede the next sync_groups.
     pub fn bundle_frame(&self, window: &WindowElement) -> Option<Frame> {
-        self.frame_for_tabs(window, false)
+        self.frame_for_tabs(window, TabRead::Command)
     }
 
-    fn frame_for_tabs(&self, window: &WindowElement, preview: bool) -> Option<Frame> {
+    fn frame_for_tabs(&self, window: &WindowElement, purpose: TabRead) -> Option<Frame> {
         let key = self.group_key(window)?;
         let display = self.group_display(window);
         let mates = self.groups.mates(window);
@@ -117,15 +123,24 @@ impl<B: Backend + 'static> AnvilState<B> {
         let front = live.last()?.id();
         let tabs = groups::in_tab_order(&mates).iter().map(|w| self.bundle_tab(w, false)).collect();
         let prompt = self.space.elements().any(|child| mates.iter().any(|w| blocks(child, w)));
-        // A fast menu can ask for the count while its opening button
-        // is still down. Never discount a grab when taking a choice.
+        // A menu can ask for counts before its opening button comes
+        // up. A scroll press can outlast the picture it requested.
+        // Neither exception applies when taking a command.
         let pointer_held = self
             .pointer
             .with_grab(|_, grab| {
-                !(preview
-                    && grab.is::<smithay::input::pointer::ClickGrab<Self>>()
-                    && grab.start_data().button == 0x111
-                    && matches!(&grab.start_data().focus, Some((crate::focus::PointerFocusTarget::SSD(ssd), _)) if &ssd.0 == window))
+                if !grab.is::<smithay::input::pointer::ClickGrab<Self>>() {
+                    return true;
+                }
+                let start = grab.start_data();
+                if !matches!(&start.focus, Some((crate::focus::PointerFocusTarget::SSD(ssd), _)) if &ssd.0 == window) {
+                    return true;
+                }
+                match purpose {
+                    TabRead::Command => true,
+                    TabRead::Menu => start.button != 0x111,
+                    TabRead::Picture => start.button != 0x110 || window.decoration().pressed != super::deco::Part::Panel,
+                }
             })
             .unwrap_or(false);
         let hold = if prompt {

@@ -12343,6 +12343,20 @@ Dragging the thumb measures from the press so slow motion still
 counts. The wheel and keys work even when the bar has no room.
 A row click needs the same window ID at press and release.
 
+Shift with the arrows, Home, End or a page key checks a range.
+Shift-click extends it to a row or its check box. The modifier at
+press counts even if Shift comes up first. Reversing direction
+restores any checks made before the range. The frame follows the
+anchor by window ID. If that window closes, the next range starts
+from the current row. Show Selected focuses the last surviving check
+and restores the tabs in strip order.
+
+Typing filters the permitted names and apps and clears the checks.
+The footer shows the selection count and, where both fit, the match
+count. The bundle tab still counts every member. The server keeps
+focus, row position, checks and counts in the panel. No screen reader
+can read the panel through a client interface yet.
+
 When the panel has focus, the keyboard target is the frame. It
 has no Wayland surface, so the former client loses keyboard and
 clipboard focus. Smithay must intercept a panel key through release.
@@ -12360,7 +12374,10 @@ client even before the first picture arrives. While the worker redraws
 a filtered list, the frame keeps the previous picture only if the
 group and bundle still have the same members and each old row still
 has the same permitted text before filtering. Sharing, a change of
-group or an input grab drops the old picture. The panel ignores
+group or an input grab drops the old picture. The one exception for
+painting is the panel's own left press on the same decoration, so
+the list stays visible while the scroll bar moves. Commands still
+wait for the button to come up. The panel ignores
 presses until the new picture arrives so a click cannot open a row
 that has moved.
 

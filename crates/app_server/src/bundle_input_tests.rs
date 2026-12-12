@@ -289,3 +289,81 @@ fn filtering_keeps_the_panel_until_a_row_must_disappear() {
         }
     });
 }
+
+#[test]
+fn only_the_panels_own_scroll_press_keeps_the_previous_picture() {
+    isolated("input_handler::bundle_input_tests::only_the_panels_own_scroll_press_keeps_the_previous_picture", || {
+        use super::{InputTime, wl_pointer::ButtonState};
+        use crate::shell::deco;
+
+        for button in [0x111, 0x110] {
+            let mut rig = Rig::start();
+            let (mut clients, _) = bundle(&mut rig);
+            for c in &mut clients {
+                c.resize(&mut rig, 530, 148);
+            }
+            rig.state.sync_groups();
+            let infos = rig.state.window_infos();
+            rig.state.sync_bundles(&infos, true);
+            let front = rig.state.focused_bundle().unwrap();
+            let face = || front.decoration().bundle.as_ref().unwrap().face.clone();
+            while !face().ready() {
+                rig.step();
+            }
+            let bar = face().layout().scroll;
+            assert!(bar.w > 0);
+            let at = rig.state.space.element_location(&front).unwrap() + deco::content_offset();
+            rig.state.warp_pointer((at + smithay::utils::Point::from((bar.x + bar.w / 2, bar.y + bar.h - 3))).to_f64());
+            let painting = rig.state.pause_bundle_painter();
+            if button == 0x111 {
+                // Leave a picture waiting before a different button takes the pointer.
+                rig.state.press_physical(&[45]);
+            }
+            rig.state.pointer_button(button, ButtonState::Pressed, InputTime::now());
+            assert!(!face().ready());
+            assert!(face().body().is_some());
+            rig.state.tick();
+            assert!(rig.state.bundle_frame(&front).unwrap().candidates(None).is_err(), "a held button allowed a command");
+            if button == 0x110 {
+                assert_eq!(face().layout().first, 1);
+                assert!(face().body().is_some(), "the scroll arrow blanked the panel");
+            } else {
+                assert!(face().body().is_none(), "an unrelated grab kept the panel");
+            }
+            rig.state.pointer_button(button, ButtonState::Released, InputTime::now());
+            drop(painting);
+        }
+    });
+}
+
+#[test]
+fn shift_click_checks_a_range_and_return_gives_the_last_window_focus() {
+    isolated("input_handler::bundle_input_tests::shift_click_checks_a_range_and_return_gives_the_last_window_focus", || {
+        use super::{InputTime, wl_pointer::ButtonState};
+        use crate::shell::deco;
+        let mut rig = Rig::start();
+        let (mut clients, tabs) = bundle(&mut rig);
+        let front = rig.state.focused_bundle().unwrap();
+        let at = rig.state.space.element_location(&front).unwrap() + deco::content_offset();
+        let face = front.decoration().bundle.as_ref().unwrap().face.clone();
+        while !face.ready() {
+            rig.step();
+        }
+        let (last, row, _) = face.layout().rows[1];
+        rig.state.warp_pointer((at + smithay::utils::Point::from((row.x + row.w / 2, row.y + row.h / 2))).to_f64());
+        rig.state.physical_key(42, true, InputTime::now());
+        rig.state.pointer_button(0x110, ButtonState::Pressed, InputTime::now());
+        rig.state.physical_key(42, false, InputTime::now());
+        rig.state.pointer_button(0x110, ButtonState::Released, InputTime::now());
+        rig.step();
+        assert!(rig.state.focused_bundle().is_some(), "the click opened a window instead of checking the range");
+        rig.state.press_physical(&[28]);
+        rig.step();
+        assert_eq!(rig.state.focused_window().unwrap().id(), last);
+        assert!(tabs.iter().all(|w| !w.has_bundle()));
+        for client in &mut clients {
+            assert!(client.take_keys(&mut rig).is_empty());
+            assert!(client.take_buttons(&mut rig).is_empty());
+        }
+    });
+}

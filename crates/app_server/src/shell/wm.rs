@@ -152,7 +152,8 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         match (button, hover) {
             (BTN_LEFT, Part::Panel) => {
                 window.decoration().pressed = hover;
-                self.panel_pointer(window, Input::Down);
+                let shift = seat.get_keyboard().is_some_and(|k| k.modifier_state().shift);
+                self.panel_pointer(window, if shift { Input::RangeDown } else { Input::Down });
             }
             (BTN_LEFT, Part::Bundle | Part::Close | Part::Zoom) => window.decoration().pressed = hover,
             (BTN_RIGHT, Part::Tab) => self.window_menu(window),

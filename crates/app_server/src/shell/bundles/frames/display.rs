@@ -161,7 +161,7 @@ impl<B: Backend + 'static> AnvilState<B> {
                 return false;
             }
             let frame = &face.scene.frame;
-            if face.ready() || self.window_by_id(frame.front).and_then(|w| self.bundle_frame(&w)).as_ref() != Some(frame) {
+            if face.ready() || self.window_by_id(frame.front).and_then(|w| self.frame_for_tabs(&w, TabRead::Picture)).as_ref() != Some(frame) {
                 face.previous.take();
                 return false;
             }

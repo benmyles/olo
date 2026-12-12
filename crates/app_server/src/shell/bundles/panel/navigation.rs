@@ -8,10 +8,13 @@ use smithay::input::keyboard::Keysym;
 pub struct Navigation {
     filter: String,
     checked: Vec<u64>,
+    anchor: Option<u64>,
+    // Keep checks made before Shift so reversing direction restores them.
+    before_range: Option<Vec<u64>>,
     focus: Option<Hit>,
     current: Option<u64>,
     first: usize,
-    press: Option<Hit>,
+    press: Option<(Hit, bool)>,
     drag: Option<Drag>,
     wheel: f64,
 }
@@ -25,6 +28,7 @@ struct Drag {
 
 pub enum Input {
     Down(i32, i32),
+    RangeDown(i32, i32),
     Motion(i32, i32),
     Up(i32, i32),
     /// Positive towards the end. A touchpad can send part of a row.
@@ -54,6 +58,12 @@ impl Navigation {
         }
         let present = |id| rows.iter().any(|r| r.id == id);
         self.checked.retain(|&id| present(id));
+        if self.anchor.is_some_and(|id| !present(id)) {
+            self.anchor = None;
+            self.before_range = None;
+        } else if let Some(prior) = &mut self.before_range {
+            prior.retain(|&id| present(id));
+        }
         self.current = self.current.filter(|&id| present(id)).or_else(|| rows.get(self.first).or(rows.last()).map(|r| r.id));
         if self.focus.is_none() || matches!(self.focus, Some(Hit::Row(_))) {
             self.focus = self.current.map(Hit::Row).or(Some(Hit::Filter));
@@ -82,10 +92,11 @@ impl Navigation {
     pub fn input(&mut self, panel: &Panel, layout: &Layout, input: Input) -> Response {
         let last = panel.rows.len().saturating_sub(layout.capacity);
         match input {
-            Input::Down(x, y) => {
+            Input::Down(x, y) | Input::RangeDown(x, y) => {
                 self.drag = None;
-                self.press = layout.hit((x, y));
-                if self.press == Some(Hit::Scroll) {
+                let hit = layout.hit((x, y));
+                self.press = hit.map(|h| (h, matches!(input, Input::RangeDown(..))));
+                if hit == Some(Hit::Scroll) {
                     let track = layout.track;
                     let thumb = layout.thumb;
                     if thumb.contains((x, y)) {
@@ -105,8 +116,11 @@ impl Navigation {
                     self.cancel();
                     return answer;
                 }
-                let pressed = self.press.take();
-                if let Some(hit) = pressed.filter(|&h| layout.hit((x, y)) == Some(h)) { self.choose(hit) } else { Response::None }
+                let Some((hit, shift)) = self.press.take().filter(|&(h, _)| layout.hit((x, y)) == Some(h)) else { return Response::None };
+                if shift && let Hit::Row(id) | Hit::Check(id) = hit {
+                    return self.extend(&panel.rows, id);
+                }
+                self.choose(hit)
             }
             Input::Wheel(rows) => {
                 if self.drag.is_some() || !rows.is_finite() {
@@ -167,6 +181,27 @@ impl Navigation {
         Response::Redraw
     }
 
+    fn extend(&mut self, rows: &[Row], id: u64) -> Response {
+        let anchor = self.anchor.or(self.current).unwrap_or(id);
+        let Some(from) = rows.iter().position(|r| r.id == anchor) else { return Response::None };
+        let Some(to) = rows.iter().position(|r| r.id == id) else { return Response::None };
+        self.anchor = Some(anchor);
+        let prior = self.before_range.get_or_insert_with(|| self.checked.clone());
+        self.checked.clone_from(prior);
+        // Walk towards the new end. Show Selected focuses the last
+        // checked window that is still here, even in a reversed range.
+        let range = &rows[from.min(to)..=from.max(to)];
+        self.checked.retain(|&old| !range.iter().any(|r| r.id == old));
+        if from <= to {
+            self.checked.extend(range.iter().map(|r| r.id));
+        } else {
+            self.checked.extend(range.iter().rev().map(|r| r.id));
+        }
+        self.current = Some(id);
+        self.focus = Some(Hit::Row(id));
+        Response::Redraw
+    }
+
     fn choose(&mut self, hit: Hit) -> Response {
         match hit {
             Hit::All => return Response::All,
@@ -178,6 +213,8 @@ impl Navigation {
             }
             Hit::Filter => self.focus = Some(Hit::Filter),
             Hit::Check(id) => {
+                self.anchor = Some(id);
+                self.before_range = None;
                 if self.checked.contains(&id) {
                     self.checked.retain(|&other| id != other);
                 } else {
@@ -192,11 +229,17 @@ impl Navigation {
         Response::Redraw
     }
 
+    fn clear_checks(&mut self) {
+        self.checked.clear();
+        self.anchor = None;
+        self.before_range = None;
+    }
+
     fn edited(&mut self) {
         self.first = 0;
         self.current = None;
         self.focus = Some(Hit::Filter);
-        self.checked.clear();
+        self.clear_checks();
         self.cancel();
     }
 
@@ -231,7 +274,7 @@ impl Navigation {
                 if self.checked.is_empty() {
                     return Response::Escape;
                 }
-                self.checked.clear();
+                self.clear_checks();
                 return Response::Redraw;
             }
             Keysym::Return | Keysym::KP_Enter => {
@@ -247,7 +290,8 @@ impl Navigation {
                 if let Some(hit @ (Hit::Clear | Hit::All | Hit::Selected | Hit::Show)) = self.focus {
                     return self.choose(hit);
                 }
-                return self.current.map_or(Response::None, |id| self.choose(Hit::Check(id)));
+                let Some(id) = self.current else { return Response::None };
+                return if shift { self.extend(rows, id) } else { self.choose(Hit::Check(id)) };
             }
             Keysym::BackSpace if !self.filter.is_empty() => {
                 self.filter.pop();
@@ -263,6 +307,11 @@ impl Navigation {
         };
         let Some(chosen) = rows.get(row) else { return Response::None };
         self.first = layout.first.clamp((row + 1).saturating_sub(layout.capacity), row);
+        if shift && !matches!(key, Keysym::Tab | Keysym::ISO_Left_Tab) {
+            return self.extend(rows, chosen.id);
+        }
+        self.anchor = Some(chosen.id);
+        self.before_range = None;
         self.current = Some(chosen.id);
         self.focus = Some(Hit::Row(chosen.id));
         Response::Redraw
@@ -341,6 +390,43 @@ mod tests {
             assert_eq!(nav.input(&p, &l, Input::Key(Keysym::Return, false)), Response::Show(vec![id]));
             nav.input(&p, &l, Input::Key(Keysym::Up, false));
         }
+    }
+
+    #[test]
+    fn shift_extends_and_shrinks_checks_without_moving_them_to_a_neighbour() {
+        let mut nav = Navigation::default();
+        let mut key = |key, shift| {
+            let (p, l) = view(&mut nav, 530, 1.);
+            nav.input(&p, &l, Input::Key(key, shift))
+        };
+        key(Keysym::space, false);
+        key(Keysym::Down, false);
+        key(Keysym::Down, false);
+        key(Keysym::Down, true);
+        key(Keysym::Down, true);
+        key(Keysym::Up, true);
+        assert_eq!(key(Keysym::Return, false), Response::Show(vec![1, 3, 4]));
+
+        // Going back past the anchor leaves the low end last for focus.
+        key(Keysym::Up, true);
+        key(Keysym::Up, true);
+        assert_eq!(key(Keysym::Return, false), Response::Show(vec![1, 3, 2]));
+
+        // Window 3 closes while the range is checked. Its former position
+        // must not become a new anchor.
+        let survivors = || rows().into_iter().filter(|r| r.id != 3).collect();
+        let (p, l) = nav.view("Terminal 1".into(), false, survivors(), (530, 310), 1.);
+        assert_eq!(nav.input(&p, &l, Input::Key(Keysym::Return, false)), Response::Show(vec![1, 2]));
+        let (x, y) = centre(l.rows[3].1);
+        nav.input(&p, &l, Input::RangeDown(x, y));
+        assert_eq!(nav.input(&p, &l, Input::Up(x, y)), Response::Redraw);
+        let (p, l) = nav.view("Terminal 1".into(), false, survivors(), (530, 310), 1.);
+        assert_eq!(nav.input(&p, &l, Input::Key(Keysym::Return, false)), Response::Show(vec![1, 2, 4, 5]));
+        nav.input(&p, &l, Input::Key(Keysym::_9, false));
+        let (p, l) = view(&mut nav, 530, 1.);
+        assert!(p.checked.is_empty());
+        nav.input(&p, &l, Input::Key(Keysym::End, true));
+        assert_eq!(nav.input(&p, &l, Input::Key(Keysym::Return, false)), Response::Show(vec![9, 19, 29, 39, 49]));
     }
 
     #[test]
