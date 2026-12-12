@@ -10,6 +10,7 @@ pub mod provision;
 pub mod quic_server;
 pub mod server;
 pub mod stdio_bridge;
+mod vault_service;
 #[cfg(test)]
 mod test_dir;
 

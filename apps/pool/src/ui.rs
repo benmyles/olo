@@ -34,7 +34,7 @@ use olo_kit::{
     widgets::{self, Button, CheckBox, Graph, Light, MenuField, ScrollView, Series, StringView, TabView, TextControl, TextField, TextFieldEvent, button_width, light, text_field},
 };
 use olo_token_pool::{
-    activity::Activity,
+    activity::{Activity, Direct, DirectUse},
     clients,
     codex_daemon::{self, Followed},
     gateway::{Pool, Shared, SignedInAs},
@@ -2136,13 +2136,30 @@ fn page_height(vp: olo_kit::Size<Pixels>) -> f32 {
 /// table's head and two rows.
 const RECENT_LEAST: f32 = m::LABEL_ROW + 6.0 + 3.0 * (DETAIL_ROW + 6.0) + 2.0;
 
+fn direct_use(d: &DirectUse) -> String {
+    let client = match d.provider {
+        Provider::Claude => "Claude Code (Anthropic)",
+        Provider::Codex => "Codex (OpenAI)",
+        Provider::Antigravity => "Antigravity (Google)",
+    };
+    match d.reason {
+        Direct::Off => olo_kit::tr!("{} used its own sign-in. Token Pool was off.", client),
+        Direct::Paused => olo_kit::tr!("{} used its own sign-in. It was paused in Token Pool.", client),
+        Direct::Empty => olo_kit::tr!("{} used its own sign-in. Token Pool had no account for it.", client),
+        Direct::Elsewhere => {
+            let hosts = d.keepers.iter().map(|k| keeper_name(k)).collect::<Vec<_>>().join(", ");
+            olo_kit::tr!("{} used its own sign-in. Its accounts were on {}.", client, hosts)
+        }
+    }
+}
+
 /// A finished request's status as its row says it: how long it took,
 /// "Failed · 503", or what came of it.
 fn status_said(r: &RecentReq) -> String {
     match r.request.outcome {
         Outcome::Completed => duration(r.request.ms),
-        Outcome::Failed if r.request.status != 0 => format!("Failed · {}", r.request.status),
-        other => other.label().to_owned(),
+        Outcome::Failed if r.request.status != 0 => format!("{} · {}", olo_kit::tr!("Failed"), r.request.status),
+        other => olo_kit::words::tr(other.label()).to_owned(),
     }
 }
 
@@ -3098,14 +3115,7 @@ const MEASURE: f32 = 640.0;
 /// vertical axis and no scoped bucket label ("Gemini Pro", "Weekly") ever truncates.
 fn shared_quota_label_width(accounts: &[Account], narrow: bool) -> f32 {
     let font = style::ui_font(FontWeight::NORMAL);
-    let max_w = accounts
-        .iter()
-        .flat_map(|a| a.windows.iter())
-        .map(|w| {
-            let l = if w.label.is_empty() { plan_name(w.name.trim_end_matches("_window")) } else { w.label.clone() };
-            f32::from(style::text_width(l, style::SMALL_SIZE, font.clone()))
-        })
-        .fold(0.0f32, f32::max);
+    let max_w = accounts.iter().flat_map(|a| a.windows.iter()).map(|w| f32::from(style::text_width(quota_label(w), style::SMALL_SIZE, font.clone()))).fold(0.0f32, f32::max);
     let max_cap = if narrow { 92.0 } else { 124.0 };
     // (Narrow, the longest a gap's width from its bar, as every column
     // is: its bars as wide as they can be, about 100 points in a third,
@@ -3117,13 +3127,25 @@ fn shared_quota_label_width(accounts: &[Account], narrow: bool) -> f32 {
 /// The gap between a quota line's columns, narrow (else 8).
 const QUOTA_GAP_NARROW: f32 = 6.0;
 
+fn quota_label(window: &QuotaWindow) -> String {
+    let label = &window.label;
+    if label.is_empty() {
+        return plan_name(window.name.trim_end_matches("_window"));
+    }
+    match label.as_str() {
+        "5-hour" => olo_kit::tr!("5-hour").into(),
+        "Weekly" => olo_kit::tr!("Weekly").into(),
+        _ => label.clone(),
+    }
+}
+
 /// A quota's reset, as its line says it: when (and how long until),
 /// narrow how long only; "not started" where unused; else nothing.
 fn quota_reset_text(w: &QuotaWindow, t: i64, narrow: bool) -> String {
     if let Some(r) = w.resets_at.filter(|&r| r > t) {
-        if narrow { span(r - t) } else { format!("resets {} ({})", clock(r), span(r - t)) }
+        if narrow { span(r - t) } else { olo_kit::tr!("resets {} ({})", clock(r), span(r - t)) }
     } else if w.used <= 0.0 {
-        "not started".to_owned()
+        olo_kit::tr!("not started").to_owned()
     } else {
         String::new()
     }
@@ -3184,7 +3206,7 @@ fn facts_line(key: String, facts: Vec<String>, room: f32, ink: Hsla) -> Element 
 /// Bar colour uses neutral slate (<80%) or warning amber (≥80% / exhausted); failure red
 /// is reserved strictly for actionable errors (`Signed out`, `failed`, `Can't sync`).
 fn inline_quota_row(p: &olo_kit::palette::Palette, w: &QuotaWindow, t: i64, (label_w, reset_w): (f32, f32), narrow: bool) -> Element {
-    let label = if w.label.is_empty() { plan_name(w.name.trim_end_matches("_window")) } else { w.label.clone() };
+    let label = quota_label(w);
     let pct = w.used.clamp(0.0, 999.0);
     let pct_text = format!("{pct:.0}%");
     let reset_text = quota_reset_text(w, t, narrow);
@@ -3835,7 +3857,10 @@ impl PoolWindow {
         // (Not in a window too narrow for the three on a row, a vertical
         // third: it ran past the window's edge there. It is in the
         // Accounts menu, and the footer keeps the two every pool has.)
-        let sync = sync.filter(|_| slot + m::SPACING + button_width("Edit Account…", false) + m::SPACING + button_width("Sync from Desktop…", false) <= page_width(vp));
+        let edit_width = button_width("Edit Account…", false);
+        let account_width = slot + m::SPACING + edit_width;
+        let split_accounts = account_width > page_width(vp);
+        let sync = sync.filter(|_| account_width + m::SPACING + button_width("Sync from Desktop…", false) <= page_width(vp));
         let sync_w = sync.as_ref().map_or(0.0, |_| button_width("Sync from Desktop…", false) + m::SPACING);
         let labels: &[&str] = if sync.is_some() { &["Add Account…", "Edit Account…", "Sync from Desktop…", "Refresh Quota"] } else { &["Add Account…", "Edit Account…", "Refresh Quota"] };
         let two_rows = footer_wraps(labels, slot, m::SPACING, page_width(vp));
@@ -3848,14 +3873,14 @@ impl PoolWindow {
         let note_row = f32::from(vp.width) < NOTE_ROW + sync_w && !two_rows && !compact_h;
         // (The time where it fits whole: before Refresh Quota, after the
         // others on its row.)
-        let lead_w = if two_rows { 0.0 } else { slot + m::SPACING + button_width("Edit Account…", false) + m::SPACING + sync_w };
+        let lead_w = if two_rows { 0.0 } else { account_width + m::SPACING + sync_w };
         let time_room = page_width(vp) - lead_w - button_width("Refresh Quota", false) - m::SPACING - NOTE_GAP;
         let note_el = note.as_ref().map(|n| {
             let place = if note_row { NotePlace::Row } else { NotePlace::Beside };
             let invalidator = cx.invalidator();
             self.note_tip(n, place, footer_note(n, note_ink(p, n.error), place, self.note_drawn.clone(), move || invalidator.invalidate()))
         });
-        let updated = last_synced_at(pool).map(|at| format!("Updated {}", clock(at)));
+        let updated = last_synced_at(pool).map(|at| olo_kit::tr!("Updated {}", clock(at)));
         // (Its mark: under way, done, gone wrong, or none.)
         let mark_of = |n: &Note| {
             if n.error {
@@ -3916,8 +3941,15 @@ impl PoolWindow {
             }
         };
         let refresh = Button::new("Refresh Quota").id("pool-refresh").enabled(has_accounts && runs).on_click(cx.msg::<ClickEvent>(WinMsg::Do(Act::Refresh(None))));
-        let lead: Vec<Element> = [Some(first.into_element()), Some(edit.into_element()), sync.map(|b| b.into_element())].into_iter().flatten().collect();
+        let first = first.into_element();
+        let (extra_row, inline_first) = if split_accounts { (Some(first), None) } else { (None, Some(first)) };
+        let lead = [inline_first, Some(edit.into_element()), sync.map(|button| button.into_element())].into_iter().flatten().collect();
         let footer = footer_rows(lead, status_box.into_element(), refresh.into_element(), m::SPACING, two_rows);
+        let footer = if let Some(first) = extra_row {
+            div().w_full().flex().flex_col().gap(px(m::TIGHT)).child(div().flex().child(first)).child(footer).into_element()
+        } else {
+            footer
+        };
 
         match row_note {
             // (Its row set to its buttons: 10 from the list to its
@@ -4063,13 +4095,13 @@ impl PoolWindow {
         if let Some(keeper) = &kept_on {
             title_group = title_group.child(said(&olo_kit::tr!("Kept on {}", keeper), sec));
         } else if is_signed_out {
-            title_group = title_group.child(said("Signed out", style::c(p.failure)));
+            title_group = title_group.child(said(olo_kit::tr!("Signed out"), style::c(p.failure)));
         } else if !account.enabled {
-            title_group = title_group.child(said("Paused", sec));
+            title_group = title_group.child(said(olo_kit::tr!("Paused"), sec));
         } else if spending {
-            title_group = title_group.child(said("Using credits", style::c(p.warning)));
+            title_group = title_group.child(said(olo_kit::tr!("Using credits"), style::c(p.warning)));
         } else if is_out_of_quota {
-            title_group = title_group.child(said("Out of quota", style::c(p.warning)));
+            title_group = title_group.child(said(olo_kit::tr!("Out of quota"), style::c(p.warning)));
         }
 
         let line1 = if signs_in {
@@ -4102,11 +4134,11 @@ impl PoolWindow {
             facts.push(e.clone());
         }
         if let Some(plan) = &account.plan {
-            facts.push(format!("{} plan", plan_name(plan)));
+            facts.push(olo_kit::tr!("{} plan", plan_name(plan)));
         }
         let credits: u32 = account.credits.iter().map(|c| c.remaining).sum();
         if credits > 0 {
-            facts.push(format!("{credits} banked reset{}", if credits == 1 { "" } else { "s" }));
+            facts.push(olo_kit::words::count(credits.into(), "1 banked reset", "{n} banked resets"));
         }
 
         let mut body = div().w_full().pl(px(19.0)).flex().flex_col().gap(px(BODY_GAP));
@@ -4130,7 +4162,7 @@ impl PoolWindow {
             line(None);
         } else if let Some(why) = account.signed_out.as_ref().filter(|_| is_signed_out) {
             // Reason in readable secondary ink.
-            body = body.child(StringView::new(why.clone()).size(style::SMALL_SIZE).color(sec).wrap(true));
+            body = body.child(StringView::new(olo_kit::words::of_said(why)).size(style::SMALL_SIZE).color(sec).wrap(true));
             line(None);
         } else {
             if let Some((paid_fam, _)) = account_paid_scope(account, t) {
@@ -4141,10 +4173,10 @@ impl PoolWindow {
                 // policy alone. Being spent now is the name line's ("Using
                 // credits"; Opus's second look, #2). Never, where the person
                 // said so: Pool ▸ Never Use Usage Credits.
-                let how = if self.never_credits() { "never" } else { "last resort" };
+                let how = if self.never_credits() { olo_kit::tr!("never") } else { olo_kit::tr!("last resort") };
                 let note = match paid_fam {
-                    Some(fam) => format!("Usage credits for {fam}: {how}"),
-                    None => format!("Usage credits: {how}"),
+                    Some(fam) => olo_kit::tr!("Usage credits for {}: {}", fam, how),
+                    None => olo_kit::tr!("Usage credits: {}", how),
                 };
                 // (On the quota rows' own pitch, as a row of theirs, it and
                 // the gap under it as tall as whole device pixels make them:
@@ -4168,17 +4200,19 @@ impl PoolWindow {
             // Concise Today line (+ red failed count when failures occurred).
             let u = &rollup.total_today;
             let failed_n = rollup.recent.iter().filter(|r| r.request.outcome == Outcome::Failed).count();
-            let mut today_base = if u.requests == 0 {
-                "Today: 0 requests".to_owned()
-            } else {
-                format!("Today: {} request{} · {} in · {} out", u.requests, if u.requests == 1 { "" } else { "s" }, tokens(u.input_tokens), tokens(u.output_tokens))
-            };
+            let requests = olo_kit::words::count(u.requests, "1 request", "{n} requests");
+            let mut today_base = olo_kit::tr!("Today: {}", requests);
+            if u.requests > 0 {
+                today_base.push_str(" · ");
+                today_base.push_str(&olo_kit::tr!("{} in · {} out", tokens(u.input_tokens), tokens(u.output_tokens)));
+            }
             if failed_n > 0 {
                 today_base.push_str(" · ");
             }
             let mut today_row = div().w_full().pt(px(2.0)).flex().flex_row().items_center().child(StringView::new(today_base).size(style::SMALL_SIZE).color(sec).height(DETAIL_ROW));
             if failed_n > 0 {
-                today_row = today_row.child(StringView::new(format!("{failed_n} failed")).size(style::SMALL_SIZE).color(style::c(p.failure)).height(DETAIL_ROW));
+                let failed = olo_kit::words::count(failed_n as u64, "1 failed", "{n} failed");
+                today_row = today_row.child(StringView::new(failed).size(style::SMALL_SIZE).color(style::c(p.failure)).height(DETAIL_ROW));
             }
             body = body.child(today_row);
             line(Some(TODAY_LINE));
@@ -4256,7 +4290,6 @@ impl PoolWindow {
         let vp = cx.viewport_size();
         let vp_w = f32::from(vp.width);
         let vp_h = f32::from(vp.height);
-        let narrow = vp_w < 480.0;
         let compact_h = vp_h < 520.0;
         let two_col = compact_h && vp_w >= 560.0;
         // Short two-column tiles (quarter / horizontal half / horizontal
@@ -4279,15 +4312,13 @@ impl PoolWindow {
         let sec_panel = secondary_ink(p, p.panel_background);
 
         let (span_name, span_mins, step_mins, grid_secs) = SPANS[self.span_idx];
-        let span_pick = MenuField::new("pool-span", SPANS.iter().map(|s| s.0.into()).collect(), self.span_idx)
-            .width(if narrow || compact_h { 112.0 } else { 124.0 })
-            .on_change(cx.msg_with(|i: &usize| WinMsg::Span(*i)));
+        let span_pick = MenuField::new("pool-span", SPANS.iter().map(|s| s.0.into()).collect(), self.span_idx).on_change(cx.msg_with(|i: &usize| WinMsg::Span(*i)));
 
         let t_ms = crate::now_ms();
         let live = live_requests(pool);
         let live_badge = match live.len() {
-            0 => "Idle".to_owned(),
-            n => format!("{n} running"),
+            0 => olo_kit::tr!("Idle").to_owned(),
+            n => olo_kit::words::count(n as u64, "1 running", "{n} running"),
         };
 
         let picked_line: Option<String> = match &self.activity_picked {
@@ -4317,9 +4348,9 @@ impl PoolWindow {
             .unit(fmt)
             .y_labels(true)
             .x_labels(|sec| {
-                use chrono::{Local, TimeZone, Timelike};
+                use chrono::{Datelike, Local, TimeZone, Timelike};
                 let Some(at) = Local.timestamp_opt(sec as i64, 0).single() else { return String::new() };
-                if at.hour() == 0 && at.minute() == 0 { at.format("%a %H:%M").to_string() } else { at.format("%H:%M").to_string() }
+                if at.hour() == 0 && at.minute() == 0 { crate::clock_with_weekday(at.weekday(), at.format("%H:%M")) } else { at.format("%H:%M").to_string() }
             })
             .smooth(false);
 
@@ -4345,11 +4376,15 @@ impl PoolWindow {
         let mut legend_widths: Vec<f32> = Vec::new();
         for &i in &shown {
             let x = totals[i];
-            let req_word = if compact_inline_legend { format!("{}", x.requests) } else { format!("{} request{}", x.requests, if x.requests == 1 { "" } else { "s" }) };
-            let tok_tail =
-                if !two_col && !short_one_col && x.input_tokens + x.output_tokens > 0 { format!(" · {} in · {} out", tokens(x.input_tokens), tokens(x.output_tokens)) } else { String::new() };
+            let failed = olo_kit::words::count(x.failed, "1 failed", "{n} failed");
+            let req_word = if compact_inline_legend { x.requests.to_string() } else { olo_kit::words::count(x.requests, "1 request", "{n} requests") };
+            let tok_tail = if !two_col && !short_one_col && x.input_tokens + x.output_tokens > 0 {
+                format!(" · {}", olo_kit::tr!("{} in · {} out", tokens(x.input_tokens), tokens(x.output_tokens)))
+            } else {
+                String::new()
+            };
             let stats_w = if x.failed > 0 {
-                small_w(&format!("{req_word} · ")) + small_w(&format!("{} failed", x.failed)) + if tok_tail.is_empty() { 0.0 } else { small_w(&tok_tail) }
+                small_w(&format!("{req_word} · ")) + small_w(&failed) + if tok_tail.is_empty() { 0.0 } else { small_w(&tok_tail) }
             } else {
                 small_w(&format!("{req_word}{tok_tail}"))
             };
@@ -4373,7 +4408,7 @@ impl PoolWindow {
                     .flex_row()
                     .items_center()
                     .child(StringView::new(format!("{req_word} · ")).size(style::SMALL_SIZE).color(sec_panel).height(DETAIL_ROW))
-                    .child(StringView::new(format!("{} failed", x.failed)).size(style::SMALL_SIZE).color(style::c(p.failure)).height(DETAIL_ROW));
+                    .child(StringView::new(failed).size(style::SMALL_SIZE).color(style::c(p.failure)).height(DETAIL_ROW));
                 if !tok_tail.is_empty() {
                     stats = stats.child(StringView::new(tok_tail).size(style::SMALL_SIZE).color(sec_panel).height(DETAIL_ROW));
                 }
@@ -4432,7 +4467,8 @@ impl PoolWindow {
         let well_w = if two_col { page_width(vp) - left_w - 20.0 } else { page_width(vp) };
         let inner_w = well_w - 4.0 - widgets::SCROLL_BAR - 2.0 * m::TIGHT;
         let recent = recent_requests(pool, since, RECENT_TABLE_LIMIT);
-        let recent_well = self.recent_requests_well(&live, &recent, inner_w, t_ms, span_name, p, cx);
+        let direct = &combined.direct[combined.direct.partition_point(|d| d.at < since)..];
+        let recent_well = self.recent_requests_well(&live, &recent, direct, inner_w, t_ms, span_name, p, cx);
 
         let recent_hdr_h = if two_col { m::CONTROL_HEIGHT } else { m::LABEL_ROW };
         let recent_hdr = div()
@@ -4493,25 +4529,27 @@ impl PoolWindow {
 
     #[inline(never)]
     #[allow(clippy::too_many_arguments)]
-    fn recent_requests_well(&self, live: &[LiveReq], recent: &[RecentReq], inner_w: f32, t_ms: i64, span_name: &str, p: &olo_kit::palette::Palette, cx: &mut Cx<Self>) -> Element {
+    fn recent_requests_well(&self, live: &[LiveReq], recent: &[RecentReq], direct: &[DirectUse], inner_w: f32, t_ms: i64, span_name: &str, p: &olo_kit::palette::Palette, cx: &mut Cx<Self>) -> Element {
         let sec_panel = secondary_ink(p, p.panel_background);
         let sec_list = secondary_ink(p, p.list_background);
         let time_w = 38.0;
         let account_w = 88.0;
-        let in_w = 42.0;
-        let out_w = 38.0;
+        let header_width = |text| f32::from(style::text_width(text, style::SMALL_SIZE, style::ui_font(FontWeight::BOLD))).ceil() + 4.0;
+        let in_w = header_width(olo_kit::tr!("Input")).max(42.0);
+        let out_w = header_width(olo_kit::tr!("Output")).max(38.0);
         // (As wide as what it says, "Status" and the widest status shown,
         // a running one's as it could count up to a minute: 96 points kept
         // 25 empty beside "gemini-4-neon-hi…" cut short; Opus's and
         // Neon's reviews, 2026-11-28.)
         let small = style::ui_font(FontWeight::NORMAL);
         let said_w = |t: &str| f32::from(style::text_width(t.to_owned(), style::SMALL_SIZE, small.clone())).ceil();
-        let mut status_w = f32::from(style::text_width("Status".to_owned(), style::SMALL_SIZE, style::ui_font(FontWeight::BOLD))).ceil();
+        let mut status_w = f32::from(style::text_width(olo_kit::tr!("Status"), style::SMALL_SIZE, style::ui_font(FontWeight::BOLD))).ceil();
+        let running = olo_kit::tr!("Running");
         if !live.is_empty() {
-            status_w = status_w.max(said_w("Running · 88.8s"));
+            status_w = status_w.max(said_w(&format!("{running} · 88.8s")));
         }
         for o in live.iter().filter(|o| o.started_ms > 0) {
-            status_w = status_w.max(said_w(&format!("Running · {}", duration((t_ms - o.started_ms).max(0) as u64))));
+            status_w = status_w.max(said_w(&format!("{running} · {}", duration((t_ms - o.started_ms).max(0) as u64))));
         }
         for r in recent {
             status_w = status_w.max(said_w(&status_said(r)));
@@ -4519,7 +4557,7 @@ impl PoolWindow {
         let status_w = status_w.min(96.0);
         // Exact column sums (including 1pt divider + 10pt gaps per boundary, model_min = 128pt):
         // 6 cols: 485pt; 4 cols (no In/Out): 383pt; 3 cols: 284pt.
-        let show_io_cols = inner_w >= 488.0;
+        let show_io_cols = inner_w >= 408.0 + in_w + out_w;
         let show_account_col = inner_w >= 386.0;
         // (Wide: each column as wide as what it holds, the spare width after
         // Status, never one column taking it all and the counts far from
@@ -4558,9 +4596,9 @@ impl PoolWindow {
         if show_io_cols {
             header_row = header_row
                 .child(hdr_div())
-                .child(div().w(px(in_w)).pr(px(4.0)).flex_shrink_0().flex().justify_end().child(hdr_label("In")))
+                .child(div().w(px(in_w)).pr(px(4.0)).flex_shrink_0().flex().justify_end().child(hdr_label("Input")))
                 .child(hdr_div())
-                .child(div().w(px(out_w)).pr(px(4.0)).flex_shrink_0().flex().justify_end().child(hdr_label("Out")));
+                .child(div().w(px(out_w)).pr(px(4.0)).flex_shrink_0().flex().justify_end().child(hdr_label("Output")));
         }
         header_row = header_row.child(hdr_div()).child(div().w(px(status_w)).flex_shrink_0().flex().justify_end().child(hdr_label("Status")));
         if wide_account_flex {
@@ -4577,7 +4615,7 @@ impl PoolWindow {
             let selected = matches!(&self.activity_picked, Some(Pick::Live(k)) if k == &o.key);
             let fg = if selected { sel_fg } else { style::c(p.panel_text) };
             let dim_fg = if selected { sel_fg } else { sec_list };
-            let start_clock = if o.started_ms > 0 { clock(o.started_ms / 1000) } else { "now".into() };
+            let start_clock = if o.started_ms > 0 { clock(o.started_ms / 1000) } else { olo_kit::tr!("now").into() };
             let key = o.key.clone();
             let mut line = div()
                 .w_full()
@@ -4619,7 +4657,7 @@ impl PoolWindow {
                     .child(col_gap())
                     .child(div().w(px(out_w)).pr(px(4.0)).flex_shrink_0().flex().justify_end().child(StringView::new("—").size(style::SMALL_SIZE).color(dim_fg).height(DETAIL_ROW)));
             }
-            let elapsed = if o.started_ms > 0 { format!("Running · {}", duration((t_ms - o.started_ms).max(0) as u64)) } else { "Running".to_owned() };
+            let elapsed = if o.started_ms > 0 { format!("{running} · {}", duration((t_ms - o.started_ms).max(0) as u64)) } else { running.to_owned() };
             line = line
                 .child(col_gap())
                 .child(div().w(px(status_w)).flex_shrink_0().overflow_hidden().flex().justify_end().child(StringView::new(elapsed).size(style::SMALL_SIZE).color(fg).height(DETAIL_ROW)));
@@ -4629,7 +4667,23 @@ impl PoolWindow {
             rows = rows.child(line);
         }
 
+        let notice = |d: &DirectUse| {
+            div()
+                .w_full()
+                .px(px(m::TIGHT))
+                .py(px(3.0))
+                .flex()
+                .flex_row()
+                .gap(px(5.0))
+                .child(div().w(px(time_w)).flex_shrink_0().child(StringView::new(clock(d.at)).size(style::SMALL_SIZE).color(sec_list).height(DETAIL_ROW)))
+                .child(col_gap())
+                .child(div().flex_1().min_w_0().child(StringView::new(direct_use(d)).size(style::SMALL_SIZE).color(style::c(p.panel_text)).wrap(true)))
+        };
+        let mut notices = direct.iter().rev().peekable();
         for r in recent {
+            while let Some(d) = notices.next_if(|d| d.at >= r.request.at) {
+                rows = rows.child(notice(d));
+            }
             let selected = matches!(&self.activity_picked, Some(Pick::Recent(pk)) if pk.key == r.key);
             let fg = if selected { sel_fg } else { style::c(p.panel_text) };
             let dim_fg = if selected { sel_fg } else { sec_list };
@@ -4703,7 +4757,10 @@ impl PoolWindow {
             rows = rows.child(line);
         }
 
-        if live.is_empty() && recent.is_empty() {
+        for d in notices {
+            rows = rows.child(notice(d));
+        }
+        if live.is_empty() && recent.is_empty() && direct.is_empty() {
             let empty_msg = format!("No requests in the {}.", span_name.to_ascii_lowercase());
             rows = rows.child(div().w_full().py(px(32.0)).flex().justify_center().child(StringView::new(empty_msg).color(sec_list)));
         }
@@ -4990,14 +5047,17 @@ impl PoolWindow {
         for Process { started, cwd, connections, .. } in claude_procs {
             let wrong = claude_on && !off && connections.direct > 0 && connections.pool == 0;
             let at = where_at(cwd.as_deref());
-            sessions.push(session(Provider::Claude, if wrong { format!("{at} · bypassing pool · since {}", clock(*started)) } else { format!("{at} · since {}", clock(*started)) }, wrong));
+            let since = olo_kit::tr!("since {}", clock(*started));
+            let said = if wrong { format!("{at} · {} · {since}", olo_kit::tr!("bypassing pool")) } else { format!("{at} · {since}") };
+            sessions.push(session(Provider::Claude, said, wrong));
         }
         if let Some(d) = daemon
             && let Ok(threads) = &d.threads
         {
             for th in threads {
                 let title = if th.title.is_empty() { olo_kit::words::tr("A conversation").to_string() } else { format!("“{}”", th.title) };
-                sessions.push(session(Provider::Codex, format!("{} · since {} · {title}", where_at(th.cwd.as_deref()), clock(d.started)), false));
+                let since = olo_kit::tr!("since {}", clock(d.started));
+                sessions.push(session(Provider::Codex, format!("{} · {since} · {title}", where_at(th.cwd.as_deref())), false));
             }
         }
         let count = match (running.is_some(), sessions.len()) {
@@ -5587,27 +5647,17 @@ fn hand_over(shared: &Arc<Shared>, open: &Arc<Open>, proxy: &Proxy) -> bool {
 mod tests {
     use super::*;
 
-    /// A folder of the test's own under /var/tmp, removed however it ends,
-    /// with sign-in directories in it as Token Pool makes them.
-    struct Scratch(std::path::PathBuf);
-
-    impl Drop for Scratch {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
-        }
-    }
+    struct Scratch(tempfile::TempDir);
 
     impl Scratch {
         fn new(name: &str) -> Scratch {
-            let s = Scratch(std::path::PathBuf::from(format!("/var/tmp/olo-pool-{name}-{}-{}", std::process::id(), olo_token_pool::model::now_ms())));
-            std::fs::create_dir_all(&s.0).unwrap();
-            s
+            Scratch(crate::test_dir::new(name))
         }
 
         /// A sign-in's private directory in it.
         fn sign_in(&self, name: &str) -> std::path::PathBuf {
             use std::os::unix::fs::DirBuilderExt as _;
-            let dir = self.0.join(format!("olo-pool-signin-{name}"));
+            let dir = self.0.path().join(format!("olo-pool-signin-{name}"));
             std::fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
             dir
         }
@@ -5669,7 +5719,7 @@ mod tests {
         // The next copy follows it on: waited for (its Cancel Sign-In, its
         // time), in play there, and what the client wrote there read.
         let mut hub = a_hub(proxy);
-        hub.resume_beneath(back, scratch.0.clone(), None);
+        hub.resume_beneath(back, scratch.0.path().to_owned(), None);
         assert!(hub.waiting.as_ref().is_some_and(|w| w.target.as_deref() == Some("acc-1")), "not waited for");
         assert_eq!(in_play(&hub.open).len(), 1, "not carried on again, were it to upgrade now");
         std::fs::write(dir.join(".credentials.json"), r#"{"claudeAiOauth":{"accessToken":"sk-ant-oat01-n","refreshToken":"sk-ant-ort01-n"}}"#).unwrap();
@@ -5705,7 +5755,7 @@ mod tests {
         std::fs::write(held.join(".credentials.json"), r#"{"claudeAiOauth":{"accessToken":"sk-ant-oat01-h","refreshToken":"sk-ant-ort01-h"}}"#).unwrap();
         let (proxy, rx) = listening();
         let mut hub = a_hub(proxy);
-        hub.resume_beneath(back, scratch.0.clone(), None);
+        hub.resume_beneath(back, scratch.0.path().to_owned(), None);
         let ops: Vec<(u64, std::path::PathBuf)> = in_play(&hub.open).into_iter().map(|(op, dir, _)| (op, dir)).collect();
         assert_eq!(ops.iter().map(|(_, d)| d.clone()).collect::<Vec<_>>(), [old.clone(), held.clone(), newest.clone()]);
         assert!(ops.windows(2).all(|w| w[0].0 < w[1].0), "not numbered in the order begun: {ops:?}");
@@ -5759,7 +5809,7 @@ mod tests {
     #[test]
     fn a_hand_over_asks_for_what_it_carries_alone() {
         let scratch = Scratch::new("asks");
-        let open = Open { root: Some(scratch.0.clone()), ..Open::default() };
+        let open = Open { root: Some(scratch.0.path().to_owned()), ..Open::default() };
         let ending = Arc::new(signin::Cancel::default());
         assert!(open.begin(1, carried(&scratch.sign_in("ending"), "acc-1", false), ending.clone()));
         ending.cancel();
@@ -5801,7 +5851,7 @@ mod tests {
         let scratch = Scratch::new("read-untaken");
         let dir = scratch.sign_in("read");
         std::fs::write(dir.join(".credentials.json"), "{}").unwrap();
-        let open = Open { root: Some(scratch.0.clone()), ..Open::default() };
+        let open = Open { root: Some(scratch.0.path().to_owned()), ..Open::default() };
         assert!(open.begin(1, carried(&dir, "acc-1", true), Arc::default()));
         let _ = open.freeze();
         assert!(open.handed_over("h6").is_empty(), "waited for, with nothing to end it");
@@ -5816,7 +5866,7 @@ mod tests {
     #[test]
     fn a_copy_that_handed_over_waits_for_what_it_ends() {
         let scratch = Scratch::new("finish");
-        let open = Arc::new(Open { root: Some(scratch.0.clone()), ..Open::default() });
+        let open = Arc::new(Open { root: Some(scratch.0.path().to_owned()), ..Open::default() });
         assert!(open.begin(1, carried(&scratch.sign_in("ending"), "acc-1", false), Arc::default()));
         let none = std::sync::Weak::<Shared>::new();
         let o = open.clone();
@@ -5846,7 +5896,7 @@ mod tests {
         let dir = scratch.sign_in("unreadable");
         let (proxy, rx) = listening();
         let mut hub = a_hub(proxy);
-        hub.resume_beneath(vec![carried(&dir, "acc-1", true)], scratch.0.clone(), None);
+        hub.resume_beneath(vec![carried(&dir, "acc-1", true)], scratch.0.path().to_owned(), None);
         let said = rx.recv_timeout(Duration::from_secs(10)).expect("nothing said").downcast::<Msg>().unwrap();
         let Msg::SignedIn(read) = *said else { panic!("not a sign-in read") };
         assert!(read.found.is_err());
@@ -5867,7 +5917,7 @@ mod tests {
             let (proxy, _rx) = listening();
             let mut hub = a_hub(proxy);
             let c = Carried { until_ms, ..carried(&dir, "acc-1", false) };
-            hub.resume_beneath(vec![c], scratch.0.clone(), None);
+            hub.resume_beneath(vec![c], scratch.0.path().to_owned(), None);
             let until = hub.waiting.as_ref().expect("not waited for").until;
             assert!(until <= Instant::now() + SIGN_IN_WAIT, "{name}: waited past a sign-in's wait");
             for e in hub.open.in_play.lock().unwrap().entries.iter() {
@@ -5885,12 +5935,12 @@ mod tests {
     fn nothing_is_let_go_while_a_hand_over_is_under_way() {
         let scratch = Scratch::new("frozen");
         let (before, saved) = (scratch.sign_in("before"), scratch.sign_in("saved"));
-        let open = Open { root: Some(scratch.0.clone()), ..Open::default() };
+        let open = Open { root: Some(scratch.0.path().to_owned()), ..Open::default() };
         assert!(open.begin(1, carried(&before, "acc-1", false), Arc::default()));
         assert!(open.begin(2, carried(&saved, "acc-2", true), Arc::default()));
         let (state, _) = open.freeze();
         assert!(state.contains("olo-pool-signin-before") && state.contains("olo-pool-signin-saved"));
-        assert!(!open.begin(3, carried(&scratch.0.join("olo-pool-signin-later"), "acc-3", false), Arc::default()), "begun while handed over");
+        assert!(!open.begin(3, carried(&scratch.0.path().join("olo-pool-signin-later"), "acc-3", false), Arc::default()), "begun while handed over");
         open.let_go(2, &saved);
         assert!(saved.is_dir(), "let go while the copy may be reading it");
         // (Handed over at last: the copy's, left as it is.)
@@ -5899,7 +5949,7 @@ mod tests {
         open.thaw();
         assert_eq!(in_play(&open).iter().map(|e| e.0).collect::<Vec<_>>(), [1]);
         assert!(!saved.exists(), "what was let go meanwhile left in its folder");
-        assert!(open.begin(3, carried(&scratch.0.join("olo-pool-signin-later"), "acc-3", false), Arc::default()));
+        assert!(open.begin(3, carried(&scratch.0.path().join("olo-pool-signin-later"), "acc-3", false), Arc::default()));
         // Frozen for an upgrade in place whose exec failed (no thaw comes):
         // over once the freeze runs out, what was let go removed then
         // (Astra's second review, 2026-11-28, #31).
@@ -5909,7 +5959,7 @@ mod tests {
         open.let_go(4, &late);
         assert!(late.is_dir());
         open.in_play.lock().unwrap().frozen = Some(Instant::now());
-        assert!(open.begin(5, carried(&scratch.0.join("olo-pool-signin-later2"), "acc-5", false), Arc::default()), "still frozen after it ran out");
+        assert!(open.begin(5, carried(&scratch.0.path().join("olo-pool-signin-later2"), "acc-5", false), Arc::default()), "still frozen after it ran out");
         let t = Instant::now();
         while late.exists() {
             assert!(t.elapsed() < Duration::from_secs(10), "what was let go while frozen never removed");
@@ -5928,7 +5978,7 @@ mod tests {
         let theirs = elsewhere.sign_in("theirs");
         let (proxy, rx) = listening();
         let mut hub = a_hub(proxy);
-        hub.resume_beneath(vec![carried(&theirs, "acc-1", false)], scratch.0.clone(), None);
+        hub.resume_beneath(vec![carried(&theirs, "acc-1", false)], scratch.0.path().to_owned(), None);
         assert!(hub.waiting.is_some());
         let said = rx.recv_timeout(Duration::from_secs(10)).expect("nothing said").downcast::<Msg>().unwrap();
         let Msg::WaitEnded(token) = *said else { panic!("not the wait's end") };

@@ -78,8 +78,8 @@ pub const REFUSED_CALL_CAP: usize = 600;
 /// the files people send it are put for it to read. (Told only "never the daemon's", a
 /// Claude Code agent wouldn't open a long message there, 2026-12-08.) `lead`: whether it
 /// leads its project as it starts ([`ArmadaEngine::tree_owner`]), told [`PEERS_RULE`] too.
-pub fn agent_rules(state: &std::path::Path, agent_id: &str, lead: bool) -> String {
-    let rules = format!(
+pub fn agent_rules(state: &std::path::Path, agent_id: &str, cli: CliKind, lead: bool) -> String {
+    let mut rules = format!(
         "Rules for you, an agent Olo Agent Armada runs:\n\
          - You work in a project: what `oa` calls a tree, whose id is the TREE its commands take ($OLO_ARMADA_TREE). Projects are a person's to make.\n\
          - There is no sandbox: you run as the host's account and can do whatever it can.\n\
@@ -89,12 +89,19 @@ pub fn agent_rules(state: &std::path::Path, agent_id: &str, lead: bool) -> Strin
          - Your temporary folder is $TMPDIR, your own in the account's ~/tmp: put temporary files there, never in /tmp (memory) or /var/tmp (every account's). What is unused there for 30 days is removed.\n\
          - When your harness refuses something you need, tell your lead with `oa tell` (none: the person you work for, in words): exactly what was refused and why you need it; then wait.\n\
          - A subagent you start shares your `oa` connection, so keep `oa wait`, `oa inbox` and your lead loop in your own conversation.\n\
-         - Never look for another way round a refusal: no other command, script, tool or agent to do what was refused.",
+         - Never look for another way round a refusal: no other command, script, tool or agent to do what was refused. A command a refusal or `oa --help` names for what you may do is yours to use: that is no way round.",
         own = super::files::files_dir_in(state, agent_id).display(),
         pins = super::files::pins_dir_in(state, agent_id).display(),
         state = state.display()
     );
-    if lead { format!("{rules}\n{PEERS_RULE}") } else { rules }
+    if cli == CliKind::Codex {
+        rules.push_str("\n- Run long commands as jobs with `oa job run TREE NAME -- COMMAND`. Codex can end a command after a tool call returns while it is still running. If `oa job wait` exits 143, check `oa job show JOB_ID` before starting anything again. The job may still be running.");
+    }
+    if lead {
+        format!("{rules}\n{PEERS_RULE}\n- As the named project lead you can edit your own entry and your agents’ settings. Use `oa tree export TREE --toml`, edit the file and apply it with `oa tree create FILE`. See `oa --help` for what only a person can change.")
+    } else {
+        rules
+    }
 }
 /// What a project's lead is told with its rules, by every harness's road: another
 /// project's lead may write to it, and it to that one (`access::may_tell_across`), a peer
@@ -105,13 +112,13 @@ pub const PEERS_RULE: &str = "- A lead of another project may write to you, and 
 /// `additionalContext`. (Claude Code takes one, and keeps no more than
 /// [`super::deliver::HOOK_CONTEXT_MAX`] characters of it.)
 pub fn session_start_words(manifest: &olo_armada_proto::AgentManifest, state: &std::path::Path, agent_id: &str, lead: bool) -> String {
-    format!("{}\n\n{}", super::deliver::session_words(manifest), agent_rules(state, agent_id, lead))
+    format!("{}\n\n{}", super::deliver::session_words(manifest), agent_rules(state, agent_id, manifest.cli, lead))
 }
 /// An agent's rules as the daemon types them with what it first types into a run whose
 /// harness was given them no other way ([`ArmadaEngine::type_kept`]; a brief), under a line
 /// of their own.
-pub fn rules_given(state: &std::path::Path, agent_id: &str, lead: bool) -> String {
-    format!("{}, given with the first message of this run: they hold for all of it]\n{}", olo_armada_proto::OPENS_RULES, agent_rules(state, agent_id, lead))
+pub fn rules_given(state: &std::path::Path, agent: &StoredAgent, lead: bool) -> String {
+    format!("{}, given with the first message of this run: they hold for all of it]\n{}", olo_armada_proto::OPENS_RULES, agent_rules(state, &agent.agent_id, agent.manifest.cli, lead))
 }
 /// How many of an agent's latest requests are kept to match its boxes with.
 const ASKS_KEPT: usize = 8;
@@ -1043,11 +1050,11 @@ impl ArmadaEngine {
     /// ([`Self::rules_due_again`]). Never with a harness's own command ("/compact"), a
     /// command only as the first thing in its input, nor with the fixed line, whose run
     /// was told them as it began: their callers type those as they are.
-    pub(super) fn with_rules_due(&self, key: &(String, String), agent_id: &str, text: String) -> (String, bool) {
+    pub(super) fn with_rules_due(&self, key: &(String, String), agent: &StoredAgent, text: String) -> (String, bool) {
         if !self.with_run(key, |m| std::mem::take(&mut m.rules_due)) {
             return (text, false);
         }
-        (format!("{}\n\n{text}", rules_given(&self.state_dir, agent_id, self.is_handle_tree_lead(&key.0, &key.1))), true)
+        (format!("{}\n\n{text}", rules_given(&self.state_dir, agent, self.is_handle_tree_lead(&key.0, &key.1))), true)
     }
 
     /// The rules taken by [`Self::with_rules_due`] are due again in run `key`: what carried
@@ -1322,7 +1329,7 @@ mod tests {
             let said = session_start_words(&me, &state, id, lead);
             let units = said.encode_utf16().count();
             assert!(units <= super::super::deliver::HOOK_CONTEXT_MAX, "a session's start is told {units} UTF-16 units");
-            assert!(said.starts_with("[Olo Agent Armada] You are the agent ") && said.ends_with(&agent_rules(&state, id, lead)), "{said}");
+            assert!(said.starts_with("[Olo Agent Armada] You are the agent ") && said.ends_with(&agent_rules(&state, id, me.cli, lead)), "{said}");
         }
     }
 

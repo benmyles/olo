@@ -150,12 +150,18 @@ impl HostEntry {
         self.address.trim().eq_ignore_ascii_case("local")
     }
 
+    /// Only the default label of the local host belongs to Olo. A person
+    /// can also name a remote host “This Computer” or give this one a name.
+    pub fn is_this_computer(&self) -> bool {
+        self.is_local() && self.label == THIS_COMPUTER
+    }
+
     /// The host's name as shown: the local host's own default ([`THIS_COMPUTER`], ours) in the
     /// person's language, and any other as it is stored, never translated: a name the person
     /// gave. (A local host the person named "This Computer" by hand is shown in their
     /// language too: the same words, ours.)
     pub fn shown_label(&self) -> String {
-        if self.is_local() && self.label == THIS_COMPUTER { olo_kit::words::tr(THIS_COMPUTER).to_owned() } else { self.label.clone() }
+        if self.is_this_computer() { olo_kit::words::tr(THIS_COMPUTER).to_owned() } else { self.label.clone() }
     }
 
     /// Resolve effective SSH authentication method, honoring legacy `ssh_key_op_ref`.

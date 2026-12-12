@@ -67,6 +67,7 @@ pub enum Panel {
     // The apps' panes ([`Panel::APPS`]), with Rex and Terminal above:
     // each made of sections.
     Calendar,
+    Chrome,
     Doctor,
     Mail,
     Passwords,
@@ -103,6 +104,8 @@ pub enum Page {
     Terminal(terminal::Page),
     /// Tracker's own settings.
     Tracker,
+    /// Google Chrome's: which Chrome Olo starts.
+    Chrome,
     /// Integrations' tabs named, and no other (one alone: its page with
     /// no tab over it).
     Accounts(&'static [&'static str]),
@@ -126,6 +129,7 @@ impl Page {
             Page::Rex(_) => Panel::Rex,
             Page::Terminal(_) => Panel::Terminal,
             Page::Tracker => Panel::Tracker,
+            Page::Chrome => Panel::Chrome,
             Page::Accounts(_) => Panel::Integrations,
             Page::Ai(_) => Panel::Ai,
             Page::Passwords => Panel::Security,
@@ -143,6 +147,7 @@ impl Page {
             // (As wide as Default Apps beside it in its pane, so the
             // window is one width.)
             Page::Tracker => (Panel::DefaultApps.size().0, 222),
+            Page::Chrome => (Panel::DefaultApps.size().0, 222),
             Page::Accounts(tabs) => integrations::page_size(tabs),
             Page::Ai(parts) => ai::page_size(parts),
             Page::Passwords => security::PASSWORDS,
@@ -214,6 +219,7 @@ impl Page {
             Page::Rex(page) => rex::reset(page, settings, from, to_defaults),
             Page::Terminal(page) => terminal::reset(page, settings, from),
             Page::Tracker => settings.tracker = from.tracker.clone(),
+            Page::Chrome => settings.chrome = from.chrome.clone(),
             Page::Accounts(_) => {}
             Page::Ai(parts) => ai::reset(parts, settings, from),
             Page::Passwords => settings.security.passwords = from.security.passwords.clone(),
@@ -260,6 +266,7 @@ impl Panel {
     pub const APPS: &[Panel] = &[
         Panel::Screens,
         Panel::Calendar,
+        Panel::Chrome,
         Panel::Mail,
         Panel::Doctor,
         Panel::Rex,
@@ -299,6 +306,7 @@ impl Panel {
             section("GitHub", "integrations", Accounts(&["GitHub"])),
         ];
         const TRACKER: &[Section] = &[section("Windows", "tracker", Page::Tracker), section("Default Apps", "default-apps", Whole(Panel::DefaultApps))];
+        const CHROME: &[Section] = &[section("General", "google-chrome", Page::Chrome), section("Default Apps", "default-apps", Whole(Panel::DefaultApps))];
         const MAIL: &[Section] = &[section("Accounts", "integrations", Accounts(&["Google", "Fastmail"])), section("Assistant", "ai", Ai(&[ai::Part::Mail]))];
         const CALENDAR: &[Section] = &[section("Accounts", "integrations", Accounts(&["Google", "Fastmail", "CalDAV"])), section("Assistant", "ai", Ai(&[ai::Part::Calendar]))];
         const TELEGRAM: &[Section] = &[section("Account", "integrations", Accounts(&["Telegram"])), section("Notifications", "notifications", Whole(Panel::Notifications))];
@@ -319,6 +327,7 @@ impl Panel {
             Panel::Rex => REX,
             Panel::Terminal => TERMINAL,
             Panel::Tracker => TRACKER,
+            Panel::Chrome => CHROME,
             Panel::Mail => MAIL,
             Panel::Calendar => CALENDAR,
             Panel::Telegram => TELEGRAM,
@@ -421,6 +430,7 @@ impl Panel {
             "token-pool" | "tokens" => Some(Panel::Pool),
             "agent-screens" | "screen-viewer" => Some(Panel::Screens),
             "olo-doctor" => Some(Panel::Doctor),
+            "google-chrome" | "olo-chrome" => Some(Panel::Chrome),
             "service" | "daemons" | "processes" => Some(Panel::Services),
             "theme" | "icons" | "icon-theme" => Some(Panel::Themes),
             "window" | "tiling" | "margins" | "gaps" | "windowing" | "windowing-mode" | "focus-mode" => Some(Panel::Windows),
@@ -462,6 +472,7 @@ impl Panel {
             Panel::Workspaces => "workspaces",
             Panel::About => "about",
             Panel::Calendar => "calendar",
+            Panel::Chrome => "chrome",
             Panel::Doctor => "doctor",
             Panel::Mail => "mail",
             Panel::Passwords => "passwords",
@@ -510,6 +521,7 @@ impl Panel {
             // (An app's pane by the app's name, as its menus and Deskbar
             // say it: `olo_xdg::apps::OUR_APPS`.)
             Panel::Calendar => "Calendar",
+            Panel::Chrome => "Google Chrome",
             Panel::Doctor => "Olo Doctor",
             Panel::Mail => "Mail",
             Panel::Passwords => "Passwords",
@@ -531,7 +543,7 @@ impl Panel {
             Panel::Deskbar | Panel::Notifications | Panel::Phone => olo_kit::tr!("{} Preferences", olo_kit::words::tr(self.title())).to_string(),
             // (Every app's pane: what its Preferences… opens.)
             pane if Panel::APPS.contains(&pane) => olo_kit::tr!("{} Preferences", olo_kit::words::tr(self.title())).to_string(),
-            _ => self.title().to_owned(),
+            _ => olo_kit::words::tr(self.title()).to_owned(),
         }
     }
 
@@ -572,6 +584,7 @@ impl Panel {
             Panel::About => "about",
             // (An app's pane has the app's icon.)
             Panel::Calendar => "calendar",
+            Panel::Chrome => "google-chrome",
             Panel::Doctor => "doctor",
             Panel::Mail => "mail",
             Panel::Passwords => "passwords",
@@ -592,6 +605,9 @@ impl Panel {
     pub fn least_width(self) -> Option<f32> {
         match self {
             Panel::Display | Panel::Backup => Some(480.0),
+            // Doctor puts a sidebar beside these two pages. Power's
+            // device labels wrap when the page has only its old width.
+            Panel::Power | Panel::Performance => Some(900.0),
             // (Its list over the chosen theme, on a screen under the
             // smallest: a fixed 824 points, it scrolled across.)
             Panel::Themes => Some(crate::themes::LEAST_WIDTH),
@@ -628,10 +644,9 @@ impl Panel {
             // Place, the widgets, and Applications beside the chosen widget's settings.
             Panel::Deskbar => (760, 684),
             // With its panel beside it: what it is, how Olo draws for it
-            // and why. As tall as the display's rows (`Fit`): at 520 at
-            // least, a display with fewer rows than the lint's left 30
-            // points empty at the window's foot.
-            Panel::Display => (940, 300),
+            // and why. Leave room for both columns after their translated
+            // labels, and let the height follow the display's rows.
+            Panel::Display => (1000, 300),
             // GitHub and Mail beside Telegram.
             Panel::Integrations => (900, 480),
             Panel::Keyboard => (520, 736),
@@ -645,12 +660,12 @@ impl Panel {
             Panel::Notifications => (868, 300),
             // Its Watchdog tab's thresholds two by two, each a pair of
             // sliders; as tall as its tallest tab, Disks.
-            Panel::Performance => (900, 662),
+            Panel::Performance => (900, 680),
             // How the phone stands, then what's told of beside where
             // codes go.
             Panel::Phone => (820, 464),
-            // Power follows its two forms and their disclosures.
-            Panel::Power => (900, 200),
+            // Leave room for translated controls beside the mode descriptions.
+            Panel::Power => (1040, 200),
             Panel::ScreenSaver => (500, 400),
             // Passwords' settings, security keys beside them.
             Panel::Security => (880, 440),
@@ -804,6 +819,7 @@ impl Panel {
             | Panel::Terminal
             | Panel::Tracker
             | Panel::Calendar
+            | Panel::Chrome
             | Panel::Doctor
             | Panel::Mail
             | Panel::Passwords
@@ -937,6 +953,7 @@ pub fn render(v: &mut PanelView, cx: &mut Cx<PanelView>) -> Element {
             (Page::Rex(page), State::Rex(st)) => rex::ui(&mut ui, page, st),
             (Page::Terminal(page), _) => terminal::ui(&mut ui, page),
             (Page::Tracker, _) => tracker::ui(&mut ui),
+            (Page::Chrome, _) => crate::chrome::ui(&mut ui),
             (Page::Accounts(tabs), State::Integrations(st)) => integrations::ui_of(&mut ui, st, tabs),
             (Page::Ai(parts), _) => ai::ui_of(&mut ui, parts),
             (Page::Passwords, State::Security(st)) => security::passwords_ui(&mut ui, st),

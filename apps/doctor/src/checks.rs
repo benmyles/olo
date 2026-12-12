@@ -27,7 +27,6 @@ pub const INPUT_RULE: &str = include_str!("../../../data/udev/95-olo-input.rules
 /// The Thunderbolt 5 ports' USB controller kept awake (`thunderbolt_usb2`).
 pub const THUNDERBOLT_USB_RULE: &str = include_str!("../../../data/udev/75-olo-thunderbolt-usb.rules");
 pub const DISPLAY_RULE: &str = include_str!("../../../data/udev/70-olo-displays.rules");
-pub const IDLE_GPU_RULE: &str = include_str!("../../../data/udev/72-olo-idle-gpu.rules");
 /// The login screen's entry (its Exec made absolute on install).
 const SESSION_ENTRY: &str = include_str!("../../../data/session/olo.desktop");
 
@@ -815,6 +814,12 @@ pub fn scan(roots: &Roots) -> Report {
     autosuspend(roots, rule_current, &mut r);
     display_rule(roots, &mut r);
     let pcis = pci_devices(&roots.fs);
+    let boot = olo_boot_gpu::started_on(&roots.fs.join("sys"));
+    let boot_pci = boot.as_ref().and_then(|choice| {
+        let marker = choice.boot?;
+        let pci = pcis.iter().find(|p| p.display() && choice.gpu.is(&p.dir))?;
+        Some((pci, marker))
+    });
     wifi(roots, &pcis, &mut r);
     bluetooth(roots, &pcis, &mut r);
     rtkit(roots, &mut r);
@@ -829,10 +834,10 @@ pub fn scan(roots: &Roots) -> Report {
     session_weight(roots, &mut r);
     session_groups(roots, &mut r);
     compositor_first(roots, &procs, &mut r);
-    idle_gpu(roots, &pcis, &mut r);
+    idle_gpu(roots, &pcis, boot_pci, &mut r);
     gpu_stuck(roots, &pcis, &mut r);
-    nvidia_console(roots, &pcis, &mut r);
-    gpu_driver(roots, &pcis, &mut r);
+    nvidia_console(roots, &pcis, boot_pci.map(|(p, _)| p), &mut r);
+    gpu_driver(roots, &pcis, boot_pci.map(|(p, _)| p), &mut r);
     graphics_swap(roots, &pcis, &mut r);
     graphics_pages(roots, &pcis, &mut r);
     memory_kept(roots, &procs, &mut r);
@@ -1137,19 +1142,27 @@ fn needed_packages(roots: &Roots, r: &mut Report) {
 /// Only on Fedora, where they'd be.
 fn package_services(roots: &Roots, r: &mut Report) {
     let fedora = read(&roots.fs.join("etc/os-release")).is_some_and(|t| t.lines().any(|l| l.trim() == "ID=fedora"));
-    let missing = (roots.package_services)();
-    if !fedora || missing.is_empty() {
+    if !fedora {
         return;
     }
-    let names = missing.join(" and ");
-    let (is, them, they_are) = if missing.len() == 1 { ("isn't", "it", "it is") } else { ("aren't", "them", "they are") };
+    let missing = (roots.package_services)();
+    let Some((last, others)) = missing.split_last() else { return };
+    // Keep the list in the English report. The window translates the whole
+    // sentence, including the word between the package names.
+    let detail = if others.is_empty() {
+        olo_kit::en!("Olo Doctor and OS Updates need {} to install software and updates. Olo Doctor uses Fedora’s dnf to install the missing packages.", last)
+    } else {
+        olo_kit::en!(
+            "Olo Doctor and OS Updates need {} and {} to install software and updates. Olo Doctor uses Fedora’s dnf to install the missing packages.",
+            others.join(", "),
+            last
+        )
+    };
     r.findings.push(Finding {
         id: "packages:services".into(),
         severity: Severity::Problem,
         title: "Software can't be installed here".into(),
-        detail: format!(
-            "{names} {is} installed (a minimal Fedora comes without {them}): Olo installs software and updates through {them}, so its fixes that install something, and OS Updates, can't until {they_are}. Installing {them} uses Fedora's own dnf, this once."
-        ),
+        detail,
         fix: Some(Fix { label: if missing.len() == 1 { "Install It" } else { "Install Them" }.into(), root: true, steps: vec![Step::InstallPackageServices] }),
     });
 }
@@ -1748,12 +1761,12 @@ fn input_rule(roots: &Roots, r: &mut Report) -> bool {
             steps.push(Step::WriteSysfs { path: PathBuf::from("/sys/bus/usb/devices").join(&d.port).join("power/control"), value: "on".into() });
         }
     }
-    let (title, verb) = if installed.is_some() || old { ("Olo's input rule is out of date", "updates") } else { ("Olo's input rule isn't installed", "installs") };
+    let title = if installed.is_some() || old { "Olo's input rule is out of date" } else { "Olo's input rule isn't installed" };
     r.findings.push(Finding {
         id: "rule:input".into(),
         severity: Severity::Problem,
         title: title.into(),
-        detail: format!("Without it, a USB mouse, keyboard or wireless receiver may be put to sleep after a pause and lose the first reports when the hand moves again (the pointer sits still for a moment). A security key that is a smart card too is put to sleep by the smart-card readers' own rule unless Olo's comes after it. The fix {verb} /etc/udev/rules.d/95-olo-input.rules and applies it to what is plugged in now."),
+        detail: "USB input devices can miss events as they wake up. The smart-card rule can also put some security keys to sleep. Install the Rule writes /etc/udev/rules.d/95-olo-input.rules and applies it to devices already connected.".into(),
         fix: Some(Fix { label: "Install the Rule".into(), root: true, steps }),
     });
     false
@@ -2942,9 +2955,7 @@ fn realtime(roots: &Roots, r: &mut Report) -> bool {
         id: "realtime".into(),
         severity: Severity::Problem,
         title: "Olo's threads can't be realtime without being ended at 200 ms".into(),
-        detail: format!(
-            "Under load, app_server's loop and input, the window with the keyboard and sound need to run before other programs' work. This account may not make threads realtime itself (its limit is {rtprio}), so the only way is rtkit, which ends a whole program whose realtime thread runs 200 ms without a pause, even when it's only busy (app_server was ended so, inside a graphics driver's wait). So Olo's threads stay at a raised priority, not realtime. The fix lets the account make them realtime itself, up to {most}, with no limit on how long they run: Olo ends a thread only if it's stuck for 30 s, with a report. It applies at your next login."
-        ),
+        detail: olo_kit::en!("This account’s realtime priority limit is {}. With rtkit, a program ends when its realtime thread runs for 200 ms without a pause. Allow Realtime raises the limit to {} at your next login so display, input and sound can run in realtime. Olo ends threads that stall for 30 s and reports them.", rtprio, most),
         fix: Some(Fix {
             label: "Allow Realtime".into(),
             root: true,
@@ -3671,8 +3682,9 @@ struct Pci {
     vendor: u16,
     /// Its driver's name, if one has it.
     driver: Option<String>,
-    /// The card the computer started on.
-    boot_vga: bool,
+    /// The secondary-device match, usable with a positive marker on another GPU.
+    secondary_match: Option<SecondaryGpuMatch>,
+    product: Option<u16>,
     power_control: Option<String>,
 }
 
@@ -3696,6 +3708,49 @@ impl Pci {
     }
 }
 
+/// The attribute a secondary GPU must match both now and at boot.
+#[derive(Clone, Copy)]
+enum SecondaryGpuMatch {
+    VgaZero,
+    Class(u32),
+}
+
+impl SecondaryGpuMatch {
+    fn read(dir: &Path, class: u32) -> Option<Self> {
+        // Linux exposes boot_vga only for the two VGA classes.
+        let candidate = match class >> 8 {
+            0x0300 | 0x0001 => {
+                if read(&dir.join("boot_vga"))?.trim() != "0" {
+                    return None;
+                }
+                Self::VgaZero
+            }
+            _ => Self::Class(class),
+        };
+        // A DRM boot marker on the device takes priority over its class
+        // or VGA flag. An unbound device has no DRM directory yet.
+        match std::fs::read_dir(dir.join("drm")) {
+            Ok(entries) => {
+                for entry in entries {
+                    if entry.ok()?.path().join("boot_display").try_exists().ok()? {
+                        return None;
+                    }
+                }
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => return None,
+        }
+        Some(candidate)
+    }
+
+    fn attribute(self) -> (&'static str, String) {
+        match self {
+            Self::VgaZero => ("boot_vga", "0".into()),
+            Self::Class(class) => ("class", format!("0x{class:06x}")),
+        }
+    }
+}
+
 fn pci_devices(fs: &Path) -> Vec<Pci> {
     let hex = |p: &Path| read(p).and_then(|s| u32::from_str_radix(s.trim().trim_start_matches("0x"), 16).ok());
     let mut out: Vec<Pci> = std::fs::read_dir(fs.join("sys/bus/pci/devices"))
@@ -3704,12 +3759,16 @@ fn pci_devices(fs: &Path) -> Vec<Pci> {
         .flatten()
         .filter_map(|e| {
             let dir = e.path();
+            let class = hex(&dir.join("class"))?;
+            let vendor = hex(&dir.join("vendor"))? as u16;
+            let display = class >> 16 == 0x03;
             Some(Pci {
                 address: e.file_name().to_string_lossy().into_owned(),
-                class: hex(&dir.join("class"))?,
-                vendor: hex(&dir.join("vendor"))? as u16,
+                class,
+                vendor,
                 driver: std::fs::read_link(dir.join("driver")).ok().and_then(|d| d.file_name().map(|n| n.to_string_lossy().into_owned())),
-                boot_vga: read(&dir.join("boot_vga")).is_some_and(|s| s.trim() == "1"),
+                secondary_match: (display && matches!(vendor, 0x10de | 0x1002)).then(|| SecondaryGpuMatch::read(&dir, class)).flatten(),
+                product: display.then(|| hex(&dir.join("device")).and_then(|n| u16::try_from(n).ok())).flatten(),
                 power_control: read(&dir.join("power/control")).map(|s| s.trim().to_owned()),
                 dir,
             })
@@ -3719,37 +3778,89 @@ fn pci_devices(fs: &Path) -> Vec<Pci> {
     out
 }
 
-/// A second graphics card (NVIDIA's, AMD's) kept powered while nothing
-/// uses it: runtime power management left off ("on"), as it is unless a
-/// driver or a rule turns it on. With no driver bound (nouveau failing on
-/// a new card) nothing ever does. (It wakes for a display wired to it,
-/// which it composes for: app_server draws each display with its own GPU.)
-fn idle_gpu(roots: &Roots, pcis: &[Pci], r: &mut Report) {
-    let second: Vec<&Pci> = pcis.iter().filter(|p| p.display() && !p.boot_vga && matches!(p.vendor, 0x10de | 0x1002)).collect();
+/// A PCI slot name from sysfs used in an installed rule.
+fn rule_pci_address(address: &str) -> Option<&str> {
+    let (domain, slot) = address.split_once(':')?;
+    let (bus, function) = slot.split_once(':')?;
+    let (device, function) = function.split_once('.')?;
+    let hex = |value: &str, count: usize| value.len() == count && value.bytes().all(|b| b.is_ascii_hexdigit());
+    ((4..=8).contains(&domain.len()) && domain.bytes().all(|b| b.is_ascii_hexdigit()) && hex(bus, 2) && hex(device, 2) && hex(function, 1)).then_some(address)
+}
+
+/// Apply the same list as the immediate fix. Wait for the boot GPU's
+/// DRM card, which also covers a PCI target with no driver. A target
+/// bound later can get the setting on its own DRM event.
+fn idle_gpu_rule(primary: &Pci, marker: olo_boot_gpu::BootMarker, second: &[&Pci]) -> Option<String> {
+    use std::fmt::Write as _;
+    let boot = rule_pci_address(&primary.address)?;
+    let proof = match marker {
+        olo_boot_gpu::BootMarker::Drm => format!(r#"TEST=="/sys/bus/pci/devices/{boot}/drm/*/boot_display""#),
+        olo_boot_gpu::BootMarker::Vga => format!(r#"ATTR{{[pci/{boot}]boot_vga}}=="1""#),
+    };
+    let event = r#"ACTION=="add|change", SUBSYSTEM=="drm", KERNEL=="card[0-9]*", KERNEL!="card*-*", SUBSYSTEMS=="pci""#;
+    let mut rules = String::from(concat!(
+        "# Olo Doctor adds a rule below for each verified secondary GPU. It lets\n",
+        "# the card sleep while unused if the same other GPU showed the boot\n",
+        "# display. The device matching these rules must not have boot_display.\n",
+    ));
+    for p in second {
+        let slot = rule_pci_address(&p.address)?;
+        let product = p.product?;
+        let vendor = p.vendor;
+        let (key, value) = p.secondary_match?.attribute();
+        let path = format!("/sys/bus/pci/devices/{slot}");
+        let target = format!(r#"TEST!="{path}/drm/*/boot_display", TEST=="{path}/power/control", ATTR{{[pci/{slot}]power/control}}="auto""#);
+        writeln!(
+            rules,
+            r#"{event}, KERNELS=="{boot}", {proof}, ATTR{{[pci/{slot}]vendor}}=="0x{vendor:04x}", ATTR{{[pci/{slot}]device}}=="0x{product:04x}", ATTR{{[pci/{slot}]{key}}}=="{value}", {target}"#
+        )
+        .expect("write to the rule string");
+        writeln!(rules, r#"{event}, KERNELS=="{slot}", {proof}, ATTRS{{vendor}}=="0x{vendor:04x}", ATTRS{{device}}=="0x{product:04x}", ATTRS{{{key}}}=="{value}", {target}"#)
+            .expect("write to the rule string");
+    }
+    Some(rules)
+}
+
+/// A second card kept powered while nothing uses it. A rendering
+/// preference doesn't tell us which card to change as root.
+fn idle_gpu(roots: &Roots, pcis: &[Pci], boot: Option<(&Pci, olo_boot_gpu::BootMarker)>, r: &mut Report) {
+    let Some((primary, marker)) = boot else { return };
+    let second: Vec<&Pci> = pcis.iter().filter(|p| p.address != primary.address && p.secondary_match.is_some() && p.power_control.is_some()).collect();
     if second.is_empty() {
         return;
     }
     let installed = std::fs::read_to_string(roots.fs.join(IDLE_GPU_RULE_PATH)).ok();
-    let awake: Vec<&&Pci> = second.iter().filter(|p| p.power_control.as_deref() == Some("on")).collect();
+    let rule = idle_gpu_rule(primary, marker, &second);
+    let awake: Vec<&Pci> = second.iter().copied().filter(|p| p.power_control.as_deref() == Some("on")).collect();
     let maker = second[0].maker();
-    if awake.is_empty() && installed.as_deref() == Some(IDLE_GPU_RULE) {
+    if awake.is_empty() && rule.as_ref().is_some_and(|rule| installed.as_ref() == Some(rule)) {
         r.fine.push(Fine { title: format!("The {maker} graphics card sleeps when unused"), detail: "Runtime power management is on for it (72-olo-idle-gpu.rules).".into() });
         return;
     }
-    let mut steps = vec![Step::WriteFile { path: PathBuf::from("/").join(IDLE_GPU_RULE_PATH), content: IDLE_GPU_RULE.into(), mode: 0o644 }];
+    if awake.is_empty() && rule.is_none() {
+        return;
+    }
+    let keeps = rule.is_some();
+    let mut steps: Vec<Step> = rule.into_iter().map(|content| Step::WriteFile { path: PathBuf::from("/").join(IDLE_GPU_RULE_PATH), content, mode: 0o644 }).collect();
     for p in &second {
         let control = p.dir.join("power/control");
         steps.push(Step::WriteSysfs { path: PathBuf::from("/").join(control.strip_prefix(&roots.fs).unwrap_or(&control)), value: "auto".into() });
     }
-    let unused = awake.iter().any(|p| p.driver.is_none());
+    let current = if awake.iter().any(|p| p.driver.is_none()) {
+        "No driver has it. Runtime power management is off, so the card stays powered."
+    } else if awake.is_empty() {
+        "The card can sleep now. Its rule needs updating for the next start."
+    } else {
+        "Runtime power management is off, so the card stays powered."
+    };
     r.findings.push(Finding {
         id: "gpu:idle".into(),
         severity: if awake.is_empty() { Severity::Advice } else { Severity::Problem },
         title: if awake.is_empty() { format!("The {maker} graphics card's sleep isn't kept at boot") } else { format!("The {maker} graphics card never sleeps") },
         detail: format!(
-            "{} so it draws power the whole time, warming the computer and running the battery down. Olo draws with the {} graphics. The fix lets it sleep while nothing uses it, now and at every start (/etc/udev/rules.d/72-olo-idle-gpu.rules); an app that wants it, or a display plugged into a port it drives, wakes it.",
-            if unused { "No driver has it, and its runtime power management is off," } else if awake.is_empty() { "It sleeps now, but nothing keeps that after a restart," } else { "Its runtime power management is off," },
-            pcis.iter().find(|p| p.display() && p.boot_vga).map_or("built-in", |p| p.maker()),
+            "{current} The computer started on the {} graphics. {} An app or display using the second card wakes it.",
+            primary.maker(),
+            if keeps { "The fix lets it sleep now and keeps the setting at startup while the same GPU shows the boot screen." } else { "The fix lets it sleep for this boot." },
         ),
         fix: Some(Fix { label: "Let It Sleep".into(), root: true, steps }),
     });
@@ -3850,7 +3961,7 @@ const NVIDIA_CONSOLE: &str = "# Olo Doctor: NVIDIA's display module takes no fra
 /// running module says decides the rest: no console (N), fine; the
 /// option kept since this start, fine, from the next; kept from before
 /// this start and still not in force, said, with where to look.
-fn nvidia_console(roots: &Roots, pcis: &[Pci], r: &mut Report) {
+fn nvidia_console(roots: &Roots, pcis: &[Pci], boot: Option<&Pci>, r: &mut Report) {
     let module = roots.fs.join("sys/module/nvidia_drm");
     let says = |name: &str| read(&module.join(name)).map(|s| s.trim().to_owned());
     if says("initstate").as_deref() != Some("live") || says("parameters/modeset").as_deref() != Some("Y") {
@@ -3911,9 +4022,11 @@ fn nvidia_console(roots: &Roots, pcis: &[Pci], r: &mut Report) {
         Ok(card)
     }
     let nvidias: Vec<&Pci> = pcis.iter().filter(|p| p.display() && p.vendor == 0x10de).collect();
-    let started_on_another = pcis.iter().any(|p| p.display() && p.vendor != 0x10de && p.boot_vga);
-    let all_without_display = nvidias.iter().all(|p| !p.boot_vga && p.driver.as_deref() == Some("nvidia") && no_connectors(p).unwrap_or(false));
-    let Some(card) = nvidias.first().filter(|_| started_on_another && all_without_display) else { return };
+    if boot.is_none_or(|p| p.vendor == 0x10de) {
+        return;
+    }
+    let all_without_display = nvidias.iter().all(|p| p.secondary_match.is_some() && p.driver.as_deref() == Some("nvidia") && no_connectors(p).unwrap_or(false));
+    let Some(card) = nvidias.first().filter(|_| all_without_display) else { return };
     r.findings.push(Finding {
         id: format!("gpu:console:{}", card.address),
         severity: Severity::Advice,
@@ -3933,7 +4046,7 @@ pub(crate) const CONSOLE_KEPT: (&str, &str, &str) = (
 
 /// A graphics card no driver has, when one tried (nouveau loaded and
 /// gone): a card newer than the kernel's driver knows.
-fn gpu_driver(roots: &Roots, pcis: &[Pci], r: &mut Report) {
+fn gpu_driver(roots: &Roots, pcis: &[Pci], boot: Option<&Pci>, r: &mut Report) {
     let nvidia: Vec<&Pci> = pcis.iter().filter(|p| p.display() && p.driver.is_none() && p.vendor == 0x10de).collect();
     if nvidia.is_empty() {
         return;
@@ -3947,7 +4060,7 @@ fn gpu_driver(roots: &Roots, pcis: &[Pci], r: &mut Report) {
     for p in nvidia {
         let tried = roots.fs.join("sys/module/nouveau").exists();
         let why = if tried { "Linux's own driver for it (nouveau) couldn't start it: the card is newer than the driver knows." } else { "No driver is installed for it." };
-        let drawn = pcis.iter().find(|x| x.display() && x.boot_vga).map_or("built-in", |x| x.maker());
+        let drawn = boot.map_or("built-in", Pci::maker);
         let uses = format!(
             "Olo and its apps run on the {drawn} graphics, so nothing is missing day to day; an app asking for the NVIDIA card (a game, CUDA) won't find it, nor will a display plugged into a port it drives."
         );
@@ -5832,26 +5945,29 @@ fn login_entry(roots: &Roots, r: &mut Report) {
 mod tests {
     use super::*;
 
-    /// A test's folder in /var/tmp, removed when it's dropped (the test
-    /// over, passed or not).
-    struct Scratch(PathBuf);
+    /// A private directory, removed when the test ends.
+    struct Scratch {
+        path: PathBuf,
+        _dir: tempfile::TempDir,
+    }
+
+    impl Scratch {
+        fn new(name: &str) -> Self {
+            let dir = tempfile::Builder::new().prefix(&format!("olo-doctor-{name}-")).tempdir().unwrap();
+            Self { path: dir.path().to_owned(), _dir: dir }
+        }
+    }
 
     impl std::ops::Deref for Scratch {
         type Target = PathBuf;
         fn deref(&self) -> &PathBuf {
-            &self.0
+            &self.path
         }
     }
 
     impl AsRef<Path> for Scratch {
         fn as_ref(&self) -> &Path {
-            &self.0
-        }
-    }
-
-    impl Drop for Scratch {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
+            &self.path
         }
     }
 
@@ -5915,8 +6031,7 @@ mod tests {
     /// receiver allowed to sleep, a Studio Display, no rules, a stale
     /// Deskbar.
     fn machine(name: &str) -> (Scratch, Roots) {
-        let fs = Scratch(PathBuf::from(format!("/var/tmp/olo-doctor-test-{}-{name}", std::process::id())));
-        let _ = std::fs::remove_dir_all(&fs);
+        let fs = Scratch::new(name);
         let w = |p: &str, c: &str| {
             let path = fs.join(p);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -6656,7 +6771,7 @@ mod tests {
             temp: TempFiles { session_env: env.map(|e| e.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect()), ..TempFiles::default() },
             ..machine("language-roots").1
         };
-        let at = |roots: Roots| Roots { fs: fs.0.clone(), ..roots };
+        let at = |roots: Roots| Roots { fs: fs.path.clone(), ..roots };
         // The computer's is set; Deskbar was started without, and gives
         // it to what it starts: fine (what's on demand not known).
         w("etc/locale.conf", b"LANG=\"en_GB.UTF-8\"\nLC_TIME=nl_NL.UTF-8\n");
@@ -7021,11 +7136,13 @@ mod tests {
         roots.package_services = Box::new(|| vec!["PackageKit", "dnf5daemon-server"]);
         let r = scan(&roots);
         let f = r.find("packages:services").expect("said");
-        assert!(f.detail.starts_with("PackageKit and dnf5daemon-server aren't installed"), "{}", f.detail);
+        assert!(f.detail.contains("PackageKit and dnf5daemon-server"), "{}", f.detail);
+        let shown = crate::app::curled(&f.detail);
+        assert!(shown.contains(&olo_kit::tr!("{} and {}", "PackageKit", "dnf5daemon-server")), "{shown}");
         assert_eq!(f.fix.as_ref().map(|x| (x.root, x.steps.clone())), Some((true, vec![Step::InstallPackageServices])));
         roots.package_services = Box::new(|| vec!["dnf5daemon-server"]);
         let f = scan(&roots).find("packages:services").cloned().expect("said");
-        assert!(f.detail.starts_with("dnf5daemon-server isn't installed"), "{}", f.detail);
+        assert!(f.detail.contains("dnf5daemon-server") && !f.detail.contains("PackageKit"), "{}", f.detail);
         std::fs::write(fs.join("etc/os-release"), "ID=debian\n").unwrap();
         assert!(scan(&roots).find("packages:services").is_none(), "Fedora only");
     }
@@ -7188,8 +7305,7 @@ mod tests {
     #[test]
     fn the_start_up_screen() {
         use olo_system::splash;
-        let fs = Scratch(PathBuf::from(format!("/var/tmp/olo-doctor-test-{}-splash", std::process::id())));
-        let _ = std::fs::remove_dir_all(&fs);
+        let fs = Scratch::new("splash");
         let w = |p: &str, c: &str| {
             let path = fs.join(p);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -7202,7 +7318,7 @@ mod tests {
         w("etc/plymouth/plymouthd.conf", "# Administrator customizations go in this file\n#[Daemon]\n#Theme=fade-in\n");
         w("home/me/.config/olo/app_server.json", r#"{"display":{"scale":1.5}}"#);
         let roots = Roots {
-            fs: fs.0.clone(),
+            fs: fs.path.clone(),
             bin: fs.join("home/me/.local/bin"),
             uid: 1000,
             scope: None,
@@ -7281,8 +7397,7 @@ mod tests {
     /// an upgrade brings a newer program, or another unit.
     #[test]
     fn the_start_up_chime() {
-        let fs = Scratch(PathBuf::from(format!("/var/tmp/olo-doctor-test-{}-chime", std::process::id())));
-        let _ = std::fs::remove_dir_all(&fs);
+        let fs = Scratch::new("chime");
         let w = |p: &str, c: &str| {
             let path = fs.join(p);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -7292,7 +7407,7 @@ mod tests {
         w("proc/asound/cards", " 0 [NVidia         ]: HDA-Intel - HDA NVidia\n");
         w("proc/asound/card0/pcm3p/info", "id: HDMI 0\n");
         let roots = Roots {
-            fs: fs.0.clone(),
+            fs: fs.path.clone(),
             bin: fs.join("home/me/.local/bin"),
             uid: 1000,
             scope: None,
@@ -8790,6 +8905,129 @@ mod tests {
     }
 
     #[test]
+    fn doctor_requires_boot_evidence_and_targets_the_same_gpu_at_startup() {
+        let (fs, roots) = machine("boot-gpu");
+        let sys = fs.join("sys");
+        let pci = sys.join("bus/pci/devices");
+        let drm = sys.join("class/drm");
+        std::fs::create_dir_all(&drm).unwrap();
+        let card = |slot: &str, name: &str, class: &str, vendor: &str, product: &str| {
+            let device = pci.join(slot);
+            let card = device.join("drm").join(name);
+            std::fs::create_dir_all(&card).unwrap();
+            std::fs::create_dir_all(device.join("power")).unwrap();
+            std::fs::write(device.join("power/control"), "on").unwrap();
+            std::fs::write(device.join("class"), class).unwrap();
+            std::fs::write(device.join("vendor"), vendor).unwrap();
+            std::fs::write(device.join("device"), product).unwrap();
+            std::os::unix::fs::symlink(&device, card.join("device")).unwrap();
+            std::os::unix::fs::symlink(&card, drm.join(name)).unwrap();
+        };
+        let (boot, second, other) = ("0000:02:00.0", "0000:01:00.0", "0000:03:00.0");
+        card(boot, "card1", "0x038000", "0x1002", "0x150e");
+        card(second, "card0", "0x030000", "0x10de", "0x2d55");
+        card(other, "card2", "0x030000", "0x1002", "0x1001");
+        std::fs::write(pci.join(second).join("boot_vga"), "0").unwrap();
+        std::os::unix::fs::symlink(sys.join("bus/pci/drivers/nvidia"), pci.join(second).join("driver")).unwrap();
+        let panel = drm.join("card1/card1-eDP-1");
+        std::fs::create_dir(&panel).unwrap();
+        std::fs::write(panel.join("status"), "connected").unwrap();
+        let module = sys.join("module/nvidia_drm");
+        std::fs::create_dir_all(module.join("parameters")).unwrap();
+        std::fs::write(module.join("initstate"), "live").unwrap();
+        std::fs::write(module.join("parameters/modeset"), "Y").unwrap();
+        std::fs::write(module.join("parameters/fbdev"), "Y").unwrap();
+        let console_id = format!("gpu:console:{second}");
+
+        let old_rule = r#"ACTION=="add|bind", SUBSYSTEM=="pci", ATTR{vendor}=="0x1002", ATTR{class}=="0x03*", ATTR{boot_vga}!="1", TEST=="power/control", ATTR{power/control}="auto""#;
+        let installed = fs.join(IDLE_GPU_RULE_PATH);
+        std::fs::create_dir_all(installed.parent().unwrap()).unwrap();
+        std::fs::write(&installed, old_rule).unwrap();
+        let report = scan(&roots);
+        assert!(report.find("gpu:idle").is_none());
+        assert!(report.find(&console_id).is_none());
+        assert_eq!(std::fs::read_to_string(&installed).unwrap(), old_rule);
+
+        std::fs::write(drm.join("card1/boot_display"), "1").unwrap();
+        // A negative VGA flag on the DRM boot device cannot make it a target.
+        std::fs::write(pci.join(boot).join("boot_vga"), "0").unwrap();
+        let report = scan(&roots);
+        assert!(report.find(&console_id).is_some_and(|finding| finding.fix.is_some()));
+        let steps = &report.find("gpu:idle").unwrap().fix.as_ref().unwrap().steps;
+        let [Step::WriteFile { content, .. }, Step::WriteSysfs { path, value }] = steps.as_slice() else {
+            panic!("expected a rule and one immediate target, got {steps:?}");
+        };
+        assert_eq!(path, &PathBuf::from(format!("/sys/bus/pci/devices/{second}/power/control")));
+        assert_eq!(value, "auto");
+        let rules: Vec<_> = content.lines().filter(|line| line.starts_with("ACTION")).collect();
+        assert_eq!(rules.len(), 2);
+        for (line, event) in rules.into_iter().zip([boot, second]) {
+            assert!(line.contains(&format!("KERNELS==\"{event}\"")));
+            assert!(line.contains(&format!("TEST==\"/sys/bus/pci/devices/{boot}/drm/*/boot_display\"")));
+            assert!(line.contains(&format!("TEST!=\"/sys/bus/pci/devices/{second}/drm/*/boot_display\"")));
+            assert!(line.ends_with(&format!("ATTR{{[pci/{second}]power/control}}=\"auto\"")));
+            assert!(!line.contains(other));
+        }
+        assert_eq!(std::fs::read_to_string(pci.join(second).join("power/control")).unwrap(), "on");
+
+        std::fs::write(drm.join("card0/boot_display"), "1").unwrap();
+        let report = scan(&roots);
+        assert!(report.find("gpu:idle").is_none());
+        assert!(report.find(&console_id).is_none());
+    }
+
+    #[test]
+    fn a_non_vga_secondary_gets_the_same_live_and_saved_power_setting() {
+        let (fs, roots) = machine("non-vga-secondary");
+        let sys = fs.join("sys");
+        let pci = sys.join("bus/pci/devices");
+        let drm = sys.join("class/drm");
+        std::fs::create_dir_all(&drm).unwrap();
+        let (boot, second) = ("0000:00:02.0", "0000:01:00.0");
+        for (slot, name, vendor) in [(boot, "card0", "0x8086"), (second, "card1", "0x10de")] {
+            let device = pci.join(slot);
+            let card = device.join("drm").join(name);
+            std::fs::create_dir_all(&card).unwrap();
+            std::fs::create_dir_all(device.join("power")).unwrap();
+            std::fs::write(device.join("power/control"), "on").unwrap();
+            std::fs::write(device.join("vendor"), vendor).unwrap();
+            std::os::unix::fs::symlink(&device, card.join("device")).unwrap();
+            std::os::unix::fs::symlink(&card, drm.join(name)).unwrap();
+        }
+        std::fs::write(pci.join(boot).join("class"), "0x030000").unwrap();
+        std::fs::write(pci.join(boot).join("boot_vga"), "1").unwrap();
+        std::fs::write(pci.join(second).join("device"), "0x2d55").unwrap();
+
+        for class in ["0x030200", "0x038000"] {
+            std::fs::write(pci.join(second).join("class"), class).unwrap();
+            let report = scan(&roots);
+            let fix = report.find("gpu:idle").and_then(|f| f.fix.as_ref()).expect("Let It Sleep for a non-VGA secondary");
+            assert_eq!(fix.label, "Let It Sleep");
+            let [Step::WriteFile { path, content, .. }, Step::WriteSysfs { path: control, value }] = fix.steps.as_slice() else {
+                panic!("expected one rule and one immediate target, got {:?}", fix.steps);
+            };
+            assert_eq!(path, Path::new("/etc/udev/rules.d/72-olo-idle-gpu.rules"));
+            assert_eq!(control, &PathBuf::from(format!("/sys/bus/pci/devices/{second}/power/control")));
+            assert_eq!(value, "auto");
+            let rules: Vec<_> = content.lines().filter(|line| line.starts_with("ACTION")).collect();
+            assert_eq!(rules.len(), 2);
+            assert!(rules[0].contains(&format!("KERNELS==\"{boot}\"")));
+            assert!(rules[0].contains(&format!("ATTR{{[pci/{second}]class}}==\"{class}\"")));
+            assert!(rules[1].contains(&format!("KERNELS==\"{second}\"")));
+            assert!(rules[1].contains(&format!("ATTRS{{class}}==\"{class}\"")));
+            for line in rules {
+                assert!(line.contains(&format!("ATTR{{[pci/{boot}]boot_vga}}==\"1\"")));
+                assert!(line.contains(&format!("TEST!=\"/sys/bus/pci/devices/{second}/drm/*/boot_display\"")));
+                assert!(line.ends_with(&format!("ATTR{{[pci/{second}]power/control}}=\"auto\"")));
+            }
+        }
+        std::fs::write(drm.join("card1/boot_display"), "1").unwrap();
+        let report = scan(&roots);
+        assert!(report.find("gpu:idle").is_none());
+        assert_eq!(std::fs::read_to_string(pci.join(second).join("power/control")).unwrap(), "on");
+    }
+
+    #[test]
     fn thinkpad_graphics_and_sound() {
         let (fs, roots) = machine("thinkpad");
         let w = |p: &str, c: &str| {
@@ -8805,6 +9043,7 @@ mod tests {
         w(&format!("{pci}/0000:01:00.0/vendor"), "0x10de\n");
         w(&format!("{pci}/0000:01:00.0/boot_vga"), "0\n");
         w(&format!("{pci}/0000:01:00.0/power/control"), "on\n");
+        w(&format!("{pci}/0000:01:00.0/device"), "0x2d55\n");
         std::fs::create_dir_all(fs.join("sys/module/nouveau")).unwrap();
         w(&format!("{pci}/0000:00:1f.3/class"), "0x040100\n");
         w(&format!("{pci}/0000:00:1f.3/vendor"), "0x8086\n");
@@ -8817,16 +9056,16 @@ mod tests {
         let idle = r.find("gpu:idle").expect("the card kept awake");
         assert_eq!(idle.title, "The NVIDIA graphics card never sleeps");
         assert!(idle.detail.starts_with("No driver has it"), "{}", idle.detail);
-        assert!(idle.detail.contains("Olo draws with the Intel graphics"), "{}", idle.detail);
+        assert!(idle.detail.contains("The computer started on the Intel graphics"), "{}", idle.detail);
         let fix = idle.fix.as_ref().unwrap();
         assert!(fix.root);
-        assert_eq!(
-            fix.steps,
-            vec![
-                Step::WriteFile { path: "/etc/udev/rules.d/72-olo-idle-gpu.rules".into(), content: IDLE_GPU_RULE.into(), mode: 0o644 },
-                Step::WriteSysfs { path: "/sys/bus/pci/devices/0000:01:00.0/power/control".into(), value: "auto".into() },
-            ]
-        );
+        let [Step::WriteFile { path, content, mode: 0o644 }, Step::WriteSysfs { path: control, value }] = fix.steps.as_slice() else {
+            panic!("expected a saved rule and one power setting");
+        };
+        assert_eq!(path, Path::new("/etc/udev/rules.d/72-olo-idle-gpu.rules"));
+        assert_eq!(control, Path::new("/sys/bus/pci/devices/0000:01:00.0/power/control"));
+        assert_eq!(value, "auto");
+        let rule = content.clone();
         // No PackageKit: what to do, said.
         let driver = r.find("gpu:driver:0000:01:00.0").expect("no driver");
         assert!(driver.detail.contains("nouveau") && driver.fix.is_none());
@@ -8847,7 +9086,7 @@ mod tests {
         assert!(sound.detail.contains("installs kernel, cirrus-audio-firmware; restart afterwards"), "{}", sound.detail);
         assert_eq!(sound.fix.as_ref().unwrap().steps, vec![Step::UpdatePackages { names: vec!["kernel".into(), "cirrus-audio-firmware".into()] }]);
         // Fixed: the rule there and the card allowed to sleep.
-        w("etc/udev/rules.d/72-olo-idle-gpu.rules", IDLE_GPU_RULE);
+        w("etc/udev/rules.d/72-olo-idle-gpu.rules", &rule);
         w(&format!("{pci}/0000:01:00.0/power/control"), "auto\n");
         // And a sound card made of the chips.
         std::fs::create_dir_all(fs.join("sys/class/sound/card1")).unwrap();
@@ -8947,6 +9186,9 @@ mod tests {
         };
         card("0000:00:02.0", "0x8086", "1", "xe", "card0");
         card("0000:01:00.0", "0x10de", "0", "nvidia", "card1");
+        w(&format!("{pci}/0000:01:00.0/class"), "0x030200\n");
+        std::fs::remove_file(fs.join(format!("{pci}/0000:01:00.0/boot_vga"))).unwrap();
+        let boot_marker = fs.join(format!("{pci}/0000:01:00.0/drm/card1/boot_display"));
         let id = "gpu:console:0000:01:00.0";
         // The module isn't loaded: nothing to say.
         assert!(scan(&roots).find(id).is_none());
@@ -8965,6 +9207,11 @@ mod tests {
         assert_eq!((fix.label.as_str(), fix.root), ("Turn Off the Console", true));
         assert_eq!(fix.steps, vec![Step::WriteFile { path: "/etc/modprobe.d/olo-nvidia-console.conf".into(), content: NVIDIA_CONSOLE.into(), mode: 0o644 }]);
         assert!(NVIDIA_CONSOLE.lines().any(|l| l == "options nvidia_drm fbdev=0"));
+        // Protect a card that declares its own boot marker, even when
+        // its DRM class link has not appeared in the inventory yet.
+        std::fs::write(&boot_marker, "1").unwrap();
+        assert!(scan(&roots).find(id).is_none());
+        std::fs::remove_file(&boot_marker).unwrap();
         // Not on what isn't known for certain. The module on its way
         // out (its cards' DRM devices go first: as on 2026-11-20):
         w("sys/module/nvidia_drm/initstate", "going\n");

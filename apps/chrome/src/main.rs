@@ -1,10 +1,13 @@
-//! olo-chrome: Google Chrome in Olo's applications. When Chrome is
-//! installed it starts it, with the arguments it was given; when it isn't,
-//! it offers to download it from Google (install.rs), shows the download
-//! (which can be cancelled) and starts Chrome once it's in. New profiles
-//! get Olo's title bar and the system's colours (prefs.rs). With a Chrome
-//! already running on the profile, the link is handed to it directly
-//! (singleton.rs), with no second Chrome started.
+//! olo-chrome: Google Chrome in Olo's applications. When Olo has its own
+//! copy of Chrome it starts it, with the arguments it was given; when it
+//! hasn't, it offers to download it from Google (install.rs), shows the
+//! download (which can be cancelled) and starts Chrome once it's in. With
+//! Chrome installed on the computer too (Google's package, in
+//! /opt/google/chrome), it offers that one beside the download and keeps
+//! the choice in Olo's settings (Preferences ▸ Google Chrome). New
+//! profiles get Olo's title bar and the system's colours (prefs.rs). With
+//! a Chrome already running on the profile, the link is handed to it
+//! directly (singleton.rs), with no second Chrome started.
 
 mod choose;
 mod codes;
@@ -19,7 +22,7 @@ mod slack;
 
 use std::{
     os::unix::process::CommandExt,
-    path::Path,
+    path::{Path, PathBuf},
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -31,16 +34,35 @@ use olo_kit::{
     ClickEvent, Cx, Element, FocusHandle, InteractiveElement as _, KeyDownEvent, ParentElement as _, Styled as _, View, WindowOptions, div,
     instance::{self, Launch},
     metrics as m, px,
-    widgets::{ALERT_WIDTH, AlertFrame, Button, StatusBar, StringView, alert_height, button_row, paragraph},
+    widgets::{AlertFrame, Button, StatusBar, StringView, alert_height, alert_width, button_row, paragraph},
 };
 
 const APP_ID: &str = "olo.chrome";
 
-const OFFER: &str = "Google Chrome isn't on this computer yet.\n\nOlo can download it from Google and keep it in your home folder, \
+const OFFER: &str = "Google Chrome isn’t on this computer yet.\n\nOlo can download it from Google and keep it in your home folder, \
                      with nothing else to install.";
+
+/// The offer's buttons: Cancel, and Download (the default).
+const OFFER_BUTTONS: &[&str] = &["Cancel", "Download"];
+
+/// The offer with Chrome installed on the computer, and its buttons.
+const OFFER_ON_COMPUTER: &str = "Google Chrome is installed on this computer, but Olo has no copy of its own.\n\n\
+                                 Olo can start the installed Chrome, which your system keeps up to date, or download its own \
+                                 from Google into your home folder. Olo Passwords works only in Olo’s own copy.";
+const ON_COMPUTER_BUTTONS: &[&str] = &["Cancel", "Download Olo’s Own", "Use Installed Chrome"];
+const SAVING_CHOICE: &str = "Saving which Chrome to start…";
+const CHOICE_NOT_SAVED: &str = "Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.";
+const CHROME_NOT_STARTED: &str = "Olo saved your choice but couldn’t start the installed Chrome.";
+
+enum ChoiceFailure {
+    Save,
+    Launch,
+}
 
 enum State {
     Offer,
+    SavingChoice,
+    ChoiceFailed(ChoiceFailure),
     Working(Progress),
     Failed(String),
 }
@@ -49,8 +71,11 @@ enum State {
 enum Msg {
     /// How the download is going (from its thread).
     Progress(Progress),
-    /// The offer's or the failure's buttons: Cancel (0) or the default.
+    /// The offer's or the failure's buttons: Cancel (0), the download (1),
+    /// or the Chrome installed on the computer (2).
     Choose(usize),
+    /// The installed Chrome started, or the reason the worker stopped.
+    ChoiceFinished(Result<(), ChoiceFailure>),
     /// The download's Cancel.
     Stop,
 }
@@ -59,6 +84,8 @@ enum Msg {
 /// how it's going by the download's thread.
 struct Installer {
     args: Vec<String>,
+    /// The Chrome installed on the computer, offered beside the download.
+    on_computer: Option<PathBuf>,
     state: State,
     cancel: Arc<AtomicBool>,
     /// The window's keyboard (Return and Escape are the alert's).
@@ -81,15 +108,44 @@ impl Installer {
         cx.invalidate();
     }
 
-    /// The offer's or the failure's buttons: Cancel quits, the other
-    /// (the default) starts the download.
+    /// The offer's or the failure's buttons: Cancel quits, Download (or
+    /// Try Again) starts the download, Use Installed Chrome keeps that
+    /// choice (on a thread: app_server is asked) and then starts it.
     fn choose(&mut self, i: usize, cx: &mut Cx<Self>) {
-        if i == 0 {
-            self.stop();
-            olo_kit::quit();
-        } else {
-            self.start(cx);
+        match (&self.state, i) {
+            (State::SavingChoice | State::Working(_), _) => {}
+            (_, 0) => {
+                self.stop();
+                olo_kit::quit();
+            }
+            (State::Offer | State::ChoiceFailed(ChoiceFailure::Save), 2) | (State::ChoiceFailed(ChoiceFailure::Launch), 1) => {
+                let Some(chrome) = &self.on_computer else { return };
+                let (chrome, args) = (chrome.clone(), self.args.clone());
+                self.state = State::SavingChoice;
+                cx.invalidate();
+                let to = cx.messenger();
+                std::thread::Builder::new()
+                    .name("keep-choice".into())
+                    .spawn(move || {
+                        let result = keep_choice().and_then(|()| {
+                            start_chrome(&chrome, &args, false).map_err(|e| {
+                                tracing::warn!("could not start Chrome: {e}");
+                                ChoiceFailure::Launch
+                            })
+                        });
+                        to.send(Msg::ChoiceFinished(result));
+                    })
+                    .expect("thread");
+            }
+            (_, 1) => self.start(cx),
+            _ => {}
         }
+    }
+
+    /// The button Return presses: Use Installed Chrome where it's offered,
+    /// else Download (or Try Again).
+    fn default_choice(&self) -> usize {
+        if matches!(self.state, State::Offer | State::ChoiceFailed(ChoiceFailure::Save)) && self.on_computer.is_some() { 2 } else { 1 }
     }
 
     fn stop(&self) {
@@ -103,10 +159,12 @@ impl View for Installer {
 
     fn message(&mut self, message: Msg, cx: &mut Cx<Self>) {
         match message {
-            Msg::Progress(Progress::Done(chrome)) => {
-                start_chrome(&chrome, &self.args);
-                olo_kit::quit();
-            }
+            Msg::Progress(Progress::Done(chrome)) => match start_chrome(&chrome, &self.args, true) {
+                Ok(()) => olo_kit::quit(),
+                Err(e) => self.state = State::Failed(e.to_string()),
+            },
+            Msg::ChoiceFinished(Ok(())) => olo_kit::quit(),
+            Msg::ChoiceFinished(Err(why)) => self.state = State::ChoiceFailed(why),
             // Back where it started, to offer again.
             Msg::Progress(Progress::Cancelled) => self.state = State::Offer,
             Msg::Progress(Progress::Failed(why)) => self.state = State::Failed(why),
@@ -124,17 +182,23 @@ impl View for Installer {
 
     fn body(&mut self, cx: &mut Cx<Self>) -> Element {
         self.focus.focus_if_none(cx);
-        let alert_buttons = |labels: [&'static str; 2], cx: &Cx<Self>| {
+        // (The last is the default.)
+        let alert_buttons = |labels: &[&'static str], cx: &Cx<Self>| {
             let mut row = button_row();
-            for (i, label) in labels.into_iter().enumerate() {
-                row = row.child(Button::new(label).default(i == 1).on_click(cx.msg_with(move |_: &ClickEvent| Msg::Choose(i))));
+            let enabled = !matches!(self.state, State::SavingChoice);
+            for (i, label) in labels.iter().enumerate() {
+                row = row.child(Button::new(*label).enabled(enabled).default(enabled && i + 1 == labels.len()).on_click(cx.msg_with(move |_: &ClickEvent| Msg::Choose(i))));
             }
             row
         };
         let frame = AlertFrame::new("installer");
         let content = match &self.state {
-            State::Offer => frame.child(paragraph(OFFER)).child(div().flex_1()).child(alert_buttons(["Cancel", "Download"], cx)),
-            State::Failed(why) => frame.child(paragraph(format!("Google Chrome couldn't be installed.\n\n{why}"))).child(div().flex_1()).child(alert_buttons(["Cancel", "Try Again"], cx)),
+            State::Offer if self.on_computer.is_some() => frame.child(paragraph(OFFER_ON_COMPUTER)).child(div().flex_1()).child(alert_buttons(ON_COMPUTER_BUTTONS, cx)),
+            State::Offer => frame.child(paragraph(OFFER)).child(div().flex_1()).child(alert_buttons(OFFER_BUTTONS, cx)),
+            State::SavingChoice => frame.child(paragraph(SAVING_CHOICE)).child(div().flex_1()).child(alert_buttons(ON_COMPUTER_BUTTONS, cx)),
+            State::ChoiceFailed(ChoiceFailure::Save) => frame.child(paragraph(CHOICE_NOT_SAVED)).child(div().flex_1()).child(alert_buttons(ON_COMPUTER_BUTTONS, cx)),
+            State::ChoiceFailed(ChoiceFailure::Launch) => frame.child(paragraph(CHROME_NOT_STARTED)).child(div().flex_1()).child(alert_buttons(&["Cancel", "Try Again"], cx)),
+            State::Failed(why) => frame.child(paragraph(format!("Google Chrome couldn't be installed.\n\n{why}"))).child(div().flex_1()).child(alert_buttons(&["Cancel", "Try Again"], cx)),
             State::Working(progress) => {
                 let (title, fraction, amount, version) = match progress {
                     Progress::Downloading { version, got, total } => {
@@ -159,11 +223,10 @@ impl View for Installer {
                 if e.keystroke.modifiers.modified() {
                     return;
                 }
-                let offering = !matches!(a.state, State::Working(_));
                 match e.keystroke.key.as_str() {
-                    "enter" if offering => a.choose(1, cx),
-                    "escape" if offering => a.choose(0, cx),
-                    "escape" => a.stop(),
+                    "enter" => a.choose(a.default_choice(), cx),
+                    "escape" if matches!(a.state, State::Working(_)) => a.stop(),
+                    "escape" => a.choose(0, cx),
                     _ => return,
                 }
                 cx.stop_propagation();
@@ -253,27 +316,45 @@ fn chrome_command(chrome: &Path, args: &[String], token: Option<&str>) -> std::p
 }
 
 /// Profile folder `dir` made ready for `chrome`: Olo's defaults (an
-/// agent screen's too) and Passwords in it (the extension and its host).
-fn set_up_profile(chrome: &Path, dir: &Path) {
-    prefs::apply(dir, on_screen());
-    if let (Ok(exe), Some(install)) = (std::env::current_exe(), chrome.parent().and_then(|d| d.canonicalize().ok()))
+/// agent screen's too) and, in Olo's own copy (`own`), Passwords (the
+/// extension and its host). The Chrome installed on the computer has no
+/// Passwords (its install folder, where Olo lists the extension, is
+/// root's), so it keeps its own password saving (`prefs::apply`).
+fn set_up_profile(chrome: &Path, dir: &Path, own: bool) {
+    prefs::apply(dir, on_screen(), own);
+    if own
+        && let (Ok(exe), Some(install)) = (std::env::current_exe(), chrome.parent().and_then(|d| d.canonicalize().ok()))
         && let Err(e) = extension::set_up(&install::root(), &install, dir, &exe)
     {
         eprintln!("olo-chrome: couldn't set up Passwords in Chrome: {e}");
     }
 }
 
+/// The person's choice of the Chrome installed on the computer, kept in
+/// Olo's settings (`chrome.use_installed`, which Preferences ▸ Google
+/// Chrome changes) for every start after this one.
+fn keep_choice() -> Result<(), ChoiceFailure> {
+    use olo_protocol::{Client, Reply, Request};
+    let reply = Client::connect().and_then(|client| client.answers_within(std::time::Duration::from_secs(5)).request(&Request::SetChromeChoice { use_installed: true }));
+    match reply {
+        Ok(Reply::Ok) => Ok(()),
+        Err(e) => {
+            tracing::warn!("could not save Chrome choice: {e}");
+            Err(ChoiceFailure::Save)
+        }
+        _ => Err(ChoiceFailure::Save),
+    }
+}
+
 /// Start Chrome on its own (it outlives us), its profile set up first
-/// (the first start after it's installed).
-fn start_chrome(chrome: &Path, args: &[String]) {
+/// (the first start after it's installed or chosen).
+fn start_chrome(chrome: &Path, args: &[String], own: bool) -> std::io::Result<()> {
     if let Some(dir) = prefs::user_data_dir(args) {
-        set_up_profile(chrome, &dir);
+        set_up_profile(chrome, &dir, own);
     }
     let mut cmd = chrome_command(chrome, args, activation_token().as_deref());
     cmd.process_group(0);
-    if let Err(e) = cmd.spawn() {
-        tracing::warn!("couldn't start Chrome: {e}");
-    }
+    cmd.spawn().map(|_| ())
 }
 
 /// `olo-chrome --olo-install`: Chrome downloaded from Google and put in
@@ -330,22 +411,31 @@ fn main() {
     if args.first().map(String::as_str) == Some("--olo-install") {
         std::process::exit(install_quietly());
     }
-    if let Some(chrome) = install::installed() {
+    // Once a day, a newer copy of Olo's own is fetched in the background
+    // (it is used from the next start on).
+    if args.first().map(String::as_str) == Some("--olo-update") {
+        if install::installed().is_some() {
+            install::update_quietly();
+        }
+        return;
+    }
+    // The one installed on the computer where the person chose it (the
+    // settings asked only where there is one).
+    let on_computer = install::on_computer();
+    let use_installed = on_computer.is_some() && olo_kit_base::settings::current().is_some_and(|s| s.chrome.use_installed);
+    if let Some((chrome, own)) = install::chosen(use_installed) {
         // Its icons and entry (an install from before, or another place
-        // this program now lives in).
-        if let Ok(exe) = std::env::current_exe()
+        // this program now lives in). The installed Chrome's are the
+        // system's (and an entry of the person's own isn't written over).
+        if own
+            && let Ok(exe) = std::env::current_exe()
             && !install::entry_is_current(&exe)
             && let Some(dir) = chrome.parent()
         {
             let _ = install::set_up(&dir.canonicalize().unwrap_or_else(|_| dir.to_owned()));
         }
-        // Once a day, a newer Chrome is fetched in the background (it is
-        // used from the next start on).
-        if args.first().map(String::as_str) == Some("--olo-update") {
-            install::update_quietly();
-            return;
-        }
-        if install::update_due()
+        if own
+            && install::update_due()
             && let Ok(exe) = std::env::current_exe()
         {
             let _ = std::process::Command::new(exe).arg("--olo-update").stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).process_group(0).spawn();
@@ -409,7 +499,7 @@ fn main() {
             }
         }
         if let Some(dir) = dir {
-            set_up_profile(&chrome, &dir);
+            set_up_profile(&chrome, &dir, own);
         }
         let e = chrome_command(&chrome, &args, token.as_deref()).exec();
         eprintln!("olo-chrome: couldn't start {}: {e}", chrome.display());
@@ -420,9 +510,16 @@ fn main() {
     }
     olo_kit::run(APP_ID, move |app| {
         instance::listen(APP_ID, olo_kit::proxy());
-        let h = alert_height(OFFER, ALERT_WIDTH) + 8.0;
-        let window = olo_kit::open_window(WindowOptions::new("Google Chrome", ALERT_WIDTH, h).min_size(ALERT_WIDTH, h), move |_| Installer {
+        // (Measured in the person's language, its words being the ones
+        // shown; as wide as the buttons need, three of them with Chrome
+        // installed on the computer.)
+        let (offer, buttons) = if on_computer.is_some() { (OFFER_ON_COMPUTER, ON_COMPUTER_BUTTONS) } else { (OFFER, OFFER_BUTTONS) };
+        let labels: Vec<_> = buttons.iter().map(|b| olo_kit::words::of(*b)).collect();
+        let w = alert_width(&labels.iter().map(|l| l.as_ref()).collect::<Vec<&str>>());
+        let h = alert_height(&olo_kit::words::of(offer), w) + 8.0;
+        let window = olo_kit::open_window(WindowOptions::new("Google Chrome", w, h).min_size(w, h), move |_| Installer {
             args,
+            on_computer,
             state: State::Offer,
             cancel: Arc::new(AtomicBool::new(false)),
             focus: FocusHandle::new(),

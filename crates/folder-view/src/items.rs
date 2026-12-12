@@ -324,6 +324,7 @@ pub fn layout_item(cell: Bounds<Pixels>, label: &str, look: Look, link: bool) ->
 #[allow(clippy::too_many_arguments)]
 pub fn paint_item(window: &mut Painter, l: &ItemLayout, icon: &str, small: Option<&crate::thumbs::Thumb>, selected: bool, desktop: bool, label: bool, broken: bool, p: &Palette) {
     agent::record(window, agent::Node { role: "ListItem", name: Some(l.name.clone()), bounds: l.hit(), enabled: true, clickable: true, selected: Some(selected), ..Default::default() });
+    olo_kit::dnd::prepare_picture(icon, f32::from(l.icon.size.width), window.scale_factor());
     if let Some(small) = small {
         // The picture itself (a video's frame), small: at its own size,
         // a texture pixel a device pixel; a tiny one whole times that,
@@ -663,11 +664,11 @@ fn text_type(o: &DropOffer) -> Option<&'static str> {
 /// ⌥ to copy anyway, the secondary button to ask; the Trash takes files
 /// only, and moves them. Text becomes a clipping file. Returns whether it
 /// would be taken (None: refused; to highlight `dir`).
-pub fn take_drop(cx: &WindowCx, o: &DropOffer, dir: &Path) -> Option<DropAccept> {
+pub fn take_drop(o: &DropOffer, dir: &Path) -> Option<DropAccept> {
     use std::os::unix::fs::MetadataExt;
     let trash = dir == fs::trash_files();
     let target = if trash { DropTarget::Trash } else { DropTarget::Folder(dir.to_owned()) };
-    let accept = |mime: &str, action: DragAction| Some(DropAccept { target: target.name(), mime: mime.to_owned(), action });
+    let accept = |mime: &str, action: DragAction| Some(DropAccept { target: target.name(), mime: mime.to_owned(), action, allow_copy: !trash && o.copy && action == DragAction::Move });
     if o.has("text/uri-list") {
         let action = if o.has(ASK_TYPE) && o.ask && !trash {
             DragAction::Ask
@@ -678,7 +679,7 @@ pub fn take_drop(cx: &WindowCx, o: &DropOffer, dir: &Path) -> Option<DropAccept>
             DragAction::Move
         } else {
             let same_fs = if let Some(rp) = fs::rex_path(dir) { o.has(&remote_host_type(&rp.host)) } else { std::fs::metadata(dir).is_ok_and(|m| o.has(&device_type(m.dev()))) };
-            let copy = cx.modifiers().alt || !same_fs || !o.move_;
+            let copy = !same_fs || !o.move_;
             // Only our own drags move: another program might delete what
             // it gave us once told it moved.
             if copy || !o.from_us {
@@ -710,12 +711,12 @@ pub fn take_drop(cx: &WindowCx, o: &DropOffer, dir: &Path) -> Option<DropAccept>
 /// (`over`: its index, entry, and whether it's selected; it takes things
 /// if it's a folder not itself dragged), else the folder. How it would
 /// be taken (None: refused), and the item it would go on.
-pub fn item_drop(cx: &WindowCx, view: u64, o: &DropOffer, over: Option<(usize, &Entry, bool)>, here: Option<&Path>) -> (Option<DropAccept>, Option<usize>) {
-    item_drop_with(cx, view, o, over, here, false)
+pub fn item_drop(view: u64, o: &DropOffer, over: Option<(usize, &Entry, bool)>, here: Option<&Path>) -> (Option<DropAccept>, Option<usize>) {
+    item_drop_with(view, o, over, here, false)
 }
 
-pub(crate) fn item_drop_with(cx: &WindowCx, view: u64, o: &DropOffer, over: Option<(usize, &Entry, bool)>, here: Option<&Path>, copy_only: bool) -> (Option<DropAccept>, Option<usize>) {
-    let take = |dir: &Path| if copy_only { incoming_copy(o, dir) } else { take_drop(cx, o, dir) };
+pub(crate) fn item_drop_with(view: u64, o: &DropOffer, over: Option<(usize, &Entry, bool)>, here: Option<&Path>, copy_only: bool) -> (Option<DropAccept>, Option<usize>) {
+    let take = |dir: &Path| if copy_only { incoming_copy(o, dir) } else { take_drop(o, dir) };
     let from_here = from_view(view);
     if let Some((i, e, selected)) = over
         && e.is_dir
@@ -737,7 +738,7 @@ pub(crate) fn incoming_copy(offer: &DropOffer, dir: &Path) -> Option<DropAccept>
         return None;
     }
     let mime = offer.types.iter().find(|t| t.as_str() == "text/uri-list").or_else(|| offer.types.iter().find(|t| olo_kit::dropped::named_file(t).is_some()))?;
-    Some(DropAccept { target: DropTarget::Folder(dir.to_owned()).name(), mime: mime.clone(), action: DragAction::Copy })
+    Some(DropAccept { target: DropTarget::Folder(dir.to_owned()).name(), mime: mime.clone(), action: DragAction::Copy, allow_copy: false })
 }
 
 /// Outlines `r` (a view, a column) as taking what's dragged over it: a

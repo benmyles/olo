@@ -696,9 +696,25 @@ impl PtySession {
         Some(InputScreen { text, cursor: term.active_cursor(), stamp })
     }
 
+    /// Has the program read all input queued at its end of the PTY?
+    /// If we cannot see the queue, we cannot confirm a read.
+    pub fn input_drained(&self) -> bool {
+        let Some(peer) = crate::job::open_peer(self.pty.master.as_raw_fd()) else { return false };
+        let mut waiting: libc::c_int = 0;
+        // SAFETY: FIONREAD writes an int through the supplied pointer.
+        let result = unsafe { libc::ioctl(peer.as_raw_fd(), libc::FIONREAD, &mut waiting) };
+        result == 0 && waiting == 0
+    }
+
     /// Write a key only while the screen and the person's input match the observation.
     pub fn write_seen_key(&self, key: &PtyKey, stamp: InputScreenStamp) -> io::Result<bool> {
         let Some(bytes) = self.pressed(key) else { return Ok(false) };
+        self.checked_input(bytes, InputCheck::Stamp(stamp))
+    }
+
+    /// Paste without Return only while the observed screen and human input still match.
+    pub fn paste_seen(&self, text: &str, stamp: InputScreenStamp) -> io::Result<bool> {
+        let bytes = if self.input_modes().2 { format!("\x1b[200~{text}\x1b[201~").into_bytes() } else { text.as_bytes().to_vec() };
         self.checked_input(bytes, InputCheck::Stamp(stamp))
     }
 
@@ -1242,7 +1258,7 @@ fn broadcast(subs: &Mutex<Vec<mpsc::Sender<PtyEvent>>>, ev: PtyEvent) {
 
 /// A process another thread asks the forking thread to start, and where its answer goes;
 /// none only wakes that thread.
-type SpawnAsk = Option<(PtySpawnConfig, mpsc::Sender<Result<SpawnedPty, PtyError>>)>;
+type SpawnAsk = Option<Box<dyn FnOnce(&PtyManager) + Send>>;
 
 /// Registry of all live PTY sessions owned by `olo-armadad`, keyed by `(tree_id, handle)`.
 pub struct PtyManager {
@@ -1323,8 +1339,8 @@ impl PtyManager {
     /// ([`PtyManager::wake_forker`]); asleep in between.
     pub fn serve_spawns(&self) {
         let asked = self.asked.lock().unwrap_or_else(|e| e.into_inner());
-        while let Ok(Some((cfg, answer))) = asked.recv() {
-            self.answer(&cfg, answer);
+        while let Ok(Some(start)) = asked.recv() {
+            start(self);
         }
     }
 
@@ -1356,8 +1372,8 @@ impl PtyManager {
     pub fn serve_spawns_within(&self, within: std::time::Duration) {
         let by = std::time::Instant::now() + within;
         let asked = self.asked.lock().unwrap_or_else(|e| e.into_inner());
-        while let Ok(Some((cfg, answer))) = asked.recv_timeout(by.saturating_duration_since(std::time::Instant::now())) {
-            self.answer(&cfg, answer);
+        while let Ok(Some(start)) = asked.recv_timeout(by.saturating_duration_since(std::time::Instant::now())) {
+            start(self);
         }
     }
 
@@ -1397,12 +1413,28 @@ impl PtyManager {
             Some(forker) if *forker != std::thread::current().id() => {
                 let gone = || PtyError::Io(io::Error::other("the daemon isn't starting processes now"));
                 let (answer, answered) = mpsc::channel();
-                self.asks.send(Some((cfg.clone(), answer))).map_err(|_| gone())?;
+                let cfg = cfg.clone();
+                self.asks.send(Some(Box::new(move |manager| manager.answer(&cfg, answer)))).map_err(|_| gone())?;
                 let pty = answered.recv().map_err(|_| gone())??;
                 Ok((pty, Some(Untabled(self))))
             }
             _ => SpawnedPty::spawn(cfg).map(|pty| (pty, None)),
         }
+    }
+
+    /// Start an agent's job without a terminal on the same thread as
+    /// its agent. The init's parent-death signal follows that thread
+    /// across exec. The job runner owns its start gate and waits for it.
+    pub fn spawn_job_command(&self, mut cmd: std::process::Command) -> io::Result<std::process::Child> {
+        if self.forker.get().is_none_or(|id| *id == std::thread::current().id()) {
+            return cmd.spawn();
+        }
+        let gone = || io::Error::other("the daemon isn't starting processes now");
+        let (answer, answered) = mpsc::channel();
+        self.asks.send(Some(Box::new(move |_| {
+            let _ = answer.send(cmd.spawn());
+        }))).map_err(|_| gone())?;
+        answered.recv().map_err(|_| gone())?
     }
 
     /// Job `job_id` of `tree_id` started on a terminal of its own (`crate::job`), by the
@@ -1692,6 +1724,33 @@ mod tests {
         sess.terminate(Duration::from_millis(300));
         assert_eq!(found, (false, 0, None), "an agent's lookup found a job's terminal");
         assert!(mgr.job_get("j1").is_some(), "the job runner's own lookup didn't find it");
+    }
+
+    /// An inherited listener can ask for a job before the main loop
+    /// starts. Even a reload already waiting behind it must let it start.
+    #[test]
+    fn a_job_queued_before_the_forker_serves_gets_its_answer() {
+        const HANG_GUARD: Duration = Duration::from_secs(75);
+        let mgr = Arc::new(PtyManager::new());
+        mgr.fork_on_this_thread();
+        let (done, answer) = mpsc::channel();
+        let client = {
+            let mgr = mgr.clone();
+            std::thread::spawn(move || {
+                let mut cmd = std::process::Command::new("/bin/sh");
+                cmd.args(["-c", "exit 17"]);
+                let result = mgr.spawn_job_command(cmd).and_then(|mut child| child.wait());
+                done.send(result).unwrap();
+            })
+        };
+        // Receive and put back the only request so we know it arrived
+        // before the wake and before the first call to serve_spawns.
+        let request = mgr.asked.lock().unwrap().recv_timeout(HANG_GUARD).unwrap();
+        mgr.asks.send(request).unwrap();
+        mgr.wake_forker();
+        mgr.serve_spawns();
+        assert_eq!(answer.recv_timeout(HANG_GUARD).unwrap().unwrap().code(), Some(17));
+        client.join().unwrap();
     }
 
     /// A hand-over waits till each terminal the forking thread started for another thread is

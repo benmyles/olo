@@ -244,7 +244,7 @@ impl State {
         let mut sev: Vec<(String, usize)> = severities.into_iter().collect();
         sev.sort_by_key(|(s, _)| words::severity_rank(s));
         for (s, n) in sev {
-            severity = severity.value(s.to_lowercase(), s, Some(n));
+            severity = severity.value(s.to_lowercase(), words::severity_label(&s).to_owned(), Some(n));
         }
         let mut repo = Facet::new("repo", tr("Repository")).any(tr("All Repositories")).multiple();
         let mut rs: Vec<(String, usize)> = repos.into_iter().collect();
@@ -266,11 +266,16 @@ impl State {
             return;
         }
         let names: Vec<String> = keys.iter().filter_map(|k| updates.updates.iter().find(|u| u.new.key() == *k)).map(|u| u.new.name.clone()).collect();
-        let what = match (op, names.as_slice()) {
-            (Op::Reinstall, [one]) => format!("Reinstall {one}"),
-            (Op::Reinstall, _) => format!("Reinstall {}", words::count(keys.len(), "package", "packages")),
-            (_, [one]) => format!("Update {one}"),
-            _ => format!("Update {}", words::count(keys.len(), "package", "packages")),
+        let title = match (op, names.as_slice()) {
+            (Op::Reinstall, [one]) => olo_kit::tr!("Reinstall {}", one),
+            (Op::Reinstall, _) => olo_kit::words::count(keys.len() as u64, "Reinstall 1 package", "Reinstall {n} packages"),
+            (_, [one]) => olo_kit::tr!("Update {}", one),
+            _ => olo_kit::words::count(keys.len() as u64, "Update 1 package", "Update {n} packages"),
+        };
+        let verb = if matches!(op, Op::Reinstall) { "Reinstall" } else { "Update" };
+        let comment = match names.as_slice() {
+            [one] => format!("{verb} {one}"),
+            _ => format!("{verb} {}", words::count(keys.len(), "package", "packages")),
         };
         // Asked for as dnf names what's installed (an update's new build
         // may be another architecture: `Update::upgrade_spec`).
@@ -282,7 +287,7 @@ impl State {
                 _ => k.clone(),
             })
             .collect();
-        review::open(Plan { title: what.clone(), ops: vec![(op, specs)], release: None, offline_only: false, comment: what }, cx.messenger());
+        review::open(Plan { title, ops: vec![(op, specs)], release: None, offline_only: false, comment }, cx.messenger());
     }
 }
 
@@ -295,7 +300,7 @@ fn cell_text(u: &Update, a: &HashMap<String, Advisory>, c: usize) -> String {
         4 => {
             let s = severity_of(u, a);
             let k = words::kind(u.kind(a));
-            if s.is_empty() { k.to_owned() } else { format!("{k} · {s}") }
+            if s.is_empty() { k.to_owned() } else { format!("{k} · {}", words::severity_label(s)) }
         }
         5 => u.new.repo_id.clone(),
         6 => dnf::size_words(u.new.download_size),
@@ -419,7 +424,7 @@ pub fn body(app: &mut OsUpdates, cx: &mut Cx<OsUpdates>) -> Element {
     // reviews, 2026-11-28.)
     let mut header = search::header(cx, &app.u.search, "updates", facets, width).min_field(240.0);
     if app.session.is_some() {
-        header = header.count(format!("{shown} of {total}"));
+        header = header.count(olo_kit::tr!("{} of {}", shown, total));
     }
     // Nothing read (yet, or it couldn't be): the list's place says why,
     // with a way to try again where it failed; no search or filters of
@@ -706,7 +711,7 @@ fn update_details(app: &mut OsUpdates, u: &Update, cx: &mut Cx<OsUpdates>) -> El
     tags = tags.child(Tag::new(words::kind(u.kind(a))));
     let sev = severity_of(u, a);
     if !sev.is_empty() {
-        tags = tags.child(Tag::new(sev.to_owned()));
+        tags = tags.child(Tag::new(olo_kit::SharedString::new(words::severity_label(sev))));
     }
     col = col.child(tags);
     col = col.child(heading("Versions"));
@@ -754,7 +759,7 @@ fn update_details(app: &mut OsUpdates, u: &Update, cx: &mut Cx<OsUpdates>) -> El
         }
         let kind = match words::severity(&adv.severity) {
             "" => words::kind(&adv.kind).to_owned(),
-            s => format!("{}, {s}", words::kind(&adv.kind)),
+            s => format!("{}, {}", words::kind(&adv.kind), words::severity_label(s)),
         };
         col = col.child(field("Kind", text(kind)));
         if adv.issued > 0 {

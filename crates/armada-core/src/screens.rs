@@ -578,13 +578,17 @@ impl ScreenManager {
             return Report::refused(Refusal::InvalidInput);
         }
         let pin = serde_json::json!({ "guard": guard, "actor": actor }).to_string();
-        match self.call_guarded_fill(ctx, &["fill-guarded", name, &pin], Some(secret)) {
+        let mut report = match self.call_guarded_fill(ctx, &["fill-guarded", name, &pin], Some(secret)) {
             Ok(report) => report,
             Err(report) => {
                 self.fill_end(ctx, name, guard);
                 report
             }
-        }
+        };
+        // Only the probe may return a field name. After the helper has
+        // read a secret, relay only the reason and the count.
+        report.focused_name = None;
+        report
     }
 
     /// Only known exit codes and typed replies cross the daemon boundary.

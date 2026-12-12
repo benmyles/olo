@@ -502,7 +502,9 @@ impl FolderWin {
             olo_kit::agent::Node { role: "ListItem", name: Some(e.name.clone().into()), bounds: r, enabled: true, clickable: true, selected: Some(selected), ..Default::default() },
         );
         let icon = Bounds { origin: point(r.left() + px(m::CELL_INSET), r.center().y - px(items::MINI / 2.0)), size: size(px(items::MINI), px(items::MINI)) };
-        icons::paint(g, icon, items::icon_of(e));
+        let name = items::icon_of(e);
+        olo_kit::dnd::prepare_picture(name, items::MINI, g.scale_factor());
+        icons::paint(g, icon, name);
         if crate::backups::backed_up(&e.path) {
             items::paint_mark(g, icon, e.label(), &p);
         }
@@ -721,14 +723,14 @@ impl FolderWin {
                 let r = (f32::from(at.y - g.top) / m::LIST_ROW).floor();
                 let (dir, entries, list) = self.column(k);
                 let over = (r >= 0.0).then_some(r as usize).and_then(|r| entries.get(r).map(|e| (r, e, list.selected.contains(&r))));
-                let (accept, on) = items::item_drop_with(cx, self.id, o, over, Some(dir), self.takes_file_copies());
+                let (accept, on) = items::item_drop_with(self.id, o, over, Some(dir), self.takes_file_copies());
                 (accept, on, k)
             }
             // Past the last column (the preview, or nothing): into its
             // folder.
             None => {
                 let last = self.column(n - 1).0.to_owned();
-                (items::item_drop_with(cx, self.id, o, None, Some(&last), self.takes_file_copies()).0, None, n)
+                (items::item_drop_with(self.id, o, None, Some(&last), self.takes_file_copies()).0, None, n)
             }
         };
         let spring_to = on.filter(|_| accept.is_some() && k < n).and_then(|i| self.column(k).1.get(i)).map(|e| e.path.clone());

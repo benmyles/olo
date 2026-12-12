@@ -58,52 +58,95 @@ pub struct Target {
     pub guard: String,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Report {
     pub confirmed: usize,
     pub reason: Option<Refusal>,
+    /// The name to try when a search missed and one editor has focus.
+    /// The caller sees it. History and the audit log keep the reason alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub focused_name: Option<String>,
 }
 
 impl Report {
     pub fn refused(reason: Refusal) -> Self {
-        Self { confirmed: 0, reason: Some(reason) }
+        Self { reason: Some(reason), ..Self::default() }
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Refusal {
-    FindRequired,
-    NoMatch,
-    Ambiguous,
-    FieldNotFocused,
-    WindowNotFocused,
-    FocusChanged,
-    KeyboardGrabbed,
-    PopupOpen,
-    Locked,
-    NoTextInput,
-    Unsupported,
-    InvalidInput,
-    DeliveryUnknown,
+macro_rules! refusals {
+    ($($(#[$attr:meta])* $reason:ident => $words:literal),+ $(,)?) => {
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+        #[serde(rename_all = "snake_case")]
+        pub enum Refusal {
+            $($(#[$attr])* $reason,)+
+        }
+
+        impl Refusal {
+            pub fn words(self) -> &'static str {
+                match self {
+                    $(Self::$reason => $words,)+
+                }
+            }
+
+            #[cfg(test)]
+            const ALL: &'static [Self] = &[$(Self::$reason),+];
+        }
+    };
 }
 
-impl Refusal {
-    pub fn words(self) -> &'static str {
-        match self {
-            Self::FindRequired => "Give --window ID and a field to find with --name, --role or --match.",
-            Self::NoMatch => "No shown editable field matches.",
-            Self::Ambiguous => "More than one field matches.",
-            Self::FieldNotFocused => "The matching field does not have the keyboard.",
-            Self::WindowNotFocused => "The chosen window does not have the keyboard.",
-            Self::FocusChanged => "The screen or keyboard focus changed. Check the field again.",
-            Self::KeyboardGrabbed => "Another input handler holds the keyboard.",
-            Self::PopupOpen => "Press Esc to close the pop-up, then fill again.",
-            Self::Locked => "The screen is locked.",
-            Self::NoTextInput => "The chosen window has no active Wayland text input.",
-            Self::Unsupported => "This host does not support guarded fills. Update Olo and Set Up Agent Screens again.",
-            Self::InvalidInput => "The fill needs valid text within its size limit.",
-            Self::DeliveryUnknown => "The screen stopped answering. The last character may have reached the window.",
+refusals! {
+    FindRequired => "Give --window ID and a field to find with --name, --role or --match.",
+    NoMatch => "No shown editable field matches.",
+    NoFocusedField => "Focus an editable text field on the Agent Screen, then check again.",
+    Ambiguous => "More than one field matches.",
+    MultipleWindows => "Close the app’s other windows on the Agent Screen, then check again.",
+    AccessibilityUnavailable => "The Agent Screen’s accessibility bus is unavailable. Restart the screen and try again.",
+    WindowUnidentified => "Could not identify the focused window in the app’s accessibility tree. Reopen the window and check again.",
+    FieldReadFailed => "Could not finish reading the app’s accessibility tree. Check the field again.",
+    FieldNotFocused => "The matching field does not have the keyboard.",
+    WindowNotFocused => "The chosen window does not have the keyboard.",
+    FocusChanged => "The screen or keyboard focus changed. Check the field again.",
+    KeyboardGrabbed => "Another input handler holds the keyboard.",
+    PopupOpen => "Press Esc to close the pop-up, then fill again.",
+    Locked => "The screen is locked.",
+    NoTextInput => "The chosen window has no active Wayland text input.",
+    Unsupported => "This host does not support guarded fills. Update Olo and Set Up Agent Screens again.",
+    InvalidInput => "The fill needs valid text within its size limit.",
+    DeliveryUnknown => "The screen stopped answering. The last character may have reached the window.",
+    #[serde(other)]
+    Unknown => "Check the focused field again.",
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{collections::HashMap, fs, path::Path};
+
+    #[test]
+    fn an_unknown_reason_still_refuses_the_fill() {
+        let report: Report = serde_json::from_str(r#"{"confirmed":0,"reason":"window_became_read_only"}"#).unwrap();
+        assert_eq!(report, Report::refused(Refusal::Unknown));
+    }
+
+    #[test]
+    fn every_refusal_is_translated_in_each_catalog() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/words");
+        let english = fs::read_to_string(dir.join("en.txt")).unwrap();
+        for reason in Refusal::ALL {
+            assert!(english.lines().any(|line| line == reason.words()), "en: missing {reason:?}");
+        }
+        for file in fs::read_dir(dir).unwrap() {
+            let path = file.unwrap().path();
+            if path.extension().and_then(|ext| ext.to_str()) != Some("txt") || path.ends_with("en.txt") {
+                continue;
+            }
+            let text = fs::read_to_string(&path).unwrap();
+            let translations: HashMap<_, _> = text.split("\n\n").filter_map(|block| block.split_once('\n')).collect();
+            for reason in Refusal::ALL {
+                let words = reason.words();
+                assert!(translations.get(words).is_some_and(|translation| !translation.trim().is_empty() && translation.trim() != words), "{}: missing translation for {reason:?}", path.display());
+            }
         }
     }
 }

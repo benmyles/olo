@@ -94,7 +94,7 @@ impl Chosen {
 /// verb counted together); none, the first kind's verb alone ("Fix").
 pub fn label(counts: &[(&Kind, usize)]) -> String {
     // (Kinds that share a verb are counted together, in the order met.)
-    let mut verbs: Vec<(&str, usize, Vec<&Kind>)> = Vec::new();
+    let mut verbs: Vec<(&'static str, usize, Vec<&Kind>)> = Vec::new();
     for &(kind, n) in counts.iter().filter(|(_, n)| *n > 0) {
         match verbs.iter_mut().find(|(v, ..)| *v == kind.verb) {
             Some((_, total, kinds)) => {
@@ -107,14 +107,26 @@ pub fn label(counts: &[(&Kind, usize)]) -> String {
         }
     }
     match &verbs[..] {
-        [] => counts.first().map_or("Do It", |(k, _)| k.verb).to_owned(),
-        [(verb, n, kinds)] if kinds.len() == 1 => format!("{verb} {n} {}", if *n == 1 { kinds[0].one } else { kinds[0].many }),
-        [(verb, n, _)] => format!("{verb} {n}"),
+        [] => crate::words::tr(counts.first().map_or("Do It", |(k, _)| k.verb)).to_owned(),
+        [(verb, n, kinds)] if kinds.len() == 1 => counted_label(verb, *n, Some(if *n == 1 { kinds[0].one } else { kinds[0].many })),
+        [(verb, n, _)] => counted_label(verb, *n, None),
         more => {
-            let parts: Vec<String> = more.iter().map(|(verb, n, _)| format!("{verb} {n}")).collect();
+            let parts: Vec<String> = more.iter().map(|(verb, n, _)| counted_label(verb, *n, None)).collect();
             let (last, rest) = parts.split_last().expect("two or more");
-            format!("{} and {last}", rest.join(", "))
+            crate::tr!("{} and {}", rest.join(", "), last)
         }
+    }
+}
+
+fn counted_label(verb: &'static str, count: usize, kind: Option<&'static str>) -> String {
+    let pattern = if kind.is_some() { format!("{verb} {{}} {{}}") } else { format!("{verb} {{}}") };
+    let translated = crate::words::lookup(&pattern);
+    let verb = crate::words::tr(verb);
+    match (translated, kind.map(crate::words::tr)) {
+        (Some(pattern), Some(kind)) => crate::words::fill(pattern, &[&count, &kind]),
+        (Some(pattern), None) => crate::words::fill(pattern, &[&count]),
+        (None, Some(kind)) => format!("{verb} {count} {kind}"),
+        (None, None) => format!("{verb} {count}"),
     }
 }
 

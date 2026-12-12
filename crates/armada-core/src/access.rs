@@ -64,10 +64,6 @@ fn flags_held_to(me: &StoredAgent, existing: Option<&StoredAgent>, cli: CliKind,
     )))
 }
 
-/// The most messages two projects' leads send each other, both ways, before a person writes
-/// to one of them again ([`ArmadaEngine::leads_talk_left`]): ten exchanges.
-pub const LEADS_TALK_MOST: usize = 20;
-
 fn refuse(why: impl Into<String>) -> Refusal {
     ("forbidden".into(), why.into())
 }
@@ -269,24 +265,119 @@ impl ArmadaEngine {
         }
     }
 
-    /// Whether lead `me` may send one more message to lead `to` of another project: two
-    /// leads answering each other for ever is held at [`LEADS_TALK_MOST`] messages between
-    /// them, both ways, since a person last wrote to either (counted in their inboxes as
-    /// kept, whole: [`crate::db::Db::messages_between_since_a_person`]; nothing else stored).
-    /// Between agents of one project nothing bounds it, as before.
-    pub(crate) fn leads_talk_left(&self, me: &StoredAgent, to: &StoredAgent) -> Result<(), Refusal> {
-        let (a, b) = ((me.manifest.tree_id.as_str(), me.manifest.handle.as_str()), (to.manifest.tree_id.as_str(), to.manifest.handle.as_str()));
-        let sent = self.db.messages_between_since_a_person(a, b).map_err(|e| ("db".to_owned(), e.to_string()))?;
-        if sent < LEADS_TALK_MOST {
+    pub(crate) fn is_project_owner(&self, me: &StoredAgent) -> bool {
+        me.manifest.cli != CliKind::Command
+            && !me.lineage.is_fork
+            && !me.lineage.read_only_fork
+            && self.db.get_tree(&me.manifest.tree_id).is_ok_and(|tree| tree.owner_role_handle.as_ref() == Some(&me.manifest.handle))
+    }
+
+    pub(crate) fn require_project_owner(&self, me: &StoredAgent, tree: &str) -> Result<(), Refusal> {
+        if tree == me.manifest.tree_id && self.is_project_owner(me) {
             return Ok(());
         }
-        Err((
-            "leads_talk_bound".into(),
-            format!(
-                "`{}/{}` and `{}/{}` have sent each other {sent} messages since a person last wrote to either: the next waits for a person’s message to one of you, so two leads can’t answer each other for ever. Tell the person you work for, in words, what you need from `{}`",
-                me.manifest.tree_id, me.manifest.handle, to.manifest.tree_id, to.manifest.handle, to.manifest.tree_id
-            ),
-        ))
+        Err(refuse(format!("Only the named lead of `{tree}` or a person can edit that project. Ask a person to create a project or choose its lead.")))
+    }
+
+    /// Check kinds even if the manifest has no agents using them yet.
+    pub(crate) fn check_lead_kind(&self, me: &StoredAgent, kind: &olo_armada_proto::KindTemplate, old: Option<&olo_armada_proto::KindTemplate>) -> Result<(), Refusal> {
+        let expanded = |kind: &olo_armada_proto::KindTemplate| {
+            let mut entry = olo_armada_proto::AgentManifest::minimal("", "", CliKind::Codex, "");
+            entry.apply_template(kind);
+            entry
+        };
+        let next = expanded(kind);
+        let prior = old.map(expanded).unwrap_or_else(|| olo_armada_proto::AgentManifest::minimal("", "", CliKind::Codex, ""));
+        if next.policy.account_mcp && !prior.policy.account_mcp
+            || (next.policy.kept_prompt == olo_armada_proto::KeptPrompt::Yes && prior.policy.kept_prompt != next.policy.kept_prompt)
+            || next.policy.sandbox != prior.policy.sandbox
+            || crate::harness::codex_sandbox_named(&next) != crate::harness::codex_sandbox_named(&prior)
+            || crate::harness::codex_sandbox_of(&next) != crate::harness::codex_sandbox_of(&prior)
+        {
+            return Err(refuse("Ask a person to change a kind’s sandbox, turn on account connectors or choose Yes for a reserved prompt."));
+        }
+        if next.policy.full_permissions && !me.manifest.policy.full_permissions && !prior.policy.full_permissions {
+            return Err(refuse("Ask a person to give this kind Full Permissions."));
+        }
+        if next.flags != prior.flags {
+            for cli in [CliKind::Claude, CliKind::Codex, CliKind::Antigravity, CliKind::Pi] {
+                flags_held_to(me, None, cli, &next.flags)?;
+            }
+        }
+        if let Some(why) = kind.env.keys().find_map(|name| crate::harness::env_name_refused(name)) {
+            return Err(refuse(why));
+        }
+        Ok(())
+    }
+
+    /// Check the effective entry after applying its kind. A new agent can inherit
+    /// the sandbox a person chose for the kind, but its maker cannot choose one.
+    pub(crate) fn check_agent_entry(&self, me: &StoredAgent, manifest: &mut olo_armada_proto::AgentManifest, named_sandbox: bool, from_tree: bool) -> Result<(), Refusal> {
+        let tree = &me.manifest.tree_id;
+        let handle = &me.manifest.handle;
+        let existing = match self.db.get_agent(tree, &manifest.handle) {
+            Ok(agent) => Some(agent),
+            Err(crate::db::DbError::NotFound(_)) => None,
+            Err(error) => return Err(error.refusal()),
+        };
+        let before = existing.as_ref().map(|agent| &agent.manifest);
+        if existing.is_some() && self.is_persons_terminal(tree, &manifest.handle) {
+            return Err(refuse(format!("`{}` is a person’s terminal. Ask that person to change it.", manifest.handle)));
+        }
+        if before.is_some_and(|old| old.cli != manifest.cli) {
+            return Err(refuse("Keep this agent’s current CLI. Change Harness or Model will handle the conversation handover in a future update."));
+        }
+        if manifest.handle == *handle {
+            self.require_project_owner(me, tree)?;
+            if manifest.cli == CliKind::Command || manifest.parent_handle != me.manifest.parent_handle {
+                return Err(refuse("Ask a person to change who leads the project. Keep the lead’s parent and agent role."));
+            }
+        } else {
+            if existing.is_some() && !self.may_act_on(me, &manifest.handle) {
+                return Err(refuse(format!("`{handle}` may not change `{}`. Ask a person.", manifest.handle)));
+            }
+            let lead = self.tree_owner(tree).as_ref() == Some(handle);
+            match &manifest.parent_handle {
+                Some(parent) if parent == handle || (lead && self.db.get_agent(tree, parent).is_ok()) || self.is_below(tree, parent, handle) => {}
+                None if lead && before.is_some_and(|old| old.parent_handle.is_none()) => {}
+                _ => return Err(refuse(format!("`{handle}` may make agents only below itself. Give the agent a parent in this project."))),
+            }
+        }
+        if let Some(why) = manifest.env.keys().find_map(|name| crate::harness::env_name_refused(name)) {
+            return Err(refuse(why));
+        }
+        flags_held_to(me, existing.as_ref(), manifest.cli, &manifest.flags)?;
+        if manifest.conversation_id.is_some() && manifest.conversation_id != before.and_then(|old| old.conversation_id.clone()) {
+            return Err(refuse("Ask a person to choose or import a conversation."));
+        }
+        if manifest.policy.allow_token_pool && before.is_some_and(|old| !old.policy.allow_token_pool) {
+            if from_tree {
+                return Err(refuse("Ask a person to turn on the Token Pool. You can turn it off."));
+            }
+            manifest.policy.allow_token_pool = false;
+        }
+        if manifest.policy.account_mcp && !before.is_some_and(|old| old.policy.account_mcp) {
+            if from_tree {
+                return Err(refuse("Ask a person to turn on account connectors. You can leave them off."));
+            }
+            manifest.policy.account_mcp = false;
+        }
+        if manifest.policy.kept_prompt == olo_armada_proto::KeptPrompt::Yes {
+            if from_tree && !before.is_some_and(|old| old.policy.kept_prompt == olo_armada_proto::KeptPrompt::Yes) {
+                return Err(refuse("Ask a person to choose Yes for a command Claude Code reserves for them. You can set No or Leave."));
+            }
+            manifest.policy.kept_prompt = before.map_or_else(Default::default, |old| old.policy.kept_prompt);
+        }
+        narrow_to_maker(manifest, me);
+        let changed = match before {
+            None => named_sandbox,
+            Some(old) => crate::harness::codex_sandbox_named(manifest) != crate::harness::codex_sandbox_named(old)
+                || (crate::harness::codex_sandbox_of(old).is_some() && crate::harness::codex_sandbox_of(manifest).is_none()),
+        };
+        if changed {
+            return Err(a_persons_sandbox(&manifest.handle, before.and_then(crate::harness::codex_sandbox_named).as_deref()));
+        }
+        Ok(())
     }
 
     /// Whether `who` may make request `req`; what it asks may be narrowed to what it may
@@ -325,59 +416,18 @@ impl ArmadaEngine {
                 }
                 own(tree_id.as_deref().unwrap_or_default())
             }
+            Request::TreeCreate { manifest } => self.require_project_owner(me, &manifest.tree_id),
+            Request::ProjectEdit { tree_id, .. } => self.require_project_owner(me, tree_id),
             Request::AgentUpsert { manifest, .. } => {
                 own(&manifest.tree_id)?;
-                // (A new agent is always below one: none an agent makes is a lead, or a
-                // tree's owner.)
-                let Some(parent) = manifest.parent_handle.clone() else { return Err(refuse("an agent can’t make an agent with no parent")) };
-                if !(parent == handle || (lead && self.db.get_agent(&tree, &parent).is_ok())) && !self.is_below(&tree, &parent, &handle) {
-                    return Err(refuse(format!("`{handle}` may make agents only below itself")));
-                }
-                // (A variable that is the daemon's to give each run is no entry's: what it
-                // sent, before its kind's, which is a person's.)
-                if let Some(why) = manifest.env.keys().find_map(|name| crate::harness::env_name_refused(name)) {
-                    return Err(refuse(why));
-                }
-                let mut connectors = false;
-                let existing = self.db.get_agent(&tree, &manifest.handle).ok();
-                flags_held_to(me, existing.as_ref(), manifest.cli, &manifest.flags)?;
-                if let Some(existing) = &existing {
-                    on(&existing.manifest.handle)?;
-                    if existing.manifest.handle == handle {
-                        return Err(refuse("an agent can’t change its own manifest"));
-                    }
-                    connectors = existing.manifest.policy.account_mcp;
-                }
-                // (Yes to a command its harness keeps for a person is a person's to choose:
-                // from an agent, what stood before stands, No for a new agent.)
-                if manifest.policy.kept_prompt == olo_armada_proto::KeptPrompt::Yes {
-                    manifest.policy.kept_prompt = existing.as_ref().map_or_else(Default::default, |e| e.manifest.policy.kept_prompt);
-                }
-                // (A Codex agent's sandbox is a person's choice, as having none is
-                // (codex-no-sandbox): an agent's request names none for a child it makes, which
-                // has what its kind gives (a kind is a person's). Of one that stands it changes
-                // nothing a person named (by its policy, its flags or another kind, set aside by
-                // Full Permissions or not), and sets none aside (by Full Permissions or Codex's
-                // bypass flag). Named again as it stands, or given back as a bypass is lifted,
-                // is no change. Judged as it would be stored: its kind applied, narrowed to its
-                // maker.)
-                let names = crate::harness::codex_sandbox_named(manifest);
-                let had = existing.as_ref().map(|e| (crate::harness::codex_sandbox_named(&e.manifest), crate::harness::codex_sandbox_of(&e.manifest)));
-                // (Its kind's whole first, then narrowed: narrowed first, its policy was no
-                // longer the default one, and its kind's was never applied.)
+                let sandbox = crate::harness::codex_sandbox_named(manifest);
+                // A lead can read its own entry. Never copy a kind’s private environment into it.
+                let own_env = (manifest.handle == handle).then(|| manifest.env.clone());
                 self.with_kind(manifest);
-                // (The account's connectors a person's switch alone: an agent may keep them off
-                // or turn them off, never on.)
-                manifest.policy.account_mcp &= connectors;
-                narrow_to_maker(manifest, me);
-                let changed = match &had {
-                    None => names.is_some(),
-                    Some((named, runs)) => crate::harness::codex_sandbox_named(manifest) != *named || (runs.is_some() && crate::harness::codex_sandbox_of(manifest).is_none()),
-                };
-                if changed {
-                    return Err(a_persons_sandbox(&manifest.handle, had.and_then(|(named, _)| named).as_deref()));
+                if let Some(env) = own_env {
+                    manifest.env = env;
                 }
-                Ok(())
+                self.check_agent_entry(me, manifest, sandbox.is_some(), false)
             }
             Request::AgentStart { tree_id, handle: h } | Request::AgentFork { tree_id, handle: h, .. } | Request::AgentRead { tree_id, handle: h, .. } => own(tree_id).and(on(h)),
             Request::AgentStop { tree_id, handle: h, .. } => own(tree_id).and(on(h)),
@@ -386,7 +436,7 @@ impl ArmadaEngine {
             Request::AgentAckDrain { tree_id, handle: h } | Request::AgentSetWaitState { tree_id, handle: h, .. } | Request::AgentSetStatusNote { tree_id, handle: h, .. } => own(tree_id).and(on(h)),
             Request::AgentSetAssist { tree_id, handle: h, full_permissions, account_mcp, .. } => {
                 own(tree_id).and(on(h))?;
-                if *h == handle {
+                if *h == handle && !self.is_project_owner(me) {
                     return Err(refuse("an agent can’t change its own assistance"));
                 }
                 // (Switching them on widens what an agent can do as the account, its Slack and
@@ -394,7 +444,7 @@ impl ArmadaEngine {
                 // included. Off is anyone's above it.)
                 if *account_mcp == Some(true) {
                     return Err(refuse(format!(
-                        "only a person switches on the account’s MCP connectors (Slack, Calendar and the like) for `{h}`: an agent can’t, a lead included. Off is yours to set: `--account-mcp off`"
+                        "Ask a person to switch on the account’s MCP connectors for `{h}`. You can switch them off with `--account-mcp off`."
                     )));
                 }
                 if full_permissions.is_some_and(|v| v && !me.manifest.policy.full_permissions) {
@@ -413,33 +463,42 @@ impl ArmadaEngine {
 
             Request::AgentSetAdvanced { tree_id, handle: h, allow_token_pool, kept_prompt, .. } => {
                 own(tree_id).and(on(h))?;
-                if *h == handle {
+                if *h == handle && !self.is_project_owner(me) {
                     return Err(refuse("an agent can’t change its own settings"));
                 }
                 // (Turned off by whoever may change it; on, by a person alone.)
                 if *allow_token_pool == Some(true) {
-                    return Err(refuse("letting an agent use the Token Pool is a person’s to do, not an agent’s: ask them"));
+                    return Err(refuse("Ask a person to turn on the Token Pool. You can turn it off."));
                 }
                 // (It lets through the one check Claude Code keeps in every mode, and the
                 // command can delete from `/`: a person's, as `--account-mcp on` is.)
                 if *kept_prompt == Some(olo_armada_proto::KeptPrompt::Yes) {
-                    return Err(refuse("answering Yes to a command Claude Code keeps for a person is a person’s to choose, not an agent’s: an agent may set No or Leave"));
+                    return Err(refuse("Ask a person to choose Yes for a command Claude Code reserves for them. You can set No or Leave."));
                 }
                 Ok(())
             }
-            // (What an entry holds for its next start, on one below it: never itself, and no
-            // more than it has. A variable that is the daemon's to give each run is refused for
-            // anyone, by the engine.)
+            // The named lead can edit its own entry. Denied tools stay denied.
             Request::AgentSetEntry { tree_id, handle: h, allow_tools, flags, .. } => {
                 own(tree_id).and(on(h))?;
-                if *h == handle {
+                if *h == handle && !self.is_project_owner(me) {
                     return Err(refuse("an agent can’t change its own entry"));
                 }
                 if let Some(tool) = allow_tools.iter().find(|t| me.manifest.policy.deny_tools.contains(t)) {
                     return Err(refuse(format!("`{handle}` is denied `{tool}` itself, so it can’t give it to `{h}`: a person can")));
                 }
                 match (flags, self.db.get_agent(tree_id, h)) {
-                    (Some(flags), Ok(existing)) => flags_held_to(me, Some(&existing), existing.manifest.cli, flags),
+                    (Some(flags), Ok(existing)) => {
+                        flags_held_to(me, Some(&existing), existing.manifest.cli, flags)?;
+                        let mut next = existing.manifest.clone();
+                        next.flags.clone_from(flags);
+                        let named = crate::harness::codex_sandbox_named(&existing.manifest);
+                        if crate::harness::codex_sandbox_named(&next) != named
+                            || (crate::harness::codex_sandbox_of(&existing.manifest).is_some() && crate::harness::codex_sandbox_of(&next).is_none())
+                        {
+                            return Err(a_persons_sandbox(h, named.as_deref()));
+                        }
+                        Ok(())
+                    }
                     _ => Ok(()),
                 }
             }
@@ -561,7 +620,7 @@ impl ArmadaEngine {
                 Ok(())
             }
             Request::JobCancel { job_id } | Request::JobWait { job_id, .. } => {
-                let job = self.db.get_job(job_id).ok().flatten().ok_or_else(|| refuse(format!("no job `{job_id}`")))?;
+                let job = self.db.get_job(job_id).map_err(|e| e.refusal())?.ok_or_else(|| refuse(crate::jobs::no_job(job_id)))?;
                 own(&job.tree_id)?;
                 let mine = job.requested_by.as_deref().is_some_and(|by| by == handle || self.is_below(&tree, by, &handle));
                 if matches!(req, Request::JobCancel { .. }) && !lead && !mine {
@@ -636,26 +695,26 @@ impl ArmadaEngine {
                 *screen_id = None;
                 Ok(())
             }
+            Request::VaultShare { .. } => Err(("vault_share_is_a_persons".into(), "Only people can change Vault sharing.".into())),
 
             // A person's alone: signing in, the pool, the skills, profiles and presence, the host's
             // folders, terminals' input, colours and what their programs copied, making trees
             // and handing them over, importing sessions from anywhere on the host, choosing the
             // conversation an agent resumes and reading the first words of each
             // (ARMADA-HOST-20), what people pasted into agents.
+            Request::ProjectCreate { .. } => Err(refuse("Ask a person to create a project. The named lead can rename or move its own project.")),
+            Request::TreeAdopt { .. } => Err(refuse("Ask a person to choose a different project lead.")),
+            Request::SessionList { .. } | Request::SessionUse { .. } | Request::SessionImport { .. } => Err(refuse("Ask a person to choose or import a conversation. Updating an agent’s entry keeps its conversation.")),
             Request::Hello { .. }
             | Request::PastedList { .. }
             | Request::PastedRemove { .. }
             | Request::FsList { .. }
-            | Request::TreeCreate { .. }
-            | Request::ProjectCreate { .. }
-            | Request::ProjectEdit { .. }
             | Request::PathLimitsRemove
             | Request::HostSyncRetry
+            | Request::VaultActivate
+            | Request::VaultImportPrivate(_)
+            | Request::VaultRemoveMany { .. }
             | Request::TempClean { .. }
-            | Request::TreeAdopt { .. }
-            | Request::SessionImport { .. }
-            | Request::SessionUse { .. }
-            | Request::SessionList { .. }
             | Request::MessageHistory { .. }
             | Request::ProfileGet { .. }
             | Request::ProfileSave { .. }
@@ -778,7 +837,7 @@ impl ArmadaEngine {
         match data {
             // (Its own project; to its lead, every other too with the lead it may write to, its
             // name and how many run there, never its folder or what needs a person there.)
-            ResponseData::Trees(trees) => {
+            ResponseData::Trees(trees) | ResponseData::Project { trees, .. } => {
                 let leads = trees.iter().any(|t| t.tree_id == tree && t.lead.as_deref() == Some(me.manifest.handle.as_str()));
                 trees.retain(|t| t.tree_id == tree || leads);
                 for other in trees.iter_mut().filter(|t| t.tree_id != tree) {
@@ -791,7 +850,7 @@ impl ArmadaEngine {
             ResponseData::TreeManifest(manifest) => {
                 // (Another's environment and brief are theirs, and a kind's environment may
                 // hold a provider's key: the daemon gives each what it is to have as it
-                // starts. An agent never writes a tree back, so nothing is lost by it.)
+                // starts. A lead’s writeback restores the omitted fields.)
                 for agent in &mut manifest.agents {
                     if agent.handle != me.manifest.handle {
                         agent.env.clear();

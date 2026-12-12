@@ -464,7 +464,7 @@ impl Session {
         });
         set_session_env(&display, &ipc_path);
         // Before anything that might use it.
-        let bus = own_bus.as_deref().and_then(own_bus::start);
+        let bus = own_bus.as_deref().and_then(|address| own_bus::start(address, &exe().with_file_name("olo-bus")));
         let _ = std::fs::write(runtime_dir().join(format!("olo-session-{display}.pid")), std::process::id().to_string());
         // Machine-readable, for tools/dev/tsession.
         println!("session: WAYLAND_DISPLAY={display} OLO_SOCKET={}", ipc_path.display());

@@ -396,7 +396,7 @@ fn a_presence_channel_over_ssh_is_the_bridges_person() {
     let mut app = bridge.stdin.take().unwrap();
     app.write_all(hello("sam", "sam@example.com", "Sam", None).as_bytes()).unwrap();
     let zoe = olo_armada_proto::UserIdentity { handle: "zoe".into(), email: "zoe@example.com".into(), display_name: "Zoe".into(), auth_level: olo_armada_proto::AuthLevel::LocalPeer { uid: 0 } };
-    let claimed = Presenting { user: Some(zoe), via: Some(PresenceVia::Local), replaces: Some(9), draws: Vec::new(), scoped_pty: true };
+    let claimed = Presenting { wire: olo_armada_proto::WIRE_LEVEL, user: Some(zoe), via: Some(PresenceVia::Local), replaces: Some(9), draws: Vec::new(), scoped_pty: true };
     writeln!(app, "{}", serde_json::to_string(&claimed).unwrap()).unwrap();
     let (mut held, _) = daemon.accept().unwrap();
     held.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
@@ -433,7 +433,7 @@ fn a_jobs_log_crosses_both_bridges_whole() {
     let dir = test_dir::TestDir::new("joblog-bridge");
     let sock = dir.join("d.sock");
     let daemon = std::os::unix::net::UnixListener::bind(&sock).unwrap();
-    let ask = JobLogAsk { job_id: "job-1".into(), tail_lines: Some(10), follow: false };
+    let ask = JobLogAsk { job_id: "job-1".into(), tail_lines: Some(10), follow: false, resume: None };
     let asked = format!("{JOB_LOG_HEADER} {}\n", serde_json::to_string(&ask).unwrap());
     const ANSWER: &[u8] = b"{\"job\":null,\"from\":7}\n\x1b[31mred\x1b[0m\r\nprogress 50%\rprogress 100%\nlast";
     // (The daemon: each road's connection, its first line, and the log answered.)

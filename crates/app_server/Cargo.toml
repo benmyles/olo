@@ -19,6 +19,7 @@ required-features = ["udev"]
 olo-crash.workspace = true
 olo-sync.workspace = true
 olo-system.workspace = true
+olo-boot-gpu.workspace = true
 # Which GPU's drivers a program is given (`gpu`: `egl_vendor`), and, in
 # tests, the kit's measures, which the boot splash's field keeps
 # (plymouth.rs).
@@ -83,6 +84,7 @@ debug = []
 profile-with-tracy-mem = []
 
 [dev-dependencies]
+tempfile = "3"
 # DRM modes made in tests (`keep_current_modes`' timings).
 drm-ffi = "0.9"
 # Runs touchpad.lua against scripted frames (touch_filter's tests).
@@ -90,4 +92,5 @@ mlua = { version = "0.10", features = ["lua54", "vendored"] }
 # examples/color_probe: a client tagging its window's colours.
 wayland-client = "0.31"
 wayland-protocols = { version = "0.32.13", features = ["client", "staging"] }
+# tests/zoom_refit and tests/deskbar_clear: a stand-in for Deskbar, a layer surface.
 wayland-protocols-wlr = { version = "0.3", features = ["client"] }

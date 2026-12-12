@@ -7946,7 +7946,7 @@ impl View for RexWindow {
             } else {
                 ["text/plain;charset=utf-8", "UTF8_STRING", "text/plain"].into_iter().find(|t| o.types.iter().any(|x| x == t))
             }?;
-            Some(DropAccept { target: "rex-pane".into(), mime: mime.into(), action: DragAction::Copy })
+            Some(DropAccept { target: "rex-pane".into(), mime: mime.into(), action: DragAction::Copy, allow_copy: false })
         });
         if self.dropping != accepted.is_some() {
             self.dropping = accepted.is_some();

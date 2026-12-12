@@ -369,6 +369,9 @@ Orologio a 24 ore
 5 years
 5 anni
 
+5-hour
+5 ore
+
 512 MB a screen
 512 MB per schermo
 
@@ -947,6 +950,9 @@ Aggiungi un account nelle Preferenze
 Add an account to the pool
 Aggiungi un account al pool
 
+Add items for yourself or share them with this project’s agents.
+Aggiungi elementi per te o condividili con gli agenti del progetto.
+
 Add lunch tomorrow at noon
 Aggiungi un pranzo domani a mezzogiorno
 
@@ -1015,6 +1021,9 @@ Regola dimensioni
 
 Adjust Size…
 Regola dimensioni…
+
+Admin SSH Key for This Computer
+Chiave SSH amministrativa per questo computer
 
 Admin SSH Key for {}
 Chiave SSH amministrativa per {}
@@ -1093,8 +1102,14 @@ Lo schermo agente “{}” attende un codice
 Agent Screens
 Schermi agente
 
+Agent Screens Aren’t Set Up on This Computer
+Gli schermi agente non sono configurati su questo computer
+
 Agent Screens Aren’t Set Up on {}
 Gli schermi agente non sono configurati su {}
+
+Agent Screens can use items shared with their project.
+Gli schermi agente possono usare gli elementi condivisi con il loro progetto.
 
 Agent Screens waiting for running screens to stop: {}. Running screens were not interrupted.
 Schermi agente attende la chiusura degli schermi attivi: {}. Nessuno schermo attivo è stato interrotto.
@@ -1299,6 +1314,9 @@ Usa NVIDIA anche a batteria se necessario
 
 Allow Once
 Consenti una volta
+
+Allow Realtime
+Consenti il tempo reale
 
 Allow Sleep
 Consenti stop
@@ -1860,6 +1878,15 @@ Armada non è riuscito a mettere da parte il file: non ha il permesso di scriver
 Armada couldn’t put the file aside: the system wouldn’t move it.
 Armada non è riuscito a mettere da parte il file: il sistema non l’ha spostato.
 
+Armada couldn’t verify the shortcut for Codex’s rate-limit menu. Choose an option in the terminal.
+Armada non ha potuto verificare la scorciatoia del menu del limite di utilizzo di Codex. Scegli un’opzione nel terminale.
+
+Armada elevation: This run couldn’t be verified. Restart the agent and try again.
+Armada non ha potuto verificare questa esecuzione. Riavvia l’agente e riprova.
+
+Armada kept the model at Codex’s rate-limit menu.
+Armada ha mantenuto il modello nel menu del limite di utilizzo di Codex.
+
 Armada may not write in its folder.
 Armada non ha il permesso di scrivere nella sua cartella.
 
@@ -1868,6 +1895,12 @@ Armada ha messo da parte come {} le impostazioni che non riusciva a leggere e sa
 
 Armada renames the file it can’t read to {}, beside it, and saves its settings from now on: This Computer and what you’ve changed since it started. Rename the file back to use it again.
 Armada rinomina il file che non riesce a leggere in {}, accanto, e salva le sue impostazioni da ora in poi: Questo computer e ciò che hai cambiato da quando è stato aperto. Ridai al file il suo nome per usarlo di nuovo.
+
+Armada stops any remaining olo-agent-armada processes and deletes the account and /home/olo-agent-armada. It also removes the Vault service, its account and its data.
+Armada termina gli eventuali processi rimasti di olo-agent-armada ed elimina l’account e /home/olo-agent-armada. Rimuove anche il servizio della cassaforte, il relativo account e i dati.
+
+Armada will move the Vault. Backups made before the move may still contain the old key.
+Armada sposterà la cassaforte. I backup precedenti possono ancora contenere la vecchia chiave.
 
 Arranging
 Disposizione
@@ -1880,6 +1913,9 @@ Come le icone di BeOS R5: superfici piatte nei suoi colori a 8 bit e contorni ne
 
 As Board
 Come bacheca
+
+As It Should Be ({})
+In ordine ({})
 
 As List
 Come elenco
@@ -2121,6 +2157,27 @@ All’inizio
 At the time it's due
 All’ora della scadenza
 
+At this density, text is hinted so its stems and baseline fall on whole pixels, crisp without colour fringes.
+A questa densità, l’hinting allinea i tratti e la linea di base del testo a pixel interi. Il testo rimane nitido e senza frange colorate.
+
+At {} pixels per inch, each pixel's red, green and blue stripes are drawn separately, as ClearType does: a third of a pixel's sharpness across.
+A {} pixel per pollice, le strisce rossa, verde e blu di ogni pixel vengono disegnate separatamente, come con ClearType. La precisione orizzontale è di un terzo di pixel.
+
+At {} pixels per inch, pixels are too small to see: text is drawn exactly as designed, as macOS does on Retina displays.
+A {} pixel per pollice i singoli pixel sono troppo piccoli per essere visibili. Il testo viene disegnato come è stato progettato, come sugli schermi Retina di macOS.
+
+At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels, crisp without colour fringes.
+A {} pixel per pollice, l’hinting allinea i tratti e la linea di base del testo a pixel interi. Il testo rimane nitido e senza frange colorate.
+
+At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels; not drawn per stripe, as it's turned so its stripes run down.
+A {} pixel per pollice, l’hinting allinea i tratti e la linea di base del testo a pixel interi. La rotazione dispone le strisce in verticale, quindi non vengono disegnate separatamente.
+
+At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels; not drawn per stripe, as its pixels have no stripes to draw with.
+A {} pixel per pollice, l’hinting allinea i tratti e la linea di base del testo a pixel interi. I pixel non hanno strisce da disegnare separatamente.
+
+At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels; not drawn per stripe, as the order of its colour stripes isn't known.
+A {} pixel per pollice, l’hinting allinea i tratti e la linea di base del testo a pixel interi. L’ordine delle strisce di colore non è noto, quindi non vengono disegnate separatamente.
+
 At {}. Give it the code from {}?
 Su {}. Fornire il codice ricevuto da {}?
 
@@ -2171,6 +2228,9 @@ Autentica
 
 Authentication
 Autenticazione
+
+Authentication Required
+Autenticazione richiesta
 
 Authentication:
 Autenticazione:
@@ -2675,6 +2735,9 @@ Le build proseguono senza cache finché non si avvia.
 Built from source
 Compilato da sorgenti
 
+Built in:
+Integrata:
+
 Built incrementally
 Compilato in modo incrementale
 
@@ -2887,6 +2950,12 @@ other: {n} job annullati.
 
 Cannot download olo-armadad on this host
 Impossibile scaricare olo-armadad su questo host
+
+Can’t Reach Olo Agent Armada on This Computer
+Olo Agent Armada non è raggiungibile su questo computer
+
+Can’t Reach Screens on This Computer
+Impossibile raggiungere gli schermi di questo computer
 
 Can’t Reach {}
 Impossibile raggiungere {}
@@ -3101,6 +3170,9 @@ Ricerca aggiornamenti…
 Checking out {} of {} files
 Estrazione di {} file su {}
 
+Checking programs, services, devices and Olo settings.
+Controllo di programmi, servizi, dispositivi e impostazioni di Olo.
+
 Checking sudo on {}…
 Verifica di sudo su {}…
 
@@ -3199,6 +3271,9 @@ Scegli una chiave accettata da root su quell’host. Se nessuna funziona, aggiun
 Choose a network to join it.
 Scegli una rete per connetterti.
 
+Choose a password from this project’s Vault.
+Scegli una password dalla cassaforte del progetto.
+
 Choose a port to open it, or a forward to stop or keep it.
 Scegli una porta per aprirla, o un inoltro per interromperlo o conservarlo.
 
@@ -3210,6 +3285,9 @@ Seleziona un’attività per vederne i dettagli.
 
 Choose a widget to change it, or add one.
 Scegli un widget da modificare o aggiungine uno.
+
+Choose an admin SSH account to set up the Vault.
+Scegli un account SSH amministratore per configurare la cassaforte.
 
 Choose an agent from the list on the left, or launch the project’s lead to get started.
 Scegli un agente dall’elenco a sinistra, o avvia l’agente principale del progetto per iniziare.
@@ -3250,6 +3328,9 @@ Scelto da qualcuno
 Chosen for the whole computer and kept across restarts. It’s the computer’s, not this account’s, so choosing asks for an administrator’s password.
 La scelta vale per tutto il computer e viene mantenuta al riavvio. Per cambiarla serve una password di amministratore.
 
+Chosen in Preferences.
+Scelto nelle Preferenze.
+
 Chosen or Not
 Scelto o no
 
@@ -3258,6 +3339,9 @@ Selezionato al di fuori di dnf
 
 Chosen: {} takes it up at its next start.
 Scelta: {} la riprende al prossimo avvio.
+
+Chrome Olo Starts
+Chrome avviato da Olo
 
 Chrome and Slack
 Chrome e Slack
@@ -3559,6 +3643,12 @@ Codex
 Codex’s own review decides its commands; Auto Approve answers only a box Codex itself shows.
 La revisione di Codex decide i suoi comandi; Approvazione automatica risponde solo a un riquadro che Codex stesso mostra.
 
+Codex’s rate-limit menu has changed. Choose an option in the terminal.
+Il menu del limite di utilizzo di Codex è cambiato. Scegli un’opzione nel terminale.
+
+Codex’s rate-limit menu stayed open. Choose an option in the terminal.
+Il menu del limite di utilizzo di Codex è rimasto aperto. Scegli un’opzione nel terminale.
+
 Coding Agents
 Agenti di programmazione
 
@@ -3801,6 +3891,9 @@ Connesso.
 
 Connecting again…
 Nuova connessione…
+
+Connecting on this computer…
+Connessione su questo computer…
 
 Connecting to Host…
 Connessione all’host…
@@ -4094,6 +4187,9 @@ Non è stato possibile cercare i dispositivi.
 Couldn’t Inspect {}
 Impossibile ispezionare {}
 
+Couldn’t Paste the Picture
+Impossibile incollare l’immagine
+
 Couldn’t Read Project
 Impossibile leggere il progetto
 
@@ -4162,6 +4258,9 @@ Impossibile scaricare {}
 
 Couldn’t fetch the file “{}”. {}
 Impossibile recuperare il file “{}”. {}
+
+Couldn’t find the PAM module folder containing pam_unix.so.
+Impossibile trovare la cartella dei moduli PAM che contiene pam_unix.so.
 
 Couldn’t forward the port
 Impossibile inoltrare la porta
@@ -4288,6 +4387,9 @@ Invio non riuscito. {}
 
 Couldn’t send this account’s changes. {}
 Impossibile inviare le modifiche di questo account. {}
+
+Couldn’t set up the Vault. {}
+Impossibile configurare la cassaforte. {}
 
 Couldn’t show it: {}.
 Impossibile mostrarlo: {}.
@@ -4749,6 +4851,9 @@ Eliminazione della cartella dei backup su Google Drive
 Deleting the unfinished backup
 Rimozione del backup incompleto
 
+Deleting this data permanently deletes the Vault’s passwords and keys on this host.
+Se elimini questi dati, le password e le chiavi della cassaforte su questo host verranno eliminate definitivamente.
+
 Deleting {}
 Eliminazione di {}
 
@@ -4776,8 +4881,14 @@ Dismetti host…
 Deprovision Stopped
 Dismissione interrotta
 
+Deprovision This Computer
+Dismetti questo computer
+
 Deprovision {}
 Dismetti {}
+
+Deprovisioning This Computer…
+Dismissione di questo computer…
 
 Deprovisioning system binaries and services requires a user with sudo access (for example your admin SSH user, not olo-agent-armada).
 Dismettere i binari e i servizi di sistema richiede un utente con accesso sudo (per esempio il tuo utente SSH di amministrazione, non olo-agent-armada).
@@ -5044,6 +5155,9 @@ Nome visualizzato
 Display Name:
 Nome visualizzato:
 
+Display Panel
+Pannello dello schermo
+
 Display {}: {}. Click to go to another display.
 Schermo {}: {}. Fai clic per passare a un altro schermo.
 
@@ -5153,8 +5267,14 @@ Lungo il lato
 Down the Side
 Lungo il lato
 
+Downgrade
+Retrocedi
+
 Download
 Download
+
+Download Olo’s Own
+Scarica quella di Olo
 
 Download and install olo-armadad and the “oa” command
 Scarica e installa olo-armadad e il comando «oa»
@@ -5552,8 +5672,14 @@ Cifra con una frase segreta
 End
 Termina
 
+End Date and Time
+Data e ora di fine
+
 End Elevation
 Termina l’elevazione
+
+End It
+Termina
 
 End Now
 Termina ora
@@ -5563,6 +5689,12 @@ Termina sessione
 
 End Test
 Termina test
+
+End Them
+Termina tutti
+
+End Vault Share
+Fine condivisione cassaforte
 
 End elevation for {} before elevating another run.
 Termina l’elevazione di {} prima di elevarne un’altra.
@@ -5609,6 +5741,9 @@ Attiva schermo intero
 Enter a username, a password, or both.
 Inserisci un nome utente, una password o entrambi.
 
+Enter a valid date and time in the future.
+Inserisci una data e un’ora future valide.
+
 Enter an SSH address for a user with sudo access (e.g. admin@build-server).
 Inserisci l’indirizzo SSH di un utente con accesso sudo (es. admin@build-server).
 
@@ -5626,6 +5761,9 @@ Inserisci segreto…
 
 Enter sudo password
 Inserisci la password di sudo
+
+Enter the local date and time as YYYY-MM-DD HH:MM.
+Inserisci data e ora locali nel formato YYYY-MM-DD HH:MM.
 
 Enter the password for “{}” to unlock it.
 Inserisci la password di “{}” per sbloccarlo.
@@ -6105,6 +6243,9 @@ Download di un carattere con emoji
 Fetching the forecast…
 Recupero delle previsioni…
 
+Fetching {}…
+Recupero di {}…
+
 Fetching…
 Recupero in corso…
 
@@ -6302,6 +6443,9 @@ Correggi e applica gli elementi selezionati
 
 Fix in Olo Doctor…
 Correggi in Olo Doctor…
+
+Fixed ({})
+Risolti ({})
 
 Fleet
 Flotta
@@ -6594,8 +6738,14 @@ Dal tuo archivio di password
 From an older Olo. Update it to manage it here: its accounts stay, and nothing it’s answering is cut.
 Da un Olo precedente. Aggiornalo per gestirlo qui: i suoi account restano e nulla di ciò a cui sta rispondendo viene interrotto.
 
+From its next start, {}’s requests go through this computer’s Token Pool and its accounts.
+Dal prossimo avvio, le richieste di {} passano per il Token Pool di questo computer e i suoi account.
+
 From its next start, {}’s requests go through {}’s Token Pool and its accounts.
 Dal prossimo avvio, le richieste di {} passano per il Token Pool di {} e i suoi account.
+
+From its next start, {}’s requests go to this computer’s Token Pool, which has no {} account turned on: they fail until it has one.
+Dal prossimo avvio, le richieste di {} vanno al Token Pool di questo computer, che non ha nessun account {} attivo: falliscono finché non ne ha uno.
 
 From its next start, {}’s requests go to {}’s Token Pool, which has no {} account turned on: they fail until it has one.
 Dal prossimo avvio, le richieste di {} vanno al Token Pool di {}, che non ha nessun account {} attivo: falliscono finché non ne ha uno.
@@ -6744,6 +6894,9 @@ Dai a compilatori e linker solo la memoria libera
 Give it a name.
 Assegna un nome.
 
+Give the Vault its own account to protect the files that hold its passwords and keys.
+Assegna un account alla cassaforte per proteggere i file di password e chiavi.
+
 Give the item a title.
 Dai un titolo all’elemento.
 
@@ -6849,6 +7002,18 @@ Google
 Google (8.8.8.8)
 Google (8.8.8.8)
 
+Google Chrome
+Google Chrome
+
+Google Chrome is installed on this computer, but Olo has no copy of its own.\n\nOlo can start the installed Chrome, which your system keeps up to date, or download its own from Google into your home folder. Olo Passwords works only in Olo’s own copy.
+Google Chrome è installato su questo computer, ma Olo non ne ha una copia propria.\n\nOlo può avviare il Chrome installato, che il sistema tiene aggiornato, o scaricare la propria copia da Google nella tua cartella Inizio. Olo Passwords funziona solo nella copia di Olo.
+
+Google Chrome isn’t installed on this computer.
+Google Chrome non è installato su questo computer.
+
+Google Chrome isn’t on this computer yet.\n\nOlo can download it from Google and keep it in your home folder, with nothing else to install.
+Google Chrome non è ancora su questo computer.\n\nOlo può scaricarlo da Google e tenerlo nella tua cartella Inizio, senza installare altro.
+
 Google Cloud Console…
 Console di Google Cloud…
 
@@ -6866,6 +7031,9 @@ Google non accetta più le credenziali. Accedi di nuovo.
 
 Google’s coding agent (agy).
 Agente di programmazione di Google (agy).
+
+Google’s package, in /opt/google/chrome. Your system keeps it up to date. Olo Passwords doesn’t work in it. If Chrome doesn’t offer to save passwords there, turn saving on in Google Password Manager ▸ Settings.
+Il pacchetto di Google, in /opt/google/chrome. Il sistema lo tiene aggiornato. Olo Passwords non funziona al suo interno. Se Chrome non ti propone di salvare le password, attiva il salvataggio in Gestore delle password di Google ▸ Impostazioni.
 
 Google’s service doesn’t work through it. Antigravity uses its own sign-in again: restart it if it’s running, and sign in if it asks.
 Il servizio di Google non funziona attraverso di esso. Antigravity usa di nuovo il proprio accesso: riavvialo se è in esecuzione e accedi se te lo chiede.
@@ -7311,6 +7479,9 @@ Stati di inattività
 Idle: the middle of {} round trips
 A riposo: mediana di {} tempi di andata e ritorno
 
+If Chrome is open, quit it to switch copies.
+Se Chrome è aperto, chiudilo per passare all’altra copia.
+
 If Passwords asks, allow it there.
 Se Passwords lo chiede, consentilo lì.
 
@@ -7338,6 +7509,9 @@ Ignora il touchpad mentre usi lo stick
 Ignore the touchpad while typing
 Ignora il touchpad mentre scrivi
 
+Ignored ({})
+Ignorati ({})
+
 Image
 Immagine
 
@@ -7362,6 +7536,9 @@ Importa nella Cassaforte
 Import {n} Items
 one: Importa {n} elemento
 other: Importa {n} elementi
+
+Imported items stay in your password store.
+Gli elementi importati restano nel tuo gestore di password.
 
 Imported the key.
 Chiave importata.
@@ -7404,6 +7581,9 @@ In uso per il traffico Internet
 
 In a corner, windows stop beside it. Along the top or the bottom, it keeps that edge from windows.
 In un angolo, le finestre si fermano accanto. Lungo il bordo superiore o inferiore, tiene quel bordo libero dalle finestre.
+
+In a group
+In un gruppo
 
 In a row, at most:
 Di fila, al massimo:
@@ -7479,6 +7659,9 @@ In uso: modello di Olo per {}, addestrato con {} tocchi di mani reali su un disp
 
 In use: yours, trained {} on {} touches; on touches kept back it caught {}% of palms and took {}% of fingers for palms.
 In uso: il tuo modello, addestrato {} su {} tocchi. Nei tocchi di prova ha riconosciuto il {}% dei palmi e scambiato il {}% delle dita per palmi.
+
+In your home folder. Olo updates it every day, and Olo Passwords works in it.
+Nella tua cartella Inizio. Olo la aggiorna ogni giorno, e Olo Passwords funziona al suo interno.
 
 In {n} days
 one: Tra {n} giorno
@@ -7597,6 +7780,12 @@ Ispeziona questo computer e rimuove i binari, l’unità systemd e lo stato di O
 Install
 Installa
 
+Install Again…
+Installa di nuovo…
+
+Install It
+Installa
+
 Install Now
 Installa adesso
 
@@ -7608,6 +7797,9 @@ Installa la skill di Olo per gli agenti
 
 Install Skills
 Installa skill
+
+Install Them
+Installa
 
 Install When Restarting
 Installa al riavvio
@@ -7632,6 +7824,12 @@ Installa olo-armadad e il comando «oa»
 
 Install the Helper…
 Installa componente ausiliario…
+
+Install the Rule
+Installa la regola
+
+Install the Vault service again if it doesn’t start.
+Se il servizio della cassaforte non si avvia, installalo di nuovo.
 
 Install the program on the host first.
 Installa prima il programma sull’host.
@@ -7816,6 +8014,9 @@ Ha imparato da {} dei tuoi tocchi, ma app_server non ha salvato il modello. Prob
 It leaves:
 Resta:
 
+It lets the person at the seat set the brightness of monitors that take it over USB (Apple Studio Display, Pro Display XDR, LG UltraFine); none is connected now. The fix installs /etc/udev/rules.d/70-olo-displays.rules.
+Questa regola permette a Olo di regolare via USB la luminosità di monitor come Apple Studio Display, Pro Display XDR e LG UltraFine. Nessuno di questi è collegato. La correzione installa /etc/udev/rules.d/70-olo-displays.rules.
+
 It may be in another conversation than the one recorded, and that couldn’t be proven: {}.
 Potrebbe essere in un’altra conversazione rispetto a quella registrata, e non è stato possibile provarlo: {}.
 
@@ -7960,6 +8161,51 @@ Il suo programma dice di essere in questa
 List them in Deskbar instead
 Elencale invece nella Deskbar
 
+Moving the Vault
+Spostamento della cassaforte
+
+New items are shared with this project’s agents.
+I nuovi elementi sono condivisi con gli agenti del progetto.
+
+Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
+Olo non è riuscito a salvare la tua scelta di Chrome. Riprova o scegli «Scarica quella di Olo».
+
+Olo saved your choice but couldn’t start the installed Chrome.
+Olo ha salvato la tua scelta, ma non è riuscito ad avviare il Chrome installato.
+
+Remove Items
+Rimuovi elementi
+
+Remove Items…
+Rimuovi elementi…
+
+Remove the olo-agent-armada account, its home and the Vault
+Rimuovi l’account olo-agent-armada, la sua directory home e la cassaforte
+
+Remove {} Vault items?
+Rimuovere {} elementi dalla cassaforte?
+
+Removed the selected Vault items.
+Gli elementi selezionati sono stati rimossi dalla cassaforte.
+
+Removing this account permanently deletes the Vault’s passwords and keys on this host.
+Se rimuovi questo account, le password e le chiavi della cassaforte su questo host verranno eliminate definitivamente.
+
+Saving which Chrome to start…
+Salvataggio della scelta di Chrome…
+
+Setting up the Vault service…
+Configurazione del servizio cassaforte…
+
+Share For
+Condividi per
+
+Share with project’s agents
+Condividi con gli agenti del progetto
+
+The Vault service and its passwords and keys stay on this host.
+Il servizio della cassaforte, le password e le chiavi restano su questo host.
+
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 La cronologia e le immagini dello schermo verranno eliminate. Il profilo Chrome e gli altri file andranno nel cestino dell’host.
 
@@ -8029,8 +8275,14 @@ Il suo programma viene fermato dove è in esecuzione oppure, se attende il suo t
 Its release packages are installed: they add its repositories and keys.
 Verranno installati i pacchetti di distribuzione che aggiungono i repository e le relative chiavi.
 
+Its requests go through this computer’s Token Pool and its accounts.
+Le sue richieste passano per il Token Pool di questo computer e i suoi account.
+
 Its requests go through {}’s Token Pool and its accounts.
 Le sue richieste passano per il Token Pool di {} e i suoi account.
+
+Its requests go to this computer’s Token Pool, which has no {} account turned on: they fail until it has one.
+Le sue richieste vanno al Token Pool di questo computer, che non ha nessun account {} attivo: falliscono finché non ne ha uno.
 
 Its requests go to {}’s Token Pool, which has no {} account turned on: they fail until it has one.
 Le sue richieste vanno al Token Pool di {}, che non ha nessun account {} attivo: falliscono finché non ne ha uno.
@@ -8138,6 +8390,12 @@ Job {} non riuscito
 
 Job {} failed (exit {})
 Job {} non riuscito (uscita {})
+
+Job {} failed (no exit code)
+Processo {} non riuscito (nessun codice di uscita)
+
+Job {} may be waiting for an answer in its terminal
+Il processo {} potrebbe attendere una risposta nel terminale
 
 Job {} passed
 Job {} riuscito
@@ -9006,8 +9264,14 @@ La gestione di un server richiede root. Scegli una chiave accettata da root lì.
 Looking after a server needs root. Unlock Olo Passwords, or add a key to it that root on {} accepts.
 La gestione di un server richiede root. Sblocca Olo Passwords oppure aggiungivi una chiave accettata da root su {}.
 
+Looking again…
+Nuovo controllo…
+
 Looking at Bluetooth…
 Verifica di Bluetooth…
+
+Looking at This Computer…
+Verifica di questo computer…
 
 Looking at both hosts
 Esame di entrambi gli host
@@ -9083,6 +9347,9 @@ Perdita:
 
 Lost the connection to the host
 Connessione all’host persa
+
+Lost the connection to this computer
+Connessione a questo computer persa
 
 Lost the connection to {}
 Connessione a {} persa
@@ -9528,6 +9795,9 @@ Altro
 More Menus
 Altri menu
 
+More files: {}
+Altri file: {}
+
 More main windows
 Più finestre principali
 
@@ -9911,6 +10181,9 @@ Scorrimento naturale (il contenuto segue le dita)
 
 Nearby
 Nelle vicinanze
+
+Needed
+Necessario
 
 Needed by another package
 Richiesto da un altro pacchetto
@@ -10503,6 +10776,9 @@ Nessun limite
 No lines match.
 Nessuna riga corrisponde.
 
+No longer needed
+Non più necessario
+
 No matching entries
 Nessuna voce corrispondente
 
@@ -10818,6 +11094,9 @@ Non connesso: {}.
 Not copied from /var/tmp: {}.
 Non copiato da /var/tmp: {}.
 
+Not downloaded yet: Chrome offers the download when it next starts. Olo updates it every day, and Olo Passwords works in it.
+Non ancora scaricata: Chrome proporrà il download al prossimo avvio. Olo la aggiorna ogni giorno, e Olo Passwords funziona al suo interno.
+
 Not enough touches to learn from
 Tocchi insufficienti per l’addestramento
 
@@ -11082,6 +11361,9 @@ Non è stato eliminato nulla di tuo su {}.
 Nothing on the Board
 Niente sulla bacheca
 
+Nothing on this computer has been changed yet.
+Su questo computer non è stato ancora cambiato nulla.
+
 Nothing on this computer is granted to “{}”. To grant it something, see Preferences ▸ Olo Rex Client.
 Nulla su questo computer è consentito a “{}”. Per concedere permessi, apri Preferenze ▸ Olo Rex Client.
 
@@ -11109,6 +11391,9 @@ Nessuna lettura finora
 Nothing recorded yet. Press Record and talk for a few seconds.
 Nessuna registrazione. Premi Registra e parla per qualche secondo.
 
+Nothing to Remove on This Computer
+Niente da rimuovere su questo computer
+
 Nothing to Remove on {}
 Niente da rimuovere su {}
 
@@ -11123,6 +11408,9 @@ Niente da fare qui
 
 Nothing to do.
 Nessuna operazione da eseguire.
+
+Nothing to fix.
+Niente da correggere.
 
 Nothing to rename.
 Nulla da rinominare.
@@ -11328,6 +11616,15 @@ Olo Agent Armada ha installato e verificato questo host. La finestra principale 
 Olo Agent Armada installed, verified, and saved this host. Your main window is connecting now.
 Olo Agent Armada ha installato, verificato e salvato questo host. La tua finestra principale si sta connettendo ora.
 
+Olo Agent Armada lost contact with {} when it restarted on the host.
+Al riavvio sull’host, Olo Agent Armada ha perso il collegamento con {}.
+
+Olo Agent Armada on this computer answers 2.5 seconds after it sees a box, with no countdown: update it to choose one.
+Olo Agent Armada su questo computer risponde 2,5 secondi dopo aver visto un riquadro, senza conto alla rovescia: aggiornalo per sceglierne uno.
+
+Olo Agent Armada on this computer waits 20 seconds and has no limit: update it to choose these.
+Olo Agent Armada su questo computer attende 20 secondi e non ha limiti: aggiornalo per sceglierli.
+
 Olo Agent Armada on {} answers 2.5 seconds after it sees a box, with no countdown: update it to choose one.
 Olo Agent Armada su {} risponde 2,5 secondi dopo aver visto un riquadro, senza conto alla rovescia: aggiornalo per sceglierne uno.
 
@@ -11345,6 +11642,12 @@ Olo Desktop, versione {}
 
 Olo Doctor
 Olo Doctor
+
+Olo Doctor and OS Updates need {} and {} to install software and updates. Olo Doctor uses Fedora’s dnf to install the missing packages.
+Olo Doctor e Aggiornamenti di sistema richiedono {} e {} per installare software e aggiornamenti. Olo Doctor usa il dnf di Fedora per installare i pacchetti mancanti.
+
+Olo Doctor and OS Updates need {} to install software and updates. Olo Doctor uses Fedora’s dnf to install the missing packages.
+Olo Doctor e Aggiornamenti di sistema richiedono {} per installare software e aggiornamenti. Olo Doctor usa il dnf di Fedora per installare i pacchetti mancanti.
 
 Olo Doctor can set up the hardware power service.
 Olo Doctor può configurare il servizio di alimentazione dell’hardware.
@@ -11553,6 +11856,18 @@ Scelta di Olo
 Olo's boot splash
 Schermata di avvio di Olo
 
+Olo's display rule is out of date
+La regola schermi di Olo non è aggiornata
+
+Olo's display rule isn't installed
+La regola schermi di Olo non è installata
+
+Olo's input rule is out of date
+La regola di input di Olo non è aggiornata
+
+Olo's input rule isn't installed
+La regola di input di Olo non è installata
+
 Olo's login screen
 Schermata di accesso di Olo
 
@@ -11567,6 +11882,9 @@ Modello del palmo di Olo, addestrato su {} tocchi di mani reali. Per addestrare 
 
 Olo's releases couldn't be listed: {}
 Impossibile elencare le versioni di Olo: {}
+
+Olo's threads can't be realtime without being ended at 200 ms
+I thread in tempo reale di Olo vengono interrotti dopo 200 ms
 
 Olo Rex detected (untouched)
 Olo Rex rilevato (intatto)
@@ -11597,6 +11915,9 @@ Il modulo di Olo verifica il kernel mentre si carica, ed è rimasto fuori da que
 
 Olo’s own apps can then sign in with them, until Passwords locks or for 10 minutes after their last use. The keys themselves stay here.
 Le app di Olo possono usarle per accedere finché Passwords non si blocca o per 10 minuti dall’ultimo uso. Le chiavi restano qui.
+
+Olo’s own copy
+Copia di Olo
 
 Olo’s phone service isn’t running.
 Il servizio telefonico di Olo non è attivo.
@@ -12629,6 +12950,21 @@ Muovi il puntatore con la mano appoggiata in basso
 Pointer
 Puntatore
 
+Pointer:
+Puntatore:
+
+The selected items will be removed from the project’s Vault.
+Gli elementi selezionati saranno rimossi dalla cassaforte del progetto.
+
+This app carries no Armada host program for {}.
+Questa app non include un programma host Armada per {}.
+
+This theme is unavailable. Olo’s pointer is the fallback.
+Questo tema non è disponibile. In alternativa Olo usa il proprio puntatore.
+
+Olo updates the cursors it draws as soon as the theme loads. Restart apps that draw their own cursors.
+Olo aggiorna i puntatori che disegna appena viene caricato il tema. Riavvia le app che disegnano i propri puntatori.
+
 Polish
 Polacco
 
@@ -13233,6 +13569,12 @@ Cartelle recenti
 Recent Requests
 Richieste recenti
 
+Recommendation
+Raccomandazione
+
+Recommendations
+Raccomandazioni
+
 Recommended
 Consigliato
 
@@ -13253,6 +13595,9 @@ Riconnetti l’host in Olo Rex Client per vedere di nuovo questo schermo.
 
 Reconnecting (try {})…
 Riconnessione (tentativo {})…
+
+Reconnecting on this computer…
+Riconnessione su questo computer…
 
 Reconnecting to {}…
 Riconnessione a {}…
@@ -13362,11 +13707,17 @@ Aggiorna quota
 Refresh rate:
 Frequenza di aggiornamento:
 
+Refresh token was revoked by the provider.
+Il fornitore ha revocato il token di aggiornamento.
+
 Refresh:
 Aggiorna:
 
 Regenerate
 Genera di nuovo
+
+Reinstall
+Reinstalla
 
 Reinstall Selected…
 Reinstalla selezionati…
@@ -13485,6 +13836,9 @@ Rimuovi lo stato e i log di Olo Agent Armada
 Remove Pasted Files…
 Rimuovi file incollati…
 
+Remove Picture
+Rimuovi immagine
+
 Remove Pin
 Rimuovi pin
 
@@ -13517,9 +13871,6 @@ Rimuovi albero di lavoro…
 
 Remove brush
 Rimuovi brush
-
-Remove dedicated olo-agent-armada user and home directory
-Rimuovi l’utente dedicato olo-agent-armada e la sua directory home
 
 Remove files unused for {} days from ~/tmp
 Rimuovi da ~/tmp i file inutilizzati da {} giorni
@@ -14065,6 +14416,9 @@ Ruota i riquadri
 Rotate the tiles back
 Ruota i riquadri al contrario
 
+Rotation:
+Rotazione:
+
 Round trip
 Andata e ritorno
 
@@ -14411,6 +14765,9 @@ Salvataggio…
 Scala
 Scala
 
+Scale:
+Scala:
+
 Scan
 Analizza
 
@@ -14470,6 +14827,9 @@ Il nome dello schermo è troppo lungo (massimo {} byte).
 
 Screens
 Schermi
+
+Screens on this computer
+Schermi su questo computer
 
 Screens on {}
 Schermi su {}
@@ -14542,6 +14902,9 @@ Seconda
 
 Second folder
 Seconda cartella
+
+Second:
+Seconda:
 
 Secondary click (three: middle)
 Clic secondario (tre dita: centrale)
@@ -14838,6 +15201,9 @@ Configura nuovo host…
 Set Up Olo Agent Armada Host
 Configura un host Olo Agent Armada
 
+Set Up This Computer
+Configura questo computer
+
 Set Up This Host Again…
 Configura di nuovo questo host…
 
@@ -14946,8 +15312,14 @@ Imposta a {} il limite di file aperti dei programmi del tuo account {} (olo-arma
 Setting
 Impostazione
 
+Setting Up Agent Screens on This Computer…
+Configurazione degli schermi agente su questo computer…
+
 Setting Up Agent Screens on {}…
 Configurazione degli schermi agente su {}…
+
+Setting Up This Computer…
+Configurazione di questo computer…
 
 Setting Up {}…
 Configurazione di {}…
@@ -15288,6 +15660,9 @@ Previsioni fornite da {}.
 Shown
 Visibili
 
+Shown at 2× or more: text is drawn exactly as designed, as on Retina displays.
+A 2× o più, il testo viene disegnato come è stato progettato, come sugli schermi Retina.
+
 Shows notifications and keeps them for later.
 Mostra le notifiche e le conserva per dopo.
 
@@ -15395,6 +15770,9 @@ Accesso come {} ({}).
 
 Signed in as {}.
 Accesso come {}.
+
+Signed in directly as root on this computer.
+Accesso eseguito direttamente come root su questo computer.
 
 Signed in directly as root on {}.
 Accesso eseguito direttamente come root su {}.
@@ -15581,6 +15959,9 @@ Aggiornamento software
 
 Software Update…
 Aggiornamento software…
+
+Software can't be installed here
+Qui non è possibile installare software
 
 Sol 6.1
 Sol 6.1
@@ -16063,6 +16444,9 @@ Prolunga la carica residua mantenendo reattive le attività quotidiane.
 Strikeout
 Barrato
 
+Stripes:
+Strisce:
+
 Strong
 Forte
 
@@ -16396,6 +16780,9 @@ Elenco attività
 Teal
 Verde petrolio
 
+Technology:
+Tecnologia:
+
 Telegram
 Telegram
 
@@ -16407,6 +16794,9 @@ Telegram chiede di attendere {} s
 
 Telegram asks us to wait {} seconds.
 Telegram chiede di attendere {} secondi.
+
+Telegram can’t read this picture.
+Telegram non riesce a leggere questa immagine.
 
 Telegram sent a code to Telegram on your other devices (or by text message). Type it here.
 Telegram ha inviato un codice agli altri dispositivi su cui usi Telegram o tramite SMS. Inseriscilo qui.
@@ -16470,9 +16860,6 @@ Terminal mostra la pull request su GitHub per ogni scheda e l’esito delle veri
 
 Terminal's shells here belong to this screen and end with it: open the person's own Terminal for work to keep
 Le shell di Terminal su questo schermo terminano insieme allo schermo. Per conservare il lavoro, apri Terminal nella tua sessione
-
-Terminates any remaining processes of olo-agent-armada and deletes the dedicated account and /home/olo-agent-armada.
-Termina gli eventuali processi rimasti di olo-agent-armada ed elimina l’account dedicato e /home/olo-agent-armada.
 
 Terra 6.1
 Terra 6.1
@@ -16645,6 +17032,12 @@ Il Token Pool non ha ancora un account con cui servirlo.
 The Token Pool no longer supports Antigravity
 Il Token Pool non supporta più Antigravity
 
+The Token Pool on this computer is off for {} (Providers): {} starts with its own sign-in.
+Il Token Pool su questo computer è disattivato per {} (Providers): {} si avvia con il proprio accesso.
+
+The Token Pool on this computer isn’t running: {} starts with its own sign-in.
+Il Token Pool su questo computer non è in esecuzione: {} si avvia con il proprio accesso.
+
 The Token Pool on {} is off for {} (Providers): {} starts with its own sign-in.
 Il Token Pool su {} è disattivato per {} (Providers): {} si avvia con il proprio accesso.
 
@@ -16742,6 +17135,9 @@ L’agente sta lavorando in Terminal sullo schermo agente “{}”, visibile in 
 The assistant is off in Preferences ▸ AI ▸ Calendar.
 L’assistente è disattivato in Preferenze ▸ IA ▸ Calendario.
 
+The authentication helper is unavailable.
+L’assistente di autenticazione non è disponibile.
+
 The backup can’t be opened: {}.
 Impossibile aprire il backup: {}.
 
@@ -16798,6 +17194,9 @@ La connessione all’host è terminata prima.
 
 The connection to this host ended.
 La connessione a questo host è terminata.
+
+The copy is no longer available. Copy the picture again.
+La copia non è più disponibile. Copia di nuovo l’immagine.
 
 The copy is whole. What stayed is in “{}”.
 La copia è completa. Ciò che è rimasto è in “{}”.
@@ -17130,6 +17529,9 @@ The oldest was last changed {n} days ago.
 one: Il più vecchio è stato modificato l’ultima volta {n} giorno fa.
 other: Il più vecchio è stato modificato l’ultima volta {n} giorni fa.
 
+The one installed on this computer
+Quello installato su questo computer
+
 The one it started on
 Quello usato all’avvio
 
@@ -17192,6 +17594,9 @@ Ricezione dei messaggi dal telefono interrotta ({}).
 
 The picture on the desktop when {} is chosen. Backgrounds changes the desktop’s after, a workspace at a time.
 L’immagine della scrivania quando scegli {}. In Sfondi puoi cambiarla in seguito per ogni spazio di lavoro.
+
+The picture couldn’t be saved to attach it ({}).
+Impossibile salvare l’immagine per allegarla ({}).
 
 The pin stays as it is, and {} can set a command again.
 Il pin resta com’è, e {} può impostare di nuovo un comando.
@@ -17478,6 +17883,9 @@ Su questo host esiste già un progetto chiamato «{}». Scegli un altro nome.
 There’s no fingerprint sensor, or fprintd isn’t running.
 Nessun sensore di impronte rilevato oppure fprintd non è attivo.
 
+There’s no folder {} on this computer yet. It is made, with any folders above it, and the project works there.
+Non c’è ancora la cartella {} su questo computer. Viene creata, con le cartelle superiori, e il progetto lavora lì.
+
 There’s no folder {} on this host, and its Olo Agent Armada is older than this app: it can’t make one. Make the folder there, or update the host (Armada ▸ Set Up This Host Again…).
 Su questo host non c’è la cartella {}, e il suo Olo Agent Armada è più vecchio di questa app: non può crearla. Crea la cartella lì o aggiorna l’host (Armada ▸ Set Up This Host Again…).
 
@@ -17532,8 +17940,23 @@ Questo computer
 This Computer (local)
 Questo computer (locale)
 
+This Computer Can’t Draw a Screen Yet
+Questo computer non può ancora disegnare uno schermo
+
+This Computer Deprovisioned
+Questo computer dismesso
+
 This Computer Hasn’t Connected to {} Before
 Questo computer non si è mai connesso a {}
+
+This Computer Is Already Clean
+Questo computer è già pulito
+
+This Computer Is Already Set Up
+Questo computer è già configurato
+
+This Computer Is Ready
+Questo computer è pronto
 
 This Computer's Microphones
 Microfoni del computer
@@ -17580,6 +18003,9 @@ Questo touchpad
 This account has a two-step password.
 L’account usa una password per la verifica in due passaggi.
 
+This account’s realtime priority limit is {}. With rtkit, a program ends when its realtime thread runs for 200 ms without a pause. Allow Realtime raises the limit to {} at your next login so display, input and sound can run in realtime. Olo ends threads that stall for 30 s and reports them.
+Il limite di priorità in tempo reale di questo account è {}. Con rtkit, un programma termina se il suo thread in tempo reale gira per 200 ms senza pause. Consenti il tempo reale alza il limite a {} al prossimo accesso, così schermo, input e audio funzionano in tempo reale. Olo termina e segnala i thread bloccati per 30 s.
+
 This action exceeded the host’s size limit and can’t be shown here.
 L’azione supera il limite di dimensione dell’host e non può essere mostrata qui.
 
@@ -17597,6 +18023,9 @@ Questa build di Olo Agent Armada non ha un assistente per un host di questo tipo
 
 This computer
 Questo computer
+
+This computer didn’t answer
+Questo computer non ha risposto
 
 This computer has no Bluetooth.
 Il computer non dispone di Bluetooth.
@@ -17828,6 +18257,12 @@ Questa pagina mostra un codice monouso per {}. A quale login vuoi aggiungerlo?
 
 This picture can’t be shown: {}.
 Questa immagine non può essere mostrata: {}.
+
+This picture is too large to paste. The limit is 16 MB. Use Attach Files instead.
+L’immagine è troppo grande per essere incollata. Il limite è di 16 MB. Usa “Allega file”.
+
+This picture is too large. The limits are 8,192 pixels per side and 16,777,216 pixels in total.
+L’immagine è troppo grande. I limiti sono 8.192 pixel per lato e 16.777.216 pixel in tutto.
 
 This picture is {} (too large to preview here). Save it to open it.
 Questa immagine è {} (troppo grande per l’anteprima). Salvala per aprirla.
@@ -18068,6 +18503,9 @@ Oggi e domani
 
 Today {}
 Oggi {}
+
+Today: {}
+Oggi: {}
 
 Token Pool
 Token Pool
@@ -18342,6 +18780,9 @@ Prova
 Try the Phone Again
 Riprova con il telefono
 
+Try the Vault again after the host’s service is running.
+Riprova quando il servizio cassaforte sarà in esecuzione sull’host.
+
 Trying each setting on it: {} of {}…
 Prova delle impostazioni: {} di {}…
 
@@ -18543,11 +18984,17 @@ URL
 URL:
 URL:
 
+USB input devices can miss events as they wake up. The smart-card rule can also put some security keys to sleep. Install the Rule writes /etc/udev/rules.d/95-olo-input.rules and applies it to devices already connected.
+I dispositivi di input USB possono perdere eventi al risveglio. La regola delle smart card può anche sospendere alcune chiavi di sicurezza. Installa la regola scrive /etc/udev/rules.d/95-olo-input.rules e la applica ai dispositivi già connessi.
+
 USB power management may put it to sleep, and then it loses the first movement when the hand moves again.
 Il risparmio energetico USB può sospendere il dispositivo, che al risveglio perde il primo movimento della mano.
 
 USB receiver
 Ricevitore USB
+
+USB-C, or Bluetooth when paired
+USB-C o Bluetooth dopo l’abbinamento
 
 UV index
 Indice UV
@@ -18696,11 +19143,17 @@ Spegnimenti non sicuri
 Unsupported CPU architecture ({})
 Architettura CPU non supportata ({})
 
+Until Tomorrow
+Fino a domani
+
 Until Turned Off
 Fino alla disattivazione
 
 Until this finishes, {} stays stopped.
 Finché non termina, {} resta fermo.
+
+Until {}
+Fino a {}
 
 Until:
 Fino a:
@@ -18761,6 +19214,18 @@ Aggiorna Olo sull’host per allegare file a un pin.
 
 Update Olo on the host to place pins.
 Aggiorna Olo sull’host per posizionare i pin.
+
+Update Olo on this computer
+Aggiorna Olo su questo computer
+
+Update Olo on this computer to attach files to a pin.
+Aggiorna Olo su questo computer per allegare file a una nota.
+
+Update Olo on this computer to change these here.
+Aggiorna Olo su questo computer per modificarle qui.
+
+Update Olo on this computer to place pins.
+Aggiorna Olo su questo computer per posizionare le note.
 
 Update Olo on this host to export non-adjacent actions.
 Aggiorna Olo su questo host per esportare azioni non consecutive.
@@ -18830,6 +19295,9 @@ Aggiornalo per vederne i file.
 
 Update olo-armadad and the “oa” command
 Aggiorna olo-armadad e il comando «oa»
+
+Update the Vault service to match this host’s Armada daemon.
+Aggiorna il servizio della cassaforte alla versione del demone Armada di questo host.
 
 Update the power service in Olo Doctor to use these policies.
 Aggiorna il servizio di alimentazione in Olo Doctor per usare questi criteri.
@@ -19008,6 +19476,12 @@ Attivo da:
 Urgent at
 Urgente da
 
+Usage credits for {}: {}
+Crediti di utilizzo per {}: {}
+
+Usage credits: {}
+Crediti di utilizzo: {}
+
 Use
 Usa
 
@@ -19031,6 +19505,9 @@ Usa fork
 
 Use Google Drive Instead…
 Usa Google Drive al posto della cartella…
+
+Use Installed Chrome
+Usa quello installato
 
 Use Mine
 Usa la mia
@@ -19074,11 +19551,20 @@ Usa una chiave già salvata in Passwords
 Use an Armada release for this host’s architecture.
 Usa una versione di Armada per l’architettura di questo host.
 
+Use an SSH key from your SSH agent or Olo Passwords for an admin account on this computer. Use the key from Set Up, or ask the host admin to authorize your key and verify sudo -n true.
+Usa una chiave del tuo agente SSH o di Password di Olo per un account amministratore su questo computer. Usa la chiave di configurazione o chiedi all’amministratore di autorizzarla e verificare sudo -n true.
+
 Use an SSH key from your SSH agent or Olo Passwords for an admin account on {}. Use the key from Set Up, or ask the host admin to authorize your key and verify sudo -n true.
 Usa una chiave del tuo agente SSH o di Password di Olo per un account amministratore su {}. Usa la chiave di configurazione o chiedi all’amministratore di autorizzarla e verificare sudo -n true.
 
+Use an admin account on this host’s SSH address.
+Usa un account amministratore all’indirizzo SSH di questo host.
+
 Use any account with sudo access (e.g. admin@build-server or ubuntu@203.0.113.7).
 Usa qualsiasi account con accesso sudo (es. admin@build-server o ubuntu@203.0.113.7).
+
+Use as:
+Usa come:
 
 Use login user in place
 Usa direttamente l’utente di accesso
@@ -19121,6 +19607,9 @@ In uso
 
 Using DHCP
 Tramite DHCP
+
+Using credits
+Uso dei crediti
 
 Using the most
 Utilizzo maggiore
@@ -19205,6 +19694,12 @@ Cassaforte 9
 
 Vault Info…
 Informazioni sulla cassaforte…
+
+Vault Passwords
+Password
+
+Vault Service Unavailable
+Servizio cassaforte non disponibile
 
 Vault:
 Cassaforte:
@@ -19353,6 +19848,9 @@ In attesa della corrente
 Waiting for running screens to stop: {}. Stop them to update without interrupting running sessions.
 In attesa della chiusura degli schermi attivi: {}. Arrestali per aggiornare senza interrompere le sessioni attive.
 
+Waiting for the administrator’s password…
+In attesa della password di amministrazione…
+
 Waiting for the host
 In attesa dell’host
 
@@ -19370,6 +19868,9 @@ In attesa del telefono… la pagina si aggiorna da sola.
 
 Waiting for the touchpad…
 In attesa del touchpad…
+
+Waiting for this computer…
+In attesa di questo computer…
 
 Waiting for you to sign in to Google in the browser…
 In attesa dell’accesso a Google nel browser…
@@ -19484,6 +19985,9 @@ Settimana
 
 Week Starts On
 Inizio settimana
+
+Weekly
+Settimanale
 
 Weights
 Pesi
@@ -19601,6 +20105,9 @@ Ciò che digiti finisce così com’è nell’input di {}, e un messaggio che ar
 
 What you type goes to {}’s program as if typed at its terminal: answer what it asks, or stop it with Ctrl+C.
 Ciò che digiti va al programma di {} come se fosse digitato nel suo terminale: rispondi a ciò che chiede, o fermalo con Ctrl+C.
+
+What you typed didn’t reach the agent on this computer.
+Quello che hai scritto non è arrivato all’agente su questo computer.
 
 What you typed didn’t reach {}.
 Ciò che hai scritto non ha raggiunto {}.
@@ -20436,6 +20943,9 @@ aggiornato {}
 as the machine has it
 già così sulla macchina
 
+asleep
+in sospensione
+
 at least {}
 almeno {}
 
@@ -20456,6 +20966,9 @@ approva da solo
 
 auto approving (Yes after {} s; {} answered)
 approvazione automatica (Sì dopo {} s, {} risposte)
+
+awake
+attiva
 
 awake: its driver doesn’t power it down when idle
 attiva: il suo driver non la spegne quando è inattiva
@@ -20495,6 +21008,9 @@ da {}, di {}
 
 by {}, {}
 da {}, {}
+
+bypassing pool
+aggira il pool
 
 cancelled
 annullato
@@ -20540,6 +21056,9 @@ in carica, completa tra {}
 
 command
 comando
+
+compact
+compatta
 
 compile going on
 compilazione in corso
@@ -20936,6 +21455,9 @@ fatto continuare
 key file not found at {}
 file della chiave non trovato in {}
 
+last resort
+come ultima risorsa
+
 last seen recently
 ultimo accesso di recente
 
@@ -20992,6 +21514,9 @@ più di {} chiavi private in ~/.ssh
 
 ms
 ms
+
+never
+mai
 
 new session
 nuova sessione
@@ -21070,6 +21595,9 @@ non in esecuzione
 
 not set up yet
 non ancora configurato
+
+not started
+non iniziato
 
 not understood: {}
 non riconosciuto: {}
@@ -21336,6 +21864,9 @@ other: rimuovere {n} pacchetti
 removed
 rimosso
 
+resets {} ({})
+si rinnova alle {} ({})
+
 restoring
 ripristino
 
@@ -21443,6 +21974,9 @@ la tangente non è definita in questo punto
 
 target/debug, target/release, ~/.cargo/registry, ~/.rustup
 target/debug, target/release, ~/.cargo/registry, ~/.rustup
+
+terminal
+terminale
 
 that test no longer holds slots
 il test ha già liberato i posti
@@ -21979,6 +22513,10 @@ other: {n} backup
 one: {n} backup selezionato.
 other: {n} backup selezionati.
 
+{n} banked resets
+one: {n} ripristino in riserva
+other: {n} ripristini in riserva
+
 {n} blocked
 one: {n} bloccato
 other: {n} bloccati
@@ -22006,6 +22544,10 @@ other: {n} conversazioni
 {n} couldn’t be done
 one: {n} non riuscito
 other: {n} non riusciti
+
+{n} critical problems
+one: {n} problema critico
+other: {n} problemi critici
 
 {n} days
 one: {n} giorno
@@ -22270,6 +22812,10 @@ other: {n} porte inoltrate qui.
 one: {n} chiave privata in ~/.ssh
 other: {n} chiavi private in ~/.ssh
 
+{n} problems
+one: {n} problema
+other: {n} problemi
+
 {n} problems reading 1Password…
 one: {n} problema nella lettura di 1Password…
 other: {n} problemi nella lettura di 1Password…
@@ -22289,6 +22835,14 @@ other: {n} programmi portati
 {n} programs can’t sign in
 one: {n} programma non può accedere
 other: {n} programmi non possono accedere
+
+{n} recommendations
+one: {n} raccomandazione
+other: {n} raccomandazioni
+
+{n} requests
+one: {n} richiesta
+other: {n} richieste
 
 {n} running
 one: {n} in esecuzione
@@ -22357,6 +22911,10 @@ other: {n} fermi, nascosti
 {n} stopped, hidden.
 one: {n} fermo, nascosto.
 other: {n} fermi, nascosti.
+
+{n} suggestions
+one: {n} suggerimento
+other: {n} suggerimenti
 
 {n} sync changes to review
 one: {n} modifica da verificare prima della sincronizzazione
@@ -22450,6 +23008,9 @@ other: {n} al lavoro
 
 {} ({} a minute)
 {} ({} al minuto)
+
+{} ({} driver) draws {}
+{} (driver {}) disegna {}
 
 {} ({} more)
 {} (altri {})
@@ -22562,6 +23123,9 @@ Impostazioni {}…
 {} accounts
 {} account
 
+{} added a reminder for {}: {}
+{} ha aggiunto un promemoria per {}: {}
+
 {} ago
 {} fa
 
@@ -22616,6 +23180,9 @@ Rimasti nel cestino: {} e altri {}.
 {} asks to use {}
 {} chiede di usare {}
 
+{} asks you to decide: {}
+{} ti chiede di decidere: {}
+
 {} asks you to look
 {} ti chiede di dare un’occhiata
 
@@ -22645,6 +23212,9 @@ al massimo {}
 
 {} bytes
 {} byte
+
+{} can use passwordless sudo on this computer.
+{} può usare sudo senza password su questo computer.
 
 {} can use passwordless sudo on {}.
 {} può usare sudo senza password su {}.
@@ -22678,6 +23248,21 @@ Impossibile leggere {}: permesso negato.
 
 {} cd/m² at most, {} over the whole screen
 fino a {} cd/m², {} su tutto lo schermo
+
+{} changed the folder of the project “{}” to {}
+{} ha cambiato la cartella del progetto «{}» in {}
+
+{} changed the pin “{}”
+{} ha modificato la nota “{}”
+
+{} changed the pin “{}” {} times
+{} ha modificato la nota “{}” {} volte
+
+{} checked · {} passed
+{} controllati · {} corretti
+
+{} chose the conversation {} resumes
+{} ha scelto la conversazione che {} riprenderà
 
 {} cleared · kept for {} days, the last {}
 {} rimosse · conservate per {} giorni, le ultime {}
@@ -22720,6 +23305,9 @@ Impossibile scrivere {}: {}
 
 {} couldn’t take the sign-in ({}). Nothing was changed there: sign in again.
 {} non ha potuto prendere l’accesso ({}). Lì non è stato cambiato nulla: accedi di nuovo.
+
+{} critical
+{} critici
 
 {} d
 {} g
@@ -22874,6 +23462,9 @@ Gli host {} non possono essere dismessi automaticamente
 {} hours ago
 {} ore fa
 
+{} ignored
+{} ignorati
+
 {} in
 {} in
 
@@ -22912,6 +23503,9 @@ Gli host {} non possono essere dismessi automaticamente
 
 {} in {}.
 {} in {}.
+
+{} in · {} out
+{} in ingresso · {} in uscita
 
 {} is Fedora’s own: it can be turned off, not removed.
 {} fa parte di Fedora. Puoi disattivarlo, ma non rimuoverlo.
@@ -22966,6 +23560,15 @@ Installazione di {} ({}, {}%). Al termine Olo userà la nuova versione. Le fines
 
 {} is cut off (line {}, column {}).
 {} è troncato (riga {}, colonna {}).
+
+{} is cut off from the daemon
+{} ha perso il collegamento al servizio
+
+{} is cut off from the daemon: {}
+{} ha perso il collegamento al servizio ({})
+
+{} is cut off from the daemon: its sockets were removed again and again ({} times within a minute), and aren't made again any more
+{} ha perso il collegamento al servizio. Il servizio ha smesso di ricreare i socket dopo {} rimozioni in un minuto.
 
 {} is disconnected from Olo. Its app stays in its Google Cloud project, to connect it again with.
 {} è scollegato da Olo. L’app resta nel relativo progetto Google Cloud per poterlo ricollegare.
@@ -23168,6 +23771,9 @@ minimo {}, ora {}
 {} link clipping.txt
 {} estratto del link.txt
 
+{} made the project “{}”, in {}
+{} ha creato il progetto «{}» in {}
+
 {} min
 {} min
 
@@ -23339,6 +23945,12 @@ Devi accedere di nuovo a {}
 {} per second
 {} al secondo
 
+{} pinned “{}”
+{} ha fissato “{}”
+
+{} plan
+piano {}
+
 {} pressed in the last minute
 {} premuti nell’ultimo minuto
 
@@ -23348,8 +23960,20 @@ Devi accedere di nuovo a {}
 {} profile · not in force: {}
 Profilo {} · non in vigore: {}
 
+{} put “{}” under {} on the Status Board
+{} ha inserito “{}” in “{}” sulla bacheca di stato
+
+{} ran out of quota ({})
+{} ha esaurito la quota ({})
+
+{} ran out of quota ({}). Choose an option in the terminal.
+{} ha esaurito la quota ({}). Scegli un’opzione nel terminale.
+
 {} read back
 {} riletti
+
+{} renamed the project “{}” to “{}”
+{} ha rinominato il progetto «{}» in «{}»
 
 {} repeats. Change only this one, or every one of them?
 {} si ripete. Modificare solo questa occorrenza o tutte?
@@ -23417,6 +24041,9 @@ Selezione: {}, {}
 {} since {}
 {} da {}
 
+{} started {}
+{} ha avviato {}
+
 {} starting in about {} minutes
 {} in arrivo tra circa {} minuti
 
@@ -23440,6 +24067,12 @@ Rimasto nel cestino: {}.
 
 {} stopped answering: {}
 {} non risponde più: {}
+
+{} stopped as it started: it exited with code {}: {}
+{} si è fermato all’avvio con il codice {}: {}
+
+{} stopped: it exited with code {}
+{} si è fermato con il codice {}
 
 {} stopping in about {} minutes
 {} terminerà tra circa {} minuti
@@ -23474,8 +24107,17 @@ Rimasto nel cestino: {}.
 {} to send
 {} da inviare
 
+{} told {}: {}
+{} a {}: {}
+
 {} touches in the last minute, {} taken for palms{}
 {} tocchi nell’ultimo minuto, {} riconosciuti come palmi{}
+
+{} turned Auto Approve off for {}
+{} ha disattivato l’approvazione automatica per {}
+
+{} turned Auto Approve on for {}
+{} ha attivato l’approvazione automatica per {}
 
 {} typically, {} at the 95th percentile, {} to {}
 {} di solito, {} al 95º percentile, da {} a {}
@@ -23494,6 +24136,18 @@ Rimasto nel cestino: {}.
 
 {} upload names are already taken.
 {} nomi da caricare sono già in uso.
+
+{} used its own sign-in. It was paused in Token Pool.
+{} ha usato il proprio accesso. Il suo accesso a Token Pool era in pausa.
+
+{} used its own sign-in. Its accounts were on {}.
+{} ha usato il proprio accesso. I suoi account erano su {}.
+
+{} used its own sign-in. Token Pool had no account for it.
+{} ha usato il proprio accesso. Token Pool non aveva account per questo client.
+
+{} used its own sign-in. Token Pool was off.
+{} ha usato il proprio accesso. Token Pool era disattivato.
 
 {} uses the Token Pool from its next request.
 {} usa il Token Pool dalla prossima richiesta.
@@ -23564,8 +24218,8 @@ Rimasto nel cestino: {}.
 {} {}, {}
 {1} {0}, {2}
 
-{} {}, {} there
-{} {}, {} già presenti
+{}, {} there
+{}, {} ora locale
 
 {} {}. Until it can, the pool changes no client’s settings and puts none back, and serves every client, whatever was switched off.
 {} {}. Finché non si può leggere, il pool non cambia le impostazioni di nessun client, non ne ripristina nessuna e serve ogni client, anche quelli disattivati.
@@ -24364,6 +25018,57 @@ Aggiorna Olo sull’host per usare la compilazione protetta.
 Press Esc to close the pop-up, then fill again.
 Premi Esc per chiudere la finestra a comparsa, poi compila di nuovo il campo.
 
+Give --window ID and a field to find with --name, --role or --match.
+Indica --window ID e il campo da cercare con --name, --role o --match.
+
+No shown editable field matches.
+Nessun campo visibile e modificabile corrisponde.
+
+No shown editable field matches. The focused field is named “{}”.
+Nessun campo visibile e modificabile corrisponde. Il campo attivo si chiama “{}”.
+
+Focus an editable text field on the Agent Screen, then check again.
+Attiva un campo di testo modificabile sullo schermo agente e verifica di nuovo.
+
+More than one field matches.
+Più campi corrispondono.
+
+Close the app’s other windows on the Agent Screen, then check again.
+Chiudi le altre finestre dell’app sullo schermo agente e verifica di nuovo.
+
+The Agent Screen’s accessibility bus is unavailable. Restart the screen and try again.
+Il bus di accessibilità dello schermo agente non è disponibile. Riavvia lo schermo e riprova.
+
+Could not identify the focused window in the app’s accessibility tree. Reopen the window and check again.
+Impossibile identificare la finestra attiva nell’albero di accessibilità dell’app. Riapri la finestra e verifica di nuovo.
+
+Could not finish reading the app’s accessibility tree. Check the field again.
+Impossibile leggere per intero l’albero di accessibilità dell’app. Verifica di nuovo il campo.
+
+The matching field does not have the keyboard.
+Il campo corrispondente non ha il focus della tastiera.
+
+The chosen window does not have the keyboard.
+La finestra scelta non ha il focus della tastiera.
+
+The screen or keyboard focus changed. Check the field again.
+Lo schermo o il focus della tastiera è cambiato. Verifica di nuovo il campo.
+
+Another input handler holds the keyboard.
+Un altro gestore di input controlla la tastiera.
+
+The screen is locked.
+Lo schermo è bloccato.
+
+The fill needs valid text within its size limit.
+Per compilare il campo serve testo valido entro il limite di lunghezza.
+
+The chosen window has no active Wayland text input.
+La finestra scelta non ha un input di testo Wayland attivo.
+
+This host does not support guarded fills. Update Olo and Set Up Agent Screens again.
+Questo host non supporta la compilazione con verifica. Aggiorna Olo e configura di nuovo gli schermi agente.
+
 Their histories and pictures will be deleted. Their Chrome profiles and other files will go to Trash.
 Le cronologie e le immagini verranno eliminate. I profili Chrome e gli altri file andranno nel cestino.
 
@@ -24460,6 +25165,12 @@ sab
 Sun
 dom
 
+{0} on host {1}
+{0} su {1}
+
+{0} on this computer
+{0} su questo computer
+
 {0} {1}
 {0} {1}
 
@@ -24507,3 +25218,313 @@ Risposta a «{}»
 
 Resize “{}”
 Modifica della durata di «{}»
+
+Automatic: {} ({})
+Automatico: {} ({})
+
+Automatic: {}
+Automatico: {}
+
+the display says
+indicato dallo schermo
+
+Olo's guess
+stimato da Olo
+
+your choice
+scelta manuale
+
+LCD
+LCD
+
+Mini-LED LCD
+LCD con mini-LED
+
+OLED
+OLED
+
+RGB stripes
+Strisce RGB
+
+BGR stripes
+Strisce BGR
+
+Vertical RGB stripes
+Strisce RGB verticali
+
+Vertical BGR stripes
+Strisce BGR verticali
+
+None (no stripes to use)
+Nessuna striscia utilizzabile
+
+Grey-scale, hinted
+Scala di grigi con hinting
+
+Grey-scale, as designed
+Scala di grigi fedele al disegno
+
+Dry
+Senza precipitazioni
+
+storms {}%
+temporali {}%
+
+cloud {}% from {}
+nuvole {}% da {}
+
+cloud {}%
+nuvole {}%
+
+{} {}%, {}
+{} {}%, {}
+
+{} {}%
+{} {}%
+
+sun {}–{}
+sole dalle {} alle {}
+
+{} {}
+{} {}
+
+Demo (made up)
+Demo (fittizia)
+
+A made-up place
+Un luogo immaginario
+
+Prepare the Upgrade to Fedora {}…
+Prepara l’aggiornamento a Fedora {}…
+
+New Screen…
+Nuovo schermo…
+
+Every screen
+Tutti gli schermi
+
+This screen
+Questo schermo
+
+Not here
+Non condiviso qui
+
+Search: words, vault:, kind:, shared:
+Cerca: parole, vault:, kind:, shared:
+
+{} of {} shared with every screen
+{} su {} condivisi con tutti gli schermi
+
+{} of {} shared with this screen
+{} su {} condivisi con questo schermo
+
+{}: {}, {} to {}
+{}: {}, da {} a {}
+
+Asking Passwords… (unlock it if it asks).
+Interrogazione di Passwords… Sblocca l’app se lo chiede.
+
+Passwords isn’t open: what’s shared comes from it.
+Passwords è chiuso. Apri l’app per vedere gli elementi condivisi.
+
+Passwords isn’t set up yet: open it to set it up, then share from it here.
+Configura Passwords prima di condividere elementi qui.
+
+Passwords isn’t installed.
+Passwords non è installato.
+
+Passwords has no items.
+Passwords non contiene elementi.
+
+No items match.
+Nessun elemento corrisponde.
+
+No places yet
+Nessun luogo
+
+Critical
+Critico
+
+Important
+Importante
+
+New Package
+Nuovo pacchetto
+
+Updated {n}
+one: {n} aggiornato
+other: {n} aggiornati
+
+Installed {n}
+one: {n} installato
+other: {n} installati
+
+Removed {n}
+one: {n} rimosso
+other: {n} rimossi
+
+Downgraded {n}
+one: {n} riportato a una versione precedente
+other: {n} riportati a una versione precedente
+
+Reinstall {n} packages
+one: Reinstallare {n} pacchetto
+other: Reinstallare {n} pacchetti
+
+Reinstall {}
+Reinstalla {}
+
+Reinstalled {n}
+one: {n} reinstallato
+other: {n} reinstallati
+
+New moon
+Luna nuova
+
+Waxing crescent
+Falce crescente
+
+First quarter
+Primo quarto
+
+Waxing gibbous
+Gibbosa crescente
+
+Full moon
+Luna piena
+
+Waning gibbous
+Gibbosa calante
+
+Third quarter
+Ultimo quarto
+
+Waning crescent
+Falce calante
+
+Update {n} packages
+one: Aggiornare {n} pacchetto
+other: Aggiornare {n} pacchetti
+
+Update {}
+Aggiorna {}
+
+Update {} {}
+Aggiorna {} {}
+
+Function Keys
+Tasti funzione
+
+Shift
+Maiusc
+
+Persistent
+Persistente
+
+Ultra
+Ultra
+
+Astra 6.3
+Astra 6.3
+
+F1
+F1
+
+F2
+F2
+
+F3
+F3
+
+F4
+F4
+
+F5
+F5
+
+F6
+F6
+
+F7
+F7
+
+F8
+F8
+
+F9
+F9
+
+F10
+F10
+
+F11
+F11
+
+F12
+F12
+
+Effort changed for this session and the next start.
+Impegno modificato per questa sessione e per il prossimo avvio.
+
+Effort saved for the next start.
+Impegno salvato per il prossimo avvio.
+
+Unexpected reply from the daemon.
+Risposta inattesa dal demone.
+
+Font:
+Carattere:
+
+Loading installed fonts…
+Caricamento dei caratteri installati…
+
+Couldn’t load installed fonts: {}
+Impossibile caricare i caratteri installati: {}
+
+This font is missing or not monospaced. Choose another font.
+Questo carattere manca o non è monospaziato. Scegli un altro carattere.
+
+Choose a monospaced font. All open terminals follow this setting.
+Scegli un carattere monospaziato. L’impostazione vale per tutti i terminali aperti.
+
+Weight:
+Spessore:
+
+Thin (100)
+Sottile (100)
+
+Extra light (200)
+Extra leggero (200)
+
+Light (300)
+Leggero (300)
+
+Regular (400)
+Normale (400)
+
+Medium (500)
+Medio (500)
+
+Semibold (600)
+Semigrassetto (600)
+
+Bold (700)
+Grassetto (700)
+
+Extra bold (800)
+Extra grassetto (800)
+
+Black (900)
+Nero (900)
+
+Style:
+Stile:
+
+Loading font styles…
+Caricamento degli stili del carattere…
+
+Couldn’t load font styles: {}
+Impossibile caricare gli stili del carattere: {}
+
+Style missing; using {}.
+Stile assente; viene usato {}.

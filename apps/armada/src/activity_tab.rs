@@ -298,6 +298,112 @@ impl Saved {
     }
 }
 
+/// The daemon sends a finished English line. Match the event kind and its
+/// stock wording before translating it. A note or message can itself contain
+/// any of these phrases.
+fn translated_activity(item: &ActivityItem) -> Option<String> {
+    use olo_kit::tr;
+
+    let line = item.line.as_str();
+    if item.kind == ActivityKind::Job {
+        let job = line.strip_prefix("job ")?;
+        return if let Some(name) = job.strip_suffix(" passed") {
+            Some(tr!("Job {} passed", name))
+        } else if let Some(name) = job.strip_suffix(" was cancelled") {
+            Some(tr!("Job {} was cancelled", name))
+        } else if let Some(name) = job.strip_suffix(" may be waiting at its terminal for an answer") {
+            Some(tr!("Job {} may be waiting for an answer in its terminal", name))
+        } else if let Some(name) = job.strip_suffix(" failed (no exit code)") {
+            Some(tr!("Job {} failed (no exit code)", name))
+        } else {
+            let (name, code) = job.strip_suffix(')')?.rsplit_once(" failed (exit ")?;
+            Some(tr!("Job {} failed (exit {})", name, code))
+        };
+    }
+    let who = who_of(item)?;
+    let action = line.strip_prefix(who)?;
+    match item.kind {
+        ActivityKind::People => {
+            if let Some(message) = action.strip_prefix(" told ") {
+                let (handle, text) = message.split_once(": ")?;
+                return Some(tr!("{} told {}: {}", who, handle, text));
+            }
+            if let Some(handle) = action.strip_prefix(" started ") {
+                return Some(tr!("{} started {}", who, handle));
+            }
+            if let Some(project) = action.strip_prefix(" made the project “") {
+                let (name, folder) = project.split_once("”, in ")?;
+                return Some(tr!("{} made the project “{}”, in {}", who, name, folder));
+            }
+            if let Some(project) = action.strip_prefix(" renamed the project “") {
+                let (from, to) = project.strip_suffix('”')?.split_once("” to “")?;
+                return Some(tr!("{} renamed the project “{}” to “{}”", who, from, to));
+            }
+            if let Some(project) = action.strip_prefix(" changed the folder of the project “") {
+                let (name, folder) = project.split_once("” to ")?;
+                return Some(tr!("{} changed the folder of the project “{}” to {}", who, name, folder));
+            }
+            if let Some(card) = action.strip_prefix(" put “") {
+                let (text, label) = card.strip_suffix(" on the Status Board")?.rsplit_once("” under ")?;
+                let section = crate::board::SECTIONS.into_iter().find(|s| s.label() == label)?;
+                return Some(tr!("{} put “{}” under {} on the Status Board", who, text, crate::board::short_label(section)));
+            }
+            if let Some(reminder) = action.strip_prefix(" added a reminder for ") {
+                let (handle, text) = reminder.split_once(": ")?;
+                return Some(tr!("{} added a reminder for {}: {}", who, handle, text));
+            }
+            if let Some(handle) = action.strip_prefix(" turned Auto Approve on for ") {
+                return Some(tr!("{} turned Auto Approve on for {}", who, handle));
+            }
+            if let Some(handle) = action.strip_prefix(" turned Auto Approve off for ") {
+                return Some(tr!("{} turned Auto Approve off for {}", who, handle));
+            }
+            if let Some(handle) = action.strip_prefix(" chose the conversation ").and_then(|s| s.strip_suffix(" resumes")) {
+                return Some(tr!("{} chose the conversation {} resumes", who, handle));
+            }
+            None
+        }
+        ActivityKind::Pin => {
+            if let Some(title) = action.strip_prefix(" pinned “") {
+                return Some(tr!("{} pinned “{}”", who, title.strip_suffix('”')?));
+            }
+            let changed = action.strip_prefix(" changed the pin “")?;
+            if let Some(title) = changed.strip_suffix('”') {
+                return Some(tr!("{} changed the pin “{}”", who, title));
+            }
+            let (title, n) = changed.strip_suffix(" times")?.rsplit_once("” ")?;
+            Some(tr!("{} changed the pin “{}” {} times", who, title, n))
+        }
+        ActivityKind::WantsYou if matches!(item.target, ActivityTarget::Decision { .. }) => Some(tr!("{} asks you to decide: {}", who, action.strip_prefix(" asks you to decide: ")?)),
+        ActivityKind::Agent => {
+            if let Some(reason) = action.strip_prefix(" stopped as it started: it exited with code ") {
+                let (code, text) = reason.split_once(": ")?;
+                return Some(tr!("{} stopped as it started: it exited with code {}: {}", who, code, text));
+            }
+            if let Some(code) = action.strip_prefix(" stopped: it exited with code ") {
+                return Some(tr!("{} stopped: it exited with code {}", who, code));
+            }
+            if action == " stopped: it was lost as the host’s Olo Agent Armada restarted" {
+                return Some(tr!("Olo Agent Armada lost contact with {} when it restarted on the host.", who));
+            }
+            if let Some(provider) = action.strip_prefix(" ran out of quota (") {
+                if let Some(name) = provider.strip_suffix("): its menu is yours to answer") {
+                    return Some(tr!("{} ran out of quota ({}). Choose an option in the terminal.", who, name));
+                }
+                return Some(tr!("{} ran out of quota ({})", who, provider.strip_suffix(')')?));
+            }
+            action.starts_with(" is cut off from the daemon").then(|| olo_kit::words::of_said(line))
+        }
+        ActivityKind::File => {
+            let file = item.file.as_ref()?;
+            let sent = action.strip_prefix(" sent ")?.strip_prefix(&file.name)?.strip_prefix(" (")?;
+            let (size, note) = sent.split_once(')')?;
+            Some(format!("{}{note}", tr!("{} sent {} ({})", who, file.name, size)))
+        }
+        _ => None,
+    }
+}
+
 impl ArmadaApp {
     /// The tree shown changed, or the host: its list asked for, the last one's let go.
     pub(crate) fn activity_tree(&mut self, cx: &mut Cx<Self>) {
@@ -496,7 +602,7 @@ impl ArmadaApp {
 
     /// A page taken: the list (or its older part), what is new said in a note, and, in
     /// front, seen.
-    fn activity_took(&mut self, page: ActivityPage, past: bool, cx: &mut Cx<Self>) {
+    fn activity_took(&mut self, mut page: ActivityPage, past: bool, cx: &mut Cx<Self>) {
         let pane = &mut self.activity;
         pane.checked = crate::current_hhmm();
         // (Nothing listed from part of the host's history, nor taken for listed: what was
@@ -508,6 +614,23 @@ impl ArmadaApp {
             pane.unseen = page.unseen;
             self.activity_sync_rows();
             return;
+        }
+        let translate = olo_kit::words::current().code != "en";
+        for item in page.items.iter_mut().chain(&mut page.news) {
+            if translate && let Some(line) = translated_activity(item) {
+                item.line = line;
+                continue;
+            }
+            let translated = match item.line.as_str() {
+                "Armada kept the model at Codex’s rate-limit menu." => olo_kit::tr!("Armada kept the model at Codex’s rate-limit menu."),
+                "Codex’s rate-limit menu has changed. Choose an option in the terminal." => olo_kit::tr!("Codex’s rate-limit menu has changed. Choose an option in the terminal."),
+                "Codex’s rate-limit menu stayed open. Choose an option in the terminal." => olo_kit::tr!("Codex’s rate-limit menu stayed open. Choose an option in the terminal."),
+                "Armada couldn’t verify the shortcut for Codex’s rate-limit menu. Choose an option in the terminal." => {
+                    olo_kit::tr!("Armada couldn’t verify the shortcut for Codex’s rate-limit menu. Choose an option in the terminal.")
+                }
+                _ => continue,
+            };
+            item.line = translated.to_owned();
         }
         pane.older = !self.status.as_ref().is_some_and(|s| s.activity);
         pane.total = page.total;
@@ -1640,24 +1763,39 @@ mod tests {
         assert_eq!(olo_kit::words::tr("When") != "When", german, "German in its own process alone: no catalog for it in Olo's data?");
         // (Three and a half hours ago: said the same however long the test takes.)
         let at = olo_armada_proto::now_ms() - 12_600_000;
-        let said = [("b-api asked for a review of the refund tests", "b-api"), ("sam pinned “Decisions”", "sam")];
+        let said = [
+            (ActivityKind::Agent, "b-api", "b-api is cut off from the daemon", "b-api hat keine Verbindung zum Dienst"),
+            (ActivityKind::Agent, "lead", "lead ran out of quota (openai): its menu is yours to answer", "lead hat das Kontingent ausgeschöpft (openai). Wählen Sie im Terminal eine Option."),
+            (
+                ActivityKind::Agent,
+                "api",
+                "api stopped: it was lost as the host’s Olo Agent Armada restarted",
+                "Olo Agent Armada hat beim Neustart auf dem Host die Verbindung zu api verloren.",
+            ),
+            (ActivityKind::People, "sam", "sam told b-api: dana started lead", "sam an b-api: dana started lead"),
+            (ActivityKind::People, "dana", "dana started lead", "dana hat lead gestartet"),
+            (ActivityKind::People, "dana", "dana made the project “Website”, in ~/src", "dana hat das Projekt „Website“ in ~/src erstellt"),
+        ];
         ask(&window, move |app, cx| {
             app.connecting = true;
             app.active_tree = Some("t".into());
             app.tab = MainTab::Activity;
-            let [(agents, agent), (persons, person)] = said;
-            app.activity.items = vec![
-                ActivityItem { line: agents.into(), by: Some(agent.into()), at_ms: at, ..item(2) },
-                ActivityItem { line: persons.into(), person: Some(person.into()), at_ms: at, seen: true, ..item(1) },
-            ];
-            app.activity_sync_rows();
-            app.activity.listed = true;
+            let items = said
+                .iter()
+                .enumerate()
+                .map(|(i, &(kind, who, line, _))| {
+                    let person = kind == ActivityKind::People;
+                    ActivityItem { kind, line: line.into(), by: (!person).then(|| who.into()), person: person.then(|| who.into()), at_ms: at, seen: true, ..item((said.len() - i) as u64) }
+                })
+                .collect();
+            app.activity_took(ActivityPage { items, ..Default::default() }, false, cx);
             cx.invalidate();
         });
         let rows = |nodes: &[olo_kit_base::commands::UiNode]| nodes.iter().filter(|n| n.role == "Row").map(|n| n.name.clone().unwrap_or_default()).collect::<Vec<_>>();
-        let (nodes, _) = drawn_sized(&window, 900.0, 680.0, |nodes| rows(nodes).len() == 2);
+        let (nodes, _) = drawn_sized(&window, 900.0, 680.0, |nodes| rows(nodes).len() == said.len());
         let when = crate::board::said_when(at);
-        assert_eq!(rows(&nodes), said.map(|(what, who)| format!("{what}  {who}  {when}")), "the rows, each what, who and when");
+        let expected = said.map(|(_, who, english, de)| format!("{}  {who}  {when}", if german { de } else { english }));
+        assert_eq!(rows(&nodes), expected, "the rows, each what, who and when");
         window.close();
     }
 
@@ -1794,11 +1932,11 @@ mod tests {
                     if let Some(rest) = line.strip_prefix(&format!("{} ", olo_armada_proto::job_log::JOB_LOG_HEADER)) {
                         let ask: olo_armada_proto::job_log::JobLogAsk = serde_json::from_str(rest).unwrap();
                         if let Some((job, from, bytes)) = job_logs.get(&ask.job_id) {
-                            let said = olo_armada_proto::job_log::JobLogSaid { job: Some(job.clone()), refused: None, from: *from };
+                            let said = olo_armada_proto::job_log::JobLogSaid { job: Some(job.clone()), refused: None, from: *from, end: None };
                             let _ = writeln!(writer, "{}", serde_json::to_string(&said).unwrap());
                             let _ = writer.write_all(bytes);
                         } else {
-                            let said = olo_armada_proto::job_log::JobLogSaid { job: None, refused: Some("no log".into()), from: 0 };
+                            let said = olo_armada_proto::job_log::JobLogSaid { job: None, refused: Some("no log".into()), from: 0, end: None };
                             let _ = writeln!(writer, "{}", serde_json::to_string(&said).unwrap());
                         }
                         return;

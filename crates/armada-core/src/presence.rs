@@ -498,7 +498,7 @@ impl ArmadaEngine {
         let wrote = std::thread::Builder::new().name("armada-present".into()).spawn(move || {
             let mut writer = writer;
             while let Ok(push) = rx.recv() {
-                let Ok(json) = push.to_json_line(scoped_pty) else { continue };
+                let Ok(json) = push.for_wire(presenting.wire).to_json_line(scoped_pty) else { continue };
                 if writer.write_all(format!("{json}\n").as_bytes()).is_err() {
                     break;
                 }

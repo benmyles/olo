@@ -75,13 +75,13 @@ pub fn ago(t: i64) -> String {
 
 /// An advisory's kind as people say it.
 pub fn kind(kind: &str) -> &'static str {
-    match kind {
+    olo_kit::words::tr(match kind {
         "security" => "Security",
         "bugfix" => "Bug Fix",
         "enhancement" => "Enhancement",
         "newpackage" => "New Package",
         _ => "Other",
-    }
+    })
 }
 
 /// How pressing a severity is (0 most).
@@ -98,6 +98,17 @@ pub fn severity_rank(s: &str) -> u8 {
 /// A severity worth saying ("" for none).
 pub fn severity(s: &str) -> &str {
     if s.is_empty() || s.eq_ignore_ascii_case("none") { "" } else { s }
+}
+
+/// The severity on screen. Sorting and filters use the daemon's code.
+pub fn severity_label(s: &str) -> &str {
+    match severity_rank(s) {
+        0 => olo_kit::words::tr("Critical"),
+        1 => olo_kit::words::tr("Important"),
+        2 => olo_kit::words::tr("Moderate"),
+        3 => olo_kit::words::tr("Low"),
+        _ => s,
+    }
 }
 
 /// Who a user id is ("root", "ben"; the number when unknown).

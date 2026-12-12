@@ -38,7 +38,7 @@ use smithay::{
         wayland_server::{
             Client, Display, DisplayHandle, Resource,
             backend::{ClientData, ClientId, DisconnectReason},
-            protocol::wl_surface::WlSurface,
+            protocol::{wl_data_device_manager::DndAction as WlDndAction, wl_surface::WlSurface},
         },
     },
     utils::{Clock, Logical, Monotonic, Point, Rectangle, Serial, Time},
@@ -66,7 +66,7 @@ use smithay::{
         security_context::{SecurityContext, SecurityContextHandler, SecurityContextListenerSource, SecurityContextState},
         selection::{
             SelectionHandler,
-            data_device::{DataDeviceHandler, DataDeviceState, WaylandDndGrabHandler, set_data_device_focus},
+            data_device::{DataDeviceHandler, DataDeviceState, WaylandDndGrabHandler, default_action_chooser, set_data_device_focus},
             primary_selection::{PrimarySelectionHandler, PrimarySelectionState, set_primary_focus},
             wlr_data_control::{DataControlHandler, DataControlState},
         },
@@ -184,8 +184,8 @@ pub struct AnvilState<BackendData: Backend + 'static> {
     /// The pointer is locked or confined by a window (a game): only
     /// app_server's loop moves it (`input_thread`).
     pub pointer_constrained: bool,
-    /// Touch screens plugged in (their touches go to `touch_output`).
-    pub touch_screens: usize,
+    /// Display and input route of each touch screen's active contacts.
+    pub(crate) touch_screens: crate::touch_screens::TouchScreens,
     /// Which way the fingers' scroll goes (natural or not), for clients.
     pub scroll_direction: (smithay::backend::input::AxisRelativeDirection, smithay::backend::input::AxisRelativeDirection),
     /// A finger scroll's stop held back from a Chromium window, and when
@@ -397,6 +397,7 @@ pub struct AnvilState<BackendData: Backend + 'static> {
     /// go nowhere.
     pub twitch_buttons: Vec<u32>,
     pub settings: olo_protocol::Settings,
+    pub(crate) cursor_worker: Option<crate::cursor::ThemeWorker>,
     pub ipc: crate::ipc::IpcState,
     /// Frame times and event-loop lateness, while watched (`timings`).
     pub timings: crate::timings::Timings,
@@ -464,6 +465,17 @@ pub struct DndIcon {
 impl<BackendData: Backend> DataDeviceHandler for AnvilState<BackendData> {
     fn data_device_state(&mut self) -> &mut DataDeviceState {
         &mut self.data_device_state
+    }
+
+    fn action_choice(&mut self, available: WlDndAction, preferred: WlDndAction) -> WlDndAction {
+        if preferred == WlDndAction::Move
+            && available.contains(WlDndAction::Move | WlDndAction::Copy)
+            && self.seat.get_keyboard().is_some_and(|keyboard| keyboard.modifier_state().alt)
+        {
+            WlDndAction::Copy
+        } else {
+            default_action_chooser(available, preferred)
+        }
     }
 
     fn selection_without_focus(&mut self, client: &smithay::reexports::wayland_server::Client) -> bool {
@@ -556,6 +568,12 @@ impl<BackendData: Backend> SeatHandler for AnvilState<BackendData> {
     type KeyboardFocus = KeyboardFocusTarget;
     type PointerFocus = PointerFocusTarget;
     type TouchFocus = PointerFocusTarget;
+
+    fn touch_down_keeps_initial_focus(&self) -> bool {
+        // Each contact keeps the surface under its own down, including
+        // a second app on another touch display.
+        false
+    }
 
     fn seat_state(&mut self) -> &mut SeatState<AnvilState<BackendData>> {
         &mut self.seat_state
@@ -1375,7 +1393,7 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
             touch_sent: false,
             touch_hides_pointer: false,
             pointer_constrained: false,
-            touch_screens: 0,
+            touch_screens: Default::default(),
             scroll_direction: (smithay::backend::input::AxisRelativeDirection::Identical, smithay::backend::input::AxisRelativeDirection::Identical),
             held_stop: None,
             repoint_queued: false,
@@ -1494,6 +1512,7 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
                 crate::realtime::keep_core(settings.keep_core);
                 settings
             },
+            cursor_worker: None,
             ipc: Default::default(),
             timings: Default::default(),
             felt: Default::default(),
@@ -1573,6 +1592,7 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
         }
         crate::stop_on_signals(state.running.clone());
         state.apply_input_settings();
+        state.start_pointer_worker();
         state.update_appearance(true);
         // Re-check the Auto theme / night-light schedule every 30 s.
         let _ = state.handle.insert_source(smithay::reexports::calloop::timer::Timer::from_duration(std::time::Duration::from_secs(30)), |_, _, state| {

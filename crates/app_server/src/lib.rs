@@ -69,12 +69,15 @@ pub mod showing;
 pub mod sockfile;
 pub mod spotlight;
 pub mod tabtip;
+#[cfg(all(test, feature = "udev"))]
+mod test_panels;
 pub mod text;
 pub mod theme;
 pub mod tiles;
 pub mod timings;
 pub mod toolkits;
 pub mod touch_filter;
+mod touch_screens;
 pub mod twitcher;
 pub mod veil;
 pub mod wallpaper;

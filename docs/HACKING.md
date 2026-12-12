@@ -2007,7 +2007,9 @@ Olo's apps and with any other Wayland program. (app_server tells a drag
 where the pointer is as it starts, `dnd_requested`: an app asks once the
 pointer has gone its drag distance, and in a quick drag the pointer is
 already over where it goes, and still; until it moved again the drag
-had no target, and was let go onto nothing.) Escape ends any drag,
+had no target, and was let go onto nothing.) The kit passes the position
+from `wl_data_device.enter` with the offer, so the target can accept a
+drop before the pointer moves again. Escape ends any drag,
 nothing dropped: app_server's for a drag-and-drop (its source told it
 was cancelled, the window under it that it left: `escape_drag`) and
 for a window being moved (back where it was, zoomed again if it was,
@@ -2034,7 +2036,10 @@ and offers actions; where it is dropped picks the type and the action.
   begun takes the press that began it with it (`WindowCx::start_drag`
   lets go of what's pressed, unclicked: the display takes the release,
   and a later release over what was pressed clicked it, a banner opened
-  by a press on its Delete taken off onto it). Where
+  by a press on its Delete taken off onto it). Tracker prepares the
+  fractional scale's drag bitmap while drawing the item
+  (`dnd::prepare_picture`). The drag buffer uses a whole scale, so it
+  can need a different bitmap from the one shown in the folder. Where
   what's dragged is a picture itself (a screenshot out of its
   notification), `dnd::picture_of(&rgba, scale, edge)` makes it the
   picture under the pointer: 128 points at most on its long side, a few
@@ -2067,7 +2072,11 @@ and offers actions; where it is dropped picks the type and the action.
   item highlights itself, a view or window outlines itself (2 px,
   keyboard-navigation colour). What's dropped comes to
   `View::dropped` (`Dropped`: target, type, data, action, position;
-  `paths()`, `text()`), its data read off the looper. A window that
+  `paths()`, `text()`), its data read off the looper. A same-filesystem
+  Tracker drop can offer Move and Copy together. App_server chooses Copy
+  when Option is held and sends its final choice before the drop, even
+  if the key changed while the pointer stayed still. Tracker uses that
+  action for the file job. A window that
   only takes files, copied, wherever an element takes them, needs none
   of that: `.on_drop(..)` on the element. Such an element is handed a
   file by its contents too, as a file (`olo_kit::dropped`): a picture
@@ -2496,8 +2505,10 @@ list's painted rows): `para::line` shapes one line, cut short with "…"
 past a width (and noted, as `cut` asks); `para::Para` wraps text to a
 width paragraph by paragraph, as wide as its widest line, and finds
 which byte is under a point (`index_at`) and where a range of it is
-(`rects_of`, for a selection; `rows_of`). Shape when what's shown
-changes, keep it, paint it each frame: shaping is the cost.
+(`rects_of`, for a selection; `rows_of`). With a row limit, the last
+row ends in an ellipsis when text was cut. The measured width follows
+the visible rows, and links in the cut text have no hit area. Shape when
+what's shown changes, keep it, paint it each frame: shaping is the cost.
 `person::picture` is someone's photograph, or their initials on a
 colour of their own, round; `person::nobody` a head and shoulders for
 someone with no name known (a number); `person::color(id, dark)` the
@@ -2645,6 +2656,14 @@ so: `WindowOptions::content_height(h)`; in a window less tall than that,
 its `Frame` lays the content out at `h` all the same and scrolls it, the
 bar beside it (a Preferences panel on a small display: Preferences sizes
 the window to the screen, wider by a scroll bar, and the Frame scrolls).
+
+In `View::body` inside `WindowOptions::fits_content`, `Cx::viewport_size()`
+gives the width available inside the Frame's scroll bars. Use it to
+choose columns or measure labels. `WindowCx::viewport_size()` gives the
+window's full size. DiskBackup's Files page read the full width and
+switched to two columns when the Frame added a bar, even though the page
+had the same width. The shorter layout dropped the bar and started the
+cycle again.
 
 A window that should open at the size it was last left at says so:
 `WindowOptions::keep_size("main")` (a name among the app's windows;
@@ -3115,10 +3134,29 @@ and Tab type, if not what they would (the bytes replaced, the text, and
 where the caret goes in it): a Markdown list's next marker, code's
 indent.
 
-Spelling (`olo_kit_base::spell`): the system's Hunspell dictionaries
-(`/usr/share/hunspell`, `~/.local/share/hunspell`) in the language of
-`LANG` (else another of that language, else `en_US`), read by spellbook
-on a worker the first time `olo_kit::spell::checker(&cx.invalidator())` is asked (None
+Spelling and PCI names use `olo_xdg::reference`. User processes look
+in `XDG_DATA_HOME` (default `~/.local/share`), then `XDG_DATA_DIRS`
+(default `/usr/local/share:/usr/share` when unset or empty), then
+`/var/lib/flatpak/exports/share` and `/usr/share`. They skip relative
+paths and keep each absolute path at its first position. Root processes
+such as GPU tuning ignore the environment and use only
+`/usr/local/share`, `/usr/share` and `/run/current-system/sw/share`.
+Profile links must resolve to regular files. Icons keep their own search.
+
+For each PCI ID, the first match in `hwdata/pci.ids`, `misc/pci.ids`
+or `pci.ids` wins, in directory order. A partial database leaves later
+ones in play. The 16 MiB limit allows room for growth from the usual
+roughly 1.5 MiB database. The compositor answers with cached names or
+the numeric vendor and device IDs while a worker reads the database.
+A later request sees the finished names.
+
+Spelling (`olo_kit_base::spell`) tries `hunspell`, `myspell` and
+`myspell/dicts`. It prefers the exact locale across all directories,
+then another dictionary for the language, then `en_US`. Each pair
+must load together from one folder. Word lists can contain millions of
+entries (64 MiB limit). The smaller affix rules have an 8 MiB limit.
+The kit loads the dictionary with spellbook on a worker the first time
+`olo_kit::spell::checker(&cx.invalidator())` is asked (None
 until then; the windows draw again when it's ready). `Checker::check`,
 `misspelled(text)`, `suggest(word)` (eight at most), `learn(word)`
 (every app's, in `~/.config/olo/words`) and `ignore(word)` (until the
@@ -3479,13 +3517,20 @@ it.
   well (`TextControl` does). `set_colors` colours parts of its text from
   the text (a search's filters), `selection`/`set_selection`,
   `select_all_text`, `set_hint` and `focus` for its owner. A right
-  press gives Cut, Copy, Paste and Select All. `multiline(enter_sends)`
+  press gives Cut, Copy, Paste and Select All. A field with
+  `window_handles_paste()` sends both ⌘V and the field's right-click
+  Paste to the window's Edit ▸ Paste. Telegram's composer uses
+  `clipboard::paste_bounded` to choose formats and byte limits from
+  one offer. The display thread opens the transfers together. A worker
+  reads them and tells the caller whether a transfer exceeded its
+  limit or the clipboard contents became unavailable.
+  `multiline(enter_sends)`
   makes it several lines wrapped to its width (up and down keep their
   column; Home and End are the line's; ⌘Home and ⌘End the text's;
   ⇧Return and ⌥Return a new line; Return too unless `enter_sends`,
   when it emits `Entered`), scrolled to keep the caret in view, each
   line's baseline on a device pixel; its owner sizes it from
-  `rows_at(window, width)` and `TextField::line_height_for` (Telegram's
+  `rows_at(width)` and `TextField::line_height_for` (Telegram's
   composer), or puts it in a `ScrollView` with `scrolled_by(&handle)`:
   then it's as tall as all its lines at the width it was laid out at
   (told by `on_bounds_changed`, and built again), the view scrolls it
@@ -3493,10 +3538,13 @@ it.
   caret's line is revealed after each edit or move
   (`ScrollHandle::reveal`: `reveal_span` waited for the scroller's own
   view to be built again, which a field, a view of its own, never made
-  happen), never as the person scrolls away. Its owner lets all of the
-  view take a click (Calendar's notes: a filler under the field puts the
-  caret at the end). Its hint is drawn as its first row of text is (a shaped line
-  in the row's height), so the first letter typed lands where the hint
+  happen), never as the person scrolls away. Clicks and selection drags
+  use the field's current window position from `listener_bounds`.
+  A scroll view can move the field without repainting it. Paste stores
+  CRLF and lone CR as LF, the line break used by wrapping and caret
+  movement. Calendar lets a click in the empty part of the Notes well
+  move the caret to the end. The hint uses the same text layout as
+  the first row, so the first letter typed lands where the hint
   was (drawn as a label it sat a device pixel higher at 1.5×, and the
   review found its line cut by the field's top). A multi-line field's
   hint wraps as its text would, and while it shows the field is as tall
@@ -3903,8 +3951,11 @@ it.
   children in the column beside it), `alert_title`, `paragraph(text)`
   (wrapped, `style::LINE_HEIGHT`; `paragraph_height` sizes the
   window before it opens), `button_row()` (right-aligned, default
-  last), and `Conversation` with `ConversationField` for PAM's prompts
-  (polkit, sudo). The alert's root takes `alert::CONTEXT` and handles
+  last), and `Conversation` with `ConversationField` in polkit, Terminal's
+  sudo dialog and Deskbar's Approve Without Asking. A prompt that fits the
+  label column sits beside the answer field. A longer prompt wraps above
+  it. Notes and errors wrap below it, and the window follows the content's
+  height. The alert's root takes `alert::CONTEXT` and handles
   `alert::Cancel` (Escape) and `alert::Default` (Return); a text field
   emits `TextFieldEvent::Entered` for Return first.
   `TextField::password(true)` shows bullets and keeps no copies (no
@@ -5868,8 +5919,12 @@ it.
   look's tabs, so a count grown or a language changed in Preferences is
   measured anew at once; compared with a whole-point width, a window
   that fits by less than a point keeps one form, never two by turns.
-  The tab view itself never folds: past its least, its widest names are
-  cut, the last resort, and the review hears of it.
+  A tab view never folds itself. The review reports any name it has
+  to shorten. If the view already has all the room the window can
+  spare, `TabView::fit_names()` allows an ellipsis on that view alone.
+  The tip and the agent tree keep the full name. In Armada, a stopped
+  screen beside the Vault sheet gives its tabs as much of the pane's
+  outer margins as they need before using this option.
 - `widgets::dashboard`: `Card::new(id, title)
   .figure(..).caption(..).selected(..).figure_ink(..).on_click(..)`
   holds its content as children under its head (`Card::height(content,
@@ -5884,8 +5939,11 @@ it.
   boxes would end a pixel apart), `meter`, `flow`/`flow_rows` for cards placed by
   hand, `across(width, least, most)` for a grid of them (`grid_cols`: as
   many across as fit, so they reflow in a third of a screen rather than
-  be cut: Weather's), `GAP`, `FACT_ROW`, `gutter(p)`. Cards in a flex row
-  are as tall as the tallest. `Facts::stack_when_narrow()`: where its
+  be cut: Weather's), `GAP`, `FACT_ROW`, `gutter(p)`. Use the widest
+  `Card::title_width()` as the grid's least card width to fit the translated
+  titles and their figures. `Card::whole_title()` reports a cut title in the
+  layout review. Cards in a flex row are as tall as the tallest.
+  `Facts::stack_when_narrow()`: where its
   labels and values don't fit side by side in the width it's given, each
   value goes under its label (`facts_layout`, measured with the width:
   the element is as tall as it lays out), wrapped at that width (give it
@@ -7521,18 +7579,24 @@ to the workspace's packages that use it: `cargo test -p taffy` is
 refused, and vendor/README.md puts each patch's test in olo-interface),
 runs those packages' fast tests, and the live tests
 of the modules that changed, saying what it ran and why: **each in one
-run for all the packages** (`jato test --no-fail-fast -p A -p B …`),
+run per workspace** (`jato test --no-fail-fast -p A -p B …`),
 never a run a package (each builds with its own features, so what they
 share was compiled fourteen times over, one after another: Ben,
-2026-12-01, "it should do all in parallel"). Live — a real
-server, helper, daemon or desktop, rendering, a codec, a machine-wide read
-— is marked out of a package's default run:
+2026-12-01, "it should do all in parallel"). The tool runs changes in
+`tools/armada-elevation` separately with
+`--manifest-path tools/armada-elevation/Cargo.toml` and keeps testing
+other workspaces if one fails. `tools/dev/test-changed --self-test`
+checks the commands on a made-up tree without building anything.
+
+A live test needs a real server, helper, daemon or desktop, renders
+output, uses a codec or reads machine state. This marker keeps it out
+of the package's default run.
 
 ```rust
 #[ignore = "live: rex, a real server over sockets"]
 ```
 
-so `jato test -p PACKAGE` is the fast tests alone (Ben, the same evening:
+`jato test -p PACKAGE` runs the fast tests alone (Ben, the same evening:
 "we shouldn't be doing a full suite of live tests each time, we should
 only run live tests for the changed area -- always focused"). A live
 test that can't be tried where it runs returns early, passing, with a
@@ -7548,11 +7612,14 @@ performance is the item's point.
 account's files are: its home, XDG folders and runtime folder are the
 person's whenever tests run as people run them. Two of Rex's tests
 replaced this computer's palette index until 2026-12-09 (found-8).
-`tools/dev/stay-home PKG…` checks a package: each test program run
-alone with those folders empty, no display, bus or Armada daemon, and
-the Token Pool's ports 0, and what is in the folders after named, by
-program (live tests never run by it; the 12 packages of the Token Pool,
-Rex and Terminal took 121 s, half of it building them together).
+`tools/dev/stay-home PKG…` runs each test program alone with those
+folders empty, no display, bus or Armada daemon, and the Token Pool's
+ports set to 0. It skips live tests and lists what each program wrote.
+It creates the folders under `TMPDIR` (at most 56 bytes for the full
+path) or under `/var/tmp` if unset. It prints each failing program's
+log and removes all its temporary files and folders after the run.
+The 12 packages of the Token Pool, Rex and Terminal took 121 s, half
+of it building them together.
 Something that writes a file of the person's when it runs is kept off
 in a test the way Rex keeps its panes' file (`kept_panes::on`:
 `!cfg!(test)` and not the demo), or is given its folder.
@@ -7588,6 +7655,15 @@ $T list                        # each session: its display, "running 3h12m" or "
 $T tidy                        # what ended sessions left in the runtime dir
 ```
 
+**Private test desktops.** Set `export TSESSION_DIR="$TMPDIR/t"` before
+running `tools/dev/tsession` or `tools/dev/ui-lint`. Use a short absolute
+path. Both tools create the directory with mode 0700 and keep each
+desktop in `desks/NAME` and its sockets in `run/` there. Keep the same
+setting for every command, including `list`, `stop` and `tidy`. These
+commands then see only your desktops. Without it, the tools use
+`/var/tmp/olo-dev` and the account's runtime directory as before.
+`UI_LINT_WORK_IN` overrides the location of the lint's work folders only.
+
 **Whose a test desktop is.** One started by a tool of this repository
 (a program under `tools/`: the lint, the checks, the bench) is that
 tool's without being told, and ends with it however it ends: stopped
@@ -7604,12 +7680,29 @@ which and for how long), and its fix ends everything of theirs. Three
 had been left before this, one for two and a half days, beside a
 desktop that was lagging (2026-11-20).
 
-`stop` ends everything of a session: its process group, its bus, what
-`run` started, and anything carrying its environment (its display and
-its own config dir: olo-termd and its shells, a program started and
-forgotten; the person's session never matches). It waits until all of
-it has gone, killing what hasn't after 3 s, so a tool that stops a
-session and goes on finds nothing of it still running; then it removes
+Each `start` picks a random 128-bit `OLO_TEST_DESKTOP_ID`, even inside
+another desktop. The ID isn't secret. Clients inherit it from
+`tsession run NAME`, the environment in the desktop's `env.json`, or
+a shell that runs `eval "$(tools/dev/tsession env NAME)"` before
+starting them. Two mounts can put different Wayland sockets at the
+same path, even for desktops with the same name.
+
+`stop` reports how many processes it ended in the recorded trees and
+how many it found by ID. It checks the leaders it recorded for the
+compositor, bus and `run` commands and follows their children, even
+when a child changes process group. A nested desktop still in that
+tree ends with it. Once detached, its own ID keeps it separate. To
+decide whom to signal, `stop` reads environments only to compare the
+ID. It checks the ID again after opening a pidfd for a detached client
+(such as olo-termd) and sends signals through that pidfd. A client's
+children end with it, even if they clear their environment. They
+count with their parent in the report. With an old record that has no
+ID, `stop` checks that a recorded leader still has its log open on
+stdout and warns that detached clients will stay running. Stop and
+restart an older desktop before using `reload` so it has an ID.
+
+`stop` sends SIGTERM, allows three seconds to finish, then sends
+SIGKILL to survivors and waits on their pidfds. Then it removes
 the state its apps left for their next selves (`olo-restore-PID.json`:
 an app that saw app_server go writes it and re-executes, and killed
 first, it stays) and the display's files in the runtime directory
@@ -7738,6 +7831,13 @@ volumes; "clipped" where a stream louder than its samples' room goes
 to a card with its own volume). That is how a sound of a set loudness
 (the start-up chime) is tested.
 
+The stand-in accepts any cookie length. PipeWire rejects an empty
+cookie, which used to silence previews and the start-up sound on a
+new account. Preview sends the 256 bytes from the PulseAudio cookie
+file, or 256 zeros if the file is missing, unreadable or the wrong
+size. The Preview audio test reads the AUTH packet on a private
+socket pair.
+
 **A computer with no GPU draws in software by itself** (2026-11-26):
 where `/dev/dri` has no render node (a server), a headless app_server
 takes Mesa's software EGL device unasked and says so ("no GPU render
@@ -7769,8 +7869,11 @@ review and the lints are as good; judge colour and spacing from
 them as before, and a hairline's exact grey on the GPU.
 
 Kept so by more than the variables (the same review): `tsession`
-refuses to start a software session without Mesa's EGL vendor file,
-gives its programs an empty folder for the loader's implicit layers
+refuses to start a software session without Mesa's EGL vendor file.
+It checks `glvnd/egl_vendor.d` under `/etc`, `/usr/share` and then
+`/run/opengl-driver/share` (the graphics profile on NixOS). It skips
+unreadable or malformed entries and checks the library name in each
+manifest. It gives its programs an empty folder for the loader's implicit layers
 (one of those can load another maker's library whatever driver is
 chosen), and passes the settings through `sudo` where it is run as
 root (they were dropped there: a software session started on the
@@ -7855,11 +7958,15 @@ checking that groups hold together (one frame, tabs side by side in
 order, other apps' windows only by hand). Now and then it opens a
 Terminal into a Terminal group sized by hand with a button held down
 (the pointer grabbed, as after a menu) and checks the group keeps its
-size. It also has apps resize their
-own windows (`op_app_resize`: a new Terminal tab, closing it, a bigger
-or smaller text size, on a window as it is, zoomed, tiled or as tall as
-its display) and checks that nothing grows past its display or out of
-the size it was zoomed or tiled to; zoomed windows must stay inside the
+size. The fuzzer sets Dragging a Window to Left Alt in its session.
+`modifier_drag` checks that moves follow the pointer and resizes keep
+the opposite edges in place. `modifier_click` presses and releases the
+right button in one batch, then checks that the window stays where it
+was dropped after a redraw. It also has apps resize their own windows
+(`op_app_resize`: a new Terminal tab, closing it, a bigger or smaller
+text size, on a window as it is, zoomed, tiled or as tall as its
+display) and checks that nothing grows past its display or out of the
+size it was zoomed or tiled to; zoomed windows must stay inside the
 tiling area after every step. Every tiled window on the active display
 is checked against its tile's part (`WindowInfo::part`), reported once
 each, failing with `--tiles` (a frame and tile that part ways jump when
@@ -8495,17 +8602,16 @@ Preferences ▸ Rex's caution, isn't empty space at the foot).
     a press among it, so a click on either is lost; a kit Button's id is
     its label unless given one, and Preferences ▸ Security's two Remove
     buttons, in no element with an id, did nothing; the controls record
-    their ids only while a review records, so nothing else pays);
-    a tab view's tab whose name it had to cut short with "…" is
-    `text-cut` too, said by the tab view (`review::cut_name`: a label
-    `style::label_fit` shortens fits what it's in, so the review alone
-    can't tell, and a tab strip's document titles may be cut; the
-    Network panel's "Service Ord…" in English and "Ordre des se…" in
-    French went by; a sidebar of sections, `Sidebar::sections`, says
-    its cut names the same). Such a name is a fault in a scroll view
-    too (`CutText::named`), where other text a clip cuts is taken for
-    scrolled out of sight: a sidebar's rows scroll, and its cut names
-    went unsaid. `widgets::tabs_width` is how wide a tab view must
+    their ids only while a review records, so nothing else pays).
+    A tab view reports a name shortened with "…" as `text-cut` unless
+    it uses `fit_names()`. The review still reports text clipped by
+    its container. A label drawn with `style::label_fit` fits its box,
+    so the review missed "Service Ord…" in English and "Ordre des se…"
+    in French in the Network panel. The tab view and `Sidebar::sections`
+    now call `review::cut_name` for shortened names. The review checks
+    them even in a scroll view (`CutText::named`), where other text can
+    scroll out of sight. A tab strip can shorten document titles.
+    `widgets::tabs_width` is how wide a tab view must
     be for its names, in the language shown (the Network panel's window
     is at least that wide), and `sidebar::width` a sidebar; `label-column` (labelled fields under each
     other whose labels line up but whose fields start a column apart:
@@ -9082,6 +9188,23 @@ workspace, then again tiled (`--tiles`) on the smallest screen and the
 person's, and neither when none of them has a window the lint opens.
 They read the commit pushed, in a checkout of its own
 (`tools/hooks/checkout-at`), so work goes on in the tree meanwhile.
+
+`tools/hooks/ui-lint` also checks every Preferences panel in German,
+including its Reset state. Before a push, the live lint checks the same
+affected entries in German on a 1920 × 1200 screen at 1.5×, with all six
+tiles available to windows that tile. A change to the German catalog
+checks every entry in that language.
+
+The German run passes `--check-words`. The kit's existing review
+records visible text and checks it against the catalog. English copy
+with a missing or unused translation is an error in Display, Power, GPUs,
+Weather, OS Updates, Doctor and Token Pool. The Armada fixtures treat these
+findings as errors on the Agent, Activity and Agent Screens pages. The
+other pages and entries report what the check finds.
+Text without a catalog match is reported for review, since
+it can be a device name or other data. The unit lint checks every
+Preferences window title.
+
 The checks are `tools/hooks/prepush-checks SHA BASE`, and **push with
 `tools/dev/push`** (in the background), which runs them before git
 connects to the remote and then pushes the commit checked: git runs a
@@ -9241,8 +9364,9 @@ Preferences menu does this); with no argument a launcher lists them.
 `olo_xdg::apps` (a unit test keeps them in step with `panel::Panel`):
 the desktop's panels (`PREFERENCE_PANELS`, `Panel::ALL`: Sound, Display,
 Network…) and the apps' panes (`APP_PANES`, `Panel::APPS`: Agent
-Screens, Calendar, Mail, Olo Doctor, Olo Rex Client, Passwords,
-StyledEdit, Telegram, Terminal, Token Pool, Tracker, Viewer, Weather).
+Screens, Calendar, Google Chrome, Mail, Olo Doctor, Olo Rex Client,
+Passwords, StyledEdit, Telegram, Terminal, Token Pool, Tracker, Viewer,
+Weather).
 The launcher shows the panels, then the panes under an "Applications"
 heading; Deskbar's Preferences menu the panels, then Applications ▸
 (the panes of the apps that are installed); the palette finds both.
@@ -9255,13 +9379,14 @@ A pane has **sections down its left** (`Panel::sections`: the kit's
 beside them, with Defaults and Revert for that page alone (`Page::reset`
 puts back what the page in sight shows and nothing of another
 section's). A section is a `panel::Page`: the app's own (`Page::Rex`,
-`Page::Terminal`, `Page::Tracker`), or one the desktop has too, shown
-there as it is in its own panel: a whole panel (`Page::Whole`: Default
-Apps in Tracker's, Viewer's and StyledEdit's panes; AirPlay in
-Viewer's), some of Integrations' accounts (`Page::Accounts`: Mail's
-Google and Fastmail, Terminal's GitHub; one account alone has no tab
-over it), some of AI's boxes (`Page::Ai`: Weather's, Calendar's and
-Mail's assistant), Security's Passwords tab (`Page::Passwords`). The
+`Page::Terminal`, `Page::Tracker`, `Page::Chrome`), or one the desktop
+has too, shown there as it is in its own panel: a whole panel
+(`Page::Whole`: Default Apps in Tracker's, Google Chrome's, Viewer's
+and StyledEdit's panes; AirPlay in Viewer's), some of Integrations'
+accounts (`Page::Accounts`: Mail's Google and Fastmail, Terminal's
+GitHub; one account alone has no tab over it), some of AI's boxes
+(`Page::Ai`: Weather's, Calendar's and Mail's assistant), Security's
+Passwords tab (`Page::Passwords`). The
 same setting in two places is one setting: nothing is copied. The app's
 own sections come first. A pane of one section has no sidebar
 (Passwords, Weather). The sections now:
@@ -9271,6 +9396,7 @@ own sections come first. A pane of one section has no sidebar
 | Olo Rex Client | General (notifications, typing on hosts), Appearance (text size, colours, tabs), Agents (Keep It Going), Hosts (each host and what it may do here) |
 | Terminal | General (worktrees, sudo's window, command suggestions), Appearance, Coding Agents, GitHub |
 | Tracker | Windows, Default Apps |
+| Google Chrome | General (which Chrome Olo starts), Default Apps |
 | Mail, Calendar | Accounts, Assistant |
 | Telegram | Account, Notifications |
 | Viewer | Default Apps, AirPlay |
@@ -10990,11 +11116,12 @@ Keyboards by their ids, a MacBook's by its bus, read from
 `/sys/class/input/eventN/device/id/bustype` on registration). App_server
 keeps the result for that input device until it is removed. A USB
 keyboard with the same vendor and product IDs keeps its own key
-behaviour. `Reply::Keyboards::fn_row` names the Apple rows for Preferences, which shows
-a MacBook's own first, as Built-in Keyboard, in a box of its own with
-the row's settings. "Press 🌐 alone to show emoji" is one setting for
-every Apple keyboard, so it is shown once, in the first box with the
-row; "Use F1, F2, etc. as standard function keys" is each keyboard's. `OLO_KEYBOARDS_DEMO=1` lists the layout lint's
+behaviour. `Reply::Keyboards::fn_row` names the Apple rows for
+Preferences, which shows a MacBook's own first, as Built-in Keyboard,
+in a box of its own with the row's settings. "Press 🌐 alone to show
+emoji" is one setting for every Apple keyboard, so it is shown once,
+in the first box with the row. "Use F1, F2, etc. as standard function
+keys" is each keyboard's. `OLO_KEYBOARDS_DEMO=1` lists the layout lint's
 made-up keyboards (a MacBook's own and the A2520, both with the row),
 to look at headless; `ui_lint_keyboards_tab` lints the tab with them.
 
@@ -12546,6 +12673,13 @@ keeps the pointer.
 select a side or corner. The middle selects the corner of the quadrant
 under the pointer.
 
+For a resize from the top or left, `place_resized_window` holds the
+opposite edges in place using the size of the buffer just committed.
+It runs after Smithay's `Window::on_commit` and keeps the anchor through
+the final commit after release. Relocating the window keeps its stacking
+order. If the window has moved since the resize last placed it, it keeps
+its new location when a late buffer changes its size.
+
 Preferences sends explicit Off when turning the gesture off, including
 through Reset, Defaults, Revert and Undo. A settings update from an older
 client can omit `KeyboardSettings::drag_windows`. app_server then keeps
@@ -12788,7 +12922,7 @@ is a struct field and a BBox: Ask, Weather (its
 assistant, Astra 6 at Medium by default: "Weather (apps/weather)"), and
 Emoji (the emoji picker's ⌘↩, low effort by default: it's asked while
 the person waits); Weather's sits in the left column with Ask. `AI_MODELS` is OpenAI's current Codex
-models (Astra 6, the default; Sol 6.1, Terra 6.1, Luna 6), reached
+models (Astra 6 by default, Astra 6.3, Sol 6.1, Terra 6.1 and Luna 6), reached
 through the Token Pool's gateway (`http://127.0.0.1:{OLO_POOL_PORT or
 17891}/codex`) and its Codex accounts. A model no longer listed (a
 Claude model chosen before they were dropped) is read as the default
@@ -12959,6 +13093,32 @@ isn't reachable on Apple Silicon. app_server keeps each display's level in
 `OutputConfig::brightness` and sets it when the display appears; with none
 kept, every display starts at full brightness. Brightness belongs to
 app_server: `SetSettings` keeps its own copy of these levels.
+
+The AYN Thor has two built-in panels. Each backlight sits under its DSI
+host in sysfs, so the path doesn't name the connector. Without that
+link, both brightness sliders used to move the same backlight. A local
+udev rule can supply the missing connectors and mark one panel as the
+default for brightness. These are the Thor's device names.
+
+```text
+SUBSYSTEM=="backlight", KERNEL=="ae96000.dsi.0", ENV{OLO_CONNECTOR}="DSI-2", ENV{OLO_INTERNAL}="1"
+SUBSYSTEM=="backlight", KERNEL=="ae94000.dsi.0", ENV{OLO_CONNECTOR}="DSI-1"
+```
+
+When the displays change, the power worker reads each backlight and
+its udev record (`/run/udev/data/+backlight:NAME`). It checks again for
+30 seconds while devices appear. A connector in the kernel path takes
+precedence over `OLO_CONNECTOR`. Without a rule, Olo still prefers a
+firmware backlight, then a platform one, then a raw one.
+
+Independent controls need one built-in panel marked `OLO_INTERNAL=1`.
+If the mark is missing or ambiguous, Olo waits for a valid mapping.
+Two backlights claiming one built-in connector leave it without a
+control. Each write uses the device that supplied the slider's range.
+The brightness keys follow the pointer on a controllable display and
+otherwise use the marked panel. The marked panel also handles
+`SetBrightness` and panel off. Each display keeps its own level across
+logins. Both panels still count as built in for Rescue and Saver.
 
 Hardware is touched only when app_server is the session
 (`Backend::IS_SESSION`), from a worker thread: the backlight through
@@ -13358,10 +13518,37 @@ transformers); `olo_hvif::cursor::render(shape, scale)` draws a cursor
 as Haiku's CursorManager does: 22 logical pixels, the icon's top-left
 32 × 32 region, a soft shadow, the hotspot scaled. app_server's
 `cursor.rs` maps CSS cursor names (from its own decorations, or clients'
-cursor-shape-v1 requests) to them, caches each shape per scale and
-hands the backend a buffer whose pixels land one-to-one on the screen.
-Clients that set a cursor surface still get theirs. To see every cursor:
-`OLO_CURSOR_SHEET=/tmp/c.png cargo test -p olo-hvif sheet`.
+cursor-shape-v1 requests) to them, caches each name per scale and look,
+and hands the backend a buffer whose pixels land one-to-one on the
+screen. Clients that set a cursor surface still get theirs. To see every
+cursor: `OLO_CURSOR_SHEET="$TMPDIR/c.png" jato test -p olo-hvif sheet`.
+
+**A cursor theme instead.** Preferences ▸ Appearance ▸ Pointer lists
+Olo and the Xcursor themes installed on the computer, such as Adwaita.
+`Appearance::pointer` holds an installed theme's folder name or an empty
+string for Olo. A settings update from an older client can omit the
+field and keep the selection. A removed theme stays selected in the
+pane. If the theme cannot load, app_server draws Olo's pointer.
+
+`olo_xdg::cursors` looks in XDG icon directories and follows theme
+inheritance once per selection. It accepts bounded regular files and
+leaves Olo's generated theme out of lookup, including links to it.
+Preferences reads the list on a worker each time the pane opens.
+app_server starts with Olo's cursor, then loads the chosen theme on a
+worker. The worker reads the first frame of each size and keeps only
+the latest pending request. app_server installs a result for the
+current request and keeps the previous cursor while it waits.
+
+A named cursor uses the picture size nearest 24 points at the output
+scale. Its pixels and hotspot are shared by drawing and capture. The
+renderer places the image in device pixels, including Olo's own
+cursors at fractional scales. A screenshot keeps the image it was
+taken with. Each missing cursor falls back to Olo's own.
+
+The compositor updates named cursors as soon as the theme loads. It
+also updates the files in the generated Olo Xcursor theme for clients
+that draw their own cursors, including GTK 3, SDL and Java apps that
+use Xcursor. Restart those apps to pick up the new pointer.
 
 When the displays sleep for idleness, `Backend::set_displays_on(false)`
 clears every CRTC on DRM (DPMS off) and rendering stops, since any frame
@@ -14405,8 +14592,9 @@ protocol 2 or 1, MakeCredential, GetAssertion with `hmac-secret`).
   ("never"), with a PIN if `OLO_FIDO_SOFT_PIN` is set (eight tries); with
   the PAM stand-in (`OLO_PAM_CONFDIR`/`OLO_PAM_SERVICE`, given to
   `tsession run` itself: it doesn't pass them on), `OLO_SUDO_REAL` and
-  `OLO_POLKIT_HELPER` the whole thing runs headless. `cargo run -p
-  olo-fido --example soft-set-up [PASSWORD]` (with `OLO_FIDO_SOFT` and
+  `OLO_POLKIT_HELPER` (with the polkit agent's `--self-test`), the
+  windows run headless. `jato run -p olo-fido --example soft-set-up
+  [PASSWORD]` (with `OLO_FIDO_SOFT` and
   the session's `XDG_CONFIG_HOME`) sets the soft key up as Preferences
   does, sealing PASSWORD ("test"), for a window to wait on it.
 * **A key with a PIN**: setting it up asks for the PIN beside the
@@ -14450,13 +14638,12 @@ binaries, no linux-enable-ir-emitter.
 * **The emitter** (`emitter.rs`): a camera that waits to be told to
   light it (Chicony's, as Windows Hello's driver does) is told through a
   vendor control in one of its UVC extension units (`UVCIOC_CTRL_QUERY`).
-  Olo finds it once, at the first enrolment, as Windows' setup would:
-  each control of the infrared interface's units (read from the USB
-  descriptors; on the ThinkPad units 10, 13 and 14) that can be both
-  read and set, each value its range suggests, set while the frames are
-  watched for the flood. The one that lights it is kept per camera (by
-  its USB id, in `emitters.json`) and set each time the camera opens;
-  everything else tried is put back as it was.
+  At first enrolment Olo measures the centre of several frames. If the
+  camera already lights its flood or sends no frames, Olo writes no
+  controls. Otherwise Olo tries values on controls it can read and set.
+  A black frame is a valid reading. If the stream stops, Olo tries to
+  restore the control and stops searching. It saves a working setting
+  by USB id in `emitters.json` and applies it when the camera opens.
 * **The models** (`model.rs`, `data/face`, Git LFS): YuNet (OpenCV
   Zoo's detector, MIT) finds each face and its five landmarks in a
   640×640 letterbox (its three strides decoded and overlaps dropped, as
@@ -14490,23 +14677,39 @@ binaries, no linux-enable-ir-emitter.
   to the password: it never fails a login, it only spares the typing.
   It links libpam by file name (`+verbatim`), so it builds without
   pam-devel.
+
+  One worker blocks all signals before opening the bus. Threads that
+  zbus starts inherit that mask, so they cannot take sudo's SIGCHLD.
+  The caller handles the PAM conversation and keeps its own signal mask.
+  The worker drops the connection before the caller joins it. If Status
+  takes more than two seconds or Verify more than six, the caller leaves
+  the worker to finish and PAM goes on to the password.
 * **Passwords and the lock screen** ask the service themselves
   (`olo_system::face::verify`): Passwords once each time its locked
   window takes the keyboard, the lock screen when someone is there (a
   key, the pointer) at most every 5 s, so the camera's light isn't left
   on.
 * **Installing** (Preferences ▸ Security ▸ Sign In ▸ Face Unlock ▸ Install…):
-  `pkexec olo-faced install --models DIR --pam FILE` (Olo's polkit agent
-  asks) copies the service to /usr/local/libexec, the models to
-  /usr/local/share/olo/face and the module to /usr/lib64/security,
-  writes its systemd unit, D-Bus activation and bus policy, puts the
-  module's line in sudo's and polkit's stacks (polkit's from
-  /usr/lib/pam.d copied to /etc/pam.d, which wins), and has systemd and
-  the bus read theirs again; `uninstall` (Remove) takes it all out. The
-  service and module come from beside Preferences or the tree it was
-  built in (`share/olo/build-dir`). Set Up… takes the password and five
-  looks (each a little turned), Set Up Again replaces them, Forget… drops
-  them.
+  Preferences looks for `olo-faced` beside itself or in the build
+  directory named by `share/olo/build-dir`. It looks for the module
+  beside the service or in the package's `lib/olo` alongside `bin`.
+  Remove needs only the service.
+  Before copying anything, `olo-faced install` finds the directory
+  containing `pam_unix.so`. Fedora uses `/usr/lib64/security`, Debian
+  and Ubuntu use a directory such as `/usr/lib/x86_64-linux-gnu/security`
+  and Arch uses `/usr/lib/security`. If none matches, installation stops.
+  After polkit grants permission, the installer copies the service
+  to `/usr/local/libexec`, the models to `/usr/local/share/olo/face`
+  and the module beside `pam_unix.so`. It writes the systemd unit,
+  D-Bus activation file and bus policy and asks both services to reload.
+  Olo puts its marked line before the first auth rule or
+  `@include common-auth` in sudo and polkit-1. If only a vendor file
+  exists, Olo makes a local copy in `/etc/pam.d`. It replaces each
+  file by rename, keeping its owner, group and mode. Reinstall moves
+  an old entry into place. Remove takes out only Olo's marked line
+  and leaves local changes and the vendor file alone.
+  Set Up… takes the password and five looks, each a little turned.
+  Set Up Again replaces the looks and Forget… deletes them.
 * **Testing**, without root, a camera or anyone's face: a private bus
   (busd), a debug `olo-faced serve --bus A --root DIR --models DIR
   --camera-dir FRAMES` (pictures for frames: only on its command line,
@@ -14572,7 +14775,8 @@ primary GPU (the one the computer started on) and copied. A second
 GPU's own displays are composed at 8-bit (10-bit there is untried).
 Windows' buffers from another GPU are copied to the one that shows
 them (below). Display's Graphics box (two or more GPUs,
-`Request::Gpus`: `olo_system::gpus`) says what each drives. The
+`Request::Gpus`: `olo_system::gpus`) says what each drives. Without a
+known boot GPU it uses the same GPU label for both rows. The
 `apple,display-subsystem` compatible identifies Apple's separate display
 controller. Display and Terminal omit it from their GPU lists, and Power
 labels it Display. Other cards keep their names when their render nodes
@@ -14905,12 +15109,26 @@ capture commands and codec arguments remain available.
 
 ## The touch screen (app_server input_handler.rs)
 
-A touch screen (a laptop's, as the ThinkPad P1 Gen 9's Wacom panel) is
-mapped to the built-in display (eDP, else the first). Where a finger
-comes down on a client that has `wl_touch` (Chrome, GTK), it gets
-touch; anywhere else (every Olo app, and app_server's
-own frames, tabs and menus) the finger is the pointer (`takes_touch`,
-`touch_pointer`, `TouchPointer`): a tap clicks where it lands, a finger
+An input device can name its display with the udev property
+`WL_OUTPUT`, using the connector name. App_server reads the property at
+registration. A fresh contact uses that display if present, or the
+built-in display (eDP, else the first). The contact keeps its display
+until it lifts. Each device's finger slots and the synthetic slots used
+by agents are mapped to separate active contacts. Two devices can
+both report slot zero, and a single-touch device can omit the slot.
+
+One panel's fingers can scroll or pinch through the pointer. A finger
+on another panel cannot join that gesture. A surface that takes native
+Wayland touch on the other panel can still get its own touches. Each
+Wayland touch keeps the surface under its down through motion and up.
+Olo's single emulated pointer stays with the first panel until its gesture
+ends. If a device or display goes away, an emulated drag lets go without
+making a tap. A native cancellation ends the seat's Wayland touches.
+
+A finger on a client that has `wl_touch` (Chrome, GTK) sends native
+touch. In Olo apps and on the compositor's frames, tabs and menus the
+finger is the pointer (`takes_touch`, `touch_pointer`, `TouchPointer`).
+A tap clicks where it lands, and a finger
 that moves past 6 points drags (its button pressed where it came down),
 so windows move, menus open and buttons click as with a mouse; a second
 finger before the first has pressed makes the two scroll what's under
@@ -14926,8 +15144,8 @@ The pen is a tablet tool (`zwp_tablet_v2`). Agents and tests touch with
 `tsession touchdrag NAME X1 Y1 X2 Y2`), which goes the same way.
 A display's touch screen can be turned off (Ben, 2026-11-06):
 Preferences ▸ Display's "Touch screen", shown for the display a touch
-screen is on (`OutputInfo::touch`: Some while app_server counts a touch
-device, `touch_screens`, on `touch_output`), on by default and kept off
+screen is on (`OutputInfo::touch`). An open Display pane follows
+touch-screen changes. Touch is on by default and kept off
 by its key as its other settings are (`OutputConfig::touch`,
 `DisplaySettings::touch_for`; on isn't written). Off, a finger coming
 down or moving on it is ignored (`touch_on`); one already down still
@@ -17675,6 +17893,7 @@ had. Formats (dates, numbers) follow the system's region for now.
 The catalog keys `{0} {1}`, `{0} {1} {2}`, `{1} {0}`,
 `{0} – {1} {2}`, `{0} – {1} {2} {3}`, `{2} {0} – {1}` and
 `{2} {0} – {1}, {3}` are date formats only.
+The timeline uses `{} {}` for a weekday and its day of the month.
 
 **An app's first menu** (`app_menu`): About and Preferences… are in the
 person's language: "About {}" with the app's name as its catalog has
@@ -18524,12 +18743,19 @@ gone, every program loaded NVIDIA's driver again, for a card that no
 longer answered: a window 684 ms after its program started, and the
 kit's tests crashed in NVIDIA's library as they exited.
 
-A program is given the one driver of the GPU it draws on instead, the
-one the computer started on (the device the renderer always took
-first), which depends on nothing else that is installed: its kernel
-driver read from sysfs (`boot_driver`: the card whose device says
-`boot_vga`, or the only card), the Vulkan driver's library for it
-found in the loader's own manifests (`libraries_of`, `installed`:
+Olo gives Vulkan the driver for its preferred GPU. The shared sysfs
+probe (`olo_boot_gpu::Inventory`) checks DRM's `boot_display` first,
+then PCI's `boot_vga`. Multiple positive markers on the same device
+count once. Positive markers on different devices leave the boot GPU
+unknown. Without a positive marker, the renderer can try the sole DRM
+card whose `boot_vga` is absent, the one with a connected internal
+panel, or the sole non-NVIDIA candidate. An explicit `boot_vga=0`
+excludes a device from these fallbacks. Display, GPU meters and
+headless rendering share the probe. Doctor's system changes require a
+positive marker.
+
+Blade reads the selected GPU's kernel driver and finds its Vulkan
+library in the loader's manifests (`libraries_of`, `installed`:
 Mesa's by kernel driver; two for i915, where the GPU's generation
 decides and each driver knows its own; not NVIDIA's own driver,
 untried on a computer that draws with it: there the loader does as it
@@ -19015,12 +19241,16 @@ What it looks for:
 - **Olo's Wi-Fi healer** (below) missing, out of date or stopped, on a
   machine whose Wi-Fi chip needs it (brcmfmac): installed as a root-owned
   copy, with its unit and NetworkManager's setting for the chip.
-- **A second graphics card kept awake** (NVIDIA's, AMD's, not the one
-  the computer started on; `power/control` "on", as it stays with no
-  driver: nouveau failing on a new card): Let It Sleep installs
-  `data/udev/72-olo-idle-gpu.rules` (runtime power management for such
-  cards, at every start) and sets it now. On the ThinkPad P1 Gen 9 the
-  RTX PRO 2000 went from D0 to D3cold.
+- **A second graphics card kept awake** (AMD or NVIDIA with
+  `power/control=on`): Let It Sleep sets `power/control` to `auto`
+  when another PCI GPU has a positive boot marker. A VGA card must
+  report `boot_vga=0`. A 3D controller or another non-VGA display
+  device qualifies by class. A card with its own DRM boot marker
+  is skipped. Doctor writes `72-olo-idle-gpu.rules` on that machine
+  for the specific PCI devices it changed, checking the same
+  evidence at startup. It can set an unbound card once the boot
+  GPU's DRM card appears. On the ThinkPad P1 Gen 9 the RTX PRO 2000
+  went from D0 to D3cold.
 - **NVIDIA's console on cards with no display** (`nvidia_console`:
   `nvidia_drm`'s `fbdev` reads Y, as it comes, on a laptop's second
   card, there to compute). The console shows nothing there, and
@@ -19038,7 +19268,8 @@ What it looks for:
   could no longer be read); every display device of NVIDIA's its
   driver's, not the one the computer started on, with a DRM card of
   its own and no connector on it (one that can't be read isn't
-  known); another display device the computer did start on. Then
+  known); and a positive boot marker on another vendor's device. Each
+  NVIDIA device must also pass the secondary GPU check above. Then
   the running module's own word decides: off, fine; the option kept
   since this start, fine, "from the next start"; kept from before
   this start and still on, said ("isn't in force": another option
@@ -19644,8 +19875,16 @@ never a data folder whole, which also holds what its pictures are made
 from) and what goes outside the home folder (`system/`: the session
 entry, udev rules, PAM services, the login screen's unit, user and
 folders), and `VERSION` (the date and the commit) in
-`olo-VERSION-ARCH.tar.zst` (zstd -19, 793 MB on 2026-12-10), and the installer
-beside it, each with its `.sha256`. A released program's crash report
+`olo-VERSION-ARCH.tar.zst`, with the installer beside it. Both have
+`.sha256` and `.sha512` files. The script pipes the main tar through
+`zstd -19 --long=27 -T0`. The 128 MiB window lets zstd match code
+shared by programs far apart in the tar. On v2026.12.12.2 this cut
+the archive from 772 to 543 MiB. The streaming decoder accepts that
+window by default. Allow room for it alongside the installer on a
+live system or in a small guest. The wallpapers stay at `-3` because
+the pictures are already compressed.
+
+A released program's crash report
 names each frame's function, and file and line for the panic itself
 only: plain `strip` left every frame of Ben's v2026.12.10.2 report
 `<unknown>`. Measured on 2026-12-10 (78 programs), names made the
@@ -19659,13 +19898,29 @@ part of their own**, `olo-wallpapers-VERSION.tar.zst` (1.67 GB, any
 architecture; `olo/share/olo/wallpapers`): GitHub takes files under
 2 GiB, and with the lossless pack Olo was 2.2 GB (4.7 with the
 wallpapers' sources, which the script copied too until 2026-11-17).
-The archive's `.sha256` names both; Setup takes every other `.tar.zst`
-named there as a part (`bundle::parts`), fetches it from beside the
-archive (`Origin::beside`: the same release, or folder), checks it and
-unpacks it over the first (`bundle::fetch`, `bundle::unpack`); the
-script stops if either is 2 GiB or more. A Setup from before the parts
-installs such a release without its wallpapers. `jato test --release
--p olo-release a_real_release -- --ignored` with
+The script stops if either archive reaches 2 GiB. Both checksum files
+name both archives. Setup fetches each part listed beside the main
+archive from the same release or folder (`bundle::parts`, `Origin::beside`).
+It checks each part and unpacks it over the main archive (`bundle::fetch`,
+`bundle::unpack`). Setup versions from before the split install Olo
+without the wallpapers.
+
+`tools/pack-wallpapers.sh` gives every file and directory the time of
+the last commit under `data/wallpapers`. Otherwise copying the same
+pictures into a new staging folder changes the archive's checksum.
+Use a full Git checkout. A shallow clone can report the wrong commit,
+so the script refuses it. For a source export, set `OLO_RELEASE_VERSION`
+and set `SOURCE_DATE_EPOCH` to the wallpaper commit time in seconds
+since the Unix epoch.
+
+The updater prefers SHA-512 and falls back to SHA-256. It saves the
+release's checksums in `share/olo/release.sha256` for either algorithm.
+The next update skips any part with a matching digest, even when the
+filename changes. Setup and `--from` installs don't write that record.
+The first normal update from an older release downloads the wallpapers
+once more. Later updates skip them until the pack changes.
+
+`jato test --release -p olo-release a_real_release -- --ignored` with
 `OLO_RELEASE=OUT/olo-VERSION-ARCH.tar.zst` finds, checks and unpacks
 what the script made as Setup does (into a folder beside it, removed)
 and says what's missing.
@@ -19812,7 +20067,20 @@ line, before its last, says how long each part took. What is kept:
   the next release builds from nothing. One release at a time has it
   (QEMU's lock; the script checks first). A build that fails with the
   cache in use says so in the log, and `--from-nothing` empties the two
-  Jato caches first.
+  Jato caches first. The log records Jato's `stored_bytes` and
+  `limit_bytes` before and after both builds, even if one fails. The disk
+  usage includes the indexes too.
+- **Host programs**. Rex, DiskBackup, Token Pool and Armada build
+  programs for x86_64 and aarch64 Linux. If a nested Cargo command fails
+  or leaves a missing or empty executable, the build stops with the
+  package, target and Cargo's diagnostics (`tools/carried.rs`).
+  Pre-push runs `tools/dev/carried-build-check` when the push changes one
+  of the four build scripts, `tools/carried.rs` or the check itself. It
+  tries all three failures and removes the two generated files to check
+  that Cargo replaces them. Without Zig, Rex builds its Rust-only helper
+  and the other three omit their host programs. For a local check, set
+  `OLO_REX_LINK_SKIP`, `OLO_DISKBACKUP_HOST_SKIP`, `OLO_POOL_HOST_SKIP`
+  and `OLO_ARMADAD_SKIP` to skip the host builds.
 - **The limits** (request 84): olo-crash's own, which the script writes
   as numbers, each named by its constant (`crates/release`'s test
   `the_release_machines_limits_are_olo_crashs` fails where they differ):
@@ -22445,7 +22713,40 @@ cleared, shows the program's title again.
 
 **Its settings are its pane's** (Preferences ▸ Terminal: General,
 Appearance, Coding Agents, GitHub; "Preferences: panels and the apps'
-panes"). The look (the text's size, light or dark, each mode's colours,
+panes"). Appearance ▸ Font chooses a fixed-width family for every open Terminal
+window. An empty `settings.terminal.font_family` uses Noto Sans Mono.
+If a saved family is missing or proportional, the field still shows
+its name. Terminal uses Noto Sans Mono until the family is available
+or the user chooses another one.
+
+As in BeOS's `get_font_style`, Style lists the names in the font files.
+`settings.terminal.font_style` identifies an upright face or a named
+variable instance, including its width and other axes. An empty style
+selects Regular or carries over an older `font_weight` setting. If the
+saved style is missing, Terminal uses Regular or the closest weight.
+Preferences names the substitute beside Style. Selecting it explicitly
+saves it even when it is already checked (`MenuField::notify_reselect`).
+Terminal also keeps the saved names in `terminal.json`. ANSI bold
+aims for 300 more weight units, so Regular (400) pairs with Bold
+(700). Terminal chooses the nearest heavier style, breaking ties
+in favour of the heavier weight and matching the other axes at
+that weight. If no style is heavier, it keeps the selected style.
+Italic follows the weight. Rex has its own settings.
+
+Preferences calls `TextSystem::monospaced_font_names()` on a worker.
+With the default family, style and weight, Terminal's settings watcher
+keeps the bundled Regular and Bold faces and skips the style catalog.
+The text system still loads system fonts for its fallback chain.
+For an explicit choice, Terminal calls `monospaced_font_styles(family)`
+on its settings watcher thread. Preferences uses the same lookup on
+its worker. Both check printable ASCII advances at regular weight and at
+each style's actual coordinates. The text system opens files and
+prepares shapers outside the rendering lock. Ordinary font loads skip
+the list of named instances. A change of face clears the row and ASCII
+glyph caches even when the cell size stays the same. Terminal refits
+visible windows to keep their rows and columns.
+
+The look (the text's size, light or dark, each mode's colours,
 where the tabs are: `olo_protocol::TermLook`, `settings.terminal.look`)
 and sudo's window (`sudo_window`) were a Settings menu and
 `terminal.json` until 2026-12-01. Terminal follows the desktop's
@@ -23380,33 +23681,40 @@ headless sessions aren't); elsewhere it refuses to run, because it
 registers with polkitd for the whole **login session** and must never take
 over the prompts of the session it was started from. It stays resident
 (`olo_kit::stay_resident`) and opens a BAlert-style window per request
-(`widgets::AlertFrame`). Proving identity runs polkit's setuid
-`polkit-agent-helper-1` (the only thing polkitd accepts an answer from):
-the cookie goes on its stdin, and its PAM conversation (`PAM_TEXT_INFO`
-from fprintd for Touch ID, then `PAM_PROMPT_ECHO_OFF` for the password)
-is relayed to the window; a failure starts it again for another try.
-Every way in counts at once, as in sudo's window: once the helper's
-PAM listens for a finger, a second helper starts, whose pam_fprintd
-finds the sensor taken and asks for the password (the key's goes there
-too). The first to succeed closes the window and the other is killed
-(the helper is the person's to stop). A wrong password starts the second
-again while the finger listens on; the first, past the finger, goes
-(`finger_over`). Tried with a fake helper that claims a made-up sensor
-(by its pid, freed when it dies, as fprintd frees a claim): a finger,
-the password while the finger listens, wrong then right, the finger
-giving up, no sensor.
+(`widgets::AlertFrame`). Proving identity goes through polkit's
+`polkit-agent-helper-1` (the only thing polkitd accepts an answer from).
+Olo runs the installed helper when it belongs to root and has the
+setuid bit. Fedora 44's polkit 127 ships that helper and leaves the
+socket off. If someone starts the socket there, Fedora's SELinux
+policy blocks authentication through its service. The setuid helper
+still works.
 
-Test it with `tsession run NAME olo-polkit-agent --self-test ACTION`:
-it serves only its own process and asks polkitd about ACTION with
-`CheckAuthorization` (which changes nothing), printing the outcome to
-its log. **Cancel; never type the user's password, and only check
-actions, never perform them.** `OLO_POLKIT_HELPER` points at a fake
-helper (a script speaking polkit-agent-helper-1's lines: `read cookie`,
-`PAM_PROMPT_ECHO_OFF Password: `, `read pw`, `SUCCESS` or `FAILURE`):
-for unit tests, and with `--self-test` to drive the whole dialog
-(wrong answer, retry, success) with no PAM at all; polkitd still says
-"not authorized", as only the real helper can vouch for the cookie.
-The self-test ends once polkitd has answered and its window is gone.
+On systems that ship the helper without the setuid bit, such as
+CachyOS with polkit 128, systemd starts a root helper for each
+connection to `/run/polkit/agent-helper.socket`. Olo checks the
+connected peer's UID before it sends the user's name, the cookie or an
+answer. The setuid helper takes the user's name as its argument. If
+Olo can use neither path, the window says the helper is unavailable.
+
+The worker connects and relays PAM's prompts and answers. A rejected
+answer starts another attempt. A failed connection, a helper that fails
+before an answer, or a connection that closes before a verdict leaves an
+error in the window. Cancel stops Olo's worker. Olo closes the socket,
+which the root helper sees on its next read or write. A root PAM call
+already waiting for a fingerprint reader can still wait for the reader.
+
+When PAM listens for a finger, Olo starts a second helper. Its
+pam_fprintd finds the sensor in use and asks for the password. A security
+key can answer that prompt too. The first helper to succeed closes the
+window. A wrong password retries while the first helper keeps listening.
+
+`tsession run NAME olo-polkit-agent --self-test ACTION` registers an
+agent for its own process. It calls `CheckAuthorization` and prints the
+result without performing the action. Use a test account and a harmless
+policy in a guest for a test with PAM. In explicit self-test mode,
+`OLO_POLKIT_HELPER` can name a stand-in program that reads the cookie and
+answers with the helper's protocol. This exercises the dialog. Only the
+installed helper can tell polkitd that a cookie was authenticated.
 
 **The keyring's prompts** (`olo_system::keyring_prompt`, the agent's
 `keyring.rs`): gnome-keyring-daemon asks for the login keyring's password
@@ -26021,9 +26329,10 @@ pair flow (`~/src/shiftup-v2`, `scripts/pair.py`), adapted:
   agent escalate` (its brief), and `tools/dev/pair last builder` shows
   its screen. `--session-id` is given at start and again at resume, so
   the same pi session goes on.
-- `tools/dev/pair builder start --model gpt-6.2-sol` (or `gpt-6.2-astra`)
-  is one `olo agent start codex --model
-  gpt-6.2-sol --effort max --no-auto
+- `tools/dev/pair builder start --model gpt-6.3-astra` starts a Codex
+  builder at high effort. The older choices are `gpt-6.2-sol` and
+  `gpt-6.2-astra`. The command runs `olo agent start codex --model
+  gpt-6.3-astra --effort high --no-auto
   --dangerously-bypass-approvals-and-sandbox --desktop none --cwd
   /home/ben/src/olo … -- -c project_doc_max_bytes=262144 --disable
   multi_agent --disable multi_agent_v2 --disable memories --disable
@@ -26295,11 +26604,11 @@ mount point, the person's: sandboxed programs' file sharing isn't
 offered on a screen) and waits for the backends the session is starting
 when they're asked for (`--expect`). The keyring isn't there: the
 person's secrets reach a screen only through Passwords' grants
-("Passwords for agent screens"). The accessibility bus stays the
-person's (`olo-screen` asks theirs for its address: `OLO_A11Y_BUS` to
-the session, `AT_SPI_BUS_ADDRESS` to programs, and `org.a11y.Bus` on
-the screen's bus answers it), so `tree` reads GTK and Qt programs there
-as before.
+("Passwords for agent screens"). `olo-screen` asks the desktop
+session for its accessibility bus. When no desktop accessibility bus answers,
+the screen uses its own `olo-bus` for AT-SPI too. `OLO_A11Y_BUS`
+passes the address to the session. Programs get `AT_SPI_BUS_ADDRESS`
+and can ask `org.a11y.Bus` on the screen's session bus.
 
 `olo-bus` is busd 0.5.0's broker (MIT; `crates/bus/LICENSE-MIT`) on
 async-io and smol rather than tokio (zbus's `tokio` feature would have
@@ -26809,14 +27118,12 @@ names as X11 and the web write them (`Page_Down`), points as `X,Y` and
 
 ## Google Chrome (apps/chrome)
 
-`olo-chrome` is Google Chrome in Olo's applications (`OUR_APPS`).
-With Chrome installed it execs Chrome's own launcher
-(`~/.local/share/olo/chrome/current/google-chrome`) with its arguments,
-adding `--ozone-platform=wayland` under Wayland (Chrome otherwise goes by
-`XDG_SESSION_TYPE` and falls back to X11). Each profile it starts gets
-Olo's defaults once (`prefs.rs`: Olo's title bar, the GTK theme, no
-password saving of Chrome's own) and Passwords' extension, the first
-start after installing too. On an agent screen (`OLO_SCREEN`) a profile
+`olo-chrome` starts Google Chrome from Olo's applications (`OUR_APPS`).
+It starts Olo's copy at `~/.local/share/olo/chrome/current/google-chrome`
+or the installed package described below. It adds
+`--ozone-platform=wayland` under Wayland. Both copies get Olo's title bar
+and GTK theme defaults for a new profile. Olo's copy gets the Olo
+Passwords extension. On an agent screen (`OLO_SCREEN`) a profile
 starts ready for an agent: Chrome's `First Run` mark written in its
 folder, so no terms of service window, first-run or welcome pages (a new
 screen's profile showed Google's terms, which agents couldn't get
@@ -26855,6 +27162,31 @@ running one and becomes `current` for the next start (the one it
 replaced is kept, as Chrome reads its files as it runs; older ones go;
 `.updating` keeps it to one at a time). Test it with a fixture HOME (`tsession run NAME HOME=… XDG_DATA_HOME=…
 target/debug/olo-chrome`), never Ben's profile.
+
+If Google's Chrome package is installed at
+`/opt/google/chrome/google-chrome` and Olo has no copy of its own, the
+launcher offers Download Olo’s Own and Use Installed Chrome. Return
+chooses the installed copy. The launcher waits for app_server to save
+`chrome.use_installed` through `SetChromeChoice` before it starts Chrome.
+If the save fails, the offer stays open and says why it stopped.
+Preferences ▸ Google Chrome changes the choice. Quit Chrome before
+switching copies on a profile already open. If the installed launcher
+goes away or loses its execute bits, Olo starts or offers its own copy.
+Older settings files default to Olo's copy. A save from an older client
+that omits the Chrome setting keeps the current choice.
+
+Olo Passwords works in Olo's own copy. The two copies share the same
+Chrome profile. Olo's copy fills in Chrome's password-saving settings
+only where no value is set. On a switch, `prefs.rs` clears just the
+defaults it recorded and only while the Preferences file matches Olo's
+write. Olo restores those defaults when you switch back, provided the
+profile still leaves them unset. If Chrome has since written the file
+or the profile predates the record, Olo keeps the saved values. In the
+installed Chrome you can turn saving on in Google Password Manager ▸
+Settings. [Chrome Help](https://support.google.com/accounts/answer/95606)
+
+The system's package manager updates the installed browser. The Olo
+launcher runs its daily update check only when it starts Olo's own copy.
 
 With a Chrome already running on the profile folder (its
 `SingletonLock`, `host-pid`, naming a live process on this computer),
@@ -31006,7 +31338,7 @@ Not installed, Needs updating, Can’t reach), which clients use the pool
 the clients on the pool's computer, and in its footer **Turn Off / Turn
 On** and **Restart**. *Off* is the pool passing every client straight
 through on its own sign-in from its next request (`clients::set_off`,
-kept in `pool-clients.json`; `Shared::routes` false): nothing is
+kept in `pool-clients.json`): nothing is
 stopped or restarted, so nothing under way is cut, and On is as quick.
 *Restart* starts the service again as an upgrade does (`hand_over`: a
 copy of itself takes the listening sockets and serves at once while the
@@ -31140,24 +31472,56 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
   so running Claude Code and Codex sessions keep trusting their existing
   CA. (A companion `pool-agy-ca.{pem,key}` an upgraded install once had
   for Antigravity is left where it is; nothing intercepts those hosts
-  now.) On it the model requests (Claude's `/v1/messages…`,
-  Codex's `/backend-api/codex/…`: `intercept::pooled`) are served as the
-  gateway serves them; everything
-  else on those hosts goes through untouched (the client's own sign-in,
-  every header and byte, its compression, WebSockets and other upgrades
-  joined byte for byte after the 101), and every other host is a plain
-  tunnel. Only the clients themselves are opened: the program on the other
+  now.) The proxy checks each model request on that connection
+  (Claude's `/v1/messages…` and Codex's `/backend-api/codex/…`,
+  `intercept::pooled`). It accepts CONNECT even while the store opens.
+  A request waits on `Shared::watch` for the accounts to load or a new
+  sign-in to finish saving. After ten seconds it gets HTTP 503 with
+  `Retry-After: 2`. Once opening has failed, requests get 503 with
+  the reason at once until the store opens. Restoring from a backup
+  starts a new wait. A request also gets 503 if the provider has accounts but
+  none has a usable sign-in. When the accounts are out of quota, the
+  gateway still chooses among them and checks for resets as usual.
+
+  The proxy uses the client's own sign-in for model, usage and reset
+  requests only when the pool is off, the client is paused or the store
+  is open and has no local accounts for that provider. A sign-in kept
+  on another computer (`Account::kept_on`) belongs to that computer's
+  pool. A local account that is off or signed out still counts as local.
+  Even on a direct request the proxy handles TLS so it can check
+  the next request. It forwards the client's headers and body without
+  saving or logging the body. A Codex socket opened this way closes
+  before the next turn if the pool has taken over. Profile, login,
+  telemetry and upgrades outside the pooled paths use the client's own
+  sign-in. Codex's model list and analytics under `/backend-api/codex/`
+  follow the same rule as its model requests.
+  Hosts outside the pool and ports other than 443 get a plain tunnel.
+  Only the clients themselves are opened. The program on the other
   end is read from /proc (the socket's inode in `/proc/net/tcp`, the
   process holding it; `peer::program`), and one that isn't Claude Code or
   Codex (a script one of them runs, which inherits the
   setting but needn't trust the certificate) is tunnelled, as without the
-  pool. Codex's Responses over a WebSocket
+  pool. Claude Code is identified by its install under `claude/versions`,
+  the name `claude` or its npm package in the arguments. Codex runs
+  the `codex` binary. If the socket owner, executable or command line
+  cannot be read, CONNECT gets HTTP 503 with `Retry-After: 2`. The
+  next connection gets a fresh lookup. A program running under another
+  account whose `/proc` entries the pool cannot read gets 503 every time.
+
+  Each local day, Activity lists the first direct model or reset
+  request for each client and reason. Recent Requests shows the time,
+  client, provider and reason. If another computer keeps the accounts,
+  the line names it. The pool keeps these notices with the
+  day's activity in `pool-activity.json` and includes them in `direct`
+  in the host view and `olo-pool --status --json`. A notice adds no
+  tokens, requests or chart points.
+
+  Codex's Responses over a WebSocket
   (Codex 0.170 asks for one first) are the pool's too
   (`gateway::serve_socket`, below); it was answered 426, Codex's sign to
   use HTTPS for the rest of its session, which Codex left to itself never
   does. A Claude model request asking for one still gets 426 (Claude
-  Code never asks). A provider with no usable account is tunnelled, so its client runs
-  on its own sign-in. A request body compressed (Codex's zstd on
+  Code never asks). A request body compressed (Codex's zstd on
   ChatGPT's backend) is sent on as it came and read decompressed for its
   model (`gateway::plain`). The client's own account's headers
   (`x-organization-uuid`, `chatgpt-account-id` and the like) are the
@@ -31267,21 +31631,51 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
   nothing is used: an answer's headers (`told::headers`, in the
   gateway's `respond`: Claude's `anthropic-ratelimit-unified-*`
   utilizations at 0, its statuses "allowed", no threshold passed, not
-  on credits; Codex's `x-codex-*-used-percent` at 0) and a usage
-  report asked through the proxy by a client the pool serves
-  (`told::report`, in `intercept::told`: Claude's `/api/oauth/usage`,
-  each `limits[].percent` and each window's `utilization`; ChatGPT's
-  `/backend-api/wham/usage`, each window's `used_percent`; read
-  whatever its `content-encoding`, said plain). When each meter
-  resets, and everything that isn't a share used, is as the provider
-  said. When the account that answers is the last, with no reset
-  behind it, the client is told how it really stands, as before. The
-  pool's own reading is of the provider's answer, before any of it:
-  its meters, its choice and its window are never what a client was
-  told. Not told so yet: a Codex socket's own `codex.rate_limits`
-  events, which pass byte for byte in frames the pool only reads
-  (compressed with a context kept from message to message: one changed
-  or left out breaks every one after; TODO). `tests/intercept.rs`,
+  on credits; Codex's `x-codex-*-used-percent` at 0). The same rule
+  applies to Claude's `/api/oauth/usage` and Codex's
+  `/backend-api/wham/usage`. With one account left and no reset to
+  claim, the client sees that account's real usage. The pool always
+  uses the provider's original figures for scheduling and its window.
+
+  A usage check names no model. The proxy asks the scheduler to pick
+  an account without a model preference. If every account is out,
+  it uses the account that can work again first, after all its blocking
+  windows reset. A check never claims a reset, changes the preferred
+  account or counts as a turn. Ordinary usage checks never add a
+  direct sign-in notice.
+
+  `gateway/reports.rs` shares the pool's meter reading with every
+  client that asks about that account for five minutes (`SYNC_EVERY`),
+  or until a window resets. A new sign-in, capture or reset invalidates
+  the reading. The pool keeps the report format in memory, so the
+  first check after a restart may need a fresh read. Concurrent checks
+  wait for one read. Scheduled and manual refreshes still ask the
+  provider so an old poll cannot undo a later model response.
+  The pool builds that request with its own sign-in and returns only
+  meter and plan fields. On failure it answers HTTP 503. Clients
+  share a two-second wait before the next attempt. After HTTP 429
+  they wait five minutes or longer if the pool has backed off.
+  The pool applies `told::report` to a copy on each check, so a
+  change in the other accounts or reset credits takes effect on the
+  next answer.
+
+  Only the pool spends reset credits for pooled clients. Codex gets
+  an empty list from `/backend-api/wham/rate-limit-reset-credits`.
+  A POST to its `/consume` endpoint gets `no_credit`, even if a dialog
+  opened earlier names a credit. Claude Code's `cedar_ember=1` usage
+  check gets meters without grants. A POST to
+  `/api/organizations/{org}/reset_rate_limits` gets `unavailable`.
+  The proxy uses each provider's refusal format because an HTTP error
+  asks the user to retry when no reset is available. On a direct
+  connection both credit checks and claims count for the Activity
+  notice, including Claude's explicit grant check.
+
+  Codex can use a socket's `codex.rate_limits` event to warn at 75%
+  used (50% for a Plus or Team five-hour limit) and offer a model
+  switch at 90%, but the event never stops a turn. The event is left
+  unchanged on purpose because later compressed messages can refer
+  back to its bytes.
+  `tests/intercept.rs`,
   `a_client_is_told_nothing_is_used_while_the_pool_has_more`, through
   the proxy as the clients come, for both providers, the last account,
   and a reset. `/pool/status`
@@ -31769,10 +32163,9 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
   before is kept in `pool-clients.json`.
   Unchecked, a client is only paused (`pool-clients.json`'s `paused`,
   mirrored in `Shared::paused`): its settings stay pointed at the proxy,
-  which decides for each request (`Shared::routes`: not paused, and an
-  account to serve it) whether the pool serves it or passes it through
-  on the client's own sign-in (`intercept::through`; a new connection
-  for it is only tunnelled). So checking and unchecking takes effect
+  which checks each request (`Shared::route`) and passes it through
+  on the client's own sign-in while paused (`intercept::through`).
+  Checking and unchecking takes effect
   from the client's next request, with nothing restarted (Codex's
   service neither) and nothing under way cut. `olo-pool --put-back
   claude|codex` (`clients::put_back`) takes a client off the proxy
@@ -32685,8 +33078,30 @@ A Telegram client of Olo's own: MTProto in process through grammers
   replies, pictures, reactions) from what was last painted, so painting
   needs no pointer. The composer is a multi-line `TextField` (Return
   sends, ⇧Return makes a line) under what's being answered or edited
-  and the files going with it; the draft is kept per chat and saved to
-  Telegram on leaving it. `bubble` lays out and paints a message:
+  and the files going with it. Files come from Attach Files (⌘O), a
+  drop on the window, or Edit ▸ Paste (⌘V, in the composer or out of
+  it). A worker checks that local files are regular files. Paste takes
+  a URI list or GNOME file list first, then plain text from the same
+  offer, then a picture if offered alone. Text and file lists have a
+  1 MiB limit each. Telegram checks PNG, JPEG, WebP and GIF data up to
+  16 MiB against the offered format and decodes it on a worker. The
+  image must fit 8192 pixels per side and 16,777,216 pixels in all.
+  The alert distinguishes those limits from an unreadable picture,
+  a lost copy and a failed save. Attach Files skips the paste limits.
+  Telegram gives each pasted picture a unique name in its private
+  cache. The draft and pending upload keep the file until both finish.
+  On reload, the kit hands over each draft's text and file names.
+  Telegram deletes only the copies it made for pasted pictures.
+
+  Each chat and topic keeps its own draft in this window. Telegram
+  saves the main chat's text to the server when you leave the chat.
+  Paste and Attach ignore late replies after you switch topics or
+  send. The composer asks for thumbnails only for the pictures it
+  shows, at the current scale. A file tile shows its icon, name and
+  size in 128 to 184 points. The last tile counts any files that
+  didn't fit. Click it to remove one by name.
+
+  `bubble` lays out and paints a message:
   replies, forwards, photos and video frames, voice notes' waveforms,
   files, stickers, polls, link previews, reactions, read ticks, and
   the text's entities (code on its ground, spoilers hidden, links),
@@ -34645,11 +35060,9 @@ what it does today:
   both (about 600 kB each). The targets are in `rust-toolchain.toml`,
   so rustup fetches them. The folders it is built from are named as
   anybody's in it (`--remap-path-prefix`): no path of the builder's
-  computer goes to a host, and a test says so. A helper that can't be
-  built is left out with a warning, and hosts of its kind go without
-  (`OLO_REX_LINK_SKIP` builds without any). The build's name
-  (`link::ID`, a hash of what is carried) is in the file's name on the
-  host.
+  computer goes to a host, and a test says so. Without Zig, Rex builds
+  the Rust-only helper. Set `OLO_REX_LINK_SKIP` to omit both helpers.
+  The file name on the host includes `link::ID`, a hash of both helpers.
 - *Run on this computer too* (`activity_watch::local_helper_path`): a
   local host runs the same carried build, written out under the cache
   (`~/.cache/olo/rex-link/olo-rex-link-ID-MACHINE`), never a file named
@@ -39658,8 +40071,8 @@ skill says it once.
   folder …?"). Renamed or given another folder by `Request::ProjectEdit`
   (`oa project rename`, `oa project folder`; Rename Project…, Project
   Folder…): its id never changes, and agents already running stay where
-  they are. All of it is a person's: an agent's request is refused, in
-  `access` and again in the engine where a folder may be made.
+  they are. A person or the project's named lead can rename or move it.
+  Only a person can create one or choose a different lead.
 - **Nothing outside a project.** A person's agent or terminal
   (`AgentUpsert`, `SessionImport`) for a project that isn't there is
   refused, `no_project`, saying how to make one (Olo on a computer with
@@ -39716,17 +40129,8 @@ skill says it once.
   both projects' events (`peer_message`, the sender's naming `to_project` and `to`),
   listed in the app's fleet with the other project named and nothing
   drawn, and kept in the audit log (`tell_across`, both projects named).
-  Two leads answering each other for ever are held at
-  `LEADS_TALK_MOST` (20) messages between them, both ways, since a
-  person last wrote to either, counted in their inboxes whole by a
-  query of its own (`Db::messages_between_since_a_person`;
-  `leads_talk_left`, refused `leads_talk_bound`). A listing of an inbox
-  keeps its newest 200 entries, and a lead's builders fill that, so a
-  count from it lost both the other lead's messages and the person's.
-  Retention takes given entries older than each project's
-  `retention_days` out of the inbox (`purge_retention`): a message taken
-  out is no longer counted, and a person's message taken out no longer
-  lifts the hold. Messages within a project have no such bound. `oa project list` (`TreeList`) names each
+  Leads can exchange any number of messages without a person writing to either.
+  `oa project list` (`TreeList`) names each
   project's lead (`TreeSummary::lead`, from `access::lead_of`, the rule
   `tree_owner` keeps); to a lead it lists every project, another's
   without its folder or what needs a person there, and to any other
@@ -39806,6 +40210,49 @@ skill says it once.
   (`terminals`); `ui-lint` has "Armada's No Project" and the New
   Project, Rename Project and Launch Lead dialogs (`--open
   new-project`, `rename-project`, `launch-lead`).
+
+### GPT 6.3 Astra in Codex (2026-12-11)
+
+Launch Lead and Agent ▸ Advanced share the Codex model list. To change
+an existing agent for its next start, use
+`oa assist site builder --model gpt-6.3-astra --effort high`. Either
+option takes `default` to remove the override. People can edit these
+settings. Agents can edit agents below them. The named project lead
+can also edit its own settings. `oa agent add` on an existing handle
+keeps its conversation but replaces the whole entry.
+
+Agent ▸ Effort and `oa verb site builder set-effort high` save the next
+start’s effort. At an empty Codex prompt, Armada also checks the current
+model, key bindings and each redraw. Codex 0.177.1 steps through Low,
+Medium, High, XHigh, Persistent and Max. Ultra needs the model picker.
+Armada uses its session key so the account keeps its own default.
+If the picker stops early, Armada backs out of each menu it recognizes.
+If someone types or the screen changes unexpectedly, Armada leaves
+the keyboard alone and holds messages for an empty prompt.
+A working or stopped agent takes the saved level on its next start.
+A dialog blocks the verb. The reply says whether Codex confirmed the
+live change. `oa agent show` gives the saved model and the last live
+footer separately. `oa key site builder f2` opens warnings. Send Key
+also offers F1 through F12 with Shift, Control or Alt.
+
+Wire level 4 carries Persistent and Ultra. Older apps and `oa` read
+Max in their place in replies and pushes. An older client rejects
+the whole agent list if one entry names an effort it doesn’t know.
+When an older client writes back a whole manifest, the daemon keeps
+those levels wherever the client sent Max and names each agent or kind
+it kept. An explicit `oa verb` or `oa agent add` can still set Max.
+On a host below level 4, the app hides the two levels. Update Armada
+on the host to use them or to set an effort with `oa assist`.
+
+The Token Pool routes `gpt-6.3-astra` through Codex. It reads the account
+windows and any model windows by metered feature. A Responses request can
+wait between events for hours. Its HTTP client keeps the connection
+timeout and waits for data until completion or disconnect. TCP probes
+and HTTP/2 pings check the connection while the response is quiet. An
+unanswered HTTP/2 ping ends the connection after 30 seconds. During an
+upgrade the old process keeps each active response until it ends.
+Preferences ▸ AI also offers Astra 6.3. Its Responses requests send Max
+as `max`. The other models keep their existing mapping.
 
 ### What a harness says of itself, and its boxes (2026-12-07)
 
@@ -40634,6 +41081,16 @@ typed road is what is left where none is open
   of its answers again (`RunMarks::hook_silent`): no second prompt with
   nothing behind it. A message kept behind a person's draft for a
   minute is said once (`daemon_notice`); nothing is ever typed over it.
+- **A pause or drain applies to the current run.** The daemon records
+  the request before sending the notice so an immediate reply can
+  acknowledge it. Stop, a fresh start and restore retire the daemon's
+  pending notice by its inbox mark. A caller's `--message` and ordinary
+  messages stay in the queue, even if their words match the notice.
+  A restarted agent runs again. Restore leaves that run alone and
+  resumes the agents still held. A late `oa ack-drain TREE NAME` exits
+  0 and says "Nothing to acknowledge. No pause or drain is pending for
+  NAME. Go on with your work." With `--json` it returns the current
+  agent. Neither reply records a `DrainAcked` event.
 - **What the daemon itself writes is never typed where a shell reads
   it.** A command's typed road (a shell, a program reading its input, a
   person's terminal) gives an entry's words alone, a line at a time, and
@@ -41299,21 +41756,17 @@ Seen on Codex 0.174 against `tools/dev/mock-openai` and on Antigravity
   limit … try again at 2:23 PM" (its curly apostrophe read as `'`),
   "Quota exceeded …". The time it names is the next such time in this
   host's zone; none where the agent's environment names another `TZ`.
-- **Four screens of Codex's that are a person's**, each a question
+- **Three Codex screens require a person at the terminal**, each a question
   named by its `dialog` that no agent's key reaches, nothing is typed
   into (`at_prompt` is false on each) and nothing answers:
   `codex_open_elsewhere` (its lock screen: R once the other has let
-  go); `codex_hooks_review` ("Hooks need review", or its page of them);
-  `codex_command_center` (its list of tasks holding the keyboard, "? help
+  go), `codex_hooks_review` ("Hooks need review", or its page of them),
+  and `codex_command_center` (its list of tasks holding the keyboard, "? help
   · ↑/↓ move · enter open …", its conversation's field dim beside it:
   where a person's no to its folder's trust, or their ←, leaves it,
-  and where a message's letters would be the list's keys); and
-  `codex_rate_limit_switch` ("Approaching rate limits / Switch to … for
-  lower credit usage?", its usage-limit line above it: its 1 changes
-  the conversation's model, its 3 is kept in the account's settings).
+  and where a message's letters would be the list's keys).
   The app lists them as "Open in another app: press R", "Asks to review
-  new hooks", "Command Center: unlock terminal" and "Account’s limit:
-  asks to switch model". A message for one (or for any screen that is
+  new hooks" and "Command Center: unlock terminal". A message for one (or for any screen that is
   a person's) is kept, its receipt `held_waiting_approval` with
   `kept_because: persons_dialog` ("a dialog that is a person's to
   answer stands on its terminal"), which the app's status line says as
@@ -41327,10 +41780,29 @@ Seen on Codex 0.174 against `tools/dev/mock-openai` and on Antigravity
   the picker holds the keyboard (`kept_because: codex_wait_menu`).
   `oa agent show` and Activity count dismissals. Armada issues no
   question, approval or notice for a picker it recognizes.
-  If Codex closes it first, the digit may reach the composer. Armada
-  uses one Backspace only if it saw the empty composer before the
-  picker, the draft now contains only `2` with the cursor just after
-  it, and the person has sent no input since.
+  If Codex closes it first, the digit may reach the composer. While
+  the digit is still queued, Armada waits for a fresh redraw before
+  counting a dismissal. If Armada cannot read the terminal's input
+  queue, it keeps messages on hold at each redraw until the person
+  types or `2` appears in the draft. Armada uses one Backspace only
+  if it saw the empty composer before the picker, the draft now
+  contains only `2` with the cursor right after it, and the person
+  has sent no input since.
+- **Codex's rate-limit menu.** When Codex shows "Approaching rate
+  limits", Armada reads the offer and all three choices at the foot of
+  the terminal before pressing `2` ("Keep current model"). A quoted menu
+  above the composer gets no keys and raises no question. Auto Approve
+  has no effect. Choice 3 changes the account's Codex settings.
+  Messages, reminders and Keep It Going wait with
+  `kept_because: codex_wait_menu` until the menu closes.
+  `oa agent show` counts the menus Armada answered, and Activity records
+  each answer. If the words change, Armada cannot verify the shortcut
+  or the menu stays open, Armada raises a question
+  (`"dialog": "codex_rate_limit_switch"`) and records the reason in
+  Activity. A person chooses in the terminal. Agent keys and answers
+  are refused with `persons_dialog`. The question clears when Codex
+  closes the menu. Armada presses once per menu and can answer again
+  when Codex opens another one.
 - **Claude Code's menu at its usage limit is a person's** (limit-menu;
   Ben: "if an actual agent runs out of quota then pause and await
   instructions"). 2.1.339 at its account's limit says "⎿ You've hit
@@ -41520,6 +41992,13 @@ Seen on Codex 0.174 against `tools/dev/mock-openai` and on Antigravity
   is news, its first turn perhaps answered before the conversation was
   found (Antigravity's first answer within one look, live: told
   nothing, a lead's `oa wait` waited its whole time).
+  At an in-place update the daemon passes on an open Codex turn it
+  saw begin, keyed by terminal ID in `handoff-v2.json`. The next build
+  resumes at the same byte in the same rollout before reading the
+  terminal. A prompt during a tool call can look idle. The turn stays
+  open until Codex completes or aborts it, even if a job it started
+  keeps running. A new terminal or a build that handed over no open
+  turn gets the usual first read of history.
 - **Codex's hooks, on from its first start** (ARMADA-HOST-21, Ben's H1):
   `-c hooks.<Event>=…` running the daemon's own program by its path,
   `'…/olo-armadad' hook codex <Event>`, as Claude Code's (by name on its
@@ -42619,6 +43098,34 @@ probe through `/bin/sh` as the account wherever `olo-pool` wasn't on
 PATH, and the probe's first answer listed the host again under the
 tests' asserts: heard-left-test, in the release's third try.)
 
+### Applying a project manifest as its lead
+
+The project's named lead can rename it, change its folder and apply its
+manifest with `oa tree create FILE`. Use `oa tree export TREE --toml` to
+start from the saved entries. The lead can edit every agent in that
+project, including itself. It can change the model, effort, flags, tags,
+Keep It Going and Auto Approve. It cannot grant a tool it lacks.
+A fork or another agent cannot apply the manifest. Ask a person to create
+a project, choose another lead, choose or import a conversation, turn on
+account connectors, change a sandbox or answer Yes to a reserved prompt.
+
+`oa agent add TREE HANDLE` replaces an existing entry and keeps its
+conversation. Repeat the options you want to keep. Without them the CLI
+defaults to Claude and the folder to `.`. Model, effort, parent, role,
+kind and account start unset. Tags, environment, denied tools and flags
+after `--` start empty. Full Permissions, Auto Approve, Keep It Going and
+account connectors start off. The Token Pool starts on except for
+Antigravity. If the Token Pool is off for an existing agent, only a
+person can turn it back on. Keep the existing agent's CLI. Changing
+harnesses needs a conversation handover. Kind defaults and the caller's
+limits still apply. Keep `--parent` for a child. Use `oa agent set` or
+`oa assist` for smaller edits.
+
+The daemon checks the lead against `owner_role_handle`. It checks each
+changed entry after applying its kind, then writes the changes in one
+transaction. An export leaves out other agents' environments and briefs
+and the environments of kinds. Writing it back keeps those values.
+
 ### An agent's entry from `oa`: `oa agent add` and `oa agent set` (request 101, 2026-12-10)
 
 Asked by the lead of another project on this host, through Ben: how its
@@ -42671,9 +43178,8 @@ flags for options too (`-- --model x` set its model).
   set or taken away, tools denied or given back, tags added or taken
   away, and its flags replaced (`--` alone takes them away). Chosen over
   widening `oa assist`, whose words are the Advanced window's settings
-  and switches: these are what the entry holds for its runs. A person's;
-  an agent's on one below it, never itself, giving back no tool it is
-  denied itself. It never restarts the agent: a change to its
+  and switches. An agent can edit agents below it. The named lead can
+  edit itself too. Neither can grant a tool it lacks. It never restarts the agent: a change to its
   environment, denied tools or flags marks the run going on
   (`StartedWith::entry_changed`, set by `oa agent add` of an agent
   there as well), its view says `restart_pending`, and its next start
@@ -42696,9 +43202,14 @@ The sudoers rule uses an account-scoped group provider. The root helper checks
 that the calling stock sudo process is under the selected `agent-init`, with
 its original process and daemon identities. One run may hold elevation on the
 host at a time. A daemon reload that re-executes with the same PID and hands
-over the same run keeps its grant. A daemon stop ends that grant. When the
-daemon starts again, the banner clears as it reads the root service and
-Activity records the end. Choosing a length again sets a new deadline from now.
+over the same run keeps its grant. Set Up replaces the installed daemon
+when it updates the host. A surviving init can still receive a new grant.
+The helper opens the init’s executable through `/proc` and checks that the
+unlinked file came from the protected install path on the same mount.
+It checks the owner and permissions of the file and each directory up to `/`.
+A daemon stop ends the grant. When the daemon starts again, the banner
+clears as it reads the root service and Activity records the end.
+Choosing a length again sets a new deadline from now.
 End Now, root timer expiry and reboot remove the grant. Commands already
 running as root can finish. Each agent still shares the host account and can
 affect its other processes.
@@ -42726,6 +43237,56 @@ displayed name. `oa agent show ID` finds that exact record in the list
 the daemon already lets the caller see. The two-word `TREE HANDLE`
 form still works. Reference arguments for `oa read`, `oa last` and
 `oa wait` are a follow-up.
+
+### Vault and host accounts
+
+The Vault service runs as `olo-agent-armada-vault` and keeps its database,
+key and audit log in `/var/lib/olo-agent-armada-vault` (0700). Two named-user
+ACL entries let the daemon's UID traverse the runtime directory and
+connect to the Unix socket. Each side checks the other's UID. An agent
+connecting directly under the same UID gets the daemon's protocol access and can
+supply its own actor type and project. The service keeps its files out of
+that UID's reach and records reads, fills and signatures under the actor
+name supplied in the request. The service signs with private keys inside
+its own process and returns only the signature. It handles one connection
+at a time. An idle client under the daemon UID can delay other requests
+until the 30-second socket timeout.
+
+People use the Vault through Armada. The daemon sends each agent's project
+and caller type to the service. A project's agents can list and use its
+shared items. A share can end at a chosen time. People can use unshared
+items and change sharing.
+
+The Vault tab offers Set Up on legacy hosts. One administrator approval
+creates the account and starts its systemd service. Set Up enables the
+move once the service is ready. The daemon verifies the
+moved items against a durable receipt, overwrites the deleted rows with
+SQLite’s `secure_delete`, truncates the WAL and unlinks the old key.
+Repacking the whole database with `VACUUM` would block event writers.
+Pages freed by earlier edits can still hold old ciphertext, and unlinking
+the key leaves its disk blocks intact. Anyone who recovers the old key
+can read that ciphertext.
+The Vault tab shows progress. A restart can resume the move. If the
+service is unavailable at startup, the daemon retries after one second
+and doubles the delay up to a minute. A host where the person skips
+Set Up keeps its legacy Vault.
+
+The service reports its running executable’s SHA-256 on startup. If the
+host daemon has a different build, the Vault tab offers Update. The same
+administrator step replaces the service executable and restarts the unit
+with its existing data. Each Armada update changes the daemon’s hash, so
+an administrator must approve a separate Vault update until the host
+updater handles both. If the service cannot answer, the Vault tab offers
+Install Again.
+Removing Armada with the dedicated daemon account stops and disables the
+Vault service, removes its files and account, and deletes the Vault on
+that host before the daemon UID can be reused. Keeping the account keeps
+the Vault service and its data. On a host without that service, removing
+`~/.local/state/olo-armada` deletes the legacy Vault.
+
+Backups made before the move may still have the old key. Rolling back to
+an older daemon shows an empty legacy Vault. The moved items reappear on
+upgrade, and any items added during rollback move as new items.
 
 ### Tested for real (`tools/dev/armada-live`, 2026-12-08)
 
@@ -44532,25 +45093,31 @@ in it is a fixture, a demo or a painted stand-in):
   job still the daemon's child is waited for again (`take_up_jobs`),
   with its own code wherever the exec fell after its start; one
   cancelled is `Cancelled` there too (the cancel saved as it is asked,
-  `cancel_asked`). An agent's ended with the old image (its init's
-  parent-death signal, bound to the thread that started it): what is
-  left of it, its group and all below it, is ended and waited for, and
-  it is said to have ended as the daemon was updated (`end_unknown`);
-  one that ended of itself before the exec has its own end saved by the
-  update (`UpdateHold::last_look`). A job still to start (waiting its
-  turn, asked while an update held the jobs, or its start cut: no
-  process saved, and none of it ran) is started by the next build, once,
-  under its own record, its places and lock asked for again in turn; an
-  agent's with its agent's init and environment made again
-  (`JobRunner::on_agents_job`), not where its agent is gone (said so)
-  nor where a cancel was asked of it (`Cancelled`); one retried on
-  capacity goes on counting its tries. The unit's `KillMode=process` ends
-  the daemon alone, so a person's job outlives a stop or a crash: still
-  running and no child of the new daemon, it keeps its places and lock
-  till it ends, waited for by a pidfd opened and then checked against its
-  start, never ended by its number, and its end said as not known; taking it up is part B of
-  ARMADA-HOST-8. **A
-  job's log** is read on its own road (`OLO-JOBLOG`,
+  `cancel_asked`).
+  The daemon's main thread starts an agent's `--no-tty` job through
+  `PtyManager`'s queue. Its init gets SIGTERM when that thread dies.
+  The same thread executes the next build, so an update leaves the
+  job running. It keeps writing to its open log file.
+  The gate records the job ID, PID and start time for the handover plan
+  before the command runs. Before serving the inherited sockets, the
+  next build checks these against the saved job and its direct child
+  and restores the agent's identity for `whose`. It keeps the process
+  group, slot and lock, carries out any pending cancel and waits for the
+  real exit. If either build predates this handover or the identity
+  check fails, the job ends as the daemon updates (`end_unknown`).
+  The old build saves exits it sees before exec (`UpdateHold::last_look`).
+  The next build starts each queued job once, including a job that
+  hadn't passed its gate. It keeps the same record and asks again for
+  its places and lock in turn. It rebuilds the agent's init and
+  environment (`JobRunner::on_agents_job`). If the agent is gone, the
+  job fails and says why. A pending cancel gives `Cancelled`. A job
+  retried on capacity keeps its count of tries.
+  The unit's `KillMode=process` ends the daemon alone. A person's
+  `--no-tty` job outlives a stop or crash and keeps its places and lock
+  until it ends. The new daemon opens a pidfd and checks the start time
+  before waiting. It can't cancel the job or recover its exit code
+  because the process has a different parent.
+  **A job's log** is read on its own road (`OLO-JOBLOG`,
   `olo_armada_proto::job_log`), on the daemon's socket and through both
   of a host's bridges (QUIC's `OLO-JOBLOG` mode, `stdio-bridge --mode
   joblog`), so an app reads a remote host's: a first line (where in the
@@ -44559,8 +45126,16 @@ in it is a fixture, a demo or a painted stand-in):
   the daemon waits on inotify for the file (for its folder first, where
   a job still waiting its turn has no log yet: its runner makes it as it
   starts), a pipe dropped at the job's end (`on_end`) and the client's
-  close, and nothing else. A job's
-  command, folder, log, summary and start error are read by a person, its
+  close, and nothing else. When the stream closes, `oa job log --follow`
+  asks again until the reply names an ended job and it has read the last
+  bytes. The first reply gives the open file's device, inode and length
+  (`end`). The next request (`resume`) names the same file and the next
+  raw byte. After checking the reader, the daemon opens the job's own
+  file and refuses a different file or an offset past its end. An older
+  daemon sends the whole log again. The client skips the bytes it read
+  already, applies `--tail` once and keeps the same `Stripper` across
+  updates so a line in progress survives. A job's command, folder,
+  log, summary and start error are read by a person, its
   asker, those above the asker and the tree's lead
   (`Access::may_read_job`); others are given the record blanked
   (`job_as_seen`), in `job_started` and `job_finished` too
@@ -44643,11 +45218,10 @@ in it is a fixture, a demo or a painted stand-in):
   a holder; the app shows a slot or lock chosen under the Jobs list in
   a job's place, a job holder chosen in the list by a click.
 - **A job on a terminal** (ARMADA-HOST-8 B-2). `oa job run` gives a
-  job a terminal of its own, a person's and an agent's alike;
-  `--no-tty` keeps the way before (its output to its log through a
-  pipe, nothing read from it, no ceiling), and an `oa` from before,
-  which sends no `no_tty`, gets one. An agent's is on one too because
-  what an agent reads of a job is text: `oa job log` (unless `--raw`),
+  job a terminal by default, even when an older `oa` sends no
+  `no_tty` field. With `--no-tty` the job gets no input and writes
+  directly to the log file, with no size limit. An agent reads text
+  even when the job has a terminal. `oa job log` (unless `--raw`),
   the end it is told and the job's summary go through
   `job_log::plain_text`, a line model (`Stripper`) that keeps a line
   drawn again as it last stood (a progress bar, `\r` or a cursor
@@ -44779,8 +45353,7 @@ in it is a fixture, a demo or a painted stand-in):
     terminals file, which keeps its format, and the next build takes
     them into the job runner (`JobRunner::adopt_terminals`) before
     `take_up`: each waited for by its terminal, its log kept on, typed
-    at as before. So an agent's job on a terminal outlives an update
-    (`--no-tty`: still ended). The build handing over knows cheaply
+    at as before. The build handing over knows cheaply
     whether the next takes them, as it knows whether it takes the
     people's socket: a word in a section of its program of its own
     (`.olo.handover.jobs`, `handover::TAKES_JOB_TERMINALS`), read with
@@ -44791,10 +45364,18 @@ in it is a fixture, a demo or a painted stand-in):
     job is hung up (its init's SIGHUP), and that build takes each job's
     end up by its process and tells it ("ended by signal 1"). Handed to
     it, a job nothing read would have stopped once its terminal's
-    buffer filled, its end never told. An `oa job wait` waiting as the
-    daemon goes asks the next build again, said once. Its start and its
-    end keep a job's rules across an update (`jobs::Gate`, `jobs::Step`,
-    above): its process waits at its terminal's gate
+    buffer filled, its end never told. When the connection closes,
+    `oa job wait` reports it once and asks the new daemon on the same
+    socket, with the time left on the original wait. It watches the folder
+    for a new socket only if it cannot connect. Older clients wait for a
+    folder event first, so the daemon touches each inherited socket
+    through a checked file descriptor. The runner registers unfinished
+    jobs before the daemon answers on any socket. A wait or log follower
+    can then wait for a job while `take_up` recovers its process. A cancel
+    waits until the runner knows which processes it can end. The same
+    rules for starting and ending jobs apply across updates (`jobs::Gate`,
+    `jobs::Step`, above).
+    The process waits at its terminal's gate
     (`PtySpawnConfig::gate`, a pipe it reads one byte of before its
     program runs, holding nothing else of the daemon's meanwhile) till
     its number is saved; its terminal's reader sees its end and leaves
@@ -44804,12 +45385,8 @@ in it is a fixture, a demo or a painted stand-in):
     its gate) is hung up by the next build, which starts the job once.
   - **What ends a job on a terminal with the daemon.** Its terminal is
     the daemon's, so a stop of the daemon, a crash, or an update to a
-    build from before jobs had terminals (a downgrade) hangs it up;
-    `--no-tty` is for a job that must outlive the daemon (a person's
-    outlives a stop, as before). An update to this build touches no
-    job started before it: none had a terminal. The release notes'
-    "Updating a host" says the downgrade, the skill's `--no-tty` line
-    the rest.
+    build from before jobs had terminals (a downgrade) hangs it up.
+    Only a person's `--no-tty` job survives a stop or crash.
   - **Its init's end.** The init re-raises the signal that ended its
     workload (`init::ended_by`: no core, the default action, unblocked)
     so its own end says it. Every run has this init, an agent's
@@ -45353,6 +45930,32 @@ in it is a fixture, a demo or a painted stand-in):
   connection is said once it is past
   (`the_status_line_says_the_connections_trouble_only_while_it_lasts`,
   at both widths).
+  **When the network changes** (request 178), the client checks both
+  SSH and the daemon on a worker. QUIC can move to the new address
+  while SSH still uses the old one. The host keeps its QUIC bridge
+  open through that SSH connection. The Linux client, including the
+  AppImage, gets address and route changes from the kernel through
+  `olo_net`. It needs no desktop service. If it can't follow changes,
+  the push stream ending still starts the retries. The client sends a
+  QUIC keepalive every 10 s.
+
+  When the connection drops, the window says which host it lost. It
+  tries again after 300 ms, then after 1, 2, 4 and 8 s, then every
+  15 s while the host is out of reach. Without a route it waits for
+  the next route change. Reconnect asks for a try now. Choosing a host
+  cancels the old host's retries. Each dial has one 75 s deadline
+  through the first listing. If the network changes during a dial,
+  the window checks the connection it gets or tries again on failure.
+  A host key that needs checking or a refused sign-in stops the retries.
+  For an `op://` key the client keeps the unlocked key in memory for
+  that host choice so a retry doesn't open another 1Password prompt.
+
+  Each window lists the host again, listens for pushes and attaches
+  to its terminal again. Jobs opens the selected job's output again,
+  even if the old log ended. Agent Screens asks for fresh pictures
+  and each open File Manager lists its folder again. The rules for
+  keys typed during a break in the connection stay the same (below).
+
   **An agent's terminal is locked until the person unlocks it**
   (`terminal_view.rs`'s `Lock`; ARMADA-HOST-4 B): what is typed in it
   could land in the middle of a message arriving, and the bar can't be
@@ -46734,7 +47337,25 @@ in it is a fixture, a demo or a painted stand-in):
   editable state and focus. On Agent Screens, `olo-chrome` starts Chrome
   with `--force-renderer-accessibility` so guarded FIND and `olo-screen
   tree` can read its page fields through AT-SPI. The Armada sheet shows
-  the field and window before enabling Type It. A preview gives that person a one-use ticket
+  the field and window before enabling Type It. Chrome's extension can
+  answer `tree` and `click` even when the screen has no AT-SPI bus.
+  Guarded fill needs the bus to check the field. Restart an Agent Screen
+  if its fill report says its accessibility bus is unavailable.
+
+  For a Chrome page, give `--name` the field name shown by
+  `olo-screen tree`. The extension uses the first nonempty text from
+  `aria-labelledby`, `aria-label`, the control's labels, its placeholder
+  and its title, in that order. The helper checks the same field on
+  AT-SPI. It uses the editor's accessible name, reads the static text
+  of a wrapping label through its labelled-by relation, and uses the
+  editor's own placeholder ahead of a tooltip or an icon alone.
+  A text input with suggestions can appear as an editable combo box.
+  Its HTML tag and input type identify it as a text or search field.
+  An explicit ARIA combo box keeps the role `ComboBox`.
+  Each editor counts once. Two matches still refuse the fill, even when
+  one has focus. The helper never matches a field by its value.
+
+  A preview gives that person a one-use ticket
   for that screen. If you used Take Control to focus the field, choose
   Stop Controlling before filling. The daemon checks the pin before
   opening the Vault or running the person's `op` reference. Each
@@ -46744,7 +47365,11 @@ in it is a fixture, a demo or a painted stand-in):
   locking or replacing the window ends the guard. A refusal exits `3`
   with a fixed reason and the count the compositor confirmed it
   dispatched. `--json` gives the reason code in `reason` and the count in
-  `confirmed`. When the compositor loses a reply, the last character's
+  `confirmed`. When a name search fails and the only focused editor has
+  a different name, `no_match` includes the name to try with `--name`
+  in `focused_name`. Only the probe can report it. A reader that receives
+  an unfamiliar reason still records a refusal and keeps its confirmed
+  count. When the compositor loses a reply, the last character's
   delivery is unknown. When the CLI loses the daemon's whole reply,
   `confirmed` is `null`. Older daemons, helpers and compositors refuse
   guarded fills.
@@ -47378,6 +48003,11 @@ keeps the handle it saved then, whatever `USER` is given now, so
 remove that folder first or take a name not used (builder-2,
 2026-12-09: B4's pictures said the account's name in eight shoots of
 ten).
+Agents can set `UI_LINT_WORK_IN="$TMPDIR"`. The seed puts projects in
+the test host's home. Armada shows paths there as `~/…` in the project
+picker, Activity, terminal heading, job details, Launch Lead dialog and
+Remove Agent confirmation.
+The dialog expands `~` before sending the launch request to the host.
 The lint fails an Armada
 window whose text names this computer's account (as a whole word, in
 any case: a handle, a display name, a home's path), "account-name",

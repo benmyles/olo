@@ -248,12 +248,18 @@ impl ArmadaApp {
         }
     }
 
+    /// Keep the last listing visible while this host reconnects. The folder
+    /// view shows the interruption and reloads when its stream opens again.
+    fn showing_folders_of(&self, host: &str) -> bool {
+        self.connected_host_id.as_deref() == Some(host) && (self.conn.is_some() || self.reconnect_try > 0 && !self.leaving_host())
+    }
+
     /// The file manager `id`, where an agent's terminal shows: or why it can't show its
     /// host's home (the host not connected, or its daemon older than file managers).
     pub(crate) fn build_file_manager_pane(&mut self, id: u64, cx: &mut Cx<Self>, avail_w: f32, avail_h: f32) -> Element {
         let compact = avail_w < 460.0 || avail_h < 280.0;
         let Some(fm) = self.file_managers.iter().find(|f| f.id == id) else { return div().into_element() };
-        if self.conn.is_none() || self.connected_host_id.as_deref() != Some(fm.host.as_str()) {
+        if !self.showing_folders_of(&fm.host) {
             return armada_empty_well("folder", "Not Connected", "Connect to this host to see its files.", compact);
         }
         if !self.status.as_ref().is_some_and(|s| s.home_files) {
@@ -301,8 +307,7 @@ impl ArmadaApp {
         // (A name cut in its middle, its end kept: "billing-api-…-v2" told from "-v1".)
         style::label_fit_name(g, text_x, y1, style::Align::Left, name.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::BOLD), cell.text_color, (right - text_x).max(px(20.0)));
 
-        let reached = self.conn.is_some() && self.connected_host_id.as_deref() == Some(fm.host.as_str());
-        let sub = if reached { fm.place.clone() } else { olo_kit::words::tr("Not connected").to_owned() };
+        let sub = if self.showing_folders_of(&fm.host) { fm.place.clone() } else { olo_kit::words::tr("Not connected").to_owned() };
         let sub_color = if cell.selected { cell.text_color.opacity(0.85) } else { style::secondary_text(&p) };
         style::label_fit_words(g, text_x, b.top() + px(28.0), style::Align::Left, sub.clone(), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL), sub_color, (right - text_x).max(px(20.0)));
         cell.say(olo_kit::tr!("File manager: {}, {}", name, sub));

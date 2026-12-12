@@ -458,6 +458,12 @@ fn claude_row(row: &Value) -> Option<Window> {
     Some(Window { name, label, used, resets_at, models })
 }
 
+/// Usage reports can give the display name where a request carries the slug.
+pub(crate) fn codex_family(title: &str) -> String {
+    let lower = title.trim().to_ascii_lowercase();
+    if lower.starts_with("gpt-") || lower.starts_with("gpt ") { crate::model::model_family(&lower.replace(' ', "-")) } else { crate::model::model_family(&lower) }
+}
+
 /// Codex's windows of one limit (`rate_limit`, an additional limit's, the
 /// code review's): its primary and secondary, named under `under`
 /// ("" for the account's own) and said after `title`.
@@ -680,7 +686,8 @@ pub fn parse_usage(p: Provider, d: &Value) -> (Vec<Window>, Option<String>) {
             for (i, extra) in d["additional_rate_limits"].as_array().into_iter().flatten().enumerate() {
                 let title = extra["limit_name"].as_str().filter(|n| !n.trim().is_empty()).map(str::trim).unwrap_or("Other");
                 let under = extra["metered_feature"].as_str().filter(|f| !f.is_empty()).map(str::to_owned).unwrap_or_else(|| format!("additional_{i}"));
-                codex_windows(&mut out, &extra["rate_limit"], &under, title, &[crate::model::model_family(&title.to_lowercase())]);
+                let model = extra["normal_model_slug"].as_str().filter(|m| !m.trim().is_empty()).unwrap_or(title);
+                codex_windows(&mut out, &extra["rate_limit"], &under.replace('-', "_"), title, &[codex_family(model)]);
             }
             // Code review's, which no request here uses.
             codex_windows(&mut out, &d["code_review_rate_limit"], "code_review", "Code review", &["code-review".to_owned()]);
@@ -843,10 +850,15 @@ pub async fn usage(client: &Client, up: &Upstreams, p: Provider, c: &Credential,
         let windows = agy_quota_summary(client, up, c, like).await.windows?;
         return Ok((windows, None));
     }
+    Ok(parse_usage(p, &usage_report(client, up, p, c, like).await?))
+}
+
+/// Keep the provider's meter format for clients that ask for a report.
+pub(crate) async fn usage_report(client: &Client, up: &Upstreams, p: Provider, c: &Credential, like: Option<&Like>) -> Result<Value, Failure> {
     // (Claude Code's own read: no query; Codex's as its session sends it.)
     let target = (p == Provider::Claude).then_some("/api/oauth/usage");
     if let Some(answer) = as_client(like, What::Usage, up, c, target, None, "Reading the quota").await {
-        return Ok(parse_usage(p, &ok_json("Reading the quota", answer?)?));
+        return ok_json("Reading the quota", answer?);
     }
     let url = match p {
         Provider::Claude => format!("{}/api/oauth/usage", up.claude),
@@ -861,8 +873,14 @@ pub async fn usage(client: &Client, up: &Upstreams, p: Provider, c: &Credential,
     if !r.status().is_success() {
         return Err(http_failure("Reading the quota", r).await);
     }
-    let d: Value = read_json_bounded(r, "Reading the quota", 2 << 20).await?;
-    Ok(parse_usage(p, &d))
+    const MOST: usize = 2 << 20;
+    let coding = r.headers().get("content-encoding").and_then(|v| v.to_str().ok()).unwrap_or("").to_owned();
+    if coding.is_empty() {
+        return read_json_bounded(r, "Reading the quota", MOST).await;
+    }
+    let bytes = read_body_bounded(r, MOST).await.map_err(Failure::Other)?;
+    let plain = crate::gateway::decoded_bounded(&coding, &bytes, MOST).ok_or_else(|| Failure::Other("Couldn’t decode the quota report.".into()))?;
+    serde_json::from_slice(&plain).map_err(|e| Failure::Other(format!("Reading the quota: {e}")))
 }
 
 /// Read a Claude account's organization UUID from `/api/oauth/profile`
@@ -1491,15 +1509,35 @@ pub fn header_windows(h: &axum::http::HeaderMap, p: Provider, family: &str, stat
             out.sort_by(|a, b| a.name.cmp(&b.name));
         }
         Provider::Codex => {
-            for kind in ["primary", "secondary"] {
-                if let Some(used) = header_num(h, &format!("x-codex-{kind}-used-percent")) {
-                    let resets_at = header_num(h, &format!("x-codex-{kind}-reset-at"))
-                        .map(|v| v as i64)
-                        .or_else(|| header_num(h, &format!("x-codex-{kind}-reset-after-seconds")).and_then(|v| now.checked_add(v as i64)));
-                    let minutes = header_num(h, &format!("x-codex-{kind}-window-minutes")).and_then(|m| (m as i64).checked_mul(60));
-                    // Without the length, keep the name the usage report gave.
-                    let label = if minutes.is_some() { codex_label(kind, minutes) } else { String::new() };
-                    out.push(Window { name: format!("{kind}_window"), label, used, resets_at, models: vec![] });
+            // Codex 0.177.1 uses x-<metered-feature>-... alongside x-codex-....
+            // OpenAI's x-ratelimit-remaining-* counts requests or tokens, not percentages.
+            let mut scopes = std::collections::BTreeSet::new();
+            for key in h.keys() {
+                if let Some(id) = key.as_str().strip_prefix("x-").and_then(|k| k.strip_suffix("-primary-used-percent").or_else(|| k.strip_suffix("-secondary-used-percent"))) {
+                    scopes.insert(id);
+                }
+            }
+            for id in scopes {
+                let title = h.get(format!("x-{id}-limit-name")).and_then(|v| v.to_str().ok()).map(str::trim).filter(|name| !name.is_empty());
+                if id != "codex" && title.is_none() {
+                    continue;
+                }
+                for kind in ["primary", "secondary"] {
+                    let prefix = format!("x-{id}-{kind}");
+                    let Some(used) = header_num(h, &format!("{prefix}-used-percent")) else { continue };
+                    let resets_at =
+                        header_num(h, &format!("{prefix}-reset-at")).map(|v| v as i64).or_else(|| header_num(h, &format!("{prefix}-reset-after-seconds")).and_then(|v| now.checked_add(v as i64)));
+                    let seconds = header_num(h, &format!("{prefix}-window-minutes")).and_then(|m| (m as i64).checked_mul(60));
+                    let length = seconds.map(|_| codex_label(kind, seconds)).unwrap_or_default();
+                    let mut window = Window { name: format!("{kind}_window"), label: length, used, resets_at, models: vec![] };
+                    if let Some(title) = title.filter(|_| id != "codex") {
+                        window.name = format!("{}/{}", id.replace('-', "_"), window.name);
+                        window.models.push(codex_family(title));
+                        if !window.label.is_empty() {
+                            window.label = format!("{title} {}", window.label);
+                        }
+                    }
+                    out.push(window);
                 }
             }
         }
@@ -1518,6 +1556,14 @@ pub fn header_windows(h: &axum::http::HeaderMap, p: Provider, family: &str, stat
     }
     let reset = header_num(h, "anthropic-ratelimit-unified-reset").map(|v| v as i64).filter(|&v| v > now);
     let until = reset.or_else(|| retry_after(h, now)).unwrap_or(now + 60);
+    if p == Provider::Codex
+        && !family.is_empty()
+        && let Some(active) = h.get("x-codex-active-limit").and_then(|v| v.to_str().ok()).map(str::trim)
+        && !active.is_empty()
+        && !active.eq_ignore_ascii_case("codex")
+    {
+        return (out, Some(Rejection { until, model_only: true }));
+    }
     let (model_only, _) = meter_out(h, p, family, until, &mut out);
     (out, Some(Rejection { until, model_only }))
 }
@@ -1699,6 +1745,25 @@ mod tests {
         );
         assert!(w[1].applies_to("gpt-5.3-codex-spark") && !w[1].applies_to("gpt-6-astra"));
         assert!(!w[3].applies_to("gpt-6-astra"));
+    }
+
+    #[test]
+    fn a_codex_meter_blocks_only_the_model_named_in_the_usage_report() {
+        let report = json!({"additional_rate_limits": [{"limit_name": "GPT-6.3 Astra", "metered_feature": "codex_demo",
+            "rate_limit": {"primary_window": {"used_percent": 100, "reset_at": 2000}}}]});
+        let (usage, _) = parse_usage(Provider::Codex, &report);
+        let mut h = axum::http::HeaderMap::new();
+        h.insert("x-codex-active-limit", "codex_demo".parse().unwrap());
+        h.insert("x-codex-demo-limit-name", "gpt-6.3-astra".parse().unwrap());
+        h.insert("x-codex-demo-primary-used-percent", "100".parse().unwrap());
+        h.insert("x-codex-demo-primary-reset-at", "2000".parse().unwrap());
+        let (windows, rejection) = header_windows(&h, Provider::Codex, "gpt-6.3-astra", 429, 1000);
+        assert!(rejection.unwrap().model_only);
+        assert_eq!(windows[0].name, usage[0].name);
+        for w in [&windows[0], &usage[0]] {
+            assert!(w.applies_to("gpt-6.3-astra") && !w.applies_to("gpt-6.2-astra"));
+            assert_eq!(w.resets_at, Some(2000));
+        }
     }
 
     #[test]

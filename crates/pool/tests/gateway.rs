@@ -702,6 +702,88 @@ async fn a_request_goes_on_across_a_network_change() {
     assert_eq!(shared.snapshot().in_flight.values().sum::<u32>(), 0);
 }
 
+/// Exercise the loopback route, including its request extractor, HTTP client,
+/// quota headers, drain guard and final usage accounting.
+#[ignore = "live: the Token Pool, real processes and sockets"]
+#[tokio::test]
+async fn persistent_astra_survives_a_quiet_day_and_counts_the_completed_response() {
+    use axum::body::Bytes;
+    use futures_util::StreamExt as _;
+    use tokio::sync::Notify;
+
+    let release = Arc::new(Notify::new());
+    let upstream = release.clone();
+    let fake = Router::new().route(
+        "/backend-api/codex/responses",
+        post(move |h: HeaderMap, body: Bytes| {
+            let upstream = upstream.clone();
+            async move {
+                assert_eq!(token(&h), "dana");
+                let request: Value = serde_json::from_slice(&body).unwrap();
+                assert_eq!(request["model"], "gpt-6.3-astra");
+                assert_eq!(request["input"].as_str().unwrap().len(), 3 << 20);
+                let first = futures_util::stream::once(async { Ok::<_, std::io::Error>("data: {\"type\":\"response.created\"}\n\n") });
+                let last = futures_util::stream::once(async move {
+                    upstream.notified().await;
+                    Ok("data: {\"type\":\"response.completed\",\"response\":{\"usage\":{\"input_tokens\":123,\"output_tokens\":45}}}\n\n")
+                });
+                Response::builder()
+                    .header("content-type", "text/event-stream")
+                    .header("x-codex-primary-used-percent", "7")
+                    .header("x-codex-primary-window-minutes", "300")
+                    .header("x-codex-secondary-used-percent", "13")
+                    .header("x-codex-secondary-window-minutes", "10080")
+                    .header("x-codex-demo-limit-name", "GPT-6.3 Astra")
+                    .header("x-codex-demo-primary-used-percent", "100")
+                    .header("x-codex-demo-primary-window-minutes", "300")
+                    .header("x-codex-demo-primary-reset-at", (now() + 300).to_string())
+                    .header("x-ratelimit-remaining-tokens", "23000")
+                    .header("x-ratelimit-reset-requests", "1s")
+                    .body(Body::from_stream(first.chain(last)))
+                    .unwrap()
+            }
+        })
+        .layer(axum::extract::DefaultBodyLimit::disable()),
+    );
+    let up = Upstreams::fake(&format!("http://{}", serve(fake).await));
+    let mut saved = Saved::default();
+    saved.accounts.push(Account::new("cx".into(), "Dana".into(), Provider::Codex));
+    saved.credentials.insert("cx".into(), cred("dana"));
+    let shared = Shared::new(saved, None, up, || {});
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let app = gateway::router(shared.clone(), addr.port());
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let mut answer = reqwest::Client::new()
+        .post(format!("http://{addr}/codex/v1/responses"))
+        .json(&json!({"model":"gpt-6.3-astra", "input":"a".repeat(3 << 20), "stream":true}))
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap();
+    assert_eq!(answer.headers()["x-ratelimit-remaining-tokens"], "23000");
+    assert_eq!(answer.headers()["x-ratelimit-reset-requests"], "1s");
+    assert!(String::from_utf8_lossy(&answer.chunk().await.unwrap().unwrap()).contains("response.created"));
+    tokio::time::pause();
+    shared.drain.begin();
+    tokio::time::advance(std::time::Duration::from_secs(25 * 3600)).await;
+    tokio::task::yield_now().await;
+    assert!(shared.drain.busy());
+    tokio::time::resume();
+    release.notify_one();
+    assert!(answer.text().await.unwrap().contains("response.completed"));
+    assert!(!shared.drain.busy());
+    let pool = shared.snapshot();
+    let a = pool.account("cx").unwrap();
+    assert_eq!((a.total.requests, a.total.input_tokens, a.total.output_tokens), (1, 123, 45));
+    assert_eq!(a.windows.len(), 3);
+    assert!(a.windows.iter().any(|w| w.name == "primary_window" && w.used == 7.0 && w.label == "5-hour"));
+    assert!(a.windows.iter().any(|w| w.name == "secondary_window" && w.used == 13.0 && w.label == "Weekly"));
+    assert!(olo_token_pool::schedule::blocked_until(a, "gpt-6.3-astra", now()).is_some());
+    assert!(olo_token_pool::schedule::blocked_until(a, "gpt-6.2-sol", now()).is_none());
+}
+
 /// ChatGPT refuses a compressed Codex request with a bare 400 (Ben,
 /// 2026-11-09: a conversation whose history sat just past 3 × 128 KiB
 /// failed every turn): the gateway sends it once more with its JSON
@@ -1775,7 +1857,7 @@ async fn codex_cooldown_without_exhausted_window_fetches_usage_and_claims_reset(
 
     let mut h = HeaderMap::new();
     h.insert("content-type", "application/json".parse().unwrap());
-    let body = axum::body::Bytes::from(json!({"model": "gpt-6.2-astra", "input": []}).to_string());
+    let body = axum::body::Bytes::from(json!({"model": "gpt-6.3-astra", "input": []}).to_string());
     let r = gateway::serve(shared, Provider::Codex, "responses".into(), None, axum::http::Method::POST, h, axum::http::Extensions::new(), body).await;
     assert_eq!(r.status(), 200, "Codex cooldown with Retry-After must fetch usage + reset credit and succeed");
 }

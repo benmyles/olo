@@ -362,6 +362,10 @@ pub enum Request {
     SetVideoOptions {
         options: VideoSettings,
     },
+    /// Change only which Chrome the launcher starts.
+    SetChromeChoice {
+        use_installed: bool,
+    },
     /// Keep the machine awake (no display sleep, system sleep, screen
     /// saver or lock) until turned off, or for `minutes`. With `lid`,
     /// closing the lid doesn't sleep either. Not persisted.
@@ -2059,6 +2063,9 @@ pub struct Settings {
     pub shortcuts: Option<ShortcutSettings>,
     pub tiling: TilingSettings,
     pub tracker: TrackerSettings,
+    /// Olo's Google Chrome (Preferences ▸ Google Chrome).
+    #[serde(default = "ChromeSettings::deserialized_omitted")]
+    pub chrome: ChromeSettings,
     #[serde(default = "RexSettings::deserialized_omitted")]
     pub rex: RexSettings,
     /// Screen recordings (Screenshot ▸ Record).
@@ -2195,7 +2202,7 @@ impl AiFeature {
 /// The models AI features can use, the default first: id, name. OpenAI's
 /// current ones for Codex, reached through the Token Pool's Codex
 /// accounts.
-pub const AI_MODELS: &[(&str, &str)] = &[("gpt-6-astra", "Astra 6"), ("gpt-6.1-sol", "Sol 6.1"), ("gpt-6.1-terra", "Terra 6.1"), ("gpt-6-luna", "Luna 6")];
+pub const AI_MODELS: &[(&str, &str)] = &[("gpt-6-astra", "Astra 6"), ("gpt-6.3-astra", "Astra 6.3"), ("gpt-6.1-sol", "Sol 6.1"), ("gpt-6.1-terra", "Terra 6.1"), ("gpt-6-luna", "Luna 6")];
 
 /// Effort levels, least first: id, name.
 pub const AI_EFFORTS: &[(&str, &str)] = &[("low", "Low"), ("medium", "Medium"), ("high", "High"), ("xhigh", "Extra High"), ("max", "Max")];
@@ -2728,6 +2735,28 @@ impl RexGrants {
     }
 }
 
+/// Olo's Google Chrome (`olo-chrome`; Preferences ▸ Google Chrome): which
+/// Chrome it starts.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct ChromeSettings {
+    /// The Chrome installed on the computer (Google's package, in
+    /// /opt/google/chrome) rather than Olo's own copy: the system keeps
+    /// it up to date, and Olo Passwords doesn't work in it. `olo-chrome`
+    /// asks the first time it starts with no copy of Olo's own and that
+    /// one there. Without it installed, Olo's own copy is started.
+    pub use_installed: bool,
+    #[doc(hidden)]
+    #[serde(skip)]
+    pub omitted: OmittedFlag,
+}
+
+impl ChromeSettings {
+    fn deserialized_omitted() -> Self {
+        Self { use_installed: false, omitted: OmittedFlag(true) }
+    }
+}
+
 /// Tracker's settings (Preferences ▸ Tracker).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
@@ -2888,6 +2917,23 @@ impl Default for ScreenRecordingSettings {
     }
 }
 
+/// Older Terminal settings chose a weight instead of a named style.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "kebab-case")]
+#[repr(u16)]
+pub enum TermFontWeight {
+    Thin = 100,
+    ExtraLight = 200,
+    Light = 300,
+    #[default]
+    Normal = 400,
+    Medium = 500,
+    Semibold = 600,
+    Bold = 700,
+    ExtraBold = 800,
+    Black = 900,
+}
+
 /// Terminal's settings (Preferences ▸ Terminal).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
@@ -2915,6 +2961,12 @@ pub struct TerminalSettings {
     /// How its windows look: the text and its colours, where a window's
     /// tabs are (Preferences ▸ Terminal ▸ Appearance).
     pub look: TermLook,
+    /// An empty family selects Olo's default monospaced font.
+    pub font_family: String,
+    pub font_weight: TermFontWeight,
+    /// The upright style's name in the font file. An empty name uses
+    /// `font_weight`, which defaults to regular weight.
+    pub font_style: String,
     /// sudo typed at a shell asks for its password in a window too (a
     /// command with no terminal, as an agent's, always does).
     pub sudo_window: bool,
@@ -2945,6 +2997,9 @@ impl Default for TerminalSettings {
             agent_screens: false,
             keep_going_says: Self::KEEP_GOING_SAYS.into(),
             look: TermLook::default(),
+            font_family: String::new(),
+            font_weight: TermFontWeight::Normal,
+            font_style: String::new(),
             sudo_window: true,
             tint_chosen_tab: true,
         }
@@ -3230,10 +3285,10 @@ pub struct GpuInfo {
     /// "Intel Graphics", "NVIDIA RTX PRO 2000 Blackwell Generation Laptop GPU".
     pub name: String,
     pub driver: String,
-    /// The one the computer started on.
+    /// The kernel identifies this as the boot GPU.
     pub boot: bool,
     /// app_server's primary GPU (windows' buffers, the GPU for displays
-    /// without one of their own): the one the computer started on.
+    /// without one of their own).
     pub rendering: bool,
     /// The display connectors wired to it.
     pub connectors: Vec<String>,
@@ -3361,9 +3416,26 @@ pub struct Appearance {
     pub glow_new_windows: bool,
     /// For how long (seconds).
     pub glow_seconds: u32,
+    /// The pointer: empty for Olo's own (Haiku's cursors, drawn at every
+    /// scale), else an installed cursor theme by its folder's name
+    /// ("Adwaita", GNOME's; `olo_xdg::cursors::themes` lists them). A
+    /// theme that isn't there draws Olo's own. `None` from a client built
+    /// before it (app_server keeps its own), read as Olo's own:
+    /// [`Self::pointer`].
+    #[serde(default = "omitted_pointer", skip_serializing_if = "Option::is_none")]
+    pub pointer: Option<String>,
+}
+
+fn omitted_pointer() -> Option<String> {
+    None
 }
 
 impl Appearance {
+    /// The cursor theme chosen ([`Self::pointer`]): empty for Olo's own.
+    pub fn pointer(&self) -> &str {
+        self.pointer.as_deref().unwrap_or_default()
+    }
+
     /// The palette everything draws with now.
     pub fn palette(&self) -> olo_theme::Palette {
         self.palette_of(&self.look, self.effective_theme)
@@ -3482,6 +3554,7 @@ impl Default for Appearance {
             colors: String::new(),
             glow_new_windows: false,
             glow_seconds: 5,
+            pointer: Some(String::new()),
         }
     }
 }
@@ -3883,6 +3956,7 @@ impl Default for Settings {
             shortcuts: None,
             tiling: TilingSettings::default(),
             tracker: TrackerSettings::default(),
+            chrome: ChromeSettings::default(),
             rex: RexSettings::default(),
             screen_recording: ScreenRecordingSettings::default(),
             video: VideoSettings::default(),
@@ -4528,5 +4602,22 @@ mod tests {
         assert_eq!(s.workspace_count, 8);
         assert!(s.touchpad.tap_to_click);
         assert_eq!(s.display.scale_for("eDP-1", "eDP-1"), 2.0);
+    }
+
+    #[test]
+    fn terminal_font_survives_settings_round_trip() {
+        let old: Settings = serde_json::from_str(r#"{"terminal":{"look":{"text_size":14}}}"#).unwrap();
+        assert!(old.terminal.font_family.is_empty());
+        assert_eq!(old.terminal.font_weight, TermFontWeight::Normal);
+        assert!(old.terminal.font_style.is_empty());
+        let mut chosen = old;
+        chosen.terminal.font_family = "Nouveau IBM".into();
+        chosen.terminal.font_weight = TermFontWeight::Medium;
+        chosen.terminal.font_style = "Medium".into();
+        let restored: Settings = serde_json::from_str(&serde_json::to_string(&chosen).unwrap()).unwrap();
+        assert_eq!(restored.terminal.font_family, "Nouveau IBM");
+        assert_eq!(restored.terminal.font_weight, TermFontWeight::Medium);
+        assert_eq!(restored.terminal.font_style, "Medium");
+        assert_eq!(restored.terminal.look.text_size, 14.0);
     }
 }

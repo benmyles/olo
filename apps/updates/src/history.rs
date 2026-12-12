@@ -61,9 +61,16 @@ pub fn undoable(t: &Transaction) -> bool {
 /// What a transaction did, in a few words: "Updated 14, installed 2".
 pub fn what(t: &Transaction) -> String {
     let mut parts = Vec::new();
-    for (list, verb) in [(&t.upgraded, "Updated"), (&t.installed, "Installed"), (&t.removed, "Removed"), (&t.downgraded, "Downgraded"), (&t.reinstalled, "Reinstalled")] {
+    for (list, label) in [
+        (&t.upgraded, "Updated {n}"),
+        (&t.installed, "Installed {n}"),
+        (&t.removed, "Removed {n}"),
+        (&t.downgraded, "Downgraded {n}"),
+        (&t.reinstalled, "Reinstalled {n}"),
+    ] {
         if !list.is_empty() {
-            parts.push(format!("{} {}", if parts.is_empty() { verb.to_owned() } else { verb.to_lowercase() }, list.len()));
+            let text = olo_kit::words::count(list.len() as u64, label, label);
+            parts.push(if parts.is_empty() { text } else { olo_kit::words::mid_sentence(&text) });
         }
     }
     parts.join(", ")
@@ -202,6 +209,23 @@ fn details_view(app: &mut OsUpdates, cx: &mut Cx<OsUpdates>) -> Element {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn german_history_shows_package_counts() {
+        const CASE: &str = "OLO_UPDATES_TEST_GERMAN_HISTORY";
+        if std::env::var_os(CASE).is_none() {
+            let out = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "history::tests::german_history_shows_package_counts", "--nocapture"])
+                .env(CASE, "1")
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+            return;
+        }
+        olo_kit::words::set("de");
+        let transaction = Transaction { upgraded: vec![Change2::default(); 14], installed: vec![Change2::default(); 2], ..Default::default() };
+        assert_eq!(what(&transaction), "14 aktualisiert, 2 installiert");
+    }
 
     #[test]
     fn undo_is_the_opposite() {

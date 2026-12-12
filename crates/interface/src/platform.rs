@@ -551,6 +551,8 @@ pub struct DropAccept {
     pub mime: String,
     /// How.
     pub action: DragAction,
+    /// The compositor can choose Copy instead of the preferred Move.
+    pub allow_copy: bool,
 }
 
 /// Olo: what was dropped on a window: the part that took it (its name),
@@ -707,6 +709,8 @@ pub(crate) trait PlatformTextSystem: Send + Sync {
     /// face only the system has doesn't wait for it.
     fn preload_system_fonts(&self) {}
     fn all_font_names(&self) -> Vec<String>;
+    fn monospaced_font_names(&self) -> Vec<String>;
+    fn monospaced_font_styles(&self, family: &str) -> Result<crate::FontFamilyStyles>;
     fn font_id(&self, descriptor: &Font) -> Result<FontId>;
     fn font_metrics(&self, font_id: FontId) -> FontMetrics;
     fn typographic_bounds(&self, font_id: FontId, glyph_id: GlyphId) -> Result<Bounds<f32>>;
@@ -748,6 +752,14 @@ impl PlatformTextSystem for NoopTextSystem {
 
     fn all_font_names(&self) -> Vec<String> {
         Vec::new()
+    }
+
+    fn monospaced_font_names(&self) -> Vec<String> {
+        Vec::new()
+    }
+
+    fn monospaced_font_styles(&self, family: &str) -> Result<crate::FontFamilyStyles> {
+        Ok(crate::FontFamilyStyles { family: family.into(), styles: Vec::new() })
     }
 
     fn font_id(&self, _descriptor: &Font) -> Result<FontId> {
@@ -1486,10 +1498,10 @@ pub enum ClipboardEntry {
 /// ([`crate::App::paste_as`]).
 pub enum ClipboardReceipt {
     /// Ours: here already.
-    Ready(Vec<u8>),
+    Ready(crate::clipboard::Transfer),
     /// Another program's: read it (it blocks until that program has
     /// written it all, or gives up after a few seconds).
-    Read(Box<dyn FnOnce() -> Option<Vec<u8>> + Send>),
+    Read(Box<dyn FnOnce() -> crate::clipboard::Transfer + Send>),
 }
 
 /// Olo: clipboard data of any MIME type.
@@ -1565,18 +1577,31 @@ impl ClipboardItem {
     /// else the text.
     #[allow(dead_code)]
     pub(crate) fn bytes_for(&self, mime: &str) -> Option<Vec<u8>> {
+        self.bytes_for_at_most(mime, usize::MAX).ok()
+    }
+
+    /// Read the offered representation, with its limit checked before copying.
+    pub(crate) fn bytes_for_at_most(&self, mime: &str, limit: usize) -> crate::clipboard::Transfer {
+        use crate::clipboard::ReadError;
         for entry in &self.entries {
-            match entry {
-                ClipboardEntry::Data(data) if data.mime == mime => {
-                    return Some(data.bytes.to_vec());
+            let bytes: &[u8] = match entry {
+                ClipboardEntry::Data(data) if data.mime == mime => &data.bytes,
+                ClipboardEntry::Image(image) if image.format.mime_type() == mime => &image.bytes,
+                _ => continue,
+            };
+            return (bytes.len() <= limit).then(|| bytes.to_vec()).ok_or(ReadError::TooLarge);
+        }
+        let mut text = None::<Vec<u8>>;
+        for entry in &self.entries {
+            if let ClipboardEntry::String(line) = entry {
+                let text = text.get_or_insert_default();
+                if line.text.len() > limit - text.len() {
+                    return Err(ReadError::TooLarge);
                 }
-                ClipboardEntry::Image(image) if image.format.mime_type() == mime => {
-                    return Some(image.bytes.clone());
-                }
-                _ => {}
+                text.extend_from_slice(line.text.as_bytes());
             }
         }
-        self.text().map(String::into_bytes)
+        text.ok_or(ReadError::Unavailable)
     }
 
     /// Concatenates together all the ClipboardString entries in the item.

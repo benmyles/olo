@@ -373,6 +373,9 @@ other: Ещё {n}
 5 years
 5 лет
 
+5-hour
+5 часов
+
 512 MB a screen
 512 MB на экран
 
@@ -955,6 +958,9 @@ Add an account in Preferences
 Add an account to the pool
 Добавьте учётную запись в пул
 
+Add items for yourself or share them with this project’s agents.
+Добавляйте элементы для себя или делитесь ими с агентами проекта.
+
 Add lunch tomorrow at noon
 Добавить обед завтра в полдень
 
@@ -1023,6 +1029,9 @@ Adjust Size
 
 Adjust Size…
 Изменить размер…
+
+Admin SSH Key for This Computer
+Ключ SSH администратора для этого компьютера
 
 Admin SSH Key for {}
 Ключ SSH администратора для {}
@@ -1105,8 +1114,14 @@ Agent Screen “{}” is waiting for a code
 Agent Screens
 Экраны агентов
 
+Agent Screens Aren’t Set Up on This Computer
+Экраны агентов не настроены на этом компьютере
+
 Agent Screens Aren’t Set Up on {}
 Экраны агентов не настроены на {}
+
+Agent Screens can use items shared with their project.
+На экранах агентов доступны элементы, общие для их проекта.
 
 Agent Screens waiting for running screens to stop: {}. Running screens were not interrupted.
 Экраны агентов ждут остановки работающих экранов: {}. Работающие экраны не были прерваны.
@@ -1311,6 +1326,9 @@ Allow NVIDIA Fallback on Battery
 
 Allow Once
 Разрешить один раз
+
+Allow Realtime
+Разрешить реальное время
 
 Allow Sleep
 Разрешить сон
@@ -1876,6 +1894,15 @@ Armada не смогла отложить файл: у неё нет права 
 Armada couldn’t put the file aside: the system wouldn’t move it.
 Armada не смогла отложить файл: система не переместила его.
 
+Armada couldn’t verify the shortcut for Codex’s rate-limit menu. Choose an option in the terminal.
+Armada не смогла проверить клавишу выбора в меню лимита использования Codex. Выберите вариант в терминале.
+
+Armada elevation: This run couldn’t be verified. Restart the agent and try again.
+Armada не удалось проверить этот запуск. Перезапустите агента и повторите попытку.
+
+Armada kept the model at Codex’s rate-limit menu.
+Armada сохранила текущую модель в меню лимита использования Codex.
+
 Armada may not write in its folder.
 У Armada нет права писать в свою папку.
 
@@ -1884,6 +1911,12 @@ Armada отложила настройки, которые не смогла п�
 
 Armada renames the file it can’t read to {}, beside it, and saves its settings from now on: This Computer and what you’ve changed since it started. Rename the file back to use it again.
 Armada переименует файл, который не может прочитать, в {} рядом с ним и с этого момента сохраняет свои настройки: Этот компьютер и то, что вы изменили с момента запуска. Чтобы снова использовать файл, верните ему прежнее имя.
+
+Armada stops any remaining olo-agent-armada processes and deletes the account and /home/olo-agent-armada. It also removes the Vault service, its account and its data.
+Armada завершит все оставшиеся процессы olo-agent-armada и удалит учётную запись и /home/olo-agent-armada. Также будут удалены служба сейфа, её учётная запись и данные.
+
+Armada will move the Vault. Backups made before the move may still contain the old key.
+Armada перенесёт сейф. В старых резервных копиях может остаться прежний ключ.
 
 Arranging
 Расстановка
@@ -1896,6 +1929,9 @@ As BeOS R5 drew its icons: flat faces in its 8-bit colours, black outlines.
 
 As Board
 В виде доски
+
+As It Should Be ({})
+В порядке ({})
 
 As List
 В виде списка
@@ -2137,6 +2173,27 @@ At the start
 At the time it's due
 В назначенный срок
 
+At this density, text is hinted so its stems and baseline fall on whole pixels, crisp without colour fringes.
+При такой плотности хинтинг выравнивает штрихи и базовую линию текста по целым пикселям. Текст остаётся чётким, без цветных ореолов.
+
+At {} pixels per inch, each pixel's red, green and blue stripes are drawn separately, as ClearType does: a third of a pixel's sharpness across.
+При {} пикселях на дюйм красные, зелёные и синие полосы каждого пикселя рисуются отдельно, как в ClearType. Точность по горизонтали составляет треть пикселя.
+
+At {} pixels per inch, pixels are too small to see: text is drawn exactly as designed, as macOS does on Retina displays.
+При {} пикселях на дюйм отдельные пиксели слишком малы, чтобы их различить. Текст рисуется точно по контурам шрифта, как в macOS на дисплеях Retina.
+
+At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels, crisp without colour fringes.
+При {} пикселях на дюйм хинтинг выравнивает штрихи и базовую линию текста по целым пикселям. Текст остаётся чётким, без цветных ореолов.
+
+At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels; not drawn per stripe, as it's turned so its stripes run down.
+При {} пикселях на дюйм хинтинг выравнивает штрихи и базовую линию текста по целым пикселям. После поворота полосы идут вертикально, поэтому они не рисуются отдельно.
+
+At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels; not drawn per stripe, as its pixels have no stripes to draw with.
+При {} пикселях на дюйм хинтинг выравнивает штрихи и базовую линию текста по целым пикселям. У пикселей нет полос, которые можно нарисовать отдельно.
+
+At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels; not drawn per stripe, as the order of its colour stripes isn't known.
+При {} пикселях на дюйм хинтинг выравнивает штрихи и базовую линию текста по целым пикселям. Порядок цветных полос неизвестен, поэтому они не рисуются отдельно.
+
 At {}. Give it the code from {}?
 Сайт: {0}. Передать ему код от {1}?
 
@@ -2187,6 +2244,9 @@ Authenticate
 
 Authentication
 Аутентификация
+
+Authentication Required
+Требуется аутентификация
 
 Authentication:
 Аутентификация:
@@ -2701,6 +2761,9 @@ Builds go on without the cache until it starts.
 Built from source
 Собрано из исходного кода
 
+Built in:
+Встроенная:
+
 Built incrementally
 Инкрементальная сборка
 
@@ -2920,6 +2983,12 @@ other: Отменено {n} задания.
 Cannot download olo-armadad on this host
 Не удаётся загрузить olo-armadad на этот хост
 
+Can’t Reach Olo Agent Armada on This Computer
+Нет связи с Olo Agent Armada на этом компьютере
+
+Can’t Reach Screens on This Computer
+Не удалось открыть экраны на этом компьютере
+
 Can’t Reach {}
 Не удаётся связаться: {}
 
@@ -3133,6 +3202,9 @@ Checking for updates…
 Checking out {} of {} files
 Извлечение файлов: {} из {}
 
+Checking programs, services, devices and Olo settings.
+Проверяются программы, службы, устройства и настройки Olo.
+
 Checking sudo on {}…
 Проверка sudo на {}…
 
@@ -3235,6 +3307,9 @@ Choose a key that root accepts there. If none works, add your public key to /roo
 Choose a network to join it.
 Выберите сеть для подключения.
 
+Choose a password from this project’s Vault.
+Выберите пароль из сейфа проекта.
+
 Choose a port to open it, or a forward to stop or keep it.
 Выберите порт, чтобы открыть его, или перенаправление, чтобы остановить или сохранить его.
 
@@ -3246,6 +3321,9 @@ Choose a to-do to see its details.
 
 Choose a widget to change it, or add one.
 Выберите виджет для настройки или добавьте новый.
+
+Choose an admin SSH account to set up the Vault.
+Выберите учётную запись администратора SSH для настройки сейфа.
 
 Choose an agent from the list on the left, or launch the project’s lead to get started.
 Выберите агента в списке слева или запустите ведущего агента проекта, чтобы начать.
@@ -3286,6 +3364,9 @@ Chosen by someone
 Chosen for the whole computer and kept across restarts. It’s the computer’s, not this account’s, so choosing asks for an administrator’s password.
 Выбор действует на весь компьютер и сохраняется при перезапуске. Для изменения нужен пароль администратора.
 
+Chosen in Preferences.
+Выбрано в настройках.
+
 Chosen or Not
 Выбрано или нет
 
@@ -3294,6 +3375,9 @@ Chosen outside dnf
 
 Chosen: {} takes it up at its next start.
 Выбрано: {} продолжит её при следующем запуске.
+
+Chrome Olo Starts
+Какой Chrome запускает Olo
 
 Chrome and Slack
 Chrome и Slack
@@ -3601,6 +3685,12 @@ Codex
 Codex’s own review decides its commands; Auto Approve answers only a box Codex itself shows.
 Собственная проверка Codex решает судьбу его команд; автоодобрение отвечает только на окно, которое Codex показывает сам.
 
+Codex’s rate-limit menu has changed. Choose an option in the terminal.
+Меню лимита использования Codex изменилось. Выберите вариант в терминале.
+
+Codex’s rate-limit menu stayed open. Choose an option in the terminal.
+Меню лимита использования Codex осталось открытым. Выберите вариант в терминале.
+
 Coding Agents
 Агенты для разработки
 
@@ -3843,6 +3933,9 @@ Connected.
 
 Connecting again…
 Повторное подключение…
+
+Connecting on this computer…
+Подключение на этом компьютере…
 
 Connecting to Host…
 Подключение к хосту…
@@ -4144,6 +4237,9 @@ Couldn't search for devices.
 Couldn’t Inspect {}
 Не удалось проверить систему на {}
 
+Couldn’t Paste the Picture
+Не удалось вставить изображение
+
 Couldn’t Read Project
 Не удалось прочитать проект
 
@@ -4212,6 +4308,9 @@ Couldn’t download {}
 
 Couldn’t fetch the file “{}”. {}
 Не удалось получить файл «{}». {}
+
+Couldn’t find the PAM module folder containing pam_unix.so.
+Не удалось найти папку модулей PAM с файлом pam_unix.so.
 
 Couldn’t forward the port
 Не удалось перенаправить порт
@@ -4338,6 +4437,9 @@ Couldn’t send it. {}
 
 Couldn’t send this account’s changes. {}
 Не удалось отправить изменения этой учётной записи. {}
+
+Couldn’t set up the Vault. {}
+Не удалось настроить сейф. {}
 
 Couldn’t show it: {}.
 Не удалось показать: {}.
@@ -4807,6 +4909,9 @@ Deleting the backups’ folder in Google Drive
 Deleting the unfinished backup
 Удаление неполной копии
 
+Deleting this data permanently deletes the Vault’s passwords and keys on this host.
+При удалении этих данных все пароли и ключи из сейфа на этом хосте будут удалены навсегда.
+
 Deleting {}
 Удаление {}
 
@@ -4834,8 +4939,14 @@ Deprovision Host…
 Deprovision Stopped
 Удаление остановлено
 
+Deprovision This Computer
+Удалить Armada с этого компьютера
+
 Deprovision {}
 Удаление Armada: {}
+
+Deprovisioning This Computer…
+Удаление Armada с этого компьютера…
 
 Deprovisioning system binaries and services requires a user with sudo access (for example your admin SSH user, not olo-agent-armada).
 Для удаления системных программ и служб нужен пользователь с доступом к sudo (например, ваш административный пользователь SSH, а не olo-agent-armada).
@@ -5110,6 +5221,9 @@ Display Name
 Display Name:
 Отображаемое имя:
 
+Display Panel
+Панель дисплея
+
 Display {}: {}. Click to go to another display.
 Экран {}: {}. Нажмите, чтобы перейти на другой экран.
 
@@ -5221,8 +5335,14 @@ Down its side
 Down the Side
 Вдоль боковой стороны
 
+Downgrade
+Понизить
+
 Download
 Загрузить
+
+Download Olo’s Own
+Скачать копию Olo
 
 Download and install olo-armadad and the “oa” command
 Загрузить и установить olo-armadad и команду «oa»
@@ -5620,8 +5740,14 @@ Encrypt it with a passphrase
 End
 Конец
 
+End Date and Time
+Дата и время окончания
+
 End Elevation
 Отозвать права
+
+End It
+Завершить
 
 End Now
 Отозвать сейчас
@@ -5631,6 +5757,12 @@ End Session
 
 End Test
 Завершить тест
+
+End Them
+Завершить все
+
+End Vault Share
+Окончание доступа к сейфу
 
 End elevation for {} before elevating another run.
 Отзовите права у {}, прежде чем повысить права другого запуска.
@@ -5677,6 +5809,9 @@ Enter Full Screen
 Enter a username, a password, or both.
 Введите имя пользователя, пароль или и то и другое.
 
+Enter a valid date and time in the future.
+Введите корректные дату и время в будущем.
+
 Enter an SSH address for a user with sudo access (e.g. admin@build-server).
 Введите SSH-адрес пользователя с доступом к sudo (например, admin@build-server).
 
@@ -5694,6 +5829,9 @@ Enter secret…
 
 Enter sudo password
 Введите пароль sudo
+
+Enter the local date and time as YYYY-MM-DD HH:MM.
+Введите местные дату и время в формате YYYY-MM-DD HH:MM.
 
 Enter the password for “{}” to unlock it.
 Введите пароль, чтобы открыть «{}».
@@ -6187,6 +6325,9 @@ Fetching a font with emoji
 Fetching the forecast…
 Получение прогноза…
 
+Fetching {}…
+Загрузка {}…
+
 Fetching…
 Получение…
 
@@ -6384,6 +6525,9 @@ Fix and apply what's checked
 
 Fix in Olo Doctor…
 Исправить в Olo Doctor…
+
+Fixed ({})
+Исправлено ({})
 
 Fleet
 Флот
@@ -6676,8 +6820,14 @@ From Your Password Store
 From an older Olo. Update it to manage it here: its accounts stay, and nothing it’s answering is cut.
 От более старой версии Olo. Обновите её, чтобы управлять ею здесь: её учётные записи останутся, и ничто из того, на что она отвечает, не прервётся.
 
+From its next start, {}’s requests go through this computer’s Token Pool and its accounts.
+Со следующего запуска запросы {} идут через Token Pool этого компьютера и его учётные записи.
+
 From its next start, {}’s requests go through {}’s Token Pool and its accounts.
 Со следующего запуска запросы {} идут через Token Pool {} и его учётные записи.
+
+From its next start, {}’s requests go to this computer’s Token Pool, which has no {} account turned on: they fail until it has one.
+Со следующего запуска запросы {} идут в Token Pool этого компьютера, где нет включённой учётной записи {}: они не проходят, пока такая не появится.
 
 From its next start, {}’s requests go to {}’s Token Pool, which has no {} account turned on: they fail until it has one.
 Со следующего запуска запросы {} идут в Token Pool {}, где нет включённой учётной записи {}: они не проходят, пока такая не появится.
@@ -6826,6 +6976,9 @@ Give compilers and linkers only spare memory
 Give it a name.
 Введите название.
 
+Give the Vault its own account to protect the files that hold its passwords and keys.
+Выделите сейфу отдельную учётную запись для защиты файлов с паролями и ключами.
+
 Give the item a title.
 Дайте элементу название.
 
@@ -6931,6 +7084,18 @@ Google
 Google (8.8.8.8)
 Google (8.8.8.8)
 
+Google Chrome
+Google Chrome
+
+Google Chrome is installed on this computer, but Olo has no copy of its own.\n\nOlo can start the installed Chrome, which your system keeps up to date, or download its own from Google into your home folder. Olo Passwords works only in Olo’s own copy.
+Google Chrome установлен на этом компьютере, но собственной копии у Olo нет.\n\nOlo может запускать установленный Chrome, который обновляет система, или скачать собственную копию у Google в вашу домашнюю папку. Olo Passwords работает только в собственной копии Olo.
+
+Google Chrome isn’t installed on this computer.
+Google Chrome не установлен на этом компьютере.
+
+Google Chrome isn’t on this computer yet.\n\nOlo can download it from Google and keep it in your home folder, with nothing else to install.
+Google Chrome пока нет на этом компьютере.\n\nOlo может скачать его у Google и хранить в вашей домашней папке, больше ничего устанавливать не нужно.
+
 Google Cloud Console…
 Консоль Google Cloud…
 
@@ -6948,6 +7113,9 @@ Google больше не принимает эти данные входа. Во
 
 Google’s coding agent (agy).
 Агент для разработки от Google (agy).
+
+Google’s package, in /opt/google/chrome. Your system keeps it up to date. Olo Passwords doesn’t work in it. If Chrome doesn’t offer to save passwords there, turn saving on in Google Password Manager ▸ Settings.
+Пакет Google в /opt/google/chrome. Его обновляет система. Olo Passwords в нём не работает. Если Chrome не предлагает сохранить пароль, включите сохранение в Менеджере паролей Google ▸ Настройки.
 
 Google’s service doesn’t work through it. Antigravity uses its own sign-in again: restart it if it’s running, and sign in if it asks.
 Служба Google через него не работает. Antigravity снова использует собственный вход: перезапустите его, если он запущен, и войдите, если он попросит.
@@ -7393,6 +7561,9 @@ Idle States
 Idle: the middle of {} round trips
 Без нагрузки: медиана по {} замерам
 
+If Chrome is open, quit it to switch copies.
+Если Chrome открыт, закройте его, чтобы сменить версию.
+
 If Passwords asks, allow it there.
 Если Passwords спросит, разрешите там.
 
@@ -7420,6 +7591,9 @@ Ignore the touchpad while the pointing stick is used
 Ignore the touchpad while typing
 Отключать панель при наборе текста
 
+Ignored ({})
+Пропущено ({})
+
 Image
 Изображение
 
@@ -7446,6 +7620,9 @@ one: Импортировать {n} элемент
 few: Импортировать {n} элемента
 many: Импортировать {n} элементов
 other: Импортировать {n} элемента
+
+Imported items stay in your password store.
+Импортированные элементы остаются в менеджере паролей.
 
 Imported the key.
 Ключ импортирован.
@@ -7488,6 +7665,9 @@ In Use for Internet Traffic
 
 In a corner, windows stop beside it. Along the top or the bottom, it keeps that edge from windows.
 В углу окна останавливаются рядом с ним. Вдоль верхнего или нижнего края он оставляет этот край свободным от окон.
+
+In a group
+В группе
 
 In a row, at most:
 Подряд, не более:
@@ -7563,6 +7743,9 @@ In use: Olo's own for a {}, made from {} touches of real hands on one; it caught
 
 In use: yours, trained {} on {} touches; on touches kept back it caught {}% of palms and took {}% of fingers for palms.
 Сейчас используется ваша модель. Обучение: {0}, касаний: {1}. При проверке на отложенных примерах распознано {2}% касаний ладонью, ошибочно принято за ладонь {3}% касаний пальцем.
+
+In your home folder. Olo updates it every day, and Olo Passwords works in it.
+В вашей домашней папке. Olo обновляет её каждый день, и в ней работает Olo Passwords.
 
 In {n} days
 one: Через {n} день
@@ -7687,6 +7870,12 @@ Inspects this computer and removes Olo Agent Armada binaries, systemd unit, and 
 Install
 Установить
 
+Install Again…
+Установить снова…
+
+Install It
+Установить
+
 Install Now
 Установить сейчас
 
@@ -7698,6 +7887,9 @@ Install Olo’s Skill for Agents
 
 Install Skills
 Установить навыки
+
+Install Them
+Установить
 
 Install When Restarting
 Установить при перезапуске
@@ -7722,6 +7914,12 @@ Install olo-armadad and the “oa” command
 
 Install the Helper…
 Установить помощник…
+
+Install the Rule
+Установить правило
+
+Install the Vault service again if it doesn’t start.
+Если служба сейфа не запускается, установите её снова.
 
 Install the program on the host first.
 Сначала установите программу на хосте.
@@ -7906,6 +8104,9 @@ It learned from {} of your touches, but app_server didn't keep it: it's likely o
 It leaves:
 Останется:
 
+It lets the person at the seat set the brightness of monitors that take it over USB (Apple Studio Display, Pro Display XDR, LG UltraFine); none is connected now. The fix installs /etc/udev/rules.d/70-olo-displays.rules.
+Это правило позволяет Olo менять по USB яркость мониторов, таких как Apple Studio Display, Pro Display XDR и LG UltraFine. Подходящих мониторов сейчас нет. Исправление устанавливает /etc/udev/rules.d/70-olo-displays.rules.
+
 It may be in another conversation than the one recorded, and that couldn’t be proven: {}.
 Возможно, он в другой беседе, а не в записанной, и подтвердить это не удалось: {}.
 
@@ -8050,6 +8251,51 @@ Its harness says it is in this one
 List them in Deskbar instead
 Показывать их в Deskbar
 
+Moving the Vault
+Перенос сейфа
+
+New items are shared with this project’s agents.
+Новые элементы доступны агентам проекта.
+
+Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
+Olo не удалось сохранить ваш выбор Chrome. Повторите попытку или выберите «Скачать копию Olo».
+
+Olo saved your choice but couldn’t start the installed Chrome.
+Olo сохранил ваш выбор, но не смог запустить установленный Chrome.
+
+Remove Items
+Удалить элементы
+
+Remove Items…
+Удалить элементы…
+
+Remove the olo-agent-armada account, its home and the Vault
+Удалить учётную запись olo-agent-armada, её домашний каталог и сейф
+
+Remove {} Vault items?
+Удалить элементы из сейфа ({})?
+
+Removed the selected Vault items.
+Выбранные элементы удалены из сейфа.
+
+Removing this account permanently deletes the Vault’s passwords and keys on this host.
+При удалении этой учётной записи все пароли и ключи из сейфа на этом хосте будут удалены навсегда.
+
+Saving which Chrome to start…
+Сохранение выбранной версии Chrome…
+
+Setting up the Vault service…
+Настройка службы сейфа…
+
+Share For
+Открыть доступ на
+
+Share with project’s agents
+Поделиться с агентами проекта
+
+The Vault service and its passwords and keys stay on this host.
+Служба сейфа, пароли и ключи останутся на этом хосте.
+
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 История и снимки экрана будут удалены. Профиль Chrome и остальные файлы попадут в корзину на хосте.
 
@@ -8119,8 +8365,14 @@ Its program is stopped where it runs, or, waiting for its turn, it waits no more
 Its release packages are installed: they add its repositories and keys.
 Пакеты выпуска установлены. Они добавляют репозитории и ключи.
 
+Its requests go through this computer’s Token Pool and its accounts.
+Его запросы идут через Token Pool этого компьютера и его учётные записи.
+
 Its requests go through {}’s Token Pool and its accounts.
 Его запросы идут через Token Pool {} и его учётные записи.
+
+Its requests go to this computer’s Token Pool, which has no {} account turned on: they fail until it has one.
+Его запросы идут в Token Pool этого компьютера, где нет включённой учётной записи {}: они не проходят, пока такая не появится.
 
 Its requests go to {}’s Token Pool, which has no {} account turned on: they fail until it has one.
 Его запросы идут в Token Pool {}, где нет включённой учётной записи {}: они не проходят, пока такая не появится.
@@ -8232,6 +8484,12 @@ Job {} failed
 
 Job {} failed (exit {})
 Задание {} не выполнено (код {})
+
+Job {} failed (no exit code)
+Задание {} завершилось с ошибкой (нет кода выхода)
+
+Job {} may be waiting for an answer in its terminal
+Возможно, задание {} ждёт ответа в терминале
 
 Job {} passed
 Задание {} выполнено
@@ -9100,8 +9358,14 @@ Looking after a server needs root. Choose a key that root accepts there. If none
 Looking after a server needs root. Unlock Olo Passwords, or add a key to it that root on {} accepts.
 Для управления сервером нужен доступ root. Разблокируйте Olo Passwords или добавьте туда ключ, который принимает root на {}.
 
+Looking again…
+Повторная проверка…
+
 Looking at Bluetooth…
 Проверка Bluetooth…
+
+Looking at This Computer…
+Проверка этого компьютера…
 
 Looking at both hosts
 Проверка обоих узлов
@@ -9177,6 +9441,9 @@ Loss:
 
 Lost the connection to the host
 Соединение с хостом потеряно
+
+Lost the connection to this computer
+Связь с этим компьютером потеряна
 
 Lost the connection to {}
 Соединение с {} потеряно
@@ -9622,6 +9889,9 @@ More
 More Menus
 Другие меню
 
+More files: {}
+Ещё файлы: {}
+
 More main windows
 Больше главных окон
 
@@ -10005,6 +10275,9 @@ Natural scrolling (content follows your fingers)
 
 Nearby
 Поблизости
+
+Needed
+Необходим
 
 Needed by another package
 Нужен другому пакету
@@ -10597,6 +10870,9 @@ No limit
 No lines match.
 Нет подходящих строк.
 
+No longer needed
+Больше не нужен
+
 No matching entries
 Нет подходящих записей
 
@@ -10912,6 +11188,9 @@ Not connected: {}.
 Not copied from /var/tmp: {}.
 Не скопировано из /var/tmp: {}.
 
+Not downloaded yet: Chrome offers the download when it next starts. Olo updates it every day, and Olo Passwords works in it.
+Ещё не скачана: при следующем запуске Chrome предложит скачать её. Olo обновляет её каждый день, и в ней работает Olo Passwords.
+
 Not enough touches to learn from
 Недостаточно касаний для обучения
 
@@ -11176,6 +11455,9 @@ Nothing of yours on {} was deleted.
 Nothing on the Board
 На доске пусто
 
+Nothing on this computer has been changed yet.
+На этом компьютере пока ничего не изменено.
+
 Nothing on this computer is granted to “{}”. To grant it something, see Preferences ▸ Olo Rex Client.
 Узлу «{}» не предоставлено никаких разрешений на этом компьютере. Настроить доступ можно в «Настройки ▸ Olo Rex Client».
 
@@ -11203,6 +11485,9 @@ Nothing read yet
 Nothing recorded yet. Press Record and talk for a few seconds.
 Записи пока нет. Нажмите «Записать» и говорите несколько секунд.
 
+Nothing to Remove on This Computer
+На этом компьютере нечего удалять
+
 Nothing to Remove on {}
 Нечего удалять: {}
 
@@ -11217,6 +11502,9 @@ Nothing to do here
 
 Nothing to do.
 Всё готово.
+
+Nothing to fix.
+Исправлять нечего.
 
 Nothing to rename.
 Нечего переименовывать.
@@ -11422,6 +11710,15 @@ Olo Agent Armada установила и проверила этот узел. �
 Olo Agent Armada installed, verified, and saved this host. Your main window is connecting now.
 Olo Agent Armada установил, проверил и сохранил этот хост. Главное окно сейчас подключается.
 
+Olo Agent Armada lost contact with {} when it restarted on the host.
+При перезапуске на хосте Olo Agent Armada потеряла связь с {}.
+
+Olo Agent Armada on this computer answers 2.5 seconds after it sees a box, with no countdown: update it to choose one.
+Olo Agent Armada на этом компьютере отвечает через 2,5 секунды после того, как увидит окно, без отсчёта: обновите его, чтобы выбрать отсчёт.
+
+Olo Agent Armada on this computer waits 20 seconds and has no limit: update it to choose these.
+Olo Agent Armada на этом компьютере ждёт 20 секунд и не имеет ограничения: обновите его, чтобы выбрать это.
+
 Olo Agent Armada on {} answers 2.5 seconds after it sees a box, with no countdown: update it to choose one.
 Olo Agent Armada на {} отвечает через 2,5 секунды после того, как увидит окно, без отсчёта: обновите его, чтобы выбрать отсчёт.
 
@@ -11439,6 +11736,12 @@ Olo Desktop, версия {}
 
 Olo Doctor
 Olo Doctor
+
+Olo Doctor and OS Updates need {} and {} to install software and updates. Olo Doctor uses Fedora’s dnf to install the missing packages.
+Olo Doctor и «Обновления ОС» используют пакеты {} и {}, чтобы устанавливать программы и обновления. Olo Doctor установит недостающие пакеты с помощью dnf из Fedora.
+
+Olo Doctor and OS Updates need {} to install software and updates. Olo Doctor uses Fedora’s dnf to install the missing packages.
+Olo Doctor и «Обновления ОС» используют пакеты {}, чтобы устанавливать программы и обновления. Olo Doctor установит недостающие пакеты с помощью dnf из Fedora.
 
 Olo Doctor can set up the hardware power service.
 Olo Doctor может настроить службу управления питанием.
@@ -11647,6 +11950,18 @@ Olo's Choice
 Olo's boot splash
 Заставка при загрузке Olo
 
+Olo's display rule is out of date
+Правило мониторов Olo устарело
+
+Olo's display rule isn't installed
+Правило мониторов Olo не установлено
+
+Olo's input rule is out of date
+Правило ввода Olo устарело
+
+Olo's input rule isn't installed
+Правило ввода Olo не установлено
+
 Olo's login screen
 Экран входа в Olo
 
@@ -11661,6 +11976,9 @@ Olo's own palm model, made from {} touches of real hands (Preferences ▸ Touchp
 
 Olo's releases couldn't be listed: {}
 Не удалось получить список выпусков Olo: {}
+
+Olo's threads can't be realtime without being ended at 200 ms
+Потоки Olo в реальном времени завершаются через 200 мс
 
 Olo Rex detected (untouched)
 Обнаружен Olo Rex (не затронут)
@@ -11691,6 +12009,9 @@ Olo’s module checks the kernel as it loads, and it stayed out of this one. Olo
 
 Olo’s own apps can then sign in with them, until Passwords locks or for 10 minutes after their last use. The keys themselves stay here.
 Собственные приложения Olo смогут входить с их помощью, пока Passwords не заблокируется или в течение 10 минут после последнего использования. Сами ключи остаются здесь.
+
+Olo’s own copy
+Собственная копия Olo
 
 Olo’s phone service isn’t running.
 Служба телефона Olo не запущена.
@@ -12727,6 +13048,21 @@ Point with your hand resting low
 Pointer
 Указатель
 
+Pointer:
+Указатель:
+
+The selected items will be removed from the project’s Vault.
+Выбранные элементы будут удалены из сейфа проекта.
+
+This app carries no Armada host program for {}.
+В этом приложении нет программы хоста Armada для {}.
+
+This theme is unavailable. Olo’s pointer is the fallback.
+Эта тема недоступна. Если её не удастся загрузить, Olo использует свой указатель.
+
+Olo updates the cursors it draws as soon as the theme loads. Restart apps that draw their own cursors.
+Olo обновляет указатели, которые рисует сам, после загрузки темы. Перезапустите приложения, которые рисуют свои указатели.
+
 Polish
 Польский
 
@@ -13333,6 +13669,12 @@ Recent Folders
 Recent Requests
 Недавние запросы
 
+Recommendation
+Рекомендация
+
+Recommendations
+Рекомендации
+
 Recommended
 Рекомендуется
 
@@ -13353,6 +13695,9 @@ Reconnect to it in Olo Rex Client to see this screen again.
 
 Reconnecting (try {})…
 Переподключение (попытка {})…
+
+Reconnecting on this computer…
+Повторное подключение на этом компьютере…
 
 Reconnecting to {}…
 Повторное подключение к {}…
@@ -13462,11 +13807,17 @@ Refresh Quota
 Refresh rate:
 Частота обновления:
 
+Refresh token was revoked by the provider.
+Поставщик отозвал токен обновления.
+
 Refresh:
 Обновление:
 
 Regenerate
 Создать заново
+
+Reinstall
+Переустановить
 
 Reinstall Selected…
 Переустановить выбранное…
@@ -13585,6 +13936,9 @@ Remove Olo Agent Armada state and logs
 Remove Pasted Files…
 Удалить вставленные файлы…
 
+Remove Picture
+Убрать изображение
+
 Remove Pin
 Убрать пин
 
@@ -13617,9 +13971,6 @@ Remove Worktree…
 
 Remove brush
 Удалить brush
-
-Remove dedicated olo-agent-armada user and home directory
-Удалить отдельного пользователя olo-agent-armada и его домашний каталог
 
 Remove files unused for {} days from ~/tmp
 Удалять из ~/tmp файлы, не использовавшиеся {} дн.
@@ -14167,6 +14518,9 @@ Rotate the tiles
 Rotate the tiles back
 Повернуть плитки обратно
 
+Rotation:
+Поворот:
+
 Round trip
 Время отклика
 
@@ -14521,6 +14875,9 @@ Saving…
 Scala
 Scala
 
+Scale:
+Масштаб:
+
 Scan
 Сканировать
 
@@ -14580,6 +14937,9 @@ Screen name is too long (at most {} bytes).
 
 Screens
 Экраны
+
+Screens on this computer
+Экраны на этом компьютере
 
 Screens on {}
 Экраны на {}
@@ -14652,6 +15012,9 @@ Second
 
 Second folder
 Вторая папка
+
+Second:
+Вторая:
 
 Secondary click (three: middle)
 Правая кнопка (три пальца — средняя)
@@ -14950,6 +15313,9 @@ Set Up New Host…
 Set Up Olo Agent Armada Host
 Настройка хоста Olo Agent Armada
 
+Set Up This Computer
+Настроить этот компьютер
+
 Set Up This Host Again…
 Настроить этот хост заново…
 
@@ -15058,8 +15424,14 @@ Sets the open-files limit to {} for the programs of your account {} (olo-armadad
 Setting
 Параметр
 
+Setting Up Agent Screens on This Computer…
+Настройка экранов агентов на этом компьютере…
+
 Setting Up Agent Screens on {}…
 Настройка экранов агентов на {}…
+
+Setting Up This Computer…
+Настройка этого компьютера…
 
 Setting Up {}…
 Настройка: {}…
@@ -15400,6 +15772,9 @@ Showing the forecast from {}.
 Shown
 Показано
 
+Shown at 2× or more: text is drawn exactly as designed, as on Retina displays.
+При 2× и выше текст рисуется точно по контурам шрифта, как на дисплеях Retina.
+
 Shows notifications and keeps them for later.
 Показывает уведомления и сохраняет их на потом.
 
@@ -15507,6 +15882,9 @@ Signed in as {} ({}).
 
 Signed in as {}.
 Вход выполнен как {}.
+
+Signed in directly as root on this computer.
+Вход выполнен напрямую от root на этом компьютере.
 
 Signed in directly as root on {}.
 Вход выполнен напрямую от root на {}.
@@ -15693,6 +16071,9 @@ Software Update
 
 Software Update…
 Обновление ПО…
+
+Software can't be installed here
+Установка программ здесь недоступна
 
 Sol 6.1
 Sol 6.1
@@ -16183,6 +16564,9 @@ Stretch the remaining charge while keeping everyday work responsive.
 Strikeout
 Зачёркнутый
 
+Stripes:
+Полосы:
+
 Strong
 Стойкий
 
@@ -16516,6 +16900,9 @@ Task List
 Teal
 Бирюзовый
 
+Technology:
+Технология:
+
 Telegram
 Telegram
 
@@ -16527,6 +16914,9 @@ Telegram просит подождать {} с
 
 Telegram asks us to wait {} seconds.
 Telegram просит подождать {} с.
+
+Telegram can’t read this picture.
+Telegram не может прочитать это изображение.
 
 Telegram sent a code to Telegram on your other devices (or by text message). Type it here.
 Telegram отправил код в Telegram на других ваших устройствах или по SMS. Введите его здесь.
@@ -16590,9 +16980,6 @@ Terminal показывает запрос на слияние текущей в
 
 Terminal's shells here belong to this screen and end with it: open the person's own Terminal for work to keep
 Оболочки Terminal на этом экране закроются вместе с ним. Для работы, которую нужно продолжить позже, откройте Terminal в своём сеансе
-
-Terminates any remaining processes of olo-agent-armada and deletes the dedicated account and /home/olo-agent-armada.
-Завершает все оставшиеся процессы olo-agent-armada и удаляет отдельную учётную запись и /home/olo-agent-armada.
 
 Terra 6.1
 Terra 6.1
@@ -16765,6 +17152,12 @@ The Token Pool has no account to serve it with yet.
 The Token Pool no longer supports Antigravity
 Token Pool больше не поддерживает Antigravity
 
+The Token Pool on this computer is off for {} (Providers): {} starts with its own sign-in.
+Token Pool на этом компьютере выключен для {} (Providers): {} запускается со своим собственным входом.
+
+The Token Pool on this computer isn’t running: {} starts with its own sign-in.
+Token Pool на этом компьютере не запущен: {} запускается со своим собственным входом.
+
 The Token Pool on {} is off for {} (Providers): {} starts with its own sign-in.
 Token Pool на {} выключен для {} (Providers): {} запускается со своим собственным входом.
 
@@ -16870,6 +17263,9 @@ The agent is at work in a Terminal window, on its agent screen “{}” (Agent S
 The assistant is off in Preferences ▸ AI ▸ Calendar.
 Помощник выключен в разделе «Настройки ▸ ИИ ▸ Календарь».
 
+The authentication helper is unavailable.
+Помощник аутентификации недоступен.
+
 The backup can’t be opened: {}.
 Не удалось открыть резервную копию: {}.
 
@@ -16926,6 +17322,9 @@ The connection to the host ended first.
 
 The connection to this host ended.
 Соединение с этим хостом прервано.
+
+The copy is no longer available. Copy the picture again.
+Копия больше недоступна. Скопируйте изображение ещё раз.
 
 The copy is whole. What stayed is in “{}”.
 Копия полная. То, что осталось, находится в «{}».
@@ -17260,6 +17659,9 @@ few: Самый старый последний раз изменён {n} дня
 many: Самый старый последний раз изменён {n} дней назад.
 other: Самый старый последний раз изменён {n} дня назад.
 
+The one installed on this computer
+Установленный на этом компьютере
+
 The one it started on
 То, с которого началась работа
 
@@ -17322,6 +17724,9 @@ The phone’s messages stopped ({}).
 
 The picture on the desktop when {} is chosen. Backgrounds changes the desktop’s after, a workspace at a time.
 Изображение рабочего стола для оформления «{}». После выбора в разделе «Фон рабочего стола» можно задать фон отдельно для каждого рабочего пространства.
+
+The picture couldn’t be saved to attach it ({}).
+Не удалось сохранить изображение, чтобы прикрепить его ({}).
 
 The pin stays as it is, and {} can set a command again.
 Пин остаётся как есть, и {} может снова задать команду.
@@ -17608,6 +18013,9 @@ There’s already a project named “{}” on this host. Choose another name.
 There’s no fingerprint sensor, or fprintd isn’t running.
 Нет сканера отпечатков или не запущена служба fprintd.
 
+There’s no folder {} on this computer yet. It is made, with any folders above it, and the project works there.
+На этом компьютере пока нет папки {}. Она будет создана вместе с папками выше, и проект будет работать в ней.
+
 There’s no folder {} on this host, and its Olo Agent Armada is older than this app: it can’t make one. Make the folder there, or update the host (Armada ▸ Set Up This Host Again…).
 На этом хосте нет папки {}, а его Olo Agent Armada старше этого приложения и не может её создать. Создайте папку там или обновите хост (Armada ▸ Set Up This Host Again…).
 
@@ -17662,8 +18070,23 @@ This Computer
 This Computer (local)
 Этот компьютер (локально)
 
+This Computer Can’t Draw a Screen Yet
+Этот компьютер пока не может отрисовать экран
+
+This Computer Deprovisioned
+Armada удалена с этого компьютера
+
 This Computer Hasn’t Connected to {} Before
 Этот компьютер ещё не подключался к {}
+
+This Computer Is Already Clean
+Этот компьютер уже очищен
+
+This Computer Is Already Set Up
+Этот компьютер уже настроен
+
+This Computer Is Ready
+Этот компьютер готов
 
 This Computer's Microphones
 Микрофоны компьютера
@@ -17710,6 +18133,9 @@ This Touchpad
 This account has a two-step password.
 У этой учётной записи настроен пароль для двухэтапной проверки.
 
+This account’s realtime priority limit is {}. With rtkit, a program ends when its realtime thread runs for 200 ms without a pause. Allow Realtime raises the limit to {} at your next login so display, input and sound can run in realtime. Olo ends threads that stall for 30 s and reports them.
+Предел приоритета реального времени этой учётной записи равен {}. rtkit завершает программу, если её поток реального времени выполняется 200 мс без паузы. Кнопка «Разрешить реальное время» повышает предел до {} при следующем входе, чтобы экран, ввод и звук работали в реальном времени. Olo завершает потоки, зависшие на 30 с, и сообщает об этом.
+
 This action exceeded the host’s size limit and can’t be shown here.
 Действие превысило ограничение размера на хосте и не может быть показано здесь.
 
@@ -17727,6 +18153,9 @@ This build of Olo Agent Armada carries no helper for a host of this kind ({}).
 
 This computer
 Этот компьютер
+
+This computer didn’t answer
+Этот компьютер не ответил
 
 This computer has no Bluetooth.
 На этом компьютере нет Bluetooth.
@@ -17983,6 +18412,12 @@ This page shows a one-time code for {}. Add it to which login?
 This picture can’t be shown: {}.
 Это изображение нельзя показать: {}.
 
+This picture is too large to paste. The limit is 16 MB. Use Attach Files instead.
+Изображение слишком большое для вставки. Можно вставлять изображения до 16 МБ. Выберите «Прикрепить файлы».
+
+This picture is too large. The limits are 8,192 pixels per side and 16,777,216 pixels in total.
+Изображение слишком большое. Допускается до 8 192 пикселей по каждой стороне и до 16 777 216 пикселей всего.
+
 This picture is {} (too large to preview here). Save it to open it.
 Изображение занимает {} (слишком велико для предпросмотра). Сохраните его, чтобы открыть.
 
@@ -18222,6 +18657,9 @@ Today and tomorrow
 
 Today {}
 Сегодня {}
+
+Today: {}
+Сегодня: {}
 
 Token Pool
 Token Pool
@@ -18496,6 +18934,9 @@ Try it
 Try the Phone Again
 Повторить запрос к телефону
 
+Try the Vault again after the host’s service is running.
+Повторите попытку после запуска службы на хосте.
+
 Trying each setting on it: {} of {}…
 Проверка каждого варианта: {} из {}…
 
@@ -18697,11 +19138,17 @@ URL
 URL:
 URL:
 
+USB input devices can miss events as they wake up. The smart-card rule can also put some security keys to sleep. Install the Rule writes /etc/udev/rules.d/95-olo-input.rules and applies it to devices already connected.
+Устройства ввода USB могут пропускать события при пробуждении. Из-за правила для смарт-карт некоторые ключи безопасности тоже переходят в спящий режим. Кнопка «Установить правило» записывает /etc/udev/rules.d/95-olo-input.rules и применяет правило к уже подключённым устройствам.
+
 USB power management may put it to sleep, and then it loses the first movement when the hand moves again.
 Энергосбережение USB может усыпить устройство. Тогда первое движение после перерыва теряется.
 
 USB receiver
 USB-приёмник
+
+USB-C, or Bluetooth when paired
+USB-C или Bluetooth после сопряжения
 
 UV index
 УФ-индекс
@@ -18850,11 +19297,17 @@ Unsafe shutdowns
 Unsupported CPU architecture ({})
 Неподдерживаемая архитектура процессора ({})
 
+Until Tomorrow
+До завтра
+
 Until Turned Off
 До отключения
 
 Until this finishes, {} stays stopped.
 Пока это не закончится, {} остаётся остановленным.
+
+Until {}
+До {}
 
 Until:
 До:
@@ -18915,6 +19368,18 @@ Update Olo on the host to attach files to a pin.
 
 Update Olo on the host to place pins.
 Обновите Olo на узле, чтобы размещать пины.
+
+Update Olo on this computer
+Обновите Olo на этом компьютере
+
+Update Olo on this computer to attach files to a pin.
+Обновите Olo на этом компьютере, чтобы прикреплять файлы к закрепу.
+
+Update Olo on this computer to change these here.
+Обновите Olo на этом компьютере, чтобы менять это здесь.
+
+Update Olo on this computer to place pins.
+Обновите Olo на этом компьютере, чтобы размещать закрепы.
 
 Update Olo on this host to export non-adjacent actions.
 Обновите Olo на этом хосте, чтобы экспортировать несмежные действия.
@@ -18984,6 +19449,9 @@ Update it to see its files.
 
 Update olo-armadad and the “oa” command
 Обновить olo-armadad и команду «oa»
+
+Update the Vault service to match this host’s Armada daemon.
+Обновите службу сейфа до версии демона Armada на этом хосте.
 
 Update the power service in Olo Doctor to use these policies.
 Для этих политик обновите службу питания через Olo Doctor.
@@ -19162,6 +19630,12 @@ Uptime:
 Urgent at
 Срочно при
 
+Usage credits for {}: {}
+Кредиты использования для {}: {}
+
+Usage credits: {}
+Кредиты использования: {}
+
 Use
 Использовать
 
@@ -19185,6 +19659,9 @@ Use Fork
 
 Use Google Drive Instead…
 Использовать Google Drive…
+
+Use Installed Chrome
+Использовать установленный
 
 Use Mine
 Взять мои
@@ -19228,11 +19705,20 @@ Use a key already in Passwords
 Use an Armada release for this host’s architecture.
 Используйте выпуск Armada для архитектуры этого хоста.
 
+Use an SSH key from your SSH agent or Olo Passwords for an admin account on this computer. Use the key from Set Up, or ask the host admin to authorize your key and verify sudo -n true.
+Используйте ключ из агента SSH или «Паролей Olo» для учётной записи администратора на этом компьютере. Возьмите ключ, использованный при настройке, или попросите администратора разрешить ваш ключ и проверить sudo -n true.
+
 Use an SSH key from your SSH agent or Olo Passwords for an admin account on {}. Use the key from Set Up, or ask the host admin to authorize your key and verify sudo -n true.
 Используйте ключ из агента SSH или «Паролей Olo» для учётной записи администратора на {}. Возьмите ключ, использованный при настройке, или попросите администратора разрешить ваш ключ и проверить sudo -n true.
 
+Use an admin account on this host’s SSH address.
+Используйте учётную запись администратора по SSH-адресу этого хоста.
+
 Use any account with sudo access (e.g. admin@build-server or ubuntu@203.0.113.7).
 Используйте любую учётную запись с доступом к sudo (например, admin@build-server или ubuntu@203.0.113.7).
+
+Use as:
+Использовать как:
 
 Use login user in place
 Использовать пользователя входа как есть
@@ -19275,6 +19761,9 @@ Using
 
 Using DHCP
 Через DHCP
+
+Using credits
+Расходуются кредиты
 
 Using the most
 Наибольший расход
@@ -19359,6 +19848,12 @@ Vault 9
 
 Vault Info…
 Сведения о сейфе…
+
+Vault Passwords
+Пароли
+
+Vault Service Unavailable
+Служба сейфа недоступна
 
 Vault:
 Сейф:
@@ -19507,6 +20002,9 @@ Waiting for power
 Waiting for running screens to stop: {}. Stop them to update without interrupting running sessions.
 Ожидание остановки работающих экранов: {}. Остановите их, чтобы обновиться без прерывания сеансов.
 
+Waiting for the administrator’s password…
+Ожидание пароля администратора…
+
 Waiting for the host
 Ожидание узла
 
@@ -19524,6 +20022,9 @@ Waiting for the phone… this page follows it by itself.
 
 Waiting for the touchpad…
 Ожидание сенсорной панели…
+
+Waiting for this computer…
+Ожидание ответа от этого компьютера…
 
 Waiting for you to sign in to Google in the browser…
 Завершите вход в Google в браузере…
@@ -19638,6 +20139,9 @@ Week
 
 Week Starts On
 Начало недели
+
+Weekly
+Еженедельно
 
 Weights
 Веса
@@ -19755,6 +20259,9 @@ What you type goes into {}’s own input as it stands, and a message arriving as
 
 What you type goes to {}’s program as if typed at its terminal: answer what it asks, or stop it with Ctrl+C.
 Набранное уходит программе {}, как если бы его набрали в её терминале: ответьте на её вопрос или остановите её клавишами Ctrl+C.
+
+What you typed didn’t reach the agent on this computer.
+Ввод не дошёл до агента на этом компьютере.
 
 What you typed didn’t reach {}.
 Напечатанное не дошло до {}.
@@ -20602,6 +21109,9 @@ as of {}
 as the machine has it
 как на машине
 
+asleep
+спит
+
 at least {}
 не менее {}
 
@@ -20622,6 +21132,9 @@ auto approving
 
 auto approving (Yes after {} s; {} answered)
 автоодобрение («Да» через {} с; ответов: {})
+
+awake
+активен
 
 awake: its driver doesn’t power it down when idle
 активна: её драйвер не отключает её в простое
@@ -20661,6 +21174,9 @@ by {}, of {}
 
 by {}, {}
 {}, {}
+
+bypassing pool
+в обход пула
 
 cancelled
 отменено
@@ -20706,6 +21222,9 @@ charging, full in {}
 
 command
 команда
+
+compact
+компактная
 
 compile going on
 компиляция выполняется
@@ -21112,6 +21631,9 @@ kept going
 key file not found at {}
 файл ключа не найден: {}
 
+last resort
+в крайнем случае
+
 last seen recently
 недавно в сети
 
@@ -21168,6 +21690,9 @@ more than {} private keys in ~/.ssh
 
 ms
 ms
+
+never
+никогда
 
 new session
 новая сессия
@@ -21246,6 +21771,9 @@ not running
 
 not set up yet
 ещё не настроено
+
+not started
+ещё не начато
 
 not understood: {}
 не удалось распознать: {}
@@ -21526,6 +22054,9 @@ other: удалить {n} пакета
 removed
 удалено
 
+resets {} ({})
+сброс в {} ({})
+
 restoring
 восстановление
 
@@ -21633,6 +22164,9 @@ tan is undefined there
 
 target/debug, target/release, ~/.cargo/registry, ~/.rustup
 target/debug, target/release, ~/.cargo/registry, ~/.rustup
+
+terminal
+терминал
 
 that test no longer holds slots
 тест больше не занимает слоты
@@ -22228,6 +22762,12 @@ few: Выбрано резервных копий: {n}.
 many: Выбрано резервных копий: {n}.
 other: Выбрано резервных копий: {n}.
 
+{n} banked resets
+one: {n} отложенный сброс
+few: {n} отложенных сброса
+many: {n} отложенных сбросов
+other: {n} отложенных сбросов
+
 {n} blocked
 one: {n} заблокирован
 few: {n} заблокированы
@@ -22269,6 +22809,12 @@ one: Не удалось выполнить: {n}
 few: Не удалось выполнить: {n}
 many: Не удалось выполнить: {n}
 other: Не удалось выполнить: {n}
+
+{n} critical problems
+one: {n} критическая проблема
+few: {n} критические проблемы
+many: {n} критических проблем
+other: {n} критических проблем
 
 {n} days
 one: {n} день
@@ -22666,6 +23212,12 @@ few: {n} закрытых ключа в ~/.ssh
 many: {n} закрытых ключей в ~/.ssh
 other: {n} закрытого ключа в ~/.ssh
 
+{n} problems
+one: {n} проблема
+few: {n} проблемы
+many: {n} проблем
+other: {n} проблем
+
 {n} problems reading 1Password…
 one: Ошибок чтения 1Password: {n}…
 few: Ошибок чтения 1Password: {n}…
@@ -22695,6 +23247,18 @@ one: {n} программа не может войти
 few: {n} программы не могут войти
 many: {n} программ не могут войти
 other: {n} программы не могут войти
+
+{n} recommendations
+one: {n} рекомендация
+few: {n} рекомендации
+many: {n} рекомендаций
+other: {n} рекомендаций
+
+{n} requests
+one: {n} запрос
+few: {n} запроса
+many: {n} запросов
+other: {n} запросов
 
 {n} running
 one: {n} работает
@@ -22797,6 +23361,12 @@ one: {n} остановлен, скрыт.
 few: {n} остановлены, скрыты.
 many: {n} остановлено, скрыто.
 other: {n} остановлено, скрыто.
+
+{n} suggestions
+one: {n} предложение
+few: {n} предложения
+many: {n} предложений
+other: {n} предложений
 
 {n} sync changes to review
 one: Изменений к проверке при синхронизации: {n}
@@ -22915,6 +23485,9 @@ other: {n} работают
 {} ({} a minute)
 {} ({} в минуту)
 
+{} ({} driver) draws {}
+{} (драйвер {}) рисует {}
+
 {} ({} more)
 {} (на {} больше)
 
@@ -23026,6 +23599,9 @@ Armada удалён: {}
 {} accounts
 Учётных записей: {}
 
+{} added a reminder for {}: {}
+{} добавил напоминание для {}: {}
+
 {} ago
 {} назад
 
@@ -23080,6 +23656,9 @@ Armada удалён: {}
 {} asks to use {}
 {} просит использовать {}
 
+{} asks you to decide: {}
+{} просит вас принять решение: {}
+
 {} asks you to look
 {} просит вас взглянуть
 
@@ -23109,6 +23688,9 @@ Armada удалён: {}
 
 {} bytes
 {} байт
+
+{} can use passwordless sudo on this computer.
+{} может использовать sudo без пароля на этом компьютере.
 
 {} can use passwordless sudo on {}.
 {} может использовать sudo без пароля на {}.
@@ -23142,6 +23724,21 @@ Armada удалён: {}
 
 {} cd/m² at most, {} over the whole screen
 До {} кд/м², по всему экрану — {}
+
+{} changed the folder of the project “{}” to {}
+{}: папка проекта «{}» изменена на {}
+
+{} changed the pin “{}”
+{} изменил закреплённую запись «{}»
+
+{} changed the pin “{}” {} times
+{} изменил закреплённую запись «{}» (×{})
+
+{} checked · {} passed
+{} проверено · {} пройдено
+
+{} chose the conversation {} resumes
+{} выбрал разговор, который продолжит {}
 
 {} cleared · kept for {} days, the last {}
 Очищено: {} · срок хранения: {} дн., последние {}
@@ -23184,6 +23781,9 @@ Armada удалён: {}
 
 {} couldn’t take the sign-in ({}). Nothing was changed there: sign in again.
 {} не удалось принять вход ({}). Там ничего не изменено: войдите снова.
+
+{} critical
+{} критических
 
 {} d
 {} дн.
@@ -23338,6 +23938,9 @@ The histories and pictures of {} will be deleted. Each screen’s Chrome profile
 {} hours ago
 {} ч назад
 
+{} ignored
+{} пропущено
+
 {} in
 {} вх.
 
@@ -23376,6 +23979,9 @@ The histories and pictures of {} will be deleted. Each screen’s Chrome profile
 
 {} in {}.
 {} по времени {}.
+
+{} in · {} out
+{} на входе · {} на выходе
 
 {} is Fedora’s own: it can be turned off, not removed.
 {} входит в Fedora. Его можно отключить, но нельзя удалить.
@@ -23430,6 +24036,15 @@ The histories and pictures of {} will be deleted. Each screen’s Chrome profile
 
 {} is cut off (line {}, column {}).
 {} обрывается (строка {}, столбец {}).
+
+{} is cut off from the daemon
+{} потерял связь со службой
+
+{} is cut off from the daemon: {}
+{} потерял связь со службой ({})
+
+{} is cut off from the daemon: its sockets were removed again and again ({} times within a minute), and aren't made again any more
+{} потерял связь со службой. Служба перестала создавать сокеты после {} удалений за минуту.
 
 {} is disconnected from Olo. Its app stays in its Google Cloud project, to connect it again with.
 {} больше не подключено к Olo. Приложение остаётся в своём проекте Google Cloud для повторного подключения.
@@ -23632,6 +24247,9 @@ The histories and pictures of {} will be deleted. Each screen’s Chrome profile
 {} link clipping.txt
 Ссылка — {}.txt
 
+{} made the project “{}”, in {}
+{}: создан проект «{}» в {}
+
 {} min
 {} min
 
@@ -23803,6 +24421,12 @@ The histories and pictures of {} will be deleted. Each screen’s Chrome profile
 {} per second
 {} в секунду
 
+{} pinned “{}”
+{} закрепил «{}»
+
+{} plan
+тариф {}
+
 {} pressed in the last minute
 Нажатий за минуту: {}
 
@@ -23812,8 +24436,20 @@ The histories and pictures of {} will be deleted. Each screen’s Chrome profile
 {} profile · not in force: {}
 Профиль {} · не действует: {}
 
+{} put “{}” under {} on the Status Board
+{} добавил «{}» в раздел «{}» на доске состояния
+
+{} ran out of quota ({})
+{} исчерпал квоту ({})
+
+{} ran out of quota ({}). Choose an option in the terminal.
+{} исчерпал квоту ({}). Выберите вариант в терминале.
+
 {} read back
 Прочитано обратно: {}
+
+{} renamed the project “{}” to “{}”
+{}: проект «{}» переименован в «{}»
 
 {} repeats. Change only this one, or every one of them?
 {} повторяется. Изменить только это событие или все повторы?
@@ -23881,6 +24517,9 @@ The histories and pictures of {} will be deleted. Each screen’s Chrome profile
 {} since {}
 {} с {}
 
+{} started {}
+{}: запущен агент {}
+
 {} starting in about {} minutes
 {} начнётся примерно через {} мин
 
@@ -23904,6 +24543,12 @@ The histories and pictures of {} will be deleted. Each screen’s Chrome profile
 
 {} stopped answering: {}
 {} перестал отвечать: {}
+
+{} stopped as it started: it exited with code {}: {}
+{} завершил работу при запуске с кодом {}: {}
+
+{} stopped: it exited with code {}
+{} завершил работу с кодом {}
 
 {} stopping in about {} minutes
 {} закончится примерно через {} мин
@@ -23938,8 +24583,17 @@ The histories and pictures of {} will be deleted. Each screen’s Chrome profile
 {} to send
 Осталось отправить: {}
 
+{} told {}: {}
+{} для {}: {}
+
 {} touches in the last minute, {} taken for palms{}
 Касаний за минуту: {}, распознано как ладонь: {}{}
+
+{} turned Auto Approve off for {}
+{} отключил автоодобрение для {}
+
+{} turned Auto Approve on for {}
+{} включил автоодобрение для {}
 
 {} typically, {} at the 95th percentile, {} to {}
 Обычно {}, 95-й процентиль {}, от {} до {}
@@ -23958,6 +24612,18 @@ The histories and pictures of {} will be deleted. Each screen’s Chrome profile
 
 {} upload names are already taken.
 {} имён для загрузки уже заняты.
+
+{} used its own sign-in. It was paused in Token Pool.
+{} использовал собственные данные для входа. Для этого клиента работа с Token Pool была приостановлена.
+
+{} used its own sign-in. Its accounts were on {}.
+{} использовал собственные данные для входа. Его учётные записи находились на {}.
+
+{} used its own sign-in. Token Pool had no account for it.
+{} использовал собственные данные для входа. В Token Pool не было учётной записи для этого клиента.
+
+{} used its own sign-in. Token Pool was off.
+{} использовал собственные данные для входа. Token Pool был выключен.
 
 {} uses the Token Pool from its next request.
 {} использует Token Pool со следующего запроса.
@@ -24028,8 +24694,8 @@ The histories and pictures of {} will be deleted. Each screen’s Chrome profile
 {} {}, {}
 {1} {0}, {2}
 
-{} {}, {} there
-{0}, {1}-е, местное время {2}
+{}, {} there
+{}, местное время {}
 
 {} {}. Until it can, the pool changes no client’s settings and puts none back, and serves every client, whatever was switched off.
 {}: {}. Пока её нельзя прочитать, пул не меняет и не возвращает настройки клиентов и обслуживает всех клиентов, даже выключенных.
@@ -24838,6 +25504,57 @@ Update Olo on the host to use guarded fills.
 Press Esc to close the pop-up, then fill again.
 Нажмите Esc, чтобы закрыть всплывающее окно, затем заполните поле снова.
 
+Give --window ID and a field to find with --name, --role or --match.
+Укажите --window ID и найдите поле с помощью --name, --role или --match.
+
+No shown editable field matches.
+Подходящее видимое поле для ввода не найдено.
+
+No shown editable field matches. The focused field is named “{}”.
+Подходящее видимое поле для ввода не найдено. Поле в фокусе называется «{}».
+
+Focus an editable text field on the Agent Screen, then check again.
+Переведите фокус на редактируемое текстовое поле на экране агента и проверьте его снова.
+
+More than one field matches.
+Найдено несколько подходящих полей.
+
+Close the app’s other windows on the Agent Screen, then check again.
+Закройте остальные окна приложения на экране агента и повторите проверку.
+
+The Agent Screen’s accessibility bus is unavailable. Restart the screen and try again.
+Шина специальных возможностей экрана агента недоступна. Перезапустите экран и попробуйте снова.
+
+Could not identify the focused window in the app’s accessibility tree. Reopen the window and check again.
+Не удалось определить окно в фокусе по дереву специальных возможностей приложения. Откройте окно заново и повторите проверку.
+
+Could not finish reading the app’s accessibility tree. Check the field again.
+Не удалось прочитать всё дерево специальных возможностей приложения. Проверьте поле ещё раз.
+
+The matching field does not have the keyboard.
+Найденное поле не в фокусе клавиатуры.
+
+The chosen window does not have the keyboard.
+Выбранное окно не в фокусе клавиатуры.
+
+The screen or keyboard focus changed. Check the field again.
+Экран или фокус клавиатуры изменился. Проверьте поле ещё раз.
+
+Another input handler holds the keyboard.
+Клавиатуру удерживает другой обработчик ввода.
+
+The screen is locked.
+Экран заблокирован.
+
+The fill needs valid text within its size limit.
+Для заполнения поля нужен допустимый текст в пределах ограничения длины.
+
+The chosen window has no active Wayland text input.
+В выбранном окне ввод текста Wayland не активен.
+
+This host does not support guarded fills. Update Olo and Set Up Agent Screens again.
+Этот хост не поддерживает заполнение с проверкой. Обновите Olo и настройте экраны агентов заново.
+
 Their histories and pictures will be deleted. Their Chrome profiles and other files will go to Trash.
 История и снимки экранов будут удалены. Профили Chrome и остальные файлы попадут в корзину.
 
@@ -24934,6 +25651,12 @@ Sat
 Sun
 вс
 
+{0} on host {1}
+{0} на узле {1}
+
+{0} on this computer
+{0} на этом компьютере
+
 {0} {1}
 {0} {1}
 
@@ -24981,3 +25704,312 @@ Reply to “{}”
 
 Resize “{}”
 Изменение длительности «{}»
+
+Automatic: {} ({})
+Автоматически: {} ({})
+
+Automatic: {}
+Автоматически: {}
+
+the display says
+по данным дисплея
+
+Olo's guess
+по оценке Olo
+
+your choice
+ваш выбор
+
+LCD
+ЖК
+
+Mini-LED LCD
+ЖК с Mini-LED
+
+OLED
+OLED
+
+RGB stripes
+Полосы RGB
+
+BGR stripes
+Полосы BGR
+
+Vertical RGB stripes
+Вертикальные полосы RGB
+
+Vertical BGR stripes
+Вертикальные полосы BGR
+
+None (no stripes to use)
+Нет пригодных полос
+
+Grey-scale, hinted
+Градации серого с хинтингом
+
+Grey-scale, as designed
+Градации серого без хинтинга
+
+Dry
+Без осадков
+
+storms {}%
+гроза {} %
+
+cloud {}% from {}
+облачность {} % от {}
+
+cloud {}%
+облачность {} %
+
+{} {}%, {}
+{} {} %, {}
+
+{} {}%
+{} {} %
+
+sun {}–{}
+солнце с {} до {}
+
+{} {}
+{} {}
+
+Demo (made up)
+Демо (вымышленные данные)
+
+A made-up place
+Вымышленное место
+
+Prepare the Upgrade to Fedora {}…
+Подготовить обновление до Fedora {}…
+
+New Screen…
+Новый экран…
+
+Every screen
+Все экраны
+
+This screen
+Этот экран
+
+Not here
+Здесь не открыт доступ
+
+Search: words, vault:, kind:, shared:
+Поиск: слова, vault:, kind:, shared:
+
+{} of {} shared with every screen
+{} из {} доступны на всех экранах
+
+{} of {} shared with this screen
+{} из {} доступны на этом экране
+
+{}: {}, {} to {}
+{}: {}, от {} до {}
+
+Asking Passwords… (unlock it if it asks).
+Запрос к Passwords… Разблокируйте приложение, если оно попросит.
+
+Passwords isn’t open: what’s shared comes from it.
+Passwords закрыто. Откройте приложение, чтобы увидеть общие элементы.
+
+Passwords isn’t set up yet: open it to set it up, then share from it here.
+Настройте Passwords, прежде чем открывать здесь доступ к элементам.
+
+Passwords isn’t installed.
+Passwords не установлено.
+
+Passwords has no items.
+В Passwords нет элементов.
+
+No items match.
+Нет подходящих элементов.
+
+No places yet
+Пока нет мест
+
+Critical
+Критический
+
+Important
+Важный
+
+New Package
+Новый пакет
+
+Updated {n}
+other: Обновлено {n}
+
+Installed {n}
+other: Установлено {n}
+
+Removed {n}
+other: Удалено {n}
+
+Downgraded {n}
+other: Возвращено к предыдущей версии {n}
+
+Reinstall {n} packages
+one: Переустановить {n} пакет
+few: Переустановить {n} пакета
+many: Переустановить {n} пакетов
+other: Переустановить {n} пакета
+
+Reinstall {}
+Переустановить {}
+
+Reinstalled {n}
+other: Переустановлено {n}
+
+New moon
+Новолуние
+
+Waxing crescent
+Растущий серп
+
+First quarter
+Первая четверть
+
+Waxing gibbous
+Растущая Луна
+
+Full moon
+Полнолуние
+
+Waning gibbous
+Убывающая Луна
+
+Third quarter
+Последняя четверть
+
+Waning crescent
+Убывающий серп
+
+Update {n} packages
+one: Обновить {n} пакет
+few: Обновить {n} пакета
+many: Обновить {n} пакетов
+other: Обновить {n} пакета
+
+Update {}
+Обновить {}
+
+Update {} {}
+Обновить {} {}
+
+Function Keys
+Функциональные клавиши
+
+Shift
+Shift
+
+Persistent
+Непрерывный
+
+Ultra
+Ultra
+
+Astra 6.3
+Astra 6.3
+
+F1
+F1
+
+F2
+F2
+
+F3
+F3
+
+F4
+F4
+
+F5
+F5
+
+F6
+F6
+
+F7
+F7
+
+F8
+F8
+
+F9
+F9
+
+F10
+F10
+
+F11
+F11
+
+F12
+F12
+
+Effort changed for this session and the next start.
+Уровень рассуждений изменён для этого сеанса и следующего запуска.
+
+Effort saved for the next start.
+Уровень рассуждений сохранён для следующего запуска.
+
+Unexpected reply from the daemon.
+Неожиданный ответ службы.
+
+Font:
+Шрифт:
+
+Loading installed fonts…
+Загрузка установленных шрифтов…
+
+Couldn’t load installed fonts: {}
+Не удалось загрузить установленные шрифты: {}
+
+This font is missing or not monospaced. Choose another font.
+Этот шрифт отсутствует или не является моноширинным. Выберите другой шрифт.
+
+Choose a monospaced font. All open terminals follow this setting.
+Выберите моноширинный шрифт. Настройка применяется ко всем открытым терминалам.
+
+Weight:
+Насыщенность:
+
+Thin (100)
+Тонкий (100)
+
+Extra light (200)
+Сверхлёгкий (200)
+
+Light (300)
+Лёгкий (300)
+
+Regular (400)
+Обычный (400)
+
+Medium (500)
+Средний (500)
+
+Semibold (600)
+Полужирный (600)
+
+Bold (700)
+Жирный (700)
+
+Extra bold (800)
+Сверхжирный (800)
+
+Black (900)
+Чёрный (900)
+
+Style:
+Начертание:
+
+Loading font styles…
+Загрузка начертаний…
+
+Couldn’t load font styles: {}
+Не удалось загрузить начертания: {}
+
+Style missing; using {}.
+Начертание отсутствует; используется {}.

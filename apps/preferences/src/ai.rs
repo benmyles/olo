@@ -40,7 +40,7 @@ const COLUMN: usize = 4;
 /// sidebar beside them takes past the smallest screen's room), and as
 /// tall as the taller of them is with the pool's seven boxes.
 pub fn page_size(parts: &[Part]) -> (u32, u32) {
-    if parts.len() > COLUMN { (900, 672) } else { (520, 240) }
+    if parts.len() > COLUMN { (900, 688) } else { (520, 240) }
 }
 
 pub fn ui(ui: &mut Ui) {

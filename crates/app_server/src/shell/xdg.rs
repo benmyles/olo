@@ -2,7 +2,7 @@ use std::cell::RefCell;
 
 use smithay::{
     backend::input::InputTime,
-    desktop::{PopupKeyboardGrab, PopupKind, PopupPointerGrab, PopupUngrabStrategy, Space, Window, WindowSurfaceType, find_popup_root_surface, get_popup_toplevel_coords, layer_map_for_output},
+    desktop::{PopupKeyboardGrab, PopupKind, PopupPointerGrab, PopupUngrabStrategy, Window, WindowSurfaceType, find_popup_root_surface, get_popup_toplevel_coords, layer_map_for_output},
     input::{
         Seat,
         pointer::{Focus, GrabStartData as PointerGrabStartData, MotionEvent, PointerHandle},
@@ -15,11 +15,11 @@ use smithay::{
             protocol::{wl_output, wl_seat, wl_surface::WlSurface},
         },
     },
-    utils::{IsAlive, Logical, Point, Rectangle, Serial, Size},
+    utils::{IsAlive, Logical, Rectangle, Serial, Size},
     wayland::{
         compositor::{self, with_states},
         seat::WaylandFocus,
-        shell::xdg::{Configure, PopupSurface, PositionerState, SurfaceCachedState, ToplevelCachedState, ToplevelSurface, XdgShellHandler, XdgShellState},
+        shell::xdg::{Configure, PopupSurface, PositionerState, SurfaceCachedState, ToplevelSurface, XdgShellHandler, XdgShellState},
     },
 };
 use tracing::{trace, warn};
@@ -90,7 +90,6 @@ impl<BackendData: Backend> XdgShellHandler for AnvilState<BackendData> {
             // Auto-tiled: a new window opens in its tile; in Focus, zoomed.
             state.auto_claim(surface);
             state.focus_claim(surface);
-            handle_toplevel_commit(&mut state.space, surface);
             state.timings.within(|| "a window's placing after a commit".into(), t);
         });
         self.timings.within(|| "a new window".into(), t);
@@ -186,40 +185,18 @@ impl<BackendData: Backend> XdgShellHandler for AnvilState<BackendData> {
 
     fn ack_configure(&mut self, surface: WlSurface, configure: Configure) {
         if let Configure::Toplevel(configure) = configure {
-            if let Some(serial) = with_states(&surface, |states| {
-                if let Some(data) = states.data_map.get::<RefCell<SurfaceData>>()
-                    && let ResizeState::WaitingForFinalAck(_, serial) = data.borrow().resize_state
-                {
-                    return Some(serial);
+            with_states(&surface, |states| {
+                if let Some(data) = states.data_map.get::<RefCell<SurfaceData>>() {
+                    let mut data = data.borrow_mut();
+                    // A client can skip straight to the final configure, as it
+                    // does when a resize ends as soon as the button is pressed.
+                    if let ResizeState::WaitingForFinalAck(released, serial) = data.resize_state
+                        && configure.serial >= serial
+                    {
+                        data.resize_state = ResizeState::WaitingForCommit(released);
+                    }
                 }
-
-                None
-            }) {
-                // When the resize grab is released the surface
-                // resize state will be set to WaitingForFinalAck
-                // and the client will receive a configure request
-                // without the resize state to inform the client
-                // resizing has finished. Here we will wait for
-                // the client to acknowledge the end of the
-                // resizing. To check if the surface was resizing
-                // before sending the configure we need to use
-                // the current state as the received acknowledge
-                // will no longer have the resize state set
-                let is_resizing = with_states(&surface, |states| {
-                    states.cached_state.get::<ToplevelCachedState>().current().last_acked.as_ref().is_some_and(|c| c.state.states.contains(xdg_toplevel::State::Resizing))
-                });
-
-                if configure.serial >= serial && is_resizing {
-                    with_states(&surface, |states| {
-                        let mut data = states.data_map.get::<RefCell<SurfaceData>>().unwrap().borrow_mut();
-                        if let ResizeState::WaitingForFinalAck(resize_data, _) = data.resize_state {
-                            data.resize_state = ResizeState::WaitingForCommit(resize_data);
-                        } else {
-                            unreachable!()
-                        }
-                    });
-                }
-            }
+            });
 
             let window = self.space.elements().find(|element| element.wl_surface().as_deref() == Some(&surface));
             if let Some(window) = window {
@@ -1038,50 +1015,6 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             state.geometry = state.positioner.get_unconstrained_geometry(target);
         });
     }
-}
-
-/// Should be called on `WlSurface::commit` of xdg toplevel
-fn handle_toplevel_commit(space: &mut Space<WindowElement>, surface: &WlSurface) -> Option<()> {
-    let window = space.elements().find(|w| w.wl_surface().as_deref() == Some(surface)).cloned()?;
-
-    let mut window_loc = space.element_location(&window)?;
-    let geometry = window.0.geometry();
-
-    let new_loc: Point<Option<i32>, Logical> = with_states(window.wl_surface().as_deref()?, |states| {
-        let data = states.data_map.get::<RefCell<SurfaceData>>()?.borrow_mut();
-
-        if let ResizeState::Resizing(resize_data) = data.resize_state {
-            let edges = resize_data.edges;
-            let loc = resize_data.initial_window_location;
-            let size = resize_data.initial_window_size;
-
-            // If the window is being resized by top or left, its location must be adjusted
-            // accordingly.
-            edges.intersects(ResizeEdge::TOP_LEFT).then(|| {
-                let new_x = edges.intersects(ResizeEdge::LEFT).then_some(loc.x + (size.w - geometry.size.w));
-
-                let new_y = edges.intersects(ResizeEdge::TOP).then_some(loc.y + (size.h - geometry.size.h));
-
-                (new_x, new_y).into()
-            })
-        } else {
-            None
-        }
-    })?;
-
-    if let Some(new_x) = new_loc.x {
-        window_loc.x = new_x;
-    }
-    if let Some(new_y) = new_loc.y {
-        window_loc.y = new_y;
-    }
-
-    if new_loc.x.is_some() || new_loc.y.is_some() {
-        // If TOP or LEFT side of the window got resized, we have to move it
-        space.map_element(window, window_loc, false);
-    }
-
-    Some(())
 }
 
 /// Whether the surface has a buffer (has been mapped with content), so its

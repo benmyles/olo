@@ -10,6 +10,8 @@ use std::{
 };
 
 pub mod apps;
+pub mod chrome;
+pub mod cursors;
 pub mod desktop_entry;
 pub mod electron;
 /// The rename that never replaces and the Trash: `olo-files`' (the file
@@ -22,6 +24,7 @@ pub mod mime;
 pub mod open;
 pub mod quirks;
 pub mod realtime;
+pub mod reference;
 pub mod scope;
 pub mod session;
 pub mod settings;

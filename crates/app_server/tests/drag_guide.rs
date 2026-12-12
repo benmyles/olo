@@ -88,6 +88,10 @@ fn mesa_egl_vendor_manifest() -> Option<PathBuf> {
 
 impl TestServer {
     fn start(size: &str) -> Self {
+        Self::start_with_settings(size, None)
+    }
+
+    fn start_with_settings(size: &str, settings: Option<&str>) -> Self {
         static NEXT_DIR: AtomicU32 = AtomicU32::new(0);
         let base = std::env::temp_dir();
         let mut dir = None;
@@ -106,6 +110,11 @@ impl TestServer {
         let home = dir.join("h");
         std::fs::DirBuilder::new().mode(0o700).create(&runtime).unwrap();
         std::fs::DirBuilder::new().mode(0o700).create(&home).unwrap();
+        if let Some(settings) = settings {
+            let config = home.join(".config/olo");
+            std::fs::create_dir_all(&config).unwrap();
+            std::fs::write(config.join("app_server.json"), settings).unwrap();
+        }
         let stderr_path = dir.join("stderr.log");
         let stderr_file = OpenOptions::new().create_new(true).write(true).open(&stderr_path).unwrap();
 
@@ -167,7 +176,7 @@ impl TestServer {
         server
     }
 
-    fn ipc_request(path: &Path, req: &Request) -> std::io::Result<Reply> {
+    fn ipc_request(path: &Path, req: &impl serde::Serialize) -> std::io::Result<Reply> {
         let mut stream = UnixStream::connect(path)?;
         stream.set_read_timeout(Some(HANG_GUARD))?;
         stream.set_write_timeout(Some(HANG_GUARD))?;
@@ -228,6 +237,43 @@ impl TestServer {
     }
 }
 
+#[test]
+fn the_chrome_choice_survives_older_clients_and_reports_a_failed_save() {
+    let server = TestServer::start_with_settings("900x650", Some(r#"{"workspace_count":4}"#));
+    let get = || {
+        let Reply::Settings { settings } = server.request(&Request::GetSettings) else { panic!("expected settings") };
+        settings
+    };
+    let mut other = get();
+    assert!(!other.chrome.use_installed, "settings from before the chooser must start Olo's copy");
+    other.workspace_count = 5;
+    assert!(matches!(server.request(&Request::SetSettings { settings: other }), Reply::Ok));
+    assert!(matches!(server.request(&Request::SetChromeChoice { use_installed: true }), Reply::Ok));
+    assert!(get().chrome.use_installed);
+    assert_eq!(get().workspace_count, 5, "the chooser must preserve the other client's save");
+
+    let mut old = serde_json::to_value(get()).unwrap();
+    old.as_object_mut().unwrap().remove("chrome");
+    old["workspace_count"] = 6.into();
+    let reply = TestServer::ipc_request(&server.ipc_socket, &serde_json::json!({"type": "set_settings", "settings": old})).unwrap();
+    assert!(matches!(reply, Reply::Ok));
+    let mut explicit = get();
+    assert!(explicit.chrome.use_installed, "an older client must leave the launch choice in place");
+    assert_eq!(explicit.workspace_count, 6);
+
+    explicit.chrome = Default::default();
+    assert!(matches!(server.request(&Request::SetSettings { settings: explicit }), Reply::Ok));
+    assert!(!get().chrome.use_installed, "an explicit reset must still choose Olo's copy");
+
+    let config = server.guard.dir.join("h/.config/olo/app_server.json");
+    let saved = std::fs::read(&config).unwrap();
+    assert!(!serde_json::from_slice::<olo_protocol::Settings>(&saved).unwrap().chrome.use_installed);
+    std::fs::create_dir(config.with_extension("json.tmp")).unwrap();
+    assert!(matches!(server.request(&Request::SetChromeChoice { use_installed: true }), Reply::Error { .. }));
+    assert!(!get().chrome.use_installed, "an unsuccessful save must leave the current choice in place");
+    assert_eq!(std::fs::read(&config).unwrap(), saved);
+}
+
 struct ClientState {
     compositor: Option<wl_compositor::WlCompositor>,
     shm: Option<wl_shm::WlShm>,
@@ -238,12 +284,27 @@ struct ClientState {
     pending_size: Option<(i32, i32)>,
     commit_size: Option<(i32, i32)>,
     configured: u64,
+    defer_ack: bool,
+    configure_serial: Option<u32>,
     sync_done: u64,
 }
 
 impl ClientState {
     fn new() -> Self {
-        Self { compositor: None, shm: None, wm: None, deco: None, pointer: None, pressed_buttons: Vec::new(), pending_size: None, commit_size: None, configured: 0, sync_done: 0 }
+        Self {
+            compositor: None,
+            shm: None,
+            wm: None,
+            deco: None,
+            pointer: None,
+            pressed_buttons: Vec::new(),
+            pending_size: None,
+            commit_size: None,
+            configured: 0,
+            defer_ack: false,
+            configure_serial: None,
+            sync_done: 0,
+        }
     }
 }
 
@@ -284,7 +345,11 @@ impl Dispatch<xdg_toplevel::XdgToplevel, ()> for ClientState {
 impl Dispatch<xdg_surface::XdgSurface, ()> for ClientState {
     fn event(app: &mut Self, s: &xdg_surface::XdgSurface, event: xdg_surface::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         if let xdg_surface::Event::Configure { serial } = event {
-            s.ack_configure(serial);
+            if app.defer_ack {
+                app.configure_serial = Some(serial);
+            } else {
+                s.ack_configure(serial);
+            }
             app.configured += 1;
             app.commit_size = Some(app.pending_size.take().unwrap_or((0, 0)));
         }
@@ -448,20 +513,27 @@ impl DragWindow {
         let _ = self.queue.dispatch_pending(&mut self.app);
         if let Some((cw, ch)) = self.app.commit_size.take() {
             let (w, h) = if cw > 0 && ch > 0 { (cw, ch) } else { self.default_size };
-            if (w, h) != self.current_size {
-                let qh = self.queue.handle();
-                let (file, pool, buffer) = Self::make_buffer(&self.dir, &self.title, self.seq, w, h, self.app.shm.as_ref().unwrap(), &qh);
-                self.seq += 1;
-                self._file = file;
-                self._pool = pool;
-                self.buffer = buffer;
-                self.current_size = (w, h);
-            }
-            self.surface.attach(Some(&self.buffer), 0, 0);
-            self.surface.commit();
-            let _ = self.queue.flush();
+            self.draw(w, h);
         }
-        let _ = &self.conn;
+    }
+
+    fn draw(&mut self, w: i32, h: i32) {
+        if (w, h) != self.current_size {
+            let qh = self.queue.handle();
+            let (file, pool, buffer) = Self::make_buffer(&self.dir, &self.title, self.seq, w, h, self.app.shm.as_ref().unwrap(), &qh);
+            self.seq += 1;
+            self._file = file;
+            self._pool = pool;
+            self.buffer = buffer;
+            self.current_size = (w, h);
+        }
+        self.surface.attach(Some(&self.buffer), 0, 0);
+        self.surface.commit();
+        let _ = self.queue.flush();
+    }
+
+    fn sync(&mut self, desc: &str) {
+        sync_client(&self.conn, &mut self.queue, &mut self.app, desc);
     }
 
     fn destroy(self) {
@@ -545,14 +617,16 @@ fn set_drag_key(server: &TestServer, key: DragKey) {
 }
 
 fn modifier_drag(server: &TestServer, key: u32, button: u32, from: (i32, i32), to: (i32, i32)) {
-    server.synth(vec![
+    let mut events = vec![
         SyntheticEvent::Move { x: f64::from(from.0), y: f64::from(from.1) },
         SyntheticEvent::Key { key, pressed: true },
         SyntheticEvent::Button { button, pressed: true },
-        SyntheticEvent::Move { x: f64::from(to.0), y: f64::from(to.1) },
-        SyntheticEvent::Button { button, pressed: false },
-        SyntheticEvent::Key { key, pressed: false },
-    ]);
+    ];
+    if from != to {
+        events.push(SyntheticEvent::Move { x: f64::from(to.0), y: f64::from(to.1) });
+    }
+    events.extend([SyntheticEvent::Button { button, pressed: false }, SyntheticEvent::Key { key, pressed: false }]);
+    server.synth(events);
 }
 
 #[test]
@@ -594,6 +668,118 @@ fn modifier_drag_uses_the_contents_buttons_and_leaves_altgr_available() {
         SyntheticEvent::Key { key: KEY_LEFT_ALT, pressed: false },
     ]);
     assert_eq!(wait_settled(&server, &mut [&mut a, &mut b], id).content.unwrap().width, width + 55);
+}
+
+#[test]
+fn upper_left_resize_anchors_each_commit_without_raising_the_window() {
+    let server = TestServer::start("2560x1600");
+    let (mut a, mut b, id, other, _) = open_pair(&server);
+    let before = wait_settled(&server, &mut [&mut a, &mut b], id);
+    let Frame { x, y, width, height } = before.content.unwrap();
+    let px = f64::from(x + width / 6);
+    let py = f64::from(y + height / 6);
+    set_drag_key(&server, DragKey::Alt);
+    server.synth(vec![
+        SyntheticEvent::Move { x: px, y: py },
+        SyntheticEvent::Key { key: KEY_LEFT_ALT, pressed: true },
+        SyntheticEvent::Button { button: BTN_RIGHT, pressed: true },
+    ]);
+    a.sync("initial resizing configure");
+    a.app.commit_size = None;
+    a.draw(width, height);
+    a.sync("initial resizing buffer");
+    server.synth(vec![SyntheticEvent::Move { x: px - 40.0, y: py - 30.0 }]);
+
+    let check_edges = |dx, dy| {
+        let frame = find_win(&server, id).content.unwrap();
+        assert_eq!((frame.width, frame.height), (width + dx, height + dy));
+        assert_eq!((frame.x + frame.width, frame.y + frame.height), (x + width, y + height), "opposite edges stay put");
+    };
+    a.sync("first resize configure");
+    assert_eq!(a.app.commit_size.take(), Some((width + 40, height + 30)));
+    a.draw(width + 40, height + 30);
+    a.sync("first resize buffer");
+    check_edges(40, 30);
+
+    server.synth(vec![SyntheticEvent::Move { x: px - 64.0, y: py - 52.0 }, SyntheticEvent::Button { button: BTN_RIGHT, pressed: false }, SyntheticEvent::Key { key: KEY_LEFT_ALT, pressed: false }]);
+    assert!(matches!(server.request(&Request::Activate { id: other }), Reply::Ok));
+    let front = find_win(&server, other);
+    assert!(front.focused && front.stack.unwrap() < find_win(&server, id).stack.unwrap());
+
+    a.sync("final resize configure");
+    assert_eq!(a.app.commit_size.take(), Some((width + 64, height + 52)));
+    a.draw(width + 64, height + 52);
+    a.sync("final resize buffer");
+    check_edges(64, 52);
+    let front = find_win(&server, other);
+    assert!(front.focused && front.stack.unwrap() < find_win(&server, id).stack.unwrap(), "the final buffer raised the resized window");
+}
+
+#[test]
+fn a_right_click_resize_ends_when_the_client_only_acks_the_release() {
+    let server = TestServer::start("2560x1600");
+    let (mut a, mut b, id, _, area) = open_pair(&server);
+    let initial = wait_settled(&server, &mut [&mut a, &mut b], id).frame.unwrap();
+    let at_right = Frame { x: area.x + area.width - initial.width - 60, ..initial };
+    assert!(matches!(server.request(&Request::Place { id, frame: at_right }), Reply::Ok));
+    let before = wait_settled(&server, &mut [&mut a, &mut b], id);
+    let Frame { x, y, width, height } = before.content.unwrap();
+    set_drag_key(&server, DragKey::Alt);
+    a.app.defer_ack = true;
+    let at = (x + width / 6, y + height / 6);
+    let configured = a.app.configured;
+    modifier_drag(&server, KEY_LEFT_ALT, BTN_RIGHT, at, at);
+    a.sync("release configure without acknowledging the press");
+    assert!(a.app.configured > configured);
+    a.xdg_surface.ack_configure(a.app.configure_serial.take().expect("release configure"));
+    a.app.defer_ack = false;
+    a.app.commit_size = None;
+    a.draw(width, height);
+    a.sync("release buffer");
+    assert_eq!(find_win(&server, id).frame, before.frame);
+
+    let mid = (x + width / 2, y + height / 2);
+    modifier_drag(&server, KEY_LEFT_ALT, BTN_LEFT, mid, (mid.0 + 20, mid.1 + 40));
+    let moved = wait_settled(&server, &mut [&mut a, &mut b], id).content.unwrap();
+    assert_eq!((moved.x, moved.y), (x + 20, y + 40), "placement after the move");
+    a.draw(width, height);
+    a.sync("redraw after the move");
+    assert_eq!(find_win(&server, id).content, Some(moved), "placement after the move and redraw");
+
+    // A later app-driven size change must fit on the screen as usual.
+    a.draw(width + 150, height);
+    a.sync("app grows after the click and move");
+    let grown = find_win(&server, id).content.unwrap();
+    assert_eq!(grown.width, width + 150);
+    assert!(grown.x + grown.width <= area.x + area.width, "the resize click still prevents fitting: {grown:?}");
+}
+
+#[test]
+fn a_late_resize_buffer_keeps_the_move_after_release() {
+    let server = TestServer::start("2560x1600");
+    let (mut a, mut b, id, _, _) = open_pair(&server);
+    let before = wait_settled(&server, &mut [&mut a, &mut b], id).content.unwrap();
+    let Frame { x, y, width, height } = before;
+    set_drag_key(&server, DragKey::Alt);
+    a.app.defer_ack = true;
+    let corner = (x + width / 6, y + height / 6);
+    modifier_drag(&server, KEY_LEFT_ALT, BTN_RIGHT, corner, (corner.0 - 40, corner.1 - 30));
+    a.sync("release configure before the move");
+    assert_eq!(a.app.commit_size.take(), Some((width + 40, height + 30)));
+    let final_serial = a.app.configure_serial.take().expect("release configure");
+    assert_eq!(find_win(&server, id).content, Some(before));
+
+    let mid = (x + width / 2, y + height / 2);
+    modifier_drag(&server, KEY_LEFT_ALT, BTN_LEFT, mid, (mid.0 + 80, mid.1 + 55));
+    let moved = Frame { x: x + 80, y: y + 55, ..before };
+    assert_eq!(find_win(&server, id).content, Some(moved));
+
+    a.xdg_surface.ack_configure(final_serial);
+    a.app.defer_ack = false;
+    a.draw(width + 40, height + 30);
+    a.sync("final resize buffer after the move");
+    let expected = Frame { width: width + 40, height: height + 30, ..moved };
+    assert_eq!(find_win(&server, id).content, Some(expected), "the late buffer undid the move");
 }
 
 #[test]

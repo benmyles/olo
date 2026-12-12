@@ -38,9 +38,7 @@ pub const CODEX_HOOKS_REVIEW_DIALOG: &str = "codex_hooks_review";
 /// enter open"), where it stands after a person's no to its folder's trust or their ← at
 /// its prompt: a person's screen, never typed into. Seen, 0.174.
 pub const CODEX_COMMAND_CENTER_DIALOG: &str = "codex_command_center";
-/// Codex's offer at the account's rate limits to switch the conversation's model
-/// ("Approaching rate limits / Switch to … for lower credit usage?"): a person's, its 1
-/// changing the conversation's model and its 3 kept in the account's settings. Seen, 0.174.
+/// The question's `dialog` when Armada leaves Codex's rate-limit menu for a person.
 pub const CODEX_RATE_LIMIT_SWITCH_DIALOG: &str = "codex_rate_limit_switch";
 /// The `dialog` of [`AgentState::QuotaExhausted`] while Claude Code's menu at its account's
 /// usage limit stands (`/rate-limit-options`: stop and wait, wait here and go on, switch to
@@ -385,6 +383,8 @@ pub struct AgentView {
     pub has_pty: bool,
     #[serde(default, skip_serializing_if = "is_zero_u64")]
     pub codex_wait_menu_dismissals: u64,
+    #[serde(default, skip_serializing_if = "is_zero_u64")]
+    pub codex_rate_limit_keeps: u64,
     #[serde(default)]
     pub pty_id: Option<String>,
     #[serde(default)]
@@ -539,6 +539,20 @@ pub struct AutoAnswer {
 }
 
 impl AgentView {
+    pub fn live_codex_footer(&self) -> Option<&(String, String)> {
+        self.lineage.codex_footer.as_deref().filter(|_| self.cli == CliKind::Codex && self.has_pty && self.state.is_live())
+    }
+
+    pub fn shown_effort(&self) -> Option<Effort> {
+        if let Some((_, effort)) = self.live_codex_footer() {
+            return Effort::parse(effort);
+        }
+        if self.cli == CliKind::Codex && self.has_pty && self.state.is_live() && self.restart_pending {
+            return self.lineage.started_with.as_ref().and_then(|s| s.effort);
+        }
+        self.effort
+    }
+
     /// Whether this view is older than `shown`, one of the same agent: news already passed,
     /// to be let go where views are ordered (a push that waited behind a list read after
     /// it, or one the daemon sent late, put a working terminal back to "Starting").

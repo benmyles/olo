@@ -398,6 +398,10 @@ pub fn load_settings() -> Settings {
     settings
 }
 
+fn pointer_theme_id(id: &str) -> &str {
+    if olo_xdg::cursors::valid_id(id) { id } else { "" }
+}
+
 fn normalize_loaded_settings(settings: &mut Settings) {
     adopt_old_app_ids(settings);
     settings.tiling.upgrade();
@@ -408,6 +412,9 @@ fn normalize_loaded_settings(settings: &mut Settings) {
     // and clear `folded` anywhere except TopRight.
     settings.deskbar.place = Some(settings.deskbar.spot());
     settings.deskbar.normalize_folded();
+    // A file from before the pointer could be chosen: Olo's own, said, so
+    // that Preferences' Revert resets to it.
+    settings.appearance.pointer = Some(pointer_theme_id(settings.appearance.pointer()).to_owned());
 }
 
 /// A theme or wallpaper that has gone, named in `settings`, as what's
@@ -441,14 +448,18 @@ fn adopt_old_app_ids(settings: &mut Settings) {
 
 pub(crate) fn save_settings(settings: &Settings) {
     let path = config_path();
+    if let Err(e) = write_settings(&path, settings) {
+        warn!(path = %path.display(), "could not save settings: {e}");
+    }
+}
+
+fn write_settings(path: &std::path::Path, settings: &Settings) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
-        let _ = std::fs::create_dir_all(dir);
+        std::fs::create_dir_all(dir)?;
     }
     let tmp = path.with_extension("json.tmp");
-    let ok = serde_json::to_vec_pretty(settings).ok().and_then(|data| std::fs::write(&tmp, data).ok()).and_then(|_| std::fs::rename(&tmp, &path).ok());
-    if ok.is_none() {
-        warn!(path = %path.display(), "could not save settings");
-    }
+    std::fs::write(&tmp, serde_json::to_vec_pretty(settings)?)?;
+    std::fs::rename(&tmp, path)
 }
 
 /// A display's saved entry with what `config` sets.
@@ -524,10 +535,17 @@ fn keep_brightness(settings: &mut Settings, current: &Settings) {
 /// honoring an explicit `false` (including Preferences' Defaults) and
 /// defaulting first-load to `false`.
 fn keep_omitted_rex_settings(settings: &mut Settings, current: &Settings) {
+    if settings.chrome.omitted.0 {
+        settings.chrome.use_installed = current.chrome.use_installed;
+        settings.chrome.omitted.0 = false;
+    }
     // The key that drags windows from anywhere, from a client built before it.
     if settings.keyboard.drag_windows.is_none() {
         settings.keyboard.drag_windows = current.keyboard.drag_windows;
     }
+    // The pointer's theme, from a client built before it could be chosen.
+    let pointer = settings.appearance.pointer.as_deref().unwrap_or_else(|| current.appearance.pointer());
+    settings.appearance.pointer = Some(pointer_theme_id(pointer).to_owned());
     // Deskbar's place, from a client built before it could move.
     if settings.deskbar.place.is_none() {
         settings.deskbar.place = Some(current.deskbar.spot());
@@ -891,11 +909,13 @@ impl<B: Backend + 'static> AnvilState<B> {
             info.least = Some([least.w, least.h]);
             // (And one not drawn at all yet, a window just opened: on its
             // way to its first frame, not a window shrunk to nothing.)
-            info.settling = self.gliding(w) || self.round_moving(w) || match w.0.underlying_surface() {
-                smithay::desktop::WindowSurface::Wayland(t) => {
-                    crate::shell::settling(t) || !smithay::backend::renderer::utils::with_renderer_surface_state(t.wl_surface(), |s| s.buffer().is_some()).unwrap_or(false)
-                }
-            };
+            info.settling = self.gliding(w)
+                || self.round_moving(w)
+                || match w.0.underlying_surface() {
+                    smithay::desktop::WindowSurface::Wayland(t) => {
+                        crate::shell::settling(t) || !smithay::backend::renderer::utils::with_renderer_surface_state(t.wl_surface(), |s| s.buffer().is_some()).unwrap_or(false)
+                    }
+                };
             // As screenshots find it: where the element draws from, then
             // past the tab and border.
             info.content = Some(if w.decorated() {
@@ -2042,7 +2062,6 @@ impl<B: Backend + 'static> AnvilState<B> {
 
     pub fn output_infos(&self) -> Vec<OutputInfo> {
         let main = self.main_output();
-        let touch_output = self.touch_output();
         let mut infos: Vec<OutputInfo> = self
             .space
             .outputs()
@@ -2088,10 +2107,8 @@ impl<B: Backend + 'static> AnvilState<B> {
                     // (In HDR: where SDR's white is, `power::sdr_level`.)
                     brightness: if crate::power::in_hdr(o) {
                         Some(crate::power::sdr_level(crate::color::applied(o).sdr_nits))
-                    } else if crate::power::is_internal(&o.name()) {
-                        self.power.brightness
                     } else {
-                        self.power.display_brightness(&o.name())
+                        self.power.brightness_for(&o.name())
                     },
                     number: None,
                     panel: Some(panel),
@@ -2101,7 +2118,7 @@ impl<B: Backend + 'static> AnvilState<B> {
                     hdr: crate::color::of(o).filter(|c| c.hdr_capable).map(|_| crate::color::applied(o).hdr),
                     sdr_nits: crate::color::applied(o).sdr_nits,
                     hdr_needs_boot: crate::color::of(o).is_some_and(|c| c.hdr_needs_boot),
-                    touch: (self.touch_screens > 0 && touch_output.as_ref() == Some(o)).then(|| self.settings.display.touch_for(&display_key(o), &o.name())),
+                    touch: self.touch_screens.drives(o).then(|| self.settings.display.touch_for(&display_key(o), &o.name())),
                 }
             })
             .collect();
@@ -2432,12 +2449,17 @@ impl<B: Backend + 'static> AnvilState<B> {
         // was (its full-screen light at the brightness it's at, as macOS
         // keeps it), else BT.2408's 203 cd/m². At 203 the ThinkPad's OLED,
         // at full brightness in SDR (656 cd/m²), looked far dimmer in HDR.
-        let sdr_default = match (crate::power::is_internal(&output.name()), self.power.brightness, crate::color::of(output).and_then(|c| c.display.full_nits)) {
-            (true, Some(level), Some(full)) => (full as f32 * level).clamp(crate::color::MIN_SDR_NITS, crate::color::MAX_SDR_NITS),
+        // DRM sets up colour before the power worker reports backlights.
+        // Start at this panel's saved level until the slider is available.
+        let sdr_default = match (crate::power::is_internal(&output.name()), crate::color::of(output).and_then(|c| c.display.full_nits)) {
+            (true, Some(full)) => {
+                let level = self.power.brightness_for(&output.name()).unwrap_or_else(|| crate::power::starting_level(config.brightness.unwrap_or(1.0).clamp(0.0, 1.0)));
+                (full as f32 * level).clamp(crate::color::MIN_SDR_NITS, crate::color::MAX_SDR_NITS)
+            }
             _ => olo_protocol::color::SDR_NITS,
         };
         let mut sdr_nits = config.sdr_nits.unwrap_or(sdr_default);
-        if self.power.dimmed && config.hdr == Some(true) && crate::power::is_internal(&output.name()) {
+        if self.power.dimmed && config.hdr == Some(true) && self.power.default_panel(&output.name()) {
             sdr_nits = crate::power::sdr_nits_at(crate::power::sdr_level(sdr_nits) * 0.3);
         }
         let applied = crate::color::Applied { mode: config.color_mode.unwrap_or_default(), hdr: config.hdr.unwrap_or(false), sdr_nits };
@@ -2463,6 +2485,16 @@ impl<B: Backend + 'static> AnvilState<B> {
     }
 
     // ---- settings ------------------------------------------------------
+
+    pub(crate) fn set_chrome_choice(&mut self, use_installed: bool) -> std::io::Result<()> {
+        let settings = self.rescue.as_mut().map_or(&mut self.settings, |r| &mut r.real);
+        let mut updated = settings.clone();
+        updated.chrome = olo_protocol::ChromeSettings { use_installed, ..Default::default() };
+        write_settings(&config_path(), &updated)?;
+        settings.chrome = updated.chrome;
+        self.ipc.broadcast(Event::SettingsChanged { settings: self.told_settings() });
+        Ok(())
+    }
 
     /// A client's settings (Preferences'): applied and saved; in Olo
     /// Rescue, the person's own changed and saved, applied as it ends.
@@ -2539,6 +2571,9 @@ impl<B: Backend + 'static> AnvilState<B> {
         if icons_changed {
             crate::twitcher::theme_changed();
         }
+        if settings.appearance.pointer() != self.settings.appearance.pointer() {
+            self.choose_pointer(settings.appearance.pointer().to_owned());
+        }
         if settings.tiling.default_mode != self.settings.tiling.default_mode
             || settings.tiling.layout != self.settings.tiling.layout
             || settings.tiling.main_place != self.settings.tiling.main_place
@@ -2596,6 +2631,43 @@ impl<B: Backend + 'static> AnvilState<B> {
         self.update_appearance(true);
         // (The presence sensor watched only while a setting wants it.)
         self.presence_settings();
+    }
+
+    pub(crate) fn start_pointer_worker(&mut self) {
+        use smithay::reexports::calloop::channel;
+        let (worker, results) = match crate::cursor::ThemeWorker::start() {
+            Ok(pair) => pair,
+            Err(e) => {
+                warn!("could not start the cursor theme worker: {e}");
+                return;
+            }
+        };
+        let inserted = self.handle.insert_source(results, |event, _, state| {
+            if let channel::Event::Msg((generation, look)) = event
+                && state.cursor_worker.as_ref().is_some_and(|w| w.generation == generation)
+            {
+                crate::cursor::set_look(look);
+                if B::IS_SESSION {
+                    crate::toolkits::publish(state.settings.appearance.clone());
+                }
+                state.backend_data.wake(None);
+            }
+        });
+        if let Err(e) = inserted {
+            warn!("could not receive cursor themes: {e}");
+            return;
+        }
+        self.cursor_worker = Some(worker);
+        let wanted = self.settings.appearance.pointer().to_owned();
+        if !wanted.is_empty() {
+            self.choose_pointer(wanted);
+        }
+    }
+
+    fn choose_pointer(&mut self, theme: String) {
+        if let Some(worker) = &mut self.cursor_worker {
+            worker.request(theme);
+        }
     }
 
     /// Resolve Auto theme and the night-light schedule against the clock.
@@ -2762,6 +2834,35 @@ mod settings_tests {
         assert_eq!(set(moved), Spot::TopLeft);
     }
 
+    /// A cursor theme chosen stays chosen when a program built before the
+    /// choice existed saves the settings (Tracker grouping its windows,
+    /// Deskbar folding: every kit app writes the whole settings back),
+    /// while Olo's own chosen, Preferences' Defaults and Revert from a
+    /// settings file from before it reset it.
+    #[test]
+    fn pointer_theme_survives_a_client_that_predates_it() {
+        let mut current = Settings::default();
+        current.appearance.pointer = Some("Adwaita".into());
+        let set = |wire: serde_json::Value| {
+            let olo_protocol::Request::SetSettings { settings: mut s } = serde_json::from_value(serde_json::json!({ "type": "set_settings", "settings": wire })).unwrap() else {
+                panic!("expected SetSettings");
+            };
+            keep_omitted_rex_settings(&mut s, &current);
+            s.appearance.pointer.expect("kept or chosen")
+        };
+        let mut old = serde_json::to_value(&current).unwrap();
+        old["appearance"].as_object_mut().unwrap().remove("pointer");
+        assert_eq!(set(old), "Adwaita");
+        let mut olo = serde_json::to_value(&current).unwrap();
+        olo["appearance"]["pointer"] = serde_json::json!("");
+        assert_eq!(set(olo), "");
+        assert_eq!(set(serde_json::to_value(Settings::default()).unwrap()), "");
+        let mut loaded_old: Settings = serde_json::from_str(r#"{"appearance":{"glow_seconds":5}}"#).unwrap();
+        assert_eq!(loaded_old.appearance.pointer, None);
+        normalize_loaded_settings(&mut loaded_old);
+        assert_eq!(set(serde_json::to_value(&loaded_old).unwrap()), "");
+    }
+
     #[test]
     fn deskbar_place_defaults_and_revert_reset_while_older_client_keeps_place() {
         use olo_protocol::deskbar::Spot;
@@ -2779,9 +2880,7 @@ mod settings_tests {
         // Preferences' Defaults sends `Settings::default().deskbar`: must reset Bottom -> TopRight.
         let mut defaults = Settings::default();
         let defaults_wire = serde_json::to_value(&defaults).unwrap();
-        let olo_protocol::Request::SetSettings { settings: mut defaults_in } =
-            serde_json::from_value(serde_json::json!({ "type": "set_settings", "settings": defaults_wire })).unwrap()
-        else {
+        let olo_protocol::Request::SetSettings { settings: mut defaults_in } = serde_json::from_value(serde_json::json!({ "type": "set_settings", "settings": defaults_wire })).unwrap() else {
             panic!("expected SetSettings");
         };
         keep_omitted_rex_settings(&mut defaults_in, &current);

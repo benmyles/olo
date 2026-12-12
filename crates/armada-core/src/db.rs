@@ -16,6 +16,10 @@ use olo_armada_proto::{
 };
 use olo_sync::Mutex;
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
+use zeroize::Zeroizing;
+
+use crate::vault::{KEY_FILE, VaultCrypto};
+use crate::vault_store::{MoveReceipt, VaultError, snapshot_of};
 
 /// How long a write waits for another connection's write to end (SQLite's busy timeout)
 /// before it is refused, [`DbError::Busy`]: a bound the daemon keeps.
@@ -38,6 +42,8 @@ pub enum DbError {
     NotFound(String),
     #[error("already there: {0}")]
     Exists(String),
+    #[error("The project changed. Export the manifest again before editing it.")]
+    ProjectChanged,
 }
 
 impl From<rusqlite::Error> for DbError {
@@ -74,7 +80,7 @@ const JOB_NOT_ARCHIVED: &str = "json_extract(record_json, '$.archived_at') IS NU
 /// the busy timeout doesn't apply. (The old tree of terminals stayed "terminals" so.)
 /// Nothing but the database's own work is done inside one: no file, no process, no event
 /// told.
-fn write_tx(c: &Connection) -> rusqlite::Result<Transaction<'_>> {
+pub(crate) fn write_tx(c: &Connection) -> rusqlite::Result<Transaction<'_>> {
     Transaction::new_unchecked(c, TransactionBehavior::Immediate)
 }
 
@@ -250,7 +256,7 @@ pub struct FillState {
 }
 
 /// Persisted encrypted Passwords Vault item row (metadata + XChaCha20-Poly1305 ciphertext).
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct StoredVaultItem {
     pub summary: VaultItemSummary,
     pub sealed_fields: Vec<u8>,
@@ -278,6 +284,7 @@ pub struct StoredAgent {
     /// made before a refusal came (a look's) would lose it, or bring one cleared back.
     pub refused: Option<olo_armada_proto::AutoModeRefused>,
     pub codex_wait_menu_dismissals: u64,
+    pub codex_rate_limit_keeps: u64,
 }
 
 impl Db {
@@ -410,7 +417,8 @@ impl Db {
         // terminals, whose events are kept) would have its history shown as its own.)
         // (Read once, every id named anywhere: an error is said, never taken as every id
         // used, which would look for a free one for good.)
-        let named = ["trees", "agents", "events", "notifications", "inbox", "pins", "deliveries", "board", "jobs", "vault_items", "vault_grants", "vault_became_shared", "cursors", "activity_marks"].map(|table| format!("SELECT tree_id FROM {table}")).join(" UNION ");
+        let mut named = ["trees", "agents", "events", "notifications", "inbox", "pins", "deliveries", "board", "jobs", "vault_items", "vault_grants", "vault_became_shared", "cursors", "activity_marks"].map(|table| format!("SELECT tree_id FROM {table}")).join(" UNION ");
+        named.push_str(" UNION SELECT value FROM daemon_meta WHERE key GLOB 'vault_project:*'");
         let used: std::collections::HashSet<String> = c.prepare(&named)?.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
         let tree_id = olo_armada_proto::project::project_id(name, |id| used.contains(id));
         let manifest: TreeManifest = serde_json::from_value(serde_json::json!({ "tree_id": tree_id, "name": name, "root_cwd": root_cwd }))?;
@@ -465,7 +473,7 @@ impl Db {
     /// and queued notices stay in their tables, for retention to take); named "Terminals"
     /// where it holds terminals. Any other tree, or one that holds something, is left as it
     /// is, whoever asks. Under one lock, looked at and changed together.
-    pub fn settle_old_terminals(&self) -> Result<OldTerminals, DbError> {
+    pub fn settle_old_terminals(&self, has_service_vault: bool) -> Result<OldTerminals, DbError> {
         use olo_armada_proto::project::{OLD_TERMINALS, OLD_TERMINALS_NAME};
         enum Settle {
             Name,
@@ -479,7 +487,7 @@ impl Db {
             let name: Option<String> = c.query_row("SELECT name FROM trees WHERE tree_id = ?1", params![OLD_TERMINALS], |r| r.get(0)).optional()?;
             let Some(name) = name.filter(|n| n == OLD_TERMINALS || n == OLD_TERMINALS_NAME) else { return Ok(None) };
             let held = count(c, "agents")? + count(c, "vault_items")? + count(c, "pins")? + count(c, "board")? + count(c, "jobs")? + count(c, "deliveries")?;
-            Ok(match (held > 0, name == OLD_TERMINALS_NAME) {
+            Ok(match (held > 0 || has_service_vault, name == OLD_TERMINALS_NAME) {
                 (true, true) => None,
                 (true, false) => Some(Settle::Name),
                 (false, _) => Some(Settle::Sweep),
@@ -505,13 +513,67 @@ impl Db {
 
     pub fn get_tree(&self, tree_id: &str) -> Result<TreeManifest, DbError> {
         let c = self.conn.lock().unwrap();
+        Self::tree_on(&c, tree_id)
+    }
+
+    fn tree_on(c: &Connection, tree_id: &str) -> Result<TreeManifest, DbError> {
         let json: Option<String> = c.query_row("SELECT manifest_json FROM trees WHERE tree_id = ?1", params![tree_id], |r| r.get(0)).optional()?;
-        let json = json.ok_or_else(|| DbError::NotFound(format!("tree `{tree_id}`")))?;
-        let mut tree: TreeManifest = serde_json::from_str(&json)?;
-        // Refresh agents from the authoritative agents table.
-        drop(c);
-        tree.agents = self.list_stored_agents(Some(tree_id))?.into_iter().map(|a| a.manifest).collect();
+        let mut tree: TreeManifest = serde_json::from_str(&json.ok_or_else(|| DbError::NotFound(format!("tree `{tree_id}`")))?)?;
+        tree.agents = Self::agents_on(c, Some(tree_id))?.into_iter().map(|agent| agent.manifest).collect();
         Ok(tree)
+    }
+
+    /// Commit exactly the project the lead checked. A concurrent edit or handover
+    /// requires a new export. A running agent keeps its current state and lineage.
+    pub(crate) fn apply_lead_manifest(&self, before: &TreeManifest, next: &TreeManifest, lead_id: &str) -> Result<(), DbError> {
+        let c = self.conn.lock().unwrap();
+        let tx = write_tx(&c)?;
+        let tree = &next.tree_id;
+        let lead = read_agent(&tx, tree, before.owner_role_handle.as_deref().unwrap_or_default())?;
+        if lead.agent_id != lead_id || lead.lineage.is_fork || lead.lineage.read_only_fork || Self::tree_on(&tx, tree)? != *before {
+            return Err(DbError::ProjectChanged);
+        }
+        if next.name != before.name {
+            let key = olo_armada_proto::project::name_key(&next.name);
+            let mut names = tx.prepare("SELECT name FROM trees WHERE tree_id != ?1")?;
+            for name in names.query_map([tree], |row| row.get::<_, String>(0))? {
+                let name = name?;
+                if olo_armada_proto::project::name_key(&name) == key {
+                    return Err(DbError::Exists(name));
+                }
+            }
+        }
+        for agent in &next.agents {
+            if let Some(old) = before.agents.iter().find(|old| old.handle == agent.handle) {
+                if old == agent {
+                    continue;
+                }
+                let mut stored = read_agent(&tx, tree, &agent.handle)?;
+                if stored.lineage.opened_by_person {
+                    return Err(DbError::ProjectChanged);
+                }
+                if let Some(started) = &mut stored.lineage.started_with
+                    && (old.env != agent.env || old.policy.deny_tools != agent.policy.deny_tools || old.flags != agent.flags)
+                {
+                    started.entry_changed = true;
+                }
+                stored.manifest = agent.clone();
+                write_agent(&tx, &stored, self.save_time())?;
+            } else {
+                self.put_agent_on(&tx, agent, SessionLineage::default(), true)?;
+            }
+        }
+        let mut header = next.clone();
+        header.agents.clear();
+        tx.execute("UPDATE trees SET name=?2, root_cwd=?3, manifest_json=?4, updated_at=?5 WHERE tree_id=?1",
+            params![tree, next.name, next.root_cwd, serde_json::to_string(&header)?, now_ms()])?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub(crate) fn has_tree(&self, tree: &str) -> Result<bool, DbError> {
+        let db = self.conn.lock().unwrap();
+        Ok(db.query_row("SELECT EXISTS (SELECT 1 FROM trees WHERE tree_id = ?1)", [tree], |row| row.get(0))?)
     }
 
     pub fn list_trees(&self) -> Result<Vec<TreeSummary>, DbError> {
@@ -575,22 +637,26 @@ impl Db {
             forget_agent(&tx, &manifest.tree_id, &manifest.handle)?;
             tx.commit()?;
         }
+        self.put_agent_on(&c, manifest, made, only_new)
+    }
+
+    fn put_agent_on(&self, c: &Connection, manifest: &AgentManifest, made: SessionLineage, only_new: bool) -> Result<StoredAgent, DbError> {
         let now = self.save_time();
-        type ExistingAgentRow = (String, String, String, Option<String>, String, String, String, Option<String>, Option<String>, u64);
+        type ExistingAgentRow = (String, String, String, Option<String>, String, String, String, Option<String>, Option<String>, u64, u64);
         let existing: Option<ExistingAgentRow> = c
             .query_row(
-                "SELECT agent_id, state_json, wait_state_json, status_note, lineage_json, usage_json, resources_json, last_message, refused_json, codex_wait_menu_dismissals
+                "SELECT agent_id, state_json, wait_state_json, status_note, lineage_json, usage_json, resources_json, last_message, refused_json, codex_wait_menu_dismissals, codex_rate_limit_keeps
                  FROM agents WHERE tree_id = ?1 AND handle = ?2",
                 params![manifest.tree_id, manifest.handle],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?, r.get(8)?, r.get::<_, i64>(9)?.max(0) as u64)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?, r.get(8)?, r.get::<_, i64>(9)?.max(0) as u64, r.get::<_, i64>(10)?.max(0) as u64)),
             )
             .optional()?;
         if only_new && existing.is_some() {
             return Err(DbError::Exists(format!("agent `{}/{}`", manifest.tree_id, manifest.handle)));
         }
 
-        let (agent_id, state, wait_state, status_note, mut lineage, usage, resources, last_message, refused, codex_wait_menu_dismissals) = match existing {
-            Some((id, st, ws, note, lin, usg, res, lm, refused, count)) => (
+        let (agent_id, state, wait_state, status_note, mut lineage, usage, resources, last_message, refused, codex_wait_menu_dismissals, codex_rate_limit_keeps) = match existing {
+            Some((id, st, ws, note, lin, usg, res, lm, refused, count, keeps)) => (
                 id,
                 serde_json::from_str(&st).unwrap_or_default(),
                 serde_json::from_str(&ws).unwrap_or_default(),
@@ -601,6 +667,7 @@ impl Db {
                 lm,
                 refused.and_then(|r| serde_json::from_str(&r).ok()),
                 count,
+                keeps,
             ),
             None => (
                 new_id(),
@@ -612,6 +679,7 @@ impl Db {
                 ResourceStats::default(),
                 None,
                 None,
+                0,
                 0,
             ),
         };
@@ -639,7 +707,21 @@ impl Db {
                 now,
             ],
         )?;
-        Ok(StoredAgent { agent_id, manifest: manifest.clone(), state, wait_state, status_note, lineage, usage, resources, last_message, updated_at: now, refused, codex_wait_menu_dismissals })
+        Ok(StoredAgent {
+            agent_id,
+            manifest: manifest.clone(),
+            state,
+            wait_state,
+            status_note,
+            lineage,
+            usage,
+            resources,
+            last_message,
+            updated_at: now,
+            refused,
+            codex_wait_menu_dismissals,
+            codex_rate_limit_keeps,
+        })
     }
 
     /// `agent` saved, its `updated_at` the time it was saved at. (Left with the time it was
@@ -689,17 +771,55 @@ impl Db {
         )?)
     }
 
+    /// Keep the answer in the agent record and in Activity together.
+    pub(super) fn record_codex_rate_limit_keep(&self, agent: &StoredAgent) -> Result<(u64, i64, ArmadaEvent), DbError> {
+        let (count, updated_at, event) = {
+            let c = self.conn.lock().unwrap();
+            let tx = write_tx(&c)?;
+            let updated_at = self.save_time();
+            let count = tx.query_row(
+                "UPDATE agents SET codex_rate_limit_keeps = codex_rate_limit_keeps + 1, updated_at = ?2
+                 WHERE agent_id = ?1 AND pruned = 0 RETURNING codex_rate_limit_keeps",
+                params![agent.agent_id, updated_at],
+                |r| Ok(r.get::<_, i64>(0)?.max(0) as u64),
+            )?;
+            let event = Self::write_event(
+                &tx,
+                &agent.manifest.tree_id,
+                Some(&agent.agent_id),
+                Some(&agent.manifest.handle),
+                EventKind::DaemonNotice,
+                "Armada kept the model at Codex’s rate-limit menu.".into(),
+                serde_json::json!({ "codex_rate_limit_menu": "kept_model" }),
+                None,
+                None,
+            )?;
+            tx.commit()?;
+            (count, updated_at, event)
+        };
+        self.event_appended(&event);
+        Ok((count, updated_at, event))
+    }
+
     /// Reads an agent, has `change` change it and saves it, as one step: nothing else of
     /// this daemon reads or writes the database in between. (A `get_agent`, work, then a
     /// `save_agent` puts back whatever another thread saved of the agent meanwhile.)
     pub fn update_agent(&self, tree_id: &str, handle: &str, change: impl FnOnce(&mut StoredAgent)) -> Result<StoredAgent, DbError> {
+        self.update_agent_if(tree_id, handle, |agent| {
+            change(agent);
+            true
+        }).map(|(agent, _)| agent)
+    }
+
+    /// A late reply can leave the agent alone, including its last save time.
+    pub(super) fn update_agent_if(&self, tree_id: &str, handle: &str, change: impl FnOnce(&mut StoredAgent) -> bool) -> Result<(StoredAgent, bool), DbError> {
         let c = self.conn.lock().unwrap();
         let mut agent = read_agent(&c, tree_id, handle)?;
-        change(&mut agent);
-        // (As saved, its time too: told with the time it had, a list read before the change
-        // looked as new as it, and an app took that for the latest.)
-        agent.updated_at = write_agent(&c, &agent, self.save_time())?;
-        Ok(agent)
+        let changed = change(&mut agent);
+        if changed {
+            agent.updated_at = write_agent(&c, &agent, self.save_time())?;
+        }
+        Ok((agent, changed))
     }
 
     pub fn get_agent(&self, tree_id: &str, handle: &str) -> Result<StoredAgent, DbError> {
@@ -716,13 +836,17 @@ impl Db {
 
     pub fn list_stored_agents(&self, tree_id: Option<&str>) -> Result<Vec<StoredAgent>, DbError> {
         let c = self.conn.lock().unwrap();
+        Self::agents_on(&c, tree_id)
+    }
+
+    fn agents_on(c: &Connection, tree_id: Option<&str>) -> Result<Vec<StoredAgent>, DbError> {
         let sql = match tree_id {
             Some(_) => {
-                "SELECT agent_id, manifest_json, state_json, wait_state_json, status_note, lineage_json, usage_json, resources_json, last_message, updated_at, refused_json, codex_wait_menu_dismissals
+                "SELECT agent_id, manifest_json, state_json, wait_state_json, status_note, lineage_json, usage_json, resources_json, last_message, updated_at, refused_json, codex_wait_menu_dismissals, codex_rate_limit_keeps
                  FROM agents WHERE tree_id = ?1 AND pruned = 0 ORDER BY handle"
             }
             None => {
-                "SELECT agent_id, manifest_json, state_json, wait_state_json, status_note, lineage_json, usage_json, resources_json, last_message, updated_at, refused_json, codex_wait_menu_dismissals
+                "SELECT agent_id, manifest_json, state_json, wait_state_json, status_note, lineage_json, usage_json, resources_json, last_message, updated_at, refused_json, codex_wait_menu_dismissals, codex_rate_limit_keeps
                  FROM agents WHERE pruned = 0 ORDER BY tree_id, handle"
             }
         };
@@ -738,7 +862,7 @@ impl Db {
     pub fn get_agent_by_id(&self, agent_id: &str) -> Result<StoredAgent, DbError> {
         let c = self.conn.lock().unwrap();
         c.query_row(
-            "SELECT agent_id, manifest_json, state_json, wait_state_json, status_note, lineage_json, usage_json, resources_json, last_message, updated_at, refused_json, codex_wait_menu_dismissals
+            "SELECT agent_id, manifest_json, state_json, wait_state_json, status_note, lineage_json, usage_json, resources_json, last_message, updated_at, refused_json, codex_wait_menu_dismissals, codex_rate_limit_keeps
              FROM agents WHERE agent_id = ?1 AND pruned = 0",
             params![agent_id],
             row_to_stored_agent,
@@ -788,6 +912,7 @@ impl Db {
             owner_label: a.manifest.owner_label.clone(),
             has_pty: pty_id.is_some(),
             codex_wait_menu_dismissals: a.codex_wait_menu_dismissals,
+            codex_rate_limit_keeps: a.codex_rate_limit_keeps,
             pty_id,
             pid,
             screen_id: a.manifest.screen_id.clone(),
@@ -888,16 +1013,23 @@ impl Db {
         last_message: Option<String>,
         words: Option<&str>,
     ) -> Result<ArmadaEvent, DbError> {
-        let ev = self.write_event(tree_id, agent_id, handle, kind, summary, payload, last_message, words)?;
+        let ev = {
+            let c = self.conn.lock().unwrap();
+            Self::write_event(&c, tree_id, agent_id, handle, kind, summary, payload, last_message, words)?
+        };
+        self.event_appended(&ev);
+        Ok(ev)
+    }
+
+    fn event_appended(&self, ev: &ArmadaEvent) {
         if let Some(tell) = self.appended.get() {
             tell(&ev.tree_id, ev.agent_id.as_deref());
         }
-        Ok(ev)
     }
 
     #[allow(clippy::too_many_arguments)]
     fn write_event(
-        &self,
+        c: &Connection,
         tree_id: &str,
         agent_id: Option<&str>,
         handle: Option<&str>,
@@ -911,7 +1043,6 @@ impl Db {
         let kind_str = serde_json::to_string(&kind)?;
         let payload_json = serde_json::to_string(&payload)?;
         let of = activity_of(kind, handle, &payload);
-        let c = self.conn.lock().unwrap();
         // (A pin's changes in a row, nothing else of that pin between them, are one run: each
         // its count so far, and where the run began. None where it begins: its own seq.)
         // (And who made its changes from where, alone: a row is said to be theirs only where
@@ -1425,8 +1556,8 @@ impl Db {
         // (Its place in the queue is its row's: entries made in one millisecond keep the
         // order they were made in, `ORDER BY created_at, rowid`.)
         c.execute(
-            "INSERT INTO inbox(id, tree_id, agent_handle, pinned, body, envelope_json, created_at, delivered_at, consumed_at, kind, via, reminder_of, after_compaction, words_by, files, about, from_bar)
-             VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, NULL, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
+            "INSERT INTO inbox(id, tree_id, agent_handle, pinned, body, envelope_json, created_at, delivered_at, consumed_at, kind, via, reminder_of, after_compaction, words_by, files, about, from_bar, drain_notice)
+             VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, NULL, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
             params![
                 item.id,
                 item.tree_id,
@@ -1443,10 +1574,24 @@ impl Db {
                 item.words_by.as_ref().map(serde_json::to_string).transpose()?,
                 (!item.files.is_empty()).then(|| serde_json::to_string(&item.files)).transpose()?,
                 item.about,
-                of.from_bar
+                of.from_bar,
+                of.drain_notice
             ],
         )?;
         Ok(item)
+    }
+
+    /// Keep the daemon's request in history with no delivery road, as for
+    /// a reminder kept without Give Now. A typed line still awaiting
+    /// confirmation must not put the request back after the run ends.
+    pub(super) fn retire_drain_notice(&self, tree: &str, handle: &str) -> Result<(), DbError> {
+        let c = self.conn.lock().unwrap();
+        c.execute(
+            "UPDATE inbox SET delivered_at = ?3, via = NULL, handing = 0
+             WHERE tree_id = ?1 AND agent_handle = ?2 AND drain_notice = 1 AND (delivered_at IS NULL OR handing = 1)",
+            params![tree, handle, now_ms()],
+        )?;
+        Ok(())
     }
 
     /// Record a road that passed over the queue without marking any message as given.
@@ -1502,7 +1647,7 @@ impl Db {
     pub fn put_back(&self, ids: &[String]) -> Result<(), DbError> {
         let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
         for id in ids {
-            c.execute("UPDATE inbox SET delivered_at = NULL, via = NULL, handing = 0 WHERE id = ?1", params![id])?;
+            c.execute("UPDATE inbox SET delivered_at = NULL, via = NULL, handing = 0 WHERE id = ?1 AND (drain_notice = 0 OR handing = 1)", params![id])?;
         }
         Ok(())
     }
@@ -1718,30 +1863,6 @@ impl Db {
         }
         out.reverse();
         Ok(out)
-    }
-
-    /// How many messages agents `a` and `b` (each a project and a handle) were sent by each
-    /// other since a person's message last came to either, counted whole: what holds two
-    /// projects' leads (`ArmadaEngine::leads_talk_left`). (Not from
-    /// [`Self::list_inbox`]: it keeps an inbox's newest 200, and a lead's builders fill that,
-    /// so the leads' messages and the person's fell out of it.) What retention has removed
-    /// is not counted.
-    pub fn messages_between_since_a_person(&self, a: (&str, &str), b: (&str, &str)) -> Result<usize, DbError> {
-        let c = self.conn.lock().unwrap();
-        let person: i64 = c.query_row(
-            "SELECT COALESCE(MAX(created_at), -1) FROM inbox WHERE kind = 'message' AND json_extract(envelope_json, '$.envelope') = 'human' \
-             AND ((tree_id = ?1 AND agent_handle = ?2) OR (tree_id = ?3 AND agent_handle = ?4))",
-            params![a.0, a.1, b.0, b.1],
-            |r| r.get(0),
-        )?;
-        let sent: i64 = c.query_row(
-            "SELECT COUNT(*) FROM inbox WHERE created_at > ?5 AND json_extract(envelope_json, '$.envelope') = 'peer' AND ( \
-             (tree_id = ?1 AND agent_handle = ?2 AND json_extract(envelope_json, '$.sender_tree') = ?3 AND json_extract(envelope_json, '$.sender_agent') = ?4) \
-             OR (tree_id = ?3 AND agent_handle = ?4 AND json_extract(envelope_json, '$.sender_tree') = ?1 AND json_extract(envelope_json, '$.sender_agent') = ?2))",
-            params![a.0, a.1, b.0, b.1, person],
-            |r| r.get(0),
-        )?;
-        Ok(usize::try_from(sent).unwrap_or(0))
     }
 
     /// A reminder no longer one; and a copy of it waiting in the queue, given again and not
@@ -2376,10 +2497,88 @@ impl Db {
         Ok(rows)
     }
 
-    pub fn remove_vault_item(&self, tree_id: &str, item_id: &str) -> Result<bool, DbError> {
-        let c = self.conn.lock().unwrap();
-        let _ = c.execute("DELETE FROM vault_grants WHERE tree_id = ?1 AND item_id = ?2", params![tree_id, item_id])?;
-        Ok(c.execute("DELETE FROM vault_items WHERE tree_id = ?1 AND item_id = ?2", params![tree_id, item_id])? > 0)
+    /// Move the old store over the service connection supplied by the caller. The daemon must
+    /// stop serving the old Vault before calling this and must keep it stopped during cleanup.
+    /// The legacy key and rows stay in place until the service verifies and commits the move.
+    pub fn move_legacy_vault(&self, submit: impl FnOnce(Zeroizing<[u8; 32]>, &[StoredVaultItem]) -> Result<MoveReceipt, VaultError>) -> Result<(), VaultError> {
+        const CLEANUP: &str = "vault_service_cutover";
+        let dir = self.path.parent().ok_or(VaultError::Invalid("The old Vault has no state directory."))?;
+        let (rows, cleanup_pending) = {
+            let db = self.conn.lock().unwrap();
+            let pending: bool = db.query_row("SELECT EXISTS (SELECT 1 FROM daemon_meta WHERE key = ?1)", [CLEANUP], |row| row.get(0))?;
+            (legacy_vault_rows(&db)?, pending)
+        };
+        let key = match VaultCrypto::load_key(dir) {
+            Ok(key) => Some(key),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound && rows.is_empty() => None,
+            Err(e) => return Err(e.into()),
+        };
+        if let Some(key) = key {
+            if !cleanup_pending || !rows.is_empty() {
+                let expected = snapshot_of(&key, &rows)?;
+                let receipt = submit(key, &rows)?;
+                if receipt != expected {
+                    return Err(VaultError::Invalid("The Vault service did not confirm the old items. The old Vault is intact."));
+                }
+                // Keep the move's durability settings local to this connection.
+                let db = Connection::open(&self.path)?;
+                db.busy_timeout(BUSY_WAIT)?;
+                db.pragma_update(None, "secure_delete", "ON")?;
+                db.pragma_update(None, "synchronous", "FULL")?;
+                let tx = write_tx(&db)?;
+                let current_key = VaultCrypto::load_key(dir)?;
+                let current = snapshot_of(&current_key, &legacy_vault_rows(&tx)?)?;
+                if current != receipt {
+                    return Err(VaultError::Invalid("The old Vault changed during the move. The old Vault is intact."));
+                }
+                // Keep those project IDs reserved even after their Vault rows are removed.
+                tx.execute("INSERT OR IGNORE INTO daemon_meta (key, value) SELECT 'vault_project:' || tree_id, tree_id FROM vault_items", [])?;
+                tx.execute("DELETE FROM vault_grants", [])?;
+                tx.execute("DELETE FROM vault_items", [])?;
+                tx.execute("INSERT OR REPLACE INTO daemon_meta (key, value) VALUES (?1, '1')", [CLEANUP])?;
+                tx.commit()?;
+            }
+            let db = Connection::open(&self.path)?;
+            db.busy_timeout(BUSY_WAIT)?;
+            db.pragma_update(None, "secure_delete", "ON")?;
+            db.pragma_update(None, "synchronous", "FULL")?;
+            if !legacy_vault_rows(&db)?.is_empty() {
+                return Err(VaultError::Invalid("The old Vault changed during cleanup. The old key was kept."));
+            }
+            // secure_delete overwrote the deleted records. Truncate the WAL without
+            // holding up other writers to repack the entire event history.
+            checkpoint_vault_move(&db)?;
+            if let Err(e) = std::fs::remove_file(dir.join(KEY_FILE))
+                && e.kind() != std::io::ErrorKind::NotFound
+            {
+                return Err(e.into());
+            }
+        } else if !cleanup_pending {
+            self.set_meta(CLEANUP, Some("1"))?;
+        }
+        std::fs::File::open(dir)?.sync_all()?;
+        Ok(())
+    }
+
+    pub(crate) fn vault_was_moved(&self) -> Result<bool, DbError> {
+        Ok(self.get_meta("vault_service_cutover")?.is_some())
+    }
+
+    pub(crate) fn remove_vault_items(&self, tree: &str, items: &[String], creator: Option<(&str, &str)>) -> Result<(), (String, String)> {
+        let db = self.conn.lock().unwrap();
+        let dbe = |e: rusqlite::Error| DbError::from(e).refusal();
+        let tx = write_tx(&db).map_err(dbe)?;
+        for item in items {
+            let (title, by, by_agent): (String, String, Option<String>) = tx
+                .query_row("SELECT title, created_by, created_by_agent FROM vault_items WHERE tree_id = ?1 AND item_id = ?2", [tree, item], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+                .optional().map_err(dbe)?.ok_or_else(|| ("not_found".into(), format!("This project’s Vault has no item `{item}`.")))?;
+            if let Some((id, handle)) = creator && by_agent.as_deref() != Some(id) {
+                return Err(("vault_forbidden".into(), format!("`{handle}` may remove only what it added. {by} added “{title}”.")));
+            }
+            tx.execute("DELETE FROM vault_grants WHERE tree_id = ?1 AND item_id = ?2", [tree, item]).map_err(dbe)?;
+            tx.execute("DELETE FROM vault_items WHERE tree_id = ?1 AND item_id = ?2", [tree, item]).map_err(dbe)?;
+        }
+        tx.commit().map_err(dbe)
     }
 
     /// Whether the update that made every project's Vault its agents' has been made here
@@ -2472,6 +2671,18 @@ const VAULT_SHARED_AT: &str = "vault_shared_with_project_at";
 /// An item as listed, from a row whose first eleven columns are
 /// `item_id, tree_id, title, category, url, username, source_op_ref, field_keys_json,
 /// created_by, created_at, updated_at`, and which has `created_by_agent`.
+fn legacy_vault_rows(db: &Connection) -> Result<Vec<StoredVaultItem>, rusqlite::Error> {
+    let mut query = db.prepare(
+        "SELECT item_id, tree_id, title, category, url, username, source_op_ref, field_keys_json, created_by, created_at, updated_at, enc_fields, created_by_agent FROM vault_items ORDER BY tree_id, item_id",
+    )?;
+    query.query_map([], |row| Ok(StoredVaultItem { summary: vault_item_of(row)?, sealed_fields: row.get(11)?, created_by_agent: row.get(12)? }))?.collect()
+}
+
+fn checkpoint_vault_move(db: &Connection) -> Result<(), VaultError> {
+    let busy: i64 = db.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |r| r.get(0))?;
+    if busy == 0 { Ok(()) } else { Err(VaultError::Invalid("Another program held the old Vault database open. Cleanup will resume when the daemon starts again.")) }
+}
+
 fn vault_item_of(r: &rusqlite::Row<'_>) -> rusqlite::Result<VaultItemSummary> {
     let keys_s: String = r.get(7)?;
     Ok(VaultItemSummary {
@@ -2487,6 +2698,7 @@ fn vault_item_of(r: &rusqlite::Row<'_>) -> rusqlite::Result<VaultItemSummary> {
         created_at: r.get(9)?,
         updated_at: r.get(10)?,
         added_by_agent: r.get::<_, Option<String>>("created_by_agent")?.is_some(),
+        share: Default::default(),
     })
 }
 
@@ -2497,7 +2709,7 @@ fn became_shared_of(r: &rusqlite::Row<'_>) -> rusqlite::Result<olo_armada_proto:
 
 fn read_agent(c: &Connection, tree_id: &str, handle: &str) -> Result<StoredAgent, DbError> {
     c.query_row(
-        "SELECT agent_id, manifest_json, state_json, wait_state_json, status_note, lineage_json, usage_json, resources_json, last_message, updated_at, refused_json, codex_wait_menu_dismissals
+        "SELECT agent_id, manifest_json, state_json, wait_state_json, status_note, lineage_json, usage_json, resources_json, last_message, updated_at, refused_json, codex_wait_menu_dismissals, codex_rate_limit_keeps
          FROM agents WHERE tree_id = ?1 AND handle = ?2 AND pruned = 0",
         params![tree_id, handle],
         row_to_stored_agent,
@@ -2548,6 +2760,7 @@ fn row_to_stored_agent(r: &rusqlite::Row<'_>) -> rusqlite::Result<StoredAgent> {
         updated_at: r.get(9)?,
         refused: r.get::<_, Option<String>>(10)?.and_then(|s| serde_json::from_str(&s).ok()),
         codex_wait_menu_dismissals: r.get::<_, i64>(11)?.max(0) as u64,
+        codex_rate_limit_keeps: r.get::<_, i64>(12)?.max(0) as u64,
     })
 }
 
@@ -2626,6 +2839,8 @@ pub struct EntryOf {
     pub words_by: Option<olo_armada_proto::SetBy>,
     /// Kept and never handed over of itself: a reminder set without Give Now.
     pub kept_only: bool,
+    /// The daemon asked for a safe point. A caller's own --message stays an ordinary message.
+    pub drain_notice: bool,
     /// A person's files sent with it.
     pub files: Vec<olo_armada_proto::EntryFile>,
     /// A person's message: the daemon's line of what was selected where they sent it from
@@ -2717,6 +2932,10 @@ fn init_schema(c: &Connection) -> Result<(), rusqlite::Error> {
     if !has("from_bar")? {
         c.execute_batch("ALTER TABLE inbox ADD COLUMN from_bar TEXT")?;
     }
+    if !has("drain_notice")? {
+        c.execute_batch("ALTER TABLE inbox ADD COLUMN drain_notice INTEGER NOT NULL DEFAULT 0")?;
+    }
+    c.execute_batch("CREATE INDEX IF NOT EXISTS idx_drain_notice ON inbox(tree_id, agent_handle) WHERE drain_notice = 1 AND (delivered_at IS NULL OR handing = 1)")?;
     if !has("kept_because")? {
         c.execute_batch("ALTER TABLE inbox ADD COLUMN kept_because TEXT")?;
     }
@@ -3172,6 +3391,7 @@ fn init_tables(c: &Connection) -> Result<(), rusqlite::Error> {
         ("vault_items", "created_by_agent", "TEXT"),
         ("agents", "refused_json", "TEXT"),
         ("agents", "codex_wait_menu_dismissals", "INTEGER NOT NULL DEFAULT 0"),
+        ("agents", "codex_rate_limit_keeps", "INTEGER NOT NULL DEFAULT 0"),
     ] {
         let has: bool = c.prepare(&format!("SELECT 1 FROM pragma_table_info('{table}') WHERE name = ?1"))?.exists(params![column])?;
         if !has {
@@ -3432,7 +3652,7 @@ mod tests {
         db.upsert_tree(&serde_json::from_value(serde_json::json!({ "tree_id": old, "name": old, "root_cwd": "/var/tmp" })).unwrap()).unwrap();
         db.upsert_agent(&AgentManifest::minimal(old, "term-1", olo_armada_proto::CliKind::Command, "/var/tmp")).unwrap();
         let meanwhile = written_meanwhile(&path, &format!("DELETE FROM agents WHERE tree_id = '{old}'"));
-        let settled = db.settle_old_terminals();
+        let settled = db.settle_old_terminals(false);
         meanwhile.join().unwrap();
         assert!(matches!(settled, Ok(OldTerminals::Gone { .. })), "{settled:?}");
 

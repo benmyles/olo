@@ -7,6 +7,7 @@ license.workspace = true
 
 [dependencies]
 olo-sync.workspace = true
+olo-boot-gpu.workspace = true
 olo-watch.workspace = true
 olo-protocol.workspace = true
 olo-xdg.workspace = true
@@ -21,3 +22,6 @@ spellbook = "0.3"
 zbus = { version = "5.19", default-features = false, features = ["blocking-api", "async-io"] }
 wayland-client = "0.31"
 wayland-protocols = { version = "0.32", features = ["client", "staging"] }
+
+[dev-dependencies]
+tempfile = "3"

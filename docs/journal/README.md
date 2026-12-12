@@ -4,6 +4,68 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 (images are stored with Git LFS; run `git lfs pull` after cloning).
 `tools/journal_html.py` builds the whole of it as one page to share.
 
+## 2026-12-12
+
+### Token Pool shows when clients use their own sign-ins
+
+*09:05* — Activity shows why Claude Code or Codex used its own sign-in. For each reason, Recent Requests lists the first such request of the day. It leaves the chart and totals unchanged.
+
+![Token Pool shows when clients use their own sign-ins](2026-12-12/090545-token-pool-shows-when-clients-use-their-own-sign.png)
+
+### Armada shows the full Dutch tab name on hover
+
+*08:46* — Even with both margins gone, the three Dutch names need 64 more points than the pane has. The tab ends in an ellipsis. Hovering reveals “Wachtwoorden”, and the agent tree keeps the same full name.
+
+![Armada shows the full Dutch tab name on hover](2026-12-12/084603-armada-shows-the-full-dutch-tab-name-on-hover.png)
+
+### Armada shows the full Vault Passwords tab
+
+*08:44* — In a quarter tile, a stopped screen used to show “Vault Passw…” beside the Vault sheet. The pane now lends the tabs 13 points from each side so all three names fit.
+
+![Armada shows the full Vault Passwords tab](2026-12-12/084447-armada-shows-the-full-vault-passwords-tab.png)
+
+### Terminal shows which style replaces a missing one
+
+*07:45* — Choose the checked style in Preferences to keep it. Open Terminal tabs follow the change.
+
+![Terminal shows which style replaces a missing one](2026-12-12/074533-terminal-shows-which-style-replaces-a-missing-on.png)
+
+### Armada keeps the Vault buttons in view
+
+*04:34* — The menus and the reply scroll between the title and the buttons. When the screen refuses a fill, the sheet shows the reason and the confirmed character count.
+
+![Armada keeps the Vault buttons in view](2026-12-12/043420-armada-keeps-the-vault-buttons-in-view.png)
+
+### Armada’s Vault sheet before the fix
+
+*04:34* — A refusal in a quarter tile pushed Cancel and Type It below the window and cut off Check Focused Field.
+
+![Armada’s Vault sheet before the fix](2026-12-12/043420-armada-s-vault-sheet-before-the-fix.png)
+
+### Separate brightness levels for two built-in screens
+
+*01:02* — On devices such as the AYN Thor, a local udev rule can match each backlight to its screen. Choose a screen in Preferences ▸ Display to adjust its brightness, or move the pointer there and use the brightness keys. Olo remembers each level at login.
+
+![Separate brightness levels for two built-in screens](2026-12-12/010220-separate-brightness-levels-for-two-built-in-scre.png)
+
+### Armada reconnects when the network changes
+
+*00:53* — The laptop lost its wired connection to Office. Armada keeps the terminal visible and waits for a route. When Wi-Fi comes up, each window reconnects and shows what happened on the host while it was away.
+
+![Armada reconnects when the network changes](2026-12-12/005339-armada-reconnects-when-the-network-changes.png)
+
+### GPT 6.3 Astra in Launch Lead Agent
+
+*00:13* — Choose gpt-6.3-astra to see all seven Codex efforts. Persistent lets Codex work for hours. Use Agent ▸ Effort to change the level after launch.
+
+![GPT 6.3 Astra in Launch Lead Agent](2026-12-12/001341-gpt-6-3-astra-in-launch-lead-agent.png)
+
+### Display shows the use of a second screen in German
+
+*00:07* — With two screens connected, Preferences labels the menu “Verwenden als”. The selected display extends the desktop and has touch enabled.
+
+![Display shows the use of a second screen in German](2026-12-12/000729-display-shows-the-use-of-a-second-screen-in-germ.png)
+
 ## 2026-12-11
 
 ### Terminal: Rename Tab…
@@ -17,6 +79,149 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *16:43* — In dark colours a terminal's ground sits a shade off the tab strip, so the chosen tab hardly stood out. A group's chosen tab is now filled with a dimmed shade of its colour, the line along the strip's foot running under it (Preferences ▸ Terminal ▸ Appearance ▸ Tabs, on by default).
 
 ![Terminal: the chosen tab in its group's colour](2026-12-11/164300-terminal-the-chosen-tab-in-its-group-s-colour.png)
+### A stopped screen on this computer in German
+
+*23:16* — The host picker says “Dieser Computer”. The screen heading and the stopped status use “auf diesem Computer”.
+
+![A stopped screen on this computer in German](2026-12-11/231611-a-stopped-screen-on-this-computer-in-german.png)
+
+### Armada shows project and agent events in German
+
+*23:16* — Activity translates who made the project, renamed it and started each agent. The project names and notes on the files stay as their authors wrote them.
+
+![Armada shows project and agent events in German](2026-12-11/231611-armada-shows-project-and-agent-events-in-german.png)
+
+### Armada explains how to retry elevation
+
+*23:05* — A running agent can now receive temporary sudo after a host update. If Armada can’t verify the run, the alert tells you how to try again.
+
+![Armada explains how to retry elevation](2026-12-11/230537-armada-explains-how-to-retry-elevation.png)
+
+### Telegram shows attachments above the message
+
+*23:01* — Paste a picture or copy files from Tracker. Each tile has a remove button. Click +4 to choose among the four files that didn’t fit.
+
+![Telegram shows attachments above the message](2026-12-11/230105-telegram-shows-attachments-above-the-message.png)
+
+### Armada shares selected Vault items
+
+*22:36* — The Shared column shows which items agents can use and when timed shares end. Share and Remove act on the selected rows. The import sheet shares new items by default.
+
+![Armada shares selected Vault items](2026-12-11/223603-armada-shares-selected-vault-items.png)
+
+### Armada moves the Vault into its own account
+
+*22:36* — The Vault tab offers Set Up on a legacy host. An administrator approves once and Armada moves the project items to the Vault service.
+
+![Armada moves the Vault into its own account](2026-12-11/223602-armada-moves-the-vault-into-its-own-account.png)
+
+### Switch touch on each display
+
+*22:26* — Select a display in Preferences to switch its touch screen on or off. The second display in this test desktop has a touch screen of its own.
+
+![Switch touch on each display](2026-12-11/222629-switch-touch-on-each-display.png)
+
+### Power aligns the processor and GPU menus
+
+*21:43* — The preset and limit menus line up across rows. The wider Power window leaves room for the translated labels and buttons.
+
+![Power aligns the processor and GPU menus](2026-12-11/214316-power-aligns-the-processor-and-gpu-menus.png)
+
+### Power GPU menus before the alignment fix
+
+*21:43* — The longer Japanese NVIDIA label pushes its two menus to the right.
+
+![Power GPU menus before the alignment fix](2026-12-11/214316-power-gpu-menus-before-the-alignment-fix.png)
+
+### OS Updates reviews three packages in German
+
+*21:19* — The review title counts the selected packages. The table translates the actions and shows which packages were chosen or needed.
+
+![OS Updates reviews three packages in German](2026-12-11/211930-os-updates-reviews-three-packages-in-german.png)
+
+### Telegram link previews fit their text
+
+*21:13* — The fourth row of a link preview could run past the card (left). It now ends with an ellipsis, and the preview measures the rows it shows (right).
+
+![Telegram link previews fit their text](2026-12-11/211327-telegram-link-previews-fit-their-text.png)
+
+### Vault rows in a short Agent Screens tile
+
+*21:00* — The search field and sharing buttons use one row, leaving room for two Vault items in the German horizontal third.
+
+![Vault rows in a short Agent Screens tile](2026-12-11/210034-vault-rows-in-a-short-agent-screens-tile.png)
+
+### Agent Screens’ Passwords before the tile fix
+
+*21:00* — In a horizontal third, the Passwords table stopped at its column headings.
+
+![Agent Screens’ Passwords before the tile fix](2026-12-11/210034-agent-screens-passwords-before-the-tile-fix.png)
+
+### Display when the boot GPU is unknown
+
+*20:32* — Display lists both GPUs and what each drives when Linux does not identify the boot GPU. This test desktop uses a Radeon 890M and a GeForce RTX 4060.
+
+![Display when the boot GPU is unknown](2026-12-11/203229-display-when-the-boot-gpu-is-unknown.png)
+
+### Authentication dialogs wrap long PAM messages
+
+*20:21* — The polkit dialog shows the full error. Terminal and Deskbar use the same answer field, with long prompts above it and notes or errors below it.
+
+![Authentication dialogs wrap long PAM messages](2026-12-11/202154-authentication-dialogs-wrap-long-pam-messages.png)
+
+### Armada’s message bar keeps the caret on the clicked line
+
+*20:19* — Clicking before “commit” in the scrolled message bar used to put the caret several lines up. The caret and drag selection now follow the text visible under the pointer.
+
+![Armada’s message bar keeps the caret on the clicked line](2026-12-11/201936-armada-s-message-bar-keeps-the-caret-on-the-clic.png)
+
+### Launch Lead shows the folder from home
+
+*20:12* — Armada displays ~/src/website and expands it when the person launches the lead.
+
+![Launch Lead shows the folder from home](2026-12-11/201251-launch-lead-shows-the-folder-from-home.png)
+
+### Launch Lead with an absolute folder
+
+*20:12* — The previous folder format shown with Dana's made-up home.
+
+![Launch Lead with an absolute folder](2026-12-11/201251-launch-lead-with-an-absolute-folder.png)
+
+### Vault fill identifies the unavailable accessibility bus
+
+*20:05*
+
+![Vault fill identifies the unavailable accessibility bus](2026-12-11/200506-vault-fill-identifies-the-unavailable-accessibil.png)
+
+### Vault fill before the missing accessibility bus was reported
+
+*20:05*
+
+![Vault fill before the missing accessibility bus was reported](2026-12-11/200506-vault-fill-before-the-missing-accessibility-bus-.png)
+
+### Long messages in the authentication dialog
+
+*18:59* — On the left, a long PAM error runs off the dialog. On the right, the whole message wraps above the buttons. The dialog grows for long prompts and information from PAM too.
+
+![Long messages in the authentication dialog](2026-12-11/185959-long-messages-in-the-authentication-dialog.png)
+
+### When the authentication helper is unavailable
+
+*18:05* — If polkit’s helper cannot start or stops before giving a verdict, the dialog explains why it cannot take a password. A rejected password still lets you try again.
+
+![When the authentication helper is unavailable](2026-12-11/180542-when-the-authentication-helper-is-unavailable.png)
+
+### Display choices in German
+
+*16:11* — The Bildschirm window shows German automatic and manual choices for panel technology, colour stripes and text rendering.
+
+![Display choices in German](2026-12-11/161153-display-choices-in-german.png)
+
+### German labels in narrow windows
+
+*14:41* — Weather keeps the full forecast range names in a menu when there is too little room for tabs. OS Updates wraps the Fedora heading in the same tile.
+
+![German labels in narrow windows](2026-12-11/144141-german-labels-in-narrow-windows.png)
 
 ### Touchpad controls for a pad outside Olo’s filter
 
@@ -42,6 +247,24 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Regional dates in Calendar](2026-12-11/123429-regional-dates-in-calendar.png)
 
+### Google Chrome: start the one installed on this computer
+
+*12:31* — Where Google's package is installed and Olo has no copy of its own, the offer names it and offers Use Installed Chrome or Download Olo's Own. Olo keeps the choice, and Preferences ▸ Google Chrome changes it. Olo Passwords works in Olo's own copy. When you switch, Olo clears only password-saving defaults it can still identify as its own. In the installed Chrome, Google Password Manager settings control password saving.
+
+![Google Chrome: start the one installed on this computer](2026-12-11/123138-google-chrome-start-the-one-installed-on-this-co.png)
+
+### Terminal: styles from the font files
+
+*12:29* — The Style menu lists only upright faces declared by the selected family. Nouveau IBM offers Medium, matching the Vim font at 13 points. Bold uses the next heavier available style, or the selected style when there is none. A missing saved style shows its fallback beside the menu.
+
+![Terminal: styles from the font files](2026-12-11/122942-terminal-styles-from-the-font-files.png)
+
+### Pointer: a cursor theme instead of Olo's own
+
+*12:11* — Preferences ▸ Appearance ▸ Pointer lists Olo and the installed cursor themes. The compositor's cursors update when the theme loads. Restart apps that draw their own cursors. At 2× and enlarged, the crops show arrows and resize cursors from Olo, Adwaita and Breeze Light.
+
+![Pointer: a cursor theme instead of Olo's own](2026-12-11/121102-pointer-a-cursor-theme-instead-of-olo-s-own.png)
+
 ### Touchpad: an M1 MacBook's trackpad gets the touch filter and a palm model of its own
 
 *11:54* — The touch filter now covers the M1's Apple SPI Trackpad, which Preferences offered it on while the pad was left alone. On a recording of hands on a MacBook Pro 14" (M1 Pro) Olo's MacBook model, made on M2 pads, caught 12 of 33 palms (resting palms there are mostly the size of a fingertip); the M1's own model, trained on that recording, catches all 33 and takes none of the 69 fingers. The Touch tab names the model in use.
@@ -66,6 +289,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Move and resize with Left Alt or Super](2026-12-11/112206-move-and-resize-with-left-alt-or-super.png)
 
+### Choose Terminal font weight
+
+*11:19* — Terminal Appearance now selects a font family, weight and point size. Nouveau IBM, Medium (500), 13 matches the font setting in Vim. A weight change applies live to cached output; Reset restores Regular (400) without changing Rex.
+
+![Choose Terminal font weight](2026-12-11/111941-choose-terminal-font-weight.png)
+
 ### Power ▸ Current hardware state on an Apple silicon Mac
 
 *10:18* — On a MacBook Pro 14" (M1 Pro) the CPU row shows the governor, as there is no energy preference to show (Low Latency is now the performance governor there, Adaptive Performance schedutil), and the GPU and the display controller are told apart: Apple, Display. Both were "GPU" before.
@@ -84,11 +313,23 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Codex picker dismissals in Activity](2026-12-11/090339-codex-picker-dismissals-in-activity.png)
 
+### Terminal offers only fixed-width fonts
+
+*09:02* — Preferences checks the regular face’s printable character widths in Rust, without fontconfig tools. Saved missing or proportional choices remain visible with guidance and can be reset. Agent Screens also retains menu items when fractional pixel rounding changes a popup’s reported size by one point.
+
+![Terminal offers only fixed-width fonts](2026-12-11/090249-terminal-offers-only-fixed-width-fonts.png)
+
 ### Agent Screens clear history and pictures
 
 *08:34* — Clear History removes automatic screenshots and recordings. Delete erases the history first, then moves the rest of the screen folder to Trash.
 
 ![Agent Screens clear history and pictures](2026-12-11/083424-agent-screens-clear-history-and-pictures.png)
+
+### Choose Terminal’s font in Preferences
+
+*07:19* — Terminal Appearance lists installed font families. A choice applies to every open terminal, including cached static output, without changing its rows and columns. Reset restores the default monospaced font.
+
+![Choose Terminal’s font in Preferences](2026-12-11/071956-choose-terminal-s-font-in-preferences.png)
 
 ### A Chrome window on an Agent Screen
 

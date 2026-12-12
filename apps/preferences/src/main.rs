@@ -22,6 +22,7 @@ mod appearance;
 mod backup;
 mod bluetooth;
 mod caldav;
+mod chrome;
 mod complete;
 mod datetime;
 mod default_apps;
@@ -69,7 +70,7 @@ mod windows;
 mod workspaces;
 
 use std::{
-    sync::{Mutex, MutexGuard, OnceLock},
+    sync::{Arc, Mutex, MutexGuard, OnceLock},
     time::Duration,
 };
 
@@ -96,6 +97,10 @@ pub enum Msg {
 /// The settings, app_server's displays and power state, and the windows.
 pub struct Prefs {
     pub settings: Option<Settings>,
+    pub fonts: Option<Result<Arc<[olo_kit::SharedString]>, String>>,
+    pub fonts_loading: bool,
+    pub font_styles: std::collections::HashMap<String, Result<Arc<olo_kit::FontFamilyStyles>, String>>,
+    pub font_styles_loading: std::collections::HashSet<String>,
     pub outputs: Vec<OutputInfo>,
     /// app_server told its displays (perhaps none).
     pub outputs_in: bool,
@@ -112,6 +117,9 @@ pub struct Prefs {
 }
 
 static PREFS: OnceLock<Mutex<Prefs>> = OnceLock::new();
+
+struct FontFamilies(Result<Arc<[olo_kit::SharedString]>, String>);
+struct FontStyles(String, Result<Arc<olo_kit::FontFamilyStyles>, String>);
 
 /// What every window shares. Held briefly: to read what a window shows,
 /// to change a setting. Never taken while it's held, nor held across a
@@ -262,6 +270,9 @@ impl Prefs {
             tracing::warn!("no preference panel called {name}");
             return;
         };
+        if panel.page(0).panel() == Panel::Appearance {
+            appearance::refresh_pointer_themes();
+        }
         self.windows.retain(Shown::is_open);
         // One window per panel: bring an open one forward.
         if let Some(w) = self.windows.iter().find(|w| w.panel() == Some(panel)) {
@@ -518,6 +529,9 @@ impl PanelView {
         self.section = at;
         // (Pages of one panel share what it keeps: Olo Rex Client's.)
         if from != to {
+            if to == Panel::Appearance {
+                appearance::refresh_pointer_themes();
+            }
             let next = match self.kept.iter().position(|(panel, _)| *panel == to) {
                 Some(i) => self.kept.swap_remove(i).1,
                 None => panel::State::new(to, cx),
@@ -1001,8 +1015,21 @@ fn main() {
     olo_kit::run(APP_ID, move |cx| {
         let proxy = olo_kit::proxy();
         instance::listen(APP_ID, proxy.clone());
-        let server = server::Server::start(proxy);
-        let _ = PREFS.set(Mutex::new(Prefs { settings: None, outputs: Vec::new(), outputs_in: false, holds: Vec::new(), power: None, server, windows: Vec::new(), history: Default::default() }));
+        let server = server::Server::start(proxy.clone());
+        let _ = PREFS.set(Mutex::new(Prefs {
+            settings: None,
+            fonts: None,
+            fonts_loading: false,
+            font_styles: Default::default(),
+            font_styles_loading: Default::default(),
+            outputs: Vec::new(),
+            outputs_in: false,
+            holds: Vec::new(),
+            power: None,
+            server,
+            windows: Vec::new(),
+            history: Default::default(),
+        }));
         let restored = olo_kit::restored_state().and_then(|s| restored(&s)).filter(|(open, ..)| !open.is_empty());
         {
             let mut p = prefs();
@@ -1036,6 +1063,30 @@ fn main() {
             }
         }
         olo_kit::message_handler(cx, move |message, _| {
+            let message = match message.downcast::<FontStyles>() {
+                Ok(styles) => {
+                    let mut p = prefs();
+                    p.font_styles_loading.remove(&styles.0);
+                    p.font_styles.insert(styles.0, styles.1);
+                    if let Some(w) = p.windows.iter().find(|w| w.panel() == Some(Panel::Terminal)) {
+                        w.redraw();
+                    }
+                    return;
+                }
+                Err(m) => m,
+            };
+            let message = match message.downcast::<FontFamilies>() {
+                Ok(fonts) => {
+                    let mut p = prefs();
+                    p.fonts = Some(fonts.0);
+                    p.fonts_loading = false;
+                    if let Some(w) = p.windows.iter().find(|w| w.panel() == Some(Panel::Terminal)) {
+                        w.redraw();
+                    }
+                    return;
+                }
+                Err(m) => m,
+            };
             let message = match message.downcast::<Launch>() {
                 Ok(launch) => return prefs().handle_args(&launch.args),
                 Err(m) => m,

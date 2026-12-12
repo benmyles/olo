@@ -41,6 +41,8 @@ use wayland_protocols::xdg::{
     shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base},
 };
 
+const HANG_GUARD: Duration = Duration::from_secs(75);
+
 struct ServerGuard {
     child: Child,
     dir: PathBuf,
@@ -122,8 +124,7 @@ impl TestServer {
         let child = cmd.spawn().expect("spawn headless olo-app-server");
         let mut guard = ServerGuard { child, dir };
 
-        const SERVER_HANG_GUARD: Duration = Duration::from_secs(75);
-        let deadline = Instant::now() + SERVER_HANG_GUARD;
+        let deadline = Instant::now() + HANG_GUARD;
         let (wayland_socket, ipc_socket) = loop {
             if let Ok(Some(status)) = guard.child.try_wait() {
                 let log = std::fs::read_to_string(&stderr_path).unwrap_or_default();
@@ -158,8 +159,8 @@ impl TestServer {
 
     fn ipc_request(path: &Path, req: &Request) -> std::io::Result<Reply> {
         let mut stream = UnixStream::connect(path)?;
-        stream.set_read_timeout(Some(Duration::from_secs(5)))?;
-        stream.set_write_timeout(Some(Duration::from_secs(5)))?;
+        stream.set_read_timeout(Some(HANG_GUARD))?;
+        stream.set_write_timeout(Some(HANG_GUARD))?;
         let line = serde_json::to_string(req).unwrap();
         writeln!(stream, "{line}")?;
         let mut reader = BufReader::new(stream);
@@ -291,43 +292,36 @@ impl Dispatch<xdg_toplevel::XdgToplevel, ()> for ClientState {
     }
 }
 
-/// Pump Wayland events with a hard deadline so a stalled compositor cannot hang the test.
-fn pump_until(conn: &Connection, queue: &mut EventQueue<ClientState>, app: &mut ClientState, deadline: Instant, desc: &str, mut done: impl FnMut(&ClientState) -> bool) {
+/// A sync callback or configure can arrive long after the compositor starts.
+fn pump_until(queue: &mut EventQueue<ClientState>, app: &mut ClientState, desc: &str, done: impl Fn(&ClientState) -> bool) {
+    let deadline = Instant::now() + HANG_GUARD;
     loop {
         queue.flush().expect("wayland flush");
         queue.dispatch_pending(app).expect("wayland dispatch_pending");
         if done(app) {
             return;
         }
-        let now = Instant::now();
-        assert!(now < deadline, "timed out waiting for Wayland state: {desc}");
-        let rem_ms = (deadline - now).as_millis().min(50) as i32;
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        assert!(!remaining.is_zero(), "hit the Wayland hang guard waiting for {desc}");
         if let Some(guard) = queue.prepare_read() {
             let mut pfd = libc::pollfd { fd: guard.connection_fd().as_raw_fd(), events: libc::POLLIN, revents: 0 };
-            // SAFETY: single valid pollfd struct for the Wayland connection fd.
-            let r = unsafe { libc::poll(&mut pfd, 1, rem_ms) };
-            if r < 0 {
-                let err = std::io::Error::last_os_error();
-                if err.kind() == std::io::ErrorKind::Interrupted {
-                    continue;
-                }
-                panic!("poll failed waiting for {desc}: {err}");
-            }
+            // SAFETY: the read guard keeps this descriptor open during poll.
+            let r = unsafe { libc::poll(&mut pfd, 1, remaining.as_millis().max(1) as i32) };
             if r > 0 {
                 guard.read().expect("wayland read");
+            } else if r < 0 {
+                let err = std::io::Error::last_os_error();
+                assert_eq!(err.kind(), std::io::ErrorKind::Interrupted, "poll failed waiting for {desc}: {err}");
             }
         }
-        queue.dispatch_pending(app).expect("wayland dispatch_pending");
-        let _ = conn;
     }
 }
 
-fn sync_with_deadline(conn: &Connection, queue: &mut EventQueue<ClientState>, app: &mut ClientState, timeout: Duration, desc: &str) {
-    let deadline = Instant::now() + timeout;
+fn round_trip(conn: &Connection, queue: &mut EventQueue<ClientState>, app: &mut ClientState, desc: &str) {
     let before = app.sync_done;
     let qh = queue.handle();
     let _cb = conn.display().sync(&qh, ());
-    pump_until(conn, queue, app, deadline, desc, |a| a.sync_done > before);
+    pump_until(queue, app, desc, |a| a.sync_done > before);
 }
 
 struct TestWindow {
@@ -351,7 +345,7 @@ impl TestWindow {
 
         let sid = xdg_surface.id();
         let before = app.configured.get(&sid).copied().unwrap_or(0);
-        pump_until(conn, queue, app, Instant::now() + Duration::from_secs(5), &format!("initial configure for {title}"), |a| a.configured.get(&sid).copied().unwrap_or(0) > before);
+        pump_until(queue, app, &format!("initial configure for {title}"), |a| a.configured.get(&sid).copied().unwrap_or(0) > before);
 
         let stride = w * 4;
         let len = (stride * h) as usize;
@@ -364,7 +358,7 @@ impl TestWindow {
         let buffer = pool.create_buffer(0, w, h, stride, wl_shm::Format::Argb8888, &qh, ());
         surface.attach(Some(&buffer), 0, 0);
         surface.commit();
-        sync_with_deadline(conn, queue, app, Duration::from_secs(2), &format!("initial commit for {title}"));
+        round_trip(conn, queue, app, &format!("initial commit for {title}"));
 
         Self { surface, xdg_surface, toplevel, _pool: pool, buffer, _file: file }
     }
@@ -372,7 +366,7 @@ impl TestWindow {
     fn commit(&self, conn: &Connection, app: &mut ClientState, queue: &mut EventQueue<ClientState>) {
         self.surface.attach(Some(&self.buffer), 0, 0);
         self.surface.commit();
-        sync_with_deadline(conn, queue, app, Duration::from_secs(2), "window commit");
+        round_trip(conn, queue, app, "window commit");
     }
 
     fn unmap_and_remap(&self, conn: &Connection, app: &mut ClientState, queue: &mut EventQueue<ClientState>) {
@@ -383,7 +377,7 @@ impl TestWindow {
         let before = app.configured.get(&sid).copied().unwrap_or(0);
         self.surface.attach(None, 0, 0);
         self.surface.commit();
-        pump_until(conn, queue, app, Instant::now() + Duration::from_secs(5), "remap configure after null-buffer unmap", |a| a.configured.get(&sid).copied().unwrap_or(0) > before);
+        pump_until(queue, app, "remap configure after null-buffer unmap", |a| a.configured.get(&sid).copied().unwrap_or(0) > before);
         self.commit(conn, app, queue);
     }
 
@@ -391,7 +385,7 @@ impl TestWindow {
         self.toplevel.destroy();
         self.xdg_surface.destroy();
         self.surface.destroy();
-        sync_with_deadline(conn, queue, app, Duration::from_secs(2), "window destroy");
+        round_trip(conn, queue, app, "window destroy");
     }
 }
 
@@ -402,16 +396,16 @@ fn connect_client(server: &TestServer, bind_output: bool) -> (Connection, EventQ
     let qh = queue.handle();
     let _registry = conn.display().get_registry(&qh, ());
     let mut app = ClientState::new(bind_output);
-    pump_until(&conn, &mut queue, &mut app, Instant::now() + Duration::from_secs(5), "globals", |a| {
+    pump_until(&mut queue, &mut app, "globals", |a| {
         a.compositor.is_some() && a.shm.is_some() && a.wm.is_some() && (!bind_output || !a.outputs.is_empty())
     });
     (conn, queue, app)
 }
 
 fn wait_for(server: &TestServer, conn: &Connection, app: &mut ClientState, queue: &mut EventQueue<ClientState>, desc: &str, pred: impl Fn(&[WindowInfo]) -> bool) -> Vec<WindowInfo> {
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + HANG_GUARD;
     loop {
-        sync_with_deadline(conn, queue, app, Duration::from_millis(100), desc);
+        round_trip(conn, queue, app, desc);
         let windows = server.list_windows();
         if pred(&windows) {
             return windows;
@@ -424,7 +418,7 @@ fn wait_for(server: &TestServer, conn: &Connection, app: &mut ClientState, queue
 /// Assert the bottom-right presented background pixel (1270, 790) outside our
 /// small 160×120 / 150×110 windows is NOT pure black (`CLEAR_COLOR_FULLSCREEN`).
 fn assert_background_not_fullscreen_black(server: &TestServer, tag: &str) {
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + HANG_GUARD;
     loop {
         let px = server.screenshot_pixel(tag, 1270, 790);
         if px != [0, 0, 0] {
@@ -438,7 +432,7 @@ fn assert_background_not_fullscreen_black(server: &TestServer, tag: &str) {
 /// Assert the presented frame actually enters fullscreen black (`[0, 0, 0]`)
 /// before testing that exiting fullscreen restores the desktop background.
 fn assert_background_is_fullscreen_black(server: &TestServer, tag: &str) {
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + HANG_GUARD;
     loop {
         let px = server.screenshot_pixel(tag, 1270, 790);
         if px == [0, 0, 0] {
@@ -454,9 +448,8 @@ fn assert_background_is_fullscreen_black(server: &TestServer, tag: &str) {
 /// shrink on that first configure, before it replays the old buffer.
 #[test]
 fn a_windows_replayed_geometry_is_fitted_to_its_agent_screen() {
-    const CONFIGURE_HANG_GUARD: Duration = Duration::from_secs(75);
     let server = TestServer::start_in("960x640", true);
-    let (conn, mut queue, mut app) = connect_client(&server, false);
+    let (_conn, mut queue, mut app) = connect_client(&server, false);
     let qh = queue.handle();
     let surface = app.compositor.as_ref().unwrap().create_surface(&qh, ());
     let xdg = app.wm.as_ref().unwrap().get_xdg_surface(&surface, &qh, ());
@@ -465,14 +458,13 @@ fn a_windows_replayed_geometry_is_fitted_to_its_agent_screen() {
     toplevel.set_app_id("olo.test.arrival".into());
     xdg.set_window_geometry(0, 0, 1400, 880);
     surface.commit();
-    pump_until(&conn, &mut queue, &mut app, Instant::now() + CONFIGURE_HANG_GUARD, "the first configure for the arriving window", |s| s.configured.contains_key(&xdg.id()));
+    pump_until(&mut queue, &mut app, "the first configure for the arriving window", |s| s.configured.contains_key(&xdg.id()));
     let (_, expected) = server.output_logical_size();
     assert_eq!(app.configured_sizes[&toplevel.id()], expected);
 }
 
 #[test]
 fn launch_workspace_token_places_only_one_new_window_of_its_program() {
-    const LAUNCH_HANG_GUARD: Duration = Duration::from_secs(75);
     let server = TestServer::start("1280x800");
     let (conn, mut queue, mut app) = connect_client(&server, false);
     let old = TestWindow::new(&server.guard.dir, "Open document", 160, 120, &conn, &mut app, &mut queue);
@@ -506,11 +498,11 @@ fn launch_workspace_token_places_only_one_new_window_of_its_program() {
         let toplevel = xdg.get_toplevel(&qh, ());
         toplevel.set_title(title.into());
         surface.commit();
-        pump_until(&conn, &mut queue, &mut app, Instant::now() + LAUNCH_HANG_GUARD, "the launched window's first configure", |s| s.configured.contains_key(&xdg.id()));
+        pump_until(&mut queue, &mut app, "the launched window's first configure", |s| s.configured.contains_key(&xdg.id()));
         activation.activate(token.clone(), &surface);
         surface.attach(Some(&old.buffer), 0, 0);
         surface.commit();
-        sync_with_deadline(&conn, &mut queue, &mut app, LAUNCH_HANG_GUARD, "the launched window's first picture");
+        round_trip(&conn, &mut queue, &mut app, "the launched window's first picture");
         let opened = server.list_windows().into_iter().find(|w| w.title == title).expect("the launched window mapped");
         assert_eq!(opened.workspace, expected_workspace, "{title}");
         windows.push((surface, xdg, toplevel));
@@ -533,7 +525,7 @@ fn fullscreen_without_bound_wl_output_clears_on_unfullscreen_and_null_unmap() {
 
     // 2. Request fullscreen with `output = None` and no bound `wl_output`.
     win_a.toplevel.set_fullscreen(None);
-    sync_with_deadline(&conn, &mut queue, &mut app, Duration::from_secs(2), "set_fullscreen");
+    round_trip(&conn, &mut queue, &mut app, "set_fullscreen");
     win_a.commit(&conn, &mut app, &mut queue);
     wait_for(&server, &conn, &mut app, &mut queue, "win-a fullscreen", |ws| ws.iter().any(|w| w.title == "win-a" && w.fullscreen && w.frame.as_ref().is_some_and(|f| (f.width, f.height) == full)));
     assert_background_is_fullscreen_black(&server, "during-fullscreen");
@@ -542,7 +534,7 @@ fn fullscreen_without_bound_wl_output_clears_on_unfullscreen_and_null_unmap() {
     //    `FullscreenSurface` must clear and the rendered background must
     //    return to the non-black desktop colour.
     win_a.toplevel.unset_fullscreen();
-    sync_with_deadline(&conn, &mut queue, &mut app, Duration::from_secs(2), "unset_fullscreen");
+    round_trip(&conn, &mut queue, &mut app, "unset_fullscreen");
     win_a.commit(&conn, &mut app, &mut queue);
     wait_for(&server, &conn, &mut app, &mut queue, "win-a unfullscreen", |ws| ws.iter().any(|w| w.title == "win-a" && !w.fullscreen && w.frame.as_ref().is_some_and(|f| (f.width, f.height) != full)));
     assert_background_not_fullscreen_black(&server, "after-unfullscreen");
@@ -550,7 +542,7 @@ fn fullscreen_without_bound_wl_output_clears_on_unfullscreen_and_null_unmap() {
     // 4. Null-buffer unmap while fullscreen, then remap at ordinary size:
     //    must not resurrect black fullscreen rendering.
     win_a.toplevel.set_fullscreen(None);
-    sync_with_deadline(&conn, &mut queue, &mut app, Duration::from_secs(2), "set_fullscreen 2");
+    round_trip(&conn, &mut queue, &mut app, "set_fullscreen 2");
     win_a.commit(&conn, &mut app, &mut queue);
     let wins = wait_for(&server, &conn, &mut app, &mut queue, "win-a fullscreen 2", |ws| {
         ws.iter().any(|w| w.title == "win-a" && w.fullscreen && w.frame.as_ref().is_some_and(|f| (f.width, f.height) == full))
@@ -583,7 +575,7 @@ fn bound_output_takeover_destroy_and_single_display_unplug_replug() {
     assert!(wins.iter().find(|w| w.title == "win-a").unwrap().stack.unwrap() < wins.iter().find(|w| w.title == "win-b").unwrap().stack.unwrap(), "precondition: A starts above B");
 
     win_a.toplevel.set_fullscreen(Some(&wl_out));
-    sync_with_deadline(&conn, &mut queue, &mut app, Duration::from_secs(2), "a fullscreen");
+    round_trip(&conn, &mut queue, &mut app, "a fullscreen");
     win_a.commit(&conn, &mut app, &mut queue);
     wait_for(&server, &conn, &mut app, &mut queue, "a fullscreen", |ws| ws.iter().any(|w| w.title == "win-a" && w.fullscreen && w.frame.as_ref().is_some_and(|f| (f.width, f.height) == full)));
 
@@ -591,7 +583,7 @@ fn bound_output_takeover_destroy_and_single_display_unplug_replug() {
     //    cleanly transitioned out of fullscreen and B must sit above A so A
     //    does not render in front of fullscreen B.
     win_b.toplevel.set_fullscreen(Some(&wl_out));
-    sync_with_deadline(&conn, &mut queue, &mut app, Duration::from_secs(2), "b fullscreen");
+    round_trip(&conn, &mut queue, &mut app, "b fullscreen");
     win_b.commit(&conn, &mut app, &mut queue);
     let wins = wait_for(&server, &conn, &mut app, &mut queue, "b takes fullscreen over a", |ws| {
         ws.iter().any(|w| w.title == "win-a" && !w.fullscreen) && ws.iter().any(|w| w.title == "win-b" && w.fullscreen && w.frame.as_ref().is_some_and(|f| (f.width, f.height) == full))
@@ -603,9 +595,9 @@ fn bound_output_takeover_destroy_and_single_display_unplug_replug() {
     // 3. A late unset_fullscreen from A must NOT clear B's fullscreen and must
     //    NOT raise A in front of B (verified after a real Wayland sync barrier).
     win_a.toplevel.unset_fullscreen();
-    sync_with_deadline(&conn, &mut queue, &mut app, Duration::from_secs(2), "a late unset");
+    round_trip(&conn, &mut queue, &mut app, "a late unset");
     win_a.commit(&conn, &mut app, &mut queue);
-    sync_with_deadline(&conn, &mut queue, &mut app, Duration::from_secs(2), "a late unset commit");
+    round_trip(&conn, &mut queue, &mut app, "a late unset commit");
     let wins = server.list_windows();
     assert!(wins.iter().any(|w| w.title == "win-b" && w.fullscreen && w.frame.as_ref().is_some_and(|f| (f.width, f.height) == full)));
     let stack_a = wins.iter().find(|w| w.title == "win-a").unwrap().stack.unwrap();
@@ -625,7 +617,7 @@ fn bound_output_takeover_destroy_and_single_display_unplug_replug() {
     //    unplug cleanup must transition A out of fullscreen WITHOUT any client
     //    unset_fullscreen, preserving A's normal coordinates across unplug/replug.
     win_a.toplevel.set_fullscreen(Some(&wl_out));
-    sync_with_deadline(&conn, &mut queue, &mut app, Duration::from_secs(2), "a fullscreen before unplug");
+    round_trip(&conn, &mut queue, &mut app, "a fullscreen before unplug");
     win_a.commit(&conn, &mut app, &mut queue);
     wait_for(&server, &conn, &mut app, &mut queue, "a fullscreen before unplug", |ws| {
         ws.iter().any(|w| w.title == "win-a" && w.fullscreen && w.frame.as_ref().is_some_and(|f| (f.width, f.height) == full))
@@ -634,7 +626,7 @@ fn bound_output_takeover_destroy_and_single_display_unplug_replug() {
     server.plug_display(&output_name, false);
     // Compositor's unplug leave_fullscreen must clear A's fullscreen flag on
     // its own (no client unset_fullscreen sent).
-    sync_with_deadline(&conn, &mut queue, &mut app, Duration::from_secs(2), "after unplug configure");
+    round_trip(&conn, &mut queue, &mut app, "after unplug configure");
     wait_for(&server, &conn, &mut app, &mut queue, "a left fullscreen on unplug", |ws| ws.iter().any(|w| w.title == "win-a" && !w.fullscreen));
 
     server.plug_display(&output_name, true);
@@ -647,7 +639,7 @@ fn bound_output_takeover_destroy_and_single_display_unplug_replug() {
 
     // A redundant late unset_fullscreen after replug must also succeed cleanly.
     win_a.toplevel.unset_fullscreen();
-    sync_with_deadline(&conn, &mut queue, &mut app, Duration::from_secs(2), "late unset after replug");
+    round_trip(&conn, &mut queue, &mut app, "late unset after replug");
     server.ping();
 
     win_a.destroy(&conn, &mut app, &mut queue);

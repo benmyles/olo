@@ -119,6 +119,8 @@ pub struct TextField {
     /// When true on a multi-line field, plain Up and Down propagate when the
     /// field is empty (so a message bar can step into its history on Up).
     pass_empty_up_down: bool,
+    /// The window handles Paste for this field.
+    window_handles_paste: bool,
     /// A multi-line field's paragraphs as drawn, the line height, and how
     /// far its text is scrolled up (it keeps the caret in view).
     paragraphs: RefCell<Vec<WrappedLine>>,
@@ -192,6 +194,7 @@ impl TextField {
             enter_sends: false,
             keeps_enter: false,
             pass_empty_up_down: false,
+            window_handles_paste: false,
             paragraphs: RefCell::new(Vec::new()),
             line_height: Cell::new(px(style::PLAIN_SIZE * style::LINE_HEIGHT)),
             scroll: Cell::new(px(0.0)),
@@ -245,6 +248,13 @@ impl TextField {
     /// list or page shortcuts.
     pub fn pass_empty_up_down(mut self) -> Self {
         self.pass_empty_up_down = true;
+        self
+    }
+
+    /// Send Paste to the window from both the keyboard and the field's
+    /// menu. The window chooses how to handle text and attachments.
+    pub fn window_handles_paste(mut self) -> Self {
+        self.window_handles_paste = true;
         self
     }
 
@@ -677,8 +687,13 @@ impl TextField {
         }
     }
 
-    fn paste(&mut self, cx: &mut Cx<Self>) {
+    /// Return false when the window handles ⌘V.
+    fn paste(&mut self, cx: &mut Cx<Self>) -> bool {
+        if self.window_handles_paste {
+            return false;
+        }
         self.paste_text(cx);
+        true
     }
 
     /// Puts the selection on the clipboard (the app's own Copy: a menu's
@@ -859,7 +874,7 @@ impl TextField {
             .enabled(copyable)
             .keys("⌘C")
             .item("Paste", "paste")
-            .enabled(self.enabled && clipboard::has_text())
+            .enabled(self.enabled && (clipboard::has_text() || (self.window_handles_paste && !clipboard::types().is_empty())))
             .keys("⌘V")
             .separator()
             .item("Select All", "select-all")
@@ -871,6 +886,9 @@ impl TextField {
                 f.replace(f.selected.clone(), "", cx);
             }
             "copy" if !f.selected.is_empty() && !f.password => clipboard::write(ClipboardItem::new_string(f.text[f.selected.clone()].to_string())),
+            "paste" if f.window_handles_paste => {
+                cx.command("paste");
+            }
             "paste" => f.paste_text(cx),
             "select-all" => f.set_selection(0..f.text.len(), cx),
             _ => {}
@@ -898,12 +916,11 @@ impl TextField {
         }
     }
 
-    fn index_at(&self, at: olo_interface::Point<Pixels>) -> usize {
+    fn index_at(&self, at: olo_interface::Point<Pixels>, cx: &Cx<Self>) -> usize {
         if self.multiline {
-            return match self.drawn.get() {
-                Some(drawn) => self.from_shown(self.shown_index_at(point(at.x - drawn.origin.x, at.y - drawn.origin.y + self.scroll.get()))),
-                None => 0,
-            };
+            // The scroll view moves the drawing without repainting it.
+            let local = at - cx.listener_bounds().origin;
+            return self.from_shown(self.shown_index_at(point(local.x, local.y + self.scroll.get())));
         }
         match (self.line.borrow().as_ref(), self.drawn.get()) {
             (Some(line), Some(drawn)) => self.from_shown(line.closest_index_for_x(at.x - drawn.origin.x)),
@@ -919,7 +936,7 @@ impl TextField {
         cx.stop_propagation();
         cx.focus();
         self.selecting = true;
-        let at = self.index_at(event.position);
+        let at = self.index_at(event.position, cx);
         if event.click_count >= 2 {
             // A word (or, a third time, everything).
             if event.click_count >= 3 {
@@ -946,7 +963,7 @@ impl TextField {
 
     fn on_mouse_move(&mut self, event: &MouseMoveEvent, cx: &mut Cx<Self>) {
         if self.selecting {
-            self.select_to(self.index_at(event.position), cx);
+            self.select_to(self.index_at(event.position, cx), cx);
         }
     }
 
@@ -1017,7 +1034,11 @@ impl TextField {
             "shift-end" => self.select_end(cx),
             "ctrl-c" => self.copy(),
             "ctrl-x" => self.cut(cx),
-            "ctrl-v" => self.paste(cx),
+            "ctrl-v" => {
+                if !self.paste(cx) {
+                    return;
+                }
+            }
             "ctrl-z" => self.undo(cx),
             "ctrl-shift-z" | "ctrl-y" => self.redo(cx),
             "enter" => {

@@ -419,15 +419,94 @@ pub fn finding_unasked() -> bool {
     *ON.get_or_init(|| std::env::var_os("OLO_WORDS_UNSEEN").is_some_and(|p| !p.is_empty()))
 }
 
+/// Whether the headless layout lint is looking at the words in its reviews.
+pub fn auditing() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("OLO_LINT_WORDS").is_some_and(|v| !v.is_empty()))
+}
+
 /// Whether anything watches the words (`OLO_WORDS_SEEN`,
 /// `OLO_WORDS_UNSEEN`): one load, as nearly always nothing does.
 #[inline]
 fn watched() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| recording() || finding_unasked())
+    *ON.get_or_init(|| recording() || finding_unasked() || auditing())
 }
 
 static SAID: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+static RESOLVED: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+static MISSING: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+
+fn remember_resolved(text: &str) {
+    if watched() && auditing() {
+        remember(&RESOLVED, text);
+    }
+}
+
+fn remember(set: &OnceLock<Mutex<HashSet<String>>>, text: &str) {
+    let mut known = set.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner());
+    if known.len() >= 16_384 {
+        known.clear();
+    }
+    known.insert(text.to_owned());
+}
+
+fn remembered(set: &OnceLock<Mutex<HashSet<String>>>, text: &str) -> bool {
+    set.get().is_some_and(|known| known.lock().unwrap_or_else(|e| e.into_inner()).contains(text))
+}
+
+/// Evidence about visible words in a translated test window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Audit {
+    /// The English source has an unused or missing translation.
+    English,
+    /// No lookup accounts for this text. It can be app copy or fixture data.
+    Unchecked,
+}
+
+pub fn audit(text: &str) -> Option<Audit> {
+    if !auditing() || remembered(&RESOLVED, text) {
+        return None;
+    }
+    let catalog = NOW.read().unwrap_or_else(|e| e.into_inner()).clone()?;
+    // Adjacent facts use a middle dot. Look at each clause as well as the
+    // whole so an untranslated forecast can still be found in a line of facts.
+    let starts_with_path = |line: &str| line.starts_with('/') || line.starts_with("~/");
+    let check = |line: &str| {
+        // A template such as "{}% CPU" can take a leading path as part of
+        // its argument and match a status line that is already translated.
+        if starts_with_path(line) || remembered(&RESOLVED, line) {
+            None
+        } else if remembered(&MISSING, line) {
+            Some(Audit::English)
+        } else if let Some(said) = catalog.retell(line) {
+            (said != line).then_some(Audit::English)
+        } else if english().contains(&line) {
+            Some(Audit::English)
+        } else if audit_data(line) {
+            None
+        } else {
+            Some(Audit::Unchecked)
+        }
+    };
+    let whole = check(text);
+    if whole == Some(Audit::Unchecked) || starts_with_path(text) { text.split(" · ").filter_map(check).max_by_key(|audit| *audit == Audit::English) } else { whole }
+}
+
+fn audit_data(text: &str) -> bool {
+    if text.starts_with('~') || text.contains("://") || text.chars().filter(|c| c.is_alphabetic()).take(2).count() < 2 {
+        return true;
+    }
+    // Measurements are data. Leave other suffixes for review, including
+    // count nouns with no catalog entry yet.
+    let mut parts = text.split_whitespace();
+    let number = parts.next().unwrap_or_default();
+    let unit = parts.next().unwrap_or_default();
+    !number.is_empty() && parts.next().is_none()
+        && number.chars().any(|c| c.is_ascii_digit())
+        && number.chars().all(|c| c.is_ascii_digit() || "+-.,:%°/−".contains(c))
+        && matches!(unit, "°C" | "°F" | "hPa" | "in" | "inHg" | "kHz" | "km" | "km/h" | "kPa" | "kW" | "m" | "m/s" | "MiB" | "mm" | "mm/h" | "mph" | "ms" | "GB" | "GiB" | "Hz" | "MB" | "MHz" | "px" | "pt" | "W" | "%")
+}
 
 /// `text`, handed back by the layer (`finding_unasked`).
 #[inline]
@@ -481,16 +560,22 @@ pub fn menu_path(path: &[&'static str]) -> String {
 /// `text` (as the code writes it, in English) in the language chosen:
 /// itself in English, and where the language has no word for it.
 pub fn tr(text: &'static str) -> &'static str {
-    let out = if TRANSLATING.load(Ordering::Acquire) {
+    let translated = if TRANSLATING.load(Ordering::Acquire) {
         let now = NOW.read().unwrap_or_else(|e| e.into_inner());
-        now.as_ref().and_then(|c| c.words.get(text)).map(|e| e.text).filter(|t| !t.is_empty()).unwrap_or(text)
+        now.as_ref().and_then(|c| c.words.get(text)).map(|e| e.text).filter(|t| !t.is_empty())
     } else {
-        text
+        None
     };
+    let out = translated.unwrap_or(text);
     // (One load when nothing watches, as before it was `seen`'s.)
     if watched() {
         seen(text);
         said(out);
+        if translated.is_some() {
+            remember_resolved(out);
+        } else if auditing() && TRANSLATING.load(Ordering::Acquire) {
+            remember(&MISSING, text);
+        }
     }
     out
 }
@@ -508,6 +593,9 @@ pub fn lookup(text: &str) -> Option<&'static str> {
     if watched() {
         note(text);
         said(out.unwrap_or(text));
+        if let Some(said) = out {
+            remember_resolved(said);
+        }
     }
     out
 }
@@ -518,6 +606,13 @@ pub fn lookup(text: &str) -> Option<&'static str> {
 pub fn fill(pattern: &str, parts: &[&dyn Display]) -> String {
     let out = fill_in(pattern, parts);
     said(&out);
+    if watched() && auditing() {
+        if remembered(&RESOLVED, pattern) {
+            remember(&RESOLVED, &out);
+        } else if remembered(&MISSING, pattern) {
+            remember(&MISSING, &out);
+        }
+    }
     out
 }
 
@@ -595,6 +690,9 @@ pub fn of_said(text: &str) -> String {
             None => {}
         }
     }
+    if let Some(out) = &found {
+        remember_resolved(out);
+    }
     found.unwrap_or_else(|| text.to_owned())
 }
 
@@ -646,7 +744,11 @@ fn count_in(n: u64, one: &'static str, other: &'static str) -> String {
         .filter(|t| !t.is_empty())
         .or(Some(entry.text).filter(|t| !t.is_empty()));
     match pattern {
-        Some(pattern) => said(pattern),
+        Some(pattern) => {
+            let out = said(pattern);
+            remember_resolved(&out);
+            out
+        }
         None => said(if n == 1 { one } else { other }),
     }
 }
@@ -701,6 +803,31 @@ macro_rules! tr {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn audit_keeps_paths_and_translated_status_words() {
+        const CASE: &str = "OLO_WORDS_TEST_PATH_STATUS";
+        if std::env::var_os(CASE).is_none() {
+            let out = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "words::tests::audit_keeps_paths_and_translated_status_words", "--nocapture"])
+                .env(CASE, "1")
+                .env("OLO_LINT_WORDS", "1")
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+            return;
+        }
+        set("de");
+        let path = "/Studio/Website";
+        let cpu = crate::tr!("{}% CPU", 0);
+        assert_eq!(cpu, "0 % CPU");
+        let line = format!("{path} · {cpu}");
+        assert_eq!(audit(&line), None, "{line:?} was read as {:?}", of_said(&line));
+        for path in [path, "~/Studio/Website"] {
+            assert_eq!(audit(&format!("{path} · {cpu} · Stopped")), Some(Audit::English));
+        }
+        assert_eq!(audit("0% CPU"), Some(Audit::English));
+    }
 
     /// What a catalog costs a program that starts in its language
     /// (`cargo test --release -p olo-kit-base --lib what_a_catalog_costs
@@ -825,6 +952,9 @@ mod tests {
             };
             for (english, entry) in &words {
                 let wanted = parts(english);
+                if english.contains("{n}") {
+                    assert!(!entry.forms.is_empty(), "{}: “{english}” needs a named plural form", language.code);
+                }
                 // (By place, a translation may name its parts: {0} for the first {}.)
                 let own = |text: &str| {
                     let mut p = parts(text);

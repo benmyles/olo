@@ -4,9 +4,9 @@
 //! answers sudo with it, so Touch ID can't stand in for it).
 
 use olo_kit::{
-    Child, ClickEvent, Cx, Element, FocusHandle, FontWeight, InteractiveElement as _, IntoElement as _, KeyDownEvent, Menu, ParentElement as _, Styled as _, View, WindowHandle, WindowOptions, div,
-    metrics as m, px, style,
-    widgets::{self, AlertFrame, Button, Conversation, ConversationField, MenuField, TextField, TextFieldEvent, button_row, paragraph, paragraph_height, text_field},
+    Child, ClickEvent, Cx, Element, FocusHandle, InteractiveElement as _, IntoElement as _, KeyDownEvent, Menu, ParentElement as _, Styled as _, View, WindowHandle, WindowOptions, div, metrics as m,
+    px,
+    widgets::{self, AlertFrame, Button, Conversation, ConversationField, MenuField, TextControl, TextField, TextFieldEvent, button_row, paragraph, text_field},
 };
 use olo_protocol::{ClientError, ClockSettings, Request};
 use zeroize::Zeroize;
@@ -21,6 +21,10 @@ const TITLE: &str = "Approve Without Asking";
 const MESSAGE: &str = "While this is on, sudo in Terminal gets your password, and Passwords unlocks and lets op in, without asking you, for people and agents alike. Each is still shown in a quiet notification. It ends at its time, or when the screen locks.";
 /// Text column: the alert's width less its stripe, icon and margins.
 const COLUMN: f32 = WIDTH - widgets::ALERT_TEXT_X - m::WINDOW_INSET;
+
+fn approval_window() -> WindowOptions {
+    WindowOptions::alert(TITLE, WIDTH, 120.0)
+}
 
 /// "12 min", "3 h 5 min": what is left until `until` (seconds since the
 /// epoch).
@@ -74,20 +78,24 @@ pub struct Ask {
 impl Ask {
     /// Opens the window, `minutes` chosen.
     pub fn open(minutes: u32) -> WindowHandle<Ask> {
-        let h = height();
-        olo_kit::open_window(WindowOptions::alert(TITLE.to_owned(), WIDTH, h), move |cx| {
-            let field = text_field(cx, |f| f.name("Password").password(true));
-            cx.subscribe(&field, |a: &mut Ask, e: &TextFieldEvent, cx| match e {
-                TextFieldEvent::Entered => a.submit(cx),
-                _ => cx.invalidate(),
-            });
-            let mut conv = Conversation::default();
-            conv.ask("Password".into(), false);
-            let length = LENGTHS.iter().position(|l| l.2 == minutes).unwrap_or(1);
+        olo_kit::open_window(approval_window(), move |cx| {
+            let ask = Self::new(minutes, cx);
             cx.activate_window();
-            field.focus(cx);
-            Ask { length, conv, field, focus: FocusHandle::new() }
+            ask.field.focus(cx);
+            ask
         })
+    }
+
+    fn new(minutes: u32, cx: &mut Cx<Self>) -> Self {
+        let field = text_field(cx, |f| f.name("Password").password(true));
+        cx.subscribe(&field, |a: &mut Ask, e: &TextFieldEvent, cx| match e {
+            TextFieldEvent::Entered => a.submit(cx),
+            _ => cx.invalidate(),
+        });
+        let mut conv = Conversation::default();
+        conv.ask("Password".into(), false);
+        let length = LENGTHS.iter().position(|l| l.2 == minutes).unwrap_or(1);
+        Self { length, conv, field, focus: FocusHandle::new() }
     }
 
     fn can_submit(&self, cx: &Cx<Self>) -> bool {
@@ -172,8 +180,7 @@ impl View for Ask {
     }
 
     fn body(&mut self, cx: &mut Cx<Self>) -> Element {
-        let font = style::ui_font(FontWeight::NORMAL);
-        let divider = ["For:", "Password:"].iter().map(|l| style::text_width_app(l, style::PLAIN_SIZE, &font).ceil()).fold(0.0, f32::max) + m::LABEL_GAP;
+        let divider = TextControl::label_room("For:").max(TextControl::label_room("Password:"));
         let names: Vec<olo_kit::SharedString> = LENGTHS.iter().map(|l| l.1.into()).collect();
         let form = div()
             .flex()
@@ -186,7 +193,7 @@ impl View for Ask {
         // whatever was last clicked.)
         self.focus.focus_if_none(cx);
         div()
-            .size_full()
+            .w_full()
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|a: &mut Self, e: &KeyDownEvent, cx| {
                 if e.keystroke.modifiers.modified() {
@@ -200,30 +207,51 @@ impl View for Ask {
                 cx.stop_propagation();
             }))
             .child(
-                AlertFrame::new(ICON).child(widgets::alert_title(TITLE)).child(div().h(px(m::TIGHT))).child(paragraph(MESSAGE)).child(div().h(px(m::SPACING))).child(form).child(div().flex_1()).child(
-                    button_row()
-                        .child(Button::new("Cancel").on_click(cx.msg_with(|_: &ClickEvent| Msg::Cancel)))
-                        .child(Button::new("Turn On").default(true).enabled(can).on_click(cx.msg_with(|_: &ClickEvent| Msg::Submit))),
-                ),
+                AlertFrame::new(ICON)
+                    .child(widgets::alert_title(TITLE))
+                    .child(div().h(px(m::TIGHT)))
+                    .child(paragraph(MESSAGE))
+                    .child(div().h(px(m::SPACING)))
+                    .child(form)
+                    .child(div().h(px(m::SPACING)).flex_shrink_0())
+                    .child(
+                        button_row()
+                            .child(Button::new("Cancel").on_click(cx.msg_with(|_: &ClickEvent| Msg::Cancel)))
+                            .child(Button::new("Turn On").default(true).enabled(can).on_click(cx.msg_with(|_: &ClickEvent| Msg::Submit))),
+                    ),
             )
             .into_any_element()
     }
 }
 
-/// The window's height for its message.
-fn height() -> f32 {
-    let fixed = 2.0 * m::WINDOW_INSET + m::LABEL_ROW + m::TIGHT + 3.0 * m::SPACING + 3.0 * m::CONTROL_HEIGHT + m::LABEL_ROW;
-    (fixed + paragraph_height(MESSAGE, COLUMN)).ceil()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use olo_kit::lint::{Lint, assert_clean};
 
     #[test]
     fn lengths_are_what_app_server_takes() {
         for (_, _, minutes) in LENGTHS {
             assert!((5..=24 * 60).contains(&minutes));
+        }
+    }
+
+    #[test]
+    fn ui_lint_long_pam_messages() {
+        let mut lint = Lint::new();
+        for (kind, error, info, prompt) in [
+            ("error", "The password service could not reach the directory server. Connect to the office network and try again when the account directory is available.", "", "Password:"),
+            ("note", "", "Password approval is available only while this desktop stays unlocked. Choose how long to keep it on and enter your password to continue.", "Password:"),
+            ("prompt", "", "", "Enter the password you use to unlock this desktop before approving Terminal and Passwords requests without asking:"),
+        ] {
+            let findings = lint.window(&approval_window(), move |cx| {
+                let mut ask = Ask::new(15, cx);
+                ask.conv.ask(prompt.into(), false);
+                ask.conv.error = error.into();
+                ask.conv.info = info.into();
+                ask
+            });
+            assert_clean(kind, &findings);
         }
     }
 }

@@ -55,6 +55,11 @@ What Olo changed, so far (see "Every frame on time" in
   cycle, and a test session's app_server stopped there); the DRM
   surfaces' `commit_pending` takes the state then the pending lock, as
   everything else does, and `vrr_supported` reads its lock once.
+- Atomic DRM surfaces acquire `state`, `used_planes`, `pending` and
+  `prop_mapping` in that order wherever they need more than one.
+  Upstream's `page_flip` took `state` last, so Olo's dev app_server
+  panicked on its first flip after a modeset. Upstream's `clear_plane`
+  and `clear_state` also took `prop_mapping` too early.
 - A GPU plugged in on another seat isn't this seat's: `UdevBackend`
   passes on a device added only when its `ID_SEAT` is the backend's, as
   it already chose the GPUs it starts with (upstream offered every new

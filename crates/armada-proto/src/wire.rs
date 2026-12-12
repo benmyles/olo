@@ -8,7 +8,7 @@ use crate::{
     events::{
         AgyAuthStatus, AgyLoginSession, ArmadaEvent, BoardEntry, BoardSection, EventKind, InboxItem, JobRecord, MessageEnvelope, PinInfo, PoolAccountInfo, PoolStatus, PresenceEntry,
         ProviderConfigInfo, QueuedNotification, RemoteScreenInfo, SendReceipt, SlotInfo, LockInfo, UserIdentity, UserProfile, VaultFieldPayload, VaultItemDetail, VaultItemSummary,
-        VaultSecretValue, VaultSnapshot,
+        VaultSecretValue, VaultShare, VaultSnapshot,
     },
     state::{AgentView, UsageStats, WaitState},
     types::{AgentManifest, CliKind, Effort, TreeManifest},
@@ -98,6 +98,9 @@ pub struct DirEntryInfo {
 /// Daemon status & hold info.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DaemonStatus {
+    /// The highest wire level this host understands. Older hosts omit it.
+    #[serde(default)]
+    pub wire: u32,
     pub version: String,
     pub protocol_version: u32,
     pub pid: u32,
@@ -849,6 +852,32 @@ pub const PTY_COPY_MOST: usize = 8 << 20;
 /// How long a program's copy is kept for a person's app to take: a minute.
 pub const PTY_COPY_KEPT: std::time::Duration = std::time::Duration::from_secs(60);
 
+/// An unshared import has its own request method so an older daemon refuses it.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VaultPrivateImport {
+    pub tree_id: String,
+    pub title: String,
+    pub category: String,
+    pub url: Option<String>,
+    pub username: Option<String>,
+    pub source_op_ref: Option<String>,
+    pub fields: Vec<VaultFieldPayload>,
+}
+
+impl VaultPrivateImport {
+    pub fn request(self, shared: bool) -> Request {
+        if !shared {
+            return Request::VaultImportPrivate(self);
+        }
+        self.with_share(VaultShare::On)
+    }
+
+    pub fn with_share(self, share: VaultShare) -> Request {
+        let Self { tree_id, title, category, url, username, source_op_ref, fields } = self;
+        Request::VaultImport { tree_id, title, category, url, username, source_op_ref, fields, share }
+    }
+}
+
 /// RPC request frame (`olo-armada` / `oa` → `olo-armadad`).
 #[allow(clippy::large_enum_variant)]
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -1207,6 +1236,9 @@ pub enum Request {
         keep_going_message: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         model: Option<String>,
+        /// An effort name for the next start, or "default" to remove the override.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        effort: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         allow_token_pool: Option<bool>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1941,11 +1973,10 @@ pub enum Request {
         login_id: String,
     },
 
-    // --- A project's Vault: what every agent of the project can read and use ---
+    // --- A project's Vault and the items its agents can use ---
     VaultList {
         tree_id: String,
-        /// (An older sender's: the Vault had a lead's view and each agent's. Read, and
-        /// passed over: every agent of the project has the whole of it.)
+        /// Kept for older clients. The daemon identifies the agent by its socket.
         #[serde(default)]
         agent_handle: Option<String>,
         /// Asked by `oa vault list` in a person's shell: what the update that shared the
@@ -1966,11 +1997,24 @@ pub enum Request {
         #[serde(default)]
         source_op_ref: Option<String>,
         fields: Vec<VaultFieldPayload>,
+        #[serde(default)]
+        share: VaultShare,
     },
+    VaultImportPrivate(VaultPrivateImport),
     VaultRemove {
         tree_id: String,
         item_id: String,
     },
+    VaultRemoveMany {
+        tree_id: String,
+        item_ids: Vec<String>,
+    },
+    VaultShare {
+        tree_id: String,
+        item_ids: Vec<String>,
+        share: VaultShare,
+    },
+    VaultActivate,
     /// (An older sender's, from when an item was shared with one agent at a time: answered
     /// in words, `vault_shares_gone`, every new daemon's Vault being every agent's. Its
     /// fields stay, so that it is read, and answered, rather than refused unread.)
@@ -2097,7 +2141,18 @@ pub struct RpcEnvelope {
 /// `vault_client_too_old`). 3: it knows Activity's People items
 /// ([`crate::activity::ActivityKind::People`]): one below it is sent none (it would list
 /// each as an item it can't say, and count them).
-pub const WIRE_LEVEL: u32 = 3;
+/// Level 4 can read Persistent and Ultra in an agent list, manifest or push.
+pub const WIRE_LEVEL: u32 = 4;
+
+pub const ASTRA_EFFORTS_WIRE: u32 = 4;
+
+// The old enum rejects the whole reply on an unknown effort. Change only
+// the outgoing copy. The stored entry and the running agent keep their level.
+fn legacy_effort(level: &mut Option<Effort>) {
+    if matches!(level, Some(Effort::Persistent | Effort::Ultra)) {
+        *level = Some(Effort::Max);
+    }
+}
 
 /// The least level of the wire Activity's People items are sent to.
 pub const PEOPLE_ITEMS_WIRE: u32 = 3;
@@ -2303,6 +2358,31 @@ impl RpcReply {
         {
             events.retain(|e| e.kind.read_by_every_build());
         }
+        if level < ASTRA_EFFORTS_WIRE {
+            match self.data.as_mut() {
+                Some(ResponseData::WhoAmI { agent: Some(a), .. } | ResponseData::Agent(a)) => legacy_effort(&mut a.effort),
+                Some(ResponseData::Agents(agents)) => {
+                    for a in agents {
+                        legacy_effort(&mut a.effort);
+                    }
+                }
+                Some(ResponseData::Events { standing_boxes, waiting_for_lead, .. }) => {
+                    for a in standing_boxes.iter_mut().chain(waiting_for_lead) {
+                        legacy_effort(&mut a.effort);
+                    }
+                }
+                Some(ResponseData::TreeManifest(tree)) => {
+                    for a in &mut tree.agents {
+                        legacy_effort(&mut a.effort);
+                    }
+                    for template in &mut tree.templates {
+                        legacy_effort(&mut template.effort);
+                    }
+                }
+                Some(ResponseData::Verb(result)) => legacy_effort(&mut result.effective_effort),
+                _ => {}
+            }
+        }
         self
     }
 
@@ -2452,6 +2532,16 @@ pub enum ServerPush {
 }
 
 impl ServerPush {
+    /// A presence connection names its reader. Raw subscriptions predate wire levels.
+    pub fn for_wire(mut self, level: u32) -> Self {
+        if level < ASTRA_EFFORTS_WIRE
+            && let Self::AgentUpdated(agent) = &mut self
+        {
+            legacy_effort(&mut agent.effort);
+        }
+        self
+    }
+
     /// Serializes this push as one JSON line. When `compact_pty` is true, `PtyOutput`
     /// sends its bytes as a standard base64 string (about 4N/3 bytes plus fixed fields)
     /// instead of a JSON array of numbers. Legacy apps and raw `SUBSCRIBE_PUSH` streams

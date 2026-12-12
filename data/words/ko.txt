@@ -367,6 +367,9 @@ SSH 키 1개
 5 years
 5년
 
+5-hour
+5시간
+
 512 MB a screen
 화면당 512 MB
 
@@ -943,6 +946,9 @@ Add an account in Preferences
 Add an account to the pool
 풀에 계정을 추가하세요
 
+Add items for yourself or share them with this project’s agents.
+항목을 추가하고 프로젝트 에이전트와 공유할지 선택하세요.
+
 Add lunch tomorrow at noon
 내일 정오에 점심 일정 추가
 
@@ -1011,6 +1017,9 @@ Adjust Size
 
 Adjust Size…
 크기 조절…
+
+Admin SSH Key for This Computer
+이 컴퓨터 관리자 SSH 키
 
 Admin SSH Key for {}
 {} 관리자 SSH 키
@@ -1087,8 +1096,14 @@ Agent Screen “{}” is waiting for a code
 Agent Screens
 에이전트 화면
 
+Agent Screens Aren’t Set Up on This Computer
+이 컴퓨터에 에이전트 화면이 설정되지 않음
+
 Agent Screens Aren’t Set Up on {}
 {}에 에이전트 화면이 설정되지 않음
+
+Agent Screens can use items shared with their project.
+에이전트 화면은 프로젝트와 공유된 항목을 사용할 수 있습니다.
 
 Agent Screens waiting for running screens to stop: {}. Running screens were not interrupted.
 에이전트 화면이 실행 중인 화면이 멈추기를 기다립니다: {}. 실행 중인 화면은 중단되지 않았습니다.
@@ -1293,6 +1308,9 @@ Allow NVIDIA Fallback on Battery
 
 Allow Once
 한 번 허용
+
+Allow Realtime
+실시간 처리 허용
 
 Allow Sleep
 잠자기 허용
@@ -1852,6 +1870,15 @@ Armada가 파일을 따로 둘 수 없었습니다: 그 폴더에 쓸 권한이 
 Armada couldn’t put the file aside: the system wouldn’t move it.
 Armada가 파일을 따로 둘 수 없었습니다: 시스템이 옮기지 않았습니다.
 
+Armada couldn’t verify the shortcut for Codex’s rate-limit menu. Choose an option in the terminal.
+Armada가 Codex의 사용 한도 메뉴 단축키를 확인하지 못했습니다. 터미널에서 옵션을 선택하세요.
+
+Armada elevation: This run couldn’t be verified. Restart the agent and try again.
+Armada에서 이 실행을 확인할 수 없습니다. 에이전트를 다시 시작한 후 다시 시도하세요.
+
+Armada kept the model at Codex’s rate-limit menu.
+Armada가 Codex의 사용 한도 메뉴에서 현재 모델을 유지했습니다.
+
 Armada may not write in its folder.
 Armada에게 그 폴더에 쓸 권한이 없습니다.
 
@@ -1860,6 +1887,12 @@ Armada가 읽지 못한 설정을 {}(으)로 따로 두었고 지금부터 설�
 
 Armada renames the file it can’t read to {}, beside it, and saves its settings from now on: This Computer and what you’ve changed since it started. Rename the file back to use it again.
 Armada는 읽을 수 없는 파일의 이름을 같은 위치에서 {}(으)로 바꾸고 지금부터 설정을 저장합니다: 이 컴퓨터와 시작한 뒤 바꾼 내용입니다. 파일을 다시 쓰려면 이름을 원래대로 바꾸세요.
+
+Armada stops any remaining olo-agent-armada processes and deletes the account and /home/olo-agent-armada. It also removes the Vault service, its account and its data.
+Armada가 남은 olo-agent-armada 프로세스를 모두 종료하고 계정과 /home/olo-agent-armada를 삭제합니다. 금고 서비스와 해당 계정 및 데이터도 제거합니다.
+
+Armada will move the Vault. Backups made before the move may still contain the old key.
+Armada가 금고를 옮깁니다. 이전 백업에는 기존 키가 남아 있을 수 있습니다.
 
 Arranging
 배치
@@ -1872,6 +1905,9 @@ BeOS R5 아이콘처럼 8비트 단색 면에 검은 테두리를 씁니다.
 
 As Board
 보드로 보기
+
+As It Should Be ({})
+정상 ({})
 
 As List
 목록으로 보기
@@ -2113,6 +2149,27 @@ At the start
 At the time it's due
 마감 시간에
 
+At this density, text is hinted so its stems and baseline fall on whole pixels, crisp without colour fringes.
+이 픽셀 밀도에서는, 힌팅을 적용해 글자의 획과 기준선을 픽셀 경계에 맞춥니다. 색 번짐 없이 글자가 선명해집니다.
+
+At {} pixels per inch, each pixel's red, green and blue stripes are drawn separately, as ClearType does: a third of a pixel's sharpness across.
+인치당 {}픽셀에서는 ClearType과 같이 픽셀의 빨강, 초록, 파랑 줄무늬를 따로 그립니다. 가로 방향으로 3분의 1픽셀까지 세밀하게 그릴 수 있습니다.
+
+At {} pixels per inch, pixels are too small to see: text is drawn exactly as designed, as macOS does on Retina displays.
+인치당 {}픽셀에서는 개별 픽셀이 눈에 띄지 않을 만큼 작습니다. macOS의 Retina 디스플레이처럼 글자를 설계한 모양 그대로 그립니다.
+
+At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels, crisp without colour fringes.
+인치당 {}픽셀에서는, 힌팅을 적용해 글자의 획과 기준선을 픽셀 경계에 맞춥니다. 색 번짐 없이 글자가 선명해집니다.
+
+At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels; not drawn per stripe, as it's turned so its stripes run down.
+인치당 {}픽셀에서는, 힌팅을 적용해 글자의 획과 기준선을 픽셀 경계에 맞춥니다. 회전으로 색 줄무늬가 세로 방향이 되어 따로 그리지 않습니다.
+
+At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels; not drawn per stripe, as its pixels have no stripes to draw with.
+인치당 {}픽셀에서는, 힌팅을 적용해 글자의 획과 기준선을 픽셀 경계에 맞춥니다. 픽셀에 색 줄무늬가 없어 줄무늬별로 그리지 않습니다.
+
+At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels; not drawn per stripe, as the order of its colour stripes isn't known.
+인치당 {}픽셀에서는, 힌팅을 적용해 글자의 획과 기준선을 픽셀 경계에 맞춥니다. 색 줄무늬의 순서를 알 수 없어 따로 그리지 않습니다.
+
 At {}. Give it the code from {}?
 위치: {0}. {1}에서 받은 코드를 전달할까요?
 
@@ -2163,6 +2220,9 @@ Authenticate
 
 Authentication
 인증
+
+Authentication Required
+인증이 필요합니다
 
 Authentication:
 인증:
@@ -2662,6 +2722,9 @@ Builds go on without the cache until it starts.
 Built from source
 소스에서 빌드됨
 
+Built in:
+내장:
+
 Built incrementally
 증분 빌드
 
@@ -2871,6 +2934,12 @@ other: 작업 {n}개를 취소했습니다.
 
 Cannot download olo-armadad on this host
 이 호스트에서 olo-armadad를 내려받을 수 없습니다
+
+Can’t Reach Olo Agent Armada on This Computer
+이 컴퓨터의 Olo Agent Armada에 연결할 수 없음
+
+Can’t Reach Screens on This Computer
+이 컴퓨터의 화면에 연결할 수 없음
 
 Can’t Reach {}
 {}에 연결할 수 없음
@@ -3085,6 +3154,9 @@ Checking for updates…
 Checking out {} of {} files
 파일 {1}개 중 {0}개 체크아웃 중
 
+Checking programs, services, devices and Olo settings.
+프로그램, 서비스, 기기, Olo 설정을 확인하는 중입니다.
+
 Checking sudo on {}…
 {}에서 sudo 확인 중…
 
@@ -3181,6 +3253,9 @@ Choose a key that root accepts there. If none works, add your public key to /roo
 Choose a network to join it.
 연결할 네트워크를 선택하세요.
 
+Choose a password from this project’s Vault.
+이 프로젝트의 금고에서 암호를 선택하세요.
+
 Choose a port to open it, or a forward to stop or keep it.
 포트를 선택하면 열 수 있고, 포워딩을 선택하면 중지하거나 유지할 수 있습니다.
 
@@ -3192,6 +3267,9 @@ Choose a to-do to see its details.
 
 Choose a widget to change it, or add one.
 변경할 위젯을 선택하거나 새 위젯을 추가하세요.
+
+Choose an admin SSH account to set up the Vault.
+금고를 설정할 관리자 SSH 계정을 선택하세요.
 
 Choose an agent from the list on the left, or launch the project’s lead to get started.
 왼쪽 목록에서 에이전트를 선택하거나, 프로젝트의 리드를 실행해 시작하세요.
@@ -3232,6 +3310,9 @@ Chosen by someone
 Chosen for the whole computer and kept across restarts. It’s the computer’s, not this account’s, so choosing asks for an administrator’s password.
 컴퓨터 전체에 적용되며 재시작 후에도 유지됩니다. 이 계정만의 설정이 아니므로 변경하려면 관리자 암호가 필요합니다.
 
+Chosen in Preferences.
+환경설정에서 선택했습니다.
+
 Chosen or Not
 선택 여부 무관
 
@@ -3240,6 +3321,9 @@ dnf 외부에서 선택됨
 
 Chosen: {} takes it up at its next start.
 선택됨: {}은(는) 다음 시작 시 이 대화를 이어갑니다.
+
+Chrome Olo Starts
+Olo가 실행하는 Chrome
 
 Chrome and Slack
 Chrome 및 Slack
@@ -3538,6 +3622,12 @@ Codex
 Codex’s own review decides its commands; Auto Approve answers only a box Codex itself shows.
 명령은 Codex 자체 검토가 결정합니다. 자동 승인은 Codex가 직접 표시하는 상자에만 응답합니다.
 
+Codex’s rate-limit menu has changed. Choose an option in the terminal.
+Codex의 사용 한도 메뉴가 변경되었습니다. 터미널에서 옵션을 선택하세요.
+
+Codex’s rate-limit menu stayed open. Choose an option in the terminal.
+Codex의 사용 한도 메뉴가 계속 열려 있습니다. 터미널에서 옵션을 선택하세요.
+
 Coding Agents
 코딩 에이전트
 
@@ -3780,6 +3870,9 @@ Connected.
 
 Connecting again…
 다시 연결하는 중…
+
+Connecting on this computer…
+이 컴퓨터에서 연결 중…
 
 Connecting to Host…
 호스트에 연결하는 중…
@@ -4069,6 +4162,9 @@ Couldn't search for devices.
 Couldn’t Inspect {}
 {}을(를) 검사할 수 없음
 
+Couldn’t Paste the Picture
+그림을 붙여넣을 수 없음
+
 Couldn’t Read Project
 프로젝트를 읽을 수 없습니다
 
@@ -4137,6 +4233,9 @@ Couldn’t download {}
 
 Couldn’t fetch the file “{}”. {}
 파일 ‘{}’을(를) 가져올 수 없습니다. {}
+
+Couldn’t find the PAM module folder containing pam_unix.so.
+pam_unix.so가 있는 PAM 모듈 폴더를 찾을 수 없습니다.
 
 Couldn’t forward the port
 포트를 포워딩할 수 없습니다
@@ -4263,6 +4362,9 @@ Couldn’t send it. {}
 
 Couldn’t send this account’s changes. {}
 이 계정의 변경 사항을 보낼 수 없습니다. {}
+
+Couldn’t set up the Vault. {}
+금고를 설정할 수 없습니다. {}
 
 Couldn’t show it: {}.
 표시할 수 없습니다: {}.
@@ -4720,6 +4822,9 @@ Google Drive의 백업 폴더 삭제 중
 Deleting the unfinished backup
 미완료 백업 삭제 중
 
+Deleting this data permanently deletes the Vault’s passwords and keys on this host.
+이 데이터를 삭제하면 이 호스트의 금고에 있는 암호와 키가 영구 삭제됩니다.
+
 Deleting {}
 {} 삭제 중
 
@@ -4747,8 +4852,14 @@ Deprovision Host…
 Deprovision Stopped
 프로비저닝 해제 중지됨
 
+Deprovision This Computer
+이 컴퓨터 프로비저닝 해제
+
 Deprovision {}
 {} 프로비저닝 해제
+
+Deprovisioning This Computer…
+이 컴퓨터 프로비저닝 해제 중…
 
 Deprovisioning system binaries and services requires a user with sudo access (for example your admin SSH user, not olo-agent-armada).
 시스템 바이너리와 서비스의 프로비저닝 해제에는 sudo 권한이 있는 사용자(예: olo-agent-armada가 아닌 관리자 SSH 사용자)가 필요합니다.
@@ -5011,6 +5122,9 @@ Display Name
 Display Name:
 표시 이름:
 
+Display Panel
+디스플레이 패널
+
 Display {}: {}. Click to go to another display.
 디스플레이 {}: {}. 클릭하면 다른 디스플레이로 이동합니다.
 
@@ -5119,8 +5233,14 @@ Down its side
 Down the Side
 측면을 따라
 
+Downgrade
+다운그레이드
+
 Download
 다운로드
+
+Download Olo’s Own
+Olo 자체 사본 다운로드
 
 Download and install olo-armadad and the “oa” command
 olo-armadad와 “oa” 명령 내려받아 설치
@@ -5518,8 +5638,14 @@ Encrypt it with a passphrase
 End
 종료
 
+End Date and Time
+종료 날짜 및 시간
+
 End Elevation
 권한 상승 종료
+
+End It
+종료
 
 End Now
 지금 종료
@@ -5529,6 +5655,12 @@ End Session
 
 End Test
 테스트 종료
+
+End Them
+모두 종료
+
+End Vault Share
+금고 공유 종료
 
 End elevation for {} before elevating another run.
 다른 실행의 권한을 높이기 전에 {}의 권한 상승을 종료하세요.
@@ -5575,6 +5707,9 @@ Enter Full Screen
 Enter a username, a password, or both.
 사용자 이름이나 암호, 또는 둘 다 입력하세요.
 
+Enter a valid date and time in the future.
+유효한 미래 날짜와 시간을 입력하세요.
+
 Enter an SSH address for a user with sudo access (e.g. admin@build-server).
 sudo 권한이 있는 사용자의 SSH 주소를 입력하세요(예: admin@build-server).
 
@@ -5592,6 +5727,9 @@ Enter secret…
 
 Enter sudo password
 sudo 암호 입력
+
+Enter the local date and time as YYYY-MM-DD HH:MM.
+현지 날짜와 시간을 YYYY-MM-DD HH:MM 형식으로 입력하세요.
 
 Enter the password for “{}” to unlock it.
 ‘{}’의 잠금을 해제하려면 암호를 입력하세요.
@@ -6064,6 +6202,9 @@ Fetching a font with emoji
 Fetching the forecast…
 예보 가져오는 중…
 
+Fetching {}…
+{} 가져오는 중…
+
 Fetching…
 가져오는 중…
 
@@ -6261,6 +6402,9 @@ Fix and apply what's checked
 
 Fix in Olo Doctor…
 Olo Doctor에서 수정…
+
+Fixed ({})
+수정됨 ({})
 
 Fleet
 플릿
@@ -6553,8 +6697,14 @@ From Your Password Store
 From an older Olo. Update it to manage it here: its accounts stay, and nothing it’s answering is cut.
 이전 버전의 Olo입니다. 여기서 관리하려면 업데이트하세요. 계정은 그대로 남고, 응답 중인 것도 끊기지 않습니다.
 
+From its next start, {}’s requests go through this computer’s Token Pool and its accounts.
+다음 시작부터 {}의 요청은 이 컴퓨터의 Token Pool과 그 계정을 거칩니다.
+
 From its next start, {}’s requests go through {}’s Token Pool and its accounts.
 다음 시작부터 {}의 요청은 {}의 Token Pool과 그 계정을 거칩니다.
+
+From its next start, {}’s requests go to this computer’s Token Pool, which has no {} account turned on: they fail until it has one.
+다음 시작부터 {}의 요청은 이 컴퓨터의 Token Pool로 가지만, 켜진 {} 계정이 없습니다. 계정이 생길 때까지 실패합니다.
 
 From its next start, {}’s requests go to {}’s Token Pool, which has no {} account turned on: they fail until it has one.
 다음 시작부터 {}의 요청은 {}의 Token Pool로 가지만, 켜진 {} 계정이 없습니다. 계정이 생길 때까지 실패합니다.
@@ -6703,6 +6853,9 @@ Give compilers and linkers only spare memory
 Give it a name.
 이름을 입력하세요.
 
+Give the Vault its own account to protect the files that hold its passwords and keys.
+금고 전용 계정을 만들어 암호와 키를 담은 파일을 보호하세요.
+
 Give the item a title.
 항목에 제목을 붙이세요.
 
@@ -6808,6 +6961,18 @@ Google
 Google (8.8.8.8)
 Google (8.8.8.8)
 
+Google Chrome
+Google Chrome
+
+Google Chrome is installed on this computer, but Olo has no copy of its own.\n\nOlo can start the installed Chrome, which your system keeps up to date, or download its own from Google into your home folder. Olo Passwords works only in Olo’s own copy.
+이 컴퓨터에 Google Chrome이 설치되어 있지만 Olo 자체 사본은 없습니다.\n\nOlo는 시스템이 최신으로 유지하는 설치된 Chrome을 실행하거나, Google에서 자체 사본을 홈 폴더에 다운로드할 수 있습니다. Olo Passwords는 Olo 자체 사본에서만 작동합니다.
+
+Google Chrome isn’t installed on this computer.
+이 컴퓨터에 Google Chrome이 설치되어 있지 않습니다.
+
+Google Chrome isn’t on this computer yet.\n\nOlo can download it from Google and keep it in your home folder, with nothing else to install.
+이 컴퓨터에는 아직 Google Chrome이 없습니다.\n\nOlo가 Google에서 다운로드해 홈 폴더에 둘 수 있으며, 다른 것은 설치할 필요가 없습니다.
+
 Google Cloud Console…
 Google Cloud 콘솔…
 
@@ -6825,6 +6990,9 @@ Google이 기존 로그인을 허용하지 않습니다. 다시 로그인하세�
 
 Google’s coding agent (agy).
 Google의 코딩 에이전트(agy)입니다.
+
+Google’s package, in /opt/google/chrome. Your system keeps it up to date. Olo Passwords doesn’t work in it. If Chrome doesn’t offer to save passwords there, turn saving on in Google Password Manager ▸ Settings.
+Google 패키지(/opt/google/chrome). 시스템이 최신으로 유지합니다. Olo Passwords는 작동하지 않습니다. Chrome에서 비밀번호 저장을 제안하지 않으면 Google 비밀번호 관리자 ▸ 설정에서 저장을 켜세요.
 
 Google’s service doesn’t work through it. Antigravity uses its own sign-in again: restart it if it’s running, and sign in if it asks.
 Google의 서비스는 이를 거치지 않습니다. Antigravity는 다시 자체 로그인을 사용합니다. 실행 중이면 다시 시작하고, 요청하면 로그인하세요.
@@ -7270,6 +7438,9 @@ Idle States
 Idle: the middle of {} round trips
 유휴 지연: 왕복 {}회 중앙값
 
+If Chrome is open, quit it to switch copies.
+Chrome이 열려 있다면 종료한 뒤 다른 사본으로 전환하세요.
+
 If Passwords asks, allow it there.
 Passwords에서 물으면 그곳에서 허용하세요.
 
@@ -7297,6 +7468,9 @@ Ignore the touchpad while the pointing stick is used
 Ignore the touchpad while typing
 입력 중 터치패드 끄기
 
+Ignored ({})
+무시됨 ({})
+
 Image
 이미지
 
@@ -7320,6 +7494,9 @@ Import into the Vault
 
 Import {n} Items
 other: 항목 {n}개 가져오기
+
+Imported items stay in your password store.
+가져온 항목은 암호 저장소에도 그대로 남습니다.
 
 Imported the key.
 키를 가져왔습니다.
@@ -7362,6 +7539,9 @@ In Use for Internet Traffic
 
 In a corner, windows stop beside it. Along the top or the bottom, it keeps that edge from windows.
 모서리에 두면 창이 그 옆에서 멈춥니다. 위쪽이나 아래쪽 가장자리에 두면 그 가장자리를 창이 쓰지 않습니다.
+
+In a group
+그룹에 있음
 
 In a row, at most:
 연속 최대:
@@ -7437,6 +7617,9 @@ In use: Olo's own for a {}, made from {} touches of real hands on one; it caught
 
 In use: yours, trained {} on {} touches; on touches kept back it caught {}% of palms and took {}% of fingers for palms.
 사용 중: {0}에 터치 {1}회로 학습한 내 모델. 별도 검증용 터치에서 손바닥의 {2}%를 감지했고 손가락의 {3}%를 손바닥으로 오인했습니다.
+
+In your home folder. Olo updates it every day, and Olo Passwords works in it.
+홈 폴더에 있습니다. Olo가 매일 업데이트하며 Olo Passwords가 작동합니다.
 
 In {n} days
 other: {n}일 후
@@ -7552,6 +7735,12 @@ Inspects this computer and removes Olo Agent Armada binaries, systemd unit, and 
 Install
 설치
 
+Install Again…
+다시 설치…
+
+Install It
+설치
+
 Install Now
 지금 설치
 
@@ -7563,6 +7752,9 @@ Olo 에이전트 스킬 설치
 
 Install Skills
 스킬 설치
+
+Install Them
+설치
 
 Install When Restarting
 재시작할 때 설치
@@ -7587,6 +7779,12 @@ olo-armadad와 “oa” 명령 설치
 
 Install the Helper…
 보조 프로그램 설치…
+
+Install the Rule
+규칙 설치
+
+Install the Vault service again if it doesn’t start.
+금고 서비스가 시작되지 않으면 다시 설치하세요.
 
 Install the program on the host first.
 먼저 호스트에 프로그램을 설치하세요.
@@ -7771,6 +7969,9 @@ It learned from {} of your touches, but app_server didn't keep it: it's likely o
 It leaves:
 남는 것:
 
+It lets the person at the seat set the brightness of monitors that take it over USB (Apple Studio Display, Pro Display XDR, LG UltraFine); none is connected now. The fix installs /etc/udev/rules.d/70-olo-displays.rules.
+이 규칙을 사용하면 Apple Studio Display, Pro Display XDR, LG UltraFine 등의 밝기를 Olo에서 USB로 조절할 수 있습니다. 해당 모니터가 연결되어 있지 않습니다. 수정하면 /etc/udev/rules.d/70-olo-displays.rules가 설치됩니다.
+
 It may be in another conversation than the one recorded, and that couldn’t be proven: {}.
 기록된 대화가 아닌 다른 대화에 있을 수 있지만, 이를 증명할 수 없었습니다: {}.
 
@@ -7915,6 +8116,51 @@ Its harness says it is in this one
 List them in Deskbar instead
 대신 Deskbar에 나열
 
+Moving the Vault
+금고 이동 중
+
+New items are shared with this project’s agents.
+새 항목은 프로젝트 에이전트와 공유됩니다.
+
+Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
+Olo가 Chrome 선택을 저장하지 못했습니다. 다시 시도하거나 ‘Olo 자체 사본 다운로드’를 선택하세요.
+
+Olo saved your choice but couldn’t start the installed Chrome.
+선택을 저장했지만 설치된 Chrome을 실행하지 못했습니다.
+
+Remove Items
+항목 제거
+
+Remove Items…
+항목 제거…
+
+Remove the olo-agent-armada account, its home and the Vault
+olo-agent-armada 계정, 홈 디렉터리 및 금고 제거
+
+Remove {} Vault items?
+금고 항목 {}개를 제거할까요?
+
+Removed the selected Vault items.
+선택한 금고 항목을 제거했습니다.
+
+Removing this account permanently deletes the Vault’s passwords and keys on this host.
+이 계정을 제거하면 이 호스트의 금고에 있는 암호와 키가 영구 삭제됩니다.
+
+Saving which Chrome to start…
+실행할 Chrome 선택을 저장하는 중…
+
+Setting up the Vault service…
+금고 서비스 설정 중…
+
+Share For
+공유 기간
+
+Share with project’s agents
+프로젝트 에이전트와 공유
+
+The Vault service and its passwords and keys stay on this host.
+금고 서비스와 저장된 암호 및 키는 이 호스트에 그대로 남습니다.
+
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 화면 기록과 사진이 삭제됩니다. Chrome 프로필과 나머지 파일은 호스트의 휴지통으로 이동합니다.
 
@@ -7984,8 +8230,14 @@ Its program is stopped where it runs, or, waiting for its turn, it waits no more
 Its release packages are installed: they add its repositories and keys.
 릴리스 패키지를 설치하면 저장소와 키가 추가됩니다.
 
+Its requests go through this computer’s Token Pool and its accounts.
+요청은 이 컴퓨터의 Token Pool과 그 계정을 거칩니다.
+
 Its requests go through {}’s Token Pool and its accounts.
 요청은 {}의 Token Pool과 그 계정을 거칩니다.
+
+Its requests go to this computer’s Token Pool, which has no {} account turned on: they fail until it has one.
+요청은 이 컴퓨터의 Token Pool로 가지만, 켜진 {} 계정이 없습니다. 계정이 생길 때까지 실패합니다.
 
 Its requests go to {}’s Token Pool, which has no {} account turned on: they fail until it has one.
 요청은 {}의 Token Pool로 가지만, 켜진 {} 계정이 없습니다. 계정이 생길 때까지 실패합니다.
@@ -8091,6 +8343,12 @@ Job {} failed
 
 Job {} failed (exit {})
 작업 {} 실패(종료 코드 {})
+
+Job {} failed (no exit code)
+작업 {} 실패(종료 코드 없음)
+
+Job {} may be waiting for an answer in its terminal
+작업 {}이(가) 터미널에서 답변을 기다리고 있을 수 있습니다
 
 Job {} passed
 작업 {} 통과
@@ -8959,8 +9217,14 @@ Looking after a server needs root. Choose a key that root accepts there. If none
 Looking after a server needs root. Unlock Olo Passwords, or add a key to it that root on {} accepts.
 서버 관리에는 root 권한이 필요합니다. Olo Passwords의 잠금을 해제하거나 {}의 root가 허용하는 키를 추가하세요.
 
+Looking again…
+다시 확인하는 중…
+
 Looking at Bluetooth…
 Bluetooth 확인 중…
+
+Looking at This Computer…
+이 컴퓨터 확인 중…
 
 Looking at both hosts
 두 호스트 확인 중
@@ -9036,6 +9300,9 @@ Loss:
 
 Lost the connection to the host
 호스트와의 연결이 끊겼습니다
+
+Lost the connection to this computer
+이 컴퓨터와의 연결이 끊겼습니다
 
 Lost the connection to {}
 {} 연결이 끊겼습니다
@@ -9481,6 +9748,9 @@ More
 More Menus
 메뉴 더 보기
 
+More files: {}
+추가 파일: {}
+
 More main windows
 기본 창 늘리기
 
@@ -9864,6 +10134,9 @@ Natural scrolling (content follows your fingers)
 
 Nearby
 주변
+
+Needed
+필요
 
 Needed by another package
 다른 패키지에 필요함
@@ -10456,6 +10729,9 @@ No limit
 No lines match.
 일치하는 줄이 없습니다.
 
+No longer needed
+더 이상 필요 없음
+
 No matching entries
 일치하는 항목 없음
 
@@ -10771,6 +11047,9 @@ Not connected: {}.
 Not copied from /var/tmp: {}.
 /var/tmp에서 복사하지 않은 항목: {}.
 
+Not downloaded yet: Chrome offers the download when it next starts. Olo updates it every day, and Olo Passwords works in it.
+아직 다운로드되지 않았습니다. 다음에 시작할 때 Chrome이 다운로드를 제안합니다. Olo가 매일 업데이트하며 Olo Passwords가 작동합니다.
+
 Not enough touches to learn from
 학습에 필요한 터치가 부족합니다
 
@@ -11035,6 +11314,9 @@ Nothing of yours on {} was deleted.
 Nothing on the Board
 보드가 비어 있음
 
+Nothing on this computer has been changed yet.
+이 컴퓨터에서는 아직 아무것도 바꾸지 않았습니다.
+
 Nothing on this computer is granted to “{}”. To grant it something, see Preferences ▸ Olo Rex Client.
 ‘{}’에 허용된 이 컴퓨터의 권한이 없습니다. 권한을 부여하려면 환경설정 ▸ Olo Rex Client에서 설정하세요.
 
@@ -11062,6 +11344,9 @@ Nothing read yet
 Nothing recorded yet. Press Record and talk for a few seconds.
 아직 녹음이 없습니다. ‘녹음’을 누르고 몇 초간 말해 보세요.
 
+Nothing to Remove on This Computer
+이 컴퓨터에 제거할 것이 없음
+
 Nothing to Remove on {}
 {}에 제거할 것이 없음
 
@@ -11076,6 +11361,9 @@ Nothing to do here
 
 Nothing to do.
 처리가 필요하지 않습니다.
+
+Nothing to fix.
+고칠 항목이 없습니다.
 
 Nothing to rename.
 이름을 바꿀 항목이 없습니다.
@@ -11281,6 +11569,15 @@ Olo Agent Armada가 이 호스트를 설치하고 확인했습니다. 기본 창
 Olo Agent Armada installed, verified, and saved this host. Your main window is connecting now.
 Olo Agent Armada가 이 호스트에 설치하고 검증한 뒤 저장했습니다. 지금 기본 창이 연결 중입니다.
 
+Olo Agent Armada lost contact with {} when it restarted on the host.
+호스트에서 Olo Agent Armada가 다시 시작되면서 {} 연결이 끊겼습니다.
+
+Olo Agent Armada on this computer answers 2.5 seconds after it sees a box, with no countdown: update it to choose one.
+이 컴퓨터의 Olo Agent Armada는 상자를 본 지 2.5초 후 카운트다운 없이 답합니다. 선택하려면 업데이트하세요.
+
+Olo Agent Armada on this computer waits 20 seconds and has no limit: update it to choose these.
+이 컴퓨터의 Olo Agent Armada는 20초 기다리며 제한이 없습니다. 선택하려면 업데이트하세요.
+
 Olo Agent Armada on {} answers 2.5 seconds after it sees a box, with no countdown: update it to choose one.
 {}의 Olo Agent Armada는 상자를 본 지 2.5초 후 카운트다운 없이 답합니다. 선택하려면 업데이트하세요.
 
@@ -11298,6 +11595,12 @@ Olo Desktop 버전 {}
 
 Olo Doctor
 Olo Doctor
+
+Olo Doctor and OS Updates need {} and {} to install software and updates. Olo Doctor uses Fedora’s dnf to install the missing packages.
+Olo Doctor와 운영체제 업데이트에서 소프트웨어와 업데이트를 설치하려면 {} 및 {} 패키지가 필요합니다. Olo Doctor는 Fedora의 dnf로 누락된 패키지를 설치합니다.
+
+Olo Doctor and OS Updates need {} to install software and updates. Olo Doctor uses Fedora’s dnf to install the missing packages.
+Olo Doctor와 운영체제 업데이트에서 소프트웨어와 업데이트를 설치하려면 {} 패키지가 필요합니다. Olo Doctor는 Fedora의 dnf로 누락된 패키지를 설치합니다.
 
 Olo Doctor can set up the hardware power service.
 Olo Doctor에서 하드웨어 전원 서비스를 설정할 수 있습니다.
@@ -11506,6 +11809,18 @@ Olo 권장
 Olo's boot splash
 Olo 부팅 화면
 
+Olo's display rule is out of date
+Olo 디스플레이 규칙이 오래됨
+
+Olo's display rule isn't installed
+Olo 디스플레이 규칙이 설치되지 않음
+
+Olo's input rule is out of date
+Olo 입력 규칙이 오래됨
+
+Olo's input rule isn't installed
+Olo 입력 규칙이 설치되지 않음
+
 Olo's login screen
 Olo 로그인 화면
 
@@ -11520,6 +11835,9 @@ Olo's own palm model, made from {} touches of real hands (Preferences ▸ Touchp
 
 Olo's releases couldn't be listed: {}
 Olo 릴리스 목록을 불러올 수 없습니다: {}
+
+Olo's threads can't be realtime without being ended at 200 ms
+Olo의 실시간 스레드가 200 ms 후 종료됨
 
 Olo Rex detected (untouched)
 Olo Rex 감지됨(건드리지 않음)
@@ -11550,6 +11868,9 @@ Olo 모듈은 로드될 때 커널을 확인하며, 이 커널에는 들어가�
 
 Olo’s own apps can then sign in with them, until Passwords locks or for 10 minutes after their last use. The keys themselves stay here.
 그러면 Passwords가 잠기거나 마지막 사용 후 10분이 지날 때까지 Olo 앱이 이 키로 로그인할 수 있습니다. 키 자체는 이 컴퓨터에 남습니다.
+
+Olo’s own copy
+Olo 자체 사본
 
 Olo’s phone service isn’t running.
 Olo 전화 서비스가 실행 중이지 않습니다.
@@ -12580,6 +12901,21 @@ Point with your hand resting low
 Pointer
 포인터
 
+Pointer:
+포인터:
+
+The selected items will be removed from the project’s Vault.
+선택한 항목이 프로젝트 금고에서 제거됩니다.
+
+This app carries no Armada host program for {}.
+이 앱에는 {}용 Armada 호스트 프로그램이 없습니다.
+
+This theme is unavailable. Olo’s pointer is the fallback.
+이 테마를 사용할 수 없습니다. 테마를 불러올 수 없으면 Olo 포인터를 씁니다.
+
+Olo updates the cursors it draws as soon as the theme loads. Restart apps that draw their own cursors.
+테마가 로드되면 Olo가 그리는 포인터가 바뀝니다. 자체 포인터를 그리는 앱은 다시 시작하세요.
+
 Polish
 폴란드어
 
@@ -13183,6 +13519,12 @@ Recent Folders
 Recent Requests
 최근 요청
 
+Recommendation
+권장 사항
+
+Recommendations
+권장 사항
+
 Recommended
 권장
 
@@ -13203,6 +13545,9 @@ Reconnect to it in Olo Rex Client to see this screen again.
 
 Reconnecting (try {})…
 다시 연결 중({}회차)…
+
+Reconnecting on this computer…
+이 컴퓨터에서 다시 연결 중…
 
 Reconnecting to {}…
 {}에 다시 연결하는 중…
@@ -13312,11 +13657,17 @@ Refresh Quota
 Refresh rate:
 주사율:
 
+Refresh token was revoked by the provider.
+제공자가 갱신 토큰을 취소했습니다.
+
 Refresh:
 새로 고침:
 
 Regenerate
 다시 생성
+
+Reinstall
+다시 설치
 
 Reinstall Selected…
 선택 항목 다시 설치…
@@ -13435,6 +13786,9 @@ Olo Agent Armada 상태 데이터와 로그 제거
 Remove Pasted Files…
 붙여넣은 파일 제거…
 
+Remove Picture
+그림 제거
+
 Remove Pin
 핀 제거
 
@@ -13467,9 +13821,6 @@ Remove Worktree…
 
 Remove brush
 brush 제거
-
-Remove dedicated olo-agent-armada user and home directory
-전용 olo-agent-armada 사용자와 홈 디렉터리 제거
 
 Remove files unused for {} days from ~/tmp
 {}일 동안 쓰이지 않은 파일을 ~/tmp에서 제거
@@ -14014,6 +14365,9 @@ Rotate the tiles
 Rotate the tiles back
 타일 반대로 회전
 
+Rotation:
+회전:
+
 Round trip
 왕복 시간
 
@@ -14356,6 +14710,9 @@ Saving…
 Scala
 Scala
 
+Scale:
+배율:
+
 Scan
 검사
 
@@ -14415,6 +14772,9 @@ Screen name is too long (at most {} bytes).
 
 Screens
 화면
+
+Screens on this computer
+이 컴퓨터의 화면
 
 Screens on {}
 {}의 화면
@@ -14487,6 +14847,9 @@ Second
 
 Second folder
 두 번째 폴더
+
+Second:
+두 번째:
 
 Secondary click (three: middle)
 보조 클릭 (세 손가락은 가운데 클릭)
@@ -14782,6 +15145,9 @@ Set Up New Host…
 Set Up Olo Agent Armada Host
 Olo Agent Armada 호스트 설정
 
+Set Up This Computer
+이 컴퓨터 설정
+
 Set Up This Host Again…
 이 호스트 다시 설정…
 
@@ -14890,8 +15256,14 @@ Sets the open-files limit to {} for the programs of your account {} (olo-armadad
 Setting
 설정
 
+Setting Up Agent Screens on This Computer…
+이 컴퓨터에 에이전트 화면 설정 중…
+
 Setting Up Agent Screens on {}…
 {}에 에이전트 화면을 설정하는 중…
+
+Setting Up This Computer…
+이 컴퓨터 설정 중…
 
 Setting Up {}…
 {} 설정 중…
@@ -15232,6 +15604,9 @@ Showing the forecast from {}.
 Shown
 표시됨
 
+Shown at 2× or more: text is drawn exactly as designed, as on Retina displays.
+2× 이상에서는 Retina 디스플레이처럼 글자를 설계한 모양 그대로 그립니다.
+
 Shows notifications and keeps them for later.
 알림을 표시하고 나중에 볼 수 있도록 보관합니다.
 
@@ -15339,6 +15714,9 @@ Signed in as {} ({}).
 
 Signed in as {}.
 {} 계정으로 로그인했습니다.
+
+Signed in directly as root on this computer.
+이 컴퓨터에 root로 직접 로그인했습니다.
 
 Signed in directly as root on {}.
 {}에 root로 직접 로그인했습니다.
@@ -15525,6 +15903,9 @@ Software Update
 
 Software Update…
 소프트웨어 업데이트…
+
+Software can't be installed here
+여기에 소프트웨어를 설치할 수 없음
 
 Sol 6.1
 Sol 6.1
@@ -16003,6 +16384,9 @@ Stretch the remaining charge while keeping everyday work responsive.
 Strikeout
 취소선
 
+Stripes:
+색 줄무늬:
+
 Strong
 강함
 
@@ -16336,6 +16720,9 @@ Task List
 Teal
 청록색
 
+Technology:
+패널 방식:
+
 Telegram
 Telegram
 
@@ -16347,6 +16734,9 @@ Telegram에서 {}초 대기를 요청함
 
 Telegram asks us to wait {} seconds.
 Telegram에서 {}초 후 다시 시도하라고 합니다.
+
+Telegram can’t read this picture.
+Telegram에서 이 사진을 읽을 수 없습니다.
 
 Telegram sent a code to Telegram on your other devices (or by text message). Type it here.
 Telegram이 다른 기기의 Telegram 또는 문자 메시지로 코드를 보냈습니다. 여기에 입력하세요.
@@ -16410,9 +16800,6 @@ Terminal에 각 탭의 GitHub 풀 리퀘스트와 검사 통과 여부가 표시
 
 Terminal's shells here belong to this screen and end with it: open the person's own Terminal for work to keep
 이 Terminal의 셸은 에이전트 화면 전용이며 화면 종료 시 함께 끝납니다. 계속 보관할 작업은 사용자 본인의 Terminal에서 여세요
-
-Terminates any remaining processes of olo-agent-armada and deletes the dedicated account and /home/olo-agent-armada.
-olo-agent-armada의 남은 프로세스를 모두 종료하고 전용 계정과 /home/olo-agent-armada를 삭제합니다.
 
 Terra 6.1
 Terra 6.1
@@ -16585,6 +16972,12 @@ Token Pool에 아직 지원할 계정이 없습니다.
 The Token Pool no longer supports Antigravity
 Token Pool은 더 이상 Antigravity를 지원하지 않습니다
 
+The Token Pool on this computer is off for {} (Providers): {} starts with its own sign-in.
+이 컴퓨터의 Token Pool이 {}에 대해 꺼져 있습니다(Providers). {}은(는) 자체 로그인으로 시작합니다.
+
+The Token Pool on this computer isn’t running: {} starts with its own sign-in.
+이 컴퓨터의 Token Pool이 실행 중이 아닙니다. {}은(는) 자체 로그인으로 시작합니다.
+
 The Token Pool on {} is off for {} (Providers): {} starts with its own sign-in.
 {}의 Token Pool이 {}에 대해 꺼져 있습니다(Providers). {}은(는) 자체 로그인으로 시작합니다.
 
@@ -16678,6 +17071,9 @@ The agent is at work in a Terminal window, on its agent screen “{}” (Agent S
 The assistant is off in Preferences ▸ AI ▸ Calendar.
 환경설정 ▸ AI ▸ 캘린더에서 도우미가 꺼져 있습니다.
 
+The authentication helper is unavailable.
+인증 도우미를 사용할 수 없습니다.
+
 The backup can’t be opened: {}.
 백업을 열 수 없습니다: {}.
 
@@ -16734,6 +17130,9 @@ The connection to the host ended first.
 
 The connection to this host ended.
 이 호스트와의 연결이 끊겼습니다.
+
+The copy is no longer available. Copy the picture again.
+복사한 내용을 더 이상 사용할 수 없습니다. 사진을 다시 복사하세요.
 
 The copy is whole. What stayed is in “{}”.
 복사본은 온전합니다. 남은 항목은 ‘{}’에 있습니다.
@@ -17065,6 +17464,9 @@ The oldest was changed today.
 The oldest was last changed {n} days ago.
 other: 가장 오래된 것은 {n}일 전에 마지막으로 바뀌었습니다.
 
+The one installed on this computer
+이 컴퓨터에 설치된 것
+
 The one it started on
 처음 시작한 곳
 
@@ -17127,6 +17529,9 @@ The phone’s messages stopped ({}).
 
 The picture on the desktop when {} is chosen. Backgrounds changes the desktop’s after, a workspace at a time.
 {} 선택 시 데스크톱에 표시할 그림입니다. 이후 ‘배경’에서 작업 공간별로 바꿀 수 있습니다.
+
+The picture couldn’t be saved to attach it ({}).
+첨부할 그림을 저장할 수 없었습니다({}).
 
 The pin stays as it is, and {} can set a command again.
 핀은 그대로 남고, {}은(는) 다시 명령을 설정할 수 있습니다.
@@ -17413,6 +17818,9 @@ There’s already a project named “{}” on this host. Choose another name.
 There’s no fingerprint sensor, or fprintd isn’t running.
 지문 센서가 없거나 fprintd가 실행 중이지 않습니다.
 
+There’s no folder {} on this computer yet. It is made, with any folders above it, and the project works there.
+이 컴퓨터에 아직 {} 폴더가 없습니다. 상위 폴더와 함께 만들어지고, 프로젝트는 그곳에서 작업합니다.
+
 There’s no folder {} on this host, and its Olo Agent Armada is older than this app: it can’t make one. Make the folder there, or update the host (Armada ▸ Set Up This Host Again…).
 이 호스트에 {} 폴더가 없고, 호스트의 Olo Agent Armada가 이 앱보다 오래되어 폴더를 만들 수 없습니다. 그곳에서 폴더를 만들거나 호스트를 업데이트하세요(Armada ▸ Set Up This Host Again…).
 
@@ -17467,8 +17875,23 @@ This Computer
 This Computer (local)
 이 컴퓨터(로컬)
 
+This Computer Can’t Draw a Screen Yet
+이 컴퓨터는 아직 화면을 그릴 수 없음
+
+This Computer Deprovisioned
+이 컴퓨터 프로비저닝 해제됨
+
 This Computer Hasn’t Connected to {} Before
 이 컴퓨터는 {}에 연결한 적이 없습니다
+
+This Computer Is Already Clean
+이 컴퓨터는 이미 깨끗합니다
+
+This Computer Is Already Set Up
+이 컴퓨터는 이미 설정되어 있습니다
+
+This Computer Is Ready
+이 컴퓨터 준비 완료
 
 This Computer's Microphones
 이 컴퓨터의 마이크
@@ -17515,6 +17938,9 @@ This Touchpad
 This account has a two-step password.
 2단계 인증 암호가 설정된 계정입니다.
 
+This account’s realtime priority limit is {}. With rtkit, a program ends when its realtime thread runs for 200 ms without a pause. Allow Realtime raises the limit to {} at your next login so display, input and sound can run in realtime. Olo ends threads that stall for 30 s and reports them.
+이 계정의 실시간 우선순위 한도는 {}입니다. rtkit에서는 실시간 스레드가 200 ms 동안 계속 실행되면 프로그램이 종료됩니다. 실시간 처리 허용을 선택하면 다음 로그인 시 한도가 {}로 올라가 화면, 입력, 소리를 실시간으로 처리할 수 있습니다. Olo는 30 s 동안 멈춘 스레드를 종료하고 보고합니다.
+
 This action exceeded the host’s size limit and can’t be shown here.
 이 작업은 호스트의 크기 한도를 초과해 여기에 표시할 수 없습니다.
 
@@ -17532,6 +17958,9 @@ This build of Olo Agent Armada carries no helper for a host of this kind ({}).
 
 This computer
 이 컴퓨터
+
+This computer didn’t answer
+이 컴퓨터가 응답하지 않았습니다
 
 This computer has no Bluetooth.
 이 컴퓨터에는 Bluetooth가 없습니다.
@@ -17751,6 +18180,12 @@ This page shows a one-time code for {}. Add it to which login?
 
 This picture can’t be shown: {}.
 이 그림을 표시할 수 없습니다: {}.
+
+This picture is too large to paste. The limit is 16 MB. Use Attach Files instead.
+사진이 너무 커서 붙여넣을 수 없습니다. 최대 크기는 16MB입니다. 대신 “파일 첨부”를 사용하세요.
+
+This picture is too large. The limits are 8,192 pixels per side and 16,777,216 pixels in total.
+사진이 너무 큽니다. 가로와 세로는 각각 최대 8,192픽셀, 전체는 최대 16,777,216픽셀입니다.
 
 This picture is {} (too large to preview here). Save it to open it.
 이 이미지는 {}입니다(여기서 미리보기에 너무 큽니다). 열려면 저장하세요.
@@ -17991,6 +18426,9 @@ Today and tomorrow
 
 Today {}
 오늘 {}
+
+Today: {}
+오늘: {}
 
 Token Pool
 Token Pool
@@ -18265,6 +18703,9 @@ Try it
 Try the Phone Again
 휴대전화 다시 시도
 
+Try the Vault again after the host’s service is running.
+호스트에서 서비스가 실행된 뒤에 다시 시도하세요.
+
 Trying each setting on it: {} of {}…
 각 설정을 시험하는 중: {} / {}…
 
@@ -18466,11 +18907,17 @@ URL
 URL:
 URL:
 
+USB input devices can miss events as they wake up. The smart-card rule can also put some security keys to sleep. Install the Rule writes /etc/udev/rules.d/95-olo-input.rules and applies it to devices already connected.
+USB 입력 장치는 절전에서 깨어날 때 이벤트를 놓칠 수 있습니다. 스마트 카드 규칙은 일부 보안 키를 절전 상태로 전환할 수도 있습니다. 규칙 설치는 /etc/udev/rules.d/95-olo-input.rules를 쓰고 이미 연결된 장치에 적용합니다.
+
 USB power management may put it to sleep, and then it loses the first movement when the hand moves again.
 USB 절전 기능이 기기를 재우면 손을 다시 움직일 때 첫 움직임을 놓칠 수 있습니다.
 
 USB receiver
 USB 수신기
+
+USB-C, or Bluetooth when paired
+USB-C 또는 페어링한 뒤 Bluetooth
 
 UV index
 자외선 지수
@@ -18619,11 +19066,17 @@ Unsafe shutdowns
 Unsupported CPU architecture ({})
 지원하지 않는 CPU 아키텍처({})
 
+Until Tomorrow
+내일까지
+
 Until Turned Off
 직접 끌 때까지
 
 Until this finishes, {} stays stopped.
 이 작업이 끝날 때까지 {}은(는) 중지된 상태로 있습니다.
+
+Until {}
+{}까지
 
 Until:
 종료 시각:
@@ -18684,6 +19137,18 @@ Update Olo on the host to attach files to a pin.
 
 Update Olo on the host to place pins.
 핀을 배치하려면 호스트의 Olo를 업데이트하세요.
+
+Update Olo on this computer
+이 컴퓨터의 Olo를 업데이트하세요
+
+Update Olo on this computer to attach files to a pin.
+핀에 파일을 첨부하려면 이 컴퓨터의 Olo를 업데이트하세요.
+
+Update Olo on this computer to change these here.
+여기서 변경하려면 이 컴퓨터의 Olo를 업데이트하세요.
+
+Update Olo on this computer to place pins.
+핀을 배치하려면 이 컴퓨터의 Olo를 업데이트하세요.
 
 Update Olo on this host to export non-adjacent actions.
 연속되지 않은 작업을 내보내려면 이 호스트에서 Olo를 업데이트하세요.
@@ -18753,6 +19218,9 @@ Update it to see its files.
 
 Update olo-armadad and the “oa” command
 olo-armadad와 “oa” 명령 업데이트
+
+Update the Vault service to match this host’s Armada daemon.
+금고 서비스를 이 호스트의 Armada 데몬과 같은 버전으로 업데이트하세요.
 
 Update the power service in Olo Doctor to use these policies.
 이 정책을 사용하려면 Olo Doctor에서 전원 서비스를 업데이트하세요.
@@ -18931,6 +19399,12 @@ Uptime:
 Urgent at
 긴급 기준
 
+Usage credits for {}: {}
+{} 사용 크레딧: {}
+
+Usage credits: {}
+사용 크레딧: {}
+
 Use
 사용
 
@@ -18954,6 +19428,9 @@ Use Fork
 
 Use Google Drive Instead…
 대신 Google Drive 사용…
+
+Use Installed Chrome
+설치된 Chrome 사용
 
 Use Mine
 내 정보 사용
@@ -18997,11 +19474,20 @@ Passwords에 있는 키 사용
 Use an Armada release for this host’s architecture.
 이 호스트의 아키텍처에 맞는 Armada 릴리스를 사용하세요.
 
+Use an SSH key from your SSH agent or Olo Passwords for an admin account on this computer. Use the key from Set Up, or ask the host admin to authorize your key and verify sudo -n true.
+이 컴퓨터의 관리자 계정에 SSH 에이전트 또는 Olo 암호의 SSH 키를 사용하세요. 설정에 사용한 키를 사용하거나 호스트 관리자에게 키 승인과 sudo -n true 확인을 요청하세요.
+
 Use an SSH key from your SSH agent or Olo Passwords for an admin account on {}. Use the key from Set Up, or ask the host admin to authorize your key and verify sudo -n true.
 {}의 관리자 계정에 SSH 에이전트 또는 Olo 암호의 SSH 키를 사용하세요. 설정에 사용한 키를 사용하거나 호스트 관리자에게 키 승인과 sudo -n true 확인을 요청하세요.
 
+Use an admin account on this host’s SSH address.
+이 호스트의 SSH 주소에 있는 관리자 계정을 사용하세요.
+
 Use any account with sudo access (e.g. admin@build-server or ubuntu@203.0.113.7).
 sudo 권한이 있는 아무 계정이나 쓰세요(예: admin@build-server 또는 ubuntu@203.0.113.7).
+
+Use as:
+용도:
 
 Use login user in place
 로그인 사용자를 그대로 사용
@@ -19044,6 +19530,9 @@ Using
 
 Using DHCP
 DHCP 사용
+
+Using credits
+크레딧 사용 중
 
 Using the most
 가장 많이 사용 중
@@ -19128,6 +19617,12 @@ Vault 9
 
 Vault Info…
 금고 정보…
+
+Vault Passwords
+비밀번호
+
+Vault Service Unavailable
+금고 서비스를 사용할 수 없음
 
 Vault:
 금고:
@@ -19276,6 +19771,9 @@ Waiting for power
 Waiting for running screens to stop: {}. Stop them to update without interrupting running sessions.
 실행 중인 화면이 멈추기를 기다립니다: {}. 세션을 중단하지 않고 업데이트하려면 먼저 중지하세요.
 
+Waiting for the administrator’s password…
+관리자 암호를 기다리는 중…
+
 Waiting for the host
 호스트 기다리는 중
 
@@ -19293,6 +19791,9 @@ Waiting for the phone… this page follows it by itself.
 
 Waiting for the touchpad…
 터치패드 대기 중…
+
+Waiting for this computer…
+이 컴퓨터의 응답 대기 중…
 
 Waiting for you to sign in to Google in the browser…
 브라우저에서 Google 로그인 대기 중…
@@ -19407,6 +19908,9 @@ Week
 
 Week Starts On
 한 주의 시작 요일
+
+Weekly
+주간
 
 Weights
 가중치
@@ -19524,6 +20028,9 @@ What you type goes into {}’s own input as it stands, and a message arriving as
 
 What you type goes to {}’s program as if typed at its terminal: answer what it asks, or stop it with Ctrl+C.
 입력한 내용은 {}의 프로그램에 그 터미널에서 입력한 것처럼 전달됩니다: 묻는 것에 답하거나 Ctrl+C로 멈추세요.
+
+What you typed didn’t reach the agent on this computer.
+입력한 내용이 이 컴퓨터의 에이전트에 전달되지 않았습니다.
 
 What you typed didn’t reach {}.
 입력한 내용이 {}에 닿지 않았습니다.
@@ -20353,6 +20860,9 @@ as of {}
 as the machine has it
 기본값 충족
 
+asleep
+절전 중
+
 at least {}
 최소 {}
 
@@ -20373,6 +20883,9 @@ auto approving
 
 auto approving (Yes after {} s; {} answered)
 자동 승인 중 ({}초 후 허용, {}건 응답)
+
+awake
+활성
 
 awake: its driver doesn’t power it down when idle
 켜짐: 드라이버가 유휴 상태에서도 전원을 끄지 않습니다
@@ -20412,6 +20925,9 @@ by {}, of {}
 
 by {}, {}
 {} · {}
+
+bypassing pool
+풀을 우회하는 중
 
 cancelled
 취소됨
@@ -20457,6 +20973,9 @@ charging, full in {}
 
 command
 명령
+
+compact
+소형
 
 compile going on
 개 컴파일 진행 중
@@ -20848,6 +21367,9 @@ kept going
 key file not found at {}
 {}에 키 파일이 없음
 
+last resort
+마지막 수단
+
 last seen recently
 최근 접속
 
@@ -20904,6 +21426,9 @@ more than {} private keys in ~/.ssh
 
 ms
 ms
+
+never
+사용 안 함
 
 new session
 새 세션
@@ -20982,6 +21507,9 @@ not running
 
 not set up yet
 아직 설정하지 않음
+
+not started
+시작 전
 
 not understood: {}
 해석할 수 없음: {}
@@ -21241,6 +21769,9 @@ other: 패키지 {n}개 제거
 removed
 제거됨
 
+resets {} ({})
+{}에 초기화 ({})
+
 restoring
 복원 중
 
@@ -21348,6 +21879,9 @@ tan is undefined there
 
 target/debug, target/release, ~/.cargo/registry, ~/.rustup
 target/debug, target/release, ~/.cargo/registry, ~/.rustup
+
+terminal
+터미널
 
 that test no longer holds slots
 해당 테스트가 슬롯을 반환함
@@ -21856,6 +22390,9 @@ other: 백업 {n}개
 {n} backups chosen.
 other: 백업 {n}개 선택됨.
 
+{n} banked resets
+other: 저장된 초기화 {n}회
+
 {n} blocked
 other: 막힘 {n}개
 
@@ -21876,6 +22413,9 @@ other: 대화 {n}개
 
 {n} couldn’t be done
 other: {n}개 실패
+
+{n} critical problems
+other: 심각한 문제 {n}건
 
 {n} days
 other: {n}일
@@ -22075,6 +22615,9 @@ other: 포트 {n}개가 여기에 포워딩됨.
 {n} private keys in ~/.ssh
 other: ~/.ssh의 개인 키 {n}개
 
+{n} problems
+other: 문제 {n}건
+
 {n} problems reading 1Password…
 other: 1Password 읽기 오류 {n}건…
 
@@ -22089,6 +22632,12 @@ other: 가져온 프로그램 {n}개
 
 {n} programs can’t sign in
 other: 프로그램 {n}개가 로그인할 수 없습니다
+
+{n} recommendations
+other: 권장 사항 {n}건
+
+{n} requests
+other: 요청 {n}건
 
 {n} running
 other: {n}개 실행 중
@@ -22140,6 +22689,9 @@ other: {n}개 중지됨(숨김)
 
 {n} stopped, hidden.
 other: {n}개 중지됨(숨김).
+
+{n} suggestions
+other: 제안 {n}건
 
 {n} sync changes to review
 other: 검토할 동기화 변경 사항 {n}개
@@ -22221,6 +22773,9 @@ other: {n}개 작업 중
 
 {} ({} a minute)
 {} (분당 {})
+
+{} ({} driver) draws {}
+{}({} 드라이버)가 그리는 화면: {}
 
 {} ({} more)
 {} ({} 증가)
@@ -22333,6 +22888,9 @@ other: {n}개 작업 중
 {} accounts
 계정 {}개
 
+{} added a reminder for {}: {}
+{}이(가) {}에게 알림을 추가했습니다: {}
+
 {} ago
 {} 전
 
@@ -22387,6 +22945,9 @@ other: {n}개 작업 중
 {} asks to use {}
 {}이(가) {} 사용을 요청합니다
 
+{} asks you to decide: {}
+{}이(가) 결정을 요청합니다: {}
+
 {} asks you to look
 {}이(가) 확인을 요청합니다
 
@@ -22416,6 +22977,9 @@ other: {n}개 작업 중
 
 {} bytes
 {}바이트
+
+{} can use passwordless sudo on this computer.
+{}은(는) 이 컴퓨터에서 암호 없는 sudo를 쓸 수 있습니다.
 
 {} can use passwordless sudo on {}.
 {}은(는) {}에서 암호 없는 sudo를 쓸 수 있습니다.
@@ -22449,6 +23013,21 @@ other: {n}개 작업 중
 
 {} cd/m² at most, {} over the whole screen
 최대 {} cd/m², 전체 화면 {} cd/m²
+
+{} changed the folder of the project “{}” to {}
+{} 님이 “{}” 프로젝트의 폴더를 {}(으)로 바꿨습니다
+
+{} changed the pin “{}”
+{}이(가) ‘{}’ 핀을 변경했습니다
+
+{} changed the pin “{}” {} times
+{}이(가) ‘{}’ 핀을 {}회 변경했습니다
+
+{} checked · {} passed
+{}건 확인 · {}건 통과
+
+{} chose the conversation {} resumes
+{}이(가) {}이(가) 재개할 대화를 선택했습니다
 
 {} cleared · kept for {} days, the last {}
 지운 알림 {}개 · {}일간 최근 {}개 보관
@@ -22491,6 +23070,9 @@ other: {n}개 작업 중
 
 {} couldn’t take the sign-in ({}). Nothing was changed there: sign in again.
 {}이(가) 로그인을 받지 못했습니다({}). 그곳에서는 아무것도 바뀌지 않았습니다. 다시 로그인하세요.
+
+{} critical
+심각 {}건
 
 {} d
 {}일
@@ -22645,6 +23227,9 @@ Armada가 읽은 뒤 {}이(가) 바뀌었습니다. 읽으려면 Armada를 다�
 {} hours ago
 {}시간 전
 
+{} ignored
+{}건 무시
+
 {} in
 입력 {}
 
@@ -22683,6 +23268,9 @@ Passwords의 {}(으)로 Passwords가 잠길 때까지 되돌릴 수 있습니다
 
 {} in {}.
 {1} 기준 시각: {0}.
+
+{} in · {} out
+입력 {} · 출력 {}
 
 {} is Fedora’s own: it can be turned off, not removed.
 {} 항목은 Fedora 기본 저장소입니다. 끌 수 있지만 제거할 수는 없습니다.
@@ -22737,6 +23325,15 @@ Passwords의 {}(으)로 Passwords가 잠길 때까지 되돌릴 수 있습니다
 
 {} is cut off (line {}, column {}).
 {}이(가) 중간에 잘렸습니다({}행, {}열).
+
+{} is cut off from the daemon
+{}의 서비스 연결이 끊겼습니다
+
+{} is cut off from the daemon: {}
+{}의 서비스 연결이 끊겼습니다 ({})
+
+{} is cut off from the daemon: its sockets were removed again and again ({} times within a minute), and aren't made again any more
+{}의 서비스 연결이 끊겼습니다. 1분 안에 소켓이 {}번 삭제되어 서비스가 소켓 생성을 중단했습니다.
 
 {} is disconnected from Olo. Its app stays in its Google Cloud project, to connect it again with.
 {} 계정의 Olo 연결을 해제했습니다. 다시 연결할 때 쓸 앱은 Google Cloud 프로젝트에 남아 있습니다.
@@ -22939,6 +23536,9 @@ Passwords의 {}(으)로 Passwords가 잠길 때까지 되돌릴 수 있습니다
 {} link clipping.txt
 {} 링크 스크랩.txt
 
+{} made the project “{}”, in {}
+{} 님이 “{}” 프로젝트를 {}에 만들었습니다
+
 {} min
 {} min
 
@@ -23110,6 +23710,12 @@ Olo 문구 {1}개 중 {0}개가 {2}(으)로 제공됩니다. 나머지는 영어
 {} per second
 초당 {}
 
+{} pinned “{}”
+{}이(가) ‘{}’을(를) 고정했습니다
+
+{} plan
+{} 요금제
+
 {} pressed in the last minute
 지난 1분간 {}회 누름
 
@@ -23119,8 +23725,20 @@ Olo 문구 {1}개 중 {0}개가 {2}(으)로 제공됩니다. 나머지는 영어
 {} profile · not in force: {}
 {} 프로필 · 미적용: {}
 
+{} put “{}” under {} on the Status Board
+{0}이(가) 상태 게시판의 ‘{2}’에 ‘{1}’을(를) 추가했습니다
+
+{} ran out of quota ({})
+{}이(가) 할당량을 모두 사용했습니다({})
+
+{} ran out of quota ({}). Choose an option in the terminal.
+{}이(가) 할당량을 모두 사용했습니다({}). 터미널에서 옵션을 선택하세요.
+
 {} read back
 {} 다시 읽음
+
+{} renamed the project “{}” to “{}”
+{} 님이 프로젝트 이름을 “{}”에서 “{}”(으)로 바꿨습니다
 
 {} repeats. Change only this one, or every one of them?
 {} 일정이 반복됩니다. 이번 일정만 변경할까요, 모두 변경할까요?
@@ -23188,6 +23806,9 @@ Olo 문구 {1}개 중 {0}개가 {2}(으)로 제공됩니다. 나머지는 영어
 {} since {}
 {1} 이후 {0}
 
+{} started {}
+{} 님이 {}을(를) 시작했습니다
+
 {} starting in about {} minutes
 약 {1}분 뒤 {0} 시작
 
@@ -23211,6 +23832,12 @@ Olo 문구 {1}개 중 {0}개가 {2}(으)로 제공됩니다. 나머지는 영어
 
 {} stopped answering: {}
 {} 응답 중지: {}
+
+{} stopped as it started: it exited with code {}: {}
+{}이(가) 시작 직후 코드 {}로 종료되었습니다: {}
+
+{} stopped: it exited with code {}
+{}이(가) 코드 {}로 종료되었습니다
 
 {} stopping in about {} minutes
 {} 약 {}분 후 그침
@@ -23245,8 +23872,17 @@ Olo 문구 {1}개 중 {0}개가 {2}(으)로 제공됩니다. 나머지는 영어
 {} to send
 보낼 항목 {}개
 
+{} told {}: {}
+{}이(가) {}에게 보낸 메시지: {}
+
 {} touches in the last minute, {} taken for palms{}
 지난 1분간 터치 {}회, 손바닥 판정 {}회{}
+
+{} turned Auto Approve off for {}
+{}이(가) {}의 자동 승인을 껐습니다
+
+{} turned Auto Approve on for {}
+{}이(가) {}의 자동 승인을 켰습니다
 
 {} typically, {} at the 95th percentile, {} to {}
 보통 {}, 95백분위수 {}, 범위 {}~{}
@@ -23265,6 +23901,18 @@ Olo 문구 {1}개 중 {0}개가 {2}(으)로 제공됩니다. 나머지는 영어
 
 {} upload names are already taken.
 업로드할 이름 {}개가 이미 사용 중입니다.
+
+{} used its own sign-in. It was paused in Token Pool.
+{}에서 자체 로그인 정보를 사용했습니다. Token Pool에서 이 클라이언트의 사용을 일시 중지한 상태였습니다.
+
+{} used its own sign-in. Its accounts were on {}.
+{}에서 자체 로그인 정보를 사용했습니다. 계정은 {}에 있었습니다.
+
+{} used its own sign-in. Token Pool had no account for it.
+{}에서 자체 로그인 정보를 사용했습니다. Token Pool에 이 클라이언트의 계정이 없었습니다.
+
+{} used its own sign-in. Token Pool was off.
+{}에서 자체 로그인 정보를 사용했습니다. Token Pool이 꺼져 있었습니다.
 
 {} uses the Token Pool from its next request.
 {}은(는) 다음 요청부터 Token Pool을 사용합니다.
@@ -23335,8 +23983,8 @@ Olo 문구 {1}개 중 {0}개가 {2}(으)로 제공됩니다. 나머지는 영어
 {} {}, {}
 {} {}일 {}
 
-{} {}, {} there
-현지 시각: {1}일({0}) {2}
+{}, {} there
+현지 시각: {} {}
 
 {} {}. Until it can, the pool changes no client’s settings and puts none back, and serves every client, whatever was switched off.
 {}: {}. 읽을 수 있을 때까지 풀은 어떤 클라이언트 설정도 바꾸거나 되돌리지 않으며, 꺼 둔 클라이언트를 포함해 모든 클라이언트를 처리합니다.
@@ -24130,6 +24778,57 @@ Update Olo on the host to use guarded fills.
 Press Esc to close the pop-up, then fill again.
 Esc를 눌러 팝업을 닫은 다음 필드를 다시 채우세요.
 
+Give --window ID and a field to find with --name, --role or --match.
+--window ID로 창을 지정하고 --name, --role 또는 --match로 찾을 필드를 지정하세요.
+
+No shown editable field matches.
+화면에 표시된 편집 가능한 필드 중 일치하는 것이 없습니다.
+
+No shown editable field matches. The focused field is named “{}”.
+화면에 표시된 편집 가능한 필드 중 일치하는 것이 없습니다. 포커스가 있는 필드의 이름은 “{}”입니다.
+
+Focus an editable text field on the Agent Screen, then check again.
+에이전트 화면에서 편집 가능한 텍스트 필드에 포커스를 놓고 다시 확인하세요.
+
+More than one field matches.
+일치하는 필드가 둘 이상입니다.
+
+Close the app’s other windows on the Agent Screen, then check again.
+에이전트 화면에서 이 앱의 다른 창을 닫고 다시 확인하세요.
+
+The Agent Screen’s accessibility bus is unavailable. Restart the screen and try again.
+에이전트 화면의 접근성 버스를 사용할 수 없습니다. 화면을 다시 시작한 뒤 시도하세요.
+
+Could not identify the focused window in the app’s accessibility tree. Reopen the window and check again.
+앱의 접근성 트리에서 포커스가 있는 창을 찾지 못했습니다. 창을 다시 열고 확인하세요.
+
+Could not finish reading the app’s accessibility tree. Check the field again.
+앱의 접근성 트리를 끝까지 읽지 못했습니다. 필드를 다시 확인하세요.
+
+The matching field does not have the keyboard.
+일치하는 필드에 키보드 포커스가 없습니다.
+
+The chosen window does not have the keyboard.
+선택한 창에 키보드 포커스가 없습니다.
+
+The screen or keyboard focus changed. Check the field again.
+화면 또는 키보드 포커스가 바뀌었습니다. 필드를 다시 확인하세요.
+
+Another input handler holds the keyboard.
+다른 입력 처리기가 키보드를 사용 중입니다.
+
+The screen is locked.
+화면이 잠겨 있습니다.
+
+The fill needs valid text within its size limit.
+필드를 채우려면 길이 제한 이내의 올바른 텍스트가 필요합니다.
+
+The chosen window has no active Wayland text input.
+선택한 창에 활성 Wayland 텍스트 입력이 없습니다.
+
+This host does not support guarded fills. Update Olo and Set Up Agent Screens again.
+이 호스트는 입력 대상을 확인한 뒤 채우는 기능을 지원하지 않습니다. Olo를 업데이트하고 에이전트 화면을 다시 설정하세요.
+
 Their histories and pictures will be deleted. Their Chrome profiles and other files will go to Trash.
 화면 기록과 사진이 삭제됩니다. Chrome 프로필과 나머지 파일은 휴지통으로 이동합니다.
 
@@ -24226,6 +24925,12 @@ Sat
 Sun
 일
 
+{0} on host {1}
+{1}에서 {0}
+
+{0} on this computer
+이 컴퓨터에서 {0}
+
 {0} {1}
 {0}년 {1}
 
@@ -24273,3 +24978,306 @@ Reply to “{}”
 
 Resize “{}”
 ‘{}’ 길이 변경
+
+Automatic: {} ({})
+자동: {}({})
+
+Automatic: {}
+자동: {}
+
+the display says
+디스플레이에서 보고함
+
+Olo's guess
+Olo의 추정
+
+your choice
+사용자 선택
+
+LCD
+LCD
+
+Mini-LED LCD
+미니 LED LCD
+
+OLED
+OLED
+
+RGB stripes
+RGB 줄무늬
+
+BGR stripes
+BGR 줄무늬
+
+Vertical RGB stripes
+세로 RGB 줄무늬
+
+Vertical BGR stripes
+세로 BGR 줄무늬
+
+None (no stripes to use)
+사용할 수 있는 줄무늬 없음
+
+Grey-scale, hinted
+회색조, 힌팅 적용
+
+Grey-scale, as designed
+회색조, 원래 글자 모양 유지
+
+Dry
+강수 없음
+
+storms {}%
+뇌우 {}%
+
+cloud {}% from {}
+구름 {}%, 운저 {}
+
+cloud {}%
+구름 {}%
+
+{} {}%, {}
+{} {}%, {}
+
+{} {}%
+{} {}%
+
+sun {}–{}
+일출부터 일몰까지 {}~{}
+
+{} {}
+{1}일({0})
+
+Demo (made up)
+데모(가상)
+
+A made-up place
+가상의 장소
+
+Prepare the Upgrade to Fedora {}…
+Fedora {} 업그레이드 준비…
+
+New Screen…
+새 화면…
+
+Every screen
+모든 화면
+
+This screen
+이 화면
+
+Not here
+이 화면에 공유 안 됨
+
+Search: words, vault:, kind:, shared:
+검색: 단어, vault:, kind:, shared:
+
+{} of {} shared with every screen
+{}개 / {}개를 모든 화면과 공유
+
+{} of {} shared with this screen
+{}개 / {}개를 이 화면과 공유
+
+{}: {}, {} to {}
+{}: {}, {}~{}
+
+Asking Passwords… (unlock it if it asks).
+Passwords에 요청 중… 메시지가 나오면 잠금을 해제하세요.
+
+Passwords isn’t open: what’s shared comes from it.
+Passwords가 닫혀 있습니다. 공유 항목을 보려면 앱을 여세요.
+
+Passwords isn’t set up yet: open it to set it up, then share from it here.
+여기에서 항목을 공유하려면 먼저 Passwords를 설정하세요.
+
+Passwords isn’t installed.
+Passwords가 설치되어 있지 않습니다.
+
+Passwords has no items.
+Passwords에 항목이 없습니다.
+
+No items match.
+일치하는 항목이 없습니다.
+
+No places yet
+등록한 장소가 없습니다
+
+Critical
+치명적
+
+Important
+중요
+
+New Package
+새 패키지
+
+Updated {n}
+other: {n}개 업데이트됨
+
+Installed {n}
+other: {n}개 설치됨
+
+Removed {n}
+other: {n}개 제거됨
+
+Downgraded {n}
+other: {n}개 다운그레이드됨
+
+Reinstall {n} packages
+other: 패키지 {n}개 다시 설치
+
+Reinstall {}
+{} 다시 설치
+
+Reinstalled {n}
+other: {n}개 재설치됨
+
+New moon
+삭
+
+Waxing crescent
+초승달
+
+First quarter
+상현달
+
+Waxing gibbous
+상현 이후의 달
+
+Full moon
+보름달
+
+Waning gibbous
+하현 이전의 달
+
+Third quarter
+하현달
+
+Waning crescent
+그믐달
+
+Update {n} packages
+other: 패키지 {n}개 업데이트
+
+Update {}
+{} 업데이트
+
+Update {} {}
+{}개 {} 업데이트
+
+Function Keys
+기능 키
+
+Shift
+Shift
+
+Persistent
+지속
+
+Ultra
+Ultra
+
+Astra 6.3
+Astra 6.3
+
+F1
+F1
+
+F2
+F2
+
+F3
+F3
+
+F4
+F4
+
+F5
+F5
+
+F6
+F6
+
+F7
+F7
+
+F8
+F8
+
+F9
+F9
+
+F10
+F10
+
+F11
+F11
+
+F12
+F12
+
+Effort changed for this session and the next start.
+현재 세션과 다음 시작에 적용할 추론 수준을 변경했습니다.
+
+Effort saved for the next start.
+다음 시작에 적용할 추론 수준을 저장했습니다.
+
+Unexpected reply from the daemon.
+데몬에서 예기치 않은 응답을 보냈습니다.
+
+Font:
+글꼴:
+
+Loading installed fonts…
+설치된 글꼴을 불러오는 중…
+
+Couldn’t load installed fonts: {}
+설치된 글꼴을 불러올 수 없습니다: {}
+
+This font is missing or not monospaced. Choose another font.
+이 글꼴이 없거나 고정폭 글꼴이 아닙니다. 다른 글꼴을 선택하세요.
+
+Choose a monospaced font. All open terminals follow this setting.
+고정폭 글꼴을 선택하세요. 이 설정은 열려 있는 모든 터미널에 적용됩니다.
+
+Weight:
+굵기:
+
+Thin (100)
+씬 (100)
+
+Extra light (200)
+엑스트라 라이트 (200)
+
+Light (300)
+라이트 (300)
+
+Regular (400)
+레귤러 (400)
+
+Medium (500)
+미디엄 (500)
+
+Semibold (600)
+세미볼드 (600)
+
+Bold (700)
+볼드 (700)
+
+Extra bold (800)
+엑스트라 볼드 (800)
+
+Black (900)
+블랙 (900)
+
+Style:
+스타일:
+
+Loading font styles…
+글꼴 스타일을 불러오는 중…
+
+Couldn’t load font styles: {}
+글꼴 스타일을 불러오지 못했습니다: {}
+
+Style missing; using {}.
+스타일이 없어 {}을(를) 사용합니다.

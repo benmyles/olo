@@ -3648,8 +3648,10 @@ fn said_of_the_account(line: &str) -> Option<String> {
     }
 }
 
-/// How long a step waits for the daemon to answer after starting it (or finding it started).
-const DAEMON_ANSWER_SECS: u32 = 10;
+/// The hang guard for an active service whose socket never answers.
+const DAEMON_READY_HANG_GUARD_SECS: u64 = 75;
+/// Allow the service command and failure diagnostics time outside the readiness wait.
+const DAEMON_STEP_HANG_GUARD: Duration = Duration::from_secs(DAEMON_READY_HANG_GUARD_SECS + 105);
 
 /// The command that asks the daemon how it is, as the account it runs as. A step for the
 /// dedicated account runs as root, and root becomes that account with `runuser` (util-linux,
@@ -3659,47 +3661,49 @@ fn daemon_status_cmd(target_user: &str, as_dedicated: bool) -> String {
     if as_dedicated { format!("runuser -u '{}' -- '{INSTALL_CLI_PATH}' status --json", sh_escape(target_user)) } else { format!("'{INSTALL_CLI_PATH}' status --json") }
 }
 
-/// The end of every step that needs the daemon up: wait for it to answer `oa status`, and when
-/// it doesn't, say why in the few lines the wizard shows — what it last answered, what its
-/// service is doing, and the daemon's own last words from the journal (each said once: a daemon
-/// that can't start says the same thing every two seconds), each of theirs set in by two spaces:
-/// the journal of the daemon's unit holds what its agents write too, and no line of theirs
-/// starts as one of the account's ([`said_of_the_account`]). `systemctl is-active` just after a
-/// start can't be the test: a `Type=simple` unit is active the moment its process exists, and
-/// one that exits at once is active again at every restart.
+/// Wait for the daemon to answer as its own account. The unit may be active before the socket
+/// listens. Follow the unit through startup and automatic restarts. On failure include its
+/// journal, indented so a line from an agent cannot be mistaken for an account diagnostic.
 fn await_daemon_script(target_user: &str, as_dedicated: bool) -> String {
     let status = daemon_status_cmd(target_user, as_dedicated);
-    let tries = DAEMON_ANSWER_SECS * 4;
     let (path, systemctl, journal) = if as_dedicated {
         ("PATH=\"$PATH:/usr/sbin:/sbin\"\n", "systemctl", "_SYSTEMD_UNIT=olo-armadad.service")
     } else {
         ("export XDG_RUNTIME_DIR=\"${XDG_RUNTIME_DIR:-/run/user/$(id -u)}\"\n", "systemctl --user", "_SYSTEMD_USER_UNIT=olo-armadad.service \"_UID=$(id -u)\"")
     };
     format!(
-        r#"{path}ready=0
-tries=0
-while [ "$tries" -lt {tries} ]; do
-  if said=$({status} 2>&1); then
-    ready=1
-    break
+        r#"{path}read_uptime() {{ IFS=' .' read -r uptime _ < /proc/uptime; }}
+unit() {{ {systemctl} show olo-armadad.service -p "$1" --value 2>/dev/null || true; }}
+read_uptime || exit 1
+deadline=$((uptime + {DAEMON_READY_HANG_GUARD_SECS}))
+said=
+waited=' in {DAEMON_READY_HANG_GUARD_SECS} seconds'
+while :; do
+  read_uptime || exit 1
+  left=$((deadline - uptime))
+  [ "$left" -gt 0 ] || break
+  if said=$(timeout "$left" {status} 2>&1); then
+    printf '%s\n' "$said"
+    exit 0
   fi
-  tries=$((tries + 1))
+  read_uptime || exit 1
+  left=$((deadline - uptime))
+  [ "$left" -gt 0 ] || break
+  state=$(timeout "$left" {systemctl} show olo-armadad.service -p ActiveState --value 2>/dev/null || true)
+  case "$state" in
+    failed|inactive) waited=; break ;;
+  esac
   sleep 0.25
 done
-if [ "$ready" = 1 ]; then
-  printf '%s\n' "$said"
-else
-  echo "olo-armadad did not answer in {DAEMON_ANSWER_SECS} seconds: $(printf '%s' "$said" | sed '2,$s/^/  /')"
-  unit() {{ {systemctl} show olo-armadad.service -p "$1" --value 2>/dev/null || true; }}
-  echo "olo-armadad.service is $(unit ActiveState) ($(unit SubState)); restarts so far: $(unit NRestarts)."
-  esc=$(printf '\033')
-  log=$(journalctl {journal} -n 20 -o cat --no-pager 2>/dev/null | sed "s/$esc\[[0-9;]*m//g" | awk '!seen[$0]++' | tail -n 5 || true)
-  if [ -n "$log" ]; then
-    echo "Its last log lines:"
-    printf '%s\n' "$log" | sed 's/^/  /'
-  fi
-  exit 1
-fi"#
+echo "olo-armadad did not answer$waited: $(printf '%s' "$said" | sed '2,$s/^/  /')"
+echo "olo-armadad.service is $(unit ActiveState) ($(unit SubState)); restarts so far: $(unit NRestarts)."
+esc=$(printf '\033')
+log=$(journalctl {journal} -n 20 -o cat --no-pager 2>/dev/null | sed "s/$esc\[[0-9;]*m//g" | awk '!seen[$0]++' | tail -n 5 || true)
+if [ -n "$log" ]; then
+  echo "Its last log lines:"
+  printf '%s\n' "$log" | sed 's/^/  /'
+fi
+exit 1"#
     )
 }
 
@@ -4338,6 +4342,7 @@ fn run_step(runner: &Runner, probe: &HostProbe, action: &StepAction, sudo_pw: Op
         // (Token Pool handover waits up to 30 s for any in-flight reset claim plus startup.)
         StepAction::UpdateTokenPool { .. } => Duration::from_secs(120),
         StepAction::UpdateHelper { .. } => Duration::from_secs(60),
+        StepAction::InstallDedicatedService { .. } | StepAction::InstallLoginUserService { .. } | StepAction::VerifyDaemon { .. } => DAEMON_STEP_HANG_GUARD,
         // (The daemon cleans for up to a minute before it answers.)
         StepAction::CleanTempByAge { .. } => Duration::from_secs(90),
         _ => Duration::from_secs(30),
@@ -4460,6 +4465,7 @@ pub struct DeprovisionProbe {
     pub has_user_quic_wrapper: bool,
     pub has_user_oa_link: bool,
     pub has_user_state_dir: bool,
+    pub has_vault_service: bool,
     pub dedicated_user_exists: bool,
     pub has_dedicated_sudoers: bool,
     /// Its text is no Set Up's ([`AgentsSudo::ByHand`]): left where the agents' account
@@ -4515,7 +4521,26 @@ impl LimitsOurs {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VaultWarning {
+    DeleteAccount,
+    KeepService,
+    DeleteState,
+}
+
 impl DeprovisionProbe {
+    pub fn vault_warning(&self, steps: &[DeprovisionStep]) -> Option<VaultWarning> {
+        if steps.iter().any(|step| step.id == "rm-dedicated-user") {
+            Some(VaultWarning::DeleteAccount)
+        } else if self.has_vault_service {
+            Some(VaultWarning::KeepService)
+        } else if steps.iter().any(|step| step.id == "rm-user-state") {
+            Some(VaultWarning::DeleteState)
+        } else {
+            None
+        }
+    }
+
     pub fn summary_line(&self, target_host: Option<&str>) -> String {
         let mut parts = Vec::new();
         if let Some(h) = target_host
@@ -4907,8 +4932,8 @@ pub fn plan_deprovision(probe: &DeprovisionProbe, req: &DeprovisionRequest) -> R
         let action = DeprovisionAction::RemoveDedicatedUser { user: DEFAULT_HOST_USER.into(), delete_home: true };
         steps.push(DeprovisionStep {
             id: "rm-dedicated-user",
-            title: olo_kit::words::tr("Remove dedicated olo-agent-armada user and home directory").into(),
-            detail: olo_kit::words::tr("Terminates any remaining processes of olo-agent-armada and deletes the dedicated account and /home/olo-agent-armada.").into(),
+            title: olo_kit::words::tr("Remove the olo-agent-armada account, its home and the Vault").into(),
+            detail: olo_kit::words::tr("Armada stops any remaining olo-agent-armada processes and deletes the account and /home/olo-agent-armada. It also removes the Vault service, its account and its data.").into(),
             needs_root: true,
             preview_cmd: render_deprovision_script(&action, true),
             action,
@@ -5020,6 +5045,12 @@ echo "USR_LOCAL_OF=$([ -e "{INSTALL_CLI_PATH}" ] || [ -L "{INSTALL_CLI_PATH}" ] 
 echo "USR_WRAP=$([ -e "$HOME/.local/bin/olo-armadad" ] && echo 1 || echo 0)"
 echo "USR_OA_LINK=$([ -L "$HOME/.local/bin/oa" ] && echo 1 || echo 0)"
 echo "USR_STATE=$([ -d "$HOME/.local/state/olo-armada" ] && echo 1 || echo 0)"
+for record in /etc/olo-armada/vault.json /etc/olo-armada/vault-active.json; do
+  if [ -f "$record" ] && [ ! -L "$record" ] && [ "$(stat -c %u "$record" 2>/dev/null)" = 0 ]; then
+    echo VAULT_SERVICE=1
+    break
+  fi
+done
 echo "DED_USER=$(id -u {DEFAULT_HOST_USER} >/dev/null 2>&1 && echo 1 || echo 0)"
 {sudoers}
 echo "SYS_RECEIPT_DIR=$([ -d /etc/olo-agent-armada ] && echo 1 || echo 0)"
@@ -5096,6 +5127,7 @@ pub fn parse_deprovision_probe(stdout: &str, is_local: bool) -> DeprovisionProbe
         has_user_quic_wrapper: flag("USR_WRAP"),
         has_user_oa_link: flag("USR_OA_LINK"),
         has_user_state_dir: flag("USR_STATE"),
+        has_vault_service: flag("VAULT_SERVICE"),
         dedicated_user_exists: flag("DED_USER"),
         has_dedicated_sudoers: matches!(sudoers, AgentsSudo::SetUps | AgentsSudo::ByHand),
         dedicated_sudoers_by_hand: sudoers == AgentsSudo::ByHand,
@@ -5368,6 +5400,10 @@ fi"##
             if !preview {
                 cmds.push("set -eu".into());
             }
+            if *delete_home {
+                cmds.push(format!("daemon_user='{u}'"));
+                cmds.push(include_str!("vault_remove.sh").into());
+            }
             // (Its lingering first: its own services, its Token Pool among them, end with it.)
             cmds.push(format!("loginctl disable-linger '{u}' 2>/dev/null || true"));
             cmds.push(format!("pkill -TERM -u '{u}' 2>/dev/null || true"));
@@ -5497,6 +5533,67 @@ fn elevation_step(runner: &Runner, fixed: &str, bytes: Option<&[u8]>) -> Result<
         let detail = output.stderr.trim();
         Err(crate::elevation::Failure::Host(if detail.is_empty() { output.stdout.trim().to_owned() } else { detail.to_owned() }))
     }
+}
+
+/// Stage the binary Armada carries, then run one root step on the selected host.
+pub(crate) fn set_up_vault(host: Option<&HostEntry>, admin: Option<&crate::elevation::Credentials>, status: &olo_armada_proto::DaemonStatus) -> Result<bool, String> {
+    let local = host.is_none_or(HostEntry::is_local);
+    let arch = status.arch.as_deref().unwrap_or(std::env::consts::ARCH);
+    let binary = find_local_armadad_binary(arch).ok_or_else(|| olo_kit::tr!("This app carries no Armada host program for {}.", arch).to_string())?;
+    let digest = file_sha256_hex(&binary)?;
+    let cap = std::fs::metadata(&binary).map_err(|e| e.to_string())?.len() + 1;
+    let daemon = sh_escape(&status.user);
+    let script = format!(
+        r#"set -eu
+export PATH={SYSTEM_PATH}
+umask 077
+r=$(mktemp -d /var/tmp/olo-armada-vault-install.XXXXXX)
+trap 'rm -rf "$r"' EXIT
+if [ "$reader" = 0 ]; then
+  timeout 120 head -c {cap} -- "$src" > "$r/olo-armadad"
+else
+  account=$(id -nu "$reader")
+  timeout 120 runuser -u "$account" -- cat -- "$src" | head -c {cap} > "$r/olo-armadad"
+fi
+printf '%s  %s\n' '{digest}' "$r/olo-armadad" | sha256sum -c -
+chmod 0700 "$r/olo-armadad"
+"$r/olo-armadad" vault-provision '{daemon}'"#
+    );
+    if local {
+        // SAFETY: geteuid has no preconditions.
+        let uid = unsafe { libc::geteuid() };
+        let script = format!("reader={uid}\nsrc='{}'\n{script}", sh_escape(&binary.to_string_lossy()));
+        let output = Command::new("/usr/bin/pkexec").args(["--disable-internal-agent", "/bin/sh", "-c", &script]).output().map_err(|e| e.to_string())?;
+        if output.status.code() == Some(126) {
+            return Ok(false);
+        }
+        if !output.status.success() {
+            let why = String::from_utf8_lossy(&output.stderr);
+            return Err(why.trim().to_owned());
+        }
+        return Ok(true);
+    }
+    let host = host.unwrap();
+    let admin = admin.ok_or_else(|| olo_kit::words::tr("Choose an admin SSH account to set up the Vault.").to_owned())?;
+    let (user, name, port) = parse_ssh_address(&admin.admin);
+    let (_, expected, expected_port) = parse_ssh_address(&host.address);
+    if user.is_empty() || name != expected || port != expected_port {
+        return Err(olo_kit::words::tr("Use an admin account on this host’s SSH address.").into());
+    }
+    let target = SetupTarget::Remote { address: admin.admin.clone(), auth: admin.auth.clone() };
+    let (runner, _) = connect_runner(&target, None).map_err(|failure| format!("{}\n{}", failure.title, failure.output))?;
+    let bytes = std::fs::read(binary).map_err(|e| e.to_string())?;
+    let output = runner.exec(&remote_upload_script(), Some(&bytes), Duration::from_secs(120), |_| {})?;
+    let printed = output.stdout.clone();
+    check_ok(output).map_err(|(said, why)| format!("{said}\n{why}"))?;
+    let root = format!("reader=${{SUDO_UID:-0}}\nsrc=\"$d/olo-armadad\"\n{script}");
+    let root = install_from_upload_script(&printed, &root).ok_or_else(|| olo_kit::words::tr("The upload said no folder of its own.").to_owned())?;
+    let result = runner.exec(&format!("sudo -n /bin/sh -c '{}'", sh_escape(&root)), None, Duration::from_secs(180), |_| {});
+    if let Some(dir) = printed.lines().map(str::trim).rfind(|line| !line.is_empty()) {
+        let _ = runner.exec(&format!("rm -f -- '{}/olo-armadad' && rmdir -- '{}'", sh_escape(dir), sh_escape(dir)), None, Duration::from_secs(10), |_| {});
+    }
+    check_ok(result?).map_err(|(said, why)| format!("{said}\n{why}"))?;
+    Ok(true)
 }
 
 #[cfg(test)]
@@ -6008,6 +6105,50 @@ mod tests {
         assert!(!reason.chars().any(char::is_control), "{reason:?}");
     }
 
+    fn daemon_status_tool(bin: &Path, name: &str, body: &str) {
+        use std::os::unix::fs::PermissionsExt as _;
+        let path = bin.join(name);
+        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    #[test]
+    fn a_daemon_can_be_active_before_it_can_answer() {
+        let dir = crate::test_dir::TestDir::new("daemon-ready");
+        let bin = dir.join("bin");
+        let attempts = dir.join("attempts");
+        std::fs::create_dir(&bin).unwrap();
+        daemon_status_tool(
+            &bin,
+            "runuser",
+            r#"n=0
+if [ -r "$ATTEMPTS" ]; then read -r n <"$ATTEMPTS"; fi
+n=$((n + 1))
+printf '%s\n' "$n" >"$ATTEMPTS"
+[ "$n" -gt 41 ] || exit 1
+printf '%s\n' '{"ok":true}'"#,
+        );
+        daemon_status_tool(
+            &bin,
+            "systemctl",
+            r#"read -r n <"$ATTEMPTS"
+if [ "$n" -lt 20 ]; then echo activating; else echo active; fi"#,
+        );
+        daemon_status_tool(&bin, "timeout", "shift; exec \"$@\"");
+        daemon_status_tool(&bin, "sleep", "exit 0");
+        daemon_status_tool(&bin, "journalctl", "exit 0");
+        let out = Command::new("/bin/sh")
+            .args(["-c", &await_daemon_script("sam", true)])
+            .env_clear()
+            .env("PATH", &bin)
+            .env("ATTEMPTS", &attempts)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        assert_eq!(std::fs::read_to_string(attempts).unwrap(), "42\n");
+        assert_eq!(out.stdout, b"{\"ok\":true}\n");
+    }
+
     /// A daemon that doesn't answer has its own last words said, and none of them is taken for
     /// the account's: the journal of its unit holds what its agents write too (they run in its
     /// cgroup), and a line there that began as a refusal of a link was the step's failure, in
@@ -6015,16 +6156,13 @@ mod tests {
     /// and its journal.
     #[test]
     fn the_daemons_last_words_are_never_the_accounts() {
-        use std::os::unix::fs::PermissionsExt as _;
         let base = crate::test_dir::TestDir::new("daemon-said");
         let bin = base.join("bin");
         std::fs::create_dir_all(&bin).unwrap();
-        let fake = |name: &str, body: &str| {
-            std::fs::write(bin.join(name), format!("#!/bin/sh\n{body}\n")).unwrap();
-            std::fs::set_permissions(bin.join(name), std::fs::Permissions::from_mode(0o755)).unwrap();
-        };
+        let fake = |name, body: &str| daemon_status_tool(&bin, name, body);
         fake("runuser", &format!("printf '%s\\n' 'no answer' '{LINK_IN_THE_WAY}\t~/.ssh\t/etc' >&2; exit 1"));
-        fake("sleep", "exit 0");
+        fake("timeout", "shift; exec \"$@\"");
+        fake("sleep", "echo 'kept polling after the unit failed' >&2");
         fake("systemctl", "echo failed");
         fake("journalctl", &format!("printf '%s\\n' 'starting' '{LINK_IN_THE_WAY}\t~/.gnupg\t/root'"));
         for tool in ["sed", "awk", "tail"] {
@@ -6032,6 +6170,7 @@ mod tests {
             std::os::unix::fs::symlink(real, bin.join(tool)).unwrap();
         }
         let out = Command::new("/bin/sh").args(["-c", &await_daemon_script(DEFAULT_HOST_USER, true)]).env_clear().env("PATH", &bin).output().unwrap();
+        assert!(out.stderr.is_empty(), "{out:?}");
         let said = String::from_utf8(out.stdout).unwrap();
         assert!(said.contains("Its last log lines:\n  starting\n"), "{said}");
         let (reason, _) = check_ok(ExecOutput { exit_code: out.status.code().unwrap_or(0) as u32, stdout: said.clone(), stderr: String::new() }).unwrap_err();
@@ -6682,42 +6821,47 @@ mod tests {
         }
     }
 
-    /// `script` run here by `/bin/sh -c` with `args`, its PATH `path` and its HOME `home`, as
-    /// a probe's piece runs on a host: the first 1 MiB it wrote, and how much it wrote in all.
-    /// None where it hadn't ended within [`PROBE_WAIT`], Set Up's own wait for the probe on a
-    /// host (a test fails where Set Up would, never on a clock of its own): it, and all it
-    /// started, are then ended (a reader held by a FIFO too).
+    /// Run a probe in the fixture home. Keep the first MiB and count all the bytes.
+    /// The test guard covers both the shell and any child holding its output pipe open.
     fn ended_within(script: &str, args: &[&str], path: &str, home: &Path) -> Option<(String, usize)> {
-        use std::io::Read as _;
-        use std::os::unix::process::CommandExt as _;
-        let started = std::time::Instant::now();
-        let mut child = Command::new("/bin/sh").arg("-c").arg(script).arg("sh").args(args).env("PATH", path).env("HOME", home).stdout(Stdio::piped()).stderr(Stdio::null()).process_group(0).spawn().unwrap();
-        let mut out = child.stdout.take().unwrap();
-        let reader = std::thread::spawn(move || {
-            let (mut kept, mut all, mut buf) = (Vec::new(), 0, vec![0; 64 << 10]);
-            while let Ok(n) = out.read(&mut buf) {
-                if n == 0 {
-                    break;
+        use tokio::io::AsyncReadExt as _;
+        const PROBE_HANG_GUARD: Duration = Duration::from_secs(75);
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        runtime.block_on(async {
+            let mut child = tokio::process::Command::new("/bin/sh")
+                .arg("-c")
+                .arg(script)
+                .arg("sh")
+                .args(args)
+                .env("PATH", path)
+                .env("HOME", home)
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .process_group(0)
+                .spawn()
+                .unwrap();
+            let mut out = child.stdout.take().unwrap();
+            let result = tokio::time::timeout(PROBE_HANG_GUARD, async {
+                let (mut kept, mut all, mut buf) = (Vec::new(), 0, vec![0; 64 << 10]);
+                loop {
+                    let n = out.read(&mut buf).await.unwrap();
+                    if n == 0 {
+                        break;
+                    }
+                    all += n;
+                    kept.extend_from_slice(&buf[..n.min((1 << 20) - kept.len())]);
                 }
-                all += n;
-                if kept.len() < 1 << 20 {
-                    kept.extend_from_slice(&buf[..n]);
-                }
+                child.wait().await.unwrap();
+                (String::from_utf8_lossy(&kept).into_owned(), all)
+            })
+            .await;
+            if result.is_err() {
+                // SAFETY: the shell leads its own group. We keep it unreaped until the pipe closes.
+                unsafe { libc::kill(-(child.id().unwrap() as i32), libc::SIGKILL) };
+                let _ = child.wait().await;
             }
-            (kept, all)
-        });
-        while child.try_wait().unwrap().is_none() {
-            if started.elapsed() > PROBE_WAIT {
-                // SAFETY: the group the test started for it, and nothing else.
-                unsafe { libc::kill(-(child.id() as i32), libc::SIGKILL) };
-                let _ = child.wait();
-                let _ = reader.join();
-                return None;
-            }
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        let (kept, all) = reader.join().unwrap();
-        Some((String::from_utf8_lossy(&kept).into_owned(), all))
+            result.ok()
+        })
     }
 
     /// A FIFO at `at`, of the test's own.
@@ -6727,13 +6871,9 @@ mod tests {
         assert_eq!(unsafe { libc::mkfifo(fifo.as_ptr(), mode) }, 0, "{}", at.display());
     }
 
-    /// Both probes read Set Up's records bounded (ARMADA-HOST-9 S-3): each only where it is a
-    /// regular file with something in it, and 16 KiB and a byte of it at most, so one too long
-    /// is known as such and never read in part as if it were whole. Whatever else is there (4
-    /// TiB, a record padded past the bound, a FIFO, a device, a garbled one, an empty file) is
-    /// unread, a state of its own, said in a line within the probe's wait; none there is none;
-    /// a real one is read. The piece runs as on a host, its own shell here, in a home of the
-    /// test's, root's record at a path of the test's too. (No clock: a whole read is a hold.)
+    /// Both probes read at most 16 KiB plus one byte from a Set Up record
+    /// (ARMADA-HOST-9 S-3). A missing record and an unreadable one give
+    /// different answers. A FIFO must never hold up the probe.
     #[test]
     fn a_record_of_set_ups_that_cant_be_read_is_known_unread_at_once() {
         use std::os::unix::fs::PermissionsExt as _;
@@ -6745,7 +6885,7 @@ mod tests {
         let piece = records_read_sh().replace(SYSTEM_RECEIPT_PATH, &sys.display().to_string());
         let path = std::env::var("PATH").unwrap_or_default();
         let found = |what: &str| {
-            let (said, all) = ended_within(&piece, &[], &path, &home).unwrap_or_else(|| panic!("{what}: the probe held past its wait"));
+            let (said, all) = ended_within(&piece, &[], &path, &home).unwrap_or_else(|| panic!("{what}: the probe hit the test hang guard"));
             assert!(all < 32 << 10, "{what}: {all} bytes said");
             let probe = parse_deprovision_probe(&said, false);
             (probe.receipt, probe.receipt_unread)
@@ -6758,9 +6898,7 @@ mod tests {
         assert_eq!(found("a real one"), (Some(record.clone()), RecordsUnread::default()));
         std::fs::write(&user, format!("{}{json}", " ".repeat(RECEIPT_MOST))).unwrap();
         assert_eq!(found("a real one padded past the bound"), (None, user_unread));
-        // (Its 16 KiB and a byte read at once; read whole, its holes come as zeros at memory's
-        // speed, minutes at the least: a read past the bound is held past the probe's wait,
-        // and found so with no clock.)
+        // A sparse file makes a whole read impractical without using 4 TiB of disk.
         std::fs::File::create(&user).unwrap().set_len(4 << 40).unwrap();
         assert_eq!(found("4 TiB"), (None, user_unread));
         std::fs::write(&user, &json[..json.len() / 2]).unwrap();
@@ -6915,7 +7053,7 @@ mod tests {
         std::fs::set_permissions(base.join("bin/getent"), std::fs::Permissions::from_mode(0o755)).unwrap();
         let path = format!("{}:{}", base.join("bin").display(), std::env::var("PATH").unwrap_or_default());
         let daemon = base.join("home/.local/bin/olo-armadad");
-        // Whether the look saw Set Up's wrapper; None where it hadn't ended within the probe's wait.
+        // A hung probe must fail even when we expect it to find no wrapper.
         let look = || ended_within(reads, &[&me, ""], &path, &base.join("home")).map(|(said, _)| said.lines().any(|l| l == "QUIC_WRAP=1"));
         make_fifo(&daemon, 0o755);
         assert_eq!(look(), Some(false), "a FIFO in the home held Set Up's look");
@@ -7053,7 +7191,7 @@ mod tests {
         let (blob, pubkey) = ("AAAAC3NzaC1lZDI1NTE5AAAAITestKey", "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITestKey sam@workstation");
         let part = the_accounts_part(Some(blob));
         let probe = |what: &str| {
-            let (said, _) = ended_within(&part, &[], &path, &home).unwrap_or_else(|| panic!("{what}: the probe held past its wait"));
+            let (said, _) = ended_within(&part, &[], &path, &home).unwrap_or_else(|| panic!("{what}: the probe hit the test hang guard"));
             let p = parse_probe_output(&said, false, Some(pubkey.into()));
             (p.dedicated_key_authorized, p.dedicated_keys_unread)
         };
@@ -7120,12 +7258,48 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&keys).unwrap(), format!("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOther dana@laptop\n{}\n", key.line()));
     }
 
-    /// Of the agents' `~/.ssh`, the probe looks in [`SSH_FILES_MOST`] files for private keys
-    /// and counts the rest (ARMADA-HOST-9 S-4): 10,000 files there held it a file at a time,
-    /// past its wait. Every one of them a private key here, the probe's own count says how many
-    /// it looked in, with no clock: [`SSH_FILES_MOST`], never all 10,001 (a 5 s clock failed on
-    /// a release's machine slow to start processes, found-11, the probe well within its bound).
-    /// Those not looked in are said with what every agent can use.
+    /// Count file opens in the fixture directory. Watching closes too keeps inotify
+    /// from merging two successive opens of the same file into one event.
+    fn watch_file_opens(dir: &Path) -> impl FnOnce() -> usize {
+        use std::io::Read as _;
+        use std::os::fd::FromRawFd as _;
+        let path = std::ffi::CString::new(dir.as_os_str().as_encoded_bytes()).unwrap();
+        // SAFETY: inotify_init1 takes only flags.
+        let fd = unsafe { libc::inotify_init1(libc::IN_NONBLOCK | libc::IN_CLOEXEC) };
+        assert!(fd >= 0, "inotify: {}", std::io::Error::last_os_error());
+        // SAFETY: the file takes sole ownership of the new descriptor.
+        let mut watch = unsafe { std::fs::File::from_raw_fd(fd) };
+        // SAFETY: watch holds the descriptor open and path is NUL-terminated.
+        let wd = unsafe { libc::inotify_add_watch(fd, path.as_ptr(), libc::IN_OPEN | libc::IN_CLOSE_NOWRITE) };
+        assert!(wd >= 0, "watch {}: {}", dir.display(), std::io::Error::last_os_error());
+        move || {
+            let mut count = 0;
+            let mut buf = [0u8; 8192];
+            loop {
+                let n = match watch.read(&mut buf) {
+                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => return count,
+                    Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                    result => result.unwrap(),
+                };
+                assert!(n > 0, "inotify closed");
+                let mut events = &buf[..n];
+                while !events.is_empty() {
+                    let header = size_of::<libc::inotify_event>();
+                    assert!(events.len() >= header);
+                    // SAFETY: inotify returns complete events. The buffer may be unaligned.
+                    let event = unsafe { events.as_ptr().cast::<libc::inotify_event>().read_unaligned() };
+                    assert_eq!(event.mask & libc::IN_Q_OVERFLOW, 0, "inotify lost events");
+                    if event.mask & (libc::IN_OPEN | libc::IN_ISDIR) == libc::IN_OPEN {
+                        count += 1;
+                    }
+                    events = &events[header + event.len as usize..];
+                }
+            }
+        }
+    }
+
+    /// The probe lists `~/.ssh` to count the names but opens only the first
+    /// [`SSH_FILES_MOST`] files (ARMADA-HOST-9 S-4). Check both the opens and the report.
     #[test]
     fn ten_thousand_files_in_the_agents_ssh_hold_no_probe() {
         const KEY: &str = "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaA==\n";
@@ -7138,7 +7312,9 @@ mod tests {
             std::fs::write(ssh.join(format!("f{i:05}")), KEY).unwrap();
         }
         let path = probe_bin(&base, &home).display().to_string();
-        let (said, all) = ended_within(&the_accounts_part(None), &[], &path, &home).expect("the probe held past its wait");
+        let opens = watch_file_opens(&ssh);
+        let (said, all) = ended_within(&the_accounts_part(None), &[], &path, &home).expect("the probe hit the test hang guard");
+        assert_eq!(opens(), SSH_FILES_MOST, "files opened in ~/.ssh");
         assert!(all < 64 << 10, "{all} bytes said");
         let p = parse_probe_output(&said, false, None);
         let looked_in = p.account_secrets.len() + p.account_keys_unnamed;
@@ -7167,7 +7343,7 @@ mod tests {
         let from = script.find(&format!("if [ -x \"{INSTALL_BIN_PATH}\" ]; then")).unwrap();
         let piece = script[from..from + script[from..].find("\nfi\n").unwrap() + 4].replace(INSTALL_BIN_PATH, &base.join("none/olo-armadad").display().to_string());
         let path = format!("{}:{}", probe_bin(&base, &home).display(), found.display());
-        let (said, all) = ended_within(&piece, &[], &path, &home).expect("the probe held past its wait");
+        let (said, all) = ended_within(&piece, &[], &path, &home).expect("the probe hit the test hang guard");
         assert!(!home.join("ran").exists() && all < 4096, "{all} bytes said");
         assert_eq!(said.trim(), format!("ARMADAD_PATH={}", daemon.display()));
     }
@@ -7245,6 +7421,7 @@ mod tests {
             has_user_quic_wrapper: false,
             has_user_oa_link: false,
             has_user_state_dir: false,
+            has_vault_service: false,
             dedicated_user_exists: user_exists,
             has_dedicated_sudoers: false,
             dedicated_sudoers_by_hand: false,
@@ -7537,7 +7714,7 @@ mod tests {
         fn start_vm(distribution: &str, tag: &str) -> Self {
             Self::known_hosts();
             let name = format!("t{}-{tag}", std::process::id());
-            let dir = PathBuf::from(format!("/var/tmp/olo-armada-host-test-{}-{tag}", std::process::id()));
+            let dir = std::env::temp_dir().join(format!("olo-armada-host-test-{}-{tag}", std::process::id()));
             let _ = std::fs::remove_dir_all(&dir);
             std::fs::create_dir_all(&dir).unwrap();
             // (Ports free when asked, which another may take before the VM binds them: the
@@ -7914,6 +8091,32 @@ mod tests {
 
     fn said(failure: &SetupFailure) -> String {
         format!("{}\n{}\n{}", failure.title, failure.detail, failure.output)
+    }
+
+    /// Move a running daemon's legacy Vault in a Fedora guest. An unrelated account
+    /// must reach neither the service socket nor the files behind it.
+    #[test]
+    #[ignore = "live: a Fedora 44 VM with OLO_ARMADA_TEST_VM=fedora44, provisioning runs only in the guest"]
+    fn the_vault_provisioner_starts_a_service_private_to_its_account() {
+        assert_eq!(std::env::var("OLO_ARMADA_TEST_VM").as_deref(), Ok("fedora44"));
+        let host = TestHost::start_vm("fedora44", "vault-account");
+        let binary = std::fs::read(tree_daemon()).unwrap();
+        let (uploaded, out) = host.sh_in("install -m 0755 -o sam /dev/null /home/sam/vault-fixture; cat > /home/sam/vault-fixture", Some(&binary));
+        assert!(uploaded, "uploading the test build failed:\n{out}");
+        if let Some(path) = std::env::var_os("OLO_ARMADA_RELEASED_DAEMON") {
+            let old = std::fs::read(path).unwrap();
+            let (ok, out) = host.sh_in("install -m 0755 -o sam /dev/null /home/sam/vault-old; cat > /home/sam/vault-old", Some(&old));
+            assert!(ok, "uploading the older daemon failed:\n{out}");
+        }
+        let removal = |remove_data_and_user| {
+            let probe = parse_deprovision_probe("OS=Linux\nUID=0\nDED_USER=1\nUSR_LOCAL_FD=1\nUSR_LOCAL_OF=1", false);
+            let req = DeprovisionRequest { host_id: "guest".into(), label: "Test Host".into(), target: host.request().target, remove_data_and_user };
+            plan_deprovision(&probe, &req).unwrap().iter().map(|step| render_deprovision_script(&step.action, false)).collect::<Vec<_>>().join("\n")
+        };
+        let script = include_str!("vault_cutover_test.sh").replace("# KEEP_DEDICATED_USER", &removal(false)).replace("# REMOVE_DEDICATED_USER", &removal(true));
+        let (ok, out) = host.sh(&script);
+        assert!(ok, "Vault provisioning or isolation failed:\n{out}");
+        assert!(out.contains("An administrator must approve") && out.contains("needs the root-owned Armada host program"), "unexpected refusal:\n{out}");
     }
 
     /// The whole wizard on a host nothing was done to: what it leaves is a daemon that answers,
@@ -8360,6 +8563,7 @@ esac
             let app = connect();
             let private = std::fs::read_to_string(&deploy).unwrap();
             let imported = app.call(Request::VaultImport {
+                share: Default::default(),
                 tree_id: "work".into(),
                 title: "Deploy key".into(),
                 category: "SSH_KEY".into(),
@@ -10303,6 +10507,7 @@ step() { label=$1; shift; out=$("$@" 2>&1); code=$?; echo "$label: exit $code"; 
                 has_user_quic_wrapper: false,
                 has_user_oa_link: false,
                 has_user_state_dir: false,
+                has_vault_service: false,
                 dedicated_user_exists: true,
                 has_dedicated_sudoers: false,
                 dedicated_sudoers_by_hand: false,
@@ -10348,6 +10553,24 @@ step() { label=$1; shift; out=$("$@" 2>&1); code=$?; echo "$label: exit $code"; 
     }
 
     #[test]
+    fn deprovision_warns_when_deleting_user_data_also_deletes_the_legacy_vault() {
+        let warning = |records: &str, remove_data_and_user| {
+            let probe = parse_deprovision_probe(&format!("OS=Linux\nUSER=dana\nHOME=/home/dana\nHAS_SUDO=1\nUSR_UNIT=1\nUSR_STATE=1\n{records}"), false);
+            let req = DeprovisionRequest {
+                host_id: "box".into(),
+                label: "build-box".into(),
+                target: SetupTarget::Remote { address: "dana@build-box.invalid".into(), auth: SshAuth::Auto },
+                remove_data_and_user,
+            };
+            probe.vault_warning(&plan_deprovision(&probe, &req).unwrap())
+        };
+        assert_eq!(warning("DED_USER=1\nVAULT_SERVICE=1", true), Some(VaultWarning::DeleteAccount));
+        assert_eq!(warning("VAULT_SERVICE=1", true), Some(VaultWarning::KeepService));
+        assert_eq!(warning("", true), Some(VaultWarning::DeleteState));
+        assert_eq!(warning("", false), None);
+    }
+
+    #[test]
     fn deprovision_undoes_dedicated_install_and_preserves_rex_linger() {
         let probe = DeprovisionProbe {
             receipt_unread: RecordsUnread::default(),
@@ -10371,6 +10594,7 @@ step() { label=$1; shift; out=$("$@" 2>&1); code=$?; echo "$label: exit $code"; 
             has_user_quic_wrapper: false,
             has_user_oa_link: false,
             has_user_state_dir: false,
+            has_vault_service: false,
             dedicated_user_exists: true,
             has_dedicated_sudoers: true,
             dedicated_sudoers_by_hand: false,
@@ -10455,6 +10679,7 @@ step() { label=$1; shift; out=$("$@" 2>&1); code=$?; echo "$label: exit $code"; 
             has_user_quic_wrapper: false,
             has_user_oa_link: false,
             has_user_state_dir: false,
+            has_vault_service: false,
             dedicated_user_exists: true,
             has_dedicated_sudoers: false,
             dedicated_sudoers_by_hand: false,
@@ -10569,6 +10794,7 @@ step() { label=$1; shift; out=$("$@" 2>&1); code=$?; echo "$label: exit $code"; 
             has_user_quic_wrapper: true,
             has_user_oa_link: true,
             has_user_state_dir: true,
+            has_vault_service: false,
             dedicated_user_exists: false,
             has_dedicated_sudoers: false,
             dedicated_sudoers_by_hand: false,
@@ -10663,6 +10889,7 @@ step() { label=$1; shift; out=$("$@" 2>&1); code=$?; echo "$label: exit $code"; 
             has_user_quic_wrapper: false,
             has_user_oa_link: false,
             has_user_state_dir: false,
+            has_vault_service: false,
             dedicated_user_exists: true,
             has_dedicated_sudoers: true,
             dedicated_sudoers_by_hand: false,
