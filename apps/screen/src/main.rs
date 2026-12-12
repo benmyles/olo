@@ -3,6 +3,10 @@
 //! agents' tool; without one it opens the window that shows the screens.
 //! See `screens.rs` for what a screen is and HACKING.md, "Agent Screens".
 
+#[cfg(test)]
+#[path = "../../../tools/dev/test_dir.rs"]
+mod test_dir;
+
 mod atspi;
 mod find;
 mod sidebar;
@@ -3773,9 +3777,9 @@ mod tests {
     /// (Run again in such a namespace; where one can't be made, it says so and passes.)
     #[test]
     fn a_screen_started_in_a_sandbox_whose_namespace_maps_only_its_user_is_recorded() {
-        let tmp = std::path::PathBuf::from(format!("/var/tmp/olo-screen-userns-test-{}", std::process::id()));
         if std::env::var_os(IN_SANDBOX).is_some() {
-            let (rt_dir, state_root) = (tmp.join("rt"), tmp.join("state"));
+            let tmp = crate::test_dir::new("olo-screen-userns-");
+            let (rt_dir, state_root) = (tmp.path().join("rt"), tmp.path().join("state"));
             std::fs::create_dir_all(&rt_dir).unwrap();
             std::fs::create_dir_all(&state_root).unwrap();
             let my_pid = std::process::id() as i32;
@@ -3807,7 +3811,6 @@ mod tests {
             });
         }
         let out = cmd.output();
-        let _ = std::fs::remove_dir_all(&tmp);
         match out {
             Ok(out) => {
                 let said = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
@@ -3819,8 +3822,8 @@ mod tests {
 
     #[test]
     fn astra_r2_f7_to_f12_f24_neon_f9_direct_local_cli_owner_attribution() {
-        let tmp = std::path::PathBuf::from(format!("/var/tmp/olo-screen-owner-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&tmp);
+        let folder = crate::test_dir::new("olo-screen-owner-test-");
+        let tmp = folder.path();
         let rt_dir = tmp.join("rt");
         let state_root = tmp.join("state");
         std::fs::create_dir_all(&rt_dir).unwrap();
@@ -3924,16 +3927,13 @@ mod tests {
         let gen_evil = ScreenGen { pid: my_pid, started: Some(1_750_000_400), start_ticks: my_ticks };
         let sym_err = record_direct_cli_owner_with_env(&rt_dir, &state_root, "start", &args(&["evil"]), "evil", Some(gen_evil), Duration::from_millis(100), env_lead).unwrap_err();
         assert!(!escape_dir.join("owner.json").exists(), "must never write through symlinked screen dir (err={sym_err})");
-
-        let _ = std::fs::remove_dir_all(&tmp);
     }
 
     #[test]
     fn r3_polish_astra_f20_neon_f5_f6_symlink_ancestor_world_writable_and_rename_no_owner() {
         use std::os::unix::fs::PermissionsExt as _;
-        let tmp = std::path::PathBuf::from(format!("/var/tmp/olo-screen-r3-polish-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&tmp);
-        std::fs::create_dir_all(&tmp).unwrap();
+        let folder = crate::test_dir::new("olo-screen-r3-polish-");
+        let tmp = folder.path();
 
         // 1. Astra #20 / Neon #5: symlinked ancestor (modeling Fedora Atomic `/home -> /var/home`)
         //    to a safe owned target succeeds, while a world-writable non-sticky ancestor is rejected!
@@ -3972,7 +3972,5 @@ mod tests {
         assert!(!state_root.join("running-qa/owner.json").exists(), "rename on running screen must not write state owner");
         record_direct_cli_owner_with_env(&rt_dir, &state_root, "rename", &args(&["stopped-qa", "New Title"]), "stopped-qa", None, Duration::from_millis(100), env_other).unwrap();
         assert!(!state_root.join("stopped-qa/owner.json").exists(), "rename on stopped screen must not write state owner");
-
-        let _ = std::fs::remove_dir_all(&tmp);
     }
 }
