@@ -13,6 +13,296 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 14:07 UTC, 2026-12-12: Change Harness or Model for a running agent (request 118)
+
+- Ben's request 118: move an agent to another harness or model
+  without losing what it is.
+- **Change Harness or Model…** is on an agent's row menu and the Agent
+  menu. The sheet asks the host for a preview before the person
+  confirms. At Next Start saves the model and effort without stopping
+  the agent; Restart Now is offered for Codex with an explicit model
+  and a conversation to resume. The effort choices follow the chosen
+  model.
+- A change to another harness stops only that agent's run. The agent
+  keeps its ID, handle, children, pins, board items, files, Vault,
+  jobs, reminders and cursors. The new harness gets a handover before
+  any other message: the old transcript's path, a readable copy in the
+  agent's files and the standing reminders. The old conversation stays
+  listed under Advanced… ▸ Conversation and can be resumed only by its
+  own harness. Settings and the first message are saved in one
+  transaction, and a failed start can be retried with the handover
+  still waiting.
+- A person or the project's named lead can run
+  `oa agent harness TREE HANDLE --cli CLI` for any agent of that
+  project (a lead for itself too); a fork cannot. The preview and the
+  audit name the launch options and provider variables that are
+  dropped, never their values.
+- Checked: I read all fourteen commits and their pictures, and my own
+  test job passed on the earlier main. Moved onto today's main by its
+  builder with one conflict in the daemon's stop and start paths; my
+  range-diff shows the same patches, and the builder's 1,049 tests
+  passed there.
+
+### 14:07 UTC, 2026-12-12: P1: file managers and terminals stay with their project (request 189, P1-WINDOW-WRONG-PROJECT)
+
+- Ben, 1:19 AM: file managers and terminals in Armada didn't stay with
+  the project they were opened in.
+- The sidebar matched a file manager by its host alone, so one
+  project's folders showed under another's agents, and a path click or
+  Close could pick a manager from the other project. Managers are now
+  matched by host and project, and a window's saved state keeps the
+  project with each. Managers from an older window join the restored
+  project once.
+- A late reply to a terminal or lead launch switched the window back
+  to the project the request came from and saved that choice on the
+  host. A launch now shows only in its own project. If the window has
+  no project yet, the first launch selects it.
+- A stale rename, move or status reply could leave out a project the
+  person had since chosen, or one with a folder open. The window now
+  asks for a fresh listing before it changes the picker or closes a
+  folder. When the host does remove a project, Armada closes its file
+  managers, stops their uploads and releases their folder watches.
+- Checked: I read all three commits. The builder's run: 304 Armada and
+  29 folder view tests, clippy clean. My run of the stack: below.
+
+### 14:07 UTC, 2026-12-12: A running app comes forward when it is opened again (P2-ACTIVATE-SECOND-LAUNCH)
+
+- Found with 1Password: opened again from Deskbar while its window was
+  behind others, it stayed behind. Its second process received the
+  launch's token, but the running one asked for tokens of its own
+  without input, which app_server refuses to a background app.
+- Deskbar, the palette, Tracker and `olo-open` now start a desktop
+  entry through `olo_protocol::launch`, on a worker. app_server keeps
+  a pidfd of the child the launcher started and matches it to the
+  Wayland connection. On a later launch of the same entry the running
+  instance may raise its own window for ten seconds if its app id
+  matches the entry or its `StartupWMClass`. A grandchild, another
+  entry or a program started in a terminal gets nothing.
+- The association survives an Olo update through `olo-wlproxy`: the
+  next app_server checks the proxy, the PID and its start time before
+  it binds the app to its entry again. No token survives.
+- A background app with no input and no launch still cannot raise
+  itself: the live test asks with an unknown token, its own token, a
+  spent token and another program's app id.
+- Found by my run of the whole stack, after I had accepted the two
+  commits: sharing the launch setup also put the launcher's own folder
+  first on PATH for programs started from a desktop entry, so the
+  browser the Token Pool's sign-in opens no longer got the person's
+  PATH as it was (`apps/pool/tests/opener.rs` failed). The builder's
+  first test run covered seven of the 34 packages that use
+  `olo_xdg::open`, and not olo-pool. A third commit puts the folder
+  first for detached shell commands alone, as on main, and
+  `desktop_children_keep_olos_log_and_only_requested_copies` now reads
+  the PATH each kind of child receives.
+- Checked: I read all three commits and the proof sheets (1Password in
+  a Fedora guest, direct and after a reload).
+
+### 14:07 UTC, 2026-12-12: Dates and times in one form, German cuts in the Token Pool and Armada's quarter tile, short scroll bars
+
+- Fleet's reset dates and older conversation headings used English
+  month and weekday names in every language ("Kein Kontingent mehr bis
+  Dec 18, 3:21 AM"). `olo_kit::when` now reads names and order from
+  the calendar, follows the Deskbar clock's 12 or 24 hour choice, and
+  adds the year across New Year. Armada keeps the instant of "Updated"
+  and "Checked" and formats it as it draws.
+- Token Pool's Activity in German at its narrowest (346 points): the
+  legend no longer runs into the inset and the Status column no longer
+  clips "Fehlgeschlagen · 502". The columns give way in a set order
+  (Input and Output, Account, Model, the weekday to the tip, the
+  running time, then the HTTP code alone), and "Rate limited" is
+  translated.
+- Armada's Screens tab in a German quarter tile: the Vault sheet's
+  title takes a second line, and the host update line in the menu bar
+  keeps its action and shows whole words (the summary, then the
+  component names, then the dot and button alone).
+- A scroll bar of 46 points or less had two 10 point arrows and a one
+  point track. It now gives the whole bar to the knob; at 8 points or
+  less only the gutter remains.
+- Checked: I read all ten commits and opened the pictures.
+
+### 14:07 UTC, 2026-12-12: P1: Codex's update offer is a person's, and Antigravity stays working through an update (P1-CODEX-UPDATE-OFFER, IDLE-ROWS)
+
+- At an agent's start Codex 0.177.1 can offer to update itself. It
+  drops a pasted answer and takes the marked choice on Return, so
+  `oa answer … "2"` chose "Update now" and began a download of the
+  program every project shares (this happened once on this host, at
+  the lead's hand; the installer was stopped).
+- Every Codex start and resume now passes
+  `-c check_for_update_on_startup=false` last, whatever the manifest
+  says, and `oa agent show` says so. If the offer still appears
+  (managed settings can force it), Armada raises one question,
+  `codex_update_offer`, shows "Codex update offer" in the agent's row,
+  and leaves it to a person: Escape in the terminal, or a person's
+  `oa key TREE HANDLE esc`. An agent's keys and answers are refused,
+  and so is a person's `oa answer`. Auto Approve and Keep It Going
+  send nothing. Messages wait for the prompt.
+- Antigravity can show its prompt in the middle of a tool call. After
+  an update the new daemon read the open turn as history and said the
+  agent was idle. The handover now carries the turn and the reader's
+  position by terminal ID, as it does for Codex.
+- Checked: I read both commits and the pictures. The update offer's
+  own gates (test-changed, clippy, the window check, the tile lint)
+  were run by its builder inside a wrapper that put a private folder
+  over `/var/tmp`, which this host's rules forbid; the wrapper is
+  retired, and my plain run of the stack stands for them.
+
+### 14:07 UTC, 2026-12-12: Tests keep to private folders: Armada's, the kit's and the Files apps' (TMPDIR-1, TMPDIR-3, TMPDIR-6)
+
+- Armada's five packages and the kit, the desktop files and Rex sync
+  made test folders as `/var/tmp/NAME-PID`. Two agents on one account
+  can have the same PID, and a test could remove a folder it didn't
+  own. Each test now makes its own folder (mode 0700, a random name)
+  under `TMPDIR` when that is on disk, else `/var/tmp`, with room left
+  for its sockets.
+- An `OLO_ARMADAD_TEST_TMPDIR` too long for the test's sockets is now
+  refused by name and length; it used to send the test to `/var/tmp`
+  without a word.
+- Tracker, Files, Folder View, Archive, Disk Backup, Disk Usage,
+  Release and Kache: 62 sites that made a folder from the process's
+  number in `/var/tmp`, the system's temp folder or beside the test
+  program now use `tools/dev/test_dir.rs`. Folder View's `testing`
+  feature and Tracker's use of it are gone. Tests that need a second
+  file system still make their second folder on `/dev/shm`, privately.
+- Checked: I read all nine commits. The builders' stay-home runs left
+  no entry outside each test's folder.
+
+### 14:07 UTC, 2026-12-12: Three Armada tests no longer pass or fail by the clock or by luck (CLOCK5, CLOCK6)
+
+- `every_terminal_is_handed_over_with_its_screen_within_one_bound`
+  timed the hand-over of nineteen terminals against 2.5 s and slept
+  150 ms before letting one finish its sequence. It now waits on the
+  terminals' output events, lets one terminal finish an erase through a
+  FIFO, then expires the wait itself and checks that all nineteen were
+  given the same deadline and a screen each. The product's 500 ms bound
+  is unchanged.
+-
+  `no_program_started_as_the_daemon_hands_itself_over_holds_its_sockets_or_terminals`
+  gave eight jobs 10 s to start. It now watches the folder where each
+  job publishes its descriptor list and counts them as they appear.
+-
+  `unknown_holding_screen_raises_one_event_tells_lead_and_rearms_after_move`
+  read the lead's inbox as soon as the stall's event showed, but the
+  watcher writes the event first and the message after. Under load it
+  saw one message for two. It now waits for each message, still checks
+  the exact counts, and checks the newest names the task sent after
+  the agent moved.
+- All three keep a named 75 s hang guard and nothing else of the clock.
+- Checked: I read all three commits. The builder forced each old
+  failure and each new check red before restoring the files.
+
+### 14:07 UTC, 2026-12-12: Outside pull request #38: a pointer pushed against a screen's edge is on that screen
+
+- A mouse pushed past the bottom of an 800 point screen stops at
+  y = 799.999. `surface_under` rounded that to 800, which is on no
+  screen, so the click reached nothing: Deskbar's bottom row and the
+  last column at 2× lost clicks. At an edge shared by two screens the
+  last half point went to the wrong one.
+- The contributor's fix chooses the screen from the full position.
+  Our follow-up adds a live test that counts button presses on a real
+  layer surface at the bottom and right edges, and a note on how to
+  reproduce it (a synthetic `Move` to 799.999; `MoveBy` stops a whole
+  point inside).
+- Checked: the fault reproduced on main (0 presses for 1). I read
+  every line. The pull request agent ran it on two 2560 × 1600
+  displays in light, dark and with Night Light at 1×, 1.5× and 2×, and
+  through a reload. (contributed in pull request #38)
+
+### 14:07 UTC, 2026-12-12: Disk Backup's host service finishes its reply before it exits
+
+- Found while moving its tests to private folders: `ctl` printed
+  truncated JSON (`{"upgrading":true`, then `{"upgrading":`) and still
+  reported success. On `Upgrade` and `StopService` the service loop
+  marked itself done and the process exited while the worker that
+  answers the request was still writing.
+- The worker handling either request now holds a guard from before it
+  asks the loop to stop until its reply is written and flushed, and
+  the process waits for that guard before it exits. The socket write
+  has a three second timeout, so a client that stops reading cannot
+  hold the exit. Idle connections and `watch` streams hold nothing.
+- `ctl` and `status` now fail on a reply that ends before its newline,
+  from an older host too.
+- Checked: I read the commit. Its builder showed both requests' replies
+  empty on the old host, and the exit hanging without the timeout when
+  the worker was made to write 4 MiB (the committed test's reply is
+  too small to show that by itself).
+
+### 14:07 UTC, 2026-12-12: Token Pool's short tile keeps the model's name; headings line up with their columns
+
+- In the 560 by 360 tile, German showed "gpt…" beside a whole
+  "Fehlgeschlagen · 502". Recent Requests now keeps room for the
+  widest model shown, up to 88 points (enough for gpt-5.4-codex with
+  its dot and insets). To make that room the weekday goes to the row's
+  tip first, then the running time, then a failure's word, leaving its
+  HTTP code. The tip has the whole time and status. A longer name
+  (claude-opus-5-5 in English at that size) still ends in an ellipsis.
+- The Account heading sat one device pixel left of the names under it
+  at 1.5× and 1.75×, and Time's cells one pixel off their heading at
+  1.25× and 1.75×: a heading in a box the width of its own text
+  rounded differently from the cells. Headings and cells now get the
+  whole column.
+- Checked: I read the commit and opened the German tile before and
+  after, its tip, the English and Russian tiles and the enlarged 1.5×
+  comparison. Its builder measured the visible width of the names in
+  all 13 languages and the starting pixel of headings and cells
+  through three scale changes; both tests fail on the old table.
+
+### 14:07 UTC, 2026-12-12: Outside pull request #39: a drop on the dragging program's own window is heard as a drop
+
+- When a program dropped something onto one of its own windows, the
+  kit read the data from its own drag and destroyed the offer without
+  finishing it. app_server cancels a drag whose offer goes unfinished,
+  so the program that started the drag heard a cancel. An app that
+  removes an item when its drag ends with no action would have removed
+  the item just dropped. Nothing on main does that today.
+- The contributor's fix finishes the accepted offer first, as the path
+  for another program's drop already did. Our follow-up adds a live
+  test: a scratch client drops text on its own window under
+  app_server and checks the bytes and action at the target and the
+  result at the source.
+- Checked: on main the target got the text and the source got no
+  action. I read every line. The pull request agent also drove
+  Tracker through five moves and copies in a test desktop and saw
+  each one finish on the wire. (contributed in pull request #39)
+
+### 14:07 UTC, 2026-12-12: Counts on Armada's tabs and project menu have room around the digits (P3-COUNT-BADGES)
+
+- The counts beside Agent, Status and Providers, and the one in the
+  project menu, sat in a 12-point disc with 10-point figures: two
+  pixels under the digits at 1×. Tabs and menu fields now draw a
+  13-point disc, at least 13 wide, with bold 9.5-point figures: three
+  points above and below, 3.5 at each end, to half a device pixel.
+  The segmented control keeps its own 14-point disc. Only Armada
+  uses `TabView::badges` and `MenuField::mark`.
+- The kit's test draws 1, 18, 108 and 99+ on tabs and 8 on a menu
+  field, changes the scale on the open window through 1×, 1.25×,
+  1.5×, 1.75× and 2×, and fails on any cramped finding, a disc off
+  the middle of the name's capitals, or a lone figure's disc that
+  isn't round. With the old sizes it failed at all five scales.
+- Checked: I read the commit and opened the nine-times enlargements
+  (1× light, 1.25× dark, old over new), the Providers picture, the
+  99+ strip and the folded Section menu.
+- Queued from it: at 880 points with Status folded, Show and Dismiss
+  Item sit a device pixel or two off level (P3).
+
+
+### 14:07 UTC, 2026-12-12: A pasted no-break space no longer hangs a search field (P1-SEARCH-HANG)
+
+Found by the pull request agent reading #22, before any report from a
+person. `olo_kit_base::search::tokens` skipped only ASCII spaces between
+words but ended a bare word at any Unicode whitespace, so at a no-break
+space (pasted from a web page), an ideographic space (typed by Chinese
+and Japanese input) or a vertical tab it pushed empty tokens for ever:
+the app hung and its memory grew until it was ended. Every app whose
+search field uses `Query::parse` had it: Armada's sidebar, Jobs and
+Screens, Activity, Calendar, Logs. Mail's own parser did not.
+
+The loop now consumes one whole character before anything else, so it
+cannot stand still, and one rule (`char::is_whitespace`) separates words
+and ends bare filter values. `set_filter` copies each token it keeps
+instead of splitting the text at spaces, so a quoted phrase keeps its
+spaces when another filter changes. Four tests, each failing on main
+(three by the stall, at a named byte). Commit `1d542f862`.
+
 ### 11:02 UTC, 2026-12-12: P0: Token Pool says when a client goes direct, answers usage checks itself and keeps reset credits (request 187, parts three to five)
 
 - Ben, 12:08 AM: "the pool should never tunnel silently it should always
@@ -16907,35 +17197,45 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Not started (highest priority first)
 
-- **P1: a file manager or a terminal does not stay with the project it
-  was opened in** (Ben, 09:19 UTC Dec 12, request 189): one opened while
-  another project was chosen showed at the foot of project olo's
-  sidebar. Reproduce with two projects in a scratch daemon, for a file
-  manager and a terminal, across a change of project, a reconnect, the
-  app's restart, the daemon's update in place and a second window; name
-  where the project is recorded and where the sidebar chooses its rows;
-  a red for each failing case. builder-15, PLAN first.
-- **P1: an agent stopped and started during a project pause keeps the
-  state `drained`** (another project's lead, 2026-12-12 08:21 UTC,
-  daemon v2026.12.12.2). `oa tree pause` at 07:54 with one agent on
-  Claude Code's limit menu; `oa stop` and `oa start` of it at 08:03; it
-  works, but `oa list` and `oa agent show` still say `drained` and "last
-  said" still shows its turn from before. The others went back to
-  working after `oa tree restore`. With it: `oa status-note` answering
-  "state=idle" for a Codex agent in the middle of a turn, and a status
-  note left saying idle after an update. builder-18, plan first.
-- **CLOCK4: more tests that can fail on a busy host** (2026-12-12;
-  builder-20). Glance's provider test looks for "no extra callback" by
-  waiting 300 and 400 ms (`crates/kit/src/glance.rs`);
-  `engine::tests::a_runs_removed_sockets_are_made_again_and_cut_off_past_their_bound`
-  can fail with DirectoryNotEmpty when the watcher remakes a socket
-  during the recursive removal (`crates/armada-core/src/engine.rs`); and
-  `engine::tests::claude_codes_limit_menu_is_a_persons_and_its_agent_waits`
-  saw Idle after the reset, slept a second and got Working (builder-20
-  says first whether that is the test's sleep or the product).
-- **Dates and times in one kit road (P2-DATES-ONE-ROAD)**: the two
-  entries below about `when::ahead` and the clock choice, as one item.
-  builder-16, plan first.
+- **Live tests that pass without running (REX-LIVE-WRAPPERS and three
+  more)** (found by a builder, 2026-12-12 13:41 UTC). 21 live reconnect
+  wrappers and two live agents wrappers in
+  `apps/rex/src/hub/{reconnect_tests,agents_tests}.rs` start their own
+  ignored test in a child with `--exact` but without `--ignored`; the
+  child runs nothing and exits 0, and the parent accepts that. The same
+  shape: `crates/rex/tests/remote/fixture.py:252` for all 37 `case!`
+  tests; `tools/dev/rex-check:55-62`, which calls skips ok and can
+  report success with `--remote-only` while running none;
+  `apps/phone/tests/service.rs:79,90` for `a_browser`. For each: prove
+  the parent accepts an empty child run, then pass `--ignored`, then
+  report every newly running case. builder-22, after TMPDIR-4.
+- **Armada's Providers tab runs past the bottom of a horizontal third
+  while the settings banner shows (P3-PROVIDERS-THIRD)** (found
+  2026-12-12 13:32 UTC by the all-apps tile run; on main f93f256e6 too).
+  The warning line under the list runs 6.0 pt past the bottom at 1x (4.7
+  at 1.5x, 6.5 at 2x) and the list keeps under two rows. The heading
+  gives way first, the column titles last. builder-23.
+- **`olo_interface`'s library tests write Mesa's shader cache under the
+  private `XDG_CACHE_HOME`**, so `tools/dev/stay-home olo-interface`
+  exits 1 (main f93f256e6 too). Turn the cache off for the test program
+  or give it a folder of the test's own. With TMPDIR group 7.
+- **Armada's host set-up live tests cannot pass on the build host
+  outside a test machine**: ten of `apps/armada/src/host_setup.rs` fail
+  under `tools/dev/test-changed` whenever that file changes (six ask for
+  `OLO_ARMADA_TEST_VM`, four run in a container that cannot set file
+  limits or show the daemon's program). They pass in the push's machine
+  lanes. Make them say "not tried" here, as the other live tests do, or
+  keep them out of test-changed's live run with a reason.
+- **The command palette's focus when no window is in front** (from pull
+  request #22's read): say where the keyboard goes when the palette
+  closes with nothing to return to.
+- **Seven ignored-live Chrome tests in
+  `apps/screen/tests/screens_state_isolation.rs` run in no lane** (they
+  need `OLO_TEST_SCREEN_BUNDLE` and `OLO_TEST_CHROME`).
+- **Tab Bundles after a reload**: only windows with a restore key
+  (Terminal and Rex today) come back in their bundle; every other app's
+  windows come back exposed. More apps get a restore key with stage 4's
+  batches.
 - **The release suite's prepared guest has a `zstd` command that cannot
   run** (2026-12-12, image `fedora44-release-e895b1d790473e5c`): zstd
   1.5.7 with libzstd 1.6.0, so every call exits 1 with "incorrect
@@ -16966,13 +17266,6 @@ something nobody here has is in "Blocked", with what it waits for.
   can raise the same request: the plan must say what is checked.
   1Password asking for its account password after each restart is its
   own rule. After P2-ACTIVATE-SECOND-LAUNCH (builder-19).
-- **An app already running comes forward when the person opens it again
-  (P2-ACTIVATE-SECOND-LAUNCH, found under request 169).** 1Password's
-  window stayed behind DeskCalc when launched again: seven
-  `xdg_activation_v1.activate` calls, seven "activation request ignored
-  (no recent input)" (`crates/app_server/src/state.rs`). Deskbar's
-  application menu, the palette and `olo-open` issue no token for an
-  ordinary third-party entry. builder-19 has it, plan first.
 - **Tests that make their folders in the shared `/var/tmp` (surveyed
   2026-12-12).** Agents share one account, and a test that makes
   `/var/tmp/NAME-PID` can collide with another agent's (each agent has
