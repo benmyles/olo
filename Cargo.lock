@@ -7418,6 +7418,8 @@ dependencies = [
  "thiserror 2.0.21",
  "toml",
  "tracing",
+ "unicode-segmentation",
+ "unicode-width",
  "zeroize",
 ]
 

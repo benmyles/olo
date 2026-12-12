@@ -5,6 +5,8 @@ use super::{ArmadaEngine, PersonsDialog, StoredAgent, codex_wait::key};
 use olo_armada_proto::{AgentState, CliKind, new_id};
 use olo_armada_pty::{InputScreen, PtySession};
 use std::time::{Duration, Instant};
+use unicode_segmentation::UnicodeSegmentation;
+use unicode_width::UnicodeWidthStr;
 
 /// One budget for all the moves of an answer. A lost redraw leaves the
 /// dialog open for the person at the terminal.
@@ -257,22 +259,31 @@ fn answer_queue(sess: &PtySession, mut input: InputScreen, answer: &str) -> Resu
     {
         return Err("Codex doesn't show an empty text field for this answer. Answer in the agent's terminal.");
     }
+    // Codex 0.177.1 leaves two cells on each side. A full line puts
+    // the cursor on another row. Its editor measures each grapheme
+    // and counts the two halfwidth kana marks as a cell each.
+    let cells = answer.graphemes(true).map(UnicodeWidthStr::width).sum::<usize>()
+        + answer.matches(['\u{ff9e}', '\u{ff9f}']).count();
+    if cells >= usize::from(input.cols.saturating_sub(4)) || answer.contains(['\u{2028}', '\u{2029}']) {
+        return Err("This answer won't fit on one line in Codex. Ask a person to answer in the agent's terminal.");
+    }
+    const DRAFT: &str = "Armada couldn't verify the answer. Check the agent's terminal for an unsent draft before trying again.";
     let expected = body.replace(FIELD, &format!("  {answer}"));
-    if !sess.paste_seen(answer, input.stamp).unwrap_or(false) {
+    if !sess.paste_seen(answer, input.stamp).map_err(|_| DRAFT)? {
         return Err(CHANGED);
     }
     loop {
-        let now = redraw(&input)?;
-        let current = editor(&now.text).ok_or(CHANGED)?;
+        let now = redraw(&input).map_err(|_| DRAFT)?;
+        let current = editor(&now.text).ok_or(DRAFT)?;
         if current == body {
             continue;
         }
         if current != expected || !matches!(now.cursor, Some((x, y)) if y == row && x > 2)
             || olo_agent_screen::codex_questions(&now.text).as_ref() != Some(&open)
         {
-            return Err(CHANGED);
+            return Err(DRAFT);
         }
-        return press(sess, &now, "enter", "");
+        return press(sess, &now, "enter", "").map_err(|_| DRAFT);
     }
 }
 

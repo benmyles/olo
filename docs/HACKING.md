@@ -42665,10 +42665,12 @@ the words in `armada-proto`'s `wait.rs`):
   contain a numbered plan. Only the question count and answer key
   above the composer or the open editor with its own footer count
   as a question. Armada uses Shift+Left only for a folded question
-  and reads the open editor before choosing. It pastes text into
-  an empty field with the cursor there and submits only after the
-  same editor shows the answer. If the question changes, check the
-  terminal for a draft.
+  and reads the open editor before choosing. The answer and cursor
+  must fit between Codex's two-column margins on one row. Armada
+  checks that before pasting into an empty field with the cursor
+  there. It submits only after the same editor shows the answer.
+  If that check fails, look in the agent's terminal for an unsent
+  draft before trying again.
 - **The shared Codex daemon.** The menu and both confirmations for
   updating or restarting it need a person in the agent's terminal.
   The row says "Codex daemon menu" and `oa wait` names the dialog

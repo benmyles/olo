@@ -29,6 +29,8 @@ toml = "1.1"
 sha2 = "0.11"
 thiserror.workspace = true
 tracing.workspace = true
+unicode-segmentation = "1"
+unicode-width = "0.2"
 zeroize = "1"
 
 [dev-dependencies]

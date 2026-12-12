@@ -377,8 +377,10 @@ For a Codex list, give `oa answer` the printed number or a unique
 label. Armada checks the question again, sends the shortcut alone
 or moves the mark and checks it before Return. It opens a folded
 question once. A queued message can contain numbered lines without
-asking anything. For a text question, give a single line. Armada
-presses Return only when the field shows your answer.
+asking anything. For a text question, give an answer that fits on
+one row. Armada presses Return only when the field shows your answer.
+If Armada warns about a draft, check the agent's terminal before
+trying again.
 
 If Armada can't verify the keys, mark or choices, ask a person to
 answer in the terminal. Auto Approve and allow rules leave that box

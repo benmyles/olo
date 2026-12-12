@@ -103,6 +103,7 @@ pub struct InputScreenStamp {
 
 pub struct InputScreen {
     pub text: String,
+    pub cols: u16,
     pub cursor: Option<(u16, u16)>,
     pub stamp: InputScreenStamp,
 }
@@ -688,12 +689,12 @@ impl PtySession {
         self.enqueue(bytes, Some(None), true)
     }
 
-    /// A screen and cursor read together with the revisions that can invalidate input.
+    /// A screen, its width and cursor read together with the revisions that can invalidate input.
     pub fn input_screen(&self) -> Option<InputScreen> {
         let term = self.term.lock().ok()?;
         let text = term.active_bottom_text(u16::MAX, |_| true);
         let stamp = InputScreenStamp { seq: self.seq.load(Ordering::Acquire), human_input: self.human_input.load(Ordering::Acquire) };
-        Some(InputScreen { text, cursor: term.active_cursor(), stamp })
+        Some(InputScreen { text, cols: term.size().0, cursor: term.active_cursor(), stamp })
     }
 
     /// Has the program read all input queued at its end of the PTY?

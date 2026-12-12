@@ -102,7 +102,7 @@ while True:
         else:
             prompt()
         continue
-    if mode in ("text", "replaced") and key == b"\x1b[200~src\x1b[201~":
+    if mode in ("text", "replaced") and key.startswith(b"\x1b[200~"):
         if mode == "text":
             draw(Path("menu").read_text().replace("Type your answer", "src"), "\x1b[6;6H")
         else:
@@ -975,9 +975,25 @@ fn codex_submits_text_only_where_its_question_shows_the_reply() {
         let mut expected = b"\x1b[200~src\x1b[201~".to_vec();
         if mode == "text" {
             expected.push(b'\r');
+        } else {
+            let why = result.error.as_deref().unwrap();
+            assert!(why.contains("draft") && why.contains("terminal"), "{why}");
         }
         assert_eq!(rig.all_queued_bytes(), expected);
     }
+}
+
+#[test]
+fn a_codex_answer_that_would_wrap_never_reaches_the_field() {
+    let rig = CodexWaitPty::new(CliKind::Codex, false, TEXT, false);
+    rig.eng.ptys.get("site", "builder").unwrap().resize(64, 20, 0, 0).unwrap();
+    let id = rig.question("replaced");
+    // Thirty wide characters fill the row between Codex's two margins.
+    // That would move the cursor down a line.
+    let result = rig.answer(&id, &"界".repeat(30));
+    assert!(!result.ok, "{result:?}");
+    assert!(rig.all_queued_bytes().is_empty(), "Codex received a paste");
+    assert!(result.error.as_deref().unwrap().contains("terminal"), "{result:?}");
 }
 
 #[test]
