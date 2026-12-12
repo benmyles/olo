@@ -134,27 +134,48 @@ while True:
 
 
 @contextmanager
-def detached(env):
-    """A client that started a new session and lost its original parent."""
-    with subprocess.Popen([sys.executable, "-c", "import signal; print('ready', flush=True); signal.pause()"],
-                          env={k: v for k, v in env.items() if isinstance(v, str)},
+def detached(env, exports=""):
+    """A client outside the recorded trees, with a child that hides its ID."""
+    # The child announces itself after exec with an empty environment.
+    # It ignores TERM so stop has to keep its pidfd after the parent exits.
+    child = """
+import os, signal
+signal.signal(signal.SIGTERM, signal.SIG_IGN)
+print(os.getpid(), flush=True)
+signal.pause()
+"""
+    client = """
+import signal, subprocess, sys
+subprocess.Popen([sys.executable, "-c", sys.argv[1]], env={}, start_new_session=True)
+signal.pause()
+"""
+    command = [sys.executable, "-c", client, child]
+    if exports:
+        command = ["/bin/sh", "-ec", exports + '\nexec "$@"', "client", *command]
+    with subprocess.Popen(command, env={k: v for k, v in env.items() if isinstance(v, str)},
                           start_new_session=True, stdout=subprocess.PIPE) as proc:
         try:
-            assert proc.stdout.readline() == b"ready\n"
-            yield proc
+            assert select.select([proc.stdout], [], [], HANG_GUARD)[0], "detached client's child did not start"
+            with os.fdopen(os.pidfd_open(int(proc.stdout.readline())), "rb") as handle:
+                try:
+                    yield proc, handle
+                finally:
+                    if not select.select([handle], [], [], 0)[0]:
+                        signal.pidfd_send_signal(handle.fileno(), signal.SIGKILL)
         finally:
             if proc.poll() is None:
                 proc.kill()
+                proc.wait(timeout=HANG_GUARD)
 
 
 @contextmanager
 def mounted(inner, outer):
-    subprocess.run(["mount", "--bind", inner, outer], check=True)
+    subprocess.run(["mount", "--bind", inner, outer], check=True, timeout=HANG_GUARD)
     try:
         yield
     finally:
         # The second desktop still has the mount open.
-        subprocess.run(["umount", "--lazy", outer], check=True)
+        subprocess.run(["umount", "--lazy", outer], check=True, timeout=HANG_GUARD)
 
 
 def overlapping_mounts():
@@ -168,7 +189,8 @@ def overlapping_mounts():
         second = start(outer, inherited=left)
         right = json.loads(info(outer).read_text())
         assert left["OLO_SOCKET"] == right["OLO_SOCKET"] and left["sockets"] != right["sockets"]
-    with detached(left) as forgotten, detached(right) as nested, detached({}) as unrelated:
+    with (detached({}, ts(outer, "env", name)) as (forgotten, child),
+          detached(right) as (nested, other_child), detached({}) as (unrelated, _)):
         # A stale pid file now names a different process group leader.
         (info(outer).parent / "old.pid").write_text(str(unrelated.pid))
         with os.fdopen(os.pidfd_open(second), "rb") as app:
@@ -177,6 +199,9 @@ def overlapping_mounts():
         assert unrelated.poll() is None, "stop trusted a reused group number"
         assert forgotten.poll() == -signal.SIGTERM, "stop left its own detached client"
         assert nested.poll() is None, "the nested desktop kept its parent's ID"
+        exited = select.select([child, other_child], [], [], 0)[0]
+        assert child in exited, "stop left a detached client's child without an ID"
+        assert other_child not in exited, "stop ended the nested client's child"
         with mounted(inner, outer):
             assert any(w.get("pid") == second for w in windows(outer)), "the second Calendar lost its window"
             # An old record can prove its own leaders, but no detached client.
@@ -186,7 +211,7 @@ def overlapping_mounts():
                 print(ts(outer, "stop", name).strip())
                 assert select.select([app], [], [], 0)[0], "stop left the old desktop's Calendar"
             assert nested.poll() is None, "the old desktop claimed a detached process"
-    print("The second Calendar answered after stop. Only the first desktop lost its detached client.")
+    print("The second Calendar answered. Stop ended the outer client's child and spared the inner one.")
 
 
 def main():
@@ -202,7 +227,7 @@ def main():
         # An empty setting uses the defaults. Help checks it without touching shared desktops.
         subprocess.run([sys.executable, TSESSION, "--help"], env={"TSESSION_DIR": ""}, stdout=subprocess.DEVNULL, check=True)
         subprocess.run(["unshare", "--user", "--map-root-user", "--mount", "--pid", "--fork", "--kill-child",
-                        "--mount-proc", sys.executable, __file__, "--mounts"], check=True, timeout=HANG_GUARD)
+                        "--mount-proc", sys.executable, __file__, "--mounts"], check=True)
         slow_stop("slow")
         slow_stop("stuck")
         first, second = start(a, "slow-bus"), start(b)

@@ -7563,10 +7563,11 @@ had been left before this, one for two and a half days, beside a
 desktop that was lagging (2026-11-20).
 
 Each `start` picks a random 128-bit `OLO_TEST_DESKTOP_ID`, even inside
-another desktop. The ID isn't secret. It lives in the
-desktop's `env.json` and in the environment of its programs. Start
-clients with `run` so that they inherit it. Two mounts can put different
-Wayland sockets at the same path, even for desktops with the same name.
+another desktop. The ID isn't secret. Clients inherit it from
+`tsession run NAME`, the environment in the desktop's `env.json`, or
+a shell that runs `eval "$(tools/dev/tsession env NAME)"` before
+starting them. Two mounts can put different Wayland sockets at the
+same path, even for desktops with the same name.
 
 `stop` reports how many processes it ended in the recorded trees and
 how many it found by ID. It checks the leaders it recorded for the
@@ -7575,9 +7576,12 @@ when a child changes process group. A nested desktop still in that
 tree ends with it. Once detached, its own ID keeps it separate. To
 decide whom to signal, `stop` reads environments only to compare the
 ID. It checks the ID again after opening a pidfd for a detached client
-(such as olo-termd) and sends signals through that pidfd. With an old
-record that has no ID, it checks that a recorded leader still has its
-log open on stdout and warns that detached clients will stay running.
+(such as olo-termd) and sends signals through that pidfd. A client's
+children end with it, even if they clear their environment. They
+count with their parent in the report. With an old record that has no
+ID, `stop` checks that a recorded leader still has its log open on
+stdout and warns that detached clients will stay running. Stop and
+restart an older desktop before using `reload` so it has an ID.
 
 `stop` sends SIGTERM, allows three seconds to finish, then sends
 SIGKILL to survivors and waits on their pidfds. Then it removes

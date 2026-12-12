@@ -65,7 +65,7 @@ Runs as the repo owner when invoked as root. Programs come from
 target/debug; TSESSION_PROFILE=release runs target/release's (measuring
 speed: tools/dev/bench).
 """
-import fcntl, glob, json, math, os, pwd, re, runpy, select, shutil, signal, socket, subprocess, sys, time
+import fcntl, glob, json, math, os, pwd, re, runpy, select, shlex, shutil, signal, socket, subprocess, sys, time
 from contextlib import ExitStack
 
 # Nothing a test session starts is the person's own session: a shell in
@@ -525,8 +525,10 @@ def parent_of(pid):
 
 def alive(roots, desktop_id, held, handles, by_id):
     """Keep verified pidfds through shutdown, even when a parent exits first."""
+    # by_id maps a detached client and each descendant to the PID that
+    # carried the ID. Only the client itself needs to keep showing it.
     for pid, fd in list(held.items()):
-        if exited(fd) or (pid in by_id and not carries(pid, desktop_id)):
+        if exited(fd) or (by_id.get(pid) == pid and not carries(pid, desktop_id)):
             del held[pid]
 
     def take(pid, parent=None):
@@ -565,16 +567,20 @@ def alive(roots, desktop_id, held, handles, by_id):
             elif carries(pid, desktop_id):
                 candidates.append(pid)
 
-    # Outside the recorded trees each process needs its own matching ID.
-    todo = list(held.keys() - by_id)
-    while todo:
-        parent = todo.pop()
-        for child in kids.get(parent, ()):
-            if child not in held and take(child, parent):
-                todo.append(child)
+    def descend(todo):
+        while todo:
+            parent = todo.pop()
+            for child in kids.get(parent, ()):
+                if child not in held and take(child, parent):
+                    if parent in by_id:
+                        by_id[child] = by_id[parent]
+                    todo.append(child)
+
+    descend(list(held))
     for pid in candidates:
         if pid not in held and take(pid):
-            by_id.add(pid)
+            by_id[pid] = pid
+            descend([pid])
     return held
 
 
@@ -620,7 +626,7 @@ def end(roots, desktop_id, within=3.0):
     """End verified processes and clear any state saved for a re-exec."""
     term_at = guard = None
     seen, held = set(), {}
-    by_id = set()
+    by_id = {}
     with ExitStack() as handles:
         while alive(roots, desktop_id, held, handles, by_id):
             seen.update(held)
@@ -647,7 +653,7 @@ def end(roots, desktop_id, within=3.0):
                 os.remove(os.path.join(RUNTIME, f"olo-restore-{pid}.json"))
             except OSError:
                 pass
-    return len(seen - by_id), len(by_id)
+    return len(seen - by_id.keys()), len(by_id)
 
 # Olo's own folders in the runtime dir holding something of each display
 # (a desktop's widgets, `olo-glance/wayland-3/`; what its notifications and
@@ -975,17 +981,19 @@ def main():
         stop(name)
     elif cmd == "reload":
         e = load_env(name)
+        if not e.get(DESKTOP_ID):
+            sys.exit(f"{name}: an older tsession started this desktop without an ID. Stop it and start it again before reloading.")
         pid = int(e["OLO_SESSION_PID"])
         with os.fdopen(os.pidfd_open(pid), "rb") as handle:
-            if not carries(pid, e.get(DESKTOP_ID)):
+            if not carries(pid, e[DESKTOP_ID]):
                 sys.exit(f"{name}: cannot verify the session to reload")
             signal.pidfd_send_signal(handle.fileno(), signal.SIGHUP)
     elif cmd == "run":
         run(name, a)
     elif cmd == "env":
         for k, v in load_env(name).items():
-            if k not in ("pid", DESKTOP_ID):
-                print(f"export {k}={v}")
+            if isinstance(v, str):
+                print(f"export {k}={shlex.quote(v)}")
     elif cmd == "shot":
         output = a[a.index("--output") + 1] if "--output" in a else None
         pointer = "--pointer" in a
