@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-12
 
+### Model names in a short Token Pool window
+
+*12:11* — The German Activity tab used to show “gpt…” next to “Fehlgeschlagen · 502”. The row now shows gpt-5.4-codex and 502. Its tip gives the weekday and the full status. The Time and Account headings line up with their rows at fractional scales.
+
+![Model names in a short Token Pool window](2026-12-12/121130-model-names-in-a-short-token-pool-window.png)
+
 ### Armada names the Codex update offer
 
 *11:27* — Codex can offer to update the program every project uses. Armada holds messages until a person answers in the terminal. Press Escape to skip the update.
@@ -17,11 +23,6 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *11:06* — With the update strip open, the arrows in Armada’s History tab left one point for the track. The kit now gives the knob the whole track on bars up to 46 points long. Both History and the Vault sheet scroll here.
 
 ![Short scroll bars give the knob room to move](2026-12-12/110640-short-scroll-bars-give-the-knob-room-to-move.png)
-### Model names in a short Token Pool window
-
-*12:11* — The German Activity tab used to show “gpt…” next to “Fehlgeschlagen · 502”. The row now shows gpt-5.4-codex and 502. Its tip gives the weekday and the full status. The Time and Account headings line up with their rows at fractional scales.
-
-![Model names in a short Token Pool window](2026-12-12/121130-model-names-in-a-short-token-pool-window.png)
 
 ### Token Pool shows the whole failure and its code
 
