@@ -548,18 +548,17 @@ mod tests {
 
     #[test]
     fn lists_screen_recordings_newest_first() {
-        let dir = PathBuf::from(format!("/var/tmp/olo-library-test-{}", std::process::id()));
-        let _ = std::fs::create_dir_all(&dir);
+        let folder = crate::test_dir::new("olo-library-test-");
+        let dir = folder.path();
         for (name, age) in [("Screen Recording a.mp4", 30), ("Screen Recording b (edited).mp4", 10), ("Screen Recording c.gif", 20), ("holiday.mp4", 5), ("Screen Recording d.txt", 1)] {
             let p = dir.join(name);
             std::fs::write(&p, b"x").unwrap();
             let t = SystemTime::now() - std::time::Duration::from_secs(age);
             std::fs::File::options().write(true).open(&p).unwrap().set_modified(t).unwrap();
         }
-        let names: Vec<String> = list(&dir).into_iter().map(|r| r.name).collect();
+        let names: Vec<String> = list(dir).into_iter().map(|r| r.name).collect();
         assert_eq!(names, ["Screen Recording b (edited).mp4", "Screen Recording c.gif", "Screen Recording a.mp4"]);
         assert_eq!(length(61.4), "1:01");
         assert_eq!(bytes(3 << 20), "3.0 MB");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }

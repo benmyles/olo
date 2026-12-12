@@ -1861,9 +1861,8 @@ mod tests {
     #[test]
     fn recordings_never_share_a_file_nor_take_anothers_place() {
         use std::io::Write as _;
-        let dir = PathBuf::from(format!("/var/tmp/olo-recording-parts-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let folder = crate::test_dir::new("olo-recording-parts-test-");
+        let dir = folder.path();
         let dst = dir.join("Screen Recording 2026-11-28 at 10.00.00.mp4");
         let (a_path, mut a) = part_beside(&dst).unwrap();
         let (b_path, mut b) = part_beside(&dst).unwrap();
@@ -1890,7 +1889,6 @@ mod tests {
         let (d_path, _) = part_beside(&dst).unwrap();
         drop(Part::new(d_path.clone()));
         assert!(!d_path.exists());
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// One recorder at a time on a display: another started while the first holds its lock is refused, at once
@@ -1898,9 +1896,8 @@ mod tests {
     /// the recorder's own and put in place whole, and its writing failing is said (before any recording).
     #[test]
     fn one_recorder_a_display() {
-        let dir = PathBuf::from(format!("/var/tmp/olo-recorder-lock-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let folder = crate::test_dir::new("olo-recorder-lock-test-");
+        let dir = folder.path();
         let lock = dir.join("recording-test.lock");
         let first = recorder_lock_at(&lock, || false, Duration::from_millis(100)).unwrap();
         // (flock's lock is an open file's: another open, here, meets it as another recorder's would.)
@@ -1916,11 +1913,10 @@ mod tests {
         let g = Going { pid: 7, path: "/v/a.mp4".into(), started: 1, what: "display".into(), paused: false, recording: true, recorded_ms: 0, as_of: 0, args: vec![], output: None };
         write_going_at(&status, &g).unwrap();
         assert_eq!(serde_json::from_slice::<Going>(&std::fs::read(&status).unwrap()).unwrap(), g);
-        let mut left: Vec<String> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        let mut left: Vec<String> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
         left.sort();
         assert_eq!(left, ["recording-test.json", "recording-test.lock"], "nothing of its writing left beside it");
         assert!(write_going_at(&dir.join("gone").join("recording-test.json"), &g).is_err());
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// Restart records the region that was dragged out, in points, on its

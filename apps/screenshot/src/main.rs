@@ -15,6 +15,10 @@
 //! with `--no-notification`, a script's, nor for the Screenshot portal's
 //! `--for-app`).
 
+#[cfg(test)]
+#[path = "../../../tools/dev/test_dir.rs"]
+mod test_dir;
+
 mod backdrop;
 mod bubble;
 mod capture;
