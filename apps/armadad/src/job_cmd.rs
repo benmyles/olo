@@ -51,11 +51,9 @@ Its log's file (--out NAME's too) holds its terminal's bytes, as a person's pane
 lines end CR LF, and colours and lines drawn again are in it. `oa job log` gives its words,
 a line drawn again as it last stood (--raw: the bytes). It keeps 64 MiB as it comes, then
 its last 4 MiB at its end.
-It ends with the daemon where the daemon stops, or is updated to a build from before jobs
-had terminals (an update to a later one hands it over). --no-tty runs it as before, for a
-job that must outlive the daemon or that nobody will answer: no terminal and no input, its
-output a file's (no colour), no ceiling to its log, and a person's outlives a daemon that
-ends.
+With --no-tty the job gets no input and writes directly to its log, with no size limit.
+Jobs keep running across updates. Both builds must support handing over the job, or
+the update ends it. Only a person's --no-tty job survives a daemon stop or crash.
 An ended job can be archived: it leaves `oa job list` and the Jobs view's list (--archived
 lists the archived alone, --all both), its record, log and events kept as they were, and
 it is removed with the project's other ended jobs when its retention says (30 days unless

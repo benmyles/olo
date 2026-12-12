@@ -253,15 +253,33 @@ fn a_jobs_log_keeps_streaming_across_an_update() {
     assert_eq!(read("raw"), b"before\r\nold\rnew\r\nafter\r\nend\r\n");
 }
 
+fn shown(daemon: &Daemon, id: &str) -> olo_armada_proto::JobRecord {
+    let reply = daemon.ask(Request::JobShow { job_id: id.into() }).expect("the daemon answers");
+    let Some(olo_armada_proto::ResponseData::Job(job)) = reply.data else { panic!("no job {id}: {:?}", reply.error) };
+    job
+}
+
 /// Both waits are reading from the agent's socket as the daemon updates.
-/// The terminal job runs on. The daemon ends the other job at the update.
+/// The same job keeps its log, holds and socket rights even without a terminal.
 #[test]
 fn an_agents_open_job_wait_gets_the_end_across_an_update() {
     let mut daemon = Daemon::start("job-wait", false);
+    daemon.run("kim", r#"echo "$OLO_ARMADA_SOCK" > kim.sock; sleep 600"#, false);
+    written(&daemon.dir, "kim.sock");
     daemon.run("sam", r#"
         mkfifo gate pipe-gate
         tty=$(oa job run t tty -- sh -c 'touch tty-started; read line < gate; exit 17' | awk 'NR==1 {print $2}')
-        pipe=$(oa job run t pipe --no-tty -- sh -c 'touch pipe-started; read line < pipe-gate' | awk 'NR==1 {print $2}')
+        pipe=$(oa job run t pipe --no-tty --slot build --lock check -- env OLO_ARMADA_SOCK="$OLO_ARMADA_SOCK" sh -c '
+            echo "before $$"
+            echo $$ > pipe-started
+            read line < pipe-gate
+            oa whoami > own 2>&1; echo "exit=$?" >> own
+            OLO_ARMADA_SOCK=$(cat kim.sock) oa whoami > other 2>&1; echo "exit=$?" >> other
+            env -i HOME="$HOME" PATH="$PATH" oa list > people 2>&1; echo "exit=$?" >> people
+            echo "after $$" >&2
+            exit 23
+        ' | awk 'NR==1 {print $2}')
+        echo "$pipe" > pipe-id
         oa job wait "$tty" > tty.out 2>&1 &
         a=$!
         oa job wait "$pipe" > pipe.out 2>&1 &
@@ -269,7 +287,19 @@ fn an_agents_open_job_wait_gets_the_end_across_an_update() {
         echo "$a $b" > waits
         wait "$a"; echo "exit=$?" >> tty.out
         wait "$b"; echo "exit=$?" >> pipe.out
+        oa job log "$pipe" > log; echo "exit=$?" >> log
     "#, false);
+    let id = written(&daemon.dir, "pipe-id");
+    let shell = written(&daemon.dir, "pipe-started");
+    let before = shown(&daemon, &id);
+    let check_holds = |daemon: &Daemon, held: bool| {
+        use olo_armada_proto::ResponseData::{Locks, Slots};
+        let Some(Slots(slots)) = daemon.ask(Request::SlotList).unwrap().data else { panic!("no slots") };
+        let Some(Locks(locks)) = daemon.ask(Request::LockList).unwrap().data else { panic!("no locks") };
+        assert_eq!(slots.iter().any(|s| s.name == "build" && s.held_by.contains(&id)), held, "{slots:?}");
+        assert_eq!(locks.iter().any(|l| l.name == "check" && l.held_by.as_ref() == Some(&id)), held, "{locks:?}");
+    };
+    check_holds(&daemon, true);
     let pids = written(&daemon.dir, "waits");
     let reading = |pid: &str| {
         let Ok(call) = std::fs::read_to_string(format!("/proc/{pid}/syscall")) else { return false };
@@ -285,18 +315,87 @@ fn an_agents_open_job_wait_gets_the_end_across_an_update() {
         std::thread::sleep(Duration::from_millis(10));
     }
     daemon.hand_over();
+    let after = shown(&daemon, &id);
+    assert_eq!(after.status, olo_armada_proto::JobStatus::Running, "{after:?}");
+    assert_eq!(after.pid.zip(after.pid_started).unwrap(), before.pid.zip(before.pid_started).unwrap());
+    check_holds(&daemon, true);
     // Keep the fifo open even if the shell has yet to reach its read.
     use std::os::unix::fs::OpenOptionsExt as _;
     use std::io::Write as _;
     let mut gate = std::fs::OpenOptions::new().read(true).write(true).custom_flags(libc::O_NONBLOCK).open(daemon.dir.join("gate")).unwrap();
     gate.write_all(b"go\n").unwrap();
+    let mut pipe_gate = std::fs::OpenOptions::new().read(true).write(true).custom_flags(libc::O_NONBLOCK).open(daemon.dir.join("pipe-gate")).unwrap();
+    pipe_gate.write_all(b"go\n").unwrap();
     let tty = daemon.said("tty.out");
     let pipe = daemon.said("pipe.out");
     assert!(tty.contains("exit=17"), "{tty}");
-    assert!(pipe.contains("exit=1\n") && pipe.contains("ended as the daemon was updated"), "{pipe}");
+    assert!(pipe.contains("exit=23\n"), "{pipe}");
+    assert_eq!(daemon.said("log"), format!("before {shell}\nafter {shell}\nexit=0\n"));
+    assert!(daemon.said("own").contains("exit=0"));
+    for file in ["people", "other"] {
+        let refusal = daemon.said(file);
+        assert!(refusal.contains("`t/sam`") && !refusal.contains("exit=0"), "{refusal}");
+    }
+    check_holds(&daemon, false);
     for out in [tty, pipe] {
         assert_eq!(out.matches("connection to the daemon closed").count(), 1, "{out}");
     }
+}
+
+/// The new daemon can cancel a job it inherited. Its death still ends a
+/// second job, including a descendant outside the job's process group.
+#[test]
+fn an_agents_job_without_a_terminal_ends_on_cancel_or_daemon_death() {
+    use std::os::fd::{AsRawFd as _, FromRawFd as _, OwnedFd};
+    const HANG_GUARD: Duration = Duration::from_secs(75);
+    let mut daemon = Daemon::start("job-end", false);
+    daemon.run("sam", r#"
+        for name in cancel stop; do
+            oa job run t "$name" --no-tty -- sh -c '
+                setsid sh -c "echo $$ \$\$ > $0.pids; exec sleep 600" &
+                wait
+            ' "$name" | awk 'NR==1 {print $2}' > "$name.id"
+        done
+        sleep 600
+    "#, false);
+    let processes = |name: &str| {
+        let children: Vec<_> = written(&daemon.dir, &format!("{name}.pids")).split_whitespace().map(|s| {
+            let pid = s.parse::<i32>().unwrap();
+            // SAFETY: pidfd_open returns a new descriptor on success.
+            let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, pid, 0) } as i32;
+            assert!(fd >= 0, "{pid}: {}", std::io::Error::last_os_error());
+            // SAFETY: the descriptor above belongs to this test.
+            unsafe { OwnedFd::from_raw_fd(fd) }
+        }).collect();
+        assert_eq!(children.len(), 2);
+        children
+    };
+    let (cancel, stop) = (processes("cancel"), processes("stop"));
+    let check_processes = |children: &[OwnedFd], ended: bool| {
+        let timeout = if ended { HANG_GUARD.as_millis() as i32 } else { 0 };
+        for child in children {
+            let mut event = libc::pollfd { fd: child.as_raw_fd(), events: libc::POLLIN, revents: 0 };
+            // SAFETY: one pollfd, referring to a live descriptor.
+            let ready = unsafe { libc::poll(&raw mut event, 1, timeout) };
+            assert!(ready >= 0, "{}", std::io::Error::last_os_error());
+            assert_eq!(event.revents & libc::POLLIN != 0, ended, "job process {child:?}");
+        }
+    };
+    let id = written(&daemon.dir, "cancel.id");
+    let other = written(&daemon.dir, "stop.id");
+    daemon.hand_over();
+    check_processes(&cancel, false);
+    assert!(daemon.ask(Request::JobCancel { job_id: id.clone() }).unwrap().ok);
+    let reply = daemon.ask(Request::JobWait { job_id: id, timeout_secs: HANG_GUARD.as_secs() }).unwrap();
+    let Some(olo_armada_proto::ResponseData::Job(job)) = reply.data else { panic!("{:?}", reply.error) };
+    assert_eq!(job.status, olo_armada_proto::JobStatus::Cancelled, "{job:?}");
+    assert_eq!(job.cancelled_by.as_deref(), Some("@olo-test"));
+    check_processes(&cancel, true);
+    assert_eq!(shown(&daemon, &other).status, olo_armada_proto::JobStatus::Running);
+    check_processes(&stop, false);
+    daemon.child.kill().unwrap();
+    daemon.child.wait().unwrap();
+    check_processes(&stop, true);
 }
 
 #[test]

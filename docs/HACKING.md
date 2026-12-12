@@ -44819,25 +44819,31 @@ in it is a fixture, a demo or a painted stand-in):
   job still the daemon's child is waited for again (`take_up_jobs`),
   with its own code wherever the exec fell after its start; one
   cancelled is `Cancelled` there too (the cancel saved as it is asked,
-  `cancel_asked`). An agent's ended with the old image (its init's
-  parent-death signal, bound to the thread that started it): what is
-  left of it, its group and all below it, is ended and waited for, and
-  it is said to have ended as the daemon was updated (`end_unknown`);
-  one that ended of itself before the exec has its own end saved by the
-  update (`UpdateHold::last_look`). A job still to start (waiting its
-  turn, asked while an update held the jobs, or its start cut: no
-  process saved, and none of it ran) is started by the next build, once,
-  under its own record, its places and lock asked for again in turn; an
-  agent's with its agent's init and environment made again
-  (`JobRunner::on_agents_job`), not where its agent is gone (said so)
-  nor where a cancel was asked of it (`Cancelled`); one retried on
-  capacity goes on counting its tries. The unit's `KillMode=process` ends
-  the daemon alone, so a person's job outlives a stop or a crash: still
-  running and no child of the new daemon, it keeps its places and lock
-  till it ends, waited for by a pidfd opened and then checked against its
-  start, never ended by its number, and its end said as not known; taking it up is part B of
-  ARMADA-HOST-8. **A
-  job's log** is read on its own road (`OLO-JOBLOG`,
+  `cancel_asked`).
+  The daemon's main thread starts an agent's `--no-tty` job through
+  `PtyManager`'s queue. Its init gets SIGTERM when that thread dies.
+  The same thread executes the next build, so an update leaves the
+  job running. It keeps writing to its open log file.
+  The gate records the job ID, PID and start time for the handover plan
+  before the command runs. Before serving the inherited sockets, the
+  next build checks these against the saved job and its direct child
+  and restores the agent's identity for `whose`. It keeps the process
+  group, slot and lock, carries out any pending cancel and waits for the
+  real exit. If either build predates this handover or the identity
+  check fails, the job ends as the daemon updates (`end_unknown`).
+  The old build saves exits it sees before exec (`UpdateHold::last_look`).
+  The next build starts each queued job once, including a job that
+  hadn't passed its gate. It keeps the same record and asks again for
+  its places and lock in turn. It rebuilds the agent's init and
+  environment (`JobRunner::on_agents_job`). If the agent is gone, the
+  job fails and says why. A pending cancel gives `Cancelled`. A job
+  retried on capacity keeps its count of tries.
+  The unit's `KillMode=process` ends the daemon alone. A person's
+  `--no-tty` job outlives a stop or crash and keeps its places and lock
+  until it ends. The new daemon opens a pidfd and checks the start time
+  before waiting. It can't cancel the job or recover its exit code
+  because the process has a different parent.
+  **A job's log** is read on its own road (`OLO-JOBLOG`,
   `olo_armada_proto::job_log`), on the daemon's socket and through both
   of a host's bridges (QUIC's `OLO-JOBLOG` mode, `stdio-bridge --mode
   joblog`), so an app reads a remote host's: a first line (where in the
@@ -44938,11 +44944,10 @@ in it is a fixture, a demo or a painted stand-in):
   a holder; the app shows a slot or lock chosen under the Jobs list in
   a job's place, a job holder chosen in the list by a click.
 - **A job on a terminal** (ARMADA-HOST-8 B-2). `oa job run` gives a
-  job a terminal of its own, a person's and an agent's alike;
-  `--no-tty` keeps the way before (its output to its log through a
-  pipe, nothing read from it, no ceiling), and an `oa` from before,
-  which sends no `no_tty`, gets one. An agent's is on one too because
-  what an agent reads of a job is text: `oa job log` (unless `--raw`),
+  job a terminal by default, even when an older `oa` sends no
+  `no_tty` field. With `--no-tty` the job gets no input and writes
+  directly to the log file, with no size limit. An agent reads text
+  even when the job has a terminal. `oa job log` (unless `--raw`),
   the end it is told and the job's summary go through
   `job_log::plain_text`, a line model (`Stripper`) that keeps a line
   drawn again as it last stood (a progress bar, `\r` or a cursor
@@ -45074,8 +45079,7 @@ in it is a fixture, a demo or a painted stand-in):
     terminals file, which keeps its format, and the next build takes
     them into the job runner (`JobRunner::adopt_terminals`) before
     `take_up`: each waited for by its terminal, its log kept on, typed
-    at as before. So an agent's job on a terminal outlives an update
-    (`--no-tty`: still ended). The build handing over knows cheaply
+    at as before. The build handing over knows cheaply
     whether the next takes them, as it knows whether it takes the
     people's socket: a word in a section of its program of its own
     (`.olo.handover.jobs`, `handover::TAKES_JOB_TERMINALS`), read with
@@ -45107,12 +45111,8 @@ in it is a fixture, a demo or a painted stand-in):
     its gate) is hung up by the next build, which starts the job once.
   - **What ends a job on a terminal with the daemon.** Its terminal is
     the daemon's, so a stop of the daemon, a crash, or an update to a
-    build from before jobs had terminals (a downgrade) hangs it up;
-    `--no-tty` is for a job that must outlive the daemon (a person's
-    outlives a stop, as before). An update to this build touches no
-    job started before it: none had a terminal. The release notes'
-    "Updating a host" says the downgrade, the skill's `--no-tty` line
-    the rest.
+    build from before jobs had terminals (a downgrade) hangs it up.
+    Only a person's `--no-tty` job survives a stop or crash.
   - **Its init's end.** The init re-raises the signal that ended its
     workload (`init::ended_by`: no core, the default action, unblocked)
     so its own end says it. Every run has this init, an agent's

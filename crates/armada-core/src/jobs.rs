@@ -20,6 +20,10 @@ use olo_armada_proto::holds::{HOLD_WAIT_DEFAULT_SECS, HOLD_WAIT_MAX_SECS, HoldKi
 
 use crate::db::Db;
 
+/// Inits the daemon's main thread started for agents' jobs without
+/// terminals. The handover plan names each job, its PID and start time.
+pub type AgentChildren = HashMap<String, (libc::pid_t, u64)>;
+
 #[derive(Default)]
 struct CoordState {
     /// Named exclusive locks (at most 1 holder at a time, e.g. `landing-gate`).
@@ -37,6 +41,7 @@ struct CoordState {
     running_pgids: HashMap<String, libc::pid_t>,
     /// Of those, the agents' jobs: their process (their init), and whose (tree, handle).
     agents_jobs: HashMap<libc::pid_t, (String, String)>,
+    agent_children: AgentChildren,
     /// Jobs this runner is running, from submission until all their end is done (their
     /// lock and slot given back, `JobFinished` told): a waiter on one waits for that, not
     /// for its record, saved first.
@@ -358,6 +363,30 @@ impl JobRunner {
     /// Job `job_id`'s terminal, while it runs.
     pub fn terminal(&self, job_id: &str) -> Option<Arc<PtySession>> {
         self.ptys.job_get(job_id).filter(|s| s.is_alive())
+    }
+
+    /// The update holds starts and ends while it writes the plan.
+    pub fn agent_children(&self) -> AgentChildren {
+        self.coord.0.lock().unwrap_or_else(|e| e.into_inner()).agent_children.clone()
+    }
+
+    /// Restore whose processes these are before any inherited socket
+    /// answers. The plan and the saved job must agree about our child.
+    /// Keep a mismatched entry until take_up can report the update end.
+    pub fn adopt_agent_children(&self, mut handed: AgentChildren) {
+        let mut st = self.coord.0.lock().unwrap_or_else(|e| e.into_inner());
+        let CoordState { left, agents_jobs, agent_children, .. } = &mut *st;
+        for job in left {
+            let Some(by) = job.requested_by.as_ref().filter(|by| !by.starts_with('@')) else { continue };
+            if job.tty || job.status != JobStatus::Running {
+                continue;
+            }
+            let Some((pid, at)) = handed.remove(&job.job_id) else { continue };
+            if job.pid.zip(job.pid_started) == Some((pid, at)) && own_child(pid, at) {
+                agents_jobs.insert(pid, (job.tree_id.clone(), by.clone()));
+            }
+            agent_children.insert(job.job_id.clone(), (pid, at));
+        }
     }
 
     /// What the daemon before this one left, taken up once this one answers (`run_daemon`,
@@ -799,6 +828,7 @@ impl JobRunner {
         let (db, coord, push_tx) = (self.db.clone(), self.coord.clone(), self.push_tx.clone());
         let mut job = job;
         let terminals = on_terminal.map(|term| (term, self.ptys.clone(), self.events.lock().unwrap_or_else(|e| e.into_inner()).clone(), self.asking.clone()));
+        let forker = (terminals.is_none() && agents.as_ref().is_some_and(|a| a.init.is_some())).then(|| self.ptys.clone());
         if terminals.is_some() {
             self.watch_asking();
         }
@@ -860,7 +890,7 @@ impl JobRunner {
                 // Saved, and its gate opened, under the runner's lock, and not where the update
                 // went on without its start: its record is still to start then, and the next
                 // build starts it.)
-                let save = saver(&coord, &db, &job);
+                let save = saver(&coord, &db, &job, forker.is_some());
                 // (On a terminal the daemon keeps, its output kept by the terminal's reader;
                 // else written to its log by itself, as before B-2.)
                 let (spawned, made) = match &terminals {
@@ -875,7 +905,7 @@ impl JobRunner {
                         };
                         let mut cmd = job_command(&job.command, &job.cwd, agents.as_ref());
                         cmd.stdout(Stdio::from(log_file)).stderr(Stdio::from(err_file));
-                        let (spawned, made) = Gate::start(&mut cmd, save);
+                        let (spawned, made) = Gate::start(cmd, forker.as_deref(), save);
                         // (Waited for by its number, below: the `Child` waits for nothing.)
                         (spawned.map(|child| Started::Child(child.id() as libc::pid_t)), made)
                     }
@@ -934,6 +964,7 @@ impl JobRunner {
                             let mut st = coord.0.lock().unwrap_or_else(|e| e.into_inner());
                             st.running_pgids.remove(&job.job_id);
                             st.agents_jobs.remove(&pid);
+                            st.agent_children.remove(&job.job_id);
                         }
                         let was_cancelled = coord.0.lock().unwrap_or_else(|e| e.into_inner()).cancelled.contains(&job.job_id);
                         if was_cancelled {
@@ -1473,10 +1504,9 @@ impl JobRunner {
     /// - Still this daemon's child (it was updated in place: the same process, the next
     ///   build): a person's is waited for again, its places and lock its own still, its end
     ///   its own (or `Cancelled`, where a cancel was asked of it: [`JobRecord::cancel_asked`]).
-    ///   An agent's is ended, its group and all below it (its init's parent-death signal was
-    ///   meant to end it with the thread that started it), and said to have ended "as the
-    ///   daemon was updated". (One that had ended of itself before the exec was told so by
-    ///   the build before: [`UpdateHold::last_look`].)
+    ///   The same holds for an agent's job handed over with its terminal or named
+    ///   in the plan. An older build started jobs without terminals on threads
+    ///   that ended at exec. Report that the update ended those jobs.
     /// - Still running, but no child of this daemon (the daemon was stopped or crashed, and
     ///   started again: the unit's `KillMode=process` ends the daemon alone, and a person's job
     ///   has no parent-death signal): its places and lock stay its own till it ends, waited
@@ -1547,9 +1577,15 @@ impl JobRunner {
                 }
                 continue;
             }
-            if child && !agents && let Some(pid) = job.pid {
+            let handed = st.agent_children.get(&job.job_id).copied();
+            if child && (!agents || handed == started) && let Some(pid) = job.pid {
                 st.running_pgids.insert(job.job_id.clone(), pid);
                 drop(st);
+                // An exec can cut a cancel between saving the request and
+                // signalling the group, or before its final kill.
+                if agents && job.cancel_asked {
+                    end_group(&self.coord, &job.job_id, pid);
+                }
                 taken.insert(pid);
                 let (db, coord, push_tx) = (self.db.clone(), self.coord.clone(), self.push_tx.clone());
                 let started = std::thread::Builder::new().name(format!("job-{}", &job.job_id[..8.min(job.job_id.len())])).spawn(move || {
@@ -1563,6 +1599,7 @@ impl JobRunner {
                     let cancelled = {
                         let mut st = coord.0.lock().unwrap_or_else(|e| e.into_inner());
                         st.running_pgids.remove(&job.job_id);
+                        st.agents_jobs.remove(&pid);
                         st.cancelled.contains(&job.job_id) || job.cancel_asked
                     };
                     let given = finish(&coord, &db, &push_tx, &mut job, &log_path, code, signal, cancelled);
@@ -1577,7 +1614,7 @@ impl JobRunner {
                 }
                 continue;
             }
-            if let Some(pidfd) = outlived {
+            if let Some(pidfd) = outlived.filter(|_| handed.is_none()) {
                 st.watched.insert(job.job_id.clone());
                 drop(st);
                 let (db, coord, push_tx) = (self.db.clone(), self.coord.clone(), self.push_tx.clone());
@@ -1599,7 +1636,7 @@ impl JobRunner {
             }
             // (Still to start: no process of it was saved, and none of it ran.)
             let to_start = !running || job.pid.is_none();
-            if to_start && !job.cancel_asked {
+            if to_start && !job.cancel_asked && handed.is_none() {
                 drop(st);
                 // (Its places and lock, kept for it, given back: asked for again in turn.)
                 for (kind, name, holder) in theirs {
@@ -1647,9 +1684,9 @@ impl JobRunner {
                     }
                 }
                 let _ = wait_pid(pid);
-                if !job.cancel_asked {
-                    job.end_unknown = Some("as the daemon was updated. You can run it again".into());
-                }
+            }
+            if (child || handed.is_some()) && !job.cancel_asked {
+                job.end_unknown = Some("as the daemon was updated. You can run it again".into());
             } else if running && !job.cancel_asked {
                 job.end_unknown = Some("while the daemon was away (stopped, or started again): how isn't known".into());
             }
@@ -1709,7 +1746,7 @@ impl Started {
 /// [`on_a_terminal`]): its number and its start, saved under the runner's lock, its step said
 /// made and then opened; nothing saved or opened where the update went on without its start
 /// (none returned then).
-fn saver(coord: &Arc<(StdMutex<CoordState>, Condvar)>, db: &Arc<Db>, job: &JobRecord) -> impl FnOnce(libc::pid_t, &dyn Fn()) -> Option<Option<u64>> + Send + 'static {
+fn saver(coord: &Arc<(StdMutex<CoordState>, Condvar)>, db: &Arc<Db>, job: &JobRecord, agent_child: bool) -> impl FnOnce(libc::pid_t, &dyn Fn()) -> Option<Option<u64>> + Send + 'static {
     let (db, coord, mut saving) = (db.clone(), coord.clone(), job.clone());
     move |pid, open| {
         coord.0.lock().unwrap_or_else(|e| e.into_inner()).steps.insert(saving.job_id.clone(), StepKind::Made(pid));
@@ -1722,6 +1759,9 @@ fn saver(coord: &Arc<(StdMutex<CoordState>, Condvar)>, db: &Arc<Db>, job: &JobRe
             return None;
         }
         save_with(&st, &db, &mut saving);
+        if agent_child && let Some(at) = saving.pid_started {
+            st.agent_children.insert(saving.job_id.clone(), (pid, at));
+        }
         open();
         st.steps.insert(saving.job_id.clone(), StepKind::Opened(pid));
         Some(saving.pid_started)
@@ -2045,7 +2085,7 @@ impl Gate {
     /// gave (which returns once its program runs, so past the gate; or the process's end at
     /// it, where `save` didn't open it), and the number and what `save` returned, where one
     /// was made.
-    fn start<T: Send + 'static>(cmd: &mut Command, save: impl FnOnce(libc::pid_t, &dyn Fn()) -> T + Send + 'static) -> (std::io::Result<std::process::Child>, Option<(libc::pid_t, T)>) {
+    fn start<T: Send + 'static>(mut cmd: Command, forker: Option<&PtyManager>, save: impl FnOnce(libc::pid_t, &dyn Fn()) -> T + Send + 'static) -> (std::io::Result<std::process::Child>, Option<(libc::pid_t, T)>) {
         let (number, word) = match (pipe(), pipe()) {
             (Ok(number), Ok(word)) => (number, word),
             (Err(e), _) | (_, Err(e)) => return (Err(e), None),
@@ -2114,7 +2154,10 @@ impl Gate {
             Ok(opener) => opener,
             Err(e) => return (Err(e), None),
         };
-        let spawned = cmd.spawn();
+        let spawned = match forker {
+            Some(ptys) => ptys.spawn_job_command(cmd),
+            None => cmd.spawn(),
+        };
         // (Its ends, the child's own copies made: closed here, so the opener reads the end
         // where no process was made.)
         drop((number_w, word_r));
@@ -2197,11 +2240,9 @@ impl UpdateHold {
         }
     }
 
-    /// Just before the exec: each job whose process ended while the update held the steps
-    /// (its thread waits to begin its end), its end saved here and its process waited for,
-    /// as its thread would have. An agent's job ended of itself is told so, with its own
-    /// code, and not as one the exec ended (its init's parent-death signal, which the next
-    /// build can't tell from it). What is told its agent is kept, given at its next road.
+    /// Save and reap jobs that ended while the update held their steps.
+    /// Even a downgrade to a build that can't take up a running job
+    /// then gives its agent the job's own exit code.
     pub fn last_look(&self) {
         let ended: Vec<(String, libc::pid_t, (i32, Option<i32>))> = {
             let st = self.coord.0.lock().unwrap_or_else(|e| e.into_inner());
@@ -2563,6 +2604,7 @@ fn ended(coord: &(StdMutex<CoordState>, Condvar), job: &JobRecord) -> Option<Giv
     let told = {
         let mut st = coord.0.lock().unwrap_or_else(|e| e.into_inner());
         st.active.remove(&job.job_id);
+        st.agent_children.remove(&job.job_id);
         st.followers.remove(&job.job_id);
         st.cancelled.remove(&job.job_id);
         st.told.clone()
@@ -2689,9 +2731,8 @@ pub fn start_check(cwd: &str, command: &[String], path: Option<&str>, whose_path
 /// output (`fds::command`: a job started while the daemon handed itself over took every
 /// terminal and socket it had). An agent's (`agents`) is started under the daemon's init
 /// with its agent's environment alone, and ends, all of it, if the thread that starts it
-/// does (its init's parent-death signal): start it on the thread that waits for it, which
-/// ends as the daemon executes its next build. (Every command of an agent's but its run is
-/// started here, so that each is its agent's in the same way.)
+/// does (its init's parent-death signal). The daemon's main thread starts jobs
+/// so they survive exec. A pin's source stays tied to its worker.
 pub(crate) fn job_command(command: &[String], cwd: &str, agents: Option<&AgentsJob>) -> Command {
     let init = agents.and_then(|a| a.init.as_ref());
     let mut cmd = match init {
@@ -3104,8 +3145,8 @@ mod tests {
     }
 
     /// A daemon started in place of one that went (an update: the same process) waits again
-    /// for a person's job still running, and gives its own end; an agent's, which can't
-    /// outlive the update yet, is ended, nothing of it left running, and said to have ended
+    /// for a person's job still running, and gives its own end; an agent's from a build
+    /// that didn't hand it over is ended, nothing of it left running, and said to have ended
     /// as the daemon was updated; one still waiting its turn is started, once. (Before: each
     /// forgotten, `Running` for good, and its places with it.)
     #[test]
@@ -3166,6 +3207,73 @@ mod tests {
         assert_eq!(waiting.status, JobStatus::Succeeded, "{}", how_it_ended(&waiting));
         assert_eq!(lines(&waited), 1);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A stale handover must not pass off another process's exit as
+    /// the job's, or give it the agent's socket rights.
+    #[test]
+    fn an_agents_job_must_match_the_child_that_was_handed_over() {
+        const HANG_GUARD_SECS: u64 = 75;
+        let path = std::env::temp_dir().join(new_id());
+        std::fs::create_dir(&path).unwrap();
+        let dir = crate::engine::tests::TestDir(path);
+        let db = Arc::new(Db::open(dir.join("armada.db")).unwrap());
+        let mut handed = AgentChildren::new();
+        for name in ["pid", "start", "gone"] {
+            // A direct child whose real exit would be success. Only the
+            // runner reaps it, except for one that has already gone.
+            let mut child = Command::new("true").process_group(0).spawn().unwrap();
+            let pid = child.id() as i32;
+            let at = proc_start(pid).unwrap().0;
+            let entry = match name {
+                "pid" => (std::process::id() as i32, at),
+                "start" => (pid, at + 1),
+                _ => {
+                    child.wait().unwrap();
+                    (pid, at)
+                }
+            };
+            handed.insert(name.into(), entry);
+            db.save_job(&JobRecord { pid: Some(pid), pid_started: Some(at), ..a_job(name, "sam", JobStatus::Running) }).unwrap();
+        }
+        let runner = runner_on(&db, &dir);
+        runner.adopt_agent_children(handed);
+        for id in ["pid", "start", "gone"] {
+            let pid = db.get_job(id).unwrap().unwrap().pid.unwrap();
+            assert!(runner.agents_job(pid).is_none(), "{id} got sam's socket rights");
+        }
+        runner.take_up();
+        for id in ["pid", "start", "gone"] {
+            let job = runner.wait_job(id, HANG_GUARD_SECS).unwrap();
+            assert_eq!((job.status, job.exit_code), (JobStatus::Failed, None), "{job:?}");
+            assert!(how_it_ended(&job).starts_with("ended as the daemon was updated"), "{job:?}");
+        }
+    }
+
+    /// The daemon saved the cancel, then executed its next build before
+    /// it could signal the group. Without that signal the command reads
+    /// EOF and succeeds, even though its record says Cancelled.
+    #[test]
+    fn a_cancel_saved_before_exec_reaches_the_inherited_agent_job() {
+        const HANG_GUARD_SECS: u64 = 75;
+        let path = std::env::temp_dir().join(new_id());
+        std::fs::create_dir(&path).unwrap();
+        let dir = crate::engine::tests::TestDir(path);
+        let db = Arc::new(Db::open(dir.join("armada.db")).unwrap());
+        // The runner reaps the child by PID, as it does after exec.
+        let (input, gate) = pipe().unwrap();
+        let pid = Command::new("cat").stdin(input).process_group(0).spawn().unwrap().id() as i32;
+        let at = proc_start(pid).unwrap().0;
+        db.save_job(&JobRecord { pid: Some(pid), pid_started: Some(at), ..a_job("copy", "sam", JobStatus::Running) }).unwrap();
+        db.ask_cancel("copy", Some("@dana")).unwrap();
+        let runner = runner_on(&db, &dir);
+        runner.adopt_agent_children(AgentChildren::from([("copy".into(), (pid, at))]));
+        runner.take_up();
+        drop(gate);
+        let job = runner.wait_job("copy", HANG_GUARD_SECS).unwrap();
+        assert_eq!(job.status, JobStatus::Cancelled, "{job:?}");
+        assert_eq!(job.cancelled_by.as_deref(), Some("@dana"));
+        assert_eq!(job.signal, Some(libc::SIGTERM), "{job:?}");
     }
 
     /// A cancel on the inherited socket needs the job's process group,
