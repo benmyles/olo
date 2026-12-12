@@ -359,10 +359,12 @@ fn job_wait_exits_with_how_the_job_ended() {
     assert_eq!(code, 2);
     assert!(err.contains("`extra` is one too many"), "{err}");
 
-    let id = d.job(&["t", "long", "--", "sleep", "30"]);
-    let (code, out, _) = d.run(&["job", "wait", &id, "--timeout", "1"]);
-    assert_eq!(code, 124, "{out}");
-    assert!(out.contains("still running after 1 s"), "{out}");
+    // The first job uses the whole wait. The second has already ended.
+    let id = d.job(&["t", "long", "--", "sh", "-c", "mkfifo gate && read line < gate"]);
+    let (code, out, err) = d.run(&["job", "wait", &id, &ended[1], "--timeout", "1"]);
+    assert_eq!(code, 124, "{out}{err}");
+    assert!(out.contains("still running after 1 s"), "{out}{err}");
+    assert!(out.contains(&format!("job {} [j] failed (exit 3)", ended[1])), "{out}{err}");
     assert_eq!(d.run(&["job", "cancel", &id]).0, 0);
     let (code, out, _) = d.run(&["job", "wait", &id, "--timeout", "20"]);
     assert_eq!(code, 125, "{out}");

@@ -44944,10 +44944,18 @@ in it is a fixture, a demo or a painted stand-in):
     job is hung up (its init's SIGHUP), and that build takes each job's
     end up by its process and tells it ("ended by signal 1"). Handed to
     it, a job nothing read would have stopped once its terminal's
-    buffer filled, its end never told. An `oa job wait` waiting as the
-    daemon goes asks the next build again, said once. Its start and its
-    end keep a job's rules across an update (`jobs::Gate`, `jobs::Step`,
-    above): its process waits at its terminal's gate
+    buffer filled, its end never told. When the connection closes,
+    `oa job wait` reports it once and asks the new daemon on the same
+    socket, with the time left on the original wait. It watches the folder
+    for a new socket only if it cannot connect. Older clients wait for a
+    folder event first, so the daemon touches each inherited socket
+    through a checked file descriptor. The runner registers unfinished
+    jobs before the daemon answers on any socket. A wait or log follower
+    can then wait for a job while `take_up` recovers its process. A cancel
+    waits until the runner knows which processes it can end. The same
+    rules for starting and ending jobs apply across updates (`jobs::Gate`,
+    `jobs::Step`, above).
+    The process waits at its terminal's gate
     (`PtySpawnConfig::gate`, a pipe it reads one byte of before its
     program runs, holding nothing else of the daemon's meanwhile) till
     its number is saved; its terminal's reader sees its end and leaves

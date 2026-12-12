@@ -201,6 +201,52 @@ fn oa_into(dir: &Path, name: &str, args: &str) -> String {
     format!("oa {args} > {d}/{name} 2>&1; echo \"exit=$?\" >> {d}/{name}", d = dir.display())
 }
 
+/// Both waits are reading from the agent's socket as the daemon updates.
+/// The terminal job runs on. The daemon ends the other job at the update.
+#[test]
+fn an_agents_open_job_wait_gets_the_end_across_an_update() {
+    let mut daemon = Daemon::start("job-wait", false);
+    daemon.run("sam", r#"
+        mkfifo gate pipe-gate
+        tty=$(oa job run t tty -- sh -c 'touch tty-started; read line < gate; exit 17' | awk 'NR==1 {print $2}')
+        pipe=$(oa job run t pipe --no-tty -- sh -c 'touch pipe-started; read line < pipe-gate' | awk 'NR==1 {print $2}')
+        oa job wait "$tty" > tty.out 2>&1 &
+        a=$!
+        oa job wait "$pipe" > pipe.out 2>&1 &
+        b=$!
+        echo "$a $b" > waits
+        wait "$a"; echo "exit=$?" >> tty.out
+        wait "$b"; echo "exit=$?" >> pipe.out
+    "#, false);
+    let pids = written(&daemon.dir, "waits");
+    let reading = |pid: &str| {
+        let Ok(call) = std::fs::read_to_string(format!("/proc/{pid}/syscall")) else { return false };
+        let mut fields = call.split_whitespace();
+        let Some(op) = fields.next().and_then(|s| s.parse::<libc::c_long>().ok()) else { return false };
+        let Some(fd) = fields.next().and_then(|s| i32::from_str_radix(s.trim_start_matches("0x"), 16).ok()) else { return false };
+        (op == libc::SYS_read || op == libc::SYS_recvfrom)
+            && std::fs::read_link(format!("/proc/{pid}/fd/{fd}")).is_ok_and(|p| p.as_os_str().as_encoded_bytes().starts_with(b"socket:"))
+    };
+    let hang_guard = Instant::now() + Duration::from_secs(75);
+    while !daemon.dir.join("tty-started").exists() || !daemon.dir.join("pipe-started").exists() || !pids.split_whitespace().all(reading) {
+        assert!(Instant::now() < hang_guard, "the two jobs and their waits never started");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    daemon.hand_over();
+    // Keep the fifo open even if the shell has yet to reach its read.
+    use std::os::unix::fs::OpenOptionsExt as _;
+    use std::io::Write as _;
+    let mut gate = std::fs::OpenOptions::new().read(true).write(true).custom_flags(libc::O_NONBLOCK).open(daemon.dir.join("gate")).unwrap();
+    gate.write_all(b"go\n").unwrap();
+    let tty = daemon.said("tty.out");
+    let pipe = daemon.said("pipe.out");
+    assert!(tty.contains("exit=17"), "{tty}");
+    assert!(pipe.contains("exit=1\n") && pipe.contains("ended as the daemon was updated"), "{pipe}");
+    for out in [tty, pipe] {
+        assert_eq!(out.matches("connection to the daemon closed").count(), 1, "{out}");
+    }
+}
+
 #[test]
 fn each_socket_answers_only_its_own() {
     let mut daemon = Daemon::start("sockets", false);

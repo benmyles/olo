@@ -866,7 +866,7 @@ fn job_wait(args: &[String], json: bool) -> i32 {
                 if !json {
                     eprintln!("error ({}): {}", reply.error_code.as_deref().unwrap_or("error"), reply.error.as_deref().unwrap_or("unknown error"));
                 }
-                1
+                if reply.error_code.as_deref() == Some("wait_timeout") { EXIT_TIMED_OUT } else { 1 }
             }
         };
         if code == 0 {
@@ -876,58 +876,74 @@ fn job_wait(args: &[String], json: bool) -> i32 {
     code
 }
 
-/// Job `id` waited for by the daemon, till `until`. Where the daemon goes as it waits (an
-/// update in place, or a stop and a start: the job goes on), asked again as soon as one
-/// answers at its socket, said once; its socket's folder watched from before each ask, so a
-/// daemon that binds it again wakes it at once, and nothing is asked meanwhile. Where none
-/// answers at the first ask, that at once, as for any `oa` command. (An agent's `oa job wait`
-/// ended "the daemon closed the connection", exit 1, at each update, its job running on.)
+/// The new daemon inherits the listening socket. Ask it again on disconnect,
+/// even when nothing changes in its folder. If the socket went away too,
+/// watch for the next bind, starting before the connect to avoid missing it.
 fn ask_job_wait(id: &str, until: Instant) -> Result<RpcReply, String> {
+    use std::io::ErrorKind;
     let sock = socket();
-    let folder = sock.parent().unwrap_or(Path::new("/")).to_path_buf();
+    let folder = sock.parent().unwrap_or(Path::new("/"));
+    let timed_out = || RpcReply::err(1, "wait_timeout", format!("Timed out waiting for job `{id}`. Check it with `oa job show {id}`."));
     let mut went = false;
     loop {
-        let left = until.saturating_duration_since(Instant::now());
-        let asked = RpcEnvelope { id: 1, caller: caller(), request: Request::JobWait { job_id: id.to_owned(), timeout_secs: left.as_secs().max(1) } };
-        let watch = FolderWatch::new(&folder);
+        // An earlier job can use the whole wait. Ask once for each id
+        // anyway so the caller still learns how a finished job ended.
+        if went && Instant::now() >= until {
+            return Ok(timed_out());
+        }
+        let watch = if went { FolderWatch::new(folder) } else { None };
         match UnixStream::connect(&sock) {
+            Err(_) if Instant::now() >= until => return Ok(timed_out()),
             Err(e) if !went => return Err(connect_failed(&sock, &e)),
-            Err(_) => {}
-            Ok(stream) => match job_wait_on(stream, &asked, left + Duration::from_secs(30)) {
-                Ok(reply) => return Ok(reply),
-                Err(Some(e)) => return Err(e),
-                Err(None) => {}
-            },
-        }
-        if !went {
-            went = true;
-            eprintln!("oa: its connection to the daemon closed while it waited for job {id} (the daemon updated, or stopped): asked again as soon as a daemon answers");
-        }
-        if left.is_zero() {
-            return Err(format!("no daemon answered again in its time: how job {id} stands isn't known here (`oa job show {id}` once one does)"));
-        }
-        // (Where the folder can't be watched, every 2 s at most.)
-        if !matches!(watch.map(|w| w.wait(Some(left))), Some(Watched::Changed | Watched::Quiet)) {
-            std::thread::sleep(left.min(Duration::from_secs(2)));
+            Err(_) => {
+                let left = until.saturating_duration_since(Instant::now());
+                if !matches!(watch.map(|w| w.wait(Some(left))), Some(Watched::Changed | Watched::Quiet)) {
+                    std::thread::sleep(left.min(Duration::from_secs(2)));
+                }
+            }
+            Ok(stream) => {
+                let left = until.saturating_duration_since(Instant::now());
+                if went && left.is_zero() {
+                    return Ok(timed_out());
+                }
+                let timeout_secs = (left.as_secs() + u64::from(left.subsec_nanos() != 0)).max(1);
+                let asked = RpcEnvelope { id: 1, caller: caller(), request: Request::JobWait { job_id: id.to_owned(), timeout_secs } };
+                // A reconnect can queue on a listener before the new daemon
+                // starts reading. That time counts against the original wait.
+                let read_for = if went { left } else { left + Duration::from_secs(30) };
+                let err = match job_wait_on(stream, &asked, read_for) {
+                    Ok(reply) => return Ok(reply),
+                    Err(e) => e,
+                };
+                match err.kind() {
+                    ErrorKind::TimedOut | ErrorKind::WouldBlock => return Ok(timed_out()),
+                    ErrorKind::UnexpectedEof | ErrorKind::BrokenPipe | ErrorKind::ConnectionReset | ErrorKind::ConnectionAborted => {}
+                    _ => return Err(err.to_string()),
+                }
+                if !went {
+                    went = true;
+                    eprintln!("oa: its connection to the daemon closed while it waited for job {id} (the daemon updated, or stopped): asked again as soon as a daemon answers");
+                } else {
+                    // A listener that keeps dropping requests mustn't spin the client.
+                    std::thread::sleep(until.saturating_duration_since(Instant::now()).min(Duration::from_secs(2)));
+                }
+            }
         }
     }
 }
 
-/// `asked` on `stream`, its answer read for as long as `wait`: None where the daemon went
-/// before it answered (its connection closed or reset).
-fn job_wait_on(mut stream: UnixStream, asked: &RpcEnvelope, wait: Duration) -> Result<RpcReply, Option<String>> {
-    let _ = stream.set_read_timeout(Some(wait));
-    let line = asked.line_at(WIRE_LEVEL).map_err(|e| Some(e.to_string()))?;
-    if stream.write_all(format!("{line}\n").as_bytes()).is_err() {
-        return Err(None);
-    }
+/// Keep a read timeout distinct from a connection lost before the reply.
+fn job_wait_on(mut stream: UnixStream, asked: &RpcEnvelope, wait: Duration) -> std::io::Result<RpcReply> {
+    stream.set_read_timeout(Some(wait))?;
+    let mut line = asked.line_at(WIRE_LEVEL).map_err(std::io::Error::other)?;
+    line.push('\n');
+    stream.write_all(line.as_bytes())?;
     let mut reply = String::new();
-    match BufReader::new(stream).read_line(&mut reply) {
-        Ok(0) => Err(None),
-        Ok(_) => serde_json::from_str(&reply).map_err(|e| Some(format!("invalid reply from daemon: {e}"))),
-        Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => Err(Some(e.to_string())),
-        Err(_) => Err(None),
+    BufReader::new(stream).read_line(&mut reply)?;
+    if !reply.ends_with('\n') {
+        return Err(std::io::ErrorKind::UnexpectedEof.into());
     }
+    serde_json::from_str(&reply).map_err(|e| std::io::Error::other(format!("invalid reply from daemon: {e}")))
 }
 
 /// A job's exit code for `oa job wait`, and how it stands in words.

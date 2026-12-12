@@ -192,7 +192,12 @@ pub fn peoples_socket(state_dir: &Path, given: Option<&str>, sock: &Path) -> Opt
     // the build before left open across its exec for this one, and nothing else's.
     let fd = unsafe { OwnedFd::from_raw_fd(fd) };
     olo_armada_pty::set_cloexec(fd.as_raw_fd(), true);
-    Some(listening_at(&fd, sock, plan.people_file).map(|()| fd))
+    Some(listening_at(&fd, sock, plan.people_file).map(|()| {
+        if let Some(file) = plan.people_file {
+            olo_armada_core::endpoints::wake_old_waiters(sock, (file.dev, file.ino));
+        }
+        fd
+    }))
 }
 
 /// Whether `fd` is a Unix stream socket listening, bound at `path` itself, which is `file`

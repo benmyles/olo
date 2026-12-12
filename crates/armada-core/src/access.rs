@@ -644,7 +644,7 @@ impl ArmadaEngine {
                 Ok(())
             }
             Request::JobCancel { job_id } | Request::JobWait { job_id, .. } => {
-                let job = self.db.get_job(job_id).ok().flatten().ok_or_else(|| refuse(format!("no job `{job_id}`")))?;
+                let job = self.db.get_job(job_id).map_err(|e| e.refusal())?.ok_or_else(|| refuse(crate::jobs::no_job(job_id)))?;
                 own(&job.tree_id)?;
                 let mine = job.requested_by.as_deref().is_some_and(|by| by == handle || self.is_below(&tree, by, &handle));
                 if matches!(req, Request::JobCancel { .. }) && !lead && !mine {

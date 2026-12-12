@@ -264,6 +264,20 @@ fn socket_file(path: &Path) -> Option<(u64, u64)> {
     std::fs::symlink_metadata(path).ok().filter(|m| m.file_type().is_socket()).map(|m| (m.dev(), m.ino()))
 }
 
+/// Older `oa job wait` clients watch the socket folder after a disconnect.
+/// An inherited listener keeps its name and inode. Touch the socket to send
+/// IN_ATTRIB to those clients, even when the folder has no other changes.
+pub fn wake_old_waiters(path: &Path, file: (u64, u64)) {
+    use std::os::unix::fs::{FileTypeExt as _, MetadataExt as _, OpenOptionsExt as _};
+    let Ok(fd) = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_PATH | libc::O_NOFOLLOW).open(path) else { return };
+    let Ok(m) = fd.metadata() else { return };
+    if m.file_type().is_socket() && (m.dev(), m.ino()) == file {
+        // SAFETY: AT_EMPTY_PATH targets the checked descriptor even if the
+        // path changes. A null times pointer sets both times to now.
+        unsafe { libc::utimensat(fd.as_raw_fd(), c"".as_ptr(), std::ptr::null(), libc::AT_EMPTY_PATH) };
+    }
+}
+
 /// A socket bound at `dir/file`, made for this account alone (`0600`, set through a handle
 /// on the file itself, never through a link put at its path meanwhile), and its file's
 /// device and inode. `dir` is a private folder of the daemon's ([`make_private_dir`]).
@@ -1235,6 +1249,9 @@ impl Endpoints {
                 self.watch_run(engine, &ep.run);
             }
             if private_dir(&ep.dir) {
+                if let Some(file) = files[0] {
+                    wake_old_waiters(&ep.daemon_socket(), file);
+                }
                 self.watch_sockets(engine, &ep);
             }
         }
