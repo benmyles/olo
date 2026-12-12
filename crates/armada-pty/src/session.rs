@@ -696,6 +696,16 @@ impl PtySession {
         Some(InputScreen { text, cursor: term.active_cursor(), stamp })
     }
 
+    /// Has the program read all input queued at its end of the PTY?
+    /// If we cannot see the queue, we cannot confirm a read.
+    pub fn input_drained(&self) -> bool {
+        let Some(peer) = crate::job::open_peer(self.pty.master.as_raw_fd()) else { return false };
+        let mut waiting: libc::c_int = 0;
+        // SAFETY: FIONREAD writes an int through the supplied pointer.
+        let result = unsafe { libc::ioctl(peer.as_raw_fd(), libc::FIONREAD, &mut waiting) };
+        result == 0 && waiting == 0
+    }
+
     /// Write a key only while the screen and the person's input match the observation.
     pub fn write_seen_key(&self, key: &PtyKey, stamp: InputScreenStamp) -> io::Result<bool> {
         let Some(bytes) = self.pressed(key) else { return Ok(false) };

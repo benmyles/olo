@@ -4107,6 +4107,12 @@ and push"). Building beside the checks only slows them now.
   that binds `2` to Accept can choose the highlighted row.
   [Digit and list key handling](https://github.com/openai/codex/blob/68bee04c62461278e97c4b88a9b04770aaa8539b/codex-rs/tui/src/bottom_pane/list_selection_view.rs#L1444-L1511)
   [Composer Escape handling](https://github.com/openai/codex/blob/68bee04c62461278e97c4b88a9b04770aaa8539b/codex-rs/tui/src/bottom_pane/mod.rs#L1085-L1104)
+- Codex can redraw the empty composer before it reads Armada's `2`.
+  The PTY test holds the read until the watcher sees that redraw.
+  Check `FIONREAD` on the program's end of the PTY. The master reports
+  output waiting for Armada. If the digit is queued or the check
+  fails, wait for another redraw. Counting that empty frame as a
+  dismissal left `2` in the draft.
 
 ### Codex's hooks and our agents (2026-11-21)
 

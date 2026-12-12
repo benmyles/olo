@@ -6236,18 +6236,26 @@ mod tests {
     /// Stopped" for good).
     #[test]
     fn a_failed_save_is_the_vaults_and_clears_once_it_goes() {
-        let scratch = tempfile::Builder::new().prefix("olo-pool-save-").tempdir_in("/var/tmp").unwrap();
+        const HANG_GUARD: Duration = Duration::from_secs(75);
+        let scratch = tempfile::Builder::new().prefix("olo-pool-save-").tempdir_in(std::env::var_os("TMPDIR").unwrap_or_else(|| "/var/tmp".into())).unwrap();
         let blocked = scratch.path().join("vault");
         std::fs::write(&blocked, b"a file where its folder goes").unwrap();
         let st = Store::with_key(blocked.join("pool.vault"), [7; 32]);
         let s = Shared::new(Saved::default(), Some(st), Upstreams::fake("http://127.0.0.1:9"), || {});
-        assert!(s.keep(Duration::from_secs(5)).is_err());
+        // The saver replies after updating the pool's status. A timeout
+        // here means the saver hung. Only its reply can report a vault error.
+        let save = || {
+            let (tx, rx) = std::sync::mpsc::channel();
+            s.save.send(Save::Kept(tx)).expect("the saver is running");
+            rx.recv_timeout(HANG_GUARD).expect("the saver answered")
+        };
+        let error = save().expect_err("the vault folder is blocked");
         let p = s.snapshot();
         assert!(p.error.is_none(), "a save's failure said as the gateway's: {:?}", p.error);
-        assert!(p.save_error.is_some());
+        assert_eq!(p.save_error, Some(error));
         std::fs::remove_file(&blocked).unwrap();
         std::fs::create_dir(&blocked).unwrap();
-        assert_eq!(s.keep(Duration::from_secs(5)), Ok(()));
+        assert_eq!(save(), Ok(()));
         let p = s.snapshot();
         assert!(p.save_error.is_none() && p.error.is_none(), "{:?} {:?}", p.save_error, p.error);
     }

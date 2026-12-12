@@ -14,7 +14,7 @@ const PROMPT: &str = include_str!("../../../../agent-screen/tests/fixtures/codex
 const CLAUDE_PROMPT: &str = include_str!("../../../../agent-screen/tests/fixtures/claude-2.1.339-at-work-under-a-draft.txt");
 const REMAP_ACCEPT: &str = "[tui.keymap.list]\naccept = [\"2\"]\n";
 const FAKE_CODEX: &str = r#"#!/usr/bin/python3
-import os, select, sys, tty
+import os, select, socket, sys, tty
 from pathlib import Path
 
 if "--version" in sys.argv:
@@ -73,15 +73,24 @@ while True:
             draw(Path("menu").read_text())
     if not select.select([0], [], [], .01)[0]:
         continue
-    if mode == "race":
-        # Codex has a response ready before its input handler takes the key.
-        mode = "prompt"
-        prompt()
-    elif mode == "race-held":
-        mode = "hold-draft"
+    if mode in ("race", "race-held"):
+        # A reply closes the picker before Codex reads its shortcut.
+        # Let the watcher see the empty composer while the key is queued.
+        if mode == "race-held":
+            # A program can deny the watcher a fresh descriptor for its PTY.
+            import fcntl, termios
+            fcntl.ioctl(0, termios.TIOCEXCL)
+        with socket.socket(socket.AF_UNIX) as gate:
+            gate.bind("read-key")
+            gate.listen()
+            prompt()
+            gate.accept()[0].close()
+        mode = "prompt" if mode == "race" else "hold-draft"
     key = os.read(0, 1 if mode == "prompt" and not draft else 4096)
     if not key:
         sys.exit(0)
+    if mode == "hold-draft" and key == b"2":
+        fcntl.ioctl(0, termios.TIOCNXCL)
     keys.write(key)
     if mode == "effort":
         if key == b"\x1b" and effort == "models":
@@ -241,6 +250,15 @@ impl CodexWaitPty {
         );
         let Some(ResponseData::Receipts(mut receipts)) = reply.data else { panic!("expected a receipt: {:?}", reply.error) };
         receipts.remove(0)
+    }
+
+    fn close_picker_before_reading_key(&self, mode: &str) {
+        let gate = self.dir.join("work/read-key");
+        self.draw(mode);
+        until("the picker closed before the shortcut was read", HANG_GUARD_SECS, &|| gate.exists() && self.visible(|screen| screen.contains("Ask Codex to do anything")));
+        self.wait_for_redraw_check();
+        assert_eq!(self.count(), 0, "the watcher counted a shortcut Codex hasn't read");
+        std::os::unix::net::UnixStream::connect(gate).unwrap();
     }
 
     fn rate_limit_notices(&self, outcome: &str) -> usize {
@@ -628,12 +646,11 @@ fn codex_faster_model_custom_keys_stay_with_the_person() {
 fn codex_faster_model_one_stray_digit_is_erased_if_the_picker_closed() {
     let rig = CodexWaitPty::new(CliKind::Codex, true, faster_model_snapshot(), false);
     until("Codex at its empty composer", HANG_GUARD_SECS, &|| matches!(rig.state(), AgentState::Idle));
-    rig.draw("race");
-    until("the exact stray digit erased from the composer", HANG_GUARD_SECS, &|| rig.keys().len() >= 2 && rig.visible(|screen| screen.contains("Ask Codex to do anything")));
+    rig.close_picker_before_reading_key("race");
+    until("Codex processed Backspace and redrew its empty composer", HANG_GUARD_SECS, &|| {
+        rig.keys().len() >= 2 && std::fs::read(rig.dir.join("work/composer")).is_ok_and(|draft| draft.is_empty()) && rig.visible(|screen| screen.contains("Ask Codex to do anything"))
+    });
     assert_eq!(rig.keys(), b"2\x7f");
-    let composer = std::fs::read(rig.dir.join("work/composer")).unwrap();
-    assert!(composer.is_empty());
-    println!("PTY bytes: {:02x?}, composer: {composer:?}", rig.keys());
     assert_eq!(rig.count(), 0);
 }
 
@@ -641,8 +658,11 @@ fn codex_faster_model_one_stray_digit_is_erased_if_the_picker_closed() {
 fn codex_faster_model_leaves_the_composer_after_a_persons_key() {
     let rig = CodexWaitPty::new(CliKind::Codex, false, faster_model_snapshot(), false);
     until("Codex at its empty composer", HANG_GUARD_SECS, &|| matches!(rig.state(), AgentState::Idle));
-    rig.draw("race-held");
+    rig.close_picker_before_reading_key("race-held");
     until("Codex read its shortcut", HANG_GUARD_SECS, &|| rig.keys() == b"2");
+    // The queue has drained, but the empty frame still predates the read.
+    rig.wait_for_redraw_check();
+    assert_eq!(rig.count(), 0);
     // Right at the end of a draft leaves its cells and cursor unchanged.
     let right = b"\x1b[C";
     let pressed = ask(

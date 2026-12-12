@@ -41457,10 +41457,14 @@ Seen on Codex 0.174 against `tools/dev/mock-openai` and on Antigravity
   the picker holds the keyboard (`kept_because: codex_wait_menu`).
   `oa agent show` and Activity count dismissals. Armada issues no
   question, approval or notice for a picker it recognizes.
-  If Codex closes it first, the digit may reach the composer. Armada
-  uses one Backspace only if it saw the empty composer before the
-  picker, the draft now contains only `2` with the cursor just after
-  it, and the person has sent no input since.
+  If Codex closes it first, the digit may reach the composer. While
+  the digit is still queued, Armada waits for a fresh redraw before
+  counting a dismissal. If Armada cannot read the terminal's input
+  queue, it keeps messages on hold at each redraw until the person
+  types or `2` appears in the draft. Armada uses one Backspace only
+  if it saw the empty composer before the picker, the draft now
+  contains only `2` with the cursor right after it, and the person
+  has sent no input since.
 - **Codex's rate-limit menu.** When Codex shows "Approaching rate
   limits", Armada reads the offer and all three choices at the foot of
   the terminal before pressing `2` ("Keep current model"). A quoted menu
