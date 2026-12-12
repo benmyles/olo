@@ -7562,12 +7562,25 @@ which and for how long), and its fix ends everything of theirs. Three
 had been left before this, one for two and a half days, beside a
 desktop that was lagging (2026-11-20).
 
-`stop` ends everything of a session: its process group, its bus, what
-`run` started, and anything carrying its environment (its display and
-its own config dir: olo-termd and its shells, a program started and
-forgotten; the person's session never matches). It waits until all of
-it has gone, killing what hasn't after 3 s, so a tool that stops a
-session and goes on finds nothing of it still running; then it removes
+Each `start` picks a random 128-bit `OLO_TEST_DESKTOP_ID`, even inside
+another desktop. The ID isn't secret. It lives in the
+desktop's `env.json` and in the environment of its programs. Start
+clients with `run` so that they inherit it. Two mounts can put different
+Wayland sockets at the same path, even for desktops with the same name.
+
+`stop` reports how many processes it ended in the recorded trees and
+how many it found by ID. It checks the leaders it recorded for the
+compositor, bus and `run` commands and follows their children, even
+when a child changes process group. A nested desktop still in that
+tree ends with it. Once detached, its own ID keeps it separate. To
+decide whom to signal, `stop` reads environments only to compare the
+ID. It checks the ID again after opening a pidfd for a detached client
+(such as olo-termd) and sends signals through that pidfd. With an old
+record that has no ID, it checks that a recorded leader still has its
+log open on stdout and warns that detached clients will stay running.
+
+`stop` sends SIGTERM, allows three seconds to finish, then sends
+SIGKILL to survivors and waits on their pidfds. Then it removes
 the state its apps left for their next selves (`olo-restore-PID.json`:
 an app that saw app_server go writes it and re-executes, and killed
 first, it stays) and the display's files in the runtime directory
