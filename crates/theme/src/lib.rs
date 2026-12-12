@@ -10,6 +10,7 @@
 
 use serde::{Deserialize, Serialize};
 
+pub mod controls;
 pub mod looks;
 pub mod schemes;
 pub mod toolkit;

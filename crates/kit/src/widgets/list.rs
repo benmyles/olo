@@ -1536,9 +1536,9 @@ fn header(id: &SharedString, model: &ListModel, columns: &Rc<[Column]>, handlers
         let m = paint_model.0.borrow();
         let sort = m.state.sort;
         let pressed = if let Some(Drag::Title { column, moved, .. }) = m.drag { Some(column).filter(|&c| moved || sorts(&paint_columns, c)) } else { None };
-        let bg = p.panel_background;
-        style::vgradient(g, b, style::tint(bg, 0.8), style::shade(&p, bg, 1.04));
-        style::hline_above(g, b.left(), b.right(), b.bottom(), style::shade(&p, bg, 1.45));
+        let colors = p.column_heading();
+        style::vgradient(g, b, style::c(colors.gradient.0), style::c(colors.gradient.1));
+        style::hline_above(g, b.left(), b.right(), b.bottom(), style::c(colors.rule));
         // (It scrolls sideways with the rows: what it cuts is out of
         // sight, as theirs.)
         crate::review::scroll_area(g, shown);
@@ -1549,14 +1549,14 @@ fn header(id: &SharedString, model: &ListModel, columns: &Rc<[Column]>, handlers
                 let col = &paint_columns[i];
                 let r = Bounds::from_corners(point(x0, b.top()), point(x1, b.bottom() - px(1.0)));
                 if pressed == Some(i) {
-                    style::fill_rect(g, r, style::shade(&p, bg, 1.1));
+                    style::fill_rect(g, r, style::c(colors.pressed));
                 }
                 // Light leading edge, dark trailing edge. (But for the
                 // title that ends at the scroll bar: its trailing edge
                 // is drawn below, in line with the bar's own.)
                 style::vline(g, r.left(), r.top(), r.bottom(), style::c(p.shine));
                 if f32::from(r.right() - shown.right()).abs() >= 0.5 {
-                    style::vline_left_of(g, r.right(), r.top() + px(2.0), r.bottom() - px(2.0), style::shade(&p, bg, 1.3));
+                    style::vline_left_of(g, r.right(), r.top() + px(2.0), r.bottom() - px(2.0), style::c(colors.divider));
                 }
                 let sorted = sort.filter(|(c, _)| *c == i);
                 let font = style::ui_font(if sorted.is_some() { FontWeight::BOLD } else { FontWeight::NORMAL });
@@ -1586,7 +1586,7 @@ fn header(id: &SharedString, model: &ListModel, columns: &Rc<[Column]>, handlers
         // left of the bar's line under it: a jog of a point where the
         // header met the bar, in every list. Gemini's looks at Rex's
         // Hosts and Ports, 2026-11-23.)
-        style::vline(g, shown.right(), b.top() + px(2.0), b.bottom() - px(3.0), style::shade(&p, bg, 1.3));
+        style::vline(g, shown.right(), b.top() + px(2.0), b.bottom() - px(3.0), style::c(colors.divider));
         style::vline(g, shown.right() + style::hairline(g), b.top(), b.bottom() - px(1.0), style::c(p.shine));
     })
     .paint_key(key)

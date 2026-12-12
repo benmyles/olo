@@ -12279,6 +12279,13 @@ a click reaches. Only the rows scroll. In a narrow tile the app name
 moves below the title. At smaller widths Show collects the actions.
 An icon must match the requested pixel size to appear.
 
+The kit and the frame use `olo_theme::controls` for the colours of
+buttons, column headings and scroll bars. The frame scrolls by whole
+rows. Each arrow moves one row. A click on the track moves a page.
+Dragging the thumb measures from the press so slow motion still
+counts. The wheel and keys work even when the bar has no room.
+A row click needs the same window ID at press and release.
+
 A bundle keeps no window titles. It asks for a public title only when
 neither the app nor the bundle has Use App Names Only set. The server
 keeps Passwords out. It also leaves out apps whose ordinary windows

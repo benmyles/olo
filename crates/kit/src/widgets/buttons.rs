@@ -948,22 +948,8 @@ fn paint_button(g: &mut Painter, r: Bounds<Pixels>, s: ControlState, label: &str
         style::bevel(g, outer, fade(near), fade(style::c(p.shine)));
     }
     let pressed = s.pressed || pushed;
-    let dark = p.mode == olo_theme::ThemeMode::Dark;
-    let base = p.control_background;
-    let (top, bottom) = if pressed {
-        if dark {
-            // Genuine recessed dark fill so pushed toggles read unmistakably against raised buttons.
-            let hole = p.document_background;
-            (style::c(hole), style::c(olo_theme::mix(hole, base, 0.25)))
-        } else {
-            (style::shade(&p, base, 1.24), style::shade(&p, base, 1.14))
-        }
-    } else if s.hovered {
-        (style::tint(base, 0.7), style::shade(&p, base, 1.02))
-    } else {
-        (style::tint(base, 0.85), style::shade(&p, base, 1.06))
-    };
-    let border = if s.enabled || own_dim { style::shade(&p, bg, 1.6) } else { style::shade(&p, bg, 1.3) };
+    let colors = p.button_face(pressed, s.hovered);
+    let border = if s.enabled || own_dim { style::c(colors.border) } else { style::shade(&p, bg, 1.3) };
     let inner = style::inset(g, r, 1.0);
     if own_dim {
         // Dimmed in a dark look: flat, a shade lighter than the panel,
@@ -974,24 +960,16 @@ fn paint_button(g: &mut Painter, r: Bounds<Pixels>, s: ControlState, label: &str
         // bevel and dim only the label"; "Drop the bevel's light and dark
         // edges and draw the frame at about half contrast against the
         // panel": Opus 5.5's looks, 2026-11-24 and 25).
-        let face = olo_theme::mix(bg, base, 0.5);
+        let face = olo_theme::mix(bg, p.control_background, 0.5);
         style::fill_rect(g, inner, style::c(face));
-        style::frame_rect(g, r, style::c(olo_theme::mix(bg, p.shade(bg, 1.6), 0.5)));
+        style::frame_rect(g, r, style::c(olo_theme::mix(bg, colors.border, 0.5)));
         let lit = style::c(olo_theme::mix(face, p.shine, 0.35));
         style::hline(g, inner.left(), inner.right(), inner.top(), lit);
         style::vline(g, inner.left(), inner.top(), inner.bottom(), lit);
     } else {
-        style::vgradient(g, inner, fade(top), fade(bottom));
+        style::vgradient(g, inner, style::c(colors.gradient.0), style::c(colors.gradient.1));
         style::frame_rect(g, r, border);
-        if pressed {
-            if dark {
-                style::bevel(g, inner, fade(style::c([0, 0, 0, 180])), fade(style::c(olo_theme::mix(base, p.panel_text, 0.22))));
-            } else {
-                style::bevel(g, inner, fade(style::shade(&p, base, 1.38)), fade(style::c(p.shine)));
-            }
-        } else {
-            style::bevel(g, inner, fade(style::c(p.shine)), fade(style::shade(&p, base, 1.2)));
-        }
+        style::bevel(g, inner, style::c(colors.bevel.0), style::c(colors.bevel.1));
     }
     // Held by the pointer, the label gives a device pixel; one that
     // stays down (a chosen tool) keeps it level with its row, in semibold.

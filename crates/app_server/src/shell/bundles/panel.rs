@@ -4,6 +4,8 @@
 //! their display size. Nothing here opens a file or talks to a client.
 
 mod controls;
+mod navigation;
+pub use navigation::{Input, Navigation, Response};
 
 use std::sync::Arc;
 
@@ -377,7 +379,7 @@ impl Layout {
             }
         }
         for (hit, button, word) in &self.buttons {
-            button.button(image, p, line);
+            button.face(image, line, p.button_face(false, false), false);
             let words = button.inset(inset, 0);
             label(image, words, word, p.control_text, font, false, true);
             if data.focus == Some(*hit) {
@@ -386,6 +388,7 @@ impl Layout {
             }
         }
         let hint = if !data.checked.is_empty() {
+            // English uses one form. French and Russian change the word with the count.
             olo_kit_base::words::count(data.checked.len() as u64, "{n} selected", "{n} selected")
         } else if !data.filter.is_empty() {
             tr!("{} of {}", data.rows.len(), data.total)
