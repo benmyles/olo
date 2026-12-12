@@ -1172,6 +1172,11 @@ impl Shared {
         let mut keepers = Vec::new();
         if reason == Direct::Elsewhere {
             keepers.extend(p.saved.accounts.iter().filter(|a| a.provider == provider).filter_map(|a| a.kept_on.clone()));
+            // The last sign-in may have moved back since route() chose Elsewhere.
+            keepers.retain(|name| !name.trim().is_empty());
+            if keepers.is_empty() {
+                return;
+            }
             keepers.sort();
             keepers.dedup();
         }
@@ -5970,6 +5975,21 @@ fn save_once(s: &Shared) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn activity_omits_an_unknown_keeper_until_it_can_name_one() {
+        let mut a = Account::new("sam".into(), "Work".into(), Provider::Claude);
+        a.kept_on = Some("build".into());
+        let s = Shared::new(Saved { accounts: vec![a], ..Saved::default() }, None, Upstreams::fake("http://127.0.0.1:0"), || {});
+        let Route::Direct(reason) = s.route(Provider::Claude) else { panic!("expected a direct request") };
+        // The sign-in moved back before the proxy recorded the request.
+        s.pool.lock().unwrap().account_mut("sam").unwrap().kept_on = None;
+        s.note_direct(Provider::Claude, reason);
+        assert_eq!(s.hosted_status()["direct"], json!([]));
+        s.pool.lock().unwrap().account_mut("sam").unwrap().kept_on = Some("work".into());
+        s.note_direct(Provider::Claude, reason);
+        assert_eq!(s.hosted_status()["direct"][0]["keepers"], json!(["work"]));
+    }
 
     /// A sign-in just taken in isn't the pool's to use until the vault has
     /// it: never chosen for a request, nor handed to a host with its
