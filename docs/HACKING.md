@@ -2176,7 +2176,8 @@ option at an application-level and olo-level", on by default "to show
 discovery on the new feature".
 
 An app whose tabs are a `TabStrip` down its side (`.side()`) can hand
-them to Deskbar: `.to_deskbar(cx, on)`, called last as the strip is
+them to Deskbar (Terminal and Olo Rex Client do; Rex's tabs' children,
+under a tab's tree button in the window, aren't listed there yet): `.to_deskbar(cx, on)`, called last as the strip is
 built each time the window is drawn. While `on`, the strip draws
 nothing and the app gives its column to the content (Terminal:
 `chrome` and `lay_out` take no width for it); when `on` turns false,
@@ -2211,9 +2212,11 @@ strip along the top never moves.
   is caught as it opens (`menu::capture`, which `open_first` honours on
   its thread) and sent back as `TabMenuItem`s, separators and
   submenus kept and keys left out (they are the window's). Deskbar
-  opens it as its own, and a choice goes to the window with
-  `invoke_in`, as from its menus. A program `commands::serve` serves
-  answers `{"ok":false}`.
+  opens it as its own, and a choice goes back as `{"do":"choose",
+  "command":C}`, to the handler the app gave that menu (kept with what
+  was caught), so a tab menu's own commands (Rex's Open in Tracker)
+  work from Deskbar as from the window. A program `commands::serve`
+  serves answers `{"ok":false}`.
 - **Agents** read every window's tabs in `list_windows` and act on
   them through the same socket, as Deskbar does; Deskbar's own rows
   are `Tab` nodes (selected: the one its window shows), with `Close
@@ -33467,7 +33470,10 @@ remote Rex workspaces (Rex API rev 19), alongside Terminal.
   so streaming output redraws only the terminal canvas at vsync, while
   serializing keystrokes per host through a strict FIFO writer task.
   Includes adaptive `SidePane` (Sessions & live Activity feed), tabs
-  along the top or down the side, recursive splits (auto-stacking
+  along the top or down the side (down the side, listed in Deskbar
+  instead while Preferences ▸ Deskbar and ▸ Rex Client ▸ Tabs let it:
+  `ui::tabs_in_deskbar`, the strip's column given to the panes; "Tabs
+  in Deskbar", under "Writing an app"), recursive splits (auto-stacking
   horizontally on vertical thirds `< 540 pt`), floating/minimized
   layers, Copy Mode, `rex.ui` custom prompts, Path Browser, Quick Look
   with ETag caching, drag-and-drop

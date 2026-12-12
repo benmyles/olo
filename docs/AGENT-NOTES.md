@@ -13,6 +13,15 @@ Each note: what to do, then why (what happened), then how to apply it.
 
 ## Running and testing
 
+An agent's shell runs under the person's desktop, so `OLO_SOCKET` names
+their live app_server, and a test that connects to it reads their
+settings. The kit's theme took their keyboard profile into the global
+key table that way. Its ⌘W test then failed in the full run and passed
+alone, depending on whether another test had set the look up first
+(2026-12-12). The kit's own tests no longer connect
+(`theme::live_socket`). Run a test with `env -u OLO_SOCKET` to see
+whether it depends on the person's desktop.
+
 For Calendar RSVP tests, give the test desktop its own bus and set
 `OLO_CALENDAR_ACCOUNTS` and `OLO_CALENDAR_SECRETS` to fixture paths.
 Use different loopback URLs in the CalDAV account records to exercise

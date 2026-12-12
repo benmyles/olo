@@ -37,6 +37,12 @@ pub fn look_of(s: &Settings) -> TermLook {
     }
 }
 
+/// Rex's look written over the desktop's `now`, keeping what only
+/// Preferences sets there: whether side tabs stay in the window.
+pub fn keep_desktops(look: TermLook, now: &TermLook) -> TermLook {
+    TermLook { side_tabs_kept: now.side_tabs_kept, ..look }
+}
+
 /// Make the app's settings say what `look` does (a size past what the
 /// app draws: its least or its most); whether that changed any of them.
 pub fn take_look(look: &TermLook, s: &mut Settings) -> bool {

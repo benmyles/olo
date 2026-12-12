@@ -428,9 +428,23 @@ fn wins() -> olo_sync::MutexGuard<'static, WinRegistry> {
 }
 
 /// The desktop's settings for Rex changed (the settings' own thread).
-pub fn follow_desktop_settings(rex: &olo_protocol::RexSettings) {
+pub fn follow_desktop_settings(rex: &olo_protocol::RexSettings, deskbar_tabs: bool) {
+    if DESKBAR_TABS.swap(deskbar_tabs, std::sync::atomic::Ordering::Relaxed) != deskbar_tabs {
+        broadcast_msg(WinMsg::Redraw);
+    }
     let Some(hub) = app_hub() else { return };
     hub.follow_shared(rex);
+}
+
+/// Deskbar lists the tabs of the application in front, and Preferences ▸
+/// Rex Client lets it have ours (`TermLook::side_tabs_kept` off): tabs
+/// down the side go there (`TabStrip::to_deskbar`), and their column to
+/// the panes.
+static DESKBAR_TABS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Whether tabs down the side are listed in Deskbar ([`DESKBAR_TABS`]).
+fn tabs_in_deskbar() -> bool {
+    DESKBAR_TABS.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 pub fn init_app(settings: Settings, _initial_cwd: Option<String>, _restored: Vec<SavedWorkspaceState>) {
@@ -5225,7 +5239,7 @@ impl RexWindow {
                     (hk.clone(), sess.session_id.clone(), chain, entry.clone(), act, running, held)
                 })
             };
-            let hdr_avail_w = (total_w - side_w - if settings.toolbar_layout == ToolbarLayout::Side { widgets::STRIP_SIDE_WIDTH } else { 0.0 }).max(200.0);
+            let hdr_avail_w = (total_w - side_w - if settings.toolbar_layout == ToolbarLayout::Side && !tabs_in_deskbar() { widgets::STRIP_SIDE_WIDTH } else { 0.0 }).max(200.0);
             info.map(|(hk, sid, ancestors, entry, act, running, held)| render_child_breadcrumb_header(hk, sid, ancestors, entry, held, act, running, hdr_avail_w, cx))
         } else {
             None
@@ -5238,6 +5252,9 @@ impl RexWindow {
             if active_shows_header { (style::c(look.panel_background), style::c(look.panel_text)) } else { (hsla(active_theme.background), hsla(active_theme.foreground)) };
 
         let is_side_strip = settings.toolbar_layout == ToolbarLayout::Side;
+        // Down the side and listed in Deskbar instead: no strip here (its
+        // column goes to the panes), its tabs handed over as it is built.
+        let handed = is_side_strip && tabs_in_deskbar();
         let strip_el: Option<Element> = if !strip_tabs.is_empty()
             && let Some((hk, sess)) = &sess_info
         {
@@ -5277,8 +5294,15 @@ impl RexWindow {
             } else {
                 strip = strip.max_tab_width(220.0);
             }
-            Some(if is_side_strip { div().w(px(196.0)).h_full().flex_shrink_0().child(strip) } else { div().w_full().h(px(widgets::STRIP_HEIGHT)).flex_shrink_0().child(strip) })
+            let strip = strip.to_deskbar(cx, handed);
+            if handed {
+                None
+            } else {
+                Some(if is_side_strip { div().w(px(196.0)).h_full().flex_shrink_0().child(strip) } else { div().w_full().h(px(widgets::STRIP_HEIGHT)).flex_shrink_0().child(strip) })
+            }
         } else {
+            // (No tabs, no session: what Deskbar had of ours goes.)
+            let _ = TabStrip::new("rex-tabs", Vec::new(), 0).to_deskbar(cx, false);
             None
         };
 
@@ -5549,7 +5573,7 @@ impl RexWindow {
         // The sidebar's divider, in the row it divides: not over the
         // status bar under it, whose words went under its grip, and not
         // over side-tab rows when the sidebar is collapsed.
-        if !self.side_pane.alone() && !(is_side_strip && matches!(side_layout, SidePanes::Rest)) {
+        if !self.side_pane.alone() && !(is_side_strip && !handed && matches!(side_layout, SidePanes::Rest)) {
             body_row = body_row.child(side_divider_within(&self.side_pane, side_w, "Rex Sidebar", cx.msg_with(|_: &()| WinMsg::SidebarMoved)));
         }
 

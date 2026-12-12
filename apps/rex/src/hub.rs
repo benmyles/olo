@@ -7076,7 +7076,7 @@ impl RexHub {
             }
             let look = crate::shared::look_of(&inner.state.lock().unwrap_or_else(|e| e.into_inner()).settings);
             *LOOK_CHOSEN.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
-            olo_kit::settings::update(move |d| d.rex.look = look);
+            olo_kit::settings::update(move |d| d.rex.look = crate::shared::keep_desktops(look, &d.rex.look));
         });
     }
 
@@ -7117,7 +7117,7 @@ impl RexHub {
             }
             let ours = crate::shared::look_of(&st.settings);
             let fresh = olo_protocol::TermLook::default();
-            if first && *look == fresh && ours != fresh {
+            if first && crate::shared::keep_desktops(look.clone(), &fresh) == fresh && ours != fresh {
                 (Some(ours), None)
             } else {
                 let mut s = st.settings.clone();
@@ -7130,7 +7130,7 @@ impl RexHub {
         };
         if let Some(ours) = carry {
             *LOOK_CHOSEN.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
-            olo_kit::settings::update(move |d| d.rex.look = ours);
+            olo_kit::settings::update(move |d| d.rex.look = crate::shared::keep_desktops(ours, &d.rex.look));
         }
         if let Some((settings, theme)) = taken {
             self.update_settings(settings, theme);

@@ -226,7 +226,7 @@ fn main() {
         // And followed from then on: a host added or removed in
         // Preferences appears or goes at once, a permission withdrawn
         // stops the next request.
-        olo_kit_base::settings::watch(|s| ui::follow_desktop_settings(&s.rex));
+        olo_kit_base::settings::watch(|s| ui::follow_desktop_settings(&s.rex, !s.rex.look.side_tabs_kept && s.deskbar.shows_tabs()));
 
         if !restored_workspaces.is_empty() {
             for ws in restored_workspaces {

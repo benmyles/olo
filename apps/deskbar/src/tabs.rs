@@ -55,7 +55,7 @@ impl Target {
     }
 
     fn ask(self, index: usize, act: TabDo) -> TabAsk {
-        TabAsk { surface: self.surface, version: self.version, index: index as u32, act }
+        TabAsk { surface: self.surface, version: self.version, index: index as u32, act, command: None }
     }
 
     /// Done off the UI thread: tab `index` shown or closed, or a new
@@ -88,7 +88,9 @@ pub(super) fn menu_of(title: &str, items: &[TabMenuItem]) -> Menu {
 /// window, as from its own menus (off the UI thread).
 pub(super) fn choose(pid: u32, surface: u32, command: String) {
     std::thread::spawn(move || {
-        if !kit_commands::invoke_in(pid, surface, &command) {
+        // (By the app's own handler for the menu it gave.)
+        let ask = TabAsk { surface, version: 0, index: 0, act: TabDo::Choose, command: Some(command.clone()) };
+        if !kit_commands::tab(pid, ask).is_some_and(|a| a.ok) {
             tracing::info!(command, "a tab's menu command wasn't taken");
         }
     });

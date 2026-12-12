@@ -345,16 +345,20 @@ pub enum TabDo {
     /// Show it (its window is brought forward by whoever asks).
     Show,
     Close,
-    /// Its menu, as a right-click on it opens: the entries, to choose
-    /// from with `invoke_in` on the same window.
+    /// Its menu, as a right-click on it opens: the entries, one of them
+    /// chosen with [`TabDo::Choose`].
     Menu,
     /// A new tab in the window (`index` unused).
     New,
+    /// The entry with `command` chosen from the menu last asked for in
+    /// that window, by the app's own handler for that menu (`version`
+    /// and `index` unused: what the menu was for is the app's to know).
+    Choose,
 }
 
 /// One tab of the window with surface `surface`: `index` into the list
 /// whose `version` the asker saw. A list changed since is refused.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TabAsk {
     pub surface: u32,
     pub version: u64,
@@ -362,6 +366,9 @@ pub struct TabAsk {
     pub index: u32,
     #[serde(rename = "do")]
     pub act: TabDo,
+    /// For [`TabDo::Choose`]: the command of the entry chosen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
 }
 
 /// What came of a [`TabAsk`]: done, and for [`TabDo::Menu`] the menu,

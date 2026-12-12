@@ -940,15 +940,15 @@ pub(crate) fn press_in(at: Point<Pixels>, cx: &mut WindowCx) {
 
 thread_local! {
     /// A menu being caught rather than opened ([`capture`]).
-    static CAUGHT: std::cell::RefCell<Option<Option<Menu>>> = const { std::cell::RefCell::new(None) };
+    static CAUGHT: std::cell::RefCell<Option<Option<(Menu, OnChoose)>>> = const { std::cell::RefCell::new(None) };
 }
 
 /// Runs `f`, catching the menu it would open over a window (a context
 /// menu, a popup) rather than opening it: what Deskbar shows of a tab an
 /// app handed it (`widgets::deskbar_tabs`), whose menu is the one the
-/// app's strip opens. Its items are then chosen by their commands, as
-/// from the window's menus.
-pub fn capture(f: impl FnOnce()) -> Option<Menu> {
+/// app's strip opens. It comes with what the app does with an entry
+/// chosen from it, to call when one is.
+pub fn capture(f: impl FnOnce()) -> Option<(Menu, OnChoose)> {
     let before = CAUGHT.with(|c| c.replace(Some(None)));
     f();
     CAUGHT.with(|c| c.replace(before)).flatten()
@@ -959,7 +959,7 @@ fn open_first(cx: &mut WindowCx, menu: Menu, place: Place, on_choose: OnChoose, 
     // (Caught: kept, never opened, so never closed.)
     let menu = CAUGHT.with(|c| match c.borrow_mut().as_mut() {
         Some(slot) => {
-            *slot = Some(menu);
+            *slot = Some((menu, on_choose.clone()));
             None
         }
         None => Some(menu),

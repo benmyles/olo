@@ -108,7 +108,7 @@ fn outputs() -> Option<Vec<OutputInfo>> {
 
 fn initial() -> Appearance {
     let env = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
-    let settings = olo_protocol::socket_path().and_then(|_| settings());
+    let settings = live_socket().and_then(|_| settings());
     if let Some(s) = &settings {
         olo_kit_base::keys::set(&s.keyboard.profile);
         crate::tip::set_delay(s.tip_delay_ms);
@@ -124,15 +124,23 @@ fn initial() -> Appearance {
     a
 }
 
+/// app_server's socket, to take the look from: none in the kit's own
+/// tests, which run in a shell under the person's desktop and would take
+/// its settings (its keyboard profile made ⌘W's test fail whenever
+/// another test had set the look up first).
+fn live_socket() -> Option<std::path::PathBuf> {
+    if cfg!(test) { None } else { olo_protocol::socket_path() }
+}
+
 /// Sets the look up and follows app_server's.
 pub(crate) fn init() {
     let appearance = initial();
     olo_xdg::themes::set(appearance.icons());
     set_palette(Arc::new(appearance.palette()));
-    if let Some(outputs) = olo_protocol::socket_path().and_then(|_| outputs()) {
+    if let Some(outputs) = live_socket().and_then(|_| outputs()) {
         apply_outputs(&outputs);
     }
-    if olo_protocol::socket_path().is_none() {
+    if live_socket().is_none() {
         return;
     }
     std::thread::Builder::new()

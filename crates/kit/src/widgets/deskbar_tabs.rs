@@ -45,6 +45,9 @@ pub(crate) struct Handed {
     surface: Option<u32>,
     tabs: Option<WindowTabs>,
     on_action: Option<ActionFn>,
+    /// What the app does with an entry of the tab menu last asked for
+    /// ([`TabDo::Choose`]).
+    chosen: Option<crate::menu::OnChoose>,
     /// [`EPOCH`] when it was sent: an app_server since is told again.
     epoch: u64,
 }
@@ -85,6 +88,7 @@ pub(crate) fn hand_over(cx: &mut WindowCx, tabs: Option<WindowTabs>, on_action: 
         }
         _ => {
             h.on_action = None;
+            h.chosen = None;
             h.tabs = None;
             if let Some(surface) = h.surface.take() {
                 send(surface, None);
@@ -101,6 +105,13 @@ pub(crate) fn act(ask: TabAsk) -> TabAnswer {
         let h = cx.window_state::<Handed>();
         if h.surface != Some(ask.surface) {
             return None;
+        }
+        // (An entry of the menu asked for: by the app's handler for it,
+        // whatever the list has become since.)
+        if ask.act == TabDo::Choose {
+            let (Some(chosen), Some(command)) = (h.chosen.clone(), ask.command.clone()) else { return Some(TabAnswer::default()) };
+            chosen(&command, cx);
+            return Some(TabAnswer { ok: true, menu: Vec::new() });
         }
         let (Some(tabs), Some(on_action)) = (h.tabs.as_ref(), h.on_action.clone()) else { return Some(TabAnswer::default()) };
         if tabs.version != ask.version {
@@ -126,7 +137,10 @@ pub(crate) fn act(ask: TabAsk) -> TabAnswer {
                 // (Where it would open doesn't matter: it's caught.)
                 let menu = crate::menu::capture(|| on_action(&StripAction::Menu(i, point(px(0.0), px(0.0))), cx));
                 match menu {
-                    Some(m) => TabAnswer { ok: true, menu: rows(&m) },
+                    Some((m, chosen)) => {
+                        cx.window_state::<Handed>().chosen = Some(chosen);
+                        TabAnswer { ok: true, menu: rows(&m) }
+                    }
                     None => TabAnswer::default(),
                 }
             }
