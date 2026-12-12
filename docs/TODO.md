@@ -38,17 +38,24 @@ something nobody here has is in "Blocked", with what it waits for.
 - After updating to the release with this, stop and start any Claude
   Code or Codex agent that shows a limit menu: a connection the old pool
   tunnelled cannot be taken back.
-- Still to come under 187: refusing a program the pool does not
-  recognise, a notice in the pool's Activity for every request that
-  passes direct, and the usage report.
+- A program the pool cannot identify (its socket's owner, executable
+  or command line unreadable) no longer gets a tunnel: its CONNECT is
+  answered 503 with `Retry-After: 2`, and the next connection is looked
+  up afresh. A program identified as neither client still gets its
+  tunnel, as before.
+- Still to come under 187: a line in the pool's Activity for the first
+  direct request of each client and reason in a day, and usage reports
+  sent with the pool's sign-in instead of the client's.
 - Checked: builder-22 reproduced all four ways on main, then the new
   tests in a child process with tunnels blocked (start, handover, last
   account off, failed open, no local account, off and on again), each on
   both providers, and real Claude Code and Codex against a scratch pool
-  with made-up accounts. My own run: test-changed 182 fast and 32 live;
-  the routing tests; my forced failure (an unopened store treated as "no
-  accounts") failed the start, handover and failed-open cases; clippy. I
-  read the whole commit.
+  with made-up accounts. My own runs, one for each commit: test-changed
+  182 fast and 32 live, then 33 live; the routing tests; my forced
+  failures (an unopened store treated as "no accounts" failed the
+  start, handover and failed-open cases; a lookup miss falling back to
+  the tunnel failed the unknown-program case alone); clippy. I read
+  both commits whole.
 
 ### 08:49 UTC, 2026-12-12: An update downloads 30% less, and the wallpapers only when they change (request 186, items 1 and 2)
 
@@ -16784,6 +16791,14 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Not started (highest priority first)
 
+- **P1: a file manager or a terminal does not stay with the project it
+  was opened in** (Ben, 09:19 UTC Dec 12, request 189): one opened while
+  another project was chosen showed at the foot of project olo's
+  sidebar. Reproduce with two projects in a scratch daemon, for a file
+  manager and a terminal, across a change of project, a reconnect, the
+  app's restart, the daemon's update in place and a second window; name
+  where the project is recorded and where the sidebar chooses its rows;
+  a red for each failing case. builder-15, PLAN first.
 - **P1: an agent stopped and started during a project pause keeps the
   state `drained`** (another project's lead, 2026-12-12 08:21 UTC,
   daemon v2026.12.12.2). `oa tree pause` at 07:54 with one agent on
@@ -16793,13 +16808,15 @@ something nobody here has is in "Blocked", with what it waits for.
   working after `oa tree restore`. With it: `oa status-note` answering
   "state=idle" for a Codex agent in the middle of a turn, and a status
   note left saying idle after an update. builder-18, plan first.
-- **CLOCK4: three more tests that can fail on a busy host** (2026-12-12;
+- **CLOCK4: more tests that can fail on a busy host** (2026-12-12;
   builder-20). Glance's provider test looks for "no extra callback" by
   waiting 300 and 400 ms (`crates/kit/src/glance.rs`);
   `engine::tests::a_runs_removed_sockets_are_made_again_and_cut_off_past_their_bound`
   can fail with DirectoryNotEmpty when the watcher remakes a socket
   during the recursive removal (`crates/armada-core/src/engine.rs`); and
-  the racing Armada test below.
+  `engine::tests::claude_codes_limit_menu_is_a_persons_and_its_agent_waits`
+  saw Idle after the reset, slept a second and got Working (builder-20
+  says first whether that is the test's sleep or the product).
 - **Dates and times in one kit road (P2-DATES-ONE-ROAD)**: the two
   entries below about `when::ahead` and the clock choice, as one item.
   builder-16, plan first.
@@ -16911,12 +16928,6 @@ something nobody here has is in "Blocked", with what it waits for.
   "dana added a reminder for studio: …". The daemon writes them as text.
   The app needs each line's kind and parts to say it in the person's
   language.
-- **A racing Armada test** (2026-12-12):
-  `tree_rows::the_advanced_windows_unanswered_words_go_with_the_hosts_news`
-  (apps/armada/src/main.rs) waits for the host to receive the empty
-  Probe, but the probe's reply calls `host_heard` and can clear the
-  injected failure before the test reads the text. Seen once under load.
-  Fix the test's order, no clock.
 - **Face Unlock's Remove deletes the whole of
   `/usr/local/share/olo/face`** with `remove_dir_all` (found while
   integrating pull request #33). It should remove what install put there
