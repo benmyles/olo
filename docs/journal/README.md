@@ -30,16 +30,17 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Why Olo asks for approval again](2026-12-12/135440-why-olo-asks-for-approval-again.png)
 
-### Agent Screens keeps the screen name beside the Vault
-
-*12:46* — In this German horizontal third, Take Screenshot moves into the Screen menu so the monitor and the name both fit. When the Vault buttons stack, Check Focused Field and Cancel share a left edge.
-
-![Agent Screens keeps the screen name beside the Vault](2026-12-12/124647-agent-screens-keeps-the-screen-name-beside-the-v.png)
 ### Armada names the shared Codex daemon menu
 
 *12:50* — The row tells a person where Codex is waiting. Only a person in the agent's terminal can choose to update or restart the shared server.
 
 ![Armada names the shared Codex daemon menu](2026-12-12/125024-armada-names-the-shared-codex-daemon-menu.png)
+
+### Agent Screens keeps the screen name beside the Vault
+
+*12:46* — In this German horizontal third, Take Screenshot moves into the Screen menu so the monitor and the name both fit. When the Vault buttons stack, Check Focused Field and Cancel share a left edge.
+
+![Agent Screens keeps the screen name beside the Vault](2026-12-12/124647-agent-screens-keeps-the-screen-name-beside-the-v.png)
 
 ### More room for counts in Agent Armada
 
