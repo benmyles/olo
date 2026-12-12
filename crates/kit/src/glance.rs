@@ -1923,11 +1923,13 @@ mod tests {
             sync::{
                 Arc,
                 atomic::{AtomicUsize, Ordering},
+                mpsc,
             },
             time::{Duration, Instant},
         };
 
         use olo_protocol::glance::{self as g, Entry, Request, Requests, Timeline};
+        const PROVIDER_HANG_GUARD: Duration = Duration::from_secs(75);
         let root = std::path::PathBuf::from(format!("/var/tmp/olo-glance-serve-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let dir = root.join("glance");
@@ -1941,10 +1943,21 @@ mod tests {
         };
         ask(vec![7]);
         let made = Arc::new(AtomicUsize::new(0));
+        let file = g::content_path(&dir, 7);
+        let other = g::content_path(&dir, 9);
+        // The provider can make a timeline without writing it. Listen for both
+        // changes before the provider starts so we also see the first write.
+        let (made_one, changes) = mpsc::channel();
+        let wrote = made_one.clone();
+        let _watch = olo_kit_base::watch::watch([file.clone(), other.clone()], move |_| {
+            let _ = wrote.send(());
+        })
+        .expect("watch the two widget files");
+        let (finished, exit) = mpsc::channel();
         let served = {
             let (dir, settings, own, made) = (dir.clone(), settings.clone(), own.clone(), made.clone());
             std::thread::spawn(move || {
-                serve_in(
+                let status = serve_in(
                     &dir,
                     &settings,
                     "test",
@@ -1953,23 +1966,27 @@ mod tests {
                         // (When it was made is another time at each making;
                         // what it shows is the same.)
                         let n = made.fetch_add(1, Ordering::SeqCst) as i64;
+                        let _ = made_one.send(());
                         let entries = vec![Entry { from: 0, glance: Glance { value: "44°".into(), ..Glance::default() } }];
                         (asked.iter().map(|r| (r.widget, Timeline { made: n, entries: entries.clone() })).collect(), None)
                     },
-                )
+                );
+                let _ = finished.send(status);
             })
         };
-        let until = |what: &dyn Fn() -> bool| {
-            let t = Instant::now();
-            while !what() && t.elapsed() < Duration::from_secs(5) {
-                std::thread::sleep(Duration::from_millis(10));
+        let until = |what: &str, ready: &dyn Fn() -> bool| {
+            let deadline = Instant::now() + PROVIDER_HANG_GUARD;
+            while !ready() {
+                let left = deadline.saturating_duration_since(Instant::now());
+                if left.is_zero() || changes.recv_timeout(left).is_err() {
+                    assert!(ready(), "provider hang guard expired waiting for {what}");
+                    break;
+                }
             }
-            what()
         };
         let made_now = || made.load(Ordering::SeqCst);
-        let file = g::content_path(&dir, 7);
         let written = || std::fs::metadata(&file).map(|m| m.ino()).ok();
-        assert!(until(&|| made_now() == 1 && written().is_some()), "asked: made and written");
+        until("the first widget", &|| made_now() == 1 && written().is_some());
         let first = written();
         // Written in the folder, and beside a file it follows: none of
         // its business.
@@ -1984,23 +2001,24 @@ mod tests {
         // A path of its own changes: made again, once; what it shows is
         // the same, so its file is the one it was.
         std::fs::write(&own, "2").unwrap();
-        assert!(until(&|| made_now() == 2));
+        until("the provider's file change", &|| made_now() == 2);
         std::thread::sleep(Duration::from_millis(300));
         assert_eq!((made_now(), written()), (2, first), "made once more, and nothing written: it shows the same");
         // The desktop's settings change (its language may have).
         std::fs::write(&settings, "{ }").unwrap();
-        assert!(until(&|| made_now() == 3));
+        until("the desktop settings change", &|| made_now() == 3);
         // Its file gone (a Deskbar that cleared the folder): there again
         // at the next making.
         std::fs::remove_file(&file).unwrap();
         std::fs::write(&own, "3").unwrap();
-        assert!(until(&|| made_now() == 4 && written().is_some()));
+        until("the missing widget to be written again", &|| made_now() == 4 && written().is_some());
         // Asked for another widget: made for it.
         ask(vec![7, 9]);
-        assert!(until(&|| g::content_path(&dir, 9).exists()));
+        until("the second widget", &|| other.exists());
         // Asked for nothing: it ends.
         ask(vec![]);
-        assert!(until(&|| served.is_finished()), "asked for nothing, and still there");
+        assert_eq!(exit.recv_timeout(PROVIDER_HANG_GUARD).expect("provider to exit after the last request was removed"), std::process::ExitCode::SUCCESS);
+        served.join().unwrap();
         let _ = std::fs::remove_dir_all(&root);
     }
 }

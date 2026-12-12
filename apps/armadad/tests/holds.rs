@@ -452,13 +452,28 @@ fn a_trees_own_slot_rations_its_own_jobs_alone() {
     assert_eq!(d.run(&["slot", "set", "build", "4"]).0, 0);
     let (code, out, err) = d.run(&["slot", "set", "build", "1", "--tree", "web"]);
     assert_eq!(code, 0, "{out}{err}");
-    let first = d.job(&["web", "a", "--slot", "build", "--", "sh", "-c", "sleep 1; echo a >> order"]);
-    until(10, "web's first holding", || d.slot("web/build").held_by == [first.clone()]);
+    const JOB_HANG_GUARD_SECS: u64 = 75;
+    let wait = |id: &str| {
+        let (code, out, err) = d.run(&["job", "wait", id, "--timeout", &JOB_HANG_GUARD_SECS.to_string()]);
+        assert_eq!(code, 0, "{id}: {out}{err}");
+    };
+    let gate = d.work().join("gate");
+    let first = d.job(&["web", "a", "--slot", "build", "--", "sh", "-c", "mkfifo gate && read -r line < gate && echo a >> order"]);
+    until(JOB_HANG_GUARD_SECS, "web's first holding", || gate.exists() && d.slot("web/build").held_by == [first.clone()]);
+    // Open both ends so the test can release a even if its shell has yet to open the FIFO.
+    let mut release = std::fs::OpenOptions::new().read(true).write(true).open(&gate).unwrap();
     let second = d.job(&["web", "b", "--slot", "build", "--", "sh", "-c", "echo b >> order"]);
+    until(JOB_HANG_GUARD_SECS, "web's second waiting", || d.slot("web/build").queued == [second.clone()]);
     let other = d.job(&["api", "c", "--slot", "build", "--", "sh", "-c", "echo c >> order"]);
-    for id in [&first, &second, &other] {
-        assert_eq!(d.run(&["job", "wait", id, "--timeout", "20"]).0, 0);
-    }
+    wait(&other);
+    let slot = d.slot("web/build");
+    assert_eq!(slot.held_by, [first.clone()]);
+    assert_eq!(slot.queued, [second.clone()]);
+    assert_eq!(d.lines("order"), ["c"]);
+
+    std::io::Write::write_all(&mut release, b"go\n").unwrap();
+    wait(&first);
+    wait(&second);
     assert_eq!(d.lines("order"), ["c", "a", "b"]);
     let (code, _, err) = d.run(&["job", "run", "api", "x", "--slot", "biuld", "--", "true"]);
     assert_eq!(code, 1);
