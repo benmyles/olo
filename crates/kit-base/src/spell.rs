@@ -1,5 +1,6 @@
 //! Spelling, natively: the system's Hunspell dictionaries
-//! (`/usr/share/hunspell`, or `~/.local/share/hunspell`) read by
+//! (`/usr/share/hunspell`, `~/.local/share/hunspell`, or `hunspell` in
+//! any of `XDG_DATA_DIRS`, as NixOS keeps them) read by
 //! spellbook, in the person's language (`LANG`, else American English);
 //! words learnt (Learn Spelling) are kept in `~/.config/olo/words`, one a
 //! line, for every app. The kit loads the dictionary on a worker the
@@ -30,11 +31,20 @@ fn language() -> String {
 }
 
 fn dirs() -> Vec<PathBuf> {
-    let mut d = Vec::new();
-    if let Some(home) = std::env::var_os("HOME") {
-        d.push(PathBuf::from(home).join(".local/share/hunspell"));
+    dirs_in(&olo_xdg::xdg_data_dirs())
+}
+
+/// Where dictionaries are kept under the data directories (the person's
+/// first, then `XDG_DATA_DIRS`'), and always the usual system ones: a
+/// distribution that keeps them elsewhere (NixOS, in
+/// `/run/current-system/sw/share`) names it in `XDG_DATA_DIRS`.
+fn dirs_in(data: &[PathBuf]) -> Vec<PathBuf> {
+    let mut d: Vec<PathBuf> = data.iter().flat_map(|base| ["hunspell", "myspell", "myspell/dicts"].map(|sub| base.join(sub))).collect();
+    for usual in ["/usr/share/hunspell", "/usr/share/myspell", "/usr/share/myspell/dicts"].map(PathBuf::from) {
+        if !d.contains(&usual) {
+            d.push(usual);
+        }
     }
-    d.extend(["/usr/share/hunspell", "/usr/share/myspell", "/usr/share/myspell/dicts"].map(PathBuf::from));
     d
 }
 
@@ -224,6 +234,20 @@ mod tests {
         assert_eq!(found("see https://example.com or a@b.c and src/main.rs"), ["see", "or", "and"]);
         assert_eq!(found("NASA uses camelCase and v2 x"), ["uses", "and"]);
         assert_eq!(found("‘quoted’ words"), ["quoted", "words"]);
+    }
+
+    #[test]
+    fn dictionaries_in_every_data_directory() {
+        // NixOS: the system's dictionaries are in its profile, which
+        // XDG_DATA_DIRS names, not in /usr/share.
+        let data = ["/home/a/.local/share", "/run/current-system/sw/share"].map(PathBuf::from);
+        let d = dirs_in(&data);
+        assert_eq!(d[0], PathBuf::from("/home/a/.local/share/hunspell"));
+        assert!(d.contains(&PathBuf::from("/run/current-system/sw/share/hunspell")));
+        // The usual places stay, whatever XDG_DATA_DIRS says, once each.
+        assert!(d.ends_with(&["/usr/share/hunspell", "/usr/share/myspell", "/usr/share/myspell/dicts"].map(PathBuf::from)));
+        let usual = ["/usr/share".into()];
+        assert_eq!(dirs_in(&usual).iter().filter(|p| p.ends_with("hunspell")).count(), 1);
     }
 
     #[test]
