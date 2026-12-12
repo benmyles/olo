@@ -18440,12 +18440,15 @@ speed after the first's):
 | The firmware's own (Auto) | 6,100 / 6,000 rpm | 82 °C | 3.11 GHz | 76 °C |
 | Raised by a third (Cool until then) | 5,700 / 5,400 rpm | 75 °C | 2.95 GHz | 68 °C |
 | Cool (Cooler until then) | 6,600 / 6,700 rpm | 85 °C | 3.15 GHz | 66 °C |
-| Cooler | to be measured | | | |
+| Cooler | 7,100 / 7,200 rpm | 84 °C | 3.15 GHz | 67 °C |
 | Coolest | 7,500 / 7,800 rpm (full) | 95 °C | 3.40 GHz | 53 °C |
 
 On every curve the processor reaches Tctl 95 °C, its limit, within 8
 seconds, and runs as fast as the heat lets it: the fans buy clock
-speed, not a cooler processor. The firmware's curve is not what it
+speed, not a cooler processor. Clocks differ by up to 200 MHz from run
+to run on the same curve (Cooler's first run, on a quiet computer
+after a restart, held 3.35 GHz), so only the gap from the firmware's
+own to full speed is beyond that. The firmware's curve is not what it
 does: on its own the fans ran past that curve's 48%, so a curve raised
 by a third from it ran them slower than the firmware, and the
 processor 5% slower with it. Cool was made what Cooler had been, and
