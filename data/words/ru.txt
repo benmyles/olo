@@ -2746,6 +2746,9 @@ Bring It Into Olo…
 Bring the olo-agent-armada account up to date
 Обновить учётную запись olo-agent-armada
 
+Broken Launcher
+Неработающий ярлык запуска
+
 Brown
 Коричневый
 
@@ -4359,6 +4362,9 @@ Couldn’t keep the key: {}
 
 Couldn’t keep the repositories
 Не удалось сохранить репозитории
+
+Couldn’t launch “{}”: {}
+Не удалось запустить «{}»: {}
 
 Couldn’t list its items. {}
 Не удалось получить список записей. {}
@@ -8134,6 +8140,9 @@ It is deleted from the host for everyone who uses it; what you saved on this com
 It isn't a WireGuard configuration: {}.
 Это не конфигурация WireGuard: {}.
 
+It isn’t one of your installed applications, and it runs:
+Это не одно из установленных у вас приложений, и он запускает:
+
 It isn’t there any more.
 Этого больше нет.
 
@@ -8959,20 +8968,35 @@ Latest
 Latest:
 Последнее действие:
 
+Launch
+Запустить
+
 Launch Lead Agent
 Запустить ведущего агента
 
 Launch Lead Agent…
 Запустить ведущего агента…
 
+Launch it only if you know where it came from. After that it opens without asking, until what it runs changes.
+Запускайте его, только если знаете, откуда он взялся. После этого он будет открываться без вопросов, пока не изменится то, что он запускает.
+
 Launch the project’s lead or open a terminal, and its fleet is charted here: who works on what, and what passes between them.
 Запустите ведущего агента проекта или откройте терминал, и здесь появится его флот: кто над чем работает и что передаётся между ними.
+
+Launch “{}”?
+Запустить «{}»?
+
+Launch “{}” from “{}”?
+Запустить «{}» из «{}»?
 
 Launched lead agent {} (full permissions).
 Ведущий агент {} запущен (полные права).
 
 Launched lead agent {}.
 Ведущий агент {} запущен.
+
+Launcher
+Ярлык запуска
 
 Launches with --approve (trusts project tools without prompts).
 Запускается с --approve (доверяет инструментам проекта без вопросов).
@@ -17842,6 +17866,9 @@ The processor (OpenH264)
 The program in this pane is asking for a password.
 Программа в этой панели запрашивает пароль.
 
+The program it runs isn’t on this computer: {}.
+Программы, которую он запускает, нет на этом компьютере: {}.
+
 The project’s folder wasn’t changed: {}
 Папка проекта не изменена: {}
 
@@ -21679,6 +21706,9 @@ its turn
 its updates are failing
 обновления не удаются
 
+it’s a link, and its name comes from the launcher it leads to
+это ссылка, и её имя берётся из ярлыка запуска, на который она указывает
+
 just now
 только что
 
@@ -25296,6 +25326,9 @@ other: В этом окне работают «{}» и ещё {n} програм
 
 “{}” can’t be deleted: 1Password keeps it for every account.
 Нельзя удалить «{}»: 1Password сохраняет этот сейф для каждого аккаунта.
+
+“{}” can’t be opened.
+Не удаётся открыть «{}».
 
 “{}” can’t be read: it wasn’t attached.
 «{}» не читается: файл не прикреплён.

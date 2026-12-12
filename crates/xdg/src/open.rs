@@ -879,17 +879,22 @@ pub fn handler_cached(mime: &str) -> Option<Handler> {
 /// (%f %F %u %U %i %c %k) expanded. Arguments are passed as-is, never
 /// through a shell.
 pub fn command_line(entry: &DesktopEntry, target: &Target) -> Option<Vec<OsString>> {
-    command_line_for(entry, Some(target))
+    command_line_for(entry, entry.exec.as_ref()?, Some(target))
 }
 
 /// The command line that starts `entry` with nothing to open (Deskbar's
 /// launch, a login item): the field codes dropped, quoting kept.
 pub fn launch_line(entry: &DesktopEntry) -> Option<Vec<OsString>> {
-    command_line_for(entry, None)
+    command_line_for(entry, entry.exec.as_ref()?, None)
 }
 
-fn command_line_for(entry: &DesktopEntry, target: Option<&Target>) -> Option<Vec<OsString>> {
-    let exec = entry.exec.as_ref()?;
+/// [`launch_line`] for `exec`, the command of one of `entry`'s actions:
+/// its field codes expanded from `entry` (`%c` its name, `%k` its file).
+pub(crate) fn action_line(entry: &DesktopEntry, exec: &str) -> Option<Vec<OsString>> {
+    command_line_for(entry, exec, None)
+}
+
+fn command_line_for(entry: &DesktopEntry, exec: &str, target: Option<&Target>) -> Option<Vec<OsString>> {
     let (as_file, as_url): (Option<OsString>, Option<OsString>) = match target {
         Some(Target::Path(p)) => (Some(p.clone().into_os_string()), Some(path_to_file_url(p))),
         Some(Target::Url(u)) => (Some(u.into()), Some(u.into())),
@@ -987,7 +992,7 @@ fn check_ours_utf8_argv(argv: &[OsString]) -> io::Result<()> {
 
 /// Split an Exec value into words, honouring its double quotes and
 /// backslash escapes.
-fn split_exec(exec: &str) -> Vec<String> {
+pub(crate) fn split_exec(exec: &str) -> Vec<String> {
     let mut words = Vec::new();
     let mut cur = String::new();
     let (mut quoted, mut escaped, mut any) = (false, false, false);
@@ -1364,6 +1369,7 @@ mod tests {
             no_display: false,
             terminal: false,
             startup_wm_class: None,
+            ..Default::default()
         };
         let parsed = Target::parse("file://localhost/var/tmp/a%23b%3Fc%20d.pdf");
         let argv = command_line(&entry, &parsed).unwrap();

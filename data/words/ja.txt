@@ -2707,6 +2707,9 @@ Oloに取り込む…
 Bring the olo-agent-armada account up to date
 olo-agent-armada アカウントを最新の状態にする
 
+Broken Launcher
+壊れたランチャー
+
 Brown
 茶色
 
@@ -4284,6 +4287,9 @@ Couldn’t keep the key: {}
 
 Couldn’t keep the repositories
 リポジトリを保存できませんでした
+
+Couldn’t launch “{}”: {}
+「{}」を起動できません：{}
 
 Couldn’t list its items. {}
 項目一覧を取得できませんでした。{}
@@ -7999,6 +8005,9 @@ It is deleted from the host for everyone who uses it; what you saved on this com
 It isn't a WireGuard configuration: {}.
 WireGuardの設定ではありません：{}。
 
+It isn’t one of your installed applications, and it runs:
+インストール済みのアプリケーションではありません。次を実行します：
+
 It isn’t there any more.
 もうありません。
 
@@ -8818,20 +8827,35 @@ Latest
 Latest:
 最新の操作：
 
+Launch
+起動
+
 Launch Lead Agent
 リードエージェントを起動
 
 Launch Lead Agent…
 リードエージェントを起動…
 
+Launch it only if you know where it came from. After that it opens without asking, until what it runs changes.
+入手元を知っている場合にのみ起動してください。起動後は、実行する内容が変わるまで確認せずに開きます。
+
 Launch the project’s lead or open a terminal, and its fleet is charted here: who works on what, and what passes between them.
 プロジェクトのリードを起動するかターミナルを開くと、ここにフリートが表示されます。誰が何に取り組み、何がやり取りされているかがわかります。
+
+Launch “{}”?
+「{}」を起動しますか？
+
+Launch “{}” from “{}”?
+「{1}」の「{0}」を起動しますか？
 
 Launched lead agent {} (full permissions).
 リードエージェント {} を起動しました（フル権限）。
 
 Launched lead agent {}.
 リードエージェント {} を起動しました。
+
+Launcher
+ランチャー
 
 Launches with --approve (trusts project tools without prompts).
 --approve で起動します（プロジェクトのツールを確認なしで信頼します）。
@@ -17647,6 +17671,9 @@ CPU（OpenH264）
 The program in this pane is asking for a password.
 このペインのプログラムがパスワードを求めています。
 
+The program it runs isn’t on this computer: {}.
+実行するプログラムがこのコンピュータにありません：{}。
+
 The project’s folder wasn’t changed: {}
 プロジェクトのフォルダーは変更されませんでした：{}
 
@@ -21415,6 +21442,9 @@ its turn
 its updates are failing
 更新が失敗しています
 
+it’s a link, and its name comes from the launcher it leads to
+リンクのため、名前はリンク先のランチャーのものです
+
 just now
 たった今
 
@@ -24573,6 +24603,9 @@ other: このウィンドウで「{}」とほか{n}個のプログラムが実�
 
 “{}” can’t be deleted: 1Password keeps it for every account.
 「{}」は各アカウントに必要なため、1Passwordから削除できません。
+
+“{}” can’t be opened.
+「{}」を開けません。
 
 “{}” can’t be read: it wasn’t attached.
 「{}」を読み取れません。添付されませんでした。

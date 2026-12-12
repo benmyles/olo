@@ -19,6 +19,7 @@ pub mod fs;
 pub mod goto;
 mod holder;
 pub mod items;
+pub mod launchers;
 pub mod model;
 pub mod remote;
 mod shared;

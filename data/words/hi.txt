@@ -2720,6 +2720,9 @@ Olo में लाएँ…
 Bring the olo-agent-armada account up to date
 olo-agent-armada खाते को अद्यतन करें
 
+Broken Launcher
+टूटा लॉन्चर
+
 Brown
 भूरा
 
@@ -4309,6 +4312,9 @@ Couldn’t keep the key: {}
 
 Couldn’t keep the repositories
 रिपॉज़िटरी सहेजी नहीं जा सकीं
+
+Couldn’t launch “{}”: {}
+“{}” लॉन्च नहीं कर सके: {}
 
 Couldn’t list its items. {}
 आइटम की सूची नहीं बना सके। {}
@@ -8044,6 +8050,9 @@ It is deleted from the host for everyone who uses it; what you saved on this com
 It isn't a WireGuard configuration: {}.
 यह WireGuard कॉन्फ़िगरेशन नहीं है: {}।
 
+It isn’t one of your installed applications, and it runs:
+यह आपके इंस्टॉल किए गए ऐप्लिकेशन में से नहीं है, और यह चलाता है:
+
 It isn’t there any more.
 यह अब वहाँ नहीं है।
 
@@ -8865,20 +8874,35 @@ Latest
 Latest:
 सबसे हाल की कार्रवाई:
 
+Launch
+लॉन्च करें
+
 Launch Lead Agent
 लीड एजेंट शुरू करें
 
 Launch Lead Agent…
 लीड एजेंट शुरू करें…
 
+Launch it only if you know where it came from. After that it opens without asking, until what it runs changes.
+इसे तभी लॉन्च करें जब आप जानते हों कि यह कहाँ से आया है। उसके बाद यह बिना पूछे खुलेगा, जब तक कि यह जो चलाता है वह न बदले।
+
 Launch the project’s lead or open a terminal, and its fleet is charted here: who works on what, and what passes between them.
 प्रोजेक्ट का लीड एजेंट चलाएँ या टर्मिनल खोलें, फिर उसका बेड़ा यहाँ दिखेगा: कौन किस पर काम कर रहा है, और उनके बीच क्या आ-जा रहा है।
+
+Launch “{}”?
+“{}” लॉन्च करें?
+
+Launch “{}” from “{}”?
+“{1}” से “{0}” लॉन्च करें?
 
 Launched lead agent {} (full permissions).
 लीड एजेंट {} शुरू हुआ (पूर्ण अनुमतियाँ)।
 
 Launched lead agent {}.
 लीड एजेंट {} शुरू हुआ।
+
+Launcher
+लॉन्चर
 
 Launches with --approve (trusts project tools without prompts).
 --approve के साथ शुरू होता है (प्रोजेक्ट के टूल पर बिना पूछे भरोसा करता है)।
@@ -17712,6 +17736,9 @@ The processor (OpenH264)
 The program in this pane is asking for a password.
 इस पैनल का प्रोग्राम पासवर्ड पूछ रहा है।
 
+The program it runs isn’t on this computer: {}.
+यह जो प्रोग्राम चलाता है वह इस कंप्यूटर पर नहीं है: {}।
+
 The project’s folder wasn’t changed: {}
 प्रोजेक्ट का फ़ोल्डर नहीं बदला: {}
 
@@ -21503,6 +21530,9 @@ its turn
 its updates are failing
 इसके अपडेट विफल हो रहे हैं
 
+it’s a link, and its name comes from the launcher it leads to
+यह एक लिंक है, और इसका नाम उस लॉन्चर से आता है जिस तक यह ले जाता है
+
 just now
 बस अभी
 
@@ -24811,6 +24841,9 @@ other: इस विंडो में “{}” और {n} अन्य प्�
 
 “{}” can’t be deleted: 1Password keeps it for every account.
 “{}” नहीं मिटा सकते। 1Password इसे हर खाते के लिए रखता है।
+
+“{}” can’t be opened.
+“{}” खोला नहीं जा सकता।
 
 “{}” can’t be read: it wasn’t attached.
 “{}” पढ़ी नहीं जा सकती: वह संलग्न नहीं हुई।

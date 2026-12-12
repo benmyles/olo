@@ -2707,6 +2707,9 @@ Bring It Into Olo…
 Bring the olo-agent-armada account up to date
 將 olo-agent-armada 帳號更新到最新
 
+Broken Launcher
+損壞的啟動器
+
 Brown
 棕色
 
@@ -4284,6 +4287,9 @@ Couldn’t keep the key: {}
 
 Couldn’t keep the repositories
 無法儲存儲存庫
+
+Couldn’t launch “{}”: {}
+無法啟動「{}」：{}
 
 Couldn’t list its items. {}
 無法列出其中的項目。{}
@@ -7999,6 +8005,9 @@ It is deleted from the host for everyone who uses it; what you saved on this com
 It isn't a WireGuard configuration: {}.
 這不是 WireGuard 設定：{}。
 
+It isn’t one of your installed applications, and it runs:
+它不是你已安裝的應用程式，它會執行：
+
 It isn’t there any more.
 它已不在那裡。
 
@@ -8818,20 +8827,35 @@ Latest
 Latest:
 最新操作：
 
+Launch
+啟動
+
 Launch Lead Agent
 啟動主導代理
 
 Launch Lead Agent…
 啟動主導代理…
 
+Launch it only if you know where it came from. After that it opens without asking, until what it runs changes.
+只有在你知道它的來源時才啟動它。之後它會直接開啟而不再詢問，直到它執行的內容改變。
+
 Launch the project’s lead or open a terminal, and its fleet is charted here: who works on what, and what passes between them.
 啟動專案的主導代理或開啟一個終端機，這裡就會繪出它的艦隊：誰在做什麼，以及它們之間傳遞了什麼。
+
+Launch “{}”?
+啟動「{}」？
+
+Launch “{}” from “{}”?
+啟動「{1}」中的「{0}」？
 
 Launched lead agent {} (full permissions).
 已啟動主導代理 {}（完整權限）。
 
 Launched lead agent {}.
 已啟動主導代理 {}。
+
+Launcher
+啟動器
 
 Launches with --approve (trusts project tools without prompts).
 以 --approve 啟動（無需詢問即信任專案工具）。
@@ -17647,6 +17671,9 @@ CPU（OpenH264）
 The program in this pane is asking for a password.
 此窗格中的程式正在要求輸入密碼。
 
+The program it runs isn’t on this computer: {}.
+它執行的程式不在這台電腦上：{}。
+
 The project’s folder wasn’t changed: {}
 專案資料夾未變更：{}
 
@@ -21415,6 +21442,9 @@ its turn
 its updates are failing
 更新一直失敗
 
+it’s a link, and its name comes from the launcher it leads to
+它是連結，名稱來自它指向的啟動器
+
 just now
 剛剛
 
@@ -24573,6 +24603,9 @@ other: 「{}」和另外 {n} 個程式仍在此視窗中執行。仍要關閉嗎
 
 “{}” can’t be deleted: 1Password keeps it for every account.
 無法刪除「{}」：1Password 的每個帳號都會保留此項。
+
+“{}” can’t be opened.
+無法開啟「{}」。
 
 “{}” can’t be read: it wasn’t attached.
 無法讀取「{}」：未附加。

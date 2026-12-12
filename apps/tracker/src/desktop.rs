@@ -5,26 +5,26 @@
 
 use std::{
     cell::RefCell,
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, HashMap},
     path::{Path, PathBuf},
     sync::Arc,
     time::Duration,
 };
 
-use olo_protocol::deskbar::Spot;
 use olo_kit::{
-    Bounds, Cx, DragAction, DropAccept, DropOffer, Dropped, Element, FocusHandle, InteractiveElement as _, IntoElement as _, KeyDownEvent, Keystroke, LayerKeyboard, LayerShellLayer, Menu,
+    Bounds, Cx, DragAction, DropAccept, DropOffer, Dropped, Element, FocusHandle, InteractiveElement as _, IntoElement as _, KeyDownEvent, Keystroke, LayerKeyboard, LayerShellLayer, Menu, Messenger,
     MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _, Pixels, Point, Styled as _, View, WindowOptions, div, menu, metrics as m, point, px, size, style, theme,
     widgets::{TextFieldEvent, open_alert},
 };
 use olo_kit_base::list::SelectionBand;
+use olo_protocol::deskbar::Spot;
 
 use crate::{
     FolderAsk, JobKind, ToHub, WinInfo,
     folder::mods,
     fs::{self, Entry},
     items::{self, DropTarget, ICON_CELL, ItemLayout, Look, Rename, Spring},
-    to_hub, undo, watch,
+    launchers, to_hub, undo, watch,
 };
 
 /// Room left for the Deskbar in its corner (its width).
@@ -144,6 +144,8 @@ pub enum DesktopMsg {
     PutPlaces(Placed),
     /// Something it shows that isn't its own changed (a backup's marks).
     Refresh,
+    /// Launchers read on a worker, by path (None: gone).
+    Launchers(Vec<(PathBuf, Option<Entry>)>),
     /// A drag out of it is over.
     DragOver,
 }
@@ -180,6 +182,15 @@ pub struct Desktop {
     focus: FocusHandle,
     /// What the app was last told of it.
     told: Option<WinInfo>,
+    /// This desktop, for its workers to answer.
+    me: Messenger<DesktopMsg>,
+    /// Its `.desktop` files as a worker last read them, by path (a
+    /// launcher's name, icon and program): what a listing shows while the
+    /// file is as it was then. The desktop's own listing, made on its
+    /// thread, reads none (`fs::list_quick`).
+    launchers: HashMap<PathBuf, Entry>,
+    /// Those a worker is reading now.
+    reading: BTreeSet<PathBuf>,
 }
 
 struct Press {
@@ -267,7 +278,7 @@ fn pressed(k: &Keystroke, command: &str) -> bool {
 }
 
 impl Desktop {
-    pub fn new(id: u64, selected: Vec<PathBuf>) -> Self {
+    pub fn new(id: u64, selected: Vec<PathBuf>, cx: &mut Cx<Self>) -> Self {
         // Made up front so it can be watched from the start.
         let _ = std::fs::create_dir_all(desktop_dir());
         let mut d = Desktop {
@@ -288,6 +299,9 @@ impl Desktop {
             drop_on: None,
             focus: FocusHandle::new(),
             told: None,
+            me: cx.messenger(),
+            launchers: HashMap::new(),
+            reading: BTreeSet::new(),
         };
         d.reload();
         d.select_paths(&selected);
@@ -305,11 +319,15 @@ impl Desktop {
         if let Some(entry) = fs::entry(&fs::home()) {
             items.push(Item { entry, label: "Home".into(), icon: "home" });
         }
-        if let Ok(list) = fs::list(&desktop_dir(), false) {
+        if let Ok(list) = fs::list_quick(&desktop_dir(), false) {
+            let mut unread = Vec::new();
+            self.launchers.retain(|p, _| list.iter().any(|e| e.path == *p));
             for entry in list {
+                let Some(entry) = self.as_read(entry, &mut unread) else { continue };
                 let icon = items::icon_of(&entry);
-                items.push(Item { label: entry.name.clone(), entry, icon });
+                items.push(Item { label: entry.label().to_owned(), entry, icon });
             }
+            self.read_launchers(unread);
         }
         // What Open With offers for the kinds here, worked out off the
         // UI thread so a menu finds it at once.
@@ -318,6 +336,58 @@ impl Desktop {
         self.items = items;
         self.trash = trash_item();
         self.select_paths(&selected);
+    }
+
+    /// `listed` as the desktop shows it. A `.desktop` file is shown as a
+    /// worker last read it while the file is as it was then. One changed
+    /// since is shown as it was and read again (its path added to
+    /// `unread`), and one never read waits for its reading (None), so a
+    /// launcher never shows for a moment as the text file it is.
+    fn as_read(&self, listed: Entry, unread: &mut Vec<PathBuf>) -> Option<Entry> {
+        if listed.is_dir || listed.broken || !launchers::may_be(&listed.path) {
+            return Some(listed);
+        }
+        let read = self.launchers.get(&listed.path);
+        if !read.is_some_and(|r| (r.modified, r.size, r.is_link) == (listed.modified, listed.size, listed.is_link)) {
+            unread.push(listed.path.clone());
+        }
+        read.cloned()
+    }
+
+    /// Reads the launchers at `paths` on a worker, which tells the desktop
+    /// (`DesktopMsg::Launchers`).
+    fn read_launchers(&mut self, paths: Vec<PathBuf>) {
+        let paths: Vec<PathBuf> = paths.into_iter().filter(|p| self.reading.insert(p.clone())).collect();
+        if paths.is_empty() {
+            return;
+        }
+        let me = self.me.clone();
+        std::thread::spawn(move || me.send(DesktopMsg::Launchers(paths.into_iter().map(|p| (p.clone(), fs::entry(&p))).collect())));
+    }
+
+    /// Launchers a worker read: kept, and the desktop listed again when
+    /// one differs from what it shows (or wasn't shown yet). Returns
+    /// whether it was.
+    fn launchers_read(&mut self, read: Vec<(PathBuf, Option<Entry>)>) -> bool {
+        let mut differs = false;
+        for (path, entry) in read {
+            self.reading.remove(&path);
+            let shown = self.items.iter().find(|it| it.entry.path == path).map(|it| &it.entry);
+            match entry {
+                Some(e) => {
+                    differs |= shown.is_none_or(|s| s.launcher != e.launcher);
+                    self.launchers.insert(path, e);
+                }
+                // (Gone: the watch says so.)
+                None => {
+                    self.launchers.remove(&path);
+                }
+            }
+        }
+        if differs {
+            self.reload();
+        }
+        differs
     }
 
     /// Splice in changes seen on disk: ~/Desktop items that came or went,
@@ -345,15 +415,28 @@ impl Desktop {
                     }
                 }
                 watch::Change::Item { dir, path, entry } if *dir == desk => {
+                    // (Read on the watch's thread, a launcher's file too:
+                    // what a listing shows of it from now.)
+                    match entry {
+                        Some(e) if launchers::may_be(path) => {
+                            self.launchers.insert(path.clone(), e.clone());
+                        }
+                        _ => {
+                            self.launchers.remove(path);
+                        }
+                    }
                     let at = self.items.iter().position(|it| it.entry.path == *path);
                     match (at, entry) {
                         (Some(i), Some(e)) => {
+                            // (An edited launcher name comes from its
+                            // file, so the label is read again.)
                             self.items[i].icon = items::icon_of(e);
+                            self.items[i].label = e.label().to_owned();
                             self.items[i].entry = e.clone();
                         }
                         (None, Some(e)) if !e.name.starts_with('.') => {
                             let icon = items::icon_of(e);
-                            self.items.push(Item { label: e.name.clone(), entry: e.clone(), icon });
+                            self.items.push(Item { label: e.label().to_owned(), entry: e.clone(), icon });
                         }
                         (Some(i), None) => {
                             self.items.remove(i);
@@ -383,7 +466,7 @@ impl Desktop {
         let (Some(it), Some(l)) = (self.item(i), layouts.get(i)) else { return };
         let p = theme::palette();
         let small = items::small(g, &it.entry);
-        items::paint_item(g, l, it.icon, small.as_ref(), self.selected.contains(&i) || self.drop_on == Some(i), true, label, it.entry.broken, &p);
+        items::paint_item(g, l, it.icon, small.as_ref(), self.selected.contains(&i) || self.drop_on == Some(i), true, label, it.entry.faded(), &p);
         if crate::backups::backed_up(&it.entry.path) {
             items::paint_mark(g, l.icon, &l.name, &p);
         }
@@ -397,7 +480,9 @@ impl Desktop {
     pub fn edit_name(&mut self, p: &Path, cx: &mut Cx<Self>) {
         if let Some(i) = self.items.iter().position(|it| it.entry.path == p) {
             self.selected = BTreeSet::from([i]);
-            let rename = Rename::new(p.to_owned(), self.items[i].entry.is_link, cx);
+            let e = &self.items[i].entry;
+            let shown = e.launcher.as_ref().map(|l| l.entry.name.clone());
+            let rename = Rename::new(p.to_owned(), e.is_link, shown.as_deref(), cx);
             cx.subscribe(&rename.field, |d: &mut Desktop, e: &TextFieldEvent, cx| {
                 if matches!(e, TextFieldEvent::Entered) {
                     d.end_rename(true, cx);
@@ -550,6 +635,13 @@ impl Desktop {
 
     /// The desktop's commands (its menus' and its keys').
     pub fn command(&mut self, cmd: &str, cx: &mut Cx<Self>) {
+        // One of a launcher's actions (a web app's page), from its menu.
+        if let Some(action) = cmd.strip_prefix(launchers::ACTION) {
+            if let [one] = self.selected_entries().as_slice() {
+                launchers::run_action(&one.path, action);
+            }
+            return;
+        }
         match cmd {
             "clean-up" => {
                 let moved = self.clean_up();
@@ -623,7 +715,7 @@ impl Desktop {
         match hit {
             Some(i) if i == self.items.len() => Menu::new("").item("Open", "open").key("o").item("Empty Trash", "empty-trash").enabled(!fs::trash_is_empty()),
             Some(i) => {
-                let mut m = Menu::new("").item("Open", "open").key("o");
+                let mut m = launchers::action_items(Menu::new("").item("Open", "open").key("o"), &self.selected_entries());
                 // A running app of ours can open another window.
                 if self.selected.len() <= 1 && self.item(i).and_then(|it| fs::running_app(&it.entry)).is_some() {
                     m = m.item("New Window", "new-window");
@@ -859,6 +951,11 @@ impl View for Desktop {
             }
             DesktopMsg::PutPlaces(moved) => self.put_places(&moved),
             DesktopMsg::Refresh => {}
+            DesktopMsg::Launchers(read) => {
+                if !self.launchers_read(read) {
+                    return;
+                }
+            }
             DesktopMsg::DragOver => {
                 self.press = None;
                 self.dragging = None;
@@ -1068,6 +1165,7 @@ fn trash_item() -> Item {
         app_icon: None,
         downloading: None,
         leads_out: None,
+        launcher: None,
         shown: Default::default(),
     });
     Item { entry, label: "Trash".into(), icon }

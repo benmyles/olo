@@ -331,6 +331,17 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *16:43* — A selected tab takes a muted shade of its group’s colour. If the colours are too close to tell apart, a line marks the selected tab. Turn the tint off in Preferences ▸ Terminal ▸ Appearance.
 
 ![Terminal: the chosen tab in its group's colour](2026-12-11/164300-terminal-the-chosen-tab-in-its-group-s-colour.png)
+### Tracker: a launcher Olo can't vouch for
+
+*17:14* — Opening a launcher, or one of its actions, whose command no installed application runs shows that command and asks first. Characters that don't show as themselves are escaped. Cancel is the default, so Return and Escape both cancel. Launch allows that one command once its program has started; the launcher's other commands still ask.
+
+![Tracker: a launcher Olo can't vouch for](2026-12-11/171438-tracker-a-launcher-olo-can-t-vouch-for.png)
+
+### Tracker: launchers on the desktop
+
+*17:14* — Chrome's web app launchers (.desktop files) show as the apps they start, by name and icon. Google Drive still runs the removed Chromium, so it is faded with the broken mark.
+
+![Tracker: launchers on the desktop](2026-12-11/171436-tracker-launchers-on-the-desktop.png)
 
 ### Display choices in German
 

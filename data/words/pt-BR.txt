@@ -2720,6 +2720,9 @@ Importar para o Olo…
 Bring the olo-agent-armada account up to date
 Atualizar a conta olo-agent-armada
 
+Broken Launcher
+Lançador quebrado
+
 Brown
 Marrom
 
@@ -4309,6 +4312,9 @@ Não foi possível guardar a chave: {}
 
 Couldn’t keep the repositories
 Não foi possível manter os repositórios
+
+Couldn’t launch “{}”: {}
+Não foi possível iniciar “{}”: {}
 
 Couldn’t list its items. {}
 Não foi possível listar os itens. {}
@@ -8044,6 +8050,9 @@ Ele é apagado do host para todos que o usam; o que você salvou neste computado
 It isn't a WireGuard configuration: {}.
 Configuração do WireGuard inválida: {}.
 
+It isn’t one of your installed applications, and it runs:
+Não é um dos seus aplicativos instalados, e ele executa:
+
 It isn’t there any more.
 Não está mais lá.
 
@@ -8865,20 +8874,35 @@ Latest
 Latest:
 Última ação:
 
+Launch
+Iniciar
+
 Launch Lead Agent
 Iniciar agente líder
 
 Launch Lead Agent…
 Iniciar agente líder…
 
+Launch it only if you know where it came from. After that it opens without asking, until what it runs changes.
+Só inicie se você souber de onde ele veio. Depois disso ele abre sem perguntar, até que mude o que ele executa.
+
 Launch the project’s lead or open a terminal, and its fleet is charted here: who works on what, and what passes between them.
 Inicie o agente líder do projeto ou abra um terminal, e a frota aparece aqui: quem trabalha em quê e o que passa entre eles.
+
+Launch “{}”?
+Iniciar “{}”?
+
+Launch “{}” from “{}”?
+Iniciar “{}” de “{}”?
 
 Launched lead agent {} (full permissions).
 Agente líder {} iniciado (permissões totais).
 
 Launched lead agent {}.
 Agente líder {} iniciado.
+
+Launcher
+Lançador
 
 Launches with --approve (trusts project tools without prompts).
 Inicia com --approve (confia nas ferramentas do projeto sem perguntar).
@@ -17712,6 +17736,9 @@ O processador (OpenH264)
 The program in this pane is asking for a password.
 O programa neste painel está pedindo uma senha.
 
+The program it runs isn’t on this computer: {}.
+O programa que ele executa não está neste computador: {}.
+
 The project’s folder wasn’t changed: {}
 A pasta do projeto não foi alterada: {}
 
@@ -21503,6 +21530,9 @@ a vez dele
 its updates are failing
 as atualizações estão falhando
 
+it’s a link, and its name comes from the launcher it leads to
+é um link, e o nome vem do lançador para o qual ele aponta
+
 just now
 agora mesmo
 
@@ -24813,6 +24843,9 @@ Não é possível mover “{}” para dentro de si.
 
 “{}” can’t be deleted: 1Password keeps it for every account.
 Não é possível excluir “{}”. O 1Password o mantém em todas as contas.
+
+“{}” can’t be opened.
+Não é possível abrir “{}”.
 
 “{}” can’t be read: it wasn’t attached.
 “{}” não dá para ler: não foi anexado.

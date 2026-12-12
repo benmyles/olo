@@ -2720,6 +2720,9 @@ In Olo übernehmen …
 Bring the olo-agent-armada account up to date
 Das Konto olo-agent-armada aktualisieren
 
+Broken Launcher
+Defekter Starter
+
 Brown
 Braun
 
@@ -4309,6 +4312,9 @@ Der Schlüssel konnte nicht gespeichert werden: {}
 
 Couldn’t keep the repositories
 Die Repositorys konnten nicht gespeichert werden
+
+Couldn’t launch “{}”: {}
+„{}“ konnte nicht gestartet werden: {}
 
 Couldn’t list its items. {}
 Die Einträge konnten nicht aufgelistet werden. {}
@@ -8044,6 +8050,9 @@ Es wird für alle, die den Host nutzen, von ihm gelöscht; was Sie auf diesem Co
 It isn't a WireGuard configuration: {}.
 Das ist keine WireGuard-Konfiguration: {}.
 
+It isn’t one of your installed applications, and it runs:
+Es ist keines Ihrer installierten Programme und führt Folgendes aus:
+
 It isn’t there any more.
 Es ist nicht mehr da.
 
@@ -8865,20 +8874,35 @@ Neueste Aktion
 Latest:
 Zuletzt:
 
+Launch
+Starten
+
 Launch Lead Agent
 Leitagenten starten
 
 Launch Lead Agent…
 Leitagenten starten …
 
+Launch it only if you know where it came from. After that it opens without asking, until what it runs changes.
+Starten Sie es nur, wenn Sie wissen, woher es kommt. Danach öffnet es sich ohne Nachfrage, bis sich ändert, was es ausführt.
+
 Launch the project’s lead or open a terminal, and its fleet is charted here: who works on what, and what passes between them.
 Starten Sie den Leitagenten des Projekts oder öffnen Sie ein Terminal, dann wird seine Flotte hier gezeigt: wer woran arbeitet und was zwischen ihnen hin- und hergeht.
+
+Launch “{}”?
+„{}“ starten?
+
+Launch “{}” from “{}”?
+„{}“ aus „{}“ starten?
 
 Launched lead agent {} (full permissions).
 Leitagent {} gestartet (volle Rechte).
 
 Launched lead agent {}.
 Leitagent {} gestartet.
+
+Launcher
+Starter
 
 Launches with --approve (trusts project tools without prompts).
 Startet mit --approve (vertraut den Werkzeugen des Projekts ohne Rückfrage).
@@ -17712,6 +17736,9 @@ Der Prozessor (OpenH264)
 The program in this pane is asking for a password.
 Das Programm in diesem Bereich fragt nach einem Passwort.
 
+The program it runs isn’t on this computer: {}.
+Das Programm, das es ausführt, ist nicht auf diesem Computer: {}.
+
 The project’s folder wasn’t changed: {}
 Der Ordner des Projekts wurde nicht geändert: {}
 
@@ -21503,6 +21530,9 @@ bis er an der Reihe ist
 its updates are failing
 Aktualisierungen schlagen fehl
 
+it’s a link, and its name comes from the launcher it leads to
+es ist ein Link, und sein Name kommt aus dem Starter, zu dem er führt
+
 just now
 gerade eben
 
@@ -24813,6 +24843,9 @@ other: „{}“ und {n} weitere Programme laufen noch in diesem Fenster. Trotzde
 
 “{}” can’t be deleted: 1Password keeps it for every account.
 „{}“ kann nicht gelöscht werden: 1Password behält ihn für jedes Konto.
+
+“{}” can’t be opened.
+„{}“ kann nicht geöffnet werden.
 
 “{}” can’t be read: it wasn’t attached.
 „{}“ kann nicht gelesen werden: Die Datei wurde nicht angehängt.
