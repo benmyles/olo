@@ -2131,6 +2131,7 @@ Finnish
 Firm
 Firmer
 Firmware curve
+Firmware curve · {}
 First Page
 First folder
 First, as the main window
@@ -2598,6 +2599,7 @@ Install brush and make it olo-agent-armada’s shell
 Install from:
 Install just
 Install olo-armadad and the “oa” command
+Install the Fan Service
 Install the Helper…
 Install the Rule
 Install the Vault service again if it doesn’t start.
@@ -2713,8 +2715,10 @@ Its harness says it is in this one
 Launch options to remove · {}
 Moving the Vault
 New items are shared with this project’s agents.
+Olo can run this computer's fans ahead of the heat, with a profile for each power mode (Preferences ▸ Power), so the processor isn't slowed for heat under load. Its fan service (olo-fans) isn't installed. The fix installs it, and the power modes then choose its profile.
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 Olo saved your choice but couldn’t start the installed Chrome.
+Olo’s fan curve
 Remove Items
 Remove Items…
 Remove the olo-agent-armada account, its home and the Vault
@@ -2726,6 +2730,7 @@ Setting up the Vault service…
 Share For
 Share with project’s agents
 The Vault service and its passwords and keys stay on this host.
+The power modes can't set the fans
 The provider account selection will be cleared.
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 Its id, for oa, is made from its name.
@@ -6959,6 +6964,7 @@ and the {n} items in it
 and {n} more
 and {n} more panes
 and {} more
+another program set the fans’ curves
 answered
 answered by Auto Approve
 answered by an allow rule
@@ -7047,6 +7053,10 @@ every hour
 every {n} minutes
 exit code {}
 exited
+fan {} couldn’t be given back to the firmware
+fan {} refused Olo’s curve
+fans {} couldn’t be given back to the firmware
+fans {} refused Olo’s curve
 fields
 files
 filtered
@@ -7142,6 +7152,7 @@ key file not found at {}
 last resort
 last seen recently
 left to the firmware for now
+left to the firmware: {}
 less than a minute
 less than a minute left
 level {} of 7
@@ -7218,6 +7229,7 @@ olo-complete didn't answer while learning.
 olo-complete didn’t start: Deskbar’s Upgrade installs it.
 olo-termd is running (process {}, up {}).
 on
+on Olo’s fan curve
 on a fast core at a high clock
 on battery
 on battery: it waits for power
@@ -7380,6 +7392,7 @@ this computer
 this connection still uses it
 this event
 this host
+this kernel can’t give the fans back to the firmware
 this site
 through QUIC
 through SSH

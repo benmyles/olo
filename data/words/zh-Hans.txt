@@ -6397,6 +6397,9 @@ Firmer
 Firmware curve
 固件曲线
 
+Firmware curve · {}
+固件曲线 · {}
+
 First Page
 第一页
 
@@ -7798,6 +7801,9 @@ Install just
 Install olo-armadad and the “oa” command
 安装 olo-armadad 和“oa”命令
 
+Install the Fan Service
+安装风扇服务
+
 Install the Helper…
 安装辅助程序…
 
@@ -8143,11 +8149,17 @@ Moving the Vault
 New items are shared with this project’s agents.
 新条目会与项目智能体共享。
 
+Olo can run this computer's fans ahead of the heat, with a profile for each power mode (Preferences ▸ Power), so the processor isn't slowed for heat under load. Its fan service (olo-fans) isn't installed. The fix installs it, and the power modes then choose its profile.
+Olo 可以按每种电源模式的配置（偏好设置 ▸ 电源）在热量上来之前提前转动这台电脑的风扇，让处理器在负载下不因过热而降速。它的风扇服务（olo-fans）尚未安装。修复会安装它，之后由电源模式选择它的配置。
+
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 Olo 无法保存你选择的 Chrome 版本。请重试，或选择“下载 Olo 自己的副本”。
 
 Olo saved your choice but couldn’t start the installed Chrome.
 Olo 已保存你的选择，但无法启动已安装的 Chrome。
+
+Olo’s fan curve
+Olo 的风扇曲线
 
 Remove Items
 移除条目
@@ -8181,6 +8193,9 @@ Share with project’s agents
 
 The Vault service and its passwords and keys stay on this host.
 保险库服务及其中的密码和密钥将保留在此主机上。
+
+The power modes can't set the fans
+电源模式无法设置风扇
 
 The provider account selection will be cleared.
 将取消选择提供商账户。
@@ -20881,6 +20896,9 @@ other: 以及另外 {n} 个窗格
 and {} more
 以及另外 {} 项
 
+another program set the fans’ curves
+另一个程序设置了风扇曲线
+
 answered
 已答复
 
@@ -21144,6 +21162,18 @@ exit code {}
 
 exited
 已退出
+
+fan {} couldn’t be given back to the firmware
+无法把风扇 {} 交还给固件
+
+fan {} refused Olo’s curve
+风扇 {} 拒绝了 Olo 的曲线
+
+fans {} couldn’t be given back to the firmware
+无法把风扇 {} 交还给固件
+
+fans {} refused Olo’s curve
+风扇 {} 拒绝了 Olo 的曲线
 
 fields
 字段
@@ -21430,6 +21460,9 @@ last seen recently
 left to the firmware for now
 暂由固件控制
 
+left to the firmware: {}
+由固件控制：{}
+
 less than a minute
 不足 1 分钟
 
@@ -21657,6 +21690,9 @@ olo-termd 正在运行（进程 {}，已运行 {}）。
 
 on
 开
+
+on Olo’s fan curve
+使用 Olo 的风扇曲线
 
 on a fast core at a high clock
 在高频率的高性能核心上
@@ -22143,6 +22179,9 @@ this event
 
 this host
 此主机
+
+this kernel can’t give the fans back to the firmware
+此内核无法把风扇交还给固件
 
 this site
 此网站

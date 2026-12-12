@@ -6438,6 +6438,9 @@ Più decisa
 Firmware curve
 Curva del firmware
 
+Firmware curve · {}
+Curva del firmware · {}
+
 First Page
 Prima pagina
 
@@ -7843,6 +7846,9 @@ Installa solo
 Install olo-armadad and the “oa” command
 Installa olo-armadad e il comando «oa»
 
+Install the Fan Service
+Installa il servizio delle ventole
+
 Install the Helper…
 Installa componente ausiliario…
 
@@ -8188,11 +8194,17 @@ Spostamento della cassaforte
 New items are shared with this project’s agents.
 I nuovi elementi sono condivisi con gli agenti del progetto.
 
+Olo can run this computer's fans ahead of the heat, with a profile for each power mode (Preferences ▸ Power), so the processor isn't slowed for heat under load. Its fan service (olo-fans) isn't installed. The fix installs it, and the power modes then choose its profile.
+Olo può far girare le ventole di questo computer in anticipo sul calore, con un profilo per ogni modalità energetica (Preferenze ▸ Alimentazione), così il processore non viene rallentato dal calore sotto carico. Il suo servizio delle ventole (olo-fans) non è installato. La correzione lo installa, e poi le modalità energetiche ne scelgono il profilo.
+
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 Olo non è riuscito a salvare la tua scelta di Chrome. Riprova o scegli «Scarica quella di Olo».
 
 Olo saved your choice but couldn’t start the installed Chrome.
 Olo ha salvato la tua scelta, ma non è riuscito ad avviare il Chrome installato.
+
+Olo’s fan curve
+Curva delle ventole di Olo
 
 Remove Items
 Rimuovi elementi
@@ -8226,6 +8238,9 @@ Condividi con gli agenti del progetto
 
 The Vault service and its passwords and keys stay on this host.
 Il servizio della cassaforte, le password e le chiavi restano su questo host.
+
+The power modes can't set the fans
+Le modalità energetiche non possono regolare le ventole
 
 The provider account selection will be cleared.
 La selezione dell’account del fornitore verrà annullata.
@@ -20964,6 +20979,9 @@ other: e altri {n} riquadri
 and {} more
 e altri {}
 
+another program set the fans’ curves
+un altro programma ha impostato le curve delle ventole
+
 answered
 risposto
 
@@ -21229,6 +21247,18 @@ codice di uscita {}
 
 exited
 terminato
+
+fan {} couldn’t be given back to the firmware
+non è stato possibile restituire la ventola {} al firmware
+
+fan {} refused Olo’s curve
+la ventola {} ha rifiutato la curva di Olo
+
+fans {} couldn’t be given back to the firmware
+non è stato possibile restituire le ventole {} al firmware
+
+fans {} refused Olo’s curve
+le ventole {} hanno rifiutato la curva di Olo
 
 fields
 campi
@@ -21518,6 +21548,9 @@ ultimo accesso di recente
 left to the firmware for now
 per ora gestito dal firmware
 
+left to the firmware: {}
+gestito dal firmware: {}
+
 less than a minute
 meno di un minuto
 
@@ -21746,6 +21779,9 @@ olo-termd è in esecuzione (processo {}, attivo da {}).
 
 on
 attivo
+
+on Olo’s fan curve
+sulla curva delle ventole di Olo
 
 on a fast core at a high clock
 su un core veloce ad alta frequenza
@@ -22242,6 +22278,9 @@ questo evento
 
 this host
 questo host
+
+this kernel can’t give the fans back to the firmware
+questo kernel non può restituire le ventole al firmware
 
 this site
 questo sito
