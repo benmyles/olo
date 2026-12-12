@@ -25576,3 +25576,12 @@ Impossible de charger les styles de police : {}
 
 Style missing; using {}.
 Style absent ; utilisation de {}.
+
+Mixed {}
+Mixte {}
+
+Window {}
+Fenêtre {}
+
+Unknown app
+Application inconnue

@@ -25577,3 +25577,12 @@ No se pudieron cargar los estilos de letra: {}
 
 Style missing; using {}.
 Falta el estilo; se usa {}.
+
+Mixed {}
+Mixto {}
+
+Window {}
+Ventana {}
+
+Unknown app
+Aplicación desconocida

@@ -25575,3 +25575,12 @@ Couldn’t load font styles: {}
 
 Style missing; using {}.
 शैली उपलब्ध नहीं; {} उपयोग में है।
+
+Mixed {}
+मिश्रित {}
+
+Window {}
+विंडो {}
+
+Unknown app
+अज्ञात ऐप

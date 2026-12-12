@@ -38,6 +38,7 @@ use crate::{
 
 mod autofit;
 pub mod autotile;
+pub mod bundles;
 pub mod deco;
 pub mod directional;
 mod element;

@@ -12240,6 +12240,20 @@ tile for a window that needed it is its tile's size again once that
 window has gone (taken out, dragged out, closed): `back_to_tile` in
 `sync_groups`, by `tile_frame`, where `retile` would put it.
 
+**Tab bundles in a frame.** The state in `shell/bundles.rs` keeps
+window IDs apart from minimization. The strip still determines tab
+order. A bundle keeps its number while its group survives, even after
+Show All. A new login starts numbering again. Undo applies only to
+windows still put away by the last Bundle command. The frame checks
+its current members again before it acts on a menu choice.
+
+A bundle keeps no window titles. It asks for a public title only when
+neither the app nor the bundle has Use App Names Only set. The server
+keeps Passwords out. It also leaves out apps whose ordinary windows
+can show a protected view that the server cannot distinguish. For
+example, Agent Screens and Passwords for Every Screen both use
+`olo.screen` and both can group. A title cannot tell them apart safely.
+
 Only an app's own windows group by themselves, but any windows can be
 grouped by hand (`WindowMeta::grouping`: `Auto`, `Alone` once taken out,
 `With(key)` once put in one; `tab_order` places each tab). ⌘-dragging a
@@ -17845,6 +17859,9 @@ The catalog keys `{0} {1}`, `{0} {1} {2}`, `{1} {0}`,
 `{0} – {1} {2}`, `{0} – {1} {2} {3}`, `{2} {0} – {1}` and
 `{2} {0} – {1}, {3}` are date formats only.
 The timeline uses `{} {}` for a weekday and its day of the month.
+For an app's numbered tab bundle, join the app name and number with
+a space. The catalog accepts positional arguments only, and the date
+formats would add punctuation or put the number before the name.
 
 **An app's first menu** (`app_menu`): About and Preferences… are in the
 person's language: "About {}" with the app's name as its catalog has

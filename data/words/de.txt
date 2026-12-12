@@ -25572,3 +25572,12 @@ Schriftstile konnten nicht geladen werden: {}
 
 Style missing; using {}.
 Stil fehlt; verwende {}.
+
+Mixed {}
+Gemischt {}
+
+Window {}
+Fenster {}
+
+Unknown app
+Unbekannte App

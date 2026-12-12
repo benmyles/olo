@@ -25577,3 +25577,12 @@ Não foi possível carregar os estilos de fonte: {}
 
 Style missing; using {}.
 Estilo ausente; usando {}.
+
+Mixed {}
+Misto {}
+
+Window {}
+Janela {}
+
+Unknown app
+Aplicativo desconhecido

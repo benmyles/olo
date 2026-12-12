@@ -25329,3 +25329,12 @@ Couldn’t load font styles: {}
 
 Style missing; using {}.
 樣式缺失；使用{}。
+
+Mixed {}
+混合 {}
+
+Window {}
+視窗 {}
+
+Unknown app
+未知 App

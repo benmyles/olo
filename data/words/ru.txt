@@ -26061,3 +26061,12 @@ Couldn’t load font styles: {}
 
 Style missing; using {}.
 Начертание отсутствует; используется {}.
+
+Mixed {}
+Разные {}
+
+Window {}
+Окно {}
+
+Unknown app
+Неизвестное приложение

@@ -25577,3 +25577,12 @@ Impossibile caricare gli stili del carattere: {}
 
 Style missing; using {}.
 Stile assente; viene usato {}.
+
+Mixed {}
+Misto {}
+
+Window {}
+Finestra {}
+
+Unknown app
+App sconosciuta

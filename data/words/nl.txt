@@ -25572,3 +25572,12 @@ Kan lettertypestijlen niet laden: {}
 
 Style missing; using {}.
 Stijl ontbreekt; {} wordt gebruikt.
+
+Mixed {}
+Gemengd {}
+
+Window {}
+Venster {}
+
+Unknown app
+Onbekende app

@@ -25329,3 +25329,12 @@ Couldn’t load font styles: {}
 
 Style missing; using {}.
 スタイルがありません。{}を使用します。
+
+Mixed {}
+混在 {}
+
+Window {}
+ウインドウ {}
+
+Unknown app
+不明なアプリ

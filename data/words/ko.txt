@@ -25329,3 +25329,12 @@ Couldn’t load font styles: {}
 
 Style missing; using {}.
 스타일이 없어 {}을(를) 사용합니다.
+
+Mixed {}
+혼합 {}
+
+Window {}
+창 {}
+
+Unknown app
+알 수 없는 앱
