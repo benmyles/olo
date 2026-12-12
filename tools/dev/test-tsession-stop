@@ -24,27 +24,23 @@ name = scratch.name
 
 def ts(desk, *args, fixture=""):
     shim = """
-import runpy, sys
-script, base, runtime, fixture, *args = sys.argv[1:]
+import runpy, signal, sys
+script, fixture, *args = sys.argv[1:]
 module = runpy.run_path(script)
-settings = module["main"].__globals__
-settings.update(BASE=base, RUNTIME=runtime, OLD_BASES=[])
-if fixture:
-    import signal
-    # The test child handles USR1 by starting a delayed exit. STOP leaves
-    # it in /proc for the hang guard to report.
-    if fixture == "slow":
-        signal.SIGKILL = signal.SIGUSR1
-    elif fixture == "stuck":
-        signal.SIGKILL = signal.SIGSTOP
-        settings["KILL_HANG_GUARD"] = 0.1
+# The test child handles USR1 by starting a delayed exit. STOP leaves
+# it in /proc for the hang guard to report.
+if fixture == "slow":
+    signal.SIGKILL = signal.SIGUSR1
+elif fixture == "stuck":
+    signal.SIGKILL = signal.SIGSTOP
+    module["main"].__globals__["KILL_HANG_GUARD"] = 0.1
 sys.argv = [script, *args]
 module["main"]()
 """
-    home, runtime, base = (desk / part for part in ("h", "r", "d"))
+    home = desk / "h"
     env = {
         "PATH": f"{TARGET / 'debug'}:/usr/bin:/bin",
-        "HOME": str(home), "XDG_RUNTIME_DIR": str(runtime), "TMPDIR": str(desk),
+        "HOME": str(home), "TMPDIR": str(desk), "TSESSION_DIR": str(desk),
         "XDG_STATE_HOME": str(home / "state"), "XDG_CONFIG_HOME": str(home / "config"),
         "XDG_CACHE_HOME": str(home / "cache"), "DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={desk / 'no-system-bus'}",
         "TZ": "UTC", "LC_ALL": "C.UTF-8", "LC_TIME": "C.UTF-8", "LANG": "C.UTF-8",
@@ -58,8 +54,9 @@ module["main"]()
         wrapper.chmod(0o700)
         env["TSESSION_BUSD"] = str(wrapper)
     try:
+        command = ["-c", shim, str(TSESSION), fixture] if fixture in ("slow", "stuck") else [str(TSESSION)]
         result = subprocess.run(
-            ["/usr/bin/python3", "-c", shim, str(TSESSION), str(base), str(runtime), fixture, *args],
+            ["/usr/bin/python3", *command, *args],
             env=env, capture_output=True, text=True, timeout=HANG_GUARD,
         )
     except subprocess.TimeoutExpired as e:
@@ -70,7 +67,7 @@ module["main"]()
 
 
 def info(desk):
-    return desk / "d" / name / "env.json"
+    return desk / "desks" / name / "env.json"
 
 
 def windows(desk):
@@ -78,8 +75,8 @@ def windows(desk):
 
 
 def start(desk, fixture=""):
-    for part in ("h", "r", "d"):
-        (desk / part).mkdir(parents=True, mode=0o700)
+    desk.mkdir(mode=0o700)
+    (desk / "h").mkdir(mode=0o700)
     ts(desk, "start", name, "1280x800", "--light", "--scale", "1", "--home", str(desk / "h"), "--owner", "none", fixture=fixture)
     pid = int(ts(desk, "run", name, "olo-calendar").split()[-1])
     until = time.monotonic() + HANG_GUARD
@@ -92,8 +89,10 @@ def start(desk, fixture=""):
 
 def slow_stop(fixture):
     desk = scratch / fixture
-    folder = desk / "d" / name
-    folder.mkdir(parents=True)
+    desk.mkdir(mode=0o700)
+    (desk / "desks").mkdir(mode=0o700)
+    folder = info(desk).parent
+    folder.mkdir()
     child = """
 import signal
 def delayed_exit(sig, frame):
@@ -131,12 +130,21 @@ while True:
 
 
 def main():
-    a, b = (scratch / part for part in ("a", "b"))
+    # A private path is literal, including when stop looks for pid files.
+    a, b = scratch / "a[1]", scratch / "a1"
     try:
+        # An empty setting uses the defaults. Help checks it without touching shared desktops.
+        subprocess.run([sys.executable, TSESSION, "--help"], env={"TSESSION_DIR": ""}, stdout=subprocess.DEVNULL, check=True)
         slow_stop("slow")
         slow_stop("stuck")
         first, second = start(a, "slow-bus"), start(b)
         left, right = (json.loads(info(desk).read_text()) for desk in (a, b))
+        for desk, session in ((a, left), (b, right)):
+            assert Path(session["XDG_RUNTIME_DIR"]) == desk / "run"
+            assert Path(session["OLO_SOCKET"]).parent == desk / "run"
+            for folder in (desk / "desks", desk / "run"):
+                assert folder.stat().st_mode & 0o7777 == 0o700, f"{folder} is no longer private"
+            assert ts(desk, "list").split()[0] == name
         assert left["OLO_TEST_DESKTOP"] == right["OLO_TEST_DESKTOP"] == name
         assert left["WAYLAND_DISPLAY"] == right["WAYLAND_DISPLAY"]
         assert left["XDG_RUNTIME_DIR"] != right["XDG_RUNTIME_DIR"]

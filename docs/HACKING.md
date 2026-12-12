@@ -7537,6 +7537,15 @@ $T list                        # each session: its display, "running 3h12m" or "
 $T tidy                        # what ended sessions left in the runtime dir
 ```
 
+**Private test desktops.** Set `export TSESSION_DIR="$TMPDIR/t"` before
+running `tools/dev/tsession` or `tools/dev/ui-lint`. Use a short absolute
+path. Both tools create the directory with mode 0700 and keep each
+desktop in `desks/NAME` and its sockets in `run/` there. Keep the same
+setting for every command, including `list`, `stop` and `tidy`. These
+commands then see only your desktops. Without it, the tools use
+`/var/tmp/olo-dev` and the account's runtime directory as before.
+`UI_LINT_WORK_IN` overrides the location of the lint's work folders only.
+
 **Whose a test desktop is.** One started by a tool of this repository
 (a program under `tools/`: the lint, the checks, the bench) is that
 tool's without being told, and ends with it however it ends: stopped

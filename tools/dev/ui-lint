@@ -53,6 +53,9 @@ hour of waiting at most for the whole run, then on regardless), all at
 idle priority (the person's desktop first); the look and scale are changed and the app
 asked again until it has drawn them, never waited for longer.
 
+Set TSESSION_DIR to a private absolute path for the lint's desktops,
+sockets and work folders. UI_LINT_WORK_IN still overrides the work folder.
+
 Results are kept (~/.cache/olo-dev/ui-lint.json, one for each app and
 way of running it: each screen, scales, --tiles, --review and build
 profile its own): an app whose build and
@@ -76,16 +79,16 @@ lint and what the lint runs beside them, `cargo build -p app_server -p
 olo-preview -p olo-fakesound -p PACKAGE` (and `-p olo-dnf-fake` for OS
 Updates' fake package service), not the whole workspace in release.
 """
-import hashlib, json, os, secrets, signal, socket, subprocess, sys, threading, time
+import hashlib, json, os, runpy, secrets, signal, socket, subprocess, sys, threading, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 TSESSION = os.path.join(ROOT, "tools/dev/tsession")
-BASE = "/var/tmp/olo-dev"
+PATHS = runpy.run_path(os.path.join(ROOT, "tools/dev/tsession-paths"))
+BASE, RUNTIME = PATHS["paths"](os.getuid())
 # This run's own name, at random: its work folder's and its sessions'. (By its pid, two
 # lints in PID namespaces of their own had the same name, and one removed the other's
 # folder.)
 RUN = secrets.token_hex(4)
-RUNTIME = f"/run/user/{os.getuid()}"
 # Which builds it runs: release (the pre-push hook's, and what's ready),
 # or with --dev the dev profile's (target/debug), as it's being worked on.
 PROFILE = "debug" if "--dev" in sys.argv[1:] else "release"
@@ -350,7 +353,7 @@ def keep_failed(name, home):
     kept = os.path.join(KEPT, f"{time.strftime('%Y%m%d-%H%M%S')}-{name}")
     try:
         os.makedirs(kept, exist_ok=True)
-        for src in glob.glob(os.path.join(BASE, name, "*.log")) + glob.glob(os.path.join(BASE, name, "*.json")):
+        for src in glob.glob(os.path.join(glob.escape(BASE), name, "*.log")) + glob.glob(os.path.join(glob.escape(BASE), name, "*.json")):
             shutil.copy(src, kept)
         crashes = os.path.join(home, ".local/state/olo/crashes")
         if os.path.isdir(crashes):
@@ -379,7 +382,7 @@ def keep_seed(name, home, words):
     kept = os.path.join(seeds, f"{time.strftime('%Y%m%d-%H%M%S')}-{slug(name)}-{secrets.token_hex(3)}")
     try:
         os.makedirs(kept)
-        for f in [*sorted(glob.glob(os.path.join(home, ".armada-lint", "*.log"))), *re.findall(r"its crash report: ([^;\n]+\.json);", words)]:
+        for f in [*sorted(glob.glob(os.path.join(glob.escape(home), ".armada-lint", "*.log"))), *re.findall(r"its crash report: ([^;\n]+\.json);", words)]:
             try:
                 shutil.copy(f, kept)
             except OSError:
@@ -1307,7 +1310,7 @@ def signature(exe, screen, scales, show_review, tiles=False, language=None):
     catalog."""
     h = hashlib.sha256()
     programs, scripts = BESIDE.get(os.path.basename(exe), ((), ()))
-    for f in ("tools/dev/ui-lint", "tools/dev/tsession", "tools/dev/fixture-home", *scripts):
+    for f in ("tools/dev/ui-lint", "tools/dev/tsession", "tools/dev/tsession-paths", "tools/dev/fixture-home", *scripts):
         try:
             h.update(open(os.path.join(ROOT, f), "rb").read())
         except OSError:
@@ -2499,14 +2502,14 @@ def watch(lint, work, keep=False):
     # folder after it was removed.)
     daemons = {}
     for kind in ("helpers", "seeding"):
-        for f in glob.glob(os.path.join(work, f"{kind}-*")):
+        for f in glob.glob(os.path.join(glob.escape(work), f"{kind}-*")):
             try:
                 handle = stop_ours(int(os.path.basename(f)[len(kind) + 1:]), int(open(f).read()))
             except (OSError, ValueError):
                 continue
             if handle is not None and kind == "seeding":
                 daemons[int(os.path.basename(f)[len(kind) + 1:])] = handle
-    for f in glob.glob(os.path.join(work, "home*", ".armada-lint", "daemon.pid")):
+    for f in glob.glob(os.path.join(glob.escape(work), "home*", ".armada-lint", "daemon.pid")):
         try:
             pid = int(open(f).read())
             # (Still the seed's daemon, by its command line: it closes its `exe` to us.)
@@ -2560,7 +2563,7 @@ def self_test():
 
     # (Short: a seed's agents' sockets are made under the home it is given, and a socket's
     # path has 107 bytes. In "ui-lint-self-test-…" no agent of the stopped lints' started.)
-    scratch = tempfile.mkdtemp(prefix="uilt-", dir="/var/tmp")
+    scratch = tempfile.mkdtemp(prefix="uilt-", dir=PATHS["PRIVATE"] or "/var/tmp")
     try:
         home, target, path = (os.path.join(scratch, d) for d in ("home", "target", "bin"))
         for d in (home, os.path.join(target, PROFILE), path):
@@ -2618,7 +2621,7 @@ def self_test():
             os.makedirs(os.path.join(scratch, "home-named"))
             # (Its folder in one of its own, so what is left in it is found: a run's folder is
             # named by the run, not its process.)
-            named_in = os.path.join(scratch, account)
+            named_in = os.path.join(scratch, "n" if account in scratch.split(os.sep) else account)
             os.makedirs(named_in)
             args = ["/usr/bin/python3", os.path.abspath(__file__), *(["--dev"] if PROFILE == "debug" else []), "--no-cache", "--scales", "1", "Armada"]
             fixture_env = {**{k: v for k, v in os.environ.items() if k not in ("WAYLAND_DISPLAY", "OLO_SOCKET", "ARMADA_PEOPLE")},
@@ -3222,7 +3225,9 @@ def looks_self_test(scratch, missing):
     # seed stopped, "29 errors"): the seed puts them in a short folder of its own, TMPDIR's
     # here, and the window is linted; that folder goes with its daemon. The work folder deep
     # enough that a home can't hold them, shallow enough for the sound server's.)
-    deep, deep_home = os.path.join(scratch, "w-deep-deep-deep-deep"), os.path.join(scratch, "hdeep")
+    # The private root may already put HOME past the socket limit.
+    deep = os.path.join(scratch, "w".ljust(43 - len(os.fsencode(scratch)), "d"))
+    deep_home = os.path.join(scratch, "hdeep")
     os.makedirs(deep)
     os.makedirs(deep_home)
     run = subprocess.Popen([*me, "--no-cache", "--scales", "1", "Armada's Hosts"], env={**base, "HOME": deep_home, "UI_LINT_WORK_IN": deep, "TMPDIR": scratch},
@@ -3230,7 +3235,7 @@ def looks_self_test(scratch, missing):
     # (The folder its seed chose, as the seed says it, read while the run lasts.)
     bound, chosen = Deadline(300, 120, run.pid), None
     while chosen is None and run.poll() is None and not bound.reached(*children_of(run.pid)):
-        for said in glob.glob(os.path.join(deep, "olo-live-lint-*", "home0", ".armada-lint", "run")):
+        for said in glob.glob(os.path.join(glob.escape(deep), "olo-live-lint-*", "home0", ".armada-lint", "run")):
             try:
                 chosen = open(said).read().strip() or None
             except OSError:
@@ -3321,7 +3326,7 @@ def looks_self_test(scratch, missing):
         # they were held, two minutes of that at most.)
         bound, ready, running = Deadline(180, 120, run.pid), False, []
         while not ready and run.poll() is None and not bound.reached(*children_of(run.pid)):
-            ready = bool(glob.glob(os.path.join(work_in, "olo-live-lint-*", "home*", ".armada-lint", when)))
+            ready = bool(glob.glob(os.path.join(glob.escape(work_in), "olo-live-lint-*", "home*", ".armada-lint", when)))
             if ready and sig == signal.SIGKILL:
                 # (Its agents' runs and its people, there to be ended: a second for them.)
                 for _ in range(10):
@@ -3565,6 +3570,7 @@ def main():
         watch(int(a[1]), a[2], a[3:4] == ["keep"])
         return 0
     if "--self-test" in a:
+        PATHS["prepare"]()
         return self_test()
     if "--help" in a or "-h" in a:
         print(__doc__)
@@ -3643,7 +3649,7 @@ def main():
     picked = [x for i, x in enumerate(a) if not x.startswith("--") and (i == 0 or a[i - 1] not in ("--scales", "--screen", "--screens", "--jobs", "--shots", "--layouts", "--language"))]
     # (Its folder by the run's own name, at random; in UI_LINT_WORK_IN where it is given,
     # as the self-test gives one of its own.)
-    work = os.path.join(os.environ.get("UI_LINT_WORK_IN") or "/var/tmp", f"olo-live-lint-{RUN}")
+    work = os.path.join(os.environ.get("UI_LINT_WORK_IN") or PATHS["PRIVATE"] or "/var/tmp", f"olo-live-lint-{RUN}")
     master = os.path.join(work, "home")
     specs = apps(master)
     # (Each entry's app, for the run's end: the program it runs.)
@@ -3730,6 +3736,7 @@ def main():
     # for the run's deepest home, where no folder keeps those short enough, in armada-lint's
     # words. Each seed refused alone before, and a run from an agent's TMPDIR said "29
     # errors", every one "not linted", 2026-12-10.)
+    PATHS["prepare"]()
     deepest_sound = os.path.join(work, f"pulse{len(todo) - 1}.sock")
     if todo and len(deepest_sound.encode()) > 107:
         print(f"ui-lint: not run: its sound servers' sockets would be {len(deepest_sound.encode())} bytes under {work}, and a socket's path has at most 107; UI_LINT_WORK_IN names a shorter folder for the run", flush=True)
