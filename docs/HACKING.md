@@ -45714,6 +45714,10 @@ in it is a fixture, a demo or a painted stand-in):
   for (`FullSnapshot::asked_for`), and one of a project no longer shown
   is dropped as it comes (`Msg::Refreshed`): applied, a listing of the
   last project that came after the choice put the window back on it.
+  Opening a terminal, launching a lead or making a project never
+  overrides a project chosen while the request was out. If a status,
+  rename, move or creation reply omits the current project, the app
+  checks a fresh snapshot before changing the picker.
   While another host is reached, the last one's answers and news change
   nothing (`ArmadaApp::leaving_host`). A read of the project shown that
   fails, while the window has nothing of it, stops the ring: the list
