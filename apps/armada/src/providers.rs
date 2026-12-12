@@ -439,9 +439,10 @@ impl ArmadaApp {
         // menu) and, a third of the screen high, the pool's box too: the programs are
         // what the tab is for, and the pool has its window, in the same menu.)
         let squat = avail_h < 300.0;
-        // (The programs' list at its least, two rows, its heading over it and its controls
-        // under it: the heading a line, or the back arrow's row where it has one.)
-        let least_programs = if self.back_in_page() { m::CONTROL_HEIGHT } else { m::LABEL_ROW } + m::TIGHT + olo_kit::widgets::list_height(2, m::LIST_ROW, true) + m::TIGHT + 2.0 + m::CONTROL_HEIGHT;
+        let back = self.back_in_page();
+        let head_room = if back { m::CONTROL_HEIGHT } else { m::LABEL_ROW } + m::TIGHT;
+        let controls_room = m::TIGHT + 2.0 + m::CONTROL_HEIGHT;
+        let least_programs = head_room + olo_kit::widgets::list_height(2, m::LIST_ROW, true) + controls_room;
         // (Side by side only where the programs' column holds that and its faults, the
         // skills' row folded beside Sign In… if need be; where it can't, the pool's box gives
         // way and the programs have the page's width, as in a short tile where the boxes are
@@ -451,29 +452,15 @@ impl ArmadaApp {
         let programs_only = !beside && (avail_h < 200.0 || (squat && inner_w >= 760.0));
         let pool_w = if beside { ((inner_w - GUTTER) * 0.4).floor() } else { inner_w };
         let programs_w = if beside { inner_w - GUTTER - pool_w } else { inner_w };
-        // (Lower still, at Armada's least height with two faults at once, its heading goes
-        // too, the back arrow's row apart: the faults' sentences say what its count says.)
-        let one_row = olo_kit::widgets::list_height(2, m::LIST_ROW, true) - olo_kit::widgets::list_height(1, m::LIST_ROW, true);
-        let headed = self.back_in_page() || page_h - faults_under(programs_w) >= least_programs - one_row;
-        // (Lower still, its column titles go: one program's row says its name and how it
-        // stands, and the controls under it its sign-in. And where even that, its faults
-        // with it, is more than the page, the page scrolls, its list a row tall: the faults'
-        // sentences stay whole, and nothing runs under the foot. At 614 × 230, the back
-        // arrow's row kept over one row, nothing was left to give way and the skills'
-        // refusal ran 3 points under the foot, 2026-12-09. Decided before the columns: in
-        // the scroll view the page has its bar's width less, and the room the Pins page keeps
-        // before its bar (its words and buttons stood a point from it); a table sized for
-        // the page's had a bar across its one row, in German at that size, the same day.)
-        let head_room = if !headed {
-            0.0
-        } else if self.back_in_page() {
-            m::CONTROL_HEIGHT + m::TIGHT
-        } else {
-            m::LABEL_ROW + m::TIGHT
-        };
-        let least_one = |titled: bool| head_room + olo_kit::widgets::list_height(1, m::LIST_ROW, titled) + m::TIGHT + 2.0 + m::CONTROL_HEIGHT + faults_under(programs_w);
-        let titled = !squat || page_h >= least_one(true);
-        let scrolls = squat && !beside && page_h < least_one(false);
+        // Keep two whole programs above the controls and warnings. Give up the
+        // heading first, unless it holds the way back, then the column titles.
+        let room = page_h - faults_under(programs_w) - controls_room;
+        let (headed, titled) = Self::table_headings(room, back);
+        let list_room = room - if headed { head_room } else { 0.0 };
+        // At the minimum window size a second warning can leave only the
+        // selected row. If even that would run under the foot, scroll the page.
+        let least_rows = if list_room >= olo_kit::widgets::list_height(2, m::LIST_ROW, false) { 2 } else { 1 };
+        let scrolls = squat && !beside && list_room < olo_kit::widgets::list_height(1, m::LIST_ROW, false);
         let programs_w = if scrolls { programs_w - olo_kit::widgets::SCROLL_BAR - m::STACK } else { programs_w };
         // (What a table has across for its columns: the well's own edges, and its scroll
         // bar's place.)
@@ -530,10 +517,14 @@ impl ArmadaApp {
                 _ => mark.sort_key(),
             }
         });
+        // Without a header, each row names its columns in the agent tree.
         let programs = ColumnListView::new(cx, "armada-programs", &self.program_list, cols, PROGRAMS.len(), move |this: &Self, cell: &mut Cell, g: &mut Painter| {
             let Some(&cli) = PROGRAMS.get(this.program_list.app_row(cell.row)) else { return };
             let p = theme::palette();
             let (with, account, mark, status) = this.program_row(cli);
+            if !titled {
+                cell.say(olo_kit::words::tr(named[cell.column].0));
+            }
             let quiet = if cell.selected { cell.text_color } else { style::secondary_text(&p) };
             let status_col = n_cols - 1;
             match cell.column {
@@ -619,10 +610,6 @@ impl ArmadaApp {
         // fold saves no room, and the sign-in pop-up beside it was cut to "It…" at 346 points
         // in German, 2026-12-09.)
         let fold = squat && !scrolls && (!beside || page_h - faults_under(programs_w) - skills_room(programs_w) < least_programs);
-        // (Where even the programs alone can't hold their list's two rows over their faults,
-        // in a page as short as Armada's least, the list keeps the row chosen, one: it
-        // scrolls, and nothing else gives way.)
-        let least_rows = if page_h - faults_under(programs_w) >= least_programs { 2 } else { 1 };
         let can_install = doing.is_none() && on_host && matches!(stand, Some(SkillsStand::NotInstalled | SkillsStand::Older));
         let install_tip = [skills_short.clone(), skills_hint.clone()].into_iter().flatten().collect::<Vec<_>>().join("\n");
         let install = Button::new(skills_label).enabled(can_install);
@@ -1029,6 +1016,36 @@ mod tests {
             }
         }
         unfolded
+    }
+
+    #[test]
+    fn providers_keeps_two_rows_and_the_sign_in_warning_under_both_notices() {
+        use crate::projects::test_host::{ask, drawn_sized};
+        let _lint = olo_kit::lint::Lint::new();
+        let window = crate::tree_rows::with_both_notices();
+        ask(&window, |app, cx| {
+            app.tab = MainTab::TokenPool;
+            app.providers = PROGRAMS.map(|cli| program(cli, cli != CliKind::Claude, None, SkillsStand::Current)).to_vec();
+            app.agents = vec![agent("b-plan", CliKind::Claude), agent("b-tests", CliKind::Claude)];
+            app.program_list.select_row(0);
+            cx.invalidate();
+        });
+        for (height, heading, titles) in [(230.0, false, false), (250.0, false, true), (280.0, true, true)] {
+            let (nodes, _) = drawn_sized(&window, 1254.0, height, |nodes| nodes.iter().any(|n| n.role == "Button" && n.name.as_deref() == Some("Sign In…")));
+            let rows = ask(&window, |app, _| f32::from(app.program_list.rows_bounds().size.height));
+            assert!(rows >= 2.0 * m::LIST_ROW, "at {height} pt the programs have {rows} pt for rows");
+            let warning = nodes.iter().find(|n| n.role == "Label" && n.name.as_deref().is_some_and(|s| s.contains("b-plan"))).expect("sign-in warning");
+            assert!(!warning.offscreen && warning.y + warning.height <= height - m::WINDOW_INSET - 4.0, "{height}: {warning:?}");
+            assert_eq!(nodes.iter().any(|n| n.name.as_deref() == Some("Agent Programs")), heading, "{height}");
+            assert_eq!(nodes.iter().any(|n| n.role == "ColumnHeader" && n.name.as_deref() == Some("Program")), titles, "{height}");
+            if !titles {
+                let row = nodes.iter().find(|n| n.role == "Row" && n.name.as_deref().is_some_and(|s| s.contains("Claude Code"))).expect("Claude Code row");
+                for title in ["Program", "Signs In With", "Account", "Skills", "Status"] {
+                    assert!(row.name.as_deref().unwrap().contains(title), "{title} missing from {row:?}");
+                }
+            }
+        }
+        window.close();
     }
 
     #[test]

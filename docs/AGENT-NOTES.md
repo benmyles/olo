@@ -607,10 +607,12 @@ old time between showing the submitted text and reading the stored copy.
   process of its own (`engine::tests::alone`), and put it back after:
   a run's `open` binds its sockets before the watch, so the refusal has
   to come where no other descriptor is made (`adopt`, a hand-over).
-- **A kit program's tree lists what was painted, not only what shows**:
-  a scrolled drawing's nodes outside the view are there too, with a
-  `y` above or below it (the scroll view's band). Filter by the
-  window's height before saying what's on screen.
+- **Count whole rows in the kit's tree** (2026-12-12). Skip rows marked
+  `offscreen` and check the height of each visible row against its full
+  height. A row outside the list can still be inside the window. In
+  Armada's Settings Unread case the layout review passed with only
+  18 pt of the second 20 pt Status row showing. The list can scroll,
+  so only the app's test knows how many whole rows it needs.
 - **A band row's clip comes out the wrong way up** (2026-12-08): a
   node of a row wholly past a scroll view's edge has its clip cut by
   the view's, and `Bounds::intersect` doesn't clamp, so its top is

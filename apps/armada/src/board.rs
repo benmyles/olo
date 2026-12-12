@@ -502,9 +502,11 @@ impl ArmadaApp {
         let short = avail_h < 280.0;
         self.status_bar_drawn = reading || !short;
         let bar = self.status_bar_drawn.then(|| self.build_message_row(cx, crate::message_row::MessageFrom::Status, page_w, (avail_h * 0.2).max(m::CONTROL_HEIGHT), short));
-        let bar_room = bar.as_ref().map_or(0.0, |(_, h)| h + m::STACK);
         let footer = (reading && !one_row).then(|| self.build_board_footer(cx, page_w));
-        let middle_h = (avail_h - m::CONTROL_HEIGHT - m::STACK - bar_room - if footer.is_some() { m::CONTROL_HEIGHT + m::STACK } else { 0.0 }).max(0.0);
+        let room = |gap| avail_h - m::CONTROL_HEIGHT - gap - bar.as_ref().map_or(0.0, |(_, h)| h + gap) - if footer.is_some() { m::CONTROL_HEIGHT + gap } else { 0.0 };
+        // Tighten both gaps only if two rows would still not fit without either heading.
+        let gap = if view == BoardView::List && one_row && room(m::STACK) < olo_kit::widgets::list_height(2, m::LIST_ROW, false) { m::TIGHT } else { m::STACK };
+        let middle_h = room(gap).max(0.0);
         // (What the view needs at least over the pane: the List's heading and three rows,
         // the Board's headings and a card a column; under it, the pane gives way first.)
         let rest = match view {
@@ -530,7 +532,7 @@ impl ArmadaApp {
         } else {
             div().flex_1().min_h_0().w_full().flex().flex_col().child(div().flex_1().min_h_0().w_full().child(body)).into_element()
         };
-        let mut page = div().relative().size_full().flex().flex_col().gap(px(m::STACK)).child(head).child(middle).children(footer).children(bar.map(|(bar, _)| bar));
+        let mut page = div().relative().size_full().flex().flex_col().gap(px(gap)).child(head).child(middle).children(footer).children(bar.map(|(bar, _)| bar));
         if let Some(confirm) = self.build_confirm_alert_for_tab(MainTab::Board, cx) {
             page = page.child(confirm);
         }
@@ -662,6 +664,16 @@ impl ArmadaApp {
             .into_element()
     }
 
+    /// Status and Providers drop the heading before the column titles to
+    /// keep two whole rows. A heading with a back button must stay.
+    pub(crate) fn table_headings(room: f32, back: bool) -> (bool, bool) {
+        let two = olo_kit::widgets::list_height(2, m::LIST_ROW, true);
+        let head = if back { m::CONTROL_HEIGHT } else { m::LABEL_ROW } + m::TIGHT;
+        let headed = back || room >= head + two;
+        let titled = room >= two + if headed { head } else { 0.0 };
+        (headed, titled)
+    }
+
     /// The list view: the board in one table, filling the view. (The project's jobs, and
     /// the host's slots and locks, are the Jobs view's.)
     fn build_board_list(&mut self, cx: &mut Cx<Self>, avail_w: f32, avail_h: f32) -> Element {
@@ -709,9 +721,13 @@ impl ArmadaApp {
             }
         });
         self.sync_board_selection();
+        let (headed, titled) = Self::table_headings(avail_h, false);
         let table = ColumnListView::new(cx, "board-list", &self.board_pane.list, cols, rows, move |this: &Self, cell: &mut Cell, g: &mut Painter| {
             let rows = this.board_rows();
             let Some(entry) = rows.get(this.board_pane.list.app_row(cell.row)) else { return };
+            if !titled {
+                cell.say(olo_kit::words::tr(titles[cell.column]));
+            }
             let p = theme::palette();
             let row_bg = if cell.selected { p.list_selected_background } else { p.document_background };
             let quiet = if cell.selected { cell.text_color } else { style::secondary_text(&p) };
@@ -730,6 +746,7 @@ impl ArmadaApp {
         let board: Element = if rows == 0 {
             armada_empty_well_for("armada-board", "Nothing on the Board", "Agents put what they are doing, what is next and what they wait on here.", avail_h)
         } else {
+            let table = if titled { table } else { table.no_header() };
             table.into_element()
         };
         let board_col = div()
@@ -739,7 +756,7 @@ impl ArmadaApp {
             .h_full()
             .min_w_0()
             // ("Items": named "Board", it stood beside a view called Board.)
-            .child(Self::table_heading("Items", olo_kit::words::count(rows as u64, "1 item", "{n} items")))
+            .children(headed.then(|| Self::table_heading("Items", olo_kit::words::count(rows as u64, "1 item", "{n} items"))))
             .child(div().flex_1().min_h_0().w_full().child(board));
         board_col.w_full().into_element()
     }
@@ -998,6 +1015,35 @@ mod tests {
 
     fn entry(id: &str, section: BoardSection, owner: &str, text: &str, at: i64) -> BoardEntry {
         serde_json::from_value(serde_json::json!({ "id": id, "tree_id": "site", "section": section, "text": text, "owner": owner, "updated_by": owner, "updated_at": at })).unwrap()
+    }
+
+    #[test]
+    fn status_keeps_two_rows_above_the_message_under_both_notices() {
+        let _lint = olo_kit::lint::Lint::new();
+        let window = crate::tree_rows::with_both_notices();
+        ask(&window, |app, cx| {
+            app.active_tree = Some("site".into());
+            app.tab = MainTab::Board;
+            app.board_pane.view = BoardView::List;
+            app.board = vec![entry("e1", BoardSection::Doing, "sam", "Check the proof", 2), entry("e2", BoardSection::Next, "sam", "Print the proof", 1)];
+            cx.invalidate();
+        });
+        for (height, heading, titles) in [(230.0, false, false), (250.0, false, true), (280.0, true, true)] {
+            let (nodes, _) = crate::projects::test_host::drawn_sized(&window, 1254.0, height, |nodes| nodes.iter().any(|n| n.role == "TextInput" && n.name.as_deref() == Some("Message")));
+            let rows: Vec<_> = nodes.iter().filter(|n| n.role == "Row" && n.name.as_deref().is_some_and(|s| s.contains("the proof"))).collect();
+            assert_eq!(rows.len(), 2);
+            for row in rows {
+                assert!(!row.offscreen && row.height >= m::LIST_ROW, "{height}: {row:?}");
+                if !titles {
+                    for title in ["Item", "Section", "Owner", "Updated"] {
+                        assert!(row.name.as_deref().unwrap().contains(title), "{title} missing from {row:?}");
+                    }
+                }
+            }
+            assert_eq!(nodes.iter().any(|n| n.name.as_deref() == Some("Items")), heading, "{height}");
+            assert_eq!(nodes.iter().any(|n| n.role == "ColumnHeader" && n.name.as_deref() == Some("Item")), titles, "{height}");
+        }
+        window.close();
     }
 
     /// The Send the host was asked for next (other asks passed over): to whom, its words,

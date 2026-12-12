@@ -17,6 +17,17 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *14:28* — Above, Show sat two pixels lower than Dismiss Item when Status folded into the Section menu. Below, the two buttons and the count of hidden agents share a baseline. Both rows are enlarged three times.
 
 ![Level buttons under Armada’s lists](2026-12-12/142800-level-buttons-under-armada-s-lists.png)
+### Armada keeps two rows in a horizontal third
+
+*14:31* — With both notices open, Providers keeps the sign-in warning below the controls. Providers and Status drop the list heading first, then the column titles. Agents can still read each column name in the row.
+
+![Armada keeps two rows in a horizontal third](2026-12-12/143135-armada-keeps-two-rows-in-a-horizontal-third.png)
+
+### Agent Screens keeps the screen name beside the Vault
+
+*12:46* — In this German horizontal third, Take Screenshot moves into the Screen menu so the monitor and the name both fit. When the Vault buttons stack, Check Focused Field and Cancel share a left edge.
+
+![Agent Screens keeps the screen name beside the Vault](2026-12-12/124647-agent-screens-keeps-the-screen-name-beside-the-v.png)
 
 ### More room for counts in Agent Armada
 
@@ -35,11 +46,6 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *11:27* — Codex can offer to update the program every project uses. Armada holds messages until a person answers in the terminal. Press Escape to skip the update.
 
 ![Armada names the Codex update offer](2026-12-12/112720-armada-names-the-codex-update-offer.png)
-### Agent Screens keeps the screen name beside the Vault
-
-*12:46* — In this German horizontal third, Take Screenshot moves into the Screen menu so the monitor and the name both fit. When the Vault buttons stack, Check Focused Field and Cancel share a left edge.
-
-![Agent Screens keeps the screen name beside the Vault](2026-12-12/124647-agent-screens-keeps-the-screen-name-beside-the-v.png)
 
 ### Short scroll bars give the knob room to move
 

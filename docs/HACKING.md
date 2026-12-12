@@ -47759,19 +47759,21 @@ for it, least needed first to go:
   their place and lose rows; Status ▸ Jobs' filter bar and its slots and
   locks give way (the search offers the same filters); Providers has its two boxes side by side, its foot gone
   (Refresh is in the Armada menu).
-- *Squat* (a third of the screen high, about 148): Status's
-  foot (the item's field and buttons) is in its head's row, after the
-  views; Providers keeps the programs, and lower still (the window's
-  least height, its faults' sentences under them) its list gives way to
-  one row, its heading (never the back arrow's), then its column titles;
-  where even that and the sentences are more than the page, the page
-  scrolls, nothing cut and nothing under its foot (614 × 230: the
-  skills' refusal ran 3 points under it), `m::STACK` kept before its
-  bar as on the Pins page, its table's columns sized for the width
-  they leave and Update Skills in a row of its own
-  (folded beside Sign In… it saves no room there); Agent Screens gives the screen
-  the page (no heading, no foot); an empty well says its title alone
-  (`armada_empty_well_for`).
+- *A horizontal third.* Status puts its footer controls beside the view
+  buttons. When the settings notice fills the menu bar, Update takes a
+  row below it. That leaves 110 pt for the page in a 230 pt window.
+  Status ▸ List and Providers keep two whole rows by dropping the heading
+  first (unless it holds the back button), then the column titles. Both
+  use `table_headings` and the kit's `list_height` at the current scale.
+  If the two rows still need room, Status reduces the gaps above and
+  below the list from `m::STACK` to `m::TIGHT`. When the titles are hidden,
+  the agent tree names each column before its value in the row.
+  Providers keeps the controls and the full warning below the programs.
+  At the minimum window size a second warning may leave room for only
+  the selected row. If even that won't fit, the page scrolls. The table
+  leaves `m::STACK` before the scroll bar and Update Skills has its own
+  row. Agent Screens gives the screen the whole page. An empty well
+  shows its title alone (`armada_empty_well_for`).
 - *The Fleet* lays out its formation beside the harbour at the largest
   ship that fits with two lines of what each says under its name (52
   points at the least), else with one (36), else none (32): what each is

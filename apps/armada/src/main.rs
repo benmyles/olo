@@ -5297,7 +5297,9 @@ impl View for ArmadaApp {
         // (Over the page: the menu bar, the status line, the room round the tabs, and the
         // tabs' strip with their panel's insets; folded, the pop-up's row in their place.)
         let chrome_h = olo_kit::menu::BAR_HEIGHT + if show_status_bar { 22.0 } else { 0.0 } + 2.0 * if tight_v { 4.0 } else { m::SPACING } + if folded { m::CONTROL_HEIGHT + m::STACK } else { olo_kit::widgets::TAB_HEIGHT + 2.0 * m::WINDOW_INSET } + foot;
-        let tab_h = (win_h - chrome_h).max(120.0);
+        // When the settings notice takes the menu bar, Update needs a row of its
+        // own. A horizontal third then leaves the page less than 120 points.
+        let tab_h = (win_h - chrome_h).max(0.0);
         // (A page is told its tab view's width, of which the panel's insets take
         // [`PAGE_INSETS`]; with no panel it has those too.)
         let rest_w = if folded { rest_w + PAGE_INSETS } else { rest_w };
@@ -12114,6 +12116,21 @@ mod tree_rows {
             app.connecting = false;
             app.conn = Some(conn);
             app.status = Some(ordered_status());
+            cx.invalidate();
+        });
+        window
+    }
+
+    /// The settings notice fills the menu bar, so Update takes a row below it.
+    pub(super) fn with_both_notices() -> WindowHandle<ArmadaApp> {
+        let window = sidebar_with_a_host();
+        let dir = crate::test_dir::TestDir::new("unread");
+        let hosts = dir.join("hosts.json");
+        std::fs::write(&hosts, "{").unwrap();
+        let unread = crate::config::load_settings_at(&hosts).unread.unwrap();
+        ask(&window, move |app, cx| {
+            app.settings_unread = Some(unread);
+            app.daemon_behind = true;
             cx.invalidate();
         });
         window
