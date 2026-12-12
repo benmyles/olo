@@ -14548,12 +14548,16 @@ binaries, no linux-enable-ir-emitter.
   `pkexec olo-faced install --models DIR --pam FILE` (Olo's polkit agent
   asks) copies the service to /usr/local/libexec, the models to
   /usr/local/share/olo/face and the module to /usr/lib64/security,
+  (or wherever this system's PAM keeps `pam_unix.so`: Debian's and
+  Ubuntu's `/usr/lib/x86_64-linux-gnu/security`, Arch's
+  `/usr/lib/security`; `pam_module_in`),
   writes its systemd unit, D-Bus activation and bus policy, puts the
   module's line in sudo's and polkit's stacks (polkit's from
   /usr/lib/pam.d copied to /etc/pam.d, which wins), and has systemd and
   the bus read theirs again; `uninstall` (Remove) takes it all out. The
   service and module come from beside Preferences or the tree it was
-  built in (`share/olo/build-dir`). Set Up… takes the password and five
+  built in (`share/olo/build-dir`); a package may keep the module in
+  `lib/olo` beside `bin` instead, out of `/usr/bin`. Set Up… takes the password and five
   looks (each a little turned), Set Up Again replaces them, Forget… drops
   them.
 * **Testing**, without root, a camera or anyone's face: a private bus

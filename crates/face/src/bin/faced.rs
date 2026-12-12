@@ -30,7 +30,26 @@ const NAME: &str = "org.olo.Face1";
 const PATH: &str = "/org/olo/Face1";
 const INSTALLED: &str = "/usr/local/libexec/olo-faced";
 const MODELS: &str = "/usr/local/share/olo/face";
-const PAM_MODULE: &str = "/usr/lib64/security/pam_olo_face.so";
+/// The folders PAM loads modules from, as distributions lay them out:
+/// Fedora's, then Debian's and Ubuntu's (by the machine's multiarch
+/// name), then Arch's.
+fn pam_dirs() -> [String; 4] {
+    ["/usr/lib64/security".into(), format!("/usr/lib/{MULTIARCH}/security"), format!("/lib/{MULTIARCH}/security"), "/usr/lib/security".into()]
+}
+#[cfg(target_arch = "x86_64")]
+const MULTIARCH: &str = "x86_64-linux-gnu";
+#[cfg(target_arch = "aarch64")]
+const MULTIARCH: &str = "aarch64-linux-gnu";
+
+/// Where this system's PAM finds its modules: the folder that holds
+/// pam_unix.so, which every PAM has.
+fn pam_module_in(root: &Path) -> Option<PathBuf> {
+    pam_dirs().iter().map(|d| root.join(d.trim_start_matches('/'))).find(|d| d.join("pam_unix.so").is_file()).map(|d| d.join("pam_olo_face.so"))
+}
+
+fn pam_module() -> Result<String, String> {
+    pam_module_in(Path::new("/")).map(|p| p.to_string_lossy().into_owned()).ok_or_else(|| "no folder of PAM modules (with pam_unix.so) was found".into())
+}
 const PAM_LINE: &str = "auth       sufficient   pam_olo_face.so   # Olo: face unlock";
 const UNIT_FILE: &str = "/etc/systemd/system/olo-faced.service";
 const UNIT: &str = "# Olo: face unlock's service (Preferences ▸ Security).
@@ -354,13 +373,16 @@ fn serve(args: &[String]) -> i32 {
 
 /// `text` with `line` as its first `auth` line (once).
 fn with_line(text: &str, line: &str) -> String {
-    if text.lines().any(|l| l.contains("pam_olo_face.so")) {
-        return text.to_owned();
-    }
+    // A line already there is put in its place again (an install before
+    // this one may have put it last, where the password asks first).
+    let text = without_line(text);
     let mut out = Vec::new();
     let mut put = false;
     for l in text.lines() {
-        if !put && l.trim_start().starts_with("auth") {
+        // Before the first auth line, or the include that holds them
+        // (Debian's and Ubuntu's sudo and polkit-1 have none of their own).
+        let l2 = l.trim_start();
+        if !put && (l2.starts_with("auth") || l2.starts_with("@include common-auth") || l2.starts_with("-auth")) {
             out.push(line.to_owned());
             put = true;
         }
@@ -401,7 +423,7 @@ fn install(args: &[String]) -> Result<(), String> {
     for m in ["yunet.onnx", "sface.onnx"] {
         copy(&models.join(m), &format!("{MODELS}/{m}"), 0o644)?;
     }
-    copy(&pam, PAM_MODULE, 0o755)?;
+    copy(&pam, &pam_module()?, 0o755)?;
     write(UNIT_FILE, UNIT)?;
     write(ACTIVATION_FILE, ACTIVATION)?;
     write(POLICY_FILE, POLICY)?;
@@ -425,7 +447,11 @@ fn uninstall() -> Result<(), String> {
         }
     }
     let _ = olo_system::systemd::start_stop("olo-faced.service", false);
-    for f in [UNIT_FILE, ACTIVATION_FILE, POLICY_FILE, PAM_MODULE, INSTALLED] {
+    let module = pam_module().unwrap_or_default();
+    for f in [UNIT_FILE, ACTIVATION_FILE, POLICY_FILE, module.as_str(), INSTALLED] {
+        if f.is_empty() {
+            continue;
+        }
         match std::fs::remove_file(f) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(format!("{f}: {e}")),
             _ => {}
@@ -479,6 +505,23 @@ fn tracing_subscriber_init() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_pam_module_goes_where_this_systems_pam_looks() {
+        let tree = |dir: &str| {
+            let root = Path::new("/var/tmp").join(format!("olo-faced-pam-{}-{}", std::process::id(), dir.replace('/', "-")));
+            std::fs::create_dir_all(root.join(dir)).unwrap();
+            std::fs::write(root.join(dir).join("pam_unix.so"), b"").unwrap();
+            root
+        };
+        // Fedora, Debian and Ubuntu, Arch.
+        for dir in ["usr/lib64/security".to_owned(), format!("usr/lib/{}/security", super::MULTIARCH), "usr/lib/security".to_owned()] {
+            let root = tree(&dir);
+            assert_eq!(super::pam_module_in(&root), Some(root.join(&dir).join("pam_olo_face.so")));
+            std::fs::remove_dir_all(&root).unwrap();
+        }
+        assert_eq!(super::pam_module_in(Path::new("/nonexistent")), None);
+    }
+
     use super::*;
 
     #[test]
@@ -488,5 +531,12 @@ mod tests {
         assert_eq!(with.lines().nth(1), Some(PAM_LINE));
         assert_eq!(with_line(&with, PAM_LINE), with);
         assert_eq!(without_line(&with), sudo);
+        // Debian's and Ubuntu's: no auth line of its own, only the include,
+        // and an install that had put the line last, after it.
+        let debian = "#%PAM-1.0\nsession    required   pam_limits.so\n@include common-auth\n@include common-account\n";
+        let with = with_line(debian, PAM_LINE);
+        assert_eq!(with.lines().nth(2), Some(PAM_LINE));
+        assert_eq!(with_line(&(debian.to_owned() + PAM_LINE + "\n"), PAM_LINE), with);
+        assert_eq!(without_line(&with), debian);
     }
 }

@@ -48,15 +48,20 @@ struct Link {
 }
 
 /// Where olo-faced, the PAM module and the models are: beside this
-/// program, or in the tree it was built in (`share/olo/build-dir`).
+/// program, or in the tree it was built in (`share/olo/build-dir`). A
+/// package puts the module in `lib/olo` beside `bin` instead, keeping
+/// libraries out of `/usr/bin`.
 fn sources() -> Option<(PathBuf, PathBuf, PathBuf)> {
     let exe = std::env::current_exe().ok()?;
     let exe = PathBuf::from(exe.to_string_lossy().trim_end_matches(" (deleted)"));
     let here = exe.parent()?.to_path_buf();
     let built = std::fs::read_to_string(here.join("../share/olo/build-dir")).ok().map(|s| PathBuf::from(s.trim()));
-    let dir = [Some(here), built].into_iter().flatten().find(|d| d.join("olo-faced").is_file() && d.join("libpam_olo_face.so").is_file())?;
+    let (dir, pam) = [Some(here), built].into_iter().flatten().find_map(|d| {
+        let pam = [d.join("libpam_olo_face.so"), d.join("../lib/olo/libpam_olo_face.so")].into_iter().find(|p| p.is_file())?;
+        d.join("olo-faced").is_file().then_some((d, pam))
+    })?;
     let models = olo_xdg::data_dirs().iter().map(|d| d.join("face")).chain(dir.ancestors().nth(2).map(|repo| repo.join("data/face"))).find(|m| m.join("sface.onnx").is_file())?;
-    Some((dir.join("olo-faced"), models, dir.join("libpam_olo_face.so")))
+    Some((dir.join("olo-faced"), models, pam))
 }
 
 /// `olo-faced ARGS` as root, through polkit (its first line of output
