@@ -13,6 +13,298 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 08:49 UTC, 2026-12-12: P0: Token Pool never passes a request through unpooled while it has accounts (request 187, first part)
+
+- Ben, 12:02 AM: agents showed "out of quota" while the pool had plenty;
+  stopping and starting the agent cured it. Ben, 12:08 AM: "the pool
+  should never tunnel silently it should always use the pool".
+- The cause: while the pool was still opening its accounts (at its
+  start, and in a successor after an update), and on a connection left
+  open when the last account was turned off or the provider was paused,
+  the proxy tunnelled the client straight to the provider with the
+  client's own sign-in. That bypassed the rule that tells Claude Code
+  and Codex there is quota left until the last account is spent, so the
+  harness saw one account's real limit. ShiftUp's lead met the same two
+  minutes after the host was updated.
+- The proxy now opens TLS for every recognised client and decides for
+  each request (`crates/pool/src/intercept.rs`, `Shared::route` in
+  `gateway.rs`). While the accounts open or a sign-in is being saved, a
+  request waits up to 10 seconds and then gets a 503 with `retry-after:
+  2`; a failed open answers at once with the store's reason; a provider
+  with local accounts and none usable answers 503 naming what to do. A
+  client's own sign-in passes only when the pool is off, the client is
+  paused, or the provider has no account on this pool, and a direct
+  Codex socket is closed before its next turn once the pool is back.
+- After updating to the release with this, stop and start any Claude
+  Code or Codex agent that shows a limit menu: a connection the old pool
+  tunnelled cannot be taken back.
+- Still to come under 187: refusing a program the pool does not
+  recognise, a notice in the pool's Activity for every request that
+  passes direct, and the usage report.
+- Checked: builder-22 reproduced all four ways on main, then the new
+  tests in a child process with tunnels blocked (start, handover, last
+  account off, failed open, no local account, off and on again), each on
+  both providers, and real Claude Code and Codex against a scratch pool
+  with made-up accounts. My own run: test-changed 182 fast and 32 live;
+  the routing tests; my forced failure (an unopened store treated as "no
+  accounts") failed the start, handover and failed-open cases; clippy. I
+  read the whole commit.
+
+### 08:49 UTC, 2026-12-12: An update downloads 30% less, and the wallpapers only when they change (request 186, items 1 and 2)
+
+- Ben, 11:58 PM: "for the release size thing, let's just do items 1+2
+  from the pin".
+- **Wallpapers once.** Each release gave all 1,355 entries of the
+  wallpaper archive the time it was staged, so its checksum changed
+  every release and every update fetched 1,591 MiB of pictures again.
+  `tools/pack-wallpapers.sh` now gives the archive the time of the last
+  commit under `data/wallpapers`, so an unchanged set packs to the same
+  bytes and the updater skips it. A release from a shallow checkout, or
+  one with no history for the pictures, is refused in one line before
+  anything is built (`tools/publish-release.sh`, step 1). The first
+  update with this change downloads the wallpapers once more.
+- **A 128 MiB window.** The main archive is compressed with `zstd -19
+  --long=27`: 569 MB where it was 809 MB (29.7% smaller), 117 s to pack
+  where it was 73 s, and 122 MiB peak to unpack. The updater's reader
+  allows exactly this window; one of 256 MiB is refused.
+- Items 3 to 7 of the report are not done.
+- Checked: builder-15 packed the pictures in the release container in
+  both checkout layouts to identical bytes, and its forced failures (no
+  fixed time; the checksum skip off; a window of 28). The test compares
+  tar streams, so the suite needs no `zstd` command: the release guest's
+  `zstd` 1.5.7 fails against its 1.6.0 library, noted under Later.
+  test-changed 15 library tests and one CLI test; clippy clean. I read
+  the three commits.
+
+### 08:49 UTC, 2026-12-12: An agent's job without a terminal runs on through an Armada update (NOTTY-HANDOVER)
+
+- An agent's `oa job run --no-tty` job ended each time the host's daemon
+  was updated: `oa job wait` said "ended as the daemon was updated", and
+  the job had to be run again. This cost the pull request watch and long
+  suites every release.
+- The cause: Linux ties a child's parent-death signal to the thread that
+  started it. The job's init was started on a worker thread, which went
+  away as the daemon replaced itself, so the kernel ended the job.
+- The init now starts on the daemon's main thread. Its PID and start
+  time go into the handover plan with the job's id; the next build
+  checks the saved job and that it is its direct child before it
+  restores the agent's socket rights. The job keeps its log, process
+  group, slot and lock, a cancel asked before the update is carried out
+  after it, and its real exit is waited for. Where either build lacks
+  the handover, the update still says it ended the job.
+- Only a person's `--no-tty` job outlives a daemon stop or crash; the
+  skill and HACKING say so.
+- Checked: builder-18's five tests through a real exec with forced
+  failures (open waits, the log, holds and socket checks; a queued
+  start, a cancel, the daemon's death, a stale child, a cancel saved
+  before the exec); test-changed 493 passed; 13 `whose_asks` and 14
+  `holds` tests; clippy on three packages. I read the commit whole and
+  the later range-diff.
+
+### 08:49 UTC, 2026-12-12: Three more tests wait for what they check, not for the clock (CLOCK3)
+
+- Three tests failed on a busy host: the daemon's test that a project's
+  own slot rations only its own jobs (`apps/armadad/tests/holds.rs`),
+  Glance's test of a provider's result (`crates/kit/src/glance.rs`) and
+  the screen pane's test that a dropped stream ends its three threads
+  (`crates/screen-pane/src/stream.rs`).
+- The slot test keeps the first job in its place until the other
+  project's job has ended and the second job is seen queued. The Glance
+  test is woken by the provider's callback and the file watch. The
+  stream test waits for all three thread names before it drops the
+  stream and for none after, and both ends of its socket share one hang
+  guard.
+- Why one `/proc` scan missed a live worker thread is not explained; the
+  test no longer depends on a single scan.
+- Checked: builder-20's three forced failures; test-changed 444 passed,
+  28 ignored; clippy clean on the daemon's tests. I read both commits.
+
+### 08:49 UTC, 2026-12-12: The background keeper's and the secrets' tests no longer wait on the clock (P2-BACKGROUND-WAITS)
+
+- The system crate's tests of the background keeper
+  (`crates/system/src/background.rs`) and of the secrets store judged a
+  starting guard and a contended lock by real time, so a busy host could
+  fail them.
+- `Guard::look` and `Guard::replace` now take the clock from their
+  caller, and `lock_once_free` takes its pause; the keeper passes
+  `Instant::now` and a 50 ms sleep, so the product behaves as before.
+  The test gates the starter with a channel, supplies the ready byte
+  itself and moves its own clock to the `READY_WITHIN` boundary. The
+  secrets tests have one named 75-second hang guard.
+- Checked: builder-19's four forced failures each fail and pass again;
+  my own addition, that a guard which became ready is not expired at its
+  start-up deadline, fails with `coming` left set. test-changed: 198
+  passed, 42 ignored; clippy clean. I read both commits.
+
+### 08:49 UTC, 2026-12-12: The fullscreen and SSH probe tests wait for their results, not for the clock (CLOCK2)
+
+- Two more tests that failed on a busy host:
+  `crates/app_server/tests/fullscreen_clear.rs` gave Wayland round trips
+  100 ms to 5 s each, and Armada's host probe test in
+  `apps/armada/src/host_setup.rs` had no guard on its shell.
+- The fullscreen tests now have one named 75-second hang guard;
+  `pump_until` waits on the Wayland descriptor for a callback, a global
+  or a configure, and every caller's own deadline is gone. The 20 ms
+  pause between window requests and 30 ms between screenshots stay,
+  because a window list or a painted frame can be the same across a
+  change. The probe's shell and its output pipe are guarded together for
+  75 seconds in tests; `PROBE_WAIT` in the product is still 20 seconds.
+- Checked: builder-20 held one request for 350 ms and the old test
+  failed on it; three repeats pass on each commit, and holding the
+  probe's shell for 21 seconds fails with "the probe held past its
+  wait". 328 app_server and 297 Armada tests pass. I read both commits.
+
+### 08:49 UTC, 2026-12-12: A release on kept caches no longer loses its host programs (RELEASE-CACHE)
+
+- The fifth run of release v2026.12.12 failed in its build with six
+  files not found: the host programs that four build scripts compile for
+  musl and hand over with `include_bytes!`. The caches were kept from
+  the run before, and the commit had changed.
+- The cause, confirmed by Jato's lead on Jato 0.22.41: on a partial
+  restore Jato left out a build script's `OUT_DIR` file when its bytes
+  matched a compiler output it had to rebuild, while Cargo still counted
+  the script as fresh. Jato 0.22.42 fixes it.
+- On our side the four scripts (`apps/pool`, `crates/armadad-carried`,
+  `crates/diskbackup-host`, `crates/rex-link-carried`) now share
+  `tools/carried.rs`: a nested build's failure stops the script, the
+  file is checked to be there and not empty before its path is
+  published, and a `cargo:rerun-if-changed` on it makes Cargo run the
+  script again when it is gone. That line stays until Jato 0.22.42 has
+  been in use for a while.
+- `tools/dev/carried-build-check` builds a small two-target case,
+  removes and empties the outputs and checks each is rebuilt; the
+  pre-push checks run it when any of the four scripts,
+  `tools/carried.rs` or the check itself changes.
+  `tools/publish-release.sh` prints both caches' budgets and sizes at
+  its end, pass or fail.
+- Checked: builder-23's check caught stale, missing and empty outputs on
+  the old scripts, and 36 stand-in cases pass. I read every line of both
+  parts. Not yet proven by a whole release on kept caches: the next one
+  is that test.
+
+### 08:49 UTC, 2026-12-12: `stay-home` and Preview's tests keep their files in private folders (TESTS-TMPDIR)
+
+- `tools/dev/stay-home` made its folders by name in the shared
+  `/var/tmp`, and Preview's tests wrote fixed names there
+  (`olo-preview-test-PID` and others). Agents on one host share an
+  account, so two runs could meet in one folder or remove each other's.
+- `stay-home` now makes one private folder per test program under
+  `TMPDIR` (falling back to `/var/tmp`), holds signals over making and
+  removing it so a stop can't leave one behind, and prints a failing
+  program's log. It refuses, before any build, a `TMPDIR` whose path is
+  longer than 56 bytes, since the kit's sockets must fit in 107 with the
+  runner's 15 and the instance tests' 36. Preview's tests in seven files
+  use `tempfile::tempdir()`.
+- The survey of the rest of the tree is queued as one item in ten
+  groups, under "Not started".
+- Checked: builder-18's self-test rejects a 57-byte path counted in
+  bytes and fails when the count is changed to characters; Preview's 36
+  tests pass with the run at exactly 56 bytes and nothing written
+  outside. I read both versions of the change and compared Preview's
+  source changes between them line for line.
+
+### 06:02 UTC, 2026-12-12: test-changed runs a workspace of its own by its own manifest (TEST-CHANGED-OUTSIDE)
+
+- `tools/dev/test-changed` ran nothing for the Vault series: one changed
+  file under `tools/armada-elevation`, a workspace of its own, put `-p
+  olo-armada-elevation` into the main workspace's commands, and Cargo
+  refused both before any test ran.
+- The tool now groups changed packages and their live tests by the
+  workspace that declares them, passes `--manifest-path` for a separate
+  workspace, and goes on with the others when one fails. Its summary
+  names failures and untried tests by workspace. `--self-test` checks
+  the commands on a made-up tree and builds nothing.
+- Checked: builder-22's self-test failed on the old tool with both wrong
+  commands. I read the change and compared its package lookup with
+  `cargo metadata` over every manifest in the tree: all 153 main
+  packages, the elevation helper and its group plugin in their own
+  workspace, none skipped. Then I used it for the stack's own run.
+
+### 06:02 UTC, 2026-12-12: The Vault sheet keeps its buttons in view in short tiles (P2-VAULT-SHEET)
+
+- In Agent Screens, a refused Vault fill with a long reason pushed
+  Cancel and Type It past the bottom of the page in a quarter tile, a
+  horizontal half and a horizontal third.
+- The sheet is now held to the room beside or below the screen (440
+  points wide beside it, leaving at least 48 points of the screen). Its
+  title and buttons stay in place and its menus and the reply scroll
+  between them. When the screen answers, the sheet scrolls to the
+  result.
+- Checked: builder-19's test presses all three buttons in each of the
+  three short tiles and closes the sheet with Cancel; I read the change
+  and looked at the pictures at 1280 x 800 and 2560 x 1600, before and
+  after. Seen and left: in a horizontal half the screen's heading is cut
+  to "Review not…" while the sheet is open.
+
+### 06:02 UTC, 2026-12-12: A checked Vault fill finds Chrome's fields by the name the screen shows (FILL2)
+
+- ShiftUp's QA sign-in still failed after the first fix: a checked fill
+  into Chrome said "no field named …" for fields whose name Agent
+  Screens plainly showed. Chrome can give an email field an empty
+  accessibility name, the title of an icon in its label, or a tooltip,
+  while the screen's tree shows the placeholder. The fill's helper
+  compared a different name from the one the tree prints.
+- The helper now reads the placeholder and the label as the tree does,
+  counts an editor once, and takes an editable text input with a
+  datalist as a field although Chrome calls it a combo box. It goes by
+  the HTML type and the explicit ARIA role for both.
+- When a name search misses and the focused editor has another name, the
+  refusal offers that name for the next try. The name stays out of the
+  screen's history and the audit log, the refusal never contains the
+  value, and two fields of one name are still refused, even when one has
+  the keyboard.
+- Checked: builder-16's red runs (the old code took an explicit combo
+  box for a text input, and matched "Envelope Account address" where the
+  tree shows "Account address"), then live in headless Chrome on a
+  scratch daemon: the five failing cases each got the whole made-up
+  value, the offered name worked on retry, ten role cases passed, and a
+  popup and a stale pin were refused with nothing typed. I read both
+  commits whole and ran the changed packages' tests.
+- Two test follow-ups: a Chrome fill test that times out now prints
+  every window with its focus and size and the last 20 lines of the
+  session's and Chrome's logs, and the tests refuse a `TMPDIR` too long
+  for Chrome's 107-byte socket path before a screen starts (a 113-byte
+  path made Chrome exit with no window, which read as seven timeouts).
+  My own live run of the seven Chrome cases on the stacked commits: 7
+  passed.
+
+### 04:27 UTC, 2026-12-12: The Vault runs in an account of its own, and sharing is per item (requests 171, 172)
+
+- A project's Vault was kept in the agents' own account, so any agent
+  could read the files that held every password and key. Set Up now
+  makes a second account, `olo-agent-armada-vault`, and a service in it
+  that holds the items, their audit records and the SSH keys' signing.
+  The daemon reaches it over a socket only the daemon's account may
+  open; an agent's account can read neither the socket's files nor the
+  store.
+- On a host set up before this, the Vault tab offers Set Up…. The daemon
+  moves the old Vault once the service answers: it checks each moved
+  item against a receipt, erases the old rows, truncates the WAL and
+  removes the old key. The tab shows progress and a restart resumes the
+  move. A host where nobody runs Set Up keeps its old Vault and works as
+  before.
+- Sharing decides what agents get (172): a project's agents list and use
+  only the items a person shared with the project, and a share can end
+  at a chosen time. People use unshared items and change sharing. Reads,
+  fills into Agent Screens and SSH signatures all check it, and the
+  daemon's audit rows no longer carry a private item's title.
+- The tab offers Update… when the service's build differs from the
+  daemon's, and Install Again… when the service doesn't answer. Removing
+  Armada with its account also removes the Vault service, its account
+  and its data, and the removal dialog says in each case whether the
+  Vault's passwords and keys are deleted or stay.
+- Known limits, both in HACKING: the move doesn't repack the database
+  (that blocked event writers for 2 GiB of history), so pages freed
+  earlier can still hold old ciphertext, readable only with the removed
+  key; and each Armada update changes the daemon's build, so an
+  administrator approves a separate Vault update until the host updater
+  does both.
+- Checked: builder-22's tests in three packages and its Fedora 44 guest
+  test; I read the series three times (seven and then seven more points
+  fixed), 42 pictures in light and dark at 1x, 1.5x and 2x, and ran the
+  changed packages' tests and the guest test myself on the rebased
+  series.
+
 ### 06:39 UTC, 2026-12-12: Two leads can keep messaging each other (request 182)
 
 - Ben, 2026-12-11 8:08 PM, asked for the rule that stops messages
@@ -16492,15 +16784,108 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Not started (highest priority first)
 
-- **An agent's `--no-tty` job ends when Armada is updated.** A job on a
-  terminal is handed to the next build; one without a terminal is not,
-  and `oa job wait` says "ended as the daemon was updated", exit 1.
-  Start these from the daemon's main thread, as terminals are, so the
-  death signal stays armed for a real stop and the job can be handed
-  over. On handover verify the direct child and its start time, and
-  restore its agent, process group, cancellation, slot and lock. Test an
-  update, a real daemon death, a cancel and the job's socket rights.
-  Assessed by builder-18 with JOBFOLLOW (2026-12-12).
+- **P1: an agent stopped and started during a project pause keeps the
+  state `drained`** (another project's lead, 2026-12-12 08:21 UTC,
+  daemon v2026.12.12.2). `oa tree pause` at 07:54 with one agent on
+  Claude Code's limit menu; `oa stop` and `oa start` of it at 08:03; it
+  works, but `oa list` and `oa agent show` still say `drained` and "last
+  said" still shows its turn from before. The others went back to
+  working after `oa tree restore`. With it: `oa status-note` answering
+  "state=idle" for a Codex agent in the middle of a turn, and a status
+  note left saying idle after an update. builder-18, plan first.
+- **CLOCK4: three more tests that can fail on a busy host** (2026-12-12;
+  builder-20). Glance's provider test looks for "no extra callback" by
+  waiting 300 and 400 ms (`crates/kit/src/glance.rs`);
+  `engine::tests::a_runs_removed_sockets_are_made_again_and_cut_off_past_their_bound`
+  can fail with DirectoryNotEmpty when the watcher remakes a socket
+  during the recursive removal (`crates/armada-core/src/engine.rs`); and
+  the racing Armada test below.
+- **Dates and times in one kit road (P2-DATES-ONE-ROAD)**: the two
+  entries below about `when::ahead` and the clock choice, as one item.
+  builder-16, plan first.
+- **The release suite's prepared guest has a `zstd` command that cannot
+  run** (2026-12-12, image `fedora44-release-e895b1d790473e5c`): zstd
+  1.5.7 with libzstd 1.6.0, so every call exits 1 with "incorrect
+  library version". Nothing in the suite calls it today. When the image
+  is next made, upgrade `zstd` with the list and have the machine's
+  preparation run `zstd --version` once. Check the install-check
+  container too, which runs `zstd -dc` after a `dnf install`.
+- **The Vault sheet's two buttons are not aligned in Russian**
+  (builder-23, 2026-12-12): the focused-field check's button starts 2 pt
+  left of Cancel in the quarter tile and the untiled window, and the
+  layout check reports control-edges at 1×, 1.5× and 2×. English passes
+  every tile.
+- **A Preferences test writes `locale.conf`** (found with pull request
+  #18, 2026-12-12): the ignored test `lint::ui_lint_settings_index`, run
+  alone in a fresh private HOME, writes `XDG_CONFIG_HOME/locale.conf`.
+  Find whether the test or the pane it opens writes it, and whether a
+  person opening the pane gets the same write.
+- **1Password's unlock is answered by Approve Without Asking (request
+  169, Ben's choice of 12:46 AM Dec 12: "Unlock Only").** builder-19's
+  evidence in a test machine (signed 1Password 8.12.48, no account): its
+  three polkit requests already come up in Olo's own Authenticate
+  dialog, each `auth_self`: `com.1password.1Password.unlock`,
+  `.authorizeCLI`, `.authorizeSshAgent`. With Approve Without Asking on,
+  Olo answers `unlock` alone for the session user without the dialog,
+  with a quiet notification for each grant; the command line and SSH
+  requests, administrator requests and anything uncertain keep the
+  dialog. polkit names no caller, so any program running as the person
+  can raise the same request: the plan must say what is checked.
+  1Password asking for its account password after each restart is its
+  own rule. After P2-ACTIVATE-SECOND-LAUNCH (builder-19).
+- **An app already running comes forward when the person opens it again
+  (P2-ACTIVATE-SECOND-LAUNCH, found under request 169).** 1Password's
+  window stayed behind DeskCalc when launched again: seven
+  `xdg_activation_v1.activate` calls, seven "activation request ignored
+  (no recent input)" (`crates/app_server/src/state.rs`). Deskbar's
+  application menu, the palette and `olo-open` issue no token for an
+  ordinary third-party entry. builder-19 has it, plan first.
+- **Tests that make their folders in the shared `/var/tmp` (surveyed
+  2026-12-12).** Agents share one account, and a test that makes
+  `/var/tmp/NAME-PID` can collide with another agent's (each agent has
+  its own PID numbers) or remove a folder it doesn't own. The survey at
+  `f9d4ee1e5` found 441 such places in 69 packages and 98 files in
+  `tools/dev`; Preview's and `stay-home` are done. Each test should make
+  a folder of its own with `tempfile` under `TMPDIR`, falling back to
+  `/var/tmp`, never `/tmp`. Keep every explicit override
+  (`OLO_ARMADAD_TEST_TMPDIR`, `OLO_REX_TEST_DIR`, `OLO_TEST_ROOT`), keep
+  on-disk scratch where a test needs xattrs, sparse files, hard links or
+  a second filesystem, and leave room for Unix sockets (107 bytes; the
+  Armada daemon's roots need 59 and 81). Don't touch a path that is the
+  test's data: a guest's `/var/tmp`, the TMPDIR repair's simulated
+  files, sample output. One item per group, each with `stay-home` run on
+  its packages before and after:
+  1. Armada: `olo-armada`, `olo-armadad`, `olo-armada-core`,
+     `olo-armada-proto`, `olo-armada-pty` (27 places).
+  2. The Token Pool and secrets: `olo-token-pool`, `olo-pool`,
+     `olo-passwords`, `olo-secrets`, `olo-pam-keyring` (46).
+  3. Rex's link: `olo-rex-link` (63).
+  4. The rest of Rex: `olo-rex`, `olo-rex-client`, `olo-rex-sync` (64).
+     `rex-sync`'s two fixed bench folders are removed recursively: give
+     them one private parent first.
+  5. Screens: `olo-screen-pane`, `olo-screen`, `olo-screen-codec`,
+     `olo-screenshot`, `olo-agent-context` (52).
+  6. Files: `olo-tracker`, `olo-files`, `olo-folder-view`,
+     `olo-archive`, `olo-diskbackup`, `olo-diskbackup-app`,
+     `olo-disk-usage`, `olo-release`, `olo-kache` (49).
+  7. The kits and the session: `olo-kit`, `olo-kit-base`, `olo-xdg`,
+     `olo-protocol`, `app_server`, `olo-session`, `olo-crash`,
+     `olo-greet`, `olo-login` (28). `olo-xdg`'s shared test icon cache
+     is
+     chosen inside product code and needs its own look.
+  8. Doctor and the small system tools: `olo-doctor`, `olo-logs`,
+     `olo-deskbar`, `olo-supervisor`, `olo-kmod`, `olo-bbr3`,
+     `olo-ec-storm`, `olo-fans`, `olo-gpu-memory`, `olo-gpu-pages`,
+     `olo-wifi-heal`, `olo-chime`, `olo-chime-player` (40).
+  9. Apps and media: `olo-video`, `olo-airplay`, `olo-notifications`,
+     `olo-chrome`, `olo-phone`, `olo-mail`, `olo-mail-app`,
+     `olo-calendar`, `olo-fastmail`, `olo-terminal`, `olo-preferences`,
+     `olo-viewer`, `olo-images`, `olo-fakesound`, `olo-todo`,
+     `olo-palm`, `olo-watch`, `olo-appimage` (66).
+  10. `tools/dev`: the 15 tools that make scratch, logs or output
+      folders first, then the six that name the test desktop or a
+      shared work area. Keep each tool's isolation checks and opt-in
+      paths.
 - **A reset date's month is English in every language.** Armada's
   Fleet turns a provider's reset deadline into local time with the
   kit's `when::ahead`, which formats the month and day with `%b %-d`.
@@ -16513,53 +16898,6 @@ something nobody here has is in "Blocked", with what it waits for.
   design size, its least width, its drawing and the page's allowance.
   Check Russian and German at 1×, 1.5× and 2×. Found in WORDS-3's
   pictures (2026-12-12).
-- **P1, FILL2: the Vault's guarded fill still refuses in Chrome on a
-  headless Agent Screen** (another project's lead, 2026-12-12 03:06 UTC,
-  on v2026.12.11.2). `oa screen fill SCREEN ITEM password --window N
-  --role TextInput --name "Your work email"` answers "No shown editable
-  field matches. Confirmed characters: 0." while `olo-screen click` with
-  the same role and name finds the field and plain typing works. The
-  field is an email input named by its placeholder, inside a label that
-  wraps an icon. Reproduced so far: the same refusal where the input
-  also has a title (Chrome gives the title as the AT-SPI name) or a
-  datalist (Chrome gives a combo box). In work.
-- **P1, RELEASE-CACHE: a release run right after another fails to
-  build** (2026-12-12 03:04 UTC, release v2026.12.12's second run). The
-  run used the kept disk's Jato caches as the first run left them (the
-  suite's at 57 of 70 GiB, the release's at 61 of 60 GiB). Many results
-  were "evicted for cache capacity", and in both builds the nested musl
-  builds of the carried host programs failed ("failed to run custom
-  build command for aws-lc-sys v0.46.0"), so `include_bytes!` of
-  olo-diskbackup-host, olo-rex-link and olo-pool-host found no file. The
-  same commit built clean 50 minutes earlier, and a third run with the
-  caches emptied (`--from-nothing`) went on. To do: reproduce with a
-  small `JATO_MAX_SIZE`; find whether eviction left a result that
-  restores without its files (then it is Jato's, with the reproduction)
-  or whether a carried build script goes on after its nested build
-  failed. Either way the three build scripts fail with their nested
-  build's own error, never leave an `env!` path with no file.
-- **RELEASE-SIZE: an update fetches the wallpapers only when they
-  changed, and the main download is 30% smaller** (Ben, 2026-12-12,
-  request 186, about the release size report of request 179: "for the
-  release size thing, let's just do items 1+2 from the pin"; builder-15,
-  plan first). Two commits. (1) WALLPAPERS-ONCE: `tools/release.sh`
-  copies the wallpapers into a stage folder and packs them with no fixed
-  time, so each release's archive (1,591 MB) has a new SHA-256 although
-  no picture changed, and the updater, which skips a part whose checksum
-  it has, fetches it every time. Show that cause first; then give every
-  entry a time that changes only when the pictures do, add a check that
-  two packs of the same pictures are the same bytes, and show on
-  temporary folders that an update with an unchanged checksum fetches
-  nothing for that part. The first release with the fix fetches them
-  once more: say so in its notes. (2) ZSTD-LONG27: pack the main archive
-  with `zstd -19 --long=27` (measured: 771 to 542 MB). Every reader of
-  that archive is checked to accept a 128 MB window (the updater's zstd,
-  the installer, `upgrade.rs`, `host-upgrade`, the release image, the
-  publish script's checks), and the oldest release a person may still
-  run is checked from its tag's code; if any released updater would
-  refuse it, that is Ben's decision. Items 3 to 7 of the report are not
-  wanted. The item never publishes, signs or updates anything: tests and
-  temporary folders only.
 - **`tools/dev/upgrade-check` picks processes by display name and config
   folder** (found with LINT-EARLY, 2026-12-12). Its `nudge()` chooses
   processes the way `tsession stop` did and signals them with `os.kill`:
@@ -16567,11 +16905,6 @@ something nobody here has is in "Blocked", with what it waits for.
   `tsession env` by splitting each line at "=", so a value that had to
   be quoted (a folder with a space) keeps its quotes: read it with
   shlex.
-- **`tools/dev/stay-home` makes its folders under /var/tmp**
-  (2026-12-12). `mkdtemp(dir="/var/tmp")` at two places, and some
-  folders stay behind. Armada tells agents to use `$TMPDIR` and never
-  /var/tmp. Use `TMPDIR` where it is set and on disk, and say so in the
-  tool's header.
 - **Armada's Activity shows the daemon's own lines in English in every
   language** (found in German pictures, 2026-12-12): "dana changed
   studio from Claude Code (claude-sonnet-5-5) to Pi (CLI default)",
@@ -16639,6 +16972,44 @@ something nobody here has is in "Blocked", with what it waits for.
   the proxy; each Olo app's fields; the agents' query and verbs. All 13
   catalogs each stage; pictures light and dark at 1x, 1.5x and 2x in
   every tile.
+- **Port forwarding: a host's app in your own browser** (Ben,
+  2026-12-12, request 188: "i want to make it so lead agents have the
+  ability to setup a port forward to a user/client desktop e.g. if i
+  want to be able to try out an app that's running on the armada host in
+  my local browser"; the plan approved at 08:30 UTC: "port forward plan
+  looks good, please approve and add to feature list to build"). A
+  project's lead asks with `oa port forward TREE PORT --to PERSON`; the
+  person sees it in Activity under Wants You with the host, project,
+  job, address, end time and risk, and chooses Decline or Allow and
+  Open; only their own app then opens a free port on its 127.0.0.1 and
+  their browser at it. Status gets a fifth view, Ports, beside Jobs:
+  each forward's job, host port, local port, who asked, state and end,
+  with Open in Browser, Copy Address and Stop, and Forward Port… to
+  start one with no agent; the status line counts what is open. Decided
+  as the pin's table says: the lead alone asks (also for a job of an
+  agent below it, never a read-only fork); each person approves each
+  forward on their own computer, and nothing an agent sends can open a
+  listener; only a job that declared a web preview (`--preview PORT`) on
+  the host's 127.0.0.1, its listener checked as that job's before
+  asking, at approval and at each new connection (a server started in a
+  terminal stays out; the Token Pool's ports, SSH and Armada's own are
+  refused); HTTP and same-origin WebSockets with no cookies or
+  authorization relayed (so an app that signs in can't be tried in this
+  first release); a free local port on 127.0.0.1, never the network;
+  ends after 30 minutes, at Stop, when the app disconnects, at an
+  update, or when the lead or the job ends, and never comes back by
+  itself. The lead is told each outcome once, and `oa port list` and `oa
+  port stop` are its own. The whole plan, its checks before release and
+  its eight pictures are design-1's `Port-forwarding.md` on the pin
+  "Port forwarding: a host's app in your own browser" (SHA-256 starts
+  7ef72b525382; the lead keeps a copy and reads it before a builder
+  starts). Stages: a person opens a job's preview themselves (the
+  preview declaration, the listener check, a PORT stream on both
+  transports, the Ports view, the HTTP checks); a lead asks (the CLI,
+  the Activity ask, the grant tied to the approving app, the outcomes);
+  several people, updates and older peers. All 13 catalogs each stage;
+  pictures light and dark; nothing in a test listens on a port of the
+  host that isn't the test's own.
 - **The retired reviewers' tools go** (Ben, 2026-12-07: "don't worry
   about any codex reviews -- actually remove that from the olo
   workflow/rules and instead just make the rule that the lead agent
