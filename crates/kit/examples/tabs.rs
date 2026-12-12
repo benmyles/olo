@@ -1,7 +1,9 @@
 //! The kit's tab strip (`widgets::TabStrip`): along the top and down the
 //! side, with two groups in the look's group colours
 //! (`Palette::group_colors`), tabs in none, the chosen one open onto the
-//! content, in its group's colour where it has one (`TABS_PLAIN=1`: not). Click a tab to choose it, × or the middle button to close it
+//! content. TABS_PLAIN=1 turns off the tint. TABS_GREY=mid or equal
+//! shows a grey group on a darker grey or the same grey.
+//! Click a tab to choose it, × or the middle button to close it
 //! (it comes back), + for another. And a tab view (`widgets::TabView`)
 //! in the same look, with more tabs than fit at their ease; and one with
 //! counts (`TabView::badges`) of one figure, two and "99+", in amber and in
@@ -20,6 +22,8 @@ struct Tabs {
     added: usize,
     page: usize,
     counted: usize,
+    grey: Option<u8>,
+    tint: bool,
 }
 
 #[derive(Clone)]
@@ -30,6 +34,10 @@ enum Msg {
 }
 
 impl Tabs {
+    fn ground(&self) -> olo_interface::Hsla {
+        style::c(if self.grey.is_some() { [96, 96, 96, 255] } else { theme::palette().terminal.background })
+    }
+
     fn strip(&self, id: &str, cx: &mut Cx<Self>) -> TabStrip {
         let p = theme::palette();
         let icon: olo_kit::widgets::strip::PaintFn = Rc::new(|g, b| {
@@ -44,12 +52,10 @@ impl Tabs {
             .enumerate()
             .map(|(i, (t, group))| StripTab { label: (*t).into(), icon: Some(icon.clone()), group: *group, unread: (i == 1).then_some(None), ..Default::default() })
             .collect();
-        let groups = vec![StripGroup { name: "olo".into(), color: style::c(p.group_color(0).fill) }, StripGroup { name: "shiftup".into(), color: style::c(p.group_color(5).fill) }];
-        let (fill, ink) = (style::c(p.terminal.background), style::c(p.terminal.foreground));
-        // (The chosen tab of a group in its colour, as Terminal has it;
-        // TABS_PLAIN=1: in the content's alone.)
-        let tint = std::env::var_os("TABS_PLAIN").is_none();
-        TabStrip::new(id.to_owned(), tabs, self.active).groups(groups).content(fill, ink).tint_chosen(tint).on_action(cx.msg_with(|a: &StripAction| Msg::Act(*a)))
+        let color = self.grey.map(|v| [v, v, v, 255]).unwrap_or(p.group_color(0).fill);
+        let groups = vec![StripGroup { name: "olo".into(), color: style::c(color) }, StripGroup { name: "shiftup".into(), color: style::c(p.group_color(5).fill) }];
+        let ink = if self.grey.is_some() { [226, 226, 226, 255] } else { p.terminal.foreground };
+        TabStrip::new(id.to_owned(), tabs, self.active).groups(groups).content(self.ground(), style::c(ink)).tint_chosen(self.tint).on_action(cx.msg_with(|a: &StripAction| Msg::Act(*a)))
     }
 }
 
@@ -100,7 +106,7 @@ impl View for Tabs {
 
     fn body(&mut self, cx: &mut Cx<Self>) -> Element {
         let p = theme::palette();
-        let ground = style::c(p.terminal.background);
+        let ground = self.ground();
         let top = self.strip("tabs-top", cx);
         let side = self.strip("tabs-side", cx).side();
         div()
@@ -146,6 +152,12 @@ fn main() {
             added: 0,
             page: 3,
             counted: 1,
+            grey: match std::env::var("TABS_GREY").as_deref() {
+                Ok("mid") => Some(171),
+                Ok("equal") => Some(96),
+                _ => None,
+            },
+            tint: std::env::var("TABS_PLAIN").as_deref() != Ok("1"),
         });
     });
 }
