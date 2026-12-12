@@ -25,6 +25,8 @@ pub(crate) mod access;
 mod auto_answer;
 #[path = "activity.rs"]
 pub mod activity;
+#[path = "codex_choice.rs"]
+mod codex_choice;
 #[path = "codex_effort.rs"]
 mod codex_effort;
 #[path = "codex_wait.rs"]
@@ -478,6 +480,7 @@ struct RunMarks {
     /// ([`deliver::PERSON_TYPING`]).
     person_typed_at: Option<Instant>,
     codex_wait: codex_wait::WaitPicker,
+    codex_question: Option<codex_choice::Standing>,
     /// What the typed road typed, until it is taken or kept again.
     typed: Option<deliver::Typed>,
     /// How many lines the typed road has claimed this run ([`deliver::Typed`]): one that read
@@ -572,6 +575,7 @@ impl RunMarks {
             idle_since: None,
             person_typed_at: None,
             codex_wait: codex_wait::WaitPicker::default(),
+            codex_question: None,
             typed: None,
             typings: 0,
             hook_silent: false,
@@ -2355,6 +2359,9 @@ impl ArmadaEngine {
                             }
                         } else {
                             box_first_seen.remove(&key);
+                        }
+                        if stored.manifest.cli == CliKind::Codex {
+                            eng.observe_codex_question(&sess, &bottom, &mut next_state, &stored.state);
                         }
                         // (A question it asks by its tool, in the words and answers its hook gave:
                         // whole, where the screen shows what fits.)
@@ -4800,7 +4807,9 @@ impl ArmadaEngine {
                         return Err(("stale_question_id".into(), format!("question `{question_id}` is no longer active on `{handle}`")));
                     }
                 };
-                if let Some(sess) = self.ptys.get(&tree_id, &handle) {
+                if ag.manifest.cli == CliKind::Codex && !is_queued {
+                    self.answer_codex(&ag, &question_id, &answer).map_err(|why| ("not_answered".to_owned(), why.to_owned()))?;
+                } else if let Some(sess) = self.ptys.get(&tree_id, &handle) {
                     if is_queued {
                         // Open Codex's queued question overlay first via Shift+Left before typing the answer!
                         let _ = sess.write_input(b"\x1b[1;2D".to_vec());
@@ -4808,8 +4817,14 @@ impl ArmadaEngine {
                     }
                     let _ = self.submit(&sess, &answer, None);
                 }
-                ag.state = AgentState::Working;
-                self.db.save_agent(&mut ag).map_err(dbe)?;
+                // A digit can open the next list before this request returns.
+                ag = self.db.update_agent_if(&tree_id, &handle, |current| {
+                    if !matches!(&current.state, AgentState::WaitingQuestion(q) | AgentState::QueuedQuestion(q) if q.question_id == question_id) {
+                        return false;
+                    }
+                    current.state = AgentState::Working;
+                    true
+                }).map_err(dbe)?.0;
                 // (Who answered and what they answered, kept in the payload for Activity's
                 // preview pane while the list row stays concise.)
                 let by = self.acting(caller)?;
@@ -7316,6 +7331,7 @@ impl ArmadaEngine {
             allow_token_pool: stored.manifest.policy.allow_token_pool,
             own_server: stored.manifest.cli == CliKind::Codex,
             codex_update_check_disabled: stored.manifest.cli == CliKind::Codex,
+            codex_default_keys: codex_picker_keys == Some(true),
             hook_secs: if stored.manifest.cli == CliKind::Claude && no_hooks.is_none() { hooks::CLAUDE_PERMISSION_HOOK_SECS } else { 0 },
             brings: brings.clone().map(Box::new),
             codex_hooks: codex_hooked,

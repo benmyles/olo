@@ -740,7 +740,9 @@ fn codex_picker_keys_in(
     if matches!(account, CodexAccount::Unreadable(_))
         || account.table().is_some_and(rebinds)
         || !profile_keys_are_default
-        || codex_own_keys(&manifest.flags).iter().any(|key| key.starts_with("profiles") || key.starts_with("tui") || key == "project_root_markers")
+        || codex_own_keys(&manifest.flags).iter().map(String::as_str)
+            .chain(manifest.flags.iter().take_while(|flag| *flag != "--").filter_map(|flag| flag.strip_prefix("-c=")?.split_once('=').map(|(name, _)| name.trim())))
+            .any(|key| key.starts_with("profiles") || key.starts_with("tui") || key == "project_root_markers")
         || manifest.flags.iter().take_while(|flag| *flag != "--").any(|flag| flag.starts_with("-C") || flag == "--cd" || flag.starts_with("--cd=") || flag == "--remote" || flag.starts_with("--remote="))
         || !file_allows(system_config)
     {
@@ -2754,6 +2756,9 @@ mod tests {
                 fs::read_to_string(path)
             }));
             assert_eq!(opened, [codex_home.join("config.toml"), system.clone(), local.clone()]);
+            manifest.flags.push(r#"-c=tui.keymap.list.accept=["2"]"#.into());
+            assert!(!codex_picker_keys_in(&manifest, &store.codex, None, &system, |path| fs::read_to_string(path)));
+            manifest.flags.clear();
         }
     }
 

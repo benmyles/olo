@@ -92,6 +92,10 @@ while True:
     if mode == "hold-draft" and key == b"2":
         fcntl.ioctl(0, termios.TIOCNXCL)
     keys.write(key)
+    if mode in ("confirm", "replace") and key == b"\x1b[B":
+        menu = Path("menu").read_text().replace("› 1.", "  1.").replace("  2.", "› 2.")
+        draw(menu if mode == "confirm" else menu.replace("Fullscreen", "Something else"))
+        continue
     if mode == "offer" and key == b"\x1b":
         mode = "prompt"
         prompt()
@@ -202,6 +206,21 @@ impl CodexWaitPty {
         let reply = ask(&self.eng, &CallerContext::operator(), Request::AgentList { tree_id: Some("site".into()), tag: None, include_screens: false });
         let Some(ResponseData::Agents(agents)) = reply.data else { panic!("expected the agent: {:?}", reply.error) };
         agents.into_iter().find(|agent| agent.handle == "builder").unwrap()
+    }
+
+    fn question(&self, mode: &str) -> String {
+        self.draw(mode);
+        until("Codex asked its question", HANG_GUARD_SECS, &|| matches!(self.state(), AgentState::WaitingQuestion(_) | AgentState::QueuedQuestion(_)));
+        match self.state() {
+            AgentState::WaitingQuestion(q) | AgentState::QueuedQuestion(q) => q.question_id,
+            state => panic!("{state:?}"),
+        }
+    }
+
+    fn answer(&self, question_id: &str, answer: &str) -> RpcReply {
+        ask(&self.eng, &agent_caller(&self.eng, "site", "lead"), Request::AnswerQuestion {
+            tree_id: "site".into(), handle: "builder".into(), question_id: question_id.into(), answer: answer.into(),
+        })
     }
 
     fn count(&self) -> u64 {
@@ -748,4 +767,47 @@ fn codex_faster_model_leaves_the_composer_after_a_persons_key() {
     assert_eq!(rig.keys(), b"2\x1b[C");
     assert_eq!(std::fs::read(rig.dir.join("work/composer")).unwrap(), b"2");
     assert_eq!(rig.count(), 0);
+}
+
+// Codex 0.177.1, tui/src/chatwidget/skills.rs and tui_mode_picker.rs.
+const SKILLS: &str = "  Skills\n  Choose an action\n\n› 1. List skills\n  2. Enable/Disable Skills\n\n  enter select · esc back";
+const MODE: &str = "  TUI mode for next launch\n\n› 1. Scrollback (current)\n  2. Fullscreen\n\n  Restart to apply. Launch overrides still apply.\n  enter select · esc back";
+
+#[test]
+fn a_lead_answers_the_visible_codex_list_and_leaves_the_next_one_alone() {
+    let rig = CodexWaitPty::new(CliKind::Codex, false, SKILLS, false);
+    let id = rig.question("menu");
+    assert!(!rig.answer(&id, "3").ok);
+    std::fs::write(rig.dir.join("work/menu"), SKILLS.replace("Enable/Disable Skills", "Other skills")).unwrap();
+    rig.draw("menu");
+    until("the second list", HANG_GUARD_SECS, &|| rig.visible(|s| s.contains("Other skills")));
+    assert!(!rig.answer(&id, "2").ok);
+    rig.wait_for_redraw_check();
+    let AgentState::WaitingQuestion(next) = rig.state() else { panic!("{:?}", rig.state()) };
+    assert_ne!(next.question_id, id);
+    let result = rig.answer(&next.question_id, "2");
+    assert!(result.ok, "{result:?}");
+    assert_eq!(rig.all_queued_bytes(), b"2");
+}
+
+#[test]
+fn a_codex_confirmation_needs_the_mark_on_the_same_choice_after_the_move() {
+    for (mode, keys) in [("confirm", &b"\x1b[B\r"[..]), ("replace", &b"\x1b[B"[..])] {
+        let rig = CodexWaitPty::new(CliKind::Codex, false, MODE, false);
+        let id = rig.question(mode);
+        let result = rig.answer(&id, "Fullscreen");
+        assert_eq!(result.ok, mode == "confirm", "{result:?}");
+        assert_eq!(rig.all_queued_bytes(), keys);
+    }
+}
+
+#[test]
+fn codex_declines_an_unproved_shortcut_even_if_the_keymap_file_was_removed() {
+    let rig = CodexWaitPty::new(CliKind::Codex, false, SKILLS, true);
+    let id = rig.question("menu");
+    std::fs::remove_file(rig.dir.join("codex/config.toml")).unwrap();
+    let result = rig.answer(&id, "2");
+    assert!(!result.ok && result.error.is_some(), "{result:?}");
+    assert!(matches!(rig.state(), AgentState::WaitingQuestion(q) if q.question_id == id));
+    assert!(rig.all_queued_bytes().is_empty());
 }
