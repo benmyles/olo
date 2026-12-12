@@ -53,6 +53,8 @@ struct Saved {
     /// The chat list put away (View ▸ Hide Chat List).
     #[serde(default)]
     list_hidden: bool,
+    #[serde(default)]
+    drafts: Vec<(Thread, String, Vec<attachments::SavedFile>)>,
 }
 
 /// What a file panel's choice is for.
@@ -1644,13 +1646,26 @@ impl Tg {
         }
     }
 
-    fn saved(&self) -> Saved {
+    fn saved(&self, cx: &Cx<Self>) -> Saved {
+        let mut drafts = Vec::new();
+        let mut keep = |thread, text: &str, files: &[conv::Staged]| {
+            if !text.is_empty() || !files.is_empty() {
+                drafts.push((thread, text.to_owned(), files.iter().map(attachments::SavedFile::save).collect()));
+            }
+        };
+        for (&thread, (text, files)) in &self.drafts {
+            keep(thread, text, files);
+        }
+        if let Some(c) = &self.conv {
+            keep((c.chat, c.topic), self.field.read(cx).text(), &c.files);
+        }
         Saved {
             chat: self.conv.as_ref().map(|c| c.chat),
             topic: self.conv.as_ref().and_then(|c| c.topic),
             folder: self.view.folder,
             list_width: Some(self.side.width()),
             list_hidden: self.side.collapsed(),
+            drafts,
         }
     }
 }
@@ -1679,8 +1694,8 @@ impl View for Tg {
         cx.invalidate();
     }
 
-    fn save_state(&mut self, _: &mut Cx<Self>) -> Option<String> {
-        serde_json::to_string(&self.saved()).ok()
+    fn save_state(&mut self, cx: &mut Cx<Self>) -> Option<String> {
+        serde_json::to_string(&self.saved(cx)).ok()
     }
 
     fn body(&mut self, cx: &mut Cx<Self>) -> Element {
@@ -2267,7 +2282,22 @@ fn main() {
 }
 
 impl Tg {
-    fn new(backend: Backend, restored: Saved, cx: &mut Cx<Self>) -> Tg {
+    fn new(backend: Backend, mut restored: Saved, cx: &mut Cx<Self>) -> Tg {
+        let mut next_attachment = 0;
+        let root = olo_tg::account::dir();
+        let mut drafts = HashMap::new();
+        for (thread, text, files) in std::mem::take(&mut restored.drafts) {
+            let files = files
+                .into_iter()
+                .filter_map(|f| f.restore(&root))
+                .map(|mut f| {
+                    next_attachment += 1;
+                    f.id = next_attachment;
+                    f
+                })
+                .collect();
+            drafts.insert(thread, (text, files));
+        }
         let proxy = olo_kit::proxy();
         let search = search_field(cx, "Search");
         let field = text_field(cx, |f| f.multiline(true).font_size(bubble::TEXT).name("Message").hint("Message").window_handles_paste());
@@ -2318,7 +2348,7 @@ impl Tg {
             voice_ended: HashMap::new(),
             voice_to: HashMap::new(),
             focused: true,
-            drafts: HashMap::new(),
+            drafts,
             kept: Vec::new(),
             banner: Notice::default(),
             searched: String::new(),
@@ -2340,7 +2370,7 @@ impl Tg {
             composer_rect: Bounds::default(),
             thumbs: HashMap::new(),
             next_square: 0,
-            next_attachment: 0,
+            next_attachment,
             draft_generation: 0,
         }
     }

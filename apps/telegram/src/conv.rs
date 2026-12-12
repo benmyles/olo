@@ -46,14 +46,14 @@ const FLASH: Duration = Duration::from_millis(1200);
 #[derive(Clone)]
 pub struct Staged {
     pub id: usize,
-    pub owner: Option<Arc<tempfile::TempDir>>,
+    pub owner: Option<Arc<tempfile::TempPath>>,
     pub path: PathBuf,
     pub kind: olo_kit::files::Kind,
     pub size: u64,
 }
 
 impl Staged {
-    pub fn new(path: PathBuf, size: u64, owner: Option<Arc<tempfile::TempDir>>) -> Staged {
+    pub fn new(path: PathBuf, size: u64, owner: Option<Arc<tempfile::TempPath>>) -> Staged {
         let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let kind = olo_kit::files::kind_for_name(&name, false, 0);
         Staged { id: 0, path, kind, size, owner }

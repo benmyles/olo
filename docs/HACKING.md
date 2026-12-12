@@ -32715,9 +32715,10 @@ A Telegram client of Olo's own: MTProto in process through grammers
   1 MiB limit each. Telegram checks PNG, JPEG, WebP and GIF data up to
   16 MiB against the offered format and decodes it on a worker. The
   image must fit 8192 pixels per side and 16,777,216 pixels in all.
-  Each pasted picture gets a private folder and a name chosen by
-  Telegram. The draft and the pending upload hold the folder until
-  neither needs the file.
+  Telegram gives each pasted picture a unique name in its private
+  cache. The draft and pending upload keep the file until both finish.
+  On reload, the kit hands over each draft's text and file names.
+  Telegram deletes only the copies it made for pasted pictures.
 
   Each chat and topic keeps its own draft in this window. Telegram
   saves the main chat's text to the server when you leave the chat.

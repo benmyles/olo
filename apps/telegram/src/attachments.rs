@@ -2,7 +2,7 @@
 //! and decodes pictures before the composer sees them.
 use std::{
     io::{self, Cursor, Write},
-    os::unix::{ffi::OsStringExt, fs::OpenOptionsExt},
+    os::unix::ffi::{OsStrExt, OsStringExt},
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -14,12 +14,8 @@ use crate::conv::Staged;
 
 const LIST_LIMIT: usize = 1024 * 1024;
 const IMAGE_LIMIT: usize = 16 * 1024 * 1024;
-const PICTURES: [(&str, ImageFormat, &str); 4] = [
-    ("image/png", ImageFormat::Png, "Picture.png"),
-    ("image/jpeg", ImageFormat::Jpeg, "Picture.jpg"),
-    ("image/webp", ImageFormat::WebP, "Picture.webp"),
-    ("image/gif", ImageFormat::Gif, "Picture.gif"),
-];
+const PICTURES: [(&str, ImageFormat, &str); 4] =
+    [("image/png", ImageFormat::Png, ".png"), ("image/jpeg", ImageFormat::Jpeg, ".jpg"), ("image/webp", ImageFormat::WebP, ".webp"), ("image/gif", ImageFormat::Gif, ".gif")];
 
 pub enum Paste {
     Files(Vec<Staged>),
@@ -47,10 +43,10 @@ pub fn choose(types: &[String]) -> Vec<(&'static str, usize)> {
 
 pub fn prepare(data: Vec<(&str, Option<Vec<u8>>)>) -> io::Result<Paste> {
     for (mime, bytes) in data {
-        if let Some((_, format, name)) = PICTURES.iter().find(|p| p.0 == mime) {
+        if let Some((_, format, suffix)) = PICTURES.iter().find(|p| p.0 == mime) {
             let bytes = bytes.ok_or(io::ErrorKind::InvalidData)?;
             let dir = olo_tg::account::private_dir()?;
-            return picture(&dir, &bytes, *format, name).map(|file| Paste::Files(vec![file]));
+            return picture(&dir, &bytes, *format, suffix).map(|file| Paste::Files(vec![file]));
         }
         let Some(bytes) = bytes else { continue };
         if FILES.contains(&mime) {
@@ -113,7 +109,7 @@ pub fn outgoing(staged: Vec<Staged>, mut message: olo_tg::Outgoing) -> olo_tg::O
     message
 }
 
-fn picture(root: &Path, bytes: &[u8], format: ImageFormat, name: &str) -> io::Result<Staged> {
+fn picture(root: &Path, bytes: &[u8], format: ImageFormat, suffix: &str) -> io::Result<Staged> {
     let invalid = |_| io::Error::from(io::ErrorKind::InvalidData);
     if bytes.len() > IMAGE_LIMIT || image::guess_format(bytes).map_err(invalid)? != format {
         return Err(io::ErrorKind::InvalidData.into());
@@ -129,10 +125,43 @@ fn picture(root: &Path, bytes: &[u8], format: ImageFormat, name: &str) -> io::Re
     limits.max_alloc = Some(128 * 1024 * 1024);
     reader.limits(limits);
     reader.decode().map_err(invalid)?;
-    let dir = tempfile::Builder::new().prefix("paste-").tempdir_in(root)?;
-    let path = dir.path().join(name);
-    std::fs::OpenOptions::new().create_new(true).write(true).mode(0o600).open(&path)?.write_all(bytes)?;
-    Ok(Staged::new(path, bytes.len() as u64, Some(Arc::new(dir))))
+    let mut file = tempfile::Builder::new().prefix("Picture-").rand_bytes(16).suffix(suffix).tempfile_in(root)?;
+    file.write_all(bytes)?;
+    let owner = file.into_temp_path();
+    Ok(Staged::new(owner.to_path_buf(), bytes.len() as u64, Some(Arc::new(owner))))
+}
+
+/// Only Telegram's own pasted pictures transfer cleanup responsibility
+/// across a reload. An attached local file always belongs to its sender.
+#[derive(serde::Serialize, serde::Deserialize)]
+pub enum SavedFile {
+    Local(Vec<u8>, u64),
+    Picture(String, u64),
+}
+
+impl SavedFile {
+    pub fn save(file: &Staged) -> Self {
+        if file.pasted() {
+            Self::Picture(file.path.file_name().unwrap_or_default().to_string_lossy().into_owned(), file.size)
+        } else {
+            Self::Local(file.path.as_os_str().as_bytes().to_vec(), file.size)
+        }
+    }
+
+    pub fn restore(self, root: &Path) -> Option<Staged> {
+        match self {
+            Self::Local(path, size) => Some(Staged::new(std::ffi::OsString::from_vec(path).into(), size, None)),
+            Self::Picture(name, size) => {
+                let (key, ext) = name.strip_prefix("Picture-")?.split_once('.')?;
+                if key.len() != 16 || !key.bytes().all(|c| c.is_ascii_alphanumeric()) || !PICTURES.iter().any(|p| p.2.strip_prefix('.') == Some(ext)) {
+                    return None;
+                }
+                let path = root.join(name);
+                let owner = tempfile::TempPath::try_from_path(path.clone()).ok()?;
+                Some(Staged::new(path, size, Some(Arc::new(owner))))
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -162,16 +191,19 @@ mod tests {
         let mut data = Cursor::new(Vec::new());
         image::DynamicImage::new_rgb8(2, 3).write_to(&mut data, ImageFormat::Png).unwrap();
         let bytes = data.into_inner();
-        assert!(picture(dir.path(), &bytes, ImageFormat::Jpeg, "Picture.jpg").is_err());
-        assert!(picture(dir.path(), &bytes[..33], ImageFormat::Png, "Picture.png").is_err());
+        assert!(picture(dir.path(), &bytes, ImageFormat::Jpeg, ".jpg").is_err());
+        assert!(picture(dir.path(), &bytes[..33], ImageFormat::Png, ".png").is_err());
         let mut wide = Cursor::new(Vec::new());
         image::DynamicImage::new_rgb8(8193, 1).write_to(&mut wide, ImageFormat::Png).unwrap();
-        assert!(picture(dir.path(), wide.get_ref(), ImageFormat::Png, "Picture.png").is_err());
+        assert!(picture(dir.path(), wide.get_ref(), ImageFormat::Png, ".png").is_err());
         assert_eq!(dir.path().read_dir().unwrap().count(), 0);
-        let file = picture(dir.path(), &bytes, ImageFormat::Png, "Picture.png").unwrap();
+        let file = picture(dir.path(), &bytes, ImageFormat::Png, ".png").unwrap();
         let path = file.path.clone();
         assert_eq!(path.metadata().unwrap().permissions().mode() & 0o777, 0o600);
-        let pending = outgoing(vec![file], Default::default());
+        let saved = SavedFile::save(&file);
+        Arc::try_unwrap(file.owner.unwrap()).unwrap().keep().unwrap();
+        let restored = saved.restore(dir.path()).unwrap();
+        let pending = outgoing(vec![restored], Default::default());
         assert_eq!(std::fs::read(&pending.files[0]).unwrap(), bytes);
         drop(pending);
         assert!(!path.exists());
