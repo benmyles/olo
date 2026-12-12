@@ -13,6 +13,30 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 02:52 UTC, 2026-12-12: Codex's picker shortcut no longer leaves a stray 2 in the next draft
+
+- When Codex 0.177.1 offers another model, Armada presses `2` to keep
+  the current one. Codex can close the picker and redraw its empty
+  composer before it has read that key. Armada counted the empty
+  composer as the picker dismissed, and the `2` then landed in the
+  draft, in front of the next message.
+- Armada now asks the terminal whether the key is still waiting to be
+  read (`FIONREAD` on the program's end of the PTY) before it counts an
+  empty composer. While the key is queued, or where the queue can't be
+  read at all, it waits for a new frame, and the same frame can't count
+  later. Messages stay on hold meanwhile. A key from the person still
+  cancels the cleanup, and the one Backspace is used only as before.
+- The PTY test holds the fake Codex at its key read until the watcher
+  has seen the empty redraw, so the race happens every run and not by
+  luck. It checks the stray digit, a PTY that refuses the check, and a
+  Right key from the person that must leave the draft alone.
+- A Token Pool test that could take a five-second timeout for a failed
+  save now waits for the saver's own reply.
+- I read every line and ran the Codex watcher tests, the PTY package
+  (13) and the Token Pool package (164) myself. Known limit, in HACKING:
+  where the terminal's queue can't be read, the hold repeats at each new
+  frame until the person types or the digit shows in the draft.
+
 ### 02:36 UTC, 2026-12-12: Test desktops and the layout lint can run in a private folder
 
 - Agents on one host share an account, and every `tools/dev/tsession`
