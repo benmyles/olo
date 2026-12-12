@@ -481,6 +481,7 @@ struct RunMarks {
     person_typed_at: Option<Instant>,
     codex_wait: codex_wait::WaitPicker,
     codex_question: Option<codex_choice::Standing>,
+    codex_answering: bool,
     codex_approval: Option<String>,
     /// What the typed road typed, until it is taken or kept again.
     typed: Option<deliver::Typed>,
@@ -577,6 +578,7 @@ impl RunMarks {
             person_typed_at: None,
             codex_wait: codex_wait::WaitPicker::default(),
             codex_question: None,
+            codex_answering: false,
             codex_approval: None,
             typed: None,
             typings: 0,
@@ -696,6 +698,8 @@ enum PersonsDialog {
     CodexCommandCenter,
     /// Codex offers to replace the program every project uses.
     CodexUpdateOffer,
+    /// Updates and restarts affect every project using this server.
+    CodexDaemonMenu,
     /// Codex's rate-limit menu after Armada has left the choice to a person.
     CodexRateLimitSwitch,
     /// Claude Code's menu at its account's usage limit, one of whose choices spends the
@@ -717,6 +721,9 @@ impl PersonsDialog {
         if cli == CliKind::Codex {
             if olo_agent_screen::codex_update_offer(screen) {
                 return Some(PersonsDialog::CodexUpdateOffer);
+            }
+            if olo_agent_screen::codex_daemon_menu(screen) {
+                return Some(PersonsDialog::CodexDaemonMenu);
             }
             if olo_agent_screen::codex_open_elsewhere(screen).is_some() {
                 return Some(PersonsDialog::CodexOpenElsewhere);
@@ -744,6 +751,7 @@ impl PersonsDialog {
             AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(olo_armada_proto::FULL_PERMISSIONS_DIALOG) => Some(PersonsDialog::FullPermissions),
             AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(olo_armada_proto::CODEX_OPEN_ELSEWHERE_DIALOG) => Some(PersonsDialog::CodexOpenElsewhere),
             AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(olo_armada_proto::CODEX_HOOKS_REVIEW_DIALOG) => Some(PersonsDialog::CodexHooksReview),
+            AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(olo_armada_proto::CODEX_DAEMON_MENU_DIALOG) => Some(PersonsDialog::CodexDaemonMenu),
             AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(olo_armada_proto::CODEX_UPDATE_OFFER_DIALOG) => Some(PersonsDialog::CodexUpdateOffer),
             AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(olo_armada_proto::CODEX_COMMAND_CENTER_DIALOG) => Some(PersonsDialog::CodexCommandCenter),
             AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(olo_armada_proto::CODEX_RATE_LIMIT_SWITCH_DIALOG) => Some(PersonsDialog::CodexRateLimitSwitch),
@@ -760,6 +768,7 @@ impl PersonsDialog {
             PersonsDialog::FullPermissions => "Claude Code's warning before it runs with Full Permissions".into(),
             PersonsDialog::CodexOpenElsewhere => "Codex's screen saying its conversation is open in another app".into(),
             PersonsDialog::CodexHooksReview => "Codex's review of hooks new or changed".into(),
+            PersonsDialog::CodexDaemonMenu => "Codex’s shared background server menu".into(),
             PersonsDialog::CodexUpdateOffer => "Codex’s offer to update the shared program".into(),
             PersonsDialog::CodexCommandCenter => "Codex's Command Center, whose list of tasks has the keyboard".into(),
             PersonsDialog::CodexRateLimitSwitch => "Codex’s rate-limit menu".into(),
@@ -4819,24 +4828,18 @@ impl ArmadaEngine {
                 let mut ag = self.db.get_agent(&tree_id, &handle).map_err(dbe)?;
                 // A person can send Escape, but a pasted answer followed
                 // by Return would accept the highlighted choice.
-                if ag.manifest.cli == CliKind::Codex && self.persons_dialog(&ag) == Some(PersonsDialog::CodexUpdateOffer) {
-                    return Err(("persons_dialog".into(), "Codex ignores the answer that `oa answer` pastes. Return then accepts the highlighted choice, initially “Update now”. Press Escape in the agent’s terminal to skip the update.".into()));
-                }
-                let is_queued = match &ag.state {
-                    AgentState::WaitingQuestion(q) if q.question_id == question_id => false,
-                    AgentState::QueuedQuestion(q) if q.question_id == question_id => true,
-                    _ => {
-                        return Err(("stale_question_id".into(), format!("question `{question_id}` is no longer active on `{handle}`")));
+                if ag.manifest.cli == CliKind::Codex && let Some(dialog) = self.persons_dialog(&ag) {
+                    if dialog == PersonsDialog::CodexUpdateOffer {
+                        return Err(("persons_dialog".into(), "Codex ignores the answer that `oa answer` pastes. Return then accepts the highlighted choice, initially “Update now”. Press Escape in the agent’s terminal to skip the update.".into()));
                     }
-                };
-                if ag.manifest.cli == CliKind::Codex && !is_queued {
+                    return Err(("persons_dialog".into(), format!("Only a person can answer {}. Choose in the agent’s terminal.", dialog.said())));
+                }
+                if !matches!(&ag.state, AgentState::WaitingQuestion(q) | AgentState::QueuedQuestion(q) if q.question_id == question_id) {
+                    return Err(("stale_question_id".into(), format!("question `{question_id}` is no longer active on `{handle}`")));
+                }
+                if ag.manifest.cli == CliKind::Codex {
                     self.answer_codex(&ag, &question_id, &answer).map_err(|why| ("not_answered".to_owned(), why.to_owned()))?;
                 } else if let Some(sess) = self.ptys.get(&tree_id, &handle) {
-                    if is_queued {
-                        // Open Codex's queued question overlay first via Shift+Left before typing the answer!
-                        let _ = sess.write_input(b"\x1b[1;2D".to_vec());
-                        std::thread::sleep(Duration::from_millis(200));
-                    }
                     let _ = self.submit(&sess, &answer, None);
                 }
                 // A digit can open the next list before this request returns.
@@ -7658,11 +7661,16 @@ impl ArmadaEngine {
         let mut ag = self.db.get_agent(&tree_id, &handle).map_err(dbe)?;
         // Check the live picker even if the previous screen asked for
         // folder trust and the agent wants to decline it.
-        if matches!(caller.principal, olo_armada_proto::Principal::Agent { .. })
-            && ag.manifest.cli == CliKind::Codex
-            && self.persons_dialog(&ag) == Some(PersonsDialog::CodexUpdateOffer)
-        {
-            return Err(("persons_dialog".into(), "Only a person can answer Codex’s update offer. They can press Escape in the agent’s terminal to skip it.".into()));
+        if ag.manifest.cli == CliKind::Codex {
+            match self.persons_dialog(&ag) {
+                Some(PersonsDialog::CodexUpdateOffer) if matches!(caller.principal, olo_armada_proto::Principal::Agent { .. }) => {
+                    return Err(("persons_dialog".into(), "Only a person can answer Codex’s update offer. They can press Escape in the agent’s terminal to skip it.".into()));
+                }
+                Some(PersonsDialog::CodexDaemonMenu) => {
+                    return Err(("persons_dialog".into(), "Only a person can update or restart Codex’s shared server. Choose in the agent’s terminal.".into()));
+                }
+                _ => {}
+            }
         }
         let AgentState::WaitingApproval(ref box_) = ag.state else {
             return Err(("no_approval_pending".into(), format!("`{handle}` is not standing on an approval box")));
@@ -15322,7 +15330,7 @@ for i in range(0, len(args), 2):
         assert!(find_slow_menu_choice(&["Option A".into(), "Option B".into()], true).is_err());
 
         // Codex queued question detected from real Codex chrome and included in on_box()!
-        let (st_q, _) = classify_screen(CliKind::Codex, "Queued follow-up inputs\n1 question (shift+← to answer)", &AgentState::Working);
+        let (st_q, _) = classify_screen(CliKind::Codex, "• Queued follow-up inputs\n  ? 1 question\n    shift+← to answer\n\n› Ask Codex to do anything", &AgentState::Working);
         assert!(matches!(st_q, AgentState::QueuedQuestion(_)));
         assert!(st_q.on_box());
 

@@ -3661,6 +3661,9 @@ Codes texted to this phone aren’t looked for.
 Codex
 Codex
 
+Codex daemon menu
+Codex डेमन मेन्यू
+
 Codex update offer
 Codex अपडेट का प्रस्ताव
 

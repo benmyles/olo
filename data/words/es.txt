@@ -3661,6 +3661,9 @@ No se buscan los códigos que llegan por SMS a este teléfono.
 Codex
 Codex
 
+Codex daemon menu
+Menú del servicio de Codex
+
 Codex update offer
 Actualización de Codex
 

@@ -3640,6 +3640,9 @@ Codes texted to this phone aren’t looked for.
 Codex
 Codex
 
+Codex daemon menu
+Codex デーモンのメニュー
+
 Codex update offer
 Codex の更新確認
 

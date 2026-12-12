@@ -3661,6 +3661,9 @@ Naar codes die per sms op deze telefoon binnenkomen, wordt niet gezocht.
 Codex
 Codex
 
+Codex daemon menu
+Menu van de Codex-daemon
+
 Codex update offer
 Codex-update beschikbaar
 

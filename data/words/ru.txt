@@ -3703,6 +3703,9 @@ Codes texted to this phone aren’t looked for.
 Codex
 Codex
 
+Codex daemon menu
+Меню службы Codex
+
 Codex update offer
 Обновление Codex
 

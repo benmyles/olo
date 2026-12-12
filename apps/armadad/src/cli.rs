@@ -227,7 +227,11 @@ INBOX, MESSAGING & APPROVALS:
   oa reminder give TREE HANDLE ID                Give it again now (once a box it waits on is answered)
   oa approve TREE HANDLE APPROVAL_ID CHOICE [--allow-mode-change] [--reason TEXT]
   oa answer TREE HANDLE QUESTION_ID TEXT|--file PATH
-                                                 Answer standing or queued question
+                                                 Answer a standing or queued question. For a Codex list
+                                                 give the printed number or one exact label. A person
+                                                 answers the shared daemon menu in the terminal.
+                                                 Reject a Codex approval without --reason, then use
+                                                 oa tell to explain why.
   oa slow-menu TREE HANDLE --keep-waiting|--switch-faster
   oa key TREE HANDLE KEY                         Send a named key (enter, esc, shift-left, f2, ctrl-f12...)
   oa hook claude                                 Run by Claude Code's hooks the daemon gives it (not by hand):

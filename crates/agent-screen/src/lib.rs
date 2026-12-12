@@ -1344,6 +1344,32 @@ pub fn codex_update_offer(screen: &str) -> bool {
     picker.starts_with("Updateavailable·") && picker.contains('→') && picker.ends_with("entercontinue·escskip")
 }
 
+/// Codex 0.177.1's shared daemon menu and its two confirmations.
+/// A confirmation can be centred. A quoted menu has the conversation
+/// or the composer below it, in place of the picker's footer.
+pub fn codex_daemon_menu(screen: &str) -> bool {
+    if !screen.contains("Daemon") && !screen.contains("background server?") && !screen.contains("Update daemon") {
+        return false;
+    }
+    let mut rows = screen.lines().rev().map(str::trim).filter(|s| !s.is_empty() && *s != "│");
+    let mut foot = rows.next();
+    if foot.is_some_and(|s| s.ends_with(" · /daemon")) {
+        foot = rows.next();
+    }
+    if foot != Some("enter select · esc back") {
+        return false;
+    }
+    let Some(title) = rows.find(|line| matches!(*line, "Daemon" | "Restart background server?" | "Update daemon and exit Codex?")) else {
+        return false;
+    };
+    let Some((_, menu)) = screen.rsplit_once(title) else { return false };
+    match title {
+        "Daemon" => menu.contains("Running daemon:") || menu.contains("Not connected to the local background server."),
+        "Restart background server?" => menu.contains("Cancel") && menu.contains("Restart"),
+        _ => menu.contains("Cancel") && menu.contains("Update and exit"),
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CodexRateLimitMenu {
     Drawing,
@@ -1575,7 +1601,7 @@ pub fn claude_limit_line(screen: &str) -> Option<String> {
 /// Whether one of Codex's screens that are a person's stands on `screen`: its lock over a
 /// conversation held elsewhere, its review of hooks or its Command Center.
 fn codex_persons_screen(screen: &str) -> bool {
-    codex_open_elsewhere(screen).is_some() || codex_hooks_review(screen).is_some() || codex_command_center(screen) || codex_update_offer(screen) || codex_warnings_open(screen)
+    codex_open_elsewhere(screen).is_some() || codex_hooks_review(screen).is_some() || codex_command_center(screen) || codex_update_offer(screen) || codex_daemon_menu(screen) || codex_warnings_open(screen)
 }
 
 fn codex_warnings_open(screen: &str) -> bool {
@@ -3830,6 +3856,9 @@ pub fn codex_holds(screen: &str, message: &str) -> Option<CodexHolds> {
 /// with its field under them, or one open with the editor's own foot as
 /// the screen's last line.
 pub fn codex_questions(screen: &str) -> Option<CodexQuestions> {
+    if !screen.contains("• Queued follow-up inputs") {
+        return None;
+    }
     let lines: Vec<&str> = screen.lines().map(str::trim_end).collect();
     let head = lines.iter().rposition(|l| *l == "• Queued follow-up inputs")?;
     let under = &lines[head + 1..];

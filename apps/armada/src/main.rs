@@ -9262,6 +9262,7 @@ pub(crate) fn agent_line_in(agent: &AgentView, project_root: Option<&str>) -> (S
         AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(olo_armada_proto::CODEX_HOOKS_REVIEW_DIALOG) => olo_kit::words::tr("Asks to review new hooks").into(),
         // (Where a person's no to its folder left it, its list holding the keyboard; and its
         // offer at the account's limit, a person's, the limit said first.)
+        AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(olo_armada_proto::CODEX_DAEMON_MENU_DIALOG) => olo_kit::words::tr("Codex daemon menu").into(),
         AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(olo_armada_proto::CODEX_UPDATE_OFFER_DIALOG) => olo_kit::words::tr("Codex update offer").into(),
         AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(olo_armada_proto::CODEX_COMMAND_CENTER_DIALOG) => olo_kit::words::tr("Command Center: unlock terminal").into(),
         AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(olo_armada_proto::CODEX_RATE_LIMIT_SWITCH_DIALOG) => olo_kit::words::tr("Account’s limit: asks to switch model").into(),

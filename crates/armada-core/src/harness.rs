@@ -2015,22 +2015,15 @@ pub fn classify_screen(cli: CliKind, screen_text: &str, prev_state: &AgentState)
         return (AgentState::SlowResponseMenu { options, raised_at: now_ms() }, compacted);
     }
 
-    // 6. Codex mid-turn queued question (matches real Codex TUI chrome: "Queued follow-up inputs",
-    // "1 question", "shift+← to answer", etc.).
-    if cli == CliKind::Codex
-        && (lower.contains("queued follow-up inputs")
-            || lower.contains("shift+← to answer")
-            || lower.contains("shift+left to answer")
-            || lower.contains("queued question")
-            || (lower.contains("question") && lower.contains("shift+←"))
-            || (lower.contains("queued:") && lower.contains('?')))
-    {
-        let prompt = tail_summary(screen_text, 6);
+    // The queue also shows messages. Only Codex's count and key above
+    // the composer or its open question editor establish a question.
+    if cli == CliKind::Codex && let Some(asked) = olo_agent_screen::codex_questions(screen_text) {
+        let prompt = asked.describe();
         let qid = match prev_state {
-            AgentState::QueuedQuestion(prev) => prev.question_id.clone(),
+            AgentState::QueuedQuestion(prev) if prev.prompt == prompt => prev.question_id.clone(),
             _ => new_id(),
         };
-        return (AgentState::QueuedQuestion(QuestionBox { question_id: qid, prompt, options: extract_numbered_options(screen_text), queued: true, raised_at: now_ms(), dialog: None }), compacted);
+        return (AgentState::QueuedQuestion(QuestionBox { question_id: qid, prompt, options: Vec::new(), queued: true, raised_at: now_ms(), dialog: None }), compacted);
     }
 
     // 6b. Claude Code's warning before it runs with no permission checks (an agent given
@@ -2067,6 +2060,12 @@ pub fn classify_screen(cli: CliKind, screen_text: &str, prev_state: &AgentState)
                 olo_agent_screen::codex_update_offer(screen_text).then(|| (
                     olo_armada_proto::CODEX_UPDATE_OFFER_DIALOG,
                     "Codex offers to update the program shared by all projects. A person can press Escape in the agent’s terminal to skip it.".to_owned(),
+                ))
+            })
+            .or_else(|| {
+                olo_agent_screen::codex_daemon_menu(screen_text).then(|| (
+                    olo_armada_proto::CODEX_DAEMON_MENU_DIALOG,
+                    "Codex asks whether to update or restart the background server shared by all projects. A person can choose in the agent’s terminal.".to_owned(),
                 ))
             })
             .or_else(|| {

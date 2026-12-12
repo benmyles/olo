@@ -77,16 +77,23 @@ fn contents(screen: &str) -> String {
 
 impl ArmadaEngine {
     pub(super) fn observe_codex_question(&self, sess: &PtySession, screen: &str, state: &mut AgentState, previous: &AgentState) {
-        let AgentState::WaitingQuestion(q) = state else { return };
+        let (AgentState::WaitingQuestion(q) | AgentState::QueuedQuestion(q)) = state else { return };
         if q.dialog.is_some() {
             return;
         }
-        let list = block(screen);
-        q.options = list.map(crate::harness::extract_numbered_options).unwrap_or_default();
-        let body = list.map(contents).unwrap_or_default();
+        let body = if q.queued {
+            if let Some(open) = editor(screen).filter(|s| !s.trim_start().starts_with("? ")) {
+                q.options = crate::harness::extract_numbered_options(open);
+            }
+            queued_contents(screen).unwrap_or_default()
+        } else {
+            let list = block(screen);
+            q.options = list.map(crate::harness::extract_numbered_options).unwrap_or_default();
+            list.map(contents).unwrap_or_default()
+        };
         self.with_run(&(sess.tree_id.clone(), sess.handle.clone()), |run| {
             if let Some(old) = &run.codex_question
-                && matches!(previous, AgentState::WaitingQuestion(prev) if prev.question_id == old.id)
+                && matches!(previous, AgentState::WaitingQuestion(prev) | AgentState::QueuedQuestion(prev) if prev.question_id == old.id)
                 && old.terminal == sess.pty_id && old.contents == body
             {
                 q.question_id.clone_from(&old.id);
@@ -123,7 +130,12 @@ impl ArmadaEngine {
         if PersonsDialog::on_screen(CliKind::Codex, &input.text).is_some() {
             return Err("Codex needs a person at the terminal. Answer there.");
         }
-        let body = contents(block(&input.text).ok_or(UNCLEAR)?);
+        let queued = matches!(ag.state, AgentState::QueuedQuestion(_));
+        let body = if queued {
+            queued_contents(&input.text).ok_or(CHANGED)?
+        } else {
+            contents(block(&input.text).ok_or(UNCLEAR)?)
+        };
         let run_key = (m.tree_id.clone(), m.handle.clone());
         self.with_run(&run_key, |run| {
             let Some(q) = &mut run.codex_question else {
@@ -138,21 +150,129 @@ impl ArmadaEngine {
             if q.contents != body {
                 return Err("The Codex list changed. Check the choices in the agent's terminal.");
             }
-            if q.taken {
+            if q.taken || run.codex_answering {
                 return Err("Armada already took an answer to this question. Check the agent's terminal.");
             }
             q.taken = true;
+            run.codex_answering = true;
             Ok(())
         })?;
-        let result = choose(&sess, input, answer.trim());
-        if result.is_err() {
-            self.with_run(&run_key, |run| {
-                if let Some(q) = &mut run.codex_question && q.id == id {
-                    q.taken = false;
-                }
-            });
-        }
+        let result = if queued { answer_queue(&sess, input, answer.trim()) } else { choose(&sess, input, answer.trim()) };
+        self.with_run(&run_key, |run| {
+            run.codex_answering = false;
+            if result.is_err() && let Some(q) = &mut run.codex_question && q.id == id {
+                q.taken = false;
+            }
+        });
         result
+    }
+}
+
+/// Start below messages listed above the question. The shared reader
+/// checks the queue heading and the editor's own footer before this.
+fn editor(screen: &str) -> Option<&str> {
+    // The heading can itself occur in a queued message. Only a line
+    // of its own at the left margin begins a queue.
+    const HEAD: &str = "\n• Queued follow-up inputs\n";
+    let mut below = screen.rsplit_once(HEAD).map(|(_, rest)| rest).or_else(|| screen.strip_prefix(&HEAD[1..]))?;
+    while let Some((row, rest)) = below.split_once('\n') {
+        if !row.trim().is_empty() && !row.starts_with("  ↳") && !row.starts_with("    ") {
+            return Some(below.trim_end());
+        }
+        below = rest;
+    }
+    None
+}
+
+fn queued_contents(screen: &str) -> Option<String> {
+    let asked = olo_agent_screen::codex_questions(screen)?;
+    if asked.open.is_some() {
+        Some(contents(editor(screen)?))
+    } else {
+        // The countdown beside the question count changes each second.
+        Some(asked.describe())
+    }
+}
+
+fn answer_queue(sess: &PtySession, mut input: InputScreen, answer: &str) -> Result<(), &'static str> {
+    let asked = olo_agent_screen::codex_questions(&input.text).ok_or(CHANGED)?;
+    let deadline = Instant::now() + CODEX_CHOICE_REDRAW;
+    let (tx, events) = std::sync::mpsc::channel();
+    sess.subscribe(tx);
+    let redraw = |before: &InputScreen| {
+        let left = deadline.checked_duration_since(Instant::now()).ok_or(CHANGED)?;
+        events.recv_timeout(left).map_err(|_| "Codex didn't redraw its question. Check the agent's terminal.")?;
+        let now = sess.input_screen().ok_or(CHANGED)?;
+        if now.stamp.human_input != before.stamp.human_input {
+            return Err(CHANGED);
+        }
+        Ok(now)
+    };
+    if asked.open.is_none() {
+        if !matches!(asked.key.as_deref(), Some("shift+←" | "⇧←")) {
+            return Err("Codex shows another key for its queue. Answer in the agent's terminal.");
+        }
+        let mut open = key("left", "");
+        open.shift = true;
+        if !sess.write_seen_key(&open, input.stamp).unwrap_or(false) {
+            return Err(CHANGED);
+        }
+        loop {
+            let now = redraw(&input)?;
+            let next = olo_agent_screen::codex_questions(&now.text).ok_or(CHANGED)?;
+            if next.waiting != asked.waiting {
+                return Err(CHANGED);
+            }
+            if next.open.is_some() {
+                input = now;
+                break;
+            }
+        }
+    }
+    let open = olo_agent_screen::codex_questions(&input.text).ok_or(CHANGED)?;
+    let body = editor(&input.text).ok_or(CHANGED)?;
+    if !body.lines().rev().take(2).any(|line| line.trim_start().starts_with("enter submit")) {
+        return Err(UNCLEAR);
+    }
+    if body.lines().any(|line| line.starts_with("  › ")) {
+        let list = List::rows(body, true)?;
+        let target = list.row(answer)?;
+        // The last shortcut opens Other. While editing it, a digit
+        // goes into that field instead of choosing a numbered answer.
+        let other = list.labels.len() - 1;
+        if !matches!(list.labels[other], "Other" | "Other (write an answer)") || target == other || list.marked == other || target >= 9 {
+            return Err("Codex needs a written answer or shows only part of the choices. Answer in the agent's terminal.");
+        }
+        let digit = (target + 1).to_string();
+        return press(sess, &input, &digit, &digit);
+    }
+
+    // The composer must own the keyboard both before the paste and
+    // after it. Never submit a replaced question or a person's draft.
+    const FIELD: &str = "  Type your answer";
+    let Some((2, row)) = input.cursor else { return Err(UNCLEAR) };
+    if input.text.lines().nth(usize::from(row)) != Some(FIELD)
+        || !body.contains("\n\n  Type your answer\n\n  enter submit")
+        || !sess.input_modes().2 || answer.is_empty() || answer.chars().any(char::is_control)
+    {
+        return Err("Codex doesn't show an empty text field for this answer. Answer in the agent's terminal.");
+    }
+    let expected = body.replace(FIELD, &format!("  {answer}"));
+    if !sess.paste_seen(answer, input.stamp).unwrap_or(false) {
+        return Err(CHANGED);
+    }
+    loop {
+        let now = redraw(&input)?;
+        let current = editor(&now.text).ok_or(CHANGED)?;
+        if current == body {
+            continue;
+        }
+        if current != expected || !matches!(now.cursor, Some((x, y)) if y == row && x > 2)
+            || olo_agent_screen::codex_questions(&now.text).as_ref() != Some(&open)
+        {
+            return Err(CHANGED);
+        }
+        return press(sess, &now, "enter", "");
     }
 }
 
@@ -164,7 +284,10 @@ struct List<'a> {
 
 impl<'a> List<'a> {
     fn read(screen: &'a str) -> Result<Self, &'static str> {
-        let screen = block(screen).ok_or(UNCLEAR)?;
+        Self::rows(block(screen).ok_or(UNCLEAR)?, false)
+    }
+
+    fn rows(screen: &'a str, queued: bool) -> Result<Self, &'static str> {
         let mut labels = Vec::new();
         let mut mark = None;
         let mut footer = "";
@@ -192,7 +315,7 @@ impl<'a> List<'a> {
         let marked = mark.ok_or(UNCLEAR)?;
         // Codex 0.177.1. A new footer leaves the list for a person.
         // Search and text editors can take the same digits as input.
-        let standard = matches!(footer,
+        let standard = queued || matches!(footer,
             "enter select · esc back" | "enter open · esc back" | "enter toggle · esc back"
             | "enter details · esc back" | "enter details · space set default · esc back"
             | "tab / ↑ ↓ move · enter select · esc close"

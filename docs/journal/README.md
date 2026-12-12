@@ -40,6 +40,11 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *12:11* — The German Activity tab used to show “gpt…” next to “Fehlgeschlagen · 502”. The row now shows gpt-5.4-codex and 502. Its tip gives the weekday and the full status. The Time and Account headings line up with their rows at fractional scales.
 
 ![Model names in a short Token Pool window](2026-12-12/121130-model-names-in-a-short-token-pool-window.png)
+### Armada names the shared Codex daemon menu
+
+*12:50* — The row tells a person where Codex is waiting. Only a person in the agent's terminal can choose to update or restart the shared server.
+
+![Armada names the shared Codex daemon menu](2026-12-12/125024-armada-names-the-shared-codex-daemon-menu.png)
 
 ### Armada names the Codex update offer
 

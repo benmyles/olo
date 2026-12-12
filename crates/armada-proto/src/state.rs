@@ -40,6 +40,8 @@ pub const CODEX_HOOKS_REVIEW_DIALOG: &str = "codex_hooks_review";
 pub const CODEX_COMMAND_CENTER_DIALOG: &str = "codex_command_center";
 /// Codex offers to update the shared CLI. A person can skip it with Escape.
 pub const CODEX_UPDATE_OFFER_DIALOG: &str = "codex_update_offer";
+/// Codex can update or restart the background server shared by all projects.
+pub const CODEX_DAEMON_MENU_DIALOG: &str = "codex_daemon_menu";
 /// The question's `dialog` when Armada leaves Codex's rate-limit menu for a person.
 pub const CODEX_RATE_LIMIT_SWITCH_DIALOG: &str = "codex_rate_limit_switch";
 /// The `dialog` of [`AgentState::QuotaExhausted`] while Claude Code's menu at its account's

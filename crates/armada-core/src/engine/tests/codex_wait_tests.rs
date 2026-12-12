@@ -53,6 +53,8 @@ while True:
             Path("barrier").touch()
             continue
         mode = command
+        if mode in ("text", "replaced", "folded", "gone", "opened"):
+            os.write(1, b"\x1b[?2004h")
         if mode == "quit":
             sys.exit(0)
         if mode == "effort":
@@ -60,6 +62,8 @@ while True:
             draw(Path("astra").read_text())
         elif mode == "prompt":
             prompt()
+        elif mode in ("text", "replaced"):
+            draw(Path("menu").read_text(), "\x1b[6;3H")
         elif mode == "working":
             draw("• Working (1s • esc to interrupt)\n" + composer())
         elif mode == "quote":
@@ -92,6 +96,18 @@ while True:
     if mode == "hold-draft" and key == b"2":
         fcntl.ioctl(0, termios.TIOCNXCL)
     keys.write(key)
+    if mode in ("folded", "gone") and key == b"\x1b[1;2D":
+        if mode == "folded":
+            draw(Path("open").read_text())
+        else:
+            prompt()
+        continue
+    if mode in ("text", "replaced") and key == b"\x1b[200~src\x1b[201~":
+        if mode == "text":
+            draw(Path("menu").read_text().replace("Type your answer", "src"), "\x1b[6;6H")
+        else:
+            prompt()
+        continue
     if mode == "approval":
         mode = "prompt"
         prompt()
@@ -924,5 +940,91 @@ fn codex_auto_approve_and_allow_rules_leave_an_unverified_choice_for_a_person_on
                 assert_eq!(events_of(eng, EventKind::ApprovalResolved).len(), 1);
             }
         }
+    }
+}
+
+const QUEUED: &str = "• Working (12s • esc to interrupt)\n\n• Queued follow-up inputs\n  ? 1 question\n    shift+← to answer\n\n› Ask Codex to do anything\n\n  gpt-6.3-astra high · 62% left";
+const OPEN: &str = "• Queued follow-up inputs\n  ↳ Check the heading • Queued follow-up inputs first.\n    1. Read\n    2. Print\n\n  1 of 1\n  Which task?\n\n  › 1. Check\n    2. Test\n    3. Other\n\n  enter submit   ⌃] skip   ⇧→ main prompt";
+const TEXT: &str = "• Queued follow-up inputs\n\n  1 of 1\n  Which folder?\n\n  Type your answer\n\n  enter submit   ⌃] skip   ⇧→ main prompt";
+
+#[test]
+fn a_codex_queue_opens_only_once_and_takes_the_digit_in_the_open_question() {
+    for (mode, screen, keys) in [("folded", QUEUED, &b"\x1b[1;2D2"[..]), ("opened", OPEN, &b"2"[..]), ("gone", QUEUED, &b"\x1b[1;2D"[..])] {
+        let rig = CodexWaitPty::new(CliKind::Codex, false, screen, false);
+        std::fs::write(rig.dir.join("work/open"), OPEN).unwrap();
+        let id = rig.question(mode);
+        if mode == "opened" {
+            let AgentState::QueuedQuestion(q) = rig.state() else { panic!("the editor is open") };
+            assert_eq!(q.options, ["Check", "Test", "Other"]);
+            assert!(!rig.answer(&id, "3").ok, "Other opens a field");
+            assert!(rig.all_queued_bytes().is_empty());
+        }
+        let result = rig.answer(&id, "2");
+        assert_eq!(result.ok, mode != "gone", "{result:?}");
+        assert_eq!(rig.all_queued_bytes(), keys);
+    }
+}
+
+#[test]
+fn codex_submits_text_only_where_its_question_shows_the_reply() {
+    for mode in ["text", "replaced"] {
+        let rig = CodexWaitPty::new(CliKind::Codex, false, TEXT, false);
+        let id = rig.question(mode);
+        let result = rig.answer(&id, "src");
+        assert_eq!(result.ok, mode == "text", "{result:?}");
+        let mut expected = b"\x1b[200~src\x1b[201~".to_vec();
+        if mode == "text" {
+            expected.push(b'\r');
+        }
+        assert_eq!(rig.all_queued_bytes(), expected);
+    }
+}
+
+#[test]
+fn only_a_person_in_the_terminal_can_change_the_shared_codex_daemon() {
+    for menu in [
+        "  Daemon\n  Running daemon: v0.177.1\n\n› 1. Install latest public stable\n  2. Use this CLI build\n  3. Restart background server\n\n  enter select · esc back",
+        "  Restart background server?\n  Active or queued work in other chats may be interrupted.\n  Codex will reconnect automatically.\n\n    › 1. Cancel\n      2. Restart\n\n    enter select · esc back\n\n    │\n  Service v0.153.0 < Codex CLI v0.154.0 · /daemon",
+        "  Update daemon and exit Codex?\n  Codex exits to update in this terminal. Relaunch it afterward.\n\n› 1. Cancel\n  2. Update and exit\n\n  enter select · esc back",
+    ] {
+        let rig = CodexWaitPty::new(CliKind::Codex, true, menu, false);
+        let id = rig.question("offer");
+        let lead = agent_caller(&rig.eng, "site", "lead");
+        let dana = person("dana");
+        let answer = || Request::AnswerQuestion { tree_id: "site".into(), handle: "builder".into(), question_id: id.clone(), answer: "2".into() };
+        let escape = || Request::SendKey { tree_id: "site".into(), handle: "builder".into(), key: "esc".into() };
+        for request in [answer(), escape(), Request::Approve {
+            tree_id: "site".into(), handle: "builder".into(), approval_id: "old".into(), choice_index: 2, allow_mode_change: true, reason: None,
+        }] {
+            let reply = ask(&rig.eng, &lead, request);
+            assert_eq!(reply.error_code.as_deref(), Some("persons_dialog"), "{reply:?}");
+        }
+        assert_eq!(ask(&rig.eng, &dana, answer()).error_code.as_deref(), Some("persons_dialog"));
+        assert_eq!(rig.send("Check the totals.").kept_because, Some(KeptBecause::PersonsDialog));
+        let reply = ask(&rig.eng, &lead, Request::Wait { tree_id: "site".into(), handles: vec!["builder".into()], waits_for: vec![olo_armada_proto::WaitFor::Asking], timeout_secs: 0, peek: true });
+        let Some(ResponseData::Waited(waited)) = reply.data else { panic!("{reply:?}") };
+        assert_eq!(waited.happenings[0].question.as_ref().unwrap().dialog.as_deref(), Some("codex_daemon_menu"));
+        rig.wait_for_redraw_check();
+        assert_eq!(events_of(&rig.eng, EventKind::QuestionNeeded).len(), 1);
+        assert!(rig.all_queued_bytes().is_empty());
+        assert!(ask(&rig.eng, &dana, escape()).ok);
+        until("the terminal took Escape", HANG_GUARD_SECS, &|| rig.keys().starts_with(b"\x1b"));
+    }
+}
+
+#[test]
+fn a_numbered_message_in_codexs_queue_or_echo_is_never_a_question() {
+    let rig = CodexWaitPty::new(CliKind::Codex, false, "", false);
+    let steps = "Index the books.\n    1. Sort\n    2. Count\n    3. Check\n    4. Print\n    5. Read\n    6. Compare";
+    for (kind, sample) in [
+        ("queue", format!("• Working (12s • esc to interrupt)\n\n• Queued follow-up inputs\n  ↳ {steps}\n    shift+← edit last queued message\n\n› Ask Codex to do anything")),
+        ("echo", format!("› {steps}\n    The heading was Queued follow-up inputs.\n\n• Working (13s • esc to interrupt)\n\n› Ask Codex to do anything")),
+    ] {
+        std::fs::write(rig.dir.join("work/menu"), &sample).unwrap();
+        rig.draw("menu");
+        until(kind, HANG_GUARD_SECS, &|| rig.visible(|s| s.contains(if kind == "queue" { "edit last" } else { "heading was" })));
+        rig.wait_for_redraw_check();
+        assert!(events_of(&rig.eng, EventKind::QuestionNeeded).is_empty(), "{kind} {:?}", rig.state());
+        assert!(!matches!(rig.state(), AgentState::WaitingQuestion(_) | AgentState::QueuedQuestion(_)));
     }
 }

@@ -42629,6 +42629,50 @@ the words in `armada-proto`'s `wait.rs`):
   over), nothing is typed and `box_changed` says so. Keys are its only
   road for now (`ApprovalResolved`'s `road: "keys"`, said by `oa`);
   answering by Claude Code's own hook is ARMADA-HOST-5 B.
+- **Codex lists.** A paste can disappear or fill a search field.
+  Return can accept the highlighted choice or reach the next box.
+  For `oa answer`, Armada reads the list from its title through its
+  footer. Its id belongs to the run, the ordered labels and their
+  printed numbers. A timer above it can change without changing the
+  id. Give the printed number or one unambiguous label. Armada sends
+  a shortcut alone when that selects the row. For a confirmation it
+  moves one row at a time and checks each mark on the same list
+  before Return. The terminal checks the screen and human input
+  again at each write. `CODEX_CHOICE_REDRAW` allows two seconds for
+  the whole sequence of redraws. A missing mark stops the answer.
+  Check the agent's terminal before answering there.
+  The titles and footers in `armada-core/src/codex_choice.rs` come
+  from Codex 0.177.1. An unknown title or footer leaves the list for
+  a person. To add one, check the keys in that version of Codex,
+  add a screen fixture with a conversation above it, and drive
+  `oa answer` through the stand-in in `codex_wait_tests.rs`. Check
+  the exact keys received, including what reaches the next screen.
+  For a confirmation also change the choices after a move and
+  check that no Return arrives.
+- **Codex approvals.** `oa approve`, Auto Approve and allow rules
+  compare the box with the live request and send one verified digit.
+  When the shortcut is uncertain the box stays open for a person.
+  An automatic attempt raises `approval_needed` once. The Reason in
+  a command box explains the request. Codex offers no reply field,
+  so reject without `--reason` and use `oa tell` to explain why.
+  For questions and approvals the daemon checks the run's settings
+  at startup and again at the answer. A changed entry or a remap at
+  either check rules out the shortcut. Runs handed over by an older
+  daemon have no initial verdict. Armada checks their settings as
+  they stand. It can miss a keymap removed since such a run began.
+  The next start records the verdict.
+- **Codex's queue.** A message under "Queued follow-up inputs" can
+  contain a numbered plan. Only the question count and answer key
+  above the composer or the open editor with its own footer count
+  as a question. Armada uses Shift+Left only for a folded question
+  and reads the open editor before choosing. It pastes text into
+  an empty field with the cursor there and submits only after the
+  same editor shows the answer. If the question changes, check the
+  terminal for a draft.
+- **The shared Codex daemon.** The menu and both confirmations for
+  updating or restarting it need a person in the agent's terminal.
+  The row says "Codex daemon menu" and `oa wait` names the dialog
+  `codex_daemon_menu`. Even a person's `oa answer` is refused.
 - **A view pushed after a list was read is kept** (B4). Every view the
   daemon makes, listed or pushed, carries `AgentView::view_order`,
   stamped by it alone as the view is made (`view_of`: the larger of
