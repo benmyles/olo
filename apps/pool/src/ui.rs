@@ -4605,7 +4605,8 @@ impl PoolWindow {
                 RequestLabels { at, time, status, tip: None }
             })
             .collect();
-        let time_width = |rows: &[RequestLabels]| rows.iter().map(|r| small_width(&r.time)).fold(header_width(olo_kit::tr!("Time")), f32::max);
+        // Time fills its column, with one point for the pixel grid.
+        let time_width = |rows: &[RequestLabels]| rows.iter().map(|r| small_width(&r.time) + 1.0).fold(header_width(olo_kit::tr!("Time")), f32::max);
         let mut time_w = time_width(&cells);
         // Reserve a stable allowance for picking columns. The cell itself
         // takes what its words need, including the whole HTTP code.
@@ -4613,13 +4614,29 @@ impl PoolWindow {
         let show_io_cols = inner_w >= with_account + in_w + out_w + 2.0 * 11.0;
         let show_account_col = inner_w >= with_account;
         let wide_account_w = 140.0;
-        let model_min = f32::from(style::text_width(olo_kit::tr!("Model"), style::SMALL_SIZE, style::ui_font(FontWeight::BOLD))).ceil();
+        let model_heading = f32::from(style::text_width(olo_kit::tr!("Model"), style::SMALL_SIZE, style::ui_font(FontWeight::BOLD))).ceil();
         let io = if show_io_cols { in_w + out_w + 2.0 * 11.0 } else { 0.0 };
-        let room = inner_w - model_min - 2.0 * 11.0 - io - if show_account_col { account_w + 11.0 } else { 0.0 };
+        let available = inner_w - 2.0 * 11.0 - io - if show_account_col { account_w + 11.0 } else { 0.0 };
         // A notice spans all columns after Time.
         let requests = live.len() + recent.len();
         let status_width = |rows: &[RequestLabels]| rows[..requests].iter().map(|r| small_width(&r.status)).fold(header_width(olo_kit::tr!("Status")), f32::max);
         let mut status_w = status_width(&cells);
+        // Measure names only when a short row would squeeze Model. Allow
+        // for the dot, gap, right inset and one point for pixel rounding.
+        // At 88 points the column fits gpt-5.4-codex. A longer name can
+        // shorten here without making the table drop more information.
+        const MODEL_CAP: f32 = 88.0;
+        let mut model_w = model_heading;
+        let timer = if live.is_empty() { 0.0 } else { small_width(&format!("{running} · 88.8s")) };
+        if available - time_w - status_w.max(timer) < MODEL_CAP {
+            for model in live.iter().map(|o| &o.model).chain(recent.iter().map(|r| &r.request.model)) {
+                model_w = model_w.max((small_width(model) + 6.0 + 5.0 + 8.0 + 1.0).min(MODEL_CAP));
+                if model_w >= MODEL_CAP {
+                    break;
+                }
+            }
+        }
+        let room = available - model_w;
         if time_w + status_w > room {
             for row in &mut cells {
                 if row.at > 0 {
@@ -4639,20 +4656,17 @@ impl PoolWindow {
                     }
                 }
                 for (row, req) in cells[live.len()..requests].iter_mut().zip(recent) {
-                    if time_w + small_width(&row.status) > room {
+                    if req.request.outcome == Outcome::Failed && req.request.status != 0 && time_w + small_width(&row.status) > room {
                         row.remember();
-                        if req.request.outcome == Outcome::Failed && req.request.status != 0 {
-                            row.status = req.request.status.to_string();
-                        }
+                        row.status = req.request.status.to_string();
                     }
                 }
-                status_w = status_width(&cells).min(room - time_w);
+                // A status without a shorter form still needs its word.
+                status_w = status_width(&cells).min(available - model_heading - time_w);
             }
         }
-        if !live.is_empty() {
-            // Leave room for the timer to count up without moving Model.
-            status_w = status_w.max(small_width(&format!("{running} · 88.8s")).min(room - time_w));
-        }
+        // Leave room for the timer to count up without moving Model.
+        status_w = status_w.max(timer.min(room - time_w));
         let wide_account_flex = show_account_col && inner_w > 700.0 && time_w + status_w + 176.0 + wide_account_w + 3.0 * 11.0 + io <= inner_w;
         let (request_cells, notice_cells) = cells.split_at(requests);
         let (live_cells, recent_cells) = request_cells.split_at(live.len());
@@ -4671,18 +4685,17 @@ impl PoolWindow {
             .flex_row()
             .items_center()
             .gap(px(5.0))
-            .child(div().w(px(time_w)).flex_shrink_0().child(hdr_label("Time")));
+            .child(div().w(px(time_w)).flex_shrink_0().child(hdr_label("Time").cut(true)));
         header_row = header_row.child(hdr_div()).child(if wide_account_flex {
             div().w(px(176.0)).pr(px(8.0)).flex_shrink_0().child(hdr_label("Model"))
         } else {
             div().flex_1().min_w_0().child(hdr_label("Model"))
         });
         if show_account_col {
-            header_row = header_row.child(hdr_div()).child(if wide_account_flex {
-                div().w(px(wide_account_w)).flex_shrink_0().child(hdr_label("Account"))
-            } else {
-                div().w(px(account_w)).flex_shrink_0().child(hdr_label("Account"))
-            });
+            // Give the heading the same box as the names. At 1.5× a
+            // text-sized box can round down and shift the label left.
+            let width = if wide_account_flex { wide_account_w } else { account_w };
+            header_row = header_row.child(hdr_div()).child(div().w(px(width)).flex_shrink_0().child(hdr_label("Account").cut(true)));
         }
         if show_io_cols {
             header_row = header_row
@@ -4701,6 +4714,9 @@ impl PoolWindow {
         let mut rows = div().w_full().pb(px(4.0)).flex().flex_col();
 
         let col_gap = || div().w(px(1.0)).flex_shrink_0();
+        let time_cell = |row: &RequestLabels, ink| {
+            div().w(px(time_w)).flex_shrink_0().child(StringView::new(row.time.clone()).cut(true).size(style::SMALL_SIZE).color(ink).height(DETAIL_ROW))
+        };
 
         for (o, row) in live.iter().zip(live_cells) {
             let selected = matches!(&self.activity_picked, Some(Pick::Live(k)) if k == &o.key);
@@ -4721,7 +4737,7 @@ impl PoolWindow {
             if selected {
                 line = line.bg(sel_bg);
             }
-            line = line.child(div().w(px(time_w)).flex_shrink_0().child(StringView::new(row.time.clone()).size(style::SMALL_SIZE).color(dim_fg).height(DETAIL_ROW)));
+            line = line.child(time_cell(row, dim_fg));
             let model_cell = div()
                 .pr(px(8.0))
                 .overflow_hidden()
@@ -4770,7 +4786,7 @@ impl PoolWindow {
                 .flex()
                 .flex_row()
                 .gap(px(5.0))
-                .child(div().w(px(time_w)).flex_shrink_0().child(StringView::new(row.time.clone()).size(style::SMALL_SIZE).color(sec_list).height(DETAIL_ROW)))
+                .child(time_cell(row, sec_list))
                 .child(col_gap())
                 .child(div().flex_1().min_w_0().child(StringView::new(row.status.clone()).size(style::SMALL_SIZE).color(style::c(p.panel_text)).wrap(true)));
             row.with_tip(line.into_element(), format_args!("notice-{i}"))
@@ -4815,7 +4831,7 @@ impl PoolWindow {
             if selected {
                 line = line.bg(sel_bg);
             }
-            line = line.child(div().w(px(time_w)).flex_shrink_0().child(StringView::new(row.time.clone()).size(style::SMALL_SIZE).color(dim_fg).height(DETAIL_ROW)));
+            line = line.child(time_cell(row, dim_fg));
             let model_cell = div()
                 .pr(px(8.0))
                 .overflow_hidden()

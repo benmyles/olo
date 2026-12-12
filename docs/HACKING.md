@@ -31241,11 +31241,12 @@ syncing by itself. A Rex host's pool is managed in Olo Rex Client.
 
 **Activity.** Recent Requests measures Status in the window's language.
 The column can use the spare room on the right. As the table narrows,
-Input and Output go together, then Account. Model shortens with an
-ellipsis down to the width of its heading. Next the weekday moves to
-the row's tip, then the running time. If even the clock, Model heading
-and failure with its HTTP code cannot fit together, the row keeps the
-code and the tip gives the full status.
+Input and Output go together, then Account. Model keeps room for the
+widest name shown, up to 88 points including the dot and insets. A
+longer name gets an ellipsis. To keep shorter names readable, the
+weekday moves to the row's tip first, then the running time. A failure
+that still crowds Model keeps its HTTP code and puts the full status
+in the tip. Model can shorten further for a status with no shorter form.
 
 The chart legend keeps the request and failure counts together. Where
 the token totals do not fit, the line's tip shows them and the client's
