@@ -31,6 +31,26 @@ something nobody here has is in "Blocked", with what it waits for.
   packages' tests and clippy. I read the change, searched the tree for
   what was left of the rule (nothing), and ran the test and the two
   packages' tests myself.
+### 04:13 UTC, 2026-12-12: Armada's rules test waits for each agent's prompt (RULES)
+
+- `each_harness_is_told_its_rules_at_its_start_its_own_way` failed once
+  under load: its stand-in harness saves its arguments before it draws
+  its prompt, and the test gave the prompt five seconds, then sent
+  anyway. The message stayed in the inbox and the test read an empty
+  file. Two more five-second loops in the same test could read too early
+  the same way.
+- The test now subscribes to the agent's terminal before it looks at the
+  screen, reads the arguments at the first prompt, and reads each
+  submitted line only on a redraw after Return, each wait under a named
+  75 s hang guard. The stand-in formats its field before it clears the
+  screen, so the prompt is never missing while the shell works. Every
+  check of the rules, their order and which program gets them is
+  unchanged, and nothing the daemon does changed.
+- Checked: builder-18 showed it red by holding the stand-in's first
+  prompt (the old test sent with no prompt and failed at the same line),
+  then armada-core's 369 tests and clippy. I read the whole change and
+  ran the test with the batch.
+
 ### 04:11 UTC, 2026-12-12: Previews and the start-up sound play on a new account (pull request #37)
 
 - An outside contributor's pull request #37. On an account with no sound
