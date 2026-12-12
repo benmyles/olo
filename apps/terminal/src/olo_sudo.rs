@@ -474,15 +474,12 @@ mod tests {
         assert!(!through(&["--", "-n"]));
     }
 
-    /// A stand-in for `sudo -S -v`, as sudo's PAM goes with Touch ID:
-    /// with a face set up (`$OLO_TEST_FACE`), Olo's face module first,
-    /// which starts the camera (each start a line in `camera-starts`)
-    /// unless sudo was started approved; then the sensor (a folder in
-    /// `$OLO_TEST_DIR`) free, it takes it, says so and listens (a
-    /// finger: `finger` there) for `$OLO_TEST_LISTEN` tenths of a
-    /// second, then the password; taken, or no finger enrolled
-    /// (`$OLO_TEST_NO_FINGER`), the password at once ("right"), three
-    /// tries.
+    const HANG_GUARD: std::time::Duration = std::time::Duration::from_secs(75);
+
+    /// The first check opens the sensor pipe before announcing that it
+    /// listens. A second check finds it taken and asks for the password.
+    /// The window tells the first check when a finger matches or when
+    /// to give up. The guard only catches a missing answer.
     const STAND_IN: &str = r#"#!/bin/bash
 D="$OLO_TEST_DIR"
 if [ -n "$OLO_TEST_FACE" ] && [ -z "$OLO_SUDO_APPROVED" ]; then
@@ -490,13 +487,13 @@ if [ -n "$OLO_TEST_FACE" ] && [ -z "$OLO_SUDO_APPROVED" ]; then
   echo "Looking for your face…"
   sleep 0.3
 fi
-if [ -z "$OLO_TEST_NO_FINGER" ] && mkdir "$D/sensor" 2>/dev/null; then
+if [ -z "$OLO_TEST_NO_FINGER" ] && mkfifo "$D/sensor" 2>/dev/null; then
+  exec 3<>"$D/sensor" || exit 1
   echo "Place your finger on the fingerprint reader"
-  for i in $(seq 1 "$OLO_TEST_LISTEN"); do
-    if [ -e "$D/finger" ]; then rmdir "$D/sensor"; exit 0; fi
-    sleep 0.1
-  done
-  rmdir "$D/sensor"
+  read -r -t "$OLO_TEST_GUARD" result <&3 || exit 1
+  rm "$D/sensor" || exit 1
+  exec 3>&-
+  [ "$result" = match ] && exit 0
 fi
 for try in 1 2 3; do
   printf '%s' "$4" >&2
@@ -513,9 +510,6 @@ exit 1
         out: UnixStream,
         dir: PathBuf,
         asked: std::thread::JoinHandle<bool>,
-        /// The sensor folder is the test's own (it made it, as
-        /// `sudo::Approval` holds one): nothing gives it up but the test.
-        sensor_held: bool,
     }
 
     impl Window {
@@ -533,21 +527,14 @@ exit 1
             let sudo = dir.join("sudo");
             std::fs::write(&sudo, STAND_IN).unwrap();
             std::fs::set_permissions(&sudo, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
-            // (The stand-in reads these; tests in one process share them,
-            // so each window says all of them: what it doesn't set is
-            // cleared, or a case that ran before it would say what this
-            // one is — a face where it asks for none, a listening that
-            // never gives up.)
+            // Each window clears the flags other windows may have set.
             // SAFETY: the tests that set them run one at a time (TESTS).
             unsafe {
                 for knob in ["OLO_TEST_FACE", "OLO_TEST_NO_FINGER", "OLO_SUDO_APPROVED"] {
                     std::env::remove_var(knob);
                 }
                 std::env::set_var("OLO_TEST_DIR", &dir);
-                // (Half a second's listening, not four: the give-up is a
-                // state the test waits for, not seconds it sits through —
-                // DEVLOOP-1. A case that is about the wait sets its own.)
-                std::env::set_var("OLO_TEST_LISTEN", "5");
+                std::env::set_var("OLO_TEST_GUARD", HANG_GUARD.as_secs().to_string());
                 for (k, v) in env {
                     std::env::set_var(k, v);
                 }
@@ -556,8 +543,9 @@ exit 1
                 std::fs::create_dir(dir.join("sensor")).unwrap();
             }
             let (ours, theirs) = UnixStream::pair().unwrap();
+            ours.set_read_timeout(Some(HANG_GUARD)).unwrap();
             let asked = std::thread::spawn(move || matches!(ask(&sudo, theirs, &[OsString::from("true")], false), Outcome::Yes));
-            let mut w = Window { lines: BufReader::new(ours.try_clone().unwrap()).lines(), out: ours, dir, asked, sensor_held: approved };
+            let mut w = Window { lines: BufReader::new(ours.try_clone().unwrap()).lines(), out: ours, dir, asked };
             assert!(matches!(w.next(), Ask::Begin { .. }));
             if approved {
                 w.reply(Reply::Approved);
@@ -587,17 +575,24 @@ exit 1
             }
         }
 
+        fn sensor(&self, result: &str) {
+            use std::os::fd::AsRawFd;
+
+            // Fail if the first check has already stopped listening.
+            let mut pipe = std::fs::OpenOptions::new().write(true).custom_flags(libc::O_NONBLOCK).open(self.dir.join("sensor")).unwrap();
+            writeln!(pipe, "{result}").unwrap();
+
+            // A password can win while the sensor still listens. Wait
+            // for the reader to close before taking the window away.
+            let mut fd = libc::pollfd { fd: pipe.as_raw_fd(), events: 0, revents: 0 };
+            // SAFETY: one writable pollfd and its open pipe live through poll.
+            let ready = unsafe { libc::poll(&mut fd, 1, HANG_GUARD.as_millis() as i32) };
+            assert_eq!(ready, 1, "waiting for the sensor to close");
+            assert_ne!(fd.revents & libc::POLLERR, 0, "sensor still listening");
+        }
+
         fn finish(self) -> bool {
             let ok = self.asked.join().unwrap();
-            // (The first check, left listening, gives up on its own: it
-            // lets the sensor folder go when it does — waited for, with a
-            // deadline, never sat through.)
-            let sensor = self.dir.join("sensor");
-            let began = std::time::Instant::now();
-            while !self.sensor_held && sensor.exists() {
-                assert!(began.elapsed() < std::time::Duration::from_secs(30), "the first check never let the sensor go ({})", sensor.display());
-                std::thread::sleep(std::time::Duration::from_millis(10));
-            }
             let _ = std::fs::remove_dir_all(&self.dir);
             ok
         }
@@ -614,7 +609,7 @@ exit 1
         let mut w = Window::open("finger", &[]);
         let said = w.until(|a| matches!(a, Ask::Prompt(_)));
         assert_eq!(said, [Ask::Info("Place your finger on the fingerprint reader".into()), Ask::Finger(true), Ask::Prompt("Password:".into())]);
-        std::fs::write(w.dir.join("finger"), "").unwrap();
+        w.sensor("match");
         assert_eq!(w.next(), Ask::Done(true));
         assert!(w.finish());
 
@@ -626,11 +621,13 @@ exit 1
         assert_eq!(w.until(|a| matches!(a, Ask::Prompt(_))), [Ask::Error("Sorry, try again.".into()), Ask::Prompt("Password:".into())]);
         w.reply(Reply::Answer("right".into()));
         assert_eq!(w.next(), Ask::Done(true));
+        w.sensor("give up");
         assert!(w.finish());
 
         // The finger gives up: the second asks on, alone.
-        let mut w = Window::open("gives-up", &[("OLO_TEST_LISTEN", "5")]);
+        let mut w = Window::open("gives-up", &[]);
         w.until(|a| matches!(a, Ask::Prompt(_)));
+        w.sensor("give up");
         assert_eq!(w.next(), Ask::Finger(false));
         w.reply(Reply::Answer("right".into()));
         assert_eq!(w.next(), Ask::Done(true));
