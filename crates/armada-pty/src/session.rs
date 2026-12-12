@@ -154,6 +154,13 @@ pub struct Snapshot {
 /// to finish it (half a colour, half a character: libghostty encodes no screen then).
 pub const SNAPSHOT_WAIT: Duration = Duration::from_secs(1);
 
+#[cfg(feature = "test-snapshot")]
+thread_local! {
+    /// The engine test releases the rest of a split write once its attach is waiting.
+    /// Only that thread's next wait uses the test's hang guard.
+    pub static ON_SNAPSHOT_WAIT: std::cell::Cell<Option<Box<dyn FnOnce() -> Duration>>> = const { std::cell::Cell::new(None) };
+}
+
 /// A hand-over's bounds, for all the daemon's terminals at once, however many: what was
 /// typed written, then a screen in the middle of a sequence read on to its end
 /// ([`PtyManager::prepare_all_handoffs`]).
@@ -906,6 +913,8 @@ impl PtySession {
             self.wishing.store(true, Ordering::Release);
             answered
         };
+        #[cfg(feature = "test-snapshot")]
+        let within = ON_SNAPSHOT_WAIT.take().map_or(within, |release| release());
         match asked.recv_timeout(within) {
             Ok(shot) => Ok(shot),
             Err(_) if !self.is_alive() => self.cut_snapshot(),

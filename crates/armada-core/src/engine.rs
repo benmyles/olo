@@ -22779,98 +22779,110 @@ exec cat > "$PWD/keys""#;
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// A copy of an agent's terminal made from an attach's snapshot, with what is pushed
-    /// after it applied from its number on, is the host's screen: whenever it attached
-    /// (twenty times while its program streams words, each in a colour and between box
-    /// characters, split anywhere between reads), and whatever size another client gave it
-    /// meanwhile. (Unnumbered, what was pushed between the host's snapshot and the copy's
-    /// load of it was lost, what came before it applied twice, and another client's size
-    /// was never the copy's, request 56.)
+    /// Request 56. An app can receive pushes on both sides of the snapshot before
+    /// it loads it. Replaying only later numbers must give it the host's screen,
+    /// including a resize by another client.
     #[test]
     fn a_copy_from_any_attach_with_what_is_pushed_after_it_is_the_hosts_screen() {
+        use olo_armada_pty::session::ON_SNAPSHOT_WAIT;
+        use std::io::Write;
+
+        const HANG_GUARD: Duration = Duration::from_secs(75);
+        let deadline = Instant::now() + HANG_GUARD;
         let (eng, dir) = test_engine();
         project(&eng, "site");
+        // cat can write only what we give it. Opening both ends here lets us
+        // attach before its first byte, even if cat hasn't opened its end yet.
+        let fifo = dir.join("stream");
+        let path = std::ffi::CString::new(fifo.as_os_str().as_encoded_bytes()).unwrap();
+        // SAFETY: path is a live, NUL-terminated string.
+        assert_eq!(unsafe { libc::mkfifo(path.as_ptr(), 0o600) }, 0);
+        let mut writer = std::fs::OpenOptions::new().read(true).write(true).open(&fifo).unwrap();
         let mut words = AgentManifest::minimal("site", "words", CliKind::Command, dir.to_string_lossy());
-        words.flags = vec![
-            "/bin/sh".into(),
-            "-c".into(),
-            "i=0; while [ $i -lt 3000 ]; do i=$((i+1)); printf '\\033[3%dm─w%05d─\\033[0m ' $((i % 8)) $i; [ $((i % 100)) = 0 ] && sleep 0.02; done; printf 'end-of-words'; sleep 60".into(),
-        ];
-        assert!(ask(&eng, &CallerContext::operator(), Request::AgentUpsert { manifest: words, start_now: false }).ok);
-        // (Everything pushed of it, in the order pushed, taken as it comes.)
+        words.flags = vec!["/bin/cat".into(), fifo.to_string_lossy().into_owned()];
+        let request = |req| ask(&eng, &CallerContext::operator(), req);
+        assert!(request(Request::AgentUpsert { manifest: words, start_now: false }).ok);
         let pushes = eng.subscribe_push();
-        let heard: Arc<Mutex<Vec<ServerPush>>> = Arc::default();
-        let done = Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let hearing = {
-            let (heard, done) = (heard.clone(), done.clone());
-            std::thread::spawn(move || {
-                while !done.load(Ordering::Acquire) {
-                    if let Ok(push) = pushes.recv_timeout(Duration::from_millis(50))
-                        && matches!(&push, ServerPush::PtyOutput { handle, .. } | ServerPush::PtyResized { handle, .. } if handle == "words")
-                    {
-                        heard.lock().unwrap().push(push);
-                    }
-                }
-            })
-        };
-        assert!(ask(&eng, &CallerContext::operator(), Request::AgentStart { tree_id: "site".into(), handle: "words".into() }).ok);
-        let attach = || match ask(&eng, &CallerContext::operator(), Request::PtyAttach { tree_id: "site".into(), handle: "words".into(), cols: 0, rows: 0, present: None, view_seq: None }).data {
-            Some(ResponseData::PtyAttached { snapshot, seq: Some(seq), cols, rows, .. }) => (snapshot, seq, cols, rows),
-            other => panic!("no numbered snapshot: {other:?}"),
-        };
-        let mut attached = Vec::new();
-        for k in 0..20 {
-            // (Another client's size, three times.)
-            if k % 7 == 3 {
-                let (cols, rows) = [(132, 40), (90, 26), (110, 33)][k / 7];
-                assert!(ask(&eng, &CallerContext::operator(), Request::PtyResize { tree_id: "site".into(), handle: "words".into(), cols, rows, cell_w: 9, cell_h: 18 }).ok);
-            }
-            attached.push(attach());
-            std::thread::sleep(Duration::from_millis(25));
-        }
+        assert!(request(Request::AgentStart { tree_id: "site".into(), handle: "words".into() }).ok);
         let sess = eng.ptys.get("site", "words").expect("its terminal");
-        until("its words ended", 60, &|| sess.plain_text(0).contains("end-of-words"));
-        let (last, at, cols, rows) = attach();
-        until("everything pushed heard", 30, &|| {
-            heard.lock().unwrap().iter().any(|push| matches!(push, ServerPush::PtyOutput { seq: Some(q), .. } | ServerPush::PtyResized { seq: q, .. } if *q == at))
-        });
-        done.store(true, Ordering::Release);
-        hearing.join().unwrap();
+        let next = || loop {
+            let push = pushes.recv_timeout(deadline.saturating_duration_since(Instant::now())).expect("hang guard waiting for the terminal's next push");
+            if matches!(&push, ServerPush::PtyOutput { handle, .. } | ServerPush::PtyResized { handle, .. } if handle == "words") {
+                break push;
+            }
+        };
+        let attach = |point: &'static str, expected: usize| {
+            let reply = request(Request::PtyAttach { tree_id: "site".into(), handle: "words".into(), cols: 0, rows: 0, present: None, view_seq: None });
+            let Some(ResponseData::PtyAttached { snapshot, seq: Some(seq), cols, rows, .. }) = reply.data else {
+                panic!("{point}: no numbered snapshot: {:?}", reply.error);
+            };
+            assert_eq!(seq, expected as u64, "{point}: which pushes the snapshot includes");
+            (point, snapshot, seq, cols, rows)
+        };
+
+        let mut heard = Vec::new();
+        let mut attached = vec![attach("before output", 0)];
+        // Wait for each byte's push before sending the next. A split sequence
+        // gets its final byte only once the host has queued the snapshot.
+        let mut write = |part: &str, split: Option<&'static str>, cols, rows| {
+            for (i, byte) in part.bytes().enumerate() {
+                if let Some(point) = split && i + 1 == part.len() {
+                    let mut tail = writer.try_clone().unwrap();
+                    ON_SNAPSHOT_WAIT.set(Some(Box::new(move || {
+                        tail.write_all(&[byte]).unwrap();
+                        deadline.saturating_duration_since(Instant::now())
+                    })));
+                    attached.push(attach(point, heard.len() + 1));
+                } else {
+                    writer.write_all(&[byte]).unwrap();
+                }
+                let push = next();
+                assert!(matches!(&push, ServerPush::PtyOutput { bytes, .. } if bytes.as_slice() == [byte]), "expected byte {byte}, got {push:?}");
+                heard.push(push);
+            }
+            assert!(request(Request::PtyResize { tree_id: "site".into(), handle: "words".into(), cols, rows, cell_w: 9, cell_h: 18 }).ok);
+            let push = next();
+            assert!(matches!(&push, ServerPush::PtyResized { cols: c, rows: r, .. } if (*c, *r) == (cols, rows)), "expected {cols} × {rows}, got {push:?}");
+            heard.push(push);
+            if split.is_none() {
+                attached.push(attach("between writes", heard.len()));
+            }
+        };
+        write("first ", None, 132, 40);
+        write("\x1b[31m", Some("inside colour"), 90, 26);
+        write("red─", Some("inside UTF-8"), 110, 33);
+        writer.write_all(b"!").unwrap();
+        heard.push(next());
+        attached.push(attach("after last push", heard.len()));
+        let (_, _, at, cols, rows) = *attached.last().unwrap();
         let host = sess.plain_text(0);
-        assert_eq!(text_of(&last), host, "the last snapshot isn't the host's screen");
-        let heard = heard.lock().unwrap();
-        let mid_stream = attached.iter().filter(|(_, seq, ..)| *seq + 50 < at).count();
-        assert!(mid_stream >= 5, "only {mid_stream} of 20 attaches while it wrote: the test shows nothing");
-        for (k, (snapshot, seq, c, r)) in attached.into_iter().enumerate() {
+        drop(writer);
+        sess.terminate(Duration::from_millis(300));
+        assert!(host.contains("first red─!"), "{host:?}");
+        for (point, snapshot, seq, c, r) in attached {
             let (mut copy, _) = olo_rex_vt::snapshot::SnapshotDecoder::decode_all(snapshot, false, None).expect("its snapshot decodes");
             assert_eq!(copy.size(), (c, r));
             let mut now = seq;
-            for push in heard.iter() {
+            for push in &heard {
                 match push {
                     ServerPush::PtyOutput { seq: Some(q), bytes, .. } if *q > now => {
-                        assert_eq!(*q, now + 1, "attach {k}: a number missing");
+                        assert_eq!(*q, now + 1, "attach {point}: a number missing");
                         copy.vt_write(bytes);
                         now = *q;
                     }
                     ServerPush::PtyResized { seq: q, cols, rows, .. } if *q > now => {
-                        assert_eq!(*q, now + 1, "attach {k}: a number missing");
+                        assert_eq!(*q, now + 1, "attach {point}: a number missing");
                         copy.resize(*cols, *rows, 9, 18).unwrap();
                         now = *q;
                     }
                     _ => {}
                 }
             }
-            assert_eq!(now, at, "attach {k}: not followed to the end");
-            assert_eq!(copy.size(), (cols, rows), "attach {k}: its copy isn't the host's size");
-            assert!(copy.format(olo_rex_vt::FormatKind::Plain, false, true).unwrap_or_default() == host, "attach {k} (at change {seq}): its copy isn't the host's screen");
+            assert_eq!(now, at, "attach {point}: not followed to the end");
+            assert_eq!(copy.size(), (cols, rows), "attach {point}: its copy isn't the host's size");
+            assert!(copy.format(olo_rex_vt::FormatKind::Plain, false, true).unwrap_or_default() == host, "attach {point} (at change {seq}): its copy isn't the host's screen");
         }
-        sess.terminate(Duration::from_millis(300));
         let _ = std::fs::remove_dir_all(&dir);
-
-        fn text_of(snapshot: &[u8]) -> String {
-            let (term, _) = olo_rex_vt::snapshot::SnapshotDecoder::decode_all(snapshot.to_vec(), false, None).expect("a snapshot that decodes");
-            term.format(olo_rex_vt::FormatKind::Plain, false, true).unwrap_or_default()
-        }
     }
 
     /// Message bar history (`Request::MessageHistory`): each of the three bars (Agent per
