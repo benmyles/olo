@@ -8009,6 +8009,7 @@ The histories and pictures of {} will be deleted. Each screen’s Chrome profile
 {} will stop keeping “{}” in step. Both copies stay where they are.
 {} words a minute · {}% right
 {} {}, {}
+{} {}, {}, {}
 {}, {} there
 {} {}. Until it can, the pool changes no client’s settings and puts none back, and serves every client, whatever was switched off.
 {} µs a report typically, the longest {} µs

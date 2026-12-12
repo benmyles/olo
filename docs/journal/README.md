@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-12
 
+### Quota resets in the desktop language
+
+*09:39* — Armada shows the reset in German as “18. Dez.” instead of “Dec 18”. Token Pool follows the Deskbar clock on its graph and in its request list. Mail and Phone use the calendar’s names for older messages.
+
+![Quota resets in the desktop language](2026-12-12/093926-quota-resets-in-the-desktop-language.png)
+
 ### Token Pool shows when clients use their own sign-ins
 
 *09:05* — Activity shows why Claude Code or Codex used its own sign-in. For each reason, Recent Requests lists the first such request of the day. It leaves the chart and totals unchanged.

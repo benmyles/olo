@@ -2474,19 +2474,27 @@ stack pressed for the list of them (a status line's who is here): flat,
 a quiet face under the pointer, focusable, a button to agents named by
 its label; its face reaches `STACK_BUTTON_PAD` past its marks, so what
 holds it sets it out by that where its marks meet an edge.
-`when::short` is a list row's time (today's a time, this
-week's a day, then a date), `when::day` a conversation's day heading
-("Today", "Yesterday", "Monday", "October 12") in the person's words
-(`when::day_en` in English, for a conversation copied as text or an
-agent), `when::day_at` one set in a sentence, said whole ("today at
-1:05 PM", "yesterday at …", "Monday at …"), and `when::date_and_time`
-today's clock time or a localized month, day and time. `when::time` uses the
-Deskbar clock's 12- or 24-hour style, which `when::twenty_four_hour()`
-says: kept by the kit's watch of the settings, the windows drawn again
-when it changes, so a body reads it for nothing
-(`settings::current()` there was a round trip to app_server each time:
-a pin's time views spent most of their body on it). (Telegram's, moved
-to the kit when Phone wanted the same.) `style::day_pill` is the day heading's
+`when::short` shows the time today, a weekday for the previous six
+days and a date for older list entries. It gets names and date order
+from the calendar, as do `when::day` for conversation headings and
+`when::day_at` for sentences ("Monday at 1:05 PM"). Use `when::day_en`
+for an English copy of a conversation or for an agent.
+`when::date_and_time` shows the time today and adds a localized month
+and day for other dates. For a reset use `when::ahead`, which also
+gives the year when it differs from today's.
+
+`when::time` takes a Unix timestamp. For a local time or a scheduled
+start that needs seconds, use `when::clock_time`. Both use Deskbar's
+clock format. Read `when::twenty_four_hour()` when drawing the time.
+The kit watches that setting and redraws windows when it changes.
+A body must avoid `settings::current()` for the clock because it makes
+a round trip to app_server on every draw.
+Keep the time itself so a change also reaches earlier events.
+Token Pool marks midnight on its graph and days other than today in
+its rows with a short weekday. Its command-line reports use 24 hours
+without connecting to the desktop.
+
+`style::day_pill` is the day heading's
 pill, its ground and words: white on a grey that reads (4.9 : 1 in the
 light look). A time on what the person sent is its text at 72 % in the
 dark look, not a card's 52 % (`CardInk::dim`): the sent bubble's blue
@@ -41805,7 +41813,9 @@ Seen on Codex 0.174 against `tools/dev/mock-openai` and on Antigravity
   is none for a count: said later, it would be wrong, so the row and
   `oa agent show` say the moment ("Out of quota till Dec 15, 12:50
   AM", the person's time and clock, `olo_kit::when::ahead`; `oa` in
-  UTC). Its reset passed, its line still over its prompt, it is idle
+  UTC). When the provider gives both an instant and text, Armada shows
+  the instant on the local clock. With text alone it keeps the provider's
+  words. Its reset passed, its line still over its prompt, it is idle
   as any harness's is, and the record's unanswered turn doesn't make
   it work. A person's own message is typed at the line, alone (it is
   the instruction Ben's rule waits for); nothing of an agent's or the
