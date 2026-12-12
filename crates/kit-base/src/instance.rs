@@ -235,6 +235,9 @@ fn listen_at(path: PathBuf, proxy: Proxy) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::{Duration, Instant};
+
+    const HANG_GUARD: Duration = Duration::from_secs(75);
 
     /// A launch taken is taken, however often it is asked: the second
     /// asking, after whoever waited for the first has gone, says the
@@ -269,7 +272,6 @@ mod tests {
         }
         assert!(!asks(None));
     }
-    use std::time::{Duration, Instant};
 
     fn at(name: &str) -> PathBuf {
         socket_on(&format!("olo-test-{name}-{}", std::process::id()), "test")
@@ -294,9 +296,15 @@ mod tests {
 
         let dropped = at("dropped");
         listen_at(dropped.clone(), Proxy::new(|_| {}));
-        let t = Instant::now();
+        // A timeout also makes send return false. Check that the listener
+        // actually tells the launcher it dropped the request.
+        let mut client = UnixStream::connect(&dropped).unwrap();
+        client.set_read_timeout(Some(HANG_GUARD)).unwrap();
+        writeln!(client, "{}", serde_json::to_string(&Launch::new(vec!["a".into()], None)).unwrap()).unwrap();
+        let mut lines = BufReader::new(client).lines();
+        assert_eq!(lines.next().unwrap().unwrap(), HELLO);
+        assert_eq!(lines.next().transpose().unwrap().as_deref(), Some("no"));
         assert!(!send(dropped.clone(), &["a".into()]));
-        assert!(t.elapsed() < Duration::from_secs(1), "{:?}", t.elapsed());
 
         // A socket that takes the connection and closes it, saying
         // nothing (a copy quitting): not taken.
@@ -327,15 +335,35 @@ mod tests {
         drop(listener);
         let _ = std::fs::remove_file(&path);
         assert_eq!(running_pid(&id), None);
-        let mut child = std::process::Command::new("sleep").arg("0.2").spawn().unwrap();
-        let t = Instant::now();
-        wait_for_exit(child.id() as i32);
-        assert!(t.elapsed() >= Duration::from_millis(150), "{:?}", t.elapsed());
-        let _ = child.wait();
-        // Gone already: at once.
-        let t = Instant::now();
-        wait_for_exit(child.id() as i32);
-        assert!(t.elapsed() < Duration::from_millis(100));
+        let mut child = std::process::Command::new("cat").stdin(std::process::Stdio::piped()).spawn().unwrap();
+        let pid = child.id() as i32;
+        let wait = move || {
+            let (done, result) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                wait_for_exit(pid);
+                let _ = done.send(());
+            });
+            result
+        };
+
+        // Keep the copy alive until the kernel shows the waiter has its
+        // pidfd. A waiter that returns early can't pass by starting late.
+        let waiting = wait();
+        let target = format!("Pid:\t{pid}");
+        let deadline = Instant::now() + HANG_GUARD;
+        while !std::fs::read_dir("/proc/self/fdinfo").unwrap().flatten().any(|fd| {
+            std::fs::read_to_string(fd.path()).is_ok_and(|info| info.lines().any(|line| line == target))
+        }) {
+            assert_eq!(waiting.try_recv(), Err(std::sync::mpsc::TryRecvError::Empty), "wait returned while the copy was running");
+            assert!(Instant::now() < deadline, "the waiter never opened the copy's pidfd");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        drop(child.stdin.take());
+        waiting.recv_timeout(HANG_GUARD).unwrap();
+        assert!(child.try_wait().unwrap().expect("wait returned before the copy exited").success());
+
+        // Already reaped, so there is nothing left to wait for.
+        wait().recv_timeout(HANG_GUARD).unwrap();
     }
 
     /// A launch the launching process gave up on isn't to be opened too.
