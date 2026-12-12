@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-12
 
+### Mail: conversations checked together
+
+*14:40* — Mail's list chooses several conversations as every Olo list does: ⌘-click, ⇧-click and ⇧ with the arrows. Choosing several, or moving with ⌘ and the arrows, turns on check boxes in the rows' gutter (the kit's sunken BeOS box, a check box's gap before the subject); the highlight stays on the keyboard's row alone, and ⌘Space or X checks it. A frame and then an underline on the keyboard's row came first: the frame is a drop's mark in Olo's lists, and the underline read as a link. The reader says how many are checked and names the profile's keys.
+
+![Mail: conversations checked together](2026-12-12/144000-mail-conversations-checked-together.png)
+
 ### Token Pool shows when clients use their own sign-ins
 
 *09:05* — Activity shows why Claude Code or Codex used its own sign-in. For each reason, Recent Requests lists the first such request of the day. It leaves the chart and totals unchanged.
