@@ -13,6 +13,37 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 00:06 UTC, 2026-12-12: Elevation after an update on atomic Fedora, where `/usr/local` is a link
+
+- On atomic Fedora (Silverblue, Kinoite) `/usr/local` is a root-owned
+  link to `../var/usrlocal`. Two things failed there. The elevation
+  installer refused the link outright, so the helper was never
+  installed. And a run that outlived a daemon update would still have
+  been refused, because the kernel names the old program by its resolved
+  path (`/var/usrlocal/bin/olo-armadad (deleted)`), which the helper
+  compared with the unresolved one.
+- The helper now walks the install path itself, one component at a time:
+  every directory must be root's and not writable by group or others,
+  every link must be root's, and the directories a link or `..` leaves
+  through are checked too (`canonicalize()` would hide them). It refuses
+  a climb above the root and more than 40 links, opens the result
+  without following a link, and compares the old program's kernel name
+  with that resolved path. A fresh run still matches by device and
+  inode. The installer accepts `/usr/local` as a link only when it is
+  root's, reads exactly `../var/usrlocal`, and `/`, `/usr`, `/var` and
+  `/var/usrlocal` are real root-owned directories of mode 755; every
+  other layout is checked as before.
+- builder-18, Codex: `6dcb76985`. Test:
+  `an_updated_init_uses_the_resolved_install_path_only_through_trusted_links`
+  (it failed with the unresolved name compared, and with the directory
+  checks dropped a group-writable link parent was accepted). In a Fedora
+  44 guest given that layout, the installer refused a writable `/usr`
+  and a writable `/var/usrlocal`, then installed; after two daemon
+  updates in place the first run and a fresh one each got elevation and
+  End cleared each grant. No Silverblue or Kinoite image was at hand, so
+  the layout was made in a Fedora 44 guest. My own run of the helper's
+  three tests passed.
+
 ### 23:42 UTC, 2026-12-11: The layout lint's session stop waits for a killed process instead of two seconds
 
 - A pre-push run failed at 23:15 UTC with "tsession: still running after
