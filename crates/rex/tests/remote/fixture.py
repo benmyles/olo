@@ -249,12 +249,15 @@ def inside(case):
                 wait_ready(agent, "/fixture/agent.sock", "agent.log")
                 subprocess.run(["ssh-add", "/fixture/identity"], env={**os.environ, "SSH_AUTH_SOCK": "/fixture/agent.sock"}, check=True)
         try:
-            run_cmd = ["/suite", "--exact", case, "--nocapture"]
-            if case.startswith("ssh_bench_"):
-                run_cmd = ["/suite", "--ignored", "--exact", case, "--nocapture"]
-                if os.environ.get("OLO_REX_BENCH_PERF") == "1" and shutil.which("perf"):
-                    run_cmd = ["perf", "stat", "--no-scale", "-e", "instructions:u", "--", *run_cmd]
-            subprocess.run(run_cmd, check=True, timeout=170)
+            run_cmd = ["/suite", "--ignored", "--exact", case, "--nocapture"]
+            if case.startswith("ssh_bench_") and os.environ.get("OLO_REX_BENCH_PERF") == "1" and shutil.which("perf"):
+                run_cmd = ["perf", "stat", "--no-scale", "-e", "instructions:u", "--", *run_cmd]
+            result = subprocess.run(run_cmd, stdout=subprocess.PIPE, timeout=170)
+            sys.stdout.buffer.write(result.stdout)
+            sys.stdout.buffer.flush()
+            result.check_returncode()
+            if b"test result: ok. 1 passed;" not in result.stdout:
+                raise RuntimeError(f"{case} did not run in the private namespace")
         except BaseException:
             for logfile in ["sshd.log", "rex.log"]:
                 if (ROOT / logfile).exists():

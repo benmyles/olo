@@ -39743,6 +39743,9 @@ remote tests give the client, sshd and Rex a private loopback network,
 home, credentials and process namespace. Rev-19’s tunnel.dial provider carries
 its connections over `rex.data.bytes.v1`. Use `--remote-only --repeat 10`
 for repeated SSH, HTTP/TLS, transfer, forwarding and connection-loss checks.
+The summary counts skips separately and names each missing prerequisite.
+Add `--strict` in a guest set up for the whole suite to fail on any skip.
+The runner leaves out benchmarks, child helpers and tests that need a real host.
 `OLO_REX_TEST_DIR` selects the on-disk scratch parent (default `/var/tmp`).
 
 **Cost.** Measured on release builds in a headless 120 Hz GPU session at
