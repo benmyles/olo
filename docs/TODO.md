@@ -31,6 +31,38 @@ something nobody here has is in "Blocked", with what it waits for.
   packages' tests and clippy. I read the change, searched the tree for
   what was left of the rule (nothing), and ran the test and the two
   packages' tests myself.
+### 03:58 UTC, 2026-12-12: `oa job log --follow` keeps following across an Armada update (JOBFOLLOW)
+
+- A follower lost every line a job wrote after the daemon was updated.
+  When its stream closed, `oa` waited one second for the job and, if the
+  job was still running, exited 124. An agent watching a long job this
+  way was told it had timed out while the job ran on.
+- When the stream closes, `oa` now asks again until the reply itself
+  says the job has ended and it has read the last bytes, so output
+  written during the update isn't lost either. The first reply names the
+  open log file (device, inode and length); the next request names the
+  same file and the next raw byte. The daemon checks who is asking,
+  opens the job's own file, and refuses a different file or an offset
+  past its end: the position never selects a file. An older daemon sends
+  the whole log again and the client skips what it has read. `--tail`
+  applies once, and a terminal line half drawn at the update is finished
+  after it. It says once on stderr that the connection closed and that
+  it is following again.
+- A pipe that closes early (`oa job log ID | head`) still ends quietly
+  with exit 1.
+- Tests: two followers, plain and raw with `--tail`, read every line
+  once across a real update with a line half drawn, and exit with the
+  job's code (`apps/armadad/tests/whose_asks.rs`); a resume gets only
+  the missing bytes, and is refused for a shorter file and for a
+  replaced one (`tests/holds.rs`); a closed pipe prints nothing. Each
+  failed with its fix taken out.
+- Checked: I read every line of both versions and ran the three log
+  tests, the update test and clippy myself, and the pre-push checks ran
+  on the landing commit. Known limits: a log past its 64 MiB ceiling
+  during an update is refused as changed, with words saying how to read
+  it; an agent's `--no-tty` job still ends with the update (queued
+  below).
+
 ### 03:57 UTC, 2026-12-12: Desktop status, reviews and Armada's activity are translated (WORDS-3)
 
 - OS Updates' review dialog, Weather's dates, Power, Doctor, the Token
@@ -16358,6 +16390,15 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Not started (highest priority first)
 
+- **An agent's `--no-tty` job ends when Armada is updated.** A job on a
+  terminal is handed to the next build; one without a terminal is not,
+  and `oa job wait` says "ended as the daemon was updated", exit 1.
+  Start these from the daemon's main thread, as terminals are, so the
+  death signal stays armed for a real stop and the job can be handed
+  over. On handover verify the direct child and its start time, and
+  restore its agent, process group, cancellation, slot and lock. Test an
+  update, a real daemon death, a cancel and the job's socket rights.
+  Assessed by builder-18 with JOBFOLLOW (2026-12-12).
 - **A reset date's month is English in every language.** Armada's
   Fleet turns a provider's reset deadline into local time with the
   kit's `when::ahead`, which formats the month and day with `%b %-d`.
