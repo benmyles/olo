@@ -12,6 +12,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Six Terminal windows in one tab bundle](2026-12-12/162714-six-terminal-windows-in-one-tab-bundle.png)
 
+### Tracker keeps the file name until you allow a launcher
+
+*15:42* — Draft.desktop and Notes.desktop still show their file names. Calendar shows its own name and icon because you allowed its command. The warning mark on Archive.desktop means its program is missing.
+
+![Tracker keeps the file name until you allow a launcher](2026-12-12/154256-tracker-keeps-the-file-name-until-you-allow-a-la.png)
+
 ### Armada keeps two rows in a horizontal third
 
 *14:31* — With both notices open, Providers keeps the sign-in warning below the controls. Providers and Status drop the list heading first, then the column titles. Agents can still read each column name in the row.
@@ -47,11 +53,6 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *12:46* — In this German horizontal third, Take Screenshot moves into the Screen menu so the monitor and the name both fit. When the Vault buttons stack, Check Focused Field and Cancel share a left edge.
 
 ![Agent Screens keeps the screen name beside the Vault](2026-12-12/124647-agent-screens-keeps-the-screen-name-beside-the-v.png)
-### Tracker keeps the file name until you allow a launcher
-
-*15:42* — Draft.desktop and Notes.desktop still show their file names. Calendar shows its own name and icon because you allowed its command. The warning mark on Archive.desktop means its program is missing.
-
-![Tracker keeps the file name until you allow a launcher](2026-12-12/154256-tracker-keeps-the-file-name-until-you-allow-a-la.png)
 
 ### More room for counts in Agent Armada
 
@@ -325,17 +326,6 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![When the authentication helper is unavailable](2026-12-11/180542-when-the-authentication-helper-is-unavailable.png)
 
-### Terminal: Rename Tab…
-
-*16:43* — Choose Rename Tab… from the Tabs menu or the tab’s own menu. The name stays when another program starts in the tab. Clear the field to follow the program’s title again.
-
-![Terminal: Rename Tab…](2026-12-11/164300-terminal-rename-tab.png)
-
-### Terminal: the chosen tab in its group's colour
-
-*16:43* — A selected tab takes a muted shade of its group’s colour. If the colours are too close to tell apart, a line marks the selected tab. Turn the tint off in Preferences ▸ Terminal ▸ Appearance.
-
-![Terminal: the chosen tab in its group's colour](2026-12-11/164300-terminal-the-chosen-tab-in-its-group-s-colour.png)
 ### Tracker: a launcher Olo can't vouch for
 
 *17:14* — Opening a launcher, or one of its actions, whose command no installed application runs shows that command and asks first. Characters that don't show as themselves are escaped. Cancel is the default, so Return and Escape both cancel. Launch allows that one command once its program has started; the launcher's other commands still ask.
@@ -347,6 +337,18 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *17:14* — Chrome's web app launchers (.desktop files) show as the apps they start, by name and icon. Google Drive still runs the removed Chromium, so it is faded with the broken mark.
 
 ![Tracker: launchers on the desktop](2026-12-11/171436-tracker-launchers-on-the-desktop.png)
+
+### Terminal: Rename Tab…
+
+*16:43* — Choose Rename Tab… from the Tabs menu or the tab’s own menu. The name stays when another program starts in the tab. Clear the field to follow the program’s title again.
+
+![Terminal: Rename Tab…](2026-12-11/164300-terminal-rename-tab.png)
+
+### Terminal: the chosen tab in its group's colour
+
+*16:43* — A selected tab takes a muted shade of its group’s colour. If the colours are too close to tell apart, a line marks the selected tab. Turn the tint off in Preferences ▸ Terminal ▸ Appearance.
+
+![Terminal: the chosen tab in its group's colour](2026-12-11/164300-terminal-the-chosen-tab-in-its-group-s-colour.png)
 
 ### Display choices in German
 
