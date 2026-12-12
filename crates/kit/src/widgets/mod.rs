@@ -8,6 +8,7 @@ pub mod charts;
 pub mod color;
 pub mod control;
 pub mod dashboard;
+pub(crate) mod deskbar_tabs;
 pub mod find_bar;
 pub mod image_view;
 pub mod indicator;

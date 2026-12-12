@@ -12,6 +12,9 @@
 //!    leaves an untouched window on the left completely unmoved.
 //! 4. When a row Deskbar first takes its edge on a display with an already-open
 //!    floating window at that edge, the window lifts clear at once.
+//! 5. The tabs a program hands Deskbar for one of its windows are listed
+//!    with that window, and go when it takes them back; a request naming
+//!    another program's window changes nothing.
 
 use std::{
     fs::{File, OpenOptions},
@@ -617,4 +620,40 @@ fn deskbar_restart_at_same_spot_leaves_covered_window_alone() {
     wait_until(&server, &mut [&mut win], "Deskbar layer back at TopRight", |s| (s.usable_area().width == 1104).then_some(()));
 
     assert_eq!(find_win(&server, "UnderBar").frame.unwrap(), before, "Deskbar restarting at the same spot must not move a window placed under it");
+}
+
+/// Deskbar's Tabs list what a program says its window holds
+/// (`Request::SetWindowTabs`, as Olo's kit sends for a side strip handed
+/// over): app_server keeps it with that window for whatever lists
+/// windows, only for that program's own window, and lets it go when the
+/// program takes its tabs back.
+#[test]
+fn a_windows_tabs_are_listed_for_deskbar_until_taken_back() {
+    use olo_protocol::{WindowTab, WindowTabs};
+    use wayland_client::Proxy as _;
+    let server = TestServer::start("1280x800");
+    let mut w = FloatWindow::open(&server, "Tabbed", "olo.test.tabbed", 400, 300);
+    wait_until(&server, &mut [&mut w], "mapped", |s| s.list_windows().into_iter().find(|w| w.title == "Tabbed" && w.frame.is_some()));
+    let (pid, surface) = (std::process::id(), w.surface.id().protocol_id());
+    let tabs = WindowTabs {
+        version: 7,
+        active: 1,
+        tabs: vec![WindowTab { title: "build".into(), ..Default::default() }, WindowTab { title: "agent".into(), unread: true, status: Some("waiting for an answer".into()), ..Default::default() }],
+        groups: Vec::new(),
+        new_tab: true,
+    };
+
+    // Another program can't say what this window holds.
+    assert!(matches!(server.request(&Request::SetWindowTabs { pid: pid + 1, surface, tabs: Some(tabs.clone()) }), Reply::Ok));
+    for _ in 0..10 {
+        w.pump();
+    }
+    assert_eq!(find_win(&server, "Tabbed").tabs, None, "another program's request changed the window's tabs");
+
+    assert!(matches!(server.request(&Request::SetWindowTabs { pid, surface, tabs: Some(tabs.clone()) }), Reply::Ok));
+    let listed = wait_until(&server, &mut [&mut w], "the tabs listed with the window", |s| find_win(s, "Tabbed").tabs);
+    assert_eq!(listed, tabs);
+
+    assert!(matches!(server.request(&Request::SetWindowTabs { pid, surface, tabs: None }), Reply::Ok));
+    wait_until(&server, &mut [&mut w], "the tabs taken back", |s| find_win(s, "Tabbed").tabs.is_none().then_some(()));
 }

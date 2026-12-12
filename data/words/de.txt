@@ -6438,6 +6438,9 @@ Für jede Verbindung
 For a Day
 Für einen Tag
 
+For apps whose tabs run down the side of the window, such as Terminal. While Deskbar lists their tabs, their windows drop that column. A Deskbar set as a row along the top or bottom doesn’t list tabs.
+Für Apps, deren Tabs seitlich am Fenster entlanglaufen, etwa Terminal. Solange Deskbar ihre Tabs auflistet, verzichten ihre Fenster auf diese Spalte. Ein Deskbar als Leiste oben oder unten listet keine Tabs auf.
+
 For ever
 Für immer
 
@@ -7947,6 +7950,9 @@ Die Entwickleranweisungen seines Ordners gelten; die Regeln von Olo Agent Armada
 
 Its harness says it is in this one
 Sein Programm sagt, es sei in dieser
+
+List them in Deskbar instead
+Stattdessen in Deskbar auflisten
 
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 Der Bildschirmverlauf und die Bilder werden gelöscht. Das Chrome-Profil und die übrigen Dateien kommen auf dem Host in den Papierkorb.
@@ -17304,6 +17310,9 @@ Die Dienste des Systems (Updates, Indexierung) können dort weiterhin laufen.
 The system’s services are kept off it too.
 Auch die Dienste des Systems bleiben davon fern.
 
+The tabs of the app in front, under the applications
+Die Tabs der App im Vordergrund, unter den Anwendungen
+
 The terminal copied {}: more than a terminal’s copy can be ({}), so your clipboard is as it was.
 Das Terminal hat {} kopiert: mehr, als eine Kopie aus einem Terminal sein kann ({}), daher ist Ihre Zwischenablage unverändert.
 
@@ -19713,6 +19722,9 @@ Welcher Tag wird diese Woche am schönsten?
 Which invitations haven’t I answered?
 Welche Einladungen habe ich nicht beantwortet?
 
+While Deskbar lists the tabs of the app in front (Preferences ▸ Deskbar), the windows drop their column of tabs.
+Solange Deskbar die Tabs der App im Vordergrund auflistet (Einstellungen ▸ Deskbar), verzichten die Fenster auf ihre Tab-Spalte.
+
 While Typing
 Beim Tippen
 
@@ -21711,6 +21723,9 @@ unbekannt
 
 unpacking
 wird entpackt
+
+unread
+ungelesen
 
 up to
 bis
@@ -23732,6 +23747,9 @@ Kontingent von {}
 {}. Click to put its applications away.
 {}. Klicken, um seine Anwendungen wegzuräumen.
 
+{}. Click to put its tabs away.
+{}. Klicken, um seine Tabs wegzuräumen.
+
 {}. Click to resume or stop.
 {}. Klicken, um fortzusetzen oder zu stoppen.
 
@@ -23749,6 +23767,9 @@ Kontingent von {}
 
 {}: 1 application. Click to show it.
 {}: 1 Anwendung. Klicken, um sie zu zeigen.
+
+{}: 1 tab. Click to show it.
+{}: 1 Tab. Klicken, um ihn zu zeigen.
 
 {}: Armada isn’t allowed to read it.
 {}: Armada darf sie nicht lesen.
@@ -23827,6 +23848,9 @@ Kontingent von {}
 
 {}: {} examples, {} steps, {} ms on the {}
 {}: {} Beispiele, {} Schritte, {} ms auf der {}
+
+{}: {} tabs. Click to show them.
+{}: {} Tabs. Klicken, um sie zu zeigen.
 
 {}: {}. {}. {}
 {}: {}. {}. {}

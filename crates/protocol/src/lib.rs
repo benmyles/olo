@@ -142,6 +142,17 @@ pub enum Request {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         clear_on_focus: bool,
     },
+    /// The tabs inside the window of program `pid` whose surface is
+    /// `surface` (as [`WindowInfo::surface`]), for Deskbar to list
+    /// ([`WindowInfo::tabs`]); none: the window shows them itself again.
+    /// Sent by Olo's kit as the list changes (a window's
+    /// `olo_kit::widgets::TabStrip` handed to Deskbar).
+    SetWindowTabs {
+        pid: u32,
+        surface: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tabs: Option<WindowTabs>,
+    },
     /// Keep a window above the others on its workspace (`on`: or not;
     /// left out, the other way), as its menu's Always on Top.
     SetOnTop {
@@ -1617,6 +1628,61 @@ pub struct WindowInfo {
     /// its surface by another id.)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub surface: Option<u32>,
+    /// The tabs inside it, as its app lists them for Deskbar to show
+    /// ([`Request::SetWindowTabs`]): none where the app shows its tabs
+    /// itself, or has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tabs: Option<WindowTabs>,
+}
+
+/// The tabs inside a window (its app's own, not app_server's window
+/// groups), handed to Deskbar to list under the applications while the
+/// window gives up its own column of them
+/// ([`deskbar::DeskbarSettings::shows_tabs`]). What is done to one comes
+/// back to the app on its commands socket, named by `version`
+/// (`olo_kit_base::commands::TabAsk`): a list changed since is refused
+/// rather than acted on in the wrong tab.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq, Hash)]
+pub struct WindowTabs {
+    /// Raised by the app each time the list changes.
+    pub version: u64,
+    /// The tab showing, into `tabs`.
+    pub active: u32,
+    pub tabs: Vec<WindowTab>,
+    /// The groups tabs are in, as `WindowTab::group` counts them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub groups: Vec<TabGroup>,
+    /// The app takes a new tab from Deskbar (the + its strip had).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub new_tab: bool,
+}
+
+/// One tab in [`WindowTabs`].
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq, Hash)]
+pub struct WindowTab {
+    pub title: String,
+    /// What it is doing, as its strip tells agents ("waiting for an
+    /// answer"): Deskbar's tip, and its name to agents.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<String>,
+    /// Its group, into [`WindowTabs::groups`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<u32>,
+    /// Something unread in it: a red dot after its title.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unread: bool,
+    /// Left out of what the window shows, and why ("hidden when tiled"):
+    /// drawn faded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub faded: Option<String>,
+}
+
+/// A group of tabs in [`WindowTabs`]: its name, and its colour as the
+/// app draws it in the look showing (`0xRRGGBB`).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq, Hash)]
+pub struct TabGroup {
+    pub name: String,
+    pub color: u32,
 }
 
 /// A rectangle in global logical pixels.
@@ -2300,6 +2366,11 @@ pub struct TermLook {
     pub dark_colors: Option<String>,
     /// Its tabs down the side, not along the top.
     pub side_tabs: bool,
+    /// Its side tabs kept in the window even where Deskbar would list
+    /// them ([`deskbar::DeskbarSettings::shows_tabs`]); otherwise, down
+    /// the side, they go to Deskbar and the window gives up their column.
+    /// Along the top they always stay.
+    pub side_tabs_kept: bool,
 }
 
 /// (A size in points is never not a number: the settings holding it
@@ -2307,6 +2378,12 @@ pub struct TermLook {
 impl Eq for TermLook {}
 
 impl TermLook {
+    /// Its tabs are listed in Deskbar, not in the window, where Deskbar
+    /// shows `deskbar`'s settings.
+    pub fn tabs_in_deskbar(&self, deskbar: &deskbar::DeskbarSettings) -> bool {
+        self.side_tabs && !self.side_tabs_kept && deskbar.shows_tabs()
+    }
+
     /// The text's size: the one set, or `comes` (the app's own) where
     /// none is.
     pub fn size(&self, comes: f32) -> f32 {

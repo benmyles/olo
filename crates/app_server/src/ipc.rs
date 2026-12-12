@@ -750,6 +750,11 @@ impl<B: Backend + 'static> AnvilState<B> {
                 }
                 Reply::Ok
             }
+            Request::SetWindowTabs { pid, surface, tabs } => {
+                // (A window not here, gone or not yet mapped: nothing to keep.)
+                self.set_window_tabs(pid, surface, tabs);
+                Reply::Ok
+            }
             Request::SetOnTop { id, on } => match self.window_by_id(id) {
                 Some(w) => {
                     self.set_on_top(&w, on);

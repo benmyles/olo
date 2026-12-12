@@ -6397,6 +6397,9 @@ For Every Link
 For a Day
 1日間
 
+For apps whose tabs run down the side of the window, such as Terminal. While Deskbar lists their tabs, their windows drop that column. A Deskbar set as a row along the top or bottom doesn’t list tabs.
+Terminal のように、タブがウインドウの側面に縦に並ぶアプリが対象です。Deskbar がタブを一覧表示している間、ウインドウはその列を表示しません。上端や下端の横一列に置いた Deskbar ではタブを一覧表示しません。
+
 For ever
 無期限
 
@@ -7902,6 +7905,9 @@ Its folder’s developer instructions stand; Olo Agent Armada’s rules go with 
 
 Its harness says it is in this one
 プログラムはこの会話にいると伝えています
+
+List them in Deskbar instead
+代わりに Deskbar に一覧表示
 
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 画面の履歴と画像を削除します。Chrome のプロファイルと残りのファイルはホストのゴミ箱に移します。
@@ -17239,6 +17245,9 @@ The system’s services (updates, indexing) can still run there.
 The system’s services are kept off it too.
 システムのサービスもこのコアを使用しません。
 
+The tabs of the app in front, under the applications
+前面のアプリのタブをアプリ一覧の下に表示
+
 The terminal copied {}: more than a terminal’s copy can be ({}), so your clipboard is as it was.
 ターミナルが{}をコピーしました。ターミナルのコピーの上限（{}）を超えているため、クリップボードは変わっていません。
 
@@ -19636,6 +19645,9 @@ Which day this week looks best?
 Which invitations haven’t I answered?
 まだ返事をしていない招待はありますか？
 
+While Deskbar lists the tabs of the app in front (Preferences ▸ Deskbar), the windows drop their column of tabs.
+Deskbar が前面のアプリのタブを一覧表示している間（環境設定 ▸ Deskbar）、ウインドウはタブの列を表示しません。
+
 While Typing
 入力中
 
@@ -21613,6 +21625,9 @@ unknown
 unpacking
 展開中
 
+unread
+未読
+
 up to
 最大
 
@@ -23503,6 +23518,9 @@ Tailscale経由で{}
 {}. Click to put its applications away.
 {}。クリックするとアプリ一覧を折りたたみます。
 
+{}. Click to put its tabs away.
+{}。クリックするとタブを折りたたみます。
+
 {}. Click to resume or stop.
 {}。クリックで再開または停止。
 
@@ -23520,6 +23538,9 @@ Tailscale経由で{}
 
 {}: 1 application. Click to show it.
 {}：アプリ1個。クリックして表示。
+
+{}: 1 tab. Click to show it.
+{}：タブ1個。クリックして表示。
 
 {}: Armada isn’t allowed to read it.
 {}：Armadaには読み込む権限がありません。
@@ -23598,6 +23619,9 @@ Tailscale経由で{}
 
 {}: {} examples, {} steps, {} ms on the {}
 {}：例{}件、{}ステップ、{} ms（{}上）
+
+{}: {} tabs. Click to show them.
+{}：タブ{}個。クリックして表示。
 
 {}: {}. {}. {}
 {}：{}。{}。{}

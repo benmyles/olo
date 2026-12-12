@@ -6438,6 +6438,9 @@ For Every Link
 For a Day
 एक दिन के लिए
 
+For apps whose tabs run down the side of the window, such as Terminal. While Deskbar lists their tabs, their windows drop that column. A Deskbar set as a row along the top or bottom doesn’t list tabs.
+उन ऐप के लिए जिनके टैब विंडो के किनारे पर नीचे की ओर होते हैं, जैसे Terminal। जब तक Deskbar उनके टैब दिखाता है, उनकी विंडो वह कॉलम हटा देती हैं। ऊपर या नीचे पंक्ति के रूप में रखा Deskbar टैब नहीं दिखाता।
+
 For ever
 हमेशा
 
@@ -7947,6 +7950,9 @@ Its folder’s developer instructions stand; Olo Agent Armada’s rules go with 
 
 Its harness says it is in this one
 इसका प्रोग्राम कहता है कि यह इसी में है
+
+List them in Deskbar instead
+इसके बजाय Deskbar में दिखाएँ
 
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 स्क्रीन का इतिहास और तस्वीरें मिट जाएँगी। उसका Chrome प्रोफ़ाइल और बाकी फ़ाइलें होस्ट की रद्दी में जाएँगी।
@@ -17304,6 +17310,9 @@ The system’s services (updates, indexing) can still run there.
 The system’s services are kept off it too.
 सिस्टम सेवाएँ भी इस कोर से अलग रखी जाती हैं।
 
+The tabs of the app in front, under the applications
+सामने वाले ऐप के टैब, ऐप्लिकेशन के नीचे
+
 The terminal copied {}: more than a terminal’s copy can be ({}), so your clipboard is as it was.
 टर्मिनल ने {} कॉपी किया: यह टर्मिनल की कॉपी की सीमा ({}) से अधिक है, इसलिए आपका क्लिपबोर्ड पहले जैसा है।
 
@@ -19713,6 +19722,9 @@ Which day this week looks best?
 Which invitations haven’t I answered?
 किन निमंत्रणों का मैंने जवाब नहीं दिया है?
 
+While Deskbar lists the tabs of the app in front (Preferences ▸ Deskbar), the windows drop their column of tabs.
+जब तक Deskbar सामने वाले ऐप के टैब दिखाता है (वरीयताएँ ▸ Deskbar), विंडो अपना टैब कॉलम हटा देती हैं।
+
 While Typing
 टाइप करते समय
 
@@ -21711,6 +21723,9 @@ unknown
 
 unpacking
 अनपैक हो रहा है
+
+unread
+अपठित
 
 up to
 अधिकतम
@@ -23732,6 +23747,9 @@ Tailscale पर, {}
 {}. Click to put its applications away.
 {}। इसके ऐप छिपाने के लिए क्लिक करें।
 
+{}. Click to put its tabs away.
+{}। इसके टैब छिपाने के लिए क्लिक करें।
+
 {}. Click to resume or stop.
 {}। जारी रखने या बंद करने के लिए क्लिक करें।
 
@@ -23749,6 +23767,9 @@ Tailscale पर, {}
 
 {}: 1 application. Click to show it.
 {}: 1 ऐप। दिखाने के लिए क्लिक करें।
+
+{}: 1 tab. Click to show it.
+{}: 1 टैब। दिखाने के लिए क्लिक करें।
 
 {}: Armada isn’t allowed to read it.
 {}: Armada को इसे पढ़ने की अनुमति नहीं है।
@@ -23827,6 +23848,9 @@ Tailscale पर, {}
 
 {}: {} examples, {} steps, {} ms on the {}
 {0}: {1} उदाहरण, {2} चरण, {4} पर {3} ms
+
+{}: {} tabs. Click to show them.
+{}: {} टैब। दिखाने के लिए क्लिक करें।
 
 {}: {}. {}. {}
 {}: {}। {}। {}

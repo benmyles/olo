@@ -46,7 +46,11 @@
 //! ours moved over another of ours (surface ids, `onto`'s coordinates),
 //! and let go there (`App::window_dropped`);
 //! `{"move":MoveTo}` → [`crate::moving::Moved`]: the app, or one of its
-//! windows, to another display's app_server (an agent screen's).
+//! windows, to another display's app_server (an agent screen's);
+//! `{"tab":TabAsk}` → [`TabAnswer`]: one of the tabs a window handed to
+//! Deskbar (`olo_protocol::WindowTabs`) shown, closed or asked for its
+//! menu, or a new tab, as its strip's click would (Deskbar's Tabs, and
+//! agents).
 
 use std::{
     io::{BufRead, BufReader, Write},
@@ -330,6 +334,67 @@ pub enum Ask {
     WindowOver(WindowAt),
     WindowDropped(WindowAt),
     Move(crate::moving::MoveTo),
+    Tab(TabAsk),
+}
+
+/// What to do to a tab a window handed to Deskbar
+/// (`olo_protocol::WindowTabs`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TabDo {
+    /// Show it (its window is brought forward by whoever asks).
+    Show,
+    Close,
+    /// Its menu, as a right-click on it opens: the entries, to choose
+    /// from with `invoke_in` on the same window.
+    Menu,
+    /// A new tab in the window (`index` unused).
+    New,
+}
+
+/// One tab of the window with surface `surface`: `index` into the list
+/// whose `version` the asker saw. A list changed since is refused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TabAsk {
+    pub surface: u32,
+    pub version: u64,
+    #[serde(default)]
+    pub index: u32,
+    #[serde(rename = "do")]
+    pub act: TabDo,
+}
+
+/// What came of a [`TabAsk`]: done, and for [`TabDo::Menu`] the menu,
+/// its separators and submenus as the app made them.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct TabAnswer {
+    pub ok: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub menu: Vec<TabMenuItem>,
+}
+
+/// One row of a tab's menu ([`TabAnswer::menu`]): an item is chosen by
+/// its command, with `invoke_in` on the tab's window.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum TabMenuItem {
+    Item {
+        label: String,
+        command: String,
+        #[serde(default = "yes")]
+        enabled: bool,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        checked: bool,
+    },
+    Separator,
+    Submenu {
+        title: String,
+        items: Vec<TabMenuItem>,
+    },
+}
+
+fn yes() -> bool {
+    true
 }
 
 /// A widget of one window to give the keyboard to: `node` is its id in
@@ -391,6 +456,8 @@ pub enum Query {
     WindowDropped(WindowAt),
     /// Go to another display, or send a window there.
     Move(crate::moving::MoveTo, mpsc::Sender<crate::moving::Moved>),
+    /// A tab handed to Deskbar.
+    Tab(TabAsk, mpsc::Sender<TabAnswer>),
 }
 
 /// How long a tree may take: every window draws a frame for it.
@@ -548,6 +615,12 @@ pub fn listen(to: impl Fn(Query) + Send + 'static) -> Option<Listening> {
                         to(Query::ReviewMenus(tx));
                         serde_json::to_string(&rx.recv_timeout(TREE_WAIT).unwrap_or_default())
                     }
+                    Ok(Ask::Tab(ask)) => {
+                        tracing::info!(?ask, by = %peer(&s), "asked to act on a tab");
+                        let (tx, rx) = mpsc::channel();
+                        to(Query::Tab(ask, tx));
+                        serde_json::to_string(&rx.recv_timeout(WAIT).unwrap_or_default())
+                    }
                     Ok(Ask::Path(surface)) => {
                         let (tx, rx) = mpsc::channel();
                         to(Query::Path(surface, tx));
@@ -674,6 +747,7 @@ pub fn serve(pid: u32, served: Served) -> std::io::Result<Serving> {
                 Ok(Ask::Frames(_)) => serde_json::to_string(&Vec::<FrameTimes>::new()),
                 Ok(Ask::Review(_) | Ask::ReviewMenus(_)) => serde_json::to_string(&Vec::<WindowReview>::new()),
                 Ok(Ask::Move(_)) => serde_json::to_string(&crate::moving::Moved::failed(crate::moving::NOT_KIT)),
+                Ok(Ask::Tab(_)) => serde_json::to_string(&TabAnswer::default()),
                 Ok(Ask::Path(_)) => serde_json::to_string(&serde_json::json!({ "path": null })),
                 Ok(Ask::About(_)) => serde_json::to_string(&serde_json::json!({ "about": null })),
                 Ok(Ask::Tree(_) | Ask::Hints(_)) => serde_json::to_string(&(served.trees)()),
@@ -721,6 +795,13 @@ fn ask(pid: u32, ask: &Ask) -> Option<String> {
     let mut answer = String::new();
     BufReader::new(&s).read_line(&mut answer).ok()?;
     Some(answer)
+}
+
+/// Act on a tab the window with `ask.surface` of the kit app `pid` handed
+/// to Deskbar ([`TabAsk`]). None if it didn't answer in time. Blocks
+/// briefly: call it off the UI thread.
+pub fn tab(pid: u32, ask: TabAsk) -> Option<TabAnswer> {
+    serde_json::from_str(&self::ask(pid, &Ask::Tab(ask))?).ok()
 }
 
 /// The menus of the kit app with process id `pid` (None if it isn't one,

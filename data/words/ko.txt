@@ -6397,6 +6397,9 @@ For Every Link
 For a Day
 하루 동안
 
+For apps whose tabs run down the side of the window, such as Terminal. While Deskbar lists their tabs, their windows drop that column. A Deskbar set as a row along the top or bottom doesn’t list tabs.
+Terminal처럼 탭이 윈도우 측면을 따라 세로로 놓이는 앱에 적용됩니다. Deskbar가 탭을 나열하는 동안 윈도우는 그 열을 표시하지 않습니다. 위쪽이나 아래쪽에 가로 한 줄로 놓인 Deskbar는 탭을 나열하지 않습니다.
+
 For ever
 계속
 
@@ -7902,6 +7905,9 @@ Its folder’s developer instructions stand; Olo Agent Armada’s rules go with 
 
 Its harness says it is in this one
 프로그램이 이 대화에 있다고 합니다
+
+List them in Deskbar instead
+대신 Deskbar에 나열
 
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 화면 기록과 사진이 삭제됩니다. Chrome 프로필과 나머지 파일은 호스트의 휴지통으로 이동합니다.
@@ -17239,6 +17245,9 @@ The system’s services (updates, indexing) can still run there.
 The system’s services are kept off it too.
 시스템 서비스도 이 코어에서 실행되지 않습니다.
 
+The tabs of the app in front, under the applications
+앞에 있는 앱의 탭을 앱 목록 아래에 표시
+
 The terminal copied {}: more than a terminal’s copy can be ({}), so your clipboard is as it was.
 터미널이 {}를 복사했습니다. 터미널 복사의 한도({})를 넘어 클립보드는 그대로입니다.
 
@@ -19636,6 +19645,9 @@ Which day this week looks best?
 Which invitations haven’t I answered?
 아직 답하지 않은 초대가 있나요?
 
+While Deskbar lists the tabs of the app in front (Preferences ▸ Deskbar), the windows drop their column of tabs.
+Deskbar가 앞에 있는 앱의 탭을 나열하는 동안(환경설정 ▸ Deskbar) 윈도우는 탭 열을 표시하지 않습니다.
+
 While Typing
 입력 중
 
@@ -21613,6 +21625,9 @@ unknown
 unpacking
 압축 해제 중
 
+unread
+읽지 않음
+
 up to
 최대
 
@@ -23503,6 +23518,9 @@ RAM의 {}%
 {}. Click to put its applications away.
 {}. 클릭해 앱 목록을 접으세요.
 
+{}. Click to put its tabs away.
+{}. 클릭해 탭 목록을 접으세요.
+
 {}. Click to resume or stop.
 {}. 클릭해 재개하거나 중지하세요.
 
@@ -23520,6 +23538,9 @@ RAM의 {}%
 
 {}: 1 application. Click to show it.
 {}: 앱 1개. 클릭해 표시하세요.
+
+{}: 1 tab. Click to show it.
+{}: 탭 1개. 클릭해 표시하세요.
 
 {}: Armada isn’t allowed to read it.
 {}: Armada에게 읽을 권한이 없습니다.
@@ -23598,6 +23619,9 @@ RAM의 {}%
 
 {}: {} examples, {} steps, {} ms on the {}
 {0}: 예제 {1}개, {2}단계, {3}ms ({4}에서 실행)
+
+{}: {} tabs. Click to show them.
+{}: 탭 {}개. 클릭해 표시하세요.
 
 {}: {}. {}. {}
 {}: {}. {}. {}

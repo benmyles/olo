@@ -6397,6 +6397,9 @@ For Every Link
 For a Day
 一天
 
+For apps whose tabs run down the side of the window, such as Terminal. While Deskbar lists their tabs, their windows drop that column. A Deskbar set as a row along the top or bottom doesn’t list tabs.
+适用于标签页沿窗口侧边排列的应用，例如 Terminal。Deskbar 列出其标签页时，窗口会去掉那一栏。放在顶部或底部作为横条的 Deskbar 不列出标签页。
+
 For ever
 永久
 
@@ -7902,6 +7905,9 @@ Its folder’s developer instructions stand; Olo Agent Armada’s rules go with 
 
 Its harness says it is in this one
 它的程序说它在这个对话中
+
+List them in Deskbar instead
+改为在 Deskbar 中列出
 
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 屏幕的历史记录和截图将被删除。Chrome 配置文件和其他文件将移到主机的回收站。
@@ -17239,6 +17245,9 @@ The system’s services (updates, indexing) can still run there.
 The system’s services are kept off it too.
 系统服务也不会在此核心上运行。
 
+The tabs of the app in front, under the applications
+前台应用的标签页，显示在应用下方
+
 The terminal copied {}: more than a terminal’s copy can be ({}), so your clipboard is as it was.
 终端复制了 {}：超过了终端复制的上限（{}），因此剪贴板保持不变。
 
@@ -19636,6 +19645,9 @@ Which day this week looks best?
 Which invitations haven’t I answered?
 我还有哪些邀请没回复？
 
+While Deskbar lists the tabs of the app in front (Preferences ▸ Deskbar), the windows drop their column of tabs.
+Deskbar 列出前台应用的标签页时（偏好设置 ▸ Deskbar），窗口会去掉其标签页栏。
+
 While Typing
 打字时
 
@@ -21613,6 +21625,9 @@ unknown
 unpacking
 正在解压
 
+unread
+未读
+
 up to
 最高
 
@@ -23503,6 +23518,9 @@ Olo 的 {1} 条文案中，已有 {0} 条译为{2}，其余仍以英语显示。
 {}. Click to put its applications away.
 {}。点击收起其应用。
 
+{}. Click to put its tabs away.
+{}。点击收起其标签页。
+
 {}. Click to resume or stop.
 {}。点击继续或停止。
 
@@ -23520,6 +23538,9 @@ Olo 的 {1} 条文案中，已有 {0} 条译为{2}，其余仍以英语显示。
 
 {}: 1 application. Click to show it.
 {}：1 个应用。点击显示。
+
+{}: 1 tab. Click to show it.
+{}：1 个标签页。点击显示。
 
 {}: Armada isn’t allowed to read it.
 {}：Armada 无权读取它。
@@ -23598,6 +23619,9 @@ Olo 的 {1} 条文案中，已有 {0} 条译为{2}，其余仍以英语显示。
 
 {}: {} examples, {} steps, {} ms on the {}
 {0}：{1} 个样本，{2} 步，在 {4} 上用时 {3} 毫秒
+
+{}: {} tabs. Click to show them.
+{}：{} 个标签页。点击显示。
 
 {}: {}. {}. {}
 {}：{}。{}。{}

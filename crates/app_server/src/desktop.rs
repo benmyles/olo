@@ -160,6 +160,9 @@ pub struct WindowMeta {
     /// Something unread in it, as its app says (`Request::SetWindowUnread`):
     /// the red dot on its tab, and since when it's been fading.
     pub unread: Cell<Option<Unread>>,
+    /// The tabs inside it, as its app hands them to Deskbar
+    /// (`Request::SetWindowTabs`).
+    pub tabs: RefCell<Option<olo_protocol::WindowTabs>>,
     /// Its glow's pieces, as drawn for its size and look.
     pub glow_pieces: RefCell<crate::shell::glow::Glow>,
     /// Moved, sized or sent elsewhere on purpose (by hand, a shortcut, an
@@ -314,6 +317,7 @@ impl WindowElement {
             focus_zoomed: Cell::new(false),
             glow: Cell::new(None),
             unread: Cell::new(None),
+            tabs: RefCell::new(None),
             glow_pieces: Default::default(),
             moved_on_purpose: Cell::new(false),
             away: RefCell::new(None),
@@ -776,6 +780,24 @@ impl<B: Backend + 'static> AnvilState<B> {
         windows.len()
     }
 
+    /// `Request::SetWindowTabs`: the tabs inside program `pid`'s window
+    /// with surface `surface`, or none. Whether that window is here.
+    pub fn set_window_tabs(&mut self, pid: u32, surface: u32, tabs: Option<olo_protocol::WindowTabs>) -> bool {
+        let found = self.all_windows().into_iter().find(|w| {
+            let client = w.wl_surface().and_then(|s| self.display_handle.get_client(s.id()).ok());
+            let program = client.as_ref().and_then(|c| crate::state::client_pid(c, &self.display_handle)).map(|p| p as u32);
+            program == Some(pid) && w.wl_surface().is_some_and(|ws| ws.id().protocol_id() == surface)
+        });
+        let Some(w) = found else { return false };
+        let meta = w.meta();
+        if *meta.tabs.borrow() != tabs {
+            *meta.tabs.borrow_mut() = tabs;
+            // (Told to Deskbar with the windows, at the next tick.)
+            self.backend_data.wake(None);
+        }
+        true
+    }
+
     pub fn window_infos(&self) -> Vec<WindowInfo> {
         let focused = self.seat.get_keyboard().and_then(|k| k.current_focus()).and_then(|f| f.wl_surface().map(|s| s.into_owned()));
         let mains = self.main_windows();
@@ -840,6 +862,7 @@ impl<B: Backend + 'static> AnvilState<B> {
                     glowing: w.meta().glow_strength() > 0.0,
                     unread: w.meta().unread.get().is_some_and(|u| u.fading.is_none()),
                     surface: w.wl_surface().map(|s| s.id().protocol_id()),
+                    tabs: w.meta().tabs.borrow().clone(),
                 }
             })
             .collect();

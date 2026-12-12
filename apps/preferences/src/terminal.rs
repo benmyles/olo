@@ -49,7 +49,7 @@ pub fn ui(ui: &mut Ui, page: Page) {
             });
             crate::complete::ui(ui);
         }
-        Page::Appearance => crate::term_look::ui(ui, olo_protocol::TERMINAL_TEXT_SIZE, &olo_protocol::TERMINAL_TEXT_SIZES, |s| &mut s.terminal.look),
+        Page::Appearance => crate::term_look::ui(ui, olo_protocol::TERMINAL_TEXT_SIZE, &olo_protocol::TERMINAL_TEXT_SIZES, |s| &mut s.terminal.look, true),
         Page::Agents => coding_agents(ui),
     }
 }

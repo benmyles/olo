@@ -6520,6 +6520,9 @@ For Every Link
 For a Day
 На сутки
 
+For apps whose tabs run down the side of the window, such as Terminal. While Deskbar lists their tabs, their windows drop that column. A Deskbar set as a row along the top or bottom doesn’t list tabs.
+Для приложений, у которых вкладки идут вдоль боковой стороны окна, например Terminal. Пока Deskbar показывает их вкладки, окна убирают этот столбец. Deskbar, размещённая полосой сверху или снизу, вкладки не показывает.
+
 For ever
 Бессрочно
 
@@ -8037,6 +8040,9 @@ Its folder’s developer instructions stand; Olo Agent Armada’s rules go with 
 
 Its harness says it is in this one
 Его программа сообщает, что находится в этой
+
+List them in Deskbar instead
+Показывать их в Deskbar
 
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 История и снимки экрана будут удалены. Профиль Chrome и остальные файлы попадут в корзину на хосте.
@@ -17434,6 +17440,9 @@ The system’s services (updates, indexing) can still run there.
 The system’s services are kept off it too.
 Системные службы также не используют это ядро.
 
+The tabs of the app in front, under the applications
+Вкладки приложения на переднем плане, под приложениями
+
 The terminal copied {}: more than a terminal’s copy can be ({}), so your clipboard is as it was.
 Терминал скопировал {}: больше, чем может быть копия из терминала ({}), поэтому буфер обмена не изменился.
 
@@ -19867,6 +19876,9 @@ Which day this week looks best?
 Which invitations haven’t I answered?
 На какие приглашения я ещё не ответил?
 
+While Deskbar lists the tabs of the app in front (Preferences ▸ Deskbar), the windows drop their column of tabs.
+Пока Deskbar показывает вкладки приложения на переднем плане («Настройки ▸ Deskbar»), окна убирают свой столбец вкладок.
+
 While Typing
 При наборе текста
 
@@ -21909,6 +21921,9 @@ unknown
 
 unpacking
 распаковка
+
+unread
+не прочитано
 
 up to
 до
@@ -24196,6 +24211,9 @@ The histories and pictures of {} will be deleted. Each screen’s Chrome profile
 {}. Click to put its applications away.
 {}. Нажмите, чтобы скрыть приложения.
 
+{}. Click to put its tabs away.
+{}. Нажмите, чтобы скрыть вкладки.
+
 {}. Click to resume or stop.
 {}. Нажмите, чтобы продолжить или остановить.
 
@@ -24213,6 +24231,9 @@ The histories and pictures of {} will be deleted. Each screen’s Chrome profile
 
 {}: 1 application. Click to show it.
 {}: одно приложение. Нажмите, чтобы показать.
+
+{}: 1 tab. Click to show it.
+{}: одна вкладка. Нажмите, чтобы показать.
 
 {}: Armada isn’t allowed to read it.
 {}: у Armada нет права его читать.
@@ -24291,6 +24312,9 @@ The histories and pictures of {} will be deleted. Each screen’s Chrome profile
 
 {}: {} examples, {} steps, {} ms on the {}
 {0}: примеров — {1}, шагов — {2}, время на {4} — {3} мс
+
+{}: {} tabs. Click to show them.
+{}: вкладок: {}. Нажмите, чтобы показать их.
 
 {}: {}. {}. {}
 {}: {}. {}. {}

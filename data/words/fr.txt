@@ -6438,6 +6438,9 @@ Pour chaque lien
 For a Day
 Pendant une journée
 
+For apps whose tabs run down the side of the window, such as Terminal. While Deskbar lists their tabs, their windows drop that column. A Deskbar set as a row along the top or bottom doesn’t list tabs.
+Pour les apps dont les onglets longent le côté de la fenêtre, comme Terminal. Tant que la Deskbar liste leurs onglets, leurs fenêtres se passent de cette colonne. Une Deskbar placée en barre en haut ou en bas ne liste pas d’onglets.
+
 For ever
 Pour toujours
 
@@ -7947,6 +7950,9 @@ Les instructions de développeur de son dossier restent ; les règles d’Olo 
 
 Its harness says it is in this one
 Son programme dit être dans celle-ci
+
+List them in Deskbar instead
+Les lister plutôt dans la Deskbar
 
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 L’historique et les images de l’écran seront effacés. Son profil Chrome et ses autres fichiers iront dans la corbeille de l’hôte.
@@ -17304,6 +17310,9 @@ Les services du système (mises à jour, indexation) peuvent toujours y tourner.
 The system’s services are kept off it too.
 Les services du système en sont aussi tenus à l’écart.
 
+The tabs of the app in front, under the applications
+Les onglets de l’app au premier plan, sous les applications
+
 The terminal copied {}: more than a terminal’s copy can be ({}), so your clipboard is as it was.
 Le terminal a copié {} : plus que ce que peut contenir une copie de terminal ({}), votre presse-papiers est donc inchangé.
 
@@ -19713,6 +19722,9 @@ Le plus beau jour de la semaine ?
 Which invitations haven’t I answered?
 À quelles invitations n’ai-je pas répondu ?
 
+While Deskbar lists the tabs of the app in front (Preferences ▸ Deskbar), the windows drop their column of tabs.
+Tant que la Deskbar liste les onglets de l’app au premier plan (Préférences ▸ Deskbar), les fenêtres se passent de leur colonne d’onglets.
+
 While Typing
 Pendant la frappe
 
@@ -21711,6 +21723,9 @@ inconnu
 
 unpacking
 décompression
+
+unread
+non lu
 
 up to
 jusqu’à
@@ -23732,6 +23747,9 @@ quota de {}
 {}. Click to put its applications away.
 {}. Cliquez pour ranger ses applications.
 
+{}. Click to put its tabs away.
+{}. Cliquez pour ranger ses onglets.
+
 {}. Click to resume or stop.
 {}. Cliquez pour reprendre ou arrêter.
 
@@ -23749,6 +23767,9 @@ quota de {}
 
 {}: 1 application. Click to show it.
 {} : 1 application. Cliquez pour l’afficher.
+
+{}: 1 tab. Click to show it.
+{} : 1 onglet. Cliquez pour l’afficher.
 
 {}: Armada isn’t allowed to read it.
 {} : Armada n’a pas le droit de le lire.
@@ -23827,6 +23848,9 @@ quota de {}
 
 {}: {} examples, {} steps, {} ms on the {}
 {} : {} exemples, {} étapes, {} ms sur le {}
+
+{}: {} tabs. Click to show them.
+{} : {} onglets. Cliquez pour les afficher.
 
 {}: {}. {}. {}
 {} : {}. {}. {}

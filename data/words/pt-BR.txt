@@ -6438,6 +6438,9 @@ Para cada link
 For a Day
 Por um dia
 
+For apps whose tabs run down the side of the window, such as Terminal. While Deskbar lists their tabs, their windows drop that column. A Deskbar set as a row along the top or bottom doesn’t list tabs.
+Para apps cujas abas ficam ao longo da lateral da janela, como o Terminal. Enquanto o Deskbar lista as abas, as janelas deixam de mostrar essa coluna. Um Deskbar posto como faixa no alto ou embaixo não lista abas.
+
 For ever
 Para sempre
 
@@ -7947,6 +7950,9 @@ As instruções de desenvolvedor da pasta dele continuam valendo; as regras do O
 
 Its harness says it is in this one
 O programa diz que está nesta
+
+List them in Deskbar instead
+Listar no Deskbar em vez disso
 
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 O histórico e as imagens da tela serão apagados. O perfil do Chrome e os outros arquivos vão para a lixeira do host.
@@ -17304,6 +17310,9 @@ Serviços do sistema, como atualizações e indexação, ainda podem usar esse n
 The system’s services are kept off it too.
 Os serviços do sistema também ficam fora desse núcleo.
 
+The tabs of the app in front, under the applications
+As abas do app em primeiro plano, abaixo dos aplicativos
+
 The terminal copied {}: more than a terminal’s copy can be ({}), so your clipboard is as it was.
 O terminal copiou {}: mais do que uma cópia de terminal pode ter ({}), então sua área de transferência ficou como estava.
 
@@ -19713,6 +19722,9 @@ Qual dia desta semana tem a melhor previsão?
 Which invitations haven’t I answered?
 Quais convites ainda não respondi?
 
+While Deskbar lists the tabs of the app in front (Preferences ▸ Deskbar), the windows drop their column of tabs.
+Enquanto o Deskbar lista as abas do app em primeiro plano (Preferências ▸ Deskbar), as janelas deixam de mostrar a coluna de abas.
+
 While Typing
 Durante a digitação
 
@@ -21711,6 +21723,9 @@ desconhecido
 
 unpacking
 descompactando
+
+unread
+não lida
 
 up to
 até
@@ -23732,6 +23747,9 @@ cota de {1} de {0}
 {}. Click to put its applications away.
 {}. Clique para recolher os apps.
 
+{}. Click to put its tabs away.
+{}. Clique para recolher as abas.
+
 {}. Click to resume or stop.
 {}. Clique para retomar ou parar.
 
@@ -23749,6 +23767,9 @@ cota de {1} de {0}
 
 {}: 1 application. Click to show it.
 {}: 1 aplicativo. Clique para mostrar.
+
+{}: 1 tab. Click to show it.
+{}: 1 aba. Clique para mostrar.
 
 {}: Armada isn’t allowed to read it.
 {}: o Armada não tem permissão para lê-lo.
@@ -23827,6 +23848,9 @@ cota de {1} de {0}
 
 {}: {} examples, {} steps, {} ms on the {}
 {}: {} exemplos, {} etapas, {} ms em {}
+
+{}: {} tabs. Click to show them.
+{}: {} abas. Clique para mostrar.
 
 {}: {}. {}. {}
 {}: {}. {}. {}

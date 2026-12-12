@@ -6438,6 +6438,9 @@ Voor elke verbinding
 For a Day
 Een dag
 
+For apps whose tabs run down the side of the window, such as Terminal. While Deskbar lists their tabs, their windows drop that column. A Deskbar set as a row along the top or bottom doesn’t list tabs.
+Voor apps waarvan de tabbladen langs de zijkant van het venster lopen, zoals Terminal. Zolang Deskbar hun tabbladen toont, laten hun vensters die kolom weg. Een Deskbar als balk boven- of onderaan toont geen tabbladen.
+
 For ever
 Onbeperkt
 
@@ -7947,6 +7950,9 @@ De ontwikkelaarsinstructies van zijn map blijven gelden; de regels van Olo Agent
 
 Its harness says it is in this one
 Het programma zegt dat het in dit gesprek is
+
+List them in Deskbar instead
+Toon ze in plaats daarvan in Deskbar
 
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 De geschiedenis en afbeeldingen van het scherm worden verwijderd. Het Chrome-profiel en de overige bestanden gaan naar de prullenmand op de host.
@@ -17304,6 +17310,9 @@ Systeemdiensten zoals updates en indexering mogen er nog op draaien.
 The system’s services are kept off it too.
 Ook systeemdiensten blijven van die kern af.
 
+The tabs of the app in front, under the applications
+De tabbladen van de app op de voorgrond, onder de apps
+
 The terminal copied {}: more than a terminal’s copy can be ({}), so your clipboard is as it was.
 De terminal kopieerde {}: meer dan een kopie uit een terminal kan zijn ({}), dus uw klembord is ongewijzigd.
 
@@ -19713,6 +19722,9 @@ Welke dag wordt het deze week het mooist?
 Which invitations haven’t I answered?
 Welke uitnodigingen heb ik nog niet beantwoord?
 
+While Deskbar lists the tabs of the app in front (Preferences ▸ Deskbar), the windows drop their column of tabs.
+Zolang Deskbar de tabbladen van de app op de voorgrond toont (Voorkeuren ▸ Deskbar), laten de vensters hun kolom met tabbladen weg.
+
 While Typing
 Tijdens typen
 
@@ -21711,6 +21723,9 @@ onbekend
 
 unpacking
 uitpakken
+
+unread
+ongelezen
 
 up to
 tot
@@ -23732,6 +23747,9 @@ quotum {1} van {0}
 {}. Click to put its applications away.
 {}. Klik om de apps in te klappen.
 
+{}. Click to put its tabs away.
+{}. Klik om de tabbladen in te klappen.
+
 {}. Click to resume or stop.
 {}. Klik om te hervatten of te stoppen.
 
@@ -23749,6 +23767,9 @@ quotum {1} van {0}
 
 {}: 1 application. Click to show it.
 {}: 1 app. Klik om die te tonen.
+
+{}: 1 tab. Click to show it.
+{}: 1 tabblad. Klik om het te tonen.
 
 {}: Armada isn’t allowed to read it.
 {}: Armada mag het niet lezen.
@@ -23827,6 +23848,9 @@ quotum {1} van {0}
 
 {}: {} examples, {} steps, {} ms on the {}
 {}: {} voorbeelden, {} stappen, {} ms op de {}
+
+{}: {} tabs. Click to show them.
+{}: {} tabbladen. Klik om ze te tonen.
 
 {}: {}. {}. {}
 {}: {}. {}. {}

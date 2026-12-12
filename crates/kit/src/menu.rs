@@ -938,8 +938,32 @@ pub(crate) fn press_in(at: Point<Pixels>, cx: &mut WindowCx) {
     }
 }
 
+thread_local! {
+    /// A menu being caught rather than opened ([`capture`]).
+    static CAUGHT: std::cell::RefCell<Option<Option<Menu>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Runs `f`, catching the menu it would open over a window (a context
+/// menu, a popup) rather than opening it: what Deskbar shows of a tab an
+/// app handed it (`widgets::deskbar_tabs`), whose menu is the one the
+/// app's strip opens. Its items are then chosen by their commands, as
+/// from the window's menus.
+pub fn capture(f: impl FnOnce()) -> Option<Menu> {
+    let before = CAUGHT.with(|c| c.replace(Some(None)));
+    f();
+    CAUGHT.with(|c| c.replace(before)).flatten()
+}
+
 /// Opens a first menu over the window (see [`Popped`]).
 fn open_first(cx: &mut WindowCx, menu: Menu, place: Place, on_choose: OnChoose, on_close: Option<OnClose>) -> Option<LocalWindow<MenuPopup>> {
+    // (Caught: kept, never opened, so never closed.)
+    let menu = CAUGHT.with(|c| match c.borrow_mut().as_mut() {
+        Some(slot) => {
+            *slot = Some(menu);
+            None
+        }
+        None => Some(menu),
+    })?;
     let popped = cx.window_state::<Popped>();
     // The press that put it away, on what opened it: away it stays.
     if popped.closed.take() == Some(place.anchor) {

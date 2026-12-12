@@ -2167,6 +2167,58 @@ group where it shows, `GroupWindow`; a grouped window's whole group
 too) use it. An app with tabs of its own uses it on its tabs' and
 groups' menus.
 
+### Tabs in Deskbar (`TabStrip::to_deskbar`)
+
+Asked for on 2026-12-12: vertical tabs in a panel under Deskbar's
+applications, for the application in front; Olo's own apps use it
+"only if they're already in vertical mode, and it should become an
+option at an application-level and olo-level", on by default "to show
+discovery on the new feature".
+
+An app whose tabs are a `TabStrip` down its side (`.side()`) can hand
+them to Deskbar: `.to_deskbar(cx, on)`, called last as the strip is
+built each time the window is drawn. While `on`, the strip draws
+nothing and the app gives its column to the content (Terminal:
+`chrome` and `lay_out` take no width for it); when `on` turns false,
+the strip comes back. `on` is the app's own setting and Deskbar's:
+`TermLook::tabs_in_deskbar(&settings.deskbar)` is "tabs down the
+side, not kept in the window (`side_tabs_kept`), and Deskbar shows tabs"
+(`DeskbarSettings::shows_tabs`: `tabs`, on unless turned off, in a
+column that isn't folded; a row lists none, so the strip stays). A
+strip along the top never moves.
+
+- **What app_server keeps.** The kit sends `Request::SetWindowTabs {
+  pid, surface, tabs }` (`widgets::deskbar_tabs`) only when the list
+  changed, from a thread of its own that sends the latest list of each
+  window after a 30 ms pause, so a burst is one request. app_server
+  keeps it on the window (`WindowMeta::tabs`) and puts it in
+  `WindowInfo::tabs`, which `WindowsChanged` carries to Deskbar and
+  `list_windows` gives agents: `WindowTabs { version, active, tabs,
+  groups, new_tab }`, each `WindowTab { title, status, group, unread,
+  faded }`, each group's name and colour as the app draws it in the
+  look showing. What was handed over is kept in the window's
+  `window_state`, which goes with the window, so a later window given
+  the same surface id starts afresh. After app_server restarts, the
+  settings watch fires again and every window sends its list again, at
+  once and 2 s later, when its window is surely back.
+- **What comes back.** Deskbar, or an agent, asks the app on its
+  commands socket: `{"tab":{"surface":S,"version":V,"index":I,"do":
+  "show"|"close"|"menu"|"new"}}` (`commands::tab`). The kit gives the
+  strip's own handler the `StripAction` a click would be (`Select`,
+  `Close`, `New`, `Menu`), so the app has no code of its own for it. A
+  list changed since `version` is refused (`{"ok":false}`), never acted
+  on in the wrong tab. For `menu`, the menu the app opens for that tab
+  is caught as it opens (`menu::capture`, which `open_first` honours on
+  its thread) and sent back as `TabMenuItem`s, separators and
+  submenus kept and keys left out (they are the window's). Deskbar
+  opens it as its own, and a choice goes to the window with
+  `invoke_in`, as from its menus. A program `commands::serve` serves
+  answers `{"ok":false}`.
+- **Agents** read every window's tabs in `list_windows` and act on
+  them through the same socket, as Deskbar does; Deskbar's own rows
+  are `Tab` nodes (selected: the one its window shows), with `Close
+  Tab` and `New Tab` buttons, in `olo-screen tree`.
+
 ### Show on AirPlay and Play On (`Menu::airplay`, `olo_kit::airplay`)
 
 Wherever something can go to a television, its menu has it (Ben,
@@ -22316,7 +22368,13 @@ groups and each tab's Keep It Going and Auto Approve gone.
 **Tabs.** A window holds one or more shells (`TermWin::tabs`, each a
 `Tab` with its own `Session`); its strip (the kit's `TabStrip`) always
 shows, one tab or many, so a window doesn't change shape as tabs come
-and go. Every tab has the window's grid,
+and go. Down the side, the strip goes to Deskbar instead while
+Preferences ▸ Deskbar lists tabs and Preferences ▸ Terminal ▸ Tabs
+lets it ("List them in Deskbar instead", on unless turned off:
+`TermLook::side_tabs_kept`; `Terminal::tabs_handed`), and the screens
+take its column ("Tabs in Deskbar", under "Writing an app"). Terminal
+hears both settings in its settings watch (`DeskbarTabs`); its own copy
+of the look never writes `side_tabs_kept` back (`keep_desktops`). Every tab has the window's grid,
 so a program in a hidden tab lays itself out right; a hidden tab isn't
 drawn (its Wakeup
 waits until it shows), and its bell marks it with a dot. Messages from
@@ -27472,6 +27530,27 @@ The Olo menu, the tray and the running applications, in the top-right
 corner of every display unless it's put elsewhere (a layer surface
 each, namespace `deskbar`, no keyboard: its menus take the keys as they
 open), on olo-kit.
+
+**Tabs** (tabs.rs; Preferences ▸ Deskbar ▸ Applications, "The tabs of
+the app in front, under the applications", on unless turned off): in a
+column, under the applications (over them at the bottom), the tabs of
+every window of the application in front (or last in front) that handed
+its tabs over ("Tabs in Deskbar", under "Writing an app"), only in the
+Deskbar of the display that window is on. With one window, a heading
+"Tabs"; with several, each window's title as its heading, the one in
+front open and the others folded behind an arrow with their count
+(`Deskbar::tab_folds`, opened by hand). A heading's + makes a new tab
+where the app takes one. A group's tabs follow its chip, a bar of its
+colour beside each. The tab its window shows sits recessed, in bold,
+as the application in front does; something unread in a tab is a red
+dot at its row's end; under the pointer, its ×. A click shows the tab
+and brings its window forward (`Request::Activate` once the app said
+it showed it); the middle button and the × close it; the right button
+opens the app's own menu for it, fetched with `cx.work` and opened when
+it comes (`BarMsg::TabMenu`). The list stops above Tracker's Trash
+(`TRASH_ROOM`), or at half the screen at the bottom, and past that
+scrolls with the wheel (`Deskbar::tabs_scroll`), a line marking where
+it is cut.
 
 **Where it is** (`deskbar.place`, a `deskbar::Spot`; Preferences ▸
 Deskbar ▸ Place, shown first in that pane): a column in any corner, or

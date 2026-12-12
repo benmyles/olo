@@ -6397,6 +6397,9 @@ For Every Link
 For a Day
 一天
 
+For apps whose tabs run down the side of the window, such as Terminal. While Deskbar lists their tabs, their windows drop that column. A Deskbar set as a row along the top or bottom doesn’t list tabs.
+適用於分頁沿視窗側邊排列的應用程式，例如 Terminal。Deskbar 列出其分頁時，視窗會移除那一欄。放在頂端或底部作為橫條的 Deskbar 不列出分頁。
+
 For ever
 永久
 
@@ -7902,6 +7905,9 @@ Its folder’s developer instructions stand; Olo Agent Armada’s rules go with 
 
 Its harness says it is in this one
 它的程式說它在這個對話中
+
+List them in Deskbar instead
+改為在 Deskbar 中列出
 
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 螢幕的歷史紀錄和擷取畫面將被刪除。Chrome 設定檔和其他檔案將移至主機的垃圾桶。
@@ -17239,6 +17245,9 @@ The system’s services (updates, indexing) can still run there.
 The system’s services are kept off it too.
 系統服務也不會在此核心上執行。
 
+The tabs of the app in front, under the applications
+前景應用程式的分頁，顯示在應用程式下方
+
 The terminal copied {}: more than a terminal’s copy can be ({}), so your clipboard is as it was.
 終端機複製了 {}：超過終端機複製的上限（{}），因此剪貼簿維持不變。
 
@@ -19636,6 +19645,9 @@ Which day this week looks best?
 Which invitations haven’t I answered?
 我還有哪些邀請沒回復？
 
+While Deskbar lists the tabs of the app in front (Preferences ▸ Deskbar), the windows drop their column of tabs.
+Deskbar 列出前景應用程式的分頁時（偏好設定 ▸ Deskbar），視窗會移除其分頁欄。
+
 While Typing
 打字時
 
@@ -21613,6 +21625,9 @@ unknown
 unpacking
 正在解壓縮
 
+unread
+未讀
+
 up to
 最高
 
@@ -23503,6 +23518,9 @@ Olo 的 {1} 條文案中，已有 {0} 條譯為{2}，其餘仍以英語顯示。
 {}. Click to put its applications away.
 {}。點按收起其應用程式。
 
+{}. Click to put its tabs away.
+{}。點按收起其分頁。
+
 {}. Click to resume or stop.
 {}。點按繼續或停止。
 
@@ -23520,6 +23538,9 @@ Olo 的 {1} 條文案中，已有 {0} 條譯為{2}，其餘仍以英語顯示。
 
 {}: 1 application. Click to show it.
 {}：1 個應用程式。點按顯示。
+
+{}: 1 tab. Click to show it.
+{}：1 個分頁。點按顯示。
 
 {}: Armada isn’t allowed to read it.
 {}：Armada 無權讀取它。
@@ -23598,6 +23619,9 @@ Olo 的 {1} 條文案中，已有 {0} 條譯為{2}，其餘仍以英語顯示。
 
 {}: {} examples, {} steps, {} ms on the {}
 {0}：{1} 個樣本，{2} 步，在 {4} 上用時 {3} 毫秒
+
+{}: {} tabs. Click to show them.
+{}：{} 個分頁。點按顯示。
 
 {}: {}. {}. {}
 {}：{}。{}。{}

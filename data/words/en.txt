@@ -2131,6 +2131,7 @@ For 4 Hours
 For 5 Minutes
 For Every Link
 For a Day
+For apps whose tabs run down the side of the window, such as Terminal. While Deskbar lists their tabs, their windows drop that column. A Deskbar set as a row along the top or bottom doesn’t list tabs.
 For ever
 For finding out why
 For one agent, turn it on in Olo Rex Client’s Agents menu, or in a pane’s, a tab’s or an Activity row’s menu.
@@ -2633,6 +2634,7 @@ Its folder becomes {}; its branch stays as it is.
 Its folder’s MCP servers (.mcp.json): held off, with the account’s
 Its folder’s developer instructions stand; Olo Agent Armada’s rules go with its first message
 Its harness says it is in this one
+List them in Deskbar instead
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 Its id, for oa, is made from its name.
 Its id, for oa, stays {}.
@@ -5745,6 +5747,7 @@ The system wouldn’t write it.
 The system’s reason: {}.
 The system’s services (updates, indexing) can still run there.
 The system’s services are kept off it too.
+The tabs of the app in front, under the applications
 The terminal copied {}: more than a terminal’s copy can be ({}), so your clipboard is as it was.
 The terminal didn’t open: {}
 The terminal you typed in had ended, so what you typed wasn’t sent to it.
@@ -6544,6 +6547,7 @@ Whether a newer release is out can’t be told: {}
 Which Fedora this computer runs can’t be told (/etc/os-release says nothing).
 Which day this week looks best?
 Which invitations haven’t I answered?
+While Deskbar lists the tabs of the app in front (Preferences ▸ Deskbar), the windows drop their column of tabs.
 While Typing
 While downloading
 While less is free than
@@ -7203,6 +7207,7 @@ under a minute
 under a second
 unknown
 unpacking
+unread
 up to
 up to date
 up to {} dpi
@@ -7833,12 +7838,14 @@ The histories and pictures of {} will be deleted. Each screen’s Chrome profile
 {}, {}% of its life used
 {}. Click to pause or stop.
 {}. Click to put its applications away.
+{}. Click to put its tabs away.
 {}. Click to resume or stop.
 {}. Click to stop.
 {}. The next backup starts afresh.
 {}. Try again in a moment.
 {}. Until then Token Pool asks {} to wait.
 {}: 1 application. Click to show it.
+{}: 1 tab. Click to show it.
 {}: Armada isn’t allowed to read it.
 {}: Auto-Tiling, every window takes a tile. Click to choose a windowing mode.
 {}: Focus, only the active window shows, zoomed. Click to choose a windowing mode.
@@ -7865,6 +7872,7 @@ The histories and pictures of {} will be deleted. Each screen’s Chrome profile
 {}: {}
 {}: {} applications. Click to show them.
 {}: {} examples, {} steps, {} ms on the {}
+{}: {} tabs. Click to show them.
 {}: {}. {}. {}
 {}:00 {} hits, {} misses, {} built incrementally, {} not cacheable
 {}; not allowed {} (sign in again)

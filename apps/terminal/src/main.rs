@@ -907,11 +907,25 @@ pub(crate) struct Terminal {
     /// sudo requests approved without asking, by connection, with the
     /// window they came from (a window asks if the password doesn't do).
     sudo_approved: HashMap<u64, (Box<sudo::Request>, Option<WindowId>)>,
+    /// Deskbar lists the tabs of the application in front, and
+    /// Preferences ▸ Terminal lets it have ours (`TermLook::side_tabs_kept`
+    /// off): tabs down the side go there ([`Terminal::tabs_handed`]).
+    deskbar_tabs: bool,
 }
 
 /// Preferences ▸ Terminal's Appearance and its sudo window, as the
 /// desktop's settings have them now (`Terminal::follow_look`).
 struct LookSaid(olo_protocol::TermLook, bool);
+
+/// Whether Deskbar would list our side tabs, as the desktop's settings
+/// say now (`Terminal::deskbar_tabs`).
+struct DeskbarTabs(bool);
+
+/// Terminal's look written over the desktop's `now`, keeping what only
+/// Preferences sets there: whether side tabs stay in the window.
+fn keep_desktops(look: olo_protocol::TermLook, now: &olo_protocol::TermLook) -> olo_protocol::TermLook {
+    olo_protocol::TermLook { side_tabs_kept: now.side_tabs_kept, ..look }
+}
 
 /// Preferences ▸ Terminal's coding agent settings, as they change: told
 /// about their tab's group (agent_context.rs), keeping their tab's title
@@ -955,18 +969,23 @@ fn remembered() -> Option<Saved> {
 }
 
 /// Room beside and above the grid: the menu bar, and the tab strip (down
-/// the side or along the top), which shows with one tab too.
-pub(crate) fn chrome(settings: &Settings) -> (u32, u32) {
-    if settings.side_tabs { (settings.side_width as u32, menu::BAR_HEIGHT as u32) } else { (0, (menu::BAR_HEIGHT + STRIP) as u32) }
+/// the side or along the top), which shows with one tab too; none for a
+/// side strip `handed` to Deskbar.
+pub(crate) fn chrome(settings: &Settings, handed: bool) -> (u32, u32) {
+    if settings.side_tabs {
+        (if handed { 0 } else { settings.side_width as u32 }, menu::BAR_HEIGHT as u32)
+    } else {
+        (0, (menu::BAR_HEIGHT + STRIP) as u32)
+    }
 }
 
 /// Estimated content size for `cols`×`rows` before fonts are loaded
 /// (corrected after the first frame).
-fn estimate(settings: &Settings, cols: usize, rows: usize) -> (u32, u32) {
+fn estimate(settings: &Settings, handed: bool, cols: usize, rows: usize) -> (u32, u32) {
     let s = settings.text_size;
     let cell_w = (s * 0.6 * 2.0).ceil() / 2.0;
     let cell_h = (s * 1.32 * 2.0).ceil() / 2.0;
-    let (w, h) = chrome(settings);
+    let (w, h) = chrome(settings, handed);
     ((cols as f32 * cell_w + 2.0 * view::PAD.0).ceil() as u32 + w, (rows as f32 * cell_h + 2.0 * view::PAD.1).ceil() as u32 + h)
 }
 
@@ -1125,6 +1144,14 @@ impl Terminal {
         self.look = palette.clone();
     }
 
+    /// The windows' tabs are down the side and listed in Deskbar, not in
+    /// the windows (Preferences ▸ Deskbar and ▸ Terminal): each strip is
+    /// handed there (`TabStrip::to_deskbar`) and its column given to the
+    /// screens.
+    pub(crate) fn tabs_handed(&self) -> bool {
+        self.settings.side_tabs && self.deskbar_tabs
+    }
+
     /// The look and the sudo window as the desktop's settings keep them
     /// (`olo_protocol::TermLook`: no size set where it is the one the
     /// text comes at).
@@ -1140,6 +1167,9 @@ impl Terminal {
             light_colors: s.light_colors.clone(),
             dark_colors: s.dark_colors.clone(),
             side_tabs: s.side_tabs,
+            // (Not Terminal's own to keep: what the desktop's settings
+            // say stays, `keep_desktops`.)
+            side_tabs_kept: false,
         };
         (look, s.sudo_window)
     }
@@ -1161,7 +1191,7 @@ impl Terminal {
             t.look_chosen = Some(Instant::now());
             let (look, sudo_window) = t.look_now();
             olo_kit::settings::update(move |d| {
-                d.terminal.look = look;
+                d.terminal.look = keep_desktops(look, &d.terminal.look);
                 d.terminal.sudo_window = sudo_window;
             });
         });
@@ -1193,10 +1223,13 @@ impl Terminal {
         if !std::mem::replace(&mut self.settings.carried_look, true) {
             self.settings.save();
             let fresh = (olo_protocol::TermLook::default(), olo_protocol::TerminalSettings::default().sudo_window);
-            if (&look, sudo_window) == (&fresh.0, fresh.1) && ours != fresh {
+            // (Whether side tabs stay in the window isn't Terminal's to
+            // carry: it isn't asked about.)
+            let as_ours = keep_desktops(look.clone(), &fresh.0);
+            if (&as_ours, sudo_window) == (&fresh.0, fresh.1) && ours != fresh {
                 self.look_chosen = Some(Instant::now());
                 olo_kit::settings::update(move |d| {
-                    d.terminal.look = ours.0;
+                    d.terminal.look = keep_desktops(ours.0, &d.terminal.look);
                     d.terminal.sudo_window = ours.1;
                 });
                 return;
@@ -1304,10 +1337,10 @@ impl Terminal {
         let (w, h) = match self.metrics {
             Some(m) => {
                 let (w, h) = m.content_size(cols, rows);
-                let (cw, ch) = chrome(&self.settings);
+                let (cw, ch) = chrome(&self.settings, self.tabs_handed());
                 (w as u32 + cw, h as u32 + ch)
             }
-            None => estimate(&self.settings, cols, rows),
+            None => estimate(&self.settings, self.tabs_handed(), cols, rows),
         };
         WindowOptions::new("Terminal", w, h).min_size(200, 120)
     }
@@ -3256,6 +3289,18 @@ impl Terminal {
             Ok(said) => return self.follow_look(cx, said.0, said.1),
             Err(m) => m,
         };
+        let message = match message.downcast::<DeskbarTabs>() {
+            Ok(on) => {
+                if self.deskbar_tabs != on.0 {
+                    self.deskbar_tabs = on.0;
+                    // (The strips go to Deskbar or come back, and the
+                    // screens take or give up their column.)
+                    cx.redraw_all();
+                }
+                return;
+            }
+            Err(m) => m,
+        };
         let message = match message.downcast::<KeepGoingSays>() {
             Ok(says) => {
                 if self.keep_going_says != says.0 {
@@ -3842,6 +3887,7 @@ fn main() {
             agent_context: None,
             agent_snapshot: None,
             sudo_approved: HashMap::new(),
+            deskbar_tabs: false,
         };
         t.follow(&look);
         sudo::WINDOW_FOR_TYPED.store(t.settings.sudo_window, std::sync::atomic::Ordering::Relaxed);
@@ -3884,6 +3930,7 @@ fn main() {
             proxy.send(AgentContext { groups: s.terminal.agent_context, titles: s.terminal.agent_titles, screens: s.terminal.agent_screens });
             proxy.send(KeepGoingSays(s.terminal.keep_going_says().to_owned()));
             proxy.send(repos::WorktreesAt(s.terminal.worktrees));
+            proxy.send(DeskbarTabs(!s.terminal.look.side_tabs_kept && s.deskbar.shows_tabs()));
             proxy.send(LookSaid(s.terminal.look, s.terminal.sudo_window));
         });
     });

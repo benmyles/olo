@@ -31,6 +31,7 @@ mod coming;
 mod glances;
 mod sni;
 mod status;
+mod tabs;
 mod widgets;
 
 /// AppImages (`~/AppImages` in the Olo menu; running ones as themselves).
@@ -578,6 +579,11 @@ struct Deskbar {
     /// display's Deskbar alone, until Deskbar starts again).
     others_collapsed: bool,
     others_shown: std::collections::HashSet<String>,
+    /// The Tabs section (tabs.rs): windows opened or folded there by
+    /// hand (else the one in front is open, the others folded), and how
+    /// far its list is scrolled.
+    tab_folds: HashMap<u64, bool>,
+    tabs_scroll: f32,
     /// Approving requests without asking until then (seconds since the
     /// epoch; app_server's approve.rs).
     approve_until: Option<u64>,
@@ -2899,6 +2905,9 @@ enum BarMsg {
     /// The picture of note `.0`'s card, dragged out, was dropped as this
     /// (None: nowhere).
     PictureDropped(u32, Option<olo_kit::DragAction>),
+    /// The menu of a tab in the Tabs section, as its app sent it: opened
+    /// from its row (`key`, at `at`), its choice going to that window.
+    TabMenu { key: String, at: Bounds<Pixels>, pid: u32, surface: u32, items: Vec<olo_kit::commands::TabMenuItem> },
 }
 
 impl BarView {
@@ -3360,6 +3369,12 @@ impl View for BarView {
             }
             BarMsg::Retip(tip_now) => self.retip(tip_now, cx),
             BarMsg::Effect(effect) => self.ask(effect, cx),
+            // (Nothing came: the app didn't answer, or its list changed.)
+            BarMsg::TabMenu { items, .. } if items.is_empty() => {}
+            BarMsg::TabMenu { key, at, pid, surface, items } => {
+                let view = cx.view_ref();
+                open_menu(cx, &view, &key, at, tabs::menu_of("", &items), move |cmd, _| tabs::choose(pid, surface, cmd.to_owned()));
+            }
             BarMsg::Faded => {
                 self.fading = false;
                 cx.invalidate();
@@ -4186,6 +4201,11 @@ impl Deskbar {
         } else {
             self.widget_rows(&mut d, olo_protocol::deskbar::Place::Top, TILE_H + tray_height(rows), pointer, view, &model)
         };
+        // The tabs of the application in front (tabs.rs), on the
+        // desktop's side of the applications: over them at the bottom.
+        if bottom {
+            y = self.tab_section(&mut d, display.as_deref(), y, true, pointer, view, &model);
+        }
         for on in self.displays_from(display.as_deref()) {
             let on = on.as_deref();
             let current = self.showing(on);
@@ -4220,6 +4240,9 @@ impl Deskbar {
             }
         }
 
+        if !bottom {
+            y = self.tab_section(&mut d, display.as_deref(), y, false, pointer, view, &model);
+        }
         // The widgets at its foot, under the applications (over them
         // at the bottom, and those of the tray's under it here).
         y = self.widget_rows(&mut d, if bottom { olo_protocol::deskbar::Place::Top } else { olo_protocol::deskbar::Place::Foot }, y, pointer, view, &model);
@@ -5530,6 +5553,8 @@ fn main() {
             over_tray: HashMap::new(),
             others_collapsed: false,
             others_shown: Default::default(),
+            tab_folds: HashMap::new(),
+            tabs_scroll: 0.0,
             approve_until: None,
             arrangement: (None, None),
             notes_seen: None,

@@ -49,6 +49,15 @@ pub struct DeskbarSettings {
     /// a given display is the one expanded by default"). Its key is the
     /// one the other displays' rows had: a box ticked stays ticked.
     pub others_collapsed: bool,
+    /// The tabs of the application in front, listed under its
+    /// applications, for an app that publishes them
+    /// ([`crate::Request::SetWindowTabs`]) and lets Deskbar show them: an
+    /// Olo app whose tabs are down its side, where the app's own setting
+    /// allows it (Terminal's [`crate::TermLook::tabs_in_deskbar`]); its
+    /// side column steps aside meanwhile. Shown only in a column that
+    /// isn't folded ([`Self::shows_tabs`]). On unless turned off, so
+    /// people find it.
+    pub tabs: bool,
     /// Where it is on each display ([`Spot`]); `None` from a client
     /// built before it could move (app_server keeps the place it has),
     /// and read as the top right.
@@ -62,7 +71,7 @@ fn omitted_place() -> Option<Spot> {
 
 impl Default for DeskbarSettings {
     fn default() -> Self {
-        DeskbarSettings { widgets: Vec::new(), unread_dots: true, folded: false, others_collapsed: false, place: Some(Spot::TopRight) }
+        DeskbarSettings { widgets: Vec::new(), unread_dots: true, folded: false, others_collapsed: false, tabs: true, place: Some(Spot::TopRight) }
     }
 }
 
@@ -146,6 +155,13 @@ impl DeskbarSettings {
     /// Where it is: [`Self::place`], the top right if unsaid.
     pub fn spot(&self) -> Spot {
         self.place.unwrap_or_default()
+    }
+
+    /// Whether Deskbar shows the tabs of the application in front: asked
+    /// to ([`Self::tabs`]), in a column, not folded. An app hands its
+    /// tabs over only while this holds, and takes them back otherwise.
+    pub fn shows_tabs(&self) -> bool {
+        self.tabs && !self.spot().is_row() && !self.is_folded()
     }
 
     /// Whether Deskbar is folded: `false` everywhere except [`Spot::TopRight`].

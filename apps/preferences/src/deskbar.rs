@@ -260,6 +260,11 @@ pub fn ui(ui: &mut Ui, st: &mut State) {
             let collapsed = ui.s.deskbar.others_collapsed;
             ui.check("Other workspaces’ applications start collapsed", collapsed, |s, v| s.deskbar.others_collapsed = v);
             ui.note("Each display’s Deskbar keeps the workspace that display shows open; each other one is its heading, with an arrow that shows its applications and puts them away again, in that Deskbar alone.");
+            // (Under the applications, for an app that hands its side
+            // tabs over: Terminal, where its pane lets it.)
+            let tabs = ui.s.deskbar.tabs;
+            ui.check("The tabs of the app in front, under the applications", tabs, |s, v| s.deskbar.tabs = v);
+            ui.note("For apps whose tabs run down the side of the window, such as Terminal. While Deskbar lists their tabs, their windows drop that column. A Deskbar set as a row along the top or bottom doesn’t list tabs.");
         });
     });
     let right = ui.collect(|ui| match selected.and_then(|i| widgets.get(i)) {

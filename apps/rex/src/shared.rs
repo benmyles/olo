@@ -33,6 +33,7 @@ pub fn look_of(s: &Settings) -> TermLook {
         light_colors: s.light_theme_id.clone(),
         dark_colors: s.dark_theme_id.clone(),
         side_tabs: s.toolbar_layout == ToolbarLayout::Side,
+        side_tabs_kept: false,
     }
 }
 
@@ -326,7 +327,7 @@ mod tests {
         let mut s = Settings::default();
         assert_eq!(look_of(&s), TermLook::default());
         assert!(!take_look(&TermLook::default(), &mut s));
-        let look = TermLook { text_size: 14.0, scheme: TermScheme::Dark, light_colors: None, dark_colors: Some("tokyo-night".into()), side_tabs: true };
+        let look = TermLook { text_size: 14.0, scheme: TermScheme::Dark, light_colors: None, dark_colors: Some("tokyo-night".into()), side_tabs: true, side_tabs_kept: false };
         assert!(take_look(&look, &mut s));
         assert_eq!((s.font_size, s.scheme_choice, s.toolbar_layout, s.dark_theme_id.as_deref()), (14.0, SchemeChoice::Dark, ToolbarLayout::Side, Some("tokyo-night")));
         assert_eq!(look_of(&s), look);

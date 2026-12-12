@@ -333,6 +333,10 @@ fn answer(query: Query) {
             let _ = reply.send(taken.into_iter().any(|t| t));
         }
         Query::Move(to, reply) => crate::upgrade::move_to(to, reply),
+        // A tab a window handed to Deskbar: shown, closed, its menu.
+        Query::Tab(ask, reply) => {
+            let _ = reply.send(crate::widgets::deskbar_tabs::act(ask));
+        }
     }
 }
 

@@ -315,7 +315,7 @@ impl Shape {
     }
 }
 
-type ActionFn = Rc<dyn Fn(&StripAction, &mut WindowCx)>;
+pub(crate) type ActionFn = Rc<dyn Fn(&StripAction, &mut WindowCx)>;
 
 pub struct TabStrip {
     id: SharedString,
@@ -335,6 +335,8 @@ pub struct TabStrip {
     /// The window it's in, as app_server knows it (its surface).
     window: Option<u32>,
     on_action: Option<ActionFn>,
+    /// Handed to Deskbar ([`TabStrip::to_deskbar`]): nothing drawn here.
+    handed: bool,
 }
 
 impl TabStrip {
@@ -353,6 +355,7 @@ impl TabStrip {
             tree_open: None,
             window: None,
             on_action: None,
+            handed: false,
         }
     }
 
@@ -427,6 +430,50 @@ impl TabStrip {
     pub fn on_action(mut self, f: impl Fn(&StripAction, &mut WindowCx) + 'static) -> Self {
         self.on_action = Some(Rc::new(f));
         self
+    }
+
+    /// A [`TabStrip::side`] strip's tabs listed in Deskbar instead, under
+    /// the applications, while `on` (Deskbar shows tabs, and the app's
+    /// own setting lets it: `TermLook::tabs_in_deskbar`); the strip then
+    /// draws nothing, and the app gives its column to the content. What
+    /// is done to a tab there comes to [`TabStrip::on_action`] as a click
+    /// here would, a right-click's menu being the one the app opens for it
+    /// (`widgets::deskbar_tabs`). Taken back when `on` is false. Called
+    /// last, with the strip built, each time the window is drawn: the list
+    /// goes to app_server only when it changed. A strip along the top, or
+    /// in a window not yet shown, stays where it is.
+    pub fn to_deskbar(mut self, cx: &mut WindowCx, on: bool) -> Self {
+        let handed = on && self.side && cx.surface_id().is_some();
+        super::deskbar_tabs::hand_over(cx, handed.then(|| self.window_tabs()), self.on_action.clone());
+        self.handed = handed;
+        self
+    }
+
+    /// The tabs as Deskbar lists them.
+    fn window_tabs(&self) -> olo_protocol::WindowTabs {
+        let rgb = |c: Hsla| {
+            let c = Rgba::from(c);
+            let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u32;
+            byte(c.r) << 16 | byte(c.g) << 8 | byte(c.b)
+        };
+        olo_protocol::WindowTabs {
+            version: 0,
+            active: self.active as u32,
+            tabs: self
+                .tabs
+                .iter()
+                .map(|t| olo_protocol::WindowTab {
+                    title: t.label.to_string(),
+                    status: t.status.as_ref().map(|s| s.to_string()),
+                    group: t.group.map(|g| g as u32),
+                    // (Fading since it was looked at: no longer unread.)
+                    unread: matches!(t.unread, Some(None)),
+                    faded: t.faded.as_ref().map(|f| f.to_string()),
+                })
+                .collect(),
+            groups: self.groups.iter().map(|g| olo_protocol::TabGroup { name: g.name.to_string(), color: rgb(g.color) }).collect(),
+            new_tab: self.new_tab,
+        }
     }
 }
 
@@ -984,6 +1031,9 @@ fn label_edges(fill: Hsla) -> (Hsla, Hsla, Hsla) {
 
 impl IntoElement for TabStrip {
     fn into_element(self) -> Element {
+        if self.handed {
+            return olo_interface::div().into_element();
+        }
         let me = Rc::new(self);
         let id = SharedString::from(format!("olo-strip-{}", me.id));
         let s = me.clone();

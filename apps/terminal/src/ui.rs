@@ -995,8 +995,9 @@ impl Terminal {
         let full = Bounds::from_corners(point(px(0.0), top), point(vs.width, vs.height));
         let side = self.settings.side_tabs;
         let (strip, area) = if side {
-            // As wide as chosen, leaving the screen some room.
-            let width = px(self.settings.side_width.min((f32::from(full.size.width) / 2.0).floor()));
+            // As wide as chosen, leaving the screen some room; none where
+            // Deskbar lists the tabs.
+            let width = if self.tabs_handed() { px(0.0) } else { px(self.settings.side_width.min((f32::from(full.size.width) / 2.0).floor())) };
             (Bounds { origin: full.origin, size: size(width, full.size.height) }, Bounds::from_corners(point(full.left() + width, full.top()), full.bottom_right()))
         } else {
             let h = px(widgets::STRIP_HEIGHT);
@@ -1110,7 +1111,7 @@ impl Terminal {
         // The window's size for its grid, once the cells are known.
         if let Some((cols, rows)) = t.snap_to.take().filter(|_| !t.tiling()) {
             let (w, h) = metrics.content_size(cols, rows);
-            let (cw, ch) = crate::chrome(&self.settings);
+            let (cw, ch) = crate::chrome(&self.settings, self.tabs_handed());
             let want = (w as u32 + cw, h as u32 + ch);
             if window_size(id) != Some(want) {
                 Cx.resize(id, want);
@@ -1181,7 +1182,8 @@ impl Terminal {
         if side {
             strip = strip.side();
         }
-        let strip = strip.on_action(on(move |t, a: &StripAction, w| t.strip_action(id, *a, w)));
+        let handed = self.tabs_handed();
+        let strip = strip.on_action(on(move |t, a: &StripAction, w| t.strip_action(id, *a, w))).to_deskbar(cx, handed);
         let strip = div().absolute().left(layout.strip.left()).top(layout.strip.top()).w(layout.strip.size.width).h(layout.strip.size.height).child(strip);
 
         // The screens: a view of their own (`render_panes`).

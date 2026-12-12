@@ -6438,6 +6438,9 @@ Para cada enlace
 For a Day
 Durante un día
 
+For apps whose tabs run down the side of the window, such as Terminal. While Deskbar lists their tabs, their windows drop that column. A Deskbar set as a row along the top or bottom doesn’t list tabs.
+Para apps cuyas pestañas van a lo largo del lateral de la ventana, como Terminal. Mientras Deskbar enumera sus pestañas, sus ventanas prescinden de esa columna. Una Deskbar colocada como fila arriba o abajo no enumera pestañas.
+
 For ever
 Para siempre
 
@@ -7947,6 +7950,9 @@ Las instrucciones de desarrollador de su carpeta se mantienen; las reglas de Olo
 
 Its harness says it is in this one
 Su programa dice que está en esta
+
+List them in Deskbar instead
+Mostrarlas en Deskbar en su lugar
 
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 Se borrarán el historial y las imágenes de la pantalla. Su perfil de Chrome y los demás archivos irán a la papelera del servidor.
@@ -17304,6 +17310,9 @@ Los servicios del sistema (actualizaciones, indexación) pueden seguir ejecután
 The system’s services are kept off it too.
 Los servicios del sistema también quedan fuera de él.
 
+The tabs of the app in front, under the applications
+Las pestañas de la app en primer plano, bajo las aplicaciones
+
 The terminal copied {}: more than a terminal’s copy can be ({}), so your clipboard is as it was.
 El terminal copió {}: más de lo que puede ser una copia de un terminal ({}), así que tu portapapeles sigue como estaba.
 
@@ -19713,6 +19722,9 @@ Which day this week looks best?
 Which invitations haven’t I answered?
 ¿Qué invitaciones no he contestado?
 
+While Deskbar lists the tabs of the app in front (Preferences ▸ Deskbar), the windows drop their column of tabs.
+Mientras Deskbar enumera las pestañas de la app en primer plano (Preferencias ▸ Deskbar), las ventanas prescinden de su columna de pestañas.
+
 While Typing
 Al escribir
 
@@ -21711,6 +21723,9 @@ desconocido
 
 unpacking
 desempaquetando
+
+unread
+sin leer
 
 up to
 hasta
@@ -23732,6 +23747,9 @@ cuota de {}
 {}. Click to put its applications away.
 {}. Haz clic para retirar sus aplicaciones.
 
+{}. Click to put its tabs away.
+{}. Haz clic para retirar sus pestañas.
+
 {}. Click to resume or stop.
 {}. Haz clic para reanudar o detener.
 
@@ -23749,6 +23767,9 @@ cuota de {}
 
 {}: 1 application. Click to show it.
 {}: 1 aplicación. Haz clic para mostrarla.
+
+{}: 1 tab. Click to show it.
+{}: 1 pestaña. Haz clic para mostrarla.
 
 {}: Armada isn’t allowed to read it.
 {}: Armada no tiene permiso para leerlo.
@@ -23827,6 +23848,9 @@ cuota de {}
 
 {}: {} examples, {} steps, {} ms on the {}
 {}: {} ejemplos, {} pasos, {} ms en la {}
+
+{}: {} tabs. Click to show them.
+{}: {} pestañas. Haz clic para mostrarlas.
 
 {}: {}. {}. {}
 {}: {}. {}. {}

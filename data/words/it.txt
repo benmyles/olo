@@ -6438,6 +6438,9 @@ Per ogni connessione
 For a Day
 Per un giorno
 
+For apps whose tabs run down the side of the window, such as Terminal. While Deskbar lists their tabs, their windows drop that column. A Deskbar set as a row along the top or bottom doesn’t list tabs.
+Per le app con le schede lungo il lato della finestra, come Terminal. Mentre la Deskbar elenca le loro schede, le finestre rinunciano a quella colonna. Una Deskbar disposta come riga in alto o in basso non elenca le schede.
+
 For ever
 Per sempre
 
@@ -7947,6 +7950,9 @@ Le istruzioni per sviluppatori della sua cartella restano; le regole di Olo Agen
 
 Its harness says it is in this one
 Il suo programma dice di essere in questa
+
+List them in Deskbar instead
+Elencale invece nella Deskbar
 
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 La cronologia e le immagini dello schermo verranno eliminate. Il profilo Chrome e gli altri file andranno nel cestino dell’host.
@@ -17304,6 +17310,9 @@ I servizi di sistema, come aggiornamenti e indicizzazione, possono ancora usare 
 The system’s services are kept off it too.
 Anche i servizi di sistema vengono esclusi da quel core.
 
+The tabs of the app in front, under the applications
+Le schede dell’app in primo piano, sotto le applicazioni
+
 The terminal copied {}: more than a terminal’s copy can be ({}), so your clipboard is as it was.
 Il terminale ha copiato {}: più di quanto possa essere una copia da un terminale ({}), quindi gli appunti sono rimasti com’erano.
 
@@ -19713,6 +19722,9 @@ Quale giorno di questa settimana avrà il tempo migliore?
 Which invitations haven’t I answered?
 A quali inviti devo ancora rispondere?
 
+While Deskbar lists the tabs of the app in front (Preferences ▸ Deskbar), the windows drop their column of tabs.
+Mentre la Deskbar elenca le schede dell’app in primo piano (Preferenze ▸ Deskbar), le finestre rinunciano alla loro colonna di schede.
+
 While Typing
 Durante la digitazione
 
@@ -21711,6 +21723,9 @@ sconosciuto
 
 unpacking
 estrazione
+
+unread
+da leggere
 
 up to
 fino a
@@ -23732,6 +23747,9 @@ quota {1} di {0}
 {}. Click to put its applications away.
 {}. Fai clic per nascondere le applicazioni.
 
+{}. Click to put its tabs away.
+{}. Fai clic per nascondere le schede.
+
 {}. Click to resume or stop.
 {}. Fai clic per riprendere o interrompere.
 
@@ -23749,6 +23767,9 @@ quota {1} di {0}
 
 {}: 1 application. Click to show it.
 {}: 1 applicazione. Fai clic per mostrarla.
+
+{}: 1 tab. Click to show it.
+{}: 1 scheda. Fai clic per mostrarla.
 
 {}: Armada isn’t allowed to read it.
 {}: Armada non ha il permesso di leggerlo.
@@ -23827,6 +23848,9 @@ quota {1} di {0}
 
 {}: {} examples, {} steps, {} ms on the {}
 {}: {} esempi, {} passaggi, {} ms su {}
+
+{}: {} tabs. Click to show them.
+{}: {} schede. Fai clic per mostrarle.
 
 {}: {}. {}. {}
 {}: {}. {}. {}
