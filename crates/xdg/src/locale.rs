@@ -173,7 +173,7 @@ mod tests {
     #[test]
     fn the_language_kept_for_programs() {
         let dir = crate::test_dir::new("locale-");
-        let file = dir.path().join("locale.conf");
+        let file = dir.path().join(".config/locale.conf");
         set_language_in(&file, Some("de_DE:de")).unwrap();
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "LANGUAGE=\"de_DE:de\"\n");
         std::fs::write(&file, "# mine\nLC_TIME=nl_NL.UTF-8\nLANGUAGE=fr\n").unwrap();
