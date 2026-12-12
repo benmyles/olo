@@ -20113,23 +20113,36 @@ while chunk := os.read(0, 4096):
         assert!(call(Request::AgentUpsert { manifest: agent.clone(), start_now: true }).ok);
         let run = eng.ptys.get("t", "coder").unwrap();
         until("the first Codex launch arguments are saved", MODEL_CHANGE_HANG_GUARD, &|| !codex_runs(&log).is_empty());
-        let choose = |who: &CallerContext, model: &str, restart_now| {
-            let choice = HarnessChoice { cli: CliKind::Codex, model: Some(model.into()), effort: HarnessEffort::Keep };
-            let preview = ask(&eng, who, Request::AgentHarnessPreview { tree_id: "t".into(), handle: "coder".into(), choice: choice.clone() });
-            let Some(ResponseData::HarnessPreview(confirmed)) = preview.data else { panic!("{preview:?}") };
+        let preview = |who: &CallerContext, model: &str, effort| {
+            let choice = HarnessChoice { cli: CliKind::Codex, model: Some(model.into()), effort };
+            let reply = ask(&eng, who, Request::AgentHarnessPreview { tree_id: "t".into(), handle: "coder".into(), choice: choice.clone() });
+            (choice, reply)
+        };
+        for level in [Effort::Persistent, Effort::Ultra] {
+            let (_, sol) = preview(&operator, "gpt-6.2-sol", HarnessEffort::Set(level));
+            assert_eq!(sol.error_code.as_deref(), Some("effort_unavailable"), "Sol was offered an Astra effort");
+            let (_, astra) = preview(&operator, "gpt-6.3-astra", HarnessEffort::Set(level));
+            assert!(matches!(astra.data, Some(ResponseData::HarnessPreview(p)) if p.target.effort == Some(level)), "Astra lost an available effort");
+        }
+        let choose = |who: &CallerContext, model: &str, effort, restart_now| {
+            let (choice, reply) = preview(who, model, effort);
+            let Some(ResponseData::HarnessPreview(confirmed)) = reply.data else { panic!("{reply:?}") };
             assert!(confirmed.restart_now);
             let reply = ask(&eng, who, Request::AgentHarnessChange { tree_id: "t".into(), handle: "coder".into(), choice, confirmed, restart_now });
             assert!(reply.ok, "{:?}", reply.error);
         };
-        choose(&operator, "next-start-model", false);
+        choose(&operator, "gpt-6.3-astra", HarnessEffort::Set(Effort::Persistent), false);
         assert_eq!(eng.ptys.get("t", "coder").unwrap().pty_id, run.pty_id);
-        assert_eq!(eng.db.get_agent("t", "coder").unwrap().manifest.model.as_deref(), Some("next-start-model"));
+        let saved = eng.db.get_agent("t", "coder").unwrap().manifest;
+        assert_eq!(saved.model.as_deref(), Some("gpt-6.3-astra"));
+        assert_eq!(saved.effort, Some(Effort::Persistent));
         eng.db.update_tree("t", |tree| tree.owner_role_handle = Some("coder".into())).unwrap();
-        choose(&agent_caller(&eng, "t", "coder"), "restart-model", true);
+        choose(&agent_caller(&eng, "t", "coder"), "gpt-6.2-sol", HarnessEffort::Keep, true);
+        assert_eq!(eng.db.get_agent("t", "coder").unwrap().manifest.effort, None, "Sol inherited an Astra effort");
         until("the replacement Codex records its arguments", MODEL_CHANGE_HANG_GUARD, &|| codex_runs(&log).len() == 2);
         let args = codex_runs(&log).pop().unwrap();
         assert!(args.iter().any(|arg| arg == "resume") && args.iter().any(|arg| arg == &id), "{args:?}");
-        assert!(args.windows(2).any(|pair| pair == ["-m", "restart-model"]), "{args:?}");
+        assert!(args.windows(2).any(|pair| pair == ["-m", "gpt-6.2-sol"]), "{args:?}");
         assert_ne!(eng.ptys.get("t", "coder").unwrap().pty_id, run.pty_id);
         let mut wrong = agent;
         wrong.cli = CliKind::Claude;

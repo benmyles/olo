@@ -2,7 +2,7 @@
 
 use std::io::{IsTerminal as _, Write as _};
 
-use olo_armada_proto::harness_change::{HarnessChoice, HarnessEffort, HarnessPreview, HarnessSettings};
+use olo_armada_proto::harness_change::{HarnessChoice, HarnessEffort, HarnessPreview, HarnessSettings, available_efforts, supports_effort};
 use olo_armada_proto::{CliKind, Effort, Request, ResponseData, RpcEnvelope, RpcReply};
 
 const USAGE: &str = "oa agent harness TREE HANDLE --cli claude|codex|agy|pi [--model MODEL] [--effort LEVEL|default] [--restart-now] [--yes]";
@@ -26,12 +26,19 @@ fn run_command(args: &[String], json: bool) -> Result<i32, (i32, String)> {
     let mut options = crate::cli::options_of(tail, &["--cli", "--model", "--effort"], &["--restart-now", "--yes"]).map_err(|e| (2, e))?;
     let cli = options.remove("--cli").as_deref().and_then(CliKind::parse).filter(|cli| *cli != CliKind::Command)
         .ok_or_else(|| (2, format!("Choose a coding harness with --cli. {USAGE}")))?;
+    let model = options.remove("--model");
     let effort = match options.remove("--effort").as_deref() {
         None => HarnessEffort::Keep,
         Some("default") => HarnessEffort::Default,
-        Some(level) => HarnessEffort::Set(Effort::parse(level).ok_or_else(|| (2, format!("Unknown effort: {level}")))?),
+        Some(level) => {
+            let Some(effort) = Effort::parse(level).filter(|effort| supports_effort(cli, model.as_deref(), *effort)) else {
+                let names = available_efforts(cli, model.as_deref()).map(Effort::as_str).collect::<Vec<_>>().join(", ");
+                return Err((2, format!("Choose {names} or default for --effort with {}.", model.as_deref().unwrap_or(cli.display_name()))));
+            };
+            HarnessEffort::Set(effort)
+        }
     };
-    let choice = HarnessChoice { cli, model: options.remove("--model"), effort };
+    let choice = HarnessChoice { cli, model, effort };
     let restart_now = options.contains_key("--restart-now");
     let yes = options.contains_key("--yes");
     let sock = crate::server::client_socket_path().map_err(|why| (2, why))?;

@@ -158,6 +158,8 @@ oa agent set <TREE_ID> <HANDLE> [--env KEY=VALUE]… [--unset-env KEY]… [--den
 # A person or the project's named lead can change any agent in that project,
 # including the lead. A fork cannot. In Armada choose Agent ▸ Change Harness or Model….
 oa agent harness <TREE_ID> <HANDLE> --cli <claude|codex|agy|pi> [--model M] [--effort E] [--restart-now] [--yes]
+# Leave out --effort to keep the current level if available. Use --effort
+# default to clear it. An invalid level lists the choices for that model.
 # Same program: next start, or Codex with an explicit model on a resume.
 # Another program: same agent and project resources, old transcript kept, fresh
 # conversation. The handover names whoever made the change and gives the

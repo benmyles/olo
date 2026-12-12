@@ -118,10 +118,10 @@ impl ArmadaEngine {
         }
         settle_model(&mut choice.model)?;
         let effort = match choice.effort {
-            HarnessEffort::Keep => manifest.effort.filter(|effort| supports_effort(choice.cli, *effort)),
+            HarnessEffort::Keep => manifest.effort.filter(|effort| supports_effort(choice.cli, choice.model.as_deref(), *effort)),
             HarnessEffort::Default => None,
-            HarnessEffort::Set(effort) if supports_effort(choice.cli, effort) => Some(effort),
-            HarnessEffort::Set(effort) => return Err(refused("effort_unavailable", format!("{} does not take {} effort. Choose an available effort or its default.", choice.cli.display_name(), effort.as_str()))),
+            HarnessEffort::Set(effort) if supports_effort(choice.cli, choice.model.as_deref(), effort) => Some(effort),
+            HarnessEffort::Set(effort) => return Err(refused("effort_unavailable", format!("{} does not take {} effort. Choose an available effort or its default.", choice.model.as_deref().unwrap_or(choice.cli.display_name()), effort.as_str()))),
         };
         let policy = &manifest.policy;
         if different {
@@ -138,10 +138,15 @@ impl ArmadaEngine {
         let waiting = self.start_waits.lock().unwrap_or_else(|e| e.into_inner()).contains_key(&(manifest.tree_id.clone(), manifest.handle.clone()));
         let restart_now = !different && resume_with_model(cli) && choice.model.is_some() && agent.lineage.unsure.is_none()
             && (agent.lineage.conversation_id.is_some() || manifest.conversation_id.is_some());
+        let live_model = if running && cli == CliKind::Codex {
+            self.with_run(&(manifest.tree_id.clone(), manifest.handle.clone()), |run| run.codex_wait.footer.as_ref().map(|footer| footer.0.clone()))
+        } else {
+            None
+        };
         Ok(HarnessPreview {
             agent_id: agent.agent_id.clone(),
             source: HarnessSettings { cli, model: manifest.model.clone(), effort: manifest.effort },
-            source_reported_model: agent.lineage.started_with.as_ref().and_then(|start| start.reported_model.clone()),
+            source_reported_model: live_model.or_else(|| agent.lineage.started_with.as_ref().and_then(|start| start.reported_model.clone())),
             target: HarnessSettings { cli: choice.cli, model: choice.model, effort },
             running: running || waiting,
             restart_now,

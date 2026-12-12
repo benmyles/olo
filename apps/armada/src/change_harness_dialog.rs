@@ -1,11 +1,11 @@
 use std::sync::Arc;
 
-use olo_armada_proto::harness_change::{HarnessChoice, HarnessEffort, HarnessPreview, HarnessSettings, supports_effort};
-use olo_armada_proto::{AgentView, CliKind, Effort, ProviderConfigInfo, Request, ResponseData};
+use olo_armada_proto::harness_change::{HarnessChoice, HarnessEffort, HarnessPreview, HarnessSettings, available_efforts};
+use olo_armada_proto::{AgentView, CliKind, ProviderConfigInfo, Request, ResponseData};
 use olo_kit::widgets::{Button, DEFAULT_RING, MenuField, StringView, TextControl, TextField, TextFieldEvent, button_row, button_width, divider_for, inline_error};
 use olo_kit::{Child, Cx, Element, IntoElement as _, ParentElement as _, SharedString, Styled as _, View, WindowOptions, div, metrics as m, open_window, px, tr};
 
-use crate::{launch_lead_dialog::model_presets, transport::ArmadaConn};
+use crate::{launch_lead_dialog::{effort_label, model_presets}, transport::ArmadaConn};
 
 const TITLE: &str = "Change Harness or Model…";
 pub(crate) const OLDER: &str = "This host’s Olo Agent Armada is older. Update it to change an agent’s harness or model.";
@@ -16,7 +16,7 @@ pub(crate) struct HarnessDialog {
     available: Vec<CliKind>,
     cli: usize,
     model: usize,
-    effort: usize,
+    effort: HarnessEffort,
     custom: Child<TextField>,
     review: Option<(HarnessChoice, HarnessPreview)>,
     busy: bool,
@@ -27,7 +27,7 @@ pub(crate) struct HarnessDialog {
 pub(crate) enum Msg {
     Harness(usize),
     Model(usize),
-    Effort(usize),
+    Effort(HarnessEffort),
     Review,
     Preview(HarnessChoice, Result<HarnessPreview, String>),
     Confirm { restart: bool },
@@ -50,14 +50,13 @@ impl HarnessDialog {
                 match ev {
                     TextFieldEvent::Entered if this.review.is_none() => this.message(Msg::Review, cx),
                     TextFieldEvent::Changed if !this.busy && this.review.is_none() => {
-                        if this.error.take().is_some() {
-                            cx.invalidate();
-                        }
+                        this.error = None;
+                        cx.invalidate();
                     }
                     _ => {}
                 }
             });
-            let mut dialog = Self { conn, agent, available, cli, model: 0, effort: 0, custom, review: None, busy: false, error: None };
+            let mut dialog = Self { conn, agent, available, cli, model: 0, effort: HarnessEffort::Keep, custom, review: None, busy: false, error: None };
             dialog.pick_entry_model(cx);
             dialog
         });
@@ -65,7 +64,7 @@ impl HarnessDialog {
 
     fn pick_entry_model(&mut self, cx: &mut Cx<Self>) {
         self.model = 0;
-        self.effort = 0;
+        self.effort = HarnessEffort::Keep;
         let same_harness = self.available.get(self.cli).copied().filter(|cli| *cli == self.agent.cli);
         let model = same_harness.and(self.agent.model.as_deref());
         if let Some(cli) = same_harness {
@@ -74,30 +73,21 @@ impl HarnessDialog {
         self.custom.update(cx, |field, cx| field.set_text(model.unwrap_or_default().to_owned(), cx));
     }
 
-    fn choices(&self) -> Vec<(&'static str, HarnessEffort)> {
-        let mut options = vec![("Keep If Available", HarnessEffort::Keep), ("Default", HarnessEffort::Default)];
-        if let Some(cli) = self.available.get(self.cli) {
-            options.extend([
-                (Effort::Low, "Low"), (Effort::Medium, "Medium"), (Effort::High, "High"), (Effort::XHigh, "XHigh"), (Effort::Max, "Max"),
-            ].into_iter().filter(|(level, _)| supports_effort(*cli, *level)).map(|(level, label)| (label, HarnessEffort::Set(level))));
+    fn selected_model(&self, cli: CliKind, cx: &Cx<Self>) -> Option<String> {
+        match model_presets(cli)[self.model].1 {
+            Some("") => Some(self.custom.read(cx).text().trim().to_owned()),
+            model => model.map(str::to_owned),
         }
-        options
     }
 
     fn preview(&mut self, cx: &mut Cx<Self>) {
         let Some(cli) = self.available.get(self.cli).copied().filter(|_| !self.busy) else { return };
-        let model = match model_presets(cli)[self.model].1 {
-            Some("") => {
-                let model = self.custom.read(cx).text().trim().to_owned();
-                if model.is_empty() {
-                    self.error = Some(tr!("Enter a model name.").into());
-                    return;
-                }
-                Some(model)
-            }
-            model => model.map(str::to_owned),
-        };
-        let choice = HarnessChoice { cli, model, effort: self.choices()[self.effort].1 };
+        let model = self.selected_model(cli, cx);
+        if model.as_deref() == Some("") {
+            self.error = Some(tr!("Enter a model name.").into());
+            return;
+        }
+        let choice = HarnessChoice { cli, model, effort: self.effort };
         self.busy = true;
         self.error = None;
         let ask = Request::AgentHarnessPreview { tree_id: self.agent.tree_id.clone(), handle: self.agent.handle.clone(), choice: choice.clone() };
@@ -208,7 +198,7 @@ impl HarnessDialog {
         ).into_element()
     }
 
-    fn fields(&self, cx: &mut Cx<Self>) -> Element {
+    fn fields(&mut self, cx: &mut Cx<Self>) -> Element {
         let divider = divider_for(&["Harness:", "Model:", "Effort:", "Custom Model"]);
         let select = |id, label, choices: Vec<SharedString>, picked| {
             MenuField::new(id, choices, picked).label(label).divider(divider).width(520.0).enabled(!self.busy)
@@ -218,13 +208,20 @@ impl HarnessDialog {
         if let Some(&cli) = self.available.get(self.cli) {
             let harnesses = self.available.iter().map(|cli| SharedString::from(cli.display_name())).collect();
             let models = model_presets(cli).iter().map(|(label, _)| SharedString::from(*label)).collect();
-            let efforts = self.choices().into_iter().map(|(label, _)| SharedString::from(label)).collect();
+            // Model changes can move Max to a different row or remove the
+            // selected level. Keep the level by name while it is available.
+            let model = self.selected_model(cli, cx);
+            let mut options = vec![("Keep If Available", HarnessEffort::Keep), ("Default", HarnessEffort::Default)];
+            options.extend(available_efforts(cli, model.as_deref()).map(|level| (effort_label(level), HarnessEffort::Set(level))));
+            let picked = options.iter().position(|(_, level)| *level == self.effort).unwrap_or(0);
+            self.effort = options[picked].1;
+            let efforts = options.iter().map(|(label, _)| SharedString::from(*label)).collect();
             block = block.child(select("change-harness", "Harness:", harnesses, self.cli).on_change(cx.msg_with(|i: &usize| Msg::Harness(*i))))
                 .child(select("change-model", "Model:", models, self.model).on_change(cx.msg_with(|i: &usize| Msg::Model(*i))));
             if model_presets(cli)[self.model].1 == Some("") {
                 block = block.child(TextControl::new(cx, &self.custom).label("Custom Model").divider(divider));
             }
-            block = block.child(select("change-effort", "Effort:", efforts, self.effort).on_change(cx.msg_with(|i: &usize| Msg::Effort(*i))));
+            block = block.child(select("change-effort", "Effort:", efforts, picked).on_change(cx.msg_with(move |i: &usize| Msg::Effort(options[*i].1))));
         } else {
             block = block.child(StringView::new("No coding harness is available on this host.").wrap(true));
         }

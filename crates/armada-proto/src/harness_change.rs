@@ -61,11 +61,14 @@ impl HarnessPreview {
     }
 }
 
-/// Effort levels Armada can pass to the harness. The provider may further limit the model.
-pub fn supports_effort(cli: CliKind, effort: Effort) -> bool {
-    match cli {
-        CliKind::Claude | CliKind::Codex | CliKind::Antigravity => true,
-        CliKind::Pi => effort != Effort::Max,
-        CliKind::Command => false,
-    }
+/// Pi’s thinking levels stop at xhigh. The other coding harnesses use
+/// the same choices as the launch dialog.
+pub fn available_efforts(cli: CliKind, model: Option<&str>) -> impl Iterator<Item = Effort> + use<> {
+    Effort::choices(cli, model.map(str::trim)).iter().copied().filter(move |level| {
+        cli != CliKind::Command && !(cli == CliKind::Pi && *level == Effort::Max)
+    })
+}
+
+pub fn supports_effort(cli: CliKind, model: Option<&str>, effort: Effort) -> bool {
+    available_efforts(cli, model).any(|candidate| candidate == effort)
 }

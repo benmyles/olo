@@ -46137,6 +46137,10 @@ in it is a fixture, a demo or a painted stand-in):
   and a conversation to resume. The agent head and `oa agent show`
   say the model from the run’s record where the harness supplies it,
   and label the entry’s model otherwise.
+  The sheet, `oa agent harness --effort` and the daemon use
+  `harness_change::available_efforts`. It reads `Effort::choices` for the
+  chosen model and leaves out Max for Pi. Keep If Available uses the
+  new model’s default if it lacks the old effort.
   A change to another harness stops only this agent’s run. The agent
   keeps its ID, handle, children, pins, board items, files, Vault, jobs,
   reminders, and its wait and watch cursors. Its old conversation
