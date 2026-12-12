@@ -9463,18 +9463,26 @@ for i in range(0, len(args), 2):
     fn a_runs_removed_sockets_are_made_again_and_cut_off_past_their_bound() {
         use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
         use std::path::Path;
+        const WATCH_HANG_GUARD_SECS: u64 = 75;
         let (eng, dir) = test_engine();
         let m = AgentManifest::minimal("t", "a", CliKind::Command, "/srv/t");
         assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: m, start_now: false } }).ok);
         let id = eng.db.get_agent("t", "a").unwrap().agent_id;
         let ep = open_watched(&eng, "t", "a", &id);
         let events = |kind: EventKind| eng.db.list_events_since("t", 0, &[kind], 100).unwrap();
-        let ino = |p: &Path| std::fs::symlink_metadata(p).ok().map(|m| m.ino());
+        // Move both sockets away at once. Otherwise the watcher can put them
+        // back between the last unlink and rmdir. Keep the old sockets until
+        // we compare inodes so the filesystem cannot reuse their numbers.
+        let gone = dir.join("sockets-gone");
+        let ino = |p: &Path| std::fs::symlink_metadata(p).unwrap().ino();
         for n in 1..=crate::endpoints::REMADE_MOST {
             let before = ino(&ep.daemon_socket());
-            std::fs::remove_dir_all(&ep.dir).unwrap();
-            until_watched(&eng, "its sockets made again", 10, &|| ino(&ep.daemon_socket()).is_some_and(|i| Some(i) != before) && ep.keys_socket().exists());
-            until("its event", 5, &|| events(EventKind::SocketsRemade).len() == n);
+            std::fs::rename(&ep.dir, &gone).unwrap();
+            until_watched(&eng, "its sockets made again", WATCH_HANG_GUARD_SECS, &|| events(EventKind::SocketsRemade).len() >= n);
+            assert_eq!(events(EventKind::SocketsRemade).len(), n);
+            assert_ne!(ino(&ep.daemon_socket()), before);
+            assert!(ep.keys_socket().exists());
+            std::fs::remove_dir_all(&gone).unwrap();
             assert!(std::os::unix::net::UnixStream::connect(ep.daemon_socket()).is_ok(), "its socket made again isn't listened on");
         }
         let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
@@ -9483,14 +9491,14 @@ for i in range(0, len(args), 2):
         assert!(said.contains("made again where they were") && said.contains("couldn't check"), "{said}");
         assert!(ep.cut_off().is_none());
 
-        std::fs::remove_dir_all(&ep.dir).unwrap();
-        // (Its tree's notice waited for: the last the look that cut it off writes, after its
-        // own event. Its cut-off is set first, and each event is a write to the database: in
-        // a gate at a load of 98 to 125 the notice wasn't written 700 ms after the cut-off was
-        // seen. Then a while in which nothing is made again, nor told again.)
-        until_watched(&eng, "its tree told it cut off", 10, &|| !events(EventKind::AgentsCutOff).is_empty());
+        std::fs::rename(&ep.dir, &gone).unwrap();
+        // The watcher sets the cut-off before writing either event. The
+        // notice to the project comes last.
+        until_watched(&eng, "its tree told it cut off", WATCH_HANG_GUARD_SECS, &|| !events(EventKind::AgentsCutOff).is_empty());
+        std::fs::remove_dir_all(&gone).unwrap();
         assert!(ep.cut_off().is_some_and(|why| why.contains("again and again")), "{:?}", ep.cut_off());
-        std::thread::sleep(Duration::from_millis(700));
+        // Another change must neither reopen the run nor repeat the notice.
+        eng.sockets_changed(std::slice::from_ref(&ep));
         assert!(!ep.dir.exists(), "its sockets were made again past their bound");
         assert_eq!((events(EventKind::CutOff).len(), events(EventKind::AgentsCutOff).len()), (1, 1));
         let view = eng.view_of(&eng.db.get_agent("t", "a").unwrap());
