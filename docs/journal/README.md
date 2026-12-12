@@ -6,6 +6,18 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-12
 
+### Armada names the Codex update offer
+
+*11:27* — Codex can offer to update the program every project uses. Armada holds messages until a person answers in the terminal. Press Escape to skip the update.
+
+![Armada names the Codex update offer](2026-12-12/112720-armada-names-the-codex-update-offer.png)
+
+### Short scroll bars give the knob room to move
+
+*11:06* — With the update strip open, the arrows in Armada’s History tab left one point for the track. The kit now gives the knob the whole track on bars up to 46 points long. Both History and the Vault sheet scroll here.
+
+![Short scroll bars give the knob room to move](2026-12-12/110640-short-scroll-bars-give-the-knob-room-to-move.png)
+
 ### Token Pool shows the whole failure and its code
 
 *11:00* — The Status column fits “Fehlgeschlagen · 502”. At this width, point to the Codex line to read the input and output totals.
@@ -18,38 +30,29 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Token Pool before the German labels fit](2026-12-12/110019-token-pool-before-the-german-labels-fit.png)
 
-### Quota resets in the desktop language
-
-*09:39* — Armada shows the reset in German as “18. Dez.” instead of “Dec 18”. Token Pool follows the Deskbar clock on its graph and in its request list. Mail and Phone use the calendar’s names for older messages.
-
-![Quota resets in the desktop language](2026-12-12/093926-quota-resets-in-the-desktop-language.png)
-### Armada keeps file managers with their project
-
-*10:44* — Switching from Amber to Blue hides Amber’s folder and terminal. Returning to Amber brings both rows back.
-
-![Armada keeps file managers with their project](2026-12-12/104429-armada-keeps-file-managers-with-their-project.png)
-### Short scroll bars give the knob room to move
-
-*11:06* — With the update strip open, the arrows in Armada’s History tab left one point for the track. The kit now gives the knob the whole track on bars up to 46 points long. Both History and the Vault sheet scroll here.
-
-![Short scroll bars give the knob room to move](2026-12-12/110640-short-scroll-bars-give-the-knob-room-to-move.png)
-
 ### Armada fits the German Vault title and update
 
 *10:45* — The Vault sheet gives the screen name and instruction two lines in a quarter tile. The menu bar shows which component needs an update and keeps the full message in a tip.
 
 ![Armada fits the German Vault title and update](2026-12-12/104537-armada-fits-the-german-vault-title-and-update.png)
 
+### Armada keeps file managers with their project
+
+*10:44* — Switching from Amber to Blue hides Amber’s folder and terminal. Returning to Amber brings both rows back.
+
+![Armada keeps file managers with their project](2026-12-12/104429-armada-keeps-file-managers-with-their-project.png)
+
 ### Two cuts in Armada’s German quarter tile
 
 *10:34* — The Vault sheet loses the end of the instruction to type a password into “Review notes”. The update beside the menus stops at “Diesen Hos…”.
 
 ![Two cuts in Armada’s German quarter tile](2026-12-12/103437-two-cuts-in-armada-s-german-quarter-tile.png)
-### Armada names the Codex update offer
 
-*11:27* — Codex can offer to update the program every project uses. Armada holds messages until a person answers in the terminal. Press Escape to skip the update.
+### Quota resets in the desktop language
 
-![Armada names the Codex update offer](2026-12-12/112720-armada-names-the-codex-update-offer.png)
+*09:39* — Armada shows the reset in German as “18. Dez.” instead of “Dec 18”. Token Pool follows the Deskbar clock on its graph and in its request list. Mail and Phone use the calendar’s names for older messages.
+
+![Quota resets in the desktop language](2026-12-12/093926-quota-resets-in-the-desktop-language.png)
 
 ### Token Pool shows when clients use their own sign-ins
 
