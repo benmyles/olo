@@ -16453,6 +16453,9 @@ Telegram 要求等待 {} 秒
 Telegram asks us to wait {} seconds.
 Telegram 要求等待 {} 秒。
 
+Telegram can’t read this picture.
+Telegram 无法读取这张图片。
+
 Telegram sent a code to Telegram on your other devices (or by text message). Type it here.
 Telegram 已向您其他设备上的 Telegram 发送验证码（也可能通过短信发送）。请在此输入。
 
@@ -16839,6 +16842,9 @@ The connection to the host ended first.
 
 The connection to this host ended.
 与此主机的连接已结束。
+
+The copy is no longer available. Copy the picture again.
+副本已不可用。请重新复制图片。
 
 The copy is whole. What stayed is in “{}”.
 副本是完整的。留下的内容在“{}”中。
@@ -17859,6 +17865,12 @@ This page shows a one-time code for {}. Add it to which login?
 
 This picture can’t be shown: {}.
 无法显示此图片：{}。
+
+This picture is too large to paste. The limit is 16 MB. Use Attach Files instead.
+图片太大，无法粘贴。大小上限为 16 MB。请改用“添加附件”。
+
+This picture is too large. The limits are 8,192 pixels per side and 16,777,216 pixels in total.
+图片尺寸过大。每边最多 8,192 像素，总计最多 16,777,216 像素。
 
 This picture is {} (too large to preview here). Save it to open it.
 此图片大小为 {}（超出此处预览限制）。请保存后打开。

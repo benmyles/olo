@@ -16513,6 +16513,9 @@ Telegram ने {} सेकंड रुकने को कहा
 Telegram asks us to wait {} seconds.
 Telegram ने {} सेकंड रुकने को कहा है।
 
+Telegram can’t read this picture.
+Telegram यह तस्वीर नहीं पढ़ सकता।
+
 Telegram sent a code to Telegram on your other devices (or by text message). Type it here.
 Telegram ने आपके दूसरे डिवाइस के Telegram पर या SMS से कोड भेजा है। उसे यहाँ लिखें।
 
@@ -16903,6 +16906,9 @@ The connection to the host ended first.
 
 The connection to this host ended.
 इस होस्ट से कनेक्शन समाप्त हो गया।
+
+The copy is no longer available. Copy the picture again.
+कॉपी अब उपलब्ध नहीं है। तस्वीर फिर से कॉपी करें।
 
 The copy is whole. What stayed is in “{}”.
 प्रति पूरी है। जो रह गया वह “{}” में है।
@@ -17936,6 +17942,12 @@ This page shows a one-time code for {}. Add it to which login?
 
 This picture can’t be shown: {}.
 यह चित्र दिखाया नहीं जा सकता: {}।
+
+This picture is too large to paste. The limit is 16 MB. Use Attach Files instead.
+यह तस्वीर पेस्ट करने के लिए बहुत बड़ी है। सीमा 16 MB है। इसके बजाय “फ़ाइलें संलग्न करें” चुनें।
+
+This picture is too large. The limits are 8,192 pixels per side and 16,777,216 pixels in total.
+यह तस्वीर बहुत बड़ी है। इसकी लंबाई और चौड़ाई 8,192 पिक्सेल तक और कुल पिक्सेल 16,777,216 तक हो सकते हैं।
 
 This picture is {} (too large to preview here). Save it to open it.
 यह चित्र {} का है (यहाँ पूर्वावलोकन के लिए बहुत बड़ा है)। खोलने के लिए इसे सहेजें।

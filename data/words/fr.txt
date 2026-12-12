@@ -16513,6 +16513,9 @@ Telegram demande d’attendre {} s
 Telegram asks us to wait {} seconds.
 Telegram nous demande d’attendre {} secondes.
 
+Telegram can’t read this picture.
+Telegram ne peut pas lire cette image.
+
 Telegram sent a code to Telegram on your other devices (or by text message). Type it here.
 Telegram a envoyé un code à Telegram sur vos autres appareils (ou par SMS). Tapez-le ici.
 
@@ -16903,6 +16906,9 @@ La connexion à l’hôte s’est terminée avant.
 
 The connection to this host ended.
 La connexion à cet hôte s’est terminée.
+
+The copy is no longer available. Copy the picture again.
+La copie n’est plus disponible. Copiez à nouveau l’image.
 
 The copy is whole. What stayed is in “{}”.
 La copie est complète. Ce qui est resté se trouve dans « {} ».
@@ -17936,6 +17942,12 @@ Cette page affiche un code à usage unique pour {}. L’ajouter à quel identifi
 
 This picture can’t be shown: {}.
 Cette image ne peut pas être affichée : {}.
+
+This picture is too large to paste. The limit is 16 MB. Use Attach Files instead.
+Cette image est trop volumineuse pour être collée. La limite est de 16 Mo. Utilisez « Joindre des fichiers ».
+
+This picture is too large. The limits are 8,192 pixels per side and 16,777,216 pixels in total.
+Cette image est trop grande. La limite est de 8 192 pixels par côté et de 16 777 216 pixels au total.
 
 This picture is {} (too large to preview here). Save it to open it.
 Cette image fait {} (trop volumineuse pour un aperçu). Enregistrez-la pour l’ouvrir.

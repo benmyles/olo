@@ -68,7 +68,7 @@ type Thread = (ChatId, Option<MsgId>);
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Draft(Thread, u64);
 
-struct Pasted(Draft, std::io::Result<attachments::Paste>);
+struct Pasted(Draft, Result<attachments::Paste, attachments::PasteError>);
 
 /// The Deskbar clock's style (24-hour or not).
 struct Clock(bool);
@@ -1142,7 +1142,7 @@ impl Tg {
         let Some(draft) = self.draft() else { return };
         let me = cx.messenger();
         clipboard::paste_bounded(attachments::choose, move |data| {
-            me.send(Box::new(Pasted(draft, attachments::prepare(data))));
+            me.send(Box::new(Pasted(draft, attachments::prepare(data, olo_tg::account::private_dir))));
         });
     }
 
@@ -1167,7 +1167,7 @@ impl Tg {
                 if let Some(w) = self.alert.take() {
                     w.close(cx);
                 }
-                let message = olo_kit::tr!("The picture couldn’t be saved to attach it ({}).", e);
+                let message = e.message();
                 self.alert = open_alert(cx, "Couldn’t Paste the Picture", "stop", &message, &["OK"], |_, _| {});
                 return;
             }

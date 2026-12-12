@@ -1488,10 +1488,10 @@ pub enum ClipboardEntry {
 /// ([`crate::App::paste_as`]).
 pub enum ClipboardReceipt {
     /// Ours: here already.
-    Ready(Vec<u8>),
+    Ready(crate::clipboard::Transfer),
     /// Another program's: read it (it blocks until that program has
     /// written it all, or gives up after a few seconds).
-    Read(Box<dyn FnOnce() -> Option<Vec<u8>> + Send>),
+    Read(Box<dyn FnOnce() -> crate::clipboard::Transfer + Send>),
 }
 
 /// Olo: clipboard data of any MIME type.
@@ -1567,30 +1567,31 @@ impl ClipboardItem {
     /// else the text.
     #[allow(dead_code)]
     pub(crate) fn bytes_for(&self, mime: &str) -> Option<Vec<u8>> {
-        self.bytes_for_at_most(mime, usize::MAX)
+        self.bytes_for_at_most(mime, usize::MAX).ok()
     }
 
     /// Read the offered representation, with its limit checked before copying.
-    pub(crate) fn bytes_for_at_most(&self, mime: &str, limit: usize) -> Option<Vec<u8>> {
+    pub(crate) fn bytes_for_at_most(&self, mime: &str, limit: usize) -> crate::clipboard::Transfer {
+        use crate::clipboard::ReadError;
         for entry in &self.entries {
             let bytes: &[u8] = match entry {
                 ClipboardEntry::Data(data) if data.mime == mime => &data.bytes,
                 ClipboardEntry::Image(image) if image.format.mime_type() == mime => &image.bytes,
                 _ => continue,
             };
-            return (bytes.len() <= limit).then(|| bytes.to_vec());
+            return (bytes.len() <= limit).then(|| bytes.to_vec()).ok_or(ReadError::TooLarge);
         }
         let mut text = None::<Vec<u8>>;
         for entry in &self.entries {
             if let ClipboardEntry::String(line) = entry {
                 let text = text.get_or_insert_default();
                 if line.text.len() > limit - text.len() {
-                    return None;
+                    return Err(ReadError::TooLarge);
                 }
                 text.extend_from_slice(line.text.as_bytes());
             }
         }
-        text
+        text.ok_or(ReadError::Unavailable)
     }
 
     /// Concatenates together all the ClipboardString entries in the item.

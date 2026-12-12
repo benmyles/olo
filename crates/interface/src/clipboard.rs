@@ -110,8 +110,8 @@ pub fn paste_item(then: impl FnOnce(Option<ClipboardItem>) + Send + 'static) {
         };
         match client.receive_clipboard(&mime, usize::MAX) {
             None => then(None),
-            Some(ClipboardReceipt::Ready(bytes)) => then(make(bytes)),
-            Some(ClipboardReceipt::Read(read)) => olo_app::pool::run(move || then(read().and_then(make))).detach(),
+            Some(ClipboardReceipt::Ready(bytes)) => then(bytes.ok().and_then(make)),
+            Some(ClipboardReceipt::Read(read)) => olo_app::pool::run(move || then(read().ok().and_then(make))).detach(),
         }
     });
 }
@@ -134,21 +134,36 @@ pub fn paste_as(wanted: Vec<String>, then: impl FnOnce(Option<(String, Vec<u8>)>
         };
         match client.receive_clipboard(&mime, usize::MAX) {
             None => then(None),
-            Some(ClipboardReceipt::Ready(bytes)) => then(Some((mime, bytes))),
-            Some(ClipboardReceipt::Read(read)) => olo_app::pool::run(move || then(read().map(|bytes| (mime, bytes)))).detach(),
+            Some(ClipboardReceipt::Ready(bytes)) => then(bytes.ok().map(|bytes| (mime, bytes))),
+            Some(ClipboardReceipt::Read(read)) => olo_app::pool::run(move || then(read().ok().map(|bytes| (mime, bytes)))).detach(),
         }
     });
 }
 
+/// Why a representation from a clipboard offer could not be read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReadError {
+    TooLarge,
+    Unavailable,
+}
+
+pub type Transfer = Result<Vec<u8>, ReadError>;
+
 /// Choose exact formats and byte ceilings from one clipboard offer. All
 /// chosen transfers are opened on the display thread in that turn, so a
 /// fallback representation still comes from the original selection.
-/// A format reported with no bytes could not be read within its ceiling.
-pub fn paste_bounded(choose: impl FnOnce(&[String]) -> Vec<(&'static str, usize)> + Send + 'static, then: impl FnOnce(Vec<(&'static str, Option<Vec<u8>>)>) + Send + 'static) {
+/// A size refusal is distinct from a lost offer or a failed transfer.
+pub fn paste_bounded(choose: impl FnOnce(&[String]) -> Vec<(&'static str, usize)> + Send + 'static, then: impl FnOnce(Vec<(&'static str, Transfer)>) + Send + 'static) {
     display().post(move |on| {
         let Some(client) = on.client.wayland() else {
             let offer = OFFER.read().unwrap_or_else(|e| e.into_inner());
-            let data = choose(&offer.types).into_iter().map(|(mime, limit)| (mime, offer.own.as_ref().and_then(|item| item.bytes_for_at_most(mime, limit)))).collect();
+            let data = choose(&offer.types)
+                .into_iter()
+                .map(|(mime, limit)| {
+                    let item = offer.own.as_ref().ok_or(ReadError::Unavailable);
+                    (mime, item.and_then(|item| item.bytes_for_at_most(mime, limit)))
+                })
+                .collect();
             drop(offer);
             olo_app::pool::run(move || then(data)).detach();
             return;
@@ -159,9 +174,9 @@ pub fn paste_bounded(choose: impl FnOnce(&[String]) -> Vec<(&'static str, usize)
                 .into_iter()
                 .map(|(mime, receipt)| {
                     let bytes = match receipt {
-                        Some(ClipboardReceipt::Ready(bytes)) => Some(bytes),
+                        Some(ClipboardReceipt::Ready(bytes)) => bytes,
                         Some(ClipboardReceipt::Read(read)) => read(),
-                        None => None,
+                        None => Err(ReadError::Unavailable),
                     };
                     (mime, bytes)
                 })

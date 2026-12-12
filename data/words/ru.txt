@@ -16633,6 +16633,9 @@ Telegram просит подождать {} с
 Telegram asks us to wait {} seconds.
 Telegram просит подождать {} с.
 
+Telegram can’t read this picture.
+Telegram не может прочитать это изображение.
+
 Telegram sent a code to Telegram on your other devices (or by text message). Type it here.
 Telegram отправил код в Telegram на других ваших устройствах или по SMS. Введите его здесь.
 
@@ -17031,6 +17034,9 @@ The connection to the host ended first.
 
 The connection to this host ended.
 Соединение с этим хостом прервано.
+
+The copy is no longer available. Copy the picture again.
+Копия больше недоступна. Скопируйте изображение ещё раз.
 
 The copy is whole. What stayed is in “{}”.
 Копия полная. То, что осталось, находится в «{}».
@@ -18090,6 +18096,12 @@ This page shows a one-time code for {}. Add it to which login?
 
 This picture can’t be shown: {}.
 Это изображение нельзя показать: {}.
+
+This picture is too large to paste. The limit is 16 MB. Use Attach Files instead.
+Изображение слишком большое для вставки. Можно вставлять изображения до 16 МБ. Выберите «Прикрепить файлы».
+
+This picture is too large. The limits are 8,192 pixels per side and 16,777,216 pixels in total.
+Изображение слишком большое. Допускается до 8 192 пикселей по каждой стороне и до 16 777 216 пикселей всего.
 
 This picture is {} (too large to preview here). Save it to open it.
 Изображение занимает {} (слишком велико для предпросмотра). Сохраните его, чтобы открыть.

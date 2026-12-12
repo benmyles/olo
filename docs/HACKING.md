@@ -3430,7 +3430,8 @@ it.
   Paste to the window's Edit ▸ Paste. Telegram's composer uses
   `clipboard::paste_bounded` to choose formats and byte limits from
   one offer. The display thread opens the transfers together. A worker
-  reads them and delivers the result.
+  reads them and tells the caller whether a transfer exceeded its
+  limit or the clipboard contents became unavailable.
   `multiline(enter_sends)`
   makes it several lines wrapped to its width (up and down keep their
   column; Home and End are the line's; ⌘Home and ⌘End the text's;
@@ -32715,6 +32716,8 @@ A Telegram client of Olo's own: MTProto in process through grammers
   1 MiB limit each. Telegram checks PNG, JPEG, WebP and GIF data up to
   16 MiB against the offered format and decodes it on a worker. The
   image must fit 8192 pixels per side and 16,777,216 pixels in all.
+  The alert distinguishes those limits from an unreadable picture,
+  a lost copy and a failed save. Attach Files skips the paste limits.
   Telegram gives each pasted picture a unique name in its private
   cache. The draft and pending upload keep the file until both finish.
   On reload, the kit hands over each draft's text and file names.

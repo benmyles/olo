@@ -16453,6 +16453,9 @@ Telegram에서 {}초 대기를 요청함
 Telegram asks us to wait {} seconds.
 Telegram에서 {}초 후 다시 시도하라고 합니다.
 
+Telegram can’t read this picture.
+Telegram에서 이 사진을 읽을 수 없습니다.
+
 Telegram sent a code to Telegram on your other devices (or by text message). Type it here.
 Telegram이 다른 기기의 Telegram 또는 문자 메시지로 코드를 보냈습니다. 여기에 입력하세요.
 
@@ -16839,6 +16842,9 @@ The connection to the host ended first.
 
 The connection to this host ended.
 이 호스트와의 연결이 끊겼습니다.
+
+The copy is no longer available. Copy the picture again.
+복사한 내용을 더 이상 사용할 수 없습니다. 사진을 다시 복사하세요.
 
 The copy is whole. What stayed is in “{}”.
 복사본은 온전합니다. 남은 항목은 ‘{}’에 있습니다.
@@ -17859,6 +17865,12 @@ This page shows a one-time code for {}. Add it to which login?
 
 This picture can’t be shown: {}.
 이 그림을 표시할 수 없습니다: {}.
+
+This picture is too large to paste. The limit is 16 MB. Use Attach Files instead.
+사진이 너무 커서 붙여넣을 수 없습니다. 최대 크기는 16MB입니다. 대신 “파일 첨부”를 사용하세요.
+
+This picture is too large. The limits are 8,192 pixels per side and 16,777,216 pixels in total.
+사진이 너무 큽니다. 가로와 세로는 각각 최대 8,192픽셀, 전체는 최대 16,777,216픽셀입니다.
 
 This picture is {} (too large to preview here). Save it to open it.
 이 이미지는 {}입니다(여기서 미리보기에 너무 큽니다). 열려면 저장하세요.

@@ -16453,6 +16453,9 @@ Telegramから{}秒待つよう求められています
 Telegram asks us to wait {} seconds.
 Telegramから{}秒待つよう求められています。
 
+Telegram can’t read this picture.
+Telegramでこの画像を読み取れません。
+
 Telegram sent a code to Telegram on your other devices (or by text message). Type it here.
 Telegramがほかの端末のTelegramまたはSMSにコードを送りました。ここに入力してください。
 
@@ -16839,6 +16842,9 @@ The connection to the host ended first.
 
 The connection to this host ended.
 このホストへの接続が終了しました。
+
+The copy is no longer available. Copy the picture again.
+コピーした内容はもう使えません。画像をもう一度コピーしてください。
 
 The copy is whole. What stayed is in “{}”.
 コピーは完全です。残ったものは「{}」にあります。
@@ -17859,6 +17865,12 @@ This page shows a one-time code for {}. Add it to which login?
 
 This picture can’t be shown: {}.
 この画像は表示できません：{}。
+
+This picture is too large to paste. The limit is 16 MB. Use Attach Files instead.
+画像が大きすぎて貼り付けられません。上限は16 MBです。「ファイルを添付」を使ってください。
+
+This picture is too large. The limits are 8,192 pixels per side and 16,777,216 pixels in total.
+画像が大きすぎます。縦横それぞれ8,192ピクセル以内、合計16,777,216ピクセル以内の画像を選んでください。
 
 This picture is {} (too large to preview here). Save it to open it.
 この画像は {} です（プレビューの上限を超えています）。開くには保存してください。

@@ -16513,6 +16513,9 @@ Telegram vraagt om {} s te wachten
 Telegram asks us to wait {} seconds.
 Telegram vraagt om {} seconden te wachten.
 
+Telegram can’t read this picture.
+Telegram kan deze afbeelding niet lezen.
+
 Telegram sent a code to Telegram on your other devices (or by text message). Type it here.
 Telegram heeft een code naar Telegram op uw andere apparaten of via sms verstuurd. Typ de code hier.
 
@@ -16903,6 +16906,9 @@ De verbinding met de host eindigde eerst.
 
 The connection to this host ended.
 De verbinding met deze host is beëindigd.
+
+The copy is no longer available. Copy the picture again.
+De kopie is niet meer beschikbaar. Kopieer de afbeelding opnieuw.
 
 The copy is whole. What stayed is in “{}”.
 De kopie is volledig. Wat achterbleef, staat in ‘{}’.
@@ -17936,6 +17942,12 @@ Deze pagina toont een eenmalige code voor {}. Aan welke login wilt u die toevoeg
 
 This picture can’t be shown: {}.
 Deze afbeelding kan niet worden getoond: {}.
+
+This picture is too large to paste. The limit is 16 MB. Use Attach Files instead.
+Deze afbeelding is te groot om te plakken. De limiet is 16 MB. Gebruik ‘Bestanden bijvoegen’.
+
+This picture is too large. The limits are 8,192 pixels per side and 16,777,216 pixels in total.
+Deze afbeelding is te groot. De limiet is 8.192 pixels per zijde en 16.777.216 pixels in totaal.
 
 This picture is {} (too large to preview here). Save it to open it.
 Deze afbeelding is {} (te groot voor een voorbeeld hier). Sla deze op om te openen.

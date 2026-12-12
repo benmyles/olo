@@ -16453,6 +16453,9 @@ Telegram 要求等待 {} 秒
 Telegram asks us to wait {} seconds.
 Telegram 要求等待 {} 秒。
 
+Telegram can’t read this picture.
+Telegram 無法讀取這張圖片。
+
 Telegram sent a code to Telegram on your other devices (or by text message). Type it here.
 Telegram 已向您其他裝置上的 Telegram 傳送驗證碼（也可能透過簡訊傳送）。請在此輸入。
 
@@ -16839,6 +16842,9 @@ The connection to the host ended first.
 
 The connection to this host ended.
 與此主機的連線已結束。
+
+The copy is no longer available. Copy the picture again.
+副本已無法使用。請重新複製圖片。
 
 The copy is whole. What stayed is in “{}”.
 副本是完整的。留下的內容在「{}」中。
@@ -17859,6 +17865,12 @@ This page shows a one-time code for {}. Add it to which login?
 
 This picture can’t be shown: {}.
 無法顯示此圖片：{}。
+
+This picture is too large to paste. The limit is 16 MB. Use Attach Files instead.
+圖片太大，無法貼上。大小上限為 16 MB。請改用「新增附件」。
+
+This picture is too large. The limits are 8,192 pixels per side and 16,777,216 pixels in total.
+圖片尺寸過大。每邊最多 8,192 像素，總計最多 16,777,216 像素。
 
 This picture is {} (too large to preview here). Save it to open it.
 此圖片為 {}（超過此處預覽上限）。請儲存後開啟。

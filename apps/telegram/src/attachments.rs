@@ -8,7 +8,10 @@ use std::{
 };
 
 use image::ImageFormat;
-use olo_kit::{clipboard::TEXT_TYPES, held_clipboard::FILES};
+use olo_kit::{
+    clipboard::{ReadError, TEXT_TYPES, Transfer},
+    held_clipboard::FILES,
+};
 
 use crate::conv::Staged;
 
@@ -41,14 +44,39 @@ pub fn choose(types: &[String]) -> Vec<(&'static str, usize)> {
     wanted
 }
 
-pub fn prepare(data: Vec<(&str, Option<Vec<u8>>)>) -> io::Result<Paste> {
+#[derive(Debug)]
+pub enum PasteError {
+    TooLarge,
+    Dimensions,
+    Unreadable,
+    Save(io::Error),
+    Unavailable,
+}
+
+impl PasteError {
+    pub fn message(self) -> String {
+        match self {
+            Self::TooLarge => olo_kit::tr!("This picture is too large to paste. The limit is 16 MB. Use Attach Files instead.").to_owned(),
+            Self::Dimensions => olo_kit::tr!("This picture is too large. The limits are 8,192 pixels per side and 16,777,216 pixels in total.").to_owned(),
+            Self::Unreadable => olo_kit::tr!("Telegram can’t read this picture.").to_owned(),
+            Self::Save(e) => olo_kit::tr!("The picture couldn’t be saved to attach it ({}).", e),
+            Self::Unavailable => olo_kit::tr!("The copy is no longer available. Copy the picture again.").to_owned(),
+        }
+    }
+}
+
+pub fn prepare(data: Vec<(&str, Transfer)>, private_dir: impl FnOnce() -> io::Result<PathBuf>) -> Result<Paste, PasteError> {
     for (mime, bytes) in data {
         if let Some((_, format, suffix)) = PICTURES.iter().find(|p| p.0 == mime) {
-            let bytes = bytes.ok_or(io::ErrorKind::InvalidData)?;
-            let dir = olo_tg::account::private_dir()?;
-            return picture(&dir, &bytes, *format, suffix).map(|file| Paste::Files(vec![file]));
+            let bytes = match bytes {
+                Err(ReadError::TooLarge) => return Err(PasteError::TooLarge),
+                Err(ReadError::Unavailable) => return Err(PasteError::Unavailable),
+                Ok(bytes) => bytes,
+            };
+            let file = picture(&bytes, *format, suffix, private_dir)?;
+            return Ok(Paste::Files(vec![file]));
         }
-        let Some(bytes) = bytes else { continue };
+        let Ok(bytes) = bytes else { continue };
         if FILES.contains(&mime) {
             let Ok(list) = std::str::from_utf8(&bytes) else { continue };
             let paths = list.lines().filter_map(local_file).collect();
@@ -109,24 +137,27 @@ pub fn outgoing(staged: Vec<Staged>, mut message: olo_tg::Outgoing) -> olo_tg::O
     message
 }
 
-fn picture(root: &Path, bytes: &[u8], format: ImageFormat, suffix: &str) -> io::Result<Staged> {
-    let invalid = |_| io::Error::from(io::ErrorKind::InvalidData);
-    if bytes.len() > IMAGE_LIMIT || image::guess_format(bytes).map_err(invalid)? != format {
-        return Err(io::ErrorKind::InvalidData.into());
+fn picture(bytes: &[u8], format: ImageFormat, suffix: &str, private_dir: impl FnOnce() -> io::Result<PathBuf>) -> Result<Staged, PasteError> {
+    if bytes.len() > IMAGE_LIMIT {
+        return Err(PasteError::TooLarge);
+    }
+    if image::guess_format(bytes).ok() != Some(format) {
+        return Err(PasteError::Unreadable);
     }
     let mut reader = image::ImageReader::with_format(Cursor::new(bytes), format);
-    let (w, h) = image::ImageReader::with_format(Cursor::new(bytes), format).into_dimensions().map_err(invalid)?;
-    if u64::from(w) * u64::from(h) > 16_777_216 {
-        return Err(io::ErrorKind::InvalidData.into());
+    let (w, h) = image::ImageReader::with_format(Cursor::new(bytes), format).into_dimensions().map_err(|_| PasteError::Unreadable)?;
+    if w > 8192 || h > 8192 || u64::from(w) * u64::from(h) > 16_777_216 {
+        return Err(PasteError::Dimensions);
     }
     let mut limits = image::Limits::default();
     limits.max_image_width = Some(8192);
     limits.max_image_height = Some(8192);
     limits.max_alloc = Some(128 * 1024 * 1024);
     reader.limits(limits);
-    reader.decode().map_err(invalid)?;
-    let mut file = tempfile::Builder::new().prefix("Picture-").rand_bytes(16).suffix(suffix).tempfile_in(root)?;
-    file.write_all(bytes)?;
+    reader.decode().map_err(|_| PasteError::Unreadable)?;
+    let root = private_dir().map_err(PasteError::Save)?;
+    let mut file = tempfile::Builder::new().prefix("Picture-").rand_bytes(16).suffix(suffix).tempfile_in(root).map_err(PasteError::Save)?;
+    file.write_all(bytes).map_err(PasteError::Save)?;
     let owner = file.into_temp_path();
     Ok(Staged::new(owner.to_path_buf(), bytes.len() as u64, Some(Arc::new(owner))))
 }
@@ -176,7 +207,7 @@ mod tests {
         std::fs::write(&path, b"three").unwrap();
         let escaped = path.to_str().unwrap().replace(' ', "%20");
         let remote = format!("file://another{escaped}\r\nrex://host{escaped}\r\nfile://{}\r\n", dir.path().display());
-        let paste = |s: String| prepare(vec![("text/uri-list", Some(s.into_bytes())), ("text/plain", Some(b"original".to_vec()))]).unwrap();
+        let paste = |s: String| prepare(vec![("text/uri-list", Ok(s.into_bytes())), ("text/plain", Ok(b"original".to_vec()))], || unreachable!()).unwrap();
         assert!(matches!(paste(remote.clone()), Paste::Text(t) if t == "original"));
         let Paste::Files(files) = paste(format!("{remote}file://localhost{escaped}")) else { panic!("no local file") };
         assert_eq!(files.len(), 1);
@@ -185,19 +216,56 @@ mod tests {
         assert!(!files[0].pasted());
     }
 
-    #[test]
-    fn only_a_decoded_picture_reaches_the_upload_and_it_lives_until_send_finishes() {
-        let dir = tempfile::tempdir().unwrap();
+    fn png(width: u32, height: u32) -> Vec<u8> {
         let mut data = Cursor::new(Vec::new());
-        image::DynamicImage::new_rgb8(2, 3).write_to(&mut data, ImageFormat::Png).unwrap();
-        let bytes = data.into_inner();
-        assert!(picture(dir.path(), &bytes, ImageFormat::Jpeg, ".jpg").is_err());
-        assert!(picture(dir.path(), &bytes[..33], ImageFormat::Png, ".png").is_err());
-        let mut wide = Cursor::new(Vec::new());
-        image::DynamicImage::new_rgb8(8193, 1).write_to(&mut wide, ImageFormat::Png).unwrap();
-        assert!(picture(dir.path(), wide.get_ref(), ImageFormat::Png, ".png").is_err());
-        assert_eq!(dir.path().read_dir().unwrap().count(), 0);
-        let file = picture(dir.path(), &bytes, ImageFormat::Png, ".png").unwrap();
+        image::DynamicImage::new_luma8(width, height).write_to(&mut data, ImageFormat::Png).unwrap();
+        data.into_inner()
+    }
+
+    #[test]
+    fn an_oversized_offer_reports_the_paste_limit() {
+        let result = prepare(vec![("image/png", Err(ReadError::TooLarge))], || unreachable!());
+        assert!(matches!(result, Err(PasteError::TooLarge)));
+    }
+
+    #[test]
+    fn a_lost_offer_asks_for_another_copy() {
+        let result = prepare(vec![("image/png", Err(ReadError::Unavailable))], || unreachable!());
+        assert!(matches!(result, Err(PasteError::Unavailable)));
+    }
+
+    #[test]
+    fn a_small_file_can_exceed_the_picture_dimensions() {
+        for (w, h) in [(8193, 1), (1, 8193), (4097, 4096)] {
+            let result = prepare(vec![("image/png", Ok(png(w, h)))], || unreachable!());
+            assert!(matches!(result, Err(PasteError::Dimensions)));
+        }
+    }
+
+    #[test]
+    fn a_mislabeled_or_truncated_picture_cannot_be_read() {
+        let mut bytes = png(2, 3);
+        let wrong = prepare(vec![("image/jpeg", Ok(bytes.clone()))], || unreachable!());
+        assert!(matches!(wrong, Err(PasteError::Unreadable)));
+        bytes.truncate(33);
+        let short = prepare(vec![("image/png", Ok(bytes))], || unreachable!());
+        assert!(matches!(short, Err(PasteError::Unreadable)));
+    }
+
+    #[test]
+    fn a_failed_save_keeps_the_system_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let result = prepare(vec![("image/png", Ok(png(2, 3)))], || Ok(dir.path().join("missing")));
+        assert!(matches!(result, Err(PasteError::Save(e)) if e.kind() == io::ErrorKind::NotFound));
+    }
+
+    #[test]
+    fn a_pasted_picture_lives_until_send_finishes() {
+        let dir = tempfile::tempdir().unwrap();
+        let bytes = png(2, 3);
+        let paste = prepare(vec![("image/png", Ok(bytes.clone()))], || Ok(dir.path().to_owned())).unwrap();
+        let Paste::Files(mut files) = paste else { panic!("no picture") };
+        let file = files.pop().unwrap();
         let path = file.path.clone();
         assert_eq!(path.metadata().unwrap().permissions().mode() & 0o777, 0o600);
         let saved = SavedFile::save(&file);
