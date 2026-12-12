@@ -1345,6 +1345,8 @@ struct StreamControl {
     /// Live worker thread count owned by this handle (used by tests to prove
     /// zero threads survive drop).
     live_threads: AtomicUsize,
+    #[cfg(test)]
+    waits: Mutex<Vec<Duration>>,
 }
 
 impl StreamControl {
@@ -1378,6 +1380,8 @@ impl StreamControl {
             deliver_q: Mutex::new(DeliverQueue { events: VecDeque::new(), stop: false, finish: false }),
             deliver_cvar: Condvar::new(),
             explicit_control_ack: AtomicBool::new(explicit_control_ack),
+            #[cfg(test)]
+            waits: Mutex::new(Vec::new()),
             live_threads: AtomicUsize::new(0),
         })
     }
@@ -1430,6 +1434,8 @@ impl StreamControl {
             return false;
         }
         let _ = self.stop_cvar.wait_timeout(guard, delay);
+        #[cfg(test)]
+        self.waits.lock().unwrap().push(delay);
         !self.stop.load(Ordering::Acquire)
     }
 }
@@ -3799,11 +3805,12 @@ mod tests {
     struct MockOpener {
         socket_timeout: Duration,
         opens: AtomicUsize,
+        live_failures: Option<Mutex<Receiver<String>>>,
         history_opens: AtomicUsize,
         export_opens: AtomicUsize,
         plan: Mutex<VecDeque<Result<UnixStream, String>>>,
         history_plan: Mutex<VecDeque<Result<UnixStream, String>>>,
-        export_plan: Mutex<VecDeque<Result<UnixStream, String>>>,
+        export_plan: Mutex<VecDeque<LiveStream>>,
         export_args: Mutex<Vec<(String, Vec<String>)>>,
         cmd_plan: Mutex<VecDeque<Result<CommandOutput, String>>>,
         cmd_calls: Mutex<Vec<Vec<String>>>,
@@ -3814,6 +3821,7 @@ mod tests {
             MockOpener {
                 socket_timeout: Duration::from_secs(5),
                 opens: AtomicUsize::new(0),
+                live_failures: None,
                 history_opens: AtomicUsize::new(0),
                 export_opens: AtomicUsize::new(0),
                 plan: Mutex::new(VecDeque::new()),
@@ -3862,7 +3870,7 @@ mod tests {
                 let (c, h) = UnixStream::pair().expect("socketpair");
                 let _ = h.set_read_timeout(Some(Duration::from_secs(5)));
                 let _ = h.set_write_timeout(Some(Duration::from_secs(5)));
-                m.export_plan.lock().unwrap().push_back(Ok(c));
+                m.export_plan.lock().unwrap().push_back(m.open_sock(c).unwrap());
                 hosts.push(h);
             }
             (Arc::new(m), hosts)
@@ -3871,15 +3879,6 @@ mod tests {
         fn with_commands(outputs: Vec<Result<CommandOutput, String>>) -> Arc<MockOpener> {
             let m = Self::empty();
             m.cmd_plan.lock().unwrap().extend(outputs);
-            Arc::new(m)
-        }
-
-        fn always_err(msg: &str) -> Arc<MockOpener> {
-            let m = Self::empty();
-            for _ in 0..16 {
-                m.plan.lock().unwrap().push_back(Err(msg.to_owned()));
-                m.history_plan.lock().unwrap().push_back(Err(msg.to_owned()));
-            }
             Arc::new(m)
         }
 
@@ -3913,6 +3912,9 @@ mod tests {
                 return Err("cancelled".into());
             }
             self.opens.fetch_add(1, Ordering::AcqRel);
+            if let Some(failures) = &self.live_failures {
+                return Err(failures.lock().unwrap().recv_timeout(crate::test_wait::HANG_GUARD).expect("live open failed to get its answer"));
+            }
             let sock = self.plan.lock().unwrap().pop_front().unwrap_or_else(|| Err("no more mock live streams".into()))?;
             self.open_sock(sock)
         }
@@ -3932,8 +3934,7 @@ mod tests {
             }
             self.export_opens.fetch_add(1, Ordering::AcqRel);
             self.export_args.lock().unwrap().push((name.to_owned(), args.to_vec()));
-            let sock = self.export_plan.lock().unwrap().pop_front().unwrap_or_else(|| Err("no more mock export streams".into()))?;
-            self.open_sock(sock)
+            self.export_plan.lock().unwrap().pop_front().ok_or_else(|| "no more mock export streams".into())
         }
 
         fn run_command(&self, args: &[String], cancelled: Arc<AtomicBool>) -> Result<CommandOutput, String> {
@@ -4230,22 +4231,29 @@ mod tests {
 
     #[test]
     fn backoff_gives_up_cleanly_and_screen_gone_ends_without_retry() {
-        let opener = MockOpener::always_err("host is offline");
-        let src =
-            StreamScreenSource::with_reconnect(remote_info("qa"), opener.clone(), ReconnectPolicy { delays: vec![Duration::from_millis(15), Duration::from_millis(25), Duration::from_millis(40)] });
+        // The pane folds queued status updates together. Fail each retry
+        // only after the previous notice has reached the pane.
+        let (fail, failures) = channel();
+        let opener = Arc::new(MockOpener { live_failures: Some(Mutex::new(failures)), ..MockOpener::empty() });
+        let delays = [15, 25, 40].map(Duration::from_millis);
+        let src = StreamScreenSource::with_reconnect(remote_info("qa"), opener.clone(), ReconnectPolicy { delays: delays.to_vec() });
         let (ev_tx, ev_rx) = channel();
-        let t0 = Instant::now();
         let handle = src.watch_live(
             Vec::new(),
             Box::new(move |ev| {
                 let _ = ev_tx.send(ev);
             }),
         );
+        let ctrl = src.active.lock().unwrap().clone().unwrap();
+        fail.send("host is offline".into()).unwrap();
 
         let mut reconnecting = 0;
         let disconnected = loop {
-            match recv_within(&ev_rx, "backoff event") {
-                LiveEvent::Status(LiveStatus::Reconnecting) => reconnecting += 1,
+            match ev_rx.recv_timeout(crate::test_wait::HANG_GUARD).expect("backoff event") {
+                LiveEvent::Status(LiveStatus::Reconnecting) => {
+                    reconnecting += 1;
+                    fail.send("host is offline".into()).unwrap();
+                }
                 LiveEvent::Status(LiveStatus::Disconnected(msg)) => break msg,
                 _ => {}
             }
@@ -4253,10 +4261,10 @@ mod tests {
         assert_eq!(reconnecting, 3);
         assert_eq!(opener.open_count(), 4);
         assert_eq!(disconnected, "host is offline");
-        assert!(t0.elapsed() >= Duration::from_millis(70), "expected backoff pacing");
+        assert_eq!(*ctrl.waits.lock().unwrap(), delays);
         drop(handle);
 
-        let (opener2, mut hosts) = MockOpener::with_hosts(1);
+        let (opener2, mut hosts) = MockOpener::with_host_timeout(1, crate::test_wait::HANG_GUARD);
         let mut host = hosts.remove(0);
         let src2 = StreamScreenSource::new(remote_info("qa"), opener2.clone());
         let (ev_tx2, ev_rx2) = channel();
@@ -4267,13 +4275,12 @@ mod tests {
             }),
         );
         write_server_msg(&mut host, &ServerMsg::Status(StreamStatus { message: "Waiting for screen".into(), reconnecting: false, error: false })).unwrap();
-        assert!(matches!(recv_within(&ev_rx2, "status"), LiveEvent::Status(LiveStatus::Message(ref m)) if m == "Waiting for screen"));
+        assert!(matches!(ev_rx2.recv_timeout(crate::test_wait::HANG_GUARD).unwrap(), LiveEvent::Status(LiveStatus::Message(ref m)) if m == "Waiting for screen"));
         write_server_msg(&mut host, &ServerMsg::ScreenGone { reason: "screen qa stopped".into() }).unwrap();
-        assert!(matches!(recv_within(&ev_rx2, "screen gone"), LiveEvent::Status(LiveStatus::Disconnected(ref m)) if m == "screen qa stopped"));
-        std::thread::sleep(Duration::from_millis(40));
+        assert!(matches!(ev_rx2.recv_timeout(crate::test_wait::HANG_GUARD).unwrap(), LiveEvent::Status(LiveStatus::Disconnected(ref m)) if m == "screen qa stopped"));
+        drop(handle2);
         assert_eq!(opener2.open_count(), 1);
         assert_eq!(src2.info().state, ScreenState::Stopped);
-        drop(handle2);
     }
 
     #[test]
@@ -4882,40 +4889,41 @@ mod tests {
             assert_eq!(std::fs::read(&unrelated_part).unwrap(), b"someone-elses-work");
         }
 
-        // 3. Finding #17: cancelling via `ExportCancel` while blocked in download (after last
-        //    Progress, zero further progress messages!) unblocks immediately and tells host.
+        // Cancel when the download asks for the next message after a chunk.
+        // The host sends no more progress and keeps its end open until EOF.
         {
-            let (opener, mut hosts) = MockOpener::with_export_hosts(1);
-            let mut host = hosts.remove(0);
-            let (chunk_sent_tx, chunk_sent_rx) = channel();
-            let host_saw_eof = Arc::new(AtomicBool::new(false));
-            let eof_w = host_saw_eof.clone();
-            let host_t = std::thread::spawn(move || {
-                write_export_msg(&mut host, &ExportMsg::Progress { done: 1.0 }).unwrap();
-                write_export_msg(&mut host, &ExportMsg::Meta(ExportMeta { bytes: 65_536, frames: 20, encoded: 10, encoder: "cpu".into(), size: (640, 480) })).unwrap();
-                write_export_msg(&mut host, &ExportMsg::Chunk(vec![42u8; 1024])).unwrap();
-                let _ = chunk_sent_tx.send(());
-                // Stall: send no more chunks or progress; wait for client cancel EOF.
-                let mut b = [0u8; 8];
-                if matches!(host.read(&mut b), Ok(0) | Err(_)) {
-                    eof_w.store(true, Ordering::Release);
+            struct Waiting(UnixStream, std::sync::mpsc::Sender<()>);
+            impl Read for Waiting {
+                fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+                    let _ = self.1.send(());
+                    self.0.read(buf)
                 }
-            });
+            }
 
-            let cancel = ExportCancel::new();
-            let cancel_worker = cancel.clone();
             let out_w = out.clone();
-            let src = Arc::new(StreamScreenSource::new(remote_info("qa"), opener));
-            let worker = std::thread::spawn(move || src.export_video_cancellable(None, 1, &out_w, &cancel_worker, &mut |_| true));
+            crate::test_wait::guarded(move || {
+                let mut data = Vec::new();
+                write_export_msg(&mut data, &ExportMsg::Progress { done: 1.0 }).unwrap();
+                write_export_msg(&mut data, &ExportMsg::Meta(ExportMeta { bytes: 65_536, frames: 20, encoded: 10, encoder: "cpu".into(), size: (640, 480) })).unwrap();
+                write_export_msg(&mut data, &ExportMsg::Chunk(vec![42u8; 1024])).unwrap();
+                let (tx, rx) = channel();
+                let (sock, mut host) = UnixStream::pair().unwrap();
+                let reader = io::Cursor::new(data).chain(Waiting(sock.try_clone().unwrap(), tx));
+                let closer = sock.try_clone().unwrap();
+                let stream = LiveStream::with_cancel(reader, sock, move || closer.shutdown(Shutdown::Both).unwrap());
+                let opener = Arc::new(MockOpener::empty());
+                opener.export_plan.lock().unwrap().push_back(stream);
+                let src = StreamScreenSource::new(remote_info("qa"), opener);
+                let cancel = ExportCancel::new();
+                let cancel_worker = cancel.clone();
+                let worker = std::thread::spawn(move || src.export_video_cancellable(None, 1, &out_w, &cancel_worker, &mut |_| true));
 
-            recv_within(&chunk_sent_rx, "first chunk sent");
-            std::thread::sleep(Duration::from_millis(30));
-            let t0 = Instant::now();
-            cancel.cancel();
-            assert_eq!(worker.join().unwrap().unwrap_err(), "cancelled");
-            assert!(t0.elapsed() < Duration::from_secs(1), "download cancel must unblock promptly, took {:?}", t0.elapsed());
-            host_t.join().unwrap();
-            assert!(host_saw_eof.load(Ordering::Acquire), "host must observe EOF on download cancel");
+                rx.recv().expect("waiting for the next chunk");
+                cancel.cancel();
+                assert_eq!(worker.join().unwrap().unwrap_err(), "cancelled");
+                assert_eq!(host.read(&mut [0]).unwrap(), 0, "host must observe EOF on download cancel");
+            });
+            assert_eq!(std::fs::read_dir(dir).unwrap().count(), 1, "only the unrelated part should remain");
             assert!(!out.exists());
             assert_eq!(std::fs::read(&unrelated_part).unwrap(), b"someone-elses-work");
         }
@@ -5152,10 +5160,8 @@ mod tests {
             let mut src = StreamScreenSource::new(remote_info("qa"), opener);
             src.frame_at_timeout = Duration::from_millis(120);
             let cancel = ExportCancel::new();
-            let t0 = Instant::now();
-            let err = src.frame_at_pinned(1_000, &cancel).unwrap_err();
-            assert!(err.contains("timed out"), "silent host must time out cleanly, got: {err}");
-            assert!(t0.elapsed() < Duration::from_secs(1));
+            let err = crate::test_wait::guarded(move || src.frame_at_pinned(1_000, &cancel).unwrap_err());
+            assert_eq!(err, "timed out waiting for recorded frame");
         }
 
         // 3. Finding #33: host that sends Actions and immediately dies BEFORE Index
@@ -5541,7 +5547,7 @@ mod tests {
         legacy_opener.history_plan.lock().unwrap().push_back(Ok(hc));
         let (ec, mut exp_host) = UnixStream::pair().unwrap();
         let _ = exp_host.set_read_timeout(Some(Duration::from_secs(5)));
-        legacy_opener.export_plan.lock().unwrap().push_back(Ok(ec));
+        legacy_opener.export_plan.lock().unwrap().push_back(legacy_opener.open_sock(ec).unwrap());
         legacy_opener.cmd_plan.lock().unwrap().extend([
             Ok(CommandOutput { status: 2, stdout: String::new(), stderr: "unknown option --protocol\n".into() }),
             Ok(CommandOutput { status: 0, stdout: String::new(), stderr: String::new() }),
@@ -5915,6 +5921,8 @@ mod tests {
                 Ok(CommandOutput { status: 1, stdout: String::new(), stderr: "old helper".into() })
             }
             fn notify_cancel(&self) {
+                // Pair with the waiter's check so it cannot miss the wake.
+                let _gate = self.gate.0.lock().unwrap();
                 self.gate.1.notify_all();
             }
         }
@@ -5938,19 +5946,16 @@ mod tests {
         let exp_cache = Arc::new(HostProtocolCache::new());
         let exp_src = StreamScreenSource::with_host_cache(remote_info("qa"), exp_opener.clone(), exp_cache);
         let cancel = ExportCancel::new();
-        let cancel_bg = cancel.clone();
-        let opener_watch = exp_opener.clone();
-        let t_cancel = std::thread::spawn(move || {
-            opener_watch.wait_entered();
-            cancel_bg.cancel();
-        });
         let folder = crate::test_dir::new("olo-stream-r3-f22-export-cancel-");
-        let dir = folder.path();
-        let out_mp4 = dir.join("out.mp4");
-        let t0 = Instant::now();
-        let exp_err = exp_src.export_video_cancellable(Some(&[0, 2]), 1, &out_mp4, &cancel, &mut |_| true).unwrap_err();
-        t_cancel.join().unwrap();
-        assert!(t0.elapsed() < Duration::from_secs(1), "cancelled export probe took too long: {:?}", t0.elapsed());
+        let out = folder.path().join("out.mp4");
+        let opener_watch = exp_opener.clone();
+        let exp_err = crate::test_wait::guarded(move || {
+            let cancel_bg = cancel.clone();
+            let worker = std::thread::spawn(move || exp_src.export_video_cancellable(Some(&[0, 2]), 1, &out, &cancel_bg, &mut |_| true));
+            opener_watch.wait_entered();
+            cancel.cancel();
+            worker.join().unwrap().unwrap_err()
+        });
         assert!(exp_err.to_ascii_lowercase().contains("cancel"), "expected cancellation error, got: {exp_err}");
         assert_eq!(exp_opener.export_opens.load(Ordering::Acquire), 0, "cancelled probe must not open export stream");
     }

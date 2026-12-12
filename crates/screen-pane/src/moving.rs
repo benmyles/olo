@@ -441,18 +441,8 @@ mod tests {
         let dir = folder.path();
         let sock = dir.join("stalled-comp.sock");
         let listener = std::os::unix::net::UnixListener::bind(&sock).unwrap();
-        let (done_tx, done_rx) = std::sync::mpsc::channel::<()>();
-        let srv = std::thread::spawn(move || {
-            let (_conn, _) = listener.accept().unwrap();
-            let _ = done_rx.recv_timeout(Duration::from_secs(5));
-        });
         let scr =
             Screen { name: "qa".into(), wayland_display: "wayland-stalled".into(), olo_socket: sock, pid: 0, width: 800, height: 600, scale: 1.0, sound: false, started: 1000, bus: None, a11y: None };
-        let t0 = Instant::now();
-        send_home(&scr);
-        let elapsed = t0.elapsed();
-        assert!(elapsed < Duration::from_secs(2), "send_home hung past its bounded wait: {elapsed:?}");
-        let _ = done_tx.send(());
-        srv.join().unwrap();
+        crate::test_wait::silent(listener, Request::ListWindows, move || send_home(&scr));
     }
 }

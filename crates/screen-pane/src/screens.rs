@@ -2590,17 +2590,10 @@ mod tests {
         // 1. Stalled Unix socket that accepts and never replies must time out promptly under deadline.
         let sock = dir.join("stalled.sock");
         let listener = std::os::unix::net::UnixListener::bind(&sock).unwrap();
-        let (done_tx, done_rx) = std::sync::mpsc::channel::<()>();
-        let srv = std::thread::spawn(move || {
-            let (_conn, _) = listener.accept().unwrap();
-            let _ = done_rx.recv_timeout(Duration::from_secs(3));
+        crate::test_wait::silent(listener, Request::Ping, move || {
+            let err = request_unix_deadline(&sock, &Request::Ping, Duration::from_millis(120)).unwrap_err();
+            assert!(err.contains("timed out"), "expected a timeout, got {err}");
         });
-        let t0 = Instant::now();
-        let err = request_unix_deadline(&sock, &Request::Ping, Duration::from_millis(120)).unwrap_err();
-        let elapsed = t0.elapsed();
-        assert!(elapsed < Duration::from_secs(1), "stalled request took too long: {elapsed:?} ({err})");
-        let _ = done_tx.send(());
-        srv.join().unwrap();
 
         // 2. pidfd pins and signals ONLY the exact process instance.
         let mut child = std::process::Command::new("/usr/bin/sleep").arg("30").spawn().expect("spawn sleep");
@@ -2647,11 +2640,6 @@ mod tests {
         // 2. Finding #3: `fastest` honours its bounded deadline against a stalled socket.
         let stalled_sock = dir_0755.join("stalled-fast.sock");
         let stalled_listener = std::os::unix::net::UnixListener::bind(&stalled_sock).unwrap();
-        let (done_tx, done_rx) = std::sync::mpsc::channel::<()>();
-        let stalled_srv = std::thread::spawn(move || {
-            let (_conn, _) = stalled_listener.accept().unwrap();
-            let _ = done_rx.recv_timeout(Duration::from_secs(3));
-        });
         let dummy_screen = Screen {
             name: "qa".into(),
             wayland_display: "wayland-test".into(),
@@ -2665,11 +2653,8 @@ mod tests {
             bus: None,
             a11y: None,
         };
-        let t0 = Instant::now();
-        fastest(&dummy_screen, Duration::from_millis(120));
-        assert!(t0.elapsed() < Duration::from_secs(1), "fastest() must respect deadline");
-        let _ = done_tx.send(());
-        stalled_srv.join().unwrap();
+        let stalled = dummy_screen.clone();
+        crate::test_wait::silent(stalled_listener, Request::Outputs, move || fastest(&stalled, Duration::from_millis(120)));
 
         // 3. Finding #5a: `open_pidfd` distinguishes `ESRCH` (`Exited`) so when a
         //    session exits between `get_in` and `open_pidfd`, `stop_resolved_screen_locked`

@@ -1171,18 +1171,13 @@ mod tests {
         let dir = folder.path();
         let sock_path = dir.join("stalled.sock");
         let listener = UnixListener::bind(&sock_path).unwrap();
-        // Accept and hold open without replying to simulate a wedged compositor.
-        let holder = std::thread::spawn(move || {
-            let (_s1, _) = listener.accept().unwrap();
-            std::thread::sleep(Duration::from_millis(250));
+        crate::test_wait::silent(listener, Request::OwnInput, move || {
+            let pinned = PinnedSession::pin(std::process::id() as i32, sock_path);
+            let mut client = None;
+            let key = SyntheticEvent::Key { key: 30, pressed: true };
+            assert!(!send_input_batch_to(&mut client, &pinned, "qa", vec![key], Duration::from_millis(80)));
+            assert!(client.is_none(), "the stalled connection must be discarded");
         });
-
-        let pinned = PinnedSession::pin(std::process::id() as i32, sock_path);
-        let mut client = None;
-        let t0 = Instant::now();
-        send_input_batch_to(&mut client, &pinned, "qa", vec![SyntheticEvent::Key { key: 30, pressed: true }], Duration::from_millis(80));
-        assert!(t0.elapsed() < Duration::from_secs(1), "stalled input IPC must time out promptly, took {:?}", t0.elapsed());
-        let _ = holder.join();
     }
 
     #[test]
@@ -1278,20 +1273,27 @@ mod tests {
         let rt = dir.join("rt");
         let sock_path = dir.join("stalled.sock");
         let listener = UnixListener::bind(&sock_path).unwrap();
-        let holder = std::thread::spawn(move || {
-            let (_s, _) = listener.accept().unwrap();
-            std::thread::sleep(Duration::from_millis(350));
-        });
+        crate::test_wait::guarded(move || {
+            let src = LocalScreenSource::from_stopped("qa", None, false, None);
+            let lock = screens::try_acquire_control_in(&rt, "qa").unwrap();
+            let pinned = PinnedSession::pin(std::process::id() as i32, sock_path);
+            src.begin_control_session(pinned, "wayland-test".into(), lock, crate::test_wait::HANG_GUARD);
 
-        let src = LocalScreenSource::from_stopped("qa", None, false, None);
-        let lock = screens::try_acquire_control_in(&rt, "qa").unwrap();
-        let pinned = PinnedSession::pin(std::process::id() as i32, sock_path);
-        src.begin_control_session(pinned, "wayland-test".into(), lock, Duration::from_millis(250));
-        // `release_control` (UI path) must return immediately without blocking on the stalled socket.
-        let t0 = Instant::now();
-        src.release_control(vec![SyntheticEvent::Key { key: 30, pressed: false }]).unwrap();
-        assert!(t0.elapsed() < Duration::from_millis(80), "release_control blocked UI thread for {:?}", t0.elapsed());
-        holder.join().unwrap();
+            // The compositor only answers after the UI call has returned.
+            let key_up = vec![SyntheticEvent::Key { key: 30, pressed: false }];
+            src.release_control(key_up.clone()).unwrap();
+            let (peer, _) = listener.accept().unwrap();
+            let mut reader = BufReader::new(peer);
+            for expected in [Request::OwnInput, Request::Synthetic { events: key_up }] {
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                assert_eq!(serde_json::from_str::<Request>(&line).unwrap(), expected);
+                assert!(rt.join("qa.control").exists());
+                writeln!(reader.get_mut(), "{{\"type\":\"ok\"}}").unwrap();
+            }
+            src.finish_control_session_with_timeout(Vec::new(), true, crate::test_wait::HANG_GUARD).unwrap();
+            assert!(!rt.join("qa.control").exists());
+        });
 
         // Bounded RGBA reader rejects header claiming 100x100 on a 16-byte file.
         let bad_rgba = dir.join("bad.rgba");

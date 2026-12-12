@@ -581,46 +581,28 @@ mod tests {
 
         let sock = dir.join("rex-r3.sock");
         let listener = UnixListener::bind(&sock).unwrap();
-        // B.13 (#12/#38): synchronize cancellation strictly on server receipt of the
-        // `Stream` request rather than fixed sleeps so scheduler delays never race.
-        let (req_seen_tx, req_seen_rx) = std::sync::mpsc::channel::<()>();
-        let (release_conn1_tx, release_conn1_rx) = std::sync::mpsc::channel::<()>();
-        let srv = std::thread::spawn(move || {
-            // Connection 1: read the Stream request, notify test, then hold Ready silent until test finishes.
-            let (conn1, _) = listener.accept().unwrap();
-            let mut r1 = BufReader::new(conn1.try_clone().unwrap());
-            let req1 = rex_sock::read_request(&mut r1).unwrap().unwrap();
-            assert!(matches!(req1, RexSockRequest::Stream { .. }));
-            let _ = req_seen_tx.send(());
-            let _ = release_conn1_rx.recv_timeout(Duration::from_secs(5));
-            drop(conn1);
-            // Connection 2: OpenHost returns explicit refusal.
-            let (mut conn2, _) = listener.accept().unwrap();
-            let mut r = BufReader::new(conn2.try_clone().unwrap());
-            let req2 = rex_sock::read_request(&mut r).unwrap().unwrap();
-            assert!(matches!(req2, RexSockRequest::OpenHost { .. }));
-            rex_sock::write_response(&mut conn2, &RexSockResponse::Error { message: "unknown host".into() }).unwrap();
-        });
-
         let client = RexSockClient::with_socket(&sock);
-        let opener = RexSockOpener::new(client.clone(), "dev-box");
-        let cancel = Arc::new(AtomicBool::new(false));
-        let cancel_bg = cancel.clone();
-        let trigger_t = std::thread::spawn(move || {
-            req_seen_rx.recv_timeout(Duration::from_secs(3)).expect("server must receive Stream request before cancelling");
-            let fired_at = Instant::now();
-            cancel_bg.store(true, Ordering::Release);
-            fired_at
+        crate::test_wait::guarded(move || {
+            let opener = RexSockOpener::new(client.clone(), "dev-box");
+            let cancel = Arc::new(AtomicBool::new(false));
+            let flag = cancel.clone();
+            let opening = std::thread::spawn(move || opener.open_live("qa", flag).err());
+
+            // Cancel after Stream, while the host still owes Ready.
+            let (conn, _) = listener.accept().unwrap();
+            let req = rex_sock::read_request(&mut BufReader::new(&conn)).unwrap().unwrap();
+            assert!(matches!(req, RexSockRequest::Stream { .. }));
+            cancel.store(true, Ordering::Release);
+            assert_eq!(opening.join().unwrap().as_deref(), Some("cancelled"));
+            drop(conn);
+
+            let opening = std::thread::spawn(move || client.open_host("ghost"));
+            let (mut conn, _) = listener.accept().unwrap();
+            let req = rex_sock::read_request(&mut BufReader::new(&conn)).unwrap().unwrap();
+            assert!(matches!(req, RexSockRequest::OpenHost { .. }));
+            rex_sock::write_response(&mut conn, &RexSockResponse::Error { message: "unknown host".into() }).unwrap();
+            assert_eq!(opening.join().unwrap(), Err(OpenHostError::Refused("unknown host".into())));
         });
-        let err = opener.open_live("qa", cancel).err().unwrap();
-        let fired_at = trigger_t.join().unwrap();
-        assert_eq!(err, "cancelled");
-        assert!(fired_at.elapsed() < Duration::from_secs(1), "cancel after server received Stream took {:?}", fired_at.elapsed());
-        let _ = release_conn1_tx.send(());
-
-        assert_eq!(client.open_host("ghost"), Err(OpenHostError::Refused("unknown host".into())));
-
-        srv.join().unwrap();
     }
 
     #[test]
