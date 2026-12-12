@@ -31506,10 +31506,12 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
   connection both credit checks and claims count for the Activity
   notice, including Claude's explicit grant check.
 
-  A Codex socket still carries the provider's own `codex.rate_limits`
-  events, which pass byte for byte in frames the pool only reads
-  (compressed with a context kept from message to message: one changed
-  or left out breaks every one after; TODO). `tests/intercept.rs`,
+  Codex can use a socket's `codex.rate_limits` event to warn at 75%
+  used (50% for a Plus or Team five-hour limit) and offer a model
+  switch at 90%, but the event never stops a turn. The event is left
+  unchanged on purpose because later compressed messages can refer
+  back to its bytes.
+  `tests/intercept.rs`,
   `a_client_is_told_nothing_is_used_while_the_pool_has_more`, through
   the proxy as the clients come, for both providers, the last account,
   and a reset. `/pool/status`

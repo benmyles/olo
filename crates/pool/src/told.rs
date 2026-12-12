@@ -22,10 +22,11 @@
 //! this: its meters, its choice of account and its window are never
 //! what a client was told.
 //!
-//! Not told so yet: a Codex socket's own `codex.rate_limits` events,
-//! which pass byte for byte in frames the pool only reads (compressed
-//! with a context kept from message to message: one changed or left out
-//! would break every message after it). TODO.
+//! Codex can use a socket's `codex.rate_limits` event to warn at 75%
+//! used (50% for a Plus or Team five-hour limit) and offer a model
+//! switch at 90%, but the event never stops a turn. The event is left
+//! unchanged on purpose because later compressed messages can refer
+//! back to its bytes.
 
 use axum::http::{HeaderMap, HeaderName, HeaderValue};
 use serde_json::Value;
