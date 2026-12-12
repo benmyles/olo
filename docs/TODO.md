@@ -31,6 +31,30 @@ something nobody here has is in "Blocked", with what it waits for.
   packages' tests and clippy. I read the change, searched the tree for
   what was left of the rule (nothing), and ran the test and the two
   packages' tests myself.
+### 03:35 UTC, 2026-12-12: `tsession stop` ends only its own desktop's programs (LINT-EARLY)
+
+- Three Armada clients of a layout lint ended early with SIGTERM while
+  another test desktop beside them was stopped, and the lint reported
+  three errors. Two mounts can put different Wayland sockets at the same
+  path, and `tsession stop` chose detached clients by display name and
+  config folder, so it took the other desktop's.
+- Each `tsession start` now gives its desktop a random 128-bit ID
+  (`OLO_TEST_DESKTOP_ID`, in its record and in its programs'
+  environment). Stop takes the recorded leaders, follows their children
+  with the parent link checked while the parent's pidfd is held, takes
+  detached clients and their children only where they carry the ID, and
+  signals only through pidfds. It says how many it ended each way, and
+  warns when a record from an older tsession has no ID. `reload` checks
+  through a pidfd the same way and refuses a desktop that an older
+  tsession started. `tsession env` prints the ID.
+- `tools/dev/test-tsession-stop` starts two Calendars at one socket path
+  on separate mounts and checks that stopping one leaves the other
+  running, with its detached client and that client's child. It also
+  covers an old record, a slow child and a stale PID. Each wait has its
+  own named guard.
+- Checked: I read both commits whole and ran the test myself (exit 0).
+  The builder ran it red with each check taken out and put the files
+  back byte for byte.
 
 ### 03:22 UTC, 2026-12-12: Face unlock installs on Debian and Ubuntu (pull request #33)
 
@@ -16323,15 +16347,24 @@ something nobody here has is in "Blocked", with what it waits for.
   or whether a carried build script goes on after its nested build
   failed. Either way the three build scripts fail with their nested
   build's own error, never leave an `env!` path with no file.
-- **LINT-EARLY: `tsession stop` ended another desktop's clients**
-  (2026-12-12). Two mounts can put different Wayland sockets at one
-  path, and stop matched clients by display name and config folder, so
-  an outer desktop's stop sent SIGTERM to three Armada clients of a
-  layout lint running beside it, which then reported three errors. In
-  work: a random ID a desktop, recorded leaders and parent links
-  checked, signals through pidfds. Found with it:
-  `tools/dev/upgrade-check`'s `nudge()` picks processes the same way and
-  signals them with `os.kill`.
+- **`tools/dev/upgrade-check` picks processes by display name and config
+  folder** (found with LINT-EARLY, 2026-12-12). Its `nudge()` chooses
+  processes the way `tsession stop` did and signals them with `os.kill`:
+  match by the desktop's ID and signal through pidfds. It also reads
+  `tsession env` by splitting each line at "=", so a value that had to
+  be quoted (a folder with a space) keeps its quotes: read it with
+  shlex.
+- **`tools/dev/stay-home` makes its folders under /var/tmp**
+  (2026-12-12). `mkdtemp(dir="/var/tmp")` at two places, and some
+  folders stay behind. Armada tells agents to use `$TMPDIR` and never
+  /var/tmp. Use `TMPDIR` where it is set and on disk, and say so in the
+  tool's header.
+- **Armada's Activity shows the daemon's own lines in English in every
+  language** (found in German pictures, 2026-12-12): "dana changed
+  studio from Claude Code (claude-sonnet-5-5) to Pi (CLI default)",
+  "dana added a reminder for studio: …". The daemon writes them as text.
+  The app needs each line's kind and parts to say it in the person's
+  language.
 - **A racing Armada test** (2026-12-12):
   `tree_rows::the_advanced_windows_unanswered_words_go_with_the_hosts_news`
   (apps/armada/src/main.rs) waits for the host to receive the empty
