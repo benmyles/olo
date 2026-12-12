@@ -13396,6 +13396,9 @@ other: 已再次執行 {n} 個工作。
 Range
 範圍
 
+Rate limited
+請求過於頻繁
+
 Reach its local servers
 存取其本機伺服器
 

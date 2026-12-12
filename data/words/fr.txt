@@ -13446,6 +13446,9 @@ other: {n} tâches relancées.
 Range
 Période
 
+Rate limited
+Trop de requêtes
+
 Reach its local servers
 Accéder à ses serveurs locaux
 

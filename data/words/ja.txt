@@ -13396,6 +13396,9 @@ other: {n}件のジョブをもう一度実行しました。
 Range
 範囲
 
+Rate limited
+リクエスト過多
+
 Reach its local servers
 ローカルサーバーに接続する
 

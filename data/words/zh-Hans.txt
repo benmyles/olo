@@ -13396,6 +13396,9 @@ other: 已再次运行 {n} 个作业。
 Range
 范围
 
+Rate limited
+请求过于频繁
+
 Reach its local servers
 访问其本地服务器
 

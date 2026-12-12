@@ -13446,6 +13446,9 @@ other: {n} जॉब फिर से चलाए गए।
 Range
 दायरा
 
+Rate limited
+बहुत ज़्यादा अनुरोध
+
 Reach its local servers
 उसके स्थानीय सर्वर तक पहुँचें
 

@@ -13396,6 +13396,9 @@ other: 작업 {n}개를 다시 실행했습니다.
 Range
 범위
 
+Rate limited
+요청 한도 초과
+
 Reach its local servers
 해당 호스트의 로컬 서버에 접속
 

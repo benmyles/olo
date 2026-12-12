@@ -13446,6 +13446,9 @@ other: {n} jobs executados de novo.
 Range
 Intervalo
 
+Rate limited
+Muitas solicitações
+
 Reach its local servers
 Acessar seus servidores locais
 

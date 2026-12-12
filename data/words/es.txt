@@ -13446,6 +13446,9 @@ other: {n} trabajos ejecutados de nuevo.
 Range
 Periodo
 
+Rate limited
+Demasiadas solicitudes
+
 Reach its local servers
 Acceder a sus servidores locales
 

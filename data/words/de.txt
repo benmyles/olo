@@ -13446,6 +13446,9 @@ other: {n} Jobs erneut ausgeführt.
 Range
 Zeitraum
 
+Rate limited
+Zu viele Anfragen
+
 Reach its local servers
 Lokale Server dort erreichen
 
