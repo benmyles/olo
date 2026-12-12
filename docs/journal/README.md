@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-12
 
+### Windows: new windows can open in the middle of the screen
+
+*12:15* — Preferences ▸ Windows has a New Windows Open box. With In the middle of the screen chosen, the Workspaces panel opened afterwards lands in the middle of the 1280 × 800 screen instead of 48, 40 points from the top left. The cascade stays the default.
+
+![Windows: new windows can open in the middle of the screen](2026-12-12/121521-windows-new-windows-can-open-in-the-middle-of-th.png)
+
 ### Token Pool shows when clients use their own sign-ins
 
 *09:05* — Activity shows why Claude Code or Codex used its own sign-in. For each reason, Recent Requests lists the first such request of the day. It leaves the chart and totals unchanged.
