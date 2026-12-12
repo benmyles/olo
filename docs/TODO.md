@@ -13,6 +13,31 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 00:14 UTC, 2026-12-12: The supervisor's tests wait for the supervisor, not for the clock
+
+- A release run stopped on Dec 11 because `apps/supervisor`'s group test
+  read `memory.high` after `Group::off` before the worker had finished:
+  `off` only queues the request, and the test polled for a fixed time on
+  a machine running two builds. Nothing was wrong with the supervisor.
+- The tests now ask the worker itself. A test-only `Msg::Flush` on the
+  worker's queue answers once the worker has done everything before it,
+  so the test reads the cgroup files and both notes after Look and after
+  Off with no polling and no sleep. A watch set before Look reports the
+  keeper's first allowance write. The compiler and priority fixtures
+  keep their child on a pipe until the test ends instead of `sleep 60`
+  and `sleep 30`, and reap it on a panic. The sampler's fixture has a
+  clock of its own: a blocked pipe advances it, and the test counts
+  readers across two scans and waits for the late reader to let its PID
+  go, where it used to assert elapsed times. The only waits left are
+  named 75 s hang guards.
+- builder-15, Codex: `a4c1ee2e6`. Both forced reds failed on their
+  assertions and not on a guard: with the keeper's shutdown writes
+  removed, "Off should lift the background allowance"; with held PIDs
+  forgotten, two waiting readers where one was expected. The uncached
+  workspace suite passed 5,007 with the supervisor's 15 running beside
+  ten other test programs. My own three runs of the supervisor's tests
+  on the stacked commit passed.
+
 ### 00:06 UTC, 2026-12-12: Elevation after an update on atomic Fedora, where `/usr/local` is a link
 
 - On atomic Fedora (Silverblue, Kinoite) `/usr/local` is a root-owned
