@@ -13,6 +13,162 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 02:36 UTC, 2026-12-12: Test desktops and the layout lint can run in a private folder
+
+- Agents on one host share an account, and every `tools/dev/tsession`
+  desktop and `tools/dev/ui-lint` run kept its records in
+  `/var/tmp/olo-dev` and its sockets in the account's runtime folder.
+  Two agents' runs could see, stop or tidy each other's desktops.
+  builder-19 (Codex).
+- `TSESSION_DIR` set to an absolute path now gives both tools a folder
+  of their own: desktops in `desks/NAME`, sockets in `run/`, the lint's
+  work folders beside them, each made with mode 0700 and refused if it
+  isn't the account's own and private. `list`, `stop` and `tidy` then
+  see only what is there. Unset or empty, everything is where it was.
+  One rule for both tools is in `tools/dev/tsession-paths`.
+- `tools/dev/armada-lint` no longer falls back to the account's runtime
+  folder for a private run whose sockets don't fit: it tries the private
+  run folder and the private root, then says which path to shorten.
+- A folder name is now taken literally where the tools look for pid
+  files and logs: a path holding `[` or `*` was read as a pattern, and
+  one desktop's stop could pick up another's pid files.
+- `tools/dev/test-tsession-stop` runs the real `tsession` for two
+  desktops of the same name and Wayland display in folders named `a[1]`
+  and `a1`, checks their private folders and sockets, stops one and
+  checks the other still has its window. With the old pattern it read
+  the other folder's pid file. HACKING has the setting.
+- I read every line and ran the shutdown test and the refusals (a
+  relative path, a folder that isn't private, a name that leaves
+  `desks`) myself. Still open: after an `oa` job ends, a private run's
+  `olo-live-lint-*` work folder and menu socket are left behind.
+
+### 02:36 UTC, 2026-12-12: `sudo` no longer waits forever after face unlock's module ran in it
+
+- Found by pr-agent-2 (Codex) in test machines while integrating pull
+  request #33, and older than it: with `pam_olo_face` in sudo's PAM
+  stack, `sudo true` could wait forever with its child already dead. It
+  reproduced on Debian 13 (sudo 1.9.16p2) and Fedora 44 (sudo 1.9.17p2).
+- The cause: the module asked the face service through zbus, whose Unix
+  connect starts a pool thread (`blocking-1`) that stays in sudo for a
+  moment. sudo blocks SIGCHLD only on its own thread while it forks and
+  sets up its event loop, so a short command's exit signal could be
+  taken by the pool thread, where sudo's first handler only sets a flag.
+  The handler that wakes sudo's event loop never ran.
+- The module now starts one worker that blocks every signal before it
+  opens the bus (`crates/pam-face/src/worker.rs`). Every thread zbus
+  starts from it inherits that mask. The worker makes both calls over
+  one connection, drops it and is joined before the module returns. The
+  PAM conversation stays on the caller, whose mask and handlers are
+  never touched. A bus that stalls past the two existing deadlines (2
+  seconds for Status, 6 for Verify) leaves the masked worker to end by
+  itself, and PAM goes on to the password as before.
+- Tests: `crates/pam-face/tests/signals.rs` runs as a process of one
+  thread, as sudo does, holds a bus handshake open and checks every
+  thread's mask and the process's handlers during it and after it, then
+  that a child's exit signal is still pending for a caller that blocked
+  it. It fails on the old module ("can take signal 1"). In both guests,
+  30 ordinary and 30 traced `sudo true` runs each asked for the password
+  and exited 0, where the old module hung on the fourth run on Debian
+  and the first on Fedora when traced.
+- The lock screen and Passwords ask the service themselves and the login
+  uses the keyring module, so only sudo and polkit load this one. I read
+  every line and ran the package's tests myself. Pull request #33 goes
+  on top of it.
+
+### 02:36 UTC, 2026-12-12: Armada's windows reconnect by themselves when the network changes (request 178)
+
+- Ben, 2026-12-11: the Armada client didn't reconnect after a network
+  change, such as wired to wireless, where the old Rex client always
+  did. builder-20 (Codex) reproduced two faults in a Fedora 44 guest
+  with two network paths. The app took up to 45 seconds to notice the
+  old route was gone, then tried six times in about 10 seconds, usually
+  before the new route was up, and stayed at "Not connected". And a
+  retry still pending for one host could put that host back after the
+  person had chosen another.
+- The app now hears route and address changes from the kernel through
+  `olo_net::on_change`, which already settles a burst into one change,
+  cuts this process's connections whose address went and puts a 15
+  second limit on those whose route changed. On a change it checks the
+  connection with a short ping and reconnects if the host doesn't answer
+  (`apps/armada/src/main.rs`).
+- Retries no longer stop after six. They come after 0.3, 1, 2, 4 and 8
+  seconds, then every 15, and wait for a route while the computer is
+  offline and the host is remote. They stop only where a person is
+  needed: an unknown host key, a refused key, a passphrase. Each retry
+  belongs to the connection attempt that asked for it, so one left over
+  from another host does nothing.
+- While it retries, the window keeps the terminal, the file manager's
+  last folder and the screens on show, and the status line says
+  "Connecting to Office again…" and then "Lost the connection to Office"
+  where it gives up. A running job's log is read again after the
+  reconnect, and late answers from the previous connection's screen
+  helper and log reader are ignored.
+- Each dial has one deadline of 75 seconds for the SSH dial, the hello,
+  presence and the first listing (`apps/armada/src/transport.rs`). A
+  connection that closes during sign-in, the SSH agent's included, is
+  "the host didn't answer" and is retried, where it used to count as a
+  refused key. Both `op` commands share one 45 second deadline
+  (`crates/armada-proto/src/op_cli.rs`).
+- So a retry needs no second prompt, a key unlocked from an `op://`
+  reference stays in the app's memory for as long as that host stays
+  chosen with the same address and sign-in. It is never written
+  anywhere. HACKING says so.
+- Tests: a reconnect after six failed dials with no network events, a
+  retry that can't replace a host chosen while offline, a running job's
+  log read again after its end of file, and screens kept on show when
+  the previous helper fails late. Each failed with its fault put back.
+  In the guest: a switch after four different delays, during a dial,
+  during sign-in, with three windows open, with network events switched
+  off, and across a daemon update during the outage, where the terminal
+  showed what its shell wrote meanwhile. After a daemon stopped and
+  started cold the client reconnects too; the shell is gone then, as a
+  stopped daemon's terminals are. Not run: a real 1Password account, the
+  AppImage itself, and a connection cut exactly while the SSH agent
+  signs (no fixture reaches it).
+- I read every line, looked at the status line in the 36 pictures in
+  English and German and at an Agent Screen drawing again after the
+  reconnect, and ran the client's and the protocol's tests and clippy
+  myself.
+
+### 02:36 UTC, 2026-12-12: An agent's open `oa job wait` gets its job's end across an Armada update
+
+- Found during the 4:03 PM host update on 2026-12-11: an agent waiting
+  on its running terminal job with `oa job wait` was answered that the
+  job's end "isn't known", exit 1, while the job itself went on and
+  later succeeded. builder-18 (Codex) reproduced it on the released
+  build. The updated daemon accepted connections before it had taken
+  over the jobs the previous build left, so a wait that reconnected at
+  once asked about a job the new daemon didn't yet hold.
+- The daemon now reads the unfinished jobs as it starts and marks them
+  as being taken up, so a wait or a follower that arrives early is held
+  until the take-up ends and then gets the job's real end. A cancel that
+  arrives in that window waits for it too and then ends the job for its
+  asker (`crates/armada-core/src/jobs.rs`).
+- `oa job wait` asks once for each id even when an earlier job used up
+  the whole wait, says once that the connection closed, and reconnects
+  at once to the listener the next build inherits. It watches the folder
+  only when it can't connect. A wait whose time is up exits 124 as
+  before (`apps/armadad/src/job_cmd.rs`).
+- An `oa` from before this change watches the socket's folder for the
+  next build. The updated daemon touches each socket it adopts so those
+  older waits wake at once (`wake_old_waiters` in
+  `crates/armada-core/src/endpoints.rs`, which checks it is the same
+  socket before touching it).
+- A job id this host doesn't have now says so and how to look it up, and
+  the update's own message reads "as the daemon was updated. You can run
+  it again".
+- Tests: a cancel before the take-up ends the job for its asker, an
+  early follower gets the end of a job left by the previous build
+  (`jobs.rs`), an agent's open wait gets the end across an update
+  (`apps/armadad/tests/whose_asks.rs`), and the exit codes of `oa job
+  wait` (`tests/holds.rs`). Each failed with its fault put back. In a
+  scratch update both the v2026.12.11.2 `oa` and the new one got the
+  job's own exit code.
+- I read every line and ran the job, endpoint, `whose_asks` and `holds`
+  tests myself. Still open, as their own items: `oa job log --follow`
+  loses lines written after an update, and an agent's `--no-tty` job
+  still ends with the update.
+
 ### 01:36 UTC, 2026-12-12: Each built-in panel gets its own brightness on a handheld with two (pull request #27)
 
 - An outside contributor's pull request #27. The AYN Thor, a handheld
