@@ -31,6 +31,45 @@ something nobody here has is in "Blocked", with what it waits for.
   packages' tests and clippy. I read the change, searched the tree for
   what was left of the rule (nothing), and ran the test and the two
   packages' tests myself.
+### 04:00 UTC, 2026-12-12: Spelling dictionaries and GPU names are found outside /usr/share (pull request #35)
+
+- An outside contributor's pull request #35. On a system that keeps
+  packages in a profile, as NixOS does, spelling found no dictionary and
+  Display named its GPUs by maker alone, because both looked only in
+  /usr/share and the person's own folder. Both now search
+  `XDG_DATA_HOME`, then every folder of `XDG_DATA_DIRS`, then Flatpak's
+  exports and /usr/share (`olo_xdg::reference`). The contributor's
+  commit is on main unchanged under a merge.
+- Added on top. A dictionary with a missing or unreadable half, or a PCI
+  database that lacks the device, no longer hides a good copy later in
+  the search. A profile's link must lead to a regular file of bounded
+  size (16 MiB for PCI names, 64 MiB for a word list, 8 MiB for its
+  rules), and it is the inspected file that is read. A program running
+  as root, such as GPU tuning, ignores the environment and searches
+  /usr/local/share, /usr/share and /run/current-system/sw/share only,
+  with a name cache of its own.
+- Found while integrating: a first request for the GPU list could read
+  the PCI database on the compositor's thread, or wait there behind the
+  startup worker. The compositor now answers from names already read and
+  gives the device's IDs ("Intel GPU (8086:1234)") while a worker reads
+  the database. A later request gets the names.
+- Tests: dictionaries across two folders with real words, including a
+  broken pair in the first; PCI names across three folders through a
+  link; the search order with relative and repeated entries, and a root
+  lookup that fails if it reads the environment; a link to a device, a
+  folder and a file over its limit; a GPU list answered while the
+  database read is held. Each failed with its fix taken out.
+- Checked: pr-agent-2 read every file before anything was built, with
+  the character and mode scans clean, and ran the four packages' tests
+  (677 passed), clippy, the build, Display's layout lint in English and
+  German at 1×, 1.5× and 2×, and a reload. I read the whole diff and
+  both messages and ran the tests in an empty home myself. Not tested on
+  NixOS.
+- Known limits. Display's graphics list has no notice when names arrive,
+  so a list opened before the first read ends shows IDs until it is
+  opened again; where no database has the device, the IDs stay. A
+  dictionary that fails to parse is passed over without a log line.
+
 ### 03:58 UTC, 2026-12-12: `oa job log --follow` keeps following across an Armada update (JOBFOLLOW)
 
 - A follower lost every line a job wrote after the daemon was updated.
