@@ -26097,3 +26097,6 @@ Click a row to show its tab.
 
 Olo approved an unlock request without asking.
 Olo одобрил запрос на разблокировку без подтверждения.
+
+The saved password was rejected. Olo will ask for approval again.
+Сохранённый пароль отклонён. Olo снова будет запрашивать подтверждение.

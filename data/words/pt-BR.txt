@@ -25613,3 +25613,6 @@ Clique em uma linha para mostrar a aba.
 
 Olo approved an unlock request without asking.
 O Olo aprovou uma solicitação de desbloqueio sem perguntar.
+
+The saved password was rejected. Olo will ask for approval again.
+A senha salva foi recusada. Olo voltará a pedir sua aprovação.

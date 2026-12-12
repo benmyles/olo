@@ -24,6 +24,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Level buttons under Armada’s lists](2026-12-12/142800-level-buttons-under-armada-s-lists.png)
 
+### Why Olo asks for approval again
+
+*13:54* — If the saved password is rejected, Deskbar shows one quiet notification. Point to the key to see why Approve Without Asking turned off.
+
+![Why Olo asks for approval again](2026-12-12/135440-why-olo-asks-for-approval-again.png)
+
 ### Agent Screens keeps the screen name beside the Vault
 
 *12:46* — In this German horizontal third, Take Screenshot moves into the Screen menu so the monitor and the name both fit. When the Vault buttons stack, Check Focused Field and Cancel share a left edge.

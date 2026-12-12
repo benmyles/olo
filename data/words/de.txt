@@ -25608,3 +25608,6 @@ Klicken Sie auf eine Zeile, um den Tab anzuzeigen.
 
 Olo approved an unlock request without asking.
 Olo hat das Entsperren ohne Rückfrage genehmigt.
+
+The saved password was rejected. Olo will ask for approval again.
+Das gespeicherte Passwort wurde abgelehnt. Olo fragt wieder nach Ihrer Zustimmung.

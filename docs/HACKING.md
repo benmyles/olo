@@ -23710,8 +23710,13 @@ can also report success without a prompt, for example after a face
 match. Either success finishes the request with a quiet notification.
 If the helper rejects the stored password, app_server turns off
 Approve Without Asking so another request cannot use the same failed
-answer. A refusal or a different prompt returns the request to the
-usual dialog unless polkitd cancelled it.
+answer. Deskbar shows one quiet notification for that rejection,
+even when several requests were waiting. The key's tip keeps the
+reason until approval resumes or Deskbar restarts. Only Deskbar
+gets the reason, on that one `PowerChanged` event. Later status
+queries omit it.
+A refusal or a different prompt returns the request to the usual
+dialog unless polkitd cancelled it.
 
 On systems that ship the helper without the setuid bit, such as
 CachyOS with polkit 128, systemd starts a root helper for each

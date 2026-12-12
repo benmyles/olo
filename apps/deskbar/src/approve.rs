@@ -38,6 +38,41 @@ pub fn left(until: u64) -> String {
     }
 }
 
+/// The key keeps the reason until the user turns approval on again.
+/// Only the change that ended approval calls for a notification.
+#[derive(Default)]
+pub struct Status {
+    pub until: Option<u64>,
+    rejected: bool,
+}
+
+fn rejection() -> &'static str {
+    olo_kit::words::tr("The saved password was rejected. Olo will ask for approval again.")
+}
+
+impl Status {
+    pub fn update(&mut self, until: Option<u64>, rejected: bool) -> Option<olo_kit::notify::Note> {
+        self.until = until;
+        if until.is_some() {
+            self.rejected = false;
+        } else if rejected {
+            self.rejected = true;
+            let mut note = olo_kit::notify::Note::new(olo_kit::words::tr("Security")).body(rejection()).icon(ICON);
+            note.silent = true;
+            return Some(note);
+        }
+        None
+    }
+
+    pub fn tip(&self, clock: &ClockSettings) -> String {
+        match self.until {
+            Some(t) => olo_kit::tr!("Approving without asking: {} left (until {})", left(t), status::time_of_day(t, clock)),
+            None if self.rejected => rejection().into(),
+            None => olo_kit::words::tr("Approve requests without asking, for a while").into(),
+        }
+    }
+}
+
 /// The key's menu: how long (with the password, unless it is on already,
 /// when only the length changes), or ask again.
 pub fn menu(until: Option<u64>, clock: &ClockSettings) -> Menu {
@@ -253,5 +288,20 @@ mod tests {
             });
             assert_clean(kind, &findings);
         }
+    }
+
+    #[test]
+    fn one_quiet_notice_and_a_reason_on_the_key_until_approval_resumes() {
+        let mut approval = Status::default();
+        let clock = ClockSettings::default();
+        let plain = approval.tip(&clock);
+        assert!(approval.update(Some(1), false).is_none());
+        let notice = approval.update(None, true).expect("the password was rejected");
+        assert!(notice.silent && !notice.body.is_empty() && notice.body != plain);
+        assert!(approval.update(None, false).is_none(), "another power change repeated the notification");
+        assert_eq!(approval.tip(&clock), notice.body);
+        assert!(approval.update(Some(2), false).is_none());
+        assert!(approval.update(None, false).is_none());
+        assert_eq!(approval.tip(&clock), plain);
     }
 }

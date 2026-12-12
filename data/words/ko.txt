@@ -25365,3 +25365,6 @@ Click a row to show its tab.
 
 Olo approved an unlock request without asking.
 Olo가 묻지 않고 잠금 해제 요청을 승인했습니다.
+
+The saved password was rejected. Olo will ask for approval again.
+저장된 비밀번호가 거부되었습니다. 이제 Olo가 다시 승인을 요청합니다.

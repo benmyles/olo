@@ -25613,3 +25613,6 @@ Haz clic en una fila para mostrar su pestaña.
 
 Olo approved an unlock request without asking.
 Olo aprobó una solicitud de desbloqueo sin preguntar.
+
+The saved password was rejected. Olo will ask for approval again.
+Se rechazó la contraseña guardada. Olo volverá a pedirte aprobación.

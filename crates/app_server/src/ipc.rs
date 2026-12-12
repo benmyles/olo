@@ -448,6 +448,17 @@ impl IpcState {
         let mut line: Option<Vec<u8>> = None;
         for s in &mut self.subscribers {
             if s.wants(kind) {
+                // Only Deskbar needs the reason. Other subscribers see
+                // the usual change from approving to asking.
+                if let Event::PowerChanged { status } = &event
+                    && status.auto_approve_rejected
+                    && !s.conn.peer_is_ours("olo-deskbar")
+                {
+                    let mut status = status.clone();
+                    status.auto_approve_rejected = false;
+                    s.conn.send(&Reply::Event { event: Event::PowerChanged { status } });
+                    continue;
+                }
                 let line = line.get_or_insert_with(|| {
                     let mut l = serde_json::to_vec(&Reply::Event { event: event.clone() }).expect("serialize event");
                     l.push(b'\n');
@@ -1680,6 +1691,20 @@ mod tests {
             "id": id, "app_id": "a", "title": title, "pid": pid, "workspace": workspace, "minimized": false, "focused": focused,
         }))
         .unwrap()
+    }
+
+    #[test]
+    fn another_power_subscriber_sees_approval_end_without_the_reason() {
+        let mut ipc = IpcState::default();
+        let (conn, peer) = Conn::test_pair();
+        peer.set_nonblocking(true).unwrap();
+        ipc.subscribe(&conn, Some(vec![EventKind::Power]));
+        let status = olo_protocol::PowerStatus { auto_approve_rejected: true, ..Default::default() };
+        ipc.broadcast(Event::PowerChanged { status });
+        let mut line = String::new();
+        BufReader::new(peer).read_line(&mut line).unwrap();
+        let Reply::Event { event: Event::PowerChanged { status } } = serde_json::from_str(&line).unwrap() else { panic!("missing power change") };
+        assert!(status.auto_approve_until.is_none() && !status.auto_approve_rejected);
     }
 
     /// What each kind of subscriber is sent as windows change: everything

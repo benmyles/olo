@@ -352,6 +352,7 @@ impl Power {
             locked: false,
             rescue: false,
             auto_approve_until: None,
+            auto_approve_rejected: false,
         }
     }
 
@@ -766,8 +767,11 @@ impl<B: Backend> AnvilState<B> {
     }
 
     pub fn power_changed(&mut self) {
+        self.send_power_change(self.power_status());
+    }
+
+    pub(crate) fn send_power_change(&mut self, status: PowerStatus) {
         self.backend_data.wake(None);
-        let status = self.power_status();
         self.ipc.broadcast(Event::PowerChanged { status });
     }
 

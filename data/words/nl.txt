@@ -25608,3 +25608,6 @@ Klik op een rij om het tabblad te tonen.
 
 Olo approved an unlock request without asking.
 Olo heeft het verzoek om te ontgrendelen zonder te vragen goedgekeurd.
+
+The saved password was rejected. Olo will ask for approval again.
+Het opgeslagen wachtwoord is geweigerd. Olo vraagt weer om toestemming.

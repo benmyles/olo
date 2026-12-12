@@ -25365,3 +25365,6 @@ Click a row to show its tab.
 
 Olo approved an unlock request without asking.
 Olo 已自動核准解鎖要求。
+
+The saved password was rejected. Olo will ask for approval again.
+儲存的密碼遭拒。Olo 會再次請求你的核准。

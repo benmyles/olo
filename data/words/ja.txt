@@ -25365,3 +25365,6 @@ Click a row to show its tab.
 
 Olo approved an unlock request without asking.
 Olo が確認せずにロック解除のリクエストを承認しました。
+
+The saved password was rejected. Olo will ask for approval again.
+保存したパスワードが拒否されました。今後は Olo が再び承認を求めます。

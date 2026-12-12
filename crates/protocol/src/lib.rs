@@ -1468,6 +1468,10 @@ pub struct PowerStatus {
     /// the epoch; [`Request::SetAutoApprove`]).
     #[serde(default)]
     pub auto_approve_until: Option<u64>,
+    /// Only on the PowerChanged event that tells Deskbar why approval
+    /// ended. A later status query must not repeat the notification.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub auto_approve_rejected: bool,
     /// The built-in display is dimmed: the person looked away
     /// (`PowerSettings::dim_when_looking_away`).
     #[serde(default)]

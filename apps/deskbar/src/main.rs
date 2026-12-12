@@ -570,9 +570,8 @@ struct Deskbar {
     /// display's Deskbar alone, until Deskbar starts again).
     others_collapsed: bool,
     others_shown: std::collections::HashSet<String>,
-    /// Approving requests without asking until then (seconds since the
-    /// epoch; app_server's approve.rs).
-    approve_until: Option<u64>,
+    approval: approve::Status,
+    approval_notes: Option<olo_kit::notify::Notifier>,
     /// What Undo and Redo Window Arrangement would do, by name (app_server's).
     arrangement: (Option<String>, Option<String>),
     /// The newest unread notification seen (None until the first word
@@ -1043,7 +1042,7 @@ impl Deskbar {
             .separator()
             .submenu(self.caffeine_menu())
             .icon("stay-awake")
-            .submenu(approve::menu(self.approve_until, &self.clock))
+            .submenu(approve::menu(self.approval.until, &self.clock))
             .icon("key")
             .item("Lock Screen", "lock")
             .icon("lock-screen")
@@ -1430,12 +1429,12 @@ impl Deskbar {
     /// already, only the length changes.
     fn approve_command(&mut self, arg: &str) {
         if arg == "off" {
-            self.approve_until = None;
+            self.approval.until = None;
             request(Request::SetAutoApprove { minutes: None, password: None });
             return;
         }
         let Ok(minutes) = arg.parse::<u32>() else { return };
-        if self.approve_until.is_some() {
+        if self.approval.until.is_some() {
             request(Request::SetAutoApprove { minutes: Some(minutes), password: None });
         } else {
             // (Its window, asking for the password: the app's.)
@@ -1953,7 +1952,10 @@ impl Deskbar {
                 self.caffeinated = p.caffeinated;
                 self.caffeinated_until = p.caffeinated_until;
                 self.caffeinated_lid = p.caffeinated_lid;
-                self.approve_until = p.auto_approve_until;
+                if let Some(note) = self.approval.update(p.auto_approve_until, p.auto_approve_rejected) {
+                    let notes = self.approval_notes.get_or_insert_with(|| olo_kit::notify::Notifier::with_events("Olo", "olo-deskbar", |_| {}));
+                    notes.show(None, note);
+                }
             }
             Msg::Settings(s) => {
                 let seconds = s.clock.show_seconds != self.clock.show_seconds;
@@ -4119,18 +4121,15 @@ impl Deskbar {
         // without asking. A click opens its menu (for how long, which
         // takes the password; Ask Again; Security's preferences).
         {
-            let tip_text = match self.approve_until {
-                Some(t) => olo_kit::tr!("Approving without asking: {} left (until {})", approve::left(t), status::time_of_day(t, &self.clock)),
-                None => olo_kit::words::tr("Approve requests without asking, for a while").into(),
-            };
-            let on = self.approve_until.is_some();
+            let tip_text = self.approval.tip(&self.clock);
+            let on = self.approval.until.is_some();
             let (r, h) = tray_item(&mut d, "approve", tip_text, Box::new(move |g, r| status::draw_key(g, r, &theme::palette(), on)));
             let (m, v) = (model.clone(), view.clone());
             d.hits.push(h.on_any_button(move |e, cx| match button(e) {
                 MouseButton::Left | MouseButton::Right => {
                     let menu = {
                         let d = m.read();
-                        approve::menu(d.approve_until, &d.clock)
+                        approve::menu(d.approval.until, &d.clock)
                     };
                     let mm = m.clone();
                     open_menu(cx, &v, "tray:approve", r, menu, move |cmd, cx| run(&mm, cmd, cx));
@@ -5525,7 +5524,8 @@ fn main() {
             over_tray: HashMap::new(),
             others_collapsed: false,
             others_shown: Default::default(),
-            approve_until: None,
+            approval: approve::Status::default(),
+            approval_notes: None,
             arrangement: (None, None),
             notes_seen: None,
             shaking: HashMap::new(),

@@ -25611,3 +25611,6 @@ Click a row to show its tab.
 
 Olo approved an unlock request without asking.
 Olo ने बिना पूछे अनलॉक करने का अनुरोध मंज़ूर किया।
+
+The saved password was rejected. Olo will ask for approval again.
+सहेजा गया पासवर्ड स्वीकार नहीं हुआ। Olo अब फिर से आपकी मंज़ूरी माँगेगा।

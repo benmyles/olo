@@ -25612,3 +25612,6 @@ Cliquez sur une ligne pour afficher son onglet.
 
 Olo approved an unlock request without asking.
 Olo a autorisé le déverrouillage sans demander de confirmation.
+
+The saved password was rejected. Olo will ask for approval again.
+Le mot de passe enregistré a été refusé. Olo vous demandera de nouveau votre accord.

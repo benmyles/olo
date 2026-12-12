@@ -1,5 +1,5 @@
 //! Deskbar's Approve Without Asking lasts until the user turns it off,
-//! the screen locks or the chosen time runs out. Terminal can request
+//! the screen locks, time runs out or the password fails. Terminal can request
 //! the password for sudo. Passwords checks whether approval is on.
 //! For the session agent's unlock request, app_server answers polkit's
 //! helper itself. A reload carries the approval to the next app_server
@@ -185,10 +185,15 @@ impl<B: Backend + 'static> AnvilState<B> {
 
     /// Drop the password and stop any helpers still waiting.
     pub fn end_auto_approve(&mut self, why: &str) {
-        if self.auto_approve.take().is_some() {
-            info!(why, "approving without asking: ended");
-            self.power_changed();
+        if let Some(status) = self.stop_approval(why) {
+            self.send_power_change(status);
         }
+    }
+
+    fn stop_approval(&mut self, why: &str) -> Option<olo_protocol::PowerStatus> {
+        drop(self.auto_approve.take()?);
+        info!(why, "approving without asking: ended");
+        Some(self.power_status())
     }
 
     /// Every power tick: its time is up.
@@ -222,7 +227,9 @@ impl<B: Backend + 'static> AnvilState<B> {
                         ChannelEvent::Msg(event) => event,
                         ChannelEvent::Closed => HelperEvent::Unavailable,
                     };
-                    state.unlock_reply(&agent, event);
+                    if let Some(status) = state.unlock_reply(&agent, event) {
+                        state.send_power_change(status);
+                    }
                 })
                 .ok()?;
             Some(Box::new(move |answer| helper.respond(answer)))
@@ -239,15 +246,18 @@ impl<B: Backend + 'static> AnvilState<B> {
         None
     }
 
-    fn unlock_reply(&mut self, agent: &Rc<Conn>, event: HelperEvent) {
-        let Some(a) = self.auto_approve.as_mut() else { return };
+    /// Only the first refusal can end approval. Dropping it also returns
+    /// all the pending requests to their dialogs.
+    fn unlock_reply(&mut self, agent: &Rc<Conn>, event: HelperEvent) -> Option<olo_protocol::PowerStatus> {
+        let a = self.auto_approve.as_mut()?;
         if event == HelperEvent::Done(false) && a.unlocks.iter().any(|u| u.answered && Rc::ptr_eq(&u.agent, agent)) {
-            // Retrying a stale password can lock the account. Dropping
-            // approval also returns the pending requests to their dialogs.
-            self.end_auto_approve("polkit rejected the stored password");
-            return;
+            // Retrying a stale password can lock the account.
+            let mut status = self.stop_approval("polkit rejected the stored password")?;
+            status.auto_approve_rejected = true;
+            return Some(status);
         }
         a.unlock_event(agent, SystemTime::now(), self.lock.locked(), event);
+        None
     }
 
     /// `Request::AutoApproveSecret`: the password, for Olo's Terminal only.
@@ -343,9 +353,20 @@ mod tests {
             let count = Rc::new(Cell::new(0));
             let sent = count.clone();
             assert!(state.start_unlock(&agent, || Some(Box::new(move |_| sent.set(sent.get() + 1)))).is_none());
-            for line in lines {
-                state.unlock_reply(&agent, parse_helper_line(line).unwrap());
+            let (other, _waiting) = Conn::test_pair();
+            if !success {
+                assert!(state.start_unlock(&other, || Some(Box::new(|_| {}))).is_none());
+                assert!(state.unlock_reply(&other, parse_helper_line("PAM_PROMPT_ECHO_OFF Password: ").unwrap()).is_none());
             }
+            let mut changes: Vec<_> = lines.iter().filter_map(|line| state.unlock_reply(&agent, parse_helper_line(line).unwrap())).collect();
+            if !success {
+                changes.extend(state.unlock_reply(&other, HelperEvent::Done(false)));
+                assert_eq!(changes.len(), 1);
+                assert!(changes[0].auto_approve_rejected && changes[0].auto_approve_until.is_none());
+            } else {
+                assert!(changes.is_empty());
+            }
+            assert!(!state.power_status().auto_approve_rejected, "a status query replayed the notice");
             peer.set_nonblocking(true).unwrap();
             let mut buf = [0; 256];
             let n = peer.read(&mut buf).unwrap();
