@@ -13,6 +13,47 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 00:24 UTC, 2026-12-12: A project's lead manages its own project (request 177)
+
+- Ben, 22:50 UTC on Dec 11: leads believed they couldn't change their
+  own project's manifest or their agents' types, and "the lead agent
+  should be able to do anything with it". The daemon agreed with them:
+  `oa tree create`, `oa project rename` and `oa project folder` were a
+  person's alone, and an agent could change no entry of its own.
+- The project's named lead (the manifest's `owner_role_handle`, never a
+  fork, never by falling back to the one agent with no parent) may now
+  apply its project's manifest with `oa tree create FILE`, rename the
+  project and change its folder, and edit its own entry, assistance and
+  next-start settings. Each changed entry of a manifest is checked as
+  the lead's own `oa agent add` would be, after its kind is applied: its
+  parent, flags that name a permission mode, reserved environment names,
+  tools the lead is denied, Full Permissions and the Token Pool. The
+  manifest is written in one transaction, compared again under the write
+  lock with the project the lead read, so a refused entry changes
+  nothing and a change made meanwhile asks for a new export. An export
+  leaves out other agents' environments and briefs and kinds'
+  environments; writing it back keeps them.
+- Still a person's (Ben's LM1, Keep): making a project, handing it to
+  another lead, choosing or importing a conversation, turning on account
+  connectors, a sandbox, and Yes for a prompt Claude Code keeps. Two
+  more are refused to an agent for now: turning the Token Pool back on
+  for an entry where it is off (it could be done before by `oa agent
+  add`, whose default is on), and changing an existing agent's harness,
+  which would resume the old conversation's id in the new harness with
+  no handover (request 118 brings that).
+- Rule 7 ("Never look for another way round a refusal") keeps its words,
+  with one sentence added in the rules, the skill and `oa --help`: a
+  command a refusal or `oa --help` names for what you may do is yours to
+  use. The help and the skill say what `oa agent add` on an existing
+  handle resets.
+- builder-18, Codex: `1f7c9b13e`. Tests:
+  `the_named_leads_manifest_reaches_the_next_start_and_keeps_private_fields`,
+  `a_manifest_refused_for_one_entry_changes_nothing`, and two extended
+  ones; six forced reds, each failing its own test. A scratch daemon
+  with a stand-in lead ran the export, the write back, the rename, the
+  move and the self edits. I read every line and ran the five tests
+  myself.
+
 ### 00:14 UTC, 2026-12-12: The supervisor's tests wait for the supervisor, not for the clock
 
 - A release run stopped on Dec 11 because `apps/supervisor`'s group test
