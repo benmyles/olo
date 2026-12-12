@@ -209,7 +209,12 @@ impl Facts {
         let cooling = fans::look(&fans::Places::here())
             .and_then(|f| {
                 f.level().map(|(l, w)| {
-                    if l == "auto" {
+                    let fault = fans::CurveFault::parse(w);
+                    if l == "curve" {
+                        olo_kit::words::tr("Olo’s fan curve").to_owned()
+                    } else if let (Some(fault), "auto") = (&fault, l) {
+                        olo_kit::tr!("Firmware curve · {}", curve_fault(fault))
+                    } else if l == "auto" {
                         olo_kit::words::tr("Firmware curve").to_owned()
                     } else if w.is_empty() {
                         olo_kit::tr!("Fan level {}", l)
@@ -875,6 +880,20 @@ fn presence_box(ui: &mut Ui, sensor: Option<bool>) {
         ui.check("Dim the display while you look away", p.dim_when_looking_away, |s, v| s.power.dim_when_looking_away = v);
         ui.note(if readable { "This computer's sensor sees when someone is in front of it." } else { "Olo can't read the sensor yet: Olo Doctor installs what it needs." });
     });
+}
+
+/// Why an ASUS laptop's fans aren't on Olo's curve, for people.
+fn curve_fault(fault: &olo_system::fans::CurveFault) -> String {
+    use olo_system::fans::CurveFault;
+    let list = |fans: &[u8]| fans.iter().map(u8::to_string).collect::<Vec<_>>().join(", ");
+    match fault {
+        CurveFault::Others => olo_kit::words::tr("another program set the fans’ curves").to_owned(),
+        CurveFault::Kernel => olo_kit::words::tr("this kernel can’t give the fans back to the firmware").to_owned(),
+        CurveFault::Failed(f) if f.len() == 1 => olo_kit::tr!("fan {} refused Olo’s curve", list(f)),
+        CurveFault::Failed(f) => olo_kit::tr!("fans {} refused Olo’s curve", list(f)),
+        CurveFault::NotBack(f) if f.len() == 1 => olo_kit::tr!("fan {} couldn’t be given back to the firmware", list(f)),
+        CurveFault::NotBack(f) => olo_kit::tr!("fans {} couldn’t be given back to the firmware", list(f)),
+    }
 }
 
 #[cfg(test)]

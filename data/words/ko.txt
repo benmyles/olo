@@ -6412,6 +6412,9 @@ Firmer
 Firmware curve
 펌웨어 곡선
 
+Firmware curve · {}
+펌웨어 곡선 · {}
+
 First Page
 첫 페이지
 
@@ -7825,6 +7828,9 @@ Install just
 Install olo-armadad and the “oa” command
 olo-armadad와 “oa” 명령 설치
 
+Install the Fan Service
+팬 서비스 설치
+
 Install the Helper…
 보조 프로그램 설치…
 
@@ -8173,11 +8179,17 @@ Moving the Vault
 New items are shared with this project’s agents.
 새 항목은 프로젝트 에이전트와 공유됩니다.
 
+Olo can run this computer's fans ahead of the heat, with a profile for each power mode (Preferences ▸ Power), so the processor isn't slowed for heat under load. Its fan service (olo-fans) isn't installed. The fix installs it, and the power modes then choose its profile.
+Olo는 전원 모드마다 프로필을 두어(환경설정 ▸ 전원) 열이 오르기 전에 이 컴퓨터의 팬을 돌릴 수 있으므로, 부하가 걸려도 프로세서가 열 때문에 느려지지 않습니다. 팬 서비스(olo-fans)가 설치되어 있지 않습니다. 수정하면 설치되고, 그다음부터 전원 모드가 프로필을 고릅니다.
+
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 Olo가 Chrome 선택을 저장하지 못했습니다. 다시 시도하거나 ‘Olo 자체 사본 다운로드’를 선택하세요.
 
 Olo saved your choice but couldn’t start the installed Chrome.
 선택을 저장했지만 설치된 Chrome을 실행하지 못했습니다.
+
+Olo’s fan curve
+Olo 팬 곡선
 
 Remove Items
 항목 제거
@@ -8211,6 +8223,9 @@ Share with project’s agents
 
 The Vault service and its passwords and keys stay on this host.
 금고 서비스와 저장된 암호 및 키는 이 호스트에 그대로 남습니다.
+
+The power modes can't set the fans
+전원 모드가 팬을 설정할 수 없음
 
 The provider account selection will be cleared.
 제공업체 계정 선택이 해제됩니다.
@@ -20959,6 +20974,9 @@ other: 외 패널 {n}개
 and {} more
 외 {}개
 
+another program set the fans’ curves
+다른 프로그램이 팬 곡선을 설정함
+
 answered
 답변함
 
@@ -21222,6 +21240,18 @@ exit code {}
 
 exited
 종료됨
+
+fan {} couldn’t be given back to the firmware
+팬 {}을(를) 펌웨어에 되돌려줄 수 없음
+
+fan {} refused Olo’s curve
+팬 {}이(가) Olo 곡선을 거부함
+
+fans {} couldn’t be given back to the firmware
+팬 {}을(를) 펌웨어에 되돌려줄 수 없음
+
+fans {} refused Olo’s curve
+팬 {}이(가) Olo 곡선을 거부함
 
 fields
 필드
@@ -21511,6 +21541,9 @@ last seen recently
 left to the firmware for now
 지금은 펌웨어에 맡김
 
+left to the firmware: {}
+펌웨어에 맡김: {}
+
 less than a minute
 1분 미만
 
@@ -21738,6 +21771,9 @@ olo-termd 실행 중(프로세스 {}, 가동 시간 {}).
 
 on
 켬
+
+on Olo’s fan curve
+Olo 팬 곡선 사용 중
 
 on a fast core at a high clock
 빠른 코어에서 높은 클럭으로
@@ -22224,6 +22260,9 @@ this event
 
 this host
 이 호스트
+
+this kernel can’t give the fans back to the firmware
+이 커널은 팬을 펌웨어에 되돌려줄 수 없음
 
 this site
 이 사이트
