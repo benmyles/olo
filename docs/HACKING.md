@@ -31334,7 +31334,11 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
   process holding it; `peer::program`), and one that isn't Claude Code or
   Codex (a script one of them runs, which inherits the
   setting but needn't trust the certificate) is tunnelled, as without the
-  pool. Codex's Responses over a WebSocket
+  pool. Claude Code is identified by its install under `claude/versions`,
+  the name `claude` or its npm package in the arguments. Codex runs
+  the `codex` binary. If the socket owner, executable or command line
+  cannot be read, CONNECT gets HTTP 503 with `Retry-After: 2`. The
+  next connection gets a fresh lookup. Codex's Responses over a WebSocket
   (Codex 0.170 asks for one first) are the pool's too
   (`gateway::serve_socket`, below); it was answered 426, Codex's sign to
   use HTTPS for the rest of its session, which Codex left to itself never

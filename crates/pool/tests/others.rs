@@ -37,7 +37,7 @@ async fn others_go_straight_through() {
         }
     };
     // This test isn't Claude Code: a tunnel (refused here).
-    assert!(connect(intercept::Who::Clients).await.starts_with("HTTP/1.1 403"));
+    assert!(connect(intercept::Who::Clients(olo_token_pool::peer::program)).await.starts_with("HTTP/1.1 403"));
     // Taken for one, it is opened.
     assert!(connect(intercept::Who::Anyone).await.starts_with("HTTP/1.1 200"));
 }

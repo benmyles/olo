@@ -81,7 +81,7 @@ async fn claude_code_on_its_subscription_through_the_proxy() {
     let authority = Arc::new(Authority::ephemeral());
     let ca = dir.path().join("pool-ca.pem");
     std::fs::write(&ca, &authority.cert_pem).unwrap();
-    let proxy = intercept::serve(shared.clone(), authority, 0, intercept::Who::Clients).await.unwrap();
+    let proxy = intercept::serve(shared.clone(), authority, 0, intercept::Who::Clients(olo_token_pool::peer::program)).await.unwrap();
 
     // Claude Code as the pool leaves it: its own subscription sign-in
     // (a fake one), the proxy and the pool's certificate in its settings.
@@ -181,7 +181,7 @@ async fn codex_on_its_subscription_through_the_proxy() {
     let roots = ["/etc/pki/tls/certs/ca-bundle.crt", "/etc/ssl/certs/ca-certificates.crt"].iter().find_map(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
     let bundle = dir.path().join("pool-ca-bundle.pem");
     std::fs::write(&bundle, format!("{roots}\n{}", authority.cert_pem)).unwrap();
-    let proxy = intercept::serve(shared.clone(), authority, 0, intercept::Who::Clients).await.unwrap();
+    let proxy = intercept::serve(shared.clone(), authority, 0, intercept::Who::Clients(olo_token_pool::peer::program)).await.unwrap();
 
     // Codex as the pool leaves it: its own ChatGPT sign-in (a fake one), the
     // proxy and the bundle in the `.env` it reads as it starts.
@@ -311,7 +311,7 @@ async fn codex_daemon_follows_the_pool() {
     let roots = ["/etc/pki/tls/certs/ca-bundle.crt", "/etc/ssl/certs/ca-certificates.crt"].iter().find_map(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
     let bundle = dir.path().join("pool-ca-bundle.pem");
     std::fs::write(&bundle, format!("{roots}\n{}", authority.cert_pem)).unwrap();
-    let proxy = intercept::serve(shared.clone(), authority, 0, intercept::Who::Clients).await.unwrap();
+    let proxy = intercept::serve(shared.clone(), authority, 0, intercept::Who::Clients(olo_token_pool::peer::program)).await.unwrap();
 
     // Codex with its daemon started before the pool was turned on (its
     // proxy then one that goes nowhere, to keep it off the network).
@@ -549,7 +549,7 @@ async fn agy_on_its_subscription_through_the_proxy() {
     let authority = Arc::new(Authority::ephemeral());
     let ca = dir.path().join("pool-ca.pem");
     std::fs::write(&ca, &authority.cert_pem).unwrap();
-    let proxy_clients = intercept::serve(shared.clone(), authority.clone(), 0, intercept::Who::Clients).await.unwrap();
+    let proxy_clients = intercept::serve(shared.clone(), authority.clone(), 0, intercept::Who::Clients(olo_token_pool::peer::program)).await.unwrap();
 
     // Fake agy OAuth token inside isolated sandbox HOME.
     let home = dir.path().join("home");

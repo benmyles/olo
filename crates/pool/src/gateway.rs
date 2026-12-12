@@ -3066,7 +3066,7 @@ pub fn start_in(shared: Arc<Shared>, port: u16, proxy_port: u16, config_dir: std
                         Err(e) => Err(format!("CA task failed: {e}")),
                     };
                     match opened_ca {
-                        Ok(a) => match crate::intercept::serve(s_proxy.clone(), Arc::new(a), proxy_port, crate::intercept::Who::Clients).await {
+                        Ok(a) => match crate::intercept::serve(s_proxy.clone(), Arc::new(a), proxy_port, crate::intercept::Who::Clients(crate::peer::program)).await {
                             Ok(_) => {
                                 s_proxy.set_proxy_ready(ProxyReady { finished: true, proxy_ok: true, error: None });
                                 s_proxy.touch();

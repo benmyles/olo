@@ -89,11 +89,11 @@ pub(crate) enum Route {
 }
 
 /// Whom the proxy opens the providers' hosts for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy)]
 pub enum Who {
     /// Only the providers' own clients (`peer`): a program that merely
     /// inherited their proxy setting goes straight through.
-    Clients,
+    Clients(fn(SocketAddr, SocketAddr) -> Option<crate::peer::Program>),
     /// Any program (tests that are the client themselves).
     Anyone,
 }
@@ -156,13 +156,18 @@ async fn connection(mut client: TcpStream, peer: SocketAddr, shared: Arc<Shared>
     // A raw tunnel would keep the client's own sign-in for the life
     // of the connection, even after a handover opens the accounts.
     let mut opened = port == 443 && intercepts_host(&host);
-    if opened && who == Who::Clients {
+    if opened && let Who::Clients(lookup) = who {
         // (Read from /proc, off the async threads.)
         let local = client.local_addr().map_err(|e| e.to_string())?;
-        let program = tokio::task::spawn_blocking(move || crate::peer::program(peer, local)).await.ok().flatten();
-        opened = program.as_ref().is_some_and(|p| p.is_client(provider));
+        let Some(program) = tokio::task::spawn_blocking(move || lookup(peer, local)).await.ok().flatten() else {
+            // An exit can race the lookup. A new CONNECT gets a new
+            // lookup. Only a program we identified can take a tunnel.
+            client.write_all(b"HTTP/1.1 503 Service Unavailable\r\nretry-after: 2\r\ncontent-length: 0\r\nconnection: close\r\n\r\n").await.map_err(|e| e.to_string())?;
+            return Ok(());
+        };
+        opened = program.is_client(provider);
         if !opened {
-            tracing::debug!("pool proxy: {host} for {:?}, not {}: straight through", program.map(|p| p.exe), provider.client());
+            tracing::debug!("pool proxy: {host} for {:?}, not {}: straight through", program.exe, provider.client());
         }
     }
     if !opened {

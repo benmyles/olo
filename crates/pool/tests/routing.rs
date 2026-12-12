@@ -53,12 +53,19 @@ fn a_failed_open_answers_without_waiting_and_recovers_on_the_same_connection() {
     exercise("a_failed_open_answers_without_waiting_and_recovers_on_the_same_connection", Case::Failed);
 }
 
+#[test]
+#[ignore = "live: the Token Pool proxy on loopback"]
+fn an_unknown_peer_must_retry_before_sending_a_request() {
+    exercise("an_unknown_peer_must_retry_before_sending_a_request", Case::Unknown);
+}
+
 #[derive(Clone, Copy, PartialEq)]
 enum Case {
     Start,
     Handover,
     Disable,
     Failed,
+    Unknown,
     NoLocal,
     Off,
 }
@@ -110,7 +117,24 @@ async fn check(port: u16, case: Case) {
     }
     let shared = Shared::new(saved, None, up, || {});
     let ca = Arc::new(Authority::ephemeral());
-    let proxy = intercept::serve(shared.clone(), ca.clone(), port, intercept::Who::Anyone).await.unwrap();
+    // A failed lookup on each provider's first connection. The retry
+    // on the same listener identifies the client. Each case runs alone
+    // in its own process.
+    let who = if case == Case::Unknown {
+        intercept::Who::Clients(|_, _| {
+            use std::sync::atomic::{AtomicUsize, Ordering};
+            static ATTEMPT: AtomicUsize = AtomicUsize::new(0);
+            let name = match ATTEMPT.fetch_add(1, Ordering::Relaxed) {
+                1 => "claude",
+                3 => "codex",
+                _ => return None,
+            };
+            Some(olo_token_pool::peer::Program { pid: std::process::id(), exe: name.into(), args: vec![name.into()] })
+        })
+    } else {
+        intercept::Who::Anyone
+    };
+    let proxy = intercept::serve(shared.clone(), ca.clone(), port, who).await.unwrap();
     if port != 0 {
         assert_eq!(proxy.port(), port);
     }
@@ -122,8 +146,18 @@ async fn check(port: u16, case: Case) {
             p.error = Some("Can’t listen on the gateway port.".into());
         }
         shared.set_off(case == Case::Off);
-        let mut tcp = tokio::net::TcpStream::connect(proxy).await.unwrap();
-        tcp.write_all(format!("CONNECT {host}:443 HTTP/1.1\r\nHost: {host}:443\r\n\r\n").as_bytes()).await.unwrap();
+        let connect = async || {
+            let mut tcp = tokio::net::TcpStream::connect(proxy).await.unwrap();
+            tcp.write_all(format!("CONNECT {host}:443 HTTP/1.1\r\nHost: {host}:443\r\n\r\n").as_bytes()).await.unwrap();
+            tcp
+        };
+        if case == Case::Unknown {
+            let mut reply = String::new();
+            connect().await.read_to_string(&mut reply).await.unwrap();
+            assert!(reply.starts_with("HTTP/1.1 503") && reply.to_ascii_lowercase().contains("retry-after:"), "{reply}");
+            assert!(seen.lock().unwrap().is_empty());
+        }
+        let mut tcp = connect().await;
         let mut reply = [0; 39];
         tcp.read_exact(&mut reply).await.unwrap();
         assert!(reply.starts_with(b"HTTP/1.1 200"), "CONNECT took the tunnel path: {}", String::from_utf8_lossy(&reply));
