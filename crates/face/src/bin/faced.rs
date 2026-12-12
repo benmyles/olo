@@ -507,19 +507,15 @@ fn tracing_subscriber_init() {
 mod tests {
     #[test]
     fn the_pam_module_goes_where_this_systems_pam_looks() {
-        let tree = |dir: &str| {
-            let root = Path::new("/var/tmp").join(format!("olo-faced-pam-{}-{}", std::process::id(), dir.replace('/', "-")));
-            std::fs::create_dir_all(root.join(dir)).unwrap();
-            std::fs::write(root.join(dir).join("pam_unix.so"), b"").unwrap();
-            root
-        };
-        // Fedora, Debian and Ubuntu, Arch.
-        for dir in ["usr/lib64/security".to_owned(), format!("usr/lib/{}/security", super::MULTIARCH), "usr/lib/security".to_owned()] {
-            let root = tree(&dir);
-            assert_eq!(super::pam_module_in(&root), Some(root.join(&dir).join("pam_olo_face.so")));
-            std::fs::remove_dir_all(&root).unwrap();
+        for dir in pam_dirs() {
+            let tmp = tempfile::tempdir().unwrap();
+            let root = tmp.path();
+            let folder = root.join(dir.trim_start_matches('/'));
+            std::fs::create_dir_all(&folder).unwrap();
+            assert_eq!(pam_module_in(root), None);
+            std::fs::write(folder.join("pam_unix.so"), b"").unwrap();
+            assert_eq!(pam_module_in(root), Some(folder.join("pam_olo_face.so")));
         }
-        assert_eq!(super::pam_module_in(Path::new("/nonexistent")), None);
     }
 
     use super::*;

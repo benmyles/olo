@@ -7936,6 +7936,7 @@ dependencies = [
  "olo-system",
  "serde",
  "serde_json",
+ "tempfile",
  "tracing",
  "tracing-subscriber",
  "tract-onnx",
