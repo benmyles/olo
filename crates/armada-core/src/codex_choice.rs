@@ -98,12 +98,18 @@ impl ArmadaEngine {
     }
 
     fn check_codex_keys(&self, ag: &StoredAgent) -> Result<(), &'static str> {
-        let Some(start) = ag.lineage.started_with.as_ref().filter(|s| s.codex_default_keys.is_some()) else {
-            return Err("This run began before Armada recorded Codex's keys. Answer in the agent's terminal, or stop and start the agent to record the keys.");
-        };
-        if start.codex_default_keys != Some(true) || start.entry_changed
-            || !crate::harness::codex_has_default_picker_keys(&ag.manifest, &self.store_of(&ag.manifest).codex, None)
-        {
+        // Earlier daemons kept no verdict. Check those runs against
+        // today's settings too. A keymap removed since such a run
+        // started goes unseen until its next start records the keys.
+        if ag.lineage.started_with.as_ref().is_some_and(|start| start.codex_default_keys == Some(false) || start.entry_changed) {
+            return Err("Armada couldn't verify the default Codex keys at startup or the entry changed. Answer in the agent's terminal.");
+        }
+        let home = self.store_of(&ag.manifest).codex;
+        let account = crate::harness::CodexAccount::of(&home);
+        if matches!(account, crate::harness::CodexAccount::Unreadable(_)) {
+            return Err("Armada can't read Codex's settings. Answer in the agent's terminal, or fix the settings and restart the agent.");
+        }
+        if !crate::harness::codex_has_default_picker_keys(&ag.manifest, &home, Some(&account)) {
             return Err("Armada can't verify the default Codex keys for this run. Answer in the agent's terminal.");
         }
         Ok(())

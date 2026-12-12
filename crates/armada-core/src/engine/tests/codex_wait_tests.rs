@@ -843,6 +843,22 @@ fn codex_declines_an_unproved_shortcut_even_if_the_keymap_file_was_removed() {
 }
 
 #[test]
+fn a_codex_run_from_before_the_key_check_uses_its_current_settings() {
+    let rig = CodexWaitPty::new(CliKind::Codex, false, SKILLS, false);
+    rig.eng.db.update_agent("site", "builder", |a| a.lineage.started_with.as_mut().unwrap().codex_default_keys = None).unwrap();
+    let id = rig.question("menu");
+    let keys = rig.dir.join("codex/config.toml");
+    std::fs::write(&keys, REMAP_ACCEPT).unwrap();
+    let result = rig.answer(&id, "2");
+    assert!(!result.ok && result.error.is_some(), "{result:?}");
+    assert!(rig.all_queued_bytes().is_empty());
+    std::fs::remove_file(keys).unwrap();
+    let result = rig.answer(&id, "2");
+    assert!(result.ok, "{result:?}");
+    assert_eq!(rig.all_queued_bytes(), b"2");
+}
+
+#[test]
 fn a_codex_approval_sends_only_its_shortcut_and_never_a_reason_into_the_next_prompt() {
     let rig = CodexWaitPty::new(CliKind::Codex, false, &codex_box("make check"), false);
     rig.draw("approval");
@@ -867,6 +883,9 @@ fn codex_auto_approve_and_allow_rules_leave_an_unverified_choice_for_a_person_on
         for rebound in [true, false] {
             let rig = CodexWaitPty::with_rule(CliKind::Codex, auto, &codex_box("make check"), rebound, !auto);
             let eng = &rig.eng;
+            if auto {
+                eng.db.update_agent("site", "builder", |a| a.lineage.started_with.as_mut().unwrap().codex_default_keys = None).unwrap();
+            }
             eng.hold_clock();
             let hook = ask(eng, &agent_caller(eng, "site", "builder"), Request::AgentHook {
                 harness: CliKind::Codex,
@@ -892,6 +911,13 @@ fn codex_auto_approve_and_allow_rules_leave_an_unverified_choice_for_a_person_on
                 assert!(!manual.ok && manual.error.is_some(), "{manual:?}");
                 assert!(rig.all_queued_bytes().is_empty());
                 assert_eq!(raised(), 1);
+                for _ in 0..3 {
+                    eng.turn_clock(1_000);
+                    rig.wait_for_redraw_check();
+                }
+                let left = if auto { "auto_approve_left" } else { "allow_rule_left" };
+                let notices = events_of(eng, EventKind::DaemonNotice).into_iter().filter(|e| e.payload[left] == true).count();
+                assert_eq!((notices, raised()), (1, 1), "auto {auto}");
                 assert!(events_of(eng, EventKind::ApprovalResolved).is_empty());
             } else {
                 assert_eq!(keys, b"1", "auto {auto}");
