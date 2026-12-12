@@ -39,9 +39,11 @@ impl TestDir {
     /// Reserve room for sockets before creating the directory. The caller
     /// gives the longest path the directory itself can have, in bytes.
     pub(crate) fn make(prefix: &str, tag: &str, limit: usize, parent: Option<OsString>) -> Self {
+        let explicit = parent.as_ref().is_some_and(|p| !p.is_empty());
         let mut base = root(parent);
         let leaf = prefix.len() + RANDOM_BYTES;
         if base.as_os_str().len() + 1 + leaf > limit {
+            assert!(!explicit, "OLO_ARMADAD_TEST_TMPDIR is {} bytes long. Use at most {} bytes to leave room for this test's sockets.", base.as_os_str().len(), limit - 1 - leaf);
             base = PathBuf::from("/var/tmp");
         }
         // Drop the descriptive tag before giving up space for the random name.

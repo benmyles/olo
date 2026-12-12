@@ -32,7 +32,7 @@ const HANG_GUARD: Duration = Duration::from_secs(60);
 
 #[test]
 fn guarded_fill_distinguishes_no_daemon_from_a_lost_reply() {
-    let dir = test_dir::TestDir::new("fill-reply");
+    let dir = test_dir::TestDir::within("fill-reply", 107 - "/d.sock".len());
     let sock = dir.join("d.sock");
     let fill = || {
         Command::new(env!("CARGO_BIN_EXE_oa"))
