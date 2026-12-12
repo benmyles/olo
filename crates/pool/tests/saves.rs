@@ -1,6 +1,9 @@
 //! Measure the cost of sealing and syncing a vault. The gateway tests
 //! check when the saver writes bookkeeping and account changes.
 
+#[path = "../../../tools/dev/test_dir.rs"]
+mod test_dir;
+
 use olo_token_pool::{
     model::{Account, Provider},
     store::Store,
@@ -11,9 +14,8 @@ use olo_token_pool::{
 #[test]
 #[ignore]
 fn save_time() {
-    let dir = std::path::PathBuf::from(format!("/var/tmp/olo-pool-save-time-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let folder = test_dir::new("pool-save-");
+    let dir = folder.path();
     // SAFETY: this test alone uses the variable.
     unsafe { std::env::set_var("OLO_POOL_KEYFILE", dir.join("key")) };
     let (store, mut saved) = Store::open_at(dir.join("pool.vault")).unwrap();
@@ -29,5 +31,4 @@ fn save_time() {
         .collect();
     took.sort_by(f64::total_cmp);
     println!("a save: median {:.2} ms, 90th {:.2} ms, most {:.2} ms", took[30], took[54], took[59]);
-    let _ = std::fs::remove_dir_all(&dir);
 }

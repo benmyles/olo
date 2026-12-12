@@ -895,7 +895,7 @@ mod tests {
     }
 
     fn scratch() -> tempfile::TempDir {
-        tempfile::Builder::new().prefix("olo-pool-store-").tempdir_in(std::env::var_os("TMPDIR").unwrap_or_else(|| "/var/tmp".into())).unwrap()
+        crate::test_dir::new("olo-pool-store-")
     }
 
     fn sidecar(at: &Path, key: &[u8; 32], later: &Later) {

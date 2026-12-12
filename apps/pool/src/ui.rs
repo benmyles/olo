@@ -5647,27 +5647,17 @@ fn hand_over(shared: &Arc<Shared>, open: &Arc<Open>, proxy: &Proxy) -> bool {
 mod tests {
     use super::*;
 
-    /// A folder of the test's own under /var/tmp, removed however it ends,
-    /// with sign-in directories in it as Token Pool makes them.
-    struct Scratch(std::path::PathBuf);
-
-    impl Drop for Scratch {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
-        }
-    }
+    struct Scratch(tempfile::TempDir);
 
     impl Scratch {
         fn new(name: &str) -> Scratch {
-            let s = Scratch(std::path::PathBuf::from(format!("/var/tmp/olo-pool-{name}-{}-{}", std::process::id(), olo_token_pool::model::now_ms())));
-            std::fs::create_dir_all(&s.0).unwrap();
-            s
+            Scratch(crate::test_dir::new(name))
         }
 
         /// A sign-in's private directory in it.
         fn sign_in(&self, name: &str) -> std::path::PathBuf {
             use std::os::unix::fs::DirBuilderExt as _;
-            let dir = self.0.join(format!("olo-pool-signin-{name}"));
+            let dir = self.0.path().join(format!("olo-pool-signin-{name}"));
             std::fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
             dir
         }
@@ -5729,7 +5719,7 @@ mod tests {
         // The next copy follows it on: waited for (its Cancel Sign-In, its
         // time), in play there, and what the client wrote there read.
         let mut hub = a_hub(proxy);
-        hub.resume_beneath(back, scratch.0.clone(), None);
+        hub.resume_beneath(back, scratch.0.path().to_owned(), None);
         assert!(hub.waiting.as_ref().is_some_and(|w| w.target.as_deref() == Some("acc-1")), "not waited for");
         assert_eq!(in_play(&hub.open).len(), 1, "not carried on again, were it to upgrade now");
         std::fs::write(dir.join(".credentials.json"), r#"{"claudeAiOauth":{"accessToken":"sk-ant-oat01-n","refreshToken":"sk-ant-ort01-n"}}"#).unwrap();
@@ -5765,7 +5755,7 @@ mod tests {
         std::fs::write(held.join(".credentials.json"), r#"{"claudeAiOauth":{"accessToken":"sk-ant-oat01-h","refreshToken":"sk-ant-ort01-h"}}"#).unwrap();
         let (proxy, rx) = listening();
         let mut hub = a_hub(proxy);
-        hub.resume_beneath(back, scratch.0.clone(), None);
+        hub.resume_beneath(back, scratch.0.path().to_owned(), None);
         let ops: Vec<(u64, std::path::PathBuf)> = in_play(&hub.open).into_iter().map(|(op, dir, _)| (op, dir)).collect();
         assert_eq!(ops.iter().map(|(_, d)| d.clone()).collect::<Vec<_>>(), [old.clone(), held.clone(), newest.clone()]);
         assert!(ops.windows(2).all(|w| w[0].0 < w[1].0), "not numbered in the order begun: {ops:?}");
@@ -5819,7 +5809,7 @@ mod tests {
     #[test]
     fn a_hand_over_asks_for_what_it_carries_alone() {
         let scratch = Scratch::new("asks");
-        let open = Open { root: Some(scratch.0.clone()), ..Open::default() };
+        let open = Open { root: Some(scratch.0.path().to_owned()), ..Open::default() };
         let ending = Arc::new(signin::Cancel::default());
         assert!(open.begin(1, carried(&scratch.sign_in("ending"), "acc-1", false), ending.clone()));
         ending.cancel();
@@ -5861,7 +5851,7 @@ mod tests {
         let scratch = Scratch::new("read-untaken");
         let dir = scratch.sign_in("read");
         std::fs::write(dir.join(".credentials.json"), "{}").unwrap();
-        let open = Open { root: Some(scratch.0.clone()), ..Open::default() };
+        let open = Open { root: Some(scratch.0.path().to_owned()), ..Open::default() };
         assert!(open.begin(1, carried(&dir, "acc-1", true), Arc::default()));
         let _ = open.freeze();
         assert!(open.handed_over("h6").is_empty(), "waited for, with nothing to end it");
@@ -5876,7 +5866,7 @@ mod tests {
     #[test]
     fn a_copy_that_handed_over_waits_for_what_it_ends() {
         let scratch = Scratch::new("finish");
-        let open = Arc::new(Open { root: Some(scratch.0.clone()), ..Open::default() });
+        let open = Arc::new(Open { root: Some(scratch.0.path().to_owned()), ..Open::default() });
         assert!(open.begin(1, carried(&scratch.sign_in("ending"), "acc-1", false), Arc::default()));
         let none = std::sync::Weak::<Shared>::new();
         let o = open.clone();
@@ -5906,7 +5896,7 @@ mod tests {
         let dir = scratch.sign_in("unreadable");
         let (proxy, rx) = listening();
         let mut hub = a_hub(proxy);
-        hub.resume_beneath(vec![carried(&dir, "acc-1", true)], scratch.0.clone(), None);
+        hub.resume_beneath(vec![carried(&dir, "acc-1", true)], scratch.0.path().to_owned(), None);
         let said = rx.recv_timeout(Duration::from_secs(10)).expect("nothing said").downcast::<Msg>().unwrap();
         let Msg::SignedIn(read) = *said else { panic!("not a sign-in read") };
         assert!(read.found.is_err());
@@ -5927,7 +5917,7 @@ mod tests {
             let (proxy, _rx) = listening();
             let mut hub = a_hub(proxy);
             let c = Carried { until_ms, ..carried(&dir, "acc-1", false) };
-            hub.resume_beneath(vec![c], scratch.0.clone(), None);
+            hub.resume_beneath(vec![c], scratch.0.path().to_owned(), None);
             let until = hub.waiting.as_ref().expect("not waited for").until;
             assert!(until <= Instant::now() + SIGN_IN_WAIT, "{name}: waited past a sign-in's wait");
             for e in hub.open.in_play.lock().unwrap().entries.iter() {
@@ -5945,12 +5935,12 @@ mod tests {
     fn nothing_is_let_go_while_a_hand_over_is_under_way() {
         let scratch = Scratch::new("frozen");
         let (before, saved) = (scratch.sign_in("before"), scratch.sign_in("saved"));
-        let open = Open { root: Some(scratch.0.clone()), ..Open::default() };
+        let open = Open { root: Some(scratch.0.path().to_owned()), ..Open::default() };
         assert!(open.begin(1, carried(&before, "acc-1", false), Arc::default()));
         assert!(open.begin(2, carried(&saved, "acc-2", true), Arc::default()));
         let (state, _) = open.freeze();
         assert!(state.contains("olo-pool-signin-before") && state.contains("olo-pool-signin-saved"));
-        assert!(!open.begin(3, carried(&scratch.0.join("olo-pool-signin-later"), "acc-3", false), Arc::default()), "begun while handed over");
+        assert!(!open.begin(3, carried(&scratch.0.path().join("olo-pool-signin-later"), "acc-3", false), Arc::default()), "begun while handed over");
         open.let_go(2, &saved);
         assert!(saved.is_dir(), "let go while the copy may be reading it");
         // (Handed over at last: the copy's, left as it is.)
@@ -5959,7 +5949,7 @@ mod tests {
         open.thaw();
         assert_eq!(in_play(&open).iter().map(|e| e.0).collect::<Vec<_>>(), [1]);
         assert!(!saved.exists(), "what was let go meanwhile left in its folder");
-        assert!(open.begin(3, carried(&scratch.0.join("olo-pool-signin-later"), "acc-3", false), Arc::default()));
+        assert!(open.begin(3, carried(&scratch.0.path().join("olo-pool-signin-later"), "acc-3", false), Arc::default()));
         // Frozen for an upgrade in place whose exec failed (no thaw comes):
         // over once the freeze runs out, what was let go removed then
         // (Astra's second review, 2026-11-28, #31).
@@ -5969,7 +5959,7 @@ mod tests {
         open.let_go(4, &late);
         assert!(late.is_dir());
         open.in_play.lock().unwrap().frozen = Some(Instant::now());
-        assert!(open.begin(5, carried(&scratch.0.join("olo-pool-signin-later2"), "acc-5", false), Arc::default()), "still frozen after it ran out");
+        assert!(open.begin(5, carried(&scratch.0.path().join("olo-pool-signin-later2"), "acc-5", false), Arc::default()), "still frozen after it ran out");
         let t = Instant::now();
         while late.exists() {
             assert!(t.elapsed() < Duration::from_secs(10), "what was let go while frozen never removed");
@@ -5988,7 +5978,7 @@ mod tests {
         let theirs = elsewhere.sign_in("theirs");
         let (proxy, rx) = listening();
         let mut hub = a_hub(proxy);
-        hub.resume_beneath(vec![carried(&theirs, "acc-1", false)], scratch.0.clone(), None);
+        hub.resume_beneath(vec![carried(&theirs, "acc-1", false)], scratch.0.path().to_owned(), None);
         assert!(hub.waiting.is_some());
         let said = rx.recv_timeout(Duration::from_secs(10)).expect("nothing said").downcast::<Msg>().unwrap();
         let Msg::WaitEnded(token) = *said else { panic!("not the wait's end") };

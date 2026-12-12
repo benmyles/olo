@@ -941,7 +941,7 @@ mod tests {
     /// The test owns this sign-in folder and removes it on return.
     fn private_dir(name: &str) -> (tempfile::TempDir, PathBuf) {
         use std::os::unix::fs::DirBuilderExt as _;
-        let s = tempfile::Builder::new().prefix(&format!("olo-pool-signin-test-{name}-")).tempdir_in(std::env::var_os("TMPDIR").unwrap_or_else(|| "/var/tmp".into())).unwrap();
+        let s = crate::test_dir::new(&format!("olo-pool-signin-test-{name}-"));
         let dir = s.path().join(format!("{}{name}", import::SEPARATE_PREFIX));
         std::fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
         (s, dir)

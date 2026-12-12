@@ -1,6 +1,9 @@
 //! Client connections that span a change of pool state. Run the proxy in
 //! a child so even a regression that chooses a raw tunnel cannot reach the
 //! network. For an upgrade the child inherits the old pool's listener.
+#[path = "../../../tools/dev/test_dir.rs"]
+mod test_dir;
+
 use std::{process::Command, sync::Arc, time::Duration};
 
 use axum::{Router, body::Bytes, http::HeaderMap};
@@ -78,7 +81,7 @@ fn exercise(name: &str, case: Case) {
         });
         return;
     }
-    let home = tempfile::tempdir().unwrap();
+    let home = test_dir::new("route-");
     let mut child = Command::new(std::env::current_exe().unwrap());
     child.env("HOME", home.path()).env("XDG_CONFIG_HOME", home.path()).env("OLO_POOL_PROXY_PORT", "0");
     child.args(["--exact", name, "--ignored", "--nocapture"]).env("OLO_POOL_NO_TUNNEL", "1");

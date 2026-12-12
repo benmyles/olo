@@ -3042,7 +3042,7 @@ pub fn start(shared: Arc<Shared>, port: u16) -> Result<(), String> {
 }
 
 /// Run the gateway and clients' proxy using an explicit proxy port and config
-/// directory (used by tests to isolate CAs/ports completely under `/var/tmp`).
+/// directory.
 pub fn start_in(shared: Arc<Shared>, port: u16, proxy_port: u16, config_dir: std::path::PathBuf) -> Result<(), String> {
     let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).thread_name("pool-gateway").enable_all().build().map_err(|e| e.to_string())?;
     let (tx, rx) = std::sync::mpsc::channel();
@@ -6302,7 +6302,7 @@ mod tests {
     /// wait for an account change or a flush at handover.
     #[test]
     fn bookkeeping_waits_changes_dont_and_a_flush_writes_all() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::test_dir::new("pool-");
         let path = dir.path().join("pool.vault");
         let store = Store::with_key(path.clone(), [7; 32]);
         let mut saved = Saved::default();
@@ -6352,7 +6352,7 @@ mod tests {
     /// Stopped" for good).
     #[test]
     fn a_failed_save_is_the_vaults_and_clears_once_it_goes() {
-        let scratch = tempfile::Builder::new().prefix("olo-pool-save-").tempdir_in(std::env::var_os("TMPDIR").unwrap_or_else(|| "/var/tmp".into())).unwrap();
+        let scratch = crate::test_dir::new("olo-pool-save-");
         let blocked = scratch.path().join("vault");
         std::fs::write(&blocked, b"a file where its folder goes").unwrap();
         let st = Store::with_key(blocked.join("pool.vault"), [7; 32]);

@@ -6,6 +6,9 @@
 //! its next request passed through, with nothing restarted. Never a real
 //! account or service.
 
+#[path = "../../../tools/dev/test_dir.rs"]
+mod test_dir;
+
 use olo_sync::Mutex;
 use std::{sync::Arc, time::Duration};
 
@@ -360,7 +363,7 @@ async fn two_copies_renew_a_sign_in_once() {
     let up = l.local_addr().unwrap();
     tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
 
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_dir::new("pool-");
     let dir = dir.path();
     // SAFETY: this test alone uses the variable.
     unsafe { std::env::set_var("OLO_POOL_KEYFILE", dir.join("key")) };
@@ -420,7 +423,7 @@ async fn a_renewals_save_keeps_another_copys_renewal() {
     let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let up = l.local_addr().unwrap();
     tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_dir::new("pool-");
     let dir = dir.path();
     // SAFETY: the tests that use the variable hold ENV.
     unsafe { std::env::set_var("OLO_POOL_KEYFILE", dir.join("key")) };
@@ -503,7 +506,7 @@ async fn renewals_and_saves_while_two_copies_overlap_dont_lock_each_other_out() 
     let up = l.local_addr().unwrap();
     tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
 
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_dir::new("pool-");
     let dir = dir.path();
     // SAFETY: the tests that use the variable hold ENV.
     unsafe { std::env::set_var("OLO_POOL_KEYFILE", dir.join("key")) };

@@ -3,6 +3,10 @@
 //! of a host's pool are the same one ([`ui::PoolWindow`]), each acting on
 //! its pool its own way ([`ui::Act`]).
 
+#[cfg(test)]
+#[path = "../../../tools/dev/test_dir.rs"]
+mod test_dir;
+
 pub mod aggregate;
 pub mod browser;
 pub mod host_builds;
