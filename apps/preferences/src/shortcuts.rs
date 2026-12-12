@@ -12,13 +12,9 @@
 //! waited for after every chord: the next key typed after giving a
 //! shortcut its keys is as likely that shortcut being tried.
 //!
-//! The search field above the list shows only the shortcuts that agree
-//! with the search text. The search uses the `olo_kit::search` rules:
-//! words, `"phrases"` and `-word`. A shortcut shows when its title, the
-//! name of its group or its keys (for example "Tab" or "F11") contain
-//! all the words. When the name of a group contains all the words, all
-//! the shortcuts in that group show. The heading of a group shows when
-//! one or more of its shortcuts show.
+//! Search matches each row by its title, group and displayed keys.
+//! Excluding a word hides the row even when the group matches. A
+//! heading stays visible while at least one shortcut matches.
 
 use std::rc::Rc;
 
@@ -82,6 +78,20 @@ impl State {
     /// is to be pressed meanwhile (Defaults, Revert).
     pub fn recording(&self) -> bool {
         self.recording.is_some()
+    }
+
+    // A new search can hide the row. A profile change can also replace
+    // its first key before the second click reaches us.
+    fn second_target(&self, s: &Settings) -> Option<(&'static str, Chord)> {
+        let (id, first) = self.last?;
+        let (text, profile) = self.shown_for.as_ref()?;
+        if self.recording.is_some() || text != &self.searched || profile != &s.keyboard.profile {
+            return None;
+        }
+        self.shown.iter().find_map(|&i| match &self.rows[i] {
+            Row::Shortcut(e) if e.id == id && e.keys(profile) == [Keys::from(first)] => Some((id, first)),
+            _ => None,
+        })
     }
 
     pub fn new(cx: &mut Cx<PanelView>) -> State {
@@ -152,14 +162,10 @@ fn found(rows: &[Row], text: &str, s: &Settings) -> Vec<usize> {
         };
         let group = olo_kit::words::tr(name);
         let end = rows[i + 1..].iter().position(|r| matches!(r, Row::Group(_))).map_or(rows.len(), |n| i + 1 + n);
-        let whole = query.words_in(&[group, name]);
         let hits: Vec<usize> = (i + 1..end)
-            .filter(|&j| {
-                whole
-                    || match &rows[j] {
-                        Row::Shortcut(e) => query.words_in(&[olo_kit::words::tr(e.title), e.title, group, name, &keys_text(e, s)]),
-                        Row::Group(_) => false,
-                    }
+            .filter(|&j| match &rows[j] {
+                Row::Shortcut(e) => query.words_in(&[olo_kit::words::tr(e.title), e.title, group, name, &keys_text(e, s)]),
+                Row::Group(_) => false,
             })
             .collect();
         if !hits.is_empty() {
@@ -224,7 +230,7 @@ const CARET_ROOM: f32 = 3.0;
 fn keys_text(e: &Entry, s: &Settings) -> String {
     let p = &s.keyboard.profile;
     let keys = e.keys(p);
-    if keys.is_empty() { "None".to_owned() } else { olo_protocol::Keys::labels(&keys, p.platform) }
+    if keys.is_empty() { olo_kit::words::tr("None").to_owned() } else { olo_protocol::Keys::labels(&keys, p.platform) }
 }
 
 pub fn ui(ui: &mut Ui, server: &Server, st: &mut State) {
@@ -299,7 +305,7 @@ pub fn ui(ui: &mut Ui, server: &Server, st: &mut State) {
     let server3 = server.clone();
     let second = ui.on_click_view(move |v, cx| {
         let Some(st) = keyboard::state_of(v).map(|k| &mut k.shortcuts) else { return };
-        let Some((id, chord)) = st.last else { return };
+        let Some((id, chord)) = crate::prefs().settings.as_ref().and_then(|s| st.second_target(s)) else { return };
         (st.recording, st.first, st.note) = (Some(id), Some(chord), None);
         server3.take_recorded();
         server3.record_shortcut(true);
@@ -349,8 +355,8 @@ pub fn ui(ui: &mut Ui, server: &Server, st: &mut State) {
                     let right = point(r.right() - px(8.0), r.center().y);
                     if on {
                         waiting_field(g, r, &keys, has_first.is_some(), &p);
-                    } else if keys == "None" {
-                        style::label(g, right.x, right.y, style::Align::Right, olo_kit::words::tr("None"), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL), style::disabled_text(&p));
+                    } else if keys == olo_kit::words::tr("None") {
+                        style::label(g, right.x, right.y, style::Align::Right, keys.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL), style::disabled_text(&p));
                     } else {
                         style::key_combo_column(g, right, &keys, fg);
                     }
@@ -382,7 +388,7 @@ pub fn ui(ui: &mut Ui, server: &Server, st: &mut State) {
         (None, _, Some((note, _, _))) => note.clone(),
         (None, _, None) => olo_kit::words::tr("Click a shortcut to give it other keys.").to_owned(),
     };
-    let can_add = st.last.is_some() && st.recording.is_none();
+    let can_add = st.second_target(ui.s).is_some();
     // (Only the idle hint steps back: what to type now, and what a
     // change took, are said in full.)
     let dim = st.note.is_none() && st.recording.is_none();
@@ -466,6 +472,11 @@ mod tests {
         let mut s = Settings::default();
         // A shortcut by its title: its group's heading, then only it.
         assert_eq!(names(&rows, &found(&rows, "left half", &s)), [shortcuts::HALVES, "tile-left"]);
+        assert_eq!(names(&rows, &found(&rows, r#""left half""#, &s)), [shortcuts::HALVES, "tile-left"]);
+        for text in ["-left", "halves -left"] {
+            let hits = names(&rows, &found(&rows, text, &s));
+            assert!(hits.contains(&"tile-right") && !hits.contains(&"tile-left"), "{text}");
+        }
         // A group by its name: all of it, heading first.
         let rearrange: Vec<&str> = std::iter::once(shortcuts::REARRANGE).chain(SHORTCUTS.iter().filter(|i| i.group == shortcuts::REARRANGE).map(|i| i.id)).collect();
         assert_eq!(names(&rows, &found(&rows, "rearranging", &s)), rearrange);
