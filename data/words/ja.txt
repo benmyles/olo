@@ -6127,6 +6127,9 @@ Fill It In
 Fill Password…
 パスワードを入力…
 
+Fill the chosen tab with its group’s colour
+選択中のタブをグループの色で塗る
+
 Filter
 フィルター
 
@@ -7338,6 +7341,9 @@ Importing {} of {}…
 
 Import…
 インポート…
+
+In a dimmed shade, so the chosen tab stands out in dark colours. A tab in no group keeps the terminal’s colours.
+暗い配色でも選択中のタブが目立つよう、色を落とした色合いで塗ります。グループに属さないタブはターミナルの色のままです。
 
 In Downloads ▸ Rex ▸ {}.
 ダウンロード ▸ Rex ▸ {} にあります。
@@ -8592,6 +8598,9 @@ Left Alt
 
 Left Arrow
 左矢印
+
+Left empty, the tab shows what runs in it again: its program’s or coding agent’s title.
+空のままにすると、タブは中で動いているもの（プログラムまたはコーディングエージェントのタイトル）を再び表示します。
 
 Left Half
 左半分
@@ -13606,6 +13615,9 @@ Rename Section
 Rename Session…
 セッション名を変更…
 
+Rename Tab
+タブ名を変更
+
 Rename Tab…
 タブ名を変更…
 
@@ -16186,6 +16198,9 @@ TCP接続時間
 TCP/IP
 TCP/IP
 
+Tab name
+タブ名
+
 TCP’s own, idle
 TCPの測定値（無負荷時）
 
@@ -16539,6 +16554,9 @@ The Look’s Own
 
 The MTU is a number of bytes.
 MTUはバイト数で指定します。
+
+The name the tab “{}” goes by, whatever runs in it:
+中で何が動いていても、タブ「{}」に表示する名前：
 
 The New Build
 新しいビルド

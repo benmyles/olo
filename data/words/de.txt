@@ -6168,6 +6168,9 @@ Ausfüllen
 Fill Password…
 Passwort eintragen …
 
+Fill the chosen tab with its group’s colour
+Den gewählten Tab mit der Farbe seiner Gruppe füllen
+
 Filter
 Filter
 
@@ -7380,6 +7383,9 @@ Importing {} of {}…
 
 Import…
 Importieren …
+
+In a dimmed shade, so the chosen tab stands out in dark colours. A tab in no group keeps the terminal’s colours.
+In einem gedämpften Ton, damit sich der gewählte Tab bei dunklen Farben abhebt. Ein Tab ohne Gruppe behält die Farben des Terminals.
 
 In Downloads ▸ Rex ▸ {}.
 In Downloads ▸ Rex ▸ {}.
@@ -8639,6 +8645,9 @@ Linke Alt-Taste
 
 Left Arrow
 Pfeil nach links
+
+Left empty, the tab shows what runs in it again: its program’s or coding agent’s title.
+Leer gelassen, zeigt der Tab wieder, was darin läuft: den Titel seines Programms oder Coding-Agenten.
 
 Left Half
 Linke Hälfte
@@ -13657,6 +13666,9 @@ Bereich umbenennen
 Rename Session…
 Sitzung umbenennen …
 
+Rename Tab
+Tab umbenennen
+
 Rename Tab…
 Tab umbenennen …
 
@@ -16246,6 +16258,9 @@ TCP geöffnet in
 TCP/IP
 TCP/IP
 
+Tab name
+Tab-Name
+
 TCP’s own, idle
 Eigene von TCP, im Leerlauf
 
@@ -16599,6 +16614,9 @@ Vom Erscheinungsbild
 
 The MTU is a number of bytes.
 Die MTU ist eine Anzahl von Bytes.
+
+The name the tab “{}” goes by, whatever runs in it:
+Der Name, unter dem der Tab „{}“ erscheint, was auch darin läuft:
 
 The New Build
 Der neue Build

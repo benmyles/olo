@@ -25,10 +25,11 @@ fn said(size: f32) -> String {
 
 /// The page: `comes` is the size the app's text comes at and `sizes`
 /// what its pop-up offers (the one set among them, where it is none of
-/// those); `of` finds the app's look in the settings. `hands_tabs`: the
-/// app lists its side tabs in Deskbar (Terminal), so it offers to keep
-/// them in the window instead.
-pub fn ui(ui: &mut Ui, comes: f32, sizes: &[f32], of: fn(&mut Settings) -> &mut TermLook, hands_tabs: bool) {
+/// those); `of` finds the app's look in the settings; `tabs`, what the
+/// app has more of in the Tabs box (Terminal's tinted chosen tab).
+/// `hands_tabs`: the app lists its side tabs in Deskbar (Terminal), so
+/// it offers to keep them in the window instead.
+pub fn ui(ui: &mut Ui, comes: f32, sizes: &[f32], of: fn(&mut Settings) -> &mut TermLook, tabs: Option<fn(&mut Ui)>, hands_tabs: bool) {
     let look = {
         let mut s = ui.s.clone();
         of(&mut s).clone()
@@ -97,6 +98,9 @@ pub fn ui(ui: &mut Ui, comes: f32, sizes: &[f32], of: fn(&mut Settings) -> &mut 
                 ui.check("List them in Deskbar instead", !look.side_tabs_kept, move |s, v| of(s).side_tabs_kept = !v);
                 ui.note("While Deskbar lists the tabs of the app in front (Preferences ▸ Deskbar), the windows drop their column of tabs.");
             });
+        }
+        if let Some(more) = tabs {
+            more(ui);
         }
     });
 }

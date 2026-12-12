@@ -6168,6 +6168,9 @@ Compila il campo
 Fill Password…
 Inserisci password…
 
+Fill the chosen tab with its group’s colour
+Riempi la scheda scelta con il colore del suo gruppo
+
 Filter
 Filtra
 
@@ -7380,6 +7383,9 @@ Importazione di {} su {}…
 
 Import…
 Importa…
+
+In a dimmed shade, so the chosen tab stands out in dark colours. A tab in no group keeps the terminal’s colours.
+In una tonalità attenuata, così la scheda scelta risalta con i colori scuri. Una scheda senza gruppo mantiene i colori del terminale.
 
 In Downloads ▸ Rex ▸ {}.
 In Download ▸ Rex ▸ {}.
@@ -8639,6 +8645,9 @@ Alt sinistro
 
 Left Arrow
 Freccia sinistra
+
+Left empty, the tab shows what runs in it again: its program’s or coding agent’s title.
+Se lasciato vuoto, la scheda torna a mostrare ciò che vi è in esecuzione: il titolo del suo programma o agente.
 
 Left Half
 Metà sinistra
@@ -13657,6 +13666,9 @@ Rinomina sezione
 Rename Session…
 Rinomina sessione…
 
+Rename Tab
+Rinomina scheda
+
 Rename Tab…
 Rinomina scheda…
 
@@ -16246,6 +16258,9 @@ Connessione TCP in
 TCP/IP
 TCP/IP
 
+Tab name
+Nome della scheda
+
 TCP’s own, idle
 Misurato da TCP, a riposo
 
@@ -16599,6 +16614,9 @@ Quelli dell’aspetto
 
 The MTU is a number of bytes.
 La MTU è un numero di byte.
+
+The name the tab “{}” goes by, whatever runs in it:
+Il nome della scheda «{}», qualunque cosa vi sia in esecuzione:
 
 The New Build
 La nuova build

@@ -2041,6 +2041,7 @@ Files your agents send, pins they make, and what they need from you appear here.
 File…
 Fill It In
 Fill Password…
+Fill the chosen tab with its group’s colour
 Filter
 Filter…
 Find
@@ -2445,6 +2446,7 @@ Imported “{}” into the Vault: every agent of this project can use it.
 Imported “{}” into the Vault: only this project’s lead can use it until this host is set up again.
 Importing {} of {}…
 Import…
+In a dimmed shade, so the chosen tab stands out in dark colours. A tab in no group keeps the terminal’s colours.
 In Downloads ▸ Rex ▸ {}.
 In Google Cloud, signed in as the account, make its app, “Olo (its address)”:
 In HDR on a display whose HDR is on: its lights shine brighter than the rest.
@@ -2863,6 +2865,7 @@ Leaving zombies
 Left
 Left Alt
 Left Arrow
+Left empty, the tab shows what runs in it again: its program’s or coding agent’s title.
 Left Half
 Left Third
 Left Two Thirds
@@ -4534,6 +4537,7 @@ Rename Project
 Rename Project…
 Rename Section
 Rename Session…
+Rename Tab
 Rename Tab…
 Rename Worktree…
 Renamed the project “{}”.
@@ -5394,6 +5398,7 @@ System Font
 Systemd Linger:
 TCP opened in
 TCP/IP
+Tab name
 TCP’s own, idle
 TCP’s round trip
 TLS couldn't be set up: {}
@@ -5512,6 +5517,7 @@ The GPU
 The Host’s Key Couldn’t Be Remembered
 The Look’s Own
 The MTU is a number of bytes.
+The name the tab “{}” goes by, whatever runs in it:
 The New Build
 The Rex server isn’t connected.
 The SSH agent has no keys to try for {}.
