@@ -12141,8 +12141,8 @@ top edge on a display, enough of it to take hold of (`into_reach`).
 the top of its tab or frame inside the area, at least 48 px of it
 across), even hanging off an edge, as people leave windows.
 
-Next Tab / Previous Tab (⌃⇥ / ⌃⇧⇥ by default) are keys, not actions:
-the keymap types Ctrl+Tab / Ctrl+Shift+Tab into the focused window
+Next Tab and Previous Tab (⌃⇥ and ⌃⇧⇥ by default) usually go to the
+app. The keymap types Ctrl+Tab or Ctrl+Shift+Tab into the focused window
 (`stand_for`), which Chrome, Firefox, GTK, Qt and the kit all take for
 the next and previous tab, and so does a terminal (whose ⌘ is
 Ctrl+Shift, but physical Ctrl stays Ctrl). Set to other keys, with ⌥
@@ -12155,6 +12155,13 @@ app_server focuses the window and types the same keys. In the kit,
 `widgets::tab_keys` takes them out of the input (+1 / −1, Ctrl+Page
 Down / Up too): `TabView` steps through its tabs with it, the first one
 in the window, and so does Terminal; anything else with tabs should too.
+
+While a frame has a bundle on its strip, Next Tab and Previous Tab
+cycle through the bundle and the exposed tabs, even when an exposed
+window has focus. With that window focused, Ctrl+Page Down and
+Ctrl+Page Up still switch tabs inside Terminal, Chrome and kit
+TabViews. Once the bundle empties, the app gets Next Tab and
+Previous Tab again.
 
 Window groups (shell/groups.rs): an app's top-level, decorated,
 resizable windows on the same workspace of the same display share one
@@ -12286,7 +12293,24 @@ Dragging the thumb measures from the press so slow motion still
 counts. The wheel and keys work even when the bar has no room.
 A row click needs the same window ID at press and release.
 
-A bundle keeps no window titles. It asks for a public title only when
+When the panel has focus, the keyboard target is the frame. It
+has no Wayland surface, so the former client loses keyboard and
+clipboard focus. Smithay must intercept a panel key through release.
+Otherwise a window opened by Return can receive Return in its
+keyboard enter event. The server handles a row click after the seat
+releases its grab and checks the group and focus again.
+
+The Close Window shortcut does nothing while the panel has focus.
+Close by window ID still asks that client to close. If it opens a
+blocking dialog, the frame brings its owner out of the bundle.
+
+The painter reads icons at the display scale and draws on a worker.
+It wakes the server when a picture is ready. The frame covers the
+client even before the first picture arrives. The panel and its tab
+follow the server's language. Twitcher can choose a window in a
+bundle, but only a completed switch brings it out.
+
+A bundle saves no window titles on disk. It asks for a public title only when
 neither the app nor the bundle has Use App Names Only set. The server
 keeps Passwords out. It also leaves out apps whose ordinary windows
 can show a protected view that the server cannot distinguish. For

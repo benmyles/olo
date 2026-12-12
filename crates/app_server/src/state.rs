@@ -1859,6 +1859,7 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
             twitch_buttons: Vec::new(),
             settings: {
                 let settings = crate::desktop::load_settings();
+                olo_kit_base::words::start(&settings.language);
                 // `op` is there (or not) as Preferences ▸ Security says.
                 olo_xdg::link_op_here(settings.security.passwords.op_cli);
                 crate::shell::deco::set_title_chars(settings.tab_title_chars);

@@ -263,6 +263,12 @@ pub fn mark_behind(space: &Space<WindowElement>) -> Vec<WindowElement> {
         let mut d = w.decoration();
         let behind = match d.group {
             _ if d.docked => false,
+            Some(g) if d.bundle.as_ref().is_some_and(|s| s.panel) => {
+                d.fronting = None;
+                fronts.push(g);
+                false
+            }
+            Some(_) if d.bundle.as_ref().is_some_and(|s| s.hidden) => true,
             Some(g) if fronts.contains(&g) => {
                 d.fronting = None;
                 true
@@ -927,6 +933,10 @@ impl<BackendData: Backend> AnvilState<BackendData> {
     /// others around the place it would go, it in that place
     /// (`tabdrag`).
     pub(super) fn lay_tabs(&mut self, g: &[WindowElement], frame: Rectangle<i32, Logical>) {
+        // attach_tabs lays out the whole strip, including the bundle.
+        if g.iter().any(WindowElement::has_bundle) {
+            return;
+        }
         let tabs = in_tab_order(g);
         let wanted = |w: &WindowElement| {
             let title = w.title();

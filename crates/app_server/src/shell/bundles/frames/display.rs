@@ -1,0 +1,271 @@
+//! Each frame owns its current drawing request. The worker can skip
+//! superseded requests, and a late picture cannot replace a newer one.
+
+use super::*;
+use crate::{theme, twitcher};
+use olo_theme::deco::BORDER;
+use panel::{Layout, Panel, Strip};
+use smithay::reexports::calloop::channel;
+use std::{
+    cell::RefCell,
+    rc::Rc,
+    sync::{Arc, OnceLock, Weak, mpsc},
+};
+use tiny_skia::Pixmap;
+
+type Icons = RefCell<BTreeMap<(String, u32), Option<Arc<Pixmap>>>>;
+
+type Look = (u64, u64, &'static str);
+
+fn look() -> Look {
+    (theme::generation(), twitcher::app_generation(), olo_kit_base::words::current().code)
+}
+
+#[derive(PartialEq)]
+struct Label {
+    name: String,
+    suffix: Option<String>,
+    app: Option<String>,
+    number: u64,
+    count: usize,
+    attention: bool,
+}
+
+impl Label {
+    fn strip(&self) -> Strip<'_> {
+        Strip { name: &self.name, distinguish: self.suffix.as_deref(), number: self.number, count: self.count, has_icon: self.app.is_some(), attention: self.attention }
+    }
+}
+
+pub(super) struct Scene {
+    pub panel: Panel,
+    pub layout: Layout,
+    label: Label,
+    look: Look,
+    size: (i32, i32),
+    scale: f64,
+    tab: i32,
+    open: bool,
+    pictures: OnceLock<Pictures>,
+}
+
+struct Pictures {
+    tabs: [twitcher::Picture; 2],
+    body: Option<twitcher::Picture>,
+}
+
+impl Scene {
+    fn draw(&self, icons: &Icons) -> Option<Pictures> {
+        let palette = theme::palette();
+        let icon = |app: &str, px: u32| {
+            let mut icons = icons.borrow_mut();
+            icons
+                .entry((app.to_owned(), px))
+                .or_insert_with(|| {
+                    let name = twitcher::app_details(app).1;
+                    olo_xdg::load_icon(&name, px).or_else(|| olo_xdg::load_icon("application", px)).and_then(twitcher::to_pixmap).map(Arc::new)
+                })
+                .clone()
+        };
+        let body = if self.open {
+            let mut pm = Pixmap::new(self.size.0 as u32, self.size.1 as u32)?;
+            self.layout.paint(&mut pm, &palette, &self.panel, icon);
+            Some(twitcher::gpu(&pm))
+        } else {
+            None
+        };
+        let image = self.label.app.as_deref().and_then(|app| icon(app, (16.0 * self.scale).round() as u32));
+        let tabs = [false, true].map(|on| twitcher::gpu(&self.label.strip().paint(&palette, self.tab, self.scale, on, image.clone())));
+        Some(Pictures { tabs, body })
+    }
+}
+
+pub(crate) struct Face {
+    pub width: i32,
+    pub backdrop: smithay::backend::renderer::element::Id,
+    scene: Arc<Scene>,
+    previous: RefCell<Option<Arc<Scene>>>,
+}
+
+impl Face {
+    // While the worker paints a scroll or a key press, keep the last
+    // picture at this size. Never use one from a different set of rows.
+    fn painted(&self) -> Option<Arc<Scene>> {
+        if self.ready() {
+            self.previous.take();
+            Some(self.scene.clone())
+        } else {
+            self.previous.borrow().clone()
+        }
+    }
+
+    #[cfg(test)]
+    pub fn layout(&self) -> &Layout {
+        &self.scene.layout
+    }
+
+    pub fn ready(&self) -> bool {
+        self.scene.pictures.get().is_some()
+    }
+
+    pub fn tab(&self, focused: bool) -> Option<twitcher::Picture> {
+        Some(self.painted()?.pictures.get()?.tabs[usize::from(focused)].clone())
+    }
+
+    pub fn body(&self) -> Option<twitcher::Picture> {
+        self.painted()?.pictures.get()?.body.clone()
+    }
+
+    pub fn scale(&self) -> f64 {
+        self.scene.scale
+    }
+}
+
+enum Work {
+    Language(String),
+    Paint(Weak<Scene>),
+}
+
+pub(super) struct Painter(mpsc::Sender<Work>);
+
+impl<B: Backend + 'static> AnvilState<B> {
+    pub(crate) fn bundle_language(&mut self, language: &str) {
+        self.queue_paint(Work::Language(language.to_owned()));
+    }
+
+    fn queue_paint(&mut self, work: Work) {
+        let painter = self.bundles.painter.get_or_insert_with(|| {
+            let (tx, rx) = mpsc::channel::<Work>();
+            let (wake, events) = channel::channel();
+            self.handle
+                .insert_source(events, |event, _, state| {
+                    if let channel::Event::Msg(()) = event {
+                        state.backend_data.wake(None);
+                    }
+                })
+                .unwrap();
+            std::thread::Builder::new()
+                .name("bundle painter".into())
+                .spawn(move || {
+                    let icons = Icons::default();
+                    let mut generation = None;
+                    for request in rx {
+                        match request {
+                            Work::Language(language) => olo_kit_base::words::start(&language),
+                            Work::Paint(request) => {
+                                let Some(scene) = request.upgrade() else { continue };
+                                if generation != Some(scene.look) || icons.borrow().len() > 256 {
+                                    icons.borrow_mut().clear();
+                                    generation = Some(scene.look);
+                                }
+                                let Some(pictures) = scene.draw(&icons) else { continue };
+                                let _ = scene.pictures.set(pictures);
+                            }
+                        }
+                        let _ = wake.send(());
+                    }
+                })
+                .unwrap();
+            Painter(tx)
+        });
+        let _ = painter.0.send(work);
+    }
+
+    pub(super) fn bundle_look_changed(&self) -> bool {
+        self.bundles.look != look()
+    }
+
+    pub(super) fn refresh_panels(&mut self) {
+        self.bundles.look = look();
+        let fronts: Vec<_> = self.groups.stacks().filter_map(|g| g.last()).filter(|w| self.bundles.of(w.id()).is_some()).cloned().collect();
+        for front in fronts {
+            self.attach_tabs(&front);
+        }
+    }
+
+    pub(super) fn attach_tabs(&mut self, w: &WindowElement) {
+        let Some(record) = self.bundles.record(w.id()) else { return };
+        let mates = self.groups.mates(w);
+        // A click or shortcut can raise a tab between two group syncs.
+        // The caller supplies the window that will carry the panel.
+        if !mates.contains(w) {
+            return;
+        }
+        let front = w;
+        let b = &record.bundle;
+        let content = front.content_size();
+        let width = content.w + 2 * BORDER;
+        if b.count() == 0 {
+            if !mates.iter().any(WindowElement::has_bundle) {
+                return;
+            }
+            for m in &mates {
+                m.decoration().bundle = None;
+            }
+            self.lay_tabs(&mates, smithay::utils::Rectangle::from_size((width, content.h).into()));
+            return;
+        }
+        let frame = self.known_stack(record.place.clone(), &mates).frame;
+        if !frame.same_group(b) {
+            return;
+        }
+        let scale = self.window_output(front).map_or(1., |o| o.current_scale().fractional_scale());
+        let px = |v: i32| (v as f64 * scale).round() as i32;
+        let size = (px(content.w).max(1), px(content.h).max(1));
+        let duplicate = !b.custom.is_empty() && self.bundles.records.iter().any(|r| r.bundle.id != b.id && r.bundle.custom == b.custom);
+        let suffix = duplicate.then(|| b.automatic_name(twitcher::app_label));
+        let name = if b.custom.is_empty() { b.automatic_name(twitcher::app_label) } else { b.custom.clone() };
+        let heading = suffix.as_ref().map_or_else(|| name.clone(), |s| tr!("{} ({})", name, s));
+        let label = Label {
+            name,
+            suffix,
+            app: match &b.automatic {
+                Kind::Mixed => None,
+                Kind::App(app) => Some(app.clone()),
+            },
+            number: b.numbers[&b.automatic],
+            count: b.count(),
+            attention: mates.iter().any(|m| b.contains(m.id()) && m.meta().unread_strength() > 0.),
+        };
+        let tabs = groups::in_tab_order(&mates);
+        let widths: Vec<_> = tabs.iter().filter(|m| !b.contains(m.id())).map(|m| m.decoration().wanted_tab_width(&m.title())).collect();
+        let slots = label.strip().slots(&widths, width, scale);
+        let take = slots[0].1;
+        let tab = if take == width { size.0 + 2 * px(BORDER) } else { px(take).max(1) };
+        let open = b.target() == Target::Bundle;
+        let rows = if open {
+            let windows: BTreeMap<_, _> = mates.iter().map(|m| (m.id(), m)).collect();
+            b.rows(&frame, &self.bundles.session, twitcher::app_label, |id| windows[&id].title())
+        } else {
+            Vec::new()
+        };
+        let record = self.bundles.record_mut(w.id()).unwrap();
+        let b = &record.bundle;
+        let view = &mut record.view;
+        let (panel, layout) = view.navigation.view(heading, label.app.is_none(), rows, size, scale);
+        let look = look();
+        let old = view.shown.as_ref().filter(|s| s.look == look && s.label == label && s.size == size && s.scale == scale && s.tab == tab && s.open == open && s.panel == panel);
+        let paint = old.is_none();
+        let scene = old.cloned().unwrap_or_else(|| Arc::new(Scene { label, panel, layout, look, size, scale, tab, open, pictures: OnceLock::new() }));
+        view.shown = Some(scene.clone());
+        let prior = front.decoration().bundle.as_ref().map(|s| s.face.clone());
+        let face = if let Some(face) = prior.as_ref().filter(|f| Arc::ptr_eq(&scene, &f.scene) && f.width == take) {
+            face.clone()
+        } else {
+            let previous = prior.and_then(|f| f.painted()).filter(|s| s.look == look && s.size == size && s.scale == scale && s.label == scene.label && s.panel.rows == scene.panel.rows);
+            Rc::new(Face { width: take, scene: scene.clone(), previous: RefCell::new(previous), backdrop: smithay::backend::renderer::element::Id::new() })
+        };
+        let mut exposed = slots.into_iter().skip(1);
+        for m in tabs {
+            let hidden = b.contains(m.id());
+            let (x, width) = if hidden { (0, 0) } else { exposed.next().unwrap() };
+            let mut d = m.decoration();
+            d.tab_width = Some(width);
+            d.tab_offset = x;
+            d.bundle = Some(Slot { hidden, panel: open && &m == front, face: face.clone() });
+        }
+        if paint {
+            self.queue_paint(Work::Paint(Arc::downgrade(&scene)));
+        }
+    }
+}

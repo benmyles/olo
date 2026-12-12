@@ -94,14 +94,14 @@ fn store(app_id: String, info: AppInfo) {
     LOOKED_UP.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
 }
 
-fn to_pixmap(img: olo_xdg::Image) -> Option<Pixmap> {
+pub(crate) fn to_pixmap(img: olo_xdg::Image) -> Option<Pixmap> {
     let img = img.into_premultiplied();
     let size = tiny_skia::IntSize::from_wh(img.width, img.height)?;
     Pixmap::from_vec(img.rgba, size)
 }
 
-fn resolve(app_id: &str) -> AppInfo {
-    let (name, icon, found) = match olo_xdg::apps::our_app(app_id) {
+pub(crate) fn app_details(app_id: &str) -> (String, String, bool) {
+    match olo_xdg::apps::our_app(app_id) {
         Some((name, icon)) => (name.to_owned(), icon.to_owned(), true),
         None => {
             let entry = olo_xdg::desktop_entry::find(app_id);
@@ -109,7 +109,22 @@ fn resolve(app_id: &str) -> AppInfo {
             let found = entry.is_some();
             (name, entry.and_then(|e| e.icon).unwrap_or_else(|| "application".into()), found)
         }
-    };
+    }
+}
+
+pub(crate) fn app_label(app_id: &str) -> String {
+    if let Some(Some(app)) = cache().lock().unwrap().get(app_id) {
+        return app.name.clone();
+    }
+    olo_xdg::apps::our_app(app_id).map_or_else(|| fallback_name(app_id), |a| a.0.to_owned())
+}
+
+pub(crate) fn app_generation() -> u64 {
+    LOOKED_UP.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+fn resolve(app_id: &str) -> AppInfo {
+    let (name, icon, found) = app_details(app_id);
     let icons = ICON_PX
         .iter()
         .filter_map(|&px| {
@@ -284,7 +299,7 @@ struct Key {
 const LOOKS: usize = 8;
 
 /// A picture, ready for the GPU, and its size.
-type Picture = (MemoryRenderBuffer, Size<i32, Physical>);
+pub(crate) type Picture = (MemoryRenderBuffer, Size<i32, Physical>);
 
 /// The panel as drawn for its last few looks (each selection), the
 /// current one first, with the chosen label's tip if the panel cuts it:
@@ -427,7 +442,7 @@ pub fn cell_at(shown: &Shown, output_size: (i32, i32), at: (f64, f64)) -> Option
 }
 
 /// `pm` ready for the GPU, opaque throughout.
-fn gpu(pm: &Pixmap) -> Picture {
+pub(crate) fn gpu(pm: &Pixmap) -> Picture {
     let size: Size<i32, Buffer> = (pm.width() as i32, pm.height() as i32).into();
     let buffer = MemoryRenderBuffer::from_slice(pm.data(), Fourcc::Abgr8888, size, 1, Transform::Normal, Some(vec![Rectangle::from_size(size)]));
     (buffer, (size.w, size.h).into())

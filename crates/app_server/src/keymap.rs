@@ -197,6 +197,8 @@ pub struct Options {
     /// The key apps take as the command key (they see Ctrl).
     pub command: CommandKey,
     pub caps_lock_control: bool,
+    /// The server owns tab switching in a frame with a bundle.
+    pub frame_tabs: bool,
     /// A tap of the Super key on its own opens the command palette.
     pub palette_on_tap: bool,
     pub hints: bool,
@@ -210,6 +212,7 @@ impl From<&olo_protocol::KeyboardSettings> for Options {
         Options {
             command: k.profile.command_key,
             caps_lock_control: k.profile.caps_lock_control,
+            frame_tabs: false,
             palette_on_tap: k.profile.palette_on_tap,
             hints: k.hints,
             double_press: Duration::from_millis(k.double_press_ms.clamp(100, 1000) as u64),
@@ -797,7 +800,7 @@ impl Keymap {
             self.held.insert(key, h);
             return;
         }
-        let tab = matches!(shortcut, Some(Shortcut::NextTab | Shortcut::PreviousTab));
+        let tab = !opts.frame_tabs && matches!(shortcut, Some(Shortcut::NextTab | Shortcut::PreviousTab));
         // Chrome's own keys first, as Chrome takes them.
         let chrome = if shortcut.is_none() && focus == Focus::Chrome { self.chrome.iter().find(|(c, ..)| *c == chord).map(|(_, with, to)| (with.clone(), *to)) } else { None };
         let translated = if shortcut.is_none() && chrome.is_none() { self.translate(key, focus, opts) } else { None };
@@ -968,7 +971,7 @@ mod tests {
 
     use olo_protocol::shortcuts::{KeyboardProfile, Platform};
 
-    const OPTS: Options = Options { command: CommandKey::Command, caps_lock_control: true, palette_on_tap: true, hints: true, double_press: Duration::from_millis(400) };
+    const OPTS: Options = Options { command: CommandKey::Command, caps_lock_control: true, frame_tabs: false, palette_on_tap: true, hints: true, double_press: Duration::from_millis(400) };
     const C: u32 = 46;
     const MINUS: u32 = 12;
     const F9: u32 = 67;
@@ -1058,6 +1061,25 @@ mod tests {
         r.up(LEFTCTRL);
         r.down(CAPSLOCK);
         assert_eq!(r.down(TAB), [Key(TAB, true)]);
+
+        // With a bundle on the strip, Ctrl+Tab visits the frame's tabs.
+        // Ctrl+Page Down and Ctrl+Page Up still reach the app.
+        for focus in [Focus::Olo, Focus::Terminal, Focus::Chrome] {
+            let mut r = Rig::new();
+            r.focus = focus;
+            r.opts.frame_tabs = true;
+            assert_eq!(r.down(LEFTCTRL), [Key(LEFTCTRL, true)]);
+            assert_eq!(r.down(TAB), [Out::Action(Action::Shortcut(Shortcut::NextTab))]);
+            assert!(r.up(TAB).is_empty());
+            r.down(LEFTSHIFT);
+            assert_eq!(r.down(TAB), [Out::Action(Action::Shortcut(Shortcut::PreviousTab))]);
+            assert!(r.up(TAB).is_empty());
+            r.up(LEFTSHIFT);
+            for key in [PAGEDOWN, PAGEUP] {
+                assert_eq!(r.down(key), [Key(key, true)]);
+                assert_eq!(r.up(key), [Key(key, false)]);
+            }
+        }
     }
 
     #[test]
@@ -1772,7 +1794,7 @@ mod tests {
     #[test]
     fn disabled_passes_through() {
         let mut k = Keymap::default();
-        let off = Options { command: CommandKey::Control, caps_lock_control: false, palette_on_tap: false, hints: false, double_press: Duration::from_millis(400) };
+        let off = Options { command: CommandKey::Control, caps_lock_control: false, frame_tabs: false, palette_on_tap: false, hints: false, double_press: Duration::from_millis(400) };
         let t = Instant::now();
         assert_eq!(k.feed(LEFTMETA, true, t, off, Focus::Olo), [Key(LEFTMETA, true)]);
         assert_eq!(k.feed(TAB, true, t, off, Focus::Olo), [Key(TAB, true)]);

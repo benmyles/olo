@@ -126,6 +126,7 @@ impl<BackendData: Backend> XdgShellHandler for AnvilState<BackendData> {
         let keyboard = self.seat.get_keyboard().unwrap();
         let had_focus = match keyboard.current_focus() {
             Some(KeyboardFocusTarget::Window(w)) => w == window.0,
+            Some(KeyboardFocusTarget::Bundle(w)) => w == window,
             None => true,
             _ => false,
         };

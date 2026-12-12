@@ -11,8 +11,9 @@ use olo_protocol::{Event as OloEvent, EventKind, OutputInfo, Reply, Request};
 use smithay::backend::input::TouchSlot;
 use wayland_client::{
     Connection, Dispatch, EventQueue, QueueHandle, delegate_noop,
-    protocol::{wl_buffer, wl_callback, wl_compositor, wl_pointer, wl_registry, wl_seat, wl_shm, wl_shm_pool, wl_surface, wl_touch},
+    protocol::{wl_buffer, wl_callback, wl_compositor, wl_keyboard, wl_pointer, wl_registry, wl_seat, wl_shm, wl_shm_pool, wl_surface, wl_touch},
 };
+use wayland_protocols::xdg::decoration::zv1::client::{zxdg_decoration_manager_v1::ZxdgDecorationManagerV1, zxdg_toplevel_decoration_v1::ZxdgToplevelDecorationV1};
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
 
 use super::*;
@@ -46,11 +47,11 @@ impl Rig {
         self.state.touch_frame();
     }
 
-    fn subscribed_display(&mut self) -> BufReader<UnixStream> {
+    pub(super) fn request_ok(&mut self, request: Request) -> BufReader<UnixStream> {
         let stream = UnixStream::connect(olo_protocol::socket_path().unwrap()).unwrap();
         stream.set_nonblocking(true).unwrap();
         let mut listener = BufReader::new(stream);
-        serde_json::to_writer(listener.get_mut(), &Request::SubscribeTo { events: vec![EventKind::Outputs] }).unwrap();
+        serde_json::to_writer(listener.get_mut(), &request).unwrap();
         listener.get_mut().write_all(b"\n").unwrap();
         assert!(matches!(self.read_reply(&mut listener), Reply::Ok));
         listener
@@ -62,13 +63,13 @@ impl Rig {
         loop {
             self.step();
             match listener.read_line(&mut line) {
-                Ok(0) => panic!("the display subscription closed"),
+                Ok(0) => panic!("the IPC connection closed before its reply"),
                 Ok(_) if line.ends_with('\n') => return serde_json::from_str(&line).unwrap(),
                 Ok(_) => {}
                 Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {}
                 Err(e) => panic!("{e}"),
             }
-            assert!(Instant::now() < deadline, "hit the display subscription hang guard");
+            assert!(Instant::now() < deadline, "hit the IPC reply hang guard");
         }
     }
 
@@ -98,11 +99,17 @@ struct Client {
     shell: Option<xdg_wm_base::XdgWmBase>,
     seat: Option<wl_seat::WlSeat>,
     wants_touch: bool,
+    frame: bool,
+    manager: Option<ZxdgDecorationManagerV1>,
+    decoration: Option<ZxdgToplevelDecorationV1>,
     touch: Option<wl_touch::WlTouch>,
     pointer: Option<wl_pointer::WlPointer>,
+    keyboard: Option<wl_keyboard::WlKeyboard>,
+    keys: Vec<u32>,
     received: Vec<Touch>,
     touch_frames: usize,
     buttons: Vec<wl_pointer::ButtonState>,
+    closes: usize,
     synced: usize,
 }
 
@@ -113,6 +120,7 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Client {
                 "wl_compositor" => c.compositor = Some(registry.bind(name, version.min(4), qh, ())),
                 "wl_shm" => c.shm = Some(registry.bind(name, 1, qh, ())),
                 "xdg_wm_base" => c.shell = Some(registry.bind(name, 1, qh, ())),
+                "zxdg_decoration_manager_v1" if c.frame => c.manager = Some(registry.bind(name, 1, qh, ())),
                 "wl_seat" => c.seat = Some(registry.bind(name, version.min(5), qh, ())),
                 _ => {}
             }
@@ -123,12 +131,25 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Client {
 impl Dispatch<wl_seat::WlSeat, ()> for Client {
     fn event(c: &mut Self, seat: &wl_seat::WlSeat, event: wl_seat::Event, _: &(), _: &Connection, qh: &QueueHandle<Self>) {
         if let wl_seat::Event::Capabilities { capabilities: wayland_client::WEnum::Value(caps) } = event {
+            if c.frame && c.keyboard.is_none() && caps.contains(wl_seat::Capability::Keyboard) {
+                c.keyboard = Some(seat.get_keyboard(qh, ()));
+            }
             if c.wants_touch && c.touch.is_none() && caps.contains(wl_seat::Capability::Touch) {
                 c.touch = Some(seat.get_touch(qh, ()));
             }
             if !c.wants_touch && c.pointer.is_none() && caps.contains(wl_seat::Capability::Pointer) {
                 c.pointer = Some(seat.get_pointer(qh, ()));
             }
+        }
+    }
+}
+
+impl Dispatch<wl_keyboard::WlKeyboard, ()> for Client {
+    fn event(c: &mut Self, _: &wl_keyboard::WlKeyboard, event: wl_keyboard::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        match event {
+            wl_keyboard::Event::Enter { keys, .. } => c.keys.extend(keys.as_chunks::<4>().0.iter().copied().map(u32::from_ne_bytes)),
+            wl_keyboard::Event::Key { key, .. } => c.keys.push(key),
+            _ => {}
         }
     }
 }
@@ -186,11 +207,20 @@ impl Dispatch<xdg_surface::XdgSurface, wl_surface::WlSurface> for Client {
 delegate_noop!(Client: ignore wl_compositor::WlCompositor);
 delegate_noop!(Client: ignore wl_shm::WlShm);
 delegate_noop!(Client: ignore wl_shm_pool::WlShmPool);
+delegate_noop!(Client: ignore ZxdgDecorationManagerV1);
+delegate_noop!(Client: ignore ZxdgToplevelDecorationV1);
 delegate_noop!(Client: ignore wl_buffer::WlBuffer);
 delegate_noop!(Client: ignore wl_surface::WlSurface);
-delegate_noop!(Client: ignore xdg_toplevel::XdgToplevel);
 
-struct Window {
+impl Dispatch<xdg_toplevel::XdgToplevel, ()> for Client {
+    fn event(c: &mut Self, _: &xdg_toplevel::XdgToplevel, event: xdg_toplevel::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let xdg_toplevel::Event::Close = event {
+            c.closes += 1;
+        }
+    }
+}
+
+pub(super) struct Window {
     connection: Connection,
     queue: EventQueue<Client>,
     client: Client,
@@ -201,12 +231,20 @@ struct Window {
 
 impl Window {
     fn on_panel(rig: &mut Rig, n: i32, wants_touch: bool) -> Self {
+        Self::open(rig, n, wants_touch, false)
+    }
+
+    pub(super) fn framed(rig: &mut Rig, n: i32) -> Self {
+        Self::open(rig, n, false, true)
+    }
+
+    fn open(rig: &mut Rig, n: i32, wants_touch: bool, frame: bool) -> Self {
         let (server, peer) = UnixStream::pair().unwrap();
         rig.state.display_handle.insert_client(server, std::sync::Arc::new(ClientState::default())).unwrap();
         let connection = Connection::from_socket(peer).unwrap();
         let mut queue = connection.new_event_queue();
         let qh = queue.handle();
-        let mut client = Client { wants_touch, ..Client::default() };
+        let mut client = Client { wants_touch, frame, ..Client::default() };
         let _registry = connection.display().get_registry(&qh, ());
         Self::roundtrip(rig, &connection, &mut queue, &mut client);
         Self::roundtrip(rig, &connection, &mut queue, &mut client);
@@ -214,6 +252,9 @@ impl Window {
         let surface = client.compositor.as_ref().unwrap().create_surface(&qh, ());
         let xdg = client.shell.as_ref().unwrap().get_xdg_surface(&surface, &qh, surface.clone());
         let toplevel = xdg.get_toplevel(&qh, ());
+        if frame {
+            client.decoration = Some(client.manager.as_ref().unwrap().get_toplevel_decoration(&toplevel, &qh, ()));
+        }
         let app_id = format!("olo.test.touch-{n}");
         toplevel.set_app_id(app_id.clone());
         surface.commit();
@@ -260,7 +301,25 @@ impl Window {
         std::mem::take(&mut self.client.received)
     }
 
-    fn take_buttons(&mut self, rig: &mut Rig) -> Vec<wl_pointer::ButtonState> {
+    pub(super) fn closes(&mut self, rig: &mut Rig) -> usize {
+        self.sync(rig);
+        self.client.closes
+    }
+
+    pub(super) fn accept_close(&mut self, rig: &mut Rig) {
+        self.client.decoration.take().unwrap().destroy();
+        self._toplevel.destroy();
+        self._xdg.destroy();
+        self.sync(rig);
+    }
+
+    pub(super) fn take_keys(&mut self, rig: &mut Rig) -> Vec<u32> {
+        self.sync(rig);
+        assert!(self.client.keyboard.is_some());
+        std::mem::take(&mut self.client.keys)
+    }
+
+    pub(super) fn take_buttons(&mut self, rig: &mut Rig) -> Vec<wl_pointer::ButtonState> {
         self.sync(rig);
         std::mem::take(&mut self.client.buttons)
     }
@@ -272,7 +331,7 @@ fn each_panel_owns_its_touch_switch_and_pointer_gesture() {
         let mut rig = Rig::start();
         let left = test_touch_device(1, "left", "DSI-1");
         let right = test_touch_device(2, "right", "DSI-2");
-        let mut watcher = rig.subscribed_display();
+        let mut watcher = rig.request_ok(Request::SubscribeTo { events: vec![EventKind::Outputs] });
         rig.add(&left);
         assert_eq!(rig.reported_touch(&mut watcher), [Some(true), None]);
         rig.add(&right);

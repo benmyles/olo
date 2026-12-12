@@ -46,6 +46,8 @@ pub enum Part {
     #[default]
     None,
     Tab,
+    Bundle,
+    Panel,
     Close,
     Zoom,
     Frame(ResizeEdge),
@@ -54,6 +56,7 @@ pub enum Part {
 pub struct Decoration {
     /// Server-side decorations negotiated (and not fullscreen).
     pub enabled: bool,
+    pub(crate) bundle: Option<super::bundles::Slot>,
     pub focused: bool,
     /// Shift-drag slides the tab along the top edge.
     pub tab_offset: i32,
@@ -376,6 +379,7 @@ impl Default for Decoration {
     fn default() -> Self {
         Decoration {
             enabled: false,
+            bundle: None,
             focused: false,
             tab_offset: 0,
             hover: Part::None,
@@ -542,6 +546,14 @@ impl Decoration {
             return Part::None;
         }
         if p.y < TAB_HEIGHT as f64 {
+            if let Some(slot) = &self.bundle {
+                if !self.behind && !self.docked && p.y >= 0. && p.x >= 0. && p.x < slot.face.width as f64 {
+                    return Part::Bundle;
+                }
+                if slot.hidden {
+                    return Part::None;
+                }
+            }
             if !contains(tab.rect()) {
                 return Part::None;
             }
@@ -565,6 +577,9 @@ impl Decoration {
         let (left, right) = (x < b, x >= fw - b);
         let (top, bottom) = (y < b, y >= fh - b);
         if !(left || right || top || bottom) {
+            if self.bundle.as_ref().is_some_and(|slot| slot.panel) {
+                return Part::Panel;
+            }
             return Part::None;
         }
         let mut edges = ResizeEdge::NONE;
@@ -685,80 +700,82 @@ impl Decoration {
         // is drawn, so a tab ending there ends on it.
         let tx = |l: i32| if l >= frame_w { frame_right + px(l) - px(frame_w) } else { px(l) };
 
-        // Tab: rendered to a pixmap at the exact device size it covers.
-        let phys = (tx(tab.x + tab.width) - tx(tab.x), frame_top);
-        let key = TabKey {
-            title: cut(title).into_owned(),
-            focused: self.focused,
-            hover: self.hover,
-            pressed: self.pressed,
-            width: tab.width,
-            phys,
-            generation,
-            target: self.target,
-            closed: self.rolled,
-            zoom: tab.zoom,
-            dot: tab.dot,
-            locked: tab.locked,
-        };
-        warm_tabs(renderer, phys.1);
-        // A look drawn before, or done by the worker, is shown at once; a
-        // new one is asked of the worker, and the latest look of the same
-        // scale shows meanwhile. Where there's none of this scale (the
-        // window's first frame, or its first on a display of another
-        // scale), it's drawn here: there is nothing to show meanwhile.
-        //
-        // What the worker finished is kept whichever display this frame is
-        // for: a frame is drawn for one display at a time, and a look done
-        // for the other was dropped here, never asked for again (it was
-        // still "the one asked for"), and the other display kept the
-        // stand-in.
-        let done: Vec<(TabKey, Pixmap)> = {
-            let mut done = tab_worker().done.lock().unwrap();
-            let mut mine = Vec::new();
-            let mut i = 0;
-            while i < done.len() {
-                if done[i].0 == self.id {
-                    let (_, look, pixmap) = done.remove(i);
-                    mine.push((look, pixmap));
-                } else {
-                    i += 1;
-                }
-            }
-            mine
-        };
-        for (look, pixmap) in done {
-            // (One no longer asked for was overtaken: let go.)
-            if let Some(i) = self.asked.iter().position(|k| *k == look) {
-                self.asked.remove(i);
-                self.keep_look(look, &pixmap);
-            }
-        }
-        if let Some(i) = self.tabs.iter().position(|(k, ..)| *k == key) {
-            let looked = self.tabs.remove(i);
-            self.tabs.insert(0, looked);
-        } else if phys.0 > 0 && phys.1 > 0 {
-            if self.tabs.iter().any(|(k, ..)| k.same_scale(&key)) {
-                if !self.asked.contains(&key) {
-                    self.asked.retain(|k| !k.same_scale(&key));
-                    self.asked.push(key.clone());
-                    let _ = tab_worker().jobs.lock().unwrap().send((self.id, key.clone(), tab, s, palette.clone()));
-                }
-            } else {
-                self.asked.retain(|k| !k.same_scale(&key));
-                let pixmap = draw_tab(&palette, &key, &tab, s);
-                self.keep_look(key.clone(), &pixmap);
-            }
-        }
         let mut tabs = Vec::new();
-        if let Some((shown, buffer, _)) = look_for(self.tabs.iter().map(|(k, ..)| k), &key).and_then(|i| self.tabs.get(i)) {
-            let at = location + Point::<i32, Physical>::from((tx(tab.x), 0));
-            let rect = Rectangle::new(at, shown.phys.into());
-            let (t, used) = (std::time::Instant::now(), crate::render::ThreadUse::now());
-            tabs.extend(crate::render::exact(renderer, rect, buffer, shown.phys, Some(alpha), Kind::Unspecified));
-            if t.elapsed() > Duration::from_millis(2) {
-                let used = crate::render::ThreadUse::now().since(&used);
-                tracing::info!("slow tab: {:.1} ms putting its {}×{} look on the GPU; {used}", t.elapsed().as_secs_f64() * 1e3, shown.phys.0, shown.phys.1);
+        if !self.bundle.as_ref().is_some_and(|slot| slot.hidden) {
+            // Tab: rendered to a pixmap at the exact device size it covers.
+            let phys = (tx(tab.x + tab.width) - tx(tab.x), frame_top);
+            let key = TabKey {
+                title: cut(title).into_owned(),
+                focused: self.focused && !self.bundle.as_ref().is_some_and(|s| s.panel),
+                hover: self.hover,
+                pressed: self.pressed,
+                width: tab.width,
+                phys,
+                generation,
+                target: self.target,
+                closed: self.rolled,
+                zoom: tab.zoom,
+                dot: tab.dot,
+                locked: tab.locked,
+            };
+            warm_tabs(renderer, phys.1);
+            // A look drawn before, or done by the worker, is shown at once; a
+            // new one is asked of the worker, and the latest look of the same
+            // scale shows meanwhile. Where there's none of this scale (the
+            // window's first frame, or its first on a display of another
+            // scale), it's drawn here: there is nothing to show meanwhile.
+            //
+            // What the worker finished is kept whichever display this frame is
+            // for: a frame is drawn for one display at a time, and a look done
+            // for the other was dropped here, never asked for again (it was
+            // still "the one asked for"), and the other display kept the
+            // stand-in.
+            let done: Vec<(TabKey, Pixmap)> = {
+                let mut done = tab_worker().done.lock().unwrap();
+                let mut mine = Vec::new();
+                let mut i = 0;
+                while i < done.len() {
+                    if done[i].0 == self.id {
+                        let (_, look, pixmap) = done.remove(i);
+                        mine.push((look, pixmap));
+                    } else {
+                        i += 1;
+                    }
+                }
+                mine
+            };
+            for (look, pixmap) in done {
+                // (One no longer asked for was overtaken: let go.)
+                if let Some(i) = self.asked.iter().position(|k| *k == look) {
+                    self.asked.remove(i);
+                    self.keep_look(look, &pixmap);
+                }
+            }
+            if let Some(i) = self.tabs.iter().position(|(k, ..)| *k == key) {
+                let looked = self.tabs.remove(i);
+                self.tabs.insert(0, looked);
+            } else if phys.0 > 0 && phys.1 > 0 {
+                if self.tabs.iter().any(|(k, ..)| k.same_scale(&key)) {
+                    if !self.asked.contains(&key) {
+                        self.asked.retain(|k| !k.same_scale(&key));
+                        self.asked.push(key.clone());
+                        let _ = tab_worker().jobs.lock().unwrap().send((self.id, key.clone(), tab, s, palette.clone()));
+                    }
+                } else {
+                    self.asked.retain(|k| !k.same_scale(&key));
+                    let pixmap = draw_tab(&palette, &key, &tab, s);
+                    self.keep_look(key.clone(), &pixmap);
+                }
+            }
+            if let Some((shown, buffer, _)) = look_for(self.tabs.iter().map(|(k, ..)| k), &key).and_then(|i| self.tabs.get(i)) {
+                let at = location + Point::<i32, Physical>::from((tx(tab.x), 0));
+                let rect = Rectangle::new(at, shown.phys.into());
+                let (t, used) = (std::time::Instant::now(), crate::render::ThreadUse::now());
+                tabs.extend(crate::render::exact(renderer, rect, buffer, shown.phys, Some(alpha), Kind::Unspecified));
+                if t.elapsed() > Duration::from_millis(2) {
+                    let used = crate::render::ThreadUse::now().since(&used);
+                    tracing::info!("slow tab: {:.1} ms putting its {}×{} look on the GPU; {used}", t.elapsed().as_secs_f64() * 1e3, shown.phys.0, shown.phys.1);
+                }
             }
         }
 
@@ -799,6 +816,27 @@ impl Decoration {
                 frame.push(SolidColorRenderElement::new(self.frame_ids[i * 4 + j].clone(), geo, self.frame_commit, [c[0] * alpha, c[1] * alpha, c[2] * alpha, c[3] * alpha], Kind::Unspecified));
             }
             (l, t, r, b) = (l + n, t + n, r - n, b - n);
+        }
+        if let Some(slot) = &self.bundle
+            && !self.behind
+            && !self.docked
+        {
+            if let Some((buffer, size)) = slot.face.tab(self.focused && slot.panel)
+                && size.h == frame_top
+                && size.w == tx(slot.face.width)
+            {
+                tabs.extend(crate::render::exact(renderer, Rectangle::new(location, size), &buffer, (size.w, size.h), Some(alpha), Kind::Unspecified));
+            }
+            if slot.panel && !self.rolled {
+                let rect = Rectangle::new(location + content_at, content_px);
+                if let Some((buffer, size)) = slot.face.body().filter(|(_, size)| *size == content_px) {
+                    tabs.extend(crate::render::exact(renderer, rect, &buffer, (size.w, size.h), Some(alpha), Kind::Unspecified));
+                } else {
+                    // Cover the client even on the first frame, before the painter answers.
+                    let colour = theme::to_f32(palette.panel_background).map(|v| v * alpha);
+                    frame.push(SolidColorRenderElement::new(slot.face.backdrop.clone(), rect, self.frame_commit, colour, Kind::Unspecified));
+                }
+            }
         }
         (tabs, frame)
     }

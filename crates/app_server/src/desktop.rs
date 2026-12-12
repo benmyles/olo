@@ -1281,7 +1281,7 @@ impl<B: Backend + 'static> AnvilState<B> {
 
     pub fn restore(&mut self, window: &WindowElement) {
         if self.twitch.is_none() {
-            self.bundles.reveal(window.id());
+            self.expose_bundle_window(window);
         }
         self.overview_interrupted();
         // On another of its display's workspaces: the display goes there.
@@ -1535,7 +1535,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             // Start on the focused window's cell, so the first press moves
             // to the one used before it; with none, on the last, so it
             // moves to the first.
-            let focus = self.focused_window();
+            let focus = self.focused_window().or_else(|| self.focused_bundle());
             let focused = focus.as_ref().map(|w| (w.id(), w.app_id()));
             let start = order
                 .iter()
@@ -1615,6 +1615,12 @@ impl<B: Backend + 'static> AnvilState<B> {
         let (ws, id) = (t.rows[t.row].0, t.rows[t.row].1[t.index]);
         let Some(w) = self.window_by_id(id) else { return };
         self.twitch_restack();
+        // Keep the choice in Twitcher. A preview mustn't give a bundled
+        // client the keyboard or bring one window of a hidden stack back.
+        if self.bundles.of(id).is_some_and(|b| b.contains(id) || b.target() == crate::shell::bundles::Target::Bundle || w.meta().minimized.get()) {
+            crate::spotlight::end(false);
+            return;
+        }
         if !self.shows(&w)
             && let Some(o) = self.display_of(&w)
         {
@@ -1724,9 +1730,12 @@ impl<B: Backend + 'static> AnvilState<B> {
             && self.bundles.of(id).is_some()
             && let Some(w) = self.window_by_id(id)
         {
-            self.unhide_stack(&w);
-            self.bundles.reveal(w.id());
-            self.focus_window(&w);
+            if self.focused_window().as_ref() == Some(&w) {
+                // The preview already raised this exposed tab.
+                self.expose_bundle_window(&w);
+            } else {
+                self.restore(&w);
+            }
         }
         self.twitcher.forget();
         crate::spotlight::end(true);
@@ -2601,6 +2610,9 @@ impl<B: Backend + 'static> AnvilState<B> {
         // Group Windows on again for an app: its windows taken out by hand
         // go back in too.
         let regrouped: Vec<String> = self.settings.tiling.ungrouped_apps.iter().filter(|a| !settings.tiling.ungrouped_apps.contains(a)).cloned().collect();
+        if settings.language != self.settings.language {
+            self.bundle_language(&settings.language);
+        }
         self.settings = settings;
         if mode_choices_changed {
             self.apply_mode_choices();

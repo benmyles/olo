@@ -2,6 +2,9 @@
 //! different frames on different workspaces, or to a new group after
 //! every window in the old one has closed.
 
+mod display;
+mod seat;
+pub(crate) use seat::Slot;
 pub(crate) mod reload;
 
 use super::*;
@@ -25,6 +28,7 @@ struct Stack {
 struct Record {
     place: Place,
     bundle: Bundle,
+    view: seat::View,
 }
 
 #[derive(Default)]
@@ -33,6 +37,9 @@ pub struct Bundles {
     records: Vec<Record>,
     returns: reload::Returns,
     dirty: bool,
+    painter: Option<display::Painter>,
+    look: (u64, u64, &'static str),
+    pub(crate) keys: BTreeSet<u32>,
 }
 
 impl std::fmt::Debug for Bundles {
@@ -44,6 +51,10 @@ impl std::fmt::Debug for Bundles {
 impl Bundles {
     fn record(&self, window: u64) -> Option<&Record> {
         self.records.iter().find(|r| r.bundle.places.contains_key(&window))
+    }
+
+    pub(crate) fn active(&self) -> bool {
+        !self.records.is_empty()
     }
 
     pub fn of(&self, window: u64) -> Option<&Bundle> {
@@ -74,7 +85,7 @@ impl Bundles {
         for t in frame.tabs {
             self.returns.waiting.remove(&t.id);
         }
-        self.records.push(Record { bundle, place });
+        self.records.push(Record { bundle, place, view: Default::default() });
         Ok(())
     }
 
@@ -84,6 +95,7 @@ impl Bundles {
         self.returns.waiting.remove(&window);
         if let Some(record) = self.record_mut(window) {
             record.bundle.activate(window);
+            record.view.clear();
         }
     }
 
@@ -125,7 +137,7 @@ impl Bundles {
             // A merge retains the destination's name and undo. If both
             // moved, use the stack containing the front window.
             let dest = sources.iter().position(|r| r.place == place).or_else(|| sources.iter().position(|r| r.bundle.places.contains_key(&frame.front))).unwrap_or(0);
-            let mut bundle = sources.swap_remove(dest).bundle;
+            let Record { mut bundle, view, .. } = sources.swap_remove(dest);
             for source in sources {
                 bundle.inside.extend(source.bundle.inside);
                 bundle.app_only |= source.bundle.app_only;
@@ -136,7 +148,7 @@ impl Bundles {
             if matches!(bundle.target, Target::Window(id) if bundle.contains(id)) {
                 bundle.target = Target::Bundle;
             }
-            self.records.push(Record { place, bundle });
+            self.records.push(Record { place, bundle, view });
         }
     }
 }
@@ -183,7 +195,10 @@ impl<B: Backend + 'static> AnvilState<B> {
 
     pub fn bundle_tabs(&mut self, w: &WindowElement, expected: &[u64]) -> Result<(), Block> {
         let stack = self.live_stack(w)?;
-        self.bundles.add(stack, expected)
+        let front = self.window_by_id(stack.frame.front).ok_or(Block::Changed)?;
+        self.bundles.add(stack, expected)?;
+        self.select_bundle(&front);
+        Ok(())
     }
 
     pub fn hide_bundle_group(&mut self, w: &WindowElement) -> Result<(), Block> {
@@ -218,7 +233,13 @@ impl<B: Backend + 'static> AnvilState<B> {
                         || a.minimized != b.minimized
                 });
         }
-        if !self.bundles.dirty || self.twitch.is_some() || self.tab_drag.is_some() {
+        if self.twitch.is_some() || self.tab_drag.is_some() {
+            return;
+        }
+        if !self.bundles.dirty {
+            if changed || self.bundle_look_changed() {
+                self.refresh_panels();
+            }
             return;
         }
         if !self.bundles.returns.claimed.is_empty() {
@@ -259,6 +280,7 @@ impl<B: Backend + 'static> AnvilState<B> {
         }
         self.bundles.reconcile(stacks);
         self.reveal_dialog_owners();
+        self.refresh_bundle_focus();
     }
 
     fn known_stack(&self, place: Place, mates: &[WindowElement]) -> Stack {

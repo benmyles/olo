@@ -203,7 +203,7 @@ impl Bundles {
                         target: Target::Window(frame.front),
                         undo: None,
                     };
-                    self.records.push(Record { place: place.clone(), bundle });
+                    self.records.push(Record { place: place.clone(), bundle, view: Default::default() });
                     &mut self.records.last_mut().unwrap().bundle
                 };
                 for w in ids {

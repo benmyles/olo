@@ -143,7 +143,7 @@ impl WindowElement {
         if self.on_decoration(location) {
             return Some((PointerFocusTarget::SSD(SSD(self.clone())), Point::default()));
         }
-        if self.tab_only() {
+        if self.tab_only() || self.frame_keyboard() {
             return None;
         }
         let offset = self.client_render_offset();
@@ -240,7 +240,12 @@ impl<BackendData: Backend> PointerTarget<AnvilState<BackendData>> for SSD {
         let pressed = event.state == ButtonState::Pressed;
         data.deco_button(seat, &self.0, event.button, pressed, event.serial);
     }
-    fn axis(&self, _seat: &Seat<AnvilState<BackendData>>, _data: &mut AnvilState<BackendData>, _frame: AxisFrame) {}
+    fn axis(&self, _seat: &Seat<AnvilState<BackendData>>, data: &mut AnvilState<BackendData>, frame: AxisFrame) {
+        if self.0.decoration().hover == deco::Part::Panel {
+            let rows = frame.v120.map_or(frame.axis.1 / 24., |(_, v)| v as f64 / 120.);
+            data.bundle_input(&self.0, super::bundles::panel::Input::Wheel(rows));
+        }
+    }
     fn frame(&self, _seat: &Seat<AnvilState<BackendData>>, _data: &mut AnvilState<BackendData>) {}
     fn leave(&self, _seat: &Seat<AnvilState<BackendData>>, data: &mut AnvilState<BackendData>, _serial: Serial, _time: InputTime) {
         data.deco_leave(&self.0);
@@ -389,7 +394,7 @@ impl SpaceElement for WindowElement {
         // filling a display is found by that display alone.)
         !self.meta().covered.get()
             && !self.meta().fullscreen.get()
-            && (self.on_decoration(*point) || !self.tab_only() && SpaceElement::is_in_input_region(&self.0, &(*point - self.client_render_offset().to_f64())))
+            && (self.on_decoration(*point) || !self.tab_only() && !self.frame_keyboard() && SpaceElement::is_in_input_region(&self.0, &(*point - self.client_render_offset().to_f64())))
     }
     fn z_index(&self) -> u8 {
         SpaceElement::z_index(&self.0)
@@ -398,7 +403,7 @@ impl SpaceElement for WindowElement {
     fn set_activate(&self, activated: bool) {
         self.decoration().focused = activated;
         // Looked at: its red dot fades, where its app said it would.
-        if activated && self.meta().unread.get().is_some_and(|u| u.clear_on_focus) {
+        if activated && !self.frame_keyboard() && self.meta().unread.get().is_some_and(|u| u.clear_on_focus) {
             self.meta().unread_fade();
         }
         // Its client told at once (Ben, 2026-11-24: switched to "by
@@ -413,7 +418,7 @@ impl SpaceElement for WindowElement {
         // without drawing. Not before its first configure (that one says
         // it), and not where a size waits to go (a resize's round holds
         // it back, and sends this with it).
-        if self.0.set_activated(activated)
+        if self.0.set_activated(activated && !self.frame_keyboard())
             && let WindowSurface::Wayland(t) = self.0.underlying_surface()
             && t.is_initial_configure_sent()
             && !size_waits(t)
@@ -478,7 +483,7 @@ impl WindowElement {
         R: Renderer + ImportAll + ImportMem,
         R::TextureId: Clone + Texture + Send + 'static,
     {
-        if self.meta().covered.get() || self.tab_only() {
+        if self.meta().covered.get() || self.tab_only() || self.frame_keyboard() {
             return Vec::new();
         }
         let Some(surface) = self.0.wl_surface() else { return Vec::new() };
@@ -503,7 +508,7 @@ impl WindowElement {
     /// Which of its menus' surfaces is at `location` (from where it is
     /// drawn, as `surface_under`), over Deskbar as they are drawn.
     pub fn menu_under(&self, location: Point<f64, Logical>) -> Option<(PointerFocusTarget, Point<i32, Logical>)> {
-        if self.meta().covered.get() || self.tab_only() {
+        if self.meta().covered.get() || self.tab_only() || self.frame_keyboard() {
             return None;
         }
         let offset = self.client_render_offset();
@@ -534,6 +539,10 @@ impl WindowElement {
         R::TextureId: Clone + Texture + Send + 'static,
         C: From<WindowRenderElement<R>>,
     {
+        let (hidden, panel) = self.decoration().bundle.as_ref().map_or((false, false), |b| (b.hidden, b.panel));
+        if hidden && !panel || panel && !self.decorated() {
+            return Vec::new();
+        }
         // Being moved over another of its app's windows: see-through.
         let alpha = if self.meta().ghost.get() { alpha * 0.45 } else { alpha };
         let window_bbox = SpaceElement::bbox(&self.0);
@@ -549,7 +558,7 @@ impl WindowElement {
             let dot = self.meta().unread_strength();
             self.decoration().dot = dot > 0.0;
             let (mut tabs, frame) = self.decoration().render_elements(renderer, &title, content, location, scale, alpha);
-            if dot > 0.0 {
+            if dot > 0.0 && !hidden {
                 // (Over the tab: elements go topmost first.)
                 let dots = self.decoration().dot_elements(renderer, &title, content, location, scale, alpha * dot);
                 tabs.splice(0..0, dots);
@@ -559,7 +568,7 @@ impl WindowElement {
             }
             let decorated = start.elapsed();
             let client_location = location + self.client_render_offset().to_physical_precise_round(scale);
-            let window_elements = self.client_elements(renderer, client_location, scale, alpha, menus);
+            let window_elements = if panel { Vec::new() } else { self.client_elements(renderer, client_location, scale, alpha, menus) };
             let client = start.elapsed() - decorated;
             let halo = if glow > 0.0 {
                 let (outline, tab) = self.decoration().outline(&title, content, location, scale);

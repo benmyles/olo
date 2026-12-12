@@ -5,6 +5,7 @@
 //! or bottom edge zooms it vertically, its left or right edge
 //! horizontally (`toggle_zoom_along`); the corners only resize.
 
+use super::bundles::panel::Input;
 use std::{cell::RefCell, time::Instant};
 
 use smithay::{
@@ -98,6 +99,9 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         deco.pointer = location;
         let cut = if part == Part::Tab { deco.cut_title(&title, content) } else { None };
         drop(deco);
+        if window.decoration().pressed == Part::Panel {
+            self.panel_pointer(window, Input::Motion);
+        }
         self.cursor_status = CursorImageStatus::Named(cursor_for(part));
         // On a title the tab cuts short: its tip. (Where it is on screen
         // is worked out when it shows: this is inside the pointer's
@@ -108,9 +112,13 @@ impl<BackendData: Backend> AnvilState<BackendData> {
     pub fn deco_leave(&mut self, window: &WindowElement) {
         self.tab_tip_hover(window, String::new(), None);
         let mut deco = window.decoration();
+        let cancel = deco.pressed == Part::Panel;
         deco.hover = Part::None;
         deco.pressed = Part::None;
         drop(deco);
+        if cancel {
+            self.bundle_input(window, Input::Cancel);
+        }
         self.cursor_status = CursorImageStatus::default_named();
     }
 
@@ -121,6 +129,9 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         }
         if !pressed {
             let was = std::mem::take(&mut window.decoration().pressed);
+            if was == Part::Panel {
+                self.panel_pointer(window, Input::Up);
+            }
             if was == hover {
                 match was {
                     Part::Close => {
@@ -128,6 +139,10 @@ impl<BackendData: Backend> AnvilState<BackendData> {
                         self.close_window(window);
                     }
                     Part::Zoom => self.toggle_zoom(window),
+                    Part::Bundle => {
+                        let w = window.clone();
+                        self.handle.insert_idle(move |state| { let _ = state.open_bundle(&w); });
+                    }
                     _ => {}
                 }
             }
@@ -135,7 +150,11 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         }
 
         match (button, hover) {
-            (BTN_LEFT, Part::Close | Part::Zoom) => window.decoration().pressed = hover,
+            (BTN_LEFT, Part::Panel) => {
+                window.decoration().pressed = hover;
+                self.panel_pointer(window, Input::Down);
+            }
+            (BTN_LEFT, Part::Bundle | Part::Close | Part::Zoom) => window.decoration().pressed = hover,
             (BTN_RIGHT, Part::Tab) => self.window_menu(window),
             (BTN_LEFT, Part::Tab) => {
                 if double_click(window, hover) {

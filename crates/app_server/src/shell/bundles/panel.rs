@@ -80,7 +80,7 @@ pub enum Hit {
     Show,
 }
 
-#[derive(Clone, Default)]
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct Panel {
     pub name: String,
     pub mixed: bool,
@@ -453,7 +453,7 @@ impl Strip<'_> {
 
     pub fn paint(&self, palette: &Palette, w: i32, scale: f64, focused: bool, picture: Option<Arc<Pixmap>>) -> Pixmap {
         let px = |v: i32| (v as f64 * scale).round() as i32;
-        let h = px(TAB_HEIGHT);
+        let h = px(TAB_HEIGHT + olo_theme::deco::BORDER) - px(olo_theme::deco::BORDER);
         let (mut image, _, _, _, ink) = crate::shell::deco::tab_face(palette, (w, h), scale, focused, false, false);
         let (line, _) = lines(scale);
         // Three rows with checks, in the same ink as the title.

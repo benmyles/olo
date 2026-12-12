@@ -8,6 +8,7 @@
 mod frames;
 pub mod panel;
 pub use frames::Bundles;
+pub(crate) use frames::Slot;
 pub(crate) use frames::reload;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -108,7 +109,7 @@ impl<B: Backend + 'static> AnvilState<B> {
         let key = self.group_key(window)?;
         let display = self.group_display(window);
         let mates = self.groups.mates(window);
-        if mates.len() < 2 || display.is_empty() || self.tab_drag.is_some() || self.twitch.is_some() {
+        if self.lock.locked() || mates.len() < 2 || display.is_empty() || self.tab_drag.is_some() || self.twitch.is_some() {
             return None;
         }
         let live: Vec<_> = self.space.elements().filter(|w| w.alive() && self.groupable(w) && self.group_key(w).as_ref() == Some(&key) && self.group_display(w) == display).collect();

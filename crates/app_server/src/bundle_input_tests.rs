@@ -1,0 +1,173 @@
+//! Drive the server with two live Wayland clients on its test outputs.
+
+use super::touch_input_tests::Window;
+use crate::{
+    keymap::Action,
+    test_panels::{Rig, isolated},
+};
+
+fn bundle(rig: &mut Rig) -> ([Window; 2], [crate::shell::WindowElement; 2]) {
+    let clients = [Window::framed(rig, 0), Window::framed(rig, 1)];
+    let state = &mut rig.state;
+    let windows: Vec<_> = state.space.elements().cloned().collect();
+    let [amber, blue] = &windows[..] else { panic!("expected two test windows") };
+    for w in &windows {
+        assert!(w.decorated());
+        w.meta().placed.set(true);
+        state.space.map_element(w.clone(), (0, 0), false);
+    }
+    assert!(state.put_in_group(blue, amber, None));
+    state.sync_groups();
+    let ids = state.bundle_frame(blue).unwrap().candidates(None).unwrap();
+    state.bundle_tabs(blue, &ids).unwrap();
+    (clients, [amber.clone(), blue.clone()])
+}
+
+#[test]
+fn cancelling_twitcher_leaves_a_bundled_tab_and_a_hidden_stack_alone() {
+    isolated("input_handler::bundle_input_tests::cancelling_twitcher_leaves_a_bundled_tab_and_a_hidden_stack_alone", || {
+        let mut rig = Rig::start();
+        let (_clients, [amber, blue]) = bundle(&mut rig);
+        let (amber, blue) = (&amber, &blue);
+        let state = &mut rig.state;
+        let windows = [amber, blue];
+        state.restore(amber);
+
+        let next = Action::NextApp { back: false, all: true };
+        state.keymap_action(next);
+        let t = state.twitch.as_ref().unwrap();
+        assert_eq!(t.rows[t.row].1[t.index], blue.id());
+        assert_eq!(state.focused_window().as_ref(), Some(amber), "a preview gave the bundled client the keyboard");
+        state.keymap_action(Action::SwitchCancel);
+        assert!(state.twitch.is_none());
+        assert!(state.bundles.of(blue.id()).unwrap().contains(blue.id()));
+        assert_eq!(state.focused_window().as_ref(), Some(amber));
+
+        state.hide_bundle_group(amber).unwrap();
+        state.keymap_action(next);
+        assert!(state.twitch.is_some());
+        assert!(windows.iter().all(|w| w.meta().minimized.get()));
+        state.keymap_action(Action::SwitchCancel);
+        assert!(state.twitch.is_none());
+        assert!(windows.iter().all(|w| w.meta().minimized.get()));
+        assert!(state.bundles.of(blue.id()).unwrap().contains(blue.id()));
+
+        state.keymap_action(next);
+        state.keymap_action(Action::SwitchDone);
+        assert!(windows.iter().all(|w| state.space.element_location(w).is_some()));
+        assert!(state.focused_window().is_some());
+    });
+}
+
+#[test]
+fn close_by_id_reaches_only_the_named_tab_and_the_panel_shortcut_closes_nothing() {
+    isolated("input_handler::bundle_input_tests::close_by_id_reaches_only_the_named_tab_and_the_panel_shortcut_closes_nothing", || {
+        let mut rig = Rig::start();
+        let (mut clients, windows) = bundle(&mut rig);
+        let front = rig.state.focused_bundle().unwrap();
+        let hidden = windows.iter().find(|w| **w != front).unwrap();
+        assert!(rig.state.bundles.of(front.id()).unwrap().contains(hidden.id()));
+
+        rig.state.run_shortcut(olo_protocol::Shortcut::CloseWindow, None);
+        assert_eq!(clients.each_mut().map(|client| client.closes(&mut rig)), [0, 0]);
+
+        rig.request_ok(olo_protocol::Request::Close { id: hidden.id() });
+        if hidden.app_id() == "olo.test.touch-1" {
+            clients.swap(0, 1);
+        }
+        assert_eq!(clients.each_mut().map(|client| client.closes(&mut rig)), [1, 0]);
+        rig.request_ok(olo_protocol::Request::Close { id: front.id() });
+        assert_eq!(clients.each_mut().map(|client| client.closes(&mut rig)), [1, 1]);
+
+        clients[1].accept_close(&mut rig);
+        rig.state.tick();
+        assert!(!hidden.has_bundle());
+        assert_eq!(rig.state.focused_window().as_ref(), Some(hidden), "the survivor lost the keyboard");
+    });
+}
+
+#[test]
+fn typing_and_return_belong_to_the_panel_until_the_window_has_focus() {
+    isolated("input_handler::bundle_input_tests::typing_and_return_belong_to_the_panel_until_the_window_has_focus", || {
+        use super::InputTime;
+        let mut rig = Rig::start();
+        let (mut clients, windows) = bundle(&mut rig);
+        assert!(rig.state.focused_bundle().is_some());
+        assert!(rig.state.focused_window().is_none());
+        let front = rig.state.focused_bundle().unwrap();
+        let at = (32., 70.).into();
+        assert!(matches!(front.surface_under(at, smithay::desktop::WindowSurfaceType::ALL), Some((crate::focus::PointerFocusTarget::SSD(_), _))));
+        rig.state.press_physical(&[45]); // x matches neither window
+        rig.state.press_physical(&[28]);
+        rig.step();
+        assert!(rig.state.focused_bundle().is_some());
+        rig.state.press_physical(&[1]); // Escape clears the filter.
+        rig.state.press_physical(&[107]); // End
+        rig.state.physical_key(28, true, InputTime::now());
+        rig.step();
+        let last = crate::shell::groups::in_tab_order(&windows).pop().unwrap();
+        assert_eq!(rig.state.focused_window(), Some(last.clone()));
+        rig.state.physical_key(28, false, InputTime::now());
+        for client in &mut clients {
+            assert_eq!(client.take_keys(&mut rig), Vec::<u32>::new(), "a panel key reached an app");
+        }
+        rig.state.press_physical(&[30]);
+        let mut seen: Vec<_> = clients.iter_mut().map(|client| client.take_keys(&mut rig)).collect();
+        seen.sort();
+        assert_eq!(seen, [vec![], vec![30, 30]], "only the chosen window gets the next key");
+        assert_eq!(rig.state.bundles.of(last.id()).unwrap().count(), 1);
+        rig.state.run_shortcut(olo_protocol::Shortcut::NextTab, None);
+        assert!(rig.state.focused_bundle().is_some());
+        rig.state.run_shortcut(olo_protocol::Shortcut::PreviousTab, None);
+        assert_eq!(rig.state.focused_window().as_ref(), Some(&last));
+        rig.state.open_bundle(&last).unwrap();
+        assert!(rig.state.focused_bundle().is_some());
+        rig.state.press_physical(&[1]);
+        rig.step();
+        assert_eq!(rig.state.focused_window(), Some(last));
+    });
+}
+
+#[test]
+fn the_strip_and_rows_take_clicks_and_show_the_last_tab() {
+    isolated("input_handler::bundle_input_tests::the_strip_and_rows_take_clicks_and_show_the_last_tab", || {
+        use super::{InputTime, wl_pointer::ButtonState};
+        use crate::shell::{deco, groups};
+        let mut rig = Rig::start();
+        let (mut clients, windows) = bundle(&mut rig);
+        let tabs = groups::in_tab_order(&windows);
+        let click = |rig: &mut Rig, pos| {
+            rig.state.warp_pointer(pos);
+            for phase in [ButtonState::Pressed, ButtonState::Released] {
+                rig.state.pointer_button(0x110, phase, InputTime::now());
+            }
+            rig.step();
+        };
+        for (i, tab) in tabs.iter().enumerate() {
+            rig.state.sync_groups();
+            if i != 0 {
+                let window = rig.state.focused_window().unwrap();
+                let at = rig.state.space.element_location(&window).unwrap();
+                click(&mut rig, (at + smithay::utils::Point::from((12, 8))).to_f64());
+                rig.state.sync_groups();
+            }
+            let front = rig.state.focused_bundle().expect("the bundle tab must open its panel");
+            let at = rig.state.space.element_location(&front).unwrap() + deco::content_offset();
+            let face = front.decoration().bundle.as_ref().unwrap().face.clone();
+            // The fixture's process guard catches a stuck painter.
+            while !face.ready() {
+                rig.step();
+            }
+            assert!(face.body().is_some());
+            assert!(face.tab(true).is_some());
+            let (id, row, _) = face.layout().rows[0];
+            assert_eq!(id, tab.id());
+            click(&mut rig, (at + smithay::utils::Point::from((row.x + row.w / 2, row.y + row.h / 2))).to_f64());
+            assert_eq!(rig.state.focused_window().as_ref(), Some(tab));
+            for client in &mut clients {
+                assert!(client.take_buttons(&mut rig).is_empty(), "an app received the click on the bundle");
+            }
+        }
+        assert!(tabs.iter().all(|w| !w.has_bundle()));
+    });
+}

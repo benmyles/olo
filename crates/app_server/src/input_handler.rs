@@ -276,8 +276,9 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         if self.rescue.is_none() && (self.hints_key(key, pressed) || self.overview_key(key, pressed)) {
             return KeyAction::None;
         }
-        let opts = crate::keymap::Options::from(&self.settings.keyboard);
+        let mut opts = crate::keymap::Options::from(&self.settings.keyboard);
         let focused = self.focused_window();
+        opts.frame_tabs = self.bundles.active() && (focused.as_ref().is_some_and(|w| w.has_bundle()) || self.focused_bundle().is_some());
         // A key for the window with the keyboard (typed, or a shortcut):
         // its display is the active one again, not one pressed on since.
         if pressed && focused.is_some() && self.pressed_display.is_some() && !olo_protocol::shortcuts::MODIFIER_KEYS.contains(&key) {
@@ -371,7 +372,20 @@ impl<BackendData: Backend> AnvilState<BackendData> {
     /// A shortcut, done to `target` (or the focused window).
     pub fn run_shortcut(&mut self, shortcut: olo_protocol::Shortcut, target: Option<crate::shell::WindowElement>) {
         use olo_protocol::Shortcut as S;
-        let focused = target.or_else(|| self.focused_window());
+        let focused = target.or_else(|| self.focused_window()).or_else(|| self.focused_bundle());
+        if let Some(w) = focused.as_ref().filter(|w| w.has_bundle()) {
+            match shortcut {
+                S::NextTab | S::PreviousTab => return self.cycle_bundle(w, shortcut == S::PreviousTab),
+                // The panel has no close target. A request by window ID
+                // goes straight to close_window, even for a bundled tab.
+                S::CloseWindow if w.frame_keyboard() => return,
+                S::Hide if w.frame_keyboard() => {
+                    let _ = self.hide_bundle_group(w);
+                    return;
+                }
+                _ => {}
+            }
+        }
         if let Some(w) = &focused {
             w.meta().moved_on_purpose.set(true);
         }
@@ -758,6 +772,16 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         let mut suppressed_keys = self.suppressed_keys.clone();
         let keyboard = self.seat.get_keyboard().unwrap();
 
+        // A layer or the lock screen can take over between a press and
+        // its release. The release still belongs to the frame.
+        if self.bundles.keys.contains(&keycode.raw()) {
+            keyboard.input::<(), _>(self, keycode, state, serial, time, |_, _, _| FilterResult::Intercept(()));
+            if state == KeyState::Released {
+                self.bundles.keys.remove(&keycode.raw());
+            }
+            return KeyAction::None;
+        }
+
         // Locked: keys go to the lock screen and nowhere else.
         if self.lock.locked() {
             self.lock_guard_focus();
@@ -778,6 +802,20 @@ impl<BackendData: Backend> AnvilState<BackendData> {
                     return KeyAction::None;
                 };
             }
+        }
+
+        // Intercept the press in Smithay as well as taking client focus
+        // away. Otherwise the next focus enter can include the held key.
+        if self.bundles.active()
+            && state == KeyState::Pressed
+            && let Some(owner) = self.focused_bundle()
+        {
+            let stroke = keyboard.input(self, keycode, state, serial, time, |_, mods, handle| FilterResult::Intercept((handle.modified_sym(), mods.shift)));
+            self.bundles.keys.insert(keycode.raw());
+            if let Some((sym, shift)) = stroke {
+                self.bundle_key(&owner, sym, shift);
+            }
+            return KeyAction::None;
         }
 
         let inhibited = self
@@ -1046,7 +1084,16 @@ impl<BackendData: Backend> AnvilState<BackendData> {
                 }
             }
 
-            if let Some((window, _)) = self.window_under(location).map(|(w, p)| (w.clone(), p)) {
+            if let Some((window, at)) = self.window_under(location).map(|(w, p)| (w.clone(), p)) {
+                if window.has_bundle() {
+                    use crate::shell::deco::Part;
+                    let hit = window.decoration().hit(&window.title(), window.content_size(), location - at.to_f64());
+                    match hit {
+                        Part::Bundle => return,
+                        Part::Tab | Part::Close | Part::Zoom => self.expose_bundle_window(&window),
+                        _ => {}
+                    }
+                }
                 self.space.raise_element(&window, true);
                 self.keep_children_above();
                 keyboard.set_focus(self, Some(window.into()), serial);
@@ -2866,3 +2913,7 @@ mod deliverable_tests {
 #[cfg(all(test, feature = "udev"))]
 #[path = "touch_input_tests.rs"]
 mod touch_input_tests;
+
+#[cfg(all(test, feature = "udev"))]
+#[path = "bundle_input_tests.rs"]
+mod bundle_input_tests;
