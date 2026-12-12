@@ -13,6 +13,111 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 15:22 UTC, 2026-12-12: Tab Bundles, stage 1: parts 1 to 5a of 8 (request 185)
+
+- Ben's request 185: put a group's tabs away in a list. Stage 1 is the
+  server's part. Nothing of it shows to a person until all eight parts
+  are in: no desktop command opens a bundle yet.
+- Parts 1 to 3: a bundle keeps its windows by live identity, stays with
+  its group across workspace and display changes, and after a reload
+  puts away only a window whose app and restore key both match. A bundle
+  keeps no window titles.
+- Part 4: the strip and its table are drawn in device pixels from one
+  layout that also finds the row a click reaches. The panel's wells use
+  the kit's own rim colours, now shared in `olo-theme`.
+- Part 5a: the list scrolls by whole rows (an arrow steps one, the track
+  pages, the thumb's drag is measured from the press, the wheel keeps
+  its fractions), works by keyboard where there is no room for a bar,
+  and a row click needs the same window at press and release. The kit
+  and the panel read button, heading and scroll bar colours from
+  `olo_theme::controls`; the kit's fifteen headless pictures are
+  pixel-identical before and after.
+- Checked: I read every line of the five parts and their pictures. Left:
+  5b (the seat and display path, a cancelled Twitcher), 5c (the window
+  menu), parts 6 to 8.
+
+### 15:22 UTC, 2026-12-12: 1Password: Approve Without Asking answers the unlock action only (request 169)
+
+- Ben chose Unlock Only: while Approve Without Asking is on, Olo answers
+  `com.1password.1Password.unlock` for the session user without the
+  dialog, with one quiet notification for each grant. The CLI and SSH
+  agent actions keep the dialog.
+- If polkit refuses the saved password, approval ends so later requests
+  cannot keep trying it, the request goes back to a dialog, and
+  Deskbar's key says why until approval resumes.
+- Checked: I read all three commits and their pictures. Its tests ran in
+  a Fedora 44 guest (19 programs, the polkit test on a guest bus);
+  nothing of PAM or polkit ran on the build host. Not tried with a
+  1Password account or a hardware reader: stand-ins only.
+
+### 15:22 UTC, 2026-12-12: Armada answers Codex's lists, approvals and questions with checked keys (CODEX-PASTE-ANSWERS)
+
+- Codex ignores a paste on a picker, and the Return after it took
+  whichever row was marked. Armada now reads a list from its title
+  through its footer, sends the row's own shortcut or follows the mark
+  through redraws before Return, and refuses a stale question or keys it
+  cannot verify.
+- An approval gets only the key that chooses its row. A rejection with a
+  reason is refused before any key, because the reason was typed into
+  the next prompt.
+- A numbered message in Codex's queue is no longer read as a question.
+  Text is submitted only where the same field shows the answer and has
+  the cursor, and an answer too wide for the field's row is refused
+  before it is pasted. Where Armada cannot confirm a submission it says
+  to check the agent's terminal for an unsent draft.
+- Updating or restarting the shared Codex daemon stays a person's, in
+  the agent's terminal.
+- Checked: I read all six commits. Stand-ins only, never a real Codex.
+  1,005 tests passed in its seven packages.
+
+### 15:22 UTC, 2026-12-12: Armada in a horizontal third, Deskbar's bottom bevel and Armada's Show button (P3-SCREENS-TILE-2, P3-PROVIDERS-THIRD, P3-LEVEL-AND-BEVEL)
+
+- Agent Screens: in a German horizontal third the screenshot button
+  covered the monitor and left no room for the screen's name. Take
+  Screenshot moves into the Screen menu first. The stacked Vault buttons
+  share one width.
+- Status and Providers: with the settings notice and an update on offer,
+  a 230 pt window leaves 110 pt for the page and Armada told it 120.
+  Both tabs now keep two whole rows by dropping the list's heading
+  first, then its column titles, and each row then names its columns for
+  agents. Taller sizes are unchanged byte for byte.
+- Deskbar: at 1.5x on a 1600-pixel screen the last row of Deskbar's
+  bottom bevel was off screen. A layer anchored to the bottom or right
+  is placed from the physical edge, and input, menus, hints and
+  workspace pictures use the same frame.
+- Armada's Show button and the hidden count sit on one baseline with
+  Dismiss Item at every scale.
+- Left, queued below: the layout check cannot open Armada's Section menu
+  in a vertical third (a person can), and the notice's button in Italian
+  and Dutch.
+
+### 15:22 UTC, 2026-12-12: Rex's live tests really run, and Rex's tests keep to private folders (TMPDIR-4, REX-LIVE-WRAPPERS, P2-REX-FD-LEFT)
+
+- 23 live Rex tests started their ignored child without `--ignored`; the
+  child ran nothing, exited 0, and the parent passed. Each now passes
+  `--ignored` and requires one passing test in the child's report. With
+  the check alone all 23 failed.
+- Running them showed one failure, three descriptors "left" after five
+  network switches. It was the test counting before Rex had settled. The
+  test now waits for both control connections and the agents snapshot,
+  and a forced leak of one stream a switch fails it (37 grows to 42).
+- Every Rex test has a private folder on disk, and the isolated child
+  reaps its agents service so nothing recreates the test's home.
+
+### 15:22 UTC, 2026-12-12: Screens and Screenshot tests keep to private folders and no longer pass or fail by the clock (TMPDIR-5, CLOCK7, SLOW-SAVED-LIST)
+
+- Agent context, Agent Screens, the screen codec, the screen pane and
+  Screenshot tests each get a private folder, so two runners with the
+  same PID cannot remove or meet each other's files.
+- Fifteen tests with sixteen elapsed-time checks now check counts and
+  events: the auto-tiling search by its number of group splits (286 for
+  twelve ordered windows, 3,025 for eight free ones), calls to a silent
+  peer by the client giving up on its own, the reconnect backoff by the
+  waits it asked for. All sixteen old checks failed on forced schedules;
+  hang guards are 75 s.
+- A Screenshot test that made 1,003 synced saves (371 s on a busy host)
+  makes six.
+
 ### 14:07 UTC, 2026-12-12: Change Harness or Model for a running agent (request 118)
 
 - Ben's request 118: move an agent to another harness or model
@@ -17197,24 +17302,80 @@ spaces when another filter changes. Four tests, each failing on main
 
 ## Not started (highest priority first)
 
-- **Live tests that pass without running (REX-LIVE-WRAPPERS and three
-  more)** (found by a builder, 2026-12-12 13:41 UTC). 21 live reconnect
-  wrappers and two live agents wrappers in
-  `apps/rex/src/hub/{reconnect_tests,agents_tests}.rs` start their own
-  ignored test in a child with `--exact` but without `--ignored`; the
-  child runs nothing and exits 0, and the parent accepts that. The same
-  shape: `crates/rex/tests/remote/fixture.py:252` for all 37 `case!`
-  tests; `tools/dev/rex-check:55-62`, which calls skips ok and can
-  report success with `--remote-only` while running none;
-  `apps/phone/tests/service.rs:79,90` for `a_browser`. For each: prove
-  the parent accepts an empty child run, then pass `--ignored`, then
-  report every newly running case. builder-22, after TMPDIR-4.
-- **Armada's Providers tab runs past the bottom of a horizontal third
-  while the settings banner shows (P3-PROVIDERS-THIRD)** (found
-  2026-12-12 13:32 UTC by the all-apps tile run; on main f93f256e6 too).
-  The warning line under the list runs 6.0 pt past the bottom at 1x (4.7
-  at 1.5x, 6.5 at 2x) and the list keeps under two rows. The heading
-  gives way first, the column titles last. builder-23.
+- **A click can land on what a busy window drew after it was aimed
+  (P2-ROW-PRESS-RACE)** (found 2026-12-12 by a builder from an Armada
+  test that failed once under load). The app message loop's busy turn
+  (`crates/app/src/looper.rs:520`) can flush a window's redraw before it
+  takes a press already queued, so the press hits the layout that
+  replaced the one the person saw; in Armada a click on one agent's row
+  selected another. Every kit app. Forced order: 20 of 20 fail. In work:
+  the window's flush waits through the positioned input already queued
+  when it first tries to run (button down and up, drops, pinch, wheel
+  steps), with a kit test and Armada's as witnesses. builder-16.
+- **Disk Backup reads a mount point's metadata before it compares
+  devices (P2-BACKUP-MOUNTS)** (from pull request #44's read,
+  2026-12-12). `crates/diskbackup/src/backup.rs:86` and `456` call
+  `symlink_metadata` before the device check at 94 and 487, so an hourly
+  backup of home can wait on a cloud drive or network share whose server
+  is frozen, the fault that hung suspend through the Palette's index.
+  Turning off "one filesystem" also lets it walk in. Leave out FUSE and
+  network mounts before touching them, with a test that watches a
+  private folder for opens.
+- **The remote Rex suite and Phone's browser test pass without running
+  (REX-REMOTE)** (rest of REX-LIVE-WRAPPERS). All 43
+  `tools/dev/rex-check` launches of `crates/rex/tests/remote/fixture.py`
+  got "0 passed, 1 ignored" and counted as passes. In work: each of the
+  37 cases runs with `--ignored --exact` and must report one pass;
+  `rex-check` rejects an empty selection, prints passed, failed and
+  skipped with reasons, and has a strict switch that fails on any skip
+  (for a guest); the app guards print "not tried" when `/usr/bin/rex` is
+  missing. Found by running them: the fixture waited for sshd's port,
+  which can open before sshd writes its pid file (the fixture now writes
+  it); two benchmarks carried a live marker; two agents tests left their
+  services behind in the test home. Three cases are skipped on the build
+  host for want of `ncat` and `tc`. Then `apps/phone/tests/service.rs`,
+  which returns early without its bus or stand-in. builder-22.
+- **Tests that prove nothing happened by waiting a moment (CLOCK8)**:
+  `crates/screen-pane/src/stream.rs` near lines 4066, 4218, 4449, 4958,
+  5326 and 5450 use a short `recv_timeout` to show that no frame, grant
+  or chunk arrived. Replace each with a marker the reader must deliver
+  after the messages before it, or a read that signals the test.
+  builder-20, in work.
+- **Terminal's sudo test polls a file five times at 0.1 s (CLOCK9)**
+  (seen failing under load twice on 2026-12-12):
+  `apps/terminal/src/olo_sudo.rs:618` `every_way_in_at_once` got
+  `Finger(false)` for `Done(true)`; the stand-in at 495 and 550 needs an
+  explicit signal to give up. builder-20, after CLOCK8.
+- **The layout check cannot open Armada's Section menu in a vertical
+  third (P3-SECTION-MENU)** (2026-12-12, on main too).
+  `tools/dev/ui-lint --dev --no-cache --tiles --screen 2560x1600
+  --scales 1 --layouts 'a vertical third' "Armada's Settings Unread"`
+  reports "the app handled the Section click and opened no menu"; by
+  hand in a session the menu opens, and the check passes when it takes
+  pictures (it then waits for the app's drawing to reach the
+  compositor). Find what the driver does differently and fix it with a
+  run that fails before; try it once on P2-ROW-PRESS-RACE's fix, which
+  may be the cause. builder-23.
+- **Armada's compact notice button reads as crowded in Italian and Dutch
+  (P3-NOTICE-BUTTON)**: Start Fresh… is a 20 pt button centred in the 26
+  pt menu bar row, 3 pt each side. `crowded_lines`
+  (`crates/kit/src/layout_review.rs:894`) counts an edge as a panel's
+  when it is 120 pt or longer, so the same button passes at 80 pt in
+  English and fails at 120 in Italian and 122 in Dutch. Decide whether
+  the look or the check is wrong (a control's verdict shouldn't depend
+  on its label's length). builder-23, PLAN first.
+- **Tracker's Find and Rex's move repair near frozen mounts** (from pull
+  request #44's read): `crates/find/src/lib.rs:126,162` has a narrower
+  mount list than the file index (it misses `fuse.rclone`) and decodes
+  only spaces in mountinfo; `crates/rex-link/src/fix.rs:341` examines
+  metadata before its device check. Both run on demand.
+- **Armada's host set-up fixture can leave containers behind** when a
+  run is interrupted (three `olo-armada-host-test-*` containers were
+  found and removed by hand on 2026-12-12). Remove them on every exit
+  path and name them so a later run can clear its own.
+- **The kit's TabView demonstration fits eight pages in 560 points** and
+  the layout review flags two of its labels (from pull request #20's
+  checks). Give the demonstration room or fewer pages.
 - **`olo_interface`'s library tests write Mesa's shader cache under the
   private `XDG_CACHE_HOME`**, so `tools/dev/stay-home olo-interface`
   exits 1 (main f93f256e6 too). Turn the cache off for the test program
