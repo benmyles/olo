@@ -221,15 +221,19 @@ fn press(sess: &PtySession, input: &InputScreen, name: &str, text: &str) -> Resu
     }
 }
 
-fn choose(sess: &PtySession, mut input: InputScreen, answer: &str) -> Result<(), &'static str> {
+fn choose(sess: &PtySession, input: InputScreen, answer: &str) -> Result<(), &'static str> {
     let list = List::read(&input.text)?;
     let target = list.row(answer)?;
     if !list.confirm && target < 9 {
         let digit = (target + 1).to_string();
         return press(sess, &input, &digit, &digit);
     }
-    let mut at = list.marked;
-    let body = contents(block(&input.text).ok_or(UNCLEAR)?);
+    confirm(sess, input, target, block, |text| Ok(List::read(text)?.marked))
+}
+
+fn confirm(sess: &PtySession, mut input: InputScreen, target: usize, area: fn(&str) -> Option<&str>, mark: impl Fn(&str) -> Result<usize, &'static str>) -> Result<(), &'static str> {
+    let mut at = mark(&input.text)?;
+    let body = contents(area(&input.text).ok_or(UNCLEAR)?);
     let deadline = Instant::now() + CODEX_CHOICE_REDRAW;
     let (tx, events) = std::sync::mpsc::channel();
     sess.subscribe(tx);
@@ -241,10 +245,10 @@ fn choose(sess: &PtySession, mut input: InputScreen, answer: &str) -> Result<(),
             let left = deadline.checked_duration_since(Instant::now()).ok_or(CHANGED)?;
             events.recv_timeout(left).map_err(|_| "Codex didn't show the next selection. Check the mark in the terminal.")?;
             let now = sess.input_screen().ok_or(CHANGED)?;
-            if now.stamp.human_input != input.stamp.human_input || contents(block(&now.text).ok_or(CHANGED)?) != body {
+            if now.stamp.human_input != input.stamp.human_input || contents(area(&now.text).ok_or(CHANGED)?) != body {
                 return Err(CHANGED);
             }
-            let marked = List::read(&now.text)?.marked;
+            let marked = mark(&now.text)?;
             if marked == next {
                 at = next;
                 input = now;
@@ -256,4 +260,64 @@ fn choose(sess: &PtySession, mut input: InputScreen, answer: &str) -> Result<(),
         }
     }
     press(sess, &input, "enter", "")
+}
+
+impl ArmadaEngine {
+    /// Manual approval, Auto Approve and a matching allow rule all press
+    /// the same key. A hook can supply a command, never a shortcut.
+    pub(super) fn press_approval(&self, ag: &StoredAgent, sess: &PtySession, asked: &olo_armada_proto::ApprovalBox, choice: usize) -> Result<(), &'static str> {
+        if ag.manifest.cli != CliKind::Codex {
+            return sess.write_input(format!("{choice}\r").into_bytes()).map_err(|_| "The terminal didn't take the answer.");
+        }
+        self.check_codex_keys(ag)?;
+        let input = sess.input_screen().ok_or(UNCLEAR)?;
+        if PersonsDialog::on_screen(CliKind::Codex, &input.text).is_some() {
+            return Err("Codex needs a person at the terminal. Answer there.");
+        }
+        let prompt = olo_agent_screen::parse_approval(olo_agent_screen::Agent::Codex, &input.text).ok_or(CHANGED)?;
+        if asked.screen_key != format!("{:016x}", prompt.key) {
+            return Err(CHANGED);
+        }
+        if prompt.choices.len() != asked.choices.len()
+            || prompt.choices.iter().zip(&asked.choices).any(|(live, saved)| live.number.map(|n| n as usize) != Some(saved.index) || live.label != saved.label)
+            || prompt.choices.iter().filter(|c| c.selected).count() != 1
+            || !(1..=9).contains(&choice)
+            || prompt.choices.iter().filter(|c| c.number.map(|n| n as usize) == Some(choice)).count() != 1
+        {
+            return Err("Codex doesn't show an unambiguous shortcut for this approval. Answer in the terminal.");
+        }
+        let run_key = (sess.tree_id.clone(), sess.handle.clone());
+        if !self.with_run(&run_key, |run| {
+            if run.codex_approval.as_ref() == Some(&asked.approval_id) {
+                return false;
+            }
+            run.codex_approval = Some(asked.approval_id.clone());
+            true
+        }) {
+            return Err("Armada already sent an answer to this Codex box. Check the terminal.");
+        }
+        let digit = choice.to_string();
+        let result = press(sess, &input, &digit, &digit);
+        if result.is_err() {
+            self.with_run(&run_key, |run| {
+                if run.codex_approval.as_ref() == Some(&asked.approval_id) {
+                    run.codex_approval = None;
+                }
+            });
+        }
+        result
+    }
+}
+
+// Codex binds Up, Down and Return itself on the trust screen. Its 1
+// only highlights Trust and its 2 quits without waiting for Return.
+pub(super) fn confirm_trust(sess: &PtySession, asked: &olo_armada_proto::ApprovalBox, at: usize) -> Result<(), &'static str> {
+    let input = sess.input_screen().ok_or(UNCLEAR)?;
+    confirm(sess, input, at, |text| Some(text), |text| {
+        let trust = olo_agent_screen::parse_folder_trust_for(olo_agent_screen::Agent::Codex, text).ok_or(CHANGED)?;
+        if crate::harness::trust_box(&trust, text).command != asked.command {
+            return Err(CHANGED);
+        }
+        crate::harness::choices_shown(asked, text).ok_or(UNCLEAR)
+    })
 }

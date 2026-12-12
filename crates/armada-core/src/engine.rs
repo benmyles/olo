@@ -481,6 +481,7 @@ struct RunMarks {
     person_typed_at: Option<Instant>,
     codex_wait: codex_wait::WaitPicker,
     codex_question: Option<codex_choice::Standing>,
+    codex_approval: Option<String>,
     /// What the typed road typed, until it is taken or kept again.
     typed: Option<deliver::Typed>,
     /// How many lines the typed road has claimed this run ([`deliver::Typed`]): one that read
@@ -576,6 +577,7 @@ impl RunMarks {
             person_typed_at: None,
             codex_wait: codex_wait::WaitPicker::default(),
             codex_question: None,
+            codex_approval: None,
             typed: None,
             typings: 0,
             hook_silent: false,
@@ -2487,17 +2489,28 @@ impl ArmadaEngine {
                                     );
                                 }
                             } else if stored.manifest.cli.boxes_answered_from_screen() || (ask.is_some() && eng.box_still(&stored, &sess, box_, ask)) {
-                                let _ = sess.write_input(format!("{choice_idx}\r").into_bytes());
-                                let _ = eng.emit(
-                                    &stored.manifest.tree_id,
-                                    Some(&stored.agent_id),
-                                    Some(&stored.manifest.handle),
-                                    EventKind::ApprovalResolved,
-                                    format!("{} auto-approved once by deterministic manifest rule", stored.manifest.handle),
-                                    serde_json::json!({ "approval_id": box_.approval_id, "choice": choice_idx, "by": "policy_rule" }),
-                                    None,
-                                );
-                                next_state = AgentState::Working;
+                                if rule_left.get(&key) != Some(&box_.approval_id) {
+                                    if let Err(why) = eng.press_approval(&stored, &sess, box_, choice_idx) {
+                                        eng.auto_answer_stop(&key, &box_.approval_id, ask);
+                                        rule_left.insert(key.clone(), box_.approval_id.clone());
+                                        let _ = eng.emit(
+                                            &stored.manifest.tree_id, Some(&stored.agent_id), Some(&stored.manifest.handle), EventKind::DaemonNotice,
+                                            format!("An allow rule left {}'s box for a person. {why}", stored.manifest.handle),
+                                            serde_json::json!({ "approval_id": box_.approval_id, "allow_rule_left": true }), None,
+                                        );
+                                    } else {
+                                        let _ = eng.emit(
+                                            &stored.manifest.tree_id,
+                                            Some(&stored.agent_id),
+                                            Some(&stored.manifest.handle),
+                                            EventKind::ApprovalResolved,
+                                            format!("{} auto-approved once by deterministic manifest rule", stored.manifest.handle),
+                                            serde_json::json!({ "approval_id": box_.approval_id, "choice": choice_idx, "by": "policy_rule" }),
+                                            None,
+                                        );
+                                        next_state = AgentState::Working;
+                                    }
+                                }
                             } else if ask.is_none() && !auto_acts && rule_left.get(&key) != Some(&box_.approval_id) {
                                 rule_left.insert(key.clone(), box_.approval_id.clone());
                                 let _ = eng.emit(
@@ -2567,9 +2580,18 @@ impl ArmadaEngine {
                                             None
                                         }
                                         auto_answer::Look::Press(choice) if eng.box_still(&stored, &sess, box_, ask) => {
-                                            let _ = sess.write_input(format!("{choice}\r").into_bytes());
-                                            eng.auto_answer_pressed(&key, &box_.approval_id);
-                                            Some((choice, format!("{} auto-approved choice {choice} (Auto Approve)", stored.manifest.handle)))
+                                            if let Err(why) = eng.press_approval(&stored, &sess, box_, choice) {
+                                                eng.auto_answer_stop(&key, &box_.approval_id, ask);
+                                                let _ = eng.emit(
+                                                    &stored.manifest.tree_id, Some(&stored.agent_id), Some(&stored.manifest.handle), EventKind::DaemonNotice,
+                                                    format!("Auto Approve left {}'s box for a person. {why}", stored.manifest.handle),
+                                                    serde_json::json!({ "approval_id": box_.approval_id, "auto_approve_left": true }), None,
+                                                );
+                                                None
+                                            } else {
+                                                eng.auto_answer_pressed(&key, &box_.approval_id);
+                                                Some((choice, format!("{} auto-approved choice {choice} (Auto Approve)", stored.manifest.handle)))
+                                            }
                                         }
                                         // (Typed on a thread of its own, which tells its answer once
                                         // it is: the box stands meanwhile.)
@@ -7672,6 +7694,11 @@ impl ArmadaEngine {
         if choice.changes_mode && !allow_mode_change {
             return Err(("mode_change_requires_flag".into(), format!("choice `{}` changes permission mode; pass `--allow-mode-change` explicitly", choice.label)));
         }
+        // The Reason above a Codex command explains the request. It
+        // isn't an editor. Rejecting can open the next box immediately.
+        if ag.manifest.cli == CliKind::Codex && choice.is_reject && reason.is_some() {
+            return Err(("not_answered".into(), "This Codex box has no field for a reply. Reject without a reason, then tell the agent why with oa tell.".into()));
+        }
         // (Its box read again from its screen before any key, and before its countdown is
         // stopped: one answered, or another raised in its place, since its record was read is
         // never typed into. Keys are its only road for now: said so, ApprovalResolved's `road`.)
@@ -7694,7 +7721,7 @@ impl ArmadaEngine {
                 let at = box_.choices.iter().position(|c| c.index == choice_index).unwrap_or_default();
                 self.press_trust_choice(ag.manifest.cli, &sess, box_, at).map_err(|why| ("not_answered".to_owned(), why))?;
             } else {
-                let _ = sess.write_input(format!("{choice_index}\r").into_bytes());
+                self.press_approval(&ag, &sess, box_, choice_index).map_err(|why| ("not_answered".to_owned(), why.to_owned()))?;
             }
             if choice.is_reject
                 && let Some(ref why) = reason
@@ -7702,10 +7729,17 @@ impl ArmadaEngine {
                 std::thread::sleep(Duration::from_millis(80));
                 let _ = sess.write_input(format!("{why}\r").into_bytes());
             }
+        } else {
+            return Err(("not_answered".into(), "The terminal closed before it could take the answer. Check the current run.".into()));
         }
         let choice_label = choice.label.clone();
-        ag.state = AgentState::Working;
-        self.db.save_agent(&mut ag).map_err(dbe)?;
+        ag = self.db.update_agent_if(&tree_id, &handle, |current| {
+            if !matches!(&current.state, AgentState::WaitingApproval(b) if b.approval_id == approval_id) {
+                return false;
+            }
+            current.state = AgentState::Working;
+            true
+        }).map_err(dbe)?.0;
         let _ = self.db.record_audit(
             caller.user.as_ref(),
             "approve",
@@ -8989,6 +9023,13 @@ impl ArmadaEngine {
             self.set_trust(&key, TrustKey::Left);
             Err(why)
         };
+        if cli == CliKind::Codex {
+            if let Err(why) = codex_choice::confirm_trust(sess, box_, at) {
+                return left(why.into());
+            }
+            self.set_trust(&key, TrustKey::Returned { at: Instant::now() });
+            return Ok(());
+        }
         // (By its own choices at the foot of the screen, wherever its head is.)
         let mark = match mark_now() {
             Ok(mark) => mark,
@@ -21242,7 +21283,7 @@ exec cat > "$PWD/keys""#;
         for (n, (command, why)) in [("make deploy-one", "its Codex run took no hooks, so no box of it reports its words to Auto Approve: each is a person’s"), ("make deploy-two", "its box doesn’t show what its hook reported")].into_iter().enumerate() {
             if n == 1 {
                 // (Its run given Codex's hooks, and its hook heard from, of nothing of this box.)
-                eng.db.update_agent("site", "cx", |a| a.lineage.started_with = Some(olo_armada_proto::StartedWith { codex_hooks: true, ..Default::default() })).unwrap();
+                eng.db.update_agent("site", "cx", |a| a.lineage.started_with.as_mut().unwrap().codex_hooks = true).unwrap();
                 assert!(hooked(serde_json::json!({ "hook_event_name": "UserPromptSubmit", "prompt": "hi" })).ok);
             }
             show(&work, n, &codex_box(command));
@@ -21260,7 +21301,7 @@ exec cat > "$PWD/keys""#;
         // Its hook's request, shown: its rule's Yes, at once.
         assert!(hooked(serde_json::json!({ "hook_event_name": "PermissionRequest", "tool_name": "Bash", "tool_input": { "command": "make deploy-three" } })).ok);
         show(&work, 2, &codex_box("make deploy-three"));
-        until("its rule's Yes typed", 30, &|| keys() == "1\r");
+        until("its rule's Yes typed", 30, &|| keys() == "1");
         let pressed = events_of(&eng, EventKind::ApprovalResolved).into_iter().filter(|e| e.payload["by"] == "policy_rule").count();
         assert_eq!((pressed, left().len()), (1, 2));
         let _ = eng.handle(RpcEnvelope { id: 5, caller: CallerContext::operator(), request: Request::AgentStop { tree_id: "site".into(), handle: "cx".into(), tree_subtree: false } });

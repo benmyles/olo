@@ -92,6 +92,10 @@ while True:
     if mode == "hold-draft" and key == b"2":
         fcntl.ioctl(0, termios.TIOCNXCL)
     keys.write(key)
+    if mode == "approval":
+        mode = "prompt"
+        prompt()
+        continue
     if mode in ("confirm", "replace") and key == b"\x1b[B":
         menu = Path("menu").read_text().replace("› 1.", "  1.").replace("  2.", "› 2.")
         draw(menu if mode == "confirm" else menu.replace("Fullscreen", "Something else"))
@@ -151,6 +155,10 @@ struct CodexWaitPty {
 
 impl CodexWaitPty {
     fn new(cli: CliKind, auto_approve: bool, menu: &str, custom_keys: bool) -> Self {
+        Self::with_rule(cli, auto_approve, menu, custom_keys, false)
+    }
+
+    fn with_rule(cli: CliKind, auto_approve: bool, menu: &str, custom_keys: bool, rule: bool) -> Self {
         let id = new_id();
         let dir = TestDir(std::env::temp_dir().join(format!("ow{}", &id[id.len() - 6..])));
         let work = dir.join("work");
@@ -176,6 +184,9 @@ impl CodexWaitPty {
             manifest.effort = Some(Effort::XHigh);
         }
         manifest.policy.allow_token_pool = false;
+        if rule {
+            manifest.policy.auto_allow.push(olo_armada_proto::AllowRule { command_prefix: Some("make ".into()), ..Default::default() });
+        }
         manifest.policy.auto_approve = auto_approve;
         manifest.policy.auto_approve_after_secs = 1;
         let codex_home = dir.join("codex");
@@ -829,4 +840,63 @@ fn codex_declines_an_unproved_shortcut_even_if_the_keymap_file_was_removed() {
     assert!(!result.ok && result.error.is_some(), "{result:?}");
     assert!(matches!(rig.state(), AgentState::WaitingQuestion(q) if q.question_id == id));
     assert!(rig.all_queued_bytes().is_empty());
+}
+
+#[test]
+fn a_codex_approval_sends_only_its_shortcut_and_never_a_reason_into_the_next_prompt() {
+    let rig = CodexWaitPty::new(CliKind::Codex, false, &codex_box("make check"), false);
+    rig.draw("approval");
+    until("a command approval", HANG_GUARD_SECS, &|| matches!(rig.state(), AgentState::WaitingApproval(_)));
+    let AgentState::WaitingApproval(b) = rig.state() else { unreachable!() };
+    let approve = |reason| ask(&rig.eng, &person("dana"), Request::Approve {
+        tree_id: "site".into(), handle: "builder".into(), approval_id: b.approval_id.clone(),
+        choice_index: 3, reason, allow_mode_change: false,
+    });
+    let refused = approve(Some("Use the local copy.".into()));
+    assert!(!refused.ok && refused.error.is_some(), "{refused:?}");
+    assert!(matches!(rig.state(), AgentState::WaitingApproval(_)));
+    assert!(rig.all_queued_bytes().is_empty());
+    let result = approve(None);
+    assert!(result.ok, "{result:?}");
+    assert_eq!(rig.all_queued_bytes(), b"3");
+}
+
+#[test]
+fn codex_auto_approve_and_allow_rules_leave_an_unverified_choice_for_a_person_once() {
+    for auto in [true, false] {
+        for rebound in [true, false] {
+            let rig = CodexWaitPty::with_rule(CliKind::Codex, auto, &codex_box("make check"), rebound, !auto);
+            let eng = &rig.eng;
+            eng.hold_clock();
+            let hook = ask(eng, &agent_caller(eng, "site", "builder"), Request::AgentHook {
+                harness: CliKind::Codex,
+                report: serde_json::json!({"hook_event_name": "PermissionRequest", "tool_name": "Bash", "tool_input": {"command": "make check"}}),
+            });
+            assert!(hook.ok, "{hook:?}");
+            rig.draw("approval");
+            let raised = || events_of(eng, EventKind::ApprovalNeeded).len();
+            until("the approval was answered or raised", HANG_GUARD_SECS, &|| {
+                eng.turn_clock(250);
+                raised() != 0 || !rig.keys().is_empty()
+            });
+            rig.wait_for_redraw_check();
+            let keys = rig.all_queued_bytes();
+            if rebound {
+                assert!(keys.is_empty(), "auto {auto}, keys {keys:?}");
+                assert_eq!(raised(), 1);
+                let AgentState::WaitingApproval(b) = rig.state() else { panic!("{:?}", rig.state()) };
+                let manual = ask(eng, &person("dana"), Request::Approve {
+                    tree_id: "site".into(), handle: "builder".into(), approval_id: b.approval_id,
+                    choice_index: 1, reason: None, allow_mode_change: false,
+                });
+                assert!(!manual.ok && manual.error.is_some(), "{manual:?}");
+                assert!(rig.all_queued_bytes().is_empty());
+                assert_eq!(raised(), 1);
+                assert!(events_of(eng, EventKind::ApprovalResolved).is_empty());
+            } else {
+                assert_eq!(keys, b"1", "auto {auto}");
+                assert_eq!(events_of(eng, EventKind::ApprovalResolved).len(), 1);
+            }
+        }
+    }
 }
