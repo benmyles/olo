@@ -8805,6 +8805,7 @@ dependencies = [
  "smallvec",
  "symphonia",
  "tar",
+ "tempfile",
  "tracing",
  "ttf-parser",
  "zip",

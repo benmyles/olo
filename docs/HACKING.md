@@ -7732,6 +7732,13 @@ volumes; "clipped" where a stream louder than its samples' room goes
 to a card with its own volume). That is how a sound of a set loudness
 (the start-up chime) is tested.
 
+The stand-in accepts any cookie length. PipeWire rejects an empty
+cookie, which used to silence previews and the start-up sound on a
+new account. Preview sends the 256 bytes from the PulseAudio cookie
+file, or 256 zeros if the file is missing, unreadable or the wrong
+size. The Preview audio test reads the AUTH packet on a private
+socket pair.
+
 **A computer with no GPU draws in software by itself** (2026-11-26):
 where `/dev/dri` has no render node (a server), a headless app_server
 takes Mesa's software EGL device unasked and says so ("no GPU render
