@@ -170,7 +170,9 @@ struct DiskUsage {
     scan: Option<Scan>,
     /// The folder shown.
     folder: NodeId,
-    selected: Option<NodeId>,
+    /// The items chosen in the list (or the ring clicked), in the list's
+    /// order: what the Item menu, its keys and the row menu act on.
+    selected: Vec<NodeId>,
     list: ListModel,
     /// The list's rows: (folder, tree generation, sort) they were made for.
     rows: (NodeId, u64, Option<(usize, bool)>, Vec<NodeId>),
@@ -181,7 +183,7 @@ struct DiskUsage {
     total: u64,
     collected: Vec<NodeId>,
     /// Being dragged towards the Collector, and where the pointer is.
-    drag: Option<NodeId>,
+    drag: Vec<NodeId>,
     drag_at: Point<Pixels>,
     /// Where the Collector's well was drawn last (a drop's target), and
     /// where the pointer is in it.
@@ -189,7 +191,7 @@ struct DiskUsage {
     well_at: Option<Point<Pixels>>,
     pointer: Pointer,
     /// A slice right-clicked, for its menu.
-    context: Option<NodeId>,
+    context: Option<Vec<NodeId>>,
     /// Moving to the Trash or deleting: what's said meanwhile, and the
     /// flag that stops it.
     busy: Option<(String, Arc<AtomicBool>)>,
@@ -323,14 +325,14 @@ impl DiskUsage {
             volumes_scroll: ScrollHandle::new(),
             scan: None,
             folder: ROOT,
-            selected: None,
-            list: ListModel::new(false),
+            selected: Vec::new(),
+            list: ListModel::new(true),
             rows: (ROOT, u64::MAX, None, Vec::new()),
             slices: Arc::default(),
             shown: Vec::new(),
             total: 1,
             collected: Vec::new(),
-            drag: None,
+            drag: Vec::new(),
             drag_at: Point::default(),
             collector: None,
             well_at: None,
@@ -362,11 +364,12 @@ impl DiskUsage {
             to.send(Msg::Tick);
         }));
         self.folder = ROOT;
-        self.selected = None;
+        self.selected.clear();
         self.collected.clear();
         // (Its steps name the last scan's items.)
         self.history.clear();
-        *self.list.state_mut() = Default::default();
+        // (Several may still be chosen in the next scan's list.)
+        *self.list.state_mut() = olo_kit_base::list::ListState { multiple: true, ..Default::default() };
         self.rows = (ROOT, u64::MAX, None, Vec::new());
         // (By the folder's name, as the pop-up and the rings' middle say
         // it: "~" for the home folder, and a whole build path cut off at
@@ -398,7 +401,7 @@ impl DiskUsage {
         if t.nodes[id as usize].dir && !t.nodes[id as usize].gone {
             drop(t);
             self.folder = id;
-            self.selected = None;
+            self.selected.clear();
             self.list.state_mut().selected.clear();
         }
     }
@@ -410,7 +413,7 @@ impl DiskUsage {
         }
         let from = self.folder;
         self.folder = scan.tree.read().unwrap().nodes[from as usize].parent;
-        self.selected = Some(from);
+        self.selected = vec![from];
         self.list.state_mut().selected.clear();
     }
 
@@ -570,8 +573,10 @@ impl DiskUsage {
             self.collected.retain(|&c| c != id);
             return cx.invalidate();
         }
-        // Item commands act on the slice right-clicked, else the selection.
-        let target = self.context.take().or(self.selected);
+        // Item commands act on what was right-clicked (the whole selection
+        // where it was one of several), else the selection.
+        let targets: Vec<NodeId> = self.context.take().unwrap_or_else(|| self.selected.clone()).into_iter().filter(|&i| i != ROOT).collect();
+        let target = (targets.len() == 1).then(|| targets[0]);
         match command {
             "scan-home" => self.start_scan(home(), cx),
             "undo" => self.undo_redo(false, cx),
@@ -606,28 +611,22 @@ impl DiskUsage {
                 }
             }
             tracker::COMMAND => {
-                if let Some(id) = target {
+                for &id in &targets {
                     self.show_in_tracker(id);
                 }
             }
             "collect" => {
-                if let Some(id) = target {
+                for &id in &targets {
                     self.collect(id);
                 }
             }
-            "trash" => {
-                if let Some(id) = target.filter(|&i| i != ROOT) {
-                    self.remove(vec![id], true, cx);
-                }
-            }
-            "delete" => {
-                if let Some(id) = target.filter(|&i| i != ROOT) {
-                    self.confirm_delete(vec![id], cx);
-                }
-            }
+            "trash" => self.remove(targets, true, cx),
+            "delete" => self.confirm_delete(targets, cx),
+            // One path a line.
             "copy-path" => {
-                if let Some((path, ..)) = target.and_then(|id| self.item(id)) {
-                    clipboard::write(ClipboardItem::new_string(path.display().to_string()));
+                let paths: Vec<String> = targets.iter().filter_map(|&id| self.item(id)).map(|(path, ..)| path.display().to_string()).collect();
+                if !paths.is_empty() {
+                    clipboard::write(ClipboardItem::new_string(paths.join("\n")));
                 }
             }
             "collector-trash" => self.remove(self.collected.clone(), true, cx),
@@ -644,22 +643,27 @@ impl DiskUsage {
         cx.invalidate();
     }
 
-    fn item_menu(&self, id: NodeId) -> Menu {
-        let (dir, collected) = match self.item(id) {
-            Some((_, dir, ..)) => (dir, self.collected.contains(&id)),
-            None => (false, false),
-        };
+    /// The menu of a secondary click on `ids` (one item, or several chosen
+    /// together: Open is for one, the rest act on them all).
+    fn item_menu(&self, ids: &[NodeId]) -> Menu {
+        let ids: Vec<NodeId> = ids.iter().copied().filter(|&i| i != ROOT).collect();
+        let one = (ids.len() == 1).then(|| ids[0]);
+        let dir = one.and_then(|id| self.item(id)).is_some_and(|(_, dir, ..)| dir);
+        let collectable = ids.iter().any(|id| !self.collected.contains(id));
+        let idle = !ids.is_empty() && self.busy.is_none();
+        let several = ids.len() > 1;
         Menu::new("")
             .item(if dir { "Open Folder" } else { "Open" }, "open-item")
+            .enabled(one.is_some())
             .item(tracker::LABEL, tracker::COMMAND)
-            .item("Copy Path", "copy-path")
+            .item(if several { "Copy Paths" } else { "Copy Path" }, "copy-path")
             .separator()
             .item("Add to Collector", "collect")
-            .enabled(!collected && id != ROOT)
+            .enabled(collectable)
             .item("Move to Trash", "trash")
-            .enabled(id != ROOT && self.busy.is_none())
+            .enabled(idle)
             .item("Delete…", "delete")
-            .enabled(id != ROOT && self.busy.is_none())
+            .enabled(idle)
     }
 
     fn menus(&self) -> Vec<Menu> {
@@ -669,7 +673,9 @@ impl DiskUsage {
         for v in self.volumes.iter().flatten() {
             volumes = volumes.item(v.name.clone(), format!("scan:{}", v.mount.display()));
         }
-        let item = self.selected.is_some_and(|s| s != ROOT);
+        let several = self.selected.len() > 1;
+        let item = self.selected.iter().any(|&s| s != ROOT);
+        let one = item && !several;
         let busy = self.busy.is_some();
         let any = !self.collected.is_empty();
         vec![
@@ -692,10 +698,10 @@ impl DiskUsage {
             Menu::new("Go").item("Enclosing Folder", "up").enabled(scanned && self.folder != ROOT).item("Volumes", "volumes").enabled(scanned),
             Menu::new("Item")
                 .item("Open", "open-item")
-                .enabled(item)
+                .enabled(one)
                 .item(tracker::LABEL, tracker::COMMAND)
                 .enabled(item)
-                .item("Copy Path", "copy-path")
+                .item(if several { "Copy Paths" } else { "Copy Path" }, "copy-path")
                 .enabled(item)
                 .separator()
                 .item("Add to Collector", "collect")
@@ -972,11 +978,13 @@ impl DiskUsage {
         // The name takes what the others leave (inside the list's border and
         // scroll bar), the last filling to the edge.
         let columns = list_columns(list_w - 2.0 - SCROLL_BAR);
-        let want: Vec<usize> = self.selected.and_then(|s| rows.iter().position(|&r| r == s)).into_iter().collect();
+        // (Chosen by item, as rows move when something is trashed; one
+        // only in the list is a ring's click's.)
+        let want: std::collections::BTreeSet<usize> = self.selected.iter().filter_map(|s| rows.iter().position(|r| r == s)).collect();
         {
             let mut state = self.list.state_mut();
-            if state.selected.iter().copied().collect::<Vec<_>>() != want {
-                state.selected = want.into_iter().collect();
+            if state.selected != want {
+                state.selected = want;
             }
         }
         // Each row's bar in its slice's colour, tying the list to the
@@ -1033,7 +1041,14 @@ impl DiskUsage {
         let hovered = self.pointer.at.and_then(|pos| self.hit(pos)).map(|i| self.slices[i].node);
         let (line1, line2) = if let Some((what, _)) = &self.busy {
             (what.clone(), String::new())
-        } else if let Some(id) = hovered.or(self.selected) {
+        } else if hovered.is_none() && self.selected.len() > 1 {
+            // (Several chosen: what they add up to, in the one's words.)
+            let t = tree.read().unwrap();
+            let size: u64 = self.selected.iter().map(|&i| t.nodes[i as usize].size).sum();
+            let share = size as f64 / total as f64 * 100.0;
+            let what = olo_kit::words::count(self.selected.len() as u64, "1 item", "{n} items");
+            (olo_kit::tr!("{} — {} ({}% of this folder){}{}", what, format_size(size), format!("{:.1}", share), "", ""), display_path(&t.path(self.folder)))
+        } else if let Some(id) = hovered.or(self.selected.first().copied()) {
             let t = tree.read().unwrap();
             let n = &t.nodes[id as usize];
             let share = n.size as f64 / total as f64 * 100.0;
@@ -1095,7 +1110,7 @@ impl DiskUsage {
         // (The middle's words set by the rings, not level with the list's
         // rows beside them: "2.5 MB" a few points off a row was chance.)
         olo_kit::review::own_grid(gx, b);
-        let (slices, folder, selected) = (&self.slices, self.folder, self.selected);
+        let (slices, folder, selected) = (&self.slices, self.folder, &self.selected);
         let p = theme::palette();
         let hover = self.pointer.at.and_then(|pos| chart::hit(slices, &g, pos));
         let on_hub = self.pointer.at.is_some_and(|pos| g.at(pos).is_some_and(|(ring, _)| ring == 0));
@@ -1142,7 +1157,7 @@ impl DiskUsage {
                         bounds: at,
                         enabled: true,
                         clickable: true,
-                        selected: Some(selected == Some(s.node)),
+                        selected: Some(selected.contains(&s.node)),
                         ..Default::default()
                     },
                 );
@@ -1166,7 +1181,7 @@ impl DiskUsage {
             && f32::from(e.position.x - from.x).hypot(f32::from(e.position.y - from.y)) > 3.0
         {
             self.pointer.pressed = None;
-            self.drag = Some(node);
+            self.drag = vec![node];
             self.drag_at = e.position;
             cx.invalidate();
         }
@@ -1181,10 +1196,13 @@ impl DiskUsage {
             MouseButton::Left => self.pointer.pressed = Some((e.position, hit)),
             MouseButton::Right => {
                 let Some(id) = hit else { return };
-                self.context = Some(id);
-                self.selected = Some(id);
+                // (On one of several chosen: for them all, as in Tracker.)
+                if !self.selected.contains(&id) {
+                    self.selected = vec![id];
+                }
+                self.context = Some(self.selected.clone());
                 let chose = cx.msg_with(|command: &str| Msg::Command(command.to_owned()));
-                menu::context_menu(cx, self.item_menu(id), e.position, chose);
+                menu::context_menu(cx, self.item_menu(&self.selected), e.position, chose);
                 cx.invalidate();
             }
             _ => {}
@@ -1198,7 +1216,7 @@ impl DiskUsage {
         let on_hub = CHART.with(|c| c.get()).is_some_and(|g| g.at(e.position).is_some_and(|(r, _)| r == 0));
         match hit.filter(|h| Some(*h) == pressed) {
             Some(id) => {
-                self.selected = Some(id);
+                self.selected = vec![id];
                 self.enter(id, cx);
             }
             None if on_hub => self.up(cx),
@@ -1245,7 +1263,7 @@ impl DiskUsage {
             None => olo_kit::words::tr("Collector: drag files and folders here").to_owned(),
         };
         let p = theme::palette();
-        let target = self.drag.is_some() && b.contains(&self.drag_at);
+        let target = !self.drag.is_empty() && b.contains(&self.drag_at);
         let fill = if target { mix(p.document_background, p.list_selected_background, 0.25) } else { p.document_background };
         style::fill_rect(g, style::inset(g, b, 2.0), style::c(fill));
         style::sunken(g, b, &p, target);
@@ -1401,10 +1419,15 @@ impl DiskUsage {
 
     /// What's dragged, by the pointer.
     fn paint_drag(&self, g: &mut Painter) {
-        let Some((_, dir, name, size)) = self.drag.and_then(|id| self.item(id)) else { return };
+        let items: Vec<(PathBuf, bool, String, u64)> = self.drag.iter().filter_map(|&id| self.item(id)).collect();
+        let Some((_, dir, name, _)) = items.first().cloned() else { return };
+        let size: u64 = items.iter().map(|i| i.3).sum();
         let p = theme::palette();
         let pos = self.drag_at;
-        let text = format!("{name}  {}", format_size(size));
+        let text = match items.len() {
+            1 => format!("{name}  {}", format_size(size)),
+            n => format!("{}  {}", olo_kit::words::count(n as u64, "1 item", "{n} items"), format_size(size)),
+        };
         let font = style::ui_font(FontWeight::NORMAL);
         let w = f32::from(style::text_width(text.clone(), style::PLAIN_SIZE, font.clone())) + 30.0;
         let r = style::snap(g, Bounds { origin: point(pos.x + px(12.0), pos.y + px(6.0)), size: size_of(w, CHIP_HEIGHT + 2.0) });
@@ -1455,9 +1478,7 @@ impl View for DiskUsage {
                     }
                 }
                 self.collected.retain(|c| !gone.contains(c));
-                if self.selected.is_some_and(|s| gone.contains(&s)) {
-                    self.selected = None;
-                }
+                self.selected.retain(|s| !gone.contains(s));
                 self.say_failed("removed", &failed, cx);
                 self.read_volumes(cx);
             }
@@ -1488,8 +1509,9 @@ impl View for DiskUsage {
             Msg::Delete(items) => self.remove(items, false, cx),
             Msg::Command(command) => return self.do_command(&command, cx),
             Msg::Selected => {
-                let row = self.list.state().single();
-                self.selected = row.and_then(|r| self.rows.3.get(r).copied());
+                // (In the list's order, whatever order they were chosen in.)
+                let rows = &self.rows.3;
+                self.selected = self.list.state().selected.iter().filter_map(|&r| rows.get(r).copied()).collect();
             }
             Msg::Open(row) => {
                 if let Some(&id) = self.rows.3.get(row) {
@@ -1498,14 +1520,17 @@ impl View for DiskUsage {
             }
             Msg::Context(row, at) => {
                 let Some(&id) = self.rows.3.get(row) else { return };
-                self.selected = Some(id);
-                self.context = Some(id);
+                if !self.selected.contains(&id) {
+                    self.selected = vec![id];
+                }
+                self.context = Some(self.selected.clone());
                 let chose = cx.msg_with(|command: &str| Msg::Command(command.to_owned()));
-                menu::context_menu(cx, self.item_menu(id), at, chose);
+                menu::context_menu(cx, self.item_menu(&self.selected), at, chose);
             }
             Msg::Drag(row) => {
                 if let Some(&id) = self.rows.3.get(row) {
-                    self.drag = Some(id);
+                    // (A chosen row takes the others chosen with it.)
+                    self.drag = if self.selected.contains(&id) { self.selected.clone() } else { vec![id] };
                     self.drag_at = cx.mouse_position();
                 }
             }
@@ -1535,7 +1560,7 @@ impl View for DiskUsage {
         let mut root = div().size_full().flex().flex_col().child(bar).child(div().flex_1().min_h_0().p(px(m::WINDOW_INSET)).child(content));
         // While something is dragged: its name follows the pointer, and
         // letting go over the Collector collects it.
-        if self.drag.is_some() {
+        if !self.drag.is_empty() {
             let chip = cx.canvas(|d: &DiskUsage, g, _| d.paint_drag(g)).absolute().left(px(0.0)).top(px(0.0)).size_full();
             root = root
                 .relative()
@@ -1545,10 +1570,11 @@ impl View for DiskUsage {
                     cx.invalidate();
                 }))
                 .on_window_mouse_up(cx.listener(|d: &mut Self, e: &MouseUpEvent, cx| {
-                    if let Some(id) = d.drag.take()
-                        && d.collector.is_some_and(|b| b.contains(&e.position))
-                    {
-                        d.collect(id);
+                    let dragged = std::mem::take(&mut d.drag);
+                    if d.collector.is_some_and(|b| b.contains(&e.position)) {
+                        for id in dragged {
+                            d.collect(id);
+                        }
                     }
                     cx.invalidate();
                 }));

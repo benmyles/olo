@@ -24344,7 +24344,18 @@ outwards, lighter, files greyer) beside a list of the folder by size
 whose bars wear the slices' colours, and DaisyDisk's Collector along the
 bottom: drag rows or slices into it (or ⌘D, Item ▸ Add to Collector),
 then Move to Trash or Delete… (confirmed) all at once. Click a slice to
-go into it, the middle (or Up, ⌘↑, Backspace) to go back up. The window's
+go into it, the middle (or Up, ⌘↑, Backspace) to go back up.
+Several items are chosen together in the list as in any list of the kit
+(`ListModel::new(true)`: ⌘-click, ⇧-click, ⇧ with the arrows, ⌘A), kept
+as `DiskUsage::selected`, the list's order. The Item menu, its keys and
+a right click on one of them act on all of them: Add to Collector,
+Move to Trash, Delete… (one alert with the count and the total size),
+Open in Tracker (each), Copy Paths (one a line); Open is for one. A
+right click on a row not chosen acts on it alone and chooses it. The
+status line gives the count and what they add up to, their slices are
+lightened in the rings, and dragging one of them to the Collector takes
+them all. (`start_scan` keeps `multiple` when it resets the list's
+state: `Default::default()` made every later scan's list single.) The window's
 title names the folder scanned, Home for the home folder ("DiskUsage:
 Home", `folder_title`), where it said its whole path. On Olo's own
 kit (olo-kit): one view on its window's looper, told by the scan

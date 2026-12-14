@@ -139,12 +139,12 @@ fn lighter(color: Hsla) -> Hsla {
 /// `hover` lighter. Each slice is one sector drawn on the GPU (no path to
 /// tessellate or rasterise); the slices are one layer and the lines over
 /// them another, so the scene orders two things, not hundreds.
-pub fn paint(gx: &mut Painter, g: &Geometry, slices: &[Slice], hover: Option<usize>, selected: Option<NodeId>, line: Hsla) {
+pub fn paint(gx: &mut Painter, g: &Geometry, slices: &[Slice], hover: Option<usize>, selected: &[NodeId], line: Hsla) {
     let reach = px(g.inner(RINGS) + g.ring + 1.0);
     let bounds = Bounds::from_corners(point(g.center.x - reach, g.center.y - reach), point(g.center.x + reach, g.center.y + reach));
     gx.paint_layer(bounds, |gx| {
         for (i, s) in slices.iter().enumerate() {
-            let color = if Some(i) == hover || Some(s.node) == selected { lighter(s.color) } else { s.color };
+            let color = if Some(i) == hover || selected.contains(&s.node) { lighter(s.color) } else { s.color };
             let r0 = g.inner(s.ring);
             gx.paint_sector(g.center, px(r0), px(r0 + g.ring), s.start, s.end - s.start, color);
         }
