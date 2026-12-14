@@ -803,6 +803,8 @@ impl Panel {
                 settings.tiling.layout = from.tiling.layout;
                 settings.tiling.floating_apps = from.tiling.floating_apps.clone();
                 settings.tiling.new_window_place = Some(from.tiling.new_window_place());
+                // (Said either way: a None would leave the server's.)
+                settings.tiling.stack_all = Some(from.tiling.stack_all.unwrap_or(false));
             }
             Panel::Touchpad => {
                 settings.touchpad = from.touchpad.clone();

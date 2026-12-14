@@ -401,6 +401,7 @@ impl Prefs {
                 // And mice's natural scrolling, as it was in effect (the
                 // touchpad's, when the settings didn't have it).
                 s.touchpad.mouse_natural_scroll = Some(s.touchpad.mouse_natural());
+                s.tiling.stack_all.get_or_insert(false);
                 // The first copy is also what Revert goes back to.
                 if self.settings.is_none() {
                     for w in &self.windows {

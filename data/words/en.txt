@@ -2753,6 +2753,7 @@ Saving which Chrome to start…
 Setting up the Vault service…
 Share For
 Share with project’s agents
+Stack every window on a display into one frame
 The Vault service and its passwords and keys stay on this host.
 The power modes can't set the fans
 The provider account selection will be cleared.

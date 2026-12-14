@@ -1617,6 +1617,12 @@ pub struct TilingSettings {
     /// A window dragged by its tab snaps into the places shown while it's
     /// dragged (app_server's `shell::snap`; Preferences ▸ Windows).
     pub snap: bool,
+    /// Every window on a display stacks into one frame, a tab each,
+    /// whatever its app (app_server's `groups`; Preferences ▸ Windows).
+    /// A window taken out of its stack by hand stays out. `None` (and a
+    /// client that predates it) is off; app_server keeps the server's
+    /// value when a client leaves it out.
+    pub stack_all: Option<bool>,
     /// Preferences ▸ Windows ▸ New Windows in Standard Mode. Also applies
     /// to floating windows. When an older client omits this field,
     /// app_server keeps the current setting.
@@ -1654,6 +1660,7 @@ impl Default for TilingSettings {
             auto: Vec::new(),
             snap: true,
             new_window_place: Some(NewWindowPlace::Cascade),
+            stack_all: None,
         }
     }
 }

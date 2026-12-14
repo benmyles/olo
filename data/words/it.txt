@@ -3011,6 +3011,9 @@ Limita i dati non ancora scritti in memoria
 Caps Lock is another Control key
 Usa Blocco maiuscole come secondo tasto Control
 
+Stack every window on a display into one frame
+Impila tutte le finestre di uno schermo in un’unica cornice
+
 Capture Client Requests Again
 Cattura di nuovo le richieste dei client
 

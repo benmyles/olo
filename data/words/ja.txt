@@ -2995,6 +2995,9 @@ Cap unwritten data in memory
 Caps Lock is another Control key
 Caps Lockをもう1つのControlキーにする
 
+Stack every window on a display into one frame
+ディスプレイのすべてのウインドウを1つの枠に重ねる
+
 Capture Client Requests Again
 クライアントの要求を再度記録
 

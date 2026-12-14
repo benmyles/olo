@@ -37,6 +37,8 @@ thread_local! {
         d.keyboard.drag_windows = Some(olo_protocol::DragKey::Off);
         // The same for mice's natural scrolling: Reset turns it off.
         d.touchpad.mouse_natural_scroll = Some(false);
+        // The same for stacking every window: Reset turns it off.
+        d.tiling.stack_all = Some(false);
         let json = rounded(&d);
         (Rc::new(d), Rc::new(json))
     };

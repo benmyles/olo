@@ -3011,6 +3011,9 @@ Plafonner les données non écrites en mémoire
 Caps Lock is another Control key
 Utiliser Verr. Maj comme touche Contrôle
 
+Stack every window on a display into one frame
+Empiler toutes les fenêtres d’un écran dans un seul cadre
+
 Capture Client Requests Again
 Capturer à nouveau les requêtes des clients
 

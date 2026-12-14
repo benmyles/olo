@@ -83,6 +83,10 @@ pub enum GroupKey {
 }
 
 static NEXT_GROUP: AtomicU64 = AtomicU64::new(1);
+
+/// The group every window is in when they all stack together
+/// (`TilingSettings::stack_all`): an id `new_group_id` never gives.
+pub const STACK_ALL: u64 = u64::MAX;
 static NEXT_TAB: AtomicU64 = AtomicU64::new(1);
 
 /// A number for a group, never given before (a hand-made group's id, an
@@ -471,6 +475,12 @@ impl<BackendData: Backend> AnvilState<BackendData> {
     }
 
     /// Whether `app_id`'s windows are grouped (the default).
+    /// Every window stacks with the others on its display
+    /// (`TilingSettings::stack_all`).
+    pub fn stacks_all(&self) -> bool {
+        self.settings.tiling.stack_all == Some(true)
+    }
+
     pub fn groups_app(&self, app_id: &str) -> bool {
         !app_id.is_empty() && !self.settings.tiling.ungrouped_apps.iter().any(|a| a == app_id)
     }
@@ -525,6 +535,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         let app = w.app_id();
         let key = match grouping {
             Grouping::With(k) => k.clone(),
+            Grouping::Auto if self.stacks_all() => GroupKey::Id(STACK_ALL),
             Grouping::Auto if !app.is_empty() && (self.groups_app(&app) || self.in_focus_mode(w)) => GroupKey::App(app),
             _ => return None,
         };
@@ -550,6 +561,10 @@ impl<BackendData: Backend> AnvilState<BackendData> {
     pub(super) fn group_key_in(&self, w: &WindowElement, focus: impl FnOnce() -> bool) -> Option<GroupKey> {
         let grouping = w.meta().grouping.borrow().clone();
         match grouping {
+            // Every window in one stack (Preferences ▸ Windows): one key
+            // for all, each display's windows a group of their own
+            // (`current_groups`), as an app's are.
+            Grouping::Auto if self.stacks_all() => Some(GroupKey::Id(STACK_ALL)),
             Grouping::Auto if focus() && !w.app_id().is_empty() => Some(GroupKey::App(w.app_id())),
             Grouping::Auto => {
                 let app = w.app_id();
@@ -966,7 +981,10 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             }
         };
         let app = w.app_id();
-        *w.meta().grouping.borrow_mut() = if key == GroupKey::App(app.clone()) && self.groups_app(&app) { Grouping::Auto } else { Grouping::With(key) };
+        // (Put back in the stack of every window: in it as the others are,
+        // so it leaves with them when stacking everything is turned off.)
+        let auto = (key == GroupKey::App(app.clone()) && self.groups_app(&app)) || key == GroupKey::Id(STACK_ALL);
+        *w.meta().grouping.borrow_mut() = if auto { Grouping::Auto } else { Grouping::With(key) };
         w.meta().put_with.set(Some(target.id()));
         let mut tabs = in_tab_order(if mates.is_empty() { std::slice::from_ref(target) } else { &mates });
         tabs.insert(index.unwrap_or(tabs.len()).min(tabs.len()), w.clone());
