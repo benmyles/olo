@@ -17,6 +17,111 @@ pub struct Mods {
     pub shift: bool,
 }
 
+/// What is chosen in a list, by the rows' keys (a path, a pid, a message
+/// id) instead of their places: rows move when something is added,
+/// sorted or taken away, and what was chosen stays chosen. An app keeps
+/// one beside its [`ListState`]: [`read`](Self::read) after the list
+/// changed the selection, [`write`](Self::write) when the app shows
+/// rows (what was chosen and is no longer a row is left out of the
+/// list, and stays here until the app says it is gone). Its commands act
+/// on [`keys`](Self::keys), in the order the rows are in, and a secondary
+/// click on a row goes through [`for_context`](Self::for_context): on one
+/// of several chosen it is all of them, as in Tracker; on any other, that
+/// row alone.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Chosen<K> {
+    keys: Vec<K>,
+    anchor: Option<K>,
+    cursor: Option<K>,
+    roving: bool,
+}
+
+impl<K> Default for Chosen<K> {
+    fn default() -> Self {
+        Chosen { keys: Vec::new(), anchor: None, cursor: None, roving: false }
+    }
+}
+
+impl<K: Clone + Eq + std::hash::Hash> Chosen<K> {
+    /// `key` alone.
+    pub fn one(key: K) -> Self {
+        Chosen { keys: vec![key.clone()], anchor: Some(key.clone()), cursor: Some(key), roving: false }
+    }
+
+    /// Those chosen, in the order the rows were in when they were read.
+    pub fn keys(&self) -> &[K] {
+        &self.keys
+    }
+
+    pub fn contains(&self, key: &K) -> bool {
+        self.keys.contains(key)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.keys.is_empty()
+    }
+
+    pub fn len(&self) -> usize {
+        self.keys.len()
+    }
+
+    /// The first of those chosen (what an action for one item takes).
+    pub fn first(&self) -> Option<&K> {
+        self.keys.first()
+    }
+
+    pub fn clear(&mut self) {
+        *self = Chosen::default();
+    }
+
+    /// Lets go of what `keep` refuses (items that were removed).
+    pub fn retain(&mut self, keep: impl Fn(&K) -> bool) {
+        self.keys.retain(&keep);
+        self.anchor.take_if(|k| !keep(k));
+        self.cursor.take_if(|k| !keep(k));
+    }
+
+    /// What a secondary click on the row with `key` acts on: those chosen
+    /// where it is one of them, else it alone, now the one chosen.
+    pub fn for_context(&mut self, key: K) -> Vec<K> {
+        if !self.contains(&key) {
+            *self = Chosen::one(key);
+        }
+        self.keys.clone()
+    }
+
+    /// Takes what the list `state` selects over `rows` (the rows as the
+    /// list was shown).
+    pub fn read(&mut self, rows: &[K], state: &ListState) {
+        let at = |i: usize| rows.get(i).cloned();
+        self.keys = state.selected.iter().filter_map(|&i| at(i)).collect();
+        self.anchor = state.anchor.and_then(at);
+        self.cursor = state.cursor.and_then(at);
+        self.roving = state.roving;
+    }
+
+    /// Puts what is chosen on the list `state` over `rows`, leaving its
+    /// sort and `multiple` as they are; whether anything changed (so an
+    /// app can say it shows something else).
+    pub fn write(&self, rows: &[K], state: &mut ListState) -> bool {
+        if self.keys.is_empty() && state.selected.is_empty() {
+            return false;
+        }
+        let places: std::collections::HashMap<&K, usize> = rows.iter().enumerate().map(|(i, k)| (k, i)).collect();
+        let place = |k: &Option<K>| k.as_ref().and_then(|k| places.get(k).copied());
+        let selected: BTreeSet<usize> = self.keys.iter().filter_map(|k| places.get(k).copied()).collect();
+        let (anchor, cursor) = (place(&self.anchor), place(&self.cursor));
+        let changed = state.selected != selected || state.anchor != anchor || state.cursor != cursor || state.roving != self.roving;
+        if changed {
+            state.selected = selected;
+            state.anchor = anchor;
+            state.cursor = cursor;
+            state.roving = self.roving;
+        }
+        changed
+    }
+}
+
 /// Selection and sort state the app keeps for a list (or a grid of
 /// icons: rows are items in their order). Its methods are the selection
 /// every file manager has: [`click`](Self::click),
@@ -248,7 +353,7 @@ pub const TYPE_SELECT_PAUSE: f64 = 0.9;
 
 #[cfg(test)]
 mod tests {
-    use super::{ListState, Mods, type_match};
+    use super::{Chosen, ListState, Mods, type_match};
     use std::collections::BTreeSet;
 
     fn list(selected: &[usize]) -> ListState {
@@ -346,6 +451,29 @@ mod tests {
         one.select(1);
         one.move_cursor(3);
         assert_eq!(one.selected, set(&[3]));
+    }
+
+    /// What was chosen stays chosen as rows move or go, and a secondary
+    /// click acts on the set only when it lands in it.
+    #[test]
+    fn chosen_by_key() {
+        let mut state = ListState { multiple: true, ..Default::default() };
+        let mut chosen = Chosen::default();
+        let rows = vec![10u32, 11, 12, 13, 14];
+        state.select(1);
+        state.move_to(3, true);
+        chosen.read(&rows, &state);
+        assert_eq!(chosen.keys(), &[11, 12, 13]);
+        // Sorted the other way, with one gone: the same items, new places.
+        let moved = vec![14u32, 13, 12, 10];
+        assert!(chosen.write(&moved, &mut state));
+        assert_eq!(state.selected, set(&[1, 2]));
+        assert!(!chosen.write(&moved, &mut state));
+        // Right click on one of them: all; on another: it alone.
+        assert_eq!(chosen.for_context(12), vec![11, 12, 13]);
+        assert_eq!(chosen.for_context(14), vec![14]);
+        chosen.retain(|k| *k != 14);
+        assert!(chosen.is_empty());
     }
 
     #[test]

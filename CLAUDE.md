@@ -348,6 +348,19 @@ are universal and non-negotiable:
   consistent experience.
 - **Build on the shared kit.** If an app needs a widget or behaviour another
   app could use, add it to `crates/kit` and document it in HACKING.md.
+- **Lists choose several at once, by default.** A list of things the person
+  acts on (files, processes, jobs, messages, logs, volumes) is
+  `ListModel::items()`: ⌘-click, ⇧-click, ⇧ with the arrows and ⌘A choose
+  several, and every command, menu, key and drag on it acts on all of them.
+  Only a list that picks one of several options (a theme, a default
+  program, a network) is `ListModel::picker()`, with a line saying why.
+  What is chosen is kept by item with `olo_kit_base::list::Chosen`, never
+  by row index, and a secondary click on one of several chosen acts on
+  them all. Never act on `ListState::single()` in an items list: it is the
+  lowest row, so the command reaches one of several rows the person sees
+  chosen. Where you add or change an app's list, make it multi this way in
+  the same change, and say in the READY report what you left single and
+  why (HACKING.md, `ColumnListView`).
 - **GPUI is gone, for good.** Olo's kits (`crates/interface`,
   `crates/kit`) are its own. Never add GPUI back, as a dependency or as
   code, and never compare Olo's performance with it or with the build

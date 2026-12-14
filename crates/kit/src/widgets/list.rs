@@ -228,6 +228,10 @@ enum Drag {
 
 struct Model {
     state: ListState,
+    /// Whether more than one row may be selected: the list's own setting,
+    /// put back on `state` whenever the app has changed it
+    /// ([`ListModel::state_mut`]), so a reset can't turn it off.
+    multiple: bool,
     scroll: ScrollHandle,
     focus: FocusHandle,
     /// The widths the person dragged columns to, by their titles (a
@@ -271,16 +275,57 @@ struct RowPainter<V> {
     columns: Rc<[Column]>,
 }
 
+/// A list's state to change ([`ListModel::state_mut`]): puts the list's
+/// own `multiple` back on it when it is let go.
+pub struct StateMut<'a>(RefMut<'a, Model>);
+
+impl std::ops::Deref for StateMut<'_> {
+    type Target = ListState;
+    fn deref(&self) -> &ListState {
+        &self.0.state
+    }
+}
+
+impl std::ops::DerefMut for StateMut<'_> {
+    fn deref_mut(&mut self) -> &mut ListState {
+        &mut self.0.state
+    }
+}
+
+impl Drop for StateMut<'_> {
+    fn drop(&mut self) {
+        self.0.state.multiple = self.0.multiple;
+    }
+}
+
 /// A list's state, kept by the app's view from one `body` to the next
 /// (a handle: clones are the same list).
 #[derive(Clone)]
 pub struct ListModel(Rc<RefCell<Model>>);
 
 impl ListModel {
-    /// A list's state; `multiple`: more than one row may be selected.
+    /// A list of things the person acts on (files, processes, messages,
+    /// jobs): several rows may be chosen together (⌘-click, ⇧-click, the
+    /// arrows with ⇧, ⌘A), and the app's commands act on all of them
+    /// ([`list::Chosen`](olo_kit_base::list::Chosen) keeps them by item).
+    /// This is the list to reach for unless it is a [`picker`](Self::picker).
+    pub fn items() -> ListModel {
+        ListModel::new(true)
+    }
+
+    /// A list that picks one of several options (a theme, a default
+    /// program, a network): exactly one row is chosen.
+    pub fn picker() -> ListModel {
+        ListModel::new(false)
+    }
+
+    /// A list's state; `multiple`: more than one row may be selected
+    /// (prefer [`items`](Self::items) and [`picker`](Self::picker), which
+    /// say why).
     pub fn new(multiple: bool) -> ListModel {
         ListModel(Rc::new(RefCell::new(Model {
             state: ListState { multiple, ..Default::default() },
+            multiple,
             scroll: ScrollHandle::new(),
             focus: FocusHandle::new(),
             widths: HashMap::new(),
@@ -320,9 +365,11 @@ impl ListModel {
     }
 
     /// The same, to change (the view says what it shows again after:
-    /// `cx.invalidate()`).
-    pub fn state_mut(&self) -> RefMut<'_, ListState> {
-        RefMut::map(self.0.borrow_mut(), |m| &mut m.state)
+    /// `cx.invalidate()`). Whether several rows may be selected is the
+    /// list's, not the state's: `*list.state_mut() = Default::default()`
+    /// clears the selection and the sort and leaves that as it was.
+    pub fn state_mut(&self) -> StateMut<'_> {
+        StateMut(self.0.borrow_mut())
     }
 
     /// The list’s scroll position. Use set_offset_once_laid_out to

@@ -4338,9 +4338,29 @@ it.
   keyboard, a third of the way back to its ground where it hasn't:
   `style::selection_ground(p, ground, focused)`, which a list drawn by an
   app takes too, Rex's Sessions and Activity, whose keyboard is its pane's)
-  (`ListModel::new(cx, multiple)`; `state` is the shared
+  (`ListModel::items()` or `ListModel::picker()`; `state` is the shared
   `olo_kit_base::list::ListState`: its selection,
-  anchor, cursor and sort). Only the rows in view are built
+  anchor, cursor and sort). **Several rows chosen together is the
+  default for a list.** A list of things the person acts on (files,
+  processes, jobs, messages, logs, volumes) is `ListModel::items()`:
+  ⌘-click, ⇧-click, ⇧ with the arrows, ⌘A, a band, and the app's
+  commands, menus, keys and drags act on all of them. Only a list that
+  picks one of several options (a theme, a default program, a network)
+  is `ListModel::picker()`, and the app says why in a line. An app keeps
+  what's chosen by item, not by row (rows move when something is added,
+  sorted or taken away): a `olo_kit_base::list::Chosen<K>` beside the
+  list, `read` after the list changed the selection (`on_select`),
+  `write` where the app shows its rows, `keys()` in the rows' order for
+  a command, `for_context(key)` for a secondary click (one of several
+  chosen: all of them, as in Tracker; any other row: it alone),
+  `retain` when items are gone. `ListState::single()` is the lowest row
+  chosen, so a command that takes it acts on one of several the person
+  sees chosen: use it only in a picker. `multiple` belongs to the list,
+  not to its state: `*list.state_mut() = Default::default()` clears the
+  selection and the sort and leaves it as it was (it used to turn
+  several off for every later reset, Disk Usage's rescan). Mail keeps
+  its own `Choice` (it adds the check boxes its open-on-select rows
+  need). Only the rows in view are built
   (`uniform_rows`); `cell(&view, &mut Cell, g)` draws each
   (`cell.text(..)`/`text_with(..)`, cut short with "…";
   `text_keeping(head, tail)` cuts the head and keeps the tail whole,
@@ -24346,16 +24366,15 @@ bottom: drag rows or slices into it (or ⌘D, Item ▸ Add to Collector),
 then Move to Trash or Delete… (confirmed) all at once. Click a slice to
 go into it, the middle (or Up, ⌘↑, Backspace) to go back up.
 Several items are chosen together in the list as in any list of the kit
-(`ListModel::new(true)`: ⌘-click, ⇧-click, ⇧ with the arrows, ⌘A), kept
-as `DiskUsage::selected`, the list's order. The Item menu, its keys and
+(`ListModel::items()`: ⌘-click, ⇧-click, ⇧ with the arrows, ⌘A), kept
+by node as `DiskUsage::selected`, a `Chosen<NodeId>`. The Item menu, its keys and
 a right click on one of them act on all of them: Add to Collector,
 Move to Trash, Delete… (one alert with the count and the total size),
 Open in Tracker (each), Copy Paths (one a line); Open is for one. A
 right click on a row not chosen acts on it alone and chooses it. The
 status line gives the count and what they add up to, their slices are
 lightened in the rings, and dragging one of them to the Collector takes
-them all. (`start_scan` keeps `multiple` when it resets the list's
-state: `Default::default()` made every later scan's list single.) The window's
+them all. The window's
 title names the folder scanned, Home for the home folder ("DiskUsage:
 Home", `folder_title`), where it said its whole path. On Olo's own
 kit (olo-kit): one view on its window's looper, told by the scan

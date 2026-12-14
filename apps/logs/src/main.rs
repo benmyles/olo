@@ -410,7 +410,7 @@ impl Logs {
         self.facets = None;
         self.filter = None;
         self.before_context = None;
-        *self.list.state_mut() = ListState { multiple: true, ..ListState::default() };
+        *self.list.state_mut() = ListState::default();
         self.selected = None;
         self.at_end = true;
         self.loaded = false;

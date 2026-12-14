@@ -26,6 +26,7 @@ use std::{
     },
 };
 
+use olo_kit::list::Chosen;
 use olo_kit::{
     BorderStyle, Bounds, ClickEvent, ClipboardItem, Cx, Element, FontWeight, Hsla, InteractiveElement as _, KeyDownEvent, Menu, MenuBar, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
     Painter, ParentElement as _, Pixels, Point, ScrollHandle, SharedString, Size, Styled as _, View, WindowOptions, clipboard, div,
@@ -172,7 +173,7 @@ struct DiskUsage {
     folder: NodeId,
     /// The items chosen in the list (or the ring clicked), in the list's
     /// order: what the Item menu, its keys and the row menu act on.
-    selected: Vec<NodeId>,
+    selected: Chosen<NodeId>,
     list: ListModel,
     /// The list's rows: (folder, tree generation, sort) they were made for.
     rows: (NodeId, u64, Option<(usize, bool)>, Vec<NodeId>),
@@ -325,8 +326,8 @@ impl DiskUsage {
             volumes_scroll: ScrollHandle::new(),
             scan: None,
             folder: ROOT,
-            selected: Vec::new(),
-            list: ListModel::new(true),
+            selected: Chosen::default(),
+            list: ListModel::items(),
             rows: (ROOT, u64::MAX, None, Vec::new()),
             slices: Arc::default(),
             shown: Vec::new(),
@@ -368,8 +369,7 @@ impl DiskUsage {
         self.collected.clear();
         // (Its steps name the last scan's items.)
         self.history.clear();
-        // (Several may still be chosen in the next scan's list.)
-        *self.list.state_mut() = olo_kit_base::list::ListState { multiple: true, ..Default::default() };
+        *self.list.state_mut() = Default::default();
         self.rows = (ROOT, u64::MAX, None, Vec::new());
         // (By the folder's name, as the pop-up and the rings' middle say
         // it: "~" for the home folder, and a whole build path cut off at
@@ -413,7 +413,7 @@ impl DiskUsage {
         }
         let from = self.folder;
         self.folder = scan.tree.read().unwrap().nodes[from as usize].parent;
-        self.selected = vec![from];
+        self.selected = Chosen::one(from);
         self.list.state_mut().selected.clear();
     }
 
@@ -575,7 +575,7 @@ impl DiskUsage {
         }
         // Item commands act on what was right-clicked (the whole selection
         // where it was one of several), else the selection.
-        let targets: Vec<NodeId> = self.context.take().unwrap_or_else(|| self.selected.clone()).into_iter().filter(|&i| i != ROOT).collect();
+        let targets: Vec<NodeId> = self.context.take().unwrap_or_else(|| self.selected.keys().to_vec()).into_iter().filter(|&i| i != ROOT).collect();
         let target = (targets.len() == 1).then(|| targets[0]);
         match command {
             "scan-home" => self.start_scan(home(), cx),
@@ -674,7 +674,7 @@ impl DiskUsage {
             volumes = volumes.item(v.name.clone(), format!("scan:{}", v.mount.display()));
         }
         let several = self.selected.len() > 1;
-        let item = self.selected.iter().any(|&s| s != ROOT);
+        let item = self.selected.keys().iter().any(|&s| s != ROOT);
         let one = item && !several;
         let busy = self.busy.is_some();
         let any = !self.collected.is_empty();
@@ -980,13 +980,7 @@ impl DiskUsage {
         let columns = list_columns(list_w - 2.0 - SCROLL_BAR);
         // (Chosen by item, as rows move when something is trashed; one
         // only in the list is a ring's click's.)
-        let want: std::collections::BTreeSet<usize> = self.selected.iter().filter_map(|s| rows.iter().position(|r| r == s)).collect();
-        {
-            let mut state = self.list.state_mut();
-            if state.selected != want {
-                state.selected = want;
-            }
-        }
+        self.selected.write(&rows, &mut self.list.state_mut());
         // Each row's bar in its slice's colour, tying the list to the
         // rings.
         let hues: HashMap<NodeId, Hsla> = self.slices.iter().filter(|s| s.ring == 1).map(|s| (s.node, s.color)).collect();
@@ -1044,7 +1038,7 @@ impl DiskUsage {
         } else if hovered.is_none() && self.selected.len() > 1 {
             // (Several chosen: what they add up to, in the one's words.)
             let t = tree.read().unwrap();
-            let size: u64 = self.selected.iter().map(|&i| t.nodes[i as usize].size).sum();
+            let size: u64 = self.selected.keys().iter().map(|&i| t.nodes[i as usize].size).sum();
             let share = size as f64 / total as f64 * 100.0;
             let what = olo_kit::words::count(self.selected.len() as u64, "1 item", "{n} items");
             (olo_kit::tr!("{} — {} ({}% of this folder){}{}", what, format_size(size), format!("{:.1}", share), "", ""), display_path(&t.path(self.folder)))
@@ -1110,7 +1104,7 @@ impl DiskUsage {
         // (The middle's words set by the rings, not level with the list's
         // rows beside them: "2.5 MB" a few points off a row was chance.)
         olo_kit::review::own_grid(gx, b);
-        let (slices, folder, selected) = (&self.slices, self.folder, &self.selected);
+        let (slices, folder, selected) = (&self.slices, self.folder, self.selected.keys());
         let p = theme::palette();
         let hover = self.pointer.at.and_then(|pos| chart::hit(slices, &g, pos));
         let on_hub = self.pointer.at.is_some_and(|pos| g.at(pos).is_some_and(|(ring, _)| ring == 0));
@@ -1197,12 +1191,10 @@ impl DiskUsage {
             MouseButton::Right => {
                 let Some(id) = hit else { return };
                 // (On one of several chosen: for them all, as in Tracker.)
-                if !self.selected.contains(&id) {
-                    self.selected = vec![id];
-                }
-                self.context = Some(self.selected.clone());
+                let ids = self.selected.for_context(id);
+                self.context = Some(ids.clone());
                 let chose = cx.msg_with(|command: &str| Msg::Command(command.to_owned()));
-                menu::context_menu(cx, self.item_menu(&self.selected), e.position, chose);
+                menu::context_menu(cx, self.item_menu(&ids), e.position, chose);
                 cx.invalidate();
             }
             _ => {}
@@ -1216,7 +1208,7 @@ impl DiskUsage {
         let on_hub = CHART.with(|c| c.get()).is_some_and(|g| g.at(e.position).is_some_and(|(r, _)| r == 0));
         match hit.filter(|h| Some(*h) == pressed) {
             Some(id) => {
-                self.selected = vec![id];
+                self.selected = Chosen::one(id);
                 self.enter(id, cx);
             }
             None if on_hub => self.up(cx),
@@ -1509,9 +1501,7 @@ impl View for DiskUsage {
             Msg::Delete(items) => self.remove(items, false, cx),
             Msg::Command(command) => return self.do_command(&command, cx),
             Msg::Selected => {
-                // (In the list's order, whatever order they were chosen in.)
-                let rows = &self.rows.3;
-                self.selected = self.list.state().selected.iter().filter_map(|&r| rows.get(r).copied()).collect();
+                self.selected.read(&self.rows.3, &self.list.state());
             }
             Msg::Open(row) => {
                 if let Some(&id) = self.rows.3.get(row) {
@@ -1520,17 +1510,15 @@ impl View for DiskUsage {
             }
             Msg::Context(row, at) => {
                 let Some(&id) = self.rows.3.get(row) else { return };
-                if !self.selected.contains(&id) {
-                    self.selected = vec![id];
-                }
-                self.context = Some(self.selected.clone());
+                let ids = self.selected.for_context(id);
+                self.context = Some(ids.clone());
                 let chose = cx.msg_with(|command: &str| Msg::Command(command.to_owned()));
-                menu::context_menu(cx, self.item_menu(&self.selected), at, chose);
+                menu::context_menu(cx, self.item_menu(&ids), at, chose);
             }
             Msg::Drag(row) => {
                 if let Some(&id) = self.rows.3.get(row) {
                     // (A chosen row takes the others chosen with it.)
-                    self.drag = if self.selected.contains(&id) { self.selected.clone() } else { vec![id] };
+                    self.drag = if self.selected.contains(&id) { self.selected.keys().to_vec() } else { vec![id] };
                     self.drag_at = cx.mouse_position();
                 }
             }
