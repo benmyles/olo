@@ -17613,7 +17613,11 @@ Screens' Export Video uses too).
   dialog; the extension kept, a name taken refused) and Delete (to the
   Trash), each taken back by ⌘Z (put back from the Trash, named as it
   was) and done again by ⇧⌘Z (the window has no menu bar: its menus
-  are said with `menu::set_menus`). What each is and its picture are read on a worker, 64 at a
+  are said with `menu::set_menus`). Several recordings can be chosen
+  (`ListModel::items()`, kept by path in a `Chosen<PathBuf>`): Delete
+  moves them all to the Trash on a worker and one ⌘Z puts them all
+  back, Show in Tracker opens each, and Play, Edit and Rename… are for
+  one and dim while several are chosen. What each is and its picture are read on a worker, 64 at a
   time, as they're needed, and kept; the folder is followed (inotify),
   so a recording made, renamed or deleted anywhere shows at once. A
   recording is known by Olo's mark, not its name: the recorder, the trim

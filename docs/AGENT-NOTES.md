@@ -9071,3 +9071,28 @@ nightly from rust-overlay (`rust-bin.nightly."2026-11-14"`), `mold`,
 the libraries app_server links. nixpkgs names libseat's package `seatd`.
 libdisplay-info-sys 0.3 takes libdisplay-info below 0.4, and nixpkgs
 26.11 has 0.4.0, so the shell needs 0.3.0 built from its tarball.
+
+## Which lists choose several (2026-12-16)
+
+Olo had 57 `ListModel::new(false)` sites (44 files, tests included) when
+lists started choosing several by default. A list is converted to
+`ListModel::items()` when it shows things the person acts on and has an
+action that makes sense on a set (delete, remove, quit, copy, stop). It
+becomes `picker()` when the selection is the answer or opens an editor
+beside the list. Most of the 57 are the second kind: Preferences' panel
+lists, themes, time zones, default programs, Go To, Open With, the portal
+chooser, Disk Backup's snapshot and version pickers, Tracker's Find
+results (the selection opens one hit) and the kit's own tests. Do not
+convert those. Armada's other lists (agents, programs, pool accounts,
+jobs) were not read; check each before deciding.
+
+Converted: Disk Usage (several items to the Collector, Trash or Delete)
+and Screenshot's Recordings (Delete and Show in Tracker act on all of
+them, one ⌘Z puts them back). Candidates not yet converted, each read
+only as far as its action buttons: Rescue's process list (quit a
+process), Armada's Ports (Stop, Copy Address), the Network hosts file
+entries (Remove), and the master-detail lists in Preferences with a
+Remove button on the selection (Bluetooth, Touch ID fingers, VPN,
+Deskbar sources, IMAP accounts). Read each one's `single()` callers
+before changing it: they treat the lowest chosen row as the whole
+selection.
