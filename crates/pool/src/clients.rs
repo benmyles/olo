@@ -248,11 +248,23 @@ fn read_manifest_in(paths: &Paths) -> Manifest {
 pub enum Fault {
     /// It couldn't be read: a permission, a folder in its place, the disk.
     Io(std::io::ErrorKind),
-    NotText { line: usize, column: usize },
-    CutOff { line: usize, column: usize },
-    NotJson { line: usize, column: usize },
+    NotText {
+        line: usize,
+        column: usize,
+    },
+    CutOff {
+        line: usize,
+        column: usize,
+    },
+    NotJson {
+        line: usize,
+        column: usize,
+    },
     /// JSON, but not a record the Token Pool keeps.
-    OtherShape { line: usize, column: usize },
+    OtherShape {
+        line: usize,
+        column: usize,
+    },
 }
 
 /// The record that can't be read: until it can, nothing writes it, and no
@@ -491,7 +503,7 @@ pub fn point_on_start(provider: Provider, port: u16) -> Result<(), String> {
     let _work = crate::ownership::admit(provider)?;
     let paths = Paths::from_env();
     let _lock = lock_clients_in(&paths)?;
-    if !provider.is_served() || pointed_in(&paths, provider, port) {
+    if !provider.has_client() || pointed_in(&paths, provider, port) {
         return Ok(());
     }
     let mut manifest = manifest_as_it_is(&paths).map_err(|u| u.to_string())?;
@@ -507,8 +519,8 @@ pub fn point_on_start(provider: Provider, port: u16) -> Result<(), String> {
 // installed. Leave the pause and the saved values for put-back alone.
 fn repair_paused_in(paths: &Paths, provider: Provider, manifest: &Manifest, port: u16) -> Result<(), String> {
     let ours = |v: &str| pools_own("HTTPS_PROXY", v);
-    match provider {
-        Provider::Claude if manifest.claude.is_some() => {
+    match provider.builtin() {
+        Some(crate::provider::Builtin::Claude) if manifest.claude.is_some() => {
             let (path, mut settings) = claude_settings_in(paths)?;
             let env = &mut settings["env"];
             if env["HTTPS_PROXY"].as_str().is_some_and(ours) && env["NODE_EXTRA_CA_CERTS"].as_str().is_some_and(|v| v.ends_with("/olo/pool-ca.pem")) {
@@ -517,7 +529,7 @@ fn repair_paused_in(paths: &Paths, provider: Provider, manifest: &Manifest, port
                 write_claude(&path, settings)?;
             }
         }
-        Provider::Codex if manifest.codex.is_some() => {
+        Some(crate::provider::Builtin::Codex) if manifest.codex.is_some() => {
             let path = paths.codex_dir.join(".env");
             let env = read_dotenv(&path);
             // A second definition may override ours. Leave both alone.
@@ -542,16 +554,16 @@ fn expected_agy_source_line(paths: &Paths) -> String {
 }
 
 fn our_certificate_in(paths: &Paths, provider: Provider) -> bool {
-    match provider {
-        Provider::Claude => {
+    match provider.builtin() {
+        Some(crate::provider::Builtin::Claude) => {
             let ours = paths.cert_path().display().to_string();
             read_json(&paths.claude_dir.join("settings.json")).is_ok_and(|v| v["env"]["NODE_EXTRA_CA_CERTS"].as_str() == Some(ours.as_str()))
         }
-        Provider::Codex => {
+        Some(crate::provider::Builtin::Codex) => {
             let ours = paths.bundle_path().display().to_string();
             read_dotenv(&paths.codex_dir.join(".env")).iter().any(|(k, v)| k == "SSL_CERT_FILE" && *v == ours)
         }
-        Provider::Antigravity => {
+        Some(crate::provider::Builtin::Antigravity) => {
             let ours = paths.agy_cert_path().display().to_string();
             let env_ok = read_dotenv(&paths.agy_env_path()).iter().any(|(k, v)| k == "AGY_CA_CERT" && *v == ours);
             if !env_ok || !paths.agy_sh_path().is_file() {
@@ -577,29 +589,32 @@ fn our_certificate_in(paths: &Paths, provider: Provider) -> bool {
             }
             true
         }
+        _ => false,
     }
 }
 
 fn through_proxy_in(paths: &Paths, provider: Provider, port: u16) -> bool {
     let url = crate::intercept::url(port);
-    match provider {
-        Provider::Claude => read_json(&paths.claude_dir.join("settings.json")).is_ok_and(|v| v["env"]["HTTPS_PROXY"].as_str() == Some(url.as_str())),
-        Provider::Codex => read_dotenv(&paths.codex_dir.join(".env")).iter().any(|(k, v)| k == "HTTPS_PROXY" && *v == url),
-        Provider::Antigravity => read_dotenv(&paths.agy_env_path()).iter().any(|(k, v)| k == "HTTPS_PROXY" && *v == url),
+    match provider.builtin() {
+        Some(crate::provider::Builtin::Claude) => read_json(&paths.claude_dir.join("settings.json")).is_ok_and(|v| v["env"]["HTTPS_PROXY"].as_str() == Some(url.as_str())),
+        Some(crate::provider::Builtin::Codex) => read_dotenv(&paths.codex_dir.join(".env")).iter().any(|(k, v)| k == "HTTPS_PROXY" && *v == url),
+        Some(crate::provider::Builtin::Antigravity) => read_dotenv(&paths.agy_env_path()).iter().any(|(k, v)| k == "HTTPS_PROXY" && *v == url),
+        None => false,
     }
 }
 
 /// Pointed at the pool as an API endpoint of its own.
 fn the_old_way_in(paths: &Paths, provider: Provider) -> bool {
-    match provider {
-        Provider::Claude => {
+    match provider.builtin() {
+        Some(crate::provider::Builtin::Claude) => {
             read_json(&paths.claude_dir.join("settings.json")).is_ok_and(|v| v["env"]["ANTHROPIC_BASE_URL"].as_str().is_some_and(|u| u.starts_with("http://127.0.0.1:") && u.ends_with("/claude")))
         }
-        Provider::Codex => {
+        Some(crate::provider::Builtin::Codex) => {
             let Ok(text) = std::fs::read_to_string(paths.codex_dir.join("config.toml")) else { return false };
             text.parse::<DocumentMut>().ok().is_some_and(|d| d.get("model_provider").and_then(Item::as_str).is_some_and(|p| p == PROVIDER_ID || p == OLD_PROVIDER_ID))
         }
-        Provider::Antigravity => false,
+        Some(crate::provider::Builtin::Antigravity) => false,
+        None => false,
     }
 }
 
@@ -609,8 +624,8 @@ fn the_old_way_in(paths: &Paths, provider: Provider) -> bool {
 pub fn set(provider: Provider, on: bool, port: u16) -> Result<(), String> {
     // (The pool serves Claude Code and Codex: an Antigravity client is put
     // back by the retirement, never pointed again.)
-    if !provider.is_served() {
-        return Err(format!("The Token Pool doesn’t serve {}.", provider.client()));
+    if !provider.has_client() {
+        return Err(format!("{} doesn’t use a client pointed at the pool.", provider.client()));
     }
     set_in(&Paths::from_env(), provider, on, port)
 }
@@ -653,9 +668,12 @@ pub fn put_back(provider: Provider) -> Result<(), String> {
 pub(crate) fn detach(provider: Provider) -> Result<(), String> {
     // (Antigravity's own setup is what a retirement puts back: the same,
     // and said in the line it returns.)
-    if !provider.is_served() {
-        retire_agy_in(&Paths::from_env())?;
-        return Ok(());
+    if !provider.has_client() {
+        if provider.builtin() == Some(crate::provider::Builtin::Antigravity) {
+            retire_agy_in(&Paths::from_env())?;
+            return Ok(());
+        }
+        return Err(format!("{} doesn’t use a client pointed at the pool.", provider.client()));
     }
     put_back_in(&Paths::from_env(), provider)
 }
@@ -668,22 +686,23 @@ fn put_back_in(paths: &Paths, provider: Provider) -> Result<(), String> {
 fn put_back_locked_in(paths: &Paths, provider: Provider) -> Result<(), String> {
     let mut manifest = manifest_as_it_is(paths).map_err(|u| u.to_string())?;
     manifest.paused.remove(key(provider));
-    match provider {
-        Provider::Claude => {
+    match provider.builtin() {
+        Some(crate::provider::Builtin::Claude) => {
             if manifest.claude.is_some() || the_old_way_in(paths, provider) {
                 claude_off_in(paths, &mut manifest)?;
             }
         }
-        Provider::Codex => {
+        Some(crate::provider::Builtin::Codex) => {
             if manifest.codex.is_some() || the_old_way_in(paths, provider) {
                 codex_off_in(paths, &mut manifest)?;
             }
         }
-        Provider::Antigravity => {
+        Some(crate::provider::Builtin::Antigravity) => {
             if manifest.agy.is_some() || paths.agy_env_path().exists() || paths.agy_sh_path().exists() {
                 agy_off_in(paths, &mut manifest)?;
             }
         }
+        None => {}
     }
     write_manifest_in(paths, &manifest)
 }
@@ -691,25 +710,26 @@ fn put_back_locked_in(paths: &Paths, provider: Provider) -> Result<(), String> {
 /// Point `provider`'s client at the proxy on `port`, what it had before
 /// (the old way too) undone first.
 fn point_in(paths: &Paths, provider: Provider, manifest: &mut Manifest, port: u16) -> Result<(), String> {
-    match provider {
-        Provider::Claude => {
+    match provider.builtin() {
+        Some(crate::provider::Builtin::Claude) => {
             if manifest.claude.is_some() || the_old_way_in(paths, provider) {
                 claude_off_in(paths, manifest)?;
             }
             claude_on_in(paths, manifest, port)
         }
-        Provider::Codex => {
+        Some(crate::provider::Builtin::Codex) => {
             if manifest.codex.is_some() || the_old_way_in(paths, provider) {
                 codex_off_in(paths, manifest)?;
             }
             codex_on_in(paths, manifest, port)
         }
-        Provider::Antigravity => {
+        Some(crate::provider::Builtin::Antigravity) => {
             // Preserve prior `AgyManifest` metadata (original `existed`,
             // `had_trailing_newline`, `fish_created`) across repeated `agy_on`
             // calls (e.g. port change or CA path update).
             agy_on_in(paths, manifest, port)
         }
+        None => Err(format!("{} doesn’t use a client pointed at the pool.", provider.client())),
     }
 }
 
@@ -720,7 +740,7 @@ pub fn migrate(port: u16) {
 }
 
 fn migrate_in(paths: &Paths, port: u16) {
-    for p in Provider::SERVED {
+    for p in Provider::CLIENTS {
         if the_old_way_in(paths, p) && !through_proxy_in(paths, p, port) {
             match set_in(paths, p, true, port) {
                 Ok(()) => tracing::info!("pool: {} goes through the pool’s proxy now", p.client()),

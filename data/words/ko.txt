@@ -30954,3 +30954,81 @@ Tiles
 
 Preview unavailable
 미리보기를 사용할 수 없습니다
+
+{} uses an API key. Token Pool checks the key with the provider and stores it sealed in the vault.
+{}에서 API 키를 사용합니다. Token Pool은 제공자로 키를 확인한 뒤 보관소에 봉인하여 저장합니다.
+
+Use this computer’s sign-in, sign in separately in a browser, or paste a sign-in link’s code for {}.
+이 컴퓨터의 로그인을 사용하거나 브라우저에서 별도로 로그인하거나 {}의 로그인 링크 코드를 붙여넣으세요.
+
+Use This Computer’s {} Sign-In
+이 컴퓨터의 {} 로그인 사용
+
+Sign In to {} with Link…
+링크로 {}에 로그인…
+
+Add {} API Key…
+{} API 키 추가…
+
+Add Key
+키 추가
+
+Add Key…
+키 추가…
+
+Paste the API key first.
+먼저 API 키를 붙여넣으세요.
+
+This is a preview with sample accounts: adding is disabled in demo mode.
+예시 계정이 있는 미리 보기입니다. 데모 모드에서는 추가할 수 없습니다.
+
+{} added to the pool.
+{}을 풀에 추가했습니다.
+
+Key refused
+키가 거부됨
+
+Token Pool isn’t running yet.
+Token Pool이 아직 실행 중이 아닙니다.
+
+API Endpoints
+API 엔드포인트
+
+Daily limit
+일일 한도
+
+Weekly limit
+주간 한도
+
+Monthly limit
+월간 한도
+
+Total limit
+전체 한도
+
+Free models today
+오늘의 무료 모델
+
+{n} keys
+other: 키 {n}개
+
+{} · OpenAI- and Anthropic-compatible clients
+{} · OpenAI 및 Anthropic 호환 클라이언트
+
+Its provider refused the API key.
+제공자가 API 키를 거부했습니다.
+
+This provider doesn’t use API keys.
+이 제공자는 API 키를 사용하지 않습니다.
+
+That key is too long to be an API key.
+이 키는 API 키로 사용하기에 너무 깁니다.
+
+The pool’s accounts aren’t open yet.
+풀의 계정이 아직 열리지 않았습니다.
+
+That key is already in the pool.
+이 키는 이미 풀에 있습니다.
+
+OpenRouter
+OpenRouter

@@ -84,7 +84,7 @@ fn fake(seen: Seen) -> Router {
 fn account(id: &str, created: i64, resets: i64) -> Account {
     let mut a = Account::new(id.into(), id.into(), Provider::Claude);
     a.created = created;
-    a.windows.push(olo_token_pool::model::Window { name: "five_hour".into(), label: "5-hour".into(), used: 10.0, resets_at: Some(now() + resets), models: vec![] });
+    a.windows.push(olo_token_pool::model::Window { detail: String::new(), name: "five_hour".into(), label: "5-hour".into(), used: 10.0, resets_at: Some(now() + resets), models: vec![] });
     a
 }
 
@@ -107,6 +107,8 @@ async fn drains_and_fails_over() {
         claude_oauth: format!("{base}/oauth"),
         codex_oauth: format!("{base}/oauth"),
         agy_oauth: format!("{base}/oauth"),
+        openrouter: format!("{base}/openrouter-api"),
+        extra: Default::default(),
         origin: None,
     };
     // "a" expires soonest but is out; "b" next but its sign-in is stale;
@@ -231,6 +233,8 @@ async fn redeems_a_credit_when_all_are_out() {
         claude_oauth: format!("{base}/oauth"),
         codex_oauth: format!("{base}/oauth"),
         agy_oauth: format!("{base}/oauth"),
+        openrouter: format!("{base}/openrouter-api"),
+        extra: Default::default(),
         origin: None,
     };
     let mut saved = Saved::default();
@@ -558,6 +562,8 @@ async fn switches_by_the_model_whose_meter_ran_out() {
         claude_oauth: format!("{base}/oauth"),
         codex_oauth: format!("{base}/oauth"),
         agy_oauth: format!("{base}/oauth"),
+        openrouter: format!("{base}/openrouter-api"),
+        extra: Default::default(),
         origin: None,
     };
     let mut saved = Saved::default();
@@ -647,6 +653,8 @@ async fn a_request_goes_on_across_a_network_change() {
         claude_oauth: format!("{base}/oauth"),
         codex_oauth: format!("{base}/oauth"),
         agy_oauth: format!("{base}/oauth"),
+        openrouter: format!("{base}/openrouter-api"),
+        extra: Default::default(),
         origin: None,
     };
     let mut saved = Saved::default();
@@ -827,6 +835,8 @@ async fn a_compressed_codex_request_refused_goes_again_plain() {
         claude_oauth: format!("{base}/oauth"),
         codex_oauth: format!("{base}/oauth"),
         agy_oauth: format!("{base}/oauth"),
+        openrouter: format!("{base}/openrouter-api"),
+        extra: Default::default(),
         origin: None,
     };
     let mut saved = Saved::default();
@@ -974,6 +984,8 @@ async fn out_of_quota(ids: &[&str], grants: &[(&'static str, &'static str)], fak
         claude_oauth: format!("{base}/oauth"),
         codex_oauth: format!("{base}/oauth"),
         agy_oauth: format!("{base}/oauth"),
+        openrouter: format!("{base}/openrouter-api"),
+        extra: Default::default(),
         origin: None,
     };
     let mut saved = Saved::default();
@@ -1571,7 +1583,7 @@ async fn hosted_keeper_discovers_claude_resets_heals_org_and_claims_on_exhaustio
     let mut a = Account::new("a".into(), "Work".into(), Provider::Claude);
     a.created = 1;
     a.org = None; // missing org -> must heal via /api/oauth/profile
-    a.windows = vec![olo_token_pool::model::Window { name: "seven_day".into(), label: "Weekly".into(), used: 95.0, resets_at: Some(now() + 3 * 86400), models: vec![] }];
+    a.windows = vec![olo_token_pool::model::Window { detail: String::new(), name: "seven_day".into(), label: "Weekly".into(), used: 95.0, resets_at: Some(now() + 3 * 86400), models: vec![] }];
     saved.accounts.push(a);
     saved.credentials.insert("a".into(), cred("ok"));
     let shared = Shared::new(saved, None, Upstreams::fake(&base), || {});
@@ -1671,7 +1683,7 @@ async fn refused_cached_candidate_triggers_stale_refresh_and_claims_next_account
     let mut a = Account::new("a".into(), "A".into(), Provider::Claude);
     a.created = 1;
     a.org = Some("org-a".into());
-    a.windows = vec![olo_token_pool::model::Window { name: "seven_day".into(), label: "Weekly".into(), used: 100.0, resets_at: Some(now() + 3 * 86400), models: vec![] }];
+    a.windows = vec![olo_token_pool::model::Window { detail: String::new(), name: "seven_day".into(), label: "Weekly".into(), used: 100.0, resets_at: Some(now() + 3 * 86400), models: vec![] }];
     a.credits = vec![olo_token_pool::model::ResetCredit {
         id: "ga-stale".into(),
         expires_at: Some(now() + 86400),
@@ -1684,7 +1696,7 @@ async fn refused_cached_candidate_triggers_stale_refresh_and_claims_next_account
     let mut b = Account::new("b".into(), "B".into(), Provider::Claude);
     b.created = 2;
     b.org = Some("org-b".into());
-    b.windows = vec![olo_token_pool::model::Window { name: "seven_day".into(), label: "Weekly".into(), used: 100.0, resets_at: Some(now() + 3 * 86400), models: vec![] }];
+    b.windows = vec![olo_token_pool::model::Window { detail: String::new(), name: "seven_day".into(), label: "Weekly".into(), used: 100.0, resets_at: Some(now() + 3 * 86400), models: vec![] }];
     // b starts with empty cached credits -> discovered only if stale refresh runs after a's refusal!
     saved.accounts.extend([a, b]);
     saved.credentials.insert("a".into(), cred("a"));
@@ -1714,7 +1726,7 @@ async fn presend_connect_error_does_not_strand_redeeming() {
     let mut a = Account::new("a".into(), "A".into(), Provider::Claude);
     a.created = 1;
     a.org = Some("org-a".into());
-    a.windows = vec![olo_token_pool::model::Window { name: "seven_day".into(), label: "Weekly".into(), used: 100.0, resets_at: Some(now() + 3 * 86400), models: vec![] }];
+    a.windows = vec![olo_token_pool::model::Window { detail: String::new(), name: "seven_day".into(), label: "Weekly".into(), used: 100.0, resets_at: Some(now() + 3 * 86400), models: vec![] }];
     a.credits = vec![olo_token_pool::model::ResetCredit {
         id: "ga".into(),
         expires_at: Some(now() + 86400),
@@ -1754,8 +1766,8 @@ async fn partial_five_hour_reset_preserves_seven_day_paid_mark() {
     a.created = 1;
     a.org = Some("org-a".into());
     a.windows = vec![
-        olo_token_pool::model::Window { name: "five_hour".into(), label: "5-hour".into(), used: 100.0, resets_at: Some(now() + 3 * 3600), models: vec![] },
-        olo_token_pool::model::Window { name: "seven_day".into(), label: "Weekly".into(), used: 100.0, resets_at: Some(now() + 3 * 86400), models: vec![] },
+        olo_token_pool::model::Window { detail: String::new(), name: "five_hour".into(), label: "5-hour".into(), used: 100.0, resets_at: Some(now() + 3 * 3600), models: vec![] },
+        olo_token_pool::model::Window { detail: String::new(), name: "seven_day".into(), label: "Weekly".into(), used: 100.0, resets_at: Some(now() + 3 * 86400), models: vec![] },
     ];
     a.paid = Some(olo_token_pool::model::PaidFor { until: now() + 3 * 86400, meter: "seven_day".into(), at: 0 });
     a.credits = vec![olo_token_pool::model::ResetCredit {
@@ -2057,6 +2069,8 @@ async fn a_request_never_sends_an_old_sign_ins_token_as_the_new_ones() {
         claude_oauth: format!("{base}/oauth"),
         codex_oauth: format!("{base}/oauth"),
         agy_oauth: format!("{base}/oauth"),
+        openrouter: format!("{base}/openrouter-api"),
+        extra: Default::default(),
         origin: None,
     };
     let mut saved = Saved::default();

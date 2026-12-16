@@ -31235,3 +31235,82 @@ Tegels
 
 Preview unavailable
 Voorbeeld niet beschikbaar
+
+{} uses an API key. Token Pool checks the key with the provider and stores it sealed in the vault.
+{} gebruikt een API-sleutel. Token Pool controleert de sleutel bij de aanbieder en slaat hem verzegeld op in de kluis.
+
+Use this computer’s sign-in, sign in separately in a browser, or paste a sign-in link’s code for {}.
+Gebruik de aanmelding van deze computer, meld u apart aan in een browser of plak de code van een aanmeldlink voor {}.
+
+Use This Computer’s {} Sign-In
+Aanmelding van deze computer voor {} gebruiken
+
+Sign In to {} with Link…
+Aanmelden bij {} met link…
+
+Add {} API Key…
+{} API-sleutel toevoegen…
+
+Add Key
+Sleutel toevoegen
+
+Add Key…
+Sleutel toevoegen…
+
+Paste the API key first.
+Plak eerst de API-sleutel.
+
+This is a preview with sample accounts: adding is disabled in demo mode.
+Dit is een voorbeeld met voorbeeldaccounts: toevoegen is uitgeschakeld in de demomodus.
+
+{} added to the pool.
+{} is toegevoegd aan de pool.
+
+Key refused
+Sleutel geweigerd
+
+Token Pool isn’t running yet.
+Token Pool draait nog niet.
+
+API Endpoints
+API-eindpunten
+
+Daily limit
+Daglimiet
+
+Weekly limit
+Weeklimiet
+
+Monthly limit
+Maandlimiet
+
+Total limit
+Totale limiet
+
+Free models today
+Gratis modellen vandaag
+
+{n} keys
+one: {n} sleutel
+other: {n} sleutels
+
+{} · OpenAI- and Anthropic-compatible clients
+{} · OpenAI- en Anthropic-compatibele clients
+
+Its provider refused the API key.
+De aanbieder heeft de API-sleutel geweigerd.
+
+This provider doesn’t use API keys.
+Deze aanbieder gebruikt geen API-sleutels.
+
+That key is too long to be an API key.
+Die sleutel is te lang voor een API-sleutel.
+
+The pool’s accounts aren’t open yet.
+De accounts van de pool zijn nog niet geopend.
+
+That key is already in the pool.
+Die sleutel staat al in de pool.
+
+OpenRouter
+OpenRouter

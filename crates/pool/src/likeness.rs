@@ -17,9 +17,11 @@ use tokio::{
     net::TcpStream,
 };
 
+#[cfg(test)]
+use crate::model::Provider;
 use crate::{
     capture::{self, Capture, Sent},
-    model::{Credential, Provider},
+    model::Credential,
     upstream::Upstreams,
 };
 
@@ -181,34 +183,34 @@ impl Like {
     /// was captured making it (or the one it's made like, below).
     pub fn request(&self, what: What) -> Option<Sent> {
         let c = &self.capture;
-        match (c.provider, what) {
-            (Provider::Claude, What::Usage | What::Credits) => c.find("api.anthropic.com", "GET", "/api/oauth/usage", CLAUDE_RUNS).cloned().map(as_session),
+        match (c.provider.builtin(), what) {
+            (Some(crate::provider::Builtin::Claude), What::Usage | What::Credits) => c.find("api.anthropic.com", "GET", "/api/oauth/usage", CLAUDE_RUNS).cloned().map(as_session),
             // Profile uses `claude-code/<ver>` with no `anthropic-beta`; never
             // synthesize it from `/api/oauth/usage` (which uses `claude-cli/...`).
-            (Provider::Claude, What::Profile) => c.find("api.anthropic.com", "GET", "/api/oauth/profile", CLAUDE_RUNS).cloned(),
-            (Provider::Claude, What::Claim) => {
+            (Some(crate::provider::Builtin::Claude), What::Profile) => c.find("api.anthropic.com", "GET", "/api/oauth/profile", CLAUDE_RUNS).cloned(),
+            (Some(crate::provider::Builtin::Claude), What::Claim) => {
                 let path = format!("/api/organizations/{}/reset_rate_limits", capture::ORG);
                 c.find("api.anthropic.com", "POST", &path, CLAUDE_RUNS).cloned().or_else(|| claude_claim(c.find("api.anthropic.com", "GET", "/api/oauth/usage", CLAUDE_RUNS)?)).map(as_session)
             }
-            (Provider::Claude, What::Renewal) => {
+            (Some(crate::provider::Builtin::Claude), What::Renewal) => {
                 c.find("platform.claude.com", "POST", "/v1/oauth/token", &["renewal"]).or_else(|| c.find("console.anthropic.com", "POST", "/v1/oauth/token", &["renewal"])).cloned()
             }
             // (The reads Codex makes on its own, never its TUI's, which asks
             // for Reserve: Codex's review. None captured, the pool's own.)
-            (Provider::Codex, What::Usage) => passive(c, "/backend-api/wham/usage"),
-            (Provider::Codex, What::Credits) => passive(c, "/backend-api/wham/rate-limit-reset-credits"),
-            (Provider::Codex, What::Claim) => c.find("chatgpt.com", "POST", "/backend-api/wham/rate-limit-reset-credits/consume", CODEX_RUNS).cloned(),
-            (Provider::Codex, What::Renewal) => c.find("auth.openai.com", "POST", "/oauth/token", &["renewal"]).cloned(),
-            (Provider::Codex, What::Profile) => None,
-            (Provider::Antigravity, What::Usage | What::Credits) => c
+            (Some(crate::provider::Builtin::Codex), What::Usage) => passive(c, "/backend-api/wham/usage"),
+            (Some(crate::provider::Builtin::Codex), What::Credits) => passive(c, "/backend-api/wham/rate-limit-reset-credits"),
+            (Some(crate::provider::Builtin::Codex), What::Claim) => c.find("chatgpt.com", "POST", "/backend-api/wham/rate-limit-reset-credits/consume", CODEX_RUNS).cloned(),
+            (Some(crate::provider::Builtin::Codex), What::Renewal) => c.find("auth.openai.com", "POST", "/oauth/token", &["renewal"]).cloned(),
+            (Some(crate::provider::Builtin::Codex), What::Profile) => None,
+            (Some(crate::provider::Builtin::Antigravity), What::Usage | What::Credits) => c
                 .find("daily-cloudcode-pa.googleapis.com", "POST", "/v1internal:retrieveUserQuotaSummary", AGY_RUNS)
                 .or_else(|| c.find("cloudcode-pa.googleapis.com", "POST", "/v1internal:retrieveUserQuotaSummary", AGY_RUNS))
                 .cloned(),
-            (Provider::Antigravity, What::Profile) => c
+            (Some(crate::provider::Builtin::Antigravity), What::Profile) => c
                 .find("daily-cloudcode-pa.googleapis.com", "POST", "/v1internal:loadCodeAssist", AGY_RUNS)
                 .or_else(|| c.find("cloudcode-pa.googleapis.com", "POST", "/v1internal:loadCodeAssist", AGY_RUNS))
                 .cloned(),
-            (Provider::Antigravity, What::Claim) => c
+            (Some(crate::provider::Builtin::Antigravity), What::Claim) => c
                 .find("daily-cloudcode-pa.googleapis.com", "POST", "/v1internal:claimBankedQuotaReset", AGY_RUNS)
                 .or_else(|| c.find("cloudcode-pa.googleapis.com", "POST", "/v1internal:claimBankedQuotaReset", AGY_RUNS))
                 .cloned()
@@ -219,7 +221,8 @@ impl Like {
                         .or_else(|| c.find("cloudcode-pa.googleapis.com", "POST", "/v1internal:loadCodeAssist", AGY_RUNS))
                         .map(agy_claim)
                 }),
-            (Provider::Antigravity, What::Renewal) => c.find("oauth2.googleapis.com", "POST", "/token", &["renewal"]).cloned(),
+            (Some(crate::provider::Builtin::Antigravity), What::Renewal) => c.find("oauth2.googleapis.com", "POST", "/token", &["renewal"]).cloned(),
+            _ => None,
         }
     }
 }

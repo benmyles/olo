@@ -9,6 +9,7 @@
 mod test_dir;
 
 pub mod activity;
+pub mod apikey;
 pub mod authority;
 pub mod capture;
 pub mod clients;
@@ -24,8 +25,9 @@ pub mod meters;
 pub mod model;
 pub mod ownership;
 pub mod peer;
-pub mod replacement;
+pub mod provider;
 pub mod relay;
+pub mod replacement;
 pub mod running;
 pub mod schedule;
 pub mod signin;

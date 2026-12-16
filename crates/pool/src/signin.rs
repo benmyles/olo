@@ -107,10 +107,11 @@ pub struct Spec {
 /// The program a separate sign-in runs in Terminal, as the person sees it
 /// there.
 pub fn program(p: Provider) -> &'static str {
-    match p {
-        Provider::Claude => "claude",
-        Provider::Codex => "codex",
-        Provider::Antigravity => "agy",
+    match p.builtin() {
+        Some(crate::provider::Builtin::Claude) => "claude",
+        Some(crate::provider::Builtin::Codex) => "codex",
+        Some(crate::provider::Builtin::Antigravity) => "agy",
+        None => p.key(),
     }
 }
 
@@ -124,20 +125,21 @@ pub fn program(p: Provider) -> &'static str {
 /// had come to fail on a `BROWSER` that isn't text, which neither uses.)
 pub fn spec(p: Provider, agy: Option<&Path>, proxy_port: u16, pools_env: &dyn Fn(&str) -> Option<OsString>) -> Result<Spec, String> {
     let _work = crate::ownership::admit(p)?;
-    let (program, args): (String, Vec<String>) = match p {
-        Provider::Claude => ("claude".into(), vec!["auth".into(), "login".into()]),
-        Provider::Codex => ("codex".into(), vec!["-c".into(), "cli_auth_credentials_store=\"file\"".into(), "login".into()]),
-        Provider::Antigravity => (agy.and_then(Path::to_str).ok_or("Antigravity’s agy isn’t installed here.")?.to_owned(), Vec::new()),
+    let (program, args): (String, Vec<String>) = match p.builtin() {
+        Some(crate::provider::Builtin::Claude) => ("claude".into(), vec!["auth".into(), "login".into()]),
+        Some(crate::provider::Builtin::Codex) => ("codex".into(), vec!["-c".into(), "cli_auth_credentials_store=\"file\"".into(), "login".into()]),
+        Some(crate::provider::Builtin::Antigravity) => (agy.and_then(Path::to_str).ok_or("Antigravity’s agy isn’t installed here.")?.to_owned(), Vec::new()),
+        None => return Err(format!("{} uses an API key, not a browser sign-in.", p.client())),
     };
-    let person = match p {
-        Provider::Antigravity => import::PERSON
+    let person = match p.builtin() {
+        Some(crate::provider::Builtin::Antigravity) => import::PERSON
             .iter()
             .map(|&k| match pools_env(k) {
                 None => Ok((k.to_owned(), None)),
                 Some(v) => v.into_string().map(|v| (k.to_owned(), Some(v))).map_err(|_| format!("Your {k} isn’t text, so a sign-in couldn’t give it back to your browser.")),
             })
             .collect::<Result<_, _>>()?,
-        Provider::Claude | Provider::Codex => Vec::new(),
+        _ => Vec::new(),
     };
     let config = olo_xdg::config_dir();
     let mut pools = vec![crate::intercept::url(proxy_port)];
@@ -184,10 +186,10 @@ fn pools_own(value: &str, pools: &[String]) -> bool {
 /// (`WAYLAND_DISPLAY`, `XDG_RUNTIME_DIR`) it keeps.
 pub fn environment(spec: &Spec, dir: &Path, own: &dyn Fn(&str) -> Option<OsString>) -> Result<Vec<(String, Option<String>)>, String> {
     let d = dir.to_str().ok_or_else(|| format!("{} isn’t text.", dir.display()))?;
-    Ok(match spec.provider {
-        Provider::Claude => vec![("CLAUDE_CONFIG_DIR".into(), Some(d.into()))],
-        Provider::Codex => vec![("CODEX_HOME".into(), Some(d.into()))],
-        Provider::Antigravity => {
+    Ok(match spec.provider.builtin() {
+        Some(crate::provider::Builtin::Claude) => vec![("CLAUDE_CONFIG_DIR".into(), Some(d.into()))],
+        Some(crate::provider::Builtin::Codex) => vec![("CODEX_HOME".into(), Some(d.into()))],
+        Some(crate::provider::Builtin::Antigravity) => {
             let bin = format!("{d}/{}", import::OPENER_DIR);
             if bin.contains(':') {
                 return Err(format!("{bin} can’t go on a PATH."));
@@ -215,6 +217,7 @@ pub fn environment(spec: &Spec, dir: &Path, own: &dyn Fn(&str) -> Option<OsStrin
             ]);
             out
         }
+        None => Vec::new(),
     })
 }
 

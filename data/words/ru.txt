@@ -31800,3 +31800,83 @@ Tiles
 
 Preview unavailable
 Предпросмотр недоступен
+
+{} uses an API key. Token Pool checks the key with the provider and stores it sealed in the vault.
+{} использует API-ключ. Token Pool проверяет ключ у поставщика и сохраняет его в запечатанном хранилище.
+
+Use this computer’s sign-in, sign in separately in a browser, or paste a sign-in link’s code for {}.
+Используйте вход этого компьютера, войдите отдельно в браузере или вставьте код ссылки для входа в {}.
+
+Use This Computer’s {} Sign-In
+Использовать вход этого компьютера для {}
+
+Sign In to {} with Link…
+Войти в {} по ссылке…
+
+Add {} API Key…
+Добавить API-ключ {}…
+
+Add Key
+Добавить ключ
+
+Add Key…
+Добавить ключ…
+
+Paste the API key first.
+Сначала вставьте API-ключ.
+
+This is a preview with sample accounts: adding is disabled in demo mode.
+Это предпросмотр с примерами учётных записей: добавление отключено в деморежиме.
+
+{} added to the pool.
+{} добавлен в пул.
+
+Key refused
+Ключ отклонён
+
+Token Pool isn’t running yet.
+Token Pool ещё не запущен.
+
+API Endpoints
+Конечные точки API
+
+Daily limit
+Дневной лимит
+
+Weekly limit
+Недельный лимит
+
+Monthly limit
+Месячный лимит
+
+Total limit
+Общий лимит
+
+Free models today
+Бесплатные модели сегодня
+
+{n} keys
+one: {n} ключ
+few: {n} ключа
+many: {n} ключей
+
+{} · OpenAI- and Anthropic-compatible clients
+{} · Клиенты, совместимые с OpenAI и Anthropic
+
+Its provider refused the API key.
+Поставщик отклонил API-ключ.
+
+This provider doesn’t use API keys.
+Этот поставщик не использует API-ключи.
+
+That key is too long to be an API key.
+Этот ключ слишком длинный для API-ключа.
+
+The pool’s accounts aren’t open yet.
+Учётные записи пула ещё не открыты.
+
+That key is already in the pool.
+Этот ключ уже в пуле.
+
+OpenRouter
+OpenRouter

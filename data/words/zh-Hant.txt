@@ -30954,3 +30954,81 @@ Tiles
 
 Preview unavailable
 無法顯示預覽
+
+{} uses an API key. Token Pool checks the key with the provider and stores it sealed in the vault.
+{} 使用 API 金鑰。Token Pool 會向提供者驗證金鑰，並將其密封儲存在保險庫中。
+
+Use this computer’s sign-in, sign in separately in a browser, or paste a sign-in link’s code for {}.
+使用這台電腦的登入、在瀏覽器中另外登入，或貼上 {} 的登入連結代碼。
+
+Use This Computer’s {} Sign-In
+使用這台電腦上 {} 的登入
+
+Sign In to {} with Link…
+透過連結登入 {}…
+
+Add {} API Key…
+加入 {} API 金鑰…
+
+Add Key
+加入金鑰
+
+Add Key…
+加入金鑰…
+
+Paste the API key first.
+請先貼上 API 金鑰。
+
+This is a preview with sample accounts: adding is disabled in demo mode.
+這是使用範例帳號的預覽：示範模式下無法加入。
+
+{} added to the pool.
+已將 {} 加入集區。
+
+Key refused
+金鑰遭拒
+
+Token Pool isn’t running yet.
+Token Pool 尚未執行。
+
+API Endpoints
+API 端點
+
+Daily limit
+每日上限
+
+Weekly limit
+每週上限
+
+Monthly limit
+每月上限
+
+Total limit
+總計上限
+
+Free models today
+今日免費模型
+
+{n} keys
+other: {n} 個金鑰
+
+{} · OpenAI- and Anthropic-compatible clients
+{} · 相容 OpenAI 與 Anthropic 的用戶端
+
+Its provider refused the API key.
+提供者拒絕了該 API 金鑰。
+
+This provider doesn’t use API keys.
+此提供者不使用 API 金鑰。
+
+That key is too long to be an API key.
+該金鑰太長，無法作為 API 金鑰。
+
+The pool’s accounts aren’t open yet.
+集區中的帳號尚未開啟。
+
+That key is already in the pool.
+該金鑰已在集區中。
+
+OpenRouter
+OpenRouter

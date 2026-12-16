@@ -1444,7 +1444,7 @@ async fn usage_polls_share_the_pools_read_of_the_first_account_back() {
             let mut a = account(id, provider);
             a.enabled = id != "kim" && id != "offline";
             a.org = Some("org-a".into());
-            a.windows.push(Window { name: "seven_day".into(), label: "Weekly".into(), used: 100.0, resets_at: Some(t + after), models: vec![] });
+            a.windows.push(Window { detail: String::new(), name: "seven_day".into(), label: "Weekly".into(), used: 100.0, resets_at: Some(t + after), models: vec![] });
             saved.accounts.push(a);
             saved.credentials.insert(id.into(), Credential { access: id.into(), refresh: None, expires_at: Some(t + 3600), account_id: None });
         }

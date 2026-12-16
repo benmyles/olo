@@ -80,7 +80,7 @@ pub struct Row {
 /// one a sync left unfinished: a sync takes a sign-in from this computer's
 /// pool, so each is the person's to choose.
 pub fn rows(desk: &host::View, there: &host::View, key: &str) -> Vec<Row> {
-    let renewable = |view: &host::View, id: &str| view.sign_ins.get(id).is_some_and(|s| s.renewable);
+    let renewable = |view: &host::View, id: &str, p: Provider| p.is_api_key() || view.sign_ins.get(id).is_some_and(|s| s.renewable);
     let mut rows: Vec<Row> = desk
         .accounts
         .iter()
@@ -88,12 +88,12 @@ pub fn rows(desk: &host::View, there: &host::View, key: &str) -> Vec<Row> {
         .map(|a| {
             let theirs = there.accounts.iter().find(|h| same_account(h.provider, h.email.as_deref(), a.provider, a.email.as_deref()));
             // (One the host can use, of this sign-in or a later one.)
-            let has = theirs.is_some_and(|h| h.signed_out.is_none() && h.kept_on.is_none() && renewable(there, &h.id) && a.login <= h.login);
+            let has = theirs.is_some_and(|h| h.signed_out.is_none() && h.kept_on.is_none() && renewable(there, &h.id, h.provider) && a.login <= h.login);
             let would = match a.kept_on.as_deref() {
                 Some(k) if k != key => Would::Elsewhere(keeper_name(k)),
                 Some(_) if has => Would::There,
                 Some(_) => Would::Finish,
-                None if a.signed_out.is_some() || !renewable(desk, &a.id) => Would::SignedOut,
+                None if a.signed_out.is_some() || !renewable(desk, &a.id, a.provider) => Would::SignedOut,
                 None if has => Would::There,
                 None if theirs.is_some() => Would::Update,
                 None => Would::Add,

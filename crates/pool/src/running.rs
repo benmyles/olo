@@ -28,11 +28,7 @@ pub struct Connections {
 impl Connections {
     /// "through the pool", "straight to OpenAI", "straight to Google", "both: …", "none open".
     pub fn describe(&self, provider: Provider) -> String {
-        let company = match provider {
-            Provider::Claude => "Anthropic",
-            Provider::Codex => "OpenAI",
-            Provider::Antigravity => "Google",
-        };
+        let company = provider.company();
         match (self.pool, self.direct) {
             (0, 0) => "no connection open".into(),
             (_, 0) => "through the pool".into(),
@@ -144,16 +140,16 @@ pub fn scan(proxy_port: u16) -> Running {
         let args: Vec<String> =
             std::fs::read(format!("/proc/{pid}/cmdline")).map(|b| b.split(|&c| c == 0).filter(|a| !a.is_empty()).map(|a| String::from_utf8_lossy(a).into_owned()).collect()).unwrap_or_default();
         let program = Program { pid, exe, args };
-        let provider = Provider::SERVED.into_iter().find(|&p| program.is_client(p));
+        let provider = Provider::CLIENTS.into_iter().find(|&p| program.is_client(p));
         // Codex's daemon and its keeper are Codex's, not windows.
         if provider.is_none() || program.args.iter().any(|a| a == "app-server") {
             continue;
         }
         let Some(started) = codex_daemon::started(pid as i32) else { continue };
         let process = Process { pid, started: secs(started), cwd: std::fs::read_link(format!("/proc/{pid}/cwd")).ok(), connections: connections(pid, &table, proxy_port) };
-        match provider {
-            Some(Provider::Claude) => out.claude.push(process),
-            Some(Provider::Codex) => out.codex.push(process),
+        match provider.and_then(|p| p.builtin()) {
+            Some(crate::provider::Builtin::Claude) => out.claude.push(process),
+            Some(crate::provider::Builtin::Codex) => out.codex.push(process),
             _ => {}
         }
     }

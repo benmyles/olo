@@ -66,7 +66,10 @@ const USAGE: &str =
   --put-back claude|codex
                     take the client off the pool's proxy altogether, its
                     settings as before the pool (turned off in Token Pool,
-                    it only passes through, needing no restart)";
+                    it only passes through, needing no restart)
+  --add-key PROVIDER [--key-file PATH] [--label NAME]
+                    add an API-key provider account (for example openrouter);
+                    the key is read from stdin or a private file, never argv";
 
 /// One asking of the running pool over its socket (`host::desktop_socket`),
 /// said as its command's result: `--on`, `--off`, `--restart`.
@@ -389,7 +392,7 @@ fn follow_clients(shared: std::sync::Arc<olo_token_pool::gateway::Shared>) {
     let _ = std::thread::Builder::new().name("pool-clients".into()).spawn(move || {
         let (tx, rx) = std::sync::mpsc::channel::<()>();
         let mut dirs: Vec<std::path::PathBuf> = Vec::new();
-        for p in Provider::SERVED {
+        for p in Provider::CLIENTS {
             if let Some(i) = olo_token_pool::capture::installed(p)
                 && let Some(dir) = i.exe.parent()
                 && !dirs.iter().any(|d| d == dir)
@@ -524,6 +527,53 @@ fn main() -> std::process::ExitCode {
     if has("--capture") {
         return capture_now(port);
     }
+    if let Some(i) = args.iter().position(|a| a == "--add-key") {
+        if demo {
+            eprintln!("olo-pool: the demo (OLO_POOL_DEMO) adds nothing: run it without");
+            return std::process::ExitCode::FAILURE;
+        }
+        let Some(p) = args.get(i + 1).and_then(|a| Provider::offered(a)) else {
+            eprintln!("olo-pool: --add-key takes a provider such as openrouter");
+            return std::process::ExitCode::FAILURE;
+        };
+        if !p.is_api_key() {
+            eprintln!("olo-pool: {} uses a browser sign-in, not an API key.", p.client());
+            return std::process::ExitCode::FAILURE;
+        }
+        let key = if let Some(j) = args.iter().position(|a| a == "--key-file") {
+            let Some(path) = args.get(j + 1) else {
+                eprintln!("olo-pool: --key-file needs a path");
+                return std::process::ExitCode::FAILURE;
+            };
+            use std::os::unix::fs::PermissionsExt as _;
+            let private = std::fs::metadata(path).ok().is_some_and(|m| m.is_file() && m.len() <= 4096 && m.permissions().mode() & 0o077 == 0);
+            if !private {
+                eprintln!("olo-pool: --key-file must be a private file (chmod 600)");
+                return std::process::ExitCode::FAILURE;
+            }
+            match std::fs::read_to_string(path) {
+                Ok(s) => s,
+                Err(_) => {
+                    eprintln!("olo-pool: couldn’t read --key-file");
+                    return std::process::ExitCode::FAILURE;
+                }
+            }
+        } else {
+            let mut s = String::new();
+            if std::io::stdin().read_to_string(&mut s).is_err() {
+                eprintln!("olo-pool: couldn’t read the API key from stdin");
+                return std::process::ExitCode::FAILURE;
+            }
+            s
+        };
+        let key = key.trim().to_owned();
+        if key.is_empty() {
+            eprintln!("olo-pool: no API key came in");
+            return std::process::ExitCode::FAILURE;
+        }
+        let label = args.iter().position(|a| a == "--label").and_then(|j| args.get(j + 1)).cloned().unwrap_or_default();
+        return ask_pool(&olo_token_pool::host::Ask::AddKey { provider: p, key, label }, "The key was added to Token Pool.");
+    }
     // (The demo is no pool and asks none. The pool's socket and Codex's
     // daemon these ask are those of whatever home the demo runs in: a
     // person's own pool turned off, on or restarted, and their Codex
@@ -550,7 +600,7 @@ fn main() -> std::process::ExitCode {
             eprintln!("olo-pool: the demo (OLO_POOL_DEMO) puts nothing back: run it without");
             return std::process::ExitCode::FAILURE;
         }
-        let Some(p) = args.get(i + 1).and_then(|a| Provider::offered(a)) else {
+        let Some(p) = args.get(i + 1).and_then(|a| Provider::offered(a)).filter(|p| p.has_client()) else {
             eprintln!("olo-pool: --put-back takes claude or codex");
             return std::process::ExitCode::FAILURE;
         };

@@ -27,6 +27,12 @@ pub struct Upstreams {
     pub claude_oauth: String,
     pub codex_oauth: String,
     pub agy_oauth: String,
+    /// OpenRouter's API base (without `/v1`): `/v1/messages`, `/v1/responses`
+    /// and `/v1/key` hang off it.
+    pub openrouter: String,
+    /// Extra API-key providers' bases keyed by provider key (tests, future
+    /// descriptors); an entry here wins over the descriptor's public base.
+    pub extra: std::collections::BTreeMap<String, String>,
     /// Where the proxy sends what it passes through untouched, for every
     /// host (a fake in tests); None: the host itself, over HTTPS.
     pub origin: Option<String>,
@@ -43,6 +49,8 @@ impl Default for Upstreams {
             claude_oauth: "https://platform.claude.com/v1/oauth/token".into(),
             codex_oauth: "https://auth.openai.com/oauth/token".into(),
             agy_oauth: "https://oauth2.googleapis.com/token".into(),
+            openrouter: "https://openrouter.ai/api".into(),
+            extra: std::collections::BTreeMap::new(),
             origin: None,
         }
     }
@@ -70,7 +78,30 @@ impl Upstreams {
             claude_oauth: format!("{base}/oauth"),
             codex_oauth: format!("{base}/oauth"),
             agy_oauth: format!("{base}/oauth"),
+            openrouter: format!("{base}/openrouter-api"),
+            extra: std::collections::BTreeMap::new(),
             origin: Some(base),
+        }
+    }
+
+    /// The base URL a request for `p` goes to, before the provider's path
+    /// after its gateway prefix. Built-in subscription providers keep their
+    /// own roots; API-key providers use `extra` (tests) or their descriptor.
+    pub fn base_for(&self, p: Provider) -> String {
+        if let Some(base) = self.extra.get(p.key()) {
+            return base.trim_end_matches('/').to_owned();
+        }
+        match p.builtin() {
+            Some(crate::provider::Builtin::Claude) => format!("{}/v1", self.claude.trim_end_matches('/')),
+            Some(crate::provider::Builtin::Codex) => self.codex.trim_end_matches('/').to_owned(),
+            Some(crate::provider::Builtin::Antigravity) => self.agy.trim_end_matches('/').to_owned(),
+            None => {
+                if p == Provider::OpenRouter {
+                    self.openrouter.trim_end_matches('/').to_owned()
+                } else {
+                    p.descriptor().and_then(|d| d.api_base).unwrap_or("").trim_end_matches('/').to_owned()
+                }
+            }
         }
     }
 
@@ -112,8 +143,8 @@ pub(crate) fn url_encode(s: &str) -> String {
 /// Send `c` with `req`.
 pub fn authorize(req: RequestBuilder, p: Provider, c: &Credential) -> RequestBuilder {
     let req = req.bearer_auth(&c.access);
-    match (p, &c.account_id) {
-        (Provider::Codex, Some(id)) => req.header("chatgpt-account-id", id),
+    match (p.builtin(), &c.account_id) {
+        (Some(crate::provider::Builtin::Codex), Some(id)) => req.header("chatgpt-account-id", id),
         _ => req,
     }
 }
@@ -267,7 +298,7 @@ fn ok_json(doing: &str, a: likeness::Answer) -> Result<Value, Failure> {
     a.json().map_err(|e| Failure::Other(format!("{doing}: {e}")))
 }
 
-async fn http_failure(what: &str, r: reqwest::Response) -> Failure {
+pub(crate) async fn http_failure(what: &str, r: reqwest::Response) -> Failure {
     let status = r.status();
     // The body can explain, but never holds a secret worth keeping; cap wire
     // read at 64 KiB and keep only a short snippet.
@@ -279,6 +310,9 @@ async fn http_failure(what: &str, r: reqwest::Response) -> Failure {
 /// A fresh sign-in from `c`'s refresh token (providers rotate it: keep
 /// the new one).
 pub async fn refresh(client: &Client, up: &Upstreams, p: Provider, c: &Credential, like: Option<&Like>) -> Result<Credential, Failure> {
+    if p.is_api_key() {
+        return Err(Failure::Refused(/* words */ "Its provider refused the API key.".into()));
+    }
     let _work = crate::ownership::admit(p).map_err(Failure::NotSent)?;
     let Some(token) = c.refresh.as_deref().filter(|t| !t.trim().is_empty()) else {
         return Err(Failure::Refused("No refresh token: sign in again.".into()));
@@ -286,13 +320,9 @@ pub async fn refresh(client: &Client, up: &Upstreams, p: Provider, c: &Credentia
     let d: Value = match as_client(like, What::Renewal, up, c, None, None, "Refreshing the sign-in").await {
         Some(answer) => ok_json("Refreshing the sign-in", answer?)?,
         None => {
-            let r = match p {
-                Provider::Claude | Provider::Codex => {
-                    let (url, id) = match p {
-                        Provider::Claude => (&up.claude_oauth, CLAUDE_CLIENT),
-                        Provider::Codex => (&up.codex_oauth, CODEX_CLIENT),
-                        Provider::Antigravity => unreachable!(),
-                    };
+            let r = match p.builtin() {
+                Some(crate::provider::Builtin::Claude) | Some(crate::provider::Builtin::Codex) => {
+                    let (url, id) = if p.builtin() == Some(crate::provider::Builtin::Claude) { (&up.claude_oauth, CLAUDE_CLIENT) } else { (&up.codex_oauth, CODEX_CLIENT) };
                     client
                         .post(url)
                         .timeout(Duration::from_secs(30))
@@ -301,7 +331,7 @@ pub async fn refresh(client: &Client, up: &Upstreams, p: Provider, c: &Credentia
                         .await
                         .map_err(|e| Failure::Other(format!("Refreshing the sign-in: {e}")))?
                 }
-                Provider::Antigravity => {
+                Some(crate::provider::Builtin::Antigravity) => {
                     let secret = agy_client_secret();
                     let body = format!("grant_type=refresh_token&refresh_token={}&client_id={}&client_secret={}", url_encode(token), url_encode(AGY_CLIENT_ID), url_encode(&secret));
                     client
@@ -313,6 +343,7 @@ pub async fn refresh(client: &Client, up: &Upstreams, p: Provider, c: &Credentia
                         .await
                         .map_err(|e| Failure::Other(format!("Refreshing the sign-in: {e}")))?
                 }
+                None => return Err(Failure::NotSent(/* words */ "Its provider refused the API key.".into())),
             };
             if !r.status().is_success() {
                 return Err(http_failure("Refreshing the sign-in", r).await);
@@ -456,7 +487,7 @@ fn claude_row(row: &Value) -> Option<Window> {
             (k.to_owned(), c, vec![])
         }
     };
-    Some(Window { name, label, used, resets_at, models })
+    Some(Window { detail: String::new(), name, label, used, resets_at, models })
 }
 
 /// Usage reports can give the display name where a request carries the slug.
@@ -475,7 +506,7 @@ fn codex_windows(out: &mut Vec<Window>, limit: &Value, under: &str, title: &str,
         let resets_at = timestamp(&w["reset_at"]).or_else(|| w["reset_after_seconds"].as_i64().map(|s| now() + s));
         let length = codex_label(kind, w["limit_window_seconds"].as_i64());
         let (name, label) = if under.is_empty() { (format!("{kind}_window"), length) } else { (format!("{under}/{kind}_window"), format!("{title} {length}")) };
-        out.push(Window { name, label, used, resets_at, models: models.to_vec() });
+        out.push(Window { detail: String::new(), name, label, used, resets_at, models: models.to_vec() });
     }
 }
 
@@ -585,7 +616,7 @@ fn agy_bucket(b: &Value, group: &str) -> Option<Window> {
     if models.is_empty() {
         models = crate::model::infer_agy_models(&format!("{raw_id} {group} {display}"));
     }
-    Some(Window { name, label, used, resets_at, models })
+    Some(Window { detail: String::new(), name, label, used, resets_at, models })
 }
 
 /// A model of `/v1internal:fetchAvailableModels` as a window of its own,
@@ -640,7 +671,7 @@ fn parse_agy_available_models(d: &Value) -> Vec<Window> {
                     w.resets_at = resets_at;
                 }
             })
-            .or_insert(Window { name, label, used, resets_at, models });
+            .or_insert(Window { detail: String::new(), name, label, used, resets_at, models });
     }
     by_group.into_values().collect()
 }
@@ -650,9 +681,12 @@ fn parse_agy_available_models(d: &Value) -> Vec<Window> {
 /// special fable quota and codex might have a 5 hour quota"), one not
 /// started yet (nothing used in it) at 0%.
 pub fn parse_usage(p: Provider, d: &Value) -> (Vec<Window>, Option<String>) {
+    if let Some(f) = p.descriptor().and_then(|d| d.parse_usage) {
+        return f(d);
+    }
     let mut out: Vec<Window> = Vec::new();
-    match p {
-        Provider::Claude => {
+    match p.builtin() {
+        Some(crate::provider::Builtin::Claude) => {
             // The server's rows first: every meter, as it lists them.
             for row in d["limits"].as_array().into_iter().flatten() {
                 if let Some(w) = claude_row(row)
@@ -673,14 +707,14 @@ pub fn parse_usage(p: Provider, d: &Value) -> (Vec<Window>, Option<String>) {
                         continue;
                     }
                     let used = w["utilization"].as_f64().unwrap_or(0.0);
-                    out.push(Window { name: name.clone(), label: claude_label(name), used, resets_at: timestamp(&w["resets_at"]), models: claude_models(name) });
+                    out.push(Window { detail: String::new(), name: name.clone(), label: claude_label(name), used, resets_at: timestamp(&w["resets_at"]), models: claude_models(name) });
                 }
             }
             // (The account's own two first, then by name.)
             out.sort_by_key(|w| (!matches!(w.name.as_str(), "five_hour" | "seven_day"), w.name.clone()));
             (out, None)
         }
-        Provider::Codex => {
+        Some(crate::provider::Builtin::Codex) => {
             codex_windows(&mut out, &d["rate_limit"], "", "", &[]);
             // Limits of their own: a model's ("GPT-5.3-Codex-Spark"), for
             // its requests only.
@@ -694,7 +728,7 @@ pub fn parse_usage(p: Provider, d: &Value) -> (Vec<Window>, Option<String>) {
             codex_windows(&mut out, &d["code_review_rate_limit"], "code_review", "Code review", &["code-review".to_owned()]);
             (out, d["plan_type"].as_str().map(str::to_owned))
         }
-        Provider::Antigravity => {
+        Some(crate::provider::Builtin::Antigravity) => {
             for g in d["groups"].as_array().into_iter().flatten() {
                 let gname = g["displayName"].as_str().unwrap_or("");
                 for b in g["buckets"].as_array().into_iter().flatten() {
@@ -717,6 +751,7 @@ pub fn parse_usage(p: Provider, d: &Value) -> (Vec<Window>, Option<String>) {
             }
             (out, None)
         }
+        None => (out, None),
     }
 }
 
@@ -733,7 +768,7 @@ async fn read_body_bounded(mut r: reqwest::Response, limit: usize) -> Result<Vec
     Ok(buf)
 }
 
-async fn read_json_bounded(r: reqwest::Response, doing: &str, limit: usize) -> Result<Value, Failure> {
+pub(crate) async fn read_json_bounded(r: reqwest::Response, doing: &str, limit: usize) -> Result<Value, Failure> {
     let bytes = read_body_bounded(r, limit).await.map_err(|e| Failure::Other(format!("{doing}: {e}")))?;
     serde_json::from_slice(&bytes).map_err(|e| Failure::Other(format!("{doing}: {e}")))
 }
@@ -856,7 +891,7 @@ pub async fn agy_quota_summary(client: &Client, up: &Upstreams, c: &Credential, 
 
 /// Read a subscription's quota from its provider.
 pub async fn usage(client: &Client, up: &Upstreams, p: Provider, c: &Credential, like: Option<&Like>) -> Result<(Vec<Window>, Option<String>), Failure> {
-    if p == Provider::Antigravity {
+    if p.builtin() == Some(crate::provider::Builtin::Antigravity) {
         let windows = agy_quota_summary(client, up, c, like).await.windows?;
         return Ok((windows, None));
     }
@@ -865,19 +900,22 @@ pub async fn usage(client: &Client, up: &Upstreams, p: Provider, c: &Credential,
 
 /// Keep the provider's meter format for clients that ask for a report.
 pub(crate) async fn usage_report(client: &Client, up: &Upstreams, p: Provider, c: &Credential, like: Option<&Like>) -> Result<Value, Failure> {
+    if p.is_api_key() {
+        return crate::apikey::usage_report(client, up, &p, c).await;
+    }
     let _work = crate::ownership::admit(p).map_err(Failure::NotSent)?;
     // (Claude Code's own read: no query; Codex's as its session sends it.)
-    let target = (p == Provider::Claude).then_some("/api/oauth/usage");
+    let target = (p.builtin() == Some(crate::provider::Builtin::Claude)).then_some("/api/oauth/usage");
     if let Some(answer) = as_client(like, What::Usage, up, c, target, None, "Reading the quota").await {
         return ok_json("Reading the quota", answer?);
     }
-    let url = match p {
-        Provider::Claude => format!("{}/api/oauth/usage", up.claude),
-        Provider::Codex => format!("{}/wham/usage", up.chatgpt),
-        Provider::Antigravity => unreachable!(),
+    let url = match p.builtin() {
+        Some(crate::provider::Builtin::Claude) => format!("{}/api/oauth/usage", up.claude),
+        Some(crate::provider::Builtin::Codex) => format!("{}/wham/usage", up.chatgpt),
+        _ => return Err(Failure::NotSent(format!("{} has no quota endpoint.", p.client()))),
     };
     let mut req = authorize(client.get(url), p, c).timeout(Duration::from_secs(20));
-    if p == Provider::Claude {
+    if p.builtin() == Some(crate::provider::Builtin::Claude) {
         req = with_claude_headers(req).header("content-type", "application/json");
     }
     let r = req.send().await.map_err(|e| Failure::Other(format!("Reading the quota: {e}")))?;
@@ -948,20 +986,21 @@ pub struct Code<'a> {
 pub async fn exchange(client: &Client, up: &Upstreams, p: Provider, code: &Code<'_>) -> Result<Value, Failure> {
     let _work = crate::ownership::admit(p).map_err(Failure::NotSent)?;
     const DOING: &str = "Finishing the sign-in";
-    let asked = match p {
-        Provider::Claude => client
+    let asked = match p.builtin() {
+        Some(crate::provider::Builtin::Claude) => client
             .post(&up.claude_oauth)
             .header("accept", "application/json, text/plain, */*")
             .header("user-agent", claude_cli_ua())
             .json(&json!({"grant_type": "authorization_code", "code": code.code, "redirect_uri": code.redirect, "client_id": CLAUDE_CLIENT, "code_verifier": code.verifier, "state": code.state})),
-        Provider::Codex => client.post(&up.codex_oauth).header("content-type", "application/x-www-form-urlencoded").body(format!(
+        Some(crate::provider::Builtin::Codex) => client.post(&up.codex_oauth).header("content-type", "application/x-www-form-urlencoded").body(format!(
             "grant_type=authorization_code&code={}&redirect_uri={}&client_id={}&code_verifier={}",
             url_encode(code.code),
             url_encode(code.redirect),
             url_encode(CODEX_CLIENT),
             url_encode(code.verifier)
         )),
-        Provider::Antigravity => return Err(Failure::NotSent("The Token Pool doesn’t serve Antigravity.".into())),
+        Some(crate::provider::Builtin::Antigravity) => return Err(Failure::NotSent("The Token Pool doesn’t serve Antigravity.".into())),
+        None => return Err(Failure::NotSent(format!("{} doesn’t use an OAuth sign-in code.", p.client()))),
     };
     let r = asked.timeout(Duration::from_secs(30)).send().await.map_err(|e| Failure::Other(format!("{DOING}: {e}")))?;
     if !r.status().is_success() {
@@ -972,22 +1011,26 @@ pub async fn exchange(client: &Client, up: &Upstreams, p: Provider, code: &Code<
 
 /// The clients' ids at their providers' sign-in pages.
 pub fn client_id(p: Provider) -> &'static str {
-    match p {
-        Provider::Claude => CLAUDE_CLIENT,
-        Provider::Codex => CODEX_CLIENT,
-        Provider::Antigravity => AGY_CLIENT_ID,
+    match p.builtin() {
+        Some(crate::provider::Builtin::Claude) => CLAUDE_CLIENT,
+        Some(crate::provider::Builtin::Codex) => CODEX_CLIENT,
+        Some(crate::provider::Builtin::Antigravity) => AGY_CLIENT_ID,
+        None => "",
     }
 }
 
 /// The reset credits in a provider's report (only ones it says the
 /// account may use).
 pub fn parse_credits(p: Provider, d: &Value) -> Vec<ResetCredit> {
+    if let Some(f) = p.descriptor().and_then(|d| d.parse_credits) {
+        return f(d);
+    }
     let list = |v: &Value| v.as_array().cloned().unwrap_or_default();
     let text = |v: &Value| v.as_str().map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned);
-    match p {
+    match p.builtin() {
         // ChatGPT's (Codex's `RateLimitResetCreditDetails`): `status`,
         // `reset_type`, `title`.
-        Provider::Codex => {
+        Some(crate::provider::Builtin::Codex) => {
             let mut out: Vec<ResetCredit> = list(&d["credits"])
                 .iter()
                 .filter(|r| r["status"] == "available" && r["is_supported_by_plan"] != false)
@@ -1022,7 +1065,7 @@ pub fn parse_credits(p: Provider, d: &Value) -> Vec<ResetCredit> {
         // Claude's grants (`cedar_ember`), read whole: what each clears,
         // its kind, when it starts and ends, and whether it waits for a
         // limit; none where the account may not use them (`eligible`).
-        Provider::Claude => {
+        Some(crate::provider::Builtin::Claude) => {
             let program = &d["cedar_ember"];
             if program["eligible"] != true {
                 if let Some(why) = program["ineligible_reason"].as_str() {
@@ -1054,7 +1097,7 @@ pub fn parse_credits(p: Provider, d: &Value) -> Vec<ResetCredit> {
         }
         // Antigravity's banked quota resets (`bankedResets` in
         // `RetrieveUserQuotaSummaryResponse`).
-        Provider::Antigravity => list(&d["bankedResets"])
+        Some(crate::provider::Builtin::Antigravity) => list(&d["bankedResets"])
             .iter()
             .filter_map(|r| {
                 let id = r["resetId"].as_str().map(str::trim).filter(|s| !s.is_empty())?.to_owned();
@@ -1100,6 +1143,7 @@ pub fn parse_credits(p: Provider, d: &Value) -> Vec<ResetCredit> {
                 })
             })
             .collect(),
+        None => Vec::new(),
     }
 }
 
@@ -1113,23 +1157,26 @@ pub struct ClaimSummary {
 
 /// Read an account's reset credits.
 pub async fn credits(client: &Client, up: &Upstreams, p: Provider, c: &Credential, like: Option<&Like>) -> Result<Vec<ResetCredit>, Failure> {
+    if p.is_api_key() {
+        return Ok(Vec::new());
+    }
     let _work = crate::ownership::admit(p).map_err(Failure::NotSent)?;
-    if p == Provider::Antigravity {
+    if p.builtin() == Some(crate::provider::Builtin::Antigravity) {
         let credits = agy_quota_summary(client, up, c, like).await.credits?;
         return credits.ok_or_else(|| Failure::Other("Reading reset credits: quota summary endpoint unavailable".into()));
     }
     // (Claude Code's read of its resets: its quota read with this query.)
-    let target = (p == Provider::Claude).then_some("/api/oauth/usage?cedar_ember=1&skip_spend=1");
+    let target = (p.builtin() == Some(crate::provider::Builtin::Claude)).then_some("/api/oauth/usage?cedar_ember=1&skip_spend=1");
     if let Some(answer) = as_client(like, What::Credits, up, c, target, None, "Reading reset credits").await {
         return Ok(parse_credits(p, &ok_json("Reading reset credits", answer?)?));
     }
-    let url = match p {
-        Provider::Claude => format!("{}/api/oauth/usage?cedar_ember=1&skip_spend=1", up.claude),
-        Provider::Codex => format!("{}/wham/rate-limit-reset-credits", up.chatgpt),
-        Provider::Antigravity => unreachable!(),
+    let url = match p.builtin() {
+        Some(crate::provider::Builtin::Claude) => format!("{}/api/oauth/usage?cedar_ember=1&skip_spend=1", up.claude),
+        Some(crate::provider::Builtin::Codex) => format!("{}/wham/rate-limit-reset-credits", up.chatgpt),
+        _ => return Ok(Vec::new()),
     };
     let mut req = authorize(client.get(url), p, c).timeout(Duration::from_secs(20));
-    if p == Provider::Claude {
+    if p.builtin() == Some(crate::provider::Builtin::Claude) {
         req = with_claude_headers(req).header("content-type", "application/json");
     }
     let r = req.send().await.map_err(|e| Failure::Other(format!("Reading reset credits: {e}")))?;
@@ -1143,7 +1190,7 @@ pub async fn credits(client: &Client, up: &Upstreams, p: Provider, c: &Credentia
 fn ok_claim_json(doing: &str, p: Provider, a: likeness::Answer) -> Result<Value, Failure> {
     if !(200..300).contains(&a.status) {
         let msg = format!("{doing}: HTTP {}{}", a.status, if a.body.is_empty() { String::new() } else { format!(" ({})", a.text()) });
-        let refused = matches!(a.status, 400 | 401 | 403) || (p == Provider::Antigravity && matches!(a.status, 404 | 409 | 412));
+        let refused = matches!(a.status, 400 | 401 | 403) || (p.builtin() == Some(crate::provider::Builtin::Antigravity) && matches!(a.status, 404 | 409 | 412));
         return Err(if refused { Failure::Refused(msg) } else { Failure::Other(msg) });
     }
     a.json().map_err(|e| Failure::Other(format!("{doing}: {e}")))
@@ -1153,7 +1200,7 @@ async fn claim_http_failure(what: &str, p: Provider, r: reqwest::Response) -> Fa
     let status = r.status().as_u16();
     let body = read_error_snippet(r, 64 << 10).await;
     let msg = format!("{what}: HTTP {status}{}", if body.is_empty() { String::new() } else { format!(" ({body})") });
-    let refused = matches!(status, 400 | 401 | 403) || (p == Provider::Antigravity && matches!(status, 404 | 409 | 412));
+    let refused = matches!(status, 400 | 401 | 403) || (p.builtin() == Some(crate::provider::Builtin::Antigravity) && matches!(status, 404 | 409 | 412));
     if refused { Failure::Refused(msg) } else { Failure::Other(msg) }
 }
 
@@ -1172,6 +1219,9 @@ pub async fn redeem(
     request: &str,
     like: Option<&Like>,
 ) -> Result<Option<ClaimSummary>, Failure> {
+    if p.is_api_key() {
+        return Err(Failure::NotSent(format!("{} doesn’t issue reset credits.", p.client())));
+    }
     let _work = crate::ownership::admit(p).map_err(Failure::NotSent)?;
     const DOING: &str = "Redeeming a reset credit";
     if let Some(l) = like
@@ -1180,13 +1230,13 @@ pub async fn redeem(
         // The client's own claim: Claude Code names the grant; Codex lets
         // ChatGPT choose the next credit, as its own session does; Antigravity
         // sends `project`, `resetId`, and idempotency `requestId`.
-        let body = match p {
-            Provider::Claude => {
+        let body = match p.builtin() {
+            Some(crate::provider::Builtin::Claude) => {
                 let program = credit.program.as_deref().unwrap_or("cedar_ember");
                 likeness::with_fields(&sent.body, &[("program", json!(program)), ("grant_id", json!(credit.id)), ("request_id", json!(request))])
             }
-            Provider::Codex => likeness::with_fields(&sent.body, &[("redeem_request_id", json!(request))]),
-            Provider::Antigravity => {
+            Some(crate::provider::Builtin::Codex) => likeness::with_fields(&sent.body, &[("redeem_request_id", json!(request))]),
+            Some(crate::provider::Builtin::Antigravity) => {
                 let project = c
                     .account_id
                     .as_deref()
@@ -1195,11 +1245,12 @@ pub async fn redeem(
                     .ok_or_else(|| Failure::NotSent("This account's Antigravity project isn't known: sync or sign in again.".into()))?;
                 likeness::with_fields(&sent.body, &[("project", json!(project)), ("resetId", json!(credit.id)), ("requestId", json!(request))])
             }
+            None => Err(format!("{} doesn’t issue reset credits.", p.client())),
         }
         .map_err(|e| Failure::NotSent(format!("{DOING}: {e}")))?;
         let effective_org = l.org.as_deref().or(org);
-        let concrete_path = match (p, effective_org) {
-            (Provider::Claude, Some(o)) if sent.path().contains(crate::capture::ORG) => sent.path().replace(crate::capture::ORG, o),
+        let concrete_path = match (p.builtin(), effective_org) {
+            (Some(crate::provider::Builtin::Claude), Some(o)) if sent.path().contains(crate::capture::ORG) => sent.path().replace(crate::capture::ORG, o),
             _ => sent.path().to_owned(),
         };
         let mut fill = l.fill(c, &sent.host, &concrete_path);
@@ -1214,28 +1265,29 @@ pub async fn redeem(
         l.remember(&sent.host, &concrete_path, &answer.headers);
         return claimed(p, &ok_claim_json(DOING, p, answer)?);
     }
-    let (url, body) = match p {
+    let (url, body) = match p.builtin() {
         // (In Codex's order: its request id, then the credit.)
         // (One ChatGPT chooses, `available_count`'s, named by none.)
-        Provider::Codex if credit.id.is_empty() => (format!("{}/wham/rate-limit-reset-credits/consume", up.chatgpt), json!({"redeem_request_id": request})),
-        Provider::Codex => (format!("{}/wham/rate-limit-reset-credits/consume", up.chatgpt), json!({"redeem_request_id": request, "credit_id": credit.id})),
-        Provider::Claude => {
+        Some(crate::provider::Builtin::Codex) if credit.id.is_empty() => (format!("{}/wham/rate-limit-reset-credits/consume", up.chatgpt), json!({"redeem_request_id": request})),
+        Some(crate::provider::Builtin::Codex) => (format!("{}/wham/rate-limit-reset-credits/consume", up.chatgpt), json!({"redeem_request_id": request, "credit_id": credit.id})),
+        Some(crate::provider::Builtin::Claude) => {
             let org = org.filter(|o| !o.is_empty() && o.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'));
             let org = org.ok_or_else(|| Failure::NotSent("This account's Claude organization isn't known: sign in again.".into()))?;
             let program = credit.program.as_deref().unwrap_or("cedar_ember");
             (format!("{}/api/organizations/{org}/reset_rate_limits", up.claude), json!({"program": program, "grant_id": credit.id, "request_id": request}))
         }
-        Provider::Antigravity => {
+        Some(crate::provider::Builtin::Antigravity) => {
             let project =
                 c.account_id.as_deref().map(str::trim).filter(|s| !s.is_empty()).ok_or_else(|| Failure::NotSent("This account's Antigravity project isn't known: sync or sign in again.".into()))?;
             (format!("{}/v1internal:claimBankedQuotaReset", up.agy), json!({"project": project, "resetId": credit.id, "requestId": request}))
         }
+        None => return Err(Failure::NotSent(format!("{} doesn’t issue reset credits.", p.client()))),
     };
     let mut req = authorize(client.post(url), p, c).timeout(Duration::from_secs(30)).json(&body);
-    match p {
-        Provider::Claude => req = with_claude_headers(req),
-        Provider::Antigravity => req = with_agy_headers(req),
-        Provider::Codex => {}
+    match p.builtin() {
+        Some(crate::provider::Builtin::Claude) => req = with_claude_headers(req),
+        Some(crate::provider::Builtin::Antigravity) => req = with_agy_headers(req),
+        _ => {}
     }
     let r = req.send().await.map_err(|e| if e.is_connect() || e.is_builder() { Failure::NotSent(format!("{DOING}: {e}")) } else { Failure::Other(format!("{DOING}: {e}")) })?;
     if !r.status().is_success() {
@@ -1250,21 +1302,21 @@ pub async fn redeem(
 /// `nothing_to_reset` and `no_credit` spent nothing; Antigravity's HTTP 200
 /// `ClaimBankedQuotaResetResponse` (with optional `quotaSummary`).
 fn claimed(p: Provider, d: &Value) -> Result<Option<ClaimSummary>, Failure> {
-    match p {
+    match p.builtin() {
         // (Refused: nothing was spent, so no claim is left unclear.)
-        Provider::Claude => match d["result"].as_str() {
+        Some(crate::provider::Builtin::Claude) => match d["result"].as_str() {
             Some("reset" | "already_used") => Ok(None),
             Some("not_limited") => Err(Failure::Refused("Claude found nothing to reset: no reset was used.".into())),
             Some(other @ ("ineligible" | "cooldown" | "unavailable")) => Err(Failure::Refused(format!("Claude refused the reset ({other}): none was used."))),
             _ => Err(Failure::Other("Claude didn't confirm the reset.".into())),
         },
-        Provider::Codex => match d["code"].as_str() {
+        Some(crate::provider::Builtin::Codex) => match d["code"].as_str() {
             Some("reset" | "already_redeemed") => Ok(None),
             Some("nothing_to_reset") => Err(Failure::Refused("ChatGPT found nothing to reset: no credit was used.".into())),
             Some("no_credit") => Err(Failure::Refused("ChatGPT says this account has no reset credit left.".into())),
             _ => Err(Failure::Other("ChatGPT didn't confirm the reset.".into())),
         },
-        Provider::Antigravity => {
+        Some(crate::provider::Builtin::Antigravity) => {
             if let Some(qs) = d.get("quotaSummary").filter(|v| v.is_object()) {
                 let (windows, _) = parse_usage(Provider::Antigravity, qs);
                 let credits = parse_credits(Provider::Antigravity, qs);
@@ -1275,6 +1327,7 @@ fn claimed(p: Provider, d: &Value) -> Result<Option<ClaimSummary>, Failure> {
                 Err(Failure::Other("Antigravity didn't confirm the reset.".into()))
             }
         }
+        None => Err(Failure::NotSent(format!("{} doesn’t issue reset credits.", p.client()))),
     }
 }
 
@@ -1502,9 +1555,12 @@ pub fn agy_rejection(h: &axum::http::HeaderMap, body: &[u8], family: &str, now: 
 
 /// The quota a response's headers report, and a rejection if it was one.
 pub fn header_windows(h: &axum::http::HeaderMap, p: Provider, family: &str, status: u16, now: i64) -> (Vec<Window>, Option<Rejection>) {
+    if p.is_api_key() {
+        return (Vec::new(), None);
+    }
     let mut out = Vec::new();
-    match p {
-        Provider::Claude => {
+    match p.builtin() {
+        Some(crate::provider::Builtin::Claude) => {
             // Every meter the headers carry ("5h", "7d", "7d-fable", and
             // any new one), named as the usage report names it.
             for (key, _) in h.iter() {
@@ -1520,11 +1576,11 @@ pub fn header_windows(h: &axum::http::HeaderMap, p: Provider, family: &str, stat
                     _ => kind.replace('-', "_"),
                 };
                 let resets_at = header_num(h, &format!("anthropic-ratelimit-unified-{kind}-reset")).map(|v| v as i64);
-                out.push(Window { label: claude_label(&name), models: claude_models(&name), name, used: fraction * 100.0, resets_at });
+                out.push(Window { detail: String::new(), label: claude_label(&name), models: claude_models(&name), name, used: fraction * 100.0, resets_at });
             }
             out.sort_by(|a, b| a.name.cmp(&b.name));
         }
-        Provider::Codex => {
+        Some(crate::provider::Builtin::Codex) => {
             // Codex 0.177.1 uses x-<metered-feature>-... alongside x-codex-....
             // OpenAI's x-ratelimit-remaining-* counts requests or tokens, not percentages.
             let mut scopes = std::collections::BTreeSet::new();
@@ -1545,7 +1601,7 @@ pub fn header_windows(h: &axum::http::HeaderMap, p: Provider, family: &str, stat
                         header_num(h, &format!("{prefix}-reset-at")).map(|v| v as i64).or_else(|| header_num(h, &format!("{prefix}-reset-after-seconds")).and_then(|v| now.checked_add(v as i64)));
                     let seconds = header_num(h, &format!("{prefix}-window-minutes")).and_then(|m| (m as i64).checked_mul(60));
                     let length = seconds.map(|_| codex_label(kind, seconds)).unwrap_or_default();
-                    let mut window = Window { name: format!("{kind}_window"), label: length, used, resets_at, models: vec![] };
+                    let mut window = Window { detail: String::new(), name: format!("{kind}_window"), label: length, used, resets_at, models: vec![] };
                     if let Some(title) = title.filter(|_| id != "codex") {
                         window.name = format!("{}/{}", id.replace('-', "_"), window.name);
                         window.models.push(codex_family(title));
@@ -1558,7 +1614,8 @@ pub fn header_windows(h: &axum::http::HeaderMap, p: Provider, family: &str, stat
             }
         }
         // Antigravity carries 429 quota/capacity details in the JSON body (`agy_rejection`).
-        Provider::Antigravity => return (out, None),
+        Some(crate::provider::Builtin::Antigravity) => return (out, None),
+        None => return (out, None),
     }
     if status != 429 {
         return (out, None);
@@ -1567,12 +1624,12 @@ pub fn header_windows(h: &axum::http::HeaderMap, p: Provider, family: &str, stat
     // (`…-unified-status: rejected`). Any other 429 (a burst limit, or a
     // request it won't serve) belongs to the request, not the account:
     // it goes back to the client as it came, and the account stays in use.
-    if p == Provider::Claude && h.get("anthropic-ratelimit-unified-status").and_then(|v| v.to_str().ok()) != Some("rejected") {
+    if p.builtin() == Some(crate::provider::Builtin::Claude) && h.get("anthropic-ratelimit-unified-status").and_then(|v| v.to_str().ok()) != Some("rejected") {
         return (out, None);
     }
     let reset = header_num(h, "anthropic-ratelimit-unified-reset").map(|v| v as i64).filter(|&v| v > now);
     let until = reset.or_else(|| retry_after(h, now)).unwrap_or(now + 60);
-    if p == Provider::Codex
+    if p.builtin() == Some(crate::provider::Builtin::Codex)
         && !family.is_empty()
         && let Some(active) = h.get("x-codex-active-limit").and_then(|v| v.to_str().ok()).map(str::trim)
         && !active.is_empty()
@@ -1590,13 +1647,15 @@ pub fn header_windows(h: &axum::http::HeaderMap, p: Provider, family: &str, stat
 /// among the windows.
 fn meter_out(h: &axum::http::HeaderMap, p: Provider, family: &str, until: i64, out: &mut Vec<Window>) -> (bool, String) {
     let claim = h.get("anthropic-ratelimit-unified-representative-claim").and_then(|v| v.to_str().ok()).unwrap_or("");
-    let model_only = p == Provider::Claude && !family.is_empty() && ((claim == "seven_day_overage_included" && family == "fable") || claude_models(claim).iter().any(|m| m == family));
+    let model_only = p.builtin() == Some(crate::provider::Builtin::Claude)
+        && !family.is_empty()
+        && ((claim == "seven_day_overage_included" && family == "fable") || claude_models(claim).iter().any(|m| m == family));
     if model_only && claim == "seven_day_overage_included" {
         let name = format!("model:{family}/seven_day");
-        out.push(Window { name: name.clone(), label: format!("Weekly {}", words(family)), used: 100.0, resets_at: Some(until), models: vec![family.to_owned()] });
+        out.push(Window { detail: String::new(), name: name.clone(), label: format!("Weekly {}", words(family)), used: 100.0, resets_at: Some(until), models: vec![family.to_owned()] });
         return (true, name);
     }
-    if p == Provider::Claude && (claim.starts_with("five_hour") || claim.starts_with("seven_day")) {
+    if p.builtin() == Some(crate::provider::Builtin::Claude) && (claim.starts_with("five_hour") || claim.starts_with("seven_day")) {
         // (The meter it names is used up until then, whatever its row said
         // a moment before: so the card says what stopped it, and a reset
         // credit that clears it can be used.)
@@ -1605,7 +1664,7 @@ fn meter_out(h: &axum::http::HeaderMap, p: Provider, family: &str, until: i64, o
                 w.used = w.used.max(100.0);
                 w.resets_at = Some(until);
             }
-            None => out.push(Window { name: claim.to_owned(), label: claude_label(claim), used: 100.0, resets_at: Some(until), models: claude_models(claim) }),
+            None => out.push(Window { detail: String::new(), name: claim.to_owned(), label: claude_label(claim), used: 100.0, resets_at: Some(until), models: claude_models(claim) }),
         }
     }
     (model_only, claim.to_owned())
@@ -1627,7 +1686,7 @@ fn meter_out(h: &axum::http::HeaderMap, p: Provider, family: &str, until: i64, o
 /// account or using a reset token pool is letting the clients use usage
 /// credits first").
 pub fn paid_by_credits(h: &axum::http::HeaderMap, p: Provider, family: &str, status: u16, now: i64, out: &mut Vec<Window>) -> Option<Paid> {
-    if p != Provider::Claude || !(200..400).contains(&status) {
+    if p.builtin() != Some(crate::provider::Builtin::Claude) || !(200..400).contains(&status) {
         return None;
     }
     if h.get("anthropic-ratelimit-unified-status").and_then(|v| v.to_str().ok()).map(str::trim) != Some("rejected") {

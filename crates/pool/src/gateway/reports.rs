@@ -72,7 +72,7 @@ impl Shared {
         if more {
             crate::told::report(provider, &mut data);
         }
-        if provider == Provider::Codex {
+        if provider.builtin() == Some(crate::provider::Builtin::Codex) {
             countdowns(&mut data, reading.received.elapsed().as_secs() as i64);
         }
         Some(data)
@@ -147,10 +147,11 @@ impl Shared {
         // In particular, Codex can get account_id and user_id alongside
         // the meters. Neither belongs in another client's answer.
         let fields = data.as_object_mut().ok_or_else(|| Failure::Other("Expected a quota report.".into()))?;
-        fields.retain(|name, _| match provider {
-            Provider::Claude => name == "limits" || ((name.starts_with("five_hour") || name.starts_with("seven_day")) && !name.ends_with("_breakdown")),
-            Provider::Codex => matches!(name.as_str(), "plan_type" | "rate_limit" | "additional_rate_limits" | "code_review_rate_limit"),
-            Provider::Antigravity => false,
+        fields.retain(|name, _| match provider.builtin() {
+            Some(crate::provider::Builtin::Claude) => name == "limits" || ((name.starts_with("five_hour") || name.starts_with("seven_day")) && !name.ends_with("_breakdown")),
+            Some(crate::provider::Builtin::Codex) => matches!(name.as_str(), "plan_type" | "rate_limit" | "additional_rate_limits" | "code_review_rate_limit"),
+            Some(crate::provider::Builtin::Antigravity) => false,
+            None => true,
         });
         let at = now();
         let meters = upstream::parse_usage(provider, &data);

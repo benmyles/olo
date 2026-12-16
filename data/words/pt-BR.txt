@@ -31240,3 +31240,82 @@ Blocos
 
 Preview unavailable
 Prévia indisponível
+
+{} uses an API key. Token Pool checks the key with the provider and stores it sealed in the vault.
+{} usa uma chave de API. O Token Pool verifica a chave com o provedor e a guarda selada no cofre.
+
+Use this computer’s sign-in, sign in separately in a browser, or paste a sign-in link’s code for {}.
+Use o login deste computador, entre separadamente em um navegador ou cole o código de um link de login para {}.
+
+Use This Computer’s {} Sign-In
+Usar o login deste computador para {}
+
+Sign In to {} with Link…
+Entrar em {} com link…
+
+Add {} API Key…
+Adicionar chave de API do {}…
+
+Add Key
+Adicionar chave
+
+Add Key…
+Adicionar chave…
+
+Paste the API key first.
+Cole a chave de API primeiro.
+
+This is a preview with sample accounts: adding is disabled in demo mode.
+Esta é uma prévia com contas de exemplo: adicionar está desativado no modo de demonstração.
+
+{} added to the pool.
+{} foi adicionado ao pool.
+
+Key refused
+Chave recusada
+
+Token Pool isn’t running yet.
+O Token Pool ainda não está em execução.
+
+API Endpoints
+Pontos de extremidade da API
+
+Daily limit
+Limite diário
+
+Weekly limit
+Limite semanal
+
+Monthly limit
+Limite mensal
+
+Total limit
+Limite total
+
+Free models today
+Modelos gratuitos hoje
+
+{n} keys
+one: {n} chave
+other: {n} chaves
+
+{} · OpenAI- and Anthropic-compatible clients
+{} · Clientes compatíveis com OpenAI e Anthropic
+
+Its provider refused the API key.
+O provedor recusou a chave de API.
+
+This provider doesn’t use API keys.
+Este provedor não usa chaves de API.
+
+That key is too long to be an API key.
+Essa chave é longa demais para ser uma chave de API.
+
+The pool’s accounts aren’t open yet.
+As contas do pool ainda não estão abertas.
+
+That key is already in the pool.
+Essa chave já está no pool.
+
+OpenRouter
+OpenRouter

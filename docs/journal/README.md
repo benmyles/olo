@@ -6,6 +6,30 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-16
 
+### OpenRouter accounts in dark mode
+
+*15:21* — The same OpenRouter row, filter bar and footer in the dark palette.
+
+![OpenRouter accounts in dark mode](2026-12-16/152129-openrouter-accounts-in-dark-mode.png)
+
+### OpenRouter endpoint in the Service tab
+
+*14:54* — Key-based providers have no client switch: the Service tab lists their gateway URL with a copy button.
+
+![OpenRouter endpoint in the Service tab](2026-12-16/145424-openrouter-endpoint-in-the-service-tab.png)
+
+### Choose a provider, then its sign-in
+
+*14:54* — The Add Account dialog offers each provider’s own methods: browser and link sign-ins for Claude Code and Codex, a masked API-key form for OpenRouter.
+
+![Choose a provider, then its sign-in](2026-12-16/145424-choose-a-provider-then-its-sign-in.png)
+
+### OpenRouter accounts in the Token Pool
+
+*14:54* — API-key accounts show their monthly budget and free-model allowance in dollars and requests, next to the provider filter.
+
+![OpenRouter accounts in the Token Pool](2026-12-16/145423-openrouter-accounts-in-the-token-pool.png)
+
 ### A clock for every screen saver
 
 *04:03* — Turn on Show the time in Screen Saver preferences. Try another module and the clock stays on. Test shows the same picture full screen.

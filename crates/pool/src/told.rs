@@ -66,8 +66,8 @@ pub fn more(accounts: &[Account], provider: Provider, family: &str, serving: Opt
 pub fn headers(provider: Provider, h: &mut HeaderMap) {
     let names: Vec<HeaderName> = h.keys().cloned().collect();
     let zero = HeaderValue::from_static("0");
-    match provider {
-        Provider::Claude => {
+    match provider.builtin() {
+        Some(crate::provider::Builtin::Claude) => {
             for name in names {
                 let Some(rest) = name.as_str().strip_prefix("anthropic-ratelimit-unified-") else { continue };
                 // (What is paid for beyond the plan is its own account:
@@ -84,7 +84,7 @@ pub fn headers(provider: Provider, h: &mut HeaderMap) {
                 }
             }
         }
-        Provider::Codex => {
+        Some(crate::provider::Builtin::Codex) => {
             for name in names {
                 let Some(rest) = name.as_str().strip_prefix("x-codex-") else { continue };
                 if rest.ends_with("-used-percent") {
@@ -94,7 +94,7 @@ pub fn headers(provider: Provider, h: &mut HeaderMap) {
                 }
             }
         }
-        Provider::Antigravity => {
+        Some(crate::provider::Builtin::Antigravity) => {
             for name in names {
                 let low = name.as_str();
                 if low == "retry-after" || low.starts_with("x-ratelimit-") {
@@ -102,6 +102,7 @@ pub fn headers(provider: Provider, h: &mut HeaderMap) {
                 }
             }
         }
+        None => {}
     }
 }
 
@@ -127,8 +128,8 @@ pub fn report_for(provider: Provider, d: &mut Value, has_more: impl Fn(&str) -> 
             changed = true;
         }
     };
-    match provider {
-        Provider::Claude => {
+    match provider.builtin() {
+        Some(crate::provider::Builtin::Claude) => {
             if !has_more("") {
                 return false;
             }
@@ -146,7 +147,7 @@ pub fn report_for(provider: Provider, d: &mut Value, has_more: impl Fn(&str) -> 
                 }
             }
         }
-        Provider::Codex => {
+        Some(crate::provider::Builtin::Codex) => {
             if !has_more("") {
                 return false;
             }
@@ -170,7 +171,7 @@ pub fn report_for(provider: Provider, d: &mut Value, has_more: impl Fn(&str) -> 
                 limit(extra.get_mut("rate_limit"));
             }
         }
-        Provider::Antigravity => {
+        Some(crate::provider::Builtin::Antigravity) => {
             let bucket_has_more = |obj: &serde_json::Map<String, Value>, group_name: &str| -> bool {
                 let mut fams: Vec<String> = Vec::new();
                 for key in ["models", "modelIds"] {
@@ -242,6 +243,7 @@ pub fn report_for(provider: Provider, d: &mut Value, has_more: impl Fn(&str) -> 
                 }
             }
         }
+        None => {}
     }
     changed
 }
@@ -269,7 +271,7 @@ mod tests {
 
     fn account(id: &str, used: f64) -> Account {
         let mut a = Account::new(id.into(), id.into(), Provider::Claude);
-        a.windows = vec![Window { name: "seven_day".into(), label: "Weekly".into(), used, resets_at: Some(9000), models: vec![] }];
+        a.windows = vec![Window { detail: String::new(), name: "seven_day".into(), label: "Weekly".into(), used, resets_at: Some(9000), models: vec![] }];
         a
     }
 
@@ -470,8 +472,8 @@ mod tests {
     fn told_matches_scheduler_claim_predicate_and_multi_model_buckets() {
         let mut a = Account::new("a".into(), "A".into(), Provider::Claude);
         a.windows = vec![
-            Window { name: "five_hour".into(), label: "5-hour".into(), used: 100.0, resets_at: Some(9000), models: vec![] },
-            Window { name: "seven_day".into(), label: "Weekly".into(), used: 100.0, resets_at: Some(90000), models: vec![] },
+            Window { detail: String::new(), name: "five_hour".into(), label: "5-hour".into(), used: 100.0, resets_at: Some(9000), models: vec![] },
+            Window { detail: String::new(), name: "seven_day".into(), label: "Weekly".into(), used: 100.0, resets_at: Some(90000), models: vec![] },
         ];
         a.credits = vec![ResetCredit { id: "c-5h".into(), remaining: 1, usable: true, clears: vec!["five_hour".into()], ..Default::default() }];
         assert!(!super::more(std::slice::from_ref(&a), Provider::Claude, "opus", Some("a"), 1000, |_| true), "5h credit alone cannot unlock exhausted 7d window");

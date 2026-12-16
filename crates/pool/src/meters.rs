@@ -196,7 +196,7 @@ mod tests {
 
     fn account(used: f64) -> Account {
         let mut a = Account::new("work".into(), "Work".into(), Provider::Claude);
-        a.windows = vec![Window { name: "five_hour".into(), label: "5-hour".into(), used, resets_at: Some(10_000), models: Vec::new() }];
+        a.windows = vec![Window { detail: String::new(), name: "five_hour".into(), label: "5-hour".into(), used, resets_at: Some(10_000), models: Vec::new() }];
         a
     }
 

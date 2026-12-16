@@ -31238,3 +31238,82 @@ Tiles
 
 Preview unavailable
 पूर्वावलोकन उपलब्ध नहीं है
+
+{} uses an API key. Token Pool checks the key with the provider and stores it sealed in the vault.
+{} एक API कुंजी का उपयोग करता है। Token Pool प्रदाता से कुंजी की जाँच करता है और उसे तिजोरी में सील करके रखता है।
+
+Use this computer’s sign-in, sign in separately in a browser, or paste a sign-in link’s code for {}.
+इस कंप्यूटर का लॉगिन उपयोग करें, ब्राउज़र में अलग से लॉगिन करें, या {} के लॉगिन लिंक का कोड पेस्ट करें।
+
+Use This Computer’s {} Sign-In
+इस कंप्यूटर का {} लॉगिन उपयोग करें
+
+Sign In to {} with Link…
+लिंक से {} में लॉगिन करें…
+
+Add {} API Key…
+{} API कुंजी जोड़ें…
+
+Add Key
+कुंजी जोड़ें
+
+Add Key…
+कुंजी जोड़ें…
+
+Paste the API key first.
+पहले API कुंजी पेस्ट करें।
+
+This is a preview with sample accounts: adding is disabled in demo mode.
+यह नमूना खातों वाला पूर्वावलोकन है: डेमो मोड में जोड़ना बंद है।
+
+{} added to the pool.
+{} पूल में जोड़ा गया।
+
+Key refused
+कुंजी अस्वीकृत
+
+Token Pool isn’t running yet.
+Token Pool अभी चल नहीं रहा है।
+
+API Endpoints
+API एंडपॉइंट
+
+Daily limit
+दैनिक सीमा
+
+Weekly limit
+साप्ताहिक सीमा
+
+Monthly limit
+मासिक सीमा
+
+Total limit
+कुल सीमा
+
+Free models today
+आज के मुफ़्त मॉडल
+
+{n} keys
+one: {n} कुंजी
+other: {n} कुंजियाँ
+
+{} · OpenAI- and Anthropic-compatible clients
+{} · OpenAI और Anthropic के अनुकूल क्लाइंट
+
+Its provider refused the API key.
+प्रदाता ने API कुंजी अस्वीकार कर दी।
+
+This provider doesn’t use API keys.
+यह प्रदाता API कुंजियों का उपयोग नहीं करता।
+
+That key is too long to be an API key.
+यह कुंजी API कुंजी के लिए बहुत लंबी है।
+
+The pool’s accounts aren’t open yet.
+पूल के खाते अभी खुले नहीं हैं।
+
+That key is already in the pool.
+यह कुंजी पहले से पूल में है।
+
+OpenRouter
+OpenRouter

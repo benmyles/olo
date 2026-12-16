@@ -137,8 +137,8 @@ impl Flow {
         let (verifier, state) = (secret(), secret());
         let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()));
         let id = upstream::client_id(p);
-        match p {
-            Provider::Claude => {
+        match p.builtin() {
+            Some(crate::provider::Builtin::Claude) => {
                 // (Any port: Claude's page comes back to whichever its
                 // client names, on `localhost`.)
                 let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).map_err(|e| format!("Couldn’t wait for the sign-in on this computer: {e}"))?;
@@ -155,7 +155,7 @@ impl Flow {
                 }
                 Ok(Flow { _work: work, provider: p, listener, url, verifier, state, redirect, path: "/callback" })
             }
-            Provider::Codex => {
+            Some(crate::provider::Builtin::Codex) => {
                 let listener = bind_codex(pages.codex_port)?;
                 let port = listener.local_addr().map_err(|e| e.to_string())?.port();
                 let redirect = format!("http://127.0.0.1:{port}/auth/callback");
@@ -167,7 +167,8 @@ impl Flow {
                 );
                 Ok(Flow { _work: work, provider: p, listener, url, verifier, state, redirect, path: "/auth/callback" })
             }
-            Provider::Antigravity => Err(format!("The Token Pool doesn’t serve {}.", p.client())),
+            Some(crate::provider::Builtin::Antigravity) => Err(format!("The Token Pool doesn’t serve {}.", p.client())),
+            None => Err(format!("{} uses an API key, not a browser sign-in.", p.client())),
         }
     }
 
@@ -190,7 +191,7 @@ impl Flow {
             // (Codex's own client, started while this waits, asks the
             // port's holder to let it go, as it asks its own: a sign-in of
             // Codex's in Terminal then takes its place.)
-            if p == Provider::Codex && path == "/cancel" {
+            if p.builtin() == Some(crate::provider::Builtin::Codex) && path == "/cancel" {
                 answer(&mut conn, 200, &page(words, false, &words.earlier, None));
                 return Err(Ended::Failed(format!("Another sign-in to {} began on this computer, and took this one’s place.", p.client())));
             }
@@ -387,8 +388,8 @@ fn exchanged(p: Provider, up: &Upstreams, code: &upstream::Code<'_>) -> Result<F
             // hours, with nothing to say why.)
             return Err(format!("{}’s sign-in came back with nothing to renew it by.", p.client()));
         }
-        match p {
-            Provider::Claude => {
+        match p.builtin() {
+            Some(crate::provider::Builtin::Claude) => {
                 let credential = Credential { access, refresh, expires_at: d["expires_in"].as_i64().map(|s| now() + s), account_id: None };
                 // What kind of subscription it is, and who it is where the
                 // answer didn't say, from its profile (as Claude Code
@@ -410,7 +411,7 @@ fn exchanged(p: Provider, up: &Upstreams, code: &upstream::Code<'_>) -> Result<F
                     org: text(&d["organization"]["uuid"]).or_else(|| text(&profile["organization"]["uuid"])),
                 })
             }
-            Provider::Codex => {
+            Some(crate::provider::Builtin::Codex) => {
                 let claims = d["id_token"].as_str().and_then(jwt_claims).unwrap_or(Value::Null);
                 let auth = &claims["https://api.openai.com/auth"];
                 let expires_at = jwt_exp(&access).or_else(|| d["expires_in"].as_i64().map(|s| now() + s));
@@ -422,7 +423,8 @@ fn exchanged(p: Provider, up: &Upstreams, code: &upstream::Code<'_>) -> Result<F
                     org: None,
                 })
             }
-            Provider::Antigravity => Err(format!("The Token Pool doesn’t serve {}.", p.client())),
+            Some(crate::provider::Builtin::Antigravity) => Err(format!("The Token Pool doesn’t serve {}.", p.client())),
+            None => Err(format!("{} uses an API key, not a browser sign-in.", p.client())),
         }
     })
 }
@@ -453,8 +455,8 @@ impl ManualFlow {
         let (verifier, state) = (secret(), secret());
         let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()));
         let id = upstream::client_id(p);
-        match p {
-            Provider::Claude => {
+        match p.builtin() {
+            Some(crate::provider::Builtin::Claude) => {
                 let redirect = pages.claude_manual_redirect.clone();
                 let mut url = format!(
                     "{}?code=true&client_id={id}&response_type=code&redirect_uri={}&scope={}&code_challenge={challenge}&code_challenge_method=S256&state={state}",
@@ -467,7 +469,7 @@ impl ManualFlow {
                 }
                 Ok(ManualFlow { _work: work, provider: p, url, verifier, state, redirect })
             }
-            Provider::Codex => {
+            Some(crate::provider::Builtin::Codex) => {
                 let redirect = format!("http://127.0.0.1:{}/auth/callback", pages.codex_port);
                 let url = format!(
                     "{}?response_type=code&client_id={id}&redirect_uri={}&code_challenge={challenge}&code_challenge_method=S256&state={state}&scope={}&id_token_add_organizations=true&codex_cli_simplified_flow=true&originator=codex_cli_rs",
@@ -477,7 +479,8 @@ impl ManualFlow {
                 );
                 Ok(ManualFlow { _work: work, provider: p, url, verifier, state, redirect })
             }
-            Provider::Antigravity => Err(format!("The Token Pool doesn’t serve {}.", p.client())),
+            Some(crate::provider::Builtin::Antigravity) => Err(format!("The Token Pool doesn’t serve {}.", p.client())),
+            None => Err(format!("{} uses an API key, not a browser sign-in.", p.client())),
         }
     }
 

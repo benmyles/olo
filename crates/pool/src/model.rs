@@ -5,6 +5,8 @@ use std::collections::{BTreeMap, VecDeque};
 
 use serde::{Deserialize, Serialize};
 
+pub use crate::provider::{AuthKind, Builtin, Provider};
+
 #[cfg(test)]
 pub(crate) static TEST_TIME: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
 
@@ -17,70 +19,7 @@ pub fn now() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Provider {
-    /// Claude Code, on a Claude subscription.
-    Claude,
-    /// Codex, on a ChatGPT subscription.
-    Codex,
-    /// Antigravity, on a Google subscription.
-    #[serde(rename = "agy", alias = "antigravity")]
-    Antigravity,
-}
-
-impl Provider {
-    /// Every provider the pool knows, in canonical display order: for
-    /// reading what an older build wrote (a vault, a capture, a host's
-    /// status), never for choosing one.
-    pub const ALL: [Provider; 3] = [Provider::Claude, Provider::Codex, Provider::Antigravity];
-
-    /// What the pool serves, offers and shows, in canonical display order
-    /// (Antigravity is no longer one of them: Google's service doesn't work
-    /// through the pool; an account of it is dormant).
-    pub const SERVED: [Provider; 2] = [Provider::Claude, Provider::Codex];
-
-    /// Stable wire/protocol key ("claude", "codex", "agy").
-    pub fn key(self) -> &'static str {
-        match self {
-            Provider::Claude => "claude",
-            Provider::Codex => "codex",
-            Provider::Antigravity => "agy",
-        }
-    }
-
-    pub fn client(self) -> &'static str {
-        match self {
-            Provider::Claude => "Claude Code",
-            Provider::Codex => "Codex",
-            Provider::Antigravity => "Antigravity",
-        }
-    }
-
-    /// The provider a stored string names (`"agy"` and `"antigravity"`
-    /// included): what a file another build wrote is read with. Nothing is
-    /// offered from it.
-    pub fn parse(s: &str) -> Option<Provider> {
-        match s.to_ascii_lowercase().as_str() {
-            "claude" | "claude-code" | "anthropic" => Some(Provider::Claude),
-            "codex" | "chatgpt" | "openai" => Some(Provider::Codex),
-            "agy" | "antigravity" | "gemini" | "google" => Some(Provider::Antigravity),
-            _ => None,
-        }
-    }
-
-    /// The provider a person may add, sign in or put back: what the pool
-    /// serves, and no other (an old name of Antigravity's isn't one).
-    pub fn offered(s: &str) -> Option<Provider> {
-        Provider::parse(s).filter(|p| p.is_served())
-    }
-
-    /// Whether the pool serves it: an account of one it doesn't is
-    /// dormant — never chosen, asked, carried or shown.
-    pub fn is_served(self) -> bool {
-        Provider::SERVED.contains(&self)
-    }
-}
+// Provider is an open key now; see crate::provider.
 
 /// An account's sign-in: never shown, logged or sent anywhere but its
 /// provider.
@@ -116,6 +55,9 @@ pub struct Window {
     /// The model families it applies to; empty: every request.
     #[serde(default)]
     pub models: Vec<String>,
+    /// Provider-specific secondary line ("$18.20 of $50.00", "12 / 50 today").
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub detail: String,
 }
 
 impl Window {
@@ -210,7 +152,7 @@ impl Window {
             // `fetchAvailableModels` or buckets without a duration token)
             // still qualify for an automatic refill when exhausted and not
             // about to reset on their own.
-            return if matches!(provider, Provider::Claude | Provider::Antigravity) && self.used >= 100.0 && reset - at > RESET_MARGIN { 100.0 } else { 0.0 };
+            return if provider.builtin() != Some(Builtin::Codex) && self.used >= 100.0 && reset - at > RESET_MARGIN { 100.0 } else { 0.0 };
         };
         if len <= 0 {
             return 0.0;
@@ -221,13 +163,13 @@ impl Window {
             next += len;
         }
         let used = self.used_at(now, at);
-        match provider {
+        match provider.descriptor().map_or(crate::provider::ResetPolicy::Cadence, |d| d.reset_policy) {
             // What a refill lets through that what's left wouldn't: of the
             // use to come before it resets by itself, the part past what's
             // left (Codex's review: "the gain is min(demand, 100) −
             // min(demand, remaining)"). Used up before it had a rate (in its
             // first minutes): all of it wanted.
-            Provider::Claude | Provider::Antigravity => {
+            crate::provider::ResetPolicy::Cadence => {
                 let demand = match self.rate(now) {
                     Some(rate) => rate * (next - at) as f64,
                     None if used >= 100.0 => 100.0,
@@ -236,7 +178,7 @@ impl Window {
                 let left = (100.0 - used).max(0.0);
                 (demand.min(100.0) - demand.min(left)).clamp(0.0, 100.0)
             }
-            Provider::Codex => {
+            crate::provider::ResetPolicy::PullForward => {
                 let gone = 100.0 * (len - (next - at)) as f64 / len as f64;
                 (used - gone).clamp(0.0, 100.0)
             }
@@ -336,10 +278,10 @@ impl ResetCredit {
     /// window's own name); an Antigravity banked reset, the `bucketIds` it
     /// names; one that doesn't say, the shared windows.
     pub fn clears(&self, provider: Provider, w: &Window) -> bool {
-        if provider == Provider::Codex || self.clears.is_empty() {
+        if provider.builtin() == Some(Builtin::Codex) || self.clears.is_empty() {
             return w.is_shared();
         }
-        if provider == Provider::Antigravity {
+        if provider.builtin() == Some(Builtin::Antigravity) {
             // Match provider buckets strictly by exact `bucketId` so a 5-hour
             // Gemini Pro reset never matches an exhausted weekly Gemini Pro
             // bucket or an ambiguous synthetic `model:*` / `quota` observation.
@@ -355,10 +297,10 @@ impl ResetCredit {
     /// Whether this credit can restore allowance for requests of `family`
     /// (empty `family`: any model). A Fable-only credit does not apply to Opus.
     pub fn applies_to_family(&self, provider: Provider, family: &str) -> bool {
-        if family.is_empty() || provider == Provider::Codex || self.clears.is_empty() || self.gives_back_weekly {
+        if family.is_empty() || provider.builtin() == Some(Builtin::Codex) || self.clears.is_empty() || self.gives_back_weekly {
             return true;
         }
-        if provider == Provider::Antigravity {
+        if provider.builtin() == Some(Builtin::Antigravity) {
             return self.clears.iter().any(|c| {
                 let scoped = infer_agy_models(c);
                 // Opaque/unmapped bucket IDs fall back to true so a valid
@@ -1023,6 +965,9 @@ impl Account {
                     if w.label.is_empty() {
                         w.label = old.label.clone();
                     }
+                    if w.detail.is_empty() {
+                        w.detail = old.detail.clone();
+                    }
                     *old = w;
                 }
                 None => self.windows.push(w),
@@ -1198,10 +1143,7 @@ pub fn agy_family(model: &str) -> String {
 /// The family a request for `model` goes by with `provider`: per-model
 /// meters, cooldowns, usage-credit marks and stickiness alike.
 pub fn request_family(provider: Provider, model: &str) -> String {
-    match provider {
-        Provider::Antigravity => agy_family(model),
-        Provider::Claude | Provider::Codex => model_family(model),
-    }
+    provider.family(model)
 }
 
 #[cfg(test)]
@@ -1216,7 +1158,7 @@ mod tests {
     fn holding(expires: i64, used: f64, resets: i64) -> Account {
         let mut a = Account::new("a".into(), "a".into(), Provider::Claude);
         a.credits = vec![ResetCredit { id: "c".into(), expires_at: Some(expires), remaining: 1, usable: true, ..Default::default() }];
-        a.windows = vec![Window { name: "seven_day".into(), label: "Weekly".into(), used, resets_at: Some(resets), models: Vec::new() }];
+        a.windows = vec![Window { detail: String::new(), name: "seven_day".into(), label: "Weekly".into(), used, resets_at: Some(resets), models: Vec::new() }];
         a
     }
 
@@ -1259,7 +1201,7 @@ mod tests {
     fn the_expiring_credit_worth_most() {
         let t = 1_000_000;
         let mut a = holding(t + 20 * H, 100.0, t + 3 * 24 * H);
-        a.windows.push(Window { name: "five_hour".into(), label: "5-hour".into(), used: 50.0, resets_at: Some(t + 4 * H), models: Vec::new() });
+        a.windows.push(Window { detail: String::new(), name: "five_hour".into(), label: "5-hour".into(), used: 50.0, resets_at: Some(t + 4 * H), models: Vec::new() });
         a.credits = vec![
             ResetCredit { id: "hour".into(), expires_at: Some(t + EXPIRY_MARGIN), remaining: 1, usable: true, clears: vec!["five_hour".into()], ..Default::default() },
             ResetCredit { id: "week".into(), expires_at: Some(t + EXPIRY_MARGIN + H), remaining: 1, usable: true, clears: vec!["seven_day".into()], ..Default::default() },
@@ -1273,7 +1215,7 @@ mod tests {
     #[test]
     fn a_reset_is_worth_what_it_gives_back() {
         let t = 1_000_000;
-        let week = |used: f64, resets: i64| Window { name: "seven_day".into(), label: "Weekly".into(), used, resets_at: Some(resets), models: vec![] };
+        let week = |used: f64, resets: i64| Window { detail: String::new(), name: "seven_day".into(), label: "Weekly".into(), used, resets_at: Some(resets), models: vec![] };
         // Used up a day into its week: a Claude refill has 6 days to use at
         // 100% a day (all of it); Codex's new week loses the day gone.
         let w = week(100.0, t + 6 * 24 * H);
@@ -1292,8 +1234,8 @@ mod tests {
     fn the_narrowest_credit_that_clears_what_is_out() {
         let t = 1_000_000;
         let mut a = Account::new("a".into(), "a".into(), Provider::Claude);
-        let fable = Window { name: "seven_day_fable".into(), label: "Weekly Fable".into(), used: 100.0, resets_at: Some(t + 3 * 24 * H), models: vec!["fable".into()] };
-        let week = Window { name: "seven_day".into(), label: "Weekly".into(), used: 50.0, resets_at: Some(t + 3 * 24 * H), models: vec![] };
+        let fable = Window { detail: String::new(), name: "seven_day_fable".into(), label: "Weekly Fable".into(), used: 100.0, resets_at: Some(t + 3 * 24 * H), models: vec!["fable".into()] };
+        let week = Window { detail: String::new(), name: "seven_day".into(), label: "Weekly".into(), used: 50.0, resets_at: Some(t + 3 * 24 * H), models: vec![] };
         a.windows = vec![week.clone(), fable.clone()];
         let grant = |id: &str, clears: &[&str], days: i64| ResetCredit {
             id: id.into(),
@@ -1325,7 +1267,7 @@ mod tests {
         assert!(a.claim_for("opus", t).is_none());
         // Codex: any credit resets its week; the soonest to expire first.
         let mut c = Account::new("c".into(), "c".into(), Provider::Codex);
-        c.windows = vec![Window { name: "secondary_window".into(), label: "Weekly".into(), used: 100.0, resets_at: Some(t + 5 * 24 * H), models: vec![] }];
+        c.windows = vec![Window { detail: String::new(), name: "secondary_window".into(), label: "Weekly".into(), used: 100.0, resets_at: Some(t + 5 * 24 * H), models: vec![] }];
         c.credits = vec![grant("later", &[], 24), grant("sooner", &[], 12)];
         assert_eq!(c.claim_for("gpt-6-astra", t).map(|(c, _)| c.id.as_str()), Some("sooner"));
     }
@@ -1344,14 +1286,14 @@ mod tests {
         let mut a = Account::new("a".into(), "a".into(), Provider::Claude);
         // A window's length by what it's called (Codex's primary can be
         // a week), else by its name.
-        let w = |name: &str, label: &str| Window { name: name.into(), label: label.into(), used: 0.0, resets_at: None, models: vec![] };
+        let w = |name: &str, label: &str| Window { detail: String::new(), name: name.into(), label: label.into(), used: 0.0, resets_at: None, models: vec![] };
         assert_eq!(w("primary_window", "Weekly").length(), Some(7 * 86400));
         assert_eq!(w("x/primary_window", "GPT-5.3-Codex-Spark 5-hour").length(), Some(5 * 3600));
         assert_eq!(w("primary_window", "3-day").length(), Some(3 * 86400));
         assert_eq!(w("seven_day_fable", "").length(), Some(7 * 86400));
-        a.merge_windows(vec![Window { name: "five_hour".into(), label: "5-hour".into(), used: 10.0, resets_at: Some(500), models: vec![] }]);
-        a.merge_windows(vec![Window { name: "five_hour".into(), label: String::new(), used: 30.0, resets_at: None, models: vec![] }]);
-        assert_eq!(a.windows, vec![Window { name: "five_hour".into(), label: "5-hour".into(), used: 30.0, resets_at: Some(500), models: vec![] }]);
+        a.merge_windows(vec![Window { detail: String::new(), name: "five_hour".into(), label: "5-hour".into(), used: 10.0, resets_at: Some(500), models: vec![] }]);
+        a.merge_windows(vec![Window { detail: String::new(), name: "five_hour".into(), label: String::new(), used: 30.0, resets_at: None, models: vec![] }]);
+        assert_eq!(a.windows, vec![Window { detail: String::new(), name: "five_hour".into(), label: "5-hour".into(), used: 30.0, resets_at: Some(500), models: vec![] }]);
     }
 
     #[test]
@@ -1369,7 +1311,7 @@ mod tests {
     fn needs_limit_credits_are_ready_at_limit_and_not_while_on_cooldown() {
         let t = now();
         let mut a = Account::new("a".into(), "a".into(), Provider::Claude);
-        a.windows = vec![Window { name: "seven_day".into(), label: "Weekly".into(), used: 100.0, resets_at: Some(t + 3 * 24 * H), models: vec![] }];
+        a.windows = vec![Window { detail: String::new(), name: "seven_day".into(), label: "Weekly".into(), used: 100.0, resets_at: Some(t + 3 * 24 * H), models: vec![] }];
         let mk = |id: &str, reason: Option<&str>, expires: i64| ResetCredit {
             id: id.into(),
             expires_at: Some(expires),
@@ -1420,9 +1362,9 @@ mod tests {
     #[test]
     fn overage_and_seven_day_oi_window_scopes() {
         let t = 1_000_000;
-        let overage = Window { name: "overage".into(), label: "Overage".into(), used: 100.0, resets_at: Some(t + 3 * 24 * H), models: vec![] };
-        let oi = Window { name: "seven_day_overage_included".into(), label: "Weekly Overage Included".into(), used: 100.0, resets_at: Some(t + 3 * 24 * H), models: vec![] };
-        let week = Window { name: "seven_day".into(), label: "Weekly".into(), used: 100.0, resets_at: Some(t + 3 * 24 * H), models: vec![] };
+        let overage = Window { detail: String::new(), name: "overage".into(), label: "Overage".into(), used: 100.0, resets_at: Some(t + 3 * 24 * H), models: vec![] };
+        let oi = Window { detail: String::new(), name: "seven_day_overage_included".into(), label: "Weekly Overage Included".into(), used: 100.0, resets_at: Some(t + 3 * 24 * H), models: vec![] };
+        let week = Window { detail: String::new(), name: "seven_day".into(), label: "Weekly".into(), used: 100.0, resets_at: Some(t + 3 * 24 * H), models: vec![] };
         assert!(!overage.is_shared() && !overage.applies_to("opus") && !overage.applies_to("fable"));
         assert!(!oi.is_shared() && !oi.applies_to("opus") && oi.applies_to("fable") && oi.scoped_models() == ["fable"]);
         assert!(week.is_shared() && week.applies_to("opus") && week.applies_to("fable"));
@@ -1488,11 +1430,11 @@ mod tests {
 
         // Window lengths & refill reset_worth for Antigravity.
         let t = 1_000_000;
-        let w5 = Window { name: "g_gemini_pro:5h".into(), label: "Gemini Pro 5-hour".into(), used: 100.0, resets_at: Some(t + 4 * H), models: vec!["gemini-pro".into()] };
+        let w5 = Window { detail: String::new(), name: "g_gemini_pro:5h".into(), label: "Gemini Pro 5-hour".into(), used: 100.0, resets_at: Some(t + 4 * H), models: vec!["gemini-pro".into()] };
         assert_eq!(w5.length(), Some(5 * H));
         assert!(w5.applies_to("gemini-3.5-pro") && !w5.applies_to("gemini-3-flash"));
         assert!((w5.reset_worth(Provider::Antigravity, t, t) - 100.0).abs() < 0.01);
-        let w24 = Window { name: "g_daily:24h".into(), label: "Daily".into(), used: 80.0, resets_at: Some(t + 20 * H), models: vec![] };
+        let w24 = Window { detail: String::new(), name: "g_daily:24h".into(), label: "Daily".into(), used: 80.0, resets_at: Some(t + 20 * H), models: vec![] };
         assert_eq!(w24.length(), Some(24 * H));
 
         // Banked quota resets: threshold-gated `USAGE_BELOW_THRESHOLD` becomes usable at limit,

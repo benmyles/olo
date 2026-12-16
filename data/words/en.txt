@@ -10316,3 +10316,29 @@ Update: {}
 {} working · {} idle · {} blocked · {} stopped · {} jobs running
 Tiles
 Preview unavailable
+{} uses an API key. Token Pool checks the key with the provider and stores it sealed in the vault.
+Use this computer’s sign-in, sign in separately in a browser, or paste a sign-in link’s code for {}.
+Use This Computer’s {} Sign-In
+Sign In to {} with Link…
+Add {} API Key…
+Add Key
+Add Key…
+Paste the API key first.
+This is a preview with sample accounts: adding is disabled in demo mode.
+{} added to the pool.
+Key refused
+Token Pool isn’t running yet.
+API Endpoints
+Daily limit
+Weekly limit
+Monthly limit
+Total limit
+Free models today
+{n} keys
+{} · OpenAI- and Anthropic-compatible clients
+Its provider refused the API key.
+This provider doesn’t use API keys.
+That key is too long to be an API key.
+The pool’s accounts aren’t open yet.
+That key is already in the pool.
+OpenRouter

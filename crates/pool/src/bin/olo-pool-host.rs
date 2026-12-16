@@ -101,7 +101,7 @@ fn main() -> std::process::ExitCode {
         Some("put-back") => {
             olo_token_pool::ownership::start();
             let mut ok = true;
-            for p in Provider::SERVED {
+            for p in Provider::CLIENTS {
                 if let Err(e) = clients::put_back(p) {
                     eprintln!("olo-pool-host: {e}");
                     ok = false;
@@ -431,7 +431,7 @@ fn serve() -> std::process::ExitCode {
 
 fn point_clients(ready: &gateway::ProxyReady, proxy: u16) {
     if ready.proxy_ok {
-        for p in Provider::SERVED {
+        for p in Provider::CLIENTS {
             if let Err(e) = clients::point_on_start(p, proxy) {
                 eprintln!("olo-pool-host: {e}");
             }
@@ -531,7 +531,7 @@ fn restarting_the_host_repairs_the_proxy_without_losing_a_pause() {
     fs::write(&claude, settings.to_string()).unwrap();
     fs::write(&codex, dotenv).unwrap();
     point_clients(&ready, port);
-    for p in Provider::SERVED {
+    for p in Provider::CLIENTS {
         assert!(clients::enabled(p, port) && clients::pointed(p, port));
     }
 
@@ -557,7 +557,7 @@ fn restarting_the_host_repairs_the_proxy_without_losing_a_pause() {
     assert!(clients::paused(Provider::Codex) && !clients::enabled(Provider::Codex, next));
     assert!(clients::pointed(Provider::Codex, next) && clients::pointed(Provider::Claude, next));
     clients::set(Provider::Claude, false, next).unwrap();
-    for p in Provider::SERVED {
+    for p in Provider::CLIENTS {
         clients::put_back(p).unwrap();
     }
     assert_eq!(serde_json::from_slice::<serde_json::Value>(&fs::read(&claude).unwrap()).unwrap(), settings);
@@ -565,7 +565,7 @@ fn restarting_the_host_repairs_the_proxy_without_losing_a_pause() {
 
     // A pause gives the host no claim on settings someone replaced or removed.
     point_clients(&ready, port);
-    for p in Provider::SERVED {
+    for p in Provider::CLIENTS {
         clients::set(p, false, port).unwrap();
     }
     let other = fs::read_to_string(&claude).unwrap().replace(&intercept::url(port), "http://kim.invalid:80");
@@ -579,5 +579,5 @@ fn restarting_the_host_repairs_the_proxy_without_losing_a_pause() {
     fs::remove_file(&codex).unwrap();
     point_clients(&ready, next);
     assert!(!claude.exists() && !codex.exists());
-    assert!(Provider::SERVED.into_iter().all(clients::paused));
+    assert!(Provider::CLIENTS.into_iter().all(clients::paused));
 }

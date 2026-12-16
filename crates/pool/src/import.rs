@@ -538,18 +538,19 @@ pub fn this_computer(p: Provider) -> Imported {
         Ok(work) => work,
         Err(e) => return Imported { found: Err(e), unlocked: false },
     };
-    match p {
+    match p.builtin() {
         // (Its account's details are in the home directory only for the
         // default config directory, as Claude Code keeps them.)
-        Provider::Claude => {
+        Some(crate::provider::Builtin::Claude) => {
             let home_meta = std::env::var_os("CLAUDE_CONFIG_DIR").is_none().then(|| crate::clients::home().join(".claude.json"));
             Imported { found: read_claude(&claude_dir(), home_meta.as_deref()), unlocked: false }
         }
-        Provider::Codex => Imported { found: read_codex(&codex_dir()), unlocked: false },
-        Provider::Antigravity => {
+        Some(crate::provider::Builtin::Codex) => Imported { found: read_codex(&codex_dir()), unlocked: false },
+        Some(crate::provider::Builtin::Antigravity) => {
             let asked = agy_keyring();
             Imported { found: agy_here(asked.keyring, &agy_dir()), unlocked: asked.unlocked }
         }
+        None => Imported { found: Err(format!("{} uses an API key, not a local sign-in: add the key instead.", p.client())), unlocked: false },
     }
 }
 
@@ -632,10 +633,11 @@ pub(crate) const PERSON: &[&str] = &["PATH", "HOME", "XDG_CONFIG_HOME", "XDG_DAT
 /// The file `p`'s client writes its sign-in to, in a separate sign-in's
 /// directory `dir`: the folder it's in, and its name.
 pub(crate) fn sign_in_file(p: Provider, dir: &Path) -> (PathBuf, &'static str) {
-    match p {
-        Provider::Claude => (dir.to_path_buf(), ".credentials.json"),
-        Provider::Codex => (dir.to_path_buf(), "auth.json"),
-        Provider::Antigravity => (dir.join(".gemini/antigravity-cli"), AGY_FILE),
+    match p.builtin() {
+        Some(crate::provider::Builtin::Claude) => (dir.to_path_buf(), ".credentials.json"),
+        Some(crate::provider::Builtin::Codex) => (dir.to_path_buf(), "auth.json"),
+        Some(crate::provider::Builtin::Antigravity) => (dir.join(".gemini/antigravity-cli"), AGY_FILE),
+        None => (dir.to_path_buf(), ""),
     }
 }
 
@@ -679,14 +681,14 @@ fn prepare_sign_in_with(p: Provider, dir: &Path, proxy_port: u16, exe: &Path, ag
     if !p.is_served() {
         return Err(format!("The Token Pool doesn’t serve {}.", p.client()));
     }
-    let agy = match p {
-        Provider::Antigravity => Some(agy().ok_or("Antigravity’s agy isn’t installed here (on your PATH or in ~/.local/bin).")?),
-        Provider::Claude | Provider::Codex => None,
+    let agy = match p.builtin() {
+        Some(crate::provider::Builtin::Antigravity) => Some(agy().ok_or("Antigravity’s agy isn’t installed here (on your PATH or in ~/.local/bin).")?),
+        _ => None,
     };
     let spec = crate::signin::spec(p, agy.as_deref(), proxy_port, own)?;
     // (What the launcher will set, found settable now, as it will be.)
     crate::signin::environment(&spec, dir, own)?;
-    make_links(dir, exe, p == Provider::Antigravity)?;
+    make_links(dir, exe, p.builtin() == Some(crate::provider::Builtin::Antigravity))?;
     let (folder, _) = sign_in_file(p, dir);
     std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&folder).map_err(|e| format!("Couldn’t make {}: {e}", folder.display()))?;
     let spec = serde_json::to_vec(&spec).map_err(|e| e.to_string())?;
@@ -814,10 +816,11 @@ pub fn shown(s: &str) -> String {
 /// look). Its files are read as a private directory's: no link followed,
 /// in its folders as in its file ([`open_beneath`]).
 pub fn read_separate(p: Provider, dir: &Path) -> Result<Found, Unread> {
-    match p {
-        Provider::Claude => read_claude_with(dir, None, Within::Private(dir)),
-        Provider::Codex => read_codex_with(dir, Within::Private(dir)),
-        Provider::Antigravity => read_agy_with(&dir.join(".gemini/antigravity-cli"), Within::Private(dir)),
+    match p.builtin() {
+        Some(crate::provider::Builtin::Claude) => read_claude_with(dir, None, Within::Private(dir)),
+        Some(crate::provider::Builtin::Codex) => read_codex_with(dir, Within::Private(dir)),
+        Some(crate::provider::Builtin::Antigravity) => read_agy_with(&dir.join(".gemini/antigravity-cli"), Within::Private(dir)),
+        None => Err(Unread::Never(format!("{} uses an API key, not a local sign-in.", p.client()))),
     }
 }
 

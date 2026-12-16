@@ -31,10 +31,13 @@ impl Program {
         let name = |p: &str| Path::new(p).file_name().and_then(|n| n.to_str()).unwrap_or("").to_owned();
         let exe = self.exe.to_string_lossy();
         let (exe_name, arg0) = (name(&exe), self.args.first().map(|a| name(a)).unwrap_or_default());
-        match provider {
-            Provider::Claude => exe.contains("/claude/versions/") || exe_name == "claude" || arg0 == "claude" || self.args.iter().any(|a| a.contains("@anthropic-ai/claude-code")),
-            Provider::Codex => exe_name == "codex" || arg0 == "codex",
-            Provider::Antigravity => exe_name == "agy" || arg0 == "agy",
+        match provider.builtin() {
+            Some(crate::provider::Builtin::Claude) => {
+                exe.contains("/claude/versions/") || exe_name == "claude" || arg0 == "claude" || self.args.iter().any(|a| a.contains("@anthropic-ai/claude-code"))
+            }
+            Some(crate::provider::Builtin::Codex) => exe_name == "codex" || arg0 == "codex",
+            Some(crate::provider::Builtin::Antigravity) => exe_name == "agy" || arg0 == "agy",
+            None => false,
         }
     }
 }

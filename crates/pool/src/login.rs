@@ -1,7 +1,7 @@
 //! A private terminal owns a clean home. Only an explicit close after
 //! process exit may turn that home into an account.
-use super::*;
 use super::super::native::Match;
+use super::*;
 use sha2::{Digest, Sha256};
 use std::sync::{Arc, Mutex, Weak};
 
@@ -21,7 +21,9 @@ impl Writers {
     fn pin(&self, pool: &Shared, p: Provider) -> Result<File> {
         let program = program(p)?;
         if program.try_lock().is_ok() {
-            if present(&at(&program).join(".writer"))? { return Err(Busy) }
+            if present(&at(&program).join(".writer"))? {
+                return Err(Busy);
+            }
             return Ok(program);
         }
         let writer = self.0.lock().unwrap().get(&p).and_then(Weak::upgrade).ok_or(Busy)?;
@@ -57,7 +59,9 @@ pub(super) const PENDING: &str = ".pending-login";
 
 impl Login {
     fn open(pool: &Shared, provider: Provider, mut operation: String) -> Result<Self> {
-        if !valid_id(&operation) { return Err(Invalid) }
+        if !valid_id(&operation) {
+            return Err(Invalid);
+        }
         let program = pool.writers.pin(pool, provider)?;
         // A change might have found no program folder before pin created it.
         // Exclude that change while reading the generation.
@@ -69,7 +73,9 @@ impl Login {
         exclusive.try_lock().map_err(|_| Busy)?;
         let pending = if present(&at(&program).join(PENDING))? {
             let prior: Pending = serde_json::from_slice(&read(&program, PENDING)?).map_err(|_| Invalid)?;
-            if !valid_id(&prior.operation) || prior.generation != generation { return Err(Stale) }
+            if !valid_id(&prior.operation) || prior.generation != generation {
+                return Err(Stale);
+            }
             operation.clone_from(&prior.operation);
             Some(prior)
         } else {
@@ -80,10 +86,7 @@ impl Login {
         // only the home named by the receipt can still be needed.
         for entry in fs::read_dir(at(&program)).map_err(|_| Store)? {
             let entry = entry.map_err(|_| Store)?;
-            if entry.file_name().as_encoded_bytes().starts_with(b".login-")
-                && (pending.is_none() || entry.path() != path)
-                && entry.file_type().map_err(|_| Store)?.is_dir()
-            {
+            if entry.file_name().as_encoded_bytes().starts_with(b".login-") && (pending.is_none() || entry.path() != path) && entry.file_type().map_err(|_| Store)?.is_dir() {
                 fs::remove_dir_all(entry.path()).map_err(|_| Store)?;
             }
         }
@@ -103,11 +106,14 @@ impl Login {
         let path = at(&self.program).join(format!(".login-{}", self.operation));
         let current = directory(&path, false)?;
         let same = |f: &File| f.metadata().map(|m| (m.dev(), m.ino())).map_err(|_| Store);
-        if same(&current)? != same(&self.home)? { return Err(Stale) }
-        match self.provider {
-            Provider::Claude => directory(&at(&self.home).join(".claude"), create),
-            Provider::Codex => directory(&at(&self.home).join(".codex"), create),
-            Provider::Antigravity => self.home.try_clone().map_err(|_| Store),
+        if same(&current)? != same(&self.home)? {
+            return Err(Stale);
+        }
+        match self.provider.builtin() {
+            Some(crate::provider::Builtin::Claude) => directory(&at(&self.home).join(".claude"), create),
+            Some(crate::provider::Builtin::Codex) => directory(&at(&self.home).join(".codex"), create),
+            Some(crate::provider::Builtin::Antigravity) => self.home.try_clone().map_err(|_| Store),
+            None => Err(Store),
         }
     }
 
@@ -116,7 +122,9 @@ impl Login {
         let bytes = Zeroizing::new(serde_json::to_vec(&next).map_err(|_| Invalid)?);
         let digest: [u8; 32] = Sha256::digest(&*bytes).into();
         let pending = self.pending.get_or_insert_with(|| Pending { operation: self.operation.clone(), generation: self.generation, digest });
-        if pending.digest != digest { return Err(Stale) }
+        if pending.digest != digest {
+            return Err(Stale);
+        }
         write(&self.program, PENDING, pending)?;
         let account = Account { provider: self.provider, generation: self.generation, id: &self.operation };
         match account.matches(pool, &next)? {
@@ -126,7 +134,9 @@ impl Login {
             }
             Match::Standby(id, previous) => {
                 let offered = (id.clone(), previous.revision);
-                if self.offered.as_ref().is_some_and(|old| *old != offered) { return Err(Stale) }
+                if self.offered.as_ref().is_some_and(|old| *old != offered) {
+                    return Err(Stale);
+                }
                 if !self.confirmed {
                     self.offered = Some(offered);
                     return Ok(b'?');
@@ -134,7 +144,9 @@ impl Login {
                 Account { id: &id, ..account }.commit(pool, &self.operation, Save::Replace(&previous), next)?;
             }
             Match::New => {
-                if self.offered.is_some() { return Err(Stale) }
+                if self.offered.is_some() {
+                    return Err(Stale);
+                }
                 account.commit(pool, &self.operation, Save::First, next)?;
             }
         }
@@ -142,8 +154,10 @@ impl Login {
     }
 
     fn discard(&mut self) {
-        if self.pending.is_some() && let Err(err) = fs::remove_file(at(&self.program).join(PENDING))
-            && err.kind() != io::ErrorKind::NotFound {
+        if self.pending.is_some()
+            && let Err(err) = fs::remove_file(at(&self.program).join(PENDING))
+            && err.kind() != io::ErrorKind::NotFound
+        {
             return;
         }
         self.pending = None;
@@ -177,7 +191,10 @@ pub(super) fn serve(pool: &Shared, mut stream: UnixStream, provider: Provider, o
     let mut command = [0];
     while stream.read_exact(&mut command).is_ok() {
         match (state, command[0]) {
-            (_, b'X') => { login.discard(); break }
+            (_, b'X') => {
+                login.discard();
+                break;
+            }
             (b'O', b'C') | (b'R', b'R') => {}
             (b'?', b'Y') => login.confirmed = true,
             _ => break,
@@ -192,7 +209,9 @@ pub(super) fn serve(pool: &Shared, mut stream: UnixStream, provider: Provider, o
         // A retry of a committed operation verifies it without a second write.
         if state == b'A' {
             stream.read_exact(&mut command)?;
-            if command != *b"D" { break }
+            if command != *b"D" {
+                break;
+            }
         }
         if !matches!(state, b'?' | b'R') {
             login.discard();

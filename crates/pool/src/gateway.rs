@@ -45,7 +45,7 @@ pub use hosted::{Synced, Taken, Took, same_account};
 use crate::{
     activity::{Activity, Direct, DirectUse},
     intercept::Route,
-    model::{Account, BucketRefusal, ClearedScope, Credential, Outcome, Provider, RemoteClaim, RemoteClaimRecord, Request, Usage, Window, model_family, now, request_family, today},
+    model::{Account, BucketRefusal, Builtin, ClearedScope, Credential, Outcome, Provider, RemoteClaim, RemoteClaimRecord, Request, Usage, Window, model_family, now, request_family, today},
     schedule,
     store::{Saved, Store},
     upstream::{self, Failure, Upstreams},
@@ -238,14 +238,6 @@ impl Pool {
     }
 }
 
-fn provider_index(p: Provider) -> usize {
-    match p {
-        Provider::Claude => 0,
-        Provider::Codex => 1,
-        Provider::Antigravity => 2,
-    }
-}
-
 /// The gateway's state, shared with the app.
 /// What the saver's told (`touch`, `noted`, `flush`).
 enum Save {
@@ -367,7 +359,7 @@ pub struct Shared {
     pub drain: crate::drain::Drain,
     /// The clients the person turned the pool off for, still pointed at
     /// its proxy (`clients::set`): their requests pass straight through.
-    paused: [std::sync::atomic::AtomicBool; 3],
+    paused: Mutex<std::collections::HashSet<Provider>>,
     /// What opens the app's window when asked over the gateway
     /// (`/pool/open`: a launch that found no copy taking launches, while
     /// this one serves).
@@ -454,9 +446,9 @@ const BUCKET_SAME: u64 = 900;
 /// model) until `until`: spent, named `model:<family>` (`quota`).
 fn refusal_window(family: &str, until: i64) -> Window {
     if family.is_empty() {
-        Window { name: "quota".to_owned(), label: "Quota".to_owned(), used: 100.0, resets_at: Some(until), models: Vec::new() }
+        Window { detail: String::new(), name: "quota".to_owned(), label: "Quota".to_owned(), used: 100.0, resets_at: Some(until), models: Vec::new() }
     } else {
-        Window { name: format!("model:{family}"), label: family.to_owned(), used: 100.0, resets_at: Some(until), models: vec![family.to_owned()] }
+        Window { detail: String::new(), name: format!("model:{family}"), label: family.to_owned(), used: 100.0, resets_at: Some(until), models: vec![family.to_owned()] }
     }
 }
 
@@ -515,7 +507,7 @@ impl Shared {
         shared.pool.lock().unwrap().loaded = false;
         // The clients turned off, and the pool itself, before the proxy
         // takes a request.
-        for p in Provider::SERVED {
+        for p in Provider::CLIENTS {
             shared.set_paused(p, crate::clients::paused(p));
         }
         shared.off.store(crate::clients::off(), std::sync::atomic::Ordering::SeqCst);
@@ -973,7 +965,7 @@ impl Shared {
     /// signed-in one whose capture is missing or was made of another
     /// install of its client than the one there now (`all`: every one).
     fn capture_due(&self, all: bool) -> Vec<(String, Provider)> {
-        let installed: Vec<(Provider, String)> = Provider::SERVED.into_iter().filter_map(|p| crate::capture::installed(p).map(|i| (p, i.stamp))).collect();
+        let installed: Vec<(Provider, String)> = Provider::CLIENTS.into_iter().filter_map(|p| crate::capture::installed(p).map(|i| (p, i.stamp))).collect();
         // (The accounts at a glance under the lock; their captures read
         // after, with nothing held.)
         let accounts: Vec<(String, Provider)> = {
@@ -1056,10 +1048,10 @@ impl Shared {
                             match crate::capture::save(&c) {
                                 Ok(()) => {
                                     tracing::info!("pool: captured {} {} for {} ({} requests, {:.0?})", provider.client(), c.version, account.name, c.requests.len(), began.elapsed());
-                                    match provider {
-                                        Provider::Claude => crate::upstream::refresh_claude_version(),
-                                        Provider::Antigravity => crate::upstream::refresh_agy_version(),
-                                        Provider::Codex => {}
+                                    match provider.builtin() {
+                                        Some(Builtin::Claude) => crate::upstream::refresh_claude_version(),
+                                        Some(Builtin::Antigravity) => crate::upstream::refresh_agy_version(),
+                                        _ => {}
                                     }
                                     s.keep_capture(&id, c);
                                     // Re-read quota and reset credits right away with the new capture
@@ -1223,7 +1215,7 @@ impl Shared {
     fn own(&self, id: &str, provider: Provider, headers: &HeaderMap, body: &Bytes) -> Own {
         let org = self.pool.lock().unwrap().saved.accounts.iter().find(|a| a.id == id).and_then(|a| a.org.clone());
         let mut out = Own { org, body: body.clone() };
-        if provider != Provider::Claude || headers.get("content-encoding").is_some_and(|c| c.to_str().map(|c| !c.trim().eq_ignore_ascii_case("identity")).unwrap_or(true)) {
+        if provider.builtin() != Some(Builtin::Claude) || headers.get("content-encoding").is_some_and(|c| c.to_str().map(|c| !c.trim().eq_ignore_ascii_case("identity")).unwrap_or(true)) {
             return out;
         }
         let Some(span) = user_id_span(body) else { return out };
@@ -1246,7 +1238,7 @@ impl Shared {
     /// Whether `provider`'s client is turned off, its requests passed
     /// straight through though it is pointed at the proxy.
     pub fn paused(&self, provider: Provider) -> bool {
-        self.paused[provider_index(provider)].load(std::sync::atomic::Ordering::SeqCst)
+        self.paused.lock().unwrap().contains(&provider)
     }
 
     /// What `/pool/open` does: opens the app's window (and takes its
@@ -1256,7 +1248,12 @@ impl Shared {
     }
 
     pub fn set_paused(&self, provider: Provider, paused: bool) {
-        self.paused[provider_index(provider)].store(paused, std::sync::atomic::Ordering::SeqCst);
+        let mut set = self.paused.lock().unwrap();
+        if paused {
+            set.insert(provider);
+        } else {
+            set.remove(&provider);
+        }
     }
 
     /// Decide for one request. An unopened store says nothing about
@@ -1595,6 +1592,56 @@ impl Shared {
         tracing::info!("pool: usage credits {}", if on { "never used" } else { "used when nothing else can serve" });
         self.touch();
         true
+    }
+
+    /// Add an API-key provider account after checking the key with the
+    /// provider's key endpoint. The key is stored sealed; its label/name is
+    /// derived from the provider report or the floor label.
+    pub async fn add_api_key(self: &Arc<Self>, provider: Provider, key: String, label: String) -> Result<(String, String), String> {
+        if !provider.is_served() || provider.auth() != crate::provider::AuthKind::ApiKey {
+            return Err(/* words */ "This provider doesn’t use API keys.".to_owned());
+        }
+        let key = key.trim().to_owned();
+        if key.is_empty() {
+            return Err(/* words */ "Paste the API key first.".into());
+        }
+        if key.len() > 512 {
+            return Err(/* words */ "That key is too long to be an API key.".into());
+        }
+        {
+            let p = self.pool.lock().unwrap();
+            if !p.loaded {
+                return Err(/* words */ "The pool’s accounts aren’t open yet.".into());
+            }
+            let _work = crate::ownership::admit(provider)?;
+            if p.saved.accounts.iter().any(|a| a.provider == provider && p.saved.credentials.get(&a.id).is_some_and(|c| c.access == key)) {
+                return Err(/* words */ "That key is already in the pool.".into());
+            }
+        }
+        let report = crate::apikey::validate_key(&self.client(), &self.up, &provider, &key).await.map_err(|e| e.to_string())?;
+        let (windows, plan) = crate::upstream::parse_usage(provider, &report);
+        let data = report.get("data").filter(|v| v.is_object()).unwrap_or(&report);
+        let provider_label = data["label"].as_str().map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned);
+        let name: String = if label.trim().is_empty() { provider_label.unwrap_or_else(|| provider.client().to_owned()) } else { label.trim().to_owned() }.chars().take(80).collect();
+        let id = crate::store::new_id();
+        let mut account = Account::new(id.clone(), name.clone(), provider);
+        account.windows = windows;
+        account.plan = plan;
+        account.synced = Some(now());
+        account.separate = true;
+        account.login = crate::model::next_login(0);
+        let credential = Credential { access: key, refresh: None, expires_at: None, account_id: None };
+        {
+            let mut p = self.pool.lock().unwrap();
+            if !p.loaded {
+                return Err(/* words */ "The pool’s accounts aren’t open yet.".into());
+            }
+            p.saved.accounts.push(account);
+            p.saved.credentials.insert(id.clone(), credential);
+        }
+        self.touch();
+        self.sync_soon(Some(id.clone()));
+        Ok((id, name))
     }
 
     /// Take an account out of the pool (not while it's serving).
@@ -2012,7 +2059,7 @@ impl Shared {
     /// claimed while a request waited may serve it too (Codex's review: two
     /// requests turned away together each claimed one).
     fn claims_gate(&self, provider: Provider) -> Arc<tokio::sync::Mutex<()>> {
-        self.lock_for(&format!("\u{0}claims {}", provider_index(provider)))
+        self.lock_for(&format!("\u{0}claims {}", provider.key()))
     }
 
     /// Every provider's claims held, once none is being made (waited for
@@ -2292,7 +2339,7 @@ impl Shared {
     /// the refusal: the pool went back at every read to an account Google
     /// had turned away, to be turned away again.)
     fn reconcile_agy_windows(a: &mut Account, real_windows: &mut [Window], t: i64) {
-        if a.provider != Provider::Antigravity || real_windows.is_empty() {
+        if a.provider.builtin() != Some(Builtin::Antigravity) || real_windows.is_empty() {
             return;
         }
         a.windows.retain(|w| !w.name.starts_with("model:") && w.name != "quota" && !w.name.starts_with("models:") && w.name != "available_models");
@@ -2322,7 +2369,7 @@ impl Shared {
     /// finding nothing of the model's own spent, dropped the refusal
     /// (Opus's third review, #1).
     fn show_refusals(a: &mut Account, t: i64) {
-        if a.provider != Provider::Antigravity {
+        if a.provider.builtin() != Some(Builtin::Antigravity) {
             return;
         }
         let mut shown: Vec<Window> = a.model_cooldowns.iter().filter(|&(_, &c)| c > t).map(|(family, &c)| refusal_window(family, c)).collect();
@@ -2387,7 +2434,7 @@ impl Shared {
                         a.redeeming = None;
                         a.redeem_tried = None;
                         let rid = crate::store::new_uuid();
-                        let cleared_shared = provider == Provider::Codex;
+                        let cleared_shared = provider.builtin() == Some(Builtin::Codex);
                         let scope = ClearedScope { reset_id: rid.clone(), cleared_shared, cleared_models: Vec::new(), cleared_windows: Vec::new() };
                         let windows = a.windows.clone();
                         let credits = a.credits.clone();
@@ -2451,7 +2498,7 @@ impl Shared {
         // For Claude, ensure the organization UUID is known BEFORE persisting
         // `a.redeeming` so a missing org never strands a pending claim and
         // blocks other accounts. If missing, try healing it from `/api/oauth/profile`.
-        if provider == Provider::Claude {
+        if provider.builtin() == Some(Builtin::Claude) {
             if !Self::valid_claude_org(org.as_deref()) {
                 let sgen = self.sync_gen(id);
                 if let Ok(Some(fetched)) = upstream::profile_org(&self.client_for(id), &self.up, &cred, self.like(id).as_ref()).await
@@ -2485,7 +2532,7 @@ impl Shared {
                 self.touch();
                 return Err(Claimed::NotNow("This account's Claude organization isn't known: sign in again.".into()));
             }
-        } else if provider == Provider::Antigravity {
+        } else if provider.builtin() == Some(Builtin::Antigravity) {
             self.ensure_agy_project(id, &mut cred, self.like(id).as_ref(), 0).await;
             if cred.account_id.as_deref().map(str::trim).is_none_or(str::is_empty) {
                 let mut p = self.pool.lock().unwrap();
@@ -2597,11 +2644,11 @@ impl Shared {
                             }
                         }
                         let cleared_shared = a.windows.iter().any(|w| w.is_shared() && credit.clears(provider, w))
-                            || (provider == Provider::Codex)
+                            || (provider.builtin() == Some(Builtin::Codex))
                             || credit.clears.is_empty()
                             || credit.clears.iter().any(|c| c == "five_hour" || c == "seven_day")
                             || credit.gives_back_weekly;
-                        let agy = provider == Provider::Antigravity;
+                        let agy = provider.builtin() == Some(Builtin::Antigravity);
                         let model_at = a.model_cooldown_at.clone();
                         let stands = |at: Option<i64>| agy && at.is_some_and(|at| at >= sent);
                         if cleared_shared {
@@ -2735,7 +2782,7 @@ impl Shared {
                 .filter(|a| a.provider == provider && a.enabled && a.signed_out.is_none() && a.kept_on.is_none() && p.usable(a))
                 .filter(|a| fetched_snapshot.get(&a.id).is_none_or(|&at| t - at >= 60))
                 .map(|a| {
-                    let needs_org = provider == Provider::Claude && !Self::valid_claude_org(a.org.as_deref());
+                    let needs_org = provider.builtin() == Some(Builtin::Claude) && !Self::valid_claude_org(a.org.as_deref());
                     let needs_usage = a.cooldown_until.is_some_and(|c| c > t) && !a.windows.iter().any(|w| w.applies_to(family) && w.exhausted(t));
                     (a.id.clone(), needs_org, needs_usage)
                 })
@@ -2762,7 +2809,7 @@ impl Shared {
             });
             let Ok(mut cred) = self.fresh(&id, provider, None, 60).await else { continue };
             let like = self.like(&id);
-            let (fetched_windows, fetched_org, fetched_credits) = if provider == Provider::Antigravity {
+            let (fetched_windows, fetched_org, fetched_credits) = if provider.builtin() == Some(Builtin::Antigravity) {
                 self.ensure_agy_project(&id, &mut cred, like.as_ref(), 60).await;
                 let read = upstream::agy_quota_summary(&self.client_for(&id), &self.up, &cred, like.as_ref()).await;
                 let c = match read.credits {
@@ -3043,9 +3090,9 @@ impl Shared {
                 .accounts
                 .iter()
                 .filter(|a| a.provider.is_served())
-                .filter(|a| only.is_none_or(|o| o == a.id) && (only.is_some() || a.enabled) && a.signed_out.is_none())
+                .filter(|a| only.is_none_or(|o| o == a.id) && (only.is_some() || a.enabled) && (a.signed_out.is_none() || a.provider.is_api_key()))
                 .filter(|a| only.is_some() || due.get(&a.id).is_none_or(|(at, _)| *at <= t))
-                .map(|a| (a.id.clone(), a.provider, a.provider == Provider::Claude && !Self::valid_claude_org(a.org.as_deref())))
+                .map(|a| (a.id.clone(), a.provider, a.provider.builtin() == Some(Builtin::Claude) && !Self::valid_claude_org(a.org.as_deref())))
                 .collect()
         };
         for (id, provider, needs_org) in accounts {
@@ -3062,7 +3109,7 @@ impl Shared {
             // second review, #30; `timers_as`.)
             let Ok(mut cred) = self.fresh(&id, provider, None, 600).await else { continue };
             let like = self.like(&id);
-            let (report, fetched_org, credits) = if provider == Provider::Antigravity {
+            let (report, fetched_org, credits) = if provider.builtin() == Some(Builtin::Antigravity) {
                 self.ensure_agy_project(&id, &mut cred, like.as_ref(), if only.is_some() { 0 } else { 3600 }).await;
                 let mut read = upstream::agy_quota_summary(&self.client_for(&id), &self.up, &cred, like.as_ref()).await;
                 if read.windows.as_ref().is_err_and(Failure::is_unauthorized) && read.credits.as_ref().is_err_and(Failure::is_unauthorized) {
@@ -3196,6 +3243,9 @@ impl Shared {
                         a.plan = plan;
                     }
                     a.synced = Some(t);
+                    if a.provider.is_api_key() {
+                        a.signed_out = None;
+                    }
                     if a.cooldown_until.is_some_and(|c| c <= t) {
                         a.cooldown_until = None;
                         a.cooldown_at = None;
@@ -3356,7 +3406,37 @@ pub fn router(shared: Arc<Shared>, port: u16) -> Router {
         .route("/pool/status", get(status))
         .route("/pool/open", post(open))
         .route("/pool/capture", post(capture_now))
+        .fallback(gateway_dynamic)
         .with_state(Ctx { shared, port })
+        .layer(axum::extract::DefaultBodyLimit::max(crate::intercept::BODY_MOST))
+}
+
+/// Routes every descriptor's gateway prefix (`/openrouter/api`, and any
+/// future API-key provider) without a provider-specific handler in the
+/// gateway: the rest of the path is forwarded after `Upstreams::base_for`.
+async fn gateway_dynamic(State(ctx): State<Ctx>, method: Method, uri: axum::http::Uri, headers: HeaderMap, body: Bytes) -> Response {
+    let path = uri.path();
+    for d in crate::provider::DESCRIPTORS {
+        let Some(prefix) = d.gateway_prefix else { continue };
+        if d.builtin.is_some() {
+            continue;
+        }
+        if let Some(rest) = path.strip_prefix(prefix) {
+            let rest = rest.trim_start_matches('/').to_owned();
+            if rest.is_empty() {
+                continue;
+            }
+            if !d.gateway_paths.is_empty() {
+                let allowed = d.gateway_paths.iter().any(|p| rest == p.trim_start_matches('/'));
+                let count_tokens = rest.strip_prefix("v1/messages/").is_some_and(|r| !r.is_empty() && r.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-'));
+                if !allowed && !count_tokens {
+                    return (StatusCode::NOT_FOUND, "This Token Pool endpoint serves only model requests.").into_response();
+                }
+            }
+            return proxy(ctx, Provider::from_key(d.key), rest, uri.query().map(str::to_owned), method, headers, body).await;
+        }
+    }
+    (StatusCode::NOT_FOUND, "No such endpoint.").into_response()
 }
 
 /// Only clients on this computer, and never a web page: a browser sends
@@ -3616,11 +3696,7 @@ fn path_of(url: &str) -> &str {
 }
 
 fn host_of(provider: Provider) -> &'static str {
-    match provider {
-        Provider::Claude => "api.anthropic.com",
-        Provider::Codex => "chatgpt.com",
-        Provider::Antigravity => "daily-cloudcode-pa.googleapis.com",
-    }
+    provider.host().unwrap_or("")
 }
 
 /// `base`'s authority (`https://api.anthropic.com` → `api.anthropic.com`),
@@ -3632,18 +3708,22 @@ fn authority_of(base: &str) -> &str {
 
 /// The answer when no account can serve, shaped as the client expects.
 fn unavailable(provider: Provider, status: StatusCode, message: &str, retry: Option<i64>) -> Response {
-    let body = match provider {
-        Provider::Claude => {
+    let body = match provider.builtin() {
+        Some(Builtin::Claude) => {
             let kind = if status == StatusCode::TOO_MANY_REQUESTS { "rate_limit_error" } else { "overloaded_error" };
             json!({"type": "error", "error": {"type": kind, "message": message}})
         }
-        Provider::Codex => {
+        Some(Builtin::Codex) => {
             let kind = if status == StatusCode::TOO_MANY_REQUESTS { "usage_limit_reached" } else { "server_error" };
             json!({"error": {"type": kind, "message": message}})
         }
-        Provider::Antigravity => {
+        Some(Builtin::Antigravity) => {
             let gstatus = if status == StatusCode::TOO_MANY_REQUESTS { "RESOURCE_EXHAUSTED" } else { "UNAVAILABLE" };
             json!({"error": {"code": status.as_u16(), "message": message, "status": gstatus}})
+        }
+        None => {
+            let kind = if status == StatusCode::TOO_MANY_REQUESTS { "rate_limit_error" } else { "api_error" };
+            json!({"error": {"type": kind, "message": message, "code": status.as_u16()}})
         }
     };
     let mut r = (status, axum::Json(body)).into_response();
@@ -3665,7 +3745,7 @@ async fn proxy(ctx: Ctx, provider: Provider, rest: String, query: Option<String>
         Ok(work) => work,
         Err(why) => return (StatusCode::FORBIDDEN, why).into_response(),
     };
-    let underway = crate::drain::Underway::request(&ctx.shared, provider == Provider::Codex && rest == "responses").admitted(work);
+    let underway = crate::drain::Underway::request(&ctx.shared, provider.builtin() == Some(Builtin::Codex) && rest == "responses").admitted(work);
     let (parts, body) = serve(ctx.shared, provider, rest, query, method, headers, Default::default(), body).await.into_parts();
     Response::from_parts(parts, axum::body::Body::new(crate::drain::Counted { inner: body, underway }))
 }
@@ -3684,7 +3764,7 @@ const PLAIN_MAX: u64 = 64 << 20;
 /// said (Ben's Codex, 2026-11-09: 395,917 and 396,878 bytes, past
 /// 393,216). Once, so a request that's really wrong costs one more try.
 fn resend_plain(provider: Provider, status: StatusCode, headers: &HeaderMap) -> bool {
-    provider == Provider::Codex
+    provider.builtin() == Some(Builtin::Codex)
         && status == StatusCode::BAD_REQUEST
         && headers.get("content-encoding").and_then(|v| v.to_str().ok()).is_some_and(|c| !matches!(c.trim().to_ascii_lowercase().as_str(), "" | "identity"))
 }
@@ -3892,7 +3972,7 @@ pub async fn serve_host(
     // Validate & parse Antigravity generation JSON bodies ONCE before account
     // selection / automatic reset claims so malformed bodies return 400 with
     // zero resets spent, and reuse the parsed object for project substitution.
-    let (model, agy_parsed) = if provider == Provider::Antigravity {
+    let (model, agy_parsed) = if provider.builtin() == Some(Builtin::Antigravity) {
         let Some((obj, was_compressed)) = parse_agy_request_body(&headers, &body) else {
             return unavailable(provider, StatusCode::BAD_REQUEST, "The Antigravity request body could not be decoded for project routing.", None);
         };
@@ -3905,10 +3985,10 @@ pub async fn serve_host(
     let family = request_family(provider, &model);
     let cookie_host = target_host.as_deref().unwrap_or(host_of(provider));
     let url = {
-        let base = match provider {
-            Provider::Claude => format!("{}/v1/{rest}", s.up.claude),
-            Provider::Codex => format!("{}/{rest}", s.up.codex),
-            Provider::Antigravity => format!("{}/{}", s.up.agy_for_host(target_host.as_deref()), rest.trim_start_matches('/')),
+        let base = if provider.builtin() == Some(Builtin::Antigravity) {
+            format!("{}/{}", s.up.agy_for_host(target_host.as_deref()), rest.trim_start_matches('/'))
+        } else {
+            format!("{}/{}", s.up.base_for(provider), rest.trim_start_matches('/'))
         };
         match &query {
             Some(q) => format!("{base}?{q}"),
@@ -4098,7 +4178,7 @@ pub async fn serve_host(
         let mut own = s.own(&id, provider, &headers, &body);
         let mut agy_stripped_encoding = false;
         let mut refreshed = false;
-        if provider == Provider::Antigravity {
+        if provider.builtin() == Some(Builtin::Antigravity) {
             let unauth = s.ensure_agy_project(&id, &mut cred, s.like(&id).as_ref(), 60).await;
             if unauth {
                 refreshed = true;
@@ -4162,7 +4242,7 @@ pub async fn serve_host(
                 Ok(work) => work,
                 Err(why) => return (StatusCode::FORBIDDEN, why).into_response(),
             };
-            let sent = if provider == Provider::Claude {
+            let sent = if provider.builtin() == Some(Builtin::Claude) {
                 let target = match &query {
                     Some(q) => format!("/v1/{rest}?{q}"),
                     None => format!("/v1/{rest}"),
@@ -4224,7 +4304,7 @@ pub async fn serve_host(
                     Err(e) => Err(Sent::Other(e.to_string())),
                 }
             } else {
-                let mut req = s.request_client(&id, provider == Provider::Codex && rest == "responses").request(method.clone(), &url);
+                let mut req = s.request_client(&id, provider.builtin() == Some(Builtin::Codex) && rest == "responses").request(method.clone(), &url);
                 let mut signed = false;
                 for (k, v) in headers.iter() {
                     match k.as_str() {
@@ -4233,7 +4313,7 @@ pub async fn serve_host(
                             req = req.header("authorization", format!("Bearer {}", cred.access));
                             // (Codex names its account right after: where it
                             // names none, the account's goes there.)
-                            if provider == Provider::Codex
+                            if provider.builtin() == Some(Builtin::Codex)
                                 && !headers.contains_key("chatgpt-account-id")
                                 && let Some(account) = &cred.account_id
                             {
@@ -4242,7 +4322,7 @@ pub async fn serve_host(
                         }
                         "authorization" | "x-api-key" => {}
                         "chatgpt-account-id" => {
-                            if provider == Provider::Codex
+                            if provider.builtin() == Some(Builtin::Codex)
                                 && let Some(account) = &cred.account_id
                             {
                                 req = req.header(k, account.as_str());
@@ -4274,11 +4354,11 @@ pub async fn serve_host(
                     tracing::info!("pool: ChatGPT refused a compressed Codex request ({} bytes decoded); sending it again uncompressed", plain.len());
                     sent_plain = Some(Bytes::from(plain.into_owned()));
                 }
-                Ok(r) if r.status() == StatusCode::UNAUTHORIZED && !refreshed => {
+                Ok(r) if r.status() == StatusCode::UNAUTHORIZED && !refreshed && !provider.is_api_key() => {
                     refreshed = true;
                     match s.fresh(&id, provider, Some(&cred), 0).await {
                         Ok(mut c) => {
-                            if provider == Provider::Antigravity {
+                            if provider.builtin() == Some(Builtin::Antigravity) {
                                 if c.account_id.as_deref().map(str::trim).is_none_or(str::is_empty) {
                                     s.ensure_agy_project(&id, &mut c, s.like(&id).as_ref(), 0).await;
                                 }
@@ -4348,9 +4428,30 @@ pub async fn serve_host(
         let status = r.status();
         finish.status = status.as_u16();
         let t = now();
+        if provider.is_api_key() && (status == StatusCode::PAYMENT_REQUIRED || status == StatusCode::FORBIDDEN || status == StatusCode::TOO_MANY_REQUESTS) {
+            let until = upstream::retry_after(r.headers(), t).unwrap_or(t + 60);
+            {
+                let mut p = s.pool.lock().unwrap();
+                if p.still(&id, revision, identity)
+                    && let Some(a) = p.account_mut(&id)
+                {
+                    if status == StatusCode::TOO_MANY_REQUESTS {
+                        a.capacity_until = a.capacity_until.max(Some(until));
+                    } else {
+                        let reset = a.windows.iter().filter(|w| w.applies_to(&family) && w.exhausted(t)).filter_map(|w| w.resets_at).filter(|&r| r > t).max();
+                        a.cooldown_until = a.cooldown_until.max(Some(reset.unwrap_or(until)));
+                    }
+                }
+            }
+            finish.outcome = Some(Outcome::RateLimited);
+            drop(finish);
+            s.noted();
+            tried.insert(id.clone(), revision);
+            continue;
+        }
         // Antigravity carries 429 `RESOURCE_EXHAUSTED` quota/capacity details
         // in the JSON response body rather than HTTP headers.
-        if provider == Provider::Antigravity && status == StatusCode::TOO_MANY_REQUESTS {
+        if provider.builtin() == Some(Builtin::Antigravity) && status == StatusCode::TOO_MANY_REQUESTS {
             let dispatched_at = finish.dispatched_at;
             match inspect_agy_429(r, finish, &family, t).await {
                 Ok(rej) => {
@@ -4434,7 +4535,13 @@ pub async fn serve_host(
                     a.merge_windows(windows);
                 }
                 if refused_still {
-                    a.signed_out = Some(/* words */ "Its provider refused the sign-in.".into());
+                    a.signed_out = Some(if provider.is_api_key() {
+                        /* words */
+                        "Its provider refused the API key.".into()
+                    } else {
+                        /* words */
+                        "Its provider refused the sign-in.".into()
+                    });
                 }
                 if current && let Some(rej) = &rejection {
                     if rej.model_only {
@@ -5452,8 +5559,8 @@ impl Drop for Finish {
         } else {
             (Usage::default(), false)
         };
-        let agy_consumed_credits = self.provider == Provider::Antigravity && passed && (200..300).contains(&self.status) && self.scan.consumed_credits;
-        let agy_clean_ok = self.provider == Provider::Antigravity
+        let agy_consumed_credits = self.provider.builtin() == Some(Builtin::Antigravity) && passed && (200..300).contains(&self.status) && self.scan.consumed_credits;
+        let agy_clean_ok = self.provider.builtin() == Some(Builtin::Antigravity)
             && passed
             && self.ended
             && !self.broken
@@ -5510,6 +5617,7 @@ impl Drop for Finish {
                         let until = t + upstream::PAID_UNKNOWN;
                         let synth_name = if !family.is_empty() { format!("model:{family}") } else { "quota".to_owned() };
                         let synth = Window {
+                            detail: String::new(),
                             name: synth_name.clone(),
                             label: if !family.is_empty() { family.clone() } else { "Quota".to_owned() },
                             used: 100.0,
@@ -5816,11 +5924,11 @@ impl Scan {
             _ => &v["usage"],
         };
         let n = |k: &str| u[k].as_u64();
-        let input = [n("input_tokens"), n("cache_creation_input_tokens"), n("cache_read_input_tokens")].into_iter().flatten().sum::<u64>();
+        let input = [n("input_tokens"), n("prompt_tokens"), n("cache_creation_input_tokens"), n("cache_read_input_tokens")].into_iter().flatten().sum::<u64>();
         if input > 0 {
             self.usage.input_tokens = self.usage.input_tokens.max(input);
         }
-        if let Some(out) = n("output_tokens") {
+        if let Some(out) = [n("output_tokens"), n("completion_tokens")].into_iter().flatten().max() {
             self.usage.output_tokens = self.usage.output_tokens.max(out);
         }
         // Antigravity (`GenerateContentResponse`): `response.usageMetadata` or top-level `usageMetadata`.
@@ -6079,7 +6187,7 @@ fn reauth_locked(p: &mut Pool, id: &str, credential: Credential, update: impl Fn
     // Google, not of a sign-in. Signed in as another account, they're
     // cleared, `new_identity`; Opus's and Astra's third reviews, #4 and
     // #6.)
-    if a.provider != Provider::Antigravity {
+    if a.provider.builtin() != Some(Builtin::Antigravity) {
         a.cooldown_until = None;
     }
     // Invalidate any stale org UUID so `/api/oauth/profile` heals the new
@@ -6358,7 +6466,7 @@ mod tests {
         }
         assert!(s.due.lock().unwrap().get("a").is_none() && s.credits_due.lock().unwrap().get("a").is_none() && s.credits_fetched.lock().unwrap().get("a").is_none());
         assert!(s.profile_tried.lock().unwrap().get("a").is_none());
-        let window = crate::model::Window { name: "five_hour".into(), label: String::new(), used: 100.0, resets_at: Some(now() + 3600), models: vec![] };
+        let window = crate::model::Window { detail: String::new(), name: "five_hour".into(), label: String::new(), used: 100.0, resets_at: Some(now() + 3600), models: vec![] };
         s.book_late(Late::Seen { id: "a".into(), at: before, windows: vec![window], cooldown: Some(now() + 600), model_cooldown: None, paid: None, bucket: None });
         let p = s.snapshot();
         let a = p.account("a").unwrap();
@@ -6382,7 +6490,7 @@ mod tests {
         let mut saved = Saved::default();
         let mut a = Account::new("a".into(), "Work".into(), Provider::Claude);
         a.email = Some("pat@example.com".into());
-        a.windows = vec![crate::model::Window { name: "five_hour".into(), label: "5-hour".into(), used: 100.0, resets_at: Some(now() + 3600), models: vec![] }];
+        a.windows = vec![crate::model::Window { detail: String::new(), name: "five_hour".into(), label: "5-hour".into(), used: 100.0, resets_at: Some(now() + 3600), models: vec![] }];
         a.model_cooldowns.insert("opus".into(), now() + 600);
         a.capacity_until = Some(now() + 60);
         a.now_paid("opus", false, now() + 3600, "five_hour");
@@ -6478,7 +6586,7 @@ mod tests {
         let mut saved = Saved::default();
         saved.accounts.push(Account::new("a".into(), "a".into(), Provider::Codex));
         let s = Shared::new(saved, None, Upstreams::fake("http://127.0.0.1:9"), || {});
-        let window = |used: f64| crate::model::Window { name: "primary_window".into(), label: String::new(), used, resets_at: Some(now() + 3600), models: vec![] };
+        let window = |used: f64| crate::model::Window { detail: String::new(), name: "primary_window".into(), label: String::new(), used, resets_at: Some(now() + 3600), models: vec![] };
         let seen = |at: i64, used: f64| Late::Seen { id: "a".into(), at, windows: vec![window(used)], cooldown: Some(now() + 600), model_cooldown: None, paid: None, bucket: None };
         let base = now_ms();
         s.pool.lock().unwrap().reset_at.insert("a".into(), base - 10_000);
@@ -6995,7 +7103,7 @@ mod tests {
         for id in ["a", "b"] {
             let mut a = Account::new(id.into(), id.into(), Provider::Claude);
             a.login = 1;
-            a.windows.push(crate::model::Window { name: "five_hour".into(), label: String::new(), used: 90.0, resets_at: Some(now() + 3600), models: vec![] });
+            a.windows.push(crate::model::Window { detail: String::new(), name: "five_hour".into(), label: String::new(), used: 90.0, resets_at: Some(now() + 3600), models: vec![] });
             saved.accounts.push(a);
             saved.credentials.insert(id.into(), cred(&format!("{id}-old"), 600));
         }

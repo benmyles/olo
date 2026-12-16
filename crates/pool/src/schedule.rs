@@ -117,7 +117,7 @@ mod tests {
     fn acct(id: &str, created: i64, windows: &[(f64, Option<i64>)]) -> Account {
         let mut a = Account::new(id.into(), id.into(), Provider::Claude);
         a.created = created;
-        a.windows = windows.iter().enumerate().map(|(i, &(used, resets_at))| Window { name: format!("w{i}"), label: String::new(), used, resets_at, models: vec![] }).collect();
+        a.windows = windows.iter().enumerate().map(|(i, &(used, resets_at))| Window { detail: String::new(), name: format!("w{i}"), label: String::new(), used, resets_at, models: vec![] }).collect();
         a
     }
 
@@ -163,7 +163,7 @@ mod tests {
     fn model_meters_and_cooldowns() {
         let now = 0;
         let mut opus_out = acct("a", 1, &[(10.0, Some(500))]);
-        opus_out.windows.push(Window { name: "model:opus/seven_day".into(), label: String::new(), used: 100.0, resets_at: Some(9000), models: vec!["opus".into()] });
+        opus_out.windows.push(Window { detail: String::new(), name: "model:opus/seven_day".into(), label: String::new(), used: 100.0, resets_at: Some(9000), models: vec!["opus".into()] });
         let other = acct("b", 2, &[(10.0, Some(800))]);
         let accounts = [opus_out, other];
         assert_eq!(choose(&accounts, None, now), Some("b"));
@@ -183,7 +183,7 @@ mod tests {
     /// time is up, or the provider's report shows its allowance back.
     #[test]
     fn usage_credits_are_the_last_resort() {
-        let week = |used: f64| Window { name: "seven_day".into(), label: "Weekly".into(), used, resets_at: Some(9000), models: vec![] };
+        let week = |used: f64| Window { detail: String::new(), name: "seven_day".into(), label: "Weekly".into(), used, resets_at: Some(9000), models: vec![] };
         let (mut a, b) = (acct("a", 1, &[]), acct("b", 2, &[]));
         a.windows = vec![week(100.0)];
         a.now_paid("opus", false, 9000, "seven_day");
@@ -218,7 +218,7 @@ mod tests {
         // reset claimed elsewhere): the mark goes; one that doesn't list
         // the meter leaves it.
         all[0].now_paid("opus", false, 9000, "seven_day");
-        all[0].paid_settled(Some(&[Window { name: "seven_day_fable".into(), label: String::new(), used: 3.0, resets_at: Some(9000), models: vec!["fable".into()] }]), 2000);
+        all[0].paid_settled(Some(&[Window { detail: String::new(), name: "seven_day_fable".into(), label: String::new(), used: 3.0, resets_at: Some(9000), models: vec!["fable".into()] }]), 2000);
         assert!(all[0].paid.is_some(), "a report without the meter says nothing of it");
         all[0].paid_settled(Some(&[week(100.0)]), 2000);
         assert!(all[0].paid.is_some(), "still used up");

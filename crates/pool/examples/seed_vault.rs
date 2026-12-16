@@ -13,7 +13,7 @@ use olo_token_pool::{
 };
 
 fn window(name: &str, label: &str, used: f64, resets_in: Option<i64>, models: &[&str]) -> Window {
-    Window { name: name.into(), label: label.into(), used, resets_at: resets_in.map(|s| now() + s), models: models.iter().map(|m| m.to_string()).collect() }
+    Window { detail: String::new(), name: name.into(), label: label.into(), used, resets_at: resets_in.map(|s| now() + s), models: models.iter().map(|m| m.to_string()).collect() }
 }
 
 fn main() {

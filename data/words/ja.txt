@@ -30954,3 +30954,81 @@ Tiles
 
 Preview unavailable
 プレビューを表示できません
+
+{} uses an API key. Token Pool checks the key with the provider and stores it sealed in the vault.
+{}はAPIキーを使用します。Token Poolはプロバイダでキーを確認し、保管庫に封印して保存します。
+
+Use this computer’s sign-in, sign in separately in a browser, or paste a sign-in link’s code for {}.
+このコンピューターのサインインを使う、ブラウザで別途サインインする、または{}のサインインリンクのコードを貼り付けます。
+
+Use This Computer’s {} Sign-In
+このコンピューターの{}のサインインを使用
+
+Sign In to {} with Link…
+リンクで{}にサインイン…
+
+Add {} API Key…
+{}のAPIキーを追加…
+
+Add Key
+キーを追加
+
+Add Key…
+キーを追加…
+
+Paste the API key first.
+先にAPIキーを貼り付けてください。
+
+This is a preview with sample accounts: adding is disabled in demo mode.
+これはサンプルアカウントのプレビューです。デモモードでは追加できません。
+
+{} added to the pool.
+{}をプールに追加しました。
+
+Key refused
+キーが拒否されました
+
+Token Pool isn’t running yet.
+Token Poolはまだ実行されていません。
+
+API Endpoints
+APIエンドポイント
+
+Daily limit
+1日の上限
+
+Weekly limit
+週の上限
+
+Monthly limit
+月の上限
+
+Total limit
+合計上限
+
+Free models today
+今日の無料モデル
+
+{n} keys
+other: キー {n} 個
+
+{} · OpenAI- and Anthropic-compatible clients
+{} · OpenAIおよびAnthropic互換クライアント
+
+Its provider refused the API key.
+プロバイダがAPIキーを拒否しました。
+
+This provider doesn’t use API keys.
+このプロバイダはAPIキーを使用しません。
+
+That key is too long to be an API key.
+このキーはAPIキーとしては長すぎます。
+
+The pool’s accounts aren’t open yet.
+プールのアカウントはまだ開いていません。
+
+That key is already in the pool.
+このキーはすでにプールにあります。
+
+OpenRouter
+OpenRouter

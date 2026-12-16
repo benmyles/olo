@@ -9071,3 +9071,5 @@ nightly from rust-overlay (`rust-bin.nightly."2026-11-14"`), `mold`,
 the libraries app_server links. nixpkgs names libseat's package `seatd`.
 libdisplay-info-sys 0.3 takes libdisplay-info below 0.4, and nixpkgs
 26.11 has 0.4.0, so the shell needs 0.3.0 built from its tarball.
+
+- **Token Pool providers are an open registry.** `crates/pool/src/provider.rs` holds each `ProviderDescriptor` (key, name, auth kind, gateway prefix, meter parser) and `Provider::ALL`/`Provider::SERVED`. API-key providers are served by `crates/pool/src/apikey.rs` and the gateway fallback route that reads `gateway_prefix`, so adding one (OpenRouter is the first) is a descriptor, a key-endpoint parser and tests, not a new enum variant or match arm in the gateway. Legacy OAuth/client code stays behind `Provider::builtin()`; a new OAuth provider would still need its own client integration in `clients`, `capture`, `signin` and `websignin`.

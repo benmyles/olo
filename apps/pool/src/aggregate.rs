@@ -267,7 +267,7 @@ pub fn last_synced_at(pool: &Pool) -> Option<i64> {
 /// Activity). `service`: how the pool's service stands where that isn't
 /// the pool's own to say (a host's that isn't running, or can't be
 /// reached); `off`: turned off, its clients passed through.
-pub fn tab_lights(pool: &Pool, running: Option<&Running>, uses: Option<[bool; 2]>, service: Option<Light>, off: bool) -> [Option<Light>; 3] {
+pub fn tab_lights(pool: &Pool, running: Option<&Running>, uses: Option<&std::collections::BTreeMap<Provider, bool>>, service: Option<Light>, off: bool) -> [Option<Light>; 3] {
     let t = now();
     let any_signed_out = pool.saved.accounts.iter().filter(|a| a.provider.is_served()).any(|a| a.signed_out.is_some());
     let any_provider_exhausted = crate::PROVIDERS.iter().any(|&prov| {
@@ -285,7 +285,7 @@ pub fn tab_lights(pool: &Pool, running: Option<&Running>, uses: Option<[bool; 2]
     };
 
     let daemon_bad = running.and_then(|r| r.daemon.as_ref()).is_some_and(|d| {
-        let codex_on = uses.is_some_and(|u| u[crate::client_index(Provider::Codex)]);
+        let codex_on = uses.is_some_and(|u| u.get(&Provider::Codex).copied().unwrap_or(false));
         d.stale || (codex_on && d.connections.direct > 0 && d.connections.pool == 0)
     });
     let service_light = if pool.error.is_some() || daemon_bad || service == Some(Light::Down) {
@@ -357,10 +357,12 @@ pub fn hue(client: &str) -> Hue {
 }
 
 pub fn provider_hue(p: Provider) -> Hue {
-    match p {
-        Provider::Claude => Hue::Orange,
-        Provider::Codex => Hue::Blue,
-        Provider::Antigravity => Hue::Purple,
+    match p.builtin() {
+        Some(olo_token_pool::model::Builtin::Claude) => Hue::Orange,
+        Some(olo_token_pool::model::Builtin::Codex) => Hue::Blue,
+        Some(olo_token_pool::model::Builtin::Antigravity) => Hue::Purple,
+        None if p.key() == "openrouter" => Hue::Teal,
+        None => Hue::Gray,
     }
 }
 
@@ -424,7 +426,7 @@ pub struct DemoData {
     pub pool: Pool,
     pub activity: Activity,
     pub running: Running,
-    pub uses: [bool; 2],
+    pub uses: std::collections::BTreeMap<Provider, bool>,
 }
 
 pub fn demo_data() -> DemoData {
@@ -432,7 +434,8 @@ pub fn demo_data() -> DemoData {
     if mode == "empty" {
         let mut pool = Pool::default();
         pool.loaded = true;
-        return DemoData { pool, activity: Activity::default(), running: Running::default(), uses: [true, true] };
+        let uses = Provider::CLIENTS.into_iter().map(|p| (p, true)).collect();
+        return DemoData { pool, activity: Activity::default(), running: Running::default(), uses };
     }
 
     let t = now();
@@ -458,8 +461,8 @@ pub fn demo_data() -> DemoData {
     claude_work.synced = Some(t - 40);
     claude_work.today = (d_today.clone(), Usage { requests: 14, input_tokens: 184_000, output_tokens: 9_200 });
     claude_work.windows = vec![
-        QuotaWindow { name: "five_hour".into(), label: "5-hour".into(), used: 42.0, resets_at: Some(t + 7_800), models: vec![] },
-        QuotaWindow { name: "seven_day".into(), label: "Weekly".into(), used: 68.0, resets_at: Some(t + 262_800), models: vec![] },
+        QuotaWindow { detail: String::new(), name: "five_hour".into(), label: "5-hour".into(), used: 42.0, resets_at: Some(t + 7_800), models: vec![] },
+        QuotaWindow { detail: String::new(), name: "seven_day".into(), label: "Weekly".into(), used: 68.0, resets_at: Some(t + 262_800), models: vec![] },
     ];
     claude_work.credits = vec![ResetCredit { id: "rc-1".into(), expires_at: Some(t + 86_400 * 6), remaining: 1, usable: true, ..Default::default() }];
     claude_work.recent = VecDeque::from(vec![
@@ -477,8 +480,8 @@ pub fn demo_data() -> DemoData {
     claude_personal.synced = Some(t - 45);
     claude_personal.today = (d_today.clone(), Usage { requests: 7, input_tokens: 68_400, output_tokens: 3_150 });
     claude_personal.windows = vec![
-        QuotaWindow { name: "five_hour".into(), label: "5-hour".into(), used: 86.0, resets_at: Some(t + 3_120), models: vec![] },
-        QuotaWindow { name: "seven_day".into(), label: "Weekly".into(), used: 31.0, resets_at: Some(t + 410_000), models: vec![] },
+        QuotaWindow { detail: String::new(), name: "five_hour".into(), label: "5-hour".into(), used: 86.0, resets_at: Some(t + 3_120), models: vec![] },
+        QuotaWindow { detail: String::new(), name: "seven_day".into(), label: "Weekly".into(), used: 31.0, resets_at: Some(t + 410_000), models: vec![] },
     ];
     claude_personal.recent = VecDeque::from(vec![
         req(1_200, "claude-opus-5-5", "Claude Code", Outcome::Completed, 200, 2_900, 24_000, 1_100),
@@ -504,8 +507,8 @@ pub fn demo_data() -> DemoData {
     codex_team.synced = Some(t - 30);
     codex_team.today = (d_today.clone(), Usage { requests: 11, input_tokens: 94_000, output_tokens: 5_400 });
     codex_team.windows = vec![
-        QuotaWindow { name: "five_hour".into(), label: "5-hour".into(), used: 24.0, resets_at: Some(t + 12_600), models: vec![] },
-        QuotaWindow { name: "seven_day".into(), label: "Weekly".into(), used: 52.0, resets_at: Some(t + 320_000), models: vec![] },
+        QuotaWindow { detail: String::new(), name: "five_hour".into(), label: "5-hour".into(), used: 24.0, resets_at: Some(t + 12_600), models: vec![] },
+        QuotaWindow { detail: String::new(), name: "seven_day".into(), label: "Weekly".into(), used: 52.0, resets_at: Some(t + 320_000), models: vec![] },
     ];
     codex_team.recent = VecDeque::from(vec![
         req(740, "gpt-5.4-codex", "Codex", Outcome::Completed, 200, 2_450, 32_000, 1_800),
@@ -529,8 +532,8 @@ pub fn demo_data() -> DemoData {
     agy_ultra.synced = Some(t - 25);
     agy_ultra.today = (d_today.clone(), Usage { requests: 9, input_tokens: 112_000, output_tokens: 6_400 });
     agy_ultra.windows = vec![
-        QuotaWindow { name: "bucket_5h".into(), label: "All models".into(), used: 54.0, resets_at: Some(t + 9_400), models: vec![] },
-        QuotaWindow { name: "bucket_gemini_pro".into(), label: "Gemini Pro".into(), used: 84.0, resets_at: Some(t + 9_400), models: vec!["gemini-pro".into()] },
+        QuotaWindow { detail: String::new(), name: "bucket_5h".into(), label: "All models".into(), used: 54.0, resets_at: Some(t + 9_400), models: vec![] },
+        QuotaWindow { detail: String::new(), name: "bucket_gemini_pro".into(), label: "Gemini Pro".into(), used: 84.0, resets_at: Some(t + 9_400), models: vec!["gemini-pro".into()] },
     ];
     agy_ultra.credits = vec![ResetCredit {
         id: "br-1".into(),
@@ -554,10 +557,10 @@ pub fn demo_data() -> DemoData {
     agy_dev.plan = Some("Pro".into());
     agy_dev.last_used = Some(t - 610);
     agy_dev.synced = Some(t - 35);
-    agy_dev.today = (d_today, Usage { requests: 6, input_tokens: 58_000, output_tokens: 3_100 });
+    agy_dev.today = (d_today.clone(), Usage { requests: 6, input_tokens: 58_000, output_tokens: 3_100 });
     agy_dev.windows = vec![
-        QuotaWindow { name: "bucket_5h".into(), label: "5-hour".into(), used: 19.0, resets_at: Some(t + 14_100), models: vec![] },
-        QuotaWindow { name: "bucket_weekly".into(), label: "Weekly".into(), used: 37.0, resets_at: Some(t + 380_000), models: vec![] },
+        QuotaWindow { detail: String::new(), name: "bucket_5h".into(), label: "5-hour".into(), used: 19.0, resets_at: Some(t + 14_100), models: vec![] },
+        QuotaWindow { detail: String::new(), name: "bucket_weekly".into(), label: "Weekly".into(), used: 37.0, resets_at: Some(t + 380_000), models: vec![] },
     ];
     agy_dev.credits = vec![ResetCredit {
         id: "br-2".into(),
@@ -576,7 +579,15 @@ pub fn demo_data() -> DemoData {
 
     let mut pool = Pool::default();
     pool.loaded = true;
-    pool.saved.accounts = vec![claude_work, claude_personal, codex_team, codex_old, agy_ultra, agy_dev];
+    let mut openrouter_team = Account::new("acc-o1".into(), "Team Key".into(), Provider::OpenRouter);
+    openrouter_team.synced = Some(t - 20);
+    openrouter_team.last_used = Some(t - 70);
+    openrouter_team.today = (d_today.clone(), Usage { requests: 8, input_tokens: 42_000, output_tokens: 9_000 });
+    openrouter_team.windows = vec![
+        QuotaWindow { detail: "$18.20 of $50.00".into(), name: "budget:api_key:monthly".into(), label: "Monthly limit".into(), used: 36.4, resets_at: Some(t + 86_400 * 12), models: vec![] },
+        QuotaWindow { detail: "12 / 50 today".into(), name: "free_daily".into(), label: "Free models today".into(), used: 24.0, resets_at: Some(t + 43_200), models: vec![] },
+    ];
+    pool.saved.accounts = vec![claude_work, claude_personal, codex_team, codex_old, openrouter_team, agy_ultra, agy_dev];
     // (The account just signed in, under the name the pictures give it:
     // its row and its note say the same.)
     if let (Some(id), Ok(name)) = (demo_joined(), std::env::var("OLO_POOL_DEMO_JOINED_NAME"))
@@ -664,7 +675,7 @@ pub fn demo_data() -> DemoData {
         running.daemon = None;
     }
 
-    DemoData { pool, activity, running, uses: [true, true] }
+    DemoData { pool, activity, running, uses: Provider::CLIENTS.into_iter().map(|p| (p, true)).collect() }
 }
 
 #[cfg(test)]
@@ -695,7 +706,7 @@ mod tests {
         // in their own order.
         let codex = sorted_accounts(&d.pool.saved.accounts, Provider::Codex, now());
         assert_eq!(codex[0].name, "Sandbox");
-        assert_eq!(sorted_providers(&d.pool.saved.accounts, now()), vec![Provider::Claude, Provider::Codex]);
+        assert_eq!(sorted_providers(&d.pool.saved.accounts, now()), vec![Provider::Claude, Provider::Codex, Provider::OpenRouter]);
         let act = merged_activity(&d.activity);
         let (c, x) = (act.totals("Claude Code", now() - 3600), act.totals("Codex", now() - 3600));
         assert_eq!((c.failed, x.failed), (0, 1));
@@ -703,8 +714,8 @@ mod tests {
         // Activity has no light of its own; Accounts has the signed-out
         // account's; Service none while it runs, and one when it's off or
         // its host's isn't running.
-        assert_eq!(tab_lights(&d.pool, Some(&d.running), Some(d.uses), None, false), [Some(Light::Down), None, None]);
-        assert_eq!(tab_lights(&d.pool, Some(&d.running), Some(d.uses), None, true)[2], Some(Light::Waiting));
+        assert_eq!(tab_lights(&d.pool, Some(&d.running), Some(&d.uses), None, false), [Some(Light::Down), None, None]);
+        assert_eq!(tab_lights(&d.pool, Some(&d.running), Some(&d.uses), None, true)[2], Some(Light::Waiting));
         assert_eq!(tab_lights(&d.pool, None, None, Some(Light::Down), false)[2], Some(Light::Down));
     }
 

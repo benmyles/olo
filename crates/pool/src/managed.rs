@@ -7,7 +7,13 @@ use sha2::{Digest, Sha256};
 use std::{
     fs::{self, File, OpenOptions},
     io::{self, Read, Write},
-    os::{fd::AsRawFd, unix::{fs::{DirBuilderExt, MetadataExt, OpenOptionsExt}, net::UnixStream}},
+    os::{
+        fd::AsRawFd,
+        unix::{
+            fs::{DirBuilderExt, MetadataExt, OpenOptionsExt},
+            net::UnixStream,
+        },
+    },
     path::{Path, PathBuf},
 };
 use zeroize::Zeroizing;
@@ -87,7 +93,10 @@ pub(super) fn idle(provider: Provider) -> Result<Option<File>> {
 }
 
 fn directory(path: &Path, create: bool) -> Result<File> {
-    if create && let Err(e) = fs::DirBuilder::new().mode(0o700).create(path) && e.kind() != io::ErrorKind::AlreadyExists {
+    if create
+        && let Err(e) = fs::DirBuilder::new().mode(0o700).create(path)
+        && e.kind() != io::ErrorKind::AlreadyExists
+    {
         return Err(Store);
     }
     let dir = OpenOptions::new().read(true).custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW).open(path).map_err(|_| Invalid)?;
@@ -95,7 +104,7 @@ fn directory(path: &Path, create: bool) -> Result<File> {
 }
 
 fn files(root: &File, provider: Provider, create: bool) -> Result<File> {
-    if provider != Provider::Antigravity {
+    if provider.builtin() != Some(crate::provider::Builtin::Antigravity) {
         return root.try_clone().map_err(|_| Store);
     }
     let gemini = directory(&at(root).join(".gemini"), create)?;
@@ -103,10 +112,11 @@ fn files(root: &File, provider: Provider, create: bool) -> Result<File> {
 }
 
 fn names(provider: Provider) -> (&'static str, Option<&'static str>) {
-    match provider {
-        Provider::Claude => (".credentials.json", Some(".claude.json")),
-        Provider::Codex => ("auth.json", None),
-        Provider::Antigravity => ("antigravity-oauth-token", None),
+    match provider.builtin() {
+        Some(crate::provider::Builtin::Claude) => (".credentials.json", Some(".claude.json")),
+        Some(crate::provider::Builtin::Codex) => ("auth.json", None),
+        Some(crate::provider::Builtin::Antigravity) => ("antigravity-oauth-token", None),
+        None => ("", None),
     }
 }
 
@@ -190,12 +200,7 @@ impl Before {
         let root = directory(&path, false)?;
         let dir = files(&root, run.provider, false)?;
         let (auth, profile) = names(run.provider);
-        let before = Self {
-            revision: saved.revision,
-            receipt: fingerprint(&root, ".revision")?,
-            auth: fingerprint(&dir, auth)?,
-            profile: profile.map(|key| fingerprint(&dir, key)).transpose()?,
-        };
+        let before = Self { revision: saved.revision, receipt: fingerprint(&root, ".revision")?, auth: fingerprint(&dir, auth)?, profile: profile.map(|key| fingerprint(&dir, key)).transpose()? };
         let receipt: Receipt = serde_json::from_slice(&read(&root, ".revision")?).map_err(|_| Invalid)?;
         let current = snapshot(&root, run.provider)?;
         if receipt.revision != saved.revision || current.auth != saved.auth || current.metadata != saved.metadata {
@@ -291,8 +296,7 @@ fn program(provider: Provider) -> Result<File> {
 }
 
 fn open_program(provider: Provider, create: bool) -> Result<File> {
-    let config = OpenOptions::new().read(true).custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW)
-        .open(olo_xdg::config_dir()).map_err(|_| Invalid)?;
+    let config = OpenOptions::new().read(true).custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW).open(olo_xdg::config_dir()).map_err(|_| Invalid)?;
     let m = config.metadata().map_err(|_| Store)?;
     // SAFETY: geteuid has no preconditions.
     if m.uid() != unsafe { libc::geteuid() } || m.mode() & 0o022 != 0 {
@@ -496,7 +500,7 @@ fn check_copy(root: &File, provider: Provider, saved: &Record, operation: Option
     }
     // Claude can keep unrelated entries beside its sign-in. Never
     // retire those or let a staged profile import unrelated settings.
-    if provider == Provider::Claude {
+    if provider.builtin() == Some(crate::provider::Builtin::Claude) {
         let exact = |name, value: &serde_json::Value| {
             let mut actual: serde_json::Value = serde_json::from_slice(&read(root, name)?).map_err(|_| Invalid)?;
             let matches = actual == *value;
@@ -516,7 +520,7 @@ fn check_copy(root: &File, provider: Provider, saved: &Record, operation: Option
 }
 
 fn settings_file(provider: Provider) -> &'static str {
-    if provider == Provider::Codex { "config.toml" } else { "settings.json" }
+    if provider.builtin() == Some(crate::provider::Builtin::Codex) { "config.toml" } else { "settings.json" }
 }
 
 // The daemon checks launch flags and settings before sending P. Pin
@@ -538,7 +542,7 @@ fn staged_settings(root: &File, provider: Provider) -> Result<[Option<[u8; 32]>;
     if let Some(name) = profile {
         allowed.push(name);
     }
-    if provider == Provider::Antigravity {
+    if provider.builtin() == Some(crate::provider::Builtin::Antigravity) {
         only(root, &[".gemini", ".revision"])?;
         let gemini = directory(&at(root).join(".gemini"), false)?;
         only(&gemini, &["antigravity-cli"])?;
@@ -813,7 +817,9 @@ fn reply(socket: &mut UnixStream, result: Result<()>) -> io::Result<()> {
 }
 
 pub(crate) fn serve(pool: &Shared, mut stream: UnixStream, request: Request) -> io::Result<()> {
-    if !verified(&stream) { return reply(&mut stream, Err(Invalid)) }
+    if !verified(&stream) {
+        return reply(&mut stream, Err(Invalid));
+    }
     let provider = match &request {
         Request::Ownership { revision, provider, step, generation, operation, target } => {
             if *revision != super::REVISION || !valid_id(operation) {
@@ -828,8 +834,7 @@ pub(crate) fn serve(pool: &Shared, mut stream: UnixStream, request: Request) -> 
         }
         Request::NativeSwitch { change } => change.provider,
         Request::Manage { run } | Request::Check { run } => run.provider,
-        Request::Login { provider, .. } | Request::NativeRoster { provider }
-        | Request::NativeDirectory { provider, .. } | Request::NativeAvailability { provider, .. } => *provider,
+        Request::Login { provider, .. } | Request::NativeRoster { provider } | Request::NativeDirectory { provider, .. } | Request::NativeAvailability { provider, .. } => *provider,
     };
     if !super::holds().contains(&(provider, super::Hold::Managed)) {
         return reply(&mut stream, Err(Invalid));
@@ -841,14 +846,18 @@ pub(crate) fn serve(pool: &Shared, mut stream: UnixStream, request: Request) -> 
         Request::Check { run } => (run, true),
         Request::Login { provider, operation } => return login::serve(pool, stream, provider, operation),
         Request::NativeDirectory { revision, provider } => {
-            if revision != super::REVISION { return reply(&mut stream, Err(Invalid)) }
+            if revision != super::REVISION {
+                return reply(&mut stream, Err(Invalid));
+            }
             return match Account::directory(pool, provider) {
                 Ok(rows) => writeln!(stream, "{rows}"),
                 Err(error) => reply(&mut stream, Err(error)),
             };
         }
         Request::NativeAvailability { revision, provider, generation, account, enabled } => {
-            if revision != super::REVISION { return reply(&mut stream, Err(Invalid)) }
+            if revision != super::REVISION {
+                return reply(&mut stream, Err(Invalid));
+            }
             let target = Account { provider, generation, id: &account.id };
             return reply(&mut stream, target.availability(pool, &account, enabled));
         }

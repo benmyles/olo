@@ -98,6 +98,13 @@ pub enum Ask {
     Add {
         provider: Provider,
     },
+    /// An API-key provider account added after checking its key with the
+    /// provider (`Shared::add_api_key`).
+    AddKey {
+        provider: Provider,
+        key: String,
+        label: String,
+    },
     /// The same, for the account `id`: signed in again.
     SignIn {
         id: String,
@@ -291,7 +298,7 @@ impl Shared {
         view.proxy_port = proxy_port;
         view.off = self.is_off();
         view.capturing = self.capturing();
-        view.clients = Provider::SERVED.iter().map(|p| (*p, crate::clients::enabled(*p, proxy_port))).collect();
+        view.clients = Provider::CLIENTS.iter().map(|p| (*p, crate::clients::enabled(*p, proxy_port))).collect();
         if running {
             view.running = Some(crate::running::scan(proxy_port));
         }
@@ -364,6 +371,17 @@ pub fn answer(shared: &Arc<Shared>, ask: Ask) -> Value {
             Ok((id, name, again)) => json!({"ok": true, "id": id, "name": name, "again": again}),
             Err(why) => failed(why),
         },
+        Ask::AddKey { provider, key, label } => {
+            if !shared.has_runtime() {
+                return failed("The pool’s gateway isn’t running yet.".into());
+            }
+            let s = shared.clone();
+            match shared.wait(async move { s.add_api_key(provider, key, label).await }) {
+                Some(Ok((id, name))) => json!({"ok": true, "id": id, "name": name}),
+                Some(Err(why)) => failed(why),
+                None => failed("Adding the key is taking longer than it should; look again in a minute.".into()),
+            }
+        }
         Ask::SignIn { id } => {
             let Some(provider) = shared.pool.lock().unwrap().account(&id).map(|a| a.provider) else { return failed("That account isn’t in the pool any more.".into()) };
             match shared.add_local(provider, Some(&id)) {
@@ -415,7 +433,7 @@ pub fn answer(shared: &Arc<Shared>, ask: Ask) -> Value {
                     shared.set_paused(provider, !on);
                     // (Codex's own service, which reads its settings only as
                     // it starts, put on them where they changed.)
-                    if provider == Provider::Codex {
+                    if provider.builtin() == Some(crate::provider::Builtin::Codex) {
                         let _ = crate::codex_daemon::follow();
                     }
                     shared.nudge();
@@ -488,8 +506,7 @@ fn hand_over(shared: &Arc<Shared>) -> Result<u32, HandOverError> {
     if !next.is_file() {
         return Err(HandOverError::Failed(format!("the new version isn’t there: {}", next.display())));
     }
-    let (next, _account_lock) = crate::replacement::Program::open(&next, crate::replacement::ACCOUNT_HOST)
-        .map_err(|e| HandOverError::Failed(e.to_string()))?;
+    let (next, _account_lock) = crate::replacement::Program::open(&next, crate::replacement::ACCOUNT_HOST).map_err(|e| HandOverError::Failed(e.to_string()))?;
     // Hold every provider's claim gate from before the final flush until this
     // copy has retired, so no reset claim can start or stay in flight across
     // the successor reading the vault (matching `apps/pool/src/ui.rs`).

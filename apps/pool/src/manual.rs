@@ -87,10 +87,10 @@ impl ManualSignInSheet {
             None => olo_kit::tr!("Sign In to {} with Link", provider.client()).to_string(),
         };
         olo_kit::open_window(WindowOptions::new(title, WIDTH, 260.0).dialog().child(), move |cx| {
-            let placeholder = match provider {
-                Provider::Claude => olo_kit::words::tr("Paste code (code#state) or callback URL"),
-                Provider::Codex => olo_kit::words::tr("Paste callback URL (http://127.0.0.1:1455/…) or code"),
-                Provider::Antigravity => olo_kit::words::tr("Paste authorization code or callback URL"),
+            let placeholder = match provider.builtin() {
+                Some(olo_token_pool::model::Builtin::Claude) => olo_kit::words::tr("Paste code (code#state) or callback URL"),
+                Some(olo_token_pool::model::Builtin::Codex) => olo_kit::words::tr("Paste callback URL (http://127.0.0.1:1455/…) or code"),
+                _ => olo_kit::words::tr("Paste authorization code or callback URL"),
             };
             let code_field = text_field(cx, |f| f.name("Authorization code").hint(placeholder));
             cx.subscribe(&code_field, |_, e: &TextFieldEvent, cx| match e {
@@ -194,12 +194,12 @@ impl View for ManualSignInSheet {
             (None, None) => olo_kit::tr!("Sign in to {}", client).to_string(),
         };
         let step1 = olo_kit::words::tr("1. Copy this link and open it in any browser (for example, a private window or another profile) to sign in:").to_string();
-        let step2 = match provider {
-            Provider::Claude => olo_kit::words::tr("2. After signing in, paste the authentication code shown on the page below:").to_string(),
-            Provider::Codex => {
+        let step2 = match provider.builtin() {
+            Some(olo_token_pool::model::Builtin::Claude) => olo_kit::words::tr("2. After signing in, paste the authentication code shown on the page below:").to_string(),
+            Some(olo_token_pool::model::Builtin::Codex) => {
                 olo_kit::words::tr("2. After signing in, your browser redirects to a local address (the page won’t load). Paste that full URL from the address bar — or its code — below:").to_string()
             }
-            Provider::Antigravity => olo_kit::words::tr("2. After signing in, paste the authorization code or callback URL below:").to_string(),
+            _ => olo_kit::words::tr("2. After signing in, paste the authorization code or callback URL below:").to_string(),
         };
 
         // Read-only sunken URL well matching TextField's chrome, clickable to copy.

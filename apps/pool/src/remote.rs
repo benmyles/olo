@@ -46,9 +46,8 @@ use serde_json::Value;
 use tokio::sync::mpsc;
 
 use crate::{
-    PROVIDERS,
     aggregate::Tab,
-    browser, client_index, host_builds,
+    browser, host_builds,
     sync::{self, SheetMsg, SyncSheet},
     ui::{Act, Note, Of, PoolWindow, Service, Stands as ServiceStands, Told, Waited, WinMsg, window_options},
 };
@@ -951,10 +950,10 @@ impl<R: Reach> Task<R> {
             (stands.accounts, stands.off) = (Some(view.accounts.len()), view.off);
             (self.stood)(Ok(stands.clone()));
         }
-        let mut clients = [false; 2];
+        let mut clients = std::collections::BTreeMap::new();
         for (p, on) in &view.clients {
-            if PROVIDERS.contains(p) {
-                clients[client_index(*p)] = *on;
+            if Provider::CLIENTS.contains(p) {
+                clients.insert(*p, *on);
             }
         }
         let before = self.told.clone();
@@ -971,6 +970,7 @@ impl<R: Reach> Task<R> {
     fn act(&mut self, act: Act, came: &mpsc::UnboundedSender<Came>) {
         let asked = match &act {
             Act::Add(provider) => Ask::Add { provider: *provider },
+            Act::AddKey { provider, key, label } => Ask::AddKey { provider: *provider, key: key.clone(), label: label.clone() },
             Act::SignIn(id) => Ask::SignIn { id: id.clone() },
             Act::Rename(id, name) => Ask::Rename { id: id.clone(), name: name.clone() },
             Act::Remove(id) => Ask::Remove { id: id.clone() },
@@ -1080,6 +1080,10 @@ impl<R: Reach> Task<R> {
     fn answered(&mut self, act: Act, answer: Result<Value, String>) {
         let name_of = |id: &str| self.shared.snapshot().account(id).map(|a| a.name.clone()).unwrap_or_default();
         match (act, answer) {
+            (Act::AddKey { provider, .. }, answer) => match answer {
+                Ok(v) => self.note(olo_kit::tr!("{} added to the pool.", v["name"].as_str().unwrap_or(provider.client())).to_string(), false),
+                Err(why) => self.note(why, true),
+            },
             (Act::Add(_) | Act::SignIn(_), answer) => {
                 self.told.importing = None;
                 match answer {
@@ -1198,7 +1202,8 @@ mod tests {
     #[test]
     fn what_a_host_has_of_the_pool_is_read() {
         assert_eq!(read_probe("none\n"), PoolStands::default());
-        let old = read_probe("link olo-pool-host-0123abcd\nversion olo-pool-host 2\nstatus {\"accounts\":[{\"provider\":\"claude\"},{\"provider\":\"agy\"}],\"version\":2,\"release\":\"v2026.12.07\"}\n");
+        let old =
+            read_probe("link olo-pool-host-0123abcd\nversion olo-pool-host 2\nstatus {\"accounts\":[{\"provider\":\"claude\"},{\"provider\":\"agy\"}],\"version\":2,\"release\":\"v2026.12.07\"}\n");
         assert_eq!(
             old,
             PoolStands {
@@ -1212,38 +1217,10 @@ mod tests {
                 link: Some("olo-pool-host-0123abcd".into()),
             }
         );
-        let ours = read_probe(&format!(
-            "link {}\nversion olo-pool-host {}\nrelease v2026.12.10.2\nstatus {{\"accounts\":[],\"off\":true,\"release\":\"v2026.12.10.3\"}}\n",
-            program(),
-            host::VERSION
-        ));
-        assert_eq!(
-            ours,
-            PoolStands {
-                installed: true,
-                running: true,
-                current: true,
-                speaks: true,
-                accounts: Some(0),
-                off: true,
-                release: Some("v2026.12.10.3".into()),
-                link: Some(program()),
-            }
-        );
+        let ours = read_probe(&format!("link {}\nversion olo-pool-host {}\nrelease v2026.12.10.2\nstatus {{\"accounts\":[],\"off\":true,\"release\":\"v2026.12.10.3\"}}\n", program(), host::VERSION));
+        assert_eq!(ours, PoolStands { installed: true, running: true, current: true, speaks: true, accounts: Some(0), off: true, release: Some("v2026.12.10.3".into()), link: Some(program()) });
         let stopped = read_probe(&format!("link {}\nversion olo-pool-host {}\nrelease v2026.12.10.3\nstopped\n", program(), host::VERSION));
-        assert_eq!(
-            stopped,
-            PoolStands {
-                installed: true,
-                running: false,
-                current: true,
-                speaks: true,
-                accounts: None,
-                off: false,
-                release: Some("v2026.12.10.3".into()),
-                link: Some(program()),
-            }
-        );
+        assert_eq!(stopped, PoolStands { installed: true, running: false, current: true, speaks: true, accounts: None, off: false, release: Some("v2026.12.10.3".into()), link: Some(program()) });
     }
 
     /// An upgrade handover error (or deferral) while the pool runs must never
@@ -1271,14 +1248,8 @@ mod tests {
 
         // Stand-in systemctl and loginctl that never touch the real host's services.
         let fake_systemctl = bin_dir.join("systemctl");
-        std::fs::write(
-            &fake_systemctl,
-            format!(
-                "#!/bin/sh\necho \"$*\" >> {}\nfor a in \"$@\"; do [ \"$a\" = show-environment ] && exit 0; done\nexit 0\n",
-                shell_word(&sys_log.to_string_lossy())
-            ),
-        )
-        .unwrap();
+        std::fs::write(&fake_systemctl, format!("#!/bin/sh\necho \"$*\" >> {}\nfor a in \"$@\"; do [ \"$a\" = show-environment ] && exit 0; done\nexit 0\n", shell_word(&sys_log.to_string_lossy())))
+            .unwrap();
         std::fs::set_permissions(&fake_systemctl, std::fs::Permissions::from_mode(0o755)).unwrap();
         let fake_loginctl = bin_dir.join("loginctl");
         std::fs::write(&fake_loginctl, "#!/bin/sh\nexit 0\n").unwrap();
@@ -1367,13 +1338,7 @@ mod tests {
 
     #[test]
     fn pool_stands_never_marks_newer_release_behind_and_keeps_dev_rule() {
-        let stands = |release: Option<&str>, current: bool, speaks: bool| PoolStands {
-            installed: true,
-            current,
-            speaks,
-            release: release.map(str::to_owned),
-            ..Default::default()
-        };
+        let stands = |release: Option<&str>, current: bool, speaks: bool| PoolStands { installed: true, current, speaks, release: release.map(str::to_owned), ..Default::default() };
 
         // Host older than app -> behind.
         assert!(stands(Some("v2026.12.07"), false, true).behind_for(true, Some("v2026.12.10.3")));

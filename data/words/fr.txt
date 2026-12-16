@@ -31239,3 +31239,82 @@ Vignettes
 
 Preview unavailable
 Aperçu indisponible
+
+{} uses an API key. Token Pool checks the key with the provider and stores it sealed in the vault.
+{} utilise une clé API. Token Pool vérifie la clé auprès du fournisseur et l’enregistre scellée dans le coffre.
+
+Use this computer’s sign-in, sign in separately in a browser, or paste a sign-in link’s code for {}.
+Utilisez la connexion de cet ordinateur, connectez-vous séparément dans un navigateur ou collez le code d’un lien de connexion pour {}.
+
+Use This Computer’s {} Sign-In
+Utiliser la connexion de cet ordinateur pour {}
+
+Sign In to {} with Link…
+Se connecter à {} avec un lien…
+
+Add {} API Key…
+Ajouter une clé API {}…
+
+Add Key
+Ajouter la clé
+
+Add Key…
+Ajouter une clé…
+
+Paste the API key first.
+Collez d’abord la clé API.
+
+This is a preview with sample accounts: adding is disabled in demo mode.
+Ceci est un aperçu avec des comptes d’exemple : l’ajout est désactivé en mode démo.
+
+{} added to the pool.
+{} a été ajouté au pool.
+
+Key refused
+Clé refusée
+
+Token Pool isn’t running yet.
+Token Pool n’est pas encore démarré.
+
+API Endpoints
+Points d’accès API
+
+Daily limit
+Limite quotidienne
+
+Weekly limit
+Limite hebdomadaire
+
+Monthly limit
+Limite mensuelle
+
+Total limit
+Limite totale
+
+Free models today
+Modèles gratuits aujourd’hui
+
+{n} keys
+one: {n} clé
+other: {n} clés
+
+{} · OpenAI- and Anthropic-compatible clients
+{} · Clients compatibles OpenAI et Anthropic
+
+Its provider refused the API key.
+Son fournisseur a refusé la clé API.
+
+This provider doesn’t use API keys.
+Ce fournisseur n’utilise pas de clés API.
+
+That key is too long to be an API key.
+Cette clé est trop longue pour une clé API.
+
+The pool’s accounts aren’t open yet.
+Les comptes du pool ne sont pas encore ouverts.
+
+That key is already in the pool.
+Cette clé est déjà dans le pool.
+
+OpenRouter
+OpenRouter

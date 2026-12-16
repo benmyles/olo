@@ -31240,3 +31240,82 @@ Mosaicos
 
 Preview unavailable
 Vista previa no disponible
+
+{} uses an API key. Token Pool checks the key with the provider and stores it sealed in the vault.
+{} usa una clave de API. Token Pool comprueba la clave con el proveedor y la guarda sellada en la bóveda.
+
+Use this computer’s sign-in, sign in separately in a browser, or paste a sign-in link’s code for {}.
+Usa el inicio de sesión de este equipo, inicia sesión por separado en un navegador o pega el código de un enlace de inicio de sesión para {}.
+
+Use This Computer’s {} Sign-In
+Usar el inicio de sesión de este equipo para {}
+
+Sign In to {} with Link…
+Iniciar sesión en {} con enlace…
+
+Add {} API Key…
+Añadir clave de API de {}…
+
+Add Key
+Añadir clave
+
+Add Key…
+Añadir clave…
+
+Paste the API key first.
+Pega primero la clave de API.
+
+This is a preview with sample accounts: adding is disabled in demo mode.
+Esta es una vista previa con cuentas de ejemplo: no se puede añadir en el modo de demostración.
+
+{} added to the pool.
+{} se añadió al grupo.
+
+Key refused
+Clave rechazada
+
+Token Pool isn’t running yet.
+Token Pool aún no se está ejecutando.
+
+API Endpoints
+Puntos de conexión de API
+
+Daily limit
+Límite diario
+
+Weekly limit
+Límite semanal
+
+Monthly limit
+Límite mensual
+
+Total limit
+Límite total
+
+Free models today
+Modelos gratuitos hoy
+
+{n} keys
+one: {n} clave
+other: {n} claves
+
+{} · OpenAI- and Anthropic-compatible clients
+{} · Clientes compatibles con OpenAI y Anthropic
+
+Its provider refused the API key.
+Su proveedor rechazó la clave de API.
+
+This provider doesn’t use API keys.
+Este proveedor no usa claves de API.
+
+That key is too long to be an API key.
+Esa clave es demasiado larga para ser una clave de API.
+
+The pool’s accounts aren’t open yet.
+Las cuentas del grupo aún no están abiertas.
+
+That key is already in the pool.
+Esa clave ya está en el grupo.
+
+OpenRouter
+OpenRouter

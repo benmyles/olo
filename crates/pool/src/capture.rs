@@ -452,17 +452,18 @@ fn runnable_in(name: &str, dirs: &[PathBuf]) -> Option<PathBuf> {
 /// The client the person runs (`claude`, `codex` or `agy` on their PATH, its
 /// symlinks followed to the version they lead to).
 pub fn installed(p: Provider) -> Option<Installed> {
-    let name = match p {
-        Provider::Claude => "claude",
-        Provider::Codex => "codex",
-        Provider::Antigravity => "agy",
+    let name = match p.builtin() {
+        Some(crate::provider::Builtin::Claude) => "claude",
+        Some(crate::provider::Builtin::Codex) => "codex",
+        Some(crate::provider::Builtin::Antigravity) => "agy",
+        None => return None,
     };
     let exe = on_path(name)?;
     let real = std::fs::canonicalize(&exe).ok()?;
     let meta = std::fs::metadata(&real).ok()?;
     let mtime = meta.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
     let stamp = format!("{}:{}:{}", real.display(), meta.len(), mtime);
-    let version = version_of(p, &real).or_else(|| (p == Provider::Antigravity).then(|| agy_version_cached(&exe, &stamp)).flatten()).unwrap_or_default();
+    let version = version_of(p, &real).or_else(|| (p.builtin() == Some(crate::provider::Builtin::Antigravity)).then(|| agy_version_cached(&exe, &stamp)).flatten()).unwrap_or_default();
     Some(Installed { exe, version, stamp })
 }
 
@@ -558,10 +559,10 @@ fn parse_agy_version(text: &str) -> Option<String> {
 fn version_of(p: Provider, real: &Path) -> Option<String> {
     let s = real.to_string_lossy();
     let pick = |rest: &str| rest.split(['/', '-']).next().map(str::to_owned).filter(|v| v.chars().next().is_some_and(|c| c.is_ascii_digit()));
-    match p {
-        Provider::Claude => s.split("/versions/").nth(1).and_then(pick),
-        Provider::Codex => s.split("/releases/").nth(1).and_then(pick),
-        Provider::Antigravity => None,
+    match p.builtin() {
+        Some(crate::provider::Builtin::Claude) => s.split("/versions/").nth(1).and_then(pick),
+        Some(crate::provider::Builtin::Codex) => s.split("/releases/").nth(1).and_then(pick),
+        _ => None,
     }
 }
 
@@ -1177,17 +1178,17 @@ fn client_env(sb: &Sandbox, p: Provider, port: u16, ca: &Path, exe: &Path) -> Ve
         ("XDG_DATA_HOME".to_owned(), sb.home().join(".local/share").display().to_string()),
         ("XDG_STATE_HOME".to_owned(), sb.home().join(".local/state").display().to_string()),
     ];
-    match p {
-        Provider::Claude => {
+    match p.builtin() {
+        Some(crate::provider::Builtin::Claude) => {
             env.push(("CLAUDE_CONFIG_DIR".into(), sb.home().join(".claude").display().to_string()));
             env.push(("NODE_EXTRA_CA_CERTS".into(), ca.display().to_string()));
             env.push(("DISABLE_AUTOUPDATER".into(), "1".into()));
         }
-        Provider::Codex => {
+        Some(crate::provider::Builtin::Codex) => {
             env.push(("CODEX_HOME".into(), sb.home().join(".codex").display().to_string()));
             env.push(("SSL_CERT_FILE".into(), ca.display().to_string()));
         }
-        Provider::Antigravity => {
+        Some(crate::provider::Builtin::Antigravity) => {
             env.push(("AGY_CA_CERT".into(), ca.display().to_string()));
             // No bus, so no keyring: agy's file storage, under the
             // sandbox's home. (An empty address was the session's bus to
@@ -1196,6 +1197,7 @@ fn client_env(sb: &Sandbox, p: Provider, port: u16, ca: &Path, exe: &Path) -> Ve
             // this one's capture: `import::no_bus_address`.)
             env.push(("DBUS_SESSION_BUS_ADDRESS".into(), crate::import::no_bus_address(&sb.home())));
         }
+        None => {}
     }
     env
 }
@@ -1309,8 +1311,8 @@ fn agy_files(sb: &Sandbox, a: &Account, c: &Credential, expired: bool) -> Result
 fn steps(p: Provider) -> Vec<Step> {
     let s = Duration::from_secs;
     let args = |a: &[&str]| a.iter().map(|x| (*x).to_owned()).collect::<Vec<String>>();
-    match p {
-        Provider::Claude => vec![
+    match p.builtin() {
+        Some(crate::provider::Builtin::Claude) => vec![
             // (A session first: what it reads it asks for itself, before
             // print mode's runs leave it kept, its usage among it.)
             Step::Terminal {
@@ -1346,7 +1348,7 @@ fn steps(p: Provider) -> Vec<Step> {
             Step::Expire,
             Step::Command { run: "renewal", args: args(&["-p", "hi"]), wait: s(40), trusted: true },
         ],
-        Provider::Codex => {
+        Some(crate::provider::Builtin::Codex) => {
             let rpc = |id: u32, method: &str, params: Value| json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}).to_string() + "\n";
             vec![
                 Step::Lines {
@@ -1368,11 +1370,12 @@ fn steps(p: Provider) -> Vec<Step> {
                 Step::Command { run: "renewal", args: args(&["exec", "--skip-git-repo-check", "hi"]), wait: s(40), trusted: true },
             ]
         }
-        Provider::Antigravity => vec![
+        Some(crate::provider::Builtin::Antigravity) => vec![
             Step::Command { run: "models", args: args(&["models"]), wait: s(30), trusted: true },
             Step::Expire,
             Step::Command { run: "renewal", args: args(&["models"]), wait: s(30), trusted: true },
         ],
+        None => Vec::new(),
     }
 }
 
@@ -1639,7 +1642,7 @@ fn secrets_of(a: &Account, c: &Credential, sent: &[Sent], made_up: &[String]) ->
             {
                 out.push((uuid.to_owned(), ACCOUNT_UUID));
             }
-            if a.provider == Provider::Antigravity
+            if a.provider.builtin() == Some(crate::provider::Builtin::Antigravity)
                 && let Some(proj) = v["project"].as_str().map(str::trim).filter(|p| !p.is_empty() && !p.starts_with("<olo-pool:"))
             {
                 out.push((proj.to_owned(), ACCOUNT_ID));
@@ -1678,10 +1681,11 @@ pub fn capture(account: &Account, cred: &Credential, progress: &dyn Fn(&str)) ->
     let mut expired = false;
     // (The tokens made up for its runs: Codex's expired one.)
     let made_up = std::cell::RefCell::new(Vec::new());
-    let write = |expired: bool| match p {
-        Provider::Claude => claude_files(&sb, account, cred, expired),
-        Provider::Codex => codex_files(&sb, account, cred, expired, &made_up),
-        Provider::Antigravity => agy_files(&sb, account, cred, expired),
+    let write = |expired: bool| match p.builtin() {
+        Some(crate::provider::Builtin::Claude) => claude_files(&sb, account, cred, expired),
+        Some(crate::provider::Builtin::Codex) => codex_files(&sb, account, cred, expired, &made_up),
+        Some(crate::provider::Builtin::Antigravity) => agy_files(&sb, account, cred, expired),
+        None => Err(format!("{} uses an API key and is not captured.", p.client())),
     };
     write(false)?;
     // (`OLO_POOL_CAPTURE_ONLY`: one run's steps, to work on it.)
@@ -1723,10 +1727,11 @@ pub fn capture(account: &Account, cred: &Credential, progress: &dyn Fn(&str)) ->
     runtime.shutdown_timeout(Duration::from_secs(2));
     let mut sent = std::mem::take(&mut *rec.sent.lock().unwrap());
     // Only what went to the providers' own hosts is kept.
-    let hosts: &[&str] = match p {
-        Provider::Claude => &["api.anthropic.com", "platform.claude.com", "console.anthropic.com", "claude.ai"],
-        Provider::Codex => &["chatgpt.com", "auth.openai.com"],
-        Provider::Antigravity => &["daily-cloudcode-pa.googleapis.com", "cloudcode-pa.googleapis.com", "oauth2.googleapis.com"],
+    let hosts: &[&str] = match p.builtin() {
+        Some(crate::provider::Builtin::Claude) => &["api.anthropic.com", "platform.claude.com", "console.anthropic.com", "claude.ai"],
+        Some(crate::provider::Builtin::Codex) => &["chatgpt.com", "auth.openai.com"],
+        Some(crate::provider::Builtin::Antigravity) => &["daily-cloudcode-pa.googleapis.com", "cloudcode-pa.googleapis.com", "oauth2.googleapis.com"],
+        None => &[],
     };
     sent.retain(|s| hosts.contains(&s.host.as_str()));
     let secrets = secrets_of(account, cred, &sent, &made_up.borrow());
@@ -1827,7 +1832,7 @@ pub fn follow(shared: Arc<crate::gateway::Shared>, initial_delay: Duration) {
                     specs.push((p, only));
                 }
             };
-            for p in Provider::SERVED {
+            for p in Provider::CLIENTS {
                 if let Some(i) = installed(p) {
                     if let Some(dir) = i.exe.parent() {
                         push(dir.to_owned(), None);
@@ -1859,7 +1864,7 @@ pub fn follow(shared: Arc<crate::gateway::Shared>, initial_delay: Duration) {
             }
             specs
         };
-        let stamps = || -> [Option<String>; 2] { Provider::SERVED.map(|p| installed(p).map(|i| i.stamp)) };
+        let stamps = || -> [Option<String>; 2] { Provider::CLIENTS.map(|p| installed(p).map(|i| i.stamp)) };
         // SAFETY: Linux inotify_init1 and eventfd with valid flags.
         let fd = unsafe { libc::inotify_init1(libc::IN_CLOEXEC | libc::IN_NONBLOCK) };
         if fd < 0 {

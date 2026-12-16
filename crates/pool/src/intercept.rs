@@ -403,7 +403,7 @@ fn operation(host: &str, method: &Method, path: &str, query: Option<&str>) -> Op
     if method == Method::GET
         && let Some(provider) = crate::told::is_report(host, path)
     {
-        let grants = provider == Provider::Claude && query.is_some_and(|q| q.split('&').any(|pair| pair == "cedar_ember=1"));
+        let grants = provider.builtin() == Some(crate::provider::Builtin::Claude) && query.is_some_and(|q| q.split('&').any(|pair| pair == "cedar_ember=1"));
         return Some((provider, if grants { Operation::ClaudeGrants } else { Operation::Usage }));
     }
     match (host, method, path) {
@@ -442,7 +442,10 @@ async fn request(shared: Arc<Shared>, host: &str, req: hyper::Request<hyper::bod
             Route::Opening | Route::Failed => {
                 let pool = shared.pool.lock().unwrap();
                 let mut why = if pool.loaded { "Token Pool is still saving a sign-in." } else { "Token Pool is still opening its accounts." }.to_owned();
-                if !pool.loaded && pool.open_tries > 0 && let Some(error) = &pool.error {
+                if !pool.loaded
+                    && pool.open_tries > 0
+                    && let Some(error) = &pool.error
+                {
                     why.push(' ');
                     why.push_str(error);
                 }

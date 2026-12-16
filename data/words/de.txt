@@ -31235,3 +31235,82 @@ Kacheln
 
 Preview unavailable
 Vorschau nicht verfügbar
+
+{} uses an API key. Token Pool checks the key with the provider and stores it sealed in the vault.
+{} verwendet einen API-Schlüssel. Token Pool prüft den Schlüssel beim Anbieter und speichert ihn versiegelt im Vault.
+
+Use this computer’s sign-in, sign in separately in a browser, or paste a sign-in link’s code for {}.
+Verwenden Sie die Anmeldung dieses Computers, melden Sie sich separat im Browser an oder fügen Sie den Code eines Anmeldelinks für {} ein.
+
+Use This Computer’s {} Sign-In
+Anmeldung dieses Computers für {} verwenden
+
+Sign In to {} with Link…
+Mit Link bei {} anmelden…
+
+Add {} API Key…
+{} API-Schlüssel hinzufügen…
+
+Add Key
+Schlüssel hinzufügen
+
+Add Key…
+Schlüssel hinzufügen…
+
+Paste the API key first.
+Fügen Sie zuerst den API-Schlüssel ein.
+
+This is a preview with sample accounts: adding is disabled in demo mode.
+Dies ist eine Vorschau mit Beispielkonten: Hinzufügen ist im Demo-Modus deaktiviert.
+
+{} added to the pool.
+{} wurde zum Pool hinzugefügt.
+
+Key refused
+Schlüssel abgelehnt
+
+Token Pool isn’t running yet.
+Token Pool läuft noch nicht.
+
+API Endpoints
+API-Endpunkte
+
+Daily limit
+Tageslimit
+
+Weekly limit
+Wochenlimit
+
+Monthly limit
+Monatslimit
+
+Total limit
+Gesamtlimit
+
+Free models today
+Kostenlose Modelle heute
+
+{n} keys
+one: {n} Schlüssel
+other: {n} Schlüssel
+
+{} · OpenAI- and Anthropic-compatible clients
+{} · OpenAI- und Anthropic-kompatible Clients
+
+Its provider refused the API key.
+Der Anbieter hat den API-Schlüssel abgelehnt.
+
+This provider doesn’t use API keys.
+Dieser Anbieter verwendet keine API-Schlüssel.
+
+That key is too long to be an API key.
+Dieser Schlüssel ist zu lang für einen API-Schlüssel.
+
+The pool’s accounts aren’t open yet.
+Die Konten des Pools sind noch nicht geöffnet.
+
+That key is already in the pool.
+Dieser Schlüssel ist bereits im Pool.
+
+OpenRouter
+OpenRouter

@@ -19,7 +19,7 @@
 
 use std::{
     cell::{Cell, RefCell},
-    collections::{HashMap, VecDeque},
+    collections::{BTreeMap, HashMap, VecDeque},
     rc::Rc,
     sync::{
         Arc,
@@ -45,13 +45,13 @@ use olo_token_pool::{
 };
 
 use crate::{
-    PROVIDERS,
+    ClockLabel, PROVIDERS,
     aggregate::{
         AccountRollup, LiveReq, RecentReq, Tab, account_out_of_quota, account_paid_scope, account_rollup, demo_data, demo_enabled, demo_importing, demo_joined, demo_never_credits, demo_note,
         demo_off, demo_spending, demo_waiting, folder, hue, keeper_name, last_synced_at, live_requests, merged_activity, middle_truncate, provider_hue, recent_requests, sorted_accounts,
         sorted_providers, tab_lights,
     },
-    ClockLabel, client_index, clock, duration, plan_name, span, tokens,
+    clock, duration, plan_name, span, tokens,
 };
 
 const SIGN_IN_WAIT: Duration = Duration::from_secs(20 * 60);
@@ -107,7 +107,7 @@ pub enum Msg {
     Changed,
     /// The clients' switches as read, and the record of their settings if
     /// it can't be read ([`clients::record`]).
-    Clients([bool; 2], Option<clients::Unread>),
+    Clients(BTreeMap<Provider, bool>, Option<clients::Unread>),
     ClientSet(Provider, bool, Result<(), String>, Option<bool>),
     /// The record of the clients' settings set aside, as it was renamed;
     /// None: it read again by then, and was left.
@@ -156,6 +156,13 @@ pub enum Act {
     Add(Provider),
     /// The same, for the account of this id: signed in again.
     SignIn(String),
+    /// An API-key provider account added after the key is checked with the
+    /// provider.
+    AddKey {
+        provider: Provider,
+        key: String,
+        label: String,
+    },
     /// A sign-in of the pool's own, apart from any client's, made in the
     /// person's browser on this computer ([`crate::browser`]): for the
     /// account of this id (Sign In Again), else whichever account is
@@ -716,7 +723,7 @@ const DEMO_SIGN_IN: &str = "The demo’s accounts are made up: nothing is signed
 pub struct Told {
     /// Whether each client goes through the pool ([`PROVIDERS`]' order);
     /// none: not read yet.
-    pub clients: Option<[bool; 2]>,
+    pub clients: Option<BTreeMap<Provider, bool>>,
     pub note: Option<Note>,
     /// The separate sign-in waited for ([`Waited`]).
     pub waiting: Option<Waited>,
@@ -1084,7 +1091,7 @@ pub struct Hub {
     proxy_port: u16,
     proxy: Proxy,
     win: Option<WindowHandle<PoolWindow>>,
-    clients: Option<[bool; 2]>,
+    clients: Option<BTreeMap<Provider, bool>>,
     /// The clients' record, if it can't be read ([`Told::record`]).
     record: Option<clients::Unread>,
     client_tx: std::sync::mpsc::Sender<(Provider, bool)>,
@@ -1219,7 +1226,7 @@ impl Hub {
 
     fn told(&self) -> Told {
         Told {
-            clients: self.clients,
+            clients: self.clients.clone(),
             note: self.note.clone(),
             waiting: self.waiting.as_ref().map(|w| Waited { provider: w.provider, target: w.target.clone(), until: w.until, browser: w.browser, page: w.page.clone() }),
             joined: self.joined.clone(),
@@ -1287,7 +1294,10 @@ impl Hub {
 
     fn read_clients(&self) {
         let (proxy, port) = (self.proxy.clone(), self.proxy_port);
-        std::thread::spawn(move || proxy.send(Msg::Clients(PROVIDERS.map(|p| clients::enabled(p, port)), clients::record())));
+        std::thread::spawn(move || {
+            let map: BTreeMap<Provider, bool> = Provider::CLIENTS.into_iter().map(|p| (p, clients::enabled(p, port))).collect();
+            proxy.send(Msg::Clients(map, clients::record()));
+        });
     }
 
     fn set_client(&mut self, p: Provider, on: bool) {
@@ -1609,6 +1619,20 @@ impl Hub {
                     self.import_local(p, Some(id));
                 }
             }
+            Act::AddKey { provider, key, label } => {
+                self.open_tab(Some(Tab::Accounts));
+                self.set_note(Some((olo_kit::words::tr("Checking…").to_string(), false).into()));
+                self.tell();
+                let (shared, proxy) = (self.shared.clone(), self.proxy.clone());
+                let spawned = self.shared.spawn(async move {
+                    let r = shared.add_api_key(provider, key, label).await.map(|(_, name)| olo_kit::tr!("{} added to the pool.", name).to_string());
+                    proxy.send(Msg::Done(r));
+                });
+                if !spawned {
+                    self.set_note(Some((olo_kit::words::tr("Token Pool isn’t running yet.").to_string(), true).into()));
+                }
+                return;
+            }
             Act::SignInSeparately(p, target) => {
                 self.open_tab(Some(Tab::Accounts));
                 self.sign_in_separately(p, target);
@@ -1841,7 +1865,7 @@ impl Hub {
             Msg::ClientSet(prov, on, r, restarted) => {
                 if r.is_ok() {
                     if let Some(c) = self.clients.as_mut() {
-                        c[client_index(prov)] = on;
+                        c.insert(prov, on);
                     }
                     self.shared.set_paused(prov, !on);
                 }
@@ -2064,20 +2088,27 @@ pub fn requested_tab(args: &[String]) -> Option<Tab> {
 /// Cancel Sign-In in the footer (Opus's review, 2026-11-28).
 fn add_menu(whose: &str, busy: bool) -> Menu {
     let mut menu = Menu::new("Accounts");
-    for p in PROVIDERS {
+    for p in Provider::CLIENTS {
         menu = menu.item(format!("Add {whose} {} Sign-In", p.client()), format!("import:{}", p.key())).enabled(!busy);
     }
     // (A sign-in of the pool's own, made in the browser: any account,
     // whichever one its client is signed in as.)
     menu = menu.separator();
-    for p in PROVIDERS {
+    for p in Provider::CLIENTS {
         menu = menu.item(olo_kit::tr!("Sign In to {} Separately…", p.client()).to_string(), format!("separate:{}", p.key())).enabled(!busy);
     }
     // (The same, without opening a browser: copy the link, sign in anywhere,
     // and paste back the code or redirected URL.)
     menu = menu.separator();
-    for p in PROVIDERS {
+    for p in Provider::CLIENTS {
         menu = menu.item(olo_kit::tr!("Sign In to {} with Link…", p.client()).to_string(), format!("manual:{}", p.key())).enabled(!busy);
+    }
+    let api_keys: Vec<Provider> = Provider::SERVED.into_iter().filter(|p| p.is_api_key()).collect();
+    if !api_keys.is_empty() {
+        menu = menu.separator();
+        for p in api_keys {
+            menu = menu.item(olo_kit::tr!("Add {} API Key…", p.client()).to_string(), format!("add-key:{}", p.key())).enabled(!busy);
+        }
     }
     menu
 }
@@ -2190,11 +2221,7 @@ const RECENT_LEAST: f32 = m::LABEL_ROW + 6.0 + 3.0 * (DETAIL_ROW + 6.0) + 2.0;
 const MODEL_CAP: f32 = 88.0;
 
 fn direct_use(d: &DirectUse) -> String {
-    let client = match d.provider {
-        Provider::Claude => "Claude Code (Anthropic)",
-        Provider::Codex => "Codex (OpenAI)",
-        Provider::Antigravity => "Antigravity (Google)",
-    };
+    let client = if d.provider.company().is_empty() { d.provider.client().to_owned() } else { format!("{} ({})", d.provider.client(), d.provider.company()) };
     match d.reason {
         Direct::Off => olo_kit::tr!("{} used its own sign-in. Token Pool was off.", client),
         Direct::Paused => olo_kit::tr!("{} used its own sign-in. It was paused in Token Pool.", client),
@@ -3176,12 +3203,7 @@ fn record_alert(p: &olo_kit::palette::Palette, unread: &clients::Unread) -> Elem
                     .child(StringView::new(body).size(style::SMALL_SIZE).color(style::c(tone.words_ink(p))).wrap(true)),
             ),
         )
-        .child(
-            widgets::button_row()
-                .w_full()
-                .h(px(m::CONTROL_HEIGHT))
-                .child(Button::new("Set Aside…").id("pool-set-record-aside").on_click(|_: &ClickEvent, _| ask_to_set_record_aside())),
-        )
+        .child(widgets::button_row().w_full().h(px(m::CONTROL_HEIGHT)).child(Button::new("Set Aside…").id("pool-set-record-aside").on_click(|_: &ClickEvent, _| ask_to_set_record_aside())))
         .into_element()
 }
 
@@ -3271,6 +3293,11 @@ fn quota_label(window: &QuotaWindow) -> String {
     match label.as_str() {
         "5-hour" => olo_kit::tr!("5-hour").into(),
         "Weekly" => olo_kit::tr!("Weekly").into(),
+        "Daily limit" => olo_kit::tr!("Daily limit").into(),
+        "Weekly limit" => olo_kit::tr!("Weekly limit").into(),
+        "Monthly limit" => olo_kit::tr!("Monthly limit").into(),
+        "Total limit" => olo_kit::tr!("Total limit").into(),
+        "Free models today" => olo_kit::tr!("Free models today").into(),
         _ => label.clone(),
     }
 }
@@ -3278,12 +3305,19 @@ fn quota_label(window: &QuotaWindow) -> String {
 /// A quota's reset, as its line says it: when (and how long until),
 /// narrow how long only; "not started" where unused; else nothing.
 fn quota_reset_text(w: &QuotaWindow, t: i64, narrow: bool) -> String {
-    if let Some(r) = w.resets_at.filter(|&r| r > t) {
+    let reset = if let Some(r) = w.resets_at.filter(|&r| r > t) {
         if narrow { span(r - t) } else { olo_kit::tr!("resets {} ({})", clock(r), span(r - t)) }
     } else if w.used <= 0.0 {
         olo_kit::tr!("not started").to_owned()
     } else {
         String::new()
+    };
+    if w.detail.is_empty() {
+        reset
+    } else if narrow || reset.is_empty() {
+        w.detail.clone()
+    } else {
+        format!("{} · {}", w.detail, reset)
     }
 }
 
@@ -3292,12 +3326,9 @@ fn quota_reset_text(w: &QuotaWindow, t: i64, narrow: bool) -> String {
 /// it shows (62 points held "not started" where none did); else the
 /// whole "resets Thu 00:09 (2h 10m)".
 fn shared_quota_reset_width(accounts: &[Account], t: i64, narrow: bool) -> f32 {
-    if !narrow {
-        return 158.0;
-    }
     let font = style::ui_font(FontWeight::NORMAL);
-    let widest = accounts.iter().flat_map(|a| a.windows.iter()).map(|w| f32::from(style::text_width(quota_reset_text(w, t, true), style::SMALL_SIZE, font.clone()))).fold(0.0f32, f32::max);
-    widest.ceil().clamp(36.0, 62.0)
+    let widest = accounts.iter().flat_map(|a| a.windows.iter()).map(|w| f32::from(style::text_width(quota_reset_text(w, t, narrow), style::SMALL_SIZE, font.clone()))).fold(0.0f32, f32::max);
+    if narrow { widest.ceil().clamp(36.0, 112.0) } else { widest.ceil().clamp(158.0, 240.0) }
 }
 
 /// An account's facts (its address, its plan, its banked resets), " · "
@@ -3357,8 +3388,8 @@ fn inline_quota_row(p: &olo_kit::palette::Palette, w: &QuotaWindow, t: i64, (lab
     })
     .paint_key(bar_key)
     .flex_1()
-    .min_w(px(60.0))
-    .max_w(px(280.0))
+    .min_w(px(if narrow { 48.0 } else { 60.0 }))
+    .max_w(px(if narrow { 220.0 } else { 280.0 }))
     .h(px(DETAIL_ROW));
 
     let sec = secondary_ink(p, p.list_background);
@@ -3408,6 +3439,14 @@ pub enum WinMsg {
     Do(Act),
     /// Demo-only: open the manual sign-in sheet after the main window maps.
     OpenDemoManual(String),
+    /// Demo-only: open the Add Account dialog for pictures and layout lint.
+    OpenDemoAdd(String),
+    /// Open the Add Account dialog with `provider` chosen.
+    AddProvider(Provider),
+    /// A choice made in the Add Account dialog.
+    AddAction(crate::add_account::AddAction),
+    /// Filter the accounts list by provider (None: all).
+    Filter(Option<Provider>),
 }
 
 /// The account just signed in, being brought into view: asked for, then
@@ -3483,6 +3522,10 @@ pub struct PoolWindow {
     resetting_credit: Option<String>,
     /// Active manual link/code sign-in dialog, if open (closed with this window).
     manual_sheet: Option<WindowHandle<crate::manual::ManualSignInSheet>>,
+    /// Active Add Account dialog, if open.
+    add_sheet: Option<WindowHandle<crate::add_account::AddAccountDialog>>,
+    /// Accounts list filter; None: every served provider.
+    provider_filter: Option<Provider>,
     // Activity tab
     span_idx: usize,
     activity_picked: Option<Pick>,
@@ -3499,6 +3542,7 @@ impl PoolWindow {
     pub fn new(shared: Arc<Shared>, of: Of, told: Told, tab: Tab, cx: &mut Cx<Self>) -> PoolWindow {
         // (An account signed in as it opened, shown: the demo's.)
         let joined = told.joined.as_ref().map(|(id, _)| id.clone());
+        let provider_filter = if demo_enabled() { std::env::var("OLO_POOL_DEMO_FILTER").ok().and_then(|k| Provider::parse(&k)).filter(|p| p.is_served()) } else { None };
         let mut w = PoolWindow {
             shared,
             of,
@@ -3514,6 +3558,8 @@ impl PoolWindow {
             removing_account: None,
             resetting_credit: None,
             manual_sheet: None,
+            add_sheet: None,
+            provider_filter,
             span_idx: 0,
             activity_picked: None,
             activity_scroll: ScrollHandle::new(),
@@ -3531,6 +3577,12 @@ impl PoolWindow {
             && !mode.is_empty()
         {
             cx.after(Duration::from_millis(80), WinMsg::OpenDemoManual(mode));
+        }
+        if demo_enabled()
+            && let Ok(mode) = std::env::var("OLO_POOL_DEMO_ADD")
+            && !mode.is_empty()
+        {
+            cx.after(Duration::from_millis(80), WinMsg::OpenDemoAdd(mode));
         }
         w
     }
@@ -3564,6 +3616,20 @@ impl PoolWindow {
                 olo_kit::widgets::open_alert(cx, "Token Pool", "stop", &why, &["OK"], |_, _| {});
             }
         }
+    }
+
+    /// Open the Add Account dialog for `provider` (choosing another
+    /// served provider in it is possible when the registry grows).
+    fn open_add_dialog(&mut self, provider: Provider, cx: &mut Cx<Self>) {
+        if let Some(prev) = self.add_sheet.take() {
+            prev.messenger().send(crate::add_account::AddMsg::Cancel);
+        }
+        let win_tx = cx.messenger();
+        let action = Arc::new(move |a: crate::add_account::AddAction| {
+            win_tx.send(WinMsg::AddAction(a));
+        });
+        let provider = if provider.is_served() { provider } else { Provider::SERVED[0] };
+        self.add_sheet = Some(crate::add_account::AddAccountDialog::open(provider, self.of.host.clone(), demo_enabled(), action));
     }
 
     /// Asks whoever the window is of to do `act` to its pool.
@@ -3608,12 +3674,12 @@ impl PoolWindow {
         cx.after(Duration::from_secs(if busy { 1 } else { 20 }), WinMsg::Tick);
     }
 
-    fn snapshot(&self) -> (Pool, Activity, Option<Running>, Option<[bool; 2]>) {
+    fn snapshot(&self) -> (Pool, Activity, Option<Running>, Option<BTreeMap<Provider, bool>>) {
         if demo_enabled() {
             let d = demo_data();
             return (d.pool, d.activity, Some(d.running), Some(d.uses));
         }
-        (self.shared.snapshot(), self.shared.activity(Clone::clone), self.running.clone(), self.told.clients)
+        (self.shared.snapshot(), self.shared.activity(Clone::clone), self.running.clone(), self.told.clients.clone())
     }
 
     /// Whether the pool is turned off whole (`Act::Power`).
@@ -3703,21 +3769,23 @@ impl PoolWindow {
     /// (`busy`, [`add_menu`]). `whose`: the pool's computer's ("This
     /// Computer’s").
     fn account_menu_items(a: &Account, whose: &str, busy: bool) -> Menu {
-        Menu::new("Account")
+        let mut m = Menu::new("Account")
             .item("Rename…", "rename")
             .item("Refresh Quota", "refresh")
             .enabled(a.kept_on.is_none())
             .item("Claim Banked Reset…", "reset")
-            .enabled(a.credit().is_some() && a.kept_on.is_none())
-            .separator()
-            .item("Sign In Again…", "sign-in-browser")
-            .enabled(!busy)
-            .item("Sign In Again with Link…", "sign-in-link")
-            .enabled(!busy)
-            .item(format!("Use {whose} {} Sign-In", a.provider.client()), "sign-in")
-            .enabled(!busy)
-            .separator()
-            .item("Remove from Pool…", "remove")
+            .enabled(a.credit().is_some() && a.kept_on.is_none());
+        if a.provider.has_client() {
+            m = m
+                .separator()
+                .item("Sign In Again…", "sign-in-browser")
+                .enabled(!busy)
+                .item("Sign In Again with Link…", "sign-in-link")
+                .enabled(!busy)
+                .item(format!("Use {whose} {} Sign-In", a.provider.client()), "sign-in")
+                .enabled(!busy);
+        }
+        m.separator().item("Remove from Pool…", "remove")
     }
 
     fn account_command(&mut self, id: &str, command: &str, cx: &mut Cx<Self>) {
@@ -3757,7 +3825,12 @@ impl PoolWindow {
         // ONE sunken framed list well for all provider groups & account rows.
         // Sections stay in fixed canonical order (Claude Code, Codex);
         // problems float to the top within each section.
-        let providers = sorted_providers(&pool.saved.accounts, t);
+        let all_providers = sorted_providers(&pool.saved.accounts, t);
+        let active_filter = self.provider_filter.filter(|p| all_providers.contains(p));
+        let providers: Vec<Provider> = match active_filter {
+            Some(p) => vec![p],
+            None => all_providers.clone(),
+        };
         let first_account_id = providers.first().and_then(|&prov| sorted_accounts(&pool.saved.accounts, prov, t).first().map(|a| a.id.as_str()));
         let sel_id = self.selected_account.as_deref().filter(|id| pool.account(id).is_some()).or(first_account_id);
         let wide = button_width("Sign In Again", false).max(m::BUTTON_MIN_WIDTH);
@@ -3940,6 +4013,41 @@ impl PoolWindow {
             });
         }
         let well = div().flex_1().min_h_0().child(sv);
+        // Provider filter above the well: a segmented row of small buttons
+        // in wide windows, a pop-up in narrow ones. Choosing a provider is
+        // one place; each new registry entry appears there without code.
+        let count_of = |p: Provider| pool.saved.accounts.iter().filter(|a| a.provider == p).count();
+        let filter_bar: Element = if all_providers.len() <= 1 {
+            div().into_element()
+        } else if narrow {
+            let mut options = vec![SharedString::from(olo_kit::words::tr("All"))];
+            for p in &all_providers {
+                options.push(format!("{} ({})", p.client(), count_of(*p)).into());
+            }
+            let selected = active_filter.map_or(0, |f| all_providers.iter().position(|p| *p == f).map_or(0, |i| i + 1));
+            let list = all_providers.clone();
+            div()
+                .w_full()
+                .pb(px(6.0))
+                .child(
+                    MenuField::new("provider-filter", options, selected)
+                        .name("Provider")
+                        .width(page_width(vp) - 2.0)
+                        .on_change(cx.msg_with(move |i: &usize| WinMsg::Filter(if *i == 0 { None } else { list.get(*i - 1).copied() }))),
+                )
+                .into_element()
+        } else {
+            let mut row = div().w_full().pb(px(6.0)).flex().flex_row().flex_wrap().items_center().gap(px(m::TIGHT));
+            let all_label = format!("{} ({})", olo_kit::words::tr("All"), pool.saved.accounts.len());
+            row = row.child(Button::new(all_label).id("pool-filter-all").small().pushed(active_filter.is_none()).on_click(cx.msg::<ClickEvent>(WinMsg::Filter(None))));
+            for &p in &all_providers {
+                let label = format!("{} ({})", p.client(), count_of(p));
+                row =
+                    row.child(Button::new(label).id(format!("pool-filter-{}", p.key())).small().pushed(active_filter == Some(p)).on_click(cx.msg_with(move |_: &ClickEvent| WinMsg::Filter(Some(p)))));
+            }
+            row.into_element()
+        };
+        let list_col = div().flex_1().min_h_0().flex().flex_col().child(filter_bar).child(well);
 
         // The footer: [Add Account…] [Edit Account…] note … Updated HH:MM
         // [Refresh Quota]; in a host's window, [Sync from Desktop…] after
@@ -4082,17 +4190,13 @@ impl PoolWindow {
         let (extra_row, inline_first) = if split_accounts { (Some(first), None) } else { (None, Some(first)) };
         let lead = [inline_first, Some(edit.into_element()), sync.map(|button| button.into_element())].into_iter().flatten().collect();
         let footer = footer_rows(lead, status_box.into_element(), refresh.into_element(), m::SPACING, two_rows);
-        let footer = if let Some(first) = extra_row {
-            div().w_full().flex().flex_col().gap(px(m::TIGHT)).child(div().flex().child(first)).child(footer).into_element()
-        } else {
-            footer
-        };
+        let footer = if let Some(first) = extra_row { div().w_full().flex().flex_col().gap(px(m::TIGHT)).child(div().flex().child(first)).child(footer).into_element() } else { footer };
 
         match row_note {
             // (Its row set to its buttons: 10 from the list to its
             // capitals, `NOTE_ROW_UNDER` from its baseline to them.)
-            Some(el) => div().flex_1().min_h_0().flex().flex_col().child(well).child(el).child(footer).into_element(),
-            None => div().flex_1().min_h_0().flex().flex_col().gap(px(8.0)).child(well).child(footer).into_element(),
+            Some(el) => div().flex_1().min_h_0().flex().flex_col().child(list_col).child(el).child(footer).into_element(),
+            None => div().flex_1().min_h_0().flex().flex_col().gap(px(8.0)).child(list_col).child(footer).into_element(),
         }
     }
 
@@ -4181,10 +4285,13 @@ impl PoolWindow {
                 lines.push(l);
             }
         };
+        let api_key = account.provider.is_api_key();
         let is_signed_out = account.signed_out.is_some() && kept_on.is_none();
         // (Signed in again by its row's button: one signed out, and one
-        // whose sign-in another pool keeps.)
-        let signs_in = is_signed_out || kept_on.is_some();
+        // whose sign-in another pool keeps. An API key is replaced, not
+        // signed in again.)
+        let signs_in = !api_key && (is_signed_out || kept_on.is_some());
+        let replace_key = api_key && is_signed_out;
         let is_out_of_quota = !is_signed_out && kept_on.is_none() && account.enabled && account_out_of_quota(account, t).is_some();
         // (Answered from its usage credits now, for the model they cover:
         // said on the name line, where people look, in place of "Out of
@@ -4232,7 +4339,7 @@ impl PoolWindow {
         if let Some(keeper) = &kept_on {
             title_group = title_group.child(said(&olo_kit::tr!("Kept on {}", keeper), sec));
         } else if is_signed_out {
-            title_group = title_group.child(said(olo_kit::tr!("Signed out"), style::c(p.failure)));
+            title_group = title_group.child(said(if api_key { olo_kit::tr!("Key refused") } else { olo_kit::tr!("Signed out") }, style::c(p.failure)));
         } else if !account.enabled {
             title_group = title_group.child(said(olo_kit::tr!("Paused"), sec));
         } else if spending {
@@ -4241,7 +4348,10 @@ impl PoolWindow {
             title_group = title_group.child(said(olo_kit::tr!("Out of quota"), style::c(p.warning)));
         }
 
-        let line1 = if signs_in {
+        let line1 = if replace_key {
+            let btn = Button::new("Add Key…").id(format!("pool-replace-key-{}", account.id)).min_width(wide).on_click(cx.msg::<ClickEvent>(WinMsg::AddProvider(account.provider)));
+            div().w_full().h(px(m::CONTROL_HEIGHT)).flex().flex_row().items_center().justify_between().gap(px(m::SPACING)).child(title_group).child(btn)
+        } else if signs_in {
             // (A sign-in of the pool's own for this account, made in the
             // browser: whatever its client is signed in as on the pool's
             // computer, which the row's menu still takes. It took that
@@ -4651,7 +4761,17 @@ impl PoolWindow {
 
     #[inline(never)]
     #[allow(clippy::too_many_arguments)]
-    fn recent_requests_well(&self, live: &[LiveReq], recent: &[RecentReq], direct: &[DirectUse], inner_w: f32, t_ms: i64, span_name: &str, p: &olo_kit::palette::Palette, cx: &mut Cx<Self>) -> Element {
+    fn recent_requests_well(
+        &self,
+        live: &[LiveReq],
+        recent: &[RecentReq],
+        direct: &[DirectUse],
+        inner_w: f32,
+        t_ms: i64,
+        span_name: &str,
+        p: &olo_kit::palette::Palette,
+        cx: &mut Cx<Self>,
+    ) -> Element {
         let sec_panel = secondary_ink(p, p.panel_background);
         let sec_list = secondary_ink(p, p.list_background);
         let account_w = 88.0;
@@ -4780,9 +4900,7 @@ impl PoolWindow {
         let mut rows = div().w_full().pb(px(4.0)).flex().flex_col();
 
         let col_gap = || div().w(px(1.0)).flex_shrink_0();
-        let time_cell = |row: &RequestLabels, ink| {
-            div().w(px(time_w)).flex_shrink_0().child(StringView::new(row.time.clone()).cut(true).size(style::SMALL_SIZE).color(ink).height(DETAIL_ROW))
-        };
+        let time_cell = |row: &RequestLabels, ink| div().w(px(time_w)).flex_shrink_0().child(StringView::new(row.time.clone()).cut(true).size(style::SMALL_SIZE).color(ink).height(DETAIL_ROW));
 
         for (o, row) in live.iter().zip(live_cells) {
             let selected = matches!(&self.activity_picked, Some(Pick::Live(k)) if k == &o.key);
@@ -5018,7 +5136,7 @@ impl PoolWindow {
     /// client passed through on its own sign-in from its next request,
     /// nothing restarted or cut. Restart starts the service again in a
     /// copy that takes over while this one finishes what it has.
-    fn service_tab(&self, pool: &Pool, running: Option<&Running>, uses: Option<[bool; 2]>, p: &olo_kit::palette::Palette, cx: &mut Cx<Self>) -> Element {
+    fn service_tab(&self, pool: &Pool, running: Option<&Running>, uses: Option<&BTreeMap<Provider, bool>>, p: &olo_kit::palette::Palette, cx: &mut Cx<Self>) -> Element {
         const INDENT: f32 = 18.0;
         let vp = cx.viewport_size();
         let narrow = f32::from(vp.width) < 480.0;
@@ -5099,8 +5217,8 @@ impl PoolWindow {
         //    their label, nearer them than what's above: Opus's look,
         //    2026-11-28, #8), and Codex's own service where it wants
         //    restarting. Only while there is a pool to use.
-        let claude_on = uses.is_some_and(|c| c[client_index(Provider::Claude)]);
-        let codex_on = uses.is_some_and(|c| c[client_index(Provider::Codex)]);
+        let claude_on = uses.is_some_and(|c| c.get(&Provider::Claude).copied().unwrap_or(false));
+        let codex_on = uses.is_some_and(|c| c.get(&Provider::Codex).copied().unwrap_or(false));
         let claude_procs = running.map(|r| r.claude.as_slice()).unwrap_or(&[]);
         let daemon = running.and_then(|r| r.daemon.as_ref());
         let needs_restart = daemon.is_some_and(|d| d.stale || (codex_on && d.connections.direct > 0 && d.connections.pool == 0));
@@ -5201,6 +5319,65 @@ impl PoolWindow {
                     .child(div().w_full().max_w(px(MEASURE)).pl(px(INDENT)).child(StringView::new(msg.clone()).size(style::SMALL_SIZE).color(if *err { style::c(p.failure) } else { sec }).wrap(true)));
             }
             top = top.child(div().w_full().pt(px(if compact_h { 2.0 } else { 6.0 })).child(clients));
+        }
+
+        // API-key providers have no installed client to switch: their
+        // gateways are reached by compatible clients pointed at one URL.
+        let api_key_providers: Vec<Provider> = Provider::SERVED.into_iter().filter(|p| p.is_api_key()).collect();
+        if !api_key_providers.is_empty() && !compact_h {
+            let gateway_port = if demo_enabled() {
+                let port = olo_token_pool::gateway::port();
+                if port != 0 { port } else { olo_token_pool::gateway::PORT }
+            } else {
+                let bound = self.shared.bound_port();
+                if bound != 0 { bound } else { olo_token_pool::gateway::port() }
+            };
+            let mut rows: Vec<Element> = Vec::new();
+            for prov in &api_key_providers {
+                let Some(prefix) = prov.descriptor().and_then(|d| d.gateway_prefix) else { continue };
+                let url = format!("http://127.0.0.1:{gateway_port}{prefix}");
+                let n = pool.saved.accounts.iter().filter(|a| a.provider == *prov).count();
+                let keys = olo_kit::words::count(n as u64, "1 key", "{n} keys");
+                let sub = olo_kit::tr!("{} · OpenAI- and Anthropic-compatible clients", keys).to_string();
+                let copy_url = url.clone();
+                let row = div()
+                    .w_full()
+                    .px(px(10.0))
+                    .py(px(6.0))
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(8.0))
+                    .child(div().w(px(13.0)).flex_shrink_0().flex().justify_center().child(swatch_dot(provider_color(p, *prov), 8.0)))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .gap(px(1.0))
+                            .child(StringView::new(prov.client()).bold(true).size(style::SMALL_SIZE).height(DETAIL_ROW))
+                            .child(div().w_full().flex().child(StringView::new(url.clone()).mono(true).size(style::SMALL_SIZE).cut(true).height(DETAIL_ROW)))
+                            .child(StringView::new(sub).size(style::SMALL_SIZE).color(sec).cut(true).height(DETAIL_ROW)),
+                    )
+                    .child(Button::new("Copy URL").id(format!("pool-endpoint-{}", prov.key())).small().on_click(cx.listener(move |_, _: &ClickEvent, _| {
+                        olo_kit::clipboard::write(olo_kit::ClipboardItem::new_string(copy_url.clone()));
+                    })));
+                rows.push(if rows.is_empty() { row.into_element() } else { div().w_full().border_t_1().border_color(style::c(p.control_border)).child(row).into_element() });
+            }
+            if !rows.is_empty() {
+                let well = div().w_full().max_w(px(MEASURE)).border_1().border_color(style::c(p.control_border)).bg(style::c(p.list_background)).flex().flex_col().children(rows).into_element();
+                top = top.child(
+                    div()
+                        .w_full()
+                        .pt(px(if compact_h { 2.0 } else { 6.0 }))
+                        .flex()
+                        .flex_col()
+                        .gap(px(4.0))
+                        .child(StringView::new(olo_kit::tr!("API Endpoints")).bold(true).size(style::SMALL_SIZE).height(DETAIL_ROW))
+                        .child(well),
+                );
+            }
         }
 
         // 3. What's running of theirs on the pool's computer, in the one
@@ -5367,9 +5544,33 @@ impl View for PoolWindow {
                 self.activity_picked = if self.activity_picked.as_ref() == Some(&pick) { None } else { Some(pick) };
             }
             WinMsg::ClearPick => self.activity_picked = None,
-            WinMsg::AddMenu(at) => {
-                let chosen = cx.msg_with(|command: &str| WinMsg::Account(String::new(), command.to_owned()));
-                menu::popup(cx, add_menu(&self.of.places(), self.signing_in()), at, Corner::BottomLeft, chosen);
+            WinMsg::AddMenu(_at) => {
+                if self.signing_in() {
+                    return;
+                }
+                self.open_add_dialog(Provider::SERVED[0], cx);
+                return;
+            }
+            WinMsg::AddProvider(p) => {
+                self.open_add_dialog(p, cx);
+                return;
+            }
+            WinMsg::AddAction(action) => {
+                match action {
+                    crate::add_account::AddAction::Computer(p) => self.act(Act::Add(p)),
+                    crate::add_account::AddAction::Separate(p) => self.act(Act::SignInSeparately(p, None)),
+                    crate::add_account::AddAction::Link(p) => {
+                        self.open_manual_sign_in(p, None, cx);
+                    }
+                    crate::add_account::AddAction::ApiKey { provider, key, label } => {
+                        self.act(Act::AddKey { provider, key, label });
+                    }
+                }
+                return;
+            }
+            WinMsg::Filter(filter) => {
+                self.provider_filter = filter;
+                cx.invalidate();
                 return;
             }
             WinMsg::AccountMenu(id, at) => {
@@ -5398,6 +5599,8 @@ impl View for PoolWindow {
                     self.act(Act::SignInSeparately(p, None));
                 } else if let Some(p) = command.strip_prefix("manual:").and_then(Provider::parse) {
                     self.open_manual_sign_in(p, None, cx);
+                } else if let Some(p) = command.strip_prefix("add-key:").and_then(Provider::offered) {
+                    self.open_add_dialog(p, cx);
                 }
             }
             WinMsg::Account(id, command) => self.account_command(&id, &command, cx),
@@ -5428,6 +5631,11 @@ impl View for PoolWindow {
             WinMsg::OpenDemoManual(mode) => {
                 if let Some(sheet) = crate::manual::demo(&mode) {
                     self.manual_sheet = Some(sheet);
+                }
+            }
+            WinMsg::OpenDemoAdd(mode) => {
+                if let Some(sheet) = crate::add_account::demo(&mode) {
+                    self.add_sheet = Some(sheet);
                 }
             }
         }
@@ -5479,6 +5687,8 @@ impl View for PoolWindow {
                     self.act(Act::SignInSeparately(p, None));
                 } else if let Some(p) = name.strip_prefix("manual:").and_then(Provider::parse) {
                     self.open_manual_sign_in(p, None, cx);
+                } else if let Some(p) = name.strip_prefix("add-key:").and_then(Provider::offered) {
+                    self.open_add_dialog(p, cx);
                 } else {
                     return false;
                 }
@@ -5490,6 +5700,9 @@ impl View for PoolWindow {
     fn window_closing(&mut self, _: &mut Cx<Self>) {
         if let Some(sheet) = self.manual_sheet.take() {
             sheet.messenger().send(crate::manual::ManualMsg::Cancel);
+        }
+        if let Some(sheet) = self.add_sheet.take() {
+            sheet.messenger().send(crate::add_account::AddMsg::Cancel);
         }
         self.act(Act::Closed);
     }
@@ -5521,12 +5734,12 @@ impl View for PoolWindow {
             Stands::NotInstalled | Stands::Outdated => Some(Light::Waiting),
             Stands::Running | Stands::Checking => None,
         };
-        let lights = tab_lights(&pool, running.as_ref(), uses, service, self.off());
+        let lights = tab_lights(&pool, running.as_ref(), uses.as_ref(), service, self.off());
 
         let page = match self.tab {
             Tab::Accounts => self.accounts_tab(&pool, p, cx),
             Tab::Activity => self.activity_tab(&pool, &activity, p, cx),
-            Tab::Service => self.service_tab(&pool, running.as_ref(), uses, p, cx),
+            Tab::Service => self.service_tab(&pool, running.as_ref(), uses.as_ref(), p, cx),
         };
 
         let tabs = TabView::new("pool-tabs", vec!["Accounts".into(), "Activity".into(), "Service".into()], self.tab as usize)

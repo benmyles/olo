@@ -126,7 +126,7 @@ impl Later {
 /// Whether a pool from before Antigravity reads `p` (its `Provider` had
 /// Claude and Codex alone).
 fn read_before_later(p: Provider) -> bool {
-    matches!(p, Provider::Claude | Provider::Codex)
+    matches!(p.builtin(), Some(crate::provider::Builtin::Claude) | Some(crate::provider::Builtin::Codex))
 }
 
 /// `saved` as kept: what a pool from before Antigravity reads (the vault),

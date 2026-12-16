@@ -109,7 +109,7 @@ fn claude_profile(oauth: &Value, profile: &Value) -> Result<Value> {
 impl Record {
     pub(super) fn files(p: Provider, auth: Value, metadata: Option<Value>) -> Result<Self> {
         let mut record = Record { revision: 0, sign_in: 0, operation: String::new(), auth, metadata };
-        if p == Provider::Claude {
+        if p.builtin() == Some(crate::provider::Builtin::Claude) {
             let profile = record.metadata.as_mut().ok_or(Invalid)?;
             let filtered = claude_profile(&record.auth["claudeAiOauth"], profile)?;
             wipe(profile);
@@ -128,8 +128,8 @@ impl Record {
 
     fn identity(&self, p: Provider) -> Result<Identity<'_>> {
         let a = &self.auth;
-        match p {
-            Provider::Codex => {
+        match p.builtin() {
+            Some(crate::provider::Builtin::Codex) => {
                 require(self.metadata.is_none() && a["auth_mode"] == "chatgpt" && a.get("OPENAI_API_KEY") == Some(&Value::Null))?;
                 require(a.as_object().ok_or(Invalid)?.keys().all(|k| matches!(k.as_str(), "auth_mode" | "OPENAI_API_KEY" | "last_refresh" | "tokens")))?;
                 timestamp(&a["last_refresh"])?;
@@ -161,7 +161,7 @@ impl Record {
                 }
                 Ok(Identity::Codex { workspace, owner, user: user.to_owned() })
             }
-            Provider::Claude => {
+            Some(crate::provider::Builtin::Claude) => {
                 let o = &a["claudeAiOauth"];
                 let profile = self.metadata.as_ref().ok_or(Invalid)?;
                 require(a.as_object().is_some_and(|m| m.len() == 1) && claude_profile(o, profile)? == *profile)?;
@@ -169,7 +169,7 @@ impl Record {
                 require(o["expiresAt"].is_u64() && o["scopes"].is_array())?;
                 Ok(Identity::Claude { account: text(&o["accountUuid"])?, org: text(&o["organizationUuid"])? })
             }
-            Provider::Antigravity => {
+            Some(crate::provider::Builtin::Antigravity) => {
                 let method = text(&a["auth_method"])?;
                 let email = text(&a["id_token_email"])?;
                 let token = &a["token"];
@@ -181,28 +181,30 @@ impl Record {
                 }
                 Ok(Identity::Agy { method, email })
             }
+            None => Err(Invalid),
         }
     }
 
     fn label(&self, p: Provider) -> Option<String> {
         let claims;
-        let value = match p {
-            Provider::Codex => {
+        let value = match p.builtin() {
+            Some(crate::provider::Builtin::Codex) => {
                 claims = jwt_claims(self.auth["tokens"]["id_token"].as_str()?)?;
                 &claims["email"]
             }
-            Provider::Claude => &self.metadata.as_ref()?["oauthAccount"]["emailAddress"],
-            Provider::Antigravity => &self.auth["id_token_email"],
+            Some(crate::provider::Builtin::Claude) => &self.metadata.as_ref()?["oauthAccount"]["emailAddress"],
+            Some(crate::provider::Builtin::Antigravity) => &self.auth["id_token_email"],
+            None => return None,
         };
-        value.as_str().filter(|s| s.len() <= 254 && s.contains('@')
-            && !s.chars().any(|c| c.is_control() || c.is_whitespace())).map(str::to_owned)
+        value.as_str().filter(|s| s.len() <= 254 && s.contains('@') && !s.chars().any(|c| c.is_control() || c.is_whitespace())).map(str::to_owned)
     }
 
     fn refresh(&self, p: Provider) -> Result<&str> {
-        text(match p {
-            Provider::Codex => &self.auth["tokens"]["refresh_token"],
-            Provider::Claude => &self.auth["claudeAiOauth"]["refreshToken"],
-            Provider::Antigravity => &self.auth["token"]["refresh_token"],
+        text(match p.builtin() {
+            Some(crate::provider::Builtin::Codex) => &self.auth["tokens"]["refresh_token"],
+            Some(crate::provider::Builtin::Claude) => &self.auth["claudeAiOauth"]["refreshToken"],
+            Some(crate::provider::Builtin::Antigravity) => &self.auth["token"]["refresh_token"],
+            None => return Err(Invalid),
         })
     }
 }
@@ -215,8 +217,7 @@ impl Accounts {
     pub(super) fn decode(p: Provider, value: Value) -> Result<Self> {
         let legacy = value.get("order").is_none();
         let mut saved: Self = serde_json::from_value(value).map_err(|_| Invalid)?;
-        require(saved.records.contains_key(&saved.active) && !saved.disabled.contains(&saved.active)
-            && saved.disabled.iter().all(|id| saved.records.contains_key(id)))?;
+        require(saved.records.contains_key(&saved.active) && !saved.disabled.contains(&saved.active) && saved.disabled.iter().all(|id| saved.records.contains_key(id)))?;
         if legacy {
             // The previous format kept only the map's key order.
             saved.order = saved.records.keys().cloned().collect();
@@ -327,15 +328,10 @@ impl Account<'_> {
         let _folder = super::Change::lock_change().map_err(store_error)?;
         self.with_store(pool, |store, mut doc, saved| {
             let mut saved = saved.ok_or(Stale)?;
-            if self.id != version.id || saved.active == self.id
-                || !saved.records.get(self.id).is_some_and(|r| version.matches(r)) {
+            if self.id != version.id || saved.active == self.id || !saved.records.get(self.id).is_some_and(|r| version.matches(r)) {
                 return Err(Stale);
             }
-            let changed = if enabled {
-                saved.disabled.remove(self.id)
-            } else {
-                saved.disabled.insert(self.id.to_owned())
-            };
+            let changed = if enabled { saved.disabled.remove(self.id) } else { saved.disabled.insert(self.id.to_owned()) };
             if changed {
                 let native = &mut doc.programs.get_mut(&self.provider).ok_or(Stale)?["native"];
                 if saved.disabled.is_empty() {

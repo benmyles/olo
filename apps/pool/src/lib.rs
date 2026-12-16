@@ -7,6 +7,7 @@
 #[path = "../../../tools/dev/test_dir.rs"]
 mod test_dir;
 
+pub mod add_account;
 pub mod aggregate;
 pub mod browser;
 pub mod host_builds;
@@ -21,11 +22,7 @@ use olo_token_pool::model::Provider;
 
 pub const APP_ID: &str = "olo.pool";
 /// What the pool serves, in the order the app shows it.
-pub const PROVIDERS: [Provider; 2] = Provider::SERVED;
-
-pub fn client_index(p: Provider) -> usize {
-    PROVIDERS.iter().position(|&q| q == p).unwrap_or(0)
-}
+pub const PROVIDERS: [Provider; 3] = Provider::SERVED;
 
 /// The window follows Deskbar. The command line keeps its 24-hour clock.
 pub fn clock(t: i64) -> String {
