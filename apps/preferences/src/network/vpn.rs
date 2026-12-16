@@ -22,7 +22,8 @@ pub struct Edit {
 
 impl Edit {
     pub fn new(_cx: &mut Cx<PanelView>) -> Edit {
-        Edit { list: ListModel::new(false), selected: None }
+        // A picker: Remove deletes one VPN's keys, after asking about that VPN.
+        Edit { list: ListModel::picker(), selected: None }
     }
 }
 

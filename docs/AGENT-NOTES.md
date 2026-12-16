@@ -9094,9 +9094,9 @@ Ports (Stop and Copy Address act on all chosen; Open in Browser needs
 one) and the Network hosts entries (Remove takes every chosen entry that
 isn't the system's; the fields edit an entry only when one is chosen).
 
-Not converted yet: the master-detail lists in Preferences with a Remove
-button on the selection (Bluetooth, Touch ID fingers, VPN, Deskbar
-sources, IMAP accounts). The form beside the list shows one item, so
-choosing several needs a decision on what the form says then. Read each
-one's `single()` callers before changing it: they treat the lowest chosen
-row as the whole selection.
+Left single on purpose, now `picker()` with a line saying why: the
+master-detail lists in Preferences with a Remove button (Bluetooth, Touch
+ID fingers, VPN, Deskbar widgets, IMAP accounts). Each row opens a form
+or a per-item confirmation, and removing one deletes keys, an account or
+a paired device, so several at once is not wanted. Armada's agent,
+program and pool account lists were not read, so they are undecided.

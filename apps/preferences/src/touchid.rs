@@ -226,7 +226,8 @@ pub struct State {
 
 impl State {
     pub fn new(_cx: &mut Cx<PanelView>) -> State {
-        State { list: ListModel::new(false), add: None, confirm: None, link: link(olo_kit::proxy()) }
+        // A picker: Remove asks once, by name, about one finger, and the sensor deletes it.
+        State { list: ListModel::picker(), add: None, confirm: None, link: link(olo_kit::proxy()) }
     }
 }
 

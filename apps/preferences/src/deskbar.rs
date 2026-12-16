@@ -77,7 +77,8 @@ impl State {
             *mail.lock().unwrap_or_else(|e| e.into_inner()) = mail_accounts(listed);
             proxy.send(crate::Msg::Redraw);
         });
-        State { list: ListModel::new(false), sources, mail_accounts: accounts, add: 0 }
+        // A picker: the row is the widget the form beside it edits, and Add goes after it.
+        State { list: ListModel::picker(), sources, mail_accounts: accounts, add: 0 }
     }
 }
 

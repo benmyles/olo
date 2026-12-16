@@ -240,7 +240,8 @@ impl State {
         // are. The panel went out with its last button cut off because
         // the lint only ever saw it with nothing chosen.)
         let selected = demo().then(|| format!("/org/bluez/hci0/{TEST_PHONE}"));
-        State { list: ListModel::new(false), selected, searched: false, typed, link }
+        // A picker: the row opens one device's Connect, Pair or Remove, each a call to that device.
+        State { list: ListModel::picker(), selected, searched: false, typed, link }
     }
 }
 

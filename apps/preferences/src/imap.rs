@@ -149,7 +149,8 @@ impl State {
             accounts: Arc::default(),
             checked: Arc::default(),
             round: Arc::default(),
-            list: ListModel::new(false),
+            // A picker: the row is the account Edit and Remove act on, and Remove asks about one.
+            list: ListModel::picker(),
             picked: None,
             started: false,
             unremoved: Arc::default(),
