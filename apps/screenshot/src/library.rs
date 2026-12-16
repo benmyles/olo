@@ -5,7 +5,9 @@
 //! BColumnListView) of each one's picture, name, length, size and date,
 //! newest first (a header click sorts), found by name as it's typed; and
 //! Play (the Viewer), Edit (the Viewer's editor), Show in Tracker,
-//! Rename… and Delete (to the Trash). A double click plays. What each is
+//! Rename… and Delete (to the Trash). A double click plays. Several can
+//! be chosen together (⌘-click, ⇧-click, ⇧ with the arrows, ⌘A): Delete
+//! and Show in Tracker act on all of them, Play, Edit and Rename… on one. What each is
 //! (its length and pixels, `olo_preview::video::probe`) and its picture
 //! (`picture_at`, a tenth in) are made on a worker as they're needed and
 //! kept; the folder is followed (inotify), so a new recording, a rename
@@ -21,6 +23,7 @@ use std::{
 };
 
 use olo_kit::app_kit::Messenger;
+use olo_kit::list::Chosen;
 use olo_kit::{
     Bounds, Child, ClickEvent, Corners, Cx, Element, InteractiveElement as _, KeyDownEvent, ParentElement as _, RenderImage, Styled as _, View, WindowOptions, div, instance, metrics as m, point, px,
     size, style, theme,
@@ -54,6 +57,9 @@ enum Msg {
     Changed,
     /// Rename… renamed one.
     Renamed { from: PathBuf, to: PathBuf },
+    /// Delete moved these to the Trash on its worker (each one's place
+    /// and where it went), and those it couldn't, with why.
+    Deleted { done: Vec<(PathBuf, PathBuf)>, failed: Vec<(PathBuf, String)> },
     /// An Undo or a Redo done on its worker: its step's name, and what it
     /// did (or why it couldn't).
     Turned { purpose: Purpose, name: String, done: Result<Change, String> },
@@ -132,15 +138,10 @@ fn read(path: &Path, scale: f32) -> (Option<f64>, Option<(u32, u32)>, Option<Arc
 /// What Undo takes back here.
 #[derive(Debug, Clone)]
 enum Change {
-    /// Deleted: where it was, and where it is in the Trash.
-    Trashed {
-        /// (Said when a change is logged.)
-        #[allow(dead_code)]
-        from: PathBuf,
-        at: PathBuf,
-    },
-    /// Put back from the Trash (Redo deletes it again).
-    PutBack(PathBuf),
+    /// Deleted together: each one's place and where it is in the Trash.
+    Trashed(Vec<(PathBuf, PathBuf)>),
+    /// Put back from the Trash (Redo deletes them again).
+    PutBack(Vec<PathBuf>),
     Renamed {
         from: PathBuf,
         to: PathBuf,
@@ -157,6 +158,8 @@ struct Library {
     /// Asked for (a worker reading it), by path, for a scale.
     asked: HashMap<PathBuf, f32>,
     list: ListModel,
+    /// The recordings chosen, by path (rows move as the folder changes).
+    chosen: Chosen<PathBuf>,
     search: Child<TextField>,
     _watch: Option<olo_kit::watch::Watch>,
     scale: f32,
@@ -164,7 +167,7 @@ struct Library {
 
 impl Library {
     fn new(cx: &mut Cx<Self>) -> Library {
-        let list = ListModel::new(false);
+        let list = ListModel::items();
         list.state_mut().sort = Some((4, false));
         let search = text_field(cx, |f| f.name("Search").hint("Search"));
         cx.subscribe(&search, |l: &mut Library, _: &TextFieldEvent, cx| {
@@ -176,7 +179,7 @@ impl Library {
             to.send(Msg::Changed);
         });
         cx.send(Msg::Changed);
-        Library { history: History::default(), all: Vec::new(), shown: Vec::new(), pictures: HashMap::new(), asked: HashMap::new(), list, search, _watch: watch, scale: 0.0 }
+        Library { history: History::default(), all: Vec::new(), shown: Vec::new(), pictures: HashMap::new(), asked: HashMap::new(), list, chosen: Chosen::default(), search, _watch: watch, scale: 0.0 }
     }
 
     /// The rows: those whose name has what's typed, sorted as the header
@@ -198,10 +201,18 @@ impl Library {
                 if up { o } else { o.reverse() }
             });
         }
-        if shown != self.shown {
-            self.list.state_mut().selected.clear();
-        }
         self.shown = shown;
+        // (What's chosen follows its recordings as they move; one no longer
+        // shown, deleted or filtered out, is let go.)
+        let rows = self.row_keys();
+        let here: std::collections::HashSet<&PathBuf> = rows.iter().collect();
+        self.chosen.retain(|k| here.contains(k));
+        self.chosen.write(&rows, &mut self.list.state_mut());
+    }
+
+    /// The rows' paths, in the order shown.
+    fn row_keys(&self) -> Vec<PathBuf> {
+        self.shown.iter().map(|&i| self.all[i].path.clone()).collect()
     }
 
     /// Those not yet read (or read for another scale) read, a worker each
@@ -225,13 +236,48 @@ impl Library {
         });
     }
 
-    fn chosen(&self) -> Option<PathBuf> {
-        let row = self.list.state().single()?;
-        self.shown.get(row).map(|&i| self.all[i].path.clone())
+    /// The one recording chosen, for what is done to one (Play, Edit,
+    /// Rename…).
+    fn only(&self) -> Option<PathBuf> {
+        match self.chosen.keys() {
+            [one] => Some(one.clone()),
+            _ => None,
+        }
     }
 
     fn act(&mut self, command: &str, cx: &mut Cx<Self>) {
-        let Some(path) = self.chosen() else { return };
+        let paths = self.chosen.keys().to_vec();
+        if paths.is_empty() {
+            return;
+        }
+        match command {
+            "show" => {
+                for path in &paths {
+                    let _ = olo_kit::tracker::open(path);
+                }
+            }
+            "delete" => {
+                let to = cx.messenger();
+                let _ = std::thread::Builder::new().name("screenshot-delete".into()).spawn(move || {
+                    let (mut done, mut failed) = (Vec::new(), Vec::new());
+                    for path in paths {
+                        match crate::saved::to_trash(&path) {
+                            Ok(at) => done.push((path, at)),
+                            Err(e) => failed.push((path, e.to_string())),
+                        }
+                    }
+                    to.send(Msg::Deleted { done, failed });
+                });
+            }
+            _ => {
+                if let Some(path) = self.only() {
+                    self.act_on_one(command, path, cx);
+                }
+            }
+        }
+    }
+
+    fn act_on_one(&mut self, command: &str, path: PathBuf, cx: &mut Cx<Self>) {
         let viewer = |args: &[&std::ffi::OsStr]| match olo_xdg::find_program("olo-viewer") {
             Some(v) => {
                 let mut argv = vec![v.into_os_string()];
@@ -245,13 +291,6 @@ impl Library {
         match command {
             "play" => viewer(&[path.as_os_str()]),
             "edit" => viewer(&["--edit".as_ref(), path.as_os_str()]),
-            "show" => {
-                let _ = olo_kit::tracker::open(&path);
-            }
-            "delete" => match crate::saved::to_trash(&path) {
-                Ok(at) => self.history.done("Delete", Change::Trashed { from: path, at }),
-                Err(e) => eprintln!("olo-screenshot: couldn't move {} to the Trash: {e}", path.display()),
-            },
             "rename" => {
                 let to = cx.messenger();
                 olo_kit::open_window_here(cx, WindowOptions::new("Rename", 360.0, 120.0).dialog(), move |cx| Rename::new(to, path, cx));
@@ -272,8 +311,26 @@ impl Library {
         let to = cx.messenger();
         let _ = std::thread::Builder::new().name("screenshot-undo".into()).spawn(move || {
             let done = match step.change {
-                Change::Trashed { at, .. } => olo_xdg::trash::put_back(&at).map(Change::PutBack).map_err(|e| e.to_string()),
-                Change::PutBack(path) => crate::saved::to_trash(&path).map(|at| Change::Trashed { from: path, at }).map_err(|e| e.to_string()),
+                Change::Trashed(items) => {
+                    let (mut back, mut first_error) = (Vec::new(), None);
+                    for (from, at) in items {
+                        match olo_xdg::trash::put_back(&at) {
+                            Ok(_) => back.push(from),
+                            Err(e) => first_error = first_error.or(Some(e.to_string())),
+                        }
+                    }
+                    if back.is_empty() { Err(first_error.unwrap_or_default()) } else { Ok(Change::PutBack(back)) }
+                }
+                Change::PutBack(paths) => {
+                    let (mut trashed, mut first_error) = (Vec::new(), None);
+                    for path in paths {
+                        match crate::saved::to_trash(&path) {
+                            Ok(at) => trashed.push((path, at)),
+                            Err(e) => first_error = first_error.or(Some(e.to_string())),
+                        }
+                    }
+                    if trashed.is_empty() { Err(first_error.unwrap_or_default()) } else { Ok(Change::Trashed(trashed)) }
+                }
                 Change::Renamed { from, to } => {
                     if from.exists() {
                         Err(format!("“{}” is taken", from.file_name().unwrap_or_default().to_string_lossy()))
@@ -321,6 +378,14 @@ impl View for Library {
                 self.refilter(cx);
             }
             Msg::Changed => cx.work(|| list(&folder()), Msg::Listed),
+            Msg::Deleted { done, failed } => {
+                for (path, e) in &failed {
+                    eprintln!("olo-screenshot: couldn't move {} to the Trash: {e}", path.display());
+                }
+                if !done.is_empty() {
+                    self.history.done("Delete", Change::Trashed(done));
+                }
+            }
             Msg::Renamed { from, to } => self.history.done("Rename", Change::Renamed { from, to }),
             Msg::Turned { purpose, name, done } => match done {
                 Ok(change) => self.history.record(purpose, name, change),
@@ -386,8 +451,12 @@ impl View for Library {
             l.refilter(cx);
             cx.invalidate();
         }))
-        .on_select(cx.listener(|_: &mut Library, _: &(), cx| cx.invalidate()));
-        let chosen = self.list.state().single().is_some();
+        .on_select(cx.listener(|l: &mut Library, _: &(), cx| {
+            let rows = l.row_keys();
+            l.chosen.read(&rows, &l.list.state());
+            cx.invalidate();
+        }));
+        let (any, one) = (!self.chosen.is_empty(), self.only().is_some());
         let cmd = |c: &'static str| cx.listener(move |l: &mut Library, _: &ClickEvent, cx| l.act(c, cx));
         let count = match (self.shown.len(), self.all.len()) {
             (n, t) if n == t => format!("{n} recording{}", if n == 1 { "" } else { "s" }),
@@ -412,12 +481,12 @@ impl View for Library {
                 div()
                     .flex()
                     .gap(px(m::TIGHT))
-                    .child(Button::new("Play").enabled(chosen).on_click(cmd("play")))
-                    .child(Button::new("Edit").enabled(chosen).on_click(cmd("edit")))
-                    .child(Button::new("Show in Tracker").enabled(chosen).on_click(cmd("show")))
+                    .child(Button::new("Play").enabled(one).on_click(cmd("play")))
+                    .child(Button::new("Edit").enabled(one).on_click(cmd("edit")))
+                    .child(Button::new("Show in Tracker").enabled(any).on_click(cmd("show")))
                     .child(div().flex_1())
-                    .child(Button::new("Rename…").enabled(chosen).on_click(cmd("rename")))
-                    .child(Button::new("Delete").enabled(chosen).on_click(cmd("delete"))),
+                    .child(Button::new("Rename…").enabled(one).on_click(cmd("rename")))
+                    .child(Button::new("Delete").enabled(any).on_click(cmd("delete"))),
             )
     }
 }

@@ -9071,3 +9071,32 @@ nightly from rust-overlay (`rust-bin.nightly."2026-11-14"`), `mold`,
 the libraries app_server links. nixpkgs names libseat's package `seatd`.
 libdisplay-info-sys 0.3 takes libdisplay-info below 0.4, and nixpkgs
 26.11 has 0.4.0, so the shell needs 0.3.0 built from its tarball.
+
+## Which lists choose several (2026-12-16)
+
+Olo had 57 `ListModel::new(false)` sites (44 files, tests included) when
+lists started choosing several by default. A list is converted to
+`ListModel::items()` when it shows things the person acts on and has an
+action that makes sense on a set (delete, remove, quit, copy, stop). It
+becomes `picker()` when the selection is the answer or opens an editor
+beside the list. Most of the 57 are the second kind: Preferences' panel
+lists, themes, time zones, default programs, Go To, Open With, the portal
+chooser, Disk Backup's snapshot and version pickers, Tracker's Find
+results (the selection opens one hit) and the kit's own tests. Do not
+convert those. Armada's other lists (agents, programs, pool accounts,
+jobs) were not read; check each before deciding.
+
+Converted: Disk Usage (several items to the Collector, Trash or Delete),
+Screenshot's Recordings (Delete and Show in Tracker act on all of them,
+one ⌘Z puts them back), Rescue's process list (End and Force End reach
+every process chosen, kept by pid as the list is found again), Armada's
+Ports (Stop and Copy Address act on all chosen; Open in Browser needs
+one) and the Network hosts entries (Remove takes every chosen entry that
+isn't the system's; the fields edit an entry only when one is chosen).
+
+Left single on purpose, now `picker()` with a line saying why: the
+master-detail lists in Preferences with a Remove button (Bluetooth, Touch
+ID fingers, VPN, Deskbar widgets, IMAP accounts). Each row opens a form
+or a per-item confirmation, and removing one deletes keys, an account or
+a paired device, so several at once is not wanted. Armada's agent,
+program and pool account lists were not read, so they are undecided.

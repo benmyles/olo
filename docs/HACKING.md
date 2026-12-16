@@ -4338,9 +4338,29 @@ it.
   keyboard, a third of the way back to its ground where it hasn't:
   `style::selection_ground(p, ground, focused)`, which a list drawn by an
   app takes too, Rex's Sessions and Activity, whose keyboard is its pane's)
-  (`ListModel::new(cx, multiple)`; `state` is the shared
+  (`ListModel::items()` or `ListModel::picker()`; `state` is the shared
   `olo_kit_base::list::ListState`: its selection,
-  anchor, cursor and sort). Only the rows in view are built
+  anchor, cursor and sort). **Several rows chosen together is the
+  default for a list.** A list of things the person acts on (files,
+  processes, jobs, messages, logs, volumes) is `ListModel::items()`:
+  ⌘-click, ⇧-click, ⇧ with the arrows, ⌘A, a band, and the app's
+  commands, menus, keys and drags act on all of them. Only a list that
+  picks one of several options (a theme, a default program, a network)
+  is `ListModel::picker()`, and the app says why in a line. An app keeps
+  what's chosen by item, not by row (rows move when something is added,
+  sorted or taken away): a `olo_kit_base::list::Chosen<K>` beside the
+  list, `read` after the list changed the selection (`on_select`),
+  `write` where the app shows its rows, `keys()` in the rows' order for
+  a command, `for_context(key)` for a secondary click (one of several
+  chosen: all of them, as in Tracker; any other row: it alone),
+  `retain` when items are gone. `ListState::single()` is the lowest row
+  chosen, so a command that takes it acts on one of several the person
+  sees chosen: use it only in a picker. `multiple` belongs to the list,
+  not to its state: `*list.state_mut() = Default::default()` clears the
+  selection and the sort and leaves it as it was (it used to turn
+  several off for every later reset, Disk Usage's rescan). Mail keeps
+  its own `Choice` (it adds the check boxes its open-on-select rows
+  need). Only the rows in view are built
   (`uniform_rows`); `cell(&view, &mut Cell, g)` draws each
   (`cell.text(..)`/`text_with(..)`, cut short with "…";
   `text_keeping(head, tail)` cuts the head and keeps the tail whole,
@@ -17593,7 +17613,11 @@ Screens' Export Video uses too).
   dialog; the extension kept, a name taken refused) and Delete (to the
   Trash), each taken back by ⌘Z (put back from the Trash, named as it
   was) and done again by ⇧⌘Z (the window has no menu bar: its menus
-  are said with `menu::set_menus`). What each is and its picture are read on a worker, 64 at a
+  are said with `menu::set_menus`). Several recordings can be chosen
+  (`ListModel::items()`, kept by path in a `Chosen<PathBuf>`): Delete
+  moves them all to the Trash on a worker and one ⌘Z puts them all
+  back, Show in Tracker opens each, and Play, Edit and Rename… are for
+  one and dim while several are chosen. What each is and its picture are read on a worker, 64 at a
   time, as they're needed, and kept; the folder is followed (inotify),
   so a recording made, renamed or deleted anywhere shows at once. A
   recording is known by Olo's mark, not its name: the recorder, the trim
@@ -24344,7 +24368,17 @@ outwards, lighter, files greyer) beside a list of the folder by size
 whose bars wear the slices' colours, and DaisyDisk's Collector along the
 bottom: drag rows or slices into it (or ⌘D, Item ▸ Add to Collector),
 then Move to Trash or Delete… (confirmed) all at once. Click a slice to
-go into it, the middle (or Up, ⌘↑, Backspace) to go back up. The window's
+go into it, the middle (or Up, ⌘↑, Backspace) to go back up.
+Several items are chosen together in the list as in any list of the kit
+(`ListModel::items()`: ⌘-click, ⇧-click, ⇧ with the arrows, ⌘A), kept
+by node as `DiskUsage::selected`, a `Chosen<NodeId>`. The Item menu, its keys and
+a right click on one of them act on all of them: Add to Collector,
+Move to Trash, Delete… (one alert with the count and the total size),
+Open in Tracker (each), Copy Paths (one a line); Open is for one. A
+right click on a row not chosen acts on it alone and chooses it. The
+status line gives the count and what they add up to, their slices are
+lightened in the rings, and dragging one of them to the Collector takes
+them all. The window's
 title names the folder scanned, Home for the home folder ("DiskUsage:
 Home", `folder_title`), where it said its whole path. On Olo's own
 kit (olo-kit): one view on its window's looper, told by the scan
@@ -31392,7 +31426,8 @@ In Rescue:
   the wheel and ⇧Page Up/Down for the scrollback; selection by the
   pointer; deliberately apart from Terminal, no olo-termd or saved
   windows), the person's processes (busiest first, read on a thread
-  every two seconds while it's up; End and Force End), Preferences'
+  every two seconds while it's up; End and Force End reach every process
+  chosen, kept by pid), Preferences'
   panels (`olo_xdg::apps::PREFERENCE_PANELS`; what's changed applies as
   Rescue ends), Reset Display Settings… (every display Olo's own again,
   brightness kept), Start Over (`olo-session reload`: Rescue stays on),

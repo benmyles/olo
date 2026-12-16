@@ -29,7 +29,7 @@ pub struct Edit {
 
 impl Edit {
     pub fn new(cx: &mut Cx<PanelView>) -> Edit {
-        Edit { pending: None, list: ListModel::new(false), address: field(cx, ""), names: field(cx, "Separated by spaces"), comment: field(cx, "Optional"), filled: None }
+        Edit { pending: None, list: ListModel::items(), address: field(cx, ""), names: field(cx, "Separated by spaces"), comment: field(cx, "Optional"), filled: None }
     }
 
     fn host_in_fields(&self, on: bool, cx: &WindowCx) -> Host {
@@ -50,7 +50,13 @@ pub fn ui(ui: &mut Ui, st: &mut State, extra: &Extra, busy: bool) {
     };
     let e = &mut st.hosts;
     let mut hosts = e.pending.clone().unwrap_or_else(|| applied.clone());
-    let selected = e.list.state().single().filter(|&i| i < hosts.len());
+    // Several can be chosen to be removed together; the fields edit one.
+    let chosen: Vec<usize> = e.list.selected_rows().into_iter().filter(|&i| i < hosts.len()).collect();
+    let selected = match chosen[..] {
+        [one] => Some(one),
+        _ => None,
+    };
+    let removable: Vec<usize> = chosen.iter().copied().filter(|&i| !hosts[i].system()).collect();
     // The fields edit the entry chosen: filled as it's chosen, read back
     // into it as they're typed in.
     match selected {
@@ -71,7 +77,13 @@ pub fn ui(ui: &mut Ui, st: &mut State, extra: &Extra, busy: bool) {
             }
         }
         Some(_) => {}
-        None => e.filled = None,
+        // (Nothing, or several, chosen: no entry's words are left in the fields.)
+        None if e.filled.take().is_some() => {
+            for f in [&e.address, &e.names, &e.comment] {
+                f.update(ui.cx, |f, cx| f.set_text(String::new(), cx));
+            }
+        }
+        None => {}
     }
     let editable = selected.is_some_and(|i| !hosts[i].system());
     for f in [&e.address, &e.names, &e.comment] {
@@ -150,12 +162,15 @@ pub fn ui(ui: &mut Ui, st: &mut State, extra: &Extra, busy: bool) {
         st.hosts.address.focus(cx);
         cx.notify();
     });
+    let removing = removable.clone();
     let remove = ui.on_click_view(move |v, cx| {
         let Some(st) = state_of(v) else { return };
-        let Some(i) = selected else { return };
         let mut h = st.hosts.pending.clone().unwrap_or_else(|| applied_of(st));
-        if i < h.len() && !h[i].system() {
-            h.remove(i);
+        // (From the last, so the places of the rest hold.)
+        for &i in removing.iter().rev() {
+            if i < h.len() && !h[i].system() {
+                h.remove(i);
+            }
         }
         st.hosts.pending = Some(h);
         st.hosts.filled = None;
@@ -186,7 +201,7 @@ pub fn ui(ui: &mut Ui, st: &mut State, extra: &Extra, busy: bool) {
             .flex_row()
             .gap(px(m::SPACING))
             .child(Button::new("Add").enabled(!busy).on_click(add))
-            .child(Button::new("Remove").enabled(editable && !busy).on_click(remove))
+            .child(Button::new("Remove").enabled(!removable.is_empty() && !busy).on_click(remove))
             .child(div().flex_1())
             .child(Button::new("Revert").enabled(changed && !busy).on_click(revert))
             .child(Button::new("Save").default(changed).enabled(changed && invalid.is_none() && !busy).on_click(save))
