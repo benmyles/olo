@@ -9086,13 +9086,17 @@ results (the selection opens one hit) and the kit's own tests. Do not
 convert those. Armada's other lists (agents, programs, pool accounts,
 jobs) were not read; check each before deciding.
 
-Converted: Disk Usage (several items to the Collector, Trash or Delete)
-and Screenshot's Recordings (Delete and Show in Tracker act on all of
-them, one ⌘Z puts them back). Candidates not yet converted, each read
-only as far as its action buttons: Rescue's process list (quit a
-process), Armada's Ports (Stop, Copy Address), the Network hosts file
-entries (Remove), and the master-detail lists in Preferences with a
-Remove button on the selection (Bluetooth, Touch ID fingers, VPN,
-Deskbar sources, IMAP accounts). Read each one's `single()` callers
-before changing it: they treat the lowest chosen row as the whole
-selection.
+Converted: Disk Usage (several items to the Collector, Trash or Delete),
+Screenshot's Recordings (Delete and Show in Tracker act on all of them,
+one ⌘Z puts them back), Rescue's process list (End and Force End reach
+every process chosen, kept by pid as the list is found again), Armada's
+Ports (Stop and Copy Address act on all chosen; Open in Browser needs
+one) and the Network hosts entries (Remove takes every chosen entry that
+isn't the system's; the fields edit an entry only when one is chosen).
+
+Not converted yet: the master-detail lists in Preferences with a Remove
+button on the selection (Bluetooth, Touch ID fingers, VPN, Deskbar
+sources, IMAP accounts). The form beside the list shows one item, so
+choosing several needs a decision on what the form says then. Read each
+one's `single()` callers before changing it: they treat the lowest chosen
+row as the whole selection.

@@ -25,6 +25,7 @@ use std::collections::HashMap;
 
 use olo_kit::{
     AppCx, Child, Cx, Element, LayerKeyboard, LayerShellLayer, ParentElement as _, Proxy, Styled as _, View, WindowHandle, WindowOptions, canvas, div, icons, metrics as m, px, style, theme,
+    list::Chosen,
     widgets::{BBox, Button, Column, ColumnListView, ListModel, StringView, heading, open_alert},
 };
 use olo_protocol::{Client, Event, EventKind, OutputInfo, Reply, Request};
@@ -180,6 +181,8 @@ enum ScreenMsg {
     End(bool),
     /// A list's selection changed (its buttons follow).
     Selected,
+    /// The processes' selection changed.
+    Picked,
 }
 
 /// What the surface that has Rescue shows.
@@ -188,6 +191,9 @@ struct Main {
     terminal: Child<term::Terminal>,
     processes: Vec<procs::Proc>,
     process_list: ListModel,
+    /// The processes chosen, by pid: they stay chosen as the list is found again.
+    chosen: Chosen<i32>,
+    /// One panel is opened at a time: a picker.
     panels: ListModel,
     /// What the last thing done came to: its words, and whether it went wrong.
     note: Option<(String, bool)>,
@@ -212,7 +218,7 @@ impl Screen {
             // Typing is the shell's from the start.
             let focus = terminal.read(cx).focus.clone();
             focus.focus(cx);
-            Main { session, terminal, processes, process_list: ListModel::new(false), panels: ListModel::new(false), note: None }
+            Main { session, terminal, processes, process_list: ListModel::items(), chosen: Chosen::default(), panels: ListModel::picker(), note: None }
         });
         Screen { output, main, there }
     }
@@ -257,23 +263,43 @@ impl Main {
         self.panels.state().single().and_then(|i| olo_xdg::apps::PREFERENCE_PANELS.get(i)).map(|p| p.0)
     }
 
+    /// Ends every process chosen; the note says what came of them.
     fn end_selected(&mut self, force: bool) {
-        let Some(p) = self.process_list.state().single().and_then(|i| self.processes.get(i)).cloned() else { return };
-        self.note = Some(match procs::end(p.pid, force) {
-            Ok(()) if force => (format!("{} ({}) was made to quit.", p.name, p.pid), false),
-            Ok(()) => (format!("{} ({}) was asked to quit.", p.name, p.pid), false),
-            Err(e) => (format!("{} ({}) wasn't ended: {e}", p.name, p.pid), true),
-        });
+        let chosen: Vec<procs::Proc> = self.chosen.keys().iter().filter_map(|pid| self.processes.iter().find(|p| p.pid == *pid)).cloned().collect();
+        let mut done = 0;
+        let mut failed: Option<(procs::Proc, String)> = None;
+        for p in &chosen {
+            match procs::end(p.pid, force) {
+                Ok(()) => done += 1,
+                Err(e) => {
+                    failed.get_or_insert((p.clone(), e.to_string()));
+                }
+            }
+        }
+        self.note = match (chosen.as_slice(), failed) {
+            ([], _) => return,
+            (_, Some((p, e))) => Some((format!("{} ({}) wasn't ended: {e}", p.name, p.pid), true)),
+            ([p], None) if force => Some((format!("{} ({}) was made to quit.", p.name, p.pid), false)),
+            ([p], None) => Some((format!("{} ({}) was asked to quit.", p.name, p.pid), false)),
+            (_, None) => {
+                let n = olo_kit::words::count(done, "1 process", "{n} processes");
+                Some((if force { format!("{n} made to quit.") } else { format!("{n} asked to quit.") }, false))
+            }
+        };
     }
 
-    /// The processes as just found: the selection stays with its process
-    /// as the order changes.
+    /// The pids in the order the list shows them.
+    fn pids(&self) -> Vec<i32> {
+        self.processes.iter().map(|p| p.pid).collect()
+    }
+
+    /// The processes as just found: the selection stays with its
+    /// processes as the order changes, and one that has ended is let go.
     fn found(&mut self, found: Vec<procs::Proc>) {
-        let pid = self.process_list.state().single().and_then(|i| self.processes.get(i)).map(|p| p.pid);
         self.processes = found;
-        if let Some(at) = pid.and_then(|pid| self.processes.iter().position(|p| p.pid == pid)) {
-            self.process_list.state_mut().select(at);
-        }
+        let pids = self.pids();
+        self.chosen.retain(|pid| pids.contains(pid));
+        self.chosen.write(&pids, &mut self.process_list.state_mut());
     }
 }
 
@@ -329,6 +355,10 @@ impl View for Screen {
                 });
             }
             (ScreenMsg::End(force), Some(main)) => main.end_selected(force),
+            (ScreenMsg::Picked, Some(main)) => {
+                let pids = main.pids();
+                main.chosen.read(&pids, &main.process_list.state());
+            }
             _ => {}
         }
         cx.invalidate();
@@ -462,8 +492,8 @@ impl Screen {
         .row_key(move |screen, row| processes_of(screen).get(row).map_or(0, |p| style::key((p.pid, &p.name, (p.cpu.round() as i32), procs::memory(p.memory)))))
         .empty_text("Looking…")
         .type_select(move |screen, row| processes_of(screen).get(row).map_or(String::new(), |p| p.name.clone()).into())
-        .on_select(cx.msg(ScreenMsg::Selected));
-        let selected = main.process_list.state().single().is_some();
+        .on_select(cx.msg(ScreenMsg::Picked));
+        let selected = !main.chosen.is_empty();
         let processes = div().h(px(PROCESSES_HEIGHT)).flex_shrink_0().flex().flex_col().gap(px(m::TIGHT)).child(heading("Processes")).child(div().flex_1().min_h_0().child(list)).child(
             div()
                 .flex()

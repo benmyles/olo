@@ -31426,7 +31426,8 @@ In Rescue:
   the wheel and ⇧Page Up/Down for the scrollback; selection by the
   pointer; deliberately apart from Terminal, no olo-termd or saved
   windows), the person's processes (busiest first, read on a thread
-  every two seconds while it's up; End and Force End), Preferences'
+  every two seconds while it's up; End and Force End reach every process
+  chosen, kept by pid), Preferences'
   panels (`olo_xdg::apps::PREFERENCE_PANELS`; what's changed applies as
   Rescue ends), Reset Display Settings… (every display Olo's own again,
   brightness kept), Start Over (`olo-session reload`: Rescue stays on),

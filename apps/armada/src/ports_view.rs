@@ -1,7 +1,9 @@
-//! Status, Ports. Only the selected forward can open a browser.
+//! Status, Ports. Stop and Copy Address act on every forward chosen; only
+//! one can open a browser.
 
 use super::*;
 use olo_armada_proto::ports::{Forward, FromApp};
+use olo_kit::list::Chosen;
 use olo_kit::words::tr;
 
 pub(super) struct Pane {
@@ -10,12 +12,13 @@ pub(super) struct Pane {
     rows: Vec<Forward>,
     addresses: HashMap<String, Option<u16>>,
     list: ListModel,
-    selected: Option<String>,
+    /// The forwards chosen, by id.
+    selected: Chosen<String>,
 }
 
 impl Default for Pane {
     fn default() -> Self {
-        Self { ticket: String::new(), worker: None, rows: vec![], addresses: HashMap::new(), list: ListModel::new(false), selected: None }
+        Self { ticket: String::new(), worker: None, rows: vec![], addresses: HashMap::new(), list: ListModel::items(), selected: Chosen::default() }
     }
 }
 
@@ -67,8 +70,22 @@ impl ArmadaApp {
         self.ports.rows.iter().filter(|r| Some(&r.tree_id) == self.active_tree.as_ref())
     }
 
+    /// The forwards chosen, in the order shown.
+    fn chosen_ports(&self) -> Vec<&Forward> {
+        self.project_ports().filter(|f| self.ports.selected.contains(&f.id)).collect()
+    }
+
+    /// The forward chosen where it is the only one (what opening a browser takes).
     fn selected_port(&self) -> Option<&Forward> {
-        self.project_ports().find(|f| Some(&f.id) == self.ports.selected.as_ref())
+        match self.chosen_ports()[..] {
+            [only] => Some(only),
+            _ => None,
+        }
+    }
+
+    /// The forwards' ids in the order shown.
+    fn port_ids(&self) -> Vec<String> {
+        self.project_ports().map(|f| f.id.clone()).collect()
     }
 
     pub(super) fn port_action(&mut self, action: Action, cx: &mut Cx<Self>) {
@@ -82,8 +99,8 @@ impl ArmadaApp {
                 }
             }
             Action::Select => {
-                let id = self.ports.list.selected_row().and_then(|i| self.project_ports().nth(i)).map(|f| f.id.clone());
-                self.ports.selected = id;
+                let ids = self.port_ids();
+                self.ports.selected.read(&ids, &self.ports.list.state());
             }
             Action::New => {
                 let (Some(tree_id), Some(conn)) = (self.active_tree.clone(), self.conn.clone()) else { return };
@@ -98,9 +115,13 @@ impl ArmadaApp {
                 open_window(WindowOptions::new(tr("Forward Port"), 390.0, 1.0).dialog().child().fits_content(), move |cx| Add::new(Box::new(submit), cx));
             }
             Action::Stop => {
-                let (Some(row), Some(conn)) = (self.selected_port(), self.conn.clone()) else { return };
-                let request = Request::AppPort { ticket: ticket.clone(), change: FromApp::Stop { tree_id: row.tree_id.clone(), id: row.id.clone() } };
-                cx.work(move || conn.call(request).map(|_| ()), move |answer| Msg::Ports(Action::Done(visit, ticket, answer)));
+                let Some(conn) = self.conn.clone() else { return };
+                let requests: Vec<Request> = self.chosen_ports().into_iter().map(|row| Request::AppPort { ticket: ticket.clone(), change: FromApp::Stop { tree_id: row.tree_id.clone(), id: row.id.clone() } }).collect();
+                if requests.is_empty() {
+                    return;
+                }
+                // (All of them are asked, and the first refusal is what is said.)
+                cx.work(move || requests.into_iter().map(|r| conn.call(r).map(|_| ())).collect::<Vec<_>>().into_iter().collect::<Result<(), _>>(), move |answer| Msg::Ports(Action::Done(visit, ticket, answer)));
             }
             Action::Done(_, from, result) => {
                 if from == ticket
@@ -109,14 +130,15 @@ impl ArmadaApp {
                     self.say(olo_kit::words::of_said(&why), true, cx);
                 }
             }
-            Action::Copy | Action::Open => {
-                let Some(Some(port)) = self.selected_port().and_then(|f| self.ports.addresses.get(&f.id)) else { return };
-                let address = format!("127.0.0.1:{port}");
-                if matches!(action, Action::Copy) {
-                    olo_kit::clipboard::write(olo_kit::ClipboardItem::new_string(address));
-                } else {
-                    crate::provider_login_dialog::open_url_in_browser(format!("http://{address}/"));
+            Action::Copy => {
+                let addresses: Vec<String> = self.chosen_ports().into_iter().filter_map(|f| self.ports.addresses.get(&f.id).copied().flatten()).map(|port| format!("127.0.0.1:{port}")).collect();
+                if !addresses.is_empty() {
+                    olo_kit::clipboard::write(olo_kit::ClipboardItem::new_string(addresses.join("\n")));
                 }
+            }
+            Action::Open => {
+                let Some(Some(port)) = self.selected_port().and_then(|f| self.ports.addresses.get(&f.id)) else { return };
+                crate::provider_login_dialog::open_url_in_browser(format!("http://127.0.0.1:{port}/"));
             }
         }
         cx.invalidate();
@@ -125,8 +147,9 @@ impl ArmadaApp {
     pub(super) fn build_ports(&self, cx: &mut Cx<Self>, width: f32, height: f32) -> Element {
         let pane = &self.ports;
         let rows = self.project_ports().count();
-        let picked = self.project_ports().position(|f| Some(&f.id) == pane.selected.as_ref());
+        let picked = !self.chosen_ports().is_empty();
         let available = self.selected_port().and_then(|f| pane.addresses.get(&f.id)).is_some_and(Option::is_some);
+        let copyable = self.chosen_ports().iter().any(|f| pane.addresses.get(&f.id).is_some_and(Option::is_some));
         let body_height = height - m::CONTROL_HEIGHT - m::SPACING;
         let body = if rows == 0 {
             let hint = if self.status.as_ref().is_some_and(|s| s.ports != olo_armada_proto::ports::VERSION) {
@@ -136,13 +159,8 @@ impl ArmadaApp {
             };
             armada_empty_well_for("network", "No Ports Forwarded", hint, body_height)
         } else {
-            if pane.list.selected_row() != picked {
-                if let Some(index) = picked {
-                    pane.list.state_mut().select(index);
-                } else {
-                    pane.list.state_mut().selected.clear();
-                }
-            }
+            // (What is chosen follows its forwards as they come and go.)
+            pane.selected.write(&self.port_ids(), &mut pane.list.state_mut());
             let room = width - 4.0 - olo_kit::widgets::SCROLL_BAR;
             let cols = fit_titles(vec![Column::new("Host Port", 92.0).no_sort(), Column::new("Local Address", 158.0).no_sort(), Column::new("Added By", room - 250.0).no_sort()], 2, 60.0);
             let has_people = self.project_ports().any(|f| f.creator.starts_with('@'));
@@ -177,13 +195,13 @@ impl ArmadaApp {
         let need: f32 = ["Forward Port…", "Copy Address", "Open in Browser", "Stop"].iter().map(|s| olo_kit::widgets::button_width(s, false) + m::TIGHT).sum();
         if width >= need {
             footer = footer
-                .child(Button::new("Stop").enabled(picked.is_some()).on_click(cx.msg(Msg::Ports(Action::Stop))))
-                .child(Button::new("Copy Address").enabled(available).on_click(cx.msg(Msg::Ports(Action::Copy))))
+                .child(Button::new("Stop").enabled(picked).on_click(cx.msg(Msg::Ports(Action::Stop))))
+                .child(Button::new("Copy Address").enabled(copyable).on_click(cx.msg(Msg::Ports(Action::Copy))))
                 .child(Button::new("Open in Browser").enabled(available).on_click(cx.msg(Msg::Ports(Action::Open))));
         } else {
-            let actions = Menu::new("Actions").item("Open in Browser", "open").enabled(available).item("Copy Address", "copy").enabled(available).item("Stop", "stop").enabled(picked.is_some());
+            let actions = Menu::new("Actions").item("Open in Browser", "open").enabled(available).item("Copy Address", "copy").enabled(copyable).item("Stop", "stop").enabled(picked);
             let view = cx.view_ref();
-            footer = footer.child(Button::new("Actions").id("port-actions").menu().enabled(picked.is_some()).on_click(move |_: &olo_kit::ClickEvent, wcx| {
+            footer = footer.child(Button::new("Actions").id("port-actions").menu().enabled(picked).on_click(move |_: &olo_kit::ClickEvent, wcx| {
                 let bounds = wcx.listener_bounds();
                 olo_kit::menu::popup(wcx, actions.clone(), bounds, olo_kit::Corner::BottomLeft, move |cmd, win| {
                     view.send(
