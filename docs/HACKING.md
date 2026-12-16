@@ -1645,10 +1645,11 @@ the Book: a worker with progress, a child view, a drawing, a menu.)
   is in (an alert, a panel, a window that belongs to another);
   `proxy()` gives a thread a `Proxy` whose messages
   `message_handler(app, f)` takes on the app's looper;
-  `stay_resident()` keeps it running with no windows, listed in
-  Deskbar while it has none, and `background_app()` keeps a service
-  running off that list; `on_quit_requested(app, f)` is what Deskbar's
-  Quit runs (Deskbar, "Applications with no windows");
+  `stay_resident()` keeps it running after its last window closes.
+  Deskbar’s optional Background Applications widget lists it then.
+  `background_app()` keeps a service running off that list.
+  Deskbar’s Quit calls `on_quit_requested(app, f)` (see “Applications
+  with no windows”).
   `on_upgrade(f)` and each window's `View::save_state` keep its state
   across an in-place upgrade
   (`restored_state` gives it back; see "In-place reload"), which is also
@@ -2805,8 +2806,8 @@ StyledEdit's documents, Token Pool, DriveSetup, Doctor, Agent Screens.
 Closing (or reverting, or moving on from) something with changes not
 saved asks the same question everywhere: `widgets::ask_to_save(cx, app,
 name, "closing", then)`, "Save changes to “name” before closing?" with
-Cancel, Don't Save and Save (the default), as BeOS's StyledEdit asked;
-`then` hears `Some(Unsaved::Save)`, `Some(Unsaved::DontSave)`, or None
+Cancel, Don’t Save and Save (the default), as BeOS’s StyledEdit asked.
+The callback `then` hears `Some(Unsaved::Save)`, `Some(Unsaved::DontSave)`, or None
 (Cancel, Escape, the alert closed: carry on). StyledEdit and Viewer ask
 it; Passwords' item editor asks to discard instead (its Save is the
 item's own, in the editor).
@@ -2938,6 +2939,17 @@ Show in Tracker (`olo_kit_base::tracker::open`). A
 filter is a glob, ignoring case, or a MIME type, a kind of one counting
 (`olo_xdg::mime::is_a`); which filters each file fits is worked out
 with the listing, off the UI thread, so switching is instant.
+
+File panels and grouped tabs compare their names with
+`olo_kit_base::names::differences`. The folder worker does this once
+per listing. Tabs compare the names shown, including any the user set.
+Only a label that runs out of room needs `Difference::shorten`. Measure
+the whole candidate in the drawing font, including the ellipses. Leave
+room for the icon or tab buttons first. Where possible, keep both the
+word and the number that distinguish names like "bed A" and "bed B"
+with seasons 01 and 02 each. Tips, agent queries and selection still
+use the full names.
+
 Go to File or Folder is in every panel as in Tracker (Ben, 2026-11-16:
 "i should be able to use the go to file/folder shortcut in a picker
 like this"): the same keys (`go_to::shortcut()`: the profile's
@@ -3673,7 +3685,10 @@ it.
   A scroll view can move the field without repainting it. Paste stores
   CRLF and lone CR as LF, the line break used by wrapping and caret
   movement. Calendar lets a click in the empty part of the Notes well
-  move the caret to the end. The hint uses the same text layout as
+  move the caret to the end. In an empty, enabled field the hint uses
+  `style::secondary_on` against the field's paper. Only a disabled
+  field uses `disabled_text` for its hint. This applies to both single
+  and multi-line fields. The hint uses the same text layout as
   the first row, so the first letter typed lands where the hint
   was (drawn as a label it sat a device pixel higher at 1.5×, and the
   review found its line cut by the field's top). A multi-line field's
@@ -3862,9 +3877,11 @@ it.
   and the keyboard's line is under the mark. It is a `Control::fills`,
   a control laid over the words the layout sets), `RadioButton`
   (`on_select`; its ring a point wider than a check box's well, to look
-  the same size, its label where a check box's starts,
-  `RadioButton::LABEL_INSET`, so a box's marks' words line up; not
-  enabled, it draws its own dimness as a check box does, unfaded: by
+  the same size. The ring and the check box share `MARK_DROP` and
+  snap once to the device grid. Rounding to a whole point first
+  put the two marks three pixels apart at 2×. The labels start at
+  the same inset, `RadioButton::LABEL_INSET`. A disabled radio
+  button draws its own dimness as a check box does, unfaded. By
   night as a dark check box, its face the panel's and its rim, dot and
   words the disabled grey, by day each colour as far to the panel as
   fading takes it; faded whole, its circles showed through each other,
@@ -3890,9 +3907,10 @@ it.
   choice over the field, its words on the field's (the menu as far left
   of the field as its check column, and as much wider): `menu::popup_over`;
   that column covers the end of a label 10 points away, so
-  `label_shown_open()` starts a lone field (Camera's Timer, on its bar)
-  far enough after its label that the open menu stops short of it;
-  an open menu in a dark look is a step lighter than what it opens over,
+  `label_shown_open()` starts a lone field 22 pt after its label.
+  This leaves 6 pt clear when the menu opens. See Camera's Timer
+  and the Speed field in the Controls example.
+  An open menu in a dark look is a step lighter than what it opens over,
   as what is above shows in the dark (`MenuPopup`'s paint); `MenuField::many(id,
   options, chosen, none)` for any number of choices (a `BMenu` out of
   radio mode marks any number of items, but its field then stops
@@ -4124,7 +4142,8 @@ it.
   sits with its art's top on the title's cap height
   (`icons::headroom`: the rows above an icon's art, by its picture);
   with three buttons or more, the first is set apart at the left
-  (`alert_buttons`: Don't Save · Cancel, Save), and every button is as
+  (`ask_to_save` puts Cancel on the left, Don’t Save and Save on
+  the right), and every button is as
   wide as the widest (`alert_button_width`, as BeOS's BAlert could set
   them, `B_WIDTH_FROM_WIDEST`). Its message's first paragraph, where a
   second follows it ("\n\n"), is its title in bold, the rest the body
@@ -4208,7 +4227,13 @@ it.
   `style::disabled_text`: the panel shaded came out near black on
   the arrow's face in the dark looks, 2.2:1 where a greyed button's
   label beside it had 4.2:1); agents read it as a
-  `ScrollBar` with its position, 0 to 1. At 46 pt or less along
+  `ScrollBar` with its position, 0 to 1. The Kit and the window server
+  use `Palette::scroll_thumb_at` for the grip in either direction.
+  Measure the length after snapping. Below 12 pt the thumb is plain,
+  from 12 through 20 pt it has two ridges and above 20 pt it has
+  three. The short thumb has a lighter face in dark looks. The grip
+  leaves the travel and the clickable area unchanged.
+  At 46 pt or less along
   either axis the two 14 pt arrows would leave the 18 pt knob no
   room to move. The track takes the whole bar instead and the
   knob's minimum length drops to at most half the track. At 8 pt
@@ -4457,20 +4482,24 @@ it.
   painter the state of an enabled control at rest and no widget picks
   a disabled colour of its own as well: a check box's label, a
   button's and a menu field's were dimmed twice, fainter than a
-  disabled field's words beside them. But for a push button in a dark
-  look, which dims itself (`.unfaded()`, `paint_button`): its face,
-  groove and bevel as faded, its label `disabled_text`, its frame whole.
-  Faded as a whole its frame went halfway to the panel, and over a dark
-  one the button all but went (12,21,27 on 24,43,54, where light's is
-  153,159,167 on 219,227,238: Opus's look at About, 2026-11-24). What is
+  disabled field's words beside them. In dark looks a push button and a
+  menu field (including one on a toolbar) draw their own disabled state
+  with `.unfaded()`. Both use `buttons::disabled_face` for a flat face
+  with a faint highlight along the top and left. This keeps a disabled
+  menu field from looking raised beside a disabled button. The field
+  still dims its badge or color swatch once. What is
   drawn outside a `Control` (a slider's label and value, a field's text, a form's
   note) uses `style::disabled_text`, the panel's text as far towards
   the panel as the fade (`1 − DISABLED_OPACITY`), so the two are one
-  grey side by side (measured in pictures: one pixel colour). A
-  disabled slider's filled part is the track's own grey, not the
-  accent (nothing to suggest it can be moved), and its bar and thumb
-  fade as a control's do. `crates/kit/examples/controls.rs` shows
+  grey side by side (measured in pictures: one pixel colour).
+  The filled part of a disabled slider uses the track's grey.
+  Its bar and thumb fade as a control's do. `crates/kit/examples/controls.rs` shows
   each beside its live one.
+  Run `tools/dev/kit-controls-check --dev` after building the debug
+  window server, bus and Kit examples controls, tools, gallery and alert.
+  It checks the open Speed menu, search hint, disabled faces, mark
+  alignment, short grip and save buttons at 1× and 2× in private
+  desktops.
 - `widgets::WrapTable::new(name, columns, width)`: a few rows of mixed
   things a person reads and acts on (an agent's decisions: words over
   lines, a figure, buttons), each row as tall as its tallest cell, its
@@ -4978,12 +5007,11 @@ it.
   while an upgrade is due.
 - Tips are `olo_kit::tip` (the palette's tooltip colours, BeOS's pale
   yellow in light mode): see "Tips" above.
-- `olo_kit::stay_resident()`: the app keeps running with no windows
-  and keeps its row in Deskbar (Tracker, Mail); otherwise it quits when
-  its last window closes. `olo_kit::background_app()`: the same, off
-  Deskbar's list (a service that opens windows when asked: an agent,
-  Notifications). `olo_kit::on_quit_requested(app, f)`: what the app
-  does when Deskbar's Quit reaches it with no window open.
+- `olo_kit::stay_resident()` keeps an app such as Tracker or Mail running
+  after its last window closes. Users can find it in Deskbar’s optional
+  Background Applications widget. A service such as Notifications uses
+  `olo_kit::background_app()` and stays off that list. The app sets
+  `olo_kit::on_quit_requested(app, f)` to handle Quit from Deskbar.
 - `icons::paint(g, bounds, name)`: Olo's icon set (or a theme's,
   or a file's), from the bitmap made for the device size it's shown at,
   a texture pixel to a device pixel; decoded once, on a worker, the
@@ -10818,7 +10846,9 @@ lint at a time).
 Appearance ▸ Longest window title is `Settings::tab_title_chars` (100):
 app_server's decorations cut a title to it with an ellipsis
 (`deco::cut`, set by `deco::set_title_chars` on load and on every
-settings change) before measuring and drawing the tab. A title a tab
+settings change). A grouped tab uses the same limit in graphemes
+and can keep the end or middle of a name as described under file
+panels. A title a tab
 cuts short (by that, or by its room) shows whole on a tooltip's plate
 under the tab once the pointer rests on it (500 ms, as the kit's
 tips), at once while ⌘ is held, as the kit shows the text it cuts
@@ -30531,12 +30561,11 @@ Deskbar listed it as DBDelve with its icon and the window menu said
 
 ### Applications with no windows (`roster`; Preferences ▸ Deskbar)
 
-Issue #89; Ben, 2026-12-14: "Make BeOS style the default … and also
-offer the separate "Running" group as an option in Preferences ▸
-Deskbar", and "Keep Tracker always listed in Deskbar". BeOS's Deskbar
-listed running applications, not windows: an application with no
-windows kept its row, and its menu had Quit Application. Olo's does
-the same.
+By default Deskbar shows only apps with windows. This includes
+minimized windows. Tracker drawing the desktop alone does not count
+as an open window. PR #102 made that change for Tracker on the top
+and bottom edges. The same rule now applies to every app on every
+edge. The roster from #89 still lets people find apps they left running.
 
 - **The roster.** A kit app that calls `olo_kit::stay_resident()`
   announces itself to app_server (`Request::Announce { app_id }`) on a
@@ -30577,33 +30606,43 @@ the same.
   application off BeOS's list: Deskbar itself, Notifications, the
   polkit agent, Passwords, Token Pool, the portal, the palette, the
   emoji picker, Screenshot, the supervisor and Rescue. Their windows
-  still show while they are open. Tracker is listed, as it always was
-  in BeOS.
-- **Where the rows go.** Deskbar merges the roster with the windows
-  (`windowless_teams`): an announced app with no window anywhere gets a
-  row in the panel's ink, in the place it first had in the list
-  (`order`, `place`), so closing Mail's window leaves its row where it
-  was. By default each display's Deskbar lists it with the workspace
-  that display shows. With Preferences ▸ Deskbar ▸ Applications ▸
-  "Applications with no windows under “Running”"
-  (`DeskbarSettings::running_group`), they go under a Running heading
-  after the workspaces (`running_heading`), in the ink of a workspace
-  heading that isn't showing. That option has no note: with one, the
-  panel's left column ran past the smallest screen, and the right one
-  does too when a widget is chosen. A row along the top or the bottom
-  has no room for headings and puts them among the workspace's
-  applications by their place in the list, whatever the setting. An
-  older client's whole-settings save that omits `running_group` keeps
-  the server's choice; an explicit false is kept. Deskbar against an
-  older app_server asks again with its explicit subscription kinds
-  without `Apps` (not the generic Subscribe, which leaves out
-  `PowerButton`), and clears its cached roster when `ListApps` is
-  refused.
-- **The menu.** A row with no windows has New Window (where the app
-  opens more than one) and Quit: no New Instance, as such an app (Mail,
-  Tracker) runs once, and no Show, Hide, Move or Close, with nothing to
-  show or move. The apps that run once (`runs_once`: Mail, Tracker,
-  Chrome) have no New Instance item with a window either, and a
+  still show while they are open.
+- **Background Applications.** In Preferences ▸ Deskbar ▸ Widgets,
+  choose Background Applications and click Add. A column shows a
+  Background section below the workspaces. A row shows a Background
+  menu beside the tray. Both say “No background apps” when empty.
+  On a narrow row the clock shows just the time. Open the clock menu
+  for the date. If the label still won’t fit, the Background button
+  shows an application icon and an arrow. Deskbar makes room for as
+  many open apps as will fit before giving the menu its full label.
+  Hover over a lone app icon to see its name.
+  `windowless_teams` checks all workspaces on all displays before
+  listing an app, once, in launch order. Choose Mail to open its
+  window. Close the last window and Mail returns to Background.
+  Removing the widget leaves every app running.
+- **Upgrades.** The widget uses `DeskbarSettings::running_group`.
+  An explicit Running choice enables it. Missing and false both start
+  with the widget off. There is no second copy among the meter widgets,
+  so loading the settings again cannot add a duplicate. When an older
+  client omits the field on save, app_server keeps its current value.
+  Against an older app_server, Deskbar asks again for its subscription
+  without `Apps` and clears the cached roster if `ListApps` fails.
+- **O ▸ Home.** Choose Open Home for the folder itself or choose a
+  visible subfolder to go straight there. The worker in `home.rs`
+  watches directory entries and sorts the names as Tracker does.
+  A menu keeps its own list until it closes. Adding a folder while
+  the menu is open cannot change the destination of a click.
+  `olo_kit::tracker::open` receives the selected path on a worker.
+  The menu works even with the widget off.
+- **Try it.** Run `tools/dev/deskbar-check --dev` after building
+  Deskbar, Tracker, Mail, app_server and olo-bus. It opens and closes
+  Mail on a private desktop, checks both layouts and opens a folder
+  from Home while the list of folders changes.
+- **The menu.** In a column, a Background row offers New Window if
+  the app supports it, and Quit unless the app is Tracker. With no
+  windows there is nothing to show, hide, move or close. Apps that run
+  once (`runs_once`, including Mail, Tracker and Chrome) have no New
+  Instance command even while their windows are open. A
   Command-click (or the palette's Command-Return) on one goes as a
   normal launch instead of `NewInstance`, so Mail never runs two copies
   beside one shared Quit marker and the desktop role stays one
@@ -30617,7 +30656,7 @@ the same.
   Close All.
 - **What a click does.** The row hands the app an empty launch
   (`instance::forward`), as starting it again would, and the app opens
-  a window. Every row's menu ends with Quit, after Close or Close All
+  a window. Except for Tracker, each row’s menu ends with Quit
   (`quit_app`). One of Olo's apps with a window runs its own Quit
   there, as the window menu's Quit does (`commands::invoke_in`), so
   Mail still asks about a message being written. An app with no window
@@ -33276,9 +33315,9 @@ every layout, light and dark.
   kept across an upgrade in place. A conversation at its end stays
   there as its words wrap again when its scroll bar comes (`chat_bar`).
 - **Closing and quitting** (issue #89, `resident.rs`). Closing the
-  main window closes only the window. Mail runs on with none
-  (`stay_resident`), listed in Deskbar, while the service keeps the
-  mail in step. The composers report to the main window, so before it
+  main window leaves Mail running (`stay_resident`). It appears in
+  Background if you added that widget. The service keeps the mail in
+  step. The composers report to the main window, so before it
   closes each is closed (asked to save its changes) and a reply being
   sent or a save is waited for, as Quit waits. A launch with no window
   open (Deskbar's row, Mail chosen again) opens one with the last
