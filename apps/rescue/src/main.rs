@@ -179,6 +179,8 @@ enum ScreenMsg {
     RestartAsked,
     Restart(Option<usize>),
     End(bool),
+    /// The answer to Force End on several processes.
+    ForceEnd(Option<usize>),
     /// A list's selection changed (its buttons follow).
     Selected,
     /// The processes' selection changed.
@@ -282,7 +284,7 @@ impl Main {
             ([p], None) if force => Some((format!("{} ({}) was made to quit.", p.name, p.pid), false)),
             ([p], None) => Some((format!("{} ({}) was asked to quit.", p.name, p.pid), false)),
             (_, None) => {
-                let n = olo_kit::words::count(done, "1 process", "{n} processes");
+                let n = format!("{done} processes");
                 Some((if force { format!("{n} made to quit.") } else { format!("{n} asked to quit.") }, false))
             }
         };
@@ -354,7 +356,16 @@ impl View for Screen {
                     }
                 });
             }
+            // (Several at once, forced: asked first, as Activity asks. One, or a polite
+            // quit, goes ahead: the program can save, or it is the one the person means.)
+            (ScreenMsg::End(true), Some(main)) if main.chosen.len() > 1 => {
+                let answer = cx.msg_with(|choice: &Option<usize>| ScreenMsg::ForceEnd(*choice));
+                let message = format!("Force {} processes to quit? Any unsaved work in them will be lost.", main.chosen.len());
+                open_alert(cx, "Force End", "warning", &message, &["Cancel", "Force End"], answer);
+                return;
+            }
             (ScreenMsg::End(force), Some(main)) => main.end_selected(force),
+            (ScreenMsg::ForceEnd(Some(1)), Some(main)) => main.end_selected(true),
             (ScreenMsg::Picked, Some(main)) => {
                 let pids = main.pids();
                 main.chosen.read(&pids, &main.process_list.state());
