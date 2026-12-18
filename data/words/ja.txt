@@ -35502,3 +35502,237 @@ Backup couldn’t read your passwords and sign-ins. {}
 
 {}: couldn’t be saved. {} Import the backup again once the login keyring is ready.
 {}：保存できませんでした。{} ログインキーリングの準備ができたら、バックアップをもう一度インポートしてください。
+
+Contribute
+Contribute
+
+Branch
+ブランチ
+
+Full text
+全文
+
+Report
+報告
+
+My Work
+自分の作業
+
+Post Issue…
+Issueを投稿…
+
+Work on It…
+作業を始める…
+
+Open on GitHub
+GitHubで開く
+
+Continue Agent
+エージェントを続ける
+
+Remove from List
+リストから取り除く
+
+Sign In to GitHub…
+GitHubにサインイン…
+
+What went wrong, or what would you like Olo to do?
+何がうまくいきませんでしたか。またはOloに何をしてほしいですか。
+
+Already on GitHub. Is it one of these?
+すでにGitHubにあります。この中のどれかですか？
+
+Crash report:
+クラッシュレポート:
+
+Include the versions of Olo, the system and the kernel
+Olo、システム、カーネルのバージョンを含める
+
+Posted as #{}
+投稿しました: #{}
+
+Copy of Olo:
+Oloのコピー:
+
+Branch:
+ブランチ:
+
+Agent:
+エージェント:
+
+Run in:
+実行する場所:
+
+Install Claude Code, Codex or pi first
+先にClaude Code、Codex、piのいずれかをインストールしてください
+
+The agent is told this. Change anything you like.
+エージェントにはこう伝えます。自由に書き換えてください。
+
+Clone {} first, or choose the folder it is in.
+先に{}をクローンするか、そのフォルダを選んでください。
+
+Start Agent
+エージェントを開始
+
+Anyone can read an issue on {}. Take out anything private.
+{}のIssueは誰でも読めます。個人的な内容は取り除いてください。
+
+Olo isn’t signed in to GitHub, so your browser opens with this filled in for {}. Anyone can read it once you submit it there.
+OloはGitHubにサインインしていないため、{}への投稿にこの内容を入れた状態でブラウザが開きます。そこで送信すると誰でも読めるようになります。
+
+This will be public
+これは公開されます
+
+Posting…
+投稿中…
+
+Post Issue
+Issueを投稿
+
+Your Work Couldn’t Be Read
+自分の作業を読み込めませんでした
+
+Asking GitHub…
+GitHubに問い合わせ中…
+
+No.
+番号
+
+Agent Running
+エージェント実行中
+
+Agent Stopped
+エージェント停止
+
+Pull Request
+プルリクエスト
+
+Issue
+Issue
+
+Choose Your Copy of Olo
+Oloのコピーを選択
+
+That folder isn’t a clone of {}.
+そのフォルダは{}のクローンではありません。
+
+The report is too long to hand to the browser, so it was copied. Paste it into GitHub’s page.
+報告が長すぎてブラウザに渡せないため、コピーしました。GitHubのページに貼り付けてください。
+
+{} is gone.
+{}はもうありません。
+
+{} isn’t installed.
+{}はインストールされていません。
+
+“{}” can’t be a branch’s name. Use letters, digits and dashes.
+“{}”はブランチ名に使えません。英字、数字、ハイフンを使ってください。
+
+There is a branch called {} already. Choose another name.
+{}という名前のブランチはすでにあります。別の名前を選んでください。
+
+{} is there already. Choose another name.
+{}はすでにあります。別の名前を選んでください。
+
+Can’t make {}: {}
+{}を作成できません: {}
+
+Terminal didn’t start: {}
+Terminalが起動しませんでした: {}
+
+Rex didn’t start the agent: {}
+Rexがエージェントを開始しませんでした: {}
+
+Rex didn’t say where the agent is: {}
+エージェントの場所をRexから取得できませんでした: {}
+
+Armada didn’t answer: {}
+Armadaが応答しませんでした: {}
+
+Armada refused: {}
+Armadaが拒否しました: {}
+
+Armada’s answer couldn’t be read.
+Armadaの応答を読み取れませんでした。
+
+Armada has an agent called {} already. Choose another name.
+Armadaには{}という名前のエージェントがすでにあります。別の名前を選んでください。
+
+Armada has no agent called {} any more.
+Armadaに{}という名前のエージェントはもうありません。
+
+{} isn’t an https address
+{}はhttpsのアドレスではありません
+
+GitHub couldn’t be reached: {}
+GitHubに接続できませんでした: {}
+
+Olo isn’t signed in to GitHub
+OloはGitHubにサインインしていません
+
+No answer from GitHub ({}). Look in My Work before you post again: the issue may be there.
+GitHubから応答がありません ({})。もう一度投稿する前に「自分の作業」を確認してください。Issueがすでにあるかもしれません。
+
+GitHub’s answer couldn’t be read. Look in My Work before you post again: the issue may be there.
+GitHubの応答を読み取れませんでした。もう一度投稿する前に「自分の作業」を確認してください。Issueがすでにあるかもしれません。
+
+GitHub didn’t take the sign-in: it may have expired
+GitHubがサインインを受け付けませんでした。期限が切れている可能性があります
+
+GitHub answered {}: {}
+GitHubの応答は{}でした: {}
+
+Changes Asked
+変更の依頼あり
+
+Needs Info
+情報が必要
+
+Draft
+下書き
+
+Triaging
+確認中
+
+Accepted
+受理済み
+
+In Progress
+作業中
+
+Reviewing
+レビュー中
+
+Integrating
+統合中
+
+On Main
+mainに反映
+
+Merged
+マージ済み
+
+Released
+リリース済み
+
+Declined
+見送り
+
+Closed
+クローズ済み
+
+Olo’s Terminal isn’t installed.
+OloのTerminalはインストールされていません。
+
+Rex isn’t installed on this computer.
+Rexはこのコンピュータにインストールされていません。
+
+Olo Rex Client isn’t installed.
+Olo Rex Clientはインストールされていません。
+
+Olo Agent Armada isn’t installed.
+Olo Agent Armadaはインストールされていません。
+
+Armada isn’t running on this computer. Set up this computer as a host in Olo Agent Armada first.
+Armadaはこのコンピュータで動いていません。先にOlo Agent Armadaでこのコンピュータをホストとして設定してください。

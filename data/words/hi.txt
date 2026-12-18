@@ -35805,3 +35805,237 @@ Backup couldn’t read your passwords and sign-ins. {}
 
 {}: couldn’t be saved. {} Import the backup again once the login keyring is ready.
 {}: सहेजा नहीं जा सका। {} लॉगिन कीरिंग तैयार होने पर बैकअप को फिर से आयात करें।
+
+Contribute
+Contribute
+
+Branch
+ब्रांच
+
+Full text
+पूरा टेक्स्ट
+
+Report
+रिपोर्ट
+
+My Work
+मेरा काम
+
+Post Issue…
+इश्यू पोस्ट करें…
+
+Work on It…
+इस पर काम करें…
+
+Open on GitHub
+GitHub पर खोलें
+
+Continue Agent
+एजेंट जारी रखें
+
+Remove from List
+सूची से हटाएँ
+
+Sign In to GitHub…
+GitHub में साइन इन करें…
+
+What went wrong, or what would you like Olo to do?
+क्या गड़बड़ हुई, या आप Olo से क्या करवाना चाहेंगे?
+
+Already on GitHub. Is it one of these?
+GitHub पर पहले से है। क्या यह इनमें से एक है?
+
+Crash report:
+क्रैश रिपोर्ट:
+
+Include the versions of Olo, the system and the kernel
+Olo, सिस्टम और कर्नेल के वर्शन शामिल करें
+
+Posted as #{}
+पोस्ट हुआ: #{}
+
+Copy of Olo:
+Olo की कॉपी:
+
+Branch:
+ब्रांच:
+
+Agent:
+एजेंट:
+
+Run in:
+यहाँ चलाएँ:
+
+Install Claude Code, Codex or pi first
+पहले Claude Code, Codex या pi इंस्टॉल करें
+
+The agent is told this. Change anything you like.
+एजेंट को यही बताया जाएगा। जो चाहें बदलें।
+
+Clone {} first, or choose the folder it is in.
+पहले {} को क्लोन करें, या वह फ़ोल्डर चुनें जिसमें यह है।
+
+Start Agent
+एजेंट शुरू करें
+
+Anyone can read an issue on {}. Take out anything private.
+{} पर इश्यू कोई भी पढ़ सकता है। जो भी निजी हो, उसे हटा दें।
+
+Olo isn’t signed in to GitHub, so your browser opens with this filled in for {}. Anyone can read it once you submit it there.
+Olo GitHub में साइन इन नहीं है, इसलिए आपका ब्राउज़र {} के लिए यह भरा हुआ खोलेगा। वहाँ सबमिट करने के बाद इसे कोई भी पढ़ सकता है।
+
+This will be public
+यह सार्वजनिक होगा
+
+Posting…
+पोस्ट हो रहा है…
+
+Post Issue
+इश्यू पोस्ट करें
+
+Your Work Couldn’t Be Read
+आपका काम पढ़ा नहीं जा सका
+
+Asking GitHub…
+GitHub से पूछा जा रहा है…
+
+No.
+सं.
+
+Agent Running
+एजेंट चल रहा है
+
+Agent Stopped
+एजेंट रुका है
+
+Pull Request
+पुल अनुरोध
+
+Issue
+इश्यू
+
+Choose Your Copy of Olo
+Olo की अपनी कॉपी चुनें
+
+That folder isn’t a clone of {}.
+वह फ़ोल्डर {} का क्लोन नहीं है।
+
+The report is too long to hand to the browser, so it was copied. Paste it into GitHub’s page.
+रिपोर्ट ब्राउज़र को देने के लिए बहुत लंबी है, इसलिए इसे कॉपी कर लिया गया। इसे GitHub के पेज में पेस्ट करें।
+
+{} is gone.
+{} अब नहीं है।
+
+{} isn’t installed.
+{} इंस्टॉल नहीं है।
+
+“{}” can’t be a branch’s name. Use letters, digits and dashes.
+“{}” ब्रांच का नाम नहीं हो सकता। अक्षर, अंक और डैश इस्तेमाल करें।
+
+There is a branch called {} already. Choose another name.
+{} नाम की ब्रांच पहले से है। दूसरा नाम चुनें।
+
+{} is there already. Choose another name.
+{} पहले से मौजूद है। दूसरा नाम चुनें।
+
+Can’t make {}: {}
+{} नहीं बनाया जा सका: {}
+
+Terminal didn’t start: {}
+Terminal शुरू नहीं हुआ: {}
+
+Rex didn’t start the agent: {}
+Rex ने एजेंट शुरू नहीं किया: {}
+
+Rex didn’t say where the agent is: {}
+Rex ने नहीं बताया कि एजेंट कहाँ है: {}
+
+Armada didn’t answer: {}
+Armada ने जवाब नहीं दिया: {}
+
+Armada refused: {}
+Armada ने मना किया: {}
+
+Armada’s answer couldn’t be read.
+Armada का जवाब पढ़ा नहीं जा सका।
+
+Armada has an agent called {} already. Choose another name.
+Armada में {} नाम का एजेंट पहले से है। दूसरा नाम चुनें।
+
+Armada has no agent called {} any more.
+Armada में अब {} नाम का कोई एजेंट नहीं है।
+
+{} isn’t an https address
+{} कोई https पता नहीं है
+
+GitHub couldn’t be reached: {}
+GitHub तक नहीं पहुँचा जा सका: {}
+
+Olo isn’t signed in to GitHub
+Olo GitHub में साइन इन नहीं है
+
+No answer from GitHub ({}). Look in My Work before you post again: the issue may be there.
+GitHub से कोई जवाब नहीं ({})। दोबारा पोस्ट करने से पहले “मेरा काम” देखें: इश्यू वहाँ हो सकता है।
+
+GitHub’s answer couldn’t be read. Look in My Work before you post again: the issue may be there.
+GitHub का जवाब पढ़ा नहीं जा सका। दोबारा पोस्ट करने से पहले “मेरा काम” देखें: इश्यू वहाँ हो सकता है।
+
+GitHub didn’t take the sign-in: it may have expired
+GitHub ने साइन-इन नहीं माना: हो सकता है उसकी अवधि खत्म हो गई हो
+
+GitHub answered {}: {}
+GitHub ने जवाब दिया {}: {}
+
+Changes Asked
+बदलाव माँगे गए
+
+Needs Info
+जानकारी चाहिए
+
+Draft
+ड्राफ़्ट
+
+Triaging
+छँटाई में
+
+Accepted
+स्वीकृत
+
+In Progress
+काम जारी
+
+Reviewing
+समीक्षा में
+
+Integrating
+जोड़ा जा रहा है
+
+On Main
+main में
+
+Merged
+मर्ज हुआ
+
+Released
+रिलीज़ हुआ
+
+Declined
+अस्वीकृत
+
+Closed
+बंद
+
+Olo’s Terminal isn’t installed.
+Olo का Terminal इंस्टॉल नहीं है।
+
+Rex isn’t installed on this computer.
+Rex इस कंप्यूटर पर इंस्टॉल नहीं है।
+
+Olo Rex Client isn’t installed.
+Olo Rex Client इंस्टॉल नहीं है।
+
+Olo Agent Armada isn’t installed.
+Olo Agent Armada इंस्टॉल नहीं है।
+
+Armada isn’t running on this computer. Set up this computer as a host in Olo Agent Armada first.
+Armada इस कंप्यूटर पर नहीं चल रहा है। पहले Olo Agent Armada में इस कंप्यूटर को होस्ट के रूप में सेट अप करें।

@@ -171,6 +171,7 @@ def apps(home):
         ("Token Manager on a host", ["olo-pool"], {"OLO_POOL_DEMO": "moved", "OLO_POOL_DEMO_HOST": "build"}, False),
         # (Made-up results: nothing is connected to.)
         ("Speed Test", ["olo-speedtest"], {"OLO_SPEEDTEST_DEMO": "1"}, False),
+        ("Contribute", ["olo-contribute"], {"OLO_CONTRIBUTE_DEMO": "1"}, False),
         ("Logs", ["olo-logs"], {}, False),
         # (Made-up people and messages: no phone, no service.)
         ("Phone", ["olo-phone"], {"OLO_PHONE_DEMO": "1"}, False),

@@ -35802,3 +35802,237 @@ Back-up kon uw wachtwoorden en aanmeldgegevens niet lezen. {}
 
 {}: couldn’t be saved. {} Import the backup again once the login keyring is ready.
 {}: kon niet worden opgeslagen. {} Importeer de back-up opnieuw zodra de aanmeldsleutelbos klaar is.
+
+Contribute
+Contribute
+
+Branch
+Branch
+
+Full text
+Volledige tekst
+
+Report
+Melding
+
+My Work
+Mijn werk
+
+Post Issue…
+Issue plaatsen…
+
+Work on It…
+Eraan werken…
+
+Open on GitHub
+Openen op GitHub
+
+Continue Agent
+Agent hervatten
+
+Remove from List
+Uit lijst verwijderen
+
+Sign In to GitHub…
+Inloggen bij GitHub…
+
+What went wrong, or what would you like Olo to do?
+Wat ging er mis, of wat wil je dat Olo doet?
+
+Already on GitHub. Is it one of these?
+Al op GitHub. Is het een van deze?
+
+Crash report:
+Crashrapport:
+
+Include the versions of Olo, the system and the kernel
+Versies van Olo, het systeem en de kernel meesturen
+
+Posted as #{}
+Geplaatst als #{}
+
+Copy of Olo:
+Kopie van Olo:
+
+Branch:
+Branch:
+
+Agent:
+Agent:
+
+Run in:
+Uitvoeren in:
+
+Install Claude Code, Codex or pi first
+Installeer eerst Claude Code, Codex of pi
+
+The agent is told this. Change anything you like.
+Dit krijgt de agent te horen. Verander wat je wilt.
+
+Clone {} first, or choose the folder it is in.
+Kloon eerst {}, of kies de map waar het in staat.
+
+Start Agent
+Agent starten
+
+Anyone can read an issue on {}. Take out anything private.
+Iedereen kan een issue op {} lezen. Haal alles weg wat privé is.
+
+Olo isn’t signed in to GitHub, so your browser opens with this filled in for {}. Anyone can read it once you submit it there.
+Olo is niet ingelogd bij GitHub, dus je browser gaat open met dit ingevuld voor {}. Iedereen kan het lezen zodra je het daar verstuurt.
+
+This will be public
+Dit wordt openbaar
+
+Posting…
+Plaatsen…
+
+Post Issue
+Issue plaatsen
+
+Your Work Couldn’t Be Read
+Je werk kon niet worden gelezen
+
+Asking GitHub…
+GitHub wordt gevraagd…
+
+No.
+Nr.
+
+Agent Running
+Agent actief
+
+Agent Stopped
+Agent gestopt
+
+Pull Request
+Pull Request
+
+Issue
+Issue
+
+Choose Your Copy of Olo
+Kies je kopie van Olo
+
+That folder isn’t a clone of {}.
+Die map is geen kloon van {}.
+
+The report is too long to hand to the browser, so it was copied. Paste it into GitHub’s page.
+De melding is te lang voor de browser en is daarom gekopieerd. Plak hem op de pagina van GitHub.
+
+{} is gone.
+{} is er niet meer.
+
+{} isn’t installed.
+{} is niet geïnstalleerd.
+
+“{}” can’t be a branch’s name. Use letters, digits and dashes.
+‘{}’ kan geen naam van een branch zijn. Gebruik letters, cijfers en streepjes.
+
+There is a branch called {} already. Choose another name.
+Er is al een branch met de naam {}. Kies een andere naam.
+
+{} is there already. Choose another name.
+{} bestaat al. Kies een andere naam.
+
+Can’t make {}: {}
+Kan {} niet maken: {}
+
+Terminal didn’t start: {}
+Terminal is niet gestart: {}
+
+Rex didn’t start the agent: {}
+Rex heeft de agent niet gestart: {}
+
+Rex didn’t say where the agent is: {}
+Rex zei niet waar de agent is: {}
+
+Armada didn’t answer: {}
+Armada heeft niet geantwoord: {}
+
+Armada refused: {}
+Armada weigerde: {}
+
+Armada’s answer couldn’t be read.
+Het antwoord van Armada kon niet worden gelezen.
+
+Armada has an agent called {} already. Choose another name.
+Armada heeft al een agent met de naam {}. Kies een andere naam.
+
+Armada has no agent called {} any more.
+Armada heeft geen agent met de naam {} meer.
+
+{} isn’t an https address
+{} is geen https-adres
+
+GitHub couldn’t be reached: {}
+GitHub is niet bereikbaar: {}
+
+Olo isn’t signed in to GitHub
+Olo is niet ingelogd bij GitHub
+
+No answer from GitHub ({}). Look in My Work before you post again: the issue may be there.
+Geen antwoord van GitHub ({}). Kijk in Mijn werk voordat je opnieuw plaatst: het issue staat er misschien al.
+
+GitHub’s answer couldn’t be read. Look in My Work before you post again: the issue may be there.
+Het antwoord van GitHub kon niet worden gelezen. Kijk in Mijn werk voordat je opnieuw plaatst: het issue staat er misschien al.
+
+GitHub didn’t take the sign-in: it may have expired
+GitHub accepteerde de aanmelding niet: die is misschien verlopen
+
+GitHub answered {}: {}
+GitHub antwoordde {}: {}
+
+Changes Asked
+Wijziging gevraagd
+
+Needs Info
+Info nodig
+
+Draft
+Concept
+
+Triaging
+In beoordeling
+
+Accepted
+Geaccepteerd
+
+In Progress
+In uitvoering
+
+Reviewing
+In review
+
+Integrating
+Wordt geïntegreerd
+
+On Main
+In main
+
+Merged
+Samengevoegd
+
+Released
+Uitgebracht
+
+Declined
+Afgewezen
+
+Closed
+Gesloten
+
+Olo’s Terminal isn’t installed.
+De Terminal van Olo is niet geïnstalleerd.
+
+Rex isn’t installed on this computer.
+Rex is niet geïnstalleerd op deze computer.
+
+Olo Rex Client isn’t installed.
+Olo Rex Client is niet geïnstalleerd.
+
+Olo Agent Armada isn’t installed.
+Olo Agent Armada is niet geïnstalleerd.
+
+Armada isn’t running on this computer. Set up this computer as a host in Olo Agent Armada first.
+Armada draait niet op deze computer. Stel deze computer eerst in als host in Olo Agent Armada.
