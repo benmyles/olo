@@ -1,9 +1,9 @@
 //! Olo draws the window, tabs and controls. Only the document belongs to
 //! the engine. The menu model is also the command palette's model.
 
-use super::{Browser, Msg, Panel, tabs::Life};
+use super::{Browser, Msg, Panel, commands::SEARCH_ROW, tabs::Life};
 use olo_kit::{
-    Bounds, Cx, Element, FontWeight, InteractiveElement as _, IntoElement as _, KeyDownEvent, Menu, MenuBar, Painter, ParentElement as _, PathBuilder, Pixels, Styled as _, div, files, icons,
+    Bounds, Cx, Element, FontWeight, InteractiveElement as _, IntoElement as _, KeyDownEvent, Menu, MenuBar, Painter, ParentElement as _, PathBuilder, Pixels, Styled as _, canvas, div, files, icons,
     metrics as m, point, px, style, theme,
     widgets::{Button, EmptyState, ScrollView, StatusBar, StringView, StripTab, TabStrip, TextControl, control, heading},
     words::tr,
@@ -129,6 +129,21 @@ pub(crate) fn mark(g: &mut Painter, r: Bounds<Pixels>, kind: &str, on: bool) {
     if let Ok(path) = path.build() {
         g.paint_path(path, ink);
     }
+}
+
+/// A sunken well as tall as `content`, up to the room there is.
+fn well(cx: &Cx<Browser>, content: Element) -> Element {
+    let s = cx.scale_factor();
+    let ground = canvas(|g, b| {
+        let p = theme::palette();
+        let b = style::snap(g, b);
+        style::fill_rect(g, b, style::c(p.document_background));
+        style::sunken(g, b, &p, false);
+    })
+    .paint_key(0)
+    .absolute()
+    .inset_0();
+    div().relative().max_h_full().flex().flex_col().p(px(style::line_pixels(s) * 2. / s)).child(ground).child(content)
 }
 
 fn tool(cx: &Cx<Browser>, cmd: &'static str, label: &'static str, enabled: bool, on: bool) -> Element {
@@ -869,12 +884,66 @@ impl Browser {
         div().size_full().flex().justify_center().items_center().p(px(inset)).child(panel.child(body).child(footer))
     }
 
+    /// A list under the address field, as tall as what is in it. Search
+    /// stays below the matches when they scroll.
+    fn suggestions_body(&self, cx: &Cx<Self>, width: f32) -> Element {
+        let choices = self.suggestions(cx);
+        let count = choices.len();
+        let mut rows = div().flex().flex_col();
+        for (i, choice) in choices.into_iter().enumerate() {
+            let mut line = self.link(cx, choice.label, &choice.url, choice.command, self.suggestion == i).child(StringView::new(choice.kind).dim(true));
+            if let Some(url) = choice.history {
+                line = line.child(button(cx, "Remove", format!("forget:{}", url.as_str())).enabled(self.can_write_library()).small().beside(style::PLAIN_SIZE));
+            }
+            rows = rows.child(line);
+        }
+        let words = self.address.read(cx).text().trim();
+        let mut list = div().relative().flex().flex_col().min_h_0();
+        if count > 0 {
+            let scroll = ScrollView::new(&self.scroll).border(false).auto_hide(true).background(theme::palette().document_background).child(rows);
+            list = list.child(div().h(px(count as f32 * m::TOOLBAR_HEIGHT)).min_h_0().child(scroll));
+        }
+        if !words.is_empty() {
+            let text = olo_kit::tr!("Search {} for “{}”", crate::preferences::options().provider().name(), words);
+            let mut line = self.link(cx, text, "", "search".into(), self.suggestion == SEARCH_ROW);
+            if width >= 560. {
+                let keys = crate::commands::search_keys().label();
+                let look = style::key(&keys);
+                line = line.child(
+                    canvas({
+                        let keys = keys.clone();
+                        move |g, b| {
+                            let at = point(b.right(), b.center().y);
+                            style::key_combo(g, at, &keys, style::secondary_text(&theme::palette()));
+                        }
+                    })
+                    .paint_key(look)
+                    .w(px(style::key_combo_width(&keys).ceil()))
+                    .h(px(m::CONTROL_HEIGHT))
+                    .flex_shrink_0(),
+                );
+            }
+            if count > 0 {
+                // Drawn over the row, which keeps the height of the others.
+                let rule = canvas(|g, b| {
+                    let p = theme::palette();
+                    style::hline(g, b.left(), b.right(), b.top(), style::shade(&p, p.document_background, 1.3));
+                });
+                line = line.relative().child(rule.paint_key(0).absolute().inset_0());
+            }
+            list = list.child(line);
+        }
+        let empty = count == 0 && words.is_empty();
+        let body = div().size_full().px(px(m::WINDOW_INSET)).pb(px(m::WINDOW_INSET));
+        if empty { body } else { body.child(well(cx, list)) }
+    }
+
     fn panel_body(&self, panel: Panel, cx: &Cx<Self>, width: f32, height: f32) -> Element {
         let p = theme::palette();
         let title = match panel {
             Panel::Engine => return self.engine_panel(cx, width, height),
             Panel::Print => return self.print_body(cx, width, height),
-            Panel::Suggestions => tr("On this computer"),
+            Panel::Suggestions => return self.suggestions_body(cx, width),
             Panel::History => tr("History"),
             Panel::Bookmarks => tr("Bookmarks"),
             Panel::Site => tr("Site Permissions"),
@@ -887,31 +956,7 @@ impl Browser {
         let mut footer = div().flex().gap(px(m::TIGHT)).items_center().justify_end();
         let mut has_footer = false;
         match panel {
-            Panel::Engine | Panel::Print => unreachable!(),
-            Panel::Suggestions => {
-                let choices = self.suggestions(cx);
-                for (i, choice) in choices.into_iter().enumerate() {
-                    let line = self.link(cx, choice.label, &choice.url, choice.command, self.suggestion == i).child(StringView::new(choice.kind).dim(true));
-                    if let Some(url) = choice.history {
-                        rows = rows.child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .pr(px(m::TIGHT))
-                                .child(div().flex_1().min_w_0().child(line))
-                                .child(button(cx, "Remove", format!("forget:{}", url.as_str())).enabled(self.can_write_library()).small().beside(style::PLAIN_SIZE)),
-                        );
-                    } else {
-                        rows = rows.child(line);
-                    }
-                }
-                let words = self.address.read(cx).text().trim();
-                if !words.is_empty() {
-                    let text = if narrow { tr("Search").to_owned() } else { olo_kit::tr!("Search {} for “{}”", crate::preferences::options().search.name(), words) };
-                    footer = footer.child(button(cx, text, "search").max_width((width - 2. * m::WINDOW_INSET).max(80.)));
-                    has_footer = true;
-                }
-            }
+            Panel::Engine | Panel::Print | Panel::Suggestions => unreachable!(),
             Panel::History | Panel::Bookmarks => {
                 let history = panel == Panel::History;
                 let places = if history { &self.library.recent } else { &self.library.bookmarks };
@@ -1059,9 +1104,6 @@ impl Browser {
         }
         let pad = if narrow || compact { m::TIGHT } else { m::WINDOW_INSET };
         let mut header = div().h(px(m::CONTROL_HEIGHT)).flex_shrink_0().flex().items_center().child(div().min_w_0().flex_1().child(heading(title)));
-        if panel == Panel::Suggestions && !narrow {
-            header = header.child(StringView::new("Local matches").dim(true));
-        }
         header = header.child(tool(cx, "dismiss", "Close", true, false));
         let mut body = div()
             .flex()

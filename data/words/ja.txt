@@ -30880,9 +30880,6 @@ Limit per page
 Loading…
 読み込み中…
 
-Local matches
-ローカルの候補
-
 Log
 ログ
 
@@ -31212,6 +31209,30 @@ Screen sharing
 
 Search provider
 検索エンジン
+
+Add Search Engine
+検索エンジンを追加
+
+Kagi
+Kagi
+
+No search engines added.
+追加した検索エンジンはありません。
+
+Remove Search Engine
+検索エンジンを削除
+
+Start the address with https:// and type %s where the search words go.
+アドレスは https:// で始め、検索語が入る位置に %s と入力してください。
+
+Type %s in the address where the search words go. The engine then appears in Search provider.
+アドレスの検索語が入る位置に %s と入力してください。入力すると「検索エンジン」で選べるようになります。
+
+Your Search Engines
+追加した検索エンジン
+
+https://example.org/search?q=%s
+https://example.org/search?q=%s
 
 Search {} for “{}”
 {} で「{}」を検索

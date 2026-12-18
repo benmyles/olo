@@ -31164,9 +31164,6 @@ Limit per page
 Loading…
 लोड हो रहा है…
 
-Local matches
-स्थानीय नतीजे
-
 Log
 लॉग
 
@@ -31496,6 +31493,30 @@ Screen sharing
 
 Search provider
 खोज प्रदाता
+
+Add Search Engine
+खोज इंजन जोड़ें
+
+Kagi
+Kagi
+
+No search engines added.
+कोई खोज इंजन नहीं जोड़ा गया।
+
+Remove Search Engine
+खोज इंजन हटाएँ
+
+Start the address with https:// and type %s where the search words go.
+पते की शुरुआत https:// से करें और जहाँ खोज के शब्द आने हैं वहाँ %s लिखें।
+
+Type %s in the address where the search words go. The engine then appears in Search provider.
+पते में जहाँ खोज के शब्द आने हैं वहाँ %s लिखें। इसके बाद इंजन “खोज प्रदाता” में दिखेगा।
+
+Your Search Engines
+आपके खोज इंजन
+
+https://example.org/search?q=%s
+https://example.org/search?q=%s
 
 Search {} for “{}”
 {0} पर “{1}” खोजें

@@ -684,6 +684,8 @@ fn pointer_theme_id(id: &str) -> &str {
 
 fn normalize_loaded_settings(settings: &mut Settings) {
     settings.security.never_lock_by_itself.get_or_insert(false);
+    settings.browser.search_engine.get_or_insert_default();
+    settings.browser.search_engines.get_or_insert_default();
     settings.browser.page_limit_mib.get_or_insert(0);
     settings.browser.auto_dark.get_or_insert(true);
     settings.terminal.tint_chosen_tab.get_or_insert(true);
@@ -941,9 +943,10 @@ fn keep_omitted_rex_settings(settings: &mut Settings, current: &Settings) {
     }
     settings.reconcile_saver_corners();
     if settings.browser.omitted.0 {
-        settings.browser = current.browser;
+        settings.browser = current.browser.clone();
         settings.browser.omitted.0 = false;
     }
+    settings.browser.keep_omitted_search(&current.browser);
     if settings.browser.page_limit_mib.is_none() {
         settings.browser.page_limit_mib = current.browser.page_limit_mib;
     }
@@ -4503,7 +4506,7 @@ mod settings_tests {
         current.browser.blocks.camera = true;
         current.browser.blocks.microphone = true;
         current.browser.visits = false;
-        for (changes, expected) in [(serde_json::json!({"language":"de"}), current.browser), (serde_json::json!({"browser":{}}), Default::default())] {
+        for (changes, expected) in [(serde_json::json!({"language":"de"}), current.browser.clone()), (serde_json::json!({"browser":{}}), Default::default())] {
             let request = serde_json::json!({"type":"set_settings", "settings":changes});
             let olo_protocol::Request::SetSettings { settings: mut next } = serde_json::from_value(request).unwrap() else {
                 panic!("expected SetSettings");
@@ -4595,6 +4598,29 @@ mod settings_tests {
         let mut defaults = Settings::default();
         keep_omitted_rex_settings(&mut defaults, &current);
         assert!(!defaults.rex.notify_minded_subagents);
+    }
+
+    /// An older Olo must still read the file once Kagi is chosen, and its
+    /// Preferences must neither lose the person's engines nor be ignored.
+    #[test]
+    fn an_older_olo_reads_and_saves_around_the_new_search_engines() {
+        use olo_protocol::browser::{Provider, Search, SearchEngine};
+        let mut current = Settings::default();
+        current.browser.search_engines = Some(vec![SearchEngine { id: "1".into(), name: "Docs".into(), address: "https://docs.rs/?q=%s".into() }]);
+        current.browser.choose(Provider::Known(Search::Brave));
+        current.browser.choose(Provider::Kagi);
+        let mut wire = serde_json::to_value(&current).unwrap();
+        assert_eq!(wire["browser"]["search"], "brave", "older versions can't parse any other provider");
+        let browser = wire["browser"].as_object_mut().unwrap();
+        browser.remove("search_engine");
+        browser.remove("search_engines");
+        for (search, expected) in [("brave", Provider::Kagi), ("google", Provider::Known(Search::Google))] {
+            wire["browser"]["search"] = search.into();
+            let mut old: Settings = serde_json::from_value(wire.clone()).unwrap();
+            keep_omitted_rex_settings(&mut old, &current);
+            assert_eq!(old.browser.provider(), expected);
+            assert_eq!(old.browser.search_engines, current.browser.search_engines);
+        }
     }
 
     #[test]

@@ -30880,9 +30880,6 @@ Limit per page
 Loading…
 正在載入…
 
-Local matches
-本機相符項目
-
 Log
 記錄
 
@@ -31212,6 +31209,30 @@ Screen sharing
 
 Search provider
 搜尋服務
+
+Add Search Engine
+加入搜尋引擎
+
+Kagi
+Kagi
+
+No search engines added.
+尚未加入搜尋引擎。
+
+Remove Search Engine
+移除搜尋引擎
+
+Start the address with https:// and type %s where the search words go.
+網址請以 https:// 開頭，並在搜尋字詞的位置輸入 %s。
+
+Type %s in the address where the search words go. The engine then appears in Search provider.
+在網址中搜尋字詞的位置輸入 %s。之後該引擎會出現在「搜尋服務」中。
+
+Your Search Engines
+您的搜尋引擎
+
+https://example.org/search?q=%s
+https://example.org/search?q=%s
 
 Search {} for “{}”
 使用 {} 搜尋「{}」

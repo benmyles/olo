@@ -168,6 +168,7 @@ impl Page {
             // window is one width.)
             Page::Tracker => (Panel::DefaultApps.size().0, 222),
             Page::Browser(crate::browser::Page::Permissions) => (490, 338),
+            Page::Browser(crate::browser::Page::General) => (490, 468),
             Page::Browser(crate::browser::Page::Appearance | crate::browser::Page::Tabs) => (490, 414),
             Page::Browser(_) => (490, 290),
             Page::Chrome => (Panel::DefaultApps.size().0, 222),
@@ -247,7 +248,7 @@ impl Page {
             }
             Page::Network(_) => {}
             Page::Tracker => settings.tracker = from.tracker.clone(),
-            Page::Browser(page) => page.reset(settings, from),
+            Page::Browser(page) => page.reset(settings, from, to_defaults),
             Page::Chrome => settings.chrome = from.chrome.clone(),
             Page::Updates => settings.check_for_system_updates = from.check_for_system_updates,
             // (Sent as values: one left out is kept as it is, for
@@ -969,7 +970,7 @@ impl Panel {
 /// Per-window state some panels keep (selections, text being typed).
 pub enum State {
     None,
-    Browser(crate::browser::State),
+    Browser(Box<crate::browser::State>),
     Keyboard(keyboard::State),
     Backgrounds(workspaces::BackgroundsState),
     Display(display::State),
@@ -999,7 +1000,7 @@ pub enum State {
 impl State {
     pub fn new(panel: Panel, cx: &mut Cx<PanelView>) -> State {
         match panel {
-            Panel::Browser => State::Browser(crate::browser::State::new()),
+            Panel::Browser => State::Browser(Box::new(crate::browser::State::new())),
             Panel::Keyboard => State::Keyboard(keyboard::State::new(cx)),
             Panel::Backgrounds => State::Backgrounds(Default::default()),
             Panel::Display => State::Display(Default::default()),

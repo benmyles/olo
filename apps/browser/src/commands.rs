@@ -24,6 +24,16 @@ pub struct Suggestion {
     pub command: String,
 }
 
+/// `Browser::suggestion` when Search is selected. It is chosen with the
+/// arrow keys: Return on words nobody chose to search for sends nothing.
+pub(super) const SEARCH_ROW: usize = usize::MAX;
+
+/// Search for the words in the address field. Web pages use these keys
+/// too, so they belong to the open suggestions and to no menu item.
+pub(super) fn search_keys() -> olo_kit_base::keys::Shortcut {
+    olo_kit_base::keys::Shortcut::command(olo_kit::keys::evdev("enter"))
+}
+
 impl Browser {
     fn darkening_host(&self) -> Option<String> {
         if !self.tab().requested || !self.showing_page() || !crate::preferences::options().auto_dark.unwrap_or(true) {
@@ -102,6 +112,8 @@ impl Browser {
         let input = self.address.read(cx).text().trim();
         if input.is_empty() {
             self.show_panel(None, cx);
+        } else if self.suggestion == SEARCH_ROW {
+            self.perform("search", cx);
         } else if let Some(choice) = self.suggestions(cx).get(self.suggestion) {
             self.perform(&choice.command, cx);
         } else if let Some(url) = session::address(input) {
@@ -151,6 +163,13 @@ impl Browser {
         if self.page.composing() {
             return;
         }
+        if self.address.is_focused(cx) && self.panel == Some(Panel::Suggestions) && olo_kit::keys::pressed(&search_keys(), k) {
+            if !e.is_held {
+                self.perform("search", cx);
+            }
+            cx.stop_propagation();
+            return;
+        }
         let step = olo_kit::tab_step(k);
         if k.key == "escape" {
             if self.prompt.is_some() {
@@ -183,8 +202,18 @@ impl Browser {
                 self.suggestion = self.suggestion.min(choices.len().saturating_sub(2));
             }
         } else if self.address.is_focused(cx) && matches!(k.key.as_str(), "down" | "up") {
-            let n = self.suggestions(cx).len().max(1);
-            self.suggestion = (self.suggestion + if k.key == "down" { 1 } else { n - 1 }) % n;
+            let n = self.suggestions(cx).len();
+            let search = !self.address.read(cx).text().trim().is_empty();
+            self.suggestion = match (self.suggestion, k.key == "down") {
+                (SEARCH_ROW, true) if n > 0 => 0,
+                (SEARCH_ROW, false) if n > 0 => n - 1,
+                (SEARCH_ROW, _) => SEARCH_ROW,
+                (i, true) if i + 1 < n => i + 1,
+                (i, false) if i > 0 => i - 1,
+                _ if search => SEARCH_ROW,
+                (_, true) => 0,
+                (_, false) => n.saturating_sub(1),
+            };
             self.show_panel(Some(Panel::Suggestions), cx);
         } else if self.panel.is_none() && (self.tab().hung || self.tab().error.is_some()) && !self.address.is_focused(cx) && self.failure_scroll.max_offset().height > px(0.) {
             Self::scroll_by_key(&self.failure_scroll, &k.key, cx);

@@ -31161,9 +31161,6 @@ Limit pro Seite
 Loading…
 Wird geladen …
 
-Local matches
-Lokale Treffer
-
 Log
 Protokoll
 
@@ -31493,6 +31490,30 @@ Bildschirmfreigabe
 
 Search provider
 Suchanbieter
+
+Add Search Engine
+Suchmaschine hinzufügen
+
+Kagi
+Kagi
+
+No search engines added.
+Keine Suchmaschinen hinzugefügt.
+
+Remove Search Engine
+Suchmaschine entfernen
+
+Start the address with https:// and type %s where the search words go.
+Beginnen Sie die Adresse mit https:// und geben Sie %s dort ein, wo die Suchwörter stehen sollen.
+
+Type %s in the address where the search words go. The engine then appears in Search provider.
+Geben Sie in der Adresse %s dort ein, wo die Suchwörter stehen sollen. Die Suchmaschine erscheint dann unter „Suchanbieter“.
+
+Your Search Engines
+Ihre Suchmaschinen
+
+https://example.org/search?q=%s
+https://example.org/search?q=%s
 
 Search {} for “{}”
 Bei {} nach „{}“ suchen
