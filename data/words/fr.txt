@@ -35806,3 +35806,237 @@ Sauvegarde n’a pas pu lire vos mots de passe et identifiants. {}
 
 {}: couldn’t be saved. {} Import the backup again once the login keyring is ready.
 {} : impossible d’enregistrer. {} Importez à nouveau la sauvegarde une fois le trousseau de session prêt.
+
+Contribute
+Contribute
+
+Branch
+Branche
+
+Full text
+Texte complet
+
+Report
+Signalement
+
+My Work
+Mon travail
+
+Post Issue…
+Publier le ticket…
+
+Work on It…
+Y travailler…
+
+Open on GitHub
+Ouvrir sur GitHub
+
+Continue Agent
+Reprendre l’agent
+
+Remove from List
+Retirer de la liste
+
+Sign In to GitHub…
+Se connecter à GitHub…
+
+What went wrong, or what would you like Olo to do?
+Qu’est-ce qui n’a pas marché, ou que voudriez-vous qu’Olo fasse ?
+
+Already on GitHub. Is it one of these?
+Déjà sur GitHub. Est-ce l’un de ceux-ci ?
+
+Crash report:
+Rapport de plantage :
+
+Include the versions of Olo, the system and the kernel
+Inclure les versions d’Olo, du système et du noyau
+
+Posted as #{}
+Publié sous le numéro #{}
+
+Copy of Olo:
+Copie d’Olo :
+
+Branch:
+Branche :
+
+Agent:
+Agent :
+
+Run in:
+Exécuter dans :
+
+Install Claude Code, Codex or pi first
+Installez d’abord Claude Code, Codex ou pi
+
+The agent is told this. Change anything you like.
+Voici ce qui est dit à l’agent. Modifiez ce que vous voulez.
+
+Clone {} first, or choose the folder it is in.
+Clonez d’abord {}, ou choisissez le dossier où il se trouve.
+
+Start Agent
+Démarrer l’agent
+
+Anyone can read an issue on {}. Take out anything private.
+Tout le monde peut lire un ticket sur {}. Retirez tout ce qui est privé.
+
+Olo isn’t signed in to GitHub, so your browser opens with this filled in for {}. Anyone can read it once you submit it there.
+Olo n’est pas connecté à GitHub : votre navigateur s’ouvre donc avec ce texte déjà rempli pour {}. Tout le monde pourra le lire une fois que vous l’y aurez envoyé.
+
+This will be public
+Ce sera public
+
+Posting…
+Publication…
+
+Post Issue
+Publier le ticket
+
+Your Work Couldn’t Be Read
+Votre travail n’a pas pu être lu
+
+Asking GitHub…
+Interrogation de GitHub…
+
+No.
+Nº
+
+Agent Running
+Agent en marche
+
+Agent Stopped
+Agent arrêté
+
+Pull Request
+Pull Request
+
+Issue
+Ticket
+
+Choose Your Copy of Olo
+Choisissez votre copie d’Olo
+
+That folder isn’t a clone of {}.
+Ce dossier n’est pas un clone de {}.
+
+The report is too long to hand to the browser, so it was copied. Paste it into GitHub’s page.
+Le signalement est trop long pour être passé au navigateur : il a été copié. Collez-le dans la page de GitHub.
+
+{} is gone.
+{} n’existe plus.
+
+{} isn’t installed.
+{} n’est pas installé.
+
+“{}” can’t be a branch’s name. Use letters, digits and dashes.
+« {} » ne peut pas être un nom de branche. Utilisez des lettres, des chiffres et des tirets.
+
+There is a branch called {} already. Choose another name.
+Il y a déjà une branche nommée {}. Choisissez un autre nom.
+
+{} is there already. Choose another name.
+{} existe déjà. Choisissez un autre nom.
+
+Can’t make {}: {}
+Impossible de créer {} : {}
+
+Terminal didn’t start: {}
+Terminal n’a pas démarré : {}
+
+Rex didn’t start the agent: {}
+Rex n’a pas démarré l’agent : {}
+
+Rex didn’t say where the agent is: {}
+Rex n’a pas dit où se trouve l’agent : {}
+
+Armada didn’t answer: {}
+Armada n’a pas répondu : {}
+
+Armada refused: {}
+Armada a refusé : {}
+
+Armada’s answer couldn’t be read.
+La réponse d’Armada n’a pas pu être lue.
+
+Armada has an agent called {} already. Choose another name.
+Armada a déjà un agent nommé {}. Choisissez un autre nom.
+
+Armada has no agent called {} any more.
+Armada n’a plus d’agent nommé {}.
+
+{} isn’t an https address
+{} n’est pas une adresse https
+
+GitHub couldn’t be reached: {}
+GitHub est injoignable : {}
+
+Olo isn’t signed in to GitHub
+Olo n’est pas connecté à GitHub
+
+No answer from GitHub ({}). Look in My Work before you post again: the issue may be there.
+Pas de réponse de GitHub ({}). Regardez dans Mon travail avant de publier à nouveau : le ticket y est peut-être.
+
+GitHub’s answer couldn’t be read. Look in My Work before you post again: the issue may be there.
+La réponse de GitHub n’a pas pu être lue. Regardez dans Mon travail avant de publier à nouveau : le ticket y est peut-être.
+
+GitHub didn’t take the sign-in: it may have expired
+GitHub n’a pas accepté la connexion : elle a peut-être expiré
+
+GitHub answered {}: {}
+GitHub a répondu {} : {}
+
+Changes Asked
+À modifier
+
+Needs Info
+Infos demandées
+
+Draft
+Brouillon
+
+Triaging
+En tri
+
+Accepted
+Accepté
+
+In Progress
+En cours
+
+Reviewing
+En relecture
+
+Integrating
+Intégration
+
+On Main
+Dans main
+
+Merged
+Fusionné
+
+Released
+Publié
+
+Declined
+Refusé
+
+Closed
+Fermé
+
+Olo’s Terminal isn’t installed.
+Le Terminal d’Olo n’est pas installé.
+
+Rex isn’t installed on this computer.
+Rex n’est pas installé sur cet ordinateur.
+
+Olo Rex Client isn’t installed.
+Olo Rex Client n’est pas installé.
+
+Olo Agent Armada isn’t installed.
+Olo Agent Armada n’est pas installé.
+
+Armada isn’t running on this computer. Set up this computer as a host in Olo Agent Armada first.
+Armada ne tourne pas sur cet ordinateur. Configurez d’abord cet ordinateur comme hôte dans Olo Agent Armada.

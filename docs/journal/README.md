@@ -4,6 +4,20 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 (images are stored with Git LFS; run `git lfs pull` after cloning).
 `tools/journal_html.py` builds the whole of it as one page to share.
 
+## 2026-12-19
+
+### Contribute: My Work
+
+*04:46* — The agents started here, then your issues and pull requests, those that need you first. A double click on a running agent shows the very tab or pane it runs in.
+
+![Contribute: My Work](2026-12-19/044600-contribute-my-work.png)
+
+### Contribute: say it once, then post it or work on it
+
+*04:46* — One box takes a bug or a request in your own words, and lists issues like it as you type. Post Issue… sends it to GitHub. Work on It… makes a branch and a worktree and starts your own coding agent there, in Rex, Terminal or Armada.
+
+![Contribute: say it once, then post it or work on it](2026-12-19/044600-contribute-say-it-once-then-post-it-or-work-on-i.png)
+
 ## 2026-12-18
 
 ### A screenshot pastes as the picture

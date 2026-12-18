@@ -36405,3 +36405,237 @@ Backup couldn’t read your passwords and sign-ins. {}
 
 {}: couldn’t be saved. {} Import the backup again once the login keyring is ready.
 {}: не удалось сохранить. {} Импортируйте резервную копию снова, когда связка ключей для входа будет готова.
+
+Contribute
+Contribute
+
+Branch
+Ветка
+
+Full text
+Полный текст
+
+Report
+Сообщение
+
+My Work
+Моя работа
+
+Post Issue…
+Опубликовать Issue…
+
+Work on It…
+Взяться за это…
+
+Open on GitHub
+Открыть на GitHub
+
+Continue Agent
+Продолжить агента
+
+Remove from List
+Убрать из списка
+
+Sign In to GitHub…
+Войти в GitHub…
+
+What went wrong, or what would you like Olo to do?
+Что пошло не так или что должен уметь Olo?
+
+Already on GitHub. Is it one of these?
+Уже есть на GitHub. Это одно из них?
+
+Crash report:
+Отчёт о сбое:
+
+Include the versions of Olo, the system and the kernel
+Приложить версии Olo, системы и ядра
+
+Posted as #{}
+Опубликовано как #{}
+
+Copy of Olo:
+Копия Olo:
+
+Branch:
+Ветка:
+
+Agent:
+Агент:
+
+Run in:
+Запуск в:
+
+Install Claude Code, Codex or pi first
+Сначала установите Claude Code, Codex или pi
+
+The agent is told this. Change anything you like.
+Это получит агент. Измените всё, что хотите.
+
+Clone {} first, or choose the folder it is in.
+Сначала клонируйте {} или выберите папку, где он лежит.
+
+Start Agent
+Запустить агента
+
+Anyone can read an issue on {}. Take out anything private.
+Issue в {} может прочитать любой. Уберите всё личное.
+
+Olo isn’t signed in to GitHub, so your browser opens with this filled in for {}. Anyone can read it once you submit it there.
+Olo не вошёл в GitHub, поэтому откроется браузер с этим текстом для {}. Любой сможет прочитать его, когда вы отправите его там.
+
+This will be public
+Это увидят все
+
+Posting…
+Публикация…
+
+Post Issue
+Опубликовать Issue
+
+Your Work Couldn’t Be Read
+Не удалось прочитать вашу работу
+
+Asking GitHub…
+Запрос к GitHub…
+
+No.
+№
+
+Agent Running
+Агент работает
+
+Agent Stopped
+Агент остановлен
+
+Pull Request
+Запрос на слияние
+
+Issue
+Issue
+
+Choose Your Copy of Olo
+Выберите свою копию Olo
+
+That folder isn’t a clone of {}.
+Эта папка не клон {}.
+
+The report is too long to hand to the browser, so it was copied. Paste it into GitHub’s page.
+Сообщение слишком длинное для браузера, поэтому оно скопировано. Вставьте его на странице GitHub.
+
+{} is gone.
+{} больше нет.
+
+{} isn’t installed.
+{} не установлен.
+
+“{}” can’t be a branch’s name. Use letters, digits and dashes.
+«{}» не может быть именем ветки. Используйте буквы, цифры и дефисы.
+
+There is a branch called {} already. Choose another name.
+Ветка с именем {} уже есть. Выберите другое имя.
+
+{} is there already. Choose another name.
+{} уже существует. Выберите другое имя.
+
+Can’t make {}: {}
+Не удалось создать {}: {}
+
+Terminal didn’t start: {}
+Terminal не запустился: {}
+
+Rex didn’t start the agent: {}
+Rex не запустил агента: {}
+
+Rex didn’t say where the agent is: {}
+Rex не сообщил, где находится агент: {}
+
+Armada didn’t answer: {}
+Armada не ответила: {}
+
+Armada refused: {}
+Armada отказала: {}
+
+Armada’s answer couldn’t be read.
+Не удалось прочитать ответ Armada.
+
+Armada has an agent called {} already. Choose another name.
+В Armada уже есть агент с именем {}. Выберите другое имя.
+
+Armada has no agent called {} any more.
+В Armada больше нет агента с именем {}.
+
+{} isn’t an https address
+{} не является адресом https
+
+GitHub couldn’t be reached: {}
+GitHub недоступен: {}
+
+Olo isn’t signed in to GitHub
+Olo не вошёл в GitHub
+
+No answer from GitHub ({}). Look in My Work before you post again: the issue may be there.
+Нет ответа от GitHub ({}). Загляните в «Мою работу», прежде чем публиковать снова: возможно, Issue уже там.
+
+GitHub’s answer couldn’t be read. Look in My Work before you post again: the issue may be there.
+Не удалось прочитать ответ GitHub. Загляните в «Мою работу», прежде чем публиковать снова: возможно, Issue уже там.
+
+GitHub didn’t take the sign-in: it may have expired
+GitHub не принял вход: возможно, он истёк
+
+GitHub answered {}: {}
+GitHub ответил {}: {}
+
+Changes Asked
+Нужны правки
+
+Needs Info
+Нужны сведения
+
+Draft
+Черновик
+
+Triaging
+На разборе
+
+Accepted
+Принято
+
+In Progress
+В работе
+
+Reviewing
+На проверке
+
+Integrating
+Вливается
+
+On Main
+В main
+
+Merged
+Влито
+
+Released
+Выпущено
+
+Declined
+Отклонено
+
+Closed
+Закрыто
+
+Olo’s Terminal isn’t installed.
+Terminal от Olo не установлен.
+
+Rex isn’t installed on this computer.
+Rex не установлен на этом компьютере.
+
+Olo Rex Client isn’t installed.
+Olo Rex Client не установлен.
+
+Olo Agent Armada isn’t installed.
+Olo Agent Armada не установлена.
+
+Armada isn’t running on this computer. Set up this computer as a host in Olo Agent Armada first.
+Armada не запущена на этом компьютере. Сначала настройте этот компьютер как хост в Olo Agent Armada.

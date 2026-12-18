@@ -35502,3 +35502,237 @@ Backup couldn’t read your passwords and sign-ins. {}
 
 {}: couldn’t be saved. {} Import the backup again once the login keyring is ready.
 {}：无法保存。{} 请在登录密钥环准备就绪后再次导入该备份。
+
+Contribute
+Contribute
+
+Branch
+分支
+
+Full text
+全文
+
+Report
+报告
+
+My Work
+我的工作
+
+Post Issue…
+发布议题…
+
+Work on It…
+着手处理…
+
+Open on GitHub
+在 GitHub 上打开
+
+Continue Agent
+继续智能体
+
+Remove from List
+从列表中移除
+
+Sign In to GitHub…
+登录 GitHub…
+
+What went wrong, or what would you like Olo to do?
+出了什么问题，或者您希望 Olo 做什么？
+
+Already on GitHub. Is it one of these?
+GitHub 上已有。是其中之一吗？
+
+Crash report:
+崩溃报告：
+
+Include the versions of Olo, the system and the kernel
+附上 Olo、系统和内核的版本
+
+Posted as #{}
+已发布为 #{}
+
+Copy of Olo:
+Olo 副本：
+
+Branch:
+分支：
+
+Agent:
+智能体：
+
+Run in:
+运行位置：
+
+Install Claude Code, Codex or pi first
+请先安装 Claude Code、Codex 或 pi
+
+The agent is told this. Change anything you like.
+智能体会收到以下内容。您可以随意修改。
+
+Clone {} first, or choose the folder it is in.
+请先克隆 {}，或选择它所在的文件夹。
+
+Start Agent
+启动智能体
+
+Anyone can read an issue on {}. Take out anything private.
+任何人都能阅读 {} 上的议题。请删去私人内容。
+
+Olo isn’t signed in to GitHub, so your browser opens with this filled in for {}. Anyone can read it once you submit it there.
+Olo 未登录 GitHub，因此浏览器会打开并为 {} 填好这些内容。您在那里提交后，任何人都能阅读。
+
+This will be public
+这将会公开
+
+Posting…
+正在发布…
+
+Post Issue
+发布议题
+
+Your Work Couldn’t Be Read
+无法读取您的工作
+
+Asking GitHub…
+正在询问 GitHub…
+
+No.
+编号
+
+Agent Running
+智能体运行中
+
+Agent Stopped
+智能体已停止
+
+Pull Request
+拉取请求
+
+Issue
+议题
+
+Choose Your Copy of Olo
+选择您的 Olo 副本
+
+That folder isn’t a clone of {}.
+该文件夹不是 {} 的克隆。
+
+The report is too long to hand to the browser, so it was copied. Paste it into GitHub’s page.
+报告太长，无法交给浏览器，因此已复制。请粘贴到 GitHub 的页面中。
+
+{} is gone.
+{} 已不存在。
+
+{} isn’t installed.
+{} 未安装。
+
+“{}” can’t be a branch’s name. Use letters, digits and dashes.
+“{}”不能用作分支名称。请使用字母、数字和连字符。
+
+There is a branch called {} already. Choose another name.
+已有名为 {} 的分支。请选择其他名称。
+
+{} is there already. Choose another name.
+{} 已存在。请选择其他名称。
+
+Can’t make {}: {}
+无法创建 {}：{}
+
+Terminal didn’t start: {}
+Terminal 未启动：{}
+
+Rex didn’t start the agent: {}
+Rex 未启动智能体：{}
+
+Rex didn’t say where the agent is: {}
+Rex 未说明智能体在哪里：{}
+
+Armada didn’t answer: {}
+Armada 没有应答：{}
+
+Armada refused: {}
+Armada 拒绝了：{}
+
+Armada’s answer couldn’t be read.
+无法读取 Armada 的应答。
+
+Armada has an agent called {} already. Choose another name.
+Armada 已有名为 {} 的智能体。请选择其他名称。
+
+Armada has no agent called {} any more.
+Armada 中已没有名为 {} 的智能体。
+
+{} isn’t an https address
+{} 不是 https 地址
+
+GitHub couldn’t be reached: {}
+无法连接 GitHub：{}
+
+Olo isn’t signed in to GitHub
+Olo 未登录 GitHub
+
+No answer from GitHub ({}). Look in My Work before you post again: the issue may be there.
+GitHub 没有应答（{}）。再次发布前请查看“我的工作”：议题可能已经在那里。
+
+GitHub’s answer couldn’t be read. Look in My Work before you post again: the issue may be there.
+无法读取 GitHub 的应答。再次发布前请查看“我的工作”：议题可能已经在那里。
+
+GitHub didn’t take the sign-in: it may have expired
+GitHub 未接受登录：可能已过期
+
+GitHub answered {}: {}
+GitHub 应答 {}：{}
+
+Changes Asked
+要求修改
+
+Needs Info
+需要信息
+
+Draft
+草稿
+
+Triaging
+分类中
+
+Accepted
+已接受
+
+In Progress
+进行中
+
+Reviewing
+审查中
+
+Integrating
+整合中
+
+On Main
+已入 main
+
+Merged
+已合并
+
+Released
+已发行
+
+Declined
+已谢绝
+
+Closed
+已关闭
+
+Olo’s Terminal isn’t installed.
+未安装 Olo 的 Terminal。
+
+Rex isn’t installed on this computer.
+此电脑上未安装 Rex。
+
+Olo Rex Client isn’t installed.
+未安装 Olo Rex Client。
+
+Olo Agent Armada isn’t installed.
+未安装 Olo Agent Armada。
+
+Armada isn’t running on this computer. Set up this computer as a host in Olo Agent Armada first.
+Armada 未在此电脑上运行。请先在 Olo Agent Armada 中将此电脑设置为主机。

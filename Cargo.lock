@@ -7921,6 +7921,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "olo-contribute"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "git2",
+ "libc",
+ "olo-crash",
+ "olo-kit",
+ "olo-kit-base",
+ "olo-net",
+ "olo-pqc",
+ "olo-rex-client",
+ "olo-system",
+ "olo-xdg",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "ureq",
+]
+
+[[package]]
 name = "olo-crash"
 version = "0.1.0"
 dependencies = [

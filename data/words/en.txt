@@ -11832,3 +11832,81 @@ There is no login keyring.
 The login keyring reported an error.
 Backup couldn’t read your passwords and sign-ins. {}
 {}: couldn’t be saved. {} Import the backup again once the login keyring is ready.
+Contribute
+Branch
+Full text
+Report
+My Work
+Post Issue…
+Work on It…
+Open on GitHub
+Continue Agent
+Remove from List
+Sign In to GitHub…
+What went wrong, or what would you like Olo to do?
+Already on GitHub. Is it one of these?
+Crash report:
+Include the versions of Olo, the system and the kernel
+Posted as #{}
+Copy of Olo:
+Branch:
+Agent:
+Run in:
+Install Claude Code, Codex or pi first
+The agent is told this. Change anything you like.
+Clone {} first, or choose the folder it is in.
+Start Agent
+Anyone can read an issue on {}. Take out anything private.
+Olo isn’t signed in to GitHub, so your browser opens with this filled in for {}. Anyone can read it once you submit it there.
+This will be public
+Posting…
+Post Issue
+Your Work Couldn’t Be Read
+Asking GitHub…
+No.
+Agent Running
+Agent Stopped
+Pull Request
+Issue
+Choose Your Copy of Olo
+That folder isn’t a clone of {}.
+The report is too long to hand to the browser, so it was copied. Paste it into GitHub’s page.
+{} is gone.
+{} isn’t installed.
+“{}” can’t be a branch’s name. Use letters, digits and dashes.
+There is a branch called {} already. Choose another name.
+{} is there already. Choose another name.
+Can’t make {}: {}
+Terminal didn’t start: {}
+Rex didn’t start the agent: {}
+Rex didn’t say where the agent is: {}
+Armada didn’t answer: {}
+Armada refused: {}
+Armada’s answer couldn’t be read.
+Armada has an agent called {} already. Choose another name.
+Armada has no agent called {} any more.
+{} isn’t an https address
+GitHub couldn’t be reached: {}
+Olo isn’t signed in to GitHub
+No answer from GitHub ({}). Look in My Work before you post again: the issue may be there.
+GitHub’s answer couldn’t be read. Look in My Work before you post again: the issue may be there.
+GitHub didn’t take the sign-in: it may have expired
+GitHub answered {}: {}
+Changes Asked
+Needs Info
+Draft
+Triaging
+Accepted
+In Progress
+Reviewing
+Integrating
+On Main
+Merged
+Released
+Declined
+Closed
+Olo’s Terminal isn’t installed.
+Rex isn’t installed on this computer.
+Olo Rex Client isn’t installed.
+Olo Agent Armada isn’t installed.
+Armada isn’t running on this computer. Set up this computer as a host in Olo Agent Armada first.

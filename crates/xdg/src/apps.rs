@@ -34,6 +34,8 @@ pub const OUR_APPS: &[(&str, &str, &str)] = &[
     ("olo-camera", "Camera", "camera"),
     ("olo-todo", "To-Do", "todo"),
     ("olo-mail", "Mail", "mail"),
+    // (GitHub's icon until it has one of its own.)
+    ("olo-contribute", "Contribute", "github"),
 ];
 
 /// Our apps made for the systems whose packages they keep: OS Updates

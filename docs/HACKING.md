@@ -19009,6 +19009,52 @@ recording's bubble does.
   (`apps/camera/tests/watch`), and on `olo-camera`'s own output, with a
   75-second hang guard and no sleeps.
 
+## Contribute (apps/contribute, `olo-contribute`)
+
+Contribute takes a bug report or a request for Olo in your own words. It
+posts it to GitHub as an issue, or gives it to a coding agent on this
+computer. My Work then shows those agents beside your issues and pull
+requests.
+
+- **The report.** There is one box and no choice between a bug and a
+  feature: the maintainers decide that. `report::title` makes the issue's
+  title from the first sentence, and you can change it before it is
+  posted. Issues like it are listed as you type. A crash report kept on
+  this computer can go with it, with your home folder's path taken out.
+  Both ways on show the whole text first. Post Issue uses the GitHub
+  account in Preferences ▸ Integrations. With no account, the browser
+  opens GitHub's own page filled in.
+- **Work on It.** `work::begin` makes a branch and a worktree from the
+  newest `main` of `benmyles/olo` your clone has fetched, in the folder
+  set in Preferences ▸ Terminal, and starts Claude Code, Codex or pi
+  there. The clone is the worktree the app runs from, or one it finds in
+  your home folder, or the one you choose. If no agent starts, the
+  worktree and the branch are removed.
+- **Where the agent runs.** Rex is the default when it is installed,
+  since a session goes on with its window closed. Terminal and Armada are
+  the others. Terminal and Rex run the agent through `olo-contribute
+  --run-agent PROGRAM ARGS…`, which puts your shell in the agent's place
+  when it ends, so that `claude -c` works there. It isn't a shell script
+  because bash ends with a program that Ctrl+C ended. Rex's `interactive`
+  option isn't used: with brush as the login shell the session ended at
+  once ("failed to source file: +m").
+- **Back to an agent.** Open Agent, or a double click, shows the very tab
+  or pane the agent runs in, also when you started it there yourself.
+  `work::processes` finds it by its folder, and `work::spot` reads its
+  environment: in Terminal `OLO_SHELL_ID` (`olo-terminal --show-shell`),
+  in Rex `REX_BLOCK` (`olo-rex --focus-block`). `TERM_PROGRAM` decides
+  between them, because a Rex server started from Terminal passes on that
+  tab's `OLO_SHELL_ID`. A Rex pane isn't told its session, so Contribute
+  asks the server which session has the block. Armada is asked with
+  `olo-armada --show-agent PROJECT ID`. An agent that has ended is
+  started again in its folder to go on with its last conversation.
+- **At rest.** Nothing is polled. GitHub and /proc are read when My Work
+  opens, when the window comes to the front and on Refresh.
+- **For agents and tests.** `olo-contribute --list` prints your issues
+  and pull requests as JSON. `OLO_CONTRIBUTE_DEMO=1` shows samples and
+  sends nothing, `OLO_GITHUB_API` names another server and
+  `OLO_CONTRIBUTE_REPO` another repository.
+
 ## Screen sharing (apps/portal, app_server capture.rs)
 
 Apps never capture the screen themselves on Wayland: Chrome, Slack,

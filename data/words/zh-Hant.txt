@@ -35502,3 +35502,237 @@ Backup couldn’t read your passwords and sign-ins. {}
 
 {}: couldn’t be saved. {} Import the backup again once the login keyring is ready.
 {}：無法儲存。{} 請在登入鑰匙圈準備就緒後再次匯入該備份。
+
+Contribute
+Contribute
+
+Branch
+分支
+
+Full text
+全文
+
+Report
+回報
+
+My Work
+我的工作
+
+Post Issue…
+發佈議題…
+
+Work on It…
+著手處理…
+
+Open on GitHub
+在 GitHub 上開啟
+
+Continue Agent
+繼續代理程式
+
+Remove from List
+從列表中移除
+
+Sign In to GitHub…
+登入 GitHub…
+
+What went wrong, or what would you like Olo to do?
+出了什麼問題，或者您希望 Olo 做什麼？
+
+Already on GitHub. Is it one of these?
+GitHub 上已有。是其中之一嗎？
+
+Crash report:
+當機報告：
+
+Include the versions of Olo, the system and the kernel
+附上 Olo、系統和核心的版本
+
+Posted as #{}
+已發佈為 #{}
+
+Copy of Olo:
+Olo 副本：
+
+Branch:
+分支：
+
+Agent:
+代理程式：
+
+Run in:
+執行位置：
+
+Install Claude Code, Codex or pi first
+請先安裝 Claude Code、Codex 或 pi
+
+The agent is told this. Change anything you like.
+代理程式會收到以下內容。您可以隨意修改。
+
+Clone {} first, or choose the folder it is in.
+請先複製（clone）{}，或選擇它所在的檔案夾。
+
+Start Agent
+啟動代理程式
+
+Anyone can read an issue on {}. Take out anything private.
+任何人都能閱讀 {} 上的議題。請刪去私人內容。
+
+Olo isn’t signed in to GitHub, so your browser opens with this filled in for {}. Anyone can read it once you submit it there.
+Olo 未登入 GitHub，因此瀏覽器會開啟並為 {} 填好這些內容。您在那裡送出後，任何人都能閱讀。
+
+This will be public
+這將會公開
+
+Posting…
+正在發佈…
+
+Post Issue
+發佈議題
+
+Your Work Couldn’t Be Read
+無法讀取您的工作
+
+Asking GitHub…
+正在詢問 GitHub…
+
+No.
+編號
+
+Agent Running
+代理程式執行中
+
+Agent Stopped
+代理程式已停止
+
+Pull Request
+合併請求
+
+Issue
+議題
+
+Choose Your Copy of Olo
+選擇您的 Olo 副本
+
+That folder isn’t a clone of {}.
+該檔案夾不是 {} 的複製（clone）。
+
+The report is too long to hand to the browser, so it was copied. Paste it into GitHub’s page.
+回報內容太長，無法交給瀏覽器，因此已拷貝。請貼到 GitHub 的頁面中。
+
+{} is gone.
+{} 已不存在。
+
+{} isn’t installed.
+{} 未安裝。
+
+“{}” can’t be a branch’s name. Use letters, digits and dashes.
+「{}」不能用作分支名稱。請使用字母、數字和連字號。
+
+There is a branch called {} already. Choose another name.
+已有名為 {} 的分支。請選擇其他名稱。
+
+{} is there already. Choose another name.
+{} 已存在。請選擇其他名稱。
+
+Can’t make {}: {}
+無法建立 {}：{}
+
+Terminal didn’t start: {}
+Terminal 未啟動：{}
+
+Rex didn’t start the agent: {}
+Rex 未啟動代理程式：{}
+
+Rex didn’t say where the agent is: {}
+Rex 未說明代理程式在哪裡：{}
+
+Armada didn’t answer: {}
+Armada 沒有回應：{}
+
+Armada refused: {}
+Armada 拒絕了：{}
+
+Armada’s answer couldn’t be read.
+無法讀取 Armada 的回應。
+
+Armada has an agent called {} already. Choose another name.
+Armada 已有名為 {} 的代理程式。請選擇其他名稱。
+
+Armada has no agent called {} any more.
+Armada 中已沒有名為 {} 的代理程式。
+
+{} isn’t an https address
+{} 不是 https 位址
+
+GitHub couldn’t be reached: {}
+無法連線到 GitHub：{}
+
+Olo isn’t signed in to GitHub
+Olo 未登入 GitHub
+
+No answer from GitHub ({}). Look in My Work before you post again: the issue may be there.
+GitHub 沒有回應（{}）。再次發佈前請查看「我的工作」：議題可能已經在那裡。
+
+GitHub’s answer couldn’t be read. Look in My Work before you post again: the issue may be there.
+無法讀取 GitHub 的回應。再次發佈前請查看「我的工作」：議題可能已經在那裡。
+
+GitHub didn’t take the sign-in: it may have expired
+GitHub 未接受登入：可能已過期
+
+GitHub answered {}: {}
+GitHub 回應 {}：{}
+
+Changes Asked
+要求修改
+
+Needs Info
+需要資訊
+
+Draft
+草稿
+
+Triaging
+分類中
+
+Accepted
+已接受
+
+In Progress
+進行中
+
+Reviewing
+審查中
+
+Integrating
+整合中
+
+On Main
+已入 main
+
+Merged
+已合併
+
+Released
+已發行
+
+Declined
+已婉拒
+
+Closed
+已關閉
+
+Olo’s Terminal isn’t installed.
+未安裝 Olo 的 Terminal。
+
+Rex isn’t installed on this computer.
+此電腦上未安裝 Rex。
+
+Olo Rex Client isn’t installed.
+未安裝 Olo Rex Client。
+
+Olo Agent Armada isn’t installed.
+未安裝 Olo Agent Armada。
+
+Armada isn’t running on this computer. Set up this computer as a host in Olo Agent Armada first.
+Armada 未在此電腦上執行。請先在 Olo Agent Armada 中將此電腦設定為主機。
