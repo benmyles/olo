@@ -4,6 +4,14 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 (images are stored with Git LFS; run `git lfs pull` after cloning).
 `tools/journal_html.py` builds the whole of it as one page to share.
 
+## 2026-12-19
+
+### Browser's suggestions are a short list with Search in it
+
+*00:29* — The list under the address field is now as tall as what is in it, and Search is its last row. Command+Return, or Ctrl+Return with Windows keys, searches from any row. The Search button used to sit below a large empty list.
+
+![Browser's suggestions are a short list with Search in it](2026-12-19/002938-browser-s-suggestions-are-a-short-list-with-sear.png)
+
 ## 2026-12-18
 
 ### Browser searches with Kagi and your own engines

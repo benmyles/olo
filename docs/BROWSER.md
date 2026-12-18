@@ -86,10 +86,16 @@ stops before the first window closes.
 
 ## Search providers
 
-The Search button sends the words in the address field to the provider
-chosen in Preferences > Browser > General. DuckDuckGo, Google, Bing,
-Brave Search and Kagi come with Browser. Kagi needs you to be signed in
-to kagi.com in the same profile. Private windows have no saved sign-in.
+Search is the last row of the list under the address field. It sends the
+words in the field to the provider chosen in Preferences > Browser >
+General. DuckDuckGo, Google, Bing, Brave Search and Kagi come with
+Browser. Click the row, or select it with the arrow keys and press
+Return. Cmd+Return with Mac keys, Ctrl+Return with Windows keys and
+Alt+Return with BeOS keys search from any row. Browser never selects
+Search by itself, so Return on words that match nothing sends nothing.
+
+Kagi needs you to be signed in to kagi.com in the same profile. Private
+windows have no saved sign-in.
 
 To use another site, click **Add** under Your Search Engines, then type
 a name and an address with `%s` where the search words go, such as
