@@ -5,6 +5,7 @@ use crate::{
     test_panels::{Rig, isolated},
 };
 use olo_protocol::SyntheticEvent as Input;
+use std::time::{Duration, Instant};
 
 const COMMAND: u32 = 125;
 const TAB: u32 = 15;
@@ -114,5 +115,76 @@ fn lifting_a_paused_swipe_after_down_keeps_the_chosen_app() {
         assert_eq!(rig.state.showing(&panel), 0, "lifting after Down switched workspace");
         key(&mut rig, COMMAND, false);
         assert_eq!(rig.state.overview_info().app.as_deref(), Some(BLUE));
+    });
+}
+
+/// A tick that isn't put off for coming soon after the last, so every
+/// window used is noted.
+fn settle(rig: &mut Rig) {
+    rig.state.last_tick = None;
+    rig.state.tick();
+}
+
+#[test]
+fn switching_an_apps_windows_follows_its_tabs() {
+    isolated("input_handler::twitch_input_tests::switching_an_apps_windows_follows_its_tabs", || {
+        const GRAVE: u32 = 41;
+        const SHIFT: u32 = 42;
+        let mut rig = Rig::start();
+        let mut clients = Vec::new();
+        let mut windows = Vec::new();
+        // All on the first panel: three tabs and a window on its own.
+        for n in [0, 2, 4, 6] {
+            let mut client = Window::framed(&mut rig, n);
+            let w = rig.state.all_windows().into_iter().find(|w| w.app_id() == format!("olo.test.touch-{n}")).unwrap();
+            client.app_id(&mut rig, "org.example.tabs");
+            clients.push(client);
+            windows.push(w);
+        }
+        let [a, b, c, alone] = <[WindowElement; 4]>::try_from(windows).unwrap();
+        *alone.meta().grouping.borrow_mut() = crate::shell::groups::Grouping::Alone;
+        settle(&mut rig);
+        assert!(rig.state.move_tab(&c, 0), "the windows didn't group");
+        // The tabs read c, a, b. They were used in another order.
+        for w in [&alone, &a, &b, &c] {
+            rig.state.restore(w);
+            settle(&mut rig);
+        }
+        let press = |rig: &mut Rig, n: usize, back: bool| {
+            key(rig, COMMAND, true);
+            if back {
+                key(rig, SHIFT, true);
+            }
+            for _ in 0..n {
+                tap(rig, GRAVE);
+            }
+            if back {
+                key(rig, SHIFT, false);
+            }
+            key(rig, COMMAND, false);
+            settle(rig);
+            rig.state.focused_window().unwrap().id()
+        };
+        // Nothing turns the event loop between a quick press and its
+        // release, so the wait for a held key can't end.
+        assert_eq!(press(&mut rig, 1, false), b.id(), "a quick press goes to the tab used last");
+        assert_eq!(press(&mut rig, 1, false), c.id(), "another goes back");
+
+        key(&mut rig, COMMAND, true);
+        tap(&mut rig, GRAVE);
+        let deadline = Instant::now() + Duration::from_secs(75);
+        while rig.state.focused_window().as_ref() == Some(&c) {
+            rig.step();
+            assert!(Instant::now() < deadline, "hit the hang guard waiting for the held key to choose a tab");
+        }
+        key(&mut rig, COMMAND, false);
+        settle(&mut rig);
+        assert_eq!(rig.state.focused_window().as_ref(), Some(&a), "held, it goes to the tab on the right");
+
+        assert_eq!(press(&mut rig, 2, false), alone.id(), "the window on its own comes after the last tab");
+        assert_eq!(press(&mut rig, 1, false), a.id(), "a quick press goes back to the tab that was showing");
+        assert_eq!(press(&mut rig, 1, false), alone.id());
+        assert_eq!(press(&mut rig, 3, false), b.id(), "the group comes in the order of its tabs");
+        assert_eq!(press(&mut rig, 1, true), a.id(), "Shift goes to the tab on the left");
     });
 }

@@ -18,7 +18,11 @@ use smithay::{
     desktop::layer_map_for_output,
     desktop::space::SpaceElement,
     output::{Output, Scale},
-    reexports::{wayland_protocols::xdg::shell::server::xdg_toplevel, wayland_server::Resource},
+    reexports::{
+        calloop::timer::{TimeoutAction, Timer},
+        wayland_protocols::xdg::shell::server::xdg_toplevel,
+        wayland_server::Resource,
+    },
     utils::{IsAlive, Logical, Point, Rectangle, Size},
     wayland::seat::WaylandFocus,
 };
@@ -26,7 +30,10 @@ use tracing::{info, warn};
 
 use crate::{
     power::is_internal,
-    shell::{WindowElement, fixup_positions},
+    shell::{
+        WindowElement, fixup_positions,
+        groups::{GroupKey, in_tab_order},
+    },
     state::{AnvilState, Backend},
     theme,
 };
@@ -394,6 +401,10 @@ impl WindowElement {
     }
 }
 
+/// ⌘\` let go of within this goes to the window used last; held longer, it
+/// goes on in the order of the tabs.
+const FLICK: std::time::Duration = std::time::Duration::from_millis(200);
+
 /// Twitcher's state while ⌘ is held: the candidates as they stood when
 /// switching began, a row per workspace (front first), and which one is
 /// chosen.
@@ -410,11 +421,16 @@ pub struct Twitch {
     displays: Vec<crate::twitcher::Display>,
     on: HashMap<u64, usize>,
     /// Tab's order: every cell (row, index), the most recently used
-    /// first, so ⌘Tab goes back and forth between the last two apps
-    /// wherever they are, and ⌥Tab between the last two here.
+    /// first (for ⌘\`, a group's tabs together in their order), so ⌘Tab
+    /// goes back and forth between the last two apps wherever they are,
+    /// and ⌥Tab between the last two here.
     order: Vec<(usize, usize)>,
     pub row: usize,
     pub index: usize,
+    /// ⌘\` was pressed once and may be let go of at once (`FLICK`): the
+    /// cell of the window used last, which that goes to. Nothing is
+    /// previewed meanwhile, so the next tab doesn't flash past.
+    flick: Option<(usize, usize)>,
     /// Where switching began, for Esc: each display's workspace showing.
     home: Vec<(Output, u32)>,
     focus: Option<WindowElement>,
@@ -426,9 +442,10 @@ pub struct Twitch {
     unhidden: Option<WindowElement>,
 }
 
-/// Twitcher's candidates: its rows, the displays it groups them by and
-/// each window's display (`Twitch`'s fields of the same names).
-type TwitchRows = (Vec<(u32, Vec<u64>)>, Vec<crate::twitcher::Display>, HashMap<u64, usize>);
+/// Twitcher's candidates: its rows, the displays it groups them by, each
+/// window's display (`Twitch`'s fields of the same names) and how recently
+/// each window was used (`recency`; for ⌘\`, its group).
+type TwitchRows = (Vec<(u32, Vec<u64>)>, Vec<crate::twitcher::Display>, HashMap<u64, usize>, HashMap<u64, usize>);
 
 /// Windows not currently in the space: minimized, or on another workspace.
 /// Kept in stacking order (bottom first).
@@ -2041,7 +2058,8 @@ impl<B: Backend + 'static> AnvilState<B> {
     /// Twitcher's rows: for each workspace number with any (`all`, else
     /// just those showing), its apps (one window each, the one used
     /// last) or, for ⌘\`, the focused app's windows, the most recently
-    /// used first.
+    /// used first, those grouped together in the order of their tabs
+    /// (`tabs_together`).
     /// Grouped by display
     /// (`twitch_displays`), each display's come together, in display
     /// order, and an app is there once for each display it has windows on;
@@ -2055,7 +2073,7 @@ impl<B: Backend + 'static> AnvilState<B> {
         };
         let count = self.settings.workspace_count.max(1);
         let showing: Vec<WindowElement> = if all { Vec::new() } else { self.workspace_windows() };
-        let (mut rows, mut on) = (Vec::new(), HashMap::new());
+        let (mut rows, mut on, mut used_at) = (Vec::new(), HashMap::new(), HashMap::new());
         for ws in 0..count {
             let windows: Vec<WindowElement> = if all { self.windows_on_workspace(ws) } else { showing.iter().filter(|w| self.workspace_of(w) == ws).cloned().collect() };
             let mut windows: Vec<(usize, WindowElement)> = windows.into_iter().map(|w| (column(&w), w)).collect();
@@ -2063,14 +2081,20 @@ impl<B: Backend + 'static> AnvilState<B> {
             // kept over everything, so it came first among them where none
             // had been used yet, and ⌘Tab gave it the keyboard.)
             windows.sort_by_key(|(c, w)| (*c, w.meta().pip.get(), self.recency(w.id())));
+            let windows = if apps {
+                windows.into_iter().map(|(c, w)| (c, self.recency(w.id()), w)).collect()
+            } else {
+                windows.retain(|(_, w)| Some(w.app_id()) == app);
+                self.tabs_together(windows)
+            };
             let mut seen = Vec::new();
             let mut ids = Vec::new();
-            for (c, w) in windows {
+            for (c, used, w) in windows {
                 let a = w.app_id();
-                let wanted = if apps { !seen.contains(&(c, a.clone())) } else { Some(&a) == app.as_ref() };
-                if wanted {
+                if !apps || !seen.contains(&(c, a.clone())) {
                     seen.push((c, a));
                     on.insert(w.id(), c);
+                    used_at.insert(w.id(), used);
                     ids.push(w.id());
                 }
             }
@@ -2084,26 +2108,50 @@ impl<B: Backend + 'static> AnvilState<B> {
             *c = used.iter().position(|u| u == c).unwrap_or(0);
         }
         let displays = used.iter().map(|&d| crate::twitcher::Display { output: displays[d].0.name(), name: displays[d].1.clone() }).collect();
-        (rows, displays, on)
+        (rows, displays, on, used_at)
+    }
+
+    /// One workspace's `windows` for ⌘\`, each with its display's column
+    /// and the most recently used first: a group's come together where its
+    /// most recently used one was, in the order of their tabs, all with
+    /// that one's `recency`. (By use alone, ⌘\` jumped about the tab bar.)
+    fn tabs_together(&self, windows: Vec<(usize, WindowElement)>) -> Vec<(usize, usize, WindowElement)> {
+        let mut runs: Vec<(usize, Option<GroupKey>, Vec<WindowElement>)> = Vec::new();
+        for (c, w) in windows {
+            // (A minimized window has no tab.)
+            let key = (self.groupable(&w) && !w.meta().minimized.get()).then(|| self.group_key(&w)).flatten();
+            match runs.iter_mut().find(|(d, k, _)| key.is_some() && *d == c && *k == key) {
+                Some((_, _, run)) => run.push(w),
+                None => runs.push((c, key, vec![w])),
+            }
+        }
+        runs.into_iter()
+            .flat_map(|(c, _, run)| {
+                let used = self.recency(run[0].id());
+                in_tab_order(&run).into_iter().map(move |w| (c, used, w))
+            })
+            .collect()
     }
 
     /// ⌘Tab (`apps` and `all`) or ⌥Tab (`apps`, this workspace's), or
     /// ⌘\` (`all`): bring the next app, or the focused app's next window,
     /// to the front, on whichever workspace it is, the most recently used
-    /// first. The order is fixed while the key is held, so repeated
-    /// presses walk it; the arrows move about the rows (`twitch_move`).
+    /// first (⌘\` goes along a group's tabs, `tabs_together`). The order is
+    /// fixed while the key is held, so repeated presses walk it; the
+    /// arrows move about the rows (`twitch_move`). A quick ⌘\` goes to the
+    /// window used last instead (`Twitch::flick`).
     pub fn twitch_step(&mut self, apps: bool, all: bool, back: bool) {
         if self.twitch.as_ref().is_none_or(|t| (t.apps, t.all) != (apps, all)) {
             crate::twitcher::recheck();
-            let (rows, displays, on) = self.twitch_rows(apps, all);
+            let (rows, displays, on, used_at) = self.twitch_rows(apps, all);
             let mut order: Vec<(usize, usize)> = rows.iter().enumerate().flat_map(|(r, row)| (0..row.1.len()).map(move |i| (r, i))).collect();
             if order.len() < 2 {
                 return;
             }
-            order.sort_by_key(|&(r, i)| self.recency(rows[r].1[i]));
+            order.sort_by_key(|&(r, i)| used_at[&rows[r].1[i]]);
             // Start on the focused window's cell, so the first press moves
-            // to the one used before it; with none, on the last, so it
-            // moves to the first.
+            // to the one used before it (for ⌘\` in a group, the next tab);
+            // with none, on the last, so it moves to the first.
             let focus = self.focused_window().or_else(|| self.focused_bundle());
             let focused = focus.as_ref().map(|w| (w.id(), w.app_id()));
             let start = order
@@ -2124,8 +2172,38 @@ impl<B: Backend + 'static> AnvilState<B> {
             // It would go with the keyboard, but a choice that is a tab
             // of a group leaves the keyboard where it is.)
             self.snap_put_away();
-            self.twitch = Some(Twitch { apps, all, rows, displays, on, order, row, index, home, focus, stacks, unhidden: None });
+            // Only where the window used last isn't the next one anyway.
+            let last = order.iter().copied().filter(|&c| c != (row, index)).min_by_key(|&(r, i)| self.recency(rows[r].1[i]));
+            let flick = last.filter(|&(r, i)| !apps && !back && self.recency(rows[r].1[i]) != usize::MAX && order[(start + 1) % order.len()] != (r, i));
+            self.twitch = Some(Twitch { apps, all, rows, displays, on, order, row, index, flick, home, focus, stacks, unhidden: None });
+            if flick.is_some() {
+                self.twitch_turn += 1;
+                let turn = self.twitch_turn;
+                let timer = Timer::from_duration(FLICK);
+                let waiting = self.handle.insert_source(timer, move |_, _, state| {
+                    if state.twitch_turn == turn {
+                        state.twitch_held();
+                    }
+                    TimeoutAction::Drop
+                });
+                if waiting.is_ok() {
+                    return;
+                }
+            }
         }
+        self.twitch_held();
+        self.twitch_next(back);
+    }
+
+    /// The first ⌘\` is no quick one (held, or another key came): it goes
+    /// to the next tab after all.
+    fn twitch_held(&mut self) {
+        if self.twitch.as_mut().is_some_and(|t| t.flick.take().is_some()) {
+            self.twitch_next(false);
+        }
+    }
+
+    fn twitch_next(&mut self, back: bool) {
         let Some(t) = self.twitch.as_mut() else { return };
         let n = t.order.len();
         let at = t.order.iter().position(|&c| c == (t.row, t.index)).unwrap_or(0);
@@ -2137,6 +2215,7 @@ impl<B: Backend + 'static> AnvilState<B> {
     /// preferring a window on the same display. Down on the bottom
     /// row opens App Overview only when switching between apps.
     pub fn twitch_move(&mut self, dx: i32, dy: i32) {
+        self.twitch_held();
         let Some(t) = self.twitch.as_mut() else { return };
         if dy != 0 {
             let row = (t.row as i32 + dy).clamp(0, t.rows.len() as i32 - 1) as usize;
@@ -2162,7 +2241,7 @@ impl<B: Backend + 'static> AnvilState<B> {
     pub fn twitch_pick(&mut self, c: char) {
         let Some((row, index)) = self.twitcher_entries().and_then(|s| s.find(c)) else { return };
         if let Some(t) = self.twitch.as_mut() {
-            (t.row, t.index) = (row, index);
+            (t.row, t.index, t.flick) = (row, index, None);
         }
         self.twitch_show();
         self.twitch_done();
@@ -2285,6 +2364,7 @@ impl<B: Backend + 'static> AnvilState<B> {
         let Some(t) = self.twitch.as_mut() else { return };
         if (t.row, t.index) != cell {
             (t.row, t.index) = cell;
+            t.flick = None;
             self.twitch_show();
         }
     }
@@ -2301,6 +2381,7 @@ impl<B: Backend + 'static> AnvilState<B> {
         let Some(cell) = self.twitch.as_ref().and_then(|_| self.twitch_cell_at(self.pointer.current_location())) else { return false };
         if let Some(t) = self.twitch.as_mut() {
             (t.row, t.index) = cell;
+            t.flick = None;
         }
         self.twitch_show();
         self.twitch_done();
@@ -2309,8 +2390,15 @@ impl<B: Backend + 'static> AnvilState<B> {
     }
 
     /// ⌘ released: the chosen window stays in front, the rest where they
-    /// were (`twitch_step` put each back as it passed it).
+    /// were (`twitch_step` put each back as it passed it). A quick ⌘\`
+    /// brings the window used last.
     pub fn twitch_done(&mut self) {
+        if let Some(t) = self.twitch.as_mut()
+            && let Some(last) = t.flick.take()
+        {
+            (t.row, t.index) = last;
+            self.twitch_show();
+        }
         if let Some(t) = self.twitch.take()
             && let Some(&id) = t.rows.get(t.row).and_then(|(_, ids)| ids.get(t.index))
             && self.bundles.of(id).is_some()
