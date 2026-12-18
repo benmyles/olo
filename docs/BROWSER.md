@@ -84,6 +84,29 @@ source profile on its desktop. Close private windows and windows of
 other profiles before moving Browser. If any are open, the move
 stops before the first window closes.
 
+## Search providers
+
+The Search button sends the words in the address field to the provider
+chosen in Preferences > Browser > General. DuckDuckGo, Google, Bing,
+Brave Search and Kagi come with Browser. Kagi needs you to be signed in
+to kagi.com in the same profile. Private windows have no saved sign-in.
+
+To use another site, click **Add** under Your Search Engines, then type
+a name and an address with `%s` where the search words go, such as
+`http://localhost:8888/search?q=%s`. The address must start with
+`https://` or `http://`, and `%s` must come after the site's name.
+Browser escapes the words for a URL. The engine appears in **Search
+provider** once its address can be used. If you remove the engine in
+use, or break its address, Search returns to the last provider you
+chose from the first four. **Defaults** leaves your engines in the list.
+
+In `GetSettings`, `browser.search_engines` lists them as `id`, `name`
+and `address`. `browser.search_engine` is `kagi`, one of those ids or
+empty. Empty means `browser.search`, the only one of the three that
+older versions of Olo read. Keep that enum as it is: older versions
+reset every setting when they meet a value they don't know. Add a
+provider to `Provider` in `crates/protocol/src/browser.rs` instead.
+
 ## Dark pages
 
 On a dark desktop, Browser asks sites for their dark version. By

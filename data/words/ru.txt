@@ -32059,6 +32059,30 @@ Screen sharing
 Search provider
 Поисковая служба
 
+Add Search Engine
+Добавить поисковую систему
+
+Kagi
+Kagi
+
+No search engines added.
+Поисковые системы не добавлены.
+
+Remove Search Engine
+Удалить поисковую систему
+
+Start the address with https:// and type %s where the search words go.
+Начните адрес с https:// и введите %s там, где должны быть слова запроса.
+
+Type %s in the address where the search words go. The engine then appears in Search provider.
+Введите %s в адресе там, где должны быть слова запроса. После этого система появится в списке «Поисковая служба».
+
+Your Search Engines
+Ваши поисковые системы
+
+https://example.org/search?q=%s
+https://example.org/search?q=%s
+
 Search {} for “{}”
 Искать в {} запрос «{}»
 

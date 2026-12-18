@@ -4,11 +4,11 @@
 use crate::{AppEvent, Browser, app, next_id, prompt::Question};
 use olo_browser_engine::{Action, PageTheme};
 use olo_kit::{Cx, palette::ThemeMode, settings, theme};
-use olo_protocol::browser::{Blocks, BrowserSettings, Search};
+use olo_protocol::browser::{Blocks, BrowserSettings};
 use std::sync::{Arc, LazyLock, RwLock};
 
 struct Options {
-    browser: BrowserSettings,
+    browser: Arc<BrowserSettings>,
     dark: bool,
     ready: bool,
 }
@@ -17,13 +17,13 @@ static OPTIONS: LazyLock<RwLock<Options>> = LazyLock::new(|| {
     RwLock::new(Options {
         dark: theme::palette().is_dark(),
         ready: olo_protocol::socket_path().is_none(),
-        browser: BrowserSettings {
+        browser: Arc::new(BrowserSettings {
             accounts: false,
             save_logins: false,
             visits: false,
             blocks: Blocks { camera: true, microphone: true, display: true, clipboard: true, notifications: true, location: true },
             ..BrowserSettings::default()
-        },
+        }),
     })
 });
 
@@ -39,9 +39,9 @@ pub fn listen() {
             let dark = settings.appearance.effective_theme == ThemeMode::Dark;
             recolor |= current.dark != dark || current.browser.auto_dark != settings.browser.auto_dark;
             current.dark = dark;
-            current.browser.auto_dark = settings.browser.auto_dark;
-            changed = current.browser != settings.browser;
-            current.browser = settings.browser;
+            // A change of `auto_dark` alone is the recolour above.
+            changed = *current.browser != BrowserSettings { auto_dark: current.browser.auto_dark, ..settings.browser.clone() };
+            current.browser = Arc::new(settings.browser.clone());
         }
         drop(current);
         if recolor {
@@ -53,8 +53,8 @@ pub fn listen() {
     });
 }
 
-pub fn options() -> BrowserSettings {
-    OPTIONS.read().unwrap().browser
+pub fn options() -> Arc<BrowserSettings> {
+    OPTIONS.read().unwrap().browser.clone()
 }
 
 pub fn ready() -> bool {
@@ -71,15 +71,7 @@ pub fn page_theme(exceptions: Arc<Vec<String>>) -> PageTheme {
 }
 
 pub fn search_url(text: &str) -> String {
-    let base = match options().search {
-        Search::DuckDuckGo => "https://duckduckgo.com/",
-        Search::Google => "https://www.google.com/search",
-        Search::Bing => "https://www.bing.com/search",
-        Search::Brave => "https://search.brave.com/search",
-    };
-    let mut url = url::Url::parse(base).unwrap();
-    url.query_pairs_mut().append_pair("q", text);
-    url.into()
+    options().provider().url(text)
 }
 
 pub fn blocked(name: &str) -> bool {

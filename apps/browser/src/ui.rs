@@ -907,7 +907,7 @@ impl Browser {
                 }
                 let words = self.address.read(cx).text().trim();
                 if !words.is_empty() {
-                    let text = if narrow { tr("Search").to_owned() } else { olo_kit::tr!("Search {} for “{}”", crate::preferences::options().search.name(), words) };
+                    let text = if narrow { tr("Search").to_owned() } else { olo_kit::tr!("Search {} for “{}”", crate::preferences::options().provider().name(), words) };
                     footer = footer.child(button(cx, text, "search").max_width((width - 2. * m::WINDOW_INSET).max(80.)));
                     has_footer = true;
                 }

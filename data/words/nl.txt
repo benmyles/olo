@@ -31494,6 +31494,30 @@ Scherm delen
 Search provider
 Zoekmachine
 
+Add Search Engine
+Zoekmachine toevoegen
+
+Kagi
+Kagi
+
+No search engines added.
+Geen zoekmachines toegevoegd.
+
+Remove Search Engine
+Zoekmachine verwijderen
+
+Start the address with https:// and type %s where the search words go.
+Begin het adres met https:// en typ %s op de plek van de zoekwoorden.
+
+Type %s in the address where the search words go. The engine then appears in Search provider.
+Typ %s in het adres op de plek van de zoekwoorden. De zoekmachine verschijnt dan bij ‘Zoekmachine’.
+
+Your Search Engines
+Uw zoekmachines
+
+https://example.org/search?q=%s
+https://example.org/search?q=%s
+
 Search {} for “{}”
 Zoek met {} naar “{}”
 

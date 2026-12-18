@@ -10402,6 +10402,14 @@ Saved the PDF. Viewer couldn’t open it. {}
 Scan the code with your phone or touch your security key.
 Screen sharing
 Search provider
+Add Search Engine
+Kagi
+No search engines added.
+Remove Search Engine
+Start the address with https:// and type %s where the search words go.
+Type %s in the address where the search words go. The engine then appears in Search provider.
+Your Search Engines
+https://example.org/search?q=%s
 Search {} for “{}”
 Select a printer.
 Select an element in DOM.

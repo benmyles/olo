@@ -31499,6 +31499,30 @@ Compartilhamento de tela
 Search provider
 Provedor de pesquisa
 
+Add Search Engine
+Adicionar mecanismo de pesquisa
+
+Kagi
+Kagi
+
+No search engines added.
+Nenhum mecanismo de pesquisa adicionado.
+
+Remove Search Engine
+Remover mecanismo de pesquisa
+
+Start the address with https:// and type %s where the search words go.
+Comece o endereço com https:// e digite %s onde entram as palavras da pesquisa.
+
+Type %s in the address where the search words go. The engine then appears in Search provider.
+Digite %s no endereço onde entram as palavras da pesquisa. O mecanismo aparece então em “Provedor de pesquisa”.
+
+Your Search Engines
+Seus mecanismos de pesquisa
+
+https://example.org/search?q=%s
+https://example.org/search?q=%s
+
 Search {} for “{}”
 Pesquisar “{1}” em {0}
 

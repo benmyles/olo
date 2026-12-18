@@ -1,7 +1,7 @@
 //! Browser reads its memory limits at startup. Other choices apply to
 //! open windows. A block here also ends an existing grant.
 
-use crate::{PanelMsg, PanelView, form::Ui, panel};
+use crate::{PanelMsg, PanelView, form::Ui, panel, prefs};
 use olo_kit::{
     Cx, FontWeight, InteractiveElement as _, LocalWindow, ParentElement as _, Styled as _, div, metrics as m, px,
     settings::light_sites,
@@ -10,7 +10,7 @@ use olo_kit::{
     words::tr,
 };
 use olo_protocol::Settings;
-use olo_protocol::browser::{MemoryLimits, Search, Sleep};
+use olo_protocol::browser::{BrowserSettings, MemoryLimits, Provider, SearchEngine, Sleep};
 use olo_system::session_groups;
 use std::{
     fs::{File, TryLockError},
@@ -35,6 +35,11 @@ pub struct State {
     list: ListModel,
     /// The alert for a site that could not be removed, while it is open.
     site_alert: Option<LocalWindow<Alert>>,
+    engines: ListModel,
+    /// The id of the search engine whose fields are shown.
+    engine: Option<String>,
+    /// Its name takes the keyboard, as it was just added.
+    name_engine: bool,
 }
 
 /// The row stays in the list, so the panel's window says why.
@@ -50,6 +55,36 @@ pub fn site_unsaved(v: &mut PanelView, why: light_sites::Unsaved, cx: &mut Cx<Pa
     };
     let text = format!("{}\n\n{reason}", tr("Preferences couldn’t remove this site."));
     state.site_alert = open_alert(cx, &title, "warning", &text, &["OK"], |_, _| {});
+}
+
+fn new_id() -> String {
+    let mut bytes = [0; 16];
+    getrandom::fill(&mut bytes).expect("random search engine id");
+    format!("{:032x}", u128::from_be_bytes(bytes))
+}
+
+fn set_engine(b: &mut BrowserSettings, id: &str, set: impl FnOnce(&mut SearchEngine)) {
+    if let Some(engine) = b.search_engines.iter_mut().flatten().find(|e| e.id == id) {
+        set(engine);
+    }
+}
+
+/// Remove the selected engine and select its neighbour. If Search used
+/// it, Search goes back to the last provider that came with Browser.
+fn remove_engine(v: &mut PanelView, cx: &mut Cx<PanelView>) {
+    let panel::State::Browser(st) = &mut v.state else { return };
+    let Some(id) = st.engine.take() else { return };
+    prefs().edit_as("", tr("Remove Search Engine"), |s| {
+        let b = &mut s.browser;
+        let engines = b.search_engines.get_or_insert_default();
+        let Some(at) = engines.iter().position(|e| e.id == id) else { return };
+        engines.remove(at);
+        st.engine = engines.get(at).or(engines.last()).map(|e| e.id.clone());
+        if b.search_engine.as_ref() == Some(&id) {
+            b.search_engine = Some(String::new());
+        }
+    });
+    cx.notify();
 }
 
 fn running_limit(path: &Path) -> Option<u32> {
@@ -92,7 +127,99 @@ impl State {
                 })
                 .expect("thread");
         }
-        Self { memory, sites: None, rows: Arc::default(), list: ListModel::new(false), site_alert: None }
+        Self { memory, sites: None, rows: Arc::default(), list: ListModel::new(false), site_alert: None, engines: ListModel::new(false), engine: None, name_engine: false }
+    }
+
+    /// The search engines the person added, and the selected one's fields.
+    fn engines(&mut self, ui: &mut Ui) {
+        let s = ui.s;
+        let engines = s.browser.engines();
+        // Undo, Revert or another window may have changed the list.
+        let at = self.engine.as_ref().and_then(|id| engines.iter().position(|e| e.id == *id));
+        if at != self.engines.selected_row() {
+            match at {
+                Some(row) => {
+                    self.engines.select_row(row);
+                    let list = self.engines.clone();
+                    ui.cx.on_next_frame(move |cx| list.reveal(cx, row));
+                }
+                None => self.engines.state_mut().selected.clear(),
+            }
+        }
+        let selected = at.map(|i| &engines[i]);
+        let ids: Vec<String> = engines.iter().map(|e| e.id.clone()).collect();
+        let rows: Vec<[String; 2]> = engines.iter().map(|e| [e.title().to_owned(), e.address.clone()]).collect();
+        let columns = vec![Column::new("Name", 140.).no_sort(), Column::new("Address", 240.).no_sort()];
+        let list = ColumnListView::new(ui.cx, "browser-engines", &self.engines, columns, rows.len(), move |_: &PanelView, cell, g| {
+            if let Some(text) = rows.get(cell.row).and_then(|r| r.get(cell.column)) {
+                cell.text(g, text.clone());
+            }
+        })
+        .empty_text("No search engines added.")
+        .on_select(ui.on_view(move |v, _: &(), cx| {
+            if let panel::State::Browser(st) = &mut v.state {
+                st.engine = st.engines.selected_row().and_then(|i| ids.get(i)).cloned();
+                cx.notify();
+            }
+        }));
+        let delete = ui.on_view(|v, e: &olo_kit::KeyDownEvent, cx| {
+            if matches!(e.keystroke.key.as_str(), "delete" | "backspace") {
+                remove_engine(v, cx);
+                cx.stop_propagation();
+            }
+        });
+        ui.add(div().h(px(olo_kit::widgets::list_height(3, m::LIST_ROW, true))).child(list).capture_key_down(delete));
+        let add = ui.on_click_view(|v, cx| {
+            if let panel::State::Browser(st) = &mut v.state {
+                let id = new_id();
+                let engine = SearchEngine { id: id.clone(), ..Default::default() };
+                prefs().edit_as("", tr("Add Search Engine"), |s| s.browser.search_engines.get_or_insert_default().push(engine.clone()));
+                st.engine = Some(id);
+                st.name_engine = true;
+                cx.notify();
+            }
+        });
+        let remove = ui.on_click_view(remove_engine);
+        ui.add(
+            div()
+                .flex()
+                .gap(px(m::SPACING))
+                .child(Button::new("Add").id("browser-engine-add").on_click(add))
+                .child(Button::new("Remove").id("browser-engine-remove").enabled(selected.is_some()).on_click(remove)),
+        );
+        // The fields stay in place with nothing selected, so the window
+        // keeps its height.
+        let divider = crate::form::divider_for(&["Name:", "Address:"]);
+        let id = selected.map(|e| e.id.clone()).unwrap_or_default();
+        let (name_key, address_key) = (format!("browser-engine-name-{id}"), format!("browser-engine-address-{id}"));
+        let (name, address) = selected.map_or(("", ""), |e| (&e.name, &e.address));
+        ui.enabled_if(selected.is_some(), |ui| {
+            let of = id.clone();
+            let field = ui.field(&name_key, name, |f| f.name("Name"), move |s, text| set_engine(&mut s.browser, &of, |e| e.name = text));
+            ui.add(ui.control_of(&name_key).label("Name:").divider(divider));
+            if std::mem::take(&mut self.name_engine) {
+                ui.cx.on_next_frame(move |cx| field.focus(cx));
+            }
+            let of = id.clone();
+            ui.text(
+                &address_key,
+                address,
+                |f| f.name("Address").hint("https://example.org/search?q=%s"),
+                |c| c.label("Address:").divider(divider),
+                move |s, text| set_engine(&mut s.browser, &of, |e| e.address = text),
+            );
+        });
+        let unfinished = selected.is_some_and(|e| !e.address.trim().is_empty() && e.host().is_none());
+        let note = ui.collect(|ui| {
+            if unfinished {
+                ui.problem_note("Start the address with https:// and type %s where the search words go.");
+            } else {
+                ui.note("Type %s in the address where the search words go. The engine then appears in Search provider.");
+            }
+        });
+        // Two lines for either, so the window keeps its height while an
+        // address is typed.
+        ui.add(div().min_h(px(2. * style::PLAIN_SIZE * style::LINE_HEIGHT)).children(note));
     }
 
     fn memory(&self, ui: &mut Ui) {
@@ -193,13 +320,35 @@ pub enum Page {
 
 impl Page {
     pub fn ui(self, ui: &mut Ui, state: &mut State) {
-        let b = ui.s.browser;
+        let s = ui.s;
+        let b = &s.browser;
         match self {
-            Self::General => ui.bbox("Address Bar", |ui| {
-                ui.choose("browser-provider", &Search::ALL.map(|p| (p, p.name())), &b.search, |f| f.label("Search provider"), |s, p| s.browser.search = p);
-                ui.note("Browser sends what you type to this provider only when you choose Search.");
-                ui.check_wrapped("Suggest tabs, bookmarks and history as I type", b.local_suggestions, |s, on| s.browser.local_suggestions = on);
-            }),
+            Self::General => {
+                ui.bbox("Address Bar", |ui| {
+                    let names = b.providers().map(|p| match p {
+                        // A person's own name for an engine is never translated.
+                        Provider::Custom(engine) => engine.title().to_owned().into(),
+                        p => olo_kit::words::of_text(p.name()),
+                    });
+                    let selected = b.providers().position(|p| p == b.provider()).unwrap_or_default();
+                    let (search, engine) = (b.search, b.search_engine.clone());
+                    ui.menu_with_probe(
+                        "browser-provider",
+                        (names.collect(), selected),
+                        |f| f.label("Search provider"),
+                        move |s| (s.browser.search, s.browser.search_engine) = (search, engine.clone()),
+                        |s, i| {
+                            let now = s.browser.clone();
+                            if let Some(provider) = now.providers().nth(i) {
+                                s.browser.choose(provider);
+                            }
+                        },
+                    );
+                    ui.note("Browser sends what you type to this provider only when you choose Search.");
+                    ui.check_wrapped("Suggest tabs, bookmarks and history as I type", b.local_suggestions, |s, on| s.browser.local_suggestions = on);
+                });
+                ui.bbox("Your Search Engines", |ui| state.engines(ui));
+            }
             Self::Appearance => ui.bbox("Dark Pages", |ui| {
                 ui.check_wrapped("Darken light pages when the desktop is dark", b.auto_dark.unwrap_or(true), |s, on| s.browser.auto_dark = Some(on));
                 ui.note("Pages with their own dark version use it. Browser darkens the others and leaves photos and video as they are.");
@@ -242,12 +391,18 @@ impl Page {
         }
     }
 
-    pub fn reset(self, settings: &mut Settings, from: &Settings) {
+    /// Defaults leaves the search engines the person added. Revert puts
+    /// them back too.
+    pub fn reset(self, settings: &mut Settings, from: &Settings, to_defaults: bool) {
         let b = &mut settings.browser;
-        let old = from.browser;
+        let old = &from.browser;
         match self {
             Self::General => {
                 b.search = old.search;
+                b.search_engine.clone_from(&old.search_engine);
+                if !to_defaults {
+                    b.search_engines.clone_from(&old.search_engines);
+                }
                 b.local_suggestions = old.local_suggestions;
             }
             Self::Appearance => b.auto_dark = old.auto_dark,

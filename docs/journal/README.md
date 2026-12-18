@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-18
 
+### Browser searches with Kagi and your own engines
+
+*23:27* — Search provider in Preferences > Browser > General now lists Kagi. Below it, Your Search Engines takes a name and an address with %s where the search words go. An engine joins the menu once its address can be used.
+
+![Browser searches with Kagi and your own engines](2026-12-18/232729-browser-searches-with-kagi-and-your-own-engines.png)
+
 ### Quick Look shrinks for a shorter picture
 
 *14:18* — Stepping from a 900 × 1800 picture to an 1800 × 420 one, Quick Look kept the tall window (left), the wide picture centred in empty space. It now takes the wide picture’s height (right).

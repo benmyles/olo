@@ -242,7 +242,7 @@ impl Group {
         let ceiling = std::env::var("OLO_BROWSER_MEMORY_MIB").ok().and_then(|s| s.parse::<u64>().ok()).filter(|&n| n >= 256).map_or(ceiling, |n| ceiling.min(n.saturating_mul(2 * MIB)));
         // All profiles share the limits from the first launch. Lowering
         // a preference must never stop a page that is already open.
-        let settings = olo_kit::settings::current().map_or_else(crate::preferences::options, |s| s.browser);
+        let settings = olo_kit::settings::current().map_or_else(crate::preferences::options, |s| std::sync::Arc::new(s.browser));
         let limits = MemoryLimits::new(ceiling, settings.page_limit_mib);
         let path = own.as_deref().and_then(|dir| create_content(dir, limits.browser_bytes));
         let pressure = path.iter().chain(&own).find_map(|p| trigger(&p.join("memory.pressure"))).or_else(|| trigger(Path::new("/proc/pressure/memory")));

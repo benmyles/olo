@@ -31498,6 +31498,30 @@ Partage d’écran
 Search provider
 Moteur de recherche
 
+Add Search Engine
+Ajouter un moteur de recherche
+
+Kagi
+Kagi
+
+No search engines added.
+Aucun moteur de recherche ajouté.
+
+Remove Search Engine
+Supprimer le moteur de recherche
+
+Start the address with https:// and type %s where the search words go.
+Commencez l’adresse par https:// et tapez %s à l’endroit des mots recherchés.
+
+Type %s in the address where the search words go. The engine then appears in Search provider.
+Dans l’adresse, tapez %s à l’endroit des mots recherchés. Le moteur apparaît ensuite dans « Moteur de recherche ».
+
+Your Search Engines
+Vos moteurs de recherche
+
+https://example.org/search?q=%s
+https://example.org/search?q=%s
+
 Search {} for “{}”
 Rechercher « {1} » avec {0}
 

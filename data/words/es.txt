@@ -31499,6 +31499,30 @@ Compartir pantalla
 Search provider
 Buscador
 
+Add Search Engine
+Añadir buscador
+
+Kagi
+Kagi
+
+No search engines added.
+No se ha añadido ningún buscador.
+
+Remove Search Engine
+Eliminar buscador
+
+Start the address with https:// and type %s where the search words go.
+Empiece la dirección con https:// y escriba %s donde van las palabras de la búsqueda.
+
+Type %s in the address where the search words go. The engine then appears in Search provider.
+Escriba %s en la dirección donde van las palabras de la búsqueda. El buscador aparecerá entonces en «Buscador».
+
+Your Search Engines
+Sus buscadores
+
+https://example.org/search?q=%s
+https://example.org/search?q=%s
+
 Search {} for “{}”
 Buscar “{1}” en {0}
 

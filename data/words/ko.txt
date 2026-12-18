@@ -31213,6 +31213,30 @@ Screen sharing
 Search provider
 검색 제공업체
 
+Add Search Engine
+검색 엔진 추가
+
+Kagi
+Kagi
+
+No search engines added.
+추가한 검색 엔진이 없습니다.
+
+Remove Search Engine
+검색 엔진 제거
+
+Start the address with https:// and type %s where the search words go.
+주소를 https://로 시작하고 검색어가 들어갈 자리에 %s를 입력하세요.
+
+Type %s in the address where the search words go. The engine then appears in Search provider.
+주소에서 검색어가 들어갈 자리에 %s를 입력하세요. 그러면 검색 엔진이 ‘검색 제공업체’에 나타납니다.
+
+Your Search Engines
+내 검색 엔진
+
+https://example.org/search?q=%s
+https://example.org/search?q=%s
+
 Search {} for “{}”
 {}에서 “{}” 검색
 
