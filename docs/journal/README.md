@@ -8,7 +8,7 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ### Switch Windows follows a group’s tabs
 
-*03:06* — Switch Windows (⌘`, or Alt+` with Windows shortcuts) goes along a group’s tabs from left to right. One.txt was in front and Three.txt was used before it, so this press used to go to Three.txt. Four.txt, on its own, comes after the last tab.
+*03:06* — Switch Windows (⌘`, or Alt+` with Windows shortcuts) goes along a group’s tabs from left to right. One.txt was in front and Three.txt was used before it, so this press used to go to Three.txt. A quick press still does. Four.txt, on its own, comes after the last tab.
 
 ![Switch Windows follows a group’s tabs](2026-12-19/030649-switch-windows-follows-a-group-s-tabs.png)
 

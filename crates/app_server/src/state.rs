@@ -441,6 +441,9 @@ pub struct AnvilState<BackendData: Backend + 'static> {
     /// Buttons pressed on a Twitcher cell (choosing it), whose releases
     /// go nowhere.
     pub twitch_buttons: Vec<u32>,
+    /// Counts waits for a quick ⌘\` (`Twitch::flick`), so a timer left
+    /// from one switch does nothing to the next.
+    pub twitch_turn: u64,
     pub settings: olo_protocol::Settings,
     /// This run on the DRM backend is the first on settings saved before
     /// Olo fitted new displays (`keep_displays_from_before`): every display
@@ -1950,6 +1953,7 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
             told_active: None,
             clipboard_helpers: Vec::new(),
             twitch_buttons: Vec::new(),
+            twitch_turn: 0,
             commands: crate::desktop::load_commands(),
             runnable_commands: Vec::new(),
             saving_commands: false,

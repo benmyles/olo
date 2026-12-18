@@ -5,6 +5,7 @@ use crate::{
     test_panels::{Rig, isolated},
 };
 use olo_protocol::SyntheticEvent as Input;
+use std::time::{Duration, Instant};
 
 const COMMAND: u32 = 125;
 const TAB: u32 = 15;
@@ -117,6 +118,13 @@ fn lifting_a_paused_swipe_after_down_keeps_the_chosen_app() {
     });
 }
 
+/// A tick that isn't put off for coming soon after the last, so every
+/// window used is noted.
+fn settle(rig: &mut Rig) {
+    rig.state.last_tick = None;
+    rig.state.tick();
+}
+
 #[test]
 fn switching_an_apps_windows_follows_its_tabs() {
     isolated("input_handler::twitch_input_tests::switching_an_apps_windows_follows_its_tabs", || {
@@ -135,12 +143,12 @@ fn switching_an_apps_windows_follows_its_tabs() {
         }
         let [a, b, c, alone] = <[WindowElement; 4]>::try_from(windows).unwrap();
         *alone.meta().grouping.borrow_mut() = crate::shell::groups::Grouping::Alone;
-        rig.state.tick();
+        settle(&mut rig);
         assert!(rig.state.move_tab(&c, 0), "the windows didn't group");
         // The tabs read c, a, b. They were used in another order.
         for w in [&alone, &a, &b, &c] {
             rig.state.restore(w);
-            rig.state.tick();
+            settle(&mut rig);
         }
         let press = |rig: &mut Rig, n: usize, back: bool| {
             key(rig, COMMAND, true);
@@ -154,13 +162,29 @@ fn switching_an_apps_windows_follows_its_tabs() {
                 key(rig, SHIFT, false);
             }
             key(rig, COMMAND, false);
-            rig.state.tick();
+            settle(rig);
             rig.state.focused_window().unwrap().id()
         };
-        assert_eq!(press(&mut rig, 1, false), a.id(), "the tab to the right of the first");
-        assert_eq!(press(&mut rig, 1, false), b.id(), "a second press went back instead of on");
-        assert_eq!(press(&mut rig, 1, true), a.id(), "Shift goes to the tab on the left");
+        // Nothing turns the event loop between a quick press and its
+        // release, so the wait for a held key can't end.
+        assert_eq!(press(&mut rig, 1, false), b.id(), "a quick press goes to the tab used last");
+        assert_eq!(press(&mut rig, 1, false), c.id(), "another goes back");
+
+        key(&mut rig, COMMAND, true);
+        tap(&mut rig, GRAVE);
+        let deadline = Instant::now() + Duration::from_secs(75);
+        while rig.state.focused_window().as_ref() == Some(&c) {
+            rig.step();
+            assert!(Instant::now() < deadline, "hit the hang guard waiting for the held key to choose a tab");
+        }
+        key(&mut rig, COMMAND, false);
+        settle(&mut rig);
+        assert_eq!(rig.state.focused_window().as_ref(), Some(&a), "held, it goes to the tab on the right");
+
         assert_eq!(press(&mut rig, 2, false), alone.id(), "the window on its own comes after the last tab");
-        assert_eq!(press(&mut rig, 3, false), b.id(), "the group comes back in the order of its tabs");
+        assert_eq!(press(&mut rig, 1, false), a.id(), "a quick press goes back to the tab that was showing");
+        assert_eq!(press(&mut rig, 1, false), alone.id());
+        assert_eq!(press(&mut rig, 3, false), b.id(), "the group comes in the order of its tabs");
+        assert_eq!(press(&mut rig, 1, true), a.id(), "Shift goes to the tab on the left");
     });
 }
