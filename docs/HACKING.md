@@ -45554,6 +45554,15 @@ Olo Agent Armada is the persistent agent-tree daemon
 client (`olo-armada`) running side-by-side with legacy Olo Rex without
 touching it:
 
+- **Show an agent from another program.** `olo-armada --show-agent
+  PROJECT ID` takes the project's id and the agent's id on this
+  computer, as `oa project list --json` and `oa list --tree PROJECT
+  --json` give them. The Armada window open now comes forward and goes
+  to that agent, from whichever project, host or page it shows, and Back
+  returns to where it was. With none open, Armada opens on the agent.
+  While the window asks a question it comes forward and stays where it
+  is (`ArmadaApp::show_agent_here`). Any other launch still opens a
+  window of its own.
 - **Finding agent programs.** The system service may find Pi but miss
   the Node that runs it. `armada-core/src/account_path.rs` asks the
   account's login shell for its PATH, using interactive startup for

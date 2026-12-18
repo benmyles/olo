@@ -177,6 +177,39 @@ impl ArmadaApp {
         self.prepare(Pending { visits, by: 0 }, cx);
     }
 
+    /// The agent `agent` (its id) of this computer's project `tree`, shown
+    /// as a visit: another app asked for it (`--show-agent`).
+    pub(crate) fn show_agent_here(&mut self, tree: String, agent: String, cx: &mut Cx<Self>) {
+        if self.navigation_blocked() {
+            return;
+        }
+        let Some(host) = self.config.hosts.iter().find(|h| h.is_local()).cloned() else { return };
+        self.note_place(cx, true);
+        let to = Destination {
+            host: host.id,
+            address: host.address,
+            socket: host.socket_path,
+            account: self.config.user.handle.clone(),
+            tree: Some(tree),
+            agent: Some(agent),
+            tab: MainTab::Agent,
+            status: None,
+            pin: None,
+            job: None,
+            activity: None,
+        };
+        // (No search words or folds, so that its row shows.)
+        let place = Place { search: String::new(), folds: Vec::new(), focus: Focus::Page, anchor: None, pin_offset: None, ..self.here(to, cx) };
+        let visits = match self.navigation.visits.clone() {
+            Some(mut visits) => {
+                visits.visit(place);
+                visits
+            }
+            None => History::new(place),
+        };
+        self.prepare(Pending { visits, by: 0 }, cx);
+    }
+
     pub(super) fn confirm_jump(&self, key: &Key, snap: Option<&FullSnapshot>, job: Option<&JobRecord>) -> bool {
         let Some(s) = snap.filter(|_| self.still_in_helm(key)) else { return false };
         match &key.link {
