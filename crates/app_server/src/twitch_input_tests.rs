@@ -116,3 +116,51 @@ fn lifting_a_paused_swipe_after_down_keeps_the_chosen_app() {
         assert_eq!(rig.state.overview_info().app.as_deref(), Some(BLUE));
     });
 }
+
+#[test]
+fn switching_an_apps_windows_follows_its_tabs() {
+    isolated("input_handler::twitch_input_tests::switching_an_apps_windows_follows_its_tabs", || {
+        const GRAVE: u32 = 41;
+        const SHIFT: u32 = 42;
+        let mut rig = Rig::start();
+        let mut clients = Vec::new();
+        let mut windows = Vec::new();
+        // All on the first panel: three tabs and a window on its own.
+        for n in [0, 2, 4, 6] {
+            let mut client = Window::framed(&mut rig, n);
+            let w = rig.state.all_windows().into_iter().find(|w| w.app_id() == format!("olo.test.touch-{n}")).unwrap();
+            client.app_id(&mut rig, "org.example.tabs");
+            clients.push(client);
+            windows.push(w);
+        }
+        let [a, b, c, alone] = <[WindowElement; 4]>::try_from(windows).unwrap();
+        *alone.meta().grouping.borrow_mut() = crate::shell::groups::Grouping::Alone;
+        rig.state.tick();
+        assert!(rig.state.move_tab(&c, 0), "the windows didn't group");
+        // The tabs read c, a, b. They were used in another order.
+        for w in [&alone, &a, &b, &c] {
+            rig.state.restore(w);
+            rig.state.tick();
+        }
+        let press = |rig: &mut Rig, n: usize, back: bool| {
+            key(rig, COMMAND, true);
+            if back {
+                key(rig, SHIFT, true);
+            }
+            for _ in 0..n {
+                tap(rig, GRAVE);
+            }
+            if back {
+                key(rig, SHIFT, false);
+            }
+            key(rig, COMMAND, false);
+            rig.state.tick();
+            rig.state.focused_window().unwrap().id()
+        };
+        assert_eq!(press(&mut rig, 1, false), a.id(), "the tab to the right of the first");
+        assert_eq!(press(&mut rig, 1, false), b.id(), "a second press went back instead of on");
+        assert_eq!(press(&mut rig, 1, true), a.id(), "Shift goes to the tab on the left");
+        assert_eq!(press(&mut rig, 2, false), alone.id(), "the window on its own comes after the last tab");
+        assert_eq!(press(&mut rig, 3, false), b.id(), "the group comes back in the order of its tabs");
+    });
+}

@@ -26,7 +26,10 @@ use tracing::{info, warn};
 
 use crate::{
     power::is_internal,
-    shell::{WindowElement, fixup_positions},
+    shell::{
+        WindowElement, fixup_positions,
+        groups::{GroupKey, in_tab_order},
+    },
     state::{AnvilState, Backend},
     theme,
 };
@@ -410,8 +413,9 @@ pub struct Twitch {
     displays: Vec<crate::twitcher::Display>,
     on: HashMap<u64, usize>,
     /// Tab's order: every cell (row, index), the most recently used
-    /// first, so ⌘Tab goes back and forth between the last two apps
-    /// wherever they are, and ⌥Tab between the last two here.
+    /// first (for ⌘\`, a group's tabs together in their order), so ⌘Tab
+    /// goes back and forth between the last two apps wherever they are,
+    /// and ⌥Tab between the last two here.
     order: Vec<(usize, usize)>,
     pub row: usize,
     pub index: usize,
@@ -426,9 +430,10 @@ pub struct Twitch {
     unhidden: Option<WindowElement>,
 }
 
-/// Twitcher's candidates: its rows, the displays it groups them by and
-/// each window's display (`Twitch`'s fields of the same names).
-type TwitchRows = (Vec<(u32, Vec<u64>)>, Vec<crate::twitcher::Display>, HashMap<u64, usize>);
+/// Twitcher's candidates: its rows, the displays it groups them by, each
+/// window's display (`Twitch`'s fields of the same names) and how recently
+/// each window was used (`recency`; for ⌘\`, its group).
+type TwitchRows = (Vec<(u32, Vec<u64>)>, Vec<crate::twitcher::Display>, HashMap<u64, usize>, HashMap<u64, usize>);
 
 /// Windows not currently in the space: minimized, or on another workspace.
 /// Kept in stacking order (bottom first).
@@ -2041,7 +2046,8 @@ impl<B: Backend + 'static> AnvilState<B> {
     /// Twitcher's rows: for each workspace number with any (`all`, else
     /// just those showing), its apps (one window each, the one used
     /// last) or, for ⌘\`, the focused app's windows, the most recently
-    /// used first.
+    /// used first, those grouped together in the order of their tabs
+    /// (`tabs_together`).
     /// Grouped by display
     /// (`twitch_displays`), each display's come together, in display
     /// order, and an app is there once for each display it has windows on;
@@ -2055,7 +2061,7 @@ impl<B: Backend + 'static> AnvilState<B> {
         };
         let count = self.settings.workspace_count.max(1);
         let showing: Vec<WindowElement> = if all { Vec::new() } else { self.workspace_windows() };
-        let (mut rows, mut on) = (Vec::new(), HashMap::new());
+        let (mut rows, mut on, mut used_at) = (Vec::new(), HashMap::new(), HashMap::new());
         for ws in 0..count {
             let windows: Vec<WindowElement> = if all { self.windows_on_workspace(ws) } else { showing.iter().filter(|w| self.workspace_of(w) == ws).cloned().collect() };
             let mut windows: Vec<(usize, WindowElement)> = windows.into_iter().map(|w| (column(&w), w)).collect();
@@ -2063,14 +2069,20 @@ impl<B: Backend + 'static> AnvilState<B> {
             // kept over everything, so it came first among them where none
             // had been used yet, and ⌘Tab gave it the keyboard.)
             windows.sort_by_key(|(c, w)| (*c, w.meta().pip.get(), self.recency(w.id())));
+            let windows = if apps {
+                windows.into_iter().map(|(c, w)| (c, self.recency(w.id()), w)).collect()
+            } else {
+                windows.retain(|(_, w)| Some(w.app_id()) == app);
+                self.tabs_together(windows)
+            };
             let mut seen = Vec::new();
             let mut ids = Vec::new();
-            for (c, w) in windows {
+            for (c, used, w) in windows {
                 let a = w.app_id();
-                let wanted = if apps { !seen.contains(&(c, a.clone())) } else { Some(&a) == app.as_ref() };
-                if wanted {
+                if !apps || !seen.contains(&(c, a.clone())) {
                     seen.push((c, a));
                     on.insert(w.id(), c);
+                    used_at.insert(w.id(), used);
                     ids.push(w.id());
                 }
             }
@@ -2084,26 +2096,49 @@ impl<B: Backend + 'static> AnvilState<B> {
             *c = used.iter().position(|u| u == c).unwrap_or(0);
         }
         let displays = used.iter().map(|&d| crate::twitcher::Display { output: displays[d].0.name(), name: displays[d].1.clone() }).collect();
-        (rows, displays, on)
+        (rows, displays, on, used_at)
+    }
+
+    /// One workspace's `windows` for ⌘\`, each with its display's column
+    /// and the most recently used first: a group's come together where its
+    /// most recently used one was, in the order of their tabs, all with
+    /// that one's `recency`. (By use alone, ⌘\` jumped about the tab bar.)
+    fn tabs_together(&self, windows: Vec<(usize, WindowElement)>) -> Vec<(usize, usize, WindowElement)> {
+        let mut runs: Vec<(usize, Option<GroupKey>, Vec<WindowElement>)> = Vec::new();
+        for (c, w) in windows {
+            // (A minimized window has no tab.)
+            let key = (self.groupable(&w) && !w.meta().minimized.get()).then(|| self.group_key(&w)).flatten();
+            match runs.iter_mut().find(|(d, k, _)| key.is_some() && *d == c && *k == key) {
+                Some((_, _, run)) => run.push(w),
+                None => runs.push((c, key, vec![w])),
+            }
+        }
+        runs.into_iter()
+            .flat_map(|(c, _, run)| {
+                let used = self.recency(run[0].id());
+                in_tab_order(&run).into_iter().map(move |w| (c, used, w))
+            })
+            .collect()
     }
 
     /// ⌘Tab (`apps` and `all`) or ⌥Tab (`apps`, this workspace's), or
     /// ⌘\` (`all`): bring the next app, or the focused app's next window,
     /// to the front, on whichever workspace it is, the most recently used
-    /// first. The order is fixed while the key is held, so repeated
-    /// presses walk it; the arrows move about the rows (`twitch_move`).
+    /// first (⌘\` goes along a group's tabs, `tabs_together`). The order is
+    /// fixed while the key is held, so repeated presses walk it; the
+    /// arrows move about the rows (`twitch_move`).
     pub fn twitch_step(&mut self, apps: bool, all: bool, back: bool) {
         if self.twitch.as_ref().is_none_or(|t| (t.apps, t.all) != (apps, all)) {
             crate::twitcher::recheck();
-            let (rows, displays, on) = self.twitch_rows(apps, all);
+            let (rows, displays, on, used_at) = self.twitch_rows(apps, all);
             let mut order: Vec<(usize, usize)> = rows.iter().enumerate().flat_map(|(r, row)| (0..row.1.len()).map(move |i| (r, i))).collect();
             if order.len() < 2 {
                 return;
             }
-            order.sort_by_key(|&(r, i)| self.recency(rows[r].1[i]));
+            order.sort_by_key(|&(r, i)| used_at[&rows[r].1[i]]);
             // Start on the focused window's cell, so the first press moves
-            // to the one used before it; with none, on the last, so it
-            // moves to the first.
+            // to the one used before it (for ⌘\` in a group, the next tab);
+            // with none, on the last, so it moves to the first.
             let focus = self.focused_window().or_else(|| self.focused_bundle());
             let focused = focus.as_ref().map(|w| (w.id(), w.app_id()));
             let start = order

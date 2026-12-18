@@ -11917,7 +11917,11 @@ came first among them where none had been used yet). Tab walks
 every cell in order of use (`AnvilState::recent`, kept by `note_recent`
 in `tick`, not while switching), so ⌘Tab goes back and forth between the
 last two apps wherever they are and ⌥Tab between the last two here (the
-apps on the workspaces showing, every display's); ←/→
+apps on the workspaces showing, every display's). ⌘\` keeps the app's
+windows that are tabs of one group together, in the order of their tabs
+(`tabs_together`): it goes to the next tab on the right, with Shift to
+the one on the left, and past either end to the app's window or group
+next in order of use. The panel shows them in the same order. ←/→
 walk the chosen row and ↑/↓ go to the row above or below (its most
 recent first). In the app switcher, Down on the bottom row opens App
 Overview for the selected app. Twitcher restores the original workspace

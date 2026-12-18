@@ -4,6 +4,14 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 (images are stored with Git LFS; run `git lfs pull` after cloning).
 `tools/journal_html.py` builds the whole of it as one page to share.
 
+## 2026-12-19
+
+### Switch Windows follows a group’s tabs
+
+*03:06* — Switch Windows (⌘`, or Alt+` with Windows shortcuts) goes along a group’s tabs from left to right. One.txt was in front and Three.txt was used before it, so this press used to go to Three.txt. Four.txt, on its own, comes after the last tab.
+
+![Switch Windows follows a group’s tabs](2026-12-19/030649-switch-windows-follows-a-group-s-tabs.png)
+
 ## 2026-12-18
 
 ### Quick Look shrinks for a shorter picture
