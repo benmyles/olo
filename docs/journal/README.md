@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-19
 
+### StyledEdit’s own preferences
+
+*03:58* — StyledEdit’s Preferences opened two pages of the desktop’s, Default Apps and Appearance, and nothing of its own. It has a General page now: text size, line wrapping for text and for source code, spell-checking, and the folder new documents are saved in. The desktop’s pages stand under a System heading, here and in Tracker, Google Chrome, Viewer, Olo Doctor and Agent Screens.
+
+![StyledEdit’s own preferences](2026-12-19/035845-stylededit-s-own-preferences.png)
+
 ### Quick Look and Viewer: arrows step, page keys scroll
 
 *00:45* — Quick Look on a made-up harvest table: the table runs edge to edge in its window, without the sunken frame. ↑ ↓ ← → go to the previous or next file in Tracker whatever is shown, and Page Up, Page Down, Home and End scroll the rows. In Viewer the arrows scroll a document larger than its window, and open the next file in its folder where it fits.

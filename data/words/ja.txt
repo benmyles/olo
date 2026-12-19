@@ -3262,6 +3262,9 @@ Check everything
 Check for Updates
 アップデートを確認
 
+Check spelling while typing
+入力中にスペルを確認
+
 Check that this is the key of the host you mean ({}) before trusting it: whoever set the host up can read it out, or its console shows it. Nothing has been sent to the host.
 信頼する前に、これが目的のホスト（{}）の鍵であることを確認してください。ホストを設置した人に読み上げてもらうか、ホストのコンソールで確認できます。ホストにはまだ何も送信していません。
 
@@ -3369,6 +3372,9 @@ other: この{n}件を選択
 
 Choose This Folder
 このフォルダを選ぶ
+
+Choose Where New Documents Go
+新しいドキュメントの保存先を選択
 
 Choose a Folder
 フォルダを選択
@@ -8542,6 +8548,9 @@ Share For
 Share with project’s agents
 プロジェクトのエージェントと共有
 
+Spelling
+スペル
+
 Start Recording
 録画を開始
 
@@ -12373,6 +12382,9 @@ Oloは送信サーバーにサインインできませんでした。
 Olo doesn’t have {} app on this computer: give its client’s ID and secret (Google Cloud ▸ its Olo project ▸ Clients), or Cancel and Add a Google Account… to have the agent do it.
 このコンピューターには{}用のアプリがありません。Google Cloud ▸ Oloのプロジェクト ▸ クライアントでIDとシークレットを確認して入力してください。エージェントに任せるには「キャンセル」の後に「Googleアカウントを追加…」を選びます。
 
+Olo found no spelling dictionary, so StyledEdit underlines nothing. Install a Hunspell dictionary for your language.
+スペル辞書が見つからないため、StyledEditは下線を引きません。お使いの言語のHunspell辞書をインストールしてください。
+
 Olo has no Token Manager for that host.
 Oloにはそのホスト用のToken Managerがありません。
 
@@ -15370,6 +15382,9 @@ Save a passkey on {} in Passwords?
 Save a passkey on {} in Passwords? It goes with your login “{}”.
 {0}用のパスキーをPasswordsに保存しますか？ ログイン項目「{1}」に追加されます。
 
+Save and Save As… open this folder first for a new document.
+新しいドキュメントでは、「保存」と「名前を付けて保存…」で最初にこのフォルダが開きます。
+
 Save as
 名前を付けて保存
 
@@ -15384,6 +15399,12 @@ Save in:
 
 Save it first: it is opened from this computer.
 先に保存してください。このコンピューターから開きます。
+
+Save new documents in
+新しいドキュメントの保存先
+
+Save new documents in:
+新しいドキュメントの保存先:
 
 Save photos and videos as the preview shows them
 プレビューのとおりに写真とビデオを保存
@@ -16843,6 +16864,9 @@ Start the Agent
 Start the agent before elevating it.
 権限を昇格する前にエージェントを起動してください。
 
+Start the path with / or ~/.
+パスは / または ~/ で始めてください。
+
 Start this step over
 この手順をやり直す
 
@@ -17178,6 +17202,18 @@ Styled Text
 
 StyledEdit
 StyledEdit
+
+StyledEdit can’t save in this folder: {}
+StyledEditはこのフォルダに保存できません：{}
+
+StyledEdit follows these for new documents and for files that carry no choice of their own. Document ▸ Wrap Lines changes one document, which keeps its choice when you save it.
+新しいドキュメントと、独自の指定がないファイルに使われます。「ドキュメント ▸ 行を折り返す」は1つのドキュメントだけを変更し、保存するとその指定が残ります。
+
+StyledEdit shows text at this size in its windows. Saved files, printing and exports keep the document’s own sizes. Document ▸ Bigger Text and Smaller Text change this setting too.
+StyledEditのウインドウでは、文字がこの大きさで表示されます。保存したファイル、印刷、書き出しではドキュメント本来の大きさのままです。「ドキュメント ▸ 文字を大きく」と「文字を小さく」でもこの設定が変わります。
+
+StyledEdit underlines misspelled words in every window, except where it shows source code. Edit ▸ Check Spelling While Typing changes this setting too.
+StyledEditは、ソースコードを表示している場合を除き、すべてのウインドウでスペルミスに下線を引きます。「編集 ▸ 入力中にスペルを確認」でもこの設定が変わります。
 
 Subpixel, BGR order
 サブピクセル（BGR順）
@@ -17623,6 +17659,12 @@ Text messages
 Text messages to “{}”
 「{}」とのSMS
 
+Text size
+文字の大きさ
+
+Text size:
+文字の大きさ:
+
 Text tool
 テキストツール
 
@@ -17742,6 +17784,9 @@ The SSH keys that sign in to {} will sign in to {} too.
 
 The Theme’s Own
 テーマの標準
+
+This folder isn’t there, and you don’t have permission to make it. Choose another folder.
+このフォルダは存在せず、作成する権限もありません。別のフォルダを選んでください。
 
 Token Manager couldn’t be put there: {}
 Token Managerをそこに配置できませんでした：{}
@@ -23715,9 +23760,6 @@ other: {n} 作業中
 
 {} (and {} more)
 {} (ほか {} 件)
-
-{} (as it comes)
-{}（標準）
 
 {} (every video)
 {}（すべての動画）
@@ -34381,6 +34423,12 @@ The supervisor hasn’t found anything wrong with this process, and hasn’t cha
 The supervisor is off
 監視はオフです
 
+This folder isn’t there. Until you make it, Save and Save As… open the nearest one above it.
+このフォルダはありません。作成するまで、「保存」と「名前を付けて保存…」ではその上の最も近いフォルダが開きます。
+
+This path leads to a file. Choose a folder.
+このパスはファイルを指しています。フォルダを選んでください。
+
 Touch the pad to see how quickly its reports arrive
 タッチパッドに触れると遅延が表示されます
 
@@ -34933,6 +34981,12 @@ Group All Windows
 Ungroup All Windows
 すべてのウィンドウのグループ化を解除
 
+Wrap lines in source code
+ソースコードで行を折り返す
+
+Wrap lines in text documents
+テキスト書類で行を折り返す
+
 {} couldn’t find that window.
 {}はそのウィンドウを見つけられませんでした。
 
@@ -34941,6 +34995,9 @@ Ungroup All Windows
 
 A copy of {} couldn’t start on the other screen.
 もう一方の画面で{}のコピーを起動できませんでした。
+
+{} (default)
+{}（デフォルト）
 
 {} stays on this desktop.
 {}はこのデスクトップに残ります。
@@ -35499,6 +35556,12 @@ The login keyring reported an error.
 
 Backup couldn’t read your passwords and sign-ins. {}
 バックアップはパスワードとログイン情報を読み取れませんでした。{}
+
+You don’t have permission to save in this folder. Choose another folder.
+このフォルダに保存する権限がありません。別のフォルダを選んでください。
+
+{}%
+{}%
 
 {}: couldn’t be saved. {} Import the backup again once the login keyring is ready.
 {}：保存できませんでした。{} ログインキーリングの準備ができたら、バックアップをもう一度インポートしてください。

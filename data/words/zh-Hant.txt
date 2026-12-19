@@ -3262,6 +3262,9 @@ Check everything
 Check for Updates
 檢查更新
 
+Check spelling while typing
+鍵入時檢查拼字
+
 Check that this is the key of the host you mean ({}) before trusting it: whoever set the host up can read it out, or its console shows it. Nothing has been sent to the host.
 信任此金鑰之前，請確認它是您要連線的主機（{}）的金鑰：設定該主機的人可以把它唸給您，或者在主機的主控台上可以看到它。尚未傳送任何內容到該主機。
 
@@ -3369,6 +3372,9 @@ other: 選擇這 {n} 項
 
 Choose This Folder
 選擇此資料夾
+
+Choose Where New Documents Go
+選擇新文件的儲存位置
 
 Choose a Folder
 選擇資料夾
@@ -8542,6 +8548,9 @@ Share For
 Share with project’s agents
 與專案代理共享
 
+Spelling
+拼字
+
 Start Recording
 開始錄製
 
@@ -12373,6 +12382,9 @@ Olo 無法登入寄件伺服器。
 Olo doesn’t have {} app on this computer: give its client’s ID and secret (Google Cloud ▸ its Olo project ▸ Clients), or Cancel and Add a Google Account… to have the agent do it.
 這台電腦上沒有 {} 的專屬應用程式。請填入用戶端 ID 和金鑰（Google Cloud ▸ 對應的 Olo 專案 ▸ 用戶端），或取消並選擇「新增 Google 帳號…」，讓代理程式代為設定。
 
+Olo found no spelling dictionary, so StyledEdit underlines nothing. Install a Hunspell dictionary for your language.
+Olo 找不到拼字字典，因此 StyledEdit 不會加上底線。請為你的語言安裝 Hunspell 字典。
+
 Olo has no Token Manager for that host.
 Olo 沒有適用於該主機的 Token Manager。
 
@@ -15370,6 +15382,9 @@ Save a passkey on {} in Passwords?
 Save a passkey on {} in Passwords? It goes with your login “{}”.
 要將 {} 的通行密鑰儲存到 Passwords 嗎？密鑰會存入登入項目「{}」。
 
+Save and Save As… open this folder first for a new document.
+儲存新文件時，「儲存」和「另存新檔…」會先開啟此資料夾。
+
 Save as
 另存新檔
 
@@ -15384,6 +15399,12 @@ Save in:
 
 Save it first: it is opened from this computer.
 請先儲存：它會從這台電腦開啟。
+
+Save new documents in
+新文件儲存位置
+
+Save new documents in:
+新文件儲存位置：
 
 Save photos and videos as the preview shows them
 依預覽所示儲存照片和影片
@@ -16843,6 +16864,9 @@ Start the Agent
 Start the agent before elevating it.
 請先啟動代理再提升權限。
 
+Start the path with / or ~/.
+路徑請以 / 或 ~/ 開頭。
+
 Start this step over
 重新開始此步驟
 
@@ -17178,6 +17202,18 @@ Styled Text
 
 StyledEdit
 StyledEdit
+
+StyledEdit can’t save in this folder: {}
+StyledEdit 無法在此資料夾中儲存：{}
+
+StyledEdit follows these for new documents and for files that carry no choice of their own. Document ▸ Wrap Lines changes one document, which keeps its choice when you save it.
+StyledEdit 對新文件和沒有自身設定的檔案採用這些選項。「文件 ▸ 自動換行」只更改一份文件，儲存後該文件會保留其設定。
+
+StyledEdit shows text at this size in its windows. Saved files, printing and exports keep the document’s own sizes. Document ▸ Bigger Text and Smaller Text change this setting too.
+StyledEdit 在視窗中以此大小顯示文字。儲存的檔案、列印和輸出會保持文件本身的大小。「文件 ▸ 放大文字」和「縮小文字」也會更改此設定。
+
+StyledEdit underlines misspelled words in every window, except where it shows source code. Edit ▸ Check Spelling While Typing changes this setting too.
+StyledEdit 會在每個視窗中為拼錯的單字加上底線，顯示原始碼時除外。「編輯 ▸ 鍵入時檢查拼字」也會更改此設定。
 
 Subpixel, BGR order
 次像素，BGR 排列
@@ -17623,6 +17659,12 @@ Text messages
 Text messages to “{}”
 發給「{}」的簡訊
 
+Text size
+文字大小
+
+Text size:
+文字大小：
+
 Text tool
 文字工具
 
@@ -17742,6 +17784,9 @@ The SSH keys that sign in to {} will sign in to {} too.
 
 The Theme’s Own
 主題預設值
+
+This folder isn’t there, and you don’t have permission to make it. Choose another folder.
+此資料夾不存在，而且你沒有建立它的權限。請選擇其他資料夾。
 
 Token Manager couldn’t be put there: {}
 無法把 Token Manager 放到那裡：{}
@@ -23715,9 +23760,6 @@ other: {n} 個工作中
 
 {} (and {} more)
 {}（另有 {} 則）
-
-{} (as it comes)
-{}（預設）
 
 {} (every video)
 {}（所有影片）
@@ -34381,6 +34423,12 @@ The supervisor hasn’t found anything wrong with this process, and hasn’t cha
 The supervisor is off
 監控已關閉
 
+This folder isn’t there. Until you make it, Save and Save As… open the nearest one above it.
+此資料夾不存在。在您建立之前，「儲存」和「另存新檔…」會開啟其上方最近的資料夾。
+
+This path leads to a file. Choose a folder.
+此路徑指向一個檔案。請選擇資料夾。
+
 Touch the pad to see how quickly its reports arrive
 觸碰觸控板以查看延遲
 
@@ -34933,6 +34981,12 @@ Group All Windows
 Ungroup All Windows
 取消所有視窗的群組
 
+Wrap lines in source code
+原始碼自動換行
+
+Wrap lines in text documents
+文字文件自動換行
+
 {} couldn’t find that window.
 {} 找不到該視窗。
 
@@ -34941,6 +34995,9 @@ Ungroup All Windows
 
 A copy of {} couldn’t start on the other screen.
 無法在另一個螢幕上啟動 {} 的副本。
+
+{} (default)
+{}（預設）
 
 {} stays on this desktop.
 {} 會留在此桌面上。
@@ -35499,6 +35556,12 @@ The login keyring reported an error.
 
 Backup couldn’t read your passwords and sign-ins. {}
 備份無法讀取您的密碼與登入資訊。{}
+
+You don’t have permission to save in this folder. Choose another folder.
+你沒有在此資料夾中儲存的權限。請選擇其他資料夾。
+
+{}%
+{}%
 
 {}: couldn’t be saved. {} Import the backup again once the login keyring is ready.
 {}：無法儲存。{} 請在登入鑰匙圈準備就緒後再次匯入該備份。

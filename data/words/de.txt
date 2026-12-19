@@ -3278,6 +3278,9 @@ Alles prüfen
 Check for Updates
 Nach Updates suchen
 
+Check spelling while typing
+Rechtschreibung während der Eingabe prüfen
+
 Check that this is the key of the host you mean ({}) before trusting it: whoever set the host up can read it out, or its console shows it. Nothing has been sent to the host.
 Prüfen Sie, ob dies der Schlüssel des gemeinten Hosts ({}) ist, bevor Sie ihm vertrauen: Wer den Host eingerichtet hat, kann ihn vorlesen, oder seine Konsole zeigt ihn. An den Host wurde nichts gesendet.
 
@@ -3387,6 +3390,9 @@ other: Diese {n} auswählen
 
 Choose This Folder
 Diesen Ordner wählen
+
+Choose Where New Documents Go
+Ordner für neue Dokumente wählen
 
 Choose a Folder
 Ordner wählen
@@ -8588,6 +8594,9 @@ Teilen für
 Share with project’s agents
 Mit den Projektagenten teilen
 
+Spelling
+Rechtschreibung
+
 Start Recording
 Aufnahme starten
 
@@ -12423,6 +12432,9 @@ Olo konnte sich nicht am Postausgangsserver anmelden.
 Olo doesn’t have {} app on this computer: give its client’s ID and secret (Google Cloud ▸ its Olo project ▸ Clients), or Cancel and Add a Google Account… to have the agent do it.
 Olo hat {} App auf diesem Computer nicht: Geben Sie ID und Geheimnis ihres Clients an (Google Cloud ▸ ihr Olo-Projekt ▸ Clients), oder „Abbrechen“ und „Google-Konto hinzufügen …“, damit der Agent es erledigt.
 
+Olo found no spelling dictionary, so StyledEdit underlines nothing. Install a Hunspell dictionary for your language.
+Olo hat kein Wörterbuch für die Rechtschreibung gefunden, daher unterstreicht StyledEdit nichts. Installiere ein Hunspell-Wörterbuch für deine Sprache.
+
 Olo has no Token Manager for that host.
 Olo hat keinen Token Manager für diesen Host.
 
@@ -15425,6 +15437,9 @@ Einen Passkey für {} in Passwords speichern?
 Save a passkey on {} in Passwords? It goes with your login “{}”.
 Einen Passkey für {} in Passwords speichern? Er gehört zu Ihrer Anmeldung „{}“.
 
+Save and Save As… open this folder first for a new document.
+„Sichern“ und „Sichern unter …“ öffnen bei einem neuen Dokument zuerst diesen Ordner.
+
 Save as
 Sichern unter
 
@@ -15439,6 +15454,12 @@ Sichern in:
 
 Save it first: it is opened from this computer.
 Sichern Sie es zuerst: Es wird von diesem Computer aus geöffnet.
+
+Save new documents in
+Neue Dokumente sichern in
+
+Save new documents in:
+Neue Dokumente sichern in:
 
 Save photos and videos as the preview shows them
 Fotos und Videos so speichern, wie die Vorschau sie zeigt
@@ -16902,6 +16923,9 @@ Agent starten
 Start the agent before elevating it.
 Starten Sie den Agenten zuerst.
 
+Start the path with / or ~/.
+Beginne den Pfad mit / oder ~/.
+
 Start this step over
 Diesen Schritt neu beginnen
 
@@ -17241,6 +17265,18 @@ Formatierter Text
 
 StyledEdit
 StyledEdit
+
+StyledEdit can’t save in this folder: {}
+StyledEdit kann in diesem Ordner nicht sichern: {}
+
+StyledEdit follows these for new documents and for files that carry no choice of their own. Document ▸ Wrap Lines changes one document, which keeps its choice when you save it.
+Dies gilt für neue Dokumente und für Dateien ohne eigene Angabe. „Dokument ▸ Zeilen umbrechen“ ändert ein einzelnes Dokument, das seine Einstellung beim Sichern behält.
+
+StyledEdit shows text at this size in its windows. Saved files, printing and exports keep the document’s own sizes. Document ▸ Bigger Text and Smaller Text change this setting too.
+StyledEdit zeigt Text in seinen Fenstern in dieser Größe. Gesicherte Dateien, Ausdrucke und Exporte behalten die Größen des Dokuments. „Dokument ▸ Größerer Text“ und „Kleinerer Text“ ändern diese Einstellung ebenfalls.
+
+StyledEdit underlines misspelled words in every window, except where it shows source code. Edit ▸ Check Spelling While Typing changes this setting too.
+StyledEdit unterstreicht falsch geschriebene Wörter in jedem Fenster, außer wo es Quellcode zeigt. „Bearbeiten ▸ Rechtschreibung während der Eingabe prüfen“ ändert diese Einstellung ebenfalls.
 
 Subpixel, BGR order
 Subpixel, BGR-Reihenfolge
@@ -17686,6 +17722,12 @@ Textnachrichten
 Text messages to “{}”
 SMS an „{}“
 
+Text size
+Textgröße
+
+Text size:
+Textgröße:
+
 Text tool
 Textwerkzeug
 
@@ -17805,6 +17847,9 @@ Die SSH-Schlüssel, die sich an {} anmelden, melden sich dann auch an {} an.
 
 The Theme’s Own
 Wie im Thema
+
+This folder isn’t there, and you don’t have permission to make it. Choose another folder.
+Diesen Ordner gibt es nicht, und du darfst ihn nicht anlegen. Wähle einen anderen Ordner.
 
 Token Manager couldn’t be put there: {}
 Der Token Manager konnte dort nicht abgelegt werden: {}
@@ -23954,9 +23999,6 @@ other: {n} arbeiten
 
 {} (and {} more)
 {} (und {} weitere)
-
-{} (as it comes)
-{} (Standard)
 
 {} (every video)
 {} (jedes Video)
@@ -34676,6 +34718,12 @@ Die Leistungsüberwachung hat bei diesem Prozess keine Probleme gefunden und sei
 The supervisor is off
 Die Leistungsüberwachung ist aus
 
+This folder isn’t there. Until you make it, Save and Save As… open the nearest one above it.
+Diesen Ordner gibt es nicht. Bis du ihn anlegst, öffnen „Sichern“ und „Sichern unter …“ den nächsten Ordner darüber.
+
+This path leads to a file. Choose a folder.
+Dieser Pfad führt zu einer Datei. Wähle einen Ordner.
+
 Touch the pad to see how quickly its reports arrive
 Berühren Sie das Touchpad, um die Verzögerung zu sehen
 
@@ -35233,6 +35281,12 @@ Alle Fenster gruppieren
 Ungroup All Windows
 Gruppierung aller Fenster aufheben
 
+Wrap lines in source code
+Zeilen in Quellcode umbrechen
+
+Wrap lines in text documents
+Zeilen in Textdokumenten umbrechen
+
 {} couldn’t find that window.
 {} konnte dieses Fenster nicht finden.
 
@@ -35241,6 +35295,9 @@ Gruppierung aller Fenster aufheben
 
 A copy of {} couldn’t start on the other screen.
 Eine Kopie von {} konnte auf dem anderen Bildschirm nicht gestartet werden.
+
+{} (default)
+{} (Standard)
 
 {} stays on this desktop.
 {} bleibt auf diesem Desktop.
@@ -35799,6 +35856,12 @@ Der Anmelde-Schlüsselbund hat einen Fehler gemeldet.
 
 Backup couldn’t read your passwords and sign-ins. {}
 Backup konnte Ihre Passwörter und Anmeldungen nicht lesen. {}
+
+You don’t have permission to save in this folder. Choose another folder.
+Du darfst in diesem Ordner nicht sichern. Wähle einen anderen Ordner.
+
+{}%
+{} %
 
 {}: couldn’t be saved. {} Import the backup again once the login keyring is ready.
 {}: Konnte nicht gesichert werden. {} Importieren Sie die Sicherung erneut, sobald der Anmelde-Schlüsselbund bereit ist.

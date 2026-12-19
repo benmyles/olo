@@ -56,9 +56,10 @@ impl TextControl {
 
     /// Where the well of a control labelled `label` begins (its label and
     /// `LABEL_GAP`): what goes under the field and with it (an inline
-    /// error) starts there.
-    pub fn label_room(label: &str) -> f32 {
-        f32::from(style::text_width(crate::words::of(label.to_owned()), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL))).ceil() + m::LABEL_GAP
+    /// error) starts there. The label is said in the person's language as
+    /// [`TextControl::label`] says it, so hand both the same one.
+    pub fn label_room(label: impl Into<SharedString>) -> f32 {
+        f32::from(style::text_width(crate::words::of(label), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL))).ceil() + m::LABEL_GAP
     }
 }
 
@@ -133,5 +134,54 @@ impl IntoElement for TextControl {
         })
         .child(div().absolute().left(px(m::TEXT_INSET)).right(px(m::TEXT_INSET)).top(px(0.0)).bottom(px(0.0)).child(self.holds));
         row.child(well)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use olo_interface::{Child, Cx, Element, IntoElement as _, ParentElement as _, Styled as _, View, div, px};
+
+    use super::TextControl;
+    use crate::widgets::{TextField, inline_error};
+
+    const LABEL: &str = "Save new documents in:";
+
+    struct Form(Child<TextField>);
+
+    impl View for Form {
+        type Message = ();
+
+        fn body(&mut self, cx: &mut Cx<Self>) -> Element {
+            let error = div().pl(px(TextControl::label_room(LABEL))).child(inline_error("No such folder"));
+            div().size_full().flex().flex_col().child(TextControl::new(cx, &self.0).label(LABEL).error(true)).child(error).into_element()
+        }
+    }
+
+    /// An error set in by `label_room` starts under the field's well in a
+    /// language whose label is wider than English's. In a process of its
+    /// own: the language is the whole process's.
+    #[test]
+    fn an_error_starts_under_its_field_in_every_language() {
+        const CASE: &str = "OLO_KIT_LABEL_ROOM_TEST";
+        if std::env::var_os(CASE).is_none() {
+            let out = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "widgets::text_control::tests::an_error_starts_under_its_field_in_every_language", "--nocapture", "--test-threads", "1"])
+                .env(CASE, "1")
+                .env("OLO_LANGUAGE", "es")
+                .output()
+                .unwrap();
+            assert!(out.status.success() && String::from_utf8_lossy(&out.stdout).contains("1 passed"), "{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+            return;
+        }
+        let _lint = crate::lint::Lint::new();
+        assert_ne!(crate::words::tr(LABEL), LABEL, "not in Spanish");
+        let window = crate::open_window(crate::WindowOptions::new("Form", 500.0, 120.0), |cx| Form(cx.new_view(|_| TextField::new())));
+        crate::lint::settle(&window);
+        let shown = crate::lint::nodes(&window);
+        window.close();
+        let left = |role: &str| shown.iter().find(|n| n.role == role).unwrap_or_else(|| panic!("no {role}: {shown:?}")).x;
+        // (The field's node is its text's, inside the well's edge.)
+        let inset = left("TextInput") - left("Error");
+        assert!((0.0..=olo_kit_base::metrics::TEXT_INSET + 1.0).contains(&inset), "the error starts {inset} pt left of the field's words");
     }
 }

@@ -117,6 +117,8 @@ pub enum Page {
     Updates,
     /// Camera's: other programs' requests, and mirroring what it saves.
     Camera,
+    /// StyledEdit's: its text size, wrapping, spelling and save folder.
+    StyledEdit,
     /// Integrations' tabs named, and no other (one alone: its page with
     /// no tab over it).
     Accounts(&'static [&'static str]),
@@ -148,6 +150,7 @@ impl Page {
             Page::Chrome => Panel::Chrome,
             Page::Updates => Panel::Updates,
             Page::Camera => Panel::Camera,
+            Page::StyledEdit => Panel::StyledEdit,
             Page::Accounts(_) => Panel::Integrations,
             Page::Ai(_) => Panel::Ai,
             Page::Security(_) => Panel::Security,
@@ -174,6 +177,9 @@ impl Page {
             Page::Updates => (360, 80),
             Page::DeskbarWidgets => Panel::Deskbar.size(),
             Page::Camera => (440, 228),
+            // (As tall as its longest error needs in Spanish, French and
+            // Russian too: a pane is one size in every language.)
+            Page::StyledEdit => (Panel::DefaultApps.size().0, 526),
             Page::Accounts(tabs) => integrations::page_size(tabs),
             Page::Ai(parts) => ai::page_size(parts),
             Page::Security(_) => Panel::Security.size(),
@@ -259,6 +265,26 @@ impl Page {
                 }
                 if settings.camera.saves_as_previewed() != from.camera.saves_as_previewed() {
                     settings.camera.save_as_previewed = Some(from.camera.saves_as_previewed());
+                }
+            }
+            // (As Camera's. Not what a new window shows or hides, which
+            // the page doesn't have.)
+            Page::StyledEdit => {
+                let (now, from) = (&mut settings.styled_edit, &from.styled_edit);
+                if now.percent() != from.percent() {
+                    now.text_percent = Some(from.percent());
+                }
+                if now.wraps_text() != from.wraps_text() {
+                    now.wrap_text = Some(from.wraps_text());
+                }
+                if now.wraps_source() != from.wraps_source() {
+                    now.wrap_source = Some(from.wraps_source());
+                }
+                if now.checks_spelling() != from.checks_spelling() {
+                    now.check_spelling = Some(from.checks_spelling());
+                }
+                if now.save_folder() != from.save_folder() {
+                    now.save_folder = Some(from.save_folder().to_owned());
                 }
             }
             Page::Accounts(_) => {}
@@ -391,7 +417,7 @@ impl Panel {
         const TELEGRAM: &[Section] = &[section("Account", "integrations", Accounts(&["Telegram"])), section("Notifications", "notifications", Whole(Panel::Notifications))];
         const WEATHER: &[Section] = &[section("Assistant", "ai", Ai(&[ai::Part::Weather]))];
         const VIEWER: &[Section] = &[section("Default Apps", "default-apps", Whole(Panel::DefaultApps)), section("AirPlay", "airplay", Whole(Panel::AirPlay))];
-        const STYLED_EDIT: &[Section] = &[section("Default Apps", "default-apps", Whole(Panel::DefaultApps)), section("Appearance", "appearance", Whole(Panel::Appearance))];
+        const STYLED_EDIT: &[Section] = &[section("General", "styled-edit", Page::StyledEdit), section("Default Apps", "default-apps", Whole(Panel::DefaultApps))];
         const DOCTOR: &[Section] = &[section("Performance", "performance", Whole(Panel::Performance)), section("Power", "power", Whole(Panel::Power))];
         const UPDATES: &[Section] = &[section("General", "software-update", Page::Updates)];
         const PASSWORDS: &[Section] = &[section("Passwords", "passwords", Page::Passwords)];
@@ -441,14 +467,27 @@ impl Panel {
         self.sections().len() > 1 && !self.has_tabs()
     }
 
-    /// Measure the same rows the sidebar draws, whichever page is open.
-    fn sidebar(self) -> (Vec<Row>, f32) {
+    /// The sidebar's rows, with the section each shows (None: a heading),
+    /// and its width, the same whichever page is open. Where some of an
+    /// app's sections are whole panels of the desktop's, they stand under
+    /// "System" and the app's own under its name: what is set there holds
+    /// in every app.
+    fn sidebar(self) -> (Vec<(Row, Option<usize>)>, f32) {
         if !self.has_sidebar() {
             return (Vec::new(), 0.0);
         }
-        let rows: Vec<_> = self.sections().iter().map(|s| Row::new(s.icon, s.name)).collect();
-        let width = SIDEBAR_MIN.max(olo_kit::widgets::sidebar::width(&rows));
-        (rows, width)
+        let shared = |s: &Section| matches!(s.page, Page::Whole(_));
+        let sections = self.sections();
+        let headed = sections.iter().any(shared);
+        let mut listed = Vec::new();
+        for (at, section) in sections.iter().enumerate() {
+            if headed && (at == 0 || shared(section) != shared(&sections[at - 1])) {
+                listed.push((Row::heading(if shared(section) { "System" } else { self.title() }), None));
+            }
+            listed.push((Row::new(section.icon, section.name), Some(at)));
+        }
+        let rows: Vec<Row> = listed.iter().map(|(row, _)| row.clone()).collect();
+        (listed, SIDEBAR_MIN.max(olo_kit::widgets::sidebar::width(&rows)))
     }
 
     /// Match a section by name, ignoring case and accepting hyphens
@@ -481,8 +520,6 @@ impl Panel {
             return (528.0 + self.sidebar().1, 352.0);
         }
         let (w, h) = (pages().map(|(w, _)| w).max().unwrap_or(0), pages().map(|(_, h)| h).max().unwrap_or(0));
-        // Leave room for Appearance and its Reset buttons beside StyledEdit's sidebar.
-        let h = if self == Panel::StyledEdit { h.max(566) } else { h };
         (w as f32 + self.sidebar().1, h as f32)
     }
 
@@ -994,6 +1031,7 @@ pub enum State {
     Security(Box<security::State>),
     Services(Box<services::State>),
     Themes(Box<themes::State>),
+    StyledEdit(crate::styled_edit::State),
 }
 
 impl State {
@@ -1024,6 +1062,7 @@ impl State {
             Panel::Integrations => State::Integrations(Box::new(integrations::State::new(cx))),
             Panel::Security => State::Security(Box::new(security::State::new(cx))),
             Panel::Services => State::Services(Box::new(services::State::new())),
+            Panel::StyledEdit => State::StyledEdit(crate::styled_edit::State::new()),
             _ => State::None,
         }
     }
@@ -1065,18 +1104,21 @@ pub fn render(v: &mut PanelView, cx: &mut Cx<PanelView>) -> Element {
     let (rows, sidebar_width, selected) = if let Some((at, _, count)) = inspector {
         let rows: Vec<_> = rex::SECTIONS[..count].iter().map(|&name| Row::new("", name)).collect();
         let width = SIDEBAR_MIN.max(olo_kit::widgets::sidebar::width(&rows));
-        (rows, width, at)
+        (rows.into_iter().enumerate().map(|(at, row)| (row, Some(at))).collect(), width, at)
     } else {
         let (rows, width) = panel.sidebar();
         (rows, width, v.section)
     };
+    let (rows, shows): (Vec<Row>, Vec<Option<usize>>) = rows.into_iter().unzip();
+    let selected = shows.iter().position(|at| *at == Some(selected)).unwrap_or_default();
     let side = panel.has_sidebar().then(|| {
-        let choose = cx.listener(move |v: &mut PanelView, at: &usize, cx| {
+        let choose = cx.listener(move |v: &mut PanelView, row: &usize, cx| {
+            let Some(at) = shows.get(*row).copied().flatten() else { return };
             if inspecting && let State::Rex(st) = &mut v.state {
-                st.open(*at);
+                st.open(at);
                 cx.notify();
             } else {
-                v.show_section(*at, cx);
+                v.show_section(at, cx);
             }
         });
         let id = if inspecting { "rex-host-sections" } else { "pane-sections" };
@@ -1133,6 +1175,7 @@ pub fn render(v: &mut PanelView, cx: &mut Cx<PanelView>) -> Element {
             (Page::Browser(page), State::Browser(state)) => page.ui(&mut ui, state),
             (Page::Chrome, _) => crate::chrome::ui(&mut ui),
             (Page::Camera, _) => crate::camera::ui(&mut ui),
+            (Page::StyledEdit, State::StyledEdit(st)) => crate::styled_edit::ui(&mut ui, st),
             (Page::Updates, _) => ui.check_wrapped("Check for system updates automatically", s.check_for_system_updates.unwrap_or(true), |s, on| s.check_for_system_updates = Some(on)),
             (Page::Accounts(tabs), State::Integrations(st)) => integrations::ui_of(&mut ui, st, tabs),
             (Page::Ai(parts), _) => ai::ui_of(&mut ui, parts),
@@ -1239,6 +1282,8 @@ pub fn render(v: &mut PanelView, cx: &mut Cx<PanelView>) -> Element {
 
 #[cfg(test)]
 mod tests {
+    use olo_protocol::StyledEditSettings;
+
     use super::*;
 
     #[test]
@@ -1441,6 +1486,30 @@ mod tests {
         assert_eq!(settings.camera.confirm_on_screen, Some(false));
         page.reset(&mut settings, &opened, false);
         assert_eq!(settings.camera.confirm_on_screen, Some(true));
+    }
+
+    /// StyledEdit's Defaults sends its values too, and leaves alone what a
+    /// new window shows, which the page doesn't have.
+    #[test]
+    fn styled_edits_defaults_put_back_what_its_page_shows() {
+        let defaults = Settings::default();
+        let page = Page::StyledEdit;
+        let mut settings = defaults.clone();
+        page.reset(&mut settings, &defaults, true);
+        assert_eq!(settings, defaults, "nothing to put back");
+        settings.styled_edit = StyledEditSettings {
+            text_percent: Some(150),
+            wrap_source: Some(false),
+            check_spelling: Some(false),
+            save_folder: Some("/srv/letters".into()),
+            show_ruler: Some(false),
+            ..Default::default()
+        };
+        page.reset(&mut settings, &defaults, true);
+        assert_eq!(
+            settings.styled_edit,
+            StyledEditSettings { text_percent: Some(100), wrap_source: Some(true), check_spelling: Some(true), save_folder: Some(String::new()), show_ruler: Some(false), ..Default::default() }
+        );
     }
 
     /// Deskbar's menu and the command palette (`olo_xdg::apps`) list what

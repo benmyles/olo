@@ -162,6 +162,34 @@ fn translated_sections_fit_beside_the_doctor_page() {
     assert!(least >= needed + Panel::Performance.least_width().unwrap());
 }
 
+/// The sidebar's rows count its headings, and a pane's sections don't: a
+/// click on one shows that one's page.
+#[test]
+fn a_section_under_a_heading_opens_by_a_click() {
+    use olo_kit::lint::{nodes, settle};
+    let _lint = Lint::new();
+    fresh();
+    let panel = Panel::StyledEdit;
+    let (w, h) = panel.design();
+    let window = olo_kit::open_window(WindowOptions::new(panel.window_title(), w, h).fits_content(), move |cx| PanelView::new(panel, Settings::default(), cx));
+    settle(&window);
+    let shown = nodes(&window);
+    let named = |role: &str| -> Vec<String> { shown.iter().filter(|n| n.role == role).filter_map(|n| n.name.as_ref().map(ToString::to_string)).collect() };
+    assert!(named("ComboBox").iter().any(|n| n == olo_kit::words::tr("Text size")), "opens on General: {:?}", named("ComboBox"));
+    let label = olo_kit::words::tr("Default Apps");
+    let row = shown.iter().find(|n| n.role == "ListItem" && n.name.as_deref() == Some(label)).unwrap();
+    let at = olo_kit::point(olo_kit::px(row.x + row.width / 2.0), olo_kit::px(row.y + row.height / 2.0));
+    window.with(move |cx| cx.headless_click(at));
+    settle(&window);
+    let (tx, rx) = std::sync::mpsc::channel();
+    window.update(move |v, _| {
+        let _ = tx.send(v.page());
+    });
+    let page = rx.recv().unwrap();
+    window.close();
+    assert_eq!(page, Page::Whole(Panel::DefaultApps));
+}
+
 #[test]
 fn file_type_results_open_the_right_kind_inside_an_app_pane() {
     let mut lint = Lint::new();

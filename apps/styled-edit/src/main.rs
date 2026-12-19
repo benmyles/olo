@@ -46,6 +46,7 @@ use olo_kit::{
         text_field,
     },
 };
+use olo_protocol::StyledEditSettings;
 use serde::{Deserialize, Serialize};
 
 use doc::{Align, Change, Doc, Run, Style};
@@ -391,6 +392,9 @@ struct DocView {
     line_numbers: bool,
     /// Where a marker held on the ruler goes (a line down the text).
     guide: Option<f32>,
+    /// How much larger than its own sizes the document is drawn, as it
+    /// was last laid out (`DocView::follow_choices`).
+    scale: f32,
 }
 
 /// The document as the editor sees it: its text, styles in the fonts
@@ -407,6 +411,9 @@ struct Styled<'a> {
     palette: &'a olo_theme::Palette,
     /// The text's width, for a Markdown picture's.
     width: f32,
+    /// How much larger than the document's own sizes it is drawn
+    /// (`DocView::scale`). Nothing of it reaches the document.
+    scale: f32,
 }
 
 impl Styled<'_> {
@@ -434,6 +441,22 @@ impl Styled<'_> {
     }
 }
 
+/// A paragraph's indents, spacing and tab stops `scale` times as long.
+/// (Its pictures fit the text's width and a table's columns share it, so
+/// those stay.)
+fn scaled(mut p: editor::Paragraph, scale: f32) -> editor::Paragraph {
+    for length in [&mut p.left, &mut p.first, &mut p.right, &mut p.above, &mut p.below] {
+        *length *= scale;
+    }
+    if let Some(tabs) = &mut p.tabs {
+        tabs.every *= scale;
+        for stop in &mut tabs.stops {
+            stop.x *= scale;
+        }
+    }
+    p
+}
+
 impl editor::Document for Styled<'_> {
     fn text(&self) -> &str {
         self.doc.text()
@@ -442,6 +465,7 @@ impl editor::Document for Styled<'_> {
     fn spans(&mut self, range: Range<usize>, out: &mut Vec<editor::Span>) {
         self.sync();
         let (pictures, folder, width) = (self.pictures, self.folder, self.width);
+        let first = out.len();
         match &mut *self.mode {
             Mode::Styled => self.doc.spans(range, &mut fonts::font, out),
             Mode::Code { code, .. } => code.spans(self.doc.text(), range, self.palette, out),
@@ -449,6 +473,9 @@ impl editor::Document for Styled<'_> {
                 look.sync(self.doc.text(), self.doc.generation);
                 look.spans(self.doc.text(), range, self.palette, &mut |src| Styled::picture_size(pictures, folder, width, src), out);
             }
+        }
+        for span in &mut out[first..] {
+            span.size *= self.scale;
         }
     }
 
@@ -470,12 +497,13 @@ impl editor::Document for Styled<'_> {
             Mode::Code { .. } => return editor::Paragraph::default(),
             Mode::Markdown(look) => {
                 look.sync(self.doc.text(), self.doc.generation);
-                return look.paragraph(range, self.palette, &mut |src| {
+                let p = look.paragraph(range, self.palette, &mut |src| {
                     let size = Styled::picture_size(pictures, folder, width, src)?;
                     let path = Styled::picture_path(pictures, folder, src)?;
                     let image = pictures.borrow_mut().image(&path);
                     Some(editor::Picture { image, size })
                 });
+                return scaled(p, self.scale);
             }
         }
         let mut f = self.doc.format(self.doc.para_index(range.start), self.doc.align);
@@ -483,7 +511,7 @@ impl editor::Document for Styled<'_> {
             let image = self.pictures.borrow_mut().image(&pic.resolve(self.folder));
             f.pictures.push((at, editor::Picture { image, size: (pic.width, pic.height) }));
         }
-        f
+        scaled(f, self.scale)
     }
 
     fn replace(&mut self, range: Range<usize>, text: &str, selection: Range<usize>) {
@@ -631,7 +659,7 @@ impl EditorHost for DocView {
         let folder = self.path.as_deref().and_then(Path::parent);
         let palette = theme::palette();
         let width = self.editor.text_span().map_or(400.0, |s| s.1);
-        let mut styled = Styled { doc: &mut self.doc, pictures: &self.pictures, folder, pasted: &mut self.pasted, editable, mode: &mut self.mode, palette: &palette, width };
+        let mut styled = Styled { doc: &mut self.doc, pictures: &self.pictures, folder, pasted: &mut self.pasted, editable, mode: &mut self.mode, palette: &palette, width, scale: self.scale };
         f(&mut self.editor, &mut styled, cx);
         styled.sync();
     }
@@ -674,7 +702,7 @@ impl EditorHost for DocView {
 
     fn context_menu(&mut self, _: usize, at: Point<Pixels>, cx: &mut Cx<Self>) {
         let editable = self.editable();
-        let spelling = self.shared.common().spelling;
+        let spelling = self.shared.choices().checks_spelling();
         // On a misspelled word (the editor has put the caret in it): what
         // it might be, first.
         self.spell = None;
@@ -767,7 +795,7 @@ impl DocView {
         pictures.set_sender(move |loaded| {
             to.send(DocMsg::PictureLoaded(loaded));
         });
-        let (ruler, tool_bars) = (shared.ruler.load(Ordering::Relaxed), shared.tool_bars.load(Ordering::Relaxed));
+        let choices = shared.choices();
         DocView {
             id,
             shared,
@@ -791,9 +819,9 @@ impl DocView {
             at_rest: Vec::new(),
             spell: None,
             words: None,
-            ruler,
+            ruler: choices.shows_ruler(),
             page_view: false,
-            tool_bars,
+            tool_bars: choices.shows_tool_bars(),
             pictures: RefCell::new(pictures),
             pdf_setup: None,
             panels: Vec::new(),
@@ -803,8 +831,48 @@ impl DocView {
             pasted: None,
             mode: Mode::Styled,
             link: None,
-            line_numbers: true,
+            line_numbers: choices.shows_line_numbers(),
             guide: None,
+            scale: 1.0,
+        }
+    }
+
+    /// Whether the text is on pages now (Document ▸ Page View, where
+    /// lines wrap and it isn't source). Pages are drawn as they print.
+    fn paged(&self) -> bool {
+        self.page_view && self.doc.wrap && !self.mode.is_source()
+    }
+
+    /// What Preferences decides for this window, as it is now: a document
+    /// with no wrap choice of its own takes its kind's default, and the
+    /// text its size.
+    fn follow_choices(&mut self) {
+        let choices = self.shared.choices();
+        if !self.doc.wrap_own {
+            self.doc.wrap = match self.mode {
+                Mode::Code { .. } => choices.wraps_source(),
+                // (On pages, lines wrap.)
+                Mode::Styled | Mode::Markdown(_) => choices.wraps_text() || (self.page_view && !self.mode.is_source()),
+            };
+        }
+        let scale = if self.paged() { 1.0 } else { f32::from(choices.percent()) / 100.0 };
+        if self.scale != scale {
+            self.scale = scale;
+            self.editor.relayout();
+        }
+    }
+
+    /// The text size `command` (Bigger Text, Smaller Text, Default Text
+    /// Size) goes to; None where it changes nothing.
+    fn text_step(&self, command: &str) -> Option<u16> {
+        if self.paged() {
+            return None;
+        }
+        let now = self.shared.choices().percent();
+        match command {
+            "bigger" => StyledEditSettings::TEXT_PERCENTS.into_iter().find(|p| *p > now),
+            "smaller" => StyledEditSettings::TEXT_PERCENTS.into_iter().rev().find(|p| *p < now),
+            _ => (now != 100).then_some(100),
         }
     }
 
@@ -1021,6 +1089,9 @@ impl DocView {
                 (None, all) => n(all),
             });
         }
+        if self.scale != 1.0 {
+            info.push_str(&format!("   {}%", self.shared.choices().percent()));
+        }
         if self.loading() {
             info = "Loading…".into();
         }
@@ -1213,6 +1284,7 @@ impl DocView {
             "indent-less" => self.doc.set_paras(bytes, selection, |p| p.level = p.level.saturating_sub(1)),
             "wrap" => {
                 self.doc.wrap = !self.doc.wrap;
+                self.doc.wrap_own = true;
                 // Layout changes are edits too (they're saved with the file).
                 self.doc.generation += 1;
             }
@@ -1220,8 +1292,12 @@ impl DocView {
             "tool-bars" => self.tool_bars = !self.tool_bars,
             "page-view" => {
                 self.page_view = !self.page_view;
-                // (Set on pages, lines wrap.)
-                self.doc.wrap |= self.page_view;
+                // (Set on pages, lines wrap: the document's own choice
+                // from then on, where they didn't.)
+                if self.page_view && !self.doc.wrap {
+                    self.doc.wrap = true;
+                    self.doc.wrap_own = true;
+                }
             }
             c if c.starts_with("kind:") => {
                 let Some((kind, ..)) = doc::Kind::ALL.into_iter().find(|(_, _, id)| Some(*id) == c.strip_prefix("kind:")) else { return };
@@ -1403,10 +1479,11 @@ fn tool_bars(cx: &Cx<DocView>, d: &DocView, menus: &[Menu], ink: olo_kit::Hsla) 
 
 /// The menus a document's window has (`ink`: the document's text colour,
 /// for Font ▸ Color's Black).
-fn doc_menus(app: &Common, d: &DocView, ink: olo_kit::Hsla) -> Vec<Menu> {
+fn doc_menus(app: &Common, choices: &StyledEditSettings, d: &DocView, ink: olo_kit::Hsla) -> Vec<Menu> {
     let has_sel = !d.bytes().is_empty();
     let editable = d.editable();
-    // (Its settings: fonts, and which app opens which documents.)
+    // (Its settings: the text size, wrapping, spelling, where new
+    // documents are saved, and which app opens which documents.)
     let file = Menu::new("File")
         .app_items(Some("styled-edit"))
         .item("New", "new")
@@ -1471,7 +1548,7 @@ fn doc_menus(app: &Common, d: &DocView, ink: olo_kit::Hsla) -> Vec<Menu> {
         .enabled(!app.search.find.is_empty())
         .separator()
         .item("Check Spelling While Typing", "spelling")
-        .checked(app.spelling);
+        .checked(choices.checks_spelling());
 
     // The style where the selection starts (or what typing will use).
     let cur = d.doc.style_at(d.bytes().start);
@@ -1573,6 +1650,18 @@ fn doc_menus(app: &Common, d: &DocView, ink: olo_kit::Hsla) -> Vec<Menu> {
         .item("Show Toolbars", "tool-bars")
         .checked(d.tool_bars && styled)
         .enabled(styled)
+        .separator()
+        // Every window's text size (Preferences' Text size). Pages show
+        // at the size they print.
+        .item("Bigger Text", "bigger")
+        .key("=")
+        .enabled(d.text_step("bigger").is_some())
+        .item("Smaller Text", "smaller")
+        .key("-")
+        .enabled(d.text_step("smaller").is_some())
+        .item("Default Text Size", "default-size")
+        .key("0")
+        .enabled(d.text_step("default-size").is_some())
         .separator()
         .submenu(language_menu(d))
         .separator()
@@ -1830,6 +1919,7 @@ impl View for DocView {
             paras: if dirty { d.doc.paras().to_vec() } else { Vec::new() },
             align: d.doc.align,
             wrap: d.doc.wrap,
+            wrap_own: Some(d.doc.wrap_own),
             selection: (d.bytes().start, d.bytes().end),
             view: d.editor.view(),
             ruler: d.ruler,
@@ -1847,17 +1937,16 @@ impl View for DocView {
         // The editor has the keyboard (else the window's frame does).
         self.editor.focus_handle().focus_if_none(cx);
         self.saving_said.store(self.saving(), Ordering::Relaxed);
+        self.follow_choices();
         let p = theme::palette();
         let ink = style::c(p.document_text);
-        let (menus, spelling) = {
-            let common = self.shared.common();
-            (doc_menus(&common, self, ink), common.spelling)
-        };
+        let choices = self.shared.choices();
+        let menus = doc_menus(&self.shared.common(), &choices, self, ink);
         let styled = self.mode.is_styled();
         let source = self.mode.is_source();
         // (Styles are a styled document's: its tool bars and ruler too.)
         let bars = (self.tool_bars && styled).then(|| tool_bars(cx, self, &menus, ink));
-        let bar = MenuBar::said(cx, menus, |v: &mut Self, _| doc_menus(&v.shared.common(), v, style::c(theme::palette().document_text)), olo_kit::menu::on_command, false);
+        let bar = MenuBar::said(cx, menus, |v: &mut Self, _| doc_menus(&v.shared.common(), &v.shared.choices(), v, style::c(theme::palette().document_text)), olo_kit::menu::on_command, false);
         let editable = self.editable();
         // Markdown: the lines the selection is on show their marks.
         if let Mode::Markdown(look) = &mut self.mode {
@@ -1880,13 +1969,13 @@ impl View for DocView {
             justify: styled && self.doc.align == Align::Justify,
             margin: (m::TEXT_INSET, 4.0),
             background: Some(p.document_background),
-            spelling: spelling && !source,
+            spelling: choices.checks_spelling() && !source,
             // On the paper it prints on, with the margins it prints with.
-            pages: (self.page_view && self.doc.wrap && !source).then(|| {
+            pages: self.paged().then(|| {
                 let paper = olo_print::local_paper();
                 editor::Pages { paper: (paper.width, paper.height), margin: pages::MARGIN, gap: PAGE_GAP }
             }),
-            line_numbers: (source && self.line_numbers).then_some(markdown::CODE * 0.9),
+            line_numbers: (source && self.line_numbers).then_some(markdown::CODE * 0.9 * self.scale),
         };
         // The ruler, over the text (when it wraps: the text is then the
         // view's width), showing the caret's paragraph's indents and tabs.
@@ -1896,7 +1985,7 @@ impl View for DocView {
             let (origin, width) = self.editor.text_span().unwrap_or((m::TEXT_INSET, 400.0));
             let here = self.doc.para_index(self.editor.caret().min(self.doc.text().len()));
             let setting = self.doc.paras()[here].ruler();
-            self.ruler_view.update(cx, |r, cx| r.set(&setting, origin, width, cx));
+            self.ruler_view.update(cx, |r, cx| r.set(&setting, origin, width, self.scale, cx));
         }
         self.guide = self.ruler_view.read(cx).guide().filter(|_| show_ruler);
         let status = self.status();
@@ -2132,24 +2221,62 @@ struct Search {
 /// What every document's window reads and sets.
 struct Common {
     search: Search,
-    /// Misspelled words are underlined (Edit ▸ Check Spelling While
-    /// Typing).
-    spelling: bool,
     fonts: fonts::Fonts,
+}
+
+/// A change to StyledEdit's settings, for app_server.
+type Choice = Box<dyn FnOnce(&mut StyledEditSettings) + Send>;
+
+/// StyledEdit's settings as its windows use them, and how many changes
+/// made here app_server hasn't answered yet.
+struct Choices {
+    now: StyledEditSettings,
+    unsent: usize,
 }
 
 /// What the app and its windows (each on its own looper) share.
 struct Shared {
     common: Mutex<Common>,
-    /// New windows show the ruler (as the last one shown or hidden).
-    ruler: AtomicBool,
-    /// New windows show the tool bars (as the last one shown or hidden).
-    tool_bars: AtomicBool,
+    choices: Mutex<Choices>,
+    /// Where a change to them goes to be kept (`keep_choices`). None
+    /// without app_server: it lasts while StyledEdit runs.
+    keep: Option<std::sync::mpsc::Sender<Choice>>,
     /// Each window's "a save is under way" (an upgrade waits for them).
     saving: Mutex<Vec<Weak<AtomicBool>>>,
 }
 
 impl Shared {
+    fn new(fonts: fonts::Fonts, now: StyledEditSettings, keep: Option<std::sync::mpsc::Sender<Choice>>) -> Shared {
+        Shared { common: Mutex::new(Common { search: Search { wrap: true, ..Search::default() }, fonts }), choices: Mutex::new(Choices { now, unsent: 0 }), keep, saving: Mutex::default() }
+    }
+
+    fn choices(&self) -> StyledEditSettings {
+        self.choices.lock().unwrap_or_else(|e| e.into_inner()).now.clone()
+    }
+
+    /// Changes StyledEdit's settings: here at once, and in app_server in
+    /// the order the changes were made.
+    fn choose(&self, change: impl Fn(&mut StyledEditSettings) + Send + 'static) {
+        let mut choices = self.choices.lock().unwrap_or_else(|e| e.into_inner());
+        change(&mut choices.now);
+        if let Some(keep) = &self.keep
+            && keep.send(Box::new(change)).is_ok()
+        {
+            choices.unsent += 1;
+        }
+    }
+
+    /// The settings as app_server has them, unless a change made here is
+    /// still on its way there. Whether they differ from what was in use.
+    fn follow(&self, settings: StyledEditSettings) -> bool {
+        let mut choices = self.choices.lock().unwrap_or_else(|e| e.into_inner());
+        let news = choices.unsent == 0 && choices.now != settings;
+        if news {
+            choices.now = settings;
+        }
+        news
+    }
+
     fn common(&self) -> MutexGuard<'_, Common> {
         self.common.lock().unwrap_or_else(|e| e.into_inner())
     }
@@ -2190,6 +2317,10 @@ struct SavedDoc {
     paras: Vec<doc::Para>,
     align: Align,
     wrap: bool,
+    /// Whether `wrap` is the document's own choice. None from a build
+    /// before there was a default to follow (`SavedDoc::wrap_is_own`).
+    #[serde(default)]
+    wrap_own: Option<bool>,
     selection: (usize, usize),
     /// The editor's view ([`Editor::view`]).
     #[serde(default)]
@@ -2214,6 +2345,15 @@ struct SavedDoc {
 
 fn shown() -> bool {
     true
+}
+
+impl SavedDoc {
+    /// As a file saved by a build before the default is read
+    /// (`doc::load`): not wrapping was chosen, and so was wrapping where
+    /// the document has `styled` text to say it was saved with.
+    fn wrap_is_own(&self, styled: bool) -> bool {
+        self.wrap_own.unwrap_or(!self.wrap || styled || self.align != Align::Left || self.page.is_some())
+    }
 }
 
 /// Pages `range` (from 1, inclusive) of `pages`, or all of them.
@@ -2271,8 +2411,45 @@ fn file_name(path: &Path) -> String {
     path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned())
 }
 
+/// Where Save opens for a document that was never saved: Preferences'
+/// folder, or the nearest one above it that is there.
+fn save_folder(choices: &StyledEditSettings) -> PathBuf {
+    use olo_kit::places;
+    let said = choices.save_folder();
+    let dir = if said.is_empty() { Some(places::documents()) } else { places::named(said) };
+    dir.map_or_else(home, |dir| places::nearest(&dir))
+}
+
 fn home() -> PathBuf {
     std::env::var_os("HOME").map_or_else(|| PathBuf::from("/"), PathBuf::from)
+}
+
+/// Sends app_server the changes made to StyledEdit's settings, one after
+/// another, and follows the settings from then on.
+fn keep_choices(shared: &Arc<Shared>, changes: std::sync::mpsc::Receiver<Choice>) {
+    use olo_kit::settings;
+    let follow = |shared: &Shared, now: StyledEditSettings| {
+        if shared.follow(now) {
+            to_hub(ToHub::Again(false));
+        }
+    };
+    let keeper = shared.clone();
+    std::thread::spawn(move || {
+        for change in changes {
+            settings::update_now(|s| change(&mut s.styled_edit));
+            let sent = {
+                let mut choices = keeper.choices.lock().unwrap_or_else(|e| e.into_inner());
+                choices.unsent -= 1;
+                choices.unsent == 0
+            };
+            // (What another program changed meanwhile was passed over.)
+            if sent && let Some(now) = settings::current() {
+                follow(&keeper, now.styled_edit);
+            }
+        }
+    });
+    let shared = shared.clone();
+    settings::watch(move |s| follow(&shared, s.styled_edit));
 }
 
 fn to_hub(message: ToHub) {
@@ -2483,21 +2660,23 @@ impl Hub {
     }
 
     fn restore(&mut self, docs: Vec<SavedDoc>) {
-        for s in docs {
+        for mut s in docs {
             self.untitled = self.untitled.max(s.untitled);
-            match s.edited {
+            match s.edited.take() {
                 Some((text, runs)) => {
+                    let styled = runs.iter().any(|r| r.style != Style::default()) || !s.paras.is_empty();
+                    let wrap_own = s.wrap_is_own(runs.iter().any(|r| r.style != Style::default()) || s.paras.iter().any(|p| *p != doc::Para::default()));
                     let path = s.path.clone();
                     self.add_window(s.path, s.untitled, move |d, cx| {
                         d.ruler = s.ruler;
                         d.page_view = s.page_view;
                         d.tool_bars = s.tool_bars;
                         d.line_numbers = s.line_numbers;
-                        let styled = runs.iter().any(|r| r.style != Style::default()) || !s.paras.is_empty();
                         d.mode = s.mode.as_deref().and_then(|m| Mode::named(m, &text)).unwrap_or_else(|| Mode::for_file(path.as_deref().unwrap_or(Path::new("")), &text, styled));
                         let mut doc = Doc::with_paras(text, Some(runs), Some(s.paras).filter(|p| !p.is_empty()));
                         doc.align = s.align;
                         doc.wrap = s.wrap;
+                        doc.wrap_own = wrap_own;
                         doc.page = s.page;
                         // Unsaved work stays unsaved (an empty new one is clean).
                         if !(doc.text().is_empty() && path.is_none()) {
@@ -2700,7 +2879,8 @@ impl DocView {
                 };
                 let mut doc = Doc::with_paras(l.text, l.runs, l.paras);
                 doc.align = l.align;
-                doc.wrap = l.wrap;
+                doc.wrap = l.wrap.unwrap_or(true);
+                doc.wrap_own = l.wrap.is_some();
                 doc.page = l.page;
                 let (select, view) = self.restore.take().unwrap_or_default();
                 self.reset(doc, select);
@@ -2873,6 +3053,7 @@ impl DocView {
         let Some(path) = to.or_else(|| self.path.clone().filter(|_| !self.read_only && !self.checking_styles)) else {
             return self.ask_panel(Purpose::SaveAs(after), cx);
         };
+        self.follow_choices();
         // (Source code and Markdown are their text alone.)
         let d = &*self;
         let styled = d.mode.is_styled();
@@ -2881,7 +3062,7 @@ impl DocView {
             if styled { d.doc.runs().to_vec() } else { Vec::new() },
             if styled { d.doc.paras().to_vec() } else { Vec::new() },
             if styled { d.doc.align } else { Align::Left },
-            d.doc.wrap,
+            doc::Wrap { on: d.doc.wrap, own: d.doc.wrap_own },
             d.doc.page.clone(),
             d.doc.generation,
         );
@@ -2911,6 +3092,13 @@ impl DocView {
         match result {
             Ok(()) => {
                 self.on_disk = stamp(&path);
+                // (Its wrap went with its styles: what the file says from
+                // now on, whatever the default becomes.)
+                let d = &self.doc;
+                let (runs, paras, align): (&[Run], &[doc::Para], Align) = if self.mode.is_styled() { (d.runs(), d.paras(), d.align) } else { (&[], &[], Align::Left) };
+                if doc::formatted(runs, paras, align, d.page.as_ref()) {
+                    self.doc.wrap_own = true;
+                }
                 // (Written whole: whatever its styles were, the file now
                 // holds what the window shows.)
                 if std::mem::take(&mut self.styles_unreadable) {
@@ -3039,7 +3227,12 @@ impl DocView {
     /// (`DocMsg::Answered`, then `chosen`).
     fn ask_panel(&mut self, purpose: Purpose, cx: &mut Cx<Self>) {
         let title = self.title();
-        let dir = self.path.as_deref().and_then(Path::parent).map_or_else(home, Path::to_path_buf);
+        let dir = match (self.path.as_deref().and_then(Path::parent), purpose) {
+            (Some(dir), _) => dir.to_path_buf(),
+            // (A new document goes where Preferences has them saved.)
+            (None, Purpose::SaveAs(_)) => save_folder(&self.shared.choices()),
+            (None, _) => home(),
+        };
         let (name, panel) = match purpose {
             Purpose::Open => ("Open", FilePanel::open(dir)),
             Purpose::SaveAs(_) => ("Save As", FilePanel::save(dir, title)),
@@ -3358,6 +3551,7 @@ impl DocView {
             // A copy in another format is made from a document that has
             // been read.
             c if c.starts_with("export:") => self.can_export(),
+            "bigger" | "smaller" | "default-size" => self.text_step(command).is_some(),
             c if ANY_DOCUMENT.contains(&c) => true,
             // (The kit's own, which it runs itself: About, Preferences,
             // Keyboard Shortcuts.)
@@ -3432,12 +3626,17 @@ impl DocView {
                 self.find_next(cx);
             }
             "spelling" => {
-                {
-                    let mut c = self.shared.common();
-                    c.spelling = !c.spelling;
-                }
+                let on = !self.shared.choices().checks_spelling();
+                self.shared.choose(move |s| s.check_spelling = Some(on));
                 cx.invalidate();
                 to_hub(ToHub::Again(false));
+            }
+            "bigger" | "smaller" | "default-size" => {
+                if let Some(percent) = self.text_step(command) {
+                    self.shared.choose(move |s| s.text_percent = Some(percent));
+                    cx.invalidate();
+                    to_hub(ToHub::Again(false));
+                }
             }
             "spell:learn" | "spell:ignore" => {
                 if let (Some(c), Some(Misspelled { word, .. })) = (olo_kit::spell::loaded(), self.misspelled()) {
@@ -3449,11 +3648,18 @@ impl DocView {
             }
             "ruler" => {
                 self.edit_command(command, cx);
-                self.shared.ruler.store(self.ruler, Ordering::Relaxed);
+                let on = self.ruler;
+                self.shared.choose(move |s| s.show_ruler = Some(on));
             }
             "tool-bars" => {
                 self.edit_command(command, cx);
-                self.shared.tool_bars.store(self.tool_bars, Ordering::Relaxed);
+                let on = self.tool_bars;
+                self.shared.choose(move |s| s.show_tool_bars = Some(on));
+            }
+            "line-numbers" => {
+                self.edit_command(command, cx);
+                let on = self.line_numbers;
+                self.shared.choose(move |s| s.show_line_numbers = Some(on));
             }
             _ => self.edit_command(command, cx),
         }
@@ -3774,12 +3980,15 @@ fn main() {
     olo_kit::run(APP_ID, move |app| {
         instance::listen(APP_ID, olo_kit::proxy());
         let fonts = fonts::Fonts::start(olo_kit::text_system(), |e| to_hub(ToHub::Fonts(e)));
-        let shared = Arc::new(Shared {
-            common: Mutex::new(Common { search: Search { wrap: true, ..Search::default() }, spelling: true, fonts }),
-            ruler: AtomicBool::new(true),
-            tool_bars: AtomicBool::new(true),
-            saving: Mutex::default(),
-        });
+        // (Asked before the first window, so it opens as they say. None
+        // without app_server: the defaults, changed here alone.)
+        let settings = olo_kit::settings::current();
+        let (keep, changes) = std::sync::mpsc::channel();
+        let followed = olo_protocol::socket_path().is_some();
+        let shared = Arc::new(Shared::new(fonts, settings.map(|s| s.styled_edit).unwrap_or_default(), followed.then_some(keep)));
+        if followed {
+            keep_choices(&shared, changes);
+        }
         let mut hub = Hub::new(shared.clone());
         // The documents open (unsaved work too), kept for an upgrade:
         // what each window keeps, as one list.
@@ -3808,13 +4017,13 @@ fn main() {
 mod tests {
     #[test]
     fn the_ruler_meets_the_editor_frame_at_fractional_scales() {
-        use super::{Arc, Common, DocView, Mutex, Shared, WindowOptions, fonts, style};
+        use super::{Arc, DocView, Shared, WindowOptions, fonts, style};
         use std::time::{Duration, Instant};
 
         let _lint = olo_kit::lint::Lint::new();
         let window = olo_kit::open_window(WindowOptions::new("Untitled", 560.0, 440.0), |cx| {
             let fonts = fonts::Fonts { families: Vec::new(), groups: Vec::new() };
-            let shared = Shared { common: Mutex::new(Common { search: Default::default(), spelling: false, fonts }), ruler: true.into(), tool_bars: true.into(), saving: Mutex::default() };
+            let shared = Shared::new(fonts, super::StyledEditSettings { check_spelling: Some(false), ..Default::default() }, None);
             DocView::new(1, Arc::new(shared), None, 1, cx)
         });
         let mut gaps = Vec::new();
@@ -3850,8 +4059,8 @@ mod tests {
     };
 
     use super::{
-        After, Align, Arc, Asked, ClipboardEntry, ClipboardItem, Common, DocMsg, DocView, EditorHost as _, Format, Hub, Misspelled, Mutex, Ordering, PanelWindow, Purpose, Run, SavedDoc, Shared,
-        Stamp, Style, ToHub, Unsaved, WindowOptions, Work, doc, file_panel, fonts, stamp, to_hub,
+        After, Align, Arc, Asked, ClipboardEntry, ClipboardItem, DocMsg, DocView, EditorHost as _, Format, Hub, Misspelled, Ordering, PanelWindow, Purpose, Run, SavedDoc, Shared, Stamp, Style, ToHub,
+        Unsaved, WindowOptions, Work, doc, file_panel, fonts, stamp, to_hub,
     };
     use olo_kit::{Cx, View, WindowHandle, words::tr};
 
@@ -3860,7 +4069,7 @@ mod tests {
 
     fn shared() -> Arc<Shared> {
         let fonts = fonts::Fonts { families: Vec::new(), groups: Vec::new() };
-        Arc::new(Shared { common: Mutex::new(Common { search: Default::default(), spelling: false, fonts }), ruler: true.into(), tool_bars: true.into(), saving: Mutex::default() })
+        Arc::new(Shared::new(fonts, super::StyledEditSettings { check_spelling: Some(false), ..Default::default() }, None))
     }
 
     /// A document's window, reading `path` if it is given one, as the
@@ -3874,6 +4083,103 @@ mod tests {
             }
             d
         })
+    }
+
+    /// Two windows of one StyledEdit whose settings are `choices`, and the
+    /// changes it sends app_server.
+    fn two(choices: super::StyledEditSettings) -> ([WindowHandle<DocView>; 2], Arc<Shared>, mpsc::Receiver<super::Choice>) {
+        let (keep, changes) = mpsc::channel();
+        let shared = Arc::new(Shared::new(fonts::Fonts { families: Vec::new(), groups: Vec::new() }, choices, Some(keep)));
+        let windows = [1, 2].map(|id| {
+            let shared = shared.clone();
+            olo_kit::open_window(WindowOptions::new("Document", 560.0, 440.0), move |cx| DocView::new(id, shared, None, id as usize, cx))
+        });
+        (windows, shared, changes)
+    }
+
+    /// Bigger Text and Check Spelling While Typing are every window's, and
+    /// go to app_server to be kept. A save under a larger size writes the
+    /// file it would at 100%.
+    #[test]
+    fn the_text_size_is_every_windows_and_no_documents() {
+        let _lint = olo_kit::lint::Lint::new();
+        let ([first, second], _, changes) = two(super::StyledEditSettings { check_spelling: Some(false), ..Default::default() });
+        for command in ["bigger", "bigger", "spelling"] {
+            assert!(on(&first, move |d, cx| d.command(command, cx)));
+        }
+        let mut kept = super::StyledEditSettings::default();
+        for change in changes.try_iter() {
+            change(&mut kept);
+        }
+        assert_eq!((kept.text_percent, kept.check_spelling), (Some(125), Some(true)));
+        second.update(|d, cx| d.message(DocMsg::Again(false), cx));
+        olo_kit::lint::settle(&second);
+        assert!(on(&second, |d, _| d.scale == 1.25 && d.status().ends_with("125%")));
+        // Pages show at the size they print.
+        assert!(on(&second, |d, cx| d.command("page-view", cx)));
+        olo_kit::lint::settle(&second);
+        assert!(on(&second, |d, cx| d.scale == 1.0 && !d.command("smaller", cx)));
+
+        let scratch = tempfile::tempdir().unwrap();
+        let path = styled(scratch.path(), "agenda.txt");
+        let before = doc::load(&path).unwrap();
+        let file = path.clone();
+        on(&first, move |d, cx| {
+            d.path = Some(file.clone());
+            d.load(file, cx);
+        });
+        settled(&first, "opened at 125%");
+        on(&first, |d, cx| {
+            d.doc.generation += 1;
+            d.save(None, super::After::Nothing, cx);
+        });
+        settled(&first, "saved at 125%");
+        let after = doc::load(&path).unwrap();
+        assert_eq!((after.text, after.runs, after.paras), (before.text, before.runs, before.paras));
+        first.close();
+        second.close();
+    }
+
+    /// The default for what wraps reaches an open document at once, unless
+    /// the document chose for itself.
+    #[test]
+    fn a_document_with_its_own_wrap_ignores_the_default() {
+        let _lint = olo_kit::lint::Lint::new();
+        let ([chose, follows], shared, _changes) = two(Default::default());
+        for _ in 0..2 {
+            on(&chose, |d, cx| d.command("wrap", cx));
+        }
+        assert!(shared.follow(super::StyledEditSettings { wrap_text: Some(false), ..Default::default() }));
+        for (window, wraps) in [(&chose, true), (&follows, false)] {
+            window.update(|d, cx| d.message(DocMsg::Again(false), cx));
+            olo_kit::lint::settle(window);
+            assert_eq!(on(window, |d, _| d.doc.wrap), wraps);
+        }
+        assert!(!on(&follows, |d, _| d.doc.edited()), "following a default isn't an edit");
+        chose.close();
+        follows.close();
+    }
+
+    /// The ruler's lengths are the document's at any text size: a click on
+    /// a mark sets a tab there, and the tab is drawn at that mark.
+    #[test]
+    fn a_tab_set_on_the_ruler_at_150_percent_is_where_the_ruler_says() {
+        let _lint = olo_kit::lint::Lint::new();
+        let ([window, other], ..) = two(super::StyledEditSettings { text_percent: Some(150), ..Default::default() });
+        olo_kit::lint::settle(&window);
+        // (A length both units snap to: two inches, or five centimetres.)
+        let length = if super::ruler::metric() { 5.0 * 72.0 / 2.54 } else { 144.0 };
+        let mark = |window: &WindowHandle<DocView>, name: &'static str| olo_kit::lint::nodes(window).into_iter().find(|n| n.role == "Slider" && n.name.as_deref().is_some_and(|n| n.starts_with(name)));
+        let origin = on(&window, |d, _| d.editor.text_span().unwrap().0);
+        let y = mark(&window, "Left Indent").unwrap().y + 2.0;
+        window.with(move |cx| cx.headless_click(olo_kit::point(olo_kit::px(origin + length * 1.5), olo_kit::px(y))));
+        olo_kit::lint::settle(&window);
+        let tabs = on(&window, |d, _| d.doc.paras()[0].ruler().tabs);
+        assert!(tabs.len() == 1 && (tabs[0].x - length).abs() < 0.01, "{tabs:?} for {length}");
+        let drawn = mark(&window, "Tab").unwrap();
+        assert!((drawn.x + drawn.width / 2.0 - origin - length * 1.5).abs() < 0.01, "{drawn:?}");
+        window.close();
+        other.close();
     }
 
     /// Something done in the window, on its looper, after everything
@@ -4165,7 +4471,7 @@ mod tests {
     fn styled(dir: &Path, name: &str) -> PathBuf {
         let path = dir.join(name);
         let bold = vec![Run { len: 6, style: Style { bold: true, ..Style::default() } }];
-        doc::save(&path, "Agenda", &bold, &[], Align::Left, true, None).unwrap();
+        doc::save(&path, "Agenda", &bold, &[], Align::Left, doc::Wrap { on: true, own: false }, None).unwrap();
         path
     }
 

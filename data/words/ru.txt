@@ -3310,6 +3310,9 @@ Check everything
 Check for Updates
 Проверить обновления
 
+Check spelling while typing
+Проверять орфографию при вводе
+
 Check that this is the key of the host you mean ({}) before trusting it: whoever set the host up can read it out, or its console shows it. Nothing has been sent to the host.
 Прежде чем доверять ключу, убедитесь, что это ключ нужного хоста ({}): его может зачитать тот, кто настраивал хост, или его показывает консоль хоста. На хост ничего не отправлено.
 
@@ -3423,6 +3426,9 @@ other: Выбрать отмеченные ({n})
 
 Choose This Folder
 Выбрать эту папку
+
+Choose Where New Documents Go
+Выберите папку для новых документов
 
 Choose a Folder
 Выбор папки
@@ -8680,6 +8686,9 @@ Share For
 Share with project’s agents
 Поделиться с агентами проекта
 
+Spelling
+Орфография
+
 Start Recording
 Начать запись
 
@@ -12523,6 +12532,9 @@ Olo не удалось войти на сервер исходящей почт
 Olo doesn’t have {} app on this computer: give its client’s ID and secret (Google Cloud ▸ its Olo project ▸ Clients), or Cancel and Add a Google Account… to have the agent do it.
 На этом компьютере нет приложения для {}. Введите ID и секрет клиента (Google Cloud ▸ проект Olo ▸ Clients) или нажмите «Отменить», затем «Добавить учётную запись Google…», чтобы поручить настройку агенту.
 
+Olo found no spelling dictionary, so StyledEdit underlines nothing. Install a Hunspell dictionary for your language.
+Olo не нашла орфографический словарь, поэтому StyledEdit ничего не подчёркивает. Установите словарь Hunspell для своего языка.
+
 Olo has no Token Manager for that host.
 У Olo нет Token Manager для этого хоста.
 
@@ -15535,6 +15547,9 @@ Save a passkey on {} in Passwords?
 Save a passkey on {} in Passwords? It goes with your login “{}”.
 Сохранить в Passwords ключ доступа для {0}? Он будет связан с логином «{1}».
 
+Save and Save As… open this folder first for a new document.
+Для нового документа «Сохранить» и «Сохранить как…» сначала открывают эту папку.
+
 Save as
 Сохранить как
 
@@ -15549,6 +15564,12 @@ Save in:
 
 Save it first: it is opened from this computer.
 Сначала сохраните его: он открывается с этого компьютера.
+
+Save new documents in
+Сохранять новые документы в
+
+Save new documents in:
+Сохранять новые документы в:
 
 Save photos and videos as the preview shows them
 Сохранять фото и видео так, как их показывает просмотр
@@ -17020,6 +17041,9 @@ Start the Agent
 Start the agent before elevating it.
 Запустите агента, прежде чем повышать его права.
 
+Start the path with / or ~/.
+Начните путь с / или ~/.
+
 Start this step over
 Повторить этот шаг
 
@@ -17367,6 +17391,18 @@ Styled Text
 
 StyledEdit
 StyledEdit
+
+StyledEdit can’t save in this folder: {}
+StyledEdit не может сохранять в этой папке: {}
+
+StyledEdit follows these for new documents and for files that carry no choice of their own. Document ▸ Wrap Lines changes one document, which keeps its choice when you save it.
+StyledEdit применяет это к новым документам и к файлам без собственной настройки. «Документ ▸ Переносить строки» меняет один документ, и при сохранении его настройка остаётся.
+
+StyledEdit shows text at this size in its windows. Saved files, printing and exports keep the document’s own sizes. Document ▸ Bigger Text and Smaller Text change this setting too.
+StyledEdit показывает текст в окнах в этом размере. В сохранённых файлах, при печати и экспорте остаются размеры самого документа. «Документ ▸ Крупнее текст» и «Мельче текст» тоже меняют эту настройку.
+
+StyledEdit underlines misspelled words in every window, except where it shows source code. Edit ▸ Check Spelling While Typing changes this setting too.
+StyledEdit подчёркивает слова с ошибками во всех окнах, кроме тех, где показан исходный код. «Правка ▸ Проверять орфографию при вводе» тоже меняет эту настройку.
 
 Subpixel, BGR order
 Субпиксельное, порядок BGR
@@ -17812,6 +17848,12 @@ Text messages
 Text messages to “{}”
 SMS для «{}»
 
+Text size
+Размер текста
+
+Text size:
+Размер текста:
+
 Text tool
 Инструмент текста
 
@@ -17931,6 +17973,9 @@ The SSH keys that sign in to {} will sign in to {} too.
 
 The Theme’s Own
 Из темы
+
+This folder isn’t there, and you don’t have permission to make it. Choose another folder.
+Этой папки нет, и у вас нет прав её создать. Выберите другую.
 
 Token Manager couldn’t be put there: {}
 Не удалось разместить там Token Manager: {}
@@ -24435,9 +24480,6 @@ other: {n} работают
 
 {} (and {} more)
 {} (и ещё {})
-
-{} (as it comes)
-{} (заводское значение)
 
 {} (every video)
 {} (все видео)
@@ -35269,6 +35311,12 @@ The supervisor hasn’t found anything wrong with this process, and hasn’t cha
 The supervisor is off
 Наблюдение отключено
 
+This folder isn’t there. Until you make it, Save and Save As… open the nearest one above it.
+Этой папки нет. Пока вы её не создадите, «Сохранить» и «Сохранить как…» открывают ближайшую папку над ней.
+
+This path leads to a file. Choose a folder.
+Этот путь ведёт к файлу. Выберите папку.
+
 Touch the pad to see how quickly its reports arrive
 Коснитесь тачпада, чтобы увидеть задержку
 
@@ -35836,6 +35884,12 @@ Group All Windows
 Ungroup All Windows
 Разгруппировать все окна
 
+Wrap lines in source code
+Переносить строки в исходном коде
+
+Wrap lines in text documents
+Переносить строки в текстовых документах
+
 {} couldn’t find that window.
 Приложение {} не нашло это окно.
 
@@ -35844,6 +35898,9 @@ Ungroup All Windows
 
 A copy of {} couldn’t start on the other screen.
 Не удалось запустить копию приложения {} на другом экране.
+
+{} (default)
+{} (по умолчанию)
 
 {} stays on this desktop.
 Приложение {} остаётся на этом рабочем столе.
@@ -36402,6 +36459,12 @@ The login keyring reported an error.
 
 Backup couldn’t read your passwords and sign-ins. {}
 Резервное копирование не смогло прочитать ваши пароли и данные для входа. {}
+
+You don’t have permission to save in this folder. Choose another folder.
+У вас нет прав на сохранение в этой папке. Выберите другую.
+
+{}%
+{} %
 
 {}: couldn’t be saved. {} Import the backup again once the login keyring is ready.
 {}: не удалось сохранить. {} Импортируйте резервную копию снова, когда связка ключей для входа будет готова.

@@ -3262,6 +3262,9 @@ Check everything
 Check for Updates
 업데이트 검사
 
+Check spelling while typing
+입력할 때 맞춤법 검사
+
 Check that this is the key of the host you mean ({}) before trusting it: whoever set the host up can read it out, or its console shows it. Nothing has been sent to the host.
 신뢰하기 전에 이것이 원하는 호스트({})의 키인지 확인하세요. 호스트를 설치한 사람이 읽어 줄 수 있고, 호스트의 콘솔에도 표시됩니다. 호스트에는 아무것도 보내지 않았습니다.
 
@@ -3369,6 +3372,9 @@ other: 이 {n}개 선택
 
 Choose This Folder
 이 폴더 선택
+
+Choose Where New Documents Go
+새 문서를 저장할 위치 선택
 
 Choose a Folder
 폴더 선택
@@ -8542,6 +8548,9 @@ Share For
 Share with project’s agents
 프로젝트 에이전트와 공유
 
+Spelling
+맞춤법
+
 Start Recording
 녹화 시작
 
@@ -12373,6 +12382,9 @@ Olo가 발신 서버에 로그인하지 못했습니다.
 Olo doesn’t have {} app on this computer: give its client’s ID and secret (Google Cloud ▸ its Olo project ▸ Clients), or Cancel and Add a Google Account… to have the agent do it.
 이 컴퓨터에는 {}용 Olo 앱이 없습니다. Google Cloud ▸ 해당 Olo 프로젝트 ▸ 클라이언트에서 클라이언트 ID와 비밀 키를 입력하거나, 취소한 뒤 ‘Google 계정 추가…’를 선택하면 에이전트가 설정합니다.
 
+Olo found no spelling dictionary, so StyledEdit underlines nothing. Install a Hunspell dictionary for your language.
+맞춤법 사전을 찾지 못해 StyledEdit가 밑줄을 긋지 않습니다. 사용하는 언어의 Hunspell 사전을 설치하세요.
+
 Olo has no Token Manager for that host.
 Olo에 해당 호스트용 Token Manager가 없습니다.
 
@@ -15370,6 +15382,9 @@ Passwords에 {}용 패스키 저장을 허용할까요?
 Save a passkey on {} in Passwords? It goes with your login “{}”.
 Passwords에 {0}용 패스키 저장을 허용할까요? 로그인 항목 ‘{1}’에 추가합니다.
 
+Save and Save As… open this folder first for a new document.
+새 문서를 저장할 때 저장과 다른 이름으로 저장…은 이 폴더를 먼저 엽니다.
+
 Save as
 다른 이름으로 저장
 
@@ -15384,6 +15399,12 @@ Save in:
 
 Save it first: it is opened from this computer.
 먼저 저장하세요. 이 컴퓨터에서 엽니다.
+
+Save new documents in
+새 문서 저장 위치
+
+Save new documents in:
+새 문서 저장 위치:
 
 Save photos and videos as the preview shows them
 미리 보기에 보이는 대로 사진과 비디오 저장
@@ -16843,6 +16864,9 @@ Start the Agent
 Start the agent before elevating it.
 권한을 높이기 전에 에이전트를 시작하세요.
 
+Start the path with / or ~/.
+경로는 / 또는 ~/로 시작해야 합니다.
+
 Start this step over
 이 단계 다시 시작
 
@@ -17178,6 +17202,18 @@ Styled Text
 
 StyledEdit
 StyledEdit
+
+StyledEdit can’t save in this folder: {}
+StyledEdit가 이 폴더에 저장할 수 없습니다: {}
+
+StyledEdit follows these for new documents and for files that carry no choice of their own. Document ▸ Wrap Lines changes one document, which keeps its choice when you save it.
+새 문서와 자체 설정이 없는 파일에 적용됩니다. 문서 ▸ 자동 줄 바꿈은 한 문서만 바꾸며, 저장하면 그 설정이 유지됩니다.
+
+StyledEdit shows text at this size in its windows. Saved files, printing and exports keep the document’s own sizes. Document ▸ Bigger Text and Smaller Text change this setting too.
+StyledEdit는 윈도우에서 텍스트를 이 크기로 표시합니다. 저장한 파일, 인쇄, 내보내기는 문서 자체의 크기를 유지합니다. 문서 ▸ 텍스트 크게와 텍스트 작게도 이 설정을 바꿉니다.
+
+StyledEdit underlines misspelled words in every window, except where it shows source code. Edit ▸ Check Spelling While Typing changes this setting too.
+StyledEdit는 소스 코드를 표시할 때를 제외하고 모든 윈도우에서 맞춤법이 틀린 단어에 밑줄을 긋습니다. 편집 ▸ 입력할 때 맞춤법 검사도 이 설정을 바꿉니다.
 
 Subpixel, BGR order
 서브픽셀, BGR 순서
@@ -17623,6 +17659,12 @@ Text messages
 Text messages to “{}”
 ‘{}’에게 문자 보내기
 
+Text size
+텍스트 크기
+
+Text size:
+텍스트 크기:
+
 Text tool
 텍스트 도구
 
@@ -17742,6 +17784,9 @@ The SSH keys that sign in to {} will sign in to {} too.
 
 The Theme’s Own
 테마 기본값
+
+This folder isn’t there, and you don’t have permission to make it. Choose another folder.
+이 폴더가 없으며 만들 권한도 없습니다. 다른 폴더를 선택하세요.
 
 Token Manager couldn’t be put there: {}
 Token Manager를 그곳에 둘 수 없습니다: {}
@@ -23715,9 +23760,6 @@ other: {n}개 작업 중
 
 {} (and {} more)
 {} (외 {}건)
-
-{} (as it comes)
-{}(기본)
 
 {} (every video)
 {} (모든 동영상)
@@ -34381,6 +34423,12 @@ The supervisor hasn’t found anything wrong with this process, and hasn’t cha
 The supervisor is off
 감시 기능이 꺼져 있습니다
 
+This folder isn’t there. Until you make it, Save and Save As… open the nearest one above it.
+이 폴더가 없습니다. 만들 때까지 저장과 다른 이름으로 저장…은 그 위의 가장 가까운 폴더를 엽니다.
+
+This path leads to a file. Choose a folder.
+이 경로는 파일입니다. 폴더를 선택하세요.
+
 Touch the pad to see how quickly its reports arrive
 터치패드를 만지면 지연 시간이 표시됩니다
 
@@ -34933,6 +34981,12 @@ Group All Windows
 Ungroup All Windows
 모든 창 그룹 해제
 
+Wrap lines in source code
+소스 코드에서 자동 줄 바꿈
+
+Wrap lines in text documents
+텍스트 문서에서 자동 줄 바꿈
+
 {} couldn’t find that window.
 {}에서 해당 창을 찾지 못했습니다.
 
@@ -34941,6 +34995,9 @@ Ungroup All Windows
 
 A copy of {} couldn’t start on the other screen.
 다른 화면에서 {}의 복사본을 시작할 수 없습니다.
+
+{} (default)
+{}(기본값)
 
 {} stays on this desktop.
 {} 앱은 이 데스크톱에 남습니다.
@@ -35499,6 +35556,12 @@ The login keyring reported an error.
 
 Backup couldn’t read your passwords and sign-ins. {}
 백업이 비밀번호 및 로그인 정보를 읽지 못했습니다. {}
+
+You don’t have permission to save in this folder. Choose another folder.
+이 폴더에 저장할 권한이 없습니다. 다른 폴더를 선택하세요.
+
+{}%
+{}%
 
 {}: couldn’t be saved. {} Import the backup again once the login keyring is ready.
 {}: 저장하지 못했습니다. {} 로그인 키 모음이 준비되면 백업을 다시 가져오세요.
