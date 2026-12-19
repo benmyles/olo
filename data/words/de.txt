@@ -31377,6 +31377,9 @@ Privat
 Private Window
 Privates Fenster
 
+Private window
+Privates Fenster
+
 Property
 Eigenschaft
 

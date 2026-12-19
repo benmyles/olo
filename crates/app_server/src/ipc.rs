@@ -526,7 +526,9 @@ impl IpcState {
                 .iter()
                 .filter(|w| (own && w.pid.is_some() && w.pid == s.pid) || (focus && w.focused))
                 .inspect(|w| {
-                    (w.id, w.pid, w.focused && focus).hash(&mut hash);
+                    // (The focused window turning private, or back, is
+                    // news for those that follow the focus alone.)
+                    (w.id, w.pid, w.focused && focus, w.focused && focus && w.private).hash(&mut hash);
                     if own && w.pid == s.pid {
                         (w.surface, w.workspace, &w.output, w.minimized, w.behind).hash(&mut hash);
                     }

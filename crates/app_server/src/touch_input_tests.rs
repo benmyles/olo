@@ -27,6 +27,7 @@ use wayland_protocols::wp::pointer_gestures::zv1::client::{zwp_pointer_gesture_s
 use wayland_protocols::xdg::decoration::zv1::client::{zxdg_decoration_manager_v1::ZxdgDecorationManagerV1, zxdg_toplevel_decoration_v1::ZxdgToplevelDecorationV1};
 use wayland_protocols::xdg::shell::client::{xdg_popup, xdg_positioner, xdg_surface, xdg_toplevel, xdg_wm_base};
 use wayland_protocols::xdg::toplevel_icon::v1::client::{xdg_toplevel_icon_manager_v1::XdgToplevelIconManagerV1, xdg_toplevel_icon_v1::XdgToplevelIconV1};
+use wayland_protocols::xdg::toplevel_tag::v1::client::xdg_toplevel_tag_manager_v1::XdgToplevelTagManagerV1;
 use wayland_protocols::xdg::xdg_output::zv1::client::{zxdg_output_manager_v1::ZxdgOutputManagerV1, zxdg_output_v1};
 use wayland_protocols_wlr::layer_shell::v1::client::{zwlr_layer_shell_v1, zwlr_layer_surface_v1};
 
@@ -125,6 +126,7 @@ struct Client {
     compositor: Option<wl_compositor::WlCompositor>,
     shm: Option<wl_shm::WlShm>,
     icons: Option<XdgToplevelIconManagerV1>,
+    tags: Option<XdgToplevelTagManagerV1>,
     shell: Option<xdg_wm_base::XdgWmBase>,
     layers: Option<zwlr_layer_shell_v1::ZwlrLayerShellV1>,
     inhibits: Option<ZwpKeyboardShortcutsInhibitManagerV1>,
@@ -174,6 +176,7 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Client {
                 "zxdg_output_manager_v1" => c.xdg_outputs = Some(registry.bind(name, 3, qh, ())),
                 "wl_compositor" => c.compositor = Some(registry.bind(name, version.min(4), qh, ())),
                 "xdg_toplevel_icon_manager_v1" => c.icons = Some(registry.bind(name, 1, qh, ())),
+                "xdg_toplevel_tag_manager_v1" => c.tags = Some(registry.bind(name, 1, qh, ())),
                 "wl_shm" => c.shm = Some(registry.bind(name, 1, qh, ())),
                 "xdg_wm_base" => c.shell = Some(registry.bind(name, 1, qh, ())),
                 "zwlr_layer_shell_v1" => c.layers = Some(registry.bind(name, version.min(4), qh, ())),
@@ -345,6 +348,7 @@ delegate_noop!(Client: ignore ExtSessionLockSurfaceV1);
 delegate_noop!(Client: ignore wl_shm::WlShm);
 delegate_noop!(Client: ignore XdgToplevelIconManagerV1);
 delegate_noop!(Client: ignore XdgToplevelIconV1);
+delegate_noop!(Client: ignore XdgToplevelTagManagerV1);
 delegate_noop!(Client: ignore wl_shm_pool::WlShmPool);
 delegate_noop!(Client: ignore ZxdgDecorationManagerV1);
 delegate_noop!(Client: ignore ZxdgToplevelDecorationV1);
@@ -1165,3 +1169,6 @@ mod roster_tests;
 
 #[path = "icon_tests.rs"]
 mod icon_tests;
+
+#[path = "private_tests.rs"]
+mod private_tests;

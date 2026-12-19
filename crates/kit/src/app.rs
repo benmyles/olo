@@ -80,6 +80,9 @@ pub struct WindowOptions {
     /// taller than the screen has room for, where it scrolls: see
     /// [`Self::fits_content`].
     pub fit_content: bool,
+    /// Listed private from its first appearance (the xdg-toplevel-tag
+    /// word `private`; see [`Self::private`]).
+    pub private: bool,
 }
 
 impl WindowOptions {
@@ -103,6 +106,7 @@ impl WindowOptions {
             keep_size: None,
             content_height: None,
             fit_content: false,
+            private: false,
         }
     }
 
@@ -180,6 +184,17 @@ impl WindowOptions {
         self
     }
 
+    /// Listed private from its first appearance (`WindowInfo::private`:
+    /// a program that keeps a record of what was worked on leaves it
+    /// out), with the xdg-toplevel-tag word `private` in the tag its
+    /// first commit carries. Agents still read it: keep them out with
+    /// `agent::protect`, which lists a window private too.
+    /// `agent::mark_private(cx, false)` takes it away later.
+    pub fn private(mut self) -> Self {
+        self.private = true;
+        self
+    }
+
     /// Floats over auto-tiled windows (see [`Self::floating`]).
     pub fn floating(mut self) -> Self {
         self.floating = true;
@@ -247,7 +262,8 @@ impl WindowOptions {
         // app_server ends the connection of a program that offers one.)
         let (w, h) = (w.max(1.0), h.max(1.0));
         let restore = self.restore_key.as_ref().map(|k| format!("restore:{}", k.split_whitespace().collect::<String>()));
-        let mut tags: Vec<&str> = [(self.floating, "floating"), (self.under_pointer, "under-pointer")].into_iter().filter_map(|(on, tag)| on.then_some(tag)).collect();
+        let mut tags: Vec<&str> =
+            [(self.floating, "floating"), (self.under_pointer, "under-pointer"), (self.private, olo_protocol::PRIVATE_TAG)].into_iter().filter_map(|(on, tag)| on.then_some(tag)).collect();
         tags.extend(restore.as_deref());
         if crate::chord::local() {
             tags.push(olo_protocol::app_keys::LOCAL_CHORDS_TAG);
@@ -1117,9 +1133,14 @@ fn framed<V: View, B: FnOnce(&mut Cx<V>) -> V>(mut options: WindowOptions, build
     let design = (designed_width, designed_height);
     let (panel, fixed, keep, content_height) = (options.panel, options.fixed, options.keep_size.clone(), options.content_height);
     let namespace = options.layer.as_ref().map(|l| l.namespace.clone());
+    let private = options.private;
     let frame = move |cx: &mut Cx<Frame>| {
         if let Some(namespace) = &namespace {
             crate::agent::set_layer(cx, namespace);
+        }
+        // (Already in its first tag: kept so by what protects it later.)
+        if private {
+            crate::agent::mark_private(cx, true);
         }
         // (Its first showing can be held from now: its content may ask
         // as it's made.)

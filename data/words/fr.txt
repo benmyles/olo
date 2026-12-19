@@ -31381,6 +31381,9 @@ Privé
 Private Window
 Fenêtre privée
 
+Private window
+Fenêtre privée
+
 Property
 Propriété
 
