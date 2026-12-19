@@ -1085,6 +1085,7 @@ Check Now
 Check Spelling While Typing
 Check everything
 Check for Updates
+Check spelling while typing
 Check that this is the key of the host you mean ({}) before trusting it: whoever set the host up can read it out, or its console shows it. Nothing has been sent to the host.
 Check the account name, and that one of your keys is in ~{}/.ssh/authorized_keys there.
 Check the backups chosen are whole, quickly: everything they need there, the store’s checksums compared with what was sent, and a few samples read back (as after each backup). What’s damaged is repaired as far as it can be.
@@ -1121,6 +1122,7 @@ Choose Selected
 Choose Suggestions
 Choose These {n}
 Choose This Folder
+Choose Where New Documents Go
 Choose a Folder
 Choose a Folder…
 Choose a Private Key
@@ -4122,6 +4124,7 @@ Olo couldn’t save the account.
 Olo couldn’t sign in to the incoming server.
 Olo couldn’t sign in to the outgoing server.
 Olo doesn’t have {} app on this computer: give its client’s ID and secret (Google Cloud ▸ its Olo project ▸ Clients), or Cancel and Add a Google Account… to have the agent do it.
+Olo found no spelling dictionary, so StyledEdit underlines nothing. Install a Hunspell dictionary for your language.
 Olo has no Token Manager for that host.
 Olo has no Token Manager for {}.
 Olo has no releases yet.
@@ -5121,11 +5124,14 @@ Save a passkey for “{}” on {} in Passwords?
 Save a passkey for “{}” on {} in Passwords? It goes with your login “{}”.
 Save a passkey on {} in Passwords?
 Save a passkey on {} in Passwords? It goes with your login “{}”.
+Save and Save As… open this folder first for a new document.
 Save as
 Save as GIF
 Save as:
 Save in:
 Save it first: it is opened from this computer.
+Save new documents in
+Save new documents in:
 Save photos and videos as the preview shows them
 Save the {n} files of this list not saved yet.
 Save the {n} files of this pin not saved yet.
@@ -5588,6 +5594,7 @@ Speed
 Speed & Resources
 Speed Test
 Speed:
+Spelling
 Spiral
 Split Down
 Split Right
@@ -5612,6 +5619,7 @@ Start or end of the document
 Start or end of the line
 Start the Agent
 Start the agent before elevating it.
+Start the path with / or ~/.
 Start this step over
 Start typing
 Start with To Do and Doing
@@ -5724,6 +5732,10 @@ Stuck in a loop
 Style
 Styled Text
 StyledEdit
+StyledEdit can’t save in this folder: {}
+StyledEdit follows these for new documents and for files that carry no choice of their own. Document ▸ Wrap Lines changes one document, which keeps its choice when you save it.
+StyledEdit shows text at this size in its windows. Saved files, printing and exports keep the document’s own sizes. Document ▸ Bigger Text and Smaller Text change this setting too.
+StyledEdit underlines misspelled words in every window, except where it shows source code. Edit ▸ Check Spelling While Typing changes this setting too.
 Subpixel, BGR order
 Subpixel, RGB order
 Succeeded
@@ -5872,6 +5884,8 @@ Text Size
 Text at its own size
 Text messages
 Text messages to “{}”
+Text size
+Text size:
 Text tool
 Text:
 That file has been removed from the host.
@@ -5912,6 +5926,7 @@ The Rex server isn’t connected.
 The SSH agent has no keys to try for {}.
 The SSH keys that sign in to {} will sign in to {} too.
 The Theme’s Own
+This folder isn’t there, and you don’t have permission to make it. Choose another folder.
 Token Manager couldn’t be put there: {}
 Token Manager doesn’t serve {}: {} starts with its own sign-in.
 Token Manager has no account to serve it with yet.
@@ -7903,7 +7918,6 @@ your own picture
 {}  ·  Set up with {}
 {} (AV1 and VP9)
 {} (and {} more)
-{} (as it comes)
 {} (every video)
 {} (in use)
 {} (installed)
@@ -11458,6 +11472,8 @@ Temperatures
 The mouse's reports arrive as they should
 The supervisor hasn’t found anything wrong with this process, and hasn’t changed its priority.
 The supervisor is off
+This folder isn’t there. Until you make it, Save and Save As… open the nearest one above it.
+This path leads to a file. Choose a folder.
 Touch the pad to see how quickly its reports arrive
 Touches reach app_server as they come
 Turned on in Performance preferences (or Deskbar’s gauge), it lowers background work and watches for stuck processes, leaks and memory hogs.
@@ -11642,9 +11658,12 @@ Agent Screens isn’t installed.
 Couldn’t move to an agent screen
 Group All Windows
 Ungroup All Windows
+Wrap lines in source code
+Wrap lines in text documents
 {} couldn’t find that window.
 {} can’t move one window on its own. Move all its windows together.
 A copy of {} couldn’t start on the other screen.
+{} (default)
 {} stays on this desktop.
 {} stays on this desktop. Move its windows one at a time.
 {} couldn’t restart on the other screen.
@@ -11831,4 +11850,6 @@ The login keyring didn’t answer.
 There is no login keyring.
 The login keyring reported an error.
 Backup couldn’t read your passwords and sign-ins. {}
+You don’t have permission to save in this folder. Choose another folder.
+{}%
 {}: couldn’t be saved. {} Import the backup again once the login keyring is ready.

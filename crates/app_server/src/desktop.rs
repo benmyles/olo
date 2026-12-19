@@ -919,6 +919,8 @@ fn keep_omitted_rex_settings(settings: &mut Settings, current: &Settings) {
     if settings.camera.save_as_previewed.is_none() {
         settings.camera.save_as_previewed = current.camera.save_as_previewed;
     }
+    // StyledEdit's, from a client built before them.
+    current.styled_edit.fill_omitted(&mut settings.styled_edit);
     if settings.security.never_lock_by_itself.is_none() {
         settings.security.never_lock_by_itself = current.security.never_lock_by_itself;
     }
@@ -4215,6 +4217,33 @@ mod settings_tests {
         let mut off = serde_json::to_value(&current).unwrap();
         off["keyboard"]["drag_windows"] = serde_json::json!("off");
         assert_eq!(set(off), olo_protocol::DragKey::Off);
+    }
+
+    /// An older app that saves any setting would put StyledEdit's text
+    /// back to 100% and its folder back to Documents.
+    #[test]
+    fn styled_edits_settings_survive_a_client_that_predates_them() {
+        let mut current = Settings::default();
+        current.styled_edit = olo_protocol::StyledEditSettings {
+            text_percent: Some(150),
+            wrap_text: Some(false),
+            wrap_source: Some(false),
+            check_spelling: Some(false),
+            save_folder: Some("~/Letters".into()),
+            show_tool_bars: Some(false),
+            show_ruler: Some(false),
+            show_line_numbers: Some(false),
+        };
+        let mut old = serde_json::to_value(&current).unwrap();
+        old.as_object_mut().unwrap().remove("styled_edit");
+        let mut s: Settings = serde_json::from_value(old).unwrap();
+        keep_omitted_rex_settings(&mut s, &current);
+        assert_eq!(s.styled_edit, current.styled_edit);
+        // A newer one's choice goes in.
+        let mut new = current.clone();
+        new.styled_edit.text_percent = Some(100);
+        keep_omitted_rex_settings(&mut new, &current);
+        assert_eq!(new.styled_edit.text_percent, Some(100));
     }
 
     #[test]

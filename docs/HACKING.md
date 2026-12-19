@@ -6744,8 +6744,9 @@ it.
   (`RulerEvent::Changed`; snapping to sixteenths of an inch or quarter
   centimetres), a stop added with a click and taken off by dragging it
   away, a double click or a right press for a stop's kind, a line down the text where the marker held goes (`guide()`).
-  `set(setting, origin, width)` from the text's place across the
-  window, and `follow(origin, width)` from `EditorHost::text_moved` as a
+  `set(setting, origin, width, scale)` from the text's place across the
+  window (`scale`: how much larger than its own size the text is drawn;
+  the setting and what markers snap to stay the text's own lengths), and `follow(origin, width)` from `EditorHost::text_moved` as a
   frame is laid out (scrolled sideways on pages), so it moves with the
   text in the same frame.
 - `spell::checker(cx)`: kit-base's checker (`olo_kit_base::spell`, the
@@ -10320,7 +10321,14 @@ GitHub; one account alone has no tab over it), some of AI's boxes
 Passwords app’s sync, clipboard and command line settings (`Page::Passwords`). The
 same setting in two places is one setting: nothing is copied. The app's
 own sections come first. A pane of one section has no sidebar
-(Passwords, Weather). The sections now:
+(Passwords, Weather). Where a pane shows a whole panel of the desktop's
+(`Page::Whole`), headings divide the sidebar: the app's name over its
+own sections, then "System" over the desktop's, whose settings reach
+every app. Tracker, StyledEdit, Google Chrome and Agent Screens have both;
+Viewer and Olo Doctor, whose sections are all the desktop's, have
+"System" alone. `PanelView::sidebar` makes the rows and says which
+section each one opens, since a heading is a row and no section. The
+sections now:
 
 | Pane | Sections |
 | --- | --- |
@@ -10331,7 +10339,7 @@ own sections come first. A pane of one section has no sidebar
 | Mail, Calendar | Accounts, Assistant |
 | Telegram | Account, Notifications |
 | Viewer | Default Apps, AirPlay |
-| StyledEdit | Default Apps, Appearance |
+| StyledEdit | General (text size, wrapping, spelling, where new documents are saved), Default Apps |
 | Olo Doctor | Performance, Power |
 | Token Manager | AI, Deskbar |
 | Agent Screens | History, Coding Agents, AirPlay |
@@ -10390,7 +10398,9 @@ section when it is another subject), keep it in the desktop's settings
 (`olo_protocol::Settings`), and have the app follow it
 (`olo_kit_base::settings::watch`): never a menu or a window in the app.
 What a window shows or hides (a sidebar, pane headers, the text bigger
-for now) is the app's View menu's, not a setting.
+for now) is the app's View menu's, not a setting. StyledEdit's Document ▸
+Bigger Text and Smaller Text are the exception, as Terminal's are: they
+change the app's own text size setting, in every window at once.
 
 On olo-kit. `Prefs` (main.rs) keeps the settings, app_server's
 displays and power state, the undo history and the windows, behind a
@@ -19992,6 +20002,34 @@ JSON) go in the `user.olo.styles` attribute, alignment and wrapping in
 text. Styles that no longer fit the text (edited elsewhere) are dropped.
 Non-UTF-8 files open as Latin-1 and save as UTF-8 (the status line says
 so); unwritable files are read-only (selectable, not editable).
+
+StyledEdit's settings are `olo_protocol::StyledEditSettings`, shown on
+the General page of its Preferences
+(`apps/preferences/src/styled_edit.rs`) and followed live by every
+window (`Shared::follow`). Each field is an `Option`, `None` where the
+person chose nothing, and a program older than the settings that sends
+them back without these doesn't clear them (`fill_omitted`, in
+app_server).
+
+- *Text size* is a percentage of each document's own sizes, and only of
+  how a window draws them (`DocView::scale`): the font size the toolbar
+  says, what is saved, printed and exported, and Page View, whose sheets
+  are the paper's size, are never scaled. The status line says it when
+  it isn't 100%.
+- *Wrap Lines* has a default for text and one for source code. A
+  document follows its default until Document ▸ Wrap Lines gives it a
+  choice of its own (`doc::Wrap::own`). Only such a choice is written to
+  `user.olo.wrap`, so a file that was only opened and saved goes on
+  following the setting. A disk that can't keep that choice alone
+  doesn't refuse the save.
+- *Check spelling while typing* is one setting in the Edit menu, the
+  toolbar and Preferences.
+- *Save new documents in* is where the Save panel opens for a document
+  never saved; a folder that isn't there gives the nearest one above it
+  (`places::nearest`). Preferences checks the folder on a worker
+  (`places::standing`).
+- Show Toolbars, Show Ruler and Line Numbers have no control in
+  Preferences: the Document menu's last choice is kept for new windows.
 
 StyledEdit writes to a fresh hidden sibling (`.olo-<random>.saving`)
 before renaming over the original. Its attribute writer

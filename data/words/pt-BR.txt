@@ -3278,6 +3278,9 @@ Verificar tudo
 Check for Updates
 Verificar atualizações
 
+Check spelling while typing
+Verificar ortografia ao digitar
+
 Check that this is the key of the host you mean ({}) before trusting it: whoever set the host up can read it out, or its console shows it. Nothing has been sent to the host.
 Confira se esta é a chave do host que você quer ({}) antes de confiar nela: quem configurou o host pode lê-la para você, ou o console dele a mostra. Nada foi enviado ao host.
 
@@ -3387,6 +3390,9 @@ other: Selecionar estes {n} itens
 
 Choose This Folder
 Escolher esta pasta
+
+Choose Where New Documents Go
+Escolher onde ficam os novos documentos
 
 Choose a Folder
 Escolher uma pasta
@@ -8588,6 +8594,9 @@ Compartilhar por
 Share with project’s agents
 Compartilhar com os agentes do projeto
 
+Spelling
+Ortografia
+
 Start Recording
 Iniciar gravação
 
@@ -12423,6 +12432,9 @@ O Olo não conseguiu entrar no servidor de saída.
 Olo doesn’t have {} app on this computer: give its client’s ID and secret (Google Cloud ▸ its Olo project ▸ Clients), or Cancel and Add a Google Account… to have the agent do it.
 O Olo não tem o app de {} neste computador. Informe o ID e o segredo do cliente (Google Cloud ▸ projeto do Olo ▸ Clientes) ou escolha Cancelar e depois Adicionar conta do Google… para o agente fazer isso.
 
+Olo found no spelling dictionary, so StyledEdit underlines nothing. Install a Hunspell dictionary for your language.
+O Olo não encontrou um dicionário ortográfico, então o StyledEdit não sublinha nada. Instale um dicionário do Hunspell para o seu idioma.
+
 Olo has no Token Manager for that host.
 O Olo não tem Token Manager para esse host.
 
@@ -15425,6 +15437,9 @@ Salvar no Passwords uma chave de acesso para {}?
 Save a passkey on {} in Passwords? It goes with your login “{}”.
 Salvar no Passwords uma chave de acesso para {}? Ela ficará junto ao login “{}”.
 
+Save and Save As… open this folder first for a new document.
+Salvar e Salvar como… abrem primeiro esta pasta para um novo documento.
+
 Save as
 Salvar como
 
@@ -15439,6 +15454,12 @@ Salvar em:
 
 Save it first: it is opened from this computer.
 Salve primeiro: ele é aberto a partir deste computador.
+
+Save new documents in
+Salvar novos documentos em
+
+Save new documents in:
+Salvar novos documentos em:
 
 Save photos and videos as the preview shows them
 Salvar fotos e vídeos como a pré-visualização os mostra
@@ -16902,6 +16923,9 @@ Iniciar agente
 Start the agent before elevating it.
 Inicie o agente antes de elevar as permissões.
 
+Start the path with / or ~/.
+Comece o caminho com / ou ~/.
+
 Start this step over
 Recomeçar esta etapa
 
@@ -17241,6 +17265,18 @@ Texto formatado
 
 StyledEdit
 StyledEdit
+
+StyledEdit can’t save in this folder: {}
+O StyledEdit não consegue salvar nesta pasta: {}
+
+StyledEdit follows these for new documents and for files that carry no choice of their own. Document ▸ Wrap Lines changes one document, which keeps its choice when you save it.
+O StyledEdit segue estas opções em novos documentos e em arquivos sem escolha própria. Documento ▸ Quebrar linhas muda um só documento, que mantém a escolha quando você o salva.
+
+StyledEdit shows text at this size in its windows. Saved files, printing and exports keep the document’s own sizes. Document ▸ Bigger Text and Smaller Text change this setting too.
+O StyledEdit mostra o texto neste tamanho em suas janelas. Arquivos salvos, impressão e exportações mantêm os tamanhos do documento. Documento ▸ Texto maior e Texto menor também mudam este ajuste.
+
+StyledEdit underlines misspelled words in every window, except where it shows source code. Edit ▸ Check Spelling While Typing changes this setting too.
+O StyledEdit sublinha palavras com erros em todas as janelas, exceto onde mostra código-fonte. Editar ▸ Verificar ortografia ao digitar também muda este ajuste.
 
 Subpixel, BGR order
 Subpixel, ordem BGR
@@ -17686,6 +17722,12 @@ Mensagens de texto
 Text messages to “{}”
 Mensagens de texto para “{}”
 
+Text size
+Tamanho do texto
+
+Text size:
+Tamanho do texto:
+
 Text tool
 Ferramenta de texto
 
@@ -17805,6 +17847,9 @@ As chaves SSH que entram em {} também vão entrar em {}.
 
 The Theme’s Own
 Do próprio tema
+
+This folder isn’t there, and you don’t have permission to make it. Choose another folder.
+Esta pasta não existe e você não tem permissão para criá-la. Escolha outra.
 
 Token Manager couldn’t be put there: {}
 Não foi possível colocar o Token Manager lá: {}
@@ -23954,9 +23999,6 @@ other: {n} trabalhando
 
 {} (and {} more)
 {} (e mais {})
-
-{} (as it comes)
-{} (de fábrica)
 
 {} (every video)
 {} (todos os vídeos)
@@ -34681,6 +34723,12 @@ O supervisor não encontrou problemas neste processo nem mudou sua prioridade.
 The supervisor is off
 O supervisor está desativado
 
+This folder isn’t there. Until you make it, Save and Save As… open the nearest one above it.
+Esta pasta não existe. Até você criá-la, Salvar e Salvar como… abrem a pasta mais próxima acima dela.
+
+This path leads to a file. Choose a folder.
+Este caminho leva a um arquivo. Escolha uma pasta.
+
 Touch the pad to see how quickly its reports arrive
 Toque no touchpad para ver a latência
 
@@ -35238,6 +35286,12 @@ Agrupar todas as janelas
 Ungroup All Windows
 Desagrupar todas as janelas
 
+Wrap lines in source code
+Quebrar linhas em código-fonte
+
+Wrap lines in text documents
+Quebrar linhas em documentos de texto
+
 {} couldn’t find that window.
 {} não encontrou essa janela.
 
@@ -35246,6 +35300,9 @@ Desagrupar todas as janelas
 
 A copy of {} couldn’t start on the other screen.
 Não foi possível iniciar uma cópia de {} na outra tela.
+
+{} (default)
+{} (padrão)
 
 {} stays on this desktop.
 {} permanece nesta área de trabalho.
@@ -35804,6 +35861,12 @@ O chaveiro de sessão relatou um erro.
 
 Backup couldn’t read your passwords and sign-ins. {}
 O Backup não conseguiu ler suas senhas e logins. {}
+
+You don’t have permission to save in this folder. Choose another folder.
+Você não tem permissão para salvar nesta pasta. Escolha outra.
+
+{}%
+{}%
 
 {}: couldn’t be saved. {} Import the backup again once the login keyring is ready.
 {}: não pôde ser salvo. {} Importe o backup novamente quando o chaveiro de sessão estiver pronto.

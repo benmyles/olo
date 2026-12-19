@@ -3278,6 +3278,9 @@ Alles controleren
 Check for Updates
 Controleren op updates
 
+Check spelling while typing
+Spelling controleren tijdens het typen
+
 Check that this is the key of the host you mean ({}) before trusting it: whoever set the host up can read it out, or its console shows it. Nothing has been sent to the host.
 Controleer of dit de sleutel is van de host die u bedoelt ({}) voordat u die vertrouwt: wie de host heeft ingesteld kan hem voorlezen, of de console van de host toont hem. Er is niets naar de host verzonden.
 
@@ -3387,6 +3390,9 @@ other: Deze {n} onderdelen kiezen
 
 Choose This Folder
 Deze map kiezen
+
+Choose Where New Documents Go
+Kies waar nieuwe documenten komen
 
 Choose a Folder
 Een map kiezen
@@ -8588,6 +8594,9 @@ Delen voor
 Share with project’s agents
 Delen met projectagenten
 
+Spelling
+Spelling
+
 Start Recording
 Opname starten
 
@@ -12423,6 +12432,9 @@ Olo kon niet inloggen op de uitgaande server.
 Olo doesn’t have {} app on this computer: give its client’s ID and secret (Google Cloud ▸ its Olo project ▸ Clients), or Cancel and Add a Google Account… to have the agent do it.
 Olo heeft de app voor {} niet op deze computer. Vul de client-ID en het geheim in (Google Cloud ▸ Olo-project ▸ Clients), of kies Annuleren en daarna Google-account toevoegen… om het aan de agent over te laten.
 
+Olo found no spelling dictionary, so StyledEdit underlines nothing. Install a Hunspell dictionary for your language.
+Olo heeft geen spellingwoordenboek gevonden, dus StyledEdit onderstreept niets. Installeer een Hunspell-woordenboek voor je taal.
+
 Olo has no Token Manager for that host.
 Olo heeft geen Token Manager voor die host.
 
@@ -15425,6 +15437,9 @@ Een toegangssleutel voor {} bewaren in Passwords?
 Save a passkey on {} in Passwords? It goes with your login “{}”.
 Een toegangssleutel voor {} bewaren in Passwords? Die wordt aan uw login ‘{}’ toegevoegd.
 
+Save and Save As… open this folder first for a new document.
+Opslaan en Opslaan als… openen voor een nieuw document eerst deze map.
+
 Save as
 Opslaan als
 
@@ -15439,6 +15454,12 @@ Opslaan in:
 
 Save it first: it is opened from this computer.
 Sla het eerst op: het wordt vanaf deze computer geopend.
+
+Save new documents in
+Nieuwe documenten opslaan in
+
+Save new documents in:
+Nieuwe documenten opslaan in:
 
 Save photos and videos as the preview shows them
 Foto’s en video’s bewaren zoals het voorbeeld ze toont
@@ -16902,6 +16923,9 @@ Agent starten
 Start the agent before elevating it.
 Start de agent voordat je de rechten verhoogt.
 
+Start the path with / or ~/.
+Begin het pad met / of ~/.
+
 Start this step over
 Deze stap opnieuw beginnen
 
@@ -17241,6 +17265,18 @@ Opgemaakte tekst
 
 StyledEdit
 StyledEdit
+
+StyledEdit can’t save in this folder: {}
+StyledEdit kan niet opslaan in deze map: {}
+
+StyledEdit follows these for new documents and for files that carry no choice of their own. Document ▸ Wrap Lines changes one document, which keeps its choice when you save it.
+StyledEdit volgt deze keuzes voor nieuwe documenten en voor bestanden zonder eigen keuze. Document ▸ Regels afbreken wijzigt één document, dat zijn keuze houdt als je het opslaat.
+
+StyledEdit shows text at this size in its windows. Saved files, printing and exports keep the document’s own sizes. Document ▸ Bigger Text and Smaller Text change this setting too.
+StyledEdit toont tekst in zijn vensters op deze grootte. Opgeslagen bestanden, afdrukken en exports houden de grootten van het document. Document ▸ Grotere tekst en Kleinere tekst wijzigen deze instelling ook.
+
+StyledEdit underlines misspelled words in every window, except where it shows source code. Edit ▸ Check Spelling While Typing changes this setting too.
+StyledEdit onderstreept verkeerd gespelde woorden in elk venster, behalve waar het broncode toont. Bewerken ▸ Spelling controleren tijdens het typen wijzigt deze instelling ook.
 
 Subpixel, BGR order
 Subpixel, BGR-volgorde
@@ -17686,6 +17722,12 @@ Sms-berichten
 Text messages to “{}”
 Sms-berichten aan ‘{}’
 
+Text size
+Tekstgrootte
+
+Text size:
+Tekstgrootte:
+
 Text tool
 Tekstgereedschap
 
@@ -17805,6 +17847,9 @@ De SSH-sleutels die zich aanmelden op {} melden zich ook aan op {}.
 
 The Theme’s Own
 Van het thema
+
+This folder isn’t there, and you don’t have permission to make it. Choose another folder.
+Deze map bestaat niet en je mag hem niet maken. Kies een andere map.
 
 Token Manager couldn’t be put there: {}
 De Token Manager kon daar niet worden geplaatst: {}
@@ -23954,9 +23999,6 @@ other: {n} bezig
 
 {} (and {} more)
 {} (en nog {})
-
-{} (as it comes)
-{} (standaard)
 
 {} (every video)
 {} (alle video’s)
@@ -34676,6 +34718,12 @@ De bewaking vond geen problemen bij dit proces en heeft de prioriteit niet veran
 The supervisor is off
 De bewaking staat uit
 
+This folder isn’t there. Until you make it, Save and Save As… open the nearest one above it.
+Deze map bestaat niet. Tot je hem aanmaakt, openen Opslaan en Opslaan als… de dichtstbijzijnde map erboven.
+
+This path leads to a file. Choose a folder.
+Dit pad leidt naar een bestand. Kies een map.
+
 Touch the pad to see how quickly its reports arrive
 Raak het touchpad aan om de vertraging te zien
 
@@ -35233,6 +35281,12 @@ Alle vensters groeperen
 Ungroup All Windows
 Groepering van alle vensters opheffen
 
+Wrap lines in source code
+Regels afbreken in broncode
+
+Wrap lines in text documents
+Regels afbreken in tekstdocumenten
+
 {} couldn’t find that window.
 {} kon dat venster niet vinden.
 
@@ -35241,6 +35295,9 @@ Groepering van alle vensters opheffen
 
 A copy of {} couldn’t start on the other screen.
 Er kon geen kopie van {} worden gestart op het andere scherm.
+
+{} (default)
+{} (standaard)
 
 {} stays on this desktop.
 {} blijft op dit bureaublad.
@@ -35799,6 +35856,12 @@ De aanmeldsleutelbos meldde een fout.
 
 Backup couldn’t read your passwords and sign-ins. {}
 Back-up kon uw wachtwoorden en aanmeldgegevens niet lezen. {}
+
+You don’t have permission to save in this folder. Choose another folder.
+Je mag niet opslaan in deze map. Kies een andere map.
+
+{}%
+{}%
 
 {}: couldn’t be saved. {} Import the backup again once the login keyring is ready.
 {}: kon niet worden opgeslagen. {} Importeer de back-up opnieuw zodra de aanmeldsleutelbos klaar is.

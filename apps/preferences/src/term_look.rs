@@ -48,7 +48,7 @@ pub fn ui_with_text(ui: &mut Ui, comes: f32, sizes: &[f32], of: fn(&mut Settings
             offered.sort_by(f32::total_cmp);
         }
         let names: Vec<SharedString> =
-            offered.iter().map(|s| if (s - comes).abs() < 0.01 { olo_kit::tr!("{} (as it comes)", said(*s)).to_string().into() } else { SharedString::from(said(*s)) }).collect();
+            offered.iter().map(|s| if (s - comes).abs() < 0.01 { olo_kit::tr!("{} (default)", said(*s)).to_string().into() } else { SharedString::from(said(*s)) }).collect();
         let at = offered.iter().position(|s| (s - now).abs() < 0.01).unwrap_or(0);
         // (The size it comes at is kept as "none set", so it follows the
         // app's own should that change.)
@@ -56,7 +56,11 @@ pub fn ui_with_text(ui: &mut Ui, comes: f32, sizes: &[f32], of: fn(&mut Settings
             "term-text-size",
             names,
             at,
-            |f| f.label("Size:").divider(divider).width(divider + 150.0),
+            |f| {
+                let f = f.label("Size:").divider(divider);
+                let room = f.natural_width().max(divider + 150.0);
+                f.width(room)
+            },
             move |s, i| {
                 if let Some(size) = offered.get(i) {
                     of(s).text_size = if (size - comes).abs() < 0.01 { 0.0 } else { *size };

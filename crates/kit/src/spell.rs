@@ -8,7 +8,7 @@
 use std::sync::{Arc, Mutex};
 
 use olo_interface::Invalidator;
-pub use olo_kit_base::spell::{Checker, word_at, words};
+pub use olo_kit_base::spell::{Checker, installed, word_at, words};
 
 enum Spelling {
     /// Not asked for yet.

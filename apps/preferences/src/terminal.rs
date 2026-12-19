@@ -99,7 +99,7 @@ fn font(ui: &mut Ui, divider: f32) {
     let families = fonts.as_ref().and_then(|result| result.as_ref().ok()).cloned().unwrap_or_default();
     let at = if family.is_empty() { 0 } else { families.iter().position(|name| name == &family).map_or(usize::MAX, |i| i + 1) };
     let mut names = Vec::with_capacity(families.len() + 1);
-    names.push(olo_kit::tr!("{} (as it comes)", olo_kit::style::MONO_FONT).to_string().into());
+    names.push(olo_kit::tr!("{} (default)", olo_kit::style::MONO_FONT).to_string().into());
     names.extend_from_slice(&families);
     let current = family.clone();
     ui.menu_with_probe(

@@ -3278,6 +3278,9 @@ Tout vérifier
 Check for Updates
 Rechercher des mises à jour
 
+Check spelling while typing
+Vérifier l’orthographe lors de la frappe
+
 Check that this is the key of the host you mean ({}) before trusting it: whoever set the host up can read it out, or its console shows it. Nothing has been sent to the host.
 Vérifiez qu’il s’agit bien de la clé de l’hôte voulu ({}) avant de lui faire confiance : la personne qui a configuré l’hôte peut vous la lire, ou sa console l’affiche. Rien n’a été envoyé à l’hôte.
 
@@ -3387,6 +3390,9 @@ other: Choisir ces {n}
 
 Choose This Folder
 Choisir ce dossier
+
+Choose Where New Documents Go
+Choisir où vont les nouveaux documents
 
 Choose a Folder
 Choisir un dossier
@@ -8588,6 +8594,9 @@ Partager pendant
 Share with project’s agents
 Partager avec les agents du projet
 
+Spelling
+Orthographe
+
 Start Recording
 Démarrer l’enregistrement
 
@@ -12423,6 +12432,9 @@ Olo n’a pas pu se connecter au serveur sortant.
 Olo doesn’t have {} app on this computer: give its client’s ID and secret (Google Cloud ▸ its Olo project ▸ Clients), or Cancel and Add a Google Account… to have the agent do it.
 Olo n’a pas l’app {} sur cet ordinateur : donnez l’ID et le secret de son client (Google Cloud ▸ son projet Olo ▸ Clients), ou Annuler puis Ajouter un compte Google… pour que l’agent s’en charge.
 
+Olo found no spelling dictionary, so StyledEdit underlines nothing. Install a Hunspell dictionary for your language.
+Olo n’a trouvé aucun dictionnaire orthographique, donc StyledEdit ne souligne rien. Installez un dictionnaire Hunspell pour votre langue.
+
 Olo has no Token Manager for that host.
 Olo n’a pas de Token Manager pour cet hôte.
 
@@ -15425,6 +15437,9 @@ Enregistrer une clé d’accès pour {} dans Passwords ?
 Save a passkey on {} in Passwords? It goes with your login “{}”.
 Enregistrer une clé d’accès pour {} dans Passwords ? Elle va avec votre identifiant « {} ».
 
+Save and Save As… open this folder first for a new document.
+Enregistrer et Enregistrer sous… ouvrent d’abord ce dossier pour un nouveau document.
+
 Save as
 Enregistrer sous
 
@@ -15439,6 +15454,12 @@ Enregistrer dans :
 
 Save it first: it is opened from this computer.
 Enregistrez-le d’abord : il est ouvert depuis cet ordinateur.
+
+Save new documents in
+Nouveaux documents dans
+
+Save new documents in:
+Nouveaux documents dans :
 
 Save photos and videos as the preview shows them
 Enregistrer les photos et vidéos comme l’aperçu les montre
@@ -16902,6 +16923,9 @@ Lancer l’agent
 Start the agent before elevating it.
 Démarrez l’agent avant d’élever ses droits.
 
+Start the path with / or ~/.
+Commencez le chemin par / ou ~/.
+
 Start this step over
 Recommencer cette étape
 
@@ -17241,6 +17265,18 @@ Texte stylé
 
 StyledEdit
 StyledEdit
+
+StyledEdit can’t save in this folder: {}
+StyledEdit ne peut pas enregistrer dans ce dossier : {}
+
+StyledEdit follows these for new documents and for files that carry no choice of their own. Document ▸ Wrap Lines changes one document, which keeps its choice when you save it.
+StyledEdit suit ces choix pour les nouveaux documents et les fichiers qui n’en ont pas. Document ▸ Retour à la ligne change un seul document, qui garde son choix à l’enregistrement.
+
+StyledEdit shows text at this size in its windows. Saved files, printing and exports keep the document’s own sizes. Document ▸ Bigger Text and Smaller Text change this setting too.
+StyledEdit affiche le texte à cette taille dans ses fenêtres. Les fichiers enregistrés, l’impression et les exports gardent les tailles du document. Document ▸ Texte plus grand et Texte plus petit changent aussi ce réglage.
+
+StyledEdit underlines misspelled words in every window, except where it shows source code. Edit ▸ Check Spelling While Typing changes this setting too.
+StyledEdit souligne les mots mal orthographiés dans chaque fenêtre, sauf là où il affiche du code source. Édition ▸ Vérifier l’orthographe lors de la frappe change aussi ce réglage.
 
 Subpixel, BGR order
 Sous-pixel, ordre BGR
@@ -17686,6 +17722,12 @@ Messages texte
 Text messages to “{}”
 SMS à « {} »
 
+Text size
+Taille du texte
+
+Text size:
+Taille du texte :
+
 Text tool
 Outil de texte
 
@@ -17805,6 +17847,9 @@ Les clés SSH qui se connectent à {} se connecteront aussi à {}.
 
 The Theme’s Own
 Celle du thème
+
+This folder isn’t there, and you don’t have permission to make it. Choose another folder.
+Ce dossier n’existe pas et vous n’avez pas l’autorisation de le créer. Choisissez-en un autre.
 
 Token Manager couldn’t be put there: {}
 Le Token Manager n’a pas pu y être installé : {}
@@ -23954,9 +23999,6 @@ other: {n} actifs
 
 {} (and {} more)
 {} (et {} de plus)
-
-{} (as it comes)
-{} (d’origine)
 
 {} (every video)
 {} (toute vidéo)
@@ -34680,6 +34722,12 @@ La supervision n’a détecté aucun problème avec ce processus et n’a pas mo
 The supervisor is off
 La supervision est désactivée
 
+This folder isn’t there. Until you make it, Save and Save As… open the nearest one above it.
+Ce dossier n’existe pas. D’ici à sa création, Enregistrer et Enregistrer sous… ouvrent le dossier parent le plus proche.
+
+This path leads to a file. Choose a folder.
+Ce chemin mène à un fichier. Choisissez un dossier.
+
 Touch the pad to see how quickly its reports arrive
 Touchez le pavé tactile pour voir la latence
 
@@ -35237,6 +35285,12 @@ Grouper toutes les fenêtres
 Ungroup All Windows
 Dégrouper toutes les fenêtres
 
+Wrap lines in source code
+Retour à la ligne dans le code source
+
+Wrap lines in text documents
+Retour à la ligne dans les documents texte
+
 {} couldn’t find that window.
 {} n’a pas trouvé cette fenêtre.
 
@@ -35245,6 +35299,9 @@ Dégrouper toutes les fenêtres
 
 A copy of {} couldn’t start on the other screen.
 Impossible de lancer une copie de {} sur l’autre écran.
+
+{} (default)
+{} (par défaut)
 
 {} stays on this desktop.
 {} reste sur ce bureau.
@@ -35803,6 +35860,12 @@ Le trousseau de session a signalé une erreur.
 
 Backup couldn’t read your passwords and sign-ins. {}
 Sauvegarde n’a pas pu lire vos mots de passe et identifiants. {}
+
+You don’t have permission to save in this folder. Choose another folder.
+Vous n’avez pas l’autorisation d’enregistrer dans ce dossier. Choisissez-en un autre.
+
+{}%
+{} %
 
 {}: couldn’t be saved. {} Import the backup again once the login keyring is ready.
 {} : impossible d’enregistrer. {} Importez à nouveau la sauvegarde une fois le trousseau de session prêt.

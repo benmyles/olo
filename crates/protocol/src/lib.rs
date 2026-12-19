@@ -2421,6 +2421,8 @@ pub struct Settings {
     /// them when it saves an unrelated setting.
     #[serde(default)]
     pub camera: CameraSettings,
+    /// StyledEdit's (Preferences ▸ StyledEdit).
+    pub styled_edit: StyledEditSettings,
     #[serde(default = "RexSettings::deserialized_omitted")]
     pub rex: RexSettings,
     /// Screen recordings (Screenshot ▸ Record).
@@ -3280,6 +3282,85 @@ impl CameraSettings {
 
     pub fn saves_as_previewed(&self) -> bool {
         self.save_as_previewed.unwrap_or(false)
+    }
+}
+
+/// StyledEdit's settings (Preferences ▸ StyledEdit). Each is None where a
+/// client built before it saved the settings, and app_server keeps the
+/// choice made before.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct StyledEditSettings {
+    /// How large a window draws a document, as a percentage of the
+    /// document's own sizes. None reads as 100. Never written into a
+    /// document, and not used by Page View, printing or exports.
+    pub text_percent: Option<u16>,
+    /// Whether a text document with no wrap choice of its own wraps to
+    /// its window. None reads as wraps.
+    pub wrap_text: Option<bool>,
+    /// The same for source code.
+    pub wrap_source: Option<bool>,
+    /// Misspelled words are underlined as you type. None reads as on.
+    pub check_spelling: Option<bool>,
+    /// Where Save and Save As open for a document that was never saved:
+    /// a path, "~" for the home folder. None or empty is the Documents
+    /// folder.
+    pub save_folder: Option<String>,
+    /// A new window shows its toolbars, ruler and line numbers as the
+    /// last one was left. None reads as shown. Preferences has no control
+    /// for these three: they are the Document menu's.
+    pub show_tool_bars: Option<bool>,
+    pub show_ruler: Option<bool>,
+    pub show_line_numbers: Option<bool>,
+}
+
+impl StyledEditSettings {
+    /// The text sizes offered, in percent.
+    pub const TEXT_PERCENTS: [u16; 8] = [75, 90, 100, 110, 125, 150, 175, 200];
+
+    /// The text size in percent, within what a window can show.
+    pub fn percent(&self) -> u16 {
+        self.text_percent.unwrap_or(100).clamp(50, 300)
+    }
+
+    pub fn wraps_text(&self) -> bool {
+        self.wrap_text.unwrap_or(true)
+    }
+
+    pub fn wraps_source(&self) -> bool {
+        self.wrap_source.unwrap_or(true)
+    }
+
+    pub fn checks_spelling(&self) -> bool {
+        self.check_spelling.unwrap_or(true)
+    }
+
+    pub fn save_folder(&self) -> &str {
+        self.save_folder.as_deref().unwrap_or_default().trim()
+    }
+
+    pub fn shows_tool_bars(&self) -> bool {
+        self.show_tool_bars.unwrap_or(true)
+    }
+
+    pub fn shows_ruler(&self) -> bool {
+        self.show_ruler.unwrap_or(true)
+    }
+
+    pub fn shows_line_numbers(&self) -> bool {
+        self.show_line_numbers.unwrap_or(true)
+    }
+
+    /// What `sent` leaves out, as it was in `self`.
+    pub fn fill_omitted(&self, sent: &mut StyledEditSettings) {
+        sent.text_percent = sent.text_percent.or(self.text_percent);
+        sent.wrap_text = sent.wrap_text.or(self.wrap_text);
+        sent.wrap_source = sent.wrap_source.or(self.wrap_source);
+        sent.check_spelling = sent.check_spelling.or(self.check_spelling);
+        sent.save_folder = sent.save_folder.take().or_else(|| self.save_folder.clone());
+        sent.show_tool_bars = sent.show_tool_bars.or(self.show_tool_bars);
+        sent.show_ruler = sent.show_ruler.or(self.show_ruler);
+        sent.show_line_numbers = sent.show_line_numbers.or(self.show_line_numbers);
     }
 }
 
@@ -4759,6 +4840,7 @@ impl Default for Settings {
             browser: browser::BrowserSettings::default(),
             check_for_system_updates: Some(true),
             camera: CameraSettings::default(),
+            styled_edit: StyledEditSettings::default(),
             rex: RexSettings::default(),
             screen_recording: ScreenRecordingSettings::default(),
             video: VideoSettings::default(),

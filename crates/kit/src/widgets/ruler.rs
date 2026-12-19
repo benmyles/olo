@@ -151,6 +151,9 @@ pub struct Ruler {
     /// text wide it is (the right indent measured back from there).
     origin: f32,
     width: f32,
+    /// How many points across the window one of the text's is drawn
+    /// ([`Ruler::set`]).
+    scale: f32,
     drag: Option<Drag>,
     metric: bool,
     /// The last press, for a click without a drag.
@@ -167,14 +170,14 @@ impl Default for Ruler {
 
 impl Ruler {
     pub fn new() -> Ruler {
-        Ruler { setting: Setting::default(), origin: 0.0, width: 1.0, drag: None, metric: metric(), press: None, bounds: Bounds::default() }
+        Ruler { setting: Setting::default(), origin: 0.0, width: 1.0, scale: 1.0, drag: None, metric: metric(), press: None, bounds: Bounds::default() }
     }
 
     /// Where each marker can be taken (what [`Ruler::hit`] finds), in a
     /// ruler drawn at `rect`.
     fn reaches(&self, rect: Bounds<Pixels>) -> impl Iterator<Item = Bounds<Pixels>> + '_ {
         let i = self.setting.indents;
-        let x_of = |v: f32| self.origin + v;
+        let x_of = |v: f32| self.x_of(v);
         let (top, bottom) = (f32::from(rect.top()), f32::from(rect.bottom()));
         let mid = (top + 6.0 + bottom - 7.0) / 2.0;
         let reach = move |x: f32, upper: bool| {
@@ -184,13 +187,23 @@ impl Ruler {
         [reach(x_of(i.left + i.first), true), reach(x_of(i.left), false), reach(x_of(self.width - i.right), false)].into_iter().chain(self.setting.tabs.iter().map(move |t| reach(x_of(t.x), false)))
     }
 
-    /// What it shows: `setting`, the scale's 0 at window x `origin`,
-    /// `width` points of text wide.
-    pub fn set(&mut self, setting: &Setting, origin: f32, width: f32, cx: &mut Cx<Self>) {
-        if self.setting != *setting || self.origin != origin || self.width != width {
+    /// Where `v` points into the text are across the window.
+    fn x_of(&self, v: f32) -> f32 {
+        self.origin + v * self.scale
+    }
+
+    /// What it shows: `setting`, the scale's 0 at window x `origin`, over
+    /// text `width` points across the window. `scale` is how much larger
+    /// than its own size the text is drawn (1: as it is): the setting,
+    /// what is told of it and what markers snap to stay the text's own
+    /// lengths, an inch of them that much longer on the screen.
+    pub fn set(&mut self, setting: &Setting, origin: f32, width: f32, scale: f32, cx: &mut Cx<Self>) {
+        let width = width / scale;
+        if self.setting != *setting || self.origin != origin || self.width != width || self.scale != scale {
             self.setting = setting.clone();
             self.origin = origin;
             self.width = width;
+            self.scale = scale;
             cx.invalidate();
         }
     }
@@ -200,7 +213,7 @@ impl Ruler {
     /// that frame, as the ruler is painted after.
     pub fn follow(&mut self, origin: f32, width: f32) {
         self.origin = origin;
-        self.width = width;
+        self.width = width / self.scale;
     }
 
     /// Where the marker being dragged is (window x), for a line down the
@@ -208,15 +221,12 @@ impl Ruler {
     pub fn guide(&self) -> Option<f32> {
         let d = self.drag.as_ref().filter(|d| !d.off)?;
         let i = d.now.indents;
-        Some(
-            self.origin
-                + match d.held {
-                    Held::First => i.left + i.first,
-                    Held::Left | Held::Both => i.left,
-                    Held::Right => self.width - i.right,
-                    Held::Tab(k) => d.now.tabs.get(k).map_or(0.0, |t| t.x),
-                },
-        )
+        Some(self.x_of(match d.held {
+            Held::First => i.left + i.first,
+            Held::Left | Held::Both => i.left,
+            Held::Right => self.width - i.right,
+            Held::Tab(k) => d.now.tabs.get(k).map_or(0.0, |t| t.x),
+        }))
     }
 
     fn step(&self) -> f32 {
@@ -235,7 +245,7 @@ impl Ruler {
     fn hit(&self, pos: Point<Pixels>, s: &Setting) -> Option<Held> {
         let i = s.indents;
         let (x, y) = (f32::from(pos.x), f32::from(pos.y));
-        let x_of = |v: f32| self.origin + v;
+        let x_of = |v: f32| self.x_of(v);
         let near = |at: f32| (x - at).abs() <= REACH;
         let (top, bottom) = self.strip();
         let low = y >= (top + bottom) / 2.0;
@@ -289,12 +299,12 @@ impl Ruler {
     }
 
     fn moved(&mut self, e: &MouseMoveEvent, cx: &mut Cx<Self>) {
-        let width = self.width;
+        let (width, scale) = (self.width, self.scale);
         let step = self.step();
         let snap_len = |v: f32| (v / step).round() * step;
         let (top, bottom) = (f32::from(self.bounds.top()), f32::from(self.bounds.bottom()));
         let Some(d) = &mut self.drag else { return };
-        let dx = f32::from(e.position.x) - d.press;
+        let dx = (f32::from(e.position.x) - d.press) / scale;
         let s = d.start.indents;
         let mut now = d.start.clone();
         let line = |left: f32, first: f32| left + first;
@@ -353,7 +363,7 @@ impl Ruler {
             && (e.position - at).x.abs() < px(3.0)
             && self.bounds.contains(&e.position)
         {
-            let x = self.snap_len(f32::from(e.position.x) - self.origin);
+            let x = self.snap_len((f32::from(e.position.x) - self.origin) / self.scale);
             if (0.0..=self.width).contains(&x) && !self.setting.tabs.iter().any(|t| (t.x - x).abs() < 0.5) {
                 let mut s = self.setting.clone();
                 s.tabs.push(TabStop { x, align: TabAlign::Left });
@@ -412,7 +422,7 @@ impl Ruler {
         let line = style::line_pixels(s) / s;
         let shown = self.drag.as_ref().map_or(&self.setting, |d| &d.now);
         let ind = shown.indents;
-        let x_of = |v: f32| self.origin + v;
+        let x_of = |v: f32| self.x_of(v);
         let (first_x, left_x, right_x) = (x_of(ind.left + ind.first), x_of(ind.left), x_of(self.width - ind.right));
         // (Where it is drawn, not where it last heard the pointer: it
         // has heard nothing yet when it's first shown.)
@@ -421,7 +431,7 @@ impl Ruler {
 
         // The panel, the text's strip and its scale, then the markers.
         style::fill_rect(window, rect, style::c(p.panel_background));
-        let paper = Bounds::from_corners(point(px(snap(self.origin)), px(snap(st))), point(px(snap(self.origin + self.width)), px(snap(sb))));
+        let paper = Bounds::from_corners(point(px(snap(self.origin)), px(snap(st))), point(px(snap(x_of(self.width))), px(snap(sb))));
         style::fill_rect(window, paper, style::c(p.document_background));
         style::frame_rect(window, Bounds::from_corners(point(paper.left() - px(line), paper.top() - px(line)), point(paper.right() + px(line), paper.bottom() + px(line))), style::c(p.control_border));
         let ink = style::c(p.document_text);
@@ -434,7 +444,7 @@ impl Ruler {
         // stand on isn't drawn (`clear_of`).
         let marks: Vec<f32> = [first_x, left_x, right_x].into_iter().chain(shown.tabs.iter().map(|t| x_of(t.x))).collect();
         for k in 1..=n {
-            let x = snap(self.origin + k as f32 * unit / parts as f32);
+            let x = snap(x_of(k as f32 * unit / parts as f32));
             if k % parts == 0 {
                 // The number, in the strip's middle (none cut by the
                 // ruler's end: a page wider than the window).

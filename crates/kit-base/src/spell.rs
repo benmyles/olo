@@ -37,8 +37,16 @@ pub fn load() -> Option<Checker> {
     load_in(&language(), &olo_xdg::reference::directories(), &words_file())
 }
 
-fn load_in(want: &str, roots: &[PathBuf], learnt_file: &std::path::Path) -> Option<Checker> {
-    let base = want.split('_').next()?;
+/// Whether there is a dictionary [`load`] would try. It looks at the
+/// disk: call it on a worker.
+pub fn installed() -> bool {
+    candidates(&language(), &olo_xdg::reference::directories()).iter().any(|(path, _)| path.with_extension("aff").is_file())
+}
+
+/// The dictionaries for `want`, the best first: each one's `.dic` and
+/// language.
+fn candidates(want: &str, roots: &[PathBuf]) -> Vec<(PathBuf, String)> {
+    let base = want.split('_').next().unwrap_or(want);
     let mut found = Vec::new();
     for root in roots {
         for sub in ["hunspell", "myspell", "myspell/dicts"] {
@@ -59,7 +67,11 @@ fn load_in(want: &str, roots: &[PathBuf], learnt_file: &std::path::Path) -> Opti
         }
     }
     found.sort_by_key(|(rank, ..)| *rank);
-    let (name, dict) = found.into_iter().find_map(|(_, path, name)| {
+    found.into_iter().map(|(_, path, name)| (path, name)).collect()
+}
+
+fn load_in(want: &str, roots: &[PathBuf], learnt_file: &std::path::Path) -> Option<Checker> {
+    let (name, dict) = candidates(want, roots).into_iter().find_map(|(path, name)| {
         let aff = olo_xdg::reference::read_text(&path.with_extension("aff"), 8 * 1024 * 1024)?;
         let dic = olo_xdg::reference::read_text(&path, 64 * 1024 * 1024)?;
         spellbook::Dictionary::new(&aff, &dic).ok().map(|dict| (name, dict))

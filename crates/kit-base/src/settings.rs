@@ -127,14 +127,21 @@ pub fn update(edit: impl FnOnce(&mut Settings) + Send + 'static) -> bool {
     std::thread::Builder::new()
         .name("settings-update".into())
         .spawn(move || {
-            if let Some(mut s) = current() {
-                edit(&mut s);
-                if let Ok(mut c) = Client::connect() {
-                    let _ = c.request(&Request::SetSettings { settings: s });
-                }
-            }
+            update_now(edit);
         })
         .is_ok()
+}
+
+/// [`update`] on this thread, back once app_server has the result: for a
+/// worker that makes one change after another (two of [`update`]'s at
+/// once can land in either order).
+pub fn update_now(edit: impl FnOnce(&mut Settings)) {
+    if let Some(mut s) = current() {
+        edit(&mut s);
+        if let Ok(mut c) = Client::connect() {
+            let _ = c.request(&Request::SetSettings { settings: s });
+        }
+    }
 }
 
 #[cfg(test)]

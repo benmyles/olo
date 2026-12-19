@@ -1048,8 +1048,9 @@ through one index (`olo_xdg::settings`). To give your app settings:
 2. Give the app a pane (`apps/preferences/src/panel.rs`:
    `Panel::APPS`, `Panel::sections`), its own page first, then the
    desktop's pages that bear on it (the accounts it signs in with, the
-   kinds of file it opens), each a section down the pane's left. One
-   page: no sidebar.
+   kinds of file it opens), each a section down the pane's left. The
+   desktop's whole panels go under a "System" heading, so nobody takes
+   them for the app's own. One page: no sidebar.
 3. Follow them live (`olo_kit_base::settings::watch`), and when the app
    changes one itself (Bigger Text in its View menu), write it back
    (`olo_kit::settings::update`) once the choosing has stopped a

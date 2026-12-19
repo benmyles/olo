@@ -3278,6 +3278,9 @@ Check everything
 Check for Updates
 अपडेट जाँचें
 
+Check spelling while typing
+टाइप करते समय वर्तनी जाँचें
+
 Check that this is the key of the host you mean ({}) before trusting it: whoever set the host up can read it out, or its console shows it. Nothing has been sent to the host.
 भरोसा करने से पहले जाँच लें कि यह उसी होस्ट ({}) की कुंजी है जो आप चाहते हैं: जिसने होस्ट सेट अप किया वह इसे पढ़कर बता सकता है, या इसका कंसोल इसे दिखाता है। होस्ट को कुछ भी नहीं भेजा गया है।
 
@@ -3387,6 +3390,9 @@ other: ये {n} चुनें
 
 Choose This Folder
 यह फ़ोल्डर लें
+
+Choose Where New Documents Go
+चुनें कि नए दस्तावेज़ कहाँ जाएँ
 
 Choose a Folder
 फ़ोल्डर चुनें
@@ -8588,6 +8594,9 @@ Share For
 Share with project’s agents
 प्रोजेक्ट के एजेंटों के साथ साझा करें
 
+Spelling
+वर्तनी
+
 Start Recording
 रिकॉर्डिंग शुरू करें
 
@@ -12423,6 +12432,9 @@ Olo जाने वाली मेल के सर्वर में सा�
 Olo doesn’t have {} app on this computer: give its client’s ID and secret (Google Cloud ▸ its Olo project ▸ Clients), or Cancel and Add a Google Account… to have the agent do it.
 इस कंप्यूटर पर {} का Olo ऐप नहीं है। Google Cloud ▸ इसका Olo प्रोजेक्ट ▸ Clients से क्लाइंट ID और सीक्रेट दें, या रद्द करके “Google खाता जोड़ें…” चुनें ताकि एजेंट सेट करे।
 
+Olo found no spelling dictionary, so StyledEdit underlines nothing. Install a Hunspell dictionary for your language.
+Olo को वर्तनी का कोई शब्दकोश नहीं मिला, इसलिए StyledEdit कुछ भी रेखांकित नहीं करता। अपनी भाषा का Hunspell शब्दकोश इंस्टॉल करें।
+
 Olo has no Token Manager for that host.
 Olo के पास उस होस्ट के लिए Token Manager नहीं है।
 
@@ -15425,6 +15437,9 @@ Save a passkey on {} in Passwords?
 Save a passkey on {} in Passwords? It goes with your login “{}”.
 {} की पासकी Passwords में सहेजें? यह आपके “{}” लॉगिन के साथ रहेगी।
 
+Save and Save As… open this folder first for a new document.
+नए दस्तावेज़ के लिए सहेजें और इस नाम से सहेजें… पहले यह फ़ोल्डर खोलते हैं।
+
 Save as
 इस नाम से सहेजें
 
@@ -15439,6 +15454,12 @@ Save in:
 
 Save it first: it is opened from this computer.
 पहले इसे सहेजें: यह इसी कंप्यूटर से खोला जाता है।
+
+Save new documents in
+नए दस्तावेज़ यहाँ सहेजें
+
+Save new documents in:
+नए दस्तावेज़ यहाँ सहेजें:
 
 Save photos and videos as the preview shows them
 फ़ोटो और वीडियो वैसे ही सहेजें जैसे प्रीव्यू उन्हें दिखाता है
@@ -16902,6 +16923,9 @@ Start the Agent
 Start the agent before elevating it.
 अनुमति बढ़ाने से पहले एजेंट शुरू करें।
 
+Start the path with / or ~/.
+पथ को / या ~/ से शुरू करें।
+
 Start this step over
 यह चरण फिर शुरू करें
 
@@ -17241,6 +17265,18 @@ Styled Text
 
 StyledEdit
 StyledEdit
+
+StyledEdit can’t save in this folder: {}
+StyledEdit इस फ़ोल्डर में सहेज नहीं सकता: {}
+
+StyledEdit follows these for new documents and for files that carry no choice of their own. Document ▸ Wrap Lines changes one document, which keeps its choice when you save it.
+StyledEdit नए दस्तावेज़ों और उन फ़ाइलों के लिए इन्हें मानता है जिनकी अपनी कोई पसंद नहीं है। दस्तावेज़ ▸ पंक्तियाँ लपेटें एक ही दस्तावेज़ बदलता है, और सहेजने पर उसकी पसंद बनी रहती है।
+
+StyledEdit shows text at this size in its windows. Saved files, printing and exports keep the document’s own sizes. Document ▸ Bigger Text and Smaller Text change this setting too.
+StyledEdit अपनी विंडो में टेक्स्ट इस आकार में दिखाता है। सहेजी गई फ़ाइलें, प्रिंट और एक्सपोर्ट दस्तावेज़ के अपने आकार रखते हैं। दस्तावेज़ ▸ बड़ा टेक्स्ट और छोटा टेक्स्ट भी यह सेटिंग बदलते हैं।
+
+StyledEdit underlines misspelled words in every window, except where it shows source code. Edit ▸ Check Spelling While Typing changes this setting too.
+StyledEdit हर विंडो में गलत वर्तनी वाले शब्दों को रेखांकित करता है, सिवाय वहाँ जहाँ वह सोर्स कोड दिखाता है। संपादित करें ▸ टाइप करते समय वर्तनी जाँचें भी यह सेटिंग बदलता है।
 
 Subpixel, BGR order
 सबपिक्सेल, BGR क्रम
@@ -17686,6 +17722,12 @@ Text messages
 Text messages to “{}”
 “{}” को टेक्स्ट संदेश
 
+Text size
+टेक्स्ट का आकार
+
+Text size:
+टेक्स्ट का आकार:
+
 Text tool
 टेक्स्ट टूल
 
@@ -17805,6 +17847,9 @@ The SSH keys that sign in to {} will sign in to {} too.
 
 The Theme’s Own
 थीम का अपना
+
+This folder isn’t there, and you don’t have permission to make it. Choose another folder.
+यह फ़ोल्डर मौजूद नहीं है और आपको इसे बनाने की अनुमति नहीं है। कोई दूसरा फ़ोल्डर चुनें।
 
 Token Manager couldn’t be put there: {}
 Token Manager वहाँ नहीं रखा जा सका: {}
@@ -23952,9 +23997,6 @@ other: {n} कार्यरत
 
 {} (and {} more)
 {} (और {} अन्य)
-
-{} (as it comes)
-{} (मूल रूप में)
 
 {} (every video)
 {} (सभी वीडियो)
@@ -34679,6 +34721,12 @@ The supervisor hasn’t found anything wrong with this process, and hasn’t cha
 The supervisor is off
 निगरानी बंद है
 
+This folder isn’t there. Until you make it, Save and Save As… open the nearest one above it.
+यह फ़ोल्डर मौजूद नहीं है। जब तक आप इसे नहीं बनाते, सहेजें और इस नाम से सहेजें… इसके ऊपर का सबसे नज़दीकी फ़ोल्डर खोलते हैं।
+
+This path leads to a file. Choose a folder.
+यह पथ एक फ़ाइल पर जाता है। कोई फ़ोल्डर चुनें।
+
 Touch the pad to see how quickly its reports arrive
 देरी देखने के लिए टचपैड छुएँ
 
@@ -35236,6 +35284,12 @@ Group All Windows
 Ungroup All Windows
 सभी विंडो का समूह खोलें
 
+Wrap lines in source code
+सोर्स कोड में पंक्तियाँ लपेटें
+
+Wrap lines in text documents
+टेक्स्ट दस्तावेज़ों में पंक्तियाँ लपेटें
+
 {} couldn’t find that window.
 {} को वह विंडो नहीं मिली।
 
@@ -35244,6 +35298,9 @@ Ungroup All Windows
 
 A copy of {} couldn’t start on the other screen.
 दूसरी स्क्रीन पर {} की कॉपी शुरू नहीं हो सकी।
+
+{} (default)
+{} (डिफ़ॉल्ट)
 
 {} stays on this desktop.
 {} इसी डेस्कटॉप पर रहेगा।
@@ -35802,6 +35859,12 @@ The login keyring reported an error.
 
 Backup couldn’t read your passwords and sign-ins. {}
 बैकअप आपके पासवर्ड और साइन इन नहीं पढ़ सका। {}
+
+You don’t have permission to save in this folder. Choose another folder.
+आपको इस फ़ोल्डर में सहेजने की अनुमति नहीं है। कोई दूसरा फ़ोल्डर चुनें।
+
+{}%
+{}%
 
 {}: couldn’t be saved. {} Import the backup again once the login keyring is ready.
 {}: सहेजा नहीं जा सका। {} लॉगिन कीरिंग तैयार होने पर बैकअप को फिर से आयात करें।

@@ -66,6 +66,7 @@ mod server;
 mod services;
 mod shortcuts;
 mod sound;
+mod styled_edit;
 mod telegram;
 mod term_look;
 mod terminal;
@@ -510,6 +511,8 @@ pub enum PanelMsg {
     Redraw,
     RestorePower(power::Saved),
     RestoreRex(rex::Saved),
+    /// What a worker found for StyledEdit's page.
+    StyledEdit(styled_edit::Answer),
     /// Browser's list of sites left as they are could not be saved.
     SiteUnsaved(olo_kit::settings::light_sites::Unsaved),
     /// The code to scan for what Olo Rex Client's Remote Access says,
@@ -621,6 +624,9 @@ impl PanelView {
             };
             self.kept.push((from, std::mem::replace(&mut self.state, next)));
         }
+        if let Some(st) = styled_edit::state_of(self) {
+            st.shown();
+        }
         cx.notify();
     }
 }
@@ -672,6 +678,13 @@ impl View for PanelView {
         serde_json::to_string(&Kept { kept_pane: self.panel.arg().to_owned(), kept_section: section.to_owned(), kept_power: power, kept_rex: rex }).ok()
     }
 
+    fn window_activated(&mut self, active: bool, cx: &mut Cx<Self>) {
+        if active && let Some(st) = styled_edit::state_of(self) {
+            st.shown();
+            cx.invalidate();
+        }
+    }
+
     fn window_closing(&mut self, _: &mut Cx<Self>) {
         // (Olo Rex Client's pane, closed: the app is told that none of
         // its pages is shown, and works none out for it from then on.)
@@ -691,6 +704,11 @@ impl View for PanelView {
     fn message(&mut self, message: PanelMsg, cx: &mut Cx<Self>) {
         match message {
             PanelMsg::Redraw => {}
+            PanelMsg::StyledEdit(answer) => {
+                if let Some(st) = styled_edit::state_of(self) {
+                    st.answered(answer);
+                }
+            }
             PanelMsg::Commands(answer) => {
                 if let Some(k) = keyboard::state_of(self) {
                     k.shortcuts.received(answer, cx);

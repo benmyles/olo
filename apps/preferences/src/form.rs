@@ -49,6 +49,12 @@ thread_local! {
         // and its Reset sends them off.
         d.camera.confirm_on_screen = Some(false);
         d.camera.save_as_previewed = Some(false);
+        // StyledEdit's, the same way.
+        d.styled_edit.text_percent = Some(100);
+        d.styled_edit.wrap_text = Some(true);
+        d.styled_edit.wrap_source = Some(true);
+        d.styled_edit.check_spelling = Some(true);
+        d.styled_edit.save_folder = Some(String::new());
         let json = rounded(&d);
         (Rc::new(d), Rc::new(json))
     };
@@ -65,7 +71,7 @@ pub struct Fields {
 
 /// How far what follows a setting (a check box or a radio button and its
 /// note) is under the note (`add`).
-const SETTING_GAP: f32 = 14.0;
+pub const SETTING_GAP: f32 = 14.0;
 
 /// How far apart two columns of boxes are: 20 points, wider than the
 /// boxes' 16 from the window's edge or a tab view's frame, so the gutter
@@ -414,7 +420,24 @@ impl<'a, 'b, 'c> Ui<'a, 'b, 'c> {
         self.note_as(text, true);
     }
 
+    /// A note about several check boxes above it: not set in under the
+    /// last one's label, as that one's own would be.
+    pub fn group_note(&mut self, text: impl Into<SharedString>) {
+        self.after_mark = false;
+        self.note_as(text, false);
+    }
+
+    /// A note that gives way to a [`olo_kit::widgets::inline_error`]: never
+    /// shorter than one line of it, so the box keeps its height.
+    pub fn note_or_error(&mut self, text: impl Into<SharedString>) {
+        self.note_tall(text, false, olo_kit::style::PLAIN_SIZE * olo_kit::style::LINE_HEIGHT);
+    }
+
     fn note_as(&mut self, text: impl Into<SharedString>, problem: bool) {
+        self.note_tall(text, problem, 0.0);
+    }
+
+    fn note_tall(&mut self, text: impl Into<SharedString>, problem: bool, least: f32) {
         // (The first in its box has no control to be close to. Under its
         // control `TIGHT`, the closest the rhythm puts two things: Opus's
         // look asked for 4 points under a check box's label, nearer than
@@ -428,13 +451,25 @@ impl<'a, 'b, 'c> Ui<'a, 'b, 'c> {
         let set_in = if under_mark { m::MARK_SIZE + m::MARK_GAP } else { 0.0 };
         let mut words = match (self.enabled, problem) {
             (false, _) => StringView::new(text).color(olo_kit::style::disabled_text(&olo_kit::theme::palette())),
-            (true, true) => StringView::new(text).color(olo_kit::style::c(olo_kit::theme::palette().failure)),
+            (true, true) => {
+                let p = olo_kit::theme::palette();
+                StringView::new(text).color(olo_kit::style::c(olo_theme::readable(p.failure, p.panel_background, 4.5)))
+            }
             (true, false) => StringView::new(text).dim(true),
         };
         if self.small_notes {
             words = words.size(olo_kit::style::DETAIL_SIZE);
         }
-        self.add(div().mt(px(pull)).pl(px(set_in)).child(words.wrap(true)));
+        let words = words.wrap(true);
+        let row = div().mt(px(pull)).pl(px(set_in));
+        self.add(if least > 0.0 {
+            // (Held open from beside, as the error's mark does its row: a
+            // least height on the words themselves left room under them
+            // once they wrapped.)
+            row.flex().flex_row().items_start().child(div().w(px(0.0)).h(px(least)).flex_shrink_0()).child(div().flex_1().min_w_0().child(words))
+        } else {
+            row.child(words)
+        });
         self.after_setting = under_mark;
     }
 
@@ -635,6 +670,25 @@ impl<'a, 'b, 'c> Ui<'a, 'b, 'c> {
             {
                 edit(view);
                 cx.notify();
+            }
+        });
+    }
+
+    /// Hear the events of the field `id`. (Once, when it is made.)
+    pub fn on_field_event(&mut self, id: &str, hear: impl Fn(&mut PanelView, &TextFieldEvent, &mut Cx<PanelView>) + 'static) {
+        self.cx.subscribe(&self.fields.fields[id], hear);
+    }
+
+    /// What the field `id` says now.
+    pub fn field_text(&self, id: &str) -> String {
+        self.fields.fields[id].read(self.cx).text().to_owned()
+    }
+
+    /// The field `id` says `text`, with the keyboard in it too.
+    pub fn put_in_field(&mut self, id: &str, text: &str) {
+        self.fields.fields[id].update(self.cx, |f, cx| {
+            if f.text() != text {
+                f.set_text(text, cx);
             }
         });
     }

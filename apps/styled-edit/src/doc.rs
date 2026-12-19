@@ -364,6 +364,9 @@ pub struct Doc {
     para_starts: Vec<usize>,
     pub align: Align,
     pub wrap: bool,
+    /// Whether `wrap` is the document's own choice (Document ▸ Wrap Lines,
+    /// or its file's), not the default for its kind (Preferences).
+    pub wrap_own: bool,
     /// What printed pages show above and below the text; None: they're
     /// numbered at the foot when there is more than one.
     pub page: Option<Page>,
@@ -467,6 +470,7 @@ impl Doc {
             para_starts: Vec::new(),
             align: Align::Left,
             wrap: true,
+            wrap_own: false,
             page: None,
             typing: None,
             clip: None,
@@ -1215,7 +1219,8 @@ pub struct Loaded {
     pub runs: Option<Vec<Run>>,
     pub paras: Option<Vec<Para>>,
     pub align: Align,
-    pub wrap: bool,
+    /// Its own wrap choice, if it has one.
+    pub wrap: Option<bool>,
     pub page: Option<Page>,
     /// Not UTF-8: read as Latin-1 (saved back as UTF-8).
     pub latin1: bool,
@@ -1228,7 +1233,7 @@ pub struct Loaded {
 struct Formatting {
     runs: Option<Vec<Run>>,
     paras: Option<Vec<Para>>,
-    align: Align,
+    align: Option<Align>,
     wrap: Option<bool>,
     page: Option<Page>,
 }
@@ -1239,7 +1244,7 @@ fn formatting(file: &File) -> io::Result<Formatting> {
     Ok(Formatting {
         runs: get(file, &names, ATTR_STYLES)?,
         paras: get(file, &names, ATTR_PARAS)?,
-        align: get(file, &names, ATTR_ALIGN)?.unwrap_or_default(),
+        align: get(file, &names, ATTR_ALIGN)?,
         wrap: get(file, &names, ATTR_WRAP)?,
         page: get(file, &names, ATTR_PAGE)?,
     })
@@ -1275,7 +1280,11 @@ pub fn load(path: &Path) -> io::Result<Loaded> {
     let styles = formatting(&file);
     let styles_unreadable = styles.is_err();
     let Formatting { mut runs, paras, align, wrap, page } = styles.unwrap_or_default();
-    let wrap = wrap.unwrap_or(true);
+    // Builds before the default could be chosen wrote only `false`: a file
+    // with any other attribute of theirs, and not that, was saved wrapping.
+    // One with none has no choice of its own.
+    let formatted = styles_unreadable || runs.is_some() || paras.is_some() || align.is_some() || page.is_some();
+    let wrap = wrap.or(formatted.then_some(true));
     if let Some(runs) = &mut runs {
         crate::pictures::absolute(runs, path);
     }
@@ -1285,13 +1294,41 @@ pub fn load(path: &Path) -> io::Result<Loaded> {
             // SAFETY: a valid C string.
             .is_ok_and(|p| unsafe { libc::access(p.as_ptr(), libc::W_OK) } != 0)
     };
-    Ok(Loaded { text, runs: if latin1 { None } else { runs }, paras: if latin1 { None } else { paras }, align, wrap, page, latin1, read_only, styles_unreadable })
+    Ok(Loaded { text, runs: if latin1 { None } else { runs }, paras: if latin1 { None } else { paras }, align: align.unwrap_or_default(), wrap, page, latin1, read_only, styles_unreadable })
 }
 
-fn styles(file: &File, path: &Path, runs: &[Run], paras: &[Para], align: Align, wrap: bool, page: Option<&Page>) -> io::Result<()> {
+/// How a document wraps as it's saved.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Wrap {
+    pub on: bool,
+    /// Its own choice ([`Doc::wrap_own`]).
+    pub own: bool,
+}
+
+fn styled(runs: &[Run]) -> bool {
+    runs.len() > 1 || runs.first().is_some_and(|r| r.style != Style::default())
+}
+
+/// Whether a document saved so has attributes besides its wrap: that is
+/// written with them, and is its own from then on.
+pub fn formatted(runs: &[Run], paras: &[Para], align: Align, page: Option<&Page>) -> bool {
+    styled(runs) || align != Align::Left || paras.iter().any(|p| *p != Para::default()) || page.is_some()
+}
+
+fn styles(file: &File, path: &Path, runs: &[Run], paras: &[Para], align: Align, wrap: Wrap, page: Option<&Page>) -> io::Result<()> {
+    let wraps = if wrap.on { b"true".to_vec() } else { b"false".to_vec() };
+    if !formatted(runs, paras, align, page) {
+        // Its wrap alone never keeps the text from being saved: a disk
+        // that takes no attributes has the file follow the default.
+        if wrap.own
+            && let Err(error) = attributes::set(file, &[(ATTR_WRAP, wraps)])
+        {
+            tracing::debug!(%error, "the document's wrapping wasn't kept");
+        }
+        return Ok(());
+    }
     let mut values = Vec::new();
-    let plain = runs.len() <= 1 && runs.first().is_none_or(|r| r.style == Style::default());
-    if !plain {
+    if styled(runs) {
         values.push((ATTR_STYLES, serde_json::to_vec(&crate::pictures::settle(runs, path))?));
     }
     if align != Align::Left {
@@ -1300,9 +1337,7 @@ fn styles(file: &File, path: &Path, runs: &[Run], paras: &[Para], align: Align, 
     if paras.iter().any(|p| *p != Para::default()) {
         values.push((ATTR_PARAS, serde_json::to_vec(paras)?));
     }
-    if !wrap {
-        values.push((ATTR_WRAP, b"false".to_vec()));
-    }
+    values.push((ATTR_WRAP, wraps));
     if let Some(page) = page {
         values.push((ATTR_PAGE, serde_json::to_vec(page)?));
     }
@@ -1354,7 +1389,7 @@ impl Drop for Draft {
 
 /// Write a file whole (beside it, then renamed over it, keeping its
 /// permissions), styles in its attributes. On a worker thread.
-pub fn save(path: &Path, text: &str, runs: &[Run], paras: &[Para], align: Align, wrap: bool, page: Option<&Page>) -> io::Result<()> {
+pub fn save(path: &Path, text: &str, runs: &[Run], paras: &[Para], align: Align, wrap: Wrap, page: Option<&Page>) -> io::Result<()> {
     save_as(path, text, |file| styles(file, path, runs, paras, align, wrap, page))
 }
 
@@ -1679,7 +1714,7 @@ mod tests {
         for count in [200, 4_000] {
             let mut runs = (0..count).map(|i| Run { len: 1, style: if i % 2 == 0 { bold() } else { Style::default() } }).collect::<Vec<_>>();
             let text = "x".repeat(count);
-            save(&path, &text, &runs, &[], Align::Center, true, None).unwrap();
+            save(&path, &text, &runs, &[], Align::Center, Wrap { on: true, own: false }, None).unwrap();
             let loaded = load(&path).unwrap();
             assert_eq!(loaded.text, text);
             assert_eq!(loaded.runs.as_deref().map(<[Run]>::len), Some(count));
@@ -1705,7 +1740,7 @@ mod tests {
             for (i, run) in runs.iter_mut().enumerate() {
                 run.style.link = Some(format!("https://example.org/{:x}", i.wrapping_mul(2654435761)));
             }
-            let result = save_as(&path, &text, |file| styles(file, &path, &runs, &[], Align::Left, true, None));
+            let result = save_as(&path, &text, |file| styles(file, &path, &runs, &[], Align::Left, Wrap { on: true, own: false }, None));
             if let Err(error) = result {
                 assert!(style_error(&error));
                 assert!(load(&path).unwrap().styles_unreadable);
@@ -1740,7 +1775,7 @@ mod tests {
         let path = dir.path().join("page.txt");
         let draft = File::create(dir.path().join(".page.txt.saving")).unwrap();
         attributes::set_raw(&draft, "user.olo.styles.1", b"left over").unwrap();
-        save(&path, "plain", &[], &[], Align::Left, true, None).unwrap();
+        save(&path, "plain", &[], &[], Align::Left, Wrap { on: true, own: false }, None).unwrap();
         let file = File::open(&path).unwrap();
         assert_eq!(attributes::raw(&file, "user.olo.styles.1").unwrap(), None);
         assert_eq!(load(&path).unwrap().text, "plain");
@@ -1772,7 +1807,7 @@ mod tests {
         let dir = styled_folder();
         let path = dir.path().join("page.txt");
         let runs = (0..7).map(|i| Run { len: 1, style: if i % 2 == 0 { bold() } else { Style::default() } }).collect::<Vec<_>>();
-        save(&path, "example", &runs, &[], Align::Left, true, None).unwrap();
+        save(&path, "example", &runs, &[], Align::Left, Wrap { on: true, own: false }, None).unwrap();
         let file = File::open(&path).unwrap();
         let json = attributes::raw(&file, ATTR_STYLES).unwrap().unwrap();
         assert_eq!(serde_json::from_slice::<Vec<Run>>(&json).unwrap(), runs);
@@ -1795,6 +1830,30 @@ mod tests {
         }
     }
 
+    /// What a file says of its own wrapping: files from builds that wrote
+    /// only `false` are read as they were saved, and a plain one that
+    /// follows the default says nothing.
+    #[test]
+    fn a_file_keeps_only_the_wrap_it_was_given() {
+        let dir = styled_folder();
+        let path = dir.path().join("note.txt");
+        let wrap_of = |path: &Path| load(path).unwrap().wrap;
+        let follows = Wrap { on: false, own: false };
+        save(&path, "plain", &[], &[], Align::Left, follows, None).unwrap();
+        assert_eq!(wrap_of(&path), None);
+        for on in [true, false] {
+            save(&path, "plain", &[], &[], Align::Left, Wrap { on, own: true }, None).unwrap();
+            assert_eq!(wrap_of(&path), Some(on));
+        }
+        save(&path, "bold", &[Run { len: 4, style: bold() }], &[], Align::Left, follows, None).unwrap();
+        assert_eq!(wrap_of(&path), Some(false), "saved beside the styles");
+        // A letter an older build saved wrapping: styles, and no wrap.
+        let old = dir.path().join("letter.txt");
+        std::fs::write(&old, "bold").unwrap();
+        attributes::set_raw(&File::open(&old).unwrap(), ATTR_ALIGN, b"\"Center\"").unwrap();
+        assert_eq!(wrap_of(&old), Some(true));
+    }
+
     #[test]
     fn files_round_trip() {
         let scratch = styled_folder();
@@ -1806,13 +1865,13 @@ mod tests {
             s.color = Some([200, 0, 0]);
         });
         let page = Page { header: [String::new(), "Notes".into(), String::new()], footer: [String::new(), String::new(), "{page} of {pages}".into()] };
-        save(&path, d.text(), d.runs(), d.paras(), Align::Center, false, Some(&page)).unwrap();
+        save(&path, d.text(), d.runs(), d.paras(), Align::Center, Wrap { on: false, own: true }, Some(&page)).unwrap();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "Hello, world");
         let l = load(&path).unwrap();
         assert_eq!(l.text, "Hello, world");
         assert_eq!(l.runs.unwrap(), d.runs);
         assert_eq!(l.align, Align::Center);
-        assert!(!l.wrap);
+        assert_eq!(l.wrap, Some(false));
         assert_eq!(l.page, Some(page));
         std::fs::write(&path, [b'c', b'a', b'f', 0xE9]).unwrap();
         let l = load(&path).unwrap();
@@ -1838,7 +1897,7 @@ mod tests {
         attributes::set_raw(&file, ATTR_WRAP, b"").unwrap();
         let loaded = load(&path).unwrap();
         assert_eq!(loaded.align, Align::Center);
-        assert!(loaded.page.is_none() && loaded.wrap && !loaded.styles_unreadable);
+        assert!(loaded.page.is_none() && loaded.wrap == Some(true) && !loaded.styles_unreadable);
         assert_eq!(loaded.runs.unwrap(), [Run { len: 1, style: bold() }]);
     }
 
@@ -1894,7 +1953,7 @@ mod tests {
         let mut d = Doc::new("Head\nitem".into(), None);
         d.set_kind(0..0, 0..0, Kind::Title);
         d.set_paras(5..5, 0..0, |p| p.list = List::Bullet);
-        save(&path, d.text(), d.runs(), d.paras(), Align::Left, true, None).unwrap();
+        save(&path, d.text(), d.runs(), d.paras(), Align::Left, Wrap { on: true, own: false }, None).unwrap();
         let l = load(&path).unwrap();
         let back = Doc::with_paras(l.text, l.runs, l.paras);
         assert_eq!(back.paras(), d.paras());

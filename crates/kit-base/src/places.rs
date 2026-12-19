@@ -178,6 +178,83 @@ fn standard_now() -> Vec<(String, PathBuf)> {
     out
 }
 
+/// The Documents folder, whether or not it's there.
+pub fn documents() -> PathBuf {
+    olo_xdg::user_dir("DOCUMENTS").unwrap_or_else(|| home().join("Documents"))
+}
+
+fn home() -> PathBuf {
+    std::env::var_os("HOME").map_or_else(|| PathBuf::from("/"), PathBuf::from)
+}
+
+/// The folder a setting names: a full path, or one from "~" (the home
+/// folder). None: neither.
+pub fn named(said: &str) -> Option<PathBuf> {
+    let said = said.trim();
+    match said.strip_prefix('~') {
+        Some("") => Some(home()),
+        Some(rest) => rest.strip_prefix('/').map(|rest| home().join(rest.trim_start_matches('/'))),
+        None => said.starts_with('/').then(|| PathBuf::from(said)),
+    }
+}
+
+/// `dir`, or the nearest folder above it that's there: where a file
+/// panel opens for it.
+pub fn nearest(dir: &Path) -> PathBuf {
+    dir.ancestors().find(|d| d.is_dir()).map_or_else(home, Path::to_path_buf)
+}
+
+/// How a folder to save in stands ([`standing`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Standing {
+    /// It's there, and can be written in.
+    Ready,
+    /// It isn't there, and can be made.
+    NotYet,
+    /// It, or something on the way to it, is a file.
+    File,
+    /// It can't be written in, or reached.
+    Refused,
+    /// It isn't there, and can't be made.
+    CantMake,
+    /// Anything else, in the system's words.
+    Other(String),
+}
+
+/// How `dir` stands as a folder to save in. It looks at the disk, which
+/// can take seconds (a network's): call it on a worker.
+pub fn standing(dir: &Path) -> Standing {
+    use std::io::ErrorKind;
+    let mut at = dir;
+    loop {
+        match std::fs::metadata(at) {
+            Ok(m) if !m.is_dir() => return Standing::File,
+            Ok(_) => {
+                let (writes, refuses) = if at == dir { (Standing::Ready, Standing::Refused) } else { (Standing::NotYet, Standing::CantMake) };
+                return match writable(at) {
+                    Ok(()) => writes,
+                    Err(e) if e.kind() == ErrorKind::PermissionDenied => refuses,
+                    Err(e) => Standing::Other(e.to_string()),
+                };
+            }
+            Err(e) if e.kind() == ErrorKind::NotFound => match at.parent() {
+                Some(up) => at = up,
+                None => return Standing::Other(e.to_string()),
+            },
+            Err(e) if e.kind() == ErrorKind::NotADirectory => return Standing::File,
+            Err(e) if e.kind() == ErrorKind::PermissionDenied => return Standing::Refused,
+            Err(e) => return Standing::Other(e.to_string()),
+        }
+    }
+}
+
+fn writable(dir: &Path) -> std::io::Result<()> {
+    use std::os::unix::ffi::OsStrExt as _;
+    let path = std::ffi::CString::new(dir.as_os_str().as_bytes())?;
+    // SAFETY: a valid C string.
+    if unsafe { libc::access(path.as_ptr(), libc::W_OK | libc::X_OK) } == 0 { Ok(()) } else { Err(std::io::Error::last_os_error()) }
+}
+
 /// A folder's name to show: its own, or "/" for the root.
 pub fn label(dir: &Path) -> String {
     dir.file_name().map_or_else(|| "/".to_owned(), |n| n.to_string_lossy().into_owned())
@@ -200,6 +277,32 @@ mod tests {
         assert_eq!(serde_json::from_str::<Places>(&text).unwrap(), p);
         // (One never sorted writes nothing of it.)
         assert!(!serde_json::to_string(&old).unwrap().contains("sort"));
+    }
+
+    /// What Preferences says of a folder to save in, against real ones.
+    #[test]
+    fn a_save_folders_standing() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let tmp = crate::test_dir::new("places-");
+        let (ready, shut, file) = (tmp.path().join("ready"), tmp.path().join("shut"), tmp.path().join("file"));
+        std::fs::create_dir(&ready).unwrap();
+        std::fs::create_dir(&shut).unwrap();
+        std::fs::write(&file, "").unwrap();
+        assert_eq!(standing(&ready), Standing::Ready);
+        assert_eq!(standing(&ready.join("a/b")), Standing::NotYet);
+        assert_eq!(standing(&file), Standing::File);
+        assert_eq!(standing(&file.join("a")), Standing::File);
+        // (Root may write anywhere: nothing is refused it.)
+        // SAFETY: asks for the process's own user.
+        if unsafe { libc::geteuid() } != 0 {
+            std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0o500)).unwrap();
+            assert_eq!(standing(&shut), Standing::Refused);
+            assert_eq!(standing(&shut.join("a")), Standing::CantMake);
+            std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0o700)).unwrap();
+        }
+        assert_eq!(named("notes"), None);
+        assert_eq!(named("~mira/notes"), None);
+        assert_eq!(named(" /srv/notes "), Some("/srv/notes".into()));
     }
 
     #[test]

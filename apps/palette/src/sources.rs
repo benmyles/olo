@@ -209,6 +209,11 @@ pub fn go_to(text: &str, copied: bool) -> Option<Item> {
 /// words, for those who search by them: (panel, the setting's name or its
 /// box's, words). A test keeps each naming one that's there.
 const KNOWN_AS: &[(&str, &str, &str)] = &[
+    ("styled-edit", "Text size", "font size base default zoom bigger smaller larger scale magnify"),
+    ("styled-edit", "Wrap lines in text documents", "word wrap soft wrap line wrap long lines"),
+    ("styled-edit", "Wrap lines in source code", "word wrap soft wrap code long lines"),
+    ("styled-edit", "Check spelling while typing", "spell check spellcheck typos dictionary underline"),
+    ("styled-edit", "Save new documents in", "default save folder location directory untitled documents"),
     ("appearance", "Theme", "dark mode light mode appearance"),
     ("appearance", "Night Mode", "night shift night light blue light warm colour temperature"),
     ("appearance", "Glow new windows", "highlight new window"),

@@ -221,7 +221,7 @@ impl ConversationField {
     pub fn new(cx: &WindowCx, conv: &Conversation, field: &Child<TextField>, divider: f32) -> ConversationField {
         let prompt = conv.label();
         let answer = TextControl::new(cx, field);
-        let (answer, prompt_above) = if TextControl::label_room(&prompt) <= divider {
+        let (answer, prompt_above) = if TextControl::label_room(prompt.clone()) <= divider {
             (answer.label(prompt).divider(divider), None)
         } else {
             let prompt = StringView::new(prompt).wrap(true).dim(!field.read(cx).enabled());
