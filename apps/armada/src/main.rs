@@ -121,6 +121,15 @@ use crate::vault_import_dialog::VaultImportDialog;
 use olo_kit::widgets::WARNING_AMBER;
 
 const APP_ID: &str = "olo.armada";
+/// `--show-agent PROJECT ID`: the agent shown, in the window open now if there is one.
+/// Any other launch opens a window of its own.
+const SHOW_AGENT: &str = "--show-agent";
+
+/// The project and the agent's id a launch asks for.
+fn agent_asked(args: &[String]) -> Option<(String, String)> {
+    let at = args.iter().position(|a| a == SHOW_AGENT)?;
+    Some((args.get(at + 1)?.clone(), args.get(at + 2)?.clone()))
+}
 
 /// What a terminal (a shell the daemon keeps on the host) is told apart from an agent by.
 /// (Every terminal is in a project, as every agent is: ARMADA-HOST-12.)
@@ -359,6 +368,8 @@ enum Msg {
     /// A person chosen from that list (their handle): what they have in front of them now,
     /// shown here too (the agent, or the tab, and the tree).
     GoToPerson(String),
+    /// An agent of this computer, by its project and its id ([`SHOW_AGENT`]).
+    ShowAgentHere(String, String),
     SelectHost(usize),
     SelectTree(usize),
     SelectAgentRow,
@@ -1528,8 +1539,16 @@ impl ArmadaApp {
         }
 
         app.restore_helm(cx);
+        // (An agent of this computer asked for: this computer first, then the agent once it
+        // has said its projects. Not again when the window comes back from an upgrade.)
+        let asked = agent_asked(&cli_args).filter(|_| saved.is_none());
+        let here = asked.and_then(|(tree, agent)| {
+            let host = app.config.hosts.iter().find(|h| h.is_local())?.id.clone();
+            app.open_after = Some(Msg::ShowAgentHere(tree, agent));
+            Some(host)
+        });
         let valid = |id: &String| app.config.hosts.iter().any(|host| host.id == *id);
-        let target_host = saved.and_then(|s| s.host_id).filter(valid).or_else(|| app.config.active_host_id.clone().filter(valid)).or_else(|| app.config.hosts.first().map(|h| h.id.clone()));
+        let target_host = here.or(saved.and_then(|s| s.host_id).filter(valid)).or_else(|| app.config.active_host_id.clone().filter(valid)).or_else(|| app.config.hosts.first().map(|h| h.id.clone()));
         if let Some(hid) = target_host {
             app.config.active_host_id = Some(hid.clone());
             app.connect_host(&hid, cx);
@@ -5809,6 +5828,7 @@ impl ArmadaApp {
                     }
                 });
             }
+            Msg::ShowAgentHere(tree, agent) => self.show_agent_here(tree, agent, cx),
             Msg::GoToPerson(handle) => {
                 use olo_armada_proto::presence::PlaceTab;
                 // (Where they are now: they may have moved while the menu was open.)
@@ -9744,6 +9764,10 @@ fn main() {
         }
         return;
     }
+    let asked: Vec<String> = std::env::args().skip(1).collect();
+    if agent_asked(&asked).is_some() && olo_kit_base::instance::forward(APP_ID, &asked) {
+        return;
+    }
     assets::register_bundled();
 
     // Detect standalone operation (no Olo compositor socket or explicit --standalone).
@@ -9773,13 +9797,22 @@ fn main() {
     });
     let restored: Option<SavedWindowState> = olo_kit::restored_state().and_then(|s| serde_json::from_str(&s).ok());
 
-    olo_kit::run(APP_ID, move |_app| {
+    olo_kit::run(APP_ID, move |app| {
         // Apply standalone theme AFTER `olo_kit::run` invokes `theme::init()` so it is never overwritten!
         if let Some(mode) = standalone_mode {
             theme::set_standalone_mode(mode);
         }
         let opts = WindowOptions { min_size: Some((MIN_WIDTH, MIN_HEIGHT)), keep_size: Some(SharedString::from("main")), ..WindowOptions::new("Olo Agent Armada", 1060.0, 680.0) };
-        open_window(opts, move |cx| ArmadaApp::new(restored, cx));
+        let window = open_window(opts, move |cx| ArmadaApp::new(restored, cx));
+        olo_kit_base::instance::listen(APP_ID, olo_kit::proxy());
+        olo_kit::message_handler(app, move |message, _| {
+            if let Ok(launch) = message.downcast::<olo_kit_base::instance::Launch>() {
+                olo_kit::raise(Some(&window));
+                if let Some((tree, agent)) = agent_asked(&launch.args) {
+                    window.messenger().send(Msg::ShowAgentHere(tree, agent));
+                }
+            }
+        });
     });
 }
 
@@ -14977,6 +15010,39 @@ mod projects_shown {
             connected_at: 0,
             places,
         }
+    }
+
+    /// An agent another app asks for (`--show-agent`) comes forward whatever the window
+    /// shows: another project, or another host. (Fault: the agent was looked for by name in
+    /// the project shown, and one anywhere else was never found.)
+    #[test]
+    fn an_agent_asked_for_comes_forward_from_another_project_or_host() {
+        let _lint = olo_kit::lint::Lint::new();
+        let dir = crate::test_dir::TestDir::new("show-agent-here");
+        let (sock_a, sock_b) = (dir.join("a.sock"), dir.join("b.sock"));
+        let agents = vec![in_project("shop", "till", None, AgentState::Idle, 1), in_project("site", "pages", None, AgentState::Idle, 1)];
+        let _a = host_of(&sock_a, Arc::new(Mutex::new(vec![project("shop", "Shop", 1), project("site", "Site", 1)])), agents, true, None);
+        let _b = host(&sock_b, Arc::new(Mutex::new(vec![project("y", "Y", 0)])), true, None);
+        let window = window_on(vec![local_host("a", &sock_a), local_host("b", &sock_b)], None);
+        assert!(comes_to(&window, "a", Some("shop")), "a's first project isn't shown");
+        let shown = |agent: &str| {
+            let until = std::time::Instant::now() + WAIT;
+            while ask(&window, |app, _| app.selected_agent.clone()).as_deref() != Some(agent) && std::time::Instant::now() < until {
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            ask(&window, |app, _| (app.tab, app.selected_agent.clone()))
+        };
+        let id = in_project("site", "pages", None, AgentState::Idle, 1).agent_id;
+        ask(&window, move |app, cx| app.message(Msg::ShowAgentHere("site".into(), id), cx));
+        assert!(comes_to(&window, "a", Some("site")), "the agent's project isn't shown");
+        assert_eq!(shown("pages"), (MainTab::Agent, Some("pages".into())));
+        ask(&window, |app, cx| app.message(Msg::SelectHost(1), cx));
+        assert!(comes_to(&window, "b", Some("y")), "b isn't shown");
+        let id = in_project("shop", "till", None, AgentState::Idle, 1).agent_id;
+        ask(&window, move |app, cx| app.message(Msg::ShowAgentHere("shop".into(), id), cx));
+        assert!(comes_to(&window, "a", Some("shop")), "the agent's host isn't shown");
+        assert_eq!(shown("till"), (MainTab::Agent, Some("till".into())));
+        window.close();
     }
 
     /// While a page asks a confirmation question, nothing takes the window out of the
