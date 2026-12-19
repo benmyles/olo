@@ -231,6 +231,14 @@ pub struct Placement {
     /// Only a keyed window can take this part of a placement.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) bundle: Option<Box<reload::SavedTab>>,
+    /// The window was private (`WindowInfo::private`): its title is left
+    /// out of what is saved (`save_layout`).
+    #[serde(skip)]
+    pub private: bool,
+    /// The person had marked it private (`WindowMeta::marked_private`):
+    /// marked again as it comes back.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub marked_private: bool,
 }
 
 /// The key a window's app gave it to be known by across its restarts and
@@ -361,7 +369,13 @@ impl<B: Backend + 'static> AnvilState<B> {
             let p = meta.returning.borrow().clone()?;
             info!(app_id = %p.app_id, x = p.x, y = p.y, "a window coming back, not shown yet: keeping its place");
             let owner = meta.owner.borrow().clone();
-            return Some(Placement { at: now(), pid: owner.as_ref().map_or(p.pid, |(pid, _)| *pid), client: owner.map(|(_, c)| c).or(p.client.clone()), ..p });
+            return Some(Placement {
+                at: now(),
+                pid: owner.as_ref().map_or(p.pid, |(pid, _)| *pid),
+                client: owner.map(|(_, c)| c).or(p.client.clone()),
+                private: p.private || self.is_private(w),
+                ..p
+            });
         }
         // Away (minimized, on a workspace not showing): where it comes back
         // to, along with its display if that moved meanwhile (`unpark`).
@@ -425,6 +439,8 @@ impl<B: Backend + 'static> AnvilState<B> {
             slot: 0,
             stacking: None,
             id: w.id(),
+            private: self.is_private(w),
+            marked_private: meta.marked_private.get(),
         })
     }
 
@@ -646,8 +662,10 @@ impl<B: Backend + 'static> AnvilState<B> {
         }
         // The tile tree above can use a title to find a closed window's slot.
         // On disk the key suffices. Older readers still require a string.
+        // A private window's title is kept nowhere (`WindowInfo::private`):
+        // it comes back by its key, or as its process's (`take_placement`).
         for p in &mut list {
-            if p.key.is_some() {
+            if p.key.is_some() || p.private {
                 p.title.clear();
             }
         }
@@ -749,6 +767,10 @@ impl<B: Backend + 'static> AnvilState<B> {
                 info!(window = window.id(), app_id = window.app_id(), w = size.w, h = size.h, "back into its group: at the group's size");
             }
             toplevel.with_pending_state(|state| state.size = Some(size));
+        }
+        // (The person's mark comes back with it, before it is next listed.)
+        if p.marked_private {
+            window.meta().marked_private.set(true);
         }
         *window.meta().returning.borrow_mut() = Some(p);
     }

@@ -526,7 +526,9 @@ impl IpcState {
                 .iter()
                 .filter(|w| (own && w.pid.is_some() && w.pid == s.pid) || (focus && w.focused))
                 .inspect(|w| {
-                    (w.id, w.pid, w.focused && focus).hash(&mut hash);
+                    // (The focused window turning private, or back, is
+                    // news for those that follow the focus alone.)
+                    (w.id, w.pid, w.focused && focus, w.focused && focus && w.private).hash(&mut hash);
                     if own && w.pid == s.pid {
                         (w.surface, w.workspace, &w.output, w.minimized, w.behind).hash(&mut hash);
                     }
@@ -925,6 +927,20 @@ impl<B: Backend + 'static> AnvilState<B> {
                     // (Nothing of that program or app on screen: nothing to mark.)
                 }
                 Reply::Ok
+            }
+            Request::MarkWindowPrivate { id, private } => {
+                // (Taking a mark away is the person's alone, through the
+                // window menu: an app or an agent asking is refused.)
+                if !private && !conn.peer_is_ours("olo-palette") {
+                    return Some(Reply::Error { message: "Only the window menu can make a window public again.".into() });
+                }
+                match self.window_by_id(id) {
+                    Some(w) => {
+                        w.meta().marked_private.set(private);
+                        Reply::Ok
+                    }
+                    None => not_found(),
+                }
             }
             Request::SetOnTop { id, on } => match self.window_by_id(id) {
                 Some(w) => {

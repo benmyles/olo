@@ -127,6 +127,15 @@ pub struct Facts {
     pub screens: Option<Vec<olo_kit::moving::RunningScreen>>,
     /// The AirPlay receivers paired with, to show it on (Show on AirPlay).
     pub airplay: Vec<olo_protocol::airplay::Paired>,
+    /// The window is private (`WindowInfo::private`): shown on AirPlay,
+    /// it is named “Private window” in place of its title.
+    pub private: bool,
+    /// The person marked it private (`WindowInfo::marked_private`):
+    /// Private is checked, and chosen again takes the mark away.
+    pub marked_private: bool,
+    /// Its app is on the person's Always private list
+    /// (`Settings::always_private`).
+    pub app_private: bool,
 }
 
 /// Whose window it is, and the app's own Close and Quit if it's on the
@@ -185,9 +194,16 @@ pub fn learn(ask: Ask, proxy: Proxy) {
         let display = w.output.as_deref().and_then(|o| olo_protocol::display_number(&outputs, o));
         let others =
             outputs.iter().filter(|o| o.in_desktop() && Some(&o.name) != w.output.as_ref()).filter_map(|o| Some((o.name.clone(), olo_protocol::display_number(&outputs, &o.name)?))).collect();
-        let (keys, app_floats, app_workspace, app_pin) = match c.request(&Request::GetSettings) {
+        let (keys, app_floats, app_workspace, app_pin, app_private) = match c.request(&Request::GetSettings) {
             Ok(Reply::Settings { settings }) => {
-                (settings.keyboard.profile, !w.app_id.is_empty() && settings.tiling.floating_apps.contains(&w.app_id), settings.tiling.app_workspace(&w.app_id), settings.tiling.app_pin(&w.app_id))
+                let app_private = !w.app_id.is_empty() && settings.always_private(&w.app_id);
+                (
+                    settings.keyboard.profile,
+                    !w.app_id.is_empty() && settings.tiling.floating_apps.contains(&w.app_id),
+                    settings.tiling.app_workspace(&w.app_id),
+                    settings.tiling.app_pin(&w.app_id),
+                    app_private,
+                )
             }
             _ => Default::default(),
         };
@@ -258,6 +274,9 @@ pub fn learn(ask: Ask, proxy: Proxy) {
             tabs,
             ask,
             title: w.title,
+            private: w.private,
+            marked_private: w.marked_private,
+            app_private,
             draft: rename::Draft { name: w.name.unwrap_or_default(), emoji: w.emoji },
             workspace: w.workspace,
             workspaces,
@@ -547,7 +566,7 @@ pub fn build(f: &Facts) -> Menu {
         // As ⌘-dragging its tab out of the group does.
         m = tab_items(m.item("Remove from Group", "ungroup"), f);
     }
-    m = m.item("Rename Window…", "rename-window").separator();
+    m = private_item(m.item("Rename Window…", "rename-window"), f).separator();
     // The app's own Close and Quit, as its keys press them.
     // (A literal label is shown in the person's words by the menu, a made
     // one as it is: `english`, then, its English.)
@@ -577,6 +596,29 @@ pub fn build(f: &Facts) -> Menu {
     match &f.app.quit {
         Some((label, keys, enabled)) => item(m, quit_label(f, Some(label)), "app-quit", keys.clone(), *enabled),
         None => item(m, quit_label(f, None), "quit-all", app_keys(f, "quit"), true),
+    }
+}
+
+/// Private, under Rename Window… (issue 141): checked while the window is
+/// listed private, and chosen only where that changes what is listed,
+/// to put the person's own mark on or take it away. Where something else
+/// makes it private, dimmed, with a note saying what does: their Always
+/// private list (Preferences ▸ Windows), or its app. (A dialog of a
+/// private window says nothing: its window does.)
+fn private_item(m: Menu, f: &Facts) -> Menu {
+    let enabled = !f.private || (f.marked_private && !f.app_private);
+    let command = if f.marked_private { "unmark-private" } else { "mark-private" };
+    // (Keyed: Browser's “Private” is a kind of browsing, in some languages
+    // another word.)
+    let m = m.item(olo_kit::words::tr_keyed("Window Private", "Private"), command).english("Private").checked(f.private).enabled(enabled);
+    if enabled {
+        m
+    } else if f.app_private {
+        m.note(olo_kit::tr!("Set in {}", olo_kit::words::menu_path(&["Preferences", "Windows"])))
+    } else if !f.floats_always && !f.app.name.is_empty() {
+        m.note(olo_kit::tr!("Set by {}", f.app.name))
+    } else {
+        m
     }
 }
 
@@ -677,6 +719,7 @@ pub fn perform(window: u64, app: &Owner, command: &str) {
         match command {
             "send-to-back" => Request::SendToBack { id: window },
             "on-top" => Request::SetOnTop { id: window, on: None },
+            "mark-private" | "unmark-private" => Request::MarkWindowPrivate { id: window, private: command == "mark-private" },
             "float" => Request::SetFloating { id: window, floating: Some(true), alone: true },
             "float-group" => Request::SetFloating { id: window, floating: Some(true), alone: false },
             "unfloat" => Request::SetFloating { id: window, floating: Some(false), alone: false },
@@ -832,8 +875,10 @@ pub struct Layer {
     connection: Option<Client>,
     draft: rename::Draft,
     window: u64,
-    /// The window's title, naming it where it's shown (Deskbar's tray).
+    /// The window's title, naming it where it's shown (Deskbar's tray),
+    /// unless it is private.
     title: String,
+    private: bool,
     app: Owner,
     path: Option<PathBuf>,
     at: Point<Pixels>,
@@ -856,7 +901,7 @@ impl View for Layer {
         match message {
             LayerMsg::Pop => {
                 let Some(menu) = self.menu.take() else { return };
-                let (target, app, path, title) = (self.window, self.app.clone(), self.path.clone(), self.title.clone());
+                let (target, app, path, title, private) = (self.window, self.app.clone(), self.path.clone(), self.title.clone(), self.private);
                 let draft = self.draft.clone();
                 let gone = cx.messenger();
                 let connection = std::cell::RefCell::new(self.connection.take());
@@ -876,7 +921,8 @@ impl View for Layer {
                             }
                         }
                         (_, Some(Some(receiver))) => {
-                            if let Err(e) = olo_protocol::airplay::show_on(receiver, &olo_protocol::airplay::Shown::Window { id: target, title: title.clone() }) {
+                            let shown = olo_protocol::airplay::Shown::window(target, &title, private, olo_kit::words::tr("Private window"));
+                            if let Err(e) = olo_protocol::airplay::show_on(receiver, &shown) {
                                 tracing::warn!("couldn't show the window on AirPlay: {e}");
                             }
                         }
@@ -930,6 +976,7 @@ pub fn open(Learned { facts, connection }: Learned) -> WindowHandle<Layer> {
             draft: facts.draft.clone(),
             window: facts.ask.window,
             title: facts.title.clone(),
+            private: facts.private,
             app: facts.app.clone(),
             path: facts.path.clone(),
             at: point(px(facts.ask.at.0), px(facts.ask.at.1)),
@@ -998,6 +1045,9 @@ mod tests {
                 size: (1440, 900),
             }]),
             airplay: vec![olo_protocol::airplay::Paired { device_id: "AA:BB:CC:DD:EE:FF".into(), name: "Front Room".into() }],
+            private: false,
+            marked_private: false,
+            app_private: false,
         };
         fn commands(m: &Menu, out: &mut Vec<String>) {
             for item in &m.items {
@@ -1020,7 +1070,7 @@ mod tests {
                 || c.strip_prefix("group-to:").is_some_and(|id| id.parse::<u64>().is_ok())
                 || c.strip_prefix("app-workspace:").is_some_and(|n| n == "none" || n.parse::<u32>().is_ok())
                 || (c.starts_with("app-pin:") && (*c == "app-pin:none" || pin_of(c).is_some()))
-                || ["rename-window", "bundle", "send-to-back", "on-top", "close", "close-others", "close-all", "hide-others", "hide-all", "quit-all", "ungroup", "float", "float-group", "unfloat", tracker::COMMAND]
+                || ["rename-window", "mark-private", "unmark-private", "bundle", "send-to-back", "on-top", "close", "close-others", "close-all", "hide-others", "hide-all", "quit-all", "ungroup", "float", "float-group", "unfloat", tracker::COMMAND]
                     .contains(&c.as_str());
             assert!(known, "{c}");
         }
@@ -1078,6 +1128,28 @@ mod tests {
         assert!(!alone.iter().any(|c| of_group(c).is_some()) && alone.ends_with(&["close".to_owned(), "quit-all".to_owned()]));
         assert_eq!(alone.first().map(String::as_str), Some("shortcut:hide-window"));
         assert!(matches!(build(&Facts { grouped: false, ..facts.clone() }).items.first(), Some(menu::MenuItem::Action(a)) if a.label == "Hide"));
+        // Private, under Rename Window…: the person's own mark put on and
+        // taken away; where something else makes the window private,
+        // checked and dimmed, with what does.
+        let private = |f: Facts| {
+            let menu = build(&f);
+            let at = menu.items.iter().position(|i| matches!(i, menu::MenuItem::Action(a) if a.english == "Private")).expect("no Private item");
+            assert!(matches!(&menu.items[at - 1], menu::MenuItem::Action(a) if a.command == "rename-window"), "Private isn't under Rename Window…");
+            let menu::MenuItem::Action(item) = &menu.items[at] else { unreachable!() };
+            let note = match menu.items.get(at + 1) {
+                Some(menu::MenuItem::Action(n)) if n.informational => Some(n.label.replace('\u{a0}', " ")),
+                _ => None,
+            };
+            (item.command.to_string(), item.checked, item.enabled, note)
+        };
+        assert_eq!(private(facts.clone()), ("mark-private".into(), false, true, None));
+        let marked = Facts { private: true, marked_private: true, ..facts.clone() };
+        assert_eq!(private(marked.clone()), ("unmark-private".into(), true, true, None));
+        let dimmed = |note: &str| ("unmark-private".to_owned(), true, false, Some(note.to_owned()));
+        assert_eq!(private(Facts { app_private: true, ..marked }), dimmed("Set in Preferences ▸ Windows"));
+        let tagged = Facts { private: true, ..facts.clone() };
+        assert_eq!(private(tagged.clone()), ("mark-private".into(), true, false, Some("Set by Gedit".into())));
+        assert_eq!(private(Facts { floats_always: true, ..tagged }).3, None, "a private window's dialog repeats its window's note");
         // Into another of its app's windows; its group too, if in one.
         assert!(all.contains(&"window-to:12".to_owned()) && all.contains(&"group-to:12".to_owned()));
         assert!(alone.contains(&"window-to:12".to_owned()) && !alone.contains(&"group-to:12".to_owned()));
@@ -1330,7 +1402,29 @@ mod tests {
                 _ => "—".to_owned(),
             })
             .collect();
-        assert_eq!(tops, ["Hide ▸", "Roll Up", "Send to Back", "—", "Zoom ▸", "Tile ▸", "—", "Pin ▸", "Move ▸", "Show ▸", "—", "Remove from Group", "Bundle 3 Tabs", "Rename Window…", "—", "Close ▸", "Quit Gedit"]);
+        assert_eq!(
+            tops,
+            [
+                "Hide ▸",
+                "Roll Up",
+                "Send to Back",
+                "—",
+                "Zoom ▸",
+                "Tile ▸",
+                "—",
+                "Pin ▸",
+                "Move ▸",
+                "Show ▸",
+                "—",
+                "Remove from Group",
+                "Bundle 3 Tabs",
+                "Rename Window…",
+                "Private",
+                "—",
+                "Close ▸",
+                "Quit Gedit"
+            ]
+        );
         assert_eq!(said(within(&menu, "Zoom")).iter().map(|(l, ..)| l.as_str()).collect::<Vec<_>>(), ["Zoom", "Zoom Vertically", "Zoom Horizontally", "Back to Its Own Size"]);
         assert_eq!(said(within(&menu, "Show")).iter().map(|(l, ..)| l.as_str()).collect::<Vec<_>>(), ["Always on Top", "On All Workspaces", "In the Scratchpad"]);
         // Zoom's others have the keys that begin with its chord.

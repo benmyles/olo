@@ -6,6 +6,24 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-19
 
+### A private window in the share picker
+
+*08:22* — The share picker tags a private window's thumbnail “Private”, so nobody shares it by accident.
+
+![A private window in the share picker](2026-12-19/082202-a-private-window-in-the-share-picker.png)
+
+### Always private in App Rules
+
+*08:22* — Preferences ▸ Windows ▸ App Rules has an Always private column. Olo Passwords is on the list until the person changes it, and a change reaches open windows at once.
+
+![Always private in App Rules](2026-12-19/082201-always-private-in-app-rules.png)
+
+### Private in the tab menu
+
+*08:22* — Every window's tab menu has a checkable Private item under Rename Window…. Left: a window the person marked private. Right: Passwords, made private by the Always private list, so the item is ticked and dimmed and a note says where the rule is set.
+
+![Private in the tab menu](2026-12-19/082200-private-in-the-tab-menu.png)
+
 ### Quick Look and Viewer: arrows step, page keys scroll
 
 *00:45* — Quick Look on a made-up harvest table: the table runs edge to edge in its window, without the sunken frame. ↑ ↓ ← → go to the previous or next file in Tracker whatever is shown, and Page Up, Page Down, Home and End scroll the rows. In Viewer the arrows scroll a document larger than its window, and open the next file in its folder where it fits.

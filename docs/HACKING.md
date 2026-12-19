@@ -5572,6 +5572,8 @@ it.
   tile are this window's and no other's of its title. A key the same
   for the same window each time, unique among the app's (a document's
   path, a number kept in the app's saved state: Terminal's).
+  `private()`: the window is listed private from its first appearance
+  ("Private windows").
 - What's kept between frames (the Olo Book, "Views", "Drawing",
   "Frames"): a view says what it shows only after `cx.invalidate()`;
   what comes of it is compared with what the window has, and an
@@ -6022,9 +6024,11 @@ it.
   one on a `style::selection_plate`; a click chooses, a double click
   opens, or a click opens with `.click_opens()`; the arrows move it, and
   a choice's own key opens it; `RadioButton`s to agents; `height_for`
-  sizes it) with `Thumbnail { picture, color, label, key }` (a picture
-  made at the well's device size; `key`, "A", shown on the picture as a
-  key cap). `style::key_cap(g, top_left, key, palette)` draws a key that
+  sizes it) with `Thumbnail { picture, color, label, key, badge }` (a
+  picture made at the well's device size; `key`, "A", shown on the
+  picture as a key cap; `badge`, a word in a slate tag on the picture's
+  bottom left, read by agents as the choice's value: the share picker's
+  “Private” on a private window). `style::key_cap(g, top_left, key, palette)` draws a key that
   chooses something as app_server's keyboard hints and Twitcher do: the
   focused tab's yellow, its bevel and frame, the key bold, 16 points
   tall. Live pictures of windows and screens for such a picker:
@@ -13218,8 +13222,9 @@ window coming back where it was, a dialog or an alert stays as it would.
 The window menu's Always Open App on Workspace N sets it to the window's
 workspace (checked there; chosen again, cleared), and Preferences ▸
 Windows ▸ App Rules shows both rules for each app. Choose Current
-workspace to clear the assignment while keeping Always float. Remove Rule
-clears both for the selected app. Reset Floating clears only the floating
+workspace to clear the assignment while keeping Always float. Always
+private is the third rule there ("Private windows"). Remove Rule
+clears all three for the selected app. Reset Floating clears only the floating
 list. Add App shows installed apps. Both lists match the name or app ID.
 The Layout tab shows the preview beside the tiling settings. Placement &
 Dragging controls where windows open and how to move them.
@@ -19207,7 +19212,9 @@ its request, for the app's Cancel and for holding an upgrade off.
   portal can't tell, as for unsandboxed apps), the screens and the
   windows (not minimized; under Screens and Windows headings when both
   are offered, the windows scrolling past two rows) as `ThumbnailPicker`s
-  (radio buttons to agents) of live thumbnails, and Cancel / Share
+  (radio buttons to agents) of live thumbnails, a private window's
+  marked “Private” (`Thumbnail::badge`, so nobody shares it by
+  accident), and Cancel / Share
   (Enter, Escape, or a double click). Screens' wells take the first
   screen's shape (192×108 for 16:9), windows' are 160×100, all whole
   device pixels at every quarter scale; a worker keeps a capture of each,
@@ -28987,6 +28994,79 @@ on the chooser button. Use `Button::checked` for the check beside
 so call it on a worker. Only window names and this picker mode use the
 reviewed palettes in `crates/emoji/src/window_name.rs`. Each surface uses
 its own ink to choose the palette. Ordinary emoji keep their colours.
+
+## Private windows
+
+A window is private while what it shows should stay out of any record
+of the person's work: a Browser private window, Passwords. Every window
+in `ListWindows`, `WindowsChanged` and the Overview carries `private`.
+The field is always written, so a reader can tell a window that isn't
+private (`false`) from an app_server too old to have the field (no
+field). Those that follow the focus alone (`EventKind::Focus`) are sent
+a change when the focused window turns private or back. A program that
+keeps a record of what the person worked on (a time tracker, an
+assistant's notes) leaves a private window out: its title, its contents
+and its time in front. Such a record starts a new entry when the window
+turns back, so its private time joins no entry. Honest readers keep
+this promise, and nothing enforces it. The window still shows on screen
+and in a screenshot.
+
+A program lists its window private with the word `private` in the
+window's xdg-toplevel-tag (`olo_protocol::PRIVATE_TAG`), at any time.
+app_server lists the window private from the window list's next change,
+and a window whose parent is private (its dialog) with it. A new title
+and the flag come in the same change, so no reader sees a private
+window's new title listed public. Programs outside Olo set the tag
+through olo-wlproxy, which sends it again after an app_server restart.
+An app_server from before the flag ignores the word.
+
+In the kit:
+
+- `WindowOptions::private()` puts the word in the tag the window opens
+  with, so it is listed private from its first appearance. Browser's
+  private windows and Passwords' main window have it.
+- `agent::protect(cx, true)` keeps agents out of the window and lists it
+  private too. `agent::mark_private(cx, on)` lists it private and leaves
+  agents' reading alone, for a window the layout lint still reads.
+- The kit sends the word before the frame that shows anything private
+  (`WindowCx::set_toplevel_tag_now`), and takes it away only once a
+  frame that shows nothing private is committed
+  (`WindowCx::set_toplevel_tag_after_frame`, which draws a frame for it
+  if nothing else changed). A window is never listed public while its
+  last frame was private.
+
+What Olo itself keeps out:
+
+- The layout saved for the next app_server keeps no private title. The
+  window comes back by its restore key, or as its process's.
+- Show on AirPlay names it “Private window” on `olo-airplay`'s command
+  line and in its status file, which Deskbar's tray reads
+  (`airplay::Shown::window`).
+- The palette's ask sends no window context when the window in front is
+  private.
+
+The person can make a window private too, and only the person makes it
+public again. `private` is true when any of these says so: the app's
+tag, the person's mark, the Always private list, or a private parent. An
+app takes away only its own tag.
+
+- Private, under Rename Window… in every window's tab menu, marks the
+  window (`Request::MarkWindowPrivate`, `WindowInfo::marked_private`)
+  until the person takes the mark away or the window closes. Any program
+  may mark a window. app_server takes a mark away only when the window
+  menu (olo-palette) asks, so neither the window's app nor an agent can.
+  The saved layout keeps the mark over an app_server restart. Where
+  something else makes the window private, the item is checked and
+  dimmed, with a note saying what does: “Set in Preferences ▸ Windows”
+  for the list, “Set by {app}” for the app's tag. A dialog of a private
+  window has no note.
+- Always private, a column of Preferences ▸ Windows ▸ App Rules,
+  lists apps by window app ID (`Settings::always_private`). None means
+  Olo's own list (`ALWAYS_PRIVATE`: Olo Passwords), and app_server tells
+  clients the list in full, so Preferences' Revert and Defaults send one.
+  A client built before the list leaves it out, and app_server keeps the
+  list it has. A window of a listed app is private from its first
+  listing, and a change to the list reaches open windows at once.
 
 ## The emoji picker (apps/emoji-picker, app_server insert.rs)
 

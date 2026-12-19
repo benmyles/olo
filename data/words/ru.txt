@@ -16144,11 +16144,17 @@ Set aside Token Manager’s record and start a new one?
 Set before Olo kept who set them.
 Задано до того, как Olo стал запоминать, кто их задал.
 
+Set by {}
+Задано приложением {}
+
 Set by {} {}
 Задал(а) {} {}
 
 Set by {}, and given under a line saying whose words they are.
 Задал(а) {}; даётся под строкой, где сказано, чьи это слова.
+
+Set in {}
+Задано в {}
 
 Set date and time automatically
 Устанавливать дату и время автоматически
@@ -21405,6 +21411,9 @@ Window Arrangement
 
 Window Buffers
 Буферы окон
+
+Window Private
+Приватное
 
 Window Server
 Оконный сервер
@@ -31942,6 +31951,9 @@ Private
 Private Window
 Приватное окно
 
+Private window
+Приватное окно
+
 Property
 Свойство
 
@@ -33595,6 +33607,12 @@ Always float
 Always float {}
 {} всегда поверх плиток
 
+Always private
+Всегда приватно
+
+Always private {}
+{} всегда приватно
+
 App Rules
 Правила приложений
 
@@ -33675,6 +33693,9 @@ Olo хранит последние 200, пока вы их не сбросит�
 
 Olo matches the app, title and text.
 Olo сравнивает приложение, заголовок и текст.
+
+Olo asks time trackers and assistants to keep no record of a private window. Screenshots and shares still show it.
+Olo просит трекеры времени и ассистентов ничего не записывать о приватном окне. На снимках экрана и при показе экрана оно по-прежнему видно.
 
 Only errors show. Other notifications go to History.
 Видны только ошибки. Остальные уведомления попадают в историю.
