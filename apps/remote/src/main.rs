@@ -34,6 +34,7 @@ const USAGE: &str = "Usage: olo-remote HOST PROGRAM [ARGUMENT...]
        olo-remote HOST --close SESSION
        olo-remote HOST --open PATH
        olo-remote HOST --follow
+       olo-remote HOST --set-up
        olo-remote --tell HOST ...
 
 Runs a program on HOST over ssh and shows its windows here: a new one each
@@ -44,14 +45,22 @@ With HOST alone, a window lists what is running there, to reopen or close.
 \"session\" that a line has.
 --open runs what HOST opens PATH with, there.
 --follow goes on telling what HOST has and what runs there, for Deskbar.
+--set-up puts this computer's build of Olo's programs in ~/olo-host on HOST,
+in place of what is there, a line of JSON each step.
 --tell first says what goes wrong in a notification, not only here.
 --here in place of HOST is this computer, to try it without one.";
 
+/// `--tell` was given.
+static TELLS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 fn main() {
+    // (What a self before an exec started, its connections, ended with it.)
+    olo_kit::restore::reap_inherited_except(&[]);
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     let tells = args.first().is_some_and(|first| first == "--tell");
     if tells {
         args.remove(0);
+        TELLS.store(true, std::sync::atomic::Ordering::Relaxed);
     }
     if let Err(e) = run(&args) {
         eprintln!("olo-remote: {e:#}");
@@ -91,6 +100,7 @@ fn run(args: &[String]) -> anyhow::Result<()> {
             Ok(())
         }
         ["--follow"] => following::follow(host),
+        ["--set-up"] => following::set_up_now(host),
         ["--list"] => {
             for r in Host::new(host).list()? {
                 println!("{}", serde_json::to_string(&r)?);
@@ -146,6 +156,7 @@ fn view(host: &str, olo: bool, words: Vec<String>) -> anyhow::Result<()> {
     if !olo {
         return show::show(host, &words);
     }
+    again_when_lost(host, olo_interface::remote::shown_session);
     let host = host.to_owned();
     olo_interface::remote::view(
         host.clone(),
@@ -154,6 +165,32 @@ fn view(host: &str, olo: bool, words: Vec<String>) -> anyhow::Result<()> {
             None => connect(&host, &words, gone),
         }),
     )
+}
+
+/// When app_server restarts in place, this program starts over as a viewer
+/// of the session it showed, so its windows come back. (The program there
+/// waits for it, as for any connection lost.)
+fn again_when_lost(host: &str, session: fn() -> Option<String>) {
+    let host = host.to_owned();
+    olo_interface::on_compositor_lost(move || {
+        if let Some(session) = session() {
+            show_again(&host, &session);
+        }
+        olo_interface::quit();
+    });
+}
+
+/// Becomes a viewer of `session` on `host`, as this program again; back
+/// only if that couldn't be done.
+pub(crate) fn show_again(host: &str, session: &str) {
+    let Ok(me) = std::env::current_exe() else { return };
+    let mut again = Command::new(me);
+    if TELLS.load(std::sync::atomic::Ordering::Relaxed) {
+        again.arg("--tell");
+    }
+    again.args([host, "--again", session]);
+    let e = olo_xdg::exec_self(&again);
+    eprintln!("olo-remote: couldn't show it again: {e}");
 }
 
 /// Runs `olo-outside` there with `words`.

@@ -266,6 +266,11 @@ fn a_program_outlives_its_connection() {
     let why = viewer.until(|told, _| if let Told::Bye(why) = told { why } else { None });
     assert!(why.contains("it broke"), "{why}");
     viewer.relay.wait().unwrap();
+    // One that ends without a window says why, with what it printed last.
+    let mut viewer = Viewer::connect(&home, &["--new", "4", "sh", "-c", "echo 'Topology: 8 cores'; echo 'Error: cannot open display :0'"]);
+    let why = viewer.until(|told, _| if let Told::Bye(why) = told { why } else { None });
+    assert!(why.contains("without opening a window") && why.contains("X11") && why.ends_with("Topology: 8 cores\nError: cannot open display :0"), "{why}");
+    viewer.relay.wait().unwrap();
     std::fs::remove_dir_all(&home).unwrap();
 }
 

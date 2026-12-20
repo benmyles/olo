@@ -3742,6 +3742,9 @@ Close Others
 Close Pane
 पैनल बंद करें
 
+Close Program
+प्रोग्राम बंद करें
+
 Close Tab
 टैब बंद करें
 
@@ -3987,6 +3990,9 @@ Connect GitHub for Pull Requests…
 
 Connect Google Drive…
 Google Drive से जुड़ें…
+
+Connect Now
+अभी कनेक्ट करें
 
 Connect Remote Host…
 दूरस्थ होस्ट से जुड़ें…
@@ -4254,6 +4260,9 @@ Copy Name
 Copy Name and Value
 नाम और मान कॉपी करें
 
+Copy Olo’s programs to {}?\n\nThey go in ~/olo-host there, over ssh. Nothing else there changes.
+Olo के प्रोग्राम {} पर कॉपी करें?\n\nवे ssh से वहाँ ~/olo-host में जाते हैं। वहाँ और कुछ नहीं बदलता।
+
 Copy One-Time Password
 एकबारगी पासवर्ड कॉपी करें
 
@@ -4409,6 +4418,9 @@ Couldn’t ask for your keyring to be unlocked: {}
 
 Couldn’t ask the host what removing {} takes away: {}.
 होस्ट से यह नहीं पूछा जा सका कि {} को हटाने से क्या-क्या हटेगा: {}।
+
+Couldn’t ask what is running: {}
+यह पता नहीं चल सका कि क्या चल रहा है: {}
 
 Couldn’t be checked {}: {}.
 {} जाँच नहीं हो सकी: {}।
@@ -7705,6 +7717,12 @@ TLS पर IMAP पोर्ट 993 पर चलता है।
 INI
 INI
 
+It couldn’t be reopened: {}
+इसे फिर से नहीं खोला जा सका: {}
+
+It couldn’t be shown: {}
+इसे दिखाया नहीं जा सका: {}
+
 Leftovers
 बचा हुआ
 
@@ -8504,8 +8522,14 @@ No built-in camera
 Olo Doctor sets up this key
 Olo Doctor इस कुंजी को सेट करता है
 
+Olo Remote on {} ended
+{} पर Olo Remote बंद हो गया
+
 Olo can’t verify the fan record
 Olo पंखों के रिकॉर्ड की जाँच नहीं कर सका
+
+Olo couldn’t be set up on {}
+{} पर Olo सेट अप नहीं हो सका
 
 Olo couldn’t confirm it’s the same camera
 Olo पुष्टि नहीं कर सका कि यह वही कैमरा है
@@ -8540,11 +8564,17 @@ Olo की कैमरा सेवा चल रही है (olo-camera.serv
 Olo’s fan curve
 Olo का पंखा वक्र
 
+Olo’s programs aren’t on {} yet.
+Olo के प्रोग्राम अभी {} पर नहीं हैं।
+
 Open Pictures Folder
 पिक्चर्स फ़ोल्डर खोलें
 
 Open Videos Folder
 वीडियो फ़ोल्डर खोलें
+
+Other Computer…
+दूसरा कंप्यूटर…
 
 Photo
 फ़ोटो
@@ -8570,11 +8600,29 @@ Removed the selected Vault items.
 Removing this account permanently deletes the Vault’s passwords and keys on this host.
 यह खाता हटाने पर इस होस्ट की तिजोरी के पासवर्ड और कुंजियाँ हमेशा के लिए मिट जाएँगे।
 
+Reopen
+फिर से खोलें
+
+Reopen All
+सभी फिर से खोलें
+
+Replace Olo’s programs on {} with this computer’s build?\n\nThey go in ~/olo-host there, over ssh. Programs still running there from the old build keep running, but this computer can’t show them again.
+{} पर Olo के प्रोग्राम को इस कंप्यूटर के बिल्ड से बदलें?\n\nवे ssh से वहाँ ~/olo-host में जाते हैं। पुराने बिल्ड से वहाँ अभी चल रहे प्रोग्राम चलते रहते हैं, लेकिन यह कंप्यूटर उन्हें फिर नहीं दिखा सकता।
+
 Rotate automatically in tablet mode
 टैबलेट मोड में अपने-आप घुमाएँ
 
+Running on {}
+{} पर चल रहा है
+
 Saving which Chrome to start…
 Chrome का चुनाव सहेजा जा रहा है…
+
+Set Up Olo on {}?
+{} पर Olo सेट अप करें?
+
+Set Up Olo on {}…
+{} पर Olo सेट अप करें…
 
 Setting up the Vault service…
 तिजोरी सेवा सेट अप हो रही है…
@@ -8588,6 +8636,9 @@ Share with project’s agents
 Start Recording
 रिकॉर्डिंग शुरू करें
 
+Stop Setting Up
+सेट अप रोकें
+
 Take Photo
 फ़ोटो लें
 
@@ -8599,6 +8650,9 @@ The Vault service and its passwords and keys stay on this host.
 
 The camera stopped as the video started.
 वीडियो शुरू होते ही कैमरा रुक गया।
+
+The connection to {} was lost.
+{} से कनेक्शन टूट गया।
 
 The photo couldn’t be saved: {}
 फ़ोटो सहेजी नहीं जा सकी: {}
@@ -8654,6 +8708,12 @@ Timer
 Timer:
 टाइमर:
 
+Update Olo on {}?
+{} पर Olo अपडेट करें?
+
+Update Olo on {}…
+{} पर Olo अपडेट करें…
+
 Video
 वीडियो
 
@@ -8672,6 +8732,9 @@ can't reach the sound server
 
 can't record
 रिकॉर्ड नहीं किया जा सकता
+
+left running on {}
+{} पर चलता छोड़ा गया
 
 no windows open
 कोई विंडो खुली नहीं
@@ -8728,6 +8791,9 @@ Update the Service
 one: {n} रुकी हुई डाउनलोड
 other: {n} रुकी हुई डाउनलोड
 
+{} can't be reached.
+{} तक नहीं पहुँचा जा सकता।
+
 {} from {} replaces {}, which is removed.
 {1} का {0} {2} की जगह लेता है, जिसे हटाया जाता है।
 
@@ -8745,6 +8811,9 @@ Don’t Remove
 
 Delete a damaged download?
 खराब डाउनलोड मिटाएँ?
+
+{} has a different build of Olo’s programs from this computer.
+{} पर Olo के प्रोग्राम का बिल्ड इस कंप्यूटर से अलग है।
 
 {} is damaged ({}), so the update stopped before changing anything. If it’s deleted, the next update downloads it again.
 {} खराब है ({}), इसलिए अपडेट कुछ भी बदलने से पहले रुक गया। अगर इसे मिटाया जाता है, तो अगला अपडेट इसे फिर से डाउनलोड करता है।
@@ -24637,6 +24706,9 @@ Passwords में {} से इसे Passwords लॉक होने तक 
 {} is signed out of Token Manager: sign in to it again ({}).
 {} Token Manager से साइन आउट है: इसमें फिर से साइन इन करें (“{}”)।
 
+{} is still running. It may be asking about unsaved work: reopen it to see.
+{} अभी भी चल रहा है। हो सकता है यह बिना सहेजे काम के बारे में पूछ रहा हो: देखने के लिए इसे फिर से खोलें।
+
 {} is stopped by auto mode: a message won’t let it go on. Type the go-ahead in its terminal.
 ऑटो मोड ने {} को रोक दिया है: संदेश से यह आगे नहीं बढ़ेगा। इसके टर्मिनल में अपनी अनुमति लिखें।
 
@@ -24958,6 +25030,9 @@ Olo के {1} संदेशों में से {0} अभी {2} मे�
 {} on this computer
 इस कंप्यूटर पर {}
 
+{} on {} ended
+{1} पर {0} बंद हो गया
+
 {} on {}?
 {1} पर {0}?
 
@@ -25246,6 +25321,9 @@ Olo के {1} संदेशों में से {0} अभी {2} मे�
 {} was kept as you changed it; the package’s new version is beside it, as {}.pacnew.
 {} को वैसे ही रखा गया जैसे आपने बदला था; पैकेज का नया संस्करण उसके पास {}.pacnew के रूप में है।
 
+{} was left running. Click to open it here again.
+{} चलता छोड़ा गया। इसे यहाँ फिर से खोलने के लिए क्लिक करें।
+
 {} was made again since you were asked.
 आपसे पूछे जाने के बाद {} फिर से बनाया गया।
 
@@ -25296,6 +25374,9 @@ Olo के {1} संदेशों में से {0} अभी {2} मे�
 
 {} · the fan service is stopped
 {} · पंखा सेवा बंद है
+
+{}% set up
+{}% सेट अप
 
 {}, {} there
 वहाँ {}, {} बजे
@@ -35559,6 +35640,9 @@ The document’s file couldn’t be read, so the copy wasn’t saved.
 
 The document’s file couldn’t be read, so nothing was exported.
 दस्तावेज़ की फ़ाइल पढ़ी नहीं जा सकी, इसलिए कुछ भी निर्यात नहीं हुआ।
+
+StyledEdit is about to restart for an upgrade, so nothing was exported. Export again after it restarts.
+StyledEdit अपग्रेड के लिए रीस्टार्ट होने वाला है, इसलिए कुछ भी निर्यात नहीं हुआ। रीस्टार्ट होने के बाद फिर से निर्यात करें।
 
 StyledEdit is about to restart for an upgrade, so nothing was exported. Export again after it restarts.
 StyledEdit अपग्रेड के लिए रीस्टार्ट होने वाला है, इसलिए कुछ भी निर्यात नहीं हुआ। रीस्टार्ट होने के बाद फिर से निर्यात करें।

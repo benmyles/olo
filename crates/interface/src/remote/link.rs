@@ -144,6 +144,7 @@ impl Link {
                     if !self.sending.resume(welcome.got, to) {
                         return Some("the program there has lost count of what was said".into());
                     }
+                    *super::SHOWN.lock().unwrap_or_else(PoisonError::into_inner) = Some(welcome.session.clone());
                     if self.session.replace(welcome.session).is_some() {
                         eprintln!("Connected to {} again.", self.place);
                     }

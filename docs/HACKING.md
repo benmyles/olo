@@ -1508,6 +1508,7 @@ after a burst it says a change).
 | `crates/pam-keyring`, `crates/login-key` | `pam_olo_keyring.so`: the login password opens Olo's keyring, the key it gives handed to olo-secrets in the login's kernel keyring; `olo-login-key`: that key's derivation, shared (see "Programs' secrets"). |
 | `crates/camera` | `olo-camera` lists each device's first video node in numeric order. It checks the device number and asks about formats without starting a stream. A node must open and offer single-planar capture in MJPEG, YUYV or NV12. Automatic recording tries known external cameras first, then the rest, in numeric node order within each group. An explicit choice matches by key, then node, then name, and never falls back to another camera. A shared name needs a numbered label. USB keys use the serial number if available, otherwise the port, so moving a camera can change its key. The recording bubble and inset use BGRA frames. The converter uses BT.709 for Rec709 and BT.601 otherwise, with the reported range. It rejects incomplete YUYV and NV12 frames. With `OLO_CAMERA_FAKE=1`, listing and opening use only the moving test pattern and never access sysfs or video devices; with `OLO_CAMERA_FAKE` set to a folder, each file there is a stand-in camera (`Source::Folder`, see "Camera"). `open` says why a camera didn't open with `Error` (none, not found, busy, not allowed, a format it can't read, USB bandwidth, disconnected), and `Source::watch` follows cameras connected and removed (udev's `video4linux` events over netlink, a stand-in folder by inotify). |
 | `apps/camera` | Camera (`olo-camera`, package `olo-camera-app`): a camera's picture, photos and videos (see "Camera"). |
+| `apps/remote` | `olo-remote`: programs on another computer with their windows here, and the workspaces that belong to it (see "Programs on another computer"); `olo-outside`, its other end, on that computer in `~/olo-host`. |
 | `crates/face` | `olo-face`: face unlock natively: the infrared camera over V4L2, its emitter through its UVC extension unit, YuNet and SFace run in process (tract), and `olo-faced`, the root service on the system bus. See "Face unlock". |
 | `crates/pam-face` | `pam_olo_face.so`: face unlock in sudo's and polkit's PAM stacks (asks `olo-faced`). See "Face unlock". |
 | `crates/fido` | `olo-fido`: FIDO2 security keys (a YubiKey) natively: CTAPHID over hidraw, the CTAP2 Olo uses, and the account password sealed by a key's `hmac-secret`, so a touch can stand for typing it. See "Security keys". |
@@ -20493,6 +20494,58 @@ for the keyboard and pointer (answer the dialog in the session), types
 "hi" and moves the pointer 100 points right with the Notify calls, then
 types "x" and moves it 50 down over libei, and holds the connection
 until it's closed (Stop) or HOLD seconds pass.
+
+## Programs on another computer (apps/remote, olo_interface::remote)
+
+A program can run on another computer reached over ssh while its windows
+show among the person's own. An Olo app sends what it drew, and this
+computer draws it ([remote windows](designs/remote-windows.md)). Any other
+program runs in a screen of `olo-outside`'s there, which sends its
+pictures. A workspace can belong to that computer, and then Deskbar's
+menus and widgets, the desktop and the command palette follow it
+([remote workspaces](designs/remote-workspaces.md)).
+
+- `olo-remote HOST PROGRAM…` starts a program there. `--list`,
+  `--again SESSION` and `--close SESSION` list, show again and close
+  the programs left running there. `--open PATH` opens a file of that
+  computer's with what that computer opens it with. `--tell` says a
+  failure in a notification, for when Deskbar or the desktop started it.
+- `olo-remote HOST --follow` is Deskbar's follower of one computer
+  (`following.rs`). It keeps a connection open, writes the computer's
+  applications and desktop folder to
+  `~/.cache/olo/computers/HOST.json` (`olo_protocol::far::described`),
+  and shows that computer's notifications as "App on HOST".
+- `olo-outside`, the far end, runs from `~/olo-host`, a folder holding
+  Olo's programs and the libraries they need. `apps/remote/pack.sh`
+  makes it as `target/olo-host.tar.gz`, with its build (a hash of its
+  programs) beside it as `olo-host.build`. Both ends must be the same
+  build: `olo-outside --follow` says its build first, and where the
+  folder is missing or of another build Deskbar offers Set Up or Update,
+  which sends the package over ssh and swaps it in whole
+  (`following::SET_UP`). `olo-remote HOST --set-up` does the same from
+  a command line, its progress a line of JSON each.
+- This computer takes from the other no more than it should send. A line
+  longer than 8 MiB ends the connection; the follower keeps at most 2,000
+  applications and 500 desktop files, drops a file name that isn't one,
+  and drops an icon that names a file (it would be a file of this
+  computer's). Windows' messages are held to their own limits
+  (`remote.rs`'s `LONGEST`, `wire.rs`'s). A program there that starts
+  another (`olo_xdg::start_elsewhere`) has it started there too, never
+  here.
+- Both kinds of viewer connect to app_server's direct socket, as Olo's
+  programs do (the proxy hides the tag that marks a window as another
+  computer's). When app_server restarts in place, a viewer starts over as
+  `olo-remote HOST --again SESSION` (`main.rs`'s `show_again`) and the
+  program there, which waited as for any lost connection, shows its
+  windows again as they were.
+
+Tests: `apps/remote/tests/outside.rs` runs a real Wayland program in
+`olo-outside`. `tests/following.rs` gives the follower an `ssh` that runs
+what it's given in a folder of its own, so setting up, updating and what
+it keeps of a computer that says too much are tried for real. To try it
+by hand, run an Agent Screen of a build (`target/debug/olo-screen start
+NAME`) with `HOST` set up as above, and give a workspace to it from its
+heading's menu (Computer ▸ Other Computer…).
 
 ## Viewer (apps/viewer)
 

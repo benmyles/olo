@@ -3742,6 +3742,9 @@ Overige sluiten
 Close Pane
 Paneel sluiten
 
+Close Program
+Programma sluiten
+
 Close Tab
 Tabblad sluiten
 
@@ -3987,6 +3990,9 @@ GitHub koppelen voor pull requests…
 
 Connect Google Drive…
 Google Drive koppelen…
+
+Connect Now
+Nu verbinden
 
 Connect Remote Host…
 Externe host verbinden…
@@ -4254,6 +4260,9 @@ Naam kopiëren
 Copy Name and Value
 Naam en waarde kopiëren
 
+Copy Olo’s programs to {}?\n\nThey go in ~/olo-host there, over ssh. Nothing else there changes.
+De programma’s van Olo naar {} kopiëren?\n\nZe komen daar in ~/olo-host, via ssh. Verder verandert daar niets.
+
 Copy One-Time Password
 Eenmalig wachtwoord kopiëren
 
@@ -4409,6 +4418,9 @@ Verzoek om de sleutelbos te ontgrendelen mislukt: {}
 
 Couldn’t ask the host what removing {} takes away: {}.
 Kon de host niet vragen wat het verwijderen van {} meeneemt: {}.
+
+Couldn’t ask what is running: {}
+Kon niet opvragen wat er draait: {}
 
 Couldn’t be checked {}: {}.
 Controle mislukt {}: {}.
@@ -7705,6 +7717,12 @@ IMAP over TLS gebruikt poort 993.
 INI
 INI
 
+It couldn’t be reopened: {}
+Kon het niet opnieuw openen: {}
+
+It couldn’t be shown: {}
+Kon het niet tonen: {}
+
 Leftovers
 Restanten
 
@@ -8504,8 +8522,14 @@ Geen ingebouwde camera
 Olo Doctor sets up this key
 Olo Doctor stelt deze toets in
 
+Olo Remote on {} ended
+Olo Remote op {} is gestopt
+
 Olo can’t verify the fan record
 Olo kan de ventilatorgegevens niet controleren
+
+Olo couldn’t be set up on {}
+Olo kon niet op {} worden ingesteld
 
 Olo couldn’t confirm it’s the same camera
 Niet bevestigd als dezelfde
@@ -8540,11 +8564,17 @@ De cameradienst van Olo draait (olo-camera.service). Alleen een druk op de toets
 Olo’s fan curve
 Olo’s ventilatorcurve
 
+Olo’s programs aren’t on {} yet.
+De programma’s van Olo staan nog niet op {}.
+
 Open Pictures Folder
 Map Afbeeldingen openen
 
 Open Videos Folder
 Map Video’s openen
+
+Other Computer…
+Andere computer…
 
 Photo
 Foto
@@ -8570,11 +8600,29 @@ De geselecteerde kluisitems zijn verwijderd.
 Removing this account permanently deletes the Vault’s passwords and keys on this host.
 Als je dit account verwijdert, worden de wachtwoorden en sleutels in de kluis op deze host definitief gewist.
 
+Reopen
+Opnieuw openen
+
+Reopen All
+Alles opnieuw openen
+
+Replace Olo’s programs on {} with this computer’s build?\n\nThey go in ~/olo-host there, over ssh. Programs still running there from the old build keep running, but this computer can’t show them again.
+De programma’s van Olo op {} vervangen door de build van deze computer?\n\nZe komen daar in ~/olo-host, via ssh. Programma’s van de oude build die daar nog draaien, blijven draaien, maar deze computer kan ze niet meer tonen.
+
 Rotate automatically in tablet mode
 Automatisch draaien in tabletmodus
 
+Running on {}
+Draait op {}
+
 Saving which Chrome to start…
 Chrome-keuze opslaan…
+
+Set Up Olo on {}?
+Olo op {} instellen?
+
+Set Up Olo on {}…
+Olo op {} instellen…
 
 Setting up the Vault service…
 Kluisdienst wordt ingesteld…
@@ -8588,6 +8636,9 @@ Delen met projectagenten
 Start Recording
 Opname starten
 
+Stop Setting Up
+Instellen stoppen
+
 Take Photo
 Foto maken
 
@@ -8599,6 +8650,9 @@ De kluisdienst en de bijbehorende wachtwoorden en sleutels blijven op deze host 
 
 The camera stopped as the video started.
 De camera stopte toen de video begon.
+
+The connection to {} was lost.
+De verbinding met {} is verbroken.
 
 The photo couldn’t be saved: {}
 De foto kon niet worden bewaard: {}
@@ -8654,6 +8708,12 @@ Zelfontspanner
 Timer:
 Zelfontspanner:
 
+Update Olo on {}?
+Olo op {} bijwerken?
+
+Update Olo on {}…
+Olo op {} bijwerken…
+
 Video
 Video
 
@@ -8672,6 +8732,9 @@ de geluidsserver is niet bereikbaar
 
 can't record
 opnemen lukt niet
+
+left running on {}
+blijft draaien op {}
 
 no windows open
 geen vensters open
@@ -8728,6 +8791,9 @@ Dienst bijwerken
 one: {n} onderbroken download
 other: {n} onderbroken downloads
 
+{} can't be reached.
+{} is niet bereikbaar.
+
 {} from {} replaces {}, which is removed.
 {} uit {} vervangt {}, dat wordt verwijderd.
 
@@ -8745,6 +8811,9 @@ Niet verwijderen
 
 Delete a damaged download?
 Beschadigde download verwijderen?
+
+{} has a different build of Olo’s programs from this computer.
+{} heeft een andere build van de programma’s van Olo dan deze computer.
 
 {} is damaged ({}), so the update stopped before changing anything. If it’s deleted, the next update downloads it again.
 {} is beschadigd ({}), dus de update is gestopt voordat er iets veranderde. Als het wordt verwijderd, downloadt de volgende update het opnieuw.
@@ -24639,6 +24708,9 @@ De geschiedenis en afbeeldingen van {} worden verwijderd. De Chrome-profielen en
 {} is signed out of Token Manager: sign in to it again ({}).
 {} is afgemeld bij de Token Manager: meld het opnieuw aan (‘{}’).
 
+{} is still running. It may be asking about unsaved work: reopen it to see.
+{} draait nog. Misschien vraagt het naar onbewaard werk: open het opnieuw om te kijken.
+
 {} is stopped by auto mode: a message won’t let it go on. Type the go-ahead in its terminal.
 De automatische modus heeft {} gestopt: een bericht laat het niet verdergaan. Typ je akkoord in zijn terminal.
 
@@ -24960,6 +25032,9 @@ Van elk frame is {} beschikbaar om te tekenen. Een frame begint {} na de vertica
 {} on this computer
 {} op deze computer
 
+{} on {} ended
+{} op {} is gestopt
+
 {} on {}?
 {} op {}?
 
@@ -25248,6 +25323,9 @@ meestal {}, {} op het 99e percentiel, langste {} ({} metingen in de afgelopen mi
 {} was kept as you changed it; the package’s new version is beside it, as {}.pacnew.
 {} is gehouden zoals u het hebt gewijzigd; de nieuwe versie van het pakket staat ernaast, als {}.pacnew.
 
+{} was left running. Click to open it here again.
+{} bleef draaien. Klik om het hier opnieuw te openen.
+
 {} was made again since you were asked.
 {} is opnieuw gemaakt sinds u het werd gevraagd.
 
@@ -25298,6 +25376,9 @@ meestal {}, {} op het 99e percentiel, langste {} ({} metingen in de afgelopen mi
 
 {} · the fan service is stopped
 {} · de ventilatordienst is gestopt
+
+{}% set up
+{}% ingesteld
 
 {}, {} there
 {}, {} plaatselijke tijd
@@ -35556,6 +35637,9 @@ Het bestand van het document kon niet worden gelezen, dus de kopie is niet opges
 
 The document’s file couldn’t be read, so nothing was exported.
 Het bestand van het document kon niet worden gelezen, dus er is niets geëxporteerd.
+
+StyledEdit is about to restart for an upgrade, so nothing was exported. Export again after it restarts.
+StyledEdit staat op het punt te herstarten voor een upgrade, dus er is niets geëxporteerd. Exporteer opnieuw na de herstart.
 
 StyledEdit is about to restart for an upgrade, so nothing was exported. Export again after it restarts.
 StyledEdit staat op het punt te herstarten voor een upgrade, dus er is niets geëxporteerd. Exporteer opnieuw na de herstart.

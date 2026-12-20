@@ -806,6 +806,15 @@ impl Viewer {
 /// Shows the windows of a program on another computer until it ends, by the
 /// connections that `connect` makes. `host` is where it runs, said after
 /// each window's title. Takes the thread, as [`crate::run`] does.
+/// The session a viewer shows, once the program's end has said which:
+/// what to show again after this program starts over.
+static SHOWN: Mutex<Option<String>> = Mutex::new(None);
+
+/// The session this viewer shows, if the program's end has said it.
+pub fn shown_session() -> Option<String> {
+    SHOWN.lock().unwrap_or_else(PoisonError::into_inner).clone()
+}
+
 pub fn view(host: String, connect: Arc<Connect>) -> anyhow::Result<()> {
     let why = Arc::<Mutex<Option<String>>>::default();
     let ended = why.clone();

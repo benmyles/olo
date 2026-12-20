@@ -3721,6 +3721,9 @@ Close Others
 Close Pane
 关闭窗格
 
+Close Program
+关闭程序
+
 Close Tab
 关闭标签页
 
@@ -3966,6 +3969,9 @@ Connect GitHub for Pull Requests…
 
 Connect Google Drive…
 连接 Google Drive…
+
+Connect Now
+立即连接
 
 Connect Remote Host…
 连接远程主机…
@@ -4228,6 +4234,9 @@ Copy Name
 Copy Name and Value
 复制名称和值
 
+Copy Olo’s programs to {}?\n\nThey go in ~/olo-host there, over ssh. Nothing else there changes.
+要将 Olo 的程序复制到 {} 吗？\n\n它们会通过 ssh 放到那里的 ~/olo-host 中。那里的其他内容都不会改变。
+
 Copy One-Time Password
 复制一次性密码
 
@@ -4383,6 +4392,9 @@ Couldn’t ask for your keyring to be unlocked: {}
 
 Couldn’t ask the host what removing {} takes away: {}.
 无法询问主机移除 {} 会带走什么：{}。
+
+Couldn’t ask what is running: {}
+无法查询正在运行的内容：{}
 
 Couldn’t be checked {}: {}.
 {}检查失败：{}。
@@ -7663,6 +7675,12 @@ IMAP over TLS is on port 993.
 INI
 INI
 
+It couldn’t be reopened: {}
+无法重新打开：{}
+
+It couldn’t be shown: {}
+无法显示：{}
+
 Leftovers
 残留文件
 
@@ -8458,8 +8476,14 @@ No built-in camera
 Olo Doctor sets up this key
 Olo Doctor 可设置此键
 
+Olo Remote on {} ended
+{} 上的 Olo Remote 已结束
+
 Olo can’t verify the fan record
 Olo 无法验证风扇记录
+
+Olo couldn’t be set up on {}
+无法在 {} 上设置 Olo
 
 Olo couldn’t confirm it’s the same camera
 Olo 无法确认是否为同一个摄像头
@@ -8494,11 +8518,17 @@ Olo 的摄像头服务正在运行（olo-camera.service）。只有按下该键�
 Olo’s fan curve
 Olo 的风扇曲线
 
+Olo’s programs aren’t on {} yet.
+{} 上还没有 Olo 的程序。
+
 Open Pictures Folder
 打开图片文件夹
 
 Open Videos Folder
 打开视频文件夹
+
+Other Computer…
+其他电脑…
 
 Photo
 照片
@@ -8524,11 +8554,29 @@ Removed the selected Vault items.
 Removing this account permanently deletes the Vault’s passwords and keys on this host.
 移除此账户会永久删除此主机保险库中的密码和密钥。
 
+Reopen
+重新打开
+
+Reopen All
+全部重新打开
+
+Replace Olo’s programs on {} with this computer’s build?\n\nThey go in ~/olo-host there, over ssh. Programs still running there from the old build keep running, but this computer can’t show them again.
+要用这台电脑的版本替换 {} 上的 Olo 程序吗？\n\n它们会通过 ssh 放到那里的 ~/olo-host 中。那里仍在运行的旧版本程序会继续运行，但这台电脑无法再显示它们。
+
 Rotate automatically in tablet mode
 在平板模式下自动旋转
 
+Running on {}
+在 {} 上运行
+
 Saving which Chrome to start…
 正在保存要启动的 Chrome 版本…
+
+Set Up Olo on {}?
+要在 {} 上设置 Olo 吗？
+
+Set Up Olo on {}…
+在 {} 上设置 Olo…
 
 Setting up the Vault service…
 正在设置保险库服务…
@@ -8542,6 +8590,9 @@ Share with project’s agents
 Start Recording
 开始录制
 
+Stop Setting Up
+停止设置
+
 Take Photo
 拍照
 
@@ -8553,6 +8604,9 @@ The Vault service and its passwords and keys stay on this host.
 
 The camera stopped as the video started.
 视频开始时相机停止了。
+
+The connection to {} was lost.
+与 {} 的连接已断开。
 
 The photo couldn’t be saved: {}
 无法保存照片：{}
@@ -8608,6 +8662,12 @@ Timer
 Timer:
 定时器：
 
+Update Olo on {}?
+要更新 {} 上的 Olo 吗？
+
+Update Olo on {}…
+更新 {} 上的 Olo…
+
 Video
 视频
 
@@ -8625,6 +8685,9 @@ can't reach the sound server
 
 can't record
 无法录制
+
+left running on {}
+在 {} 上保持运行
 
 no windows open
 没有打开的窗口
@@ -8680,6 +8743,9 @@ Update the Service
 {n} interrupted downloads
 other: {n} 个中断的下载
 
+{} can't be reached.
+无法连接 {}。
+
 {} from {} replaces {}, which is removed.
 来自 {1} 的 {0} 替换 {2}，被替换的软件包将被移除。
 
@@ -8697,6 +8763,9 @@ Don’t Remove
 
 Delete a damaged download?
 要删除损坏的下载吗？
+
+{} has a different build of Olo’s programs from this computer.
+{} 上的 Olo 程序版本与这台电脑不同。
 
 {} is damaged ({}), so the update stopped before changing anything. If it’s deleted, the next update downloads it again.
 {} 已损坏（{}），因此更新在做出任何更改前已停止。删除后，下次更新会重新下载它。
@@ -24400,6 +24469,9 @@ The histories and pictures of {} will be deleted. Each screen’s Chrome profile
 {} is signed out of Token Manager: sign in to it again ({}).
 {} 已从 Token Manager 退出登录：请重新登录（“{}”）。
 
+{} is still running. It may be asking about unsaved work: reopen it to see.
+{} 仍在运行。它可能在询问未保存的工作：重新打开它来查看。
+
 {} is stopped by auto mode: a message won’t let it go on. Type the go-ahead in its terminal.
 自动模式已让 {} 停下：发消息不能让它继续。请在它的终端里输入你的许可。
 
@@ -24721,6 +24793,9 @@ Olo 的 {1} 条文案中，已有 {0} 条译为{2}，其余仍以英语显示。
 {} on this computer
 本机上有 {}
 
+{} on {} ended
+{1} 上的 {0} 已结束
+
 {} on {}?
 要在 {1} 上{0}吗？
 
@@ -25009,6 +25084,9 @@ Olo 的 {1} 条文案中，已有 {0} 条译为{2}，其余仍以英语显示。
 {} was kept as you changed it; the package’s new version is beside it, as {}.pacnew.
 {} 保留了你修改后的样子；软件包的新版本放在旁边，名为 {}.pacnew。
 
+{} was left running. Click to open it here again.
+{} 仍在运行。点按以在这里重新打开它。
+
 {} was made again since you were asked.
 询问你之后，{} 又被重新创建了。
 
@@ -25059,6 +25137,9 @@ Olo 的 {1} 条文案中，已有 {0} 条译为{2}，其余仍以英语显示。
 
 {} · the fan service is stopped
 {} · 风扇服务已停止
+
+{}% set up
+已设置 {}%
 
 {}, {} there
 当地时间：{} {}
@@ -35256,6 +35337,9 @@ The document’s file couldn’t be read, so the copy wasn’t saved.
 
 The document’s file couldn’t be read, so nothing was exported.
 未能读取文档文件，因此未导出任何内容。
+
+StyledEdit is about to restart for an upgrade, so nothing was exported. Export again after it restarts.
+StyledEdit 即将重启以完成升级，因此未导出任何内容。重启后再重新导出。
 
 StyledEdit is about to restart for an upgrade, so nothing was exported. Export again after it restarts.
 StyledEdit 即将重启以完成升级，因此未导出任何内容。重启后再重新导出。

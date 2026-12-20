@@ -39,6 +39,26 @@ const LASTED: Duration = Duration::from_secs(60);
 /// How much of the package goes at a time when setting that computer up.
 const PIECE: usize = 256 * 1024;
 
+// What this computer takes from that one, which it trusts no further than
+// to say what it has: past these, the rest is left out (or, for a line,
+// the connection ends).
+/// The longest line it says.
+const LONGEST_LINE: usize = 8 << 20;
+/// What is kept of what it writes to standard error.
+const SAID: u64 = 64 << 10;
+/// Its applications.
+const APPS: usize = 2000;
+/// The files of its desktop folder shown (olo-outside sends no more).
+const FILES: usize = 500;
+/// The programs whose notifications are shown, each with a sender here.
+const SENDERS: usize = 64;
+/// The notifications of each kept track of.
+const NOTES: usize = 200;
+/// A name or a title, in characters.
+const NAME: usize = 256;
+/// A path or a notification's text, in characters.
+const TEXT: usize = 4096;
+
 /// What it's asked goes by this, while there is a connection.
 #[derive(Default)]
 struct Out {
@@ -208,16 +228,12 @@ fn once(host: &str, package: Option<&Package>, out: &Shared, notes: &mut Notes, 
     let mut child = crate::plain(host, &["--follow".to_owned()])?;
     let from = child.stdout.take().context("no way from it")?;
     let mut errors = child.stderr.take().context("nothing said by it")?;
-    let said = std::thread::spawn(move || {
-        let mut said = Vec::new();
-        // (All of it is read, so that it never waits to say more.)
-        let _ = errors.read_to_end(&mut said);
-        String::from_utf8_lossy(&said).into_owned()
-    });
+    let said = std::thread::spawn(move || heard(&mut errors));
     let mut up = false;
     let mut other = false;
-    for line in BufReader::new(from).lines() {
-        let Ok(line) = line else {
+    let mut from = BufReader::new(from);
+    loop {
+        let Some(line) = next_line(&mut from) else {
             let _ = child.kill();
             break;
         };
@@ -249,17 +265,21 @@ fn once(host: &str, package: Option<&Package>, out: &Shared, notes: &mut Notes, 
             Say::NoteGone(id) => notes.close(id),
             Say::Line(_) | Say::Hello { .. } => {}
             Say::Apps(apps) => {
+                let apps = kept_apps(apps);
                 lock(known).change(|d| d.apps.clone_from(&apps));
                 say(&Say::Apps(apps));
             }
             Say::Desktop { home, files } => lock(known).change(|d| {
-                d.home = home;
-                d.desktop = files;
+                d.home = if home.starts_with('/') { clean(&home, TEXT) } else { String::new() };
+                d.desktop = kept_files(files);
             }),
             other => say(&other),
         }
     }
     lock(out).to = None;
+    // (What it was saying goes nowhere now: a program there still writing
+    // it ends, and with it what it writes to standard error.)
+    drop(from);
     let said = said.join().unwrap_or_default();
     let code = child.wait().ok().and_then(|status| status.code());
     Ok(match code {
@@ -271,6 +291,62 @@ fn once(host: &str, package: Option<&Package>, out: &Shared, notes: &mut Notes, 
         Some(2) => End::OtherBuild,
         _ => End::Lost(reason(host, code, &said)),
     })
+}
+
+/// The next line it says: None at its end, or when it can't be read, or
+/// is longer than any it should say.
+fn next_line(from: &mut impl std::io::BufRead) -> Option<String> {
+    let mut line = Vec::new();
+    let n = from.by_ref().take(LONGEST_LINE as u64 + 1).read_until(b'\n', &mut line).ok()?;
+    if n == 0 || (line.len() > LONGEST_LINE && line.last() != Some(&b'\n')) {
+        return None;
+    }
+    String::from_utf8(line).ok().map(|line| line.trim_end_matches(['\n', '\r']).to_owned())
+}
+
+/// The last of what it wrote to standard error, all of it read so that it
+/// never waits to write more.
+fn heard(errors: &mut impl std::io::Read) -> String {
+    let mut said = Vec::new();
+    let _ = errors.by_ref().take(SAID).read_to_end(&mut said);
+    let _ = std::io::copy(errors, &mut std::io::sink());
+    String::from_utf8_lossy(&said).into_owned()
+}
+
+/// `text` with no control characters, at most `most` characters long.
+fn clean(text: &str, most: usize) -> String {
+    text.chars().filter(|c| !c.is_control()).take(most).collect()
+}
+
+/// An icon's name, which is looked for among this computer's icons: one
+/// that names a file is of a file there, and is none here.
+fn icon_name(icon: &str) -> String {
+    if icon.contains(['/', '\\']) || icon.starts_with('.') { String::new() } else { clean(icon, NAME) }
+}
+
+/// Its applications, as far as they are shown here.
+fn kept_apps(apps: Vec<olo_protocol::far::App>) -> Vec<olo_protocol::far::App> {
+    apps.into_iter()
+        .filter(|a| !a.command.is_empty())
+        .take(APPS)
+        .map(|a| olo_protocol::far::App {
+            id: clean(&a.id, NAME),
+            name: clean(&a.name, NAME),
+            icon: icon_name(&a.icon),
+            categories: a.categories.iter().take(16).map(|c| clean(c, NAME)).collect(),
+            command: a.command.iter().take(64).map(|w| w.chars().take(TEXT).collect()).collect(),
+        })
+        .collect()
+}
+
+/// The files of its desktop folder: each a name in that folder, and no more
+/// of them than it would send.
+fn kept_files(files: Vec<olo_protocol::far::FarFile>) -> Vec<olo_protocol::far::FarFile> {
+    files
+        .into_iter()
+        .filter(|f| !f.name.is_empty() && f.name != "." && f.name != ".." && !f.name.contains(['/', '\0']) && f.name.len() <= 255)
+        .take(FILES)
+        .collect()
 }
 
 /// Why a connection couldn't be made, for the person.
@@ -303,6 +379,20 @@ running=$(find "${XDG_CACHE_HOME:-$HOME/.cache}/olo-outside" -maxdepth 1 -name '
 [ -n "$running" ] || rm -rf "$old"
 "#;
 
+/// `--set-up`: gives `host` this computer's build of Olo's programs now,
+/// saying how far it has got as Deskbar is told ([`Line::SettingUp`]). A
+/// follower of it waiting to be asked connects when its workspace is next
+/// shown.
+pub fn set_up_now(host: &str) -> anyhow::Result<()> {
+    if host == HERE {
+        bail!("this computer has Olo's programs already");
+    }
+    let Some(package) = package() else {
+        bail!("this computer has no package of Olo's programs to give it (apps/remote/pack.sh makes one)");
+    };
+    set_up(host, &package, &Mutex::new(None), &AtomicBool::new(false))
+}
+
 /// Gives `host` this computer's build of Olo's programs, saying how far it
 /// has got. Stopped by killing what `setting` holds.
 fn set_up(host: &str, package: &Package, setting: &Mutex<Option<Child>>, stopped: &AtomicBool) -> anyhow::Result<()> {
@@ -313,11 +403,7 @@ fn set_up(host: &str, package: &Package, setting: &Mutex<Option<Child>>, stopped
     let mut child = command.stdout(Stdio::null()).stderr(Stdio::piped()).spawn().context("ssh couldn't be started")?;
     let mut to = child.stdin.take().context("no way to it")?;
     let mut errors = child.stderr.take().context("nothing said by it")?;
-    let said = std::thread::spawn(move || {
-        let mut said = Vec::new();
-        let _ = errors.read_to_end(&mut said);
-        String::from_utf8_lossy(&said).into_owned()
-    });
+    let said = std::thread::spawn(move || heard(&mut errors));
     *lock(setting) = Some(child);
     let (mut sent, mut told) = (0u64, 0u64);
     let mut piece = vec![0; PIECE];
@@ -385,7 +471,10 @@ struct Sender {
 
 impl Notes {
     fn show(&mut self, note: Note) {
-        let app = if note.app.is_empty() { host_name(&self.host).to_owned() } else { olo_kit::tr!("{} on {}", note.app, host_name(&self.host)) };
+        let app = clean(&note.app, NAME);
+        let app = if app.is_empty() { host_name(&self.host).to_owned() } else { olo_kit::tr!("{} on {}", app, host_name(&self.host)) };
+        // (A program new to it past so many is shown as the computer's.)
+        let app = if self.by.contains_key(&app) || self.by.len() < SENDERS { app } else { host_name(&self.host).to_owned() };
         let out = &self.out;
         let sender = self.by.entry(app).or_insert_with_key(|app| {
             let ids = Arc::<Mutex<Vec<(u32, NoteId)>>>::default();
@@ -409,20 +498,25 @@ impl Notes {
             });
             Sender { notifier, ids }
         });
-        let mut shown = Shown::new(note.title).body(note.body);
-        if !note.icon.is_empty() {
-            shown = shown.icon(note.icon);
+        let mut shown = Shown::new(clean(&note.title, NAME)).body(note.body.chars().filter(|c| *c == '\n' || !c.is_control()).take(TEXT).collect::<String>());
+        let icon = icon_name(&note.icon);
+        if !icon.is_empty() {
+            shown = shown.icon(icon);
         }
         if note.urgent {
             shown = shown.kind(NoteKind::Error);
         }
-        for (key, label) in note.actions {
-            shown = shown.action(key, label);
+        for (key, label) in note.actions.into_iter().take(8) {
+            shown = shown.action(clean(&key, NAME), clean(&label, NAME));
         }
         let mut ids = lock(&sender.ids);
         let before = ids.iter().find(|(there, _)| *there == note.id).map(|(_, here)| *here);
         let here = sender.notifier.show(before, shown);
         if before.is_none() {
+            // (The oldest is forgotten: still shown, but nobody's there.)
+            if ids.len() >= NOTES {
+                ids.remove(0);
+            }
             ids.push((note.id, here));
         }
     }

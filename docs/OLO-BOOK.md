@@ -869,6 +869,21 @@ app's to whoever asks about them (`ask_windows`: an agent's tree, the
 app's review, the windows kept over an upgrade); what is done to every
 window (`all_windows`: a look changed) is done to it too.
 
+### Shown on another computer
+
+An app needs nothing of its own to run on one computer with its windows on
+another (`olo-remote HOST olo-myapp`; HACKING, "Programs on another
+computer"). Its looper stays where it runs, and each commit goes to the
+other computer's stage, which draws it and scrolls a kit scroller there
+without asking. So what is made once and kept (drawings, glyphs, pictures)
+crosses once. An app that keeps to the kit feels local there: a view
+in the kit's scroller scrolls at once, and a text field shows what is
+typed before the app has heard it.
+
+What the app reaches is its own computer's: its files, the programs it
+starts (they show here too) and its settings. The clipboard and the
+notifications are the person's.
+
 ## The kit (olo-kit)
 
 `crates/kit`: what every app is written with. HACKING.md's "The kit"

@@ -3721,6 +3721,9 @@ Close Others
 Close Pane
 ペインを閉じる
 
+Close Program
+プログラムを閉じる
+
 Close Tab
 タブを閉じる
 
@@ -3966,6 +3969,9 @@ Connect GitHub for Pull Requests…
 
 Connect Google Drive…
 Google Driveを接続…
+
+Connect Now
+今すぐ接続
 
 Connect Remote Host…
 リモートホストに接続…
@@ -4228,6 +4234,9 @@ Copy Name
 Copy Name and Value
 名前と値をコピー
 
+Copy Olo’s programs to {}?\n\nThey go in ~/olo-host there, over ssh. Nothing else there changes.
+Olo のプログラムを {} にコピーしますか？\n\nssh で、向こうの ~/olo-host に入ります。ほかには何も変わりません。
+
 Copy One-Time Password
 ワンタイムパスワードをコピー
 
@@ -4383,6 +4392,9 @@ Couldn’t ask for your keyring to be unlocked: {}
 
 Couldn’t ask the host what removing {} takes away: {}.
 {} を削除すると何がなくなるか、ホストに確認できませんでした：{}。
+
+Couldn’t ask what is running: {}
+実行中のものを確認できませんでした: {}
 
 Couldn’t be checked {}: {}.
 {}の検証に失敗しました：{}。
@@ -7663,6 +7675,12 @@ TLS経由のIMAPはポート993です。
 INI
 INI
 
+It couldn’t be reopened: {}
+もう一度開けませんでした: {}
+
+It couldn’t be shown: {}
+表示できませんでした: {}
+
 Leftovers
 残りファイル
 
@@ -8458,8 +8476,14 @@ No built-in camera
 Olo Doctor sets up this key
 このキーは Olo Doctor で設定します
 
+Olo Remote on {} ended
+{} の Olo Remote が終了しました
+
 Olo can’t verify the fan record
 Olo はファンの記録を確認できません
+
+Olo couldn’t be set up on {}
+{} に Olo を設定できませんでした
 
 Olo couldn’t confirm it’s the same camera
 Olo は同じカメラか確認できませんでした
@@ -8494,11 +8518,17 @@ Olo のカメラサービスが動作しています（olo-camera.service）。�
 Olo’s fan curve
 Olo のファン曲線
 
+Olo’s programs aren’t on {} yet.
+Olo のプログラムはまだ {} にありません。
+
 Open Pictures Folder
 ピクチャフォルダを開く
 
 Open Videos Folder
 ビデオフォルダを開く
+
+Other Computer…
+ほかのコンピューター…
 
 Photo
 写真
@@ -8524,11 +8554,29 @@ Removed the selected Vault items.
 Removing this account permanently deletes the Vault’s passwords and keys on this host.
 このアカウントを削除すると、このホストの保管庫にあるパスワードと鍵も完全に削除されます。
 
+Reopen
+もう一度開く
+
+Reopen All
+すべてもう一度開く
+
+Replace Olo’s programs on {} with this computer’s build?\n\nThey go in ~/olo-host there, over ssh. Programs still running there from the old build keep running, but this computer can’t show them again.
+{} の Olo のプログラムをこのコンピューターのビルドに置き換えますか？\n\nssh で、向こうの ~/olo-host に入ります。古いビルドで実行中のプログラムは動き続けますが、このコンピューターではもう表示できません。
+
 Rotate automatically in tablet mode
 タブレットモードで自動的に回転
 
+Running on {}
+{} で実行中
+
 Saving which Chrome to start…
 起動するChromeの選択を保存しています…
+
+Set Up Olo on {}?
+{} に Olo を設定しますか？
+
+Set Up Olo on {}…
+{} に Olo を設定…
 
 Setting up the Vault service…
 保管庫サービスを設定中…
@@ -8542,6 +8590,9 @@ Share with project’s agents
 Start Recording
 録画を開始
 
+Stop Setting Up
+設定を中止
+
 Take Photo
 写真を撮る
 
@@ -8553,6 +8604,9 @@ The Vault service and its passwords and keys stay on this host.
 
 The camera stopped as the video started.
 ビデオの開始時にカメラが止まりました。
+
+The connection to {} was lost.
+{} との接続が切れました。
 
 The photo couldn’t be saved: {}
 写真を保存できませんでした: {}
@@ -8608,6 +8662,12 @@ Timer
 Timer:
 タイマー:
 
+Update Olo on {}?
+{} の Olo をアップデートしますか？
+
+Update Olo on {}…
+{} の Olo をアップデート…
+
 Video
 ビデオ
 
@@ -8625,6 +8685,9 @@ can't reach the sound server
 
 can't record
 録音できません
+
+left running on {}
+{} で実行したまま
 
 no windows open
 開いているウィンドウなし
@@ -8680,6 +8743,9 @@ Update the Service
 {n} interrupted downloads
 other: 中断されたダウンロード{n}件
 
+{} can't be reached.
+{} に接続できません。
+
 {} from {} replaces {}, which is removed.
 {1} の {0} が {2} を置き換えます。置き換えられるパッケージは削除されます。
 
@@ -8697,6 +8763,9 @@ Don’t Remove
 
 Delete a damaged download?
 破損したダウンロードを削除しますか?
+
+{} has a different build of Olo’s programs from this computer.
+{} の Olo のプログラムは、このコンピューターとは別のビルドです。
 
 {} is damaged ({}), so the update stopped before changing anything. If it’s deleted, the next update downloads it again.
 {} は破損しているため ({})、更新は何も変更せずに停止しました。削除すると、次の更新で再びダウンロードされます。
@@ -24400,6 +24469,9 @@ Passwordsの{}で、Passwordsがロックされるまで元に戻せます。
 {} is signed out of Token Manager: sign in to it again ({}).
 {}はToken Managerからサインアウトしています：もう一度サインインしてください（「{}」）。
 
+{} is still running. It may be asking about unsaved work: reopen it to see.
+{} はまだ実行中です。保存していない作業について確認しているかもしれません。もう一度開いて確かめてください。
+
 {} is stopped by auto mode: a message won’t let it go on. Type the go-ahead in its terminal.
 自動モードが{}を止めました。メッセージでは先に進めません。ターミナルで許可を入力してください。
 
@@ -24721,6 +24793,9 @@ Oloの全{1}項目のうち{0}項目を{2}で利用できます。残りは英�
 {} on this computer
 このコンピューターに{}件
 
+{} on {} ended
+{1} の {0} が終了しました
+
 {} on {}?
 {1}で「{0}」を実行しますか？
 
@@ -25009,6 +25084,9 @@ Oloの全{1}項目のうち{0}項目を{2}で利用できます。残りは英�
 {} was kept as you changed it; the package’s new version is beside it, as {}.pacnew.
 {} は変更したとおりに残しました。パッケージの新しい版はその隣に {}.pacnew として置かれています。
 
+{} was left running. Click to open it here again.
+{} は実行したままです。クリックするとここでもう一度開きます。
+
 {} was made again since you were asked.
 確認のあとで {} が作り直されました。
 
@@ -25059,6 +25137,9 @@ Oloの全{1}項目のうち{0}項目を{2}で利用できます。残りは英�
 
 {} · the fan service is stopped
 {} · ファンサービスは停止しています
+
+{}% set up
+{}% 設定済み
 
 {}, {} there
 現地時刻：{} {}
@@ -35256,6 +35337,9 @@ The document’s file couldn’t be read, so the copy wasn’t saved.
 
 The document’s file couldn’t be read, so nothing was exported.
 ドキュメントのファイルを読み込めなかったため、何もエクスポートされませんでした。
+
+StyledEdit is about to restart for an upgrade, so nothing was exported. Export again after it restarts.
+StyledEditはアップグレードのため間もなく再起動するため、何もエクスポートされませんでした。再起動後にもう一度エクスポートしてください。
 
 StyledEdit is about to restart for an upgrade, so nothing was exported. Export again after it restarts.
 StyledEditはアップグレードのため間もなく再起動するため、何もエクスポートされませんでした。再起動後にもう一度エクスポートしてください。

@@ -1238,6 +1238,7 @@ Close Group
 Close Other Tabs
 Close Others
 Close Pane
+Close Program
 Close Tab
 Close Window
 Close the camera there, then try again.
@@ -1320,6 +1321,7 @@ Connect
 Connect Another Account…
 Connect GitHub for Pull Requests…
 Connect Google Drive…
+Connect Now
 Connect Remote Host…
 Connect a camera, and it shows here.
 Connect automatically when you put them in near this computer
@@ -1407,6 +1409,7 @@ Copy Log Path
 Copy Mode
 Copy Name
 Copy Name and Value
+Copy Olo’s programs to {}?\n\nThey go in ~/olo-host there, over ssh. Nothing else there changes.
 Copy One-Time Password
 Copy Password
 Copy Path
@@ -1459,6 +1462,7 @@ Couldn’t ask
 Couldn’t ask for emoji
 Couldn’t ask for your keyring to be unlocked: {}
 Couldn’t ask the host what removing {} takes away: {}.
+Couldn’t ask what is running: {}
 Couldn’t be checked {}: {}.
 Couldn’t be cloned
 Couldn’t be copied
@@ -2552,6 +2556,8 @@ ID
 IMAP
 IMAP over TLS is on port 993.
 INI
+It couldn’t be reopened: {}
+It couldn’t be shown: {}
 Leftovers
 IP Address: {}
 IP address:
@@ -2817,7 +2823,9 @@ No Camera
 No app can use it
 No built-in camera
 Olo Doctor sets up this key
+Olo Remote on {} ended
 Olo can’t verify the fan record
+Olo couldn’t be set up on {}
 Olo couldn’t confirm it’s the same camera
 Olo couldn’t read the cameras
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
@@ -2829,8 +2837,10 @@ Olo saved your choice but couldn’t start the installed Chrome.
 Olo's camera key service is out of date
 Olo's camera service runs (olo-camera.service). Only a press of the key turns the camera back on.
 Olo’s fan curve
+Olo’s programs aren’t on {} yet.
 Open Pictures Folder
 Open Videos Folder
+Other Computer…
 Photo
 Recording {}
 Remove Items
@@ -2839,16 +2849,24 @@ Remove the olo-agent-armada account, its home and the Vault
 Remove {} Vault items?
 Removed the selected Vault items.
 Removing this account permanently deletes the Vault’s passwords and keys on this host.
+Reopen
+Reopen All
+Replace Olo’s programs on {} with this computer’s build?\n\nThey go in ~/olo-host there, over ssh. Programs still running there from the old build keep running, but this computer can’t show them again.
 Rotate automatically in tablet mode
+Running on {}
 Saving which Chrome to start…
+Set Up Olo on {}?
+Set Up Olo on {}…
 Setting up the Vault service…
 Share For
 Share with project’s agents
 Start Recording
+Stop Setting Up
 Take Photo
 That camera isn’t connected.
 The Vault service and its passwords and keys stay on this host.
 The camera stopped as the video started.
+The connection to {} was lost.
 The photo couldn’t be saved: {}
 The camera key can turn the camera off
 The camera key can't turn the camera off
@@ -2867,12 +2885,15 @@ The workspace pager appears when Deskbar is in a corner.
 There isn’t enough USB bandwidth for {}.
 Timer
 Timer:
+Update Olo on {}?
+Update Olo on {}…
 Video
 Remove the partial files from {n} interrupted downloads.
 Clean pacman’s package cache?
 Your account can’t read {}.
 can't reach the sound server
 can't record
+left running on {}
 no windows open
 the camera gave no picture before the video ended
 the camera stopped before it gave the picture
@@ -2891,12 +2912,14 @@ the sound server stopped
 there was no microphone
 Update the Service
 {n} interrupted downloads
+{} can't be reached.
 {} from {} replaces {}, which is removed.
 Don’t Replace
 Remove {}?
 {} conflicts with {}, which is installed. If {} stays, the update can’t be done.
 Don’t Remove
 Delete a damaged download?
+{} has a different build of Olo’s programs from this computer.
 {} is damaged ({}), so the update stopped before changing anything. If it’s deleted, the next update downloads it again.
 Update Passwords and try again.
 Update without these packages?
@@ -8131,6 +8154,7 @@ The histories and pictures of {} will be deleted. Each screen’s Chrome profile
 {} is signed in again.
 {} is signed in again; {} still isn’t.
 {} is signed out of Token Manager: sign in to it again ({}).
+{} is still running. It may be asking about unsaved work: reopen it to see.
 {} is stopped by auto mode: a message won’t let it go on. Type the go-ahead in its terminal.
 {} is stopped, its files all still there. Try Again goes on from where it was; Go Back starts {} again as it was.
 Turn on another display before switching off {}.
@@ -8238,6 +8262,7 @@ Olo couldn’t restore the previous settings for {}. Check the display settings.
 {} of {} · {}
 {} on Workspace {}
 {} on this computer
+{} on {} ended
 {} on {}?
 {} on {}…
 {} open
@@ -8334,6 +8359,7 @@ Olo couldn’t restore the previous settings for {}. Check the display settings.
 {} was disconnected.
 {} was disconnected. The video was saved up to then.
 {} was kept as you changed it; the package’s new version is beside it, as {}.pacnew.
+{} was left running. Click to open it here again.
 {} was made again since you were asked.
 {} was moved, but part of the original stayed behind.
 {} was removed.
@@ -8351,6 +8377,7 @@ Olo couldn’t restore the previous settings for {}. Check the display settings.
 {} {}, {}
 {} {}, {}, {}
 {} · the fan service is stopped
+{}% set up
 {}, {} there
 {} {}. Until it can, Token Manager changes no client’s settings and puts none back, and serves every client, whatever was switched off.
 {} µs a report typically, the longest {} µs

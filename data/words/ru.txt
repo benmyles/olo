@@ -3784,6 +3784,9 @@ Close Others
 Close Pane
 Закрыть панель
 
+Close Program
+Закрыть программу
+
 Close Tab
 Закрыть вкладку
 
@@ -4029,6 +4032,9 @@ Connect GitHub for Pull Requests…
 
 Connect Google Drive…
 Подключить Google Drive…
+
+Connect Now
+Подключиться сейчас
 
 Connect Remote Host…
 Подключить удалённый узел…
@@ -4306,6 +4312,9 @@ Copy Name
 Copy Name and Value
 Скопировать имя и значение
 
+Copy Olo’s programs to {}?\n\nThey go in ~/olo-host there, over ssh. Nothing else there changes.
+Скопировать программы Olo на {}?\n\nОни будут в ~/olo-host на том компьютере, по ssh. Больше там ничего не изменится.
+
 Copy One-Time Password
 Скопировать одноразовый пароль
 
@@ -4461,6 +4470,9 @@ Couldn’t ask for your keyring to be unlocked: {}
 
 Couldn’t ask the host what removing {} takes away: {}.
 Не удалось спросить хост, что уйдёт при удалении {}: {}.
+
+Couldn’t ask what is running: {}
+Не удалось узнать, что запущено: {}
 
 Couldn’t be checked {}: {}.
 Проверка не удалась ({}): {}.
@@ -7789,6 +7801,12 @@ IMAP через TLS работает на порту 993.
 INI
 INI
 
+It couldn’t be reopened: {}
+Не удалось открыть снова: {}
+
+It couldn’t be shown: {}
+Не удалось показать: {}
+
 Leftovers
 Остатки
 
@@ -8596,8 +8614,14 @@ No built-in camera
 Olo Doctor sets up this key
 Olo Doctor настраивает эту клавишу
 
+Olo Remote on {} ended
+Olo Remote на {} завершился
+
 Olo can’t verify the fan record
 Olo не может проверить запись о вентиляторах
+
+Olo couldn’t be set up on {}
+Не удалось настроить Olo на {}
 
 Olo couldn’t confirm it’s the same camera
 Не подтверждено, что та же
@@ -8632,11 +8656,17 @@ Olo's camera service runs (olo-camera.service). Only a press of the key turns th
 Olo’s fan curve
 Кривая вентиляторов Olo
 
+Olo’s programs aren’t on {} yet.
+Программ Olo на {} пока нет.
+
 Open Pictures Folder
 Открыть папку «Изображения»
 
 Open Videos Folder
 Открыть папку «Видео»
+
+Other Computer…
+Другой компьютер…
 
 Photo
 Фото
@@ -8662,11 +8692,29 @@ Removed the selected Vault items.
 Removing this account permanently deletes the Vault’s passwords and keys on this host.
 При удалении этой учётной записи все пароли и ключи из сейфа на этом хосте будут удалены навсегда.
 
+Reopen
+Открыть снова
+
+Reopen All
+Открыть все снова
+
+Replace Olo’s programs on {} with this computer’s build?\n\nThey go in ~/olo-host there, over ssh. Programs still running there from the old build keep running, but this computer can’t show them again.
+Заменить программы Olo на {} сборкой этого компьютера?\n\nОни будут в ~/olo-host на том компьютере, по ssh. Программы старой сборки, которые там ещё работают, продолжат работать, но этот компьютер больше не сможет их показать.
+
 Rotate automatically in tablet mode
 Автоматически поворачивать в режиме планшета
 
+Running on {}
+Работает на {}
+
 Saving which Chrome to start…
 Сохранение выбранной версии Chrome…
+
+Set Up Olo on {}?
+Настроить Olo на {}?
+
+Set Up Olo on {}…
+Настроить Olo на {}…
 
 Setting up the Vault service…
 Настройка службы сейфа…
@@ -8680,6 +8728,9 @@ Share with project’s agents
 Start Recording
 Начать запись
 
+Stop Setting Up
+Остановить настройку
+
 Take Photo
 Сделать фото
 
@@ -8691,6 +8742,9 @@ The Vault service and its passwords and keys stay on this host.
 
 The camera stopped as the video started.
 Камера остановилась в начале видео.
+
+The connection to {} was lost.
+Соединение с {} потеряно.
 
 The photo couldn’t be saved: {}
 Не удалось сохранить фото: {}
@@ -8746,6 +8800,12 @@ Timer
 Timer:
 Таймер:
 
+Update Olo on {}?
+Обновить Olo на {}?
+
+Update Olo on {}…
+Обновить Olo на {}…
+
 Video
 Видео
 
@@ -8766,6 +8826,9 @@ can't reach the sound server
 
 can't record
 запись невозможна
+
+left running on {}
+оставлено работать на {}
 
 no windows open
 нет открытых окон
@@ -8824,6 +8887,9 @@ few: {n} прерванные загрузки
 many: {n} прерванных загрузок
 other: Прерванных загрузок: {n}
 
+{} can't be reached.
+{} недоступен.
+
 {} from {} replaces {}, which is removed.
 {} из {} заменяет {}, который будет удалён.
 
@@ -8841,6 +8907,9 @@ Don’t Remove
 
 Delete a damaged download?
 Удалить повреждённую загрузку?
+
+{} has a different build of Olo’s programs from this computer.
+На {} другая сборка программ Olo, чем на этом компьютере.
 
 {} is damaged ({}), so the update stopped before changing anything. If it’s deleted, the next update downloads it again.
 {} повреждён ({}), поэтому обновление остановилось, ничего не изменив. Если удалить его, следующее обновление загрузит его снова.
@@ -25120,6 +25189,9 @@ The histories and pictures of {} will be deleted. Each screen’s Chrome profile
 {} is signed out of Token Manager: sign in to it again ({}).
 {}: выполнен выход из Token Manager. Войдите снова («{}»).
 
+{} is still running. It may be asking about unsaved work: reopen it to see.
+{} ещё работает. Возможно, программа спрашивает о несохранённой работе: откройте её снова, чтобы посмотреть.
+
 {} is stopped by auto mode: a message won’t let it go on. Type the go-ahead in its terminal.
 Автоматический режим остановил агента {}: сообщение не позволит ему продолжить. Введите своё разрешение в его терминале.
 
@@ -25441,6 +25513,9 @@ Olo не удалось восстановить прежние настройк
 {} on this computer
 {} на этом компьютере
 
+{} on {} ended
+{} на {} завершилась
+
 {} on {}?
 {} на {}?
 
@@ -25729,6 +25804,9 @@ Olo не удалось восстановить прежние настройк
 {} was kept as you changed it; the package’s new version is beside it, as {}.pacnew.
 {} оставлен в том виде, в каком вы его изменили; новая версия из пакета лежит рядом, как {}.pacnew.
 
+{} was left running. Click to open it here again.
+{} осталась работать. Нажмите, чтобы снова открыть её здесь.
+
 {} was made again since you were asked.
 {} создан заново после того, как вас спросили.
 
@@ -25779,6 +25857,9 @@ Olo не удалось восстановить прежние настройк
 
 {} · the fan service is stopped
 {} · служба вентиляторов остановлена
+
+{}% set up
+Настроено на {} %
 
 {}, {} there
 {}, местное время {}
@@ -36159,6 +36240,9 @@ The document’s file couldn’t be read, so the copy wasn’t saved.
 
 The document’s file couldn’t be read, so nothing was exported.
 Не удалось прочитать файл документа, поэтому ничего не экспортировано.
+
+StyledEdit is about to restart for an upgrade, so nothing was exported. Export again after it restarts.
+StyledEdit скоро перезапустится для обновления, поэтому ничего не экспортировано. Повторите экспорт после перезапуска.
 
 StyledEdit is about to restart for an upgrade, so nothing was exported. Export again after it restarts.
 StyledEdit скоро перезапустится для обновления, поэтому ничего не экспортировано. Повторите экспорт после перезапуска.

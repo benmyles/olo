@@ -251,8 +251,23 @@ struct Show {
 }
 
 /// Shows the windows of `words`, a program on `host`, until it ends.
+/// The desktop's connection: app_server's own socket in an Olo session, as
+/// Olo's programs have (`olo_interface`'s `connect`), which offers what
+/// marks a window as another computer's; through a restart of it this
+/// program starts over ([`crate::show_again`]). Elsewhere, `WAYLAND_DISPLAY`.
+fn desktop() -> Result<Connection, wayland_client::ConnectError> {
+    if std::env::var_os("OLO_SESSION").is_some()
+        && let (Some(dir), Ok(display)) = (std::env::var_os("XDG_RUNTIME_DIR"), std::env::var("WAYLAND_DISPLAY"))
+        && !display.starts_with('/')
+        && let Ok(stream) = std::os::unix::net::UnixStream::connect(std::path::Path::new(&dir).join(format!("olo-{display}-direct")))
+    {
+        return Connection::from_socket(stream);
+    }
+    Connection::connect_to_env()
+}
+
 pub fn show(host: &str, words: &[String]) -> anyhow::Result<()> {
-    let connection = Connection::connect_to_env().context("no desktop to show windows on")?;
+    let connection = desktop().context("no desktop to show windows on")?;
     let (registry, queue) = registry_queue_init::<Show>(&connection)?;
     let qh = queue.handle();
     let globals = Globals {
@@ -330,6 +345,7 @@ pub fn show(host: &str, words: &[String]) -> anyhow::Result<()> {
     show.link.start(None);
 
     let handle = events.handle();
+    let desktop = connection.clone();
     WaylandSource::new(connection, queue).insert(handle.clone()).map_err(|e| anyhow::anyhow!("{e}"))?;
     handle
         .insert_source(told, |came, _, show| {
@@ -340,7 +356,16 @@ pub fn show(host: &str, words: &[String]) -> anyhow::Result<()> {
         .map_err(|e| anyhow::anyhow!("{e}"))?;
     while show.ended.is_none() {
         let wait = show.turn();
-        events.dispatch(wait, &mut show)?;
+        if let Err(e) = events.dispatch(wait, &mut show) {
+            // (app_server restarted in place: shown again by a new self.
+            // Not after a protocol error, which would come again.)
+            if desktop.protocol_error().is_none()
+                && let Some(session) = &show.session
+            {
+                crate::show_again(host, session);
+            }
+            return Err(e.into());
+        }
     }
     match show.ended.take().flatten() {
         Some(why) => anyhow::bail!("{why}"),

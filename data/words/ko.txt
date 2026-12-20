@@ -3721,6 +3721,9 @@ Close Others
 Close Pane
 패널 닫기
 
+Close Program
+프로그램 닫기
+
 Close Tab
 탭 닫기
 
@@ -3966,6 +3969,9 @@ Connect GitHub for Pull Requests…
 
 Connect Google Drive…
 Google Drive 연결…
+
+Connect Now
+지금 연결
 
 Connect Remote Host…
 원격 호스트 연결…
@@ -4228,6 +4234,9 @@ Copy Name
 Copy Name and Value
 이름 및 값 복사
 
+Copy Olo’s programs to {}?\n\nThey go in ~/olo-host there, over ssh. Nothing else there changes.
+Olo의 프로그램을 {}에 복사할까요?\n\nssh로 그쪽 ~/olo-host에 들어갑니다. 그 밖에는 아무것도 바뀌지 않습니다.
+
 Copy One-Time Password
 일회용 암호 복사
 
@@ -4383,6 +4392,9 @@ Couldn’t ask for your keyring to be unlocked: {}
 
 Couldn’t ask the host what removing {} takes away: {}.
 {}을(를) 제거하면 무엇이 사라지는지 호스트에 물을 수 없었습니다: {}.
+
+Couldn’t ask what is running: {}
+실행 중인 항목을 확인할 수 없습니다: {}
 
 Couldn’t be checked {}: {}.
 {}에 검사하지 못했습니다: {}.
@@ -7663,6 +7675,12 @@ TLS를 통한 IMAP은 포트 993을 씁니다.
 INI
 INI
 
+It couldn’t be reopened: {}
+다시 열 수 없습니다: {}
+
+It couldn’t be shown: {}
+표시할 수 없습니다: {}
+
 Leftovers
 남은 파일
 
@@ -8458,8 +8476,14 @@ No built-in camera
 Olo Doctor sets up this key
 Olo Doctor에서 이 키를 설정합니다
 
+Olo Remote on {} ended
+{}의 Olo Remote가 종료되었습니다
+
 Olo can’t verify the fan record
 Olo가 팬 기록을 확인할 수 없습니다
+
+Olo couldn’t be set up on {}
+{}에 Olo를 설정할 수 없습니다
 
 Olo couldn’t confirm it’s the same camera
 Olo가 같은 카메라인지 확인하지 못했습니다
@@ -8494,11 +8518,17 @@ Olo의 카메라 서비스가 실행 중입니다(olo-camera.service). 카메라
 Olo’s fan curve
 Olo 팬 곡선
 
+Olo’s programs aren’t on {} yet.
+Olo의 프로그램이 아직 {}에 없습니다.
+
 Open Pictures Folder
 사진 폴더 열기
 
 Open Videos Folder
 비디오 폴더 열기
+
+Other Computer…
+다른 컴퓨터…
 
 Photo
 사진
@@ -8524,11 +8554,29 @@ Removed the selected Vault items.
 Removing this account permanently deletes the Vault’s passwords and keys on this host.
 이 계정을 제거하면 이 호스트의 금고에 있는 암호와 키가 영구 삭제됩니다.
 
+Reopen
+다시 열기
+
+Reopen All
+모두 다시 열기
+
+Replace Olo’s programs on {} with this computer’s build?\n\nThey go in ~/olo-host there, over ssh. Programs still running there from the old build keep running, but this computer can’t show them again.
+{}의 Olo 프로그램을 이 컴퓨터의 빌드로 바꿀까요?\n\nssh로 그쪽 ~/olo-host에 들어갑니다. 이전 빌드로 아직 실행 중인 프로그램은 계속 실행되지만, 이 컴퓨터에서 다시 표시할 수는 없습니다.
+
 Rotate automatically in tablet mode
 태블릿 모드에서 자동으로 회전
 
+Running on {}
+{}에서 실행 중
+
 Saving which Chrome to start…
 실행할 Chrome 선택을 저장하는 중…
+
+Set Up Olo on {}?
+{}에 Olo를 설정할까요?
+
+Set Up Olo on {}…
+{}에 Olo 설정…
 
 Setting up the Vault service…
 금고 서비스 설정 중…
@@ -8542,6 +8590,9 @@ Share with project’s agents
 Start Recording
 녹화 시작
 
+Stop Setting Up
+설정 중지
+
 Take Photo
 사진 찍기
 
@@ -8553,6 +8604,9 @@ The Vault service and its passwords and keys stay on this host.
 
 The camera stopped as the video started.
 비디오가 시작될 때 카메라가 멈췄습니다.
+
+The connection to {} was lost.
+{}와의 연결이 끊겼습니다.
 
 The photo couldn’t be saved: {}
 사진을 저장하지 못했습니다: {}
@@ -8608,6 +8662,12 @@ Timer
 Timer:
 타이머:
 
+Update Olo on {}?
+{}의 Olo를 업데이트할까요?
+
+Update Olo on {}…
+{}의 Olo 업데이트…
+
 Video
 비디오
 
@@ -8625,6 +8685,9 @@ can't reach the sound server
 
 can't record
 녹음할 수 없습니다
+
+left running on {}
+{}에서 계속 실행 중
 
 no windows open
 열린 창 없음
@@ -8680,6 +8743,9 @@ Update the Service
 {n} interrupted downloads
 other: 중단된 다운로드 {n}개
 
+{} can't be reached.
+{}에 연결할 수 없습니다.
+
 {} from {} replaces {}, which is removed.
 {1}의 {0}이(가) {2}을(를) 대체하며, 대체되는 패키지는 제거됩니다.
 
@@ -8697,6 +8763,9 @@ Don’t Remove
 
 Delete a damaged download?
 손상된 다운로드를 삭제할까요?
+
+{} has a different build of Olo’s programs from this computer.
+{}의 Olo 프로그램 빌드가 이 컴퓨터와 다릅니다.
 
 {} is damaged ({}), so the update stopped before changing anything. If it’s deleted, the next update downloads it again.
 {}이(가) 손상되어({}) 업데이트가 아무것도 바꾸기 전에 멈췄습니다. 삭제하면 다음 업데이트에서 다시 다운로드합니다.
@@ -24400,6 +24469,9 @@ Passwords의 {}(으)로 Passwords가 잠길 때까지 되돌릴 수 있습니다
 {} is signed out of Token Manager: sign in to it again ({}).
 {}이(가) Token Manager에서 로그아웃되었습니다: 다시 로그인하세요(“{}”).
 
+{} is still running. It may be asking about unsaved work: reopen it to see.
+{}이(가) 아직 실행 중입니다. 저장하지 않은 작업에 대해 묻고 있을 수 있습니다. 다시 열어 확인하세요.
+
 {} is stopped by auto mode: a message won’t let it go on. Type the go-ahead in its terminal.
 자동 모드가 {}을(를) 멈췄습니다. 메시지로는 계속 진행되지 않습니다. 터미널에 허락을 입력하세요.
 
@@ -24721,6 +24793,9 @@ Olo 문구 {1}개 중 {0}개가 {2}(으)로 제공됩니다. 나머지는 영어
 {} on this computer
 이 컴퓨터에 {}
 
+{} on {} ended
+{1}의 {0}이(가) 종료되었습니다
+
 {} on {}?
 {1}에서 {0} 작업을 진행할까요?
 
@@ -25009,6 +25084,9 @@ Olo 문구 {1}개 중 {0}개가 {2}(으)로 제공됩니다. 나머지는 영어
 {} was kept as you changed it; the package’s new version is beside it, as {}.pacnew.
 {}은(는) 변경한 그대로 두었습니다. 패키지의 새 버전은 그 옆에 {}.pacnew로 있습니다.
 
+{} was left running. Click to open it here again.
+{}이(가) 계속 실행 중입니다. 클릭하면 여기에서 다시 엽니다.
+
 {} was made again since you were asked.
 확인을 요청한 뒤 {}이(가) 다시 만들어졌습니다.
 
@@ -25059,6 +25137,9 @@ Olo 문구 {1}개 중 {0}개가 {2}(으)로 제공됩니다. 나머지는 영어
 
 {} · the fan service is stopped
 {} · 팬 서비스가 중지됨
+
+{}% set up
+{}% 설정됨
 
 {}, {} there
 현지 시각: {} {}
@@ -35256,6 +35337,9 @@ The document’s file couldn’t be read, so the copy wasn’t saved.
 
 The document’s file couldn’t be read, so nothing was exported.
 문서 파일을 읽을 수 없어 아무것도 내보내지 않았습니다.
+
+StyledEdit is about to restart for an upgrade, so nothing was exported. Export again after it restarts.
+StyledEdit가 업그레이드를 위해 곧 재시작하므로 아무것도 내보내지 않았습니다. 재시작한 후 다시 내보내세요.
 
 StyledEdit is about to restart for an upgrade, so nothing was exported. Export again after it restarts.
 StyledEdit가 업그레이드를 위해 곧 재시작하므로 아무것도 내보내지 않았습니다. 재시작한 후 다시 내보내세요.

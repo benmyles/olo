@@ -3742,6 +3742,9 @@ Chiudi le altre
 Close Pane
 Chiudi riquadro
 
+Close Program
+Chiudi programma
+
 Close Tab
 Chiudi scheda
 
@@ -3987,6 +3990,9 @@ Collega GitHub per le pull request…
 
 Connect Google Drive…
 Collega Google Drive…
+
+Connect Now
+Connetti ora
 
 Connect Remote Host…
 Connetti host remoto…
@@ -4254,6 +4260,9 @@ Copia nome
 Copy Name and Value
 Copia nome e valore
 
+Copy Olo’s programs to {}?\n\nThey go in ~/olo-host there, over ssh. Nothing else there changes.
+Copiare i programmi di Olo su {}?\n\nVanno in ~/olo-host lì, tramite ssh. Nient’altro cambia lì.
+
 Copy One-Time Password
 Copia password monouso
 
@@ -4409,6 +4418,9 @@ Impossibile richiedere lo sblocco del portachiavi: {}
 
 Couldn’t ask the host what removing {} takes away: {}.
 Impossibile chiedere all’host cosa porta via la rimozione di {}: {}.
+
+Couldn’t ask what is running: {}
+Impossibile chiedere cosa è in esecuzione: {}
 
 Couldn’t be checked {}: {}.
 Verifica non riuscita {}: {}.
@@ -7705,6 +7717,12 @@ IMAP su TLS usa la porta 993.
 INI
 INI
 
+It couldn’t be reopened: {}
+Impossibile riaprirlo: {}
+
+It couldn’t be shown: {}
+Impossibile mostrarlo: {}
+
 Leftovers
 Residui
 
@@ -8504,8 +8522,14 @@ Nessuna fotocamera integrata
 Olo Doctor sets up this key
 Olo Doctor configura questo tasto
 
+Olo Remote on {} ended
+Olo Remote su {} è terminato
+
 Olo can’t verify the fan record
 Olo non può verificare il registro delle ventole
+
+Olo couldn’t be set up on {}
+Impossibile configurare Olo su {}
 
 Olo couldn’t confirm it’s the same camera
 Non confermata come la stessa
@@ -8540,11 +8564,17 @@ Il servizio fotocamera di Olo è attivo (olo-camera.service). Solo una pressione
 Olo’s fan curve
 Curva delle ventole di Olo
 
+Olo’s programs aren’t on {} yet.
+I programmi di Olo non sono ancora su {}.
+
 Open Pictures Folder
 Apri la cartella Immagini
 
 Open Videos Folder
 Apri la cartella Video
+
+Other Computer…
+Altro computer…
 
 Photo
 Foto
@@ -8570,11 +8600,29 @@ Gli elementi selezionati sono stati rimossi dalla cassaforte.
 Removing this account permanently deletes the Vault’s passwords and keys on this host.
 Se rimuovi questo account, le password e le chiavi della cassaforte su questo host verranno eliminate definitivamente.
 
+Reopen
+Riapri
+
+Reopen All
+Riapri tutto
+
+Replace Olo’s programs on {} with this computer’s build?\n\nThey go in ~/olo-host there, over ssh. Programs still running there from the old build keep running, but this computer can’t show them again.
+Sostituire i programmi di Olo su {} con la build di questo computer?\n\nVanno in ~/olo-host lì, tramite ssh. I programmi della vecchia build ancora in esecuzione lì continuano, ma questo computer non può più mostrarli.
+
 Rotate automatically in tablet mode
 Ruota automaticamente in modalità tablet
 
+Running on {}
+In esecuzione su {}
+
 Saving which Chrome to start…
 Salvataggio della scelta di Chrome…
+
+Set Up Olo on {}?
+Configurare Olo su {}?
+
+Set Up Olo on {}…
+Configura Olo su {}…
 
 Setting up the Vault service…
 Configurazione del servizio cassaforte…
@@ -8588,6 +8636,9 @@ Condividi con gli agenti del progetto
 Start Recording
 Avvia registrazione
 
+Stop Setting Up
+Interrompi configurazione
+
 Take Photo
 Scatta foto
 
@@ -8599,6 +8650,9 @@ Il servizio della cassaforte, le password e le chiavi restano su questo host.
 
 The camera stopped as the video started.
 La fotocamera si è fermata all’inizio del video.
+
+The connection to {} was lost.
+La connessione a {} si è interrotta.
 
 The photo couldn’t be saved: {}
 Impossibile salvare la foto: {}
@@ -8654,6 +8708,12 @@ Autoscatto
 Timer:
 Autoscatto:
 
+Update Olo on {}?
+Aggiornare Olo su {}?
+
+Update Olo on {}…
+Aggiorna Olo su {}…
+
 Video
 Video
 
@@ -8672,6 +8732,9 @@ impossibile raggiungere il server audio
 
 can't record
 impossibile registrare
+
+left running on {}
+lasciato in esecuzione su {}
 
 no windows open
 nessuna finestra aperta
@@ -8728,6 +8791,9 @@ Aggiorna il servizio
 one: {n} download interrotto
 other: {n} download interrotti
 
+{} can't be reached.
+{} non è raggiungibile.
+
 {} from {} replaces {}, which is removed.
 {} da {} sostituisce {}, che viene rimosso.
 
@@ -8745,6 +8811,9 @@ Non rimuovere
 
 Delete a damaged download?
 Eliminare un download danneggiato?
+
+{} has a different build of Olo’s programs from this computer.
+{} ha una build dei programmi di Olo diversa da questo computer.
 
 {} is damaged ({}), so the update stopped before changing anything. If it’s deleted, the next update downloads it again.
 {} è danneggiato ({}), quindi l’aggiornamento si è fermato prima di cambiare qualcosa. Se lo elimini, il prossimo aggiornamento lo scarica di nuovo.
@@ -24639,6 +24708,9 @@ Installazione di {} ({}, {}%). Al termine Olo userà la nuova versione. Le fines
 {} is signed out of Token Manager: sign in to it again ({}).
 {} è disconnesso dal Token Manager: accedi di nuovo («{}»).
 
+{} is still running. It may be asking about unsaved work: reopen it to see.
+{} è ancora in esecuzione. Forse chiede del lavoro non salvato: riaprilo per vedere.
+
 {} is stopped by auto mode: a message won’t let it go on. Type the go-ahead in its terminal.
 La modalità automatica ha fermato {}: un messaggio non lo farà andare avanti. Scrivi il tuo via libera nel suo terminale.
 
@@ -24960,6 +25032,9 @@ Devi accedere di nuovo a {}
 {} on this computer
 {} su questo computer
 
+{} on {} ended
+{} su {} è terminato
+
 {} on {}?
 {} su {}?
 
@@ -25248,6 +25323,9 @@ Rimasto nel cestino: {}.
 {} was kept as you changed it; the package’s new version is beside it, as {}.pacnew.
 {} è stato mantenuto come l’hai modificato; la nuova versione del pacchetto è accanto, come {}.pacnew.
 
+{} was left running. Click to open it here again.
+{} è rimasto in esecuzione. Fai clic per riaprirlo qui.
+
 {} was made again since you were asked.
 {} è stato creato di nuovo da quando le è stato chiesto.
 
@@ -25298,6 +25376,9 @@ Rimasto nel cestino: {}.
 
 {} · the fan service is stopped
 {} · il servizio delle ventole è fermo
+
+{}% set up
+{}% configurato
 
 {}, {} there
 {}, {} ora locale
@@ -35561,6 +35642,9 @@ Non è stato possibile leggere il file del documento, quindi la copia non è sta
 
 The document’s file couldn’t be read, so nothing was exported.
 Non è stato possibile leggere il file del documento, quindi non è stato esportato nulla.
+
+StyledEdit is about to restart for an upgrade, so nothing was exported. Export again after it restarts.
+StyledEdit sta per riavviarsi per un aggiornamento, quindi non è stato esportato nulla. Esporta di nuovo dopo il riavvio.
 
 StyledEdit is about to restart for an upgrade, so nothing was exported. Export again after it restarts.
 StyledEdit sta per riavviarsi per un aggiornamento, quindi non è stato esportato nulla. Esporta di nuovo dopo il riavvio.
