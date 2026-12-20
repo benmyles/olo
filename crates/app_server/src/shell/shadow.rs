@@ -28,7 +28,7 @@ use smithay::{
         },
     },
     reexports::wayland_server::protocol::wl_surface::WlSurface,
-    utils::{Buffer, Physical, Rectangle, Size, Transform},
+    utils::{Buffer, Logical, Physical, Rectangle, Size, Transform},
 };
 
 use crate::render::Exact;
@@ -147,16 +147,43 @@ fn key(scale: f64, peak: f32) -> Key {
 }
 
 /// Where the popup `surface` throws a shadow round (its surfaces' box,
-/// from its own top left), if it does: what it shows is all of it (its
-/// window geometry, if it says one, the whole surface), so the shadow
-/// falls round what's seen and not round a margin a toolkit draws its own
-/// shadow in. (Its box, not its window geometry: one that says none had
-/// an empty one, and no shadow: Astra's review, 2026-11-28.)
-pub fn casts(surface: &WlSurface) -> Option<smithay::utils::Rectangle<i32, smithay::utils::Logical>> {
-    use smithay::wayland::{compositor::with_states, shell::xdg::SurfaceCachedState};
-    let geometry = with_states(surface, |st| st.cached_state.get::<SurfaceCachedState>().current().geometry);
+/// from its own top left), if it does: what it shows is all of it, so the
+/// shadow falls round what's seen and not round a margin a toolkit draws
+/// its own shadow in. A toolkit says it has one by its window geometry
+/// (GTK), or by taking no input there (Firefox, whose geometry is the whole
+/// surface). One that's opaque has none, whatever input it takes: a kit
+/// tip takes no input at all. (Its box, not its window geometry: one that
+/// says none had an empty one, and no shadow: Astra's review, 2026-11-28.)
+pub fn casts(surface: &WlSurface) -> Option<Rectangle<i32, Logical>> {
+    use smithay::{
+        backend::renderer::utils::with_renderer_surface_state,
+        wayland::{
+            compositor::{RectangleKind, SurfaceAttributes, with_states},
+            shell::xdg::SurfaceCachedState,
+        },
+    };
     let whole = smithay::desktop::utils::bbox_from_surface_tree(surface, (0, 0));
-    (!whole.is_empty() && geometry.is_none_or(|g| g == whole)).then_some(whole)
+    let (geometry, takes_all) = with_states(surface, |st| {
+        let geometry = st.cached_state.get::<SurfaceCachedState>().current().geometry;
+        let mut attributes = st.cached_state.get::<SurfaceAttributes>();
+        // (None said: it takes input everywhere.)
+        let takes_all = attributes.current().input_region.as_ref().is_none_or(|region| {
+            let left = region.rects.iter().fold(vec![whole], |mut left, (kind, rect)| {
+                left = Rectangle::subtract_rects_many_in_place(left, [*rect]);
+                if matches!(kind, RectangleKind::Subtract) {
+                    left.extend(whole.intersection(*rect));
+                }
+                left
+            });
+            left.is_empty()
+        });
+        (geometry, takes_all)
+    });
+    if whole.is_empty() || geometry.is_some_and(|g| g != whole) {
+        return None;
+    }
+    let opaque = || with_renderer_surface_state(surface, |st| st.opaque_regions().is_some_and(|r| whole.subtract_rects(r.iter().copied()).is_empty())).unwrap_or(false);
+    (takes_all || opaque()).then_some(whole)
 }
 
 /// The shadow of the popup `surface`, shown at `popup` (device pixels),

@@ -15184,8 +15184,9 @@ menu fields do.
 
 Every popup whose surface is all of what it shows (no margin of its
 own round it: the kit's menus, tips, a field's suggestions; not a
-toolkit's popup that draws its own shadow in a margin, `shadow::casts`)
-has a shadow under it, the window's menus' and Deskbar's alike
+toolkit's popup that draws its own shadow in a margin, which it says by
+its window geometry, as GTK does, or by taking no input there, as Firefox
+does: `shadow::casts`) has a shadow under it, the window's menus' and Deskbar's alike
 (`WindowElement::menu_elements`, `render.rs`'s layer menus): 2 points
 down and right, a falloff 6 points each side of its edge, 25% at its
 darkest in a light look and 50% in a dark one. It's drawn from eight
