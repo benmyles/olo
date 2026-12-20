@@ -26,6 +26,7 @@ use smallvec::SmallVec;
 use crate::{
     Bounds, Elastic, FrameRegion, FrameStats, ImeInput, Pixels, PlatformAtlas, PlatformInput, PlatformWindow, Point, RequestFrameOptions, ScaledPixels, Scene, ScrollWheelEvent, Size, TextRendering,
     TouchPhase, WindowId, point, px, size,
+    typing::{Piece, Typed, Typing, Typist},
 };
 
 /// What a view drew, kept: its display list. Made on the window's
@@ -89,6 +90,12 @@ pub(crate) struct Layer {
     /// The looper moved it (a view scrolled to, a scroll bar dragged)
     /// since it last said: otherwise the display thread's own stands.
     pub(crate) set: bool,
+    /// What's in it is one drawing that scrolls itself, far off
+    /// ([`crate::Painter::scrolls_itself`]), drawn as at `at`, which takes
+    /// in this much of the scrolling done here ([`Scroller::turned`]).
+    /// The looper moves it as it likes: it goes to `at`, and as much
+    /// further as was scrolled here since.
+    pub(crate) itself: Option<Point<Pixels>>,
 }
 
 /// Where the wheel means something, in painting order (the last one
@@ -124,6 +131,106 @@ pub(crate) struct MotionRegion {
     /// or only with ⌘ or Ctrl held, or only the pointer coming over it
     /// or leaving (hover, a cursor, a cut text's tip).
     pub(crate) every: crate::element::Motion,
+    pub(crate) reacts: Reacts,
+    /// The pointer's shape over it, whatever is under it.
+    pub(crate) cursor: Option<crate::CursorStyle>,
+}
+
+/// A scroll bar's knob in a window of a program on another computer: the
+/// viewer moves it as it scrolls, and drags it.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Knob {
+    /// Its drawing among the commit's items, and whose it is
+    /// ([`Layer::id`]; one that isn't there scrolls itself, far off).
+    pub(crate) item: u32,
+    pub(crate) scroller: u64,
+    pub(crate) vertical: bool,
+    /// Where its track and it are, as painted.
+    pub(crate) track: Bounds<ScaledPixels>,
+    pub(crate) knob: Bounds<ScaledPixels>,
+}
+
+/// A control in a window of a program on another computer: how it looks as
+/// the pointer does things to it, for the viewer to show meanwhile.
+#[derive(Clone)]
+pub(crate) struct Looks {
+    /// Its drawing among the commit's items.
+    pub(crate) item: u32,
+    /// The control, from commit to commit.
+    pub(crate) id: u64,
+    /// Where it is, in its drawing's layer.
+    pub(crate) rect: Bounds<ScaledPixels>,
+    /// By [`Look`].
+    pub(crate) each: [Arc<Recording>; 4],
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Look {
+    Rest,
+    Hovered,
+    Pressed,
+    Clicked,
+}
+
+/// A control shown as it will look once input `number` is answered.
+#[derive(Clone, Copy)]
+struct Held {
+    id: u64,
+    look: Look,
+    number: u64,
+}
+
+impl Knob {
+    fn along<T: Copy + Clone + std::fmt::Debug + Default + PartialEq>(&self, at: Point<T>) -> T {
+        if self.vertical { at.y } else { at.x }
+    }
+
+    /// How far it goes, in device pixels.
+    fn travel(&self) -> f32 {
+        let long = |b: &Bounds<ScaledPixels>| if self.vertical { b.size.height.0 } else { b.size.width.0 };
+        (long(&self.track) - long(&self.knob)).max(0.)
+    }
+
+    /// How far the scroller goes, in points.
+    fn most(&self, layer: &Layer) -> f32 {
+        if self.vertical { layer.max.height.0 } else { layer.max.width.0 }
+    }
+
+    /// How far it is now from where it was painted.
+    fn moved(&self, commit: &Commit, scrollers: &FxHashMap<u64, Scroller>) -> Point<ScaledPixels> {
+        let nowhere = point(ScaledPixels(0.), ScaledPixels(0.));
+        let Some(layer) = commit.layers.iter().find(|l| l.id == self.scroller) else { return nowhere };
+        let Some(scroller) = scrollers.get(&self.scroller) else { return nowhere };
+        let most = self.most(layer);
+        if most <= 0.5 {
+            return nowhere;
+        }
+        let at = (-self.along(scroller.shown).0 / most).clamp(0., 1.) * self.travel();
+        let by = ScaledPixels((self.along(self.track.origin).0 + at).round() - self.along(self.knob.origin).0);
+        if self.vertical { point(ScaledPixels(0.), by) } else { point(by, ScaledPixels(0.)) }
+    }
+}
+
+/// A knob held here: whose, where the pointer took it, where its scroller
+/// was, and how far that goes for each point the pointer does.
+#[derive(Clone, Copy)]
+struct Grab {
+    scroller: u64,
+    vertical: bool,
+    from: Pixels,
+    offset: Pixels,
+    each: f32,
+}
+
+/// Whether something changes how it looks for the pointer, for a viewer on
+/// another computer to show meanwhile ([`Pressed`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Reacts {
+    No,
+    /// As it's pressed.
+    Pressed,
+    /// As the pointer comes over it too.
+    Over,
 }
 
 /// How far either side of a region's edge every move is sent: the stage
@@ -196,7 +303,30 @@ pub(crate) struct Commit {
     /// (`WindowCx::mark_sight`): their `mark` goes out right before the
     /// first frame drawn from this commit or a later one is committed.
     pub(crate) marks: Vec<u64>,
+    /// Where typing goes, for a viewer on another computer to show it
+    /// before the looper answers (`crate::typing`).
+    pub(crate) typing: Option<Typing>,
+    /// Its scroll bars' knobs, for the same.
+    pub(crate) knobs: Vec<Knob>,
+    /// Its controls, as they'd look.
+    pub(crate) looks: Vec<Looks>,
+    /// Its looper is on another computer: what's pressed shows it here
+    /// meanwhile ([`Pressed`]).
+    pub(crate) afar: bool,
 }
+
+/// What was pressed, or the pointer came over, in a window of a program
+/// on another computer: shaded until its own drawing answers.
+struct Pressed {
+    rect: Bounds<ScaledPixels>,
+    strength: f32,
+    /// The input it waits for the answer to.
+    number: u64,
+}
+
+/// How long a host is given before its window says it's waiting: longer
+/// than it takes across the world.
+const WAITING: Duration = Duration::from_millis(700);
 
 /// What the display thread tells a window's looper.
 #[derive(Debug)]
@@ -250,7 +380,7 @@ pub(crate) enum WindowEvent {
 
 /// How app_server holds a window: its size isn't the program's to set
 /// while any of these is so.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct WindowState {
     pub maximized: bool,
     pub fullscreen: bool,
@@ -360,6 +490,21 @@ struct Scroller {
     shown: Point<Pixels>,
     /// The last of the looper's own moves it took.
     epoch: u32,
+    /// How far it was scrolled here in all, if it scrolls itself
+    /// ([`Layer::itself`]): what its looper is told, as it moves it too.
+    turned: Option<Turned>,
+}
+
+#[derive(Clone, Copy, Default)]
+struct Turned {
+    by: Point<Pixels>,
+    /// Where `offset` was when that was added up.
+    at: Point<Pixels>,
+    /// The end it was last scrolled to, each way: -1 its last, 1 its
+    /// first, 0 neither.
+    edge: Point<Pixels>,
+    /// What of it the looper's last drawing took in.
+    heard: Point<Pixels>,
 }
 
 /// Whose a turn of the wheel is.
@@ -397,9 +542,161 @@ struct Showing {
     /// Sight watches marked in commits not drawn yet: told right before
     /// the next frame drawn is committed.
     marks: Vec<u64>,
+    typist: Typist,
+    pressed: Option<Pressed>,
+    held: Vec<Held>,
+    /// The knobs as last drawn: which drawing, and where.
+    knobs: Vec<(usize, Bounds<ScaledPixels>)>,
 }
 
 impl Showing {
+    /// Does `f` to what's shown ahead of a far looper's answer, and
+    /// damages what that changes.
+    fn ahead(&mut self, f: impl FnOnce(&mut Self)) {
+        #[derive(PartialEq)]
+        enum What {
+            Typed(Piece),
+            Shade(f32),
+            Control(u64, Look),
+        }
+        fn places(s: &Showing) -> Vec<(What, Bounds<ScaledPixels>)> {
+            let pressed = s.pressed.iter().map(|p| (What::Shade(p.strength), p.rect));
+            let held = s.held.iter().filter_map(|h| Some((What::Control(h.id, h.look), s.reach(h)?)));
+            s.guessed().pieces.into_iter().map(|(piece, at, clip)| (What::Typed(piece), at.intersect(&clip))).chain(pressed).chain(held).collect()
+        }
+        let before = places(self);
+        f(self);
+        let now = places(self);
+        if before != now {
+            for (_, rect) in before.into_iter().chain(now) {
+                add_damage(&mut self.dirty, &mut self.damage, rect);
+            }
+        }
+    }
+
+    /// What's guessed of typing, where it shows (the line may have been
+    /// scrolled here since it was drawn).
+    fn guessed(&self) -> Guessed {
+        let cells = self.typist.shown();
+        if cells.is_empty() {
+            return Guessed::default();
+        }
+        let placed = self.commit.as_ref().and_then(|commit| {
+            let line = commit.typing.as_ref()?;
+            let (shift, clip) = *layer_places(&commit.layers, &self.scrollers, commit.scale).get(line.layer as usize)?;
+            Some((shift + line.by, shift, clip))
+        });
+        let (by, shift, clip) = placed.unwrap_or((Default::default(), Default::default(), EVERYTHING));
+        Guessed { pieces: cells.into_iter().map(|(piece, at)| (piece, Bounds { origin: at.origin + by, size: at.size }, clip)).collect(), shift }
+    }
+
+    /// The control at `at`, if how it will look is known.
+    fn control_at(&self, at: Point<Pixels>) -> Option<u64> {
+        let commit = self.commit.as_ref().filter(|c| c.afar && !c.looks.is_empty())?;
+        let at = point(ScaledPixels(at.x.0 * commit.scale), ScaledPixels(at.y.0 * commit.scale));
+        let places = layer_places(&commit.layers, &self.scrollers, commit.scale);
+        // (Only if nothing that reacts lies over it.)
+        let region = commit.motion.iter().rev().filter(|r| r.reacts != Reacts::No).find(|r| {
+            places.get(r.layer as usize).is_some_and(|(shift, clip)| Bounds { origin: r.rect.origin + *shift, size: r.rect.size }.intersect(clip).contains(&at))
+        })?;
+        commit
+            .looks
+            .iter()
+            .filter(|l| commit.items.get(l.item as usize).is_some_and(|i| i.layer == region.layer))
+            .find(|l| l.rect.contains(&region.rect.center()) && region.rect.contains(&at) && region.rect.size.width <= l.rect.size.width && region.rect.size.height <= l.rect.size.height)
+            .map(|l| l.id)
+    }
+
+    /// All a held control may draw, where it shows.
+    fn reach(&self, held: &Held) -> Option<Bounds<ScaledPixels>> {
+        let commit = self.commit.as_ref()?;
+        let looks = commit.looks.iter().find(|l| l.id == held.id)?;
+        let item = commit.items.get(looks.item as usize)?;
+        let (shift, clip) = *layer_places(&commit.layers, &self.scrollers, commit.scale).get(item.layer as usize)?;
+        let all = looks.each.iter().map(|r| r.bounds).reduce(|a, b| a.union(&b))?.intersect(&Bounds { origin: item.clip.origin - item.by, size: item.clip.size });
+        Some(Bounds { origin: all.origin + item.by + shift, size: all.size }.intersect(&clip))
+    }
+
+    /// Shows control `id` as it will look after input `number`.
+    fn hold(&mut self, id: u64, look: Look, number: u64) {
+        if let Some(clicked) = self.held.iter_mut().find(|h| h.id == id && h.look == Look::Clicked) {
+            // (What a click did stays, wherever the pointer goes. Clicked
+            // again before the first is answered, it's as it was.)
+            if look == Look::Clicked {
+                *clicked = Held { id, look: Look::Hovered, number };
+            }
+            return;
+        }
+        self.held.retain(|h| h.id != id);
+        self.held.push(Held { id, look, number });
+    }
+
+    /// The program's own drawing has what input up to `upto` did.
+    fn answered(&mut self, upto: u64) {
+        self.pressed.take_if(|p| upto >= p.number);
+        self.held.retain(|h| upto < h.number);
+    }
+
+    /// The knobs' drawings, and where they show now.
+    fn knobs_now(&self) -> Vec<(usize, Bounds<ScaledPixels>)> {
+        let Some(commit) = self.commit.as_ref().filter(|c| !c.knobs.is_empty()) else { return Vec::new() };
+        let places = layer_places(&commit.layers, &self.scrollers, commit.scale);
+        commit
+            .knobs
+            .iter()
+            .filter_map(|knob| {
+                let item = commit.items.get(knob.item as usize)?;
+                let (shift, clip) = places.get(item.layer as usize)?;
+                let at = knob.knob.origin + item.by + *shift + knob.moved(commit, &self.scrollers);
+                Some((Arc::as_ptr(&item.list) as usize, Bounds { origin: at, size: knob.knob.size }.intersect(clip)))
+            })
+            .collect()
+    }
+
+    /// The knob at `at`, if it's one to drag here.
+    fn grab(&self, at: Point<Pixels>) -> Option<Grab> {
+        let commit = self.commit.as_ref()?;
+        let spot = point(ScaledPixels(at.x.0 * commit.scale), ScaledPixels(at.y.0 * commit.scale));
+        let places = layer_places(&commit.layers, &self.scrollers, commit.scale);
+        let i = self.knobs_now().iter().position(|(_, rect)| rect.contains(&spot))?;
+        let knob = commit.knobs.get(i)?;
+        let layer = commit.layers.iter().find(|l| l.id == knob.scroller)?;
+        // (Nothing over it: what's topmost there is its own bar.)
+        let top = commit.motion.iter().rev().filter(|r| r.every != crate::element::Motion::None).find(|region| {
+            places.get(region.layer as usize).is_some_and(|(shift, clip)| Bounds { origin: region.rect.origin + *shift, size: region.rect.size }.intersect(clip).contains(&spot))
+        })?;
+        let across = |b: &Bounds<ScaledPixels>| if knob.vertical { b.size.width.0 } else { b.size.height.0 };
+        if across(&top.rect) > across(&knob.track) + 2. || knob.travel() <= 0. {
+            return None;
+        }
+        let scroller = self.scrollers.get(&knob.scroller)?;
+        Some(Grab { scroller: knob.scroller, vertical: knob.vertical, from: knob.along(at), offset: knob.along(scroller.offset), each: knob.most(layer) * commit.scale / knob.travel() })
+    }
+
+    /// The pointer's shape at `at`.
+    fn shape(&self, at: Point<Pixels>) -> Option<crate::CursorStyle> {
+        let commit = self.commit.as_ref().filter(|c| c.afar)?;
+        let at = point(ScaledPixels(at.x.0 * commit.scale), ScaledPixels(at.y.0 * commit.scale));
+        let places = layer_places(&commit.layers, &self.scrollers, commit.scale);
+        let over = commit.motion.iter().rev().filter(|region| region.cursor.is_some()).find(|region| {
+            places.get(region.layer as usize).is_some_and(|(shift, clip)| Bounds { origin: region.rect.origin + *shift, size: region.rect.size }.intersect(clip).contains(&at))
+        });
+        Some(over.and_then(|region| region.cursor).unwrap_or(crate::CursorStyle::Arrow))
+    }
+
+    /// What reacts to a press at `at`, topmost.
+    fn reacting(&self, at: Point<Pixels>) -> Option<Bounds<ScaledPixels>> {
+        let commit = self.commit.as_ref().filter(|c| c.afar)?;
+        let at = point(ScaledPixels(at.x.0 * commit.scale), ScaledPixels(at.y.0 * commit.scale));
+        let places = layer_places(&commit.layers, &self.scrollers, commit.scale);
+        let mut over = commit.motion.iter().rev().filter_map(|region| {
+            let (shift, clip) = places.get(region.layer as usize)?;
+            let rect = Bounds { origin: region.rect.origin + *shift, size: region.rect.size }.intersect(clip);
+            rect.contains(&at).then_some((region.reacts, rect))
+        });
+        over.find(|(reacts, _)| *reacts != Reacts::No).map(|(_, rect)| rect)
+    }
+
     /// Accumulate damage and tell Stage whether to place or hide external pictures.
     fn update_damage(&mut self, commit: &Commit) -> bool {
         let before = self.commit.as_ref();
@@ -495,6 +792,29 @@ pub(crate) struct Stage {
     /// When it was made, until its first frame is drawn
     /// (`OLO_FRAME_PHASES` says how long that took).
     made: Cell<Option<Instant>>,
+    /// Says what each commit would take to send (`OLO_REMOTE_TAP`).
+    tap: RefCell<Option<crate::scene::wire::Tap>>,
+    /// The window shows on another computer: its commits go there
+    /// (`crate::remote`), and nothing is drawn here.
+    far: RefCell<Option<crate::remote::FarEnd>>,
+    /// A frame fell due with no room on the way to the far end.
+    far_owed: Cell<bool>,
+    /// What the pointer was last over that reacts to a press.
+    /// In a window of a program on another computer: its title, the input
+    /// not yet answered and when it went, and whether the title says so.
+    title_afar: RefCell<Option<String>>,
+    unanswered: RefCell<std::collections::VecDeque<(u64, Instant)>>,
+    says: Cell<Option<&'static str>>,
+    /// The connection to it is lost, and being made again.
+    cut: Cell<bool>,
+    /// What its host has answered (`answered` is also what was given up on).
+    heard: Cell<u64>,
+    /// The control the pointer is over, and the one it was pressed on, in
+    /// a window of a program on another computer.
+    over_control: Cell<Option<u64>>,
+    pressed_control: Cell<Option<u64>>,
+    /// The knob the pointer holds, dragged here.
+    grab: Cell<Option<Grab>>,
 }
 
 /// How long a frame waits for the looper's answer to input that has
@@ -519,12 +839,13 @@ impl Stage {
         let pace = Arc::new(FramePace { unpaced: window.frame_waker().is_none(), ..Default::default() });
         let awaits_size = window.awaits_size();
         let pointer = Arc::new(PointerPlace::default());
+        let tap = crate::scene::wire::Tap::new(id, window.sprite_atlas());
         let opened = Opened {
             pointer: pointer.clone(),
             pace: pace.clone(),
             size,
             scale,
-            atlas: window.sprite_atlas(),
+            atlas: tap.as_ref().map_or_else(|| window.sprite_atlas(), |tap| tap.atlas()),
             text_rendering: window.text_rendering(),
             surface_id: window.surface_id(),
             display: window.display().map(|d| d.bounds()),
@@ -553,6 +874,17 @@ impl Stage {
             input_at: Cell::new(Instant::now()),
             awaits_size: Cell::new(awaits_size),
             made: Cell::new(Some(Instant::now())),
+            tap: RefCell::new(tap),
+            far: RefCell::new(window.far_end()),
+            far_owed: Cell::new(false),
+            title_afar: RefCell::default(),
+            unanswered: RefCell::default(),
+            says: Cell::new(None),
+            cut: Cell::new(false),
+            heard: Cell::new(0),
+            over_control: Cell::new(None),
+            pressed_control: Cell::new(None),
+            grab: Cell::new(None),
         });
         let weak = Rc::downgrade(&stage);
         let on = |f: fn(&Stage)| {
@@ -578,8 +910,12 @@ impl Stage {
         window.on_ime(Box::new({
             let weak = weak.clone();
             move |ime| {
-                if let Some(stage) = weak.upgrade() {
+                if let Some(stage) = weak.upgrade().filter(|s| !s.cut.get()) {
                     stage.break_motion();
+                    match &ime {
+                        ImeInput::InsertText(text) if text.bytes().all(|b| (b' '..0x7f).contains(&b)) => text.bytes().for_each(|b| stage.typed(Typed::Letter(b), stage.sent.get())),
+                        _ => stage.typed(Typed::Other, stage.sent.get()),
+                    }
                     stage.link.send(WindowEvent::Ime(ime))
                 }
             }
@@ -684,6 +1020,74 @@ impl Stage {
     /// Input goes to the looper: a frame that would be drawn before its
     /// answer waits for it ([`INPUT_HOLD`]).
     /// Its number goes with it.
+    /// (On the host.) Input up to `upto` came to nothing new to show.
+    pub(crate) fn answer_afar(&self, upto: u64) {
+        if let Some(far) = &mut *self.far.borrow_mut() {
+            far.answer(upto);
+        }
+    }
+
+    /// (In the viewer.) The same, heard.
+    pub(crate) fn answered_afar(&self, upto: u64) {
+        self.heard.set(self.heard.get().max(upto));
+        self.showing.borrow_mut().ahead(|s| s.answered(upto));
+        self.input_answered(upto);
+        self.wake(true);
+    }
+
+    /// (In the viewer.) The window's title, for [`Self::say_waiting`].
+    pub(crate) fn title_afar(&self, title: String) {
+        *self.title_afar.borrow_mut() = Some(title);
+        self.says.set(None);
+    }
+
+    /// (In the viewer.) Whether there's nobody to answer: what's pressed or
+    /// typed then goes nowhere, and isn't shown as if it did.
+    pub(crate) fn cut_off(&self, is: bool) {
+        self.cut.set(is);
+        self.say_waiting(Instant::now());
+        self.wake(true);
+    }
+
+    /// (On the host.) Another viewer has come, which has nothing of it. The
+    /// looper is to draw it all.
+    pub(crate) fn shown_afresh(&self) {
+        let before = self.sent.get();
+        if let Some(Err(e)) = self.far.borrow_mut().as_mut().map(|far| far.afresh(before)) {
+            eprintln!("a window can't be shown again: {e}");
+        }
+        let size = self.showing.borrow().size;
+        if !self.with_window(|w| w.open_afresh(size)).unwrap_or(true) {
+            self.link.send(WindowEvent::Closed);
+            return;
+        }
+        // (As nobody has it yet: the new viewer says who does.)
+        self.link.send(WindowEvent::Active(false));
+        self.link.send(WindowEvent::Hovered(false));
+        if self.far_owed.take() {
+            self.far_frame();
+        }
+    }
+
+    /// Says in the title when the host has been a while answering, and when
+    /// it has. How long until there may be something to say.
+    fn say_waiting(&self, now: Instant) -> Option<Duration> {
+        let mut unanswered = self.unanswered.borrow_mut();
+        while unanswered.front().is_some_and(|(number, _)| *number <= self.heard.get()) {
+            unanswered.pop_front();
+        }
+        let waited = unanswered.front().map(|(_, since)| now.duration_since(*since));
+        let waits = waited.is_some_and(|w| w >= WAITING);
+        let says = if self.cut.get() { Some("Reconnecting…") } else { waits.then_some("Waiting…") };
+        if self.says.get() != says
+            && let (Some(title), Some(window)) = (&*self.title_afar.borrow(), &mut *self.window.borrow_mut())
+        {
+            self.says.set(says);
+            window.set_title(&says.map_or_else(|| title.clone(), |says| format!("({says}) {title}")));
+        }
+        waited.filter(|_| !waits).map(|w| WAITING - w)
+    }
+
     fn input_sent(&self) -> u64 {
         // (From the first of it not yet answered: more input to a looper
         // that's taking its time doesn't hold a frame any longer.)
@@ -692,6 +1096,10 @@ impl Stage {
         }
         let number = self.sent.get() + 1;
         self.sent.set(number);
+        if self.title_afar.borrow().is_some() {
+            self.unanswered.borrow_mut().push_back((number, Instant::now()));
+            self.wake(true);
+        }
         number
     }
 
@@ -705,6 +1113,7 @@ impl Stage {
     /// the last of it.
     pub(crate) fn input_answered(&self, upto: u64) {
         self.answered.set(self.answered.get().max(upto));
+        self.showing.borrow_mut().typist.taken(upto);
         if self.answering() {
             // (Not the last of it yet: the looper says again when it
             // has taken that.)
@@ -755,7 +1164,7 @@ impl Stage {
                 continue;
             };
             let rect = Bounds { origin: region.rect.origin + *shift, size: region.rect.size }.intersect(clip);
-            if rect.is_empty() || !rect.dilate(edge).contains(&at) {
+            if region.every == crate::element::Motion::None || rect.is_empty() || !rect.dilate(edge).contains(&at) {
                 continue;
             }
             let well_in = rect.dilate(ScaledPixels(-EDGE));
@@ -784,8 +1193,20 @@ impl Stage {
         // (This thread heard the keys: as they are now is as they were
         // when this was made.)
         let command = crate::platform::right_control_now();
+        if self.drags_knob(&input) {
+            return;
+        }
+        // (What was down there is let go of; nothing is begun.)
+        let ends = matches!(input, PlatformInput::KeyUp(_) | PlatformInput::MouseUp(_) | PlatformInput::ModifiersChanged(_) | PlatformInput::MouseExited(_));
+        if self.cut.get() && !ends {
+            if let PlatformInput::ScrollWheel(event) = &input {
+                self.scroll(event);
+            }
+            return;
+        }
         match input {
             PlatformInput::MouseMove(ref event) => {
+                self.shape(event.position);
                 // A move with no button held where none matters: kept
                 // from the looper (only where it is, for when it looks).
                 if event.pressed_button.is_some() {
@@ -798,6 +1219,7 @@ impl Stage {
                 // number that answers for all it stood in for.)
                 let number = self.input_sent();
                 self.pointer.set(event.position, number);
+                self.over(event.position, false, number);
                 let motion = self.motion.borrow().clone();
                 motion.put(&self.link.looper, (input, number, command), move |looper, (input, number, command)| crate::window::deliver(looper, id, WindowEvent::Input(input, number, command, None)));
             }
@@ -850,7 +1272,134 @@ impl Stage {
         ) {
             self.pace.targeted.store(number, Ordering::Release);
         }
+        match &input {
+            PlatformInput::MouseDown(e) => {
+                self.typed(Typed::Other, number);
+                if e.button == crate::MouseButton::Left {
+                    self.over(e.position, true, number);
+                }
+            }
+            PlatformInput::MouseUp(e) if e.button == crate::MouseButton::Left => self.let_go(e.position, number),
+            PlatformInput::KeyDown(e) => self.typed(typed_by(&e.keystroke), number),
+            _ => {}
+        }
         self.link.send(WindowEvent::Input(input, number, command, keycode));
+    }
+
+    /// A far looper's window: the pointer has the shape of what it's over.
+    fn shape(&self, at: Point<Pixels>) {
+        let Some(style) = self.showing.borrow().shape(at) else { return };
+        let id = self.id;
+        crate::display::display().post(move |on| {
+            let here = on.stage(id).and_then(|stage| stage.with_window(|window| window.pointer_in())).unwrap_or(false);
+            if here && let Some(client) = on.client.wayland() {
+                crate::LinuxClient::set_cursor_style(client, style);
+            }
+        });
+    }
+
+    /// Whether `input` is a far window's scroll bar dragged by its knob:
+    /// done here, as the wheel is, its looper told where it got to.
+    fn drags_knob(&self, input: &PlatformInput) -> bool {
+        use crate::MouseButton::Left;
+        let held = self.grab.get();
+        match input {
+            PlatformInput::MouseDown(e) if e.button == Left => {
+                let grab = self.showing.borrow().grab(e.position);
+                self.grab.set(grab);
+                if grab.is_some() {
+                    self.break_motion();
+                }
+                grab.is_some()
+            }
+            PlatformInput::MouseMove(e) if e.pressed_button == Some(Left) => {
+                let Some(grab) = held else { return false };
+                self.pointer.set(e.position, self.sent.get());
+                let mut showing = self.showing.borrow_mut();
+                let showing = &mut *showing;
+                let Some(commit) = &showing.commit else { return true };
+                let Some(i) = commit.layers.iter().position(|l| l.id == grab.scroller) else { return true };
+                let rect = layer_places(&commit.layers, &showing.scrollers, commit.scale)[i].1;
+                let max = commit.layers[i].max;
+                let Some(scroller) = showing.scrollers.get_mut(&grab.scroller) else { return true };
+                let to = |at: Pixels, most: Pixels| (grab.offset - (at - grab.from) * grab.each).clamp(-most, px(0.));
+                if grab.vertical {
+                    scroller.offset.y = to(e.position.y, max.height);
+                } else {
+                    scroller.offset.x = to(e.position.x, max.width);
+                }
+                add_damage(&mut showing.dirty, &mut showing.damage, rect);
+                self.report(&mut showing.scrollers, &commit.layers);
+                self.wake(true);
+                true
+            }
+            // (Let go of; or it was, and nobody said.)
+            PlatformInput::MouseUp(e) if e.button == Left => self.grab.take().is_some(),
+            PlatformInput::MouseMove(_) => {
+                self.grab.set(None);
+                false
+            }
+            _ => false,
+        }
+    }
+
+    /// The pointer came over something or pressed it: a control looks so at
+    /// once, and anything else pressed is shaded, if the looper is on another
+    /// computer.
+    fn over(&self, at: Point<Pixels>, press: bool, number: u64) {
+        let mut showing = self.showing.borrow_mut();
+        if !showing.commit.as_ref().is_some_and(|c| c.afar) {
+            return;
+        }
+        let control = showing.control_at(at);
+        let was = self.over_control.replace(control);
+        let pressed = self.pressed_control.get();
+        if press {
+            self.pressed_control.set(control);
+        }
+        if press || control != was {
+            showing.ahead(|s| {
+                if let Some(was) = was.filter(|was| control != Some(*was)) {
+                    s.hold(was, Look::Rest, number);
+                }
+                match control {
+                    Some(id) if press || pressed == Some(id) => s.hold(id, Look::Pressed, number),
+                    // (One held down keeps the others from the pointer.)
+                    Some(id) if pressed.is_none() => s.hold(id, Look::Hovered, number),
+                    _ => {}
+                }
+            });
+        }
+        // (What has its looks isn't shaded.)
+        if press {
+            let pressed = showing.reacting(at).filter(|_| control.is_none()).map(|rect| Pressed { rect, strength: 0.3, number });
+            showing.ahead(|s| s.pressed = pressed);
+        }
+        drop(showing);
+        self.wake(true);
+    }
+
+    /// The pointer's button was let go of: a control it was pressed on
+    /// shows what that does at once.
+    fn let_go(&self, at: Point<Pixels>, number: u64) {
+        let Some(id) = self.pressed_control.take() else { return };
+        let mut showing = self.showing.borrow_mut();
+        let over = showing.control_at(at) == Some(id);
+        showing.ahead(|s| s.hold(id, if over { Look::Clicked } else { Look::Rest }, number));
+        drop(showing);
+        self.wake(true);
+    }
+
+    /// Something was typed: what it does shows at once, if the looper is
+    /// on another computer and said where typing goes.
+    fn typed(&self, what: Typed, number: u64) {
+        let mut showing = self.showing.borrow_mut();
+        if !showing.commit.as_ref().is_some_and(|c| c.afar) {
+            return;
+        }
+        showing.ahead(|s| s.typist.typed(what, number, Instant::now()));
+        drop(showing);
+        self.wake(true);
     }
 
     /// Scrolls what's under the pointer, if something there scrolls;
@@ -921,15 +1470,31 @@ impl Stage {
         }
         if let Some(rect) = moved {
             add_damage(&mut showing.dirty, &mut showing.damage, rect);
-            self.report(&showing.scrollers);
+            self.report(&mut showing.scrollers, &commit.layers);
             self.wake(true);
         }
         whose
     }
 
     /// Tells the looper where the scrollers are.
-    fn report(&self, scrollers: &FxHashMap<u64, Scroller>) {
-        let report: Vec<ScrollReport> = scrollers.iter().map(|(id, s)| (*id, s.offset, s.shown_now(), s.epoch)).collect();
+    fn report(&self, scrollers: &mut FxHashMap<u64, Scroller>, layers: &[Layer]) {
+        for layer in layers.iter().filter(|l| l.itself.is_some()) {
+            if let Some(scroller) = scrollers.get_mut(&layer.id) {
+                scroller.turn(layer.max);
+            }
+        }
+        let report: Vec<ScrollReport> = scrollers
+            .iter()
+            .filter_map(|(id, s)| match s.turned {
+                // (Nothing to say that isn't heard.)
+                Some(t) if t.by == t.heard => None,
+                Some(t) => Some((*id, t.by, t.edge, s.epoch)),
+                None => Some((*id, s.offset, s.shown_now(), s.epoch)),
+            })
+            .collect();
+        if report.is_empty() {
+            return;
+        }
         let id = self.id;
         self.scrolled.put(&self.link.looper, report, move |looper, report| crate::window::deliver(looper, id, WindowEvent::Scrolled(report)));
     }
@@ -968,6 +1533,14 @@ impl Stage {
             return;
         }
         self.answered.set(self.answered.get().max(commit.answered));
+        self.heard.set(self.heard.get().max(commit.answered));
+        if let Some(tap) = &mut *self.tap.borrow_mut() {
+            tap.commit(&commit);
+        }
+        if let Some(far) = &mut *self.far.borrow_mut() {
+            far.commit(commit);
+            return;
+        }
         let fresh_damage;
         {
             let mut showing = self.showing.borrow_mut();
@@ -992,6 +1565,13 @@ impl Stage {
                 if !had {
                     (scroller.offset, scroller.epoch) = layer.at;
                 }
+                if let Some(heard) = layer.itself {
+                    let before = scroller.offset;
+                    scroller.drawn_itself(layer, heard);
+                    told |= scroller.offset != before;
+                    continue;
+                }
+                scroller.turned = None;
                 let before = scroller.offset;
                 if layer.set {
                     (scroller.offset, scroller.epoch) = layer.at;
@@ -1004,7 +1584,7 @@ impl Stage {
                 showing.scrollers.retain(|id, _| commit.layers.iter().any(|l| l.id == *id));
             }
             if told {
-                self.report(&showing.scrollers);
+                self.report(&mut showing.scrollers, &commit.layers);
             }
             if showing.update_damage(&commit) {
                 self.with_window(|window| window.place_externals(&commit.externals));
@@ -1023,9 +1603,21 @@ impl Stage {
             if showing.commit.as_ref().is_none_or(|before| !Arc::ptr_eq(&before.motion, &commit.motion) || before.layers.len() != commit.layers.len()) {
                 *self.inside.borrow_mut() = None;
             }
+            if commit.afar {
+                showing.ahead(|s| {
+                    s.typist.drawn(commit.typing.as_ref(), commit.answered, Instant::now());
+                    s.answered(commit.answered);
+                });
+            }
             fresh_damage = showing.dirty || told;
             showing.work += commit.work;
             showing.commit = Some(commit);
+        }
+        // (What's under a still pointer may be something else now.)
+        if self.with_window(|window| window.pointer_in()).unwrap_or(false)
+            && let Some(at) = self.pointer.since(0)
+        {
+            self.shape(at);
         }
         // (The looper's answer to what it was sent, if it had got to
         // the last of it: else its next is, and what's kept back for
@@ -1034,6 +1626,53 @@ impl Stage {
             self.pace.holding.store(false, Ordering::SeqCst);
         }
         self.wake(fresh_damage);
+    }
+
+    /// The far end took a commit, and has room for another.
+    pub(crate) fn far_took(&self) {
+        if let Some(far) = &mut *self.far.borrow_mut() {
+            far.took();
+        }
+        if self.far_owed.take() {
+            self.far_frame();
+        }
+    }
+
+    /// A frame's time has passed since a commit went to the far end: what
+    /// the looper kept for the next is asked for, or as there's room.
+    pub(crate) fn far_frame(&self) {
+        if !self.far.borrow().as_ref().is_some_and(|far| far.has_room()) {
+            self.far_owed.set(true);
+            return;
+        }
+        self.pace.waiting.store(false, Ordering::SeqCst);
+        self.ask_looper();
+    }
+
+    /// What the window's stage on the other computer says, for the looper
+    /// here.
+    pub(crate) fn event_from_afar(&self, mut event: WindowEvent) {
+        match &mut event {
+            // (The host keeps its own time: `far_frame`.)
+            WindowEvent::FrameDue => return,
+            WindowEvent::Resized { size, scale } => {
+                let mut showing = self.showing.borrow_mut();
+                (showing.size, showing.scale) = (*size, *scale);
+            }
+            WindowEvent::Input(input, number, ..) => {
+                if let Some(far) = &*self.far.borrow() {
+                    *number = far.number(*number);
+                }
+                match input {
+                    PlatformInput::MouseMove(e) | PlatformInput::PointerArrived(e) => self.pointer.set(e.position, *number),
+                    PlatformInput::MouseDown(_) | PlatformInput::MouseUp(_) | PlatformInput::ScrollWheel(_) | PlatformInput::Pinch(_) => self.pace.targeted.store(*number, Ordering::Release),
+                    _ => {}
+                }
+                self.sent.set(*number);
+            }
+            _ => {}
+        }
+        self.link.send(event);
     }
 
     /// Asks whether the window has been seen since sight watch `watch`
@@ -1132,6 +1771,18 @@ impl Stage {
             showing.dirty = true;
             showing.damage.clear();
         }
+        // (What's shown ahead of a far looper's answer goes in time.)
+        if showing.commit.as_ref().is_some_and(|c| c.afar) {
+            let now = Instant::now();
+            let mut next = None;
+            showing.ahead(|s| next = s.typist.wait(now));
+            next = next.into_iter().chain(self.say_waiting(now)).min();
+            if let Some(next) = next
+                && let Some(window) = self.window.borrow().as_ref()
+            {
+                window.frame_after(next);
+            }
+        }
         let Some(commit) = &showing.commit else { return false };
         // A size the looper hasn't laid out for yet: its commit for it is
         // on its way, and draws then. (Unless it's taking too long.)
@@ -1177,7 +1828,14 @@ impl Stage {
                 add_damage(&mut showing.dirty, &mut showing.damage, rect);
             }
             if told {
-                self.report(&showing.scrollers);
+                self.report(&mut showing.scrollers, &commit.layers);
+            }
+        }
+        // A far window's knobs go with what they scroll.
+        let knobs = showing.knobs_now();
+        if knobs != showing.knobs {
+            for (_, rect) in std::mem::replace(&mut showing.knobs, knobs.clone()).into_iter().chain(knobs) {
+                add_damage(&mut showing.dirty, &mut showing.damage, rect);
             }
         }
         // The looper's answer to input just sent is on its way: what
@@ -1235,12 +1893,14 @@ impl Stage {
             let window = self.window.borrow();
             let Some(window) = window.as_ref() else { return false };
             let region = window.begin_frame(changed.as_deref());
+            let guessed = showing.guessed();
             let scene = &mut showing.scene;
             let Some((part, begun, assembled)) = region.present(
                 |part| {
                     let begun = started.elapsed();
                     scene.clear();
-                    assemble(commit, &showing.scrollers, scene, part.as_deref());
+                    assemble(commit, &showing.scrollers, scene, part.as_deref(), guessed.without(&showing.typist), &showing.held);
+                    assemble_ahead(&showing.typist, &guessed, showing.pressed.as_ref(), scene);
                     scene.finish();
                     let assembled = started.elapsed();
                     // The sight watches marked for what this frame shows: told
@@ -1355,6 +2015,36 @@ impl Drop for Stage {
 }
 
 impl Scroller {
+    /// What was scrolled here since last is added up.
+    fn turn(&mut self, max: Size<Pixels>) {
+        let Some(t) = &mut self.turned else { return };
+        let way = |at: Pixels, was: Pixels, max: Pixels, edge: &mut Pixels| {
+            if at != was {
+                *edge = px(if at < was && at <= -max { -1. } else if at > was && at >= px(0.) { 1. } else { 0. });
+            }
+            at - was
+        };
+        t.by.x += way(self.offset.x, t.at.x, max.width, &mut t.edge.x);
+        t.by.y += way(self.offset.y, t.at.y, max.height, &mut t.edge.y);
+        t.at = self.offset;
+    }
+
+    /// The looper drew what scrolls itself as at `layer.at`, having heard
+    /// of `heard` of the scrolling done here: there, and the rest after it.
+    fn drawn_itself(&mut self, layer: &Layer, heard: Point<Pixels>) {
+        match self.turned {
+            Some(t) => {
+                let left = point(t.by.x - heard.x, t.by.y - heard.y);
+                self.offset = crate::scroll::turned(layer.at.0, left, t.edge, layer.max);
+                self.turned = Some(Turned { at: self.offset, heard, ..t });
+            }
+            None => {
+                self.offset = layer.at.0;
+                self.turned = Some(Turned { by: heard, at: self.offset, heard, ..Default::default() });
+            }
+        }
+    }
+
     /// Where its content shows now.
     fn shown_now(&self) -> Point<Pixels> {
         self.elastic.clone().offset(self.offset).0
@@ -1401,14 +2091,21 @@ fn layer_places_into(layers: &[Layer], scrollers: &FxHashMap<u64, Scroller>, sca
 /// what shows in `parts` (each drawn under a scissor of its own): a
 /// drawing in none is left out, and one in some is cut to those (a text
 /// area typed in gives the frame its line, not all its glyphs).
-fn assemble(commit: &Commit, scrollers: &FxHashMap<u64, Scroller>, scene: &mut Scene, parts: Option<&[Bounds<ScaledPixels>]>) {
+/// `without`: a drawing, and what of the window it's left out of. `held`:
+/// controls drawn as they will look.
+fn assemble(commit: &Commit, scrollers: &FxHashMap<u64, Scroller>, scene: &mut Scene, parts: Option<&[Bounds<ScaledPixels>]>, without: Option<(&Arc<Recording>, Bounds<ScaledPixels>)>, held: &[Held]) {
     let places = layer_places(&commit.layers, scrollers, commit.scale);
-    for item in &commit.items {
+    for (i, item) in commit.items.iter().enumerate() {
+        let looks = if held.is_empty() { None } else { commit.looks.iter().find(|l| l.item as usize == i) };
+        let list = looks.and_then(|l| held.iter().find(|h| h.id == l.id).map(|h| &l.each[h.look as usize])).unwrap_or(&item.list);
         let (shift, layer_clip) = places.get(item.layer as usize).copied().unwrap_or(places[0]);
-        let by = item.by + shift;
+        let mut by = item.by + shift;
+        if let Some(knob) = commit.knobs.iter().find(|k| k.item as usize == i) {
+            by += knob.moved(commit, scrollers);
+        }
         let mut clip = Bounds { origin: item.clip.origin + shift, size: item.clip.size }.intersect(&layer_clip);
         if let Some(parts) = parts {
-            let reach = Bounds { origin: item.list.bounds.origin + by, size: item.list.bounds.size }.intersect(&clip);
+            let reach = Bounds { origin: list.bounds.origin + by, size: list.bounds.size }.intersect(&clip);
             match parts.iter().filter(|p| !reach.intersect(p).is_empty()).copied().reduce(|a, b| a.union(&b)) {
                 Some(hit) => clip = clip.intersect(&hit),
                 None => continue,
@@ -1417,11 +2114,91 @@ fn assemble(commit: &Commit, scrollers: &FxHashMap<u64, Scroller>, scene: &mut S
         if clip.is_empty() {
             continue;
         }
-        let reach = Bounds { origin: item.list.bounds.origin + by, size: item.list.bounds.size };
+        let reach = Bounds { origin: list.bounds.origin + by, size: list.bounds.size };
         if reach.intersect(&clip).is_empty() {
             continue;
         }
-        scene.append(&item.list.scene, by, &clip);
+        if let Some((_, hole)) = without.filter(|(list, _)| Arc::ptr_eq(list, &item.list)) {
+            for part in around(clip, hole) {
+                scene.append(&item.list.scene, by, &part);
+            }
+            continue;
+        }
+        scene.append(&list.scene, by, &clip);
+    }
+}
+
+/// `all` but for `hole`: above and below it, and either side.
+fn around(all: Bounds<ScaledPixels>, hole: Bounds<ScaledPixels>) -> impl Iterator<Item = Bounds<ScaledPixels>> {
+    let hole = hole.intersect(&all);
+    let parts = if hole.is_empty() {
+        [all, Bounds::default(), Bounds::default(), Bounds::default()]
+    } else {
+        let (a, b, c, d) = (all.origin, all.bottom_right(), hole.origin, hole.bottom_right());
+        [
+            Bounds::from_corners(a, point(b.x, c.y)),
+            Bounds::from_corners(point(a.x, d.y), b),
+            Bounds::from_corners(point(a.x, c.y), point(c.x, d.y)),
+            Bounds::from_corners(point(d.x, c.y), point(b.x, d.y)),
+        ]
+    };
+    parts.into_iter().filter(|p| !p.is_empty())
+}
+
+/// Puts what's shown ahead of a far looper's answer over the rest.
+fn assemble_ahead(typist: &Typist, guessed: &Guessed, pressed: Option<&Pressed>, scene: &mut Scene) {
+    if let Some(line) = typist.sheet() {
+        for (piece, at, clip) in &guessed.pieces {
+            let shows = at.intersect(clip);
+            match piece {
+                Piece::Cell(from) => scene.append(&line.sheet.scene, point(at.origin.x - ScaledPixels((line.cell.width.0 * (from * 2) as f32).round()), at.origin.y), &shows),
+                Piece::Ground(color) => {
+                    scene.insert_primitive(crate::Quad { bounds: *at, content_mask: crate::ContentMask { bounds: shows }, background: (*color).into(), ..Default::default() });
+                }
+                Piece::Without => {}
+                Piece::Rest(along) => {
+                    if let Some(text) = &line.text {
+                        scene.append(&text.drawing.scene, text.moved + guessed.shift + point(ScaledPixels(*along), ScaledPixels(0.)), &shows);
+                    }
+                }
+            }
+        }
+    }
+    if let Some(p) = pressed {
+        // (Mid grey: darker on light, lighter on dark.)
+        scene.insert_primitive(crate::Quad {
+            bounds: p.rect,
+            content_mask: crate::ContentMask { bounds: p.rect },
+            background: crate::hsla(0., 0., 0.5, p.strength).into(),
+            ..Default::default()
+        });
+    }
+}
+
+/// What's guessed of typing: each piece, where it shows and what clips it;
+/// and how far the layer it's in is scrolled.
+#[derive(Default)]
+struct Guessed {
+    pieces: Vec<(Piece, Bounds<ScaledPixels>, Bounds<ScaledPixels>)>,
+    shift: Point<ScaledPixels>,
+}
+
+impl Guessed {
+    /// The drawing the line typed on is in, and what of it isn't to show.
+    fn without<'a>(&self, typist: &'a Typist) -> Option<(&'a Arc<Recording>, Bounds<ScaledPixels>)> {
+        let (_, at, clip) = self.pieces.iter().find(|(piece, ..)| *piece == Piece::Without)?;
+        Some((&typist.sheet()?.text.as_ref()?.drawing, at.intersect(clip)))
+    }
+}
+
+/// What a key does to the line typed on, as far as that can be told.
+fn typed_by(key: &crate::Keystroke) -> Typed {
+    let m = &key.modifiers;
+    let plain = !(m.control || m.alt || m.platform || m.function);
+    match key.key_char.as_deref().map(str::as_bytes) {
+        Some([b @ b' '..0x7f]) if plain => Typed::Letter(*b),
+        _ if plain && key.key == "backspace" => Typed::Backspace,
+        _ => Typed::Other,
     }
 }
 
@@ -1542,6 +2319,43 @@ mod tests {
         Bounds { origin: point(ScaledPixels(x), ScaledPixels(y)), size: size(ScaledPixels(w), ScaledPixels(h)) }
     }
 
+    /// A drawing that scrolls itself on another computer (a terminal's
+    /// scrollback, 1000 points of it), scrolled here while that computer
+    /// moves it too.
+    #[test]
+    fn scrolling_here_outlives_what_a_far_looper_draws_meanwhile() {
+        let drawn = |at: f32, max: f32, heard: f32| Layer {
+            id: 1,
+            parent: 0,
+            viewport: rect(0.0, 0.0, 100.0, 100.0),
+            max: size(px(0.0), px(max)),
+            view: size(px(100.0), px(100.0)),
+            axes: (false, true),
+            at: (point(px(0.0), px(at)), 0),
+            set: false,
+            itself: Some(point(px(0.0), px(heard))),
+        };
+        let mut s = Scroller::default();
+        let draw = |s: &mut Scroller, layer: Layer| s.drawn_itself(&layer, layer.itself.unwrap_or_default());
+        // At its end, scrolled back 60; three lines more come before that
+        // is heard of, and then the answer to it.
+        draw(&mut s, drawn(-1000.0, 1000.0, 0.0));
+        s.offset.y = px(-940.0);
+        s.turn(size(px(0.0), px(1000.0)));
+        draw(&mut s, drawn(-1030.0, 1030.0, 0.0));
+        assert_eq!(s.offset.y, px(-970.0));
+        draw(&mut s, drawn(-970.0, 1030.0, 60.0));
+        assert_eq!(s.offset.y, px(-970.0));
+        // Back to its end: that end, though more has come since.
+        s.offset.y = px(-1030.0);
+        s.turn(size(px(0.0), px(1030.0)));
+        draw(&mut s, drawn(-970.0, 1090.0, 60.0));
+        assert_eq!(s.offset.y, px(-1090.0));
+        // All heard: wherever its looper puts it.
+        draw(&mut s, drawn(-200.0, 1090.0, 0.0));
+        assert_eq!(s.offset.y, px(-200.0));
+    }
+
     /// A small drawing: a card's face and its shadow, the face `shade`.
     fn card(at: Bounds<ScaledPixels>, shade: f32) -> Arc<Recording> {
         let everywhere = ContentMask { bounds: rect(-1e4, -1e4, 2e4, 2e4) };
@@ -1571,6 +2385,10 @@ mod tests {
             noted: Vec::new(),
             answered: 0,
             marks: Vec::new(),
+            typing: None,
+            knobs: Vec::new(),
+            looks: Vec::new(),
+            afar: false,
         }
     }
 
@@ -1681,7 +2499,7 @@ mod tests {
     /// of the whole commit.
     fn draw(commit: &Commit, parts: Option<&[Bounds<ScaledPixels>]>, pixels: &mut [[u32; 4]], width: usize) {
         let mut scene = Scene::recording();
-        assemble(commit, &FxHashMap::default(), &mut scene, parts);
+        assemble(commit, &FxHashMap::default(), &mut scene, parts, None, &[]);
         let inside = |r: &Bounds<ScaledPixels>, x: f32, y: f32| x >= r.left().0 && x < r.right().0 && y >= r.top().0 && y < r.bottom().0;
         let whole = |r: &Bounds<ScaledPixels>| Bounds::from_corners(point(ScaledPixels(r.left().0.floor()), ScaledPixels(r.top().0.floor())), point(ScaledPixels(r.right().0.ceil()), ScaledPixels(r.bottom().0.ceil())));
         let parts: Option<Vec<Bounds<ScaledPixels>>> = parts.map(|p| p.iter().map(whole).collect());

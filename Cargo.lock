@@ -8466,6 +8466,7 @@ dependencies = [
  "olo-emoji",
  "olo-interface-macros",
  "olo-protocol",
+ "olo-remote-clip",
  "olo-sync",
  "olo-theme",
  "olo-xdg",
@@ -8504,6 +8505,7 @@ dependencies = [
  "wayland-scanner",
  "winit",
  "xkbcommon 0.8.0",
+ "zstd 0.14.3",
 ]
 
 [[package]]
@@ -9204,6 +9206,41 @@ dependencies = [
  "tempfile",
  "ureq",
  "zstd 0.14.3",
+]
+
+[[package]]
+name = "olo-remote"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "calloop 0.14.5",
+ "calloop-wayland-source 0.4.1",
+ "cosmic-text",
+ "image",
+ "libc",
+ "memmap2",
+ "olo-interface",
+ "olo-kit",
+ "olo-remote-clip",
+ "olo-xdg",
+ "rustix 1.1.5",
+ "serde",
+ "serde_json",
+ "smithay",
+ "wayland-client",
+ "wayland-protocols 0.32.13",
+ "xkbcommon 0.8.0",
+ "zstd 0.13.4",
+]
+
+[[package]]
+name = "olo-remote-clip"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "serde",
+ "wayland-client",
+ "wayland-protocols 0.32.13",
 ]
 
 [[package]]

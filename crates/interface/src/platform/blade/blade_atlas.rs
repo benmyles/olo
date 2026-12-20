@@ -30,6 +30,20 @@ struct BladeAtlasState {
 #[cfg(gles)]
 unsafe impl Send for BladeAtlasState {}
 
+/// (Kept from window to window, it goes as the program ends, after them:
+/// each waited for the GPU as it closed.)
+impl Drop for BladeAtlasState {
+    fn drop(&mut self) {
+        let BladeAtlasStorage { monochrome_textures, subpixel_textures, polychrome_textures, deep_textures } = &mut self.storage;
+        for list in [monochrome_textures, subpixel_textures, polychrome_textures, deep_textures] {
+            for mut texture in list.textures.drain(..).flatten() {
+                texture.destroy(&self.gpu);
+            }
+        }
+        self.upload_belt.destroy(&self.gpu);
+    }
+}
+
 pub struct BladeTextureInfo {
     pub raw_view: gpu::TextureView,
 }

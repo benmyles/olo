@@ -654,6 +654,8 @@ pub struct Panes {
     /// Whether there was a selection when the screens were last said:
     /// the window's menus are said again when that changes.
     selection: bool,
+    /// Each shell's scrollback, for another computer's screen to scroll.
+    scrolls: HashMap<u64, olo_kit::ScrollHandle>,
 }
 
 impl View for Panes {
@@ -661,7 +663,7 @@ impl View for Panes {
 
     fn body(&mut self, cx: &mut olo_kit::Cx<Panes>) -> Element {
         let mut t = terminal();
-        let screens = t.render_panes(self.id, self.focused, self.dropping, cx);
+        let screens = t.render_panes(self.id, self.focused, self.dropping, &mut self.scrolls, cx);
         // Where an input method's window goes: the cursor's cell, as it
         // moves with what's typed (told when it's another).
         let at = if self.focused { t.cursor_bounds(self.id) } else { None };
@@ -1202,7 +1204,7 @@ impl Terminal {
                 });
                 p
             }
-            None => sh.panes.insert(cx.new_view(|_| Panes { id, focused, dropping: false, ime: None, selection: false })),
+            None => sh.panes.insert(cx.new_view(|_| Panes { id, focused, dropping: false, ime: None, selection: false, scrolls: HashMap::new() })),
         };
         let mut root = div()
             .size_full()
@@ -1304,7 +1306,7 @@ impl Terminal {
     /// when they're tiled, its scrollback's bar and Auto Approve's
     /// countdown; the pointer on each goes to Terminal with which shell
     /// it's over.
-    pub(crate) fn render_panes(&mut self, id: WindowId, focused: bool, dropping: bool, cx: &mut olo_kit::Cx<Panes>) -> Element {
+    pub(crate) fn render_panes(&mut self, id: WindowId, focused: bool, dropping: bool, scrolls: &mut HashMap<u64, olo_kit::ScrollHandle>, cx: &mut olo_kit::Cx<Panes>) -> Element {
         // The desktop's look, when it's another: here too, not only in
         // the window's render (`render_term`), which may come after this
         // view's in the same refresh: the screens kept the look before
@@ -1354,24 +1356,54 @@ impl Terminal {
             let dim = (several && !active).then(|| view::screen_colors(&tab.session, &scheme).0);
             let preedit = preedit.clone().filter(|_| active);
             let dropping = dropping && active;
-            let el = canvas(move |g, _| {
-                if let Some((title, icon, group)) = &head {
-                    pane_head(g, pane, pane_head_height(side), title, icon, active, group.clone());
+            let afar = view::scrolls_afar(&tab.session);
+            let scroll = scrolls.entry(shell).or_default().clone();
+            // Its head apart from its screen, which may scroll.
+            root = root.children(head.map(|(title, icon, group)| {
+                canvas(move |g, _| {
+                    pane_head(g, pane, pane_head_height(side), &title, &icon, active, group.clone());
                     // Panes after the first are where dividing the
                     // window puts them: level with the strip's tabs
                     // only by chance.
                     olo_kit::review::own_grid(g, pane);
-                }
+                })
+                .absolute()
+                .inset_0()
+            }));
+            // (Behind what scrolls, its edge.)
+            let edge = afar.then(|| view::screen_colors(&tab.session, &scheme).0);
+            root = root.children(edge.map(|back| {
+                canvas(move |g, _| {
+                    g.paint_quad(fill(screen, back));
+                    if dim.is_some() {
+                        g.paint_quad(fill(screen, back.opacity(0.3)));
+                    }
+                })
+                .absolute()
+                .inset_0()
+            }));
+            let drawn_by = scroll.clone();
+            let el = canvas(move |g, _| {
                 // Its lines are a cell apart, not on the window's grid.
                 olo_kit::review::own_grid(g, screen);
-                let paint = view::Paint { source: &source, scheme: &scheme, metrics, font: &font, focused: focused && active, hover: hover.as_ref(), preedit: preedit.as_deref() };
+                let paint = view::Paint { source: &source, scheme: &scheme, metrics, font: &font, focused: focused && active, hover: hover.as_ref(), preedit: preedit.as_deref(), scroll: afar.then_some(&drawn_by) };
+                let reach = view::reach(screen, afar);
                 let cache = pane_cache.lock().unwrap_or_else(|e| e.into_inner());
-                let link = g.with_content_mask(Some(olo_kit::ContentMask { bounds: screen }), |g| view::paint(g, screen, paint, &cache));
+                let link = g.with_content_mask(Some(olo_kit::ContentMask { bounds: reach }), |g| view::paint(g, screen, paint, &cache));
                 drop(cache);
                 if let Some(back) = dim {
                     // The panes not typed into, dimmed a little.
-                    g.paint_quad(fill(screen, back.opacity(0.3)));
+                    g.paint_quad(fill(reach, back.opacity(0.3)));
                 }
+                g.set_cursor_style(if link { CursorStyle::PointingHand } else { CursorStyle::IBeam }, screen);
+            })
+            .absolute()
+            .inset_0()
+            .on_scroll_of(&scroll, {
+                let scroll = scroll.clone();
+                on(move |t: &mut Terminal, at: &Point<Pixels>, _| t.turned(id, shell, f32::from(at.y), &scroll))
+            });
+            let over = canvas(move |g, _| {
                 if dropping {
                     // Files dropped on it are typed as their paths,
                     // text as if pasted.
@@ -1379,15 +1411,17 @@ impl Terminal {
                     let inside = style::inset(g, screen, 1.0);
                     g.paint_quad(outline(inside, style::c(p.keyboard_navigation), olo_kit::BorderStyle::Solid).border_widths(px(2.0)));
                 }
-                g.set_cursor_style(if link { CursorStyle::PointingHand } else { CursorStyle::IBeam }, screen);
             })
             .absolute()
             .inset_0();
-            root = root.child(el);
+            root = root.child(el).children(dropping.then_some(over));
             // The pointer on the screen: presses and the wheel over it;
             // moves and releases wherever in the window (a selection
             // dragged past its edge, a button let go outside).
-            root = root.child(
+            let wheel = |d: Element| {
+                if afar { d } else { d.on_scroll_wheel(on(move |t, e: &ScrollWheelEvent, w| t.pane_event(id, shell, screen, PaneEvent::Wheel(e.clone()), w))) }
+            };
+            root = root.child(wheel(
                 div()
                     .absolute()
                     .left(screen.left())
@@ -1399,9 +1433,8 @@ impl Terminal {
                     // and the moves its program asks to be told of.)
                     .hears_motion()
                     .on_drag_move(on(move |t, e: &MouseMoveEvent, w| t.pane_event(id, shell, screen, PaneEvent::Move(e.clone()), w)))
-                    .on_window_mouse_up(on(move |t, e: &MouseUpEvent, w| t.pane_event(id, shell, screen, PaneEvent::Up(e.clone()), w)))
-                    .on_scroll_wheel(on(move |t, e: &ScrollWheelEvent, w| t.pane_event(id, shell, screen, PaneEvent::Wheel(e.clone()), w))),
-            );
+                    .on_window_mouse_up(on(move |t, e: &MouseUpEvent, w| t.pane_event(id, shell, screen, PaneEvent::Up(e.clone()), w))),
+            ));
             // Its scrollback: a slim bar over the screen's right edge, there
             // when the pointer comes near or it scrolls; its thumb drags the
             // view, a click in its track pages (Ben, 2026-11-03).
@@ -1414,7 +1447,7 @@ impl Terminal {
             };
             let term = tab.session.term.clone();
             let shared = tab.session.shared.clone();
-            let bar = widgets::SlimScrollBar::new(SharedString::from(format!("terminal-scroll-{shell}")), top, shown, total).on_scroll(move |to: &f32, _| {
+            let bar = widgets::SlimScrollBar::new(SharedString::from(format!("terminal-scroll-{shell}")), top, shown, total).of(&scroll).on_scroll(move |to: &f32, _| {
                 use alacritty_terminal::grid::{Dimensions as _, Scroll};
                 let mut t = term.lock();
                 let history = t.grid().history_size();
@@ -1646,6 +1679,17 @@ impl Terminal {
                 .item(olo_kit_base::tracker::LABEL, olo_kit_base::tracker::COMMAND);
             self.popup(id, menu, pos, w);
         }
+    }
+
+    /// Shell `shell`'s scrollback was scrolled to `at` on another
+    /// computer's screen.
+    fn turned(&mut self, id: WindowId, shell: u64, at: f32, scroll: &olo_kit::ScrollHandle) {
+        let Some(m) = self.metrics else { return };
+        let Some(Win::Term(t)) = self.windows.get(&id) else { return };
+        let Some(i) = t.position(shell) else { return };
+        let tab = &t.tabs[i];
+        tab.pane.lock().unwrap_or_else(|e| e.into_inner()).turned(&tab.session, &m, at, scroll);
+        Cx.redraw_screens(id);
     }
 
     /// Opens `menu` at `pos` in window `id`; what's chosen is a command.

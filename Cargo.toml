@@ -39,6 +39,7 @@ olo-net = { path = "crates/net" }
 olo-pqc = { path = "crates/pqc" }
 olo-host-setup = { path = "crates/host-setup" }
 olo-release = { path = "crates/release" }
+olo-remote-clip = { path = "crates/remote-clip" }
 olo-pacman = { path = "crates/pacman" }
 olo-mail = { path = "crates/mail" }
 olo-google = { path = "crates/google" }

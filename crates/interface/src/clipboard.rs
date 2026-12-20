@@ -32,10 +32,11 @@ static OFFER: RwLock<Offer> = RwLock::new(Offer { types: Vec::new(), own: None }
 pub(crate) fn refresh(on: &OnDisplay) {
     let (types, own) = match on.client.wayland() {
         Some(client) => (client.clipboard_types(), client.own_clipboard()),
-        // (No display: this program's own copy is all there is.)
+        // (No display: this program's own copy is all there is, or what the
+        // desktop its windows show on said it has.)
         None => {
-            let own = OFFER.read().unwrap_or_else(|e| e.into_inner()).own.clone();
-            (own.as_ref().map(|item| item.mime_types(&TEXT_TYPES)).unwrap_or_default(), own)
+            let offer = OFFER.read().unwrap_or_else(|e| e.into_inner());
+            (offer.own.as_ref().map(|item| item.mime_types(&TEXT_TYPES)).unwrap_or_else(|| offer.types.clone()), offer.own.clone())
         }
     };
     *OFFER.write().unwrap_or_else(|e| e.into_inner()) = Offer { types, own };
@@ -46,18 +47,76 @@ pub fn write(item: ClipboardItem) {
     display().post(move |on| {
         match on.client.wayland() {
             Some(client) => client.write_to_clipboard(item),
-            None => OFFER.write().unwrap_or_else(|e| e.into_inner()).own = Some(item),
+            None => {
+                if let Some(host) = crate::remote::host() {
+                    host.copied(&item.mime_types(&TEXT_TYPES));
+                }
+                OFFER.write().unwrap_or_else(|e| e.into_inner()).own = Some(item);
+            }
         }
         refresh(on);
     });
+}
+
+/// The desktop this program's windows show on, on another computer, has
+/// something else on its clipboard: of these types.
+pub(crate) fn holds_afar(types: Vec<String>) {
+    display().post(move |_| {
+        let mut offer = OFFER.write().unwrap_or_else(|e| e.into_inner());
+        // (Nothing there any more: this program's own copy is still its own.)
+        if types.is_empty() && offer.own.is_some() {
+            return;
+        }
+        *offer = Offer { types, own: None };
+        drop(offer);
+        display().tell(crate::display::DisplayEvent::ClipboardChanged);
+    });
+}
+
+/// This program's own copy, as `mime`.
+pub(crate) fn copied_as(mime: &str) -> Option<Vec<u8>> {
+    OFFER.read().unwrap_or_else(|e| e.into_inner()).own.as_ref()?.bytes_for(mime)
+}
+
+/// What's on the clipboard as `mime`, asked for now: this program's own
+/// copy, else the desktop's, here or where its windows show.
+fn receive(on: &OnDisplay, mime: &str, most: usize) -> Option<ClipboardReceipt> {
+    if let Some(client) = on.client.wayland() {
+        return client.receive_clipboard(mime, most);
+    }
+    let offer = OFFER.read().unwrap_or_else(|e| e.into_inner());
+    match (&offer.own, crate::remote::host()) {
+        (Some(own), _) => Some(ClipboardReceipt::Ready(own.bytes_for_at_most(mime, most))),
+        (None, Some(host)) if offer.types.iter().any(|t| t == mime) => Some(ClipboardReceipt::Read(Box::new(host.paste(mime, most)))),
+        _ => None,
+    }
+}
+
+/// The types it's offered as, and this program's own copy, if that's it.
+fn offered(on: &OnDisplay) -> (Vec<String>, Option<ClipboardItem>) {
+    match on.client.wayland() {
+        Some(client) => (client.clipboard_types(), client.own_clipboard()),
+        None => {
+            let offer = OFFER.read().unwrap_or_else(|e| e.into_inner());
+            (offer.types.clone(), offer.own.clone())
+        }
+    }
 }
 
 /// Takes `item` off the clipboard if it's still there and this
 /// program's (nothing else copied since).
 pub fn withdraw(item: ClipboardItem) {
     display().post(move |on| {
-        if let Some(client) = on.client.wayland() {
-            client.withdraw_clipboard(&item);
+        match (on.client.wayland(), crate::remote::host()) {
+            (Some(client), _) => client.withdraw_clipboard(&item),
+            (None, Some(host)) => {
+                let mut offer = OFFER.write().unwrap_or_else(|e| e.into_inner());
+                if offer.own.as_ref() == Some(&item) {
+                    *offer = Offer::default();
+                    host.copied(&[]);
+                }
+            }
+            _ => {}
         }
         refresh(on);
     });
@@ -143,28 +202,24 @@ const FILE_LIST_MOST: usize = 64 << 10;
 /// [`paste_item`], and with `picture` [`paste_with_picture`].
 fn read_item(picture: bool, then: impl FnOnce(Option<ClipboardItem>) + Send + 'static) {
     display().post(move |on| {
-        let Some(client) = on.client.wayland() else {
-            then(OFFER.read().unwrap_or_else(|e| e.into_inner()).own.clone());
-            return;
-        };
-        if let Some(own) = client.own_clipboard() {
+        let (types, own) = offered(on);
+        if let Some(own) = own {
             then(Some(own));
             return;
         }
-        let types = client.clipboard_types();
-        let offered = |mime: &str| types.iter().any(|t| t == mime);
-        let text = TEXT_TYPES.into_iter().find(|t| offered(t));
-        let files = (picture && offered(FILE_LIST)).then_some(FILE_LIST);
-        let image = if picture { PICTURE_TYPES.into_iter().find(|t| offered(t)) } else { <ImageFormat as strum::IntoEnumIterator>::iter().map(ImageFormat::mime_type).find(|t| offered(t)) };
+        let has = |mime: &str| types.iter().any(|t| t == mime);
+        let text = TEXT_TYPES.into_iter().find(|t| has(t));
+        let files = (picture && has(FILE_LIST)).then_some(FILE_LIST);
+        let image = if picture { PICTURE_TYPES.into_iter().find(|t| has(t)) } else { <ImageFormat as strum::IntoEnumIterator>::iter().map(ImageFormat::mime_type).find(|t| has(t)) };
         // (The picture only where it could be the one pasted: with a file
         // list, or with no text. All asked for now, from this one offer,
         // in the order they're read, so a program that writes each in
         // turn is never left waiting on one that isn't read yet.)
         let image = image.filter(|_| files.is_some() || text.is_none());
-        let files = files.and_then(|t| client.receive_clipboard(t, FILE_LIST_MOST));
-        let text = text.and_then(|t| client.receive_clipboard(t, usize::MAX));
+        let files = files.and_then(|t| receive(on, t, FILE_LIST_MOST));
+        let text = text.and_then(|t| receive(on, t, usize::MAX));
         let most = if picture { OFFERED_MOST } else { usize::MAX };
-        let image = image.and_then(|t| Some((t, client.receive_clipboard(t, most)?)));
+        let image = image.and_then(|t| Some((t, receive(on, t, most)?)));
         if image.is_none() && files.is_none() && text.is_none() {
             then(None);
             return;
@@ -245,17 +300,13 @@ fn read_picture_file(path: &std::path::Path, mime: &str) -> Option<ClipboardEntr
 /// if it has none of them.
 pub fn paste_as(wanted: Vec<String>, then: impl FnOnce(Option<(String, Vec<u8>)>) + Send + 'static) {
     display().post(move |on| {
-        let Some(client) = on.client.wayland() else {
-            then(None);
-            return;
-        };
-        let types = client.clipboard_types();
+        let (types, _) = offered(on);
         let found = wanted.iter().find_map(|w| types.iter().find(|t| if w.ends_with('/') { t.starts_with(w.as_str()) } else { *t == w }));
         let Some(mime) = found.cloned() else {
             then(None);
             return;
         };
-        match client.receive_clipboard(&mime, usize::MAX) {
+        match receive(on, &mime, usize::MAX) {
             None => then(None),
             Some(ClipboardReceipt::Ready(bytes)) => then(bytes.ok().map(|bytes| (mime, bytes))),
             Some(ClipboardReceipt::Read(read)) => olo_app::pool::run(move || then(read().ok().map(|bytes| (mime, bytes)))).detach(),
@@ -297,25 +348,13 @@ type Receipts<M> = Vec<(M, Option<ClipboardReceipt>)>;
 
 fn paste_receipts<M: AsRef<str> + Send + 'static>(choose: impl FnOnce(&[String]) -> Vec<(M, usize)> + Send + 'static, then: impl FnOnce(Receipts<M>) + Send + 'static) {
     display().post(move |on| {
-        let receipts = match on.client.wayland() {
-            Some(client) => choose(&client.clipboard_types())
-                .into_iter()
-                .map(|(mime, limit)| {
-                    let receipt = client.receive_clipboard(mime.as_ref(), limit);
-                    (mime, receipt)
-                })
-                .collect(),
-            None => {
-                let offer = OFFER.read().unwrap_or_else(|e| e.into_inner());
-                choose(&offer.types)
-                    .into_iter()
-                    .map(|(mime, limit)| {
-                        let receipt = offer.own.as_ref().map(|item| ClipboardReceipt::Ready(item.bytes_for_at_most(mime.as_ref(), limit)));
-                        (mime, receipt)
-                    })
-                    .collect()
-            }
-        };
+        let receipts = choose(&offered(on).0)
+            .into_iter()
+            .map(|(mime, limit)| {
+                let receipt = receive(on, mime.as_ref(), limit);
+                (mime, receipt)
+            })
+            .collect();
         olo_app::pool::run(move || then(receipts)).detach();
     });
 }

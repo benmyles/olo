@@ -13,6 +13,8 @@ use std::{
     sync::Arc,
 };
 
+pub(crate) mod wire;
+
 #[allow(non_camel_case_types, unused)]
 pub(crate) type PathVertex_ScaledPixels = PathVertex<ScaledPixels>;
 

@@ -114,6 +114,9 @@ pub(crate) struct Node {
     /// content), and over it (its border), where it was when it did.
     pub(crate) behind: Option<Arc<Recording>>,
     pub(crate) over: Option<Arc<Recording>>,
+    /// How it looks at rest, pointed at, pressed and clicked, for a window
+    /// that shows on another computer (`crate::stage::Looks`).
+    pub(crate) looks: Option<[Arc<Recording>; 4]>,
     pub(crate) painted_at: Point<Pixels>,
     pub(crate) notes: Option<Box<Notes>>,
     /// It's to be drawn again.
@@ -126,7 +129,7 @@ pub(crate) struct Node {
 impl Node {
     pub(crate) fn state(&self) -> ControlState {
         let enabled = !self.inter.as_ref().is_some_and(|i| i.disabled);
-        ControlState { hovered: self.hovered && enabled, pressed: self.pressed && self.hovered && enabled, enabled, focused: self.focused }
+        ControlState { hovered: self.hovered && enabled, pressed: self.pressed && self.hovered && enabled, enabled, focused: self.focused, clicked: false }
     }
 
     /// Its style, from what `body` gave it and how the pointer and
@@ -252,6 +255,7 @@ impl WindowCore {
             notes: None,
             paint_dirty: false,
             slots: [u32::MAX; 2],
+            looks: None,
         });
         if measured {
             self.layout.set_measured(layout, Some(id));
@@ -325,6 +329,7 @@ impl WindowCore {
             notes: None,
             paint_dirty: false,
             slots: [u32::MAX; 2],
+            looks: None,
         });
         if let Some(slot) = self.views.get_mut(view) {
             slot.root = Some(root);
@@ -820,6 +825,41 @@ impl WindowCore {
             });
         }
         node.behind = keep(scene, recycled);
+        let looks = match (&node.kind, &node.behind) {
+            (NodeKind::Canvas(spec), Some(behind)) if crate::remote::host().is_some() && node.inter.as_ref().is_some_and(|i| i.paints_by_state && i.answers_press()) => {
+                let view = views.get(node.owner).and_then(|v| v.view.as_ref());
+                let before = node.looks.take();
+                let rest = ControlState { hovered: false, pressed: false, ..state };
+                let hovered = ControlState { hovered: true, ..rest };
+                let each = [rest, hovered, ControlState { pressed: true, ..hovered }, ControlState { clicked: true, ..hovered }];
+                let mut look = |i: usize| {
+                    if each[i] == state {
+                        return Some(behind.clone());
+                    }
+                    let mut scene = crate::Scene::recording();
+                    // (What it notes and keeps is the one that shows's.)
+                    let (mut notes, mut kept) = (Notes::default(), None);
+                    let mut p = Painter::new(gfx, &mut scene, &mut notes, &mut kept, visible, opacity, text_styles.clone());
+                    p.shift = shift;
+                    p.moment = moment;
+                    p.with_element_opacity(own_opacity, |p| {
+                        node.style.paint_behind(bounds, p);
+                        (spec.paint)(view?.as_any(), p, bounds, each[i]);
+                        Some(())
+                    })?;
+                    let drawn = keep(scene, recycled)?;
+                    // (As it was, it isn't sent again.)
+                    let same = |old: &&Arc<Recording>| {
+                        let mut differ = Vec::new();
+                        old.bounds == drawn.bounds && drawn.scene.changed_since(&old.scene, &mut differ) && differ.is_empty()
+                    };
+                    Some(before.as_ref().map(|b| &b[i]).into_iter().chain([behind]).find(same).cloned().unwrap_or(drawn))
+                };
+                (|| Some([look(0)?, look(1)?, look(2)?, look(3)?]))()
+            }
+            _ => None,
+        };
+        node.looks = looks;
         // Over it: its border.
         let last_over = node.over.take();
         if node.style.paints_over() {
@@ -846,11 +886,14 @@ impl WindowCore {
                 self.by_visible.push(id);
             }
         }
+        if node.looks.is_some() && !self.with_looks.contains(&id) {
+            self.with_looks.push(id);
+        }
         let again = notes.again.take();
         if !notes.externals.is_empty() && !self.with_externals.contains(&id) {
             self.with_externals.push(id);
         }
-        if notes.scrolled.is_some() && !self.with_scrolls.contains(&id) {
+        if (notes.scrolled.is_some() || notes.typing.is_some() || notes.knob.is_some()) && !self.with_scrolls.contains(&id) {
             self.with_scrolls.push(id);
         }
         // Where it says the pointer's shape changes, or text is cut, is
@@ -872,6 +915,10 @@ impl WindowCore {
         if node.notes.as_deref().map_or(!notes.cursors.is_empty(), |old| old.cursors != notes.cursors) {
             self.hover_stale = true;
         }
+        // (What scrolls itself on another computer's screen is in a layer
+        // of its own there: found again when it has one, or where.)
+        let view = |notes: Option<&Notes>| notes.and_then(|n| n.itself.as_ref()).map(|i| (i.scroll.id(), i.view));
+        let moved_marks = moved_marks || view(node.notes.as_deref()) != view(Some(&notes));
         node.notes = (!notes.is_empty()).then(|| Box::new(notes));
         if moved_marks {
             self.items_stale = true;
@@ -901,7 +948,7 @@ impl WindowCore {
     /// What can be seen of a node, where it's drawn: the window, within
     /// everything that clips it. Inside something that scrolls, that's
     /// its view, wherever it's scrolled to, taken to the bands of a
-    /// grid with one to spare each way: what draws only what can be
+    /// grid with some to spare each way ([`spare_bands`]): what draws only what can be
     /// seen draws again once in a while as it scrolls, not every frame.
     pub(crate) fn visible_at(&self, id: NodeId) -> Bounds<Pixels> {
         self.seen_at(id, true)
@@ -941,7 +988,8 @@ impl WindowCore {
                     if !scrolls || !banded {
                         return (from, to);
                     }
-                    (px(((from.0 / VISIBLE_BAND).floor() - 1.0) * VISIBLE_BAND), px(((to.0 / VISIBLE_BAND).ceil() + 1.0) * VISIBLE_BAND))
+                    let spare = spare_bands();
+                    (px(((from.0 / VISIBLE_BAND).floor() - spare) * VISIBLE_BAND), px(((to.0 / VISIBLE_BAND).ceil() + spare) * VISIBLE_BAND))
                 };
                 let (left, right) = band(visible.left(), visible.right(), offset.x, max.width > px(0.));
                 let (top, bottom) = band(visible.top(), visible.bottom(), offset.y, max.height > px(0.));
@@ -1022,6 +1070,13 @@ fn place_rows(spec: &crate::element::RowsSpec, near: std::ops::Range<usize>) -> 
 
 /// The grid what can be seen inside a scroller is taken to (points).
 const VISIBLE_BAND: f32 = 256.0;
+
+/// How many of its bands are drawn past what shows, each way. A window on
+/// another computer has 2,048 points: it scrolls by itself, and what it
+/// comes to must be there already, as asking takes a trip there and back.
+fn spare_bands() -> f32 {
+    if crate::remote::host().is_some() { 8.0 } else { 1.0 }
+}
 
 /// How faded a control that can't be used now is drawn.
 pub const DISABLED_OPACITY: f32 = 0.5;

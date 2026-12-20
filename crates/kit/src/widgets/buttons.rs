@@ -1397,6 +1397,8 @@ fn check_mark_at(g: &mut Painter, left: Pixels, caps: Pixels, p: &olo_theme::Pal
     let well = Bounds { origin: point(style::snap_coord(g, left), top), size: size(px(m::MARK_SIZE), px(m::MARK_SIZE)) };
     mark_well(g, well, p, s.pressed, s.enabled);
     let ink = if s.enabled { style::c(p.control_mark) } else { style::disabled_text(p) };
+    // (As a click leaves it: `CheckBox::on_toggle`'s next.)
+    let (mixed, checked) = if s.clicked { (false, mixed || !checked) } else { (mixed, checked) };
     if mixed {
         let y = style::snap_coord(g, well.center().y - px(0.75));
         let h = style::snap_coord(g, px(1.5)).max(style::hairline(g));

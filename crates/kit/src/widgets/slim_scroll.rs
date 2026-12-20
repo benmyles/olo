@@ -22,7 +22,7 @@ use std::{
 };
 
 use olo_interface::{
-    Bounds, CursorStyle, Element, ElementId, InteractiveElement as _, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, SharedString, Styled as _, WindowCx, agent, canvas, point, px,
+    Bounds, CursorStyle, Element, ElementId, InteractiveElement as _, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, ScrollHandle, SharedString, Styled as _, WindowCx, agent, canvas, point, px,
     size,
 };
 
@@ -72,12 +72,21 @@ pub struct SlimScrollBar {
     shown: f32,
     total: f32,
     on_scroll: Option<ScrollFn>,
+    of: Option<ScrollHandle>,
 }
 
 impl SlimScrollBar {
     /// The view shows `shown` of `total` from `top` (any unit).
     pub fn new(id: impl Into<ElementId>, top: f32, shown: f32, total: f32) -> SlimScrollBar {
-        SlimScrollBar { id: id.into(), top, shown, total, on_scroll: None }
+        SlimScrollBar { id: id.into(), top, shown, total, on_scroll: None, of: None }
+    }
+
+    /// The scroller of what it's the bar of, if that scrolls itself
+    /// ([`Painter::scrolls_itself`](olo_interface::Painter::scrolls_itself)):
+    /// on another computer's screen the thumb moves with it there.
+    pub fn of(mut self, scroll: &ScrollHandle) -> Self {
+        self.of = Some(scroll.clone());
+        self
     }
 
     /// Where to go: the top it was dragged or paged to (in the units it
@@ -121,7 +130,7 @@ impl Parts {
 
 impl IntoElement for SlimScrollBar {
     fn into_element(self) -> Element {
-        let SlimScrollBar { id, top, shown, total, on_scroll } = self;
+        let SlimScrollBar { id, top, shown, total, on_scroll, of } = self;
         let room = total - shown;
         let mut element = canvas(move |g, b| {
             if room <= 0.5 {
@@ -171,8 +180,13 @@ impl IntoElement for SlimScrollBar {
             if alpha > 0.0 {
                 let p = theme::palette();
                 let ink = style::c(p.panel_text);
+                let far = of.as_ref().filter(|_| g.shows_afar());
+                if let Some(of) = far {
+                    g.note_knob(of, true, parts.track, thumb);
+                }
                 g.with_element_opacity(Some(alpha), |g| {
-                    if wide {
+                    // (Not where the drawing moves as the thumb does.)
+                    if wide && far.is_none() {
                         // Under the pointer: its track, faintly, as wide
                         // as the thumb is.
                         let track = style::snap(g, Bounds::from_corners(point(thumb.left(), parts.track.top()), point(thumb.right(), parts.track.bottom())));

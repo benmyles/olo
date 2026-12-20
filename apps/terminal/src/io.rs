@@ -428,6 +428,34 @@ impl Shared {
         Some(self.pid.load(Ordering::Relaxed)).filter(|&p| p > 0)
     }
 
+    /// Whether what's typed is being read unseen (a password: whole lines,
+    /// none of it echoed). A shell that edits its own line isn't: it echoes
+    /// itself. Unknown counts as unseen.
+    pub fn unseen(&self) -> bool {
+        let pty = self.pty.lock().unwrap();
+        let Some(pty) = pty.as_ref() else { return true };
+        // SAFETY: tcgetattr on the PTY we hold, into a termios of our own.
+        unsafe {
+            let mut t: libc::termios = std::mem::zeroed();
+            libc::tcgetattr(pty.as_raw_fd(), &mut t) != 0 || (t.c_lflag & libc::ICANON != 0 && t.c_lflag & libc::ECHO == 0)
+        }
+    }
+
+    /// Whether the shell itself reads what's typed, editing its command line
+    /// (not whole lines, as a command of its own would).
+    pub fn at_command_line(&self) -> bool {
+        if self.foreground().is_none_or(|fg| Some(fg) != self.shell()) {
+            return false;
+        }
+        let pty = self.pty.lock().unwrap();
+        let Some(pty) = pty.as_ref() else { return false };
+        // SAFETY: tcgetattr on the PTY we hold, into a termios of our own.
+        unsafe {
+            let mut t: libc::termios = std::mem::zeroed();
+            libc::tcgetattr(pty.as_raw_fd(), &mut t) == 0 && t.c_lflag & libc::ICANON == 0
+        }
+    }
+
     /// The process group in the foreground (the shell's, when it's idle).
     pub fn foreground(&self) -> Option<libc::pid_t> {
         let pty = self.pty.lock().unwrap();

@@ -117,7 +117,7 @@ pub struct DispatchEventResult {
 
 /// A window, by number: what the display thread and the loopers know it
 /// by.
-#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 pub struct WindowId(pub(crate) u64);
 
 impl WindowId {
@@ -243,7 +243,7 @@ impl Default for WindowControls {
 }
 
 /// A type to describe which sides of the window are currently tiled in some way
-#[derive(Debug, Copy, Clone, Eq, PartialEq, Hash, Default)]
+#[derive(Debug, Copy, Clone, Eq, PartialEq, Hash, Default, serde::Serialize, serde::Deserialize)]
 pub struct Tiling {
     /// Whether the top edge is tiled
     pub top: bool,
@@ -487,6 +487,17 @@ pub(crate) trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     fn set_text_input(&self, _purpose: Option<crate::TextPurpose>) {}
     /// The current field can withdraw its offer when focus or privacy changes.
     fn update_ime_surrounding(&self, _context: Option<Arc<ImeSurrounding>>) {}
+
+    /// The far end its commits go to, for a window shown on another
+    /// computer (`crate::remote`).
+    /// (Of such a window.) Opens it at that size for a viewer that hasn't
+    /// got it; false if it's one to close instead.
+    fn open_afresh(&self, _size: Size<Pixels>) -> bool {
+        true
+    }
+    fn far_end(&self) -> Option<crate::remote::FarEnd> {
+        None
+    }
 
     /// Olo: a window with no display takes this scale, and says so as a
     /// compositor would (the layout lint's tests; nothing to any other).
@@ -954,6 +965,9 @@ pub(crate) enum AtlasKey {
     Image(RenderImageParams),
     /// Olo: a path's coverage (`crate::outline`).
     Outline(crate::outline::OutlineKey),
+    /// A tile another computer's program made, by its number there
+    /// (`crate::remote`).
+    Far(u32, AtlasTextureKind),
 }
 
 impl AtlasKey {
@@ -971,6 +985,7 @@ impl AtlasKey {
             AtlasKey::Svg(_) | AtlasKey::Outline(_) => AtlasTextureKind::Monochrome,
             AtlasKey::Image(params) if params.deep => AtlasTextureKind::Deep,
             AtlasKey::Image(_) => AtlasTextureKind::Polychrome,
+            AtlasKey::Far(_, kind) => *kind,
         }
     }
 }
@@ -1230,7 +1245,7 @@ pub enum SessionLockEvent {
 
 /// Olo: a dialog window (xdg-dialog), over the window that has the
 /// keyboard.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Dialog {
     /// A dialog (a file panel, a settings sheet).
     Plain,
@@ -1264,7 +1279,7 @@ pub enum LayerKeyboard {
 }
 
 /// The kind of window to create
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum WindowKind {
     /// A normal application window
     Normal,
@@ -1350,7 +1365,7 @@ pub struct OffscreenPicture {
 }
 
 /// Olo: where a [`WindowKind::Tip`] opens.
-#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum TipPlace {
     /// Below its anchor, else above it.
     #[default]
@@ -1405,7 +1420,7 @@ impl Default for WindowAppearance {
 
 /// The appearance of the background of the window itself, when there is
 /// no content or the content is transparent.
-#[derive(Copy, Clone, Debug, Default, PartialEq)]
+#[derive(Copy, Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum WindowBackgroundAppearance {
     /// Opaque.
     ///

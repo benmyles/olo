@@ -685,6 +685,7 @@ impl WindowCx<'_> {
         // of what was under it before, until the pointer left and came
         // back: Ben, 2026-11-26, of Rex's Host window over a terminal
         // pane's text cursor.)
+        // (Shown on another computer, it's worked out there: `Stage::shape`.)
         let id = self.core.id;
         crate::display::display().post(move |on| {
             let here = on.stage(id).and_then(|stage| stage.with_window(|window| window.pointer_in())).unwrap_or(false);

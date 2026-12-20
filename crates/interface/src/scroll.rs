@@ -72,6 +72,25 @@ impl FocusHandle {
     }
 }
 
+/// Where something at `at` is once scrolled `by` further, within `max`. At
+/// an end (`edge`: -1 its last, 1 its first) that way, it goes to the end
+/// as it is here: a log grew meanwhile, and its foot was what was asked for.
+pub(crate) fn turned(at: Point<Pixels>, by: Point<Pixels>, edge: Point<Pixels>, max: Size<Pixels>) -> Point<Pixels> {
+    let go = |at: Pixels, by: Pixels, edge: Pixels, max: Pixels| match () {
+        _ if by < px(0.) && edge < px(0.) => -max,
+        _ if by > px(0.) && edge > px(0.) => px(0.),
+        _ => (at + by).clamp(-max, px(0.)),
+    };
+    point(go(at.x, by.x, edge.x, max.width), go(at.y, by.y, edge.y, max.height))
+}
+
+/// How far past what shows of it something that scrolls itself is to
+/// draw, above and below: nothing here, where it draws again in time. On
+/// another computer's screen it is scrolled before this one hears.
+pub fn drawn_past() -> Pixels {
+    if crate::remote::host().is_some() { px(2048.) } else { px(0.) }
+}
+
 /// A scroller, by name: where it is, how far it goes, and a way to move
 /// it. Kept by a view and given to the element that scrolls
 /// ([`crate::InteractiveElement::track_scroll`]); an element that
@@ -96,6 +115,10 @@ pub(crate) struct Shared {
     /// How many times the looper has moved it (the stage's word on
     /// where it is, from before the latest, isn't taken).
     pub(crate) epoch: Cell<u32>,
+    /// What scrolls itself on another computer's screen
+    /// ([`crate::Painter::scrolls_itself`]): how far the person has
+    /// scrolled it there in all, as last heard.
+    pub(crate) turned: Cell<Point<Pixels>>,
     /// It's to go to its end, or to show one of what it holds, once
     /// that's laid out.
     pub(crate) to_bottom: Cell<bool>,
@@ -130,6 +153,7 @@ impl ScrollHandle {
             bounds: Cell::default(),
             set: Cell::new(false),
             epoch: Cell::new(0),
+            turned: Cell::default(),
             to_bottom: Cell::new(false),
             to_item: Cell::new(None),
             to_span: Cell::new(None),

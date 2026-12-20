@@ -78,6 +78,7 @@ pub mod spotlight;
 pub mod style;
 pub mod theme;
 pub mod tip;
+mod typed_ahead;
 pub mod underline;
 pub mod undo;
 mod upgrade;

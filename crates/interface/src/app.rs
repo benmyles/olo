@@ -896,6 +896,7 @@ fn run_inner(app_id: &str, build: impl FnOnce(&mut AppCx)) {
     } else {
         display.wait_until_ended(Some(std::time::Duration::from_secs(2)));
     }
+    crate::remote::finish();
 }
 
 /// What to do once the program has quit, if it then runs on for what it

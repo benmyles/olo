@@ -1,0 +1,36 @@
+[package]
+name = "olo-remote"
+description = "Olo Remote: programs running on another computer, their windows here (a prototype)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "olo-remote"
+path = "src/main.rs"
+
+# What runs other people's programs there (docs/designs/remote-windows.md).
+[[bin]]
+name = "olo-outside"
+path = "src/bin/olo-outside/main.rs"
+
+[dependencies]
+anyhow = "1"
+calloop = "0.14"
+calloop-wayland-source = "0.4.1"
+cosmic-text = "0.19"
+image = { version = "0.25.1", default-features = false, features = ["jpeg"] }
+libc = "0.2"
+memmap2 = "0.9"
+olo-interface.workspace = true
+olo-kit.workspace = true
+olo-remote-clip.workspace = true
+olo-xdg.workspace = true
+rustix = { version = "1.0.7", features = ["fs", "process"] }
+serde.workspace = true
+serde_json.workspace = true
+smithay = { workspace = true, features = ["wayland_frontend"] }
+wayland-client = "0.31"
+wayland-protocols = { version = "0.32.13", features = ["client", "staging", "unstable"] }
+xkbcommon = "0.8.0"
+zstd = "0.13"

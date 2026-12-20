@@ -160,6 +160,9 @@ impl Frame {
     }
 }
 
+/// Set where this program's windows are shown on another computer.
+pub const REMOTE_ENV: &str = "OLO_REMOTE";
+
 pub fn runtime_dir() -> PathBuf {
     olo_xdg::runtime_dir()
 }
@@ -167,7 +170,15 @@ pub fn runtime_dir() -> PathBuf {
 /// The display whose olo-termd has the shells: this one, or, for the
 /// person's Terminal moved to an agent screen (`olo_kit_base::moving`),
 /// theirs, where its shells stay.
+///
+/// A Terminal shown on another computer (`OLO_REMOTE`) has an olo-termd
+/// apart from the desktop's: whoever connects gives the environment every
+/// later shell starts with, so one that joined the desktop's put its own
+/// HOME in the person's new tabs.
 pub fn display() -> String {
+    if std::env::var_os(REMOTE_ENV).is_some() {
+        return "remote".into();
+    }
     let home = olo_kit_base::moving::home().and_then(|h| h.set.into_iter().find(|(k, _)| k == "WAYLAND_DISPLAY").map(|(_, v)| v));
     home.or_else(|| std::env::var("WAYLAND_DISPLAY").ok()).filter(|d| !d.is_empty()).unwrap_or_else(|| "wayland-0".into())
 }

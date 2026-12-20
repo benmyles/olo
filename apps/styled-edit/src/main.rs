@@ -749,6 +749,10 @@ impl editor::Document for Styled<'_> {
         self.doc.copied(range);
     }
 
+    fn sets_empty_lines_apart(&self) -> bool {
+        matches!(self.mode, Mode::Markdown(_))
+    }
+
     fn set_columns(&mut self, range: Range<usize>, columns: Vec<f32>) {
         table::set_columns(self.doc, self.doc.para_index(range.start), columns, range.start..range.start);
     }

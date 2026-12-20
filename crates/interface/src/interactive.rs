@@ -15,7 +15,7 @@ pub trait KeyEvent: InputEvent {}
 pub trait MouseEvent: InputEvent {}
 
 /// The key down event equivalent for the platform.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct KeyDownEvent {
     /// The keystroke that was generated.
     pub keystroke: Keystroke,
@@ -32,7 +32,7 @@ impl InputEvent for KeyDownEvent {
 impl KeyEvent for KeyDownEvent {}
 
 /// The key up event equivalent for the platform.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct KeyUpEvent {
     /// The keystroke that was released.
     pub keystroke: Keystroke,
@@ -46,7 +46,7 @@ impl InputEvent for KeyUpEvent {
 impl KeyEvent for KeyUpEvent {}
 
 /// The modifiers changed event equivalent for the platform.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct ModifiersChangedEvent {
     /// The new state of the modifier keys
     pub modifiers: Modifiers,
@@ -71,7 +71,7 @@ impl Deref for ModifiersChangedEvent {
 
 /// The phase of a touch motion event.
 /// Based on the winit enum of the same name.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub enum TouchPhase {
     /// The touch started.
     Started,
@@ -83,7 +83,7 @@ pub enum TouchPhase {
 }
 
 /// A mouse down event from the platform
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct MouseDownEvent {
     /// Which mouse button was pressed.
     pub button: MouseButton,
@@ -109,7 +109,7 @@ impl InputEvent for MouseDownEvent {
 impl MouseEvent for MouseDownEvent {}
 
 /// A mouse up event from the platform
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct MouseUpEvent {
     /// Which mouse button was released.
     pub button: MouseButton,
@@ -268,7 +268,7 @@ pub enum KeyboardButton {
 }
 
 /// An enum representing the mouse button that was pressed.
-#[derive(Hash, PartialEq, Eq, Copy, Clone, Debug)]
+#[derive(Hash, PartialEq, Eq, Copy, Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub enum MouseButton {
     /// The left mouse button.
     Left,
@@ -297,7 +297,7 @@ impl Default for MouseButton {
 }
 
 /// A navigation direction, such as back or forward.
-#[derive(Hash, PartialEq, Eq, Copy, Clone, Debug)]
+#[derive(Hash, PartialEq, Eq, Copy, Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub enum NavigationDirection {
     /// The back button.
     Back,
@@ -313,7 +313,7 @@ impl Default for NavigationDirection {
 }
 
 /// A mouse move event from the platform
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct MouseMoveEvent {
     /// The position of the mouse on the window.
     pub position: Point<Pixels>,
@@ -340,7 +340,7 @@ impl MouseMoveEvent {
 }
 
 /// A mouse wheel event from the platform
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct ScrollWheelEvent {
     /// The position of the mouse on the window.
     pub position: Point<Pixels>,
@@ -361,7 +361,7 @@ pub struct ScrollWheelEvent {
 }
 
 /// Olo: what a scroll comes from ([`ScrollWheelEvent::kind`]).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum ScrollKind {
     /// A wheel's notches (eased), or anything else: stops at the ends.
     #[default]
@@ -383,7 +383,7 @@ impl MouseEvent for ScrollWheelEvent {}
 /// window that takes no touch, as app_server makes them): how far apart
 /// they are against how they began (`scale`), and since the last event
 /// (`step`: a factor to zoom by).
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct PinchEvent {
     /// Where the pointer is on the window.
     pub position: Point<Pixels>,
@@ -414,7 +414,7 @@ impl Deref for ScrollWheelEvent {
 }
 
 /// The scroll delta for a scroll wheel event.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 pub enum ScrollDelta {
     /// An exact scroll delta in pixels.
     Pixels(Point<Pixels>),
@@ -473,7 +473,7 @@ impl ScrollDelta {
 }
 
 /// A mouse exit event from the platform, generated when the mouse leaves the window.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct MouseExitEvent {
     /// The position of the mouse relative to the window.
     pub position: Point<Pixels>,

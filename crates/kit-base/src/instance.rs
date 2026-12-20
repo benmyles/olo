@@ -99,6 +99,11 @@ pub fn no_window_for_a_question(app_id: &str, first: Option<&str>) {
 /// before any thread starts.
 pub fn forward(app_id: &str, args: &[String]) -> bool {
     no_window_for_a_question(app_id, args.first().map(String::as_str));
+    // (Shown on another computer, `olo_interface::remote`: a program of
+    // its own there, whatever runs here.)
+    if std::env::var_os("OLO_REMOTE").is_some() {
+        return false;
+    }
     if std::env::var_os(olo_xdg::NEW_INSTANCE).is_some_and(|v| v == "1") {
         // SAFETY: called first thing in main, before threads start.
         unsafe { std::env::remove_var(olo_xdg::NEW_INSTANCE) };
@@ -222,6 +227,9 @@ pub fn wait_for_exit(pid: i32) {
 /// Accept forwarded launches; each arrives in `App::message` as a
 /// [`Launch`].
 pub fn listen(app_id: &str, proxy: Proxy) {
+    if std::env::var_os("OLO_REMOTE").is_some() {
+        return;
+    }
     listen_at(socket_path(app_id), proxy);
 }
 

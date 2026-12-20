@@ -79,7 +79,13 @@ impl LinuxClient for HeadlessClient {
 
     /// A window with no display (`HeadlessWindow`): laid out and drawn
     /// to nothing, for the layout lint's tests.
-    fn open_window(&self, _handle: WindowId, params: WindowParams) -> anyhow::Result<Box<dyn PlatformWindow>> {
+    /// Shown on another computer, it is opened there.
+    fn open_window(&self, handle: WindowId, params: WindowParams) -> anyhow::Result<Box<dyn PlatformWindow>> {
+        if let Some(host) = crate::remote::host()
+            && !matches!(params.kind, crate::WindowKind::Offscreen { .. })
+        {
+            return Ok(Box::new(host.open_window(handle, params)?));
+        }
         Ok(Box::new(super::HeadlessWindow::new(params)))
     }
 

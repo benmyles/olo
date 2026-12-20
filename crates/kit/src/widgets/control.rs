@@ -185,7 +185,7 @@ impl IntoElement for Control {
         // look for it (`unfaded`) is told, and isn't faded.
         let as_enabled = !self.enabled && !self.unfaded;
         let element =
-            control_canvas(move |g, bounds, state| paint(g, bounds, if as_enabled { ControlState { enabled: true, hovered: false, pressed: false, focused: false } } else { state })).id(self.id);
+            control_canvas(move |g, bounds, state| paint(g, bounds, if as_enabled { ControlState { enabled: true, hovered: false, pressed: false, focused: false, clicked: false } } else { state })).id(self.id);
         let element = if self.fills { element.absolute().inset_0() } else { element.w(self.width).h(self.height).flex_shrink_0() };
         let mut element = element
             .disabled(!self.enabled)

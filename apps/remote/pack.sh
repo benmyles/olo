@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Packs Olo apps, and what shows other programs (olo-outside), to run on another computer for `olo-remote` (a prototype).
+# Each goes with the C library it was built against, so that computer's own
+# may be older. Same processor (x86-64) only.
+#
+# PLAIN is a folder of the C library and its like (ld-linux-x86-64.so.2,
+# libc.so.6, libm, libgcc_s, libstdc++, libz, libxkbcommon.so.0) from a
+# distribution built for any x86-64. This computer's may be built for its own processor (CachyOS's
+# are for AVX-512: on an older one every app died of SIGILL as it started).
+# The apps are then linked with that distribution's Scrt1.o too, by a `cc -B`.
+#
+#   jato build -p olo-tracker -p olo-terminal -p olo-styled-edit -p olo-remote
+#   PLAIN=DIR apps/remote/pack.sh OUT.tar.gz olo-tracker olo-terminal olo-termd olo-styled-edit olo-outside
+#
+# On the other computer: tar xzf OUT.tar.gz, which makes `olo-host/`.
+set -euo pipefail
+out=$(realpath -m "$1")
+shift
+built=$(cd "$(dirname "$0")/../.." && pwd)/target/debug
+work=$(mktemp -d /var/tmp/olo-pack.XXXXXX)
+trap 'rm -rf "$work"' EXIT
+mkdir -p "$work/olo-host/lib"
+loader=ld-linux-x86-64.so.2
+cp -L "${PLAIN:?the folder of plain x86-64 libraries}"/*.so* "$work/olo-host/lib/"
+# (Found by its programs in a folder above them.)
+mkdir "$work/olo-host/data"
+for what in fonts icons themes words; do
+    cp -r "$built/../../data/$what" "$work/olo-host/data/"
+done
+for app; do
+    strip -o "$work/olo-host/lib/$app.bin" "$built/$app"
+    if readelf -n "$built/$app" "$work/olo-host/lib/"*.so* 2>/dev/null | grep "ISA needed" | grep -v "x86-64-baseline$"; then
+        echo "$app, or a library with it, is for newer processors only" >&2
+        exit 1
+    fi
+    for needed in $(ldd "$built/$app" | awk '$2 == "=>" { print $1 }' | grep -v ^/); do
+        [ -e "$work/olo-host/lib/$needed" ] || { echo "$app needs $needed, which isn't in $PLAIN" >&2; exit 1; }
+    done
+    # (Beside the loader too: an app looks for its helpers beside the
+    # program it runs as, which is the loader.)
+    cat > "$work/olo-host/lib/$app" <<RUN
+#!/bin/sh
+d=\$(dirname "\$(readlink -f "\$0")")
+exec "\$d/$loader" --library-path "\$d" "\$d/$app.bin" "\$@"
+RUN
+    chmod +x "$work/olo-host/lib/$app"
+    ln -s "lib/$app" "$work/olo-host/$app"
+done
+tar -C "$work" -czf "$out" olo-host
+ls -lh "$out" | awk '{ print $5, $9 }'

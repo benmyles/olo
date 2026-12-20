@@ -124,6 +124,10 @@ pub struct ControlState {
     pub enabled: bool,
     /// It has the keyboard.
     pub focused: bool,
+    /// Drawn as a click on it will leave it (a check box the other way),
+    /// for another computer's screen to show before the click is answered.
+    /// Never so where its window shows on this one.
+    pub clicked: bool,
 }
 
 /// Draws something: handed the view whose `body` made it (as it is when
@@ -160,7 +164,7 @@ pub enum TextInputEvent {
 /// ([`InteractiveElement::text_purpose`]): app_server's accents show for
 /// a held letter in a field of words, never in a password's or a
 /// terminal's.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum TextPurpose {
     /// Words (the default).
     #[default]
@@ -397,6 +401,11 @@ impl Interactivity {
         } else {
             Motion::None
         }
+    }
+
+    /// Whether a press on it changes how it looks (a button).
+    pub(crate) fn answers_press(&self) -> bool {
+        !self.disabled && self.text_input.is_none() && (self.active_style.is_some() || self.paints_by_state || self.hover_style.is_some())
     }
 
     pub(crate) fn hears_window(&self) -> bool {

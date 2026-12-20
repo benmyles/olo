@@ -1325,10 +1325,11 @@ fn upgrade(st: &St, binary: &Binary, listener: &UnixListener, lock: &File) {
 /// (olo-complete's session for it: its recent text is kept under it,
 /// `write_tail`) and the shell it stands in for; not the ones of the shell
 /// Terminal was started from, if it was (they'd come twice, and a shell
-/// reading the other would take that tab's text for its own).
+/// reading the other would take that tab's text for its own). Nor
+/// `OLO_REMOTE`: a program run in the shell has no viewer on its output.
 fn shell_env(base: &[(String, String)], id: u64, restore: Option<u64>) -> Vec<(String, String)> {
     use olo_complete::protocol::{SHELL_ID_ENV, SHELL_RESTORED_ENV};
-    let mut env: Vec<(String, String)> = base.iter().filter(|(k, _)| k != SHELL_ID_ENV && k != SHELL_RESTORED_ENV).cloned().collect();
+    let mut env: Vec<(String, String)> = base.iter().filter(|(k, _)| k != SHELL_ID_ENV && k != SHELL_RESTORED_ENV && k != wire::REMOTE_ENV).cloned().collect();
     env.push((SHELL_ID_ENV.to_owned(), format!("{id:x}")));
     if let Some(from) = restore {
         env.push((SHELL_RESTORED_ENV.to_owned(), format!("{from:x}")));

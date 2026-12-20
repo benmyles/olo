@@ -109,6 +109,48 @@ pub(crate) struct Notes {
     /// It scrolls what it draws itself ([`Painter::note_scroll`]): where
     /// that was as it drew.
     pub(crate) scrolled: Option<[f32; 4]>,
+    /// Where typing goes in it ([`Painter::expect_typing`]).
+    pub(crate) typing: Option<crate::TypingLine>,
+    /// It's a scroll bar's knob ([`Painter::note_knob`]).
+    pub(crate) knob: Option<KnobNote>,
+    /// It scrolls itself, and shows on another computer
+    /// ([`Painter::scrolls_itself`]).
+    pub(crate) itself: Option<ItselfNote>,
+}
+
+/// What scrolls itself, as drawn: its scroller, where it shows, where it
+/// was scrolled to and how far it goes, and how much of the person's own
+/// scrolling that takes in.
+#[derive(Clone)]
+pub(crate) struct ItselfNote {
+    pub(crate) scroll: crate::ScrollHandle,
+    pub(crate) view: Bounds<Pixels>,
+    pub(crate) at: Point<Pixels>,
+    pub(crate) max: crate::Size<Pixels>,
+    pub(crate) turned: Point<Pixels>,
+}
+
+/// Which scroller a knob is of, whether it's down the side, and where its
+/// track and it are.
+#[derive(Clone, Copy)]
+pub(crate) struct KnobNote {
+    pub(crate) scroller: u64,
+    pub(crate) vertical: bool,
+    pub(crate) track: Bounds<Pixels>,
+    pub(crate) knob: Bounds<Pixels>,
+}
+
+impl ItselfNote {
+    /// The layer its drawing is in, in layer `parent` where `viewport` is.
+    pub(crate) fn layer(&self, parent: u32, viewport: Bounds<ScaledPixels>) -> crate::stage::Layer {
+        crate::stage::Layer { id: self.scroll.id(), parent, viewport, max: self.max, view: self.view.size, axes: (false, true), at: (self.at, 0), set: false, itself: Some(self.turned) }
+    }
+
+    /// How far its drawing goes from where it was painted for `at` to
+    /// where it is with nothing scrolled.
+    pub(crate) fn by(&self, scale: f32) -> Point<ScaledPixels> {
+        Point { x: ScaledPixels(-(self.at.x.0 * scale).round()), y: ScaledPixels(-(self.at.y.0 * scale).round()) }
+    }
 }
 
 impl Notes {
@@ -121,6 +163,9 @@ impl Notes {
             && self.cuts.is_empty()
             && self.externals.is_empty()
             && self.scrolled.is_none()
+            && self.typing.is_none()
+            && self.knob.is_none()
+            && self.itself.is_none()
     }
 }
 
@@ -451,6 +496,59 @@ impl<'a> Painter<'a> {
     /// the benchmark). Costs nothing when nobody asks.
     pub fn note_scroll(&mut self, at: [f32; 4]) {
         self.notes.scrolled = Some(at);
+    }
+
+    /// What's being drawn scrolls itself (see [`Painter::note_scroll`]),
+    /// down only, and all of it moves with that: it shows in `view`, is
+    /// drawn as scrolled to `at` (an offset, as [`crate::ScrollHandle`]
+    /// has them) and goes as far as `max`. On this computer that changes
+    /// nothing. On another computer's screen the wheel and the bar move
+    /// the drawing there at once, so it is to be drawn
+    /// [`crate::drawn_past`] its view above and below, with no clip of
+    /// its own to the view; `scroll` then hears where it went
+    /// (`InteractiveElement::on_scroll_of`).
+    pub fn scrolls_itself(&mut self, scroll: &crate::ScrollHandle, view: Bounds<Pixels>, at: Point<Pixels>, max: crate::Size<Pixels>) {
+        if self.shows_afar() {
+            let turned = scroll.0.turned.get();
+            scroll.0.bounds.set(view);
+            scroll.0.max.set(max);
+            scroll.0.offset.set(at);
+            scroll.0.shown.set(at);
+            self.notes.itself = Some(ItselfNote { scroll: scroll.clone(), view, at, max, turned });
+        }
+    }
+
+    /// Whether what's drawn shows on another computer, which can show
+    /// typing before this one answers ([`Painter::expect_typing`]).
+    pub fn shows_afar(&self) -> bool {
+        crate::remote::host().is_some()
+    }
+
+    /// Letters drawn ahead for [`Painter::expect_typing`]: `draw` puts
+    /// them from the window's corner on, each in every second cell.
+    pub fn typing_sheet(&mut self, draw: impl FnOnce(&mut Painter)) -> crate::TypingSheet {
+        let (mut scene, mut notes, mut state) = (Scene::recording(), Notes::default(), None);
+        draw(&mut Painter::new(self.gfx, &mut scene, &mut notes, &mut state, self.visible, 1.0, Vec::new()));
+        let bounds = scene.extent();
+        scene.seal();
+        crate::TypingSheet(std::sync::Arc::new(crate::stage::Recording { scene, bounds }))
+    }
+
+    /// Printable letters typed now go at this line's caret, each in a
+    /// cell of its own. Where the window shows on another computer, they
+    /// show there at once (`crate::typing`). Not for what's being typed
+    /// unseen: that is to be left out.
+    pub fn expect_typing(&mut self, line: crate::TypingLine) {
+        self.notes.typing = Some(line);
+    }
+
+    /// This drawing is the knob of `handle`'s scroll bar, at `knob` in
+    /// `track`, and nothing else: where the window shows on another
+    /// computer, it's moved there as that scrolls.
+    pub fn note_knob(&mut self, handle: &crate::ScrollHandle, vertical: bool, track: Bounds<Pixels>, knob: Bounds<Pixels>) {
+        if self.shows_afar() {
+            self.notes.knob = Some(KnobNote { scroller: handle.id(), vertical, track, knob });
+        }
     }
 
     /// Where a picture placed at `bounds` shows, to the device pixel:

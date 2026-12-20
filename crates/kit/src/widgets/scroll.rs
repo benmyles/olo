@@ -200,6 +200,7 @@ impl Bar {
         let enabled = geo.knob.is_some();
         if let Some(k) = geo.knob {
             knob(g, k, self.vertical, held && enabled, &p);
+            g.note_knob(&self.handle, self.vertical, geo.track, k);
         }
         let (offset, _, _) = self.offsets();
         let at = if geo.max > 0.0 { (offset / geo.max).clamp(0.0, 1.0).abs() } else { 0.0 };

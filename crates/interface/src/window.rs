@@ -195,6 +195,8 @@ pub(crate) struct WindowCore {
     /// The nodes whose drawings scroll themselves and say where they
     /// are (`Painter::note_scroll`).
     pub(crate) with_scrolls: Vec<NodeId>,
+    /// The controls that have their looks drawn (`Node::looks`).
+    pub(crate) with_looks: Vec<NodeId>,
     /// Nodes that hold rows made as they come near what shows.
     pub(crate) row_nodes: Vec<NodeId>,
     /// Nodes layout moved or sized, whose listeners haven't heard.
@@ -225,6 +227,8 @@ pub(crate) struct WindowCore {
     /// The last input from the stage taken (`WindowEvent::Input`'s
     /// number): what's committed says so (`Commit::answered`).
     pub(crate) answered: u64,
+    /// As far as a stage on another computer was told.
+    told: u64,
     /// Last input already on its way when this window tried to draw.
     flush_after: u64,
     pub(crate) entered: Instant,
@@ -590,6 +594,8 @@ pub fn with_window_on<R>(looper: &mut Looper, id: WindowId, f: impl FnOnce(&mut 
 
 /// Hands a window what the display thread sent it.
 pub(crate) fn deliver(looper: &mut Looper, id: WindowId, event: WindowEvent) {
+    // (A window whose program runs on another computer: it hears there.)
+    let Some(event) = crate::remote::send_event(looper, id, event) else { return };
     with_window(looper, id, |cx| cx.handle(event));
 }
 
@@ -713,6 +719,17 @@ impl WindowCore {
     /// show for it (now): a frame the stage kept back for its answer
     /// (`stage::INPUT_HOLD`) is drawn. Nothing is sent unless one is.
     fn nothing_for_the_stage(&mut self) {
+        // (A stage on another computer hears of all of it: it shows some
+        // things ahead of the answer, and says when it waits.)
+        if self.answered > self.told && crate::remote::host().is_some() {
+            self.told = self.answered;
+            let (id, upto) = (self.id, self.answered);
+            display().post(move |on| {
+                if let Some(stage) = on.stage(id) {
+                    stage.answer_afar(upto);
+                }
+            });
+        }
         if self.pace.holding.swap(false, std::sync::atomic::Ordering::SeqCst) {
             let (id, upto) = (self.id, self.answered);
             display().post(move |on| {
@@ -779,6 +796,7 @@ impl WindowCore {
             by_visible: Vec::new(),
             with_externals: Vec::new(),
             with_scrolls: Vec::new(),
+            with_looks: Vec::new(),
             row_nodes: Vec::new(),
             bounds_changed: Vec::new(),
             commit_held: None,
@@ -789,6 +807,7 @@ impl WindowCore {
             started: Some(Instant::now()),
             busy: Duration::ZERO,
             answered: 0,
+            told: 0,
             flush_after: 0,
             entered: Instant::now(),
             opened_at: Instant::now(),
@@ -1158,7 +1177,7 @@ impl WindowCore {
         listing.wheel.clear();
         listing.scrollers.clear();
         listing.watchers.clear();
-        listing.layers.push(Layer { id: 0, parent: 0, viewport: window, max: Size::default(), view: self.size, axes: (false, false), at: Default::default(), set: false });
+        listing.layers.push(Layer { id: 0, parent: 0, viewport: window, max: Size::default(), view: self.size, axes: (false, false), at: Default::default(), set: false, itself: None });
         // (What the listing doesn't reach, held by something hidden or
         // cut away whole, is in no place in it: a place kept from the
         // list before was another node's in this one, and its next
@@ -1191,6 +1210,7 @@ impl WindowCore {
     /// it, in its layer; `sides`, where text is cut at a side, across
     /// (none: not known here, in a layer that scrolls across).
     fn collect(&mut self, id: NodeId, clip: Bounds<ScaledPixels>, layer: u32, sides: Option<(ScaledPixels, ScaledPixels)>, out: &mut Listing) {
+        use crate::stage::Reacts;
         let scale = self.gfx.scale_factor;
         let rem = self.gfx.rem_size;
         let Some(node) = self.nodes.get_mut(id) else { return };
@@ -1220,16 +1240,21 @@ impl WindowCore {
         // the edges of what its coming and going changes (hover, the
         // pointer's shape, a cut text's tip).
         {
-            let mut region = |rect: Bounds<ScaledPixels>, every: Motion| {
+            let mut region = |rect: Bounds<ScaledPixels>, every: Motion, reacts: Reacts, cursor: Option<crate::CursorStyle>| {
                 let rect = rect.intersect(&clip);
                 if !rect.is_empty() {
-                    out.motion.push(MotionRegion { layer, rect, every });
+                    out.motion.push(MotionRegion { layer, rect, every, reacts, cursor });
                 }
             };
+            // (As `update_hover` finds it: what lets nothing under it have
+            // the pointer has the arrow there if it says nothing.)
+            let off = node.inter.as_ref().is_some_and(|i| i.disabled);
+            let blocks = node.inter.as_ref().is_some_and(|i| i.occlude);
+            let cursor = node.style.mouse_cursor.or(blocks.then_some(crate::CursorStyle::Arrow)).filter(|_| !off);
             match node.inter.as_ref().map_or(Motion::None, |i| i.motion()) {
-                Motion::None if node.style.mouse_cursor.is_some() => region(node.bounds.scale(scale), Motion::Edge),
+                Motion::None if node.style.mouse_cursor.is_some() => region(node.bounds.scale(scale), Motion::Edge, Reacts::No, cursor),
                 Motion::None => {}
-                motion => region(node.bounds.scale(scale), motion),
+                motion => region(node.bounds.scale(scale), motion, if node.inter.as_ref().is_some_and(|i| i.answers_press()) { Reacts::Pressed } else { Reacts::No }, cursor),
             }
             if let Some(notes) = &node.notes {
                 // (Noted where it was painted; moved as the node has been.)
@@ -1237,8 +1262,19 @@ impl WindowCore {
                     let b = b.scale(scale);
                     Bounds { origin: b.origin + by, size: b.size }
                 };
-                for b in notes.cursors.iter().map(|(b, _)| b).chain(&notes.edges) {
-                    region(placed(b), Motion::Edge);
+                for (b, style) in &notes.cursors {
+                    region(placed(b), Motion::Edge, Reacts::No, (!off).then_some(*style));
+                }
+                for b in &notes.edges {
+                    region(placed(b), Motion::Edge, Reacts::No, None);
+                }
+                // (A list's rows and a menu's items are drawn, with no
+                // element that hears the press: what agents read says
+                // where they are. Only a far viewer asks.)
+                if crate::remote::host().is_some() {
+                    for n in notes.agent.iter().filter(|n| n.clickable && n.enabled && !n.role.contains("Text")) {
+                        region(placed(&n.bounds), Motion::None, if n.role.starts_with("Menu") { Reacts::Over } else { Reacts::Pressed }, None);
+                    }
                 }
                 // A text cut short, or one cut by what it's in at a side
                 // (as `cut_texts` finds them, with a pixel's grace).
@@ -1247,13 +1283,26 @@ impl WindowCore {
                     let b = placed(b);
                     let cut = !*if_cut || sides.is_none_or(|(left, right)| b.left() < left - grace || b.right() > right + grace);
                     if cut {
-                        region(b, Motion::Edge);
+                        region(b, Motion::Edge, Reacts::No, None);
                     }
                 }
             }
         }
         let shows = |list: &Arc<crate::stage::Recording>| !Bounds { origin: list.bounds.origin + by, size: list.bounds.size }.intersect(&clip).is_empty();
-        if let Some(list) = &node.behind
+        // (What scrolls itself, on another computer's screen: a layer with
+        // its one drawing in it, all of it, moved there as it scrolls.)
+        if let (Some(list), Some(itself)) = (&node.behind, node.notes.as_ref().and_then(|n| n.itself.as_ref())) {
+            let view = itself.view.scale(scale);
+            let viewport = Bounds { origin: view.origin + by, size: view.size }.intersect(&clip);
+            if !viewport.is_empty() {
+                let index = out.layers.len() as u32;
+                out.layers.push(itself.layer(layer, viewport));
+                out.wheel.push(WheelRegion { layer, rect: viewport, kind: WheelKind::Scroller(index) });
+                out.scrollers.insert(itself.scroll.id(), id);
+                node.slots[0] = out.items.len() as u32;
+                out.items.push(Item { list: list.clone(), by: by + itself.by(scale), clip: EVERYWHERE, layer: index });
+            }
+        } else if let Some(list) = &node.behind
             && shows(list)
         {
             node.slots[0] = out.items.len() as u32;
@@ -1276,7 +1325,7 @@ impl WindowCore {
                     let index = out.layers.len() as u32;
                     let scrolls = (node.style.overflow.x == crate::Overflow::Scroll, node.style.overflow.y == crate::Overflow::Scroll);
                     let (at, set) = ((handle.offset(), handle.0.epoch.get()), handle.0.set.take());
-                    out.layers.push(Layer { id: handle.id(), parent: layer, viewport: inner, max: handle.max_offset(), view: node.bounds.size, axes: scrolls, at, set });
+                    out.layers.push(Layer { id: handle.id(), parent: layer, viewport: inner, max: handle.max_offset(), view: node.bounds.size, axes: scrolls, at, set, itself: None });
                     out.wheel.push(WheelRegion { layer, rect: inner, kind: WheelKind::Scroller(index) });
                     out.scrollers.insert(handle.id(), id);
                     // (Scrolled across, what its sides cut changes as it
@@ -1312,6 +1361,23 @@ impl WindowCore {
         // (Not reached by the list: whatever it draws, it doesn't show.)
         if node.slots == [UNLISTED; 2] {
             return true;
+        }
+        let scale = self.gfx.scale_factor;
+        let itself = node.notes.as_ref().and_then(|n| n.itself.as_ref());
+        if let Some(item) = self.items.get_mut(node.slots[0] as usize) {
+            // (Its view in the window is where it was: else the list is stale.)
+            let layer = self.layers.get_mut(item.layer as usize).filter(|l| l.itself.is_some());
+            match (layer, itself, &node.behind) {
+                (None, None, _) => {}
+                (Some(layer), Some(itself), Some(list)) if layer.id == itself.scroll.id() => {
+                    *layer = itself.layer(layer.parent, layer.viewport);
+                    (item.list, item.by) = (list.clone(), itself.by(scale));
+                    return node.over.is_none() && node.slots[1] == u32::MAX;
+                }
+                _ => return false,
+            }
+        } else if itself.is_some() {
+            return false;
         }
         for (slot, list) in [(node.slots[0], &node.behind), (node.slots[1], &node.over)] {
             match (self.items.get_mut(slot as usize), list) {
@@ -1652,7 +1718,23 @@ impl<'a> WindowCx<'a> {
     fn scrolled(&mut self, report: Vec<ScrollReport>) {
         let mut any = false;
         for (id, offset, shown, epoch) in report {
-            let Some(handle) = self.core.scrollers.get(&id).and_then(|node| self.core.nodes.get(*node)).and_then(|n| n.scroll.clone()) else { continue };
+            let Some(handle) = self.core.scrollers.get(&id).and_then(|node| self.core.nodes.get(*node)).and_then(|n| n.notes.as_ref().and_then(|n| n.itself.as_ref()).map(|i| i.scroll.clone()).or_else(|| n.scroll.clone())) else { continue };
+            // (What scrolls itself: how far it was scrolled in all, and
+            // whether to an end. Where that takes it is told from where
+            // it is now.)
+            if self.core.layers.iter().any(|l| l.id == id && l.itself.is_some()) {
+                let was = handle.0.turned.replace(offset);
+                let at = handle.offset();
+                let to = crate::scroll::turned(at, point(offset.x - was.x, offset.y - was.y), shown, handle.max_offset());
+                handle.0.offset.set(to);
+                handle.0.shown.set(to);
+                let ways = crate::scroll::moved(at, to);
+                if ways != 0 {
+                    any = true;
+                    self.core.note_scrolled(id, ways);
+                }
+                continue;
+            }
             // (From before the looper last moved it itself: stale.)
             if epoch != handle.0.epoch.get() {
                 continue;
@@ -2203,12 +2285,71 @@ impl<'a> WindowCx<'a> {
         }
         // Where what scrolls itself is, for the frames' marks.
         let mut noted = Vec::new();
+        let typing = core.with_scrolls.iter().find_map(|id| {
+            let node = core.nodes.get(*id)?;
+            let line = node.notes.as_ref()?.typing.as_ref().filter(|_| core.is_shown(*id))?;
+            let shift = core.shift_at(*id);
+            let place = |v: Pixels, at: Pixels, was: Pixels, by: Pixels| ScaledPixels(((v.0 + at.0 - was.0 + by.0) * scale).round());
+            let (at, was) = (node.bounds.origin, node.painted_at);
+            // (What it's on may be scrolled over there meanwhile: its place
+            // in its layer.)
+            let item = items.get(node.slots[0] as usize);
+            let itself = node.notes.as_ref().and_then(|n| n.itself.as_ref()).map_or(Default::default(), |i| i.by(scale));
+            let unscrolled = itself - shift.scale(scale).map(|v| ScaledPixels(v.0.round()));
+            Some(crate::typing::Typing {
+                at: point(place(line.at.x, at.x, was.x, shift.x), place(line.at.y, at.y, was.y, shift.y)),
+                cell: line.cell.scale(scale),
+                col: line.col,
+                cols: line.cols,
+                before: line.before.as_str().into(),
+                program: line.by,
+                at_shell: line.at_shell,
+                sheet: line.sheet.0.clone(),
+                layer: item.map_or(0, |i| i.layer),
+                by: item.map_or(Default::default(), |_| unscrolled),
+                text: line.text.as_ref().zip(item).map(|(t, item)| crate::typing::Flowing {
+                    caret: t.caret.0 * scale,
+                    caret_width: (t.caret_width.0 * scale).round(),
+                    rest: t.rest.0 * scale,
+                    end: t.end.0 * scale,
+                    room: t.room.0 * scale,
+                    hint: t.hint.0 * scale,
+                    advances: t.advances.iter().map(|a| a * scale).collect(),
+                    ground: t.ground,
+                    drawing: item.list.clone(),
+                    moved: item.by,
+                }),
+            })
+        });
+        let mut looks = Vec::new();
+        if !core.with_looks.is_empty() {
+            let nodes = &core.nodes;
+            core.with_looks.retain(|id| nodes.get(*id).is_some_and(|n| n.looks.is_some()));
+            for id in &core.with_looks {
+                let node = &core.nodes[*id];
+                let (Some(each), slot) = (&node.looks, node.slots[0]) else { continue };
+                let shows = items.get(slot as usize).is_some_and(|i| node.behind.as_ref().is_some_and(|b| Arc::ptr_eq(b, &i.list)));
+                if shows && core.is_shown(*id) {
+                    looks.push(crate::stage::Looks { item: slot, id: slotmap::Key::data(id).as_ffi(), rect: node.bounds.scale(scale), each: each.clone() });
+                }
+            }
+        }
+        let knobs = core
+            .with_scrolls
+            .iter()
+            .filter_map(|id| {
+                let node = core.nodes.get(*id)?;
+                let note = node.notes.as_ref()?.knob?;
+                let item = node.slots.into_iter().find(|slot| (*slot as usize) < items.len())?;
+                Some(crate::stage::Knob { item, scroller: note.scroller, vertical: note.vertical, track: note.track.scale(scale), knob: note.knob.scale(scale) })
+            })
+            .collect();
         if !core.with_scrolls.is_empty() {
             let nodes = &core.nodes;
-            core.with_scrolls.retain(|id| match nodes.get(*id).and_then(|n| n.notes.as_ref()).and_then(|n| n.scrolled) {
-                Some(at) => {
-                    noted.push(at);
-                    true
+            core.with_scrolls.retain(|id| match nodes.get(*id).and_then(|n| n.notes.as_ref()) {
+                Some(notes) => {
+                    noted.extend(notes.scrolled);
+                    notes.scrolled.is_some() || notes.typing.is_some() || notes.knob.is_some()
                 }
                 None => false,
             });
@@ -2233,8 +2374,15 @@ impl<'a> WindowCx<'a> {
             animating: !core.next_frame.is_empty(),
             externals,
             noted,
-            answered: core.answered,
+            answered: {
+                core.told = core.answered;
+                core.answered
+            },
             marks: std::mem::take(&mut core.sight_marks),
+            typing,
+            knobs,
+            looks,
+            afar: false,
         };
         let id = core.id;
         // (On its way to be drawn: what's invalidated for a frame from

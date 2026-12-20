@@ -974,7 +974,7 @@ pub(crate) struct RenderGlyphParams {
 /// Olo: how a window's text is drawn, chosen for the display it's on
 /// (its density and subpixel layout; app_server says which, and
 /// Preferences ▸ Display can say otherwise).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum TextRendering {
     /// Grey-scale, hinted vertically ("light"): stems and the baseline on
     /// device pixels. For displays between low and Retina density.
@@ -1037,7 +1037,7 @@ pub(crate) fn display_hdr(name: &str) -> bool {
 
 /// The order of a display's colour stripes, as the window sees them
 /// (the display's rotation taken into account).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum SubpixelLayout {
     /// Red, green, blue, left to right.
     Rgb,

@@ -353,6 +353,7 @@ static RUNS: AtomicBool = AtomicBool::new(false);
 /// for that, is a mistake in the program, said plainly rather than
 /// left as a program that shows nothing.
 pub(crate) fn runs_an_app() {
+    crate::remote::begin();
     RUNS.store(true, Ordering::Release);
 }
 
@@ -367,6 +368,9 @@ pub(crate) fn app_display() -> &'static Display {
 /// Whether the environment names a compositor to connect to (and
 /// nothing asks for none, `OLO_HEADLESS`: the layout lint).
 fn wants_wayland() -> bool {
+    if crate::remote::host().is_some() {
+        return false;
+    }
     let named = std::env::var_os("WAYLAND_DISPLAY").filter(|d| !d.is_empty()).or_else(|| std::env::var_os("WAYLAND_SOCKET")).is_some();
     named && std::env::var_os("OLO_HEADLESS").is_none()
 }
@@ -388,7 +392,8 @@ impl Display {
                 crate::util_floor();
                 crate::guard_ui_thread(crate::app::DISPLAY_RT_PRIORITY);
                 let client = if RUNS.load(Ordering::Acquire) && wants_wayland() { Client::Wayland(WaylandClient::new()) } else { Client::Headless(HeadlessClient::new()) };
-                let headless = matches!(client, Client::Headless(_));
+                // (Shown on another computer, it has a display: that one's.)
+                let headless = matches!(client, Client::Headless(_)) && crate::remote::host().is_none();
                 let (commands, receiver) = calloop::channel::channel::<Command>();
                 let run = |command: Command| {
                     ON_DISPLAY.with(|d| {
@@ -432,7 +437,10 @@ impl Display {
                 });
                 // (The displays there are as it starts, with it: whoever asks
                 // first, a screen saver covering each, gets them all.)
-                let displays: Vec<(Option<String>, crate::Bounds<crate::Pixels>, u64)> = client.displays().iter().map(|d| (d.name(), d.bounds(), d.arrival())).collect();
+                let displays: Vec<(Option<String>, crate::Bounds<crate::Pixels>, u64)> = match crate::remote::host() {
+                    Some(host) => host.displays().iter().map(|(name, bounds)| (name.clone(), *bounds, 0)).collect(),
+                    None => client.displays().iter().map(|d| (d.name(), d.bounds(), d.arrival())).collect(),
+                };
                 let _ = ready_tx.send((commands, text_system, headless, displays));
                 let client = Rc::new(client);
                 ON_DISPLAY.with(|d| *d.borrow_mut() = Some(OnDisplay { client: client.clone(), stages: HashMap::new(), follows: HashMap::new(), owned_by: HashMap::new() }));
@@ -530,7 +538,7 @@ impl Display {
         *self.events.lock().unwrap_or_else(|e| e.into_inner()) = to;
     }
 
-    fn tell(&self, event: DisplayEvent) {
+    pub(crate) fn tell(&self, event: DisplayEvent) {
         if let Some(to) = self.events.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
             to.send(event);
         }

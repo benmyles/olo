@@ -132,6 +132,10 @@ pub struct Mouse {
     probing_link: Option<(u64, LinkPoint)>,
 }
 
+/// The letters a far viewer types with: the metrics, fonts and colours
+/// they were drawn for, and the drawing.
+type Letters = (Metrics, Fonts, ([Hsla; 3], CursorShape), olo_kit::TypingSheet);
+
 /// What a screen keeps between frames for drawing: its rows as last laid
 /// out, its pictures, where it is.
 #[derive(Default)]
@@ -140,12 +144,17 @@ pub struct Pane {
     /// Pictures by placement, with the image generation and source they
     /// were made from.
     images: RefCell<HashMap<u32, (u64, [u32; 4], Arc<RenderImage>)>>,
+    /// The letters a far viewer types with, and what they were drawn for.
+    letters: RefCell<Option<Letters>>,
     /// Where the screen was last drawn, in the g.
     pub bounds: StdCell<Bounds<Pixels>>,
     /// The frame drawn while the screen is being reflowed (`Session::resize`).
     last: RefCell<Option<Frame>>,
     /// The scrollback scrolled by the point, and stretched past its ends.
     smooth: RefCell<Smooth>,
+    /// Where it was scrolled to as last drawn or moved, for another
+    /// computer's screen, which scrolls it there (`Pane::turned`).
+    told: StdCell<f32>,
     /// How far the rows were drawn below their places (part of the row
     /// above showing, or stretched past an end), for the mouse's cells.
     pub shift: StdCell<f32>,
@@ -180,6 +189,15 @@ impl Smooth {
         self.pos = self.pos.clamp(0.0, max);
         self.elastic.set_extent(size(px(0.0), px(max)), size(px(1.0), px(view)));
         (point(px(0.0), px(self.pos - max)), max)
+    }
+
+    /// The terminal's display offset, `offset` now, put where this is.
+    fn follow<T: alacritty_terminal::event::EventListener>(&mut self, shared: &crate::io::Shared, t: &mut alacritty_terminal::Term<T>, offset: usize, history: usize, ch: f32) {
+        let rows = ((self.pos / ch).floor() as usize).min(history);
+        if rows != offset {
+            shared.scroll_display(t, Scroll::Delta(rows as i32 - offset as i32));
+        }
+        self.rows = rows;
     }
 }
 
@@ -409,6 +427,9 @@ pub struct Paint<'a> {
     pub hover: Option<&'a Hover>,
     /// Text being composed with an input method, at the cursor.
     pub preedit: Option<&'a str>,
+    /// Its scroller, where the window shows on another computer and the
+    /// wheel is its scrollback's ([`scrolls_afar`]).
+    pub scroll: Option<&'a olo_kit::ScrollHandle>,
 }
 
 /// `text`'s glyphs (printable ASCII) in `st`'s font, from what's been
@@ -445,9 +466,39 @@ fn same_cells(a: &[Cell], b: &[Cell]) -> bool {
     long[..short.len()] == *short && short.last().is_none_or(|c| *c == blank) && long[short.len()..].iter().all(|c| *c == blank)
 }
 
+/// Whether the wheel over a screen scrolls its scrollback on another
+/// computer's screen, at once there. (Not where the program running has the
+/// wheel: that goes to it.)
+pub fn scrolls_afar(s: &Session) -> bool {
+    f32::from(olo_kit::drawn_past()) > 0.0 && !s.term.lock().mode().intersects(TermMode::MOUSE_MODE | TermMode::ALT_SCREEN)
+}
+
+/// What a screen at `rect` is drawn in: that, and above and below it where
+/// it scrolls `afar`, stretched past its ends too.
+pub fn reach(rect: Bounds<Pixels>, afar: bool) -> Bounds<Pixels> {
+    let past = if afar { olo_kit::drawn_past() + rect.size.height } else { px(0.0) };
+    Bounds { origin: point(rect.origin.x, rect.origin.y - past), size: size(rect.size.width, rect.size.height + past * 2.0) }
+}
+
+impl Pane {
+    /// Its scrollback was scrolled to `at` on another computer's screen
+    /// (`scroll`'s, whose end is the live screen).
+    pub fn turned(&self, s: &Session, m: &Metrics, at: f32, scroll: &olo_kit::ScrollHandle) {
+        let by = at - self.told.replace(at);
+        let end = -f32::from(scroll.max_offset().height);
+        let mut t = s.term.lock();
+        let (history, offset, ch) = (t.grid().history_size(), t.grid().display_offset(), m.cell.1);
+        let mut sm = self.smooth.borrow_mut();
+        let (_, max) = sm.sync(offset, history, t.screen_lines() as f32 * ch, ch);
+        // (Output that came since it was drawn is past its end there.)
+        sm.pos = if at <= end { 0.0 } else { (sm.pos + by).clamp(0.0, max) };
+        sm.follow(&s.shared, &mut t, offset, history, ch);
+    }
+}
+
 /// Draw the screen into `rect` and return whether a link was underlined.
 pub fn paint(g: &mut Painter, rect: Bounds<Pixels>, p: Paint, pane: &Pane) -> bool {
-    let Paint { source: s, scheme, metrics: m, font, focused, hover, preedit } = p;
+    let Paint { source: s, scheme, metrics: m, font, focused, hover, preedit, scroll } = p;
     pane.bounds.set(rect);
     // Being reflowed to a new width: its background, while that takes (the
     // new width shows the next frame).
@@ -482,7 +533,9 @@ pub fn paint(g: &mut Painter, rect: Bounds<Pixels>, p: Paint, pane: &Pane) -> bo
     let colors = content.colors;
     let bg_default = scheme.resolve(Color::Named(NamedColor::Background), colors);
     let background = hsla(bg_default);
-    g.paint_quad(olo_kit::fill(rect, background));
+    // (Scrolled on another computer's screen, it's drawn past its view.)
+    let reach = reach(rect, scroll.is_some());
+    g.paint_quad(olo_kit::fill(reach, background));
     *pane.last.borrow_mut() = Some(Frame { background });
     let offset = content.display_offset as i32;
     let selection = content.selection;
@@ -495,12 +548,12 @@ pub fn paint(g: &mut Painter, rect: Bounds<Pixels>, p: Paint, pane: &Pane) -> bo
     // their places as it's scrolled past a whole row, or as it's stretched
     // past an end (on device pixels); the row above them too when part of
     // it shows. Still springing back: another frame.
-    let (slide, max, seen, moving) = {
+    let (slide, max, seen, at_now, moving) = {
         let mut sm = pane.smooth.borrow_mut();
         let (at, max) = sm.sync(offset as usize, history, rows as f32 * ch, ch);
         let (shown, moving) = sm.elastic.offset(at);
         let slide = sm.pos - offset as f32 * ch + f32::from(shown.y - at.y);
-        ((slide * m.scale).round() / m.scale, max, -f32::from(shown.y), moving)
+        ((slide * m.scale).round() / m.scale, max, -f32::from(shown.y), at, moving)
     };
     // (It scrolls itself: where it is goes in the frame's mark, for the
     // scroll check and the benchmark.)
@@ -511,11 +564,21 @@ pub fn paint(g: &mut Painter, rect: Bounds<Pixels>, p: Paint, pane: &Pane) -> bo
     if pane.shift.replace(slide) != slide {
         s.shared.link_generation.fetch_add(1, Ordering::Relaxed);
     }
-    let extra = usize::from(slide > 0.0 && (offset as usize) < history);
+    let mut extra = usize::from(slide > 0.0 && (offset as usize) < history);
+    let mut below = 0;
+    if let Some(scroll) = scroll {
+        // (Below its edge, which shows no part of the row above.)
+        let view = Bounds { origin: point(rect.origin.x, rect.origin.y + px(PAD.1)), size: size(rect.size.width, rect.size.height - px(PAD.1)) };
+        g.scrolls_itself(scroll, view, at_now, size(px(0.0), px(max)));
+        pane.told.set(f32::from(at_now.y));
+        let past = (f32::from(olo_kit::drawn_past()) / ch).ceil() as usize;
+        extra = past.min(history - offset as usize);
+        below = past.min(offset as usize);
+    }
     origin.1 += slide - extra as f32 * ch;
     // The lines drawn: from `first`, `drawn` of them.
     let first = -offset - extra as i32;
-    let drawn = rows + extra;
+    let drawn = rows + extra + below;
     let at = |line: i32, col: usize| (origin.0 + col as f32 * cw, origin.1 + (line - first) as f32 * ch);
     // A cell's text and background colours (before any selection). (The
     // last pair made legible kept: colours come in runs along a row.)
@@ -749,7 +812,7 @@ pub fn paint(g: &mut Painter, rect: Bounds<Pixels>, p: Paint, pane: &Pane) -> bo
     // row's text, so a glyph reaching into the next row isn't covered;
     // lines and shapes over the backgrounds. The cursor, links and
     // pictures come after, over it.
-    g.paint_layer(rect, |g| {
+    g.paint_layer(reach, |g| {
         for (r, row) in cache.rows.iter().enumerate() {
             let Some(row) = row else { continue };
             let y = origin.1 + r as f32 * ch;
@@ -804,7 +867,7 @@ pub fn paint(g: &mut Painter, rect: Bounds<Pixels>, p: Paint, pane: &Pane) -> bo
     }
     // The cursor: a solid block when focused (with its character in the
     // background colour), an outline when not.
-    let cursor_on_screen = show_cursor && (0..rows as i32).contains(&(cursor.point.line.0 + offset));
+    let cursor_on_screen = show_cursor && (0..(rows + below) as i32).contains(&(cursor.point.line.0 + offset));
     if cursor_on_screen {
         let cell = &grid[cursor.point];
         let wide = !spacer(cell) && cell.flags.contains(Flags::WIDE_CHAR);
@@ -837,6 +900,49 @@ pub fn paint(g: &mut Painter, rect: Bounds<Pixels>, p: Paint, pane: &Pane) -> bo
                         .border_widths(px(2.0 * t)),
                 );
             }
+        }
+    }
+    // Shown on another computer: letters typed show there at once, at the
+    // cursor, once this program has shown it draws them there. (A
+    // full-screen one too: tmux, an editor.)
+    let plain = preedit.is_none_or(str::is_empty) && selection.is_none() && offset == 0 && slide == 0.0;
+    if g.shows_afar() && cursor_on_screen && focused && plain && !s.shared.unseen() {
+        // (In the colour of what was typed before it: a shell colours its
+        // line. Not in that of a prompt's mark.)
+        let row = &grid[cursor.point.line];
+        let typed = (0..cursor.point.column.0).rev().map(|c| &row[Column(c)]).find(|c| !draws_nothing(c.c) && !spacer(c)).filter(|c| c.c.is_alphanumeric());
+        let fg = hsla(typed.map_or_else(|| scheme.resolve(Color::Named(NamedColor::Foreground), colors), |c| cell_colors(c).0));
+        let shape = cursor.shape;
+        let made = ([fg, background, cursor_color], shape);
+        let mut kept = pane.letters.borrow_mut();
+        if !kept.as_ref().is_some_and(|(km, kf, kc, _)| *km == m && kf == font && *kc == made) {
+            let found = ascii_glyphs(g, &mut pane.rows.borrow_mut().ascii, font, Style { fg, bold: false, italic: false }, &(' '..='~').collect::<String>());
+            *kept = found.map(|(id, ids)| {
+                let sheet = g.typing_sheet(|g| {
+                    let x = |k: u32| (k * 2) as f32 * cw;
+                    for k in 0..=olo_kit::SHEET_LETTERS {
+                        g.paint_quad(olo_kit::fill(Bounds { origin: point(px(x(k)), px(0.0)), size: size(px(cw), px(ch)) }, background));
+                    }
+                    let (w, y, t) = match shape {
+                        CursorShape::Beam => ((2.0 * line_px).max(1.0), 0.0, ch),
+                        CursorShape::Underline => (cw, ch - 4.0 * line_px.max(0.5), 4.0 * line_px.max(0.5)),
+                        _ => (cw, 0.0, ch),
+                    };
+                    g.paint_quad(olo_kit::fill(Bounds { origin: point(px(x(olo_kit::SHEET_LETTERS)), px(y)), size: size(px(w), px(t)) }, cursor_color));
+                    g.paint_glyph_run(&mut GlyphRun::default(), point(px(0.0), px(m.baseline)), 0, |glyph| {
+                        for (k, &letter) in ids.iter().enumerate() {
+                            glyph(point(px(x(k as u32)), px(0.0)), id, letter, px(m.size), fg);
+                        }
+                    });
+                });
+                (m, font.clone(), made, sheet)
+            });
+        }
+        // (A cell that holds more than a character isn't one typed here.)
+        let before: String = (0..cursor.point.column.0).map(|c| if row[Column(c)].c == '\0' { ' ' } else { row[Column(c)].c }).collect();
+        if let Some((.., sheet)) = &*kept {
+            let (x, y) = at(cursor.point.line.0, 0);
+            g.expect_typing(olo_kit::TypingLine { at: point(px(x), px(y)), cell: size(px(cw), px(ch)), col: cursor.point.column.0 as u32, cols: cols as u32, before, by: s.shared.foreground().map_or(0, |p| p as u32), at_shell: s.shared.at_command_line(), sheet: sheet.clone(), text: None });
         }
     }
     // (Where it is in the scrollback: the kit's slim scroll bar over the
@@ -1650,15 +1756,11 @@ impl Mouse {
             let elastic_moved = sm.elastic.scroll(&mut at, point(px(0.0), px(dy)), kind, phase);
             sm.pos = (f32::from(at.y) + max).clamp(0.0, max);
             let moved = elastic_moved || sm.pos != previous;
-            let rows = ((sm.pos / ch).floor() as usize).min(history);
-            if rows != offset {
-                s.shared.scroll_display(&mut t, Scroll::Delta(rows as i32 - offset as i32));
-            }
+            sm.follow(&s.shared, &mut t, offset, history, ch);
             if moved {
                 self.cancel_link_press();
                 self.clear_hover();
             }
-            sm.rows = rows;
             return;
         }
         let lines = dy / m.cell.1;

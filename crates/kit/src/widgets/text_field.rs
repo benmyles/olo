@@ -20,7 +20,7 @@ use olo_interface::{
 };
 use unicode_segmentation::UnicodeSegmentation as _;
 
-use crate::{style, theme};
+use crate::{style, theme, typed_ahead::TypedLine};
 
 /// A key as the field's table names it: "ctrl-shift-left" (the command
 /// key reaches apps as Ctrl). In a terminal app the command key's
@@ -148,6 +148,7 @@ pub struct TextField {
     /// Where its top was last laid out, in the window (what's above it
     /// in the scroll view counts when its caret's line is revealed).
     laid_top: Cell<Option<Pixels>>,
+    ahead: crate::typed_ahead::Sheets,
 }
 
 /// Colours for parts of a field's text (byte ranges, in order), in the
@@ -214,6 +215,7 @@ impl TextField {
             laid_width: Cell::new(None),
             reveal: Cell::new(false),
             laid_top: Cell::new(None),
+            ahead: Default::default(),
         }
     }
 
@@ -1503,6 +1505,26 @@ impl TextField {
                 g.note_cut(text.clone(), bounds);
             }
         });
+        if !over && !right && self.shows_typing(g) {
+            let hint = if text.is_empty() { self.hint_width() } else { px(0.0) };
+            let x = |i: usize| f32::from(line.x_for_index(i));
+            let top = style::snap_coord(g, top);
+            let typed = TypedLine {
+                x: f32::from(left),
+                top: f32::from(top),
+                height: f32::from(height),
+                ascent: f32::from(baseline - top),
+                before: text[..selected.start].to_owned(),
+                caret: x(selected.start),
+                rest: x(selected.end),
+                end: f32::from(line.width),
+                room: f32::from(bounds.right() - left - caret_w),
+                hint: f32::from(hint),
+                ground: None,
+                letters: self.letters(g),
+            };
+            self.ahead.expect(&typed, color, g);
+        }
         *self.line.borrow_mut() = Some(line);
         self.drawn.set(Some(drawn));
         self.scroll_x.set(scroll_x);
@@ -1630,6 +1652,55 @@ impl TextField {
             }
         });
         self.scroll.set(scroll);
+        // (A hint of several rows goes from all of them: not told.)
+        let hint = if text.is_empty() { self.hint_width() } else { px(0.0) };
+        let shown = caret_at.y >= scroll && caret_at.y + lh <= scroll + view;
+        if selected.is_empty() && shown && hint <= bounds.size.width && self.shows_typing(g) {
+            // The caret's paragraph and row.
+            let k = tops.partition_point(|(start, _)| *start <= caret).saturating_sub(1);
+            let (Some(p), Some((start, top))) = (paragraphs.get(k), tops.get(k)) else { return };
+            let rows = row_starts(p);
+            let r = (f32::from(caret_at.y - *top) / f32::from(lh)).round() as usize;
+            let Some(&from) = rows.get(r) else { return };
+            let to = rows.get(r + 1).copied().unwrap_or(p.len());
+            let x = |i: usize| f32::from(p.unwrapped_layout.x_for_index(i) - p.unwrapped_layout.x_for_index(from));
+            let Some(before) = text.get(start + from..caret) else { return };
+            let row = origin.y + caret_at.y;
+            let baseline = style::paragraph_baseline(g, row, f32::from(lh), size_px, font);
+            let line = p.unwrapped_layout.ascent + p.unwrapped_layout.descent;
+            let y = style::snap_coord(g, row + (lh - line) / 2.0);
+            let typed = TypedLine {
+                x: f32::from(origin.x),
+                top: f32::from(y),
+                height: f32::from(line),
+                ascent: f32::from(baseline - y),
+                before: before.to_owned(),
+                caret: x(caret - start),
+                rest: x(caret - start),
+                end: x(to),
+                room: f32::from(bounds.size.width),
+                hint: f32::from(hint),
+                ground: None,
+                letters: self.letters(g),
+            };
+            self.ahead.expect(&typed, color, g);
+        }
+    }
+
+    /// Whether what's typed may show on another computer's screen before
+    /// this one answers: never a password, nor where an input method
+    /// composes or a letter may not be taken.
+    fn shows_typing(&self, g: &Painter) -> bool {
+        g.shows_afar() && self.focused.get() && self.enabled && !self.password && self.marked.is_none() && self.max_len.is_none()
+    }
+
+    fn letters(&self, g: &Painter) -> std::rc::Rc<crate::typed_ahead::Letters> {
+        self.ahead.letters(&**g.text_system(), crate::editor::Span::new(1, self.face(), self.font_size))
+    }
+
+    /// How wide its hint is, on one line.
+    fn hint_width(&self) -> Pixels {
+        style::text_width(self.hint.clone(), self.font_size, self.face())
     }
 }
 

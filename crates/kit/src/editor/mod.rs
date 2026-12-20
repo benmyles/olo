@@ -64,7 +64,7 @@ use olo_interface::{
 };
 use olo_kit_base::metrics as m;
 
-use crate::{agent, style, theme, widgets::ScrollView};
+use crate::{agent, style, theme, typed_ahead::TypedLine, widgets::ScrollView};
 
 /// The text an [`Editor`] shows and edits, with its styles.
 pub trait Document {
@@ -125,6 +125,12 @@ pub trait Document {
     /// with the command key held the pointer over it is a hand.
     fn link_at(&mut self, _at: usize) -> Option<String> {
         None
+    }
+    /// Whether an empty line is set otherwise once something is typed on it
+    /// (Markdown's, a paragraph or more of its list): what's typed there
+    /// can't be shown on another computer's screen ahead of that.
+    fn sets_empty_lines_apart(&self) -> bool {
+        false
     }
 }
 
@@ -534,6 +540,9 @@ struct Shown {
     focused: bool,
     /// The pointer is over a link with the command key held.
     hand: bool,
+    /// The caret's line, for letters typed to show on another computer's
+    /// screen before this one answers.
+    typing: Option<TypedLine>,
 }
 
 pub struct Editor {
@@ -655,6 +664,7 @@ pub struct Editor {
     /// The caret as last drawn (in the window) and the text round it, for
     /// the input method (`show_caret` tells it, once the frame is drawn).
     ime: std::rc::Rc<RefCell<Option<Caret>>>,
+    ahead: crate::typed_ahead::Sheets,
     /// The blink's timer, and how long it has blinked.
     blink: Option<olo_interface::TimerId>,
     blinked: Duration,
@@ -791,6 +801,7 @@ impl Editor {
             scrolled: [0.0; 4],
             caret_on: true,
             ime: Default::default(),
+            ahead: Default::default(),
             blink: None,
             blinked: Duration::ZERO,
             again: None,
@@ -1352,6 +1363,55 @@ impl Editor {
         (ox + q.at.0 + x, oy + q.at.1 + row.top, row.height)
     }
 
+    /// The caret's line, where what's typed goes is plain: text from the
+    /// left, nothing selected, no tab or picture after the caret.
+    fn typed_line(&mut self, doc: &mut dyn Document, sh: &dyn Shaper, o: &Options, s: f32) -> Option<TypedLine> {
+        if !o.editable || self.marked.is_some() || self.caret != self.anchor || self.gesture != Gesture::None {
+            return None;
+        }
+        let (i, q, local, r) = self.cursor(doc, sh, self.caret, self.prefer_next);
+        let placed = self.placed(doc, sh, i);
+        let range = self.span(i);
+        let set = doc.paragraph(range.clone());
+        let (wrap, align, justify) = self.look?;
+        let last = r + 1 == q.laid.rows.len();
+        if placed.row.is_some() || set.align.unwrap_or(align) != Align::Left || (set.justify.unwrap_or(justify) && !last) {
+            return None;
+        }
+        let row = &q.laid.rows[r];
+        let units = &q.laid.units[row.units.clone()];
+        if units.iter().any(|u| u.byte >= local && matches!(u.kind, Kind::Tab | Kind::Picture)) {
+            return None;
+        }
+        let ground = placed.deco.0.unwrap_or_else(|| style::c(o.background.unwrap_or(theme::palette().document_background)));
+        if ground.a < 1.0 || (range.is_empty() && doc.sets_empty_lines_apart()) {
+            return None;
+        }
+        let start = units.first().map_or(local, |u| u.byte).min(local);
+        let before = doc.text()[range.clone()].get(start..local)?.to_owned();
+        // As the character before the caret is (a first one, as the line).
+        let mut spans = Vec::new();
+        doc.spans(range, &mut spans);
+        let mut to = 0;
+        let span = spans.iter().find(|x| {
+            to += x.len;
+            to >= local.max(1)
+        });
+        let span = Span { len: 1, ..span.or(spans.last())?.clone() };
+        if span.hidden || span.picture.is_some() {
+            return None;
+        }
+        let letters = self.ahead.letters(sh, span);
+        self.ensure_tops();
+        let (ox, oy) = self.origin(i, o);
+        let at = self.to_window((ox, oy));
+        let (x, y) = (snap(snap(f32::from(at.x), s) + q.at.0, s), snap(snap(f32::from(at.y), s) + q.at.1, s));
+        let ascent = snap(row.ascent, s);
+        let caret = q.laid.x_in_row(r, local);
+        let room = wrap.map_or(f32::MAX / 4.0, |w| w - set.left - set.right);
+        Some(TypedLine { x, top: snap(y + row.top + row.ascent, s) - ascent, height: snap(row.height, s), ascent, before, caret, rest: caret, end: row.right, room, hint: 0.0, ground: Some(ground), letters })
+    }
+
     /// The byte a row up or down from the caret, keeping to `h_pos` (an
     /// x from the text's left, so paragraphs indented differently line up).
     fn vertical(&mut self, doc: &mut dyn Document, sh: &dyn Shaper, down: bool) -> (usize, bool) {
@@ -1563,7 +1623,11 @@ impl Editor {
         };
         // A scroll bar moved it: from there.
         let bar = self.scroll.offset();
-        if (bar - self.told).x.abs() > px(0.25) || (bar - self.told).y.abs() > px(0.25) {
+        // (On another computer's screen it has moved there already, so it
+        // goes here by the smallest step.)
+        let past = f32::from(self.drawn_past(&o));
+        let least = px(if past > 0.0 { 0.0 } else { 0.25 });
+        if (bar - self.told).x.abs() > least || (bar - self.told).y.abs() > least {
             self.offset = (-f32::from(bar.x), -f32::from(bar.y));
             self.set_top = None;
             let t = self.para_at_y(self.offset.1 - o.margin.1);
@@ -1628,10 +1692,10 @@ impl Editor {
             // one's to the end.)
             let within = if a + 1 < self.paras.len() { self.top.1.min(self.top(a + 1) - self.top(a)) } else { self.top.1 };
             offset.1 = (o.margin.1 + self.top(a) + within).clamp(0.0, (content_h(self) - vh).max(0.0));
-            let first = self.para_at_y(offset.1 - o.margin.1);
+            let first = self.para_at_y(offset.1 - past - o.margin.1);
             shown.clear();
             let mut i = first;
-            while i < self.paras.len() && o.margin.1 + self.top(i) < offset.1 + vh {
+            while i < self.paras.len() && o.margin.1 + self.top(i) < offset.1 + vh + past {
                 let placed = self.placed(doc, sh, i);
                 shown.push((i, placed));
                 i += 1;
@@ -1687,6 +1751,7 @@ impl Editor {
         let focused = self.focus.is_focused(cx) && cx.is_window_active();
         self.shown.focused = focused;
         self.shown.caret = Some(self.caret_rect(doc, sh, &o, self.caret, self.prefer_next));
+        self.shown.typing = if focused && olo_interface::drawn_past() > px(0.0) { self.typed_line(doc, sh, &o, cx.scale_factor()) } else { None };
         self.shown.moving = match self.gesture {
             Gesture::Moving { to: Some(to) } => Some(self.caret_rect(doc, sh, &o, to, false)),
             _ => None,
@@ -1791,6 +1856,14 @@ impl Editor {
             self.placed(doc, sh, i);
         }
         false
+    }
+
+    /// How far past its view it draws, above and below, for another
+    /// computer's screen to scroll it at once. (Not on pages: their
+    /// headers and footers are its host's, drawn apart. Nor where it can
+    /// scroll across, under its line numbers.)
+    fn drawn_past(&self, o: &Options) -> Pixels {
+        if o.pages.is_none() && o.wrap { olo_interface::drawn_past() } else { px(0.0) }
     }
 
     /// Where content point `(x, y)` is in the window, as last shown.
@@ -1996,6 +2069,13 @@ impl Editor {
         self.reveal = true;
     }
 
+    /// What it draws in: its view, and past it where that scrolls on
+    /// another computer's screen.
+    fn reach(&self) -> Bounds<Pixels> {
+        let (view, past) = (self.shown.view, self.drawn_past(&self.shown.o));
+        Bounds { origin: point(view.origin.x, view.origin.y - past), size: size(view.size.width, view.size.height + past * 2.0) }
+    }
+
     /// Paints what [`Editor::prepare`] laid out.
     #[allow(clippy::too_many_arguments)]
     /// Paints it in its host's view (`host`, drawn again when the words
@@ -2012,7 +2092,13 @@ impl Editor {
         let sel = self.selection();
         let fill = style::selection_behind(&p, focused);
         let text_color = style::c(p.document_text);
-        let clip = (f32::from(view.top()), f32::from(view.bottom()));
+        // (Where it draws: past its view for another computer's screen,
+        // which then scrolls it there.)
+        let reach = self.reach();
+        if reach != view {
+            window.scrolls_itself(&self.scroll, view, self.told, size(px(0.0), self.scroll.max_offset().height));
+        }
+        let clip = (f32::from(reach.top()), f32::from(reach.bottom()));
         let px1 = 1.0 / s;
         // On pages: the sheets showing, in the document's colour, each
         // with a shadow on the desk.
@@ -2055,7 +2141,7 @@ impl Editor {
         // Selected pictures' tints, over them once the layer is done (in
         // a layer, fills go under its sprites).
         let mut tints = Vec::new();
-        window.paint_layer(view, |window| {
+        window.paint_layer(reach, |window| {
             // Shades and bars, top to bottom of their paragraphs (space
             // above and below too): one after another, alike, one fill (a
             // code block's ground, a quotation's bar), under everything.
@@ -2232,7 +2318,7 @@ impl Editor {
         // sideways), each on its paragraph's first baseline.
         if let Some((gx, gw, _)) = self.gutter {
             let ground = style::c(o.background.unwrap_or(p.document_background));
-            let gutter = Bounds::from_corners(point(view.left(), view.top()), point(px(snap(f32::from(view.left()) + gx + gw - GUTTER_GAP / 2.0, s)), view.bottom()));
+            let gutter = Bounds::from_corners(reach.origin, point(px(snap(f32::from(view.left()) + gx + gw - GUTTER_GAP / 2.0, s)), reach.bottom()));
             style::fill_rect(window, gutter, ground);
             let dim = style::c(olo_theme::readable(olo_theme::mix(p.document_text, o.background.unwrap_or(p.document_background), 0.55), o.background.unwrap_or(p.document_background), 3.0));
             let caret_para = self.para_of(self.caret);
@@ -2287,6 +2373,9 @@ impl Editor {
             let at = self.to_window((x, top));
             let x = snap(f32::from(at.x), s);
             style::fill_rect(window, Bounds::new(point(px(x), at.y), size(px(2.0 * px1.max(0.5)), px(h))), style::c(p.keyboard_navigation));
+        }
+        if let Some(line) = &self.shown.typing {
+            self.ahead.expect(line, style::c(theme::palette().document_text), window);
         }
         // The pointer: a text beam, a column's rule to size it, a hand
         // on a link with the command key held (a click opens it).
@@ -2565,11 +2654,11 @@ pub fn view<V: EditorHost>(host: &mut V, key: usize, options: Options, cx: &mut 
     };
     let text = cx
         .canvas(move |host: &V, g, b| {
-            g.with_content_mask(Some(olo_interface::ContentMask { bounds: b }), |g| {
-                if let Some((ed, text)) = host.editor_shown(key) {
-                    ed.paint(text, g);
-                }
-            });
+            if let Some((ed, text)) = host.editor_shown(key) {
+                let past = ed.reach().origin.y - ed.shown.view.origin.y;
+                let reach = Bounds { origin: point(b.origin.x, b.origin.y + past), size: size(b.size.width, b.size.height - past * 2.0) };
+                g.with_content_mask(Some(olo_interface::ContentMask { bounds: reach }), |g| ed.paint(text, g));
+            }
         })
         .size_full()
         // Where it is: laid out for that, in the same turn. (And which
