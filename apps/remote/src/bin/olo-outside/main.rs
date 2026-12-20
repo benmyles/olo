@@ -7,6 +7,8 @@
 //! it. A session nobody shows goes on, and can be gone back to
 //! ([`sessions`]).
 
+mod follow;
+mod notes;
 mod screen;
 mod sessions;
 
@@ -31,10 +33,12 @@ use anyhow::{Context as _, bail};
 const USAGE: &str = "Usage: olo-outside --new TOKEN PROGRAM [ARGUMENT...]
        olo-outside --again SESSION
        olo-outside --sessions
+       olo-outside --follow
 
 Runs PROGRAM here and shows its windows to the olo-remote that started this
 over ssh. The same TOKEN is the same one again, never another. --again goes
-back to a session. --sessions answers what olo-remote asks of all of them.";
+back to a session. --sessions answers what olo-remote asks of all of them.
+--follow tells it of this computer for as long as it listens.";
 
 /// What a connection to a session says first, and what it's told: that it
 /// will show the program; to say how the session stands; to close it.
@@ -56,7 +60,7 @@ fn run() -> anyhow::Result<()> {
     match &args[..] {
         [again, session] if again == "--again" => {
             let at = folder.join(format!("{}.sock", named(session)));
-            relay(asked(&at, AGAIN).context("that session has ended")?)
+            relay(asked(&at, AGAIN).context("that session has ended")?, &folder)
         }
         // (By this program itself, below.)
         [serve, session, program @ ..] if serve == "--serve" && !program.is_empty() => screen::serve(&folder, session, program),
@@ -64,10 +68,12 @@ fn run() -> anyhow::Result<()> {
             let name: String = named(program[0].rsplit('/').next().unwrap_or_default()).chars().take(24).collect();
             let session = format!("{name}-{}", named(token).chars().take(12).collect::<String>());
             let to = start(&folder, &session, program)?;
-            std::thread::spawn(move || sessions::tell_of_others(&folder, &session));
-            relay(to)
+            let its = folder.clone();
+            std::thread::spawn(move || sessions::tell_of_others(&its, &session));
+            relay(to, &folder)
         }
         [all] if all == "--sessions" => sessions::serve(&folder),
+        [follow] if follow == "--follow" => follow::serve(&folder),
         _ => {
             eprintln!("{USAGE}");
             std::process::exit(2);
@@ -136,6 +142,10 @@ fn start(folder: &Path, session: &str, args: &[String]) -> anyhow::Result<UnixSt
     } else {
         command.arg("--serve").arg(session).args(args).stdin(Stdio::null());
     }
+    // (Its notifications go by the same bus as this computer's others.)
+    if let Some(bus) = notes::session_bus() {
+        command.env("DBUS_SESSION_BUS_ADDRESS", bus);
+    }
     command.stdout(said.try_clone()?).stderr(said);
     // SAFETY: setsid alone, between fork and exec.
     unsafe {
@@ -168,8 +178,22 @@ fn comes(at: &Path, log: &Path, mut may: impl FnMut() -> anyhow::Result<()>) -> 
     }
 }
 
-/// Standard input and output are the session's until either ends.
-fn relay(session: UnixStream) -> anyhow::Result<()> {
+/// Standard input and output are the session's until either ends. Whoever
+/// follows this computer hears of both.
+fn relay(session: UnixStream, folder: &Path) -> anyhow::Result<()> {
+    came_or_went(folder);
+    let ended = relayed(session);
+    came_or_went(folder);
+    ended
+}
+
+/// Something is seen to change in the folder ([`follow`]).
+fn came_or_went(folder: &Path) {
+    let at = folder.join(format!("seen-{}", std::process::id()));
+    let _ = File::create(&at).and_then(|_| fs::remove_file(&at));
+}
+
+fn relayed(session: UnixStream) -> anyhow::Result<()> {
     let mut to = session.try_clone()?;
     std::thread::spawn(move || {
         let _ = std::io::copy(&mut std::io::stdin().lock(), &mut to);

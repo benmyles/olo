@@ -1441,6 +1441,7 @@ impl<B: Backend + 'static> AnvilState<B> {
                     // (Picture in picture is placed by itself, never by
                     // `restore_placement`.)
                     unplaced: !meta.placed.get() && !meta.pip.get(),
+                    host: crate::workspace_host::runs_on(&w),
                 }
             })
             .collect();
@@ -1620,7 +1621,7 @@ impl<B: Backend + 'static> AnvilState<B> {
     /// the IPC tells it.
     pub fn display_workspaces(&self) -> Vec<olo_protocol::DisplayWorkspace> {
         let active = self.active_output();
-        self.space.outputs().map(|o| olo_protocol::DisplayWorkspace { output: o.name(), current: self.showing(o), active: active.as_ref() == Some(o) }).collect()
+        self.space.outputs().map(|o| olo_protocol::DisplayWorkspace { output: o.name(), current: self.showing(o), active: active.as_ref() == Some(o), host: self.workspace_host(o, self.showing(o)).map(str::to_owned) }).collect()
     }
 
     /// The number display `output` goes by ("D1"), with more than one.
@@ -3326,7 +3327,15 @@ impl<B: Backend + 'static> AnvilState<B> {
         let scale = self.settings.display.scale_for(&key, &name);
         // (The sensors' panel in tablet mode: as the computer is held.)
         let turned = self.sensors.turned.filter(|_| self.sensor_panel().as_ref() == Some(output));
-        let transform = rotation_transform(turned.unwrap_or_else(|| self.settings.display.rotation_for(&key, &name)));
+        let mut transform = rotation_transform(turned.unwrap_or_else(|| self.settings.display.rotation_for(&key, &name)));
+        // A nested app_server's window (`--winit`) is drawn upside down
+        // into its GL surface, and turned back by its transform: it isn't
+        // a screen to rotate. (Set from the settings, it came out upside
+        // down.)
+        #[cfg(feature = "winit")]
+        if name == crate::winit::OUTPUT_NAME {
+            transform = smithay::utils::Transform::Flipped180;
+        }
         self.set_output_scale(output, scale, Some(transform));
         self.tell_scale(output);
     }
@@ -3871,6 +3880,7 @@ impl<B: Backend + 'static> AnvilState<B> {
         // (Whether new displays are fitted is app_server's to say: a
         // client from before reads none and would send false.)
         settings.display.fits_new = own.display.fits_new;
+        settings.workspace_hosts = own.workspace_hosts.clone();
         settings.tiling.modes = own.tiling.modes.clone();
         settings.tiling.main_places = own.tiling.main_places.clone();
         settings.tiling.layouts = own.tiling.layouts.clone();

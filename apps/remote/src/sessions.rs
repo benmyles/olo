@@ -3,6 +3,8 @@
 
 use serde::{Deserialize, Serialize};
 
+pub use olo_system::far::Running;
+
 #[derive(Debug, Serialize, Deserialize)]
 pub enum Ask {
     /// All of them.
@@ -18,24 +20,4 @@ pub enum Answer {
     /// Whether it has ended. (It may be asking something: what to do with
     /// unsaved work.)
     Closed(bool),
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Running {
-    pub session: String,
-    /// Its file's name.
-    pub program: String,
-    pub titles: Vec<String>,
-    /// Someone shows it now.
-    pub shown: bool,
-    /// How many seconds nobody has.
-    pub left: u64,
-}
-
-impl Running {
-    /// What its windows are called, or what it is where they say nothing.
-    pub fn called(&self) -> String {
-        let titles: Vec<&str> = self.titles.iter().map(String::as_str).filter(|t| !t.is_empty()).collect();
-        if titles.is_empty() { self.program.clone() } else { titles.join(", ") }
-    }
 }

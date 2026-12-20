@@ -23,7 +23,7 @@ fn read(path: impl AsRef<Path>) -> String {
 }
 
 /// What this computer has to measure.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Sources {
     /// How many processor cores (threads) it has.
     pub cores: usize,
@@ -66,7 +66,7 @@ fn pci_of(p: &Probe) -> String {
 }
 
 /// What a reading is in.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Unit {
     Percent,
     BytesPerSecond,
@@ -76,7 +76,7 @@ pub enum Unit {
 
 /// A widget's reading: a value for each of its series (all the
 /// processors, or each core; reads and writes; down and up), in `unit`.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Reading {
     pub values: Vec<f64>,
     /// Each series' name, for a widget's tip ("Read", "Core 3").
@@ -101,7 +101,7 @@ pub struct Reading {
 
 /// One row of a reading's detail: a quota's account, or an account's
 /// quota.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct DetailRow {
     pub name: String,
     /// "55% left", "turned off".

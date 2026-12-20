@@ -784,7 +784,8 @@ impl<BackendData: Backend> smithay::wayland::xdg_toplevel_icon::XdgToplevelIconH
 /// (the kit's `WindowOptions::floating`) floats, never tiled
 /// (`AnvilState::floats`). Kept with its surface.
 impl<BackendData: Backend> smithay::wayland::xdg_toplevel_tag::XdgToplevelTagHandler for AnvilState<BackendData> {
-    fn set_tag(&mut self, _toplevel: smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::XdgToplevel, _tag: String) {
+    fn set_tag(&mut self, toplevel: smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::XdgToplevel, _tag: String) {
+        self.mark_remote(&toplevel);
         self.check_window_names();
         self.bundles.changed();
         self.auto.changed();

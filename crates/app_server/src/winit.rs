@@ -89,7 +89,12 @@ pub fn run_winit(running: std::sync::Arc<std::sync::atomic::AtomicBool>) {
     let mut display_handle = display.handle();
 
     #[cfg_attr(not(feature = "egl"), allow(unused_mut))]
-    let (mut backend, mut winit) = match winit::init::<GlesRenderer>() {
+    // (Named as the desktop it is: smithay's own name for it was "Smithay".)
+    let attributes = smithay::reexports::winit::window::WindowAttributes::default()
+        .with_surface_size(smithay::reexports::winit::dpi::LogicalSize::new(1280.0, 800.0))
+        .with_title("Olo Desktop")
+        .with_visible(true);
+    let (mut backend, mut winit) = match winit::init_from_attributes::<GlesRenderer>(attributes) {
         Ok(ret) => ret,
         Err(err) => {
             error!("Failed to initialize Winit backend: {}", err);

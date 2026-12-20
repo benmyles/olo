@@ -865,7 +865,7 @@ impl<B: Backend + 'static> AnvilState<B> {
                     let (name, mark) = m.0.overview_name();
                     cells.push(Cell { window: m.0.clone(), output: output.name(), workspace: *ws, from: m.3, to, caption, name, mark, letter: None, z, prev: None });
                 }
-                let name = olo_protocol::workspace_name(number, *ws);
+                let name = olo_protocol::far::workspace_name(number, *ws, self.workspace_host(&output, *ws));
                 panes_out.push(Pane { output: output.name(), workspace: *ws, name, rect, current: *ws == current, new: false });
             }
         }

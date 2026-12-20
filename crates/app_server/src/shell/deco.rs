@@ -156,6 +156,9 @@ pub struct Decoration {
     /// Its window is locked into an explicit slot in auto-tiling mode:
     /// draws a crisp padlock glyph beside the zoom box.
     pub locked: bool,
+    /// Its window's program runs on another computer: a small screen before
+    /// the title.
+    pub remote: bool,
     /// The red dot as drawn (its device size and colour).
     dot_look: Option<((i32, [u8; 4]), MemoryRenderBuffer)>,
 }
@@ -172,6 +175,11 @@ const DOT_GAP: i32 = 5;
 const LOCK_W: i32 = 7;
 const LOCK_H: i32 = 9;
 const LOCK_GAP: i32 = 4;
+/// The mark of a window whose program runs on another computer: a screen on
+/// its stand, and its gap from the title after it.
+const SCREEN_W: i32 = 11;
+const SCREEN_H: i32 = 9;
+const SCREEN_GAP: i32 = 5;
 
 /// The red dot is after the title, by the zoom box, as Deskbar's is
 /// after the app's name; not before it, by the close box (both tried,
@@ -315,6 +323,8 @@ struct TabKey {
     dot: bool,
     /// It is locked into an auto-tiling slot (`Decoration::locked`).
     locked: bool,
+    /// Its program runs on another computer (`Decoration::remote`).
+    remote: bool,
 }
 
 impl TabKey {
@@ -507,6 +517,7 @@ impl Default for Decoration {
             frame_key: None,
             dot: false,
             locked: false,
+            remote: false,
             dot_look: None,
         }
     }
@@ -608,6 +619,12 @@ impl Decoration {
         self.mark = Default::default();
     }
 
+    /// What is before the title: the mark of another computer, and the one
+    /// the person gave the window.
+    fn marks_width(&self) -> i32 {
+        self.mark.width() + if self.remote { SCREEN_W + SCREEN_GAP } else { 0 }
+    }
+
     fn title_width(&mut self, title: &str) -> i32 {
         let limit = TITLE_CHARS.load(Ordering::Relaxed);
         match &self.title_width {
@@ -629,7 +646,7 @@ impl Decoration {
     /// How wide a tab wants to be for `title`: room for it all, up to
     /// `MAX_TAB_WIDTH`.
     pub fn wanted_tab_width(&mut self, title: &str) -> i32 {
-        (beside_title(self.zoomable(), self.dot, self.locked) + self.title_width(title) + self.mark.width()).clamp(MIN_TAB_WIDTH, MAX_TAB_WIDTH)
+        (beside_title(self.zoomable(), self.dot, self.locked) + self.title_width(title) + self.marks_width()).clamp(MIN_TAB_WIDTH, MAX_TAB_WIDTH)
     }
 
     pub fn tab_layout(&mut self, title: &str, content: Size<i32, Logical>) -> TabLayout {
@@ -653,7 +670,7 @@ impl Decoration {
     pub fn cut_title(&mut self, title: &str, content: Size<i32, Logical>) -> Option<Rectangle<i32, Logical>> {
         let tab = self.tab_layout(title, content);
         let space = tab.title_space();
-        let cut_short = cut(title).len() != title.len() || self.title_width(title) + self.mark.width() > space;
+        let cut_short = cut(title).len() != title.len() || self.title_width(title) + self.marks_width() > space;
         (cut_short && space > 4).then(|| Rectangle::new((tab.x + tab.title_x(), 0).into(), (space, TAB_HEIGHT).into()))
     }
 
@@ -839,6 +856,7 @@ impl Decoration {
                 zoom: tab.zoom,
                 dot: tab.dot,
                 locked: tab.locked,
+                remote: self.remote,
             };
             warm_tabs(renderer, phys.1);
             // A look drawn before, or done by the worker, is shown at once; a
@@ -1037,6 +1055,24 @@ fn dot_buffer(d: i32, color: Rgba) -> MemoryRenderBuffer {
 
 fn sk(c: Rgba) -> Color {
     Color::from_rgba8(c[0], c[1], c[2], c[3])
+}
+
+/// A screen on its stand, `SCREEN_W` by `SCREEN_H`, at `(x, y)` in device
+/// pixels: lines of whole ones.
+fn draw_screen_glyph(pixmap: &mut Pixmap, x: i32, y: i32, s: f64, ink: Rgba) {
+    let px = |l: i32| (l as f64 * s).round() as i32;
+    let t = (s.floor() as i32).max(1);
+    let (w, h) = (px(SCREEN_W), px(SCREEN_H));
+    let screen = h - 2 * t;
+    fill(pixmap, x, y, w, t, ink);
+    fill(pixmap, x, y + screen - t, w, t, ink);
+    fill(pixmap, x, y, t, screen, ink);
+    fill(pixmap, x + w - t, y, t, screen, ink);
+    // (As even or odd as the screen is wide, so it's in the middle.)
+    let middle = |wide: i32| wide + (w - wide) % 2;
+    let (post, foot) = (middle(t), middle(w / 2));
+    fill(pixmap, x + (w - post) / 2, y + screen, post, t, ink);
+    fill(pixmap, x + (w - foot) / 2, y + h - t, foot, t, ink);
 }
 
 /// Pixel-snapped closed padlock glyph inside `(x, y, w, h)` in device pixels.
@@ -1242,7 +1278,14 @@ fn draw_tab(palette: &Palette, key: &TabKey, tab: &TabLayout, s: f64) -> Pixmap 
     let mut rendered_title_end: Option<i32> = None;
     if space > 4 {
         let centre = top as f32 + px(BOX_SIZE) as f32 / 2.0;
-        let advance = if space >= 13 { key.mark.draw(&mut pixmap, px(tab.title_x()), centre, s, text_color) } else { 0 };
+        let mut advance = 0;
+        if key.remote && space >= SCREEN_W {
+            draw_screen_glyph(&mut pixmap, px(tab.title_x()), (centre - px(SCREEN_H) as f32 / 2.0).round() as i32, s, text_color);
+            advance = px(SCREEN_W + SCREEN_GAP);
+        }
+        if space >= 13 + (advance as f64 / s).round() as i32 {
+            advance += key.mark.draw(&mut pixmap, px(tab.title_x()) + advance, centre, s, text_color);
+        }
         let font_px = fonts::TAB_SIZE * s as f32;
         let title = match &key.title {
             Title::Single(name) => text::ellipsize(name, fonts::TAB_SIZE, true, (space as f32 - advance as f32 / s as f32).max(0.)),
@@ -1393,6 +1436,7 @@ mod title_tests {
                 zoom: tab.zoom,
                 dot: false,
                 locked: false,
+                remote: false,
             };
             let (hair, bevel) = lines(s);
             let at = |p: &Pixmap, x: i32, y: i32| {
@@ -1443,6 +1487,7 @@ mod title_tests {
                     zoom: tab.zoom,
                     dot: false,
                     locked: false,
+                    remote: false,
                 };
                 let t = std::time::Instant::now();
                 let _ = draw_tab(&palette, &key, &tab, s);
@@ -1496,6 +1541,7 @@ mod look_tests {
             zoom: true,
             dot: false,
             locked: false,
+            remote: false,
         }
     }
 

@@ -1,10 +1,15 @@
 #!/usr/bin/env python3
 """Headless Olo sessions for development and automated UI checks.
 
-  tsession start NAME [WxH[,WxH…]] [--light|--dark] [--scale N] [--session [--shell]] [--home DIR] [--owner PID]
+  tsession start NAME [WxH[,WxH…]] [--light|--dark] [--scale N] [--session [--shell]] [--window] [--home DIR] [--owner PID]
                                                start a headless app_server (--session:
                                                under olo-session, so `reload` works;
                                                --shell also starts Deskbar and the desktop;
+                                               --window: in a window on the display this
+                                               is started from, drawn by its GPU, for a
+                                               person to try a build by hand. Never
+                                               without their asking: it opens on their
+                                               screen;
                                                --home: use this scratch HOME instead of
                                                the private home in the desktop's folder
                                                --scale: the screens' scale, 2 by default;
@@ -356,7 +361,8 @@ def start(name, args):
     # in software"). TSESSION_GPU=1: on the GPU, for what measures
     # drawing itself or a path only a GPU has (tools/dev/bench,
     # scroll-check, resize-cost, perf-fuzz, hdr-check do).
-    graphics = {} if os.environ.get("TSESSION_GPU") == "1" else {
+    window = "--window" in args
+    graphics = {} if os.environ.get("TSESSION_GPU") == "1" or window else {
         "OLO_HEADLESS_RENDERER": "software", "LIBGL_ALWAYS_SOFTWARE": "1", "GALLIUM_DRIVER": "llvmpipe",
         "VK_LOADER_DRIVERS_SELECT": "lvp*", "LP_NUM_THREADS": "2"}
     # And only Mesa's EGL is loaded: listing EGL's devices loads every
@@ -397,8 +403,13 @@ def start(name, args):
     # A desktop started inside another one must replace the inherited ID.
     env[DESKTOP_ID] = os.urandom(16).hex()
     env["DBUS_SESSION_BUS_ADDRESS"] = private_bus(d, env)
-    env.pop("WAYLAND_DISPLAY", None)
+    outer = env.pop("WAYLAND_DISPLAY", None)
     env.pop("OLO_SOCKET", None)
+    if window:
+        if not outer:
+            sys.exit("tsession: --window needs a Wayland display to open on (WAYLAND_DISPLAY)")
+        # (By its whole path: the runtime folder here may be another.)
+        env["WAYLAND_DISPLAY"] = os.path.join(os.environ.get("XDG_RUNTIME_DIR", RUNTIME), outer)
     # (Nor an agent's own screens' folder, which an agent's runs are given:
     # a test desktop's screens keep theirs in its own state folder, or its
     # home's.)
@@ -409,11 +420,12 @@ def start(name, args):
     tidy(quiet=True)
     log = open(os.path.join(d, "app_server.log"), "w")
     session = "--session" in args
+    backend = ["--winit"] if window else ["--headless", size]
     if session:
         # TSESSION_SESSION_EXE: an installed olo-session instead (upgrade tests).
-        exe = [os.environ.get("TSESSION_SESSION_EXE", os.path.join(TARGET, PROFILE, "olo-session")), "--headless", size] + ([] if "--shell" in args else ["--no-shell"])
+        exe = [os.environ.get("TSESSION_SESSION_EXE", os.path.join(TARGET, PROFILE, "olo-session")), *backend] + ([] if "--shell" in args else ["--no-shell"])
     else:
-        exe = [os.path.join(TARGET, PROFILE, "olo-app-server"), "--headless", size]
+        exe = [os.path.join(TARGET, PROFILE, "olo-app-server"), *backend]
     # (Said at once: given to `env`, a missing one was half a minute's wait for a session
     # that never came.)
     if not os.path.isfile(exe[0]):

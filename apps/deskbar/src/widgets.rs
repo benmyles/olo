@@ -428,11 +428,13 @@ pub struct Live {
     /// Each Token Manager widget's quota: out on every account as last read
     /// (for a notification as that changes).
     out: HashMap<u32, bool>,
+    /// Another computer reads them (`crate::far`), asked by this.
+    there: Option<mpsc::Sender<olo_system::far::Ask>>,
 }
 
 impl Live {
     pub fn new() -> Live {
-        Live { widgets: Vec::new(), readings: HashMap::new(), shown: HashMap::new(), worker: None, paused: false, hovered: None, top: None, pointer_on: false, pool_watch: None, out: HashMap::new() }
+        Live { widgets: Vec::new(), readings: HashMap::new(), shown: HashMap::new(), worker: None, paused: false, hovered: None, top: None, pointer_on: false, pool_watch: None, out: HashMap::new(), there: None }
     }
 
     /// What widget `w` shows (nothing read yet: nothing).
@@ -460,6 +462,10 @@ impl Live {
         self.tell(proxy);
     }
 
+    pub fn paused(&self) -> bool {
+        self.paused
+    }
+
     /// Nothing read while the displays are asleep or the screen locked.
     pub fn pause(&mut self, on: bool, proxy: &olo_kit::Proxy) {
         if self.paused != on {
@@ -468,7 +474,23 @@ impl Live {
         }
     }
 
+    /// These are another computer's, read there by whoever `to` asks.
+    pub fn read_there(&mut self, to: Option<mpsc::Sender<olo_system::far::Ask>>, proxy: &olo_kit::Proxy) {
+        self.there = to;
+        self.tell(proxy);
+    }
+
+    /// What was read is of no use any more (a connection lost).
+    pub fn forget(&mut self) {
+        self.readings.clear();
+        self.shown.clear();
+    }
+
     fn tell(&mut self, proxy: &olo_kit::Proxy) {
+        if let Some(there) = &self.there {
+            let _ = there.send(olo_system::far::Ask::Read(if self.paused { Vec::new() } else { self.widgets.clone() }));
+            return;
+        }
         // (An app's widgets aren't read: what the app gives is drawn,
         // `crate::glances`.)
         let wanted: Vec<Widget> =
@@ -521,7 +543,8 @@ impl Live {
 
     /// Widget `w`'s tip as a card now (`Shown::card`).
     pub fn card(&self, w: &Widget, sources: &meters::Sources) -> Card {
-        let looked = self.hovered == Some(w.id);
+        // (Another computer's processes aren't looked at.)
+        let looked = self.hovered == Some(w.id) && self.there.is_none();
         let top = self.top.as_deref().filter(|_| looked);
         // (Its span's lowest and highest: of the cores, their mean.)
         let range = self.readings.get(&w.id).and_then(|(readings, _)| {
@@ -1120,6 +1143,8 @@ pub enum Spot {
 #[derive(Clone, PartialEq)]
 pub struct Placed {
     pub widget: Widget,
+    /// The computer it measures; None is this one.
+    pub host: Option<String>,
     pub spot: Spot,
 }
 
@@ -1162,7 +1187,7 @@ impl View for Layer {
             // (What the bar put there as it was last laid out.)
             let placed = shelf.0.borrow().clone();
             let (t, p) = (clock(), theme::palette());
-            for Placed { widget, spot } in placed {
+            for Placed { widget, host, spot } in placed {
                 // An app's: what it gives, drawn by the kit.
                 if matches!(widget.measure, Measure::App { .. }) {
                     let m = model.read();
@@ -1195,7 +1220,7 @@ impl View for Layer {
                     }
                     continue;
                 }
-                let s = model.read().live.shown(&widget);
+                let s = model.read().live_of(host.as_deref()).shown(&widget);
                 let r = match spot {
                     Spot::Tray(r) => {
                         paint_tray(g, r, &s, &p, t);

@@ -1115,6 +1115,10 @@ impl<B: Backend + 'static> AnvilState<B> {
                 None => not_found(),
             },
             Request::WindowingMode { workspace } => Reply::WindowingMode { workspace: workspace.unwrap_or_else(|| self.workspace()), displays: self.windowing_mode_infos(workspace) },
+            Request::SetWorkspaceHost { host, workspace, output } => match self.set_workspace_host(host, workspace, output.as_deref()) {
+                Ok(()) => Reply::Ok,
+                Err(message) => Reply::Error { message },
+            },
             Request::SetWindowingMode { mode, workspace, output } => {
                 let o = match output {
                     Some(name) => match self.space.outputs().find(|o| o.name() == name).cloned() {

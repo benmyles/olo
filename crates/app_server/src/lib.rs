@@ -94,6 +94,7 @@ pub mod veil;
 pub mod wallpaper;
 pub mod window_drop;
 mod window_name;
+mod workspace_host;
 pub mod xcursor;
 pub mod zoom;
 

@@ -33,6 +33,7 @@ use std::{
 
 use anyhow::{Context as _, anyhow, bail};
 use olo_app::Looper;
+use olo_protocol::far::host_name;
 use olo_remote_clip::{Clip, Clipboard, Desktop, Near, Passing};
 use raw_window_handle as rwh;
 use serde::{Deserialize, Serialize};
@@ -771,8 +772,8 @@ fn stand_for(commit: &mut Commit, before: &Commit) {
 /// What the viewer keeps, on its app's looper.
 struct Viewer {
     to: mpsc::Sender<Came>,
-    /// What each window's title says after its own.
-    place: String,
+    /// Where it runs: each window's title says its name, and its tag.
+    host: String,
     windows: HashMap<WindowId, Seen>,
     clip: Near,
     /// Which windows have the keyboard.
@@ -795,16 +796,16 @@ impl Viewer {
 }
 
 /// Shows the windows of a program on another computer until it ends, by the
-/// connections that `connect` makes. `place` is where it runs, said after
+/// connections that `connect` makes. `host` is where it runs, said after
 /// each window's title. Takes the thread, as [`crate::run`] does.
-pub fn view(place: String, connect: Arc<Connect>) -> anyhow::Result<()> {
+pub fn view(host: String, connect: Arc<Connect>) -> anyhow::Result<()> {
     let why = Arc::<Mutex<Option<String>>>::default();
     let ended = why.clone();
     crate::run("olo.remote", move |app| {
         crate::stay_resident();
         let (to, came) = mpsc::channel();
         let displays = crate::display_names().into_iter().zip(crate::displays()).collect();
-        let link = Link::new(connect, to.clone(), place.clone(), displays);
+        let link = Link::new(connect, to.clone(), host_name(&host).to_owned(), displays);
         let looper = app.looper.handle();
         let its = looper.clone();
         let clipboard = Desktop::open(move |event| {
@@ -816,7 +817,7 @@ pub fn view(place: String, connect: Arc<Connect>) -> anyhow::Result<()> {
         });
         let out = to.clone();
         let clip = Near::new(clipboard.map(|d| Box::new(d) as Box<dyn Clipboard + Send>), move |clip, piece| drop(out.send(Came::Say(clip_message(&clip, &piece)))));
-        app.looper.set_state(Viewer { to, place, windows: HashMap::new(), clip, active: HashSet::new() });
+        app.looper.set_state(Viewer { to, host, windows: HashMap::new(), clip, active: HashSet::new() });
         let run = move || {
             let its = ended.clone();
             let said = link.run(&came, |kind, bytes| {
@@ -894,7 +895,7 @@ fn shown(looper: &mut Looper, kind: u8, bytes: &[u8]) -> anyhow::Result<()> {
                 bail!("the program asked for a part of the desktop");
             }
             let popup = matches!(opening.kind, WindowKind::Popup { .. } | WindowKind::Tip { .. });
-            let params = opening.params(&viewer.place);
+            let params = opening.params(&viewer.host);
             let title = params.titlebar.as_ref().and_then(|t| t.title.clone()).filter(|_| !popup);
             match display().open_window(id, params, WindowLink { looper: handle, id }) {
                 Ok(opened) => {
@@ -924,7 +925,7 @@ fn shown(looper: &mut Looper, kind: u8, bytes: &[u8]) -> anyhow::Result<()> {
             let id = WindowId(id);
             let Some(seen) = viewer.windows.get(&id) else { return Ok(()) };
             let what = match what {
-                Ask::Title(title) if !seen.popup => Ask::Title(titled(&title, &viewer.place)),
+                Ask::Title(title) if !seen.popup => Ask::Title(titled(&title, &viewer.host)),
                 other => other,
             };
             display().post(move |on| {
@@ -966,8 +967,8 @@ fn shown(looper: &mut Looper, kind: u8, bytes: &[u8]) -> anyhow::Result<()> {
 }
 
 /// A window's title, and where its program runs.
-fn titled(title: &str, place: &str) -> String {
-    if place.is_empty() { title.to_owned() } else { format!("{title} on {place}") }
+fn titled(title: &str, host: &str) -> String {
+    format!("{title} on {}", host_name(host))
 }
 
 /// A size a window can have, whatever was asked for.
@@ -977,15 +978,15 @@ fn sane(size: Size<Pixels>) -> Size<Pixels> {
 }
 
 impl Opening {
-    fn params(self, place: &str) -> WindowParams {
+    fn params(self, host: &str) -> WindowParams {
         let popup = matches!(self.kind, WindowKind::Popup { .. } | WindowKind::Tip { .. });
-        let title = if popup { self.title } else { titled(&self.title, place) };
+        let title = if popup { self.title } else { titled(&self.title, host) };
         WindowParams {
             bounds: Bounds { origin: point(px(0.), px(0.)), size: sane(self.size) },
             titlebar: Some(crate::TitlebarOptions { title: Some(title.into()), appears_transparent: false, traffic_light_position: None }),
             kind: self.kind,
             is_resizable: self.resizable,
-            toplevel_tag: self.toplevel_tag,
+            toplevel_tag: Some(olo_protocol::far::tag(self.toplevel_tag.as_deref(), host)),
             app_id: Some(self.app_id.chars().filter(|c| !c.is_control()).take(200).collect()).filter(|id: &String| !id.is_empty()),
             layer_shell: None,
             dialog: self.dialog,

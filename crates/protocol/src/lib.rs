@@ -28,6 +28,7 @@ pub mod color;
 pub mod deskbar;
 pub mod diskbackup;
 pub mod doctor;
+pub mod far;
 pub mod glance;
 pub mod keyboards;
 pub mod launch;
@@ -701,6 +702,19 @@ pub enum Request {
     /// none is chosen, `TilingSettings::default_mode`.
     SetWindowingMode {
         mode: WindowingMode,
+        #[serde(default)]
+        workspace: Option<u32>,
+        #[serde(default)]
+        output: Option<String>,
+    },
+    /// Give one of a display's workspaces to another computer (`host`, as
+    /// ssh names it; none: back to this one). What is started there then
+    /// runs on that computer ([`far`]). The windows on it stay as they
+    /// are. `output` is a connector, else the active display; `workspace`
+    /// the one showing unless given. Saved; answered `Reply::Ok`.
+    SetWorkspaceHost {
+        #[serde(default)]
+        host: Option<String>,
         #[serde(default)]
         workspace: Option<u32>,
         #[serde(default)]
@@ -1938,6 +1952,10 @@ pub struct WindowInfo {
     /// a server before this: every window it tells is placed.)
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unplaced: bool,
+    /// The computer its program runs on, if it says another than this one
+    /// ([`far::tagged`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host: Option<String>,
 }
 
 /// A rectangle in global logical pixels.
@@ -2071,6 +2089,10 @@ pub struct DisplayWorkspace {
     /// changes too.
     #[serde(default)]
     pub active: bool,
+    /// The computer the workspace showing belongs to, if not this one
+    /// ([`Request::SetWorkspaceHost`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host: Option<String>,
 }
 
 /// Where [`Request::Arrange`] puts a window: fractions (0–1) of the
@@ -2362,6 +2384,11 @@ pub const TIP_DELAY_MOST_MS: u32 = 3000;
 #[serde(default)]
 pub struct Settings {
     pub workspace_count: u32,
+    /// The workspaces that belong to other computers
+    /// ([`Request::SetWorkspaceHost`]). app_server keeps it as they are
+    /// given: a copy sent back with the rest of the settings is ignored.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub workspace_hosts: Vec<far::WorkspaceHost>,
     /// Per-workspace desktop colour, BeOS-style (Backgrounds/Workspaces prefs).
     pub workspace_colors: Vec<[u8; 3]>,
     /// The wallpaper: `pack:NAME` (the wallpaper pack, which follows dark
@@ -4754,6 +4781,7 @@ impl Default for Settings {
     fn default() -> Self {
         Settings {
             workspace_count: 4,
+            workspace_hosts: Vec::new(),
             // BeOS R5's default desktop blue, then a few Haiku-ish alternates.
             workspace_colors: vec![[51, 102, 152], [0, 128, 128], [102, 51, 153], [96, 96, 96]],
             // A new install starts with the default theme's own wallpaper

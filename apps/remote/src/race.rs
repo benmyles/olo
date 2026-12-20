@@ -106,7 +106,7 @@ fn one(program: &str, host: &str, command: &str) -> anyhow::Result<Won> {
     Ok(Won { child, to, from })
 }
 
-fn ssh(program: &str, host: &str, command: &str, with: &[&str]) -> Command {
+pub fn ssh(program: &str, host: &str, command: &str, with: &[&str]) -> Command {
     let mut ssh = Command::new(program);
     // (A connection that has gone is given up in 15 s, not hours.)
     ssh.args(["-T", "-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=3", "-o", "ConnectTimeout=15"]).args(with);

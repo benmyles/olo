@@ -47,7 +47,7 @@ pub fn tell_of_others(folder: &Path, mine: &str) {
 
 /// Those running, the last one left first; what's left of others is cleared
 /// away.
-fn list(folder: &Path) -> Vec<Running> {
+pub fn list(folder: &Path) -> Vec<Running> {
     let Ok(files) = fs::read_dir(folder) else { return Vec::new() };
     let mut asked = Vec::new();
     for at in files.flatten().map(|f| f.path()) {

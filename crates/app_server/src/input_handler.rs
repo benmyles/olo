@@ -557,14 +557,8 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             // Resident: a second start hands --toggle to the running one.
             S::Palette => self.spawn_program("olo-palette", &["--toggle"]),
             S::EmojiPicker => self.spawn_program("olo-emoji-picker", &["--toggle"]),
-            S::Find => {
-                // Bring back an open Find window rather than stacking more.
-                let open = self.all_windows().into_iter().find(|w| w.app_id() == "olo.tracker" && w.title() == "Find");
-                match open {
-                    Some(w) => self.restore(&w),
-                    None => self.spawn_program("olo-tracker", &["--find"]),
-                }
-            }
+            // (An open Find window comes back rather than one more.)
+            S::Find => self.show_or_start(|w| w.app_id() == "olo.tracker" && w.title().starts_with("Find"), "olo-tracker", &["--find"]),
             S::Lock => self.lock_screen(),
             S::Overview => self.toggle_overview(),
             S::AppOverview => self.toggle_app_overview(focused),
@@ -575,13 +569,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
                 self.twitch_done();
             }
             S::ShortcutHelp => self.spawn_program("olo-palette", &["--shortcuts"]),
-            S::ActivityMonitor => {
-                let open = self.all_windows().into_iter().find(|w| w.app_id() == "olo.activity");
-                match open {
-                    Some(w) => self.restore(&w),
-                    None => self.spawn_program("olo-activity", &[]),
-                }
-            }
+            S::ActivityMonitor => self.show_or_start(|w| w.app_id() == "olo.activity", "olo-activity", &[]),
             S::HideApp => {
                 // Its windows on this display: those on another are
                 // theirs to hide.

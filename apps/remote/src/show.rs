@@ -22,6 +22,7 @@ use olo_remote::{
     pixels::{self, Picture, Rect},
     wire::{Ask, Caret, Cursor, Frame, LARGEST, Popup, Said, Scroll, Told, Top, VERSION},
 };
+use olo_protocol::far::host_name;
 use olo_remote_clip::{Clipboard, Desktop, Near};
 use wayland_client::{
     Connection, Dispatch, Proxy as _, QueueHandle, WEnum, delegate_noop,
@@ -66,6 +67,7 @@ use wayland_protocols::{
             xdg_toplevel::{self, XdgToplevel},
             xdg_wm_base::{self, XdgWmBase},
         },
+        toplevel_tag::v1::client::xdg_toplevel_tag_manager_v1::XdgToplevelTagManagerV1,
     },
 };
 use xkbcommon::xkb;
@@ -97,6 +99,7 @@ struct Globals {
     viewporter: Option<WpViewporter>,
     scales: Option<WpFractionalScaleManagerV1>,
     shapes: Option<WpCursorShapeManagerV1>,
+    tags: Option<XdgToplevelTagManagerV1>,
 }
 
 enum Role {
@@ -203,6 +206,8 @@ struct Show {
     qh: QueueHandle<Show>,
     globals: Globals,
     place: String,
+    /// What says on each window where its program runs.
+    tag: String,
     link: Link,
     /// Its session there, once it said: what to come back to.
     session: Option<String>,
@@ -259,6 +264,7 @@ pub fn show(host: &str, words: &[String]) -> anyhow::Result<()> {
         viewporter: registry.bind(&qh, 1..=1, ()).ok(),
         scales: registry.bind(&qh, 1..=1, ()).ok(),
         shapes: registry.bind(&qh, 1..=1, ()).ok(),
+        tags: registry.bind(&qh, 1..=1, ()).ok(),
     };
     let _: Option<WlSeat> = registry.bind(&qh, 5..=8, ()).ok();
     let _: Option<WlOutput> = registry.bind(&qh, 2..=4, ()).ok();
@@ -269,11 +275,12 @@ pub fn show(host: &str, words: &[String]) -> anyhow::Result<()> {
     let clipboard = Desktop::open(move |event| drop(its.send(Came::Clipboard(event)))).map(|d| Box::new(d) as Box<dyn Clipboard + Send>);
     let its = tell.clone();
     let clip = Near::new(clipboard, move |clip, after| drop(its.send(Came::Pasting(clip, after))));
-    let place = host.rsplit('@').next().unwrap_or(host).to_owned();
+    let place = host_name(host).to_owned();
     let mut show = Show {
         qh: qh.clone(),
         globals,
         place,
+        tag: olo_protocol::far::tag(None, host),
         link: Link::new(host.to_owned(), words.to_vec(), tell),
         session: None,
         back: None,
@@ -551,6 +558,9 @@ impl Show {
         let role = match &w.what {
             What::Top(t) => {
                 let top = xdg.get_toplevel(qh, id);
+                if let Some(tags) = &g.tags {
+                    tags.set_toplevel_tag(&top, self.tag.clone());
+                }
                 // (Asked of only for a program that leaves its frame to the
                 // desktop: one that draws its own never asks at home.)
                 let deco = g.decorations.as_ref().filter(|_| t.framed).map(|d| d.get_toplevel_decoration(&top, qh, ()));
@@ -1220,6 +1230,7 @@ delegate_noop!(Show: ignore WlShm);
 delegate_noop!(Show: ignore WlShmPool);
 delegate_noop!(Show: ignore WlRegion);
 delegate_noop!(Show: ignore XdgPositioner);
+delegate_noop!(Show: ignore XdgToplevelTagManagerV1);
 delegate_noop!(Show: ignore ZxdgDecorationManagerV1);
 delegate_noop!(Show: ignore ZxdgToplevelDecorationV1);
 delegate_noop!(Show: ignore WpViewporter);

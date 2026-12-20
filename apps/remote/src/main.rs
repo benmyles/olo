@@ -11,6 +11,7 @@
 //! process, is what this should use: the design note says so.)
 
 mod asking;
+mod following;
 mod race;
 mod running;
 mod show;
@@ -24,12 +25,15 @@ use std::{
 use anyhow::{Context as _, bail};
 use asking::Host;
 use olo_interface::remote::Connection;
+use olo_protocol::far::{HERE, host_name, valid_host};
 
 const USAGE: &str = "Usage: olo-remote HOST PROGRAM [ARGUMENT...]
        olo-remote HOST
        olo-remote HOST --list
        olo-remote HOST --again SESSION
        olo-remote HOST --close SESSION
+       olo-remote HOST --follow
+       olo-remote --tell HOST ...
 
 Runs a program on HOST over ssh and shows its windows here: a new one each
 time. HOST needs Olo's programs in ~/olo-host. The program goes on there if
@@ -37,22 +41,45 @@ the connection is lost, or if this is stopped.
 With HOST alone, a window lists what is running there, to reopen or close.
 --list prints the same, a line of JSON each. --again and --close take the
 \"session\" that a line has.
+--follow goes on telling what HOST has and what runs there, for Deskbar.
+--tell first says what goes wrong in a notification, not only here.
 --here in place of HOST is this computer, to try it without one.";
 
 fn main() {
-    if let Err(e) = run() {
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    let tells = args.first().is_some_and(|first| first == "--tell");
+    if tells {
+        args.remove(0);
+    }
+    if let Err(e) = run(&args) {
         eprintln!("olo-remote: {e:#}");
+        if tells {
+            tell(&args, &format!("{e:#}"));
+        }
         std::process::exit(1);
     }
 }
 
-fn run() -> anyhow::Result<()> {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+/// Says in a notification why what `args` ask for didn't happen: what
+/// started this has no terminal to read it in.
+fn tell(args: &[String], why: &str) {
+    let name = host_name(args.first().map_or("", String::as_str));
+    let program = args.get(1).filter(|p| !p.starts_with('-')).and_then(|p| p.rsplit('/').next());
+    let title = match program {
+        Some(program) => olo_kit::tr!("{} on {} ended", program, name),
+        None => olo_kit::tr!("Olo Remote on {} ended", name),
+    };
+    let notifier = olo_kit::notify::Notifier::with_events("Olo Remote", "olo-remote", |_| {});
+    notifier.show(None, olo_kit::notify::Note::new(title).body(why).kind(olo_kit::notify::NoteKind::Error));
+    notifier.sync(std::time::Duration::from_secs(5));
+}
+
+fn run(args: &[String]) -> anyhow::Result<()> {
     let Some((host, rest)) = args.split_first().filter(|(host, _)| !matches!(host.as_str(), "--help" | "-h")) else {
         eprintln!("{USAGE}");
         std::process::exit(2);
     };
-    if host.starts_with('-') && host != "--here" {
+    if !valid_host(host) {
         bail!("{host} isn't a host\n{USAGE}");
     }
     let rest: Vec<&str> = rest.iter().map(String::as_str).collect();
@@ -61,6 +88,7 @@ fn run() -> anyhow::Result<()> {
             running::open(host);
             Ok(())
         }
+        ["--follow"] => following::follow(host),
         ["--list"] => {
             for r in Host::new(host).list()? {
                 println!("{}", serde_json::to_string(&r)?);
@@ -86,19 +114,14 @@ fn run() -> anyhow::Result<()> {
     }
 }
 
-/// What HOST is called to the person.
-fn place(host: &str) -> &str {
-    if host == "--here" { "this computer" } else { host.rsplit('@').next().unwrap_or(host) }
-}
-
 /// Shows the windows of what `words` ask `olo-outside` for, until it ends.
 fn view(host: &str, olo: bool, words: Vec<String>) -> anyhow::Result<()> {
     if !olo {
         return show::show(host, &words);
     }
-    let (at, host) = (place(host).to_owned(), host.to_owned());
+    let host = host.to_owned();
     olo_interface::remote::view(
-        at,
+        host.clone(),
         Arc::new(move |session, gone| match session {
             Some(session) => connect(&host, &["--again".to_owned(), session.to_owned()], gone),
             None => connect(&host, &words, gone),
@@ -108,13 +131,30 @@ fn view(host: &str, olo: bool, words: Vec<String>) -> anyhow::Result<()> {
 
 /// Runs `olo-outside` there with `words`.
 fn connect(host: &str, words: &[String], gone: &AtomicBool) -> anyhow::Result<Connection> {
-    if host == "--here" {
-        let mut child = Command::new(std::env::current_exe()?.with_file_name("olo-outside")).args(words).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().context("couldn't start olo-outside")?;
+    if host == HERE {
+        let mut child = here(words)?.stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().context("couldn't start olo-outside")?;
         let (to, from) = (child.stdin.take().context("no way to it")?, child.stdout.take().context("no way from it")?);
         return Ok(Connection { child, to, from });
     }
-    let there: Vec<String> = words.iter().map(|w| quoted(w)).collect();
-    race::connect(host, &format!("exec ~/olo-host/olo-outside {}", there.join(" ")), gone)
+    race::connect(host, &there(words), gone)
+}
+
+/// The same by one connection, which asks the person nothing, with what it
+/// says of errors to read: for what carries little and goes on by itself.
+fn plain(host: &str, words: &[String]) -> anyhow::Result<std::process::Child> {
+    let mut command = if host == HERE { here(words)? } else { race::ssh("ssh", host, &there(words), &["-o", "BatchMode=yes"]) };
+    command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().context("it couldn't be started")
+}
+
+fn here(words: &[String]) -> anyhow::Result<Command> {
+    let mut command = Command::new(std::env::current_exe()?.with_file_name("olo-outside"));
+    command.args(words);
+    Ok(command)
+}
+
+fn there(words: &[String]) -> String {
+    let words: Vec<String> = words.iter().map(|w| quoted(w)).collect();
+    format!("exec ~/olo-host/olo-outside {}", words.join(" "))
 }
 
 /// A word as the shell at the far end takes it whole.

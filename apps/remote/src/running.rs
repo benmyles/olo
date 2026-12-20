@@ -24,7 +24,7 @@ use crate::asking::Host;
 pub fn open(host: &str) {
     let host = host.to_owned();
     olo_kit::run("olo.remote", move |_| {
-        let title = olo_kit::tr!("Running on {}", crate::place(&host));
+        let title = olo_kit::tr!("Running on {}", olo_protocol::far::host_name(&host));
         olo_kit::open_window(WindowOptions::new(title, 520.0, 260.0).min_size(320.0, 180.0).keep_size("running"), move |cx| Programs::new(host, cx));
     });
 }

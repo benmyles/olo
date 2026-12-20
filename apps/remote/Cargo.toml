@@ -24,13 +24,17 @@ libc = "0.2"
 memmap2 = "0.9"
 olo-interface.workspace = true
 olo-kit.workspace = true
+olo-protocol.workspace = true
 olo-remote-clip.workspace = true
+olo-system.workspace = true
 olo-xdg.workspace = true
 rustix = { version = "1.0.7", features = ["fs", "process"] }
 serde.workspace = true
 serde_json.workspace = true
+shlex = "1.3"
 smithay = { workspace = true, features = ["wayland_frontend"] }
 wayland-client = "0.31"
 wayland-protocols = { version = "0.32.13", features = ["client", "staging", "unstable"] }
 xkbcommon = "0.8.0"
+zbus = { version = "5.19", default-features = false, features = ["blocking-api", "async-io"] }
 zstd = "0.13"

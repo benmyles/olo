@@ -8862,6 +8862,16 @@ computer: the firmware's own logo still comes first, before Linux.
 
 ## Testing: headless sessions
 
+`tsession start NAME --window --session --shell` runs the same desktop in
+a window on the display it is started from, drawn on the GPU, for a person
+to try a build by hand (never from an agent unasked: it opens on their
+screen). olo-session gives a nested app_server (`--winit`) the outer
+display's socket by its whole path (`OUTER_DISPLAY`): its own
+`WAYLAND_DISPLAY` is the session's socket, and app_server waited on
+itself. The window is drawn upside down into its GL surface and turned
+back by the output's transform, so `apply_output_settings` keeps it
+`Flipped180` whatever the display settings say.
+
 Every crate's tests at once: `cargo test --release --workspace
 --no-fail-fast` (1,546 pass, none fail, 2026-11-08). Nothing is left
 out: Smithay is its own
@@ -33530,6 +33540,11 @@ in both layouts); `-- --include-ignored` also reads this machine's
 journal and highlights every line in it.
 
 ## Deskbar (apps/deskbar)
+
+A workspace may belong to another computer: its menus, running programs
+and CPU and memory widgets follow that computer, and the rest stays the
+laptop's ([remote workspaces](designs/remote-workspaces.md); `far.rs`,
+`computer.rs`).
 
 The Olo menu, the tray and the running applications, in the top-right
 corner of every display unless it's put elsewhere or on the main display

@@ -72,8 +72,8 @@ impl Host {
             self.line = None;
             // (255 is ssh's own: no connection. Any other is of what it ran.)
             match ended.code() {
-                Some(255) | None => bail!("no connection to {}", crate::place(&self.host)),
-                _ => bail!("olo-outside on {} can't say. Give both computers the same build.", crate::place(&self.host)),
+                Some(255) | None => bail!("no connection to {}", olo_protocol::far::host_name(&self.host)),
+                _ => bail!("olo-outside on {} can't say. Give both computers the same build.", olo_protocol::far::host_name(&self.host)),
             }
         }
         serde_json::from_str(&answer).context("what it answered wasn't understood")

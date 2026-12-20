@@ -31,6 +31,7 @@ pub mod edid;
 pub mod env;
 pub mod face;
 pub mod fans;
+pub mod far;
 pub mod fds;
 pub mod fingerprint;
 pub mod github;
