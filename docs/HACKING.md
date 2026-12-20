@@ -8862,15 +8862,16 @@ computer: the firmware's own logo still comes first, before Linux.
 
 ## Testing: headless sessions
 
-`tsession start NAME --window --session --shell` runs the same desktop in
-a window on the display it is started from, drawn on the GPU, for a person
-to try a build by hand (never from an agent unasked: it opens on their
-screen). olo-session gives a nested app_server (`--winit`) the outer
-display's socket by its whole path (`OUTER_DISPLAY`): its own
-`WAYLAND_DISPLAY` is the session's socket, and app_server waited on
-itself. The window is drawn upside down into its GL surface and turned
-back by the output's transform, so `apply_output_settings` keeps it
-`Flipped180` whatever the display settings say.
+A nested app_server (`olo-app-server --winit`, or `olo-session --winit`)
+is for development only. Its window is drawn upside down into its GL
+surface and turned back by the output's transform, so
+`apply_output_settings` keeps it `Flipped180` whatever the display
+settings say. Under `olo-session --winit` it doesn't work yet: the
+session gives app_server its own socket as `WAYLAND_DISPLAY`, so
+app_server can't reach the display outside. To try a build by hand,
+start an Agent Screen of it (`target/debug/olo-screen start NAME`, which
+runs the `olo-session` beside it) and watch or take control of it in
+Agent Screens.
 
 Every crate's tests at once: `cargo test --release --workspace
 --no-fail-fast` (1,546 pass, none fail, 2026-11-08). Nothing is left

@@ -1401,6 +1401,9 @@ pub fn screen_settings(person: Option<Settings>, scale: f64) -> Settings {
     s.power.lock_on_display_off = false;
     s.screen_saver.enabled = false;
     s.screen_saver.lock = false;
+    // (A screen's workspaces are its own computer's until it is given
+    // another: an agent's screen doesn't follow the person's servers.)
+    s.workspace_hosts.clear();
     s
 }
 

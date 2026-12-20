@@ -3006,8 +3006,7 @@ fn settings_msg(settings: olo_protocol::Settings) -> Msg {
         main_display_only: settings.deskbar.main_display_only,
         running_group: settings.deskbar.running_group,
         spot: settings.deskbar.spot(),
-        // (An agent's screen has its own computer alone.)
-        hosts: if on_an_agents_screen() { Vec::new() } else { settings.workspace_hosts },
+        hosts: settings.workspace_hosts,
         widgets: widgets_here(settings.deskbar.widgets),
     })
 }

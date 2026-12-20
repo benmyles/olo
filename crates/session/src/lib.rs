@@ -160,12 +160,6 @@ fn run_file(name: String) -> PathBuf {
 /// Whether Olo's login handed this session the capability its
 /// compositor draws at the GPU's high priority with (`olo_system::caps`:
 /// only where the computer's owner chose so).
-/// The display a nested app_server (`--winit`) opens its window on: the
-/// one this session was started from, by its whole path. The session's
-/// own `WAYLAND_DISPLAY` is its own socket, which app_server would
-/// connect to and wait on itself.
-static OUTER_DISPLAY: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
-
 static FOR_THE_COMPOSITOR: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub fn run() {
@@ -529,10 +523,6 @@ impl Session {
             log(format!("could not create the IPC socket: {e}"));
             std::process::exit(1);
         });
-        if backend.iter().any(|b| b == "--winit") {
-            let outer = std::env::var("WAYLAND_DISPLAY").ok().filter(|d| !d.is_empty());
-            let _ = OUTER_DISPLAY.set(outer.map(|d| if d.starts_with('/') { d } else { runtime_dir().join(d).display().to_string() }));
-        }
         set_session_env(&display, &ipc_path);
         // Before anything that might use it.
         let bus = own_bus.as_deref().and_then(|address| own_bus::start(address, &exe().with_file_name("olo-bus")));
@@ -857,9 +847,6 @@ impl Session {
             fds.push(proxied.as_raw_fd());
         }
         let mut env = vec![("OLO_WAYLAND_FD", fds[0].to_string()), ("OLO_IPC_FD", fds[1].to_string())];
-        if let Some(Some(outer)) = OUTER_DISPLAY.get() {
-            env.push(("WAYLAND_DISPLAY", outer.clone()));
-        }
         if self.greeter {
             // (The login screen: app_server reads and starts no command shortcuts.)
             env.push(("OLO_GREETER", "1".into()));

@@ -63,7 +63,8 @@ readings only while a widget shows them.
 
 ## Trying it
 
-`tools/dev/tsession start try --window --session --shell` opens a whole
-desktop of the tree's build in a window, with a home of its own, so the
-person's session is untouched. A workspace's computer is chosen from its
-heading's menu, as above.
+`target/debug/olo-screen start NAME` starts an Agent Screen running the
+tree's build (the `olo-session` beside it), and `target/debug/olo-screen`
+opens Agent Screens, where Take Control lets a person use it. A screen
+copies the person's settings but not their workspaces' computers
+(`screen_settings`): it's given one from its heading's menu, as above.
