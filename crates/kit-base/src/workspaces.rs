@@ -22,6 +22,9 @@ struct Known {
     active: Option<String>,
     /// Our windows by their surfaces (object ids).
     mine: HashMap<u32, Mine>,
+    /// The computer each display's workspace showing belongs to, where
+    /// it isn't this one (docs/designs/remote-workspaces.md).
+    hosts: HashMap<String, String>,
 }
 
 /// Where one of our windows is.
@@ -34,14 +37,47 @@ struct Mine {
 }
 
 impl Known {
-    fn set_showing(&mut self, current: u32, displays: Vec<DisplayWorkspace>) {
+    /// Whether which computer a display shows changed.
+    fn set_showing(&mut self, current: u32, displays: Vec<DisplayWorkspace>) -> bool {
         self.current = current;
         self.active = displays.iter().find(|d| d.active).map(|d| d.output.clone());
+        let hosts: HashMap<String, String> = displays.iter().filter_map(|d| Some((d.output.clone(), d.host.clone()?))).collect();
         self.showing = displays.into_iter().map(|d| (d.output, d.current)).collect();
+        std::mem::replace(&mut self.hosts, hosts) != self.hosts
     }
 }
 
 static KNOWN: Mutex<Option<Known>> = Mutex::new(None);
+
+type Hook = std::sync::Arc<dyn Fn() + Send + Sync>;
+static HOSTS_CHANGED: Mutex<Vec<Hook>> = Mutex::new(Vec::new());
+
+/// Calls `f` (on a thread of its own: send a message to the window that
+/// shows it) whenever a display comes to show a workspace of another
+/// computer, or of this one again ([`host_showing`]). Starts following.
+pub fn on_hosts_changed(f: impl Fn() + Send + Sync + 'static) {
+    if let Ok(mut hooks) = HOSTS_CHANGED.lock() {
+        hooks.push(std::sync::Arc::new(f));
+    }
+    follow();
+}
+
+fn hosts_changed() {
+    let hooks: Vec<Hook> = HOSTS_CHANGED.lock().map(|h| h.clone()).unwrap_or_default();
+    for hook in hooks {
+        hook();
+    }
+}
+
+/// The computer that `output`'s workspace showing belongs to (None for
+/// `output`: the active display), as ssh names it; None while it's this
+/// one's, or nothing has been said.
+pub fn host_showing(output: Option<&str>) -> Option<String> {
+    let k = KNOWN.lock().ok()?;
+    let k = k.as_ref()?;
+    let output = output.map(str::to_owned).or_else(|| k.active.clone())?;
+    k.hosts.get(&output).cloned()
+}
 
 /// Starts following where the app's windows are (once; outside Olo it
 /// does nothing, and every window counts as here).
@@ -87,10 +123,11 @@ fn catch_up() {
     let Ok(Reply::Workspaces { current, count, displays }) = c.request(&Request::Workspaces) else { return };
     let Ok(Reply::Windows { windows }) = c.request(&Request::ListWindows) else { return };
     if let Ok(mut k) = KNOWN.lock() {
-        let mut known = Known { current, count, showing: HashMap::new(), active: None, mine: mine(&windows) };
+        let mut known = Known { current, count, showing: HashMap::new(), active: None, mine: mine(&windows), hosts: HashMap::new() };
         known.set_showing(current, displays);
         *k = Some(known);
     }
+    hosts_changed();
 }
 
 fn windows_changed(windows: &[WindowInfo]) {
@@ -102,11 +139,15 @@ fn windows_changed(windows: &[WindowInfo]) {
 }
 
 fn workspace_changed(current: u32, count: u32, displays: Vec<DisplayWorkspace>) {
-    if let Ok(mut k) = KNOWN.lock()
-        && let Some(k) = k.as_mut()
-    {
-        k.count = count;
-        k.set_showing(current, displays);
+    let changed = match KNOWN.lock() {
+        Ok(mut k) => k.as_mut().is_some_and(|k| {
+            k.count = count;
+            k.set_showing(current, displays)
+        }),
+        Err(_) => false,
+    };
+    if changed {
+        hosts_changed();
     }
 }
 

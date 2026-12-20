@@ -48,6 +48,17 @@ pub struct Computer {
     pub live: widgets::Live,
 }
 
+/// What can be done of Olo's programs on a computer that a workspace
+/// belongs to ([`Computer::set_up`]).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum SetUp {
+    /// It has none; whether this computer has them to give.
+    First(bool),
+    /// It has another build.
+    Update(bool),
+    Doing,
+}
+
 #[derive(Default)]
 pub struct Computers {
     all: HashMap<String, Computer>,
@@ -60,11 +71,13 @@ pub fn follows(measure: &Measure) -> bool {
     matches!(measure, Measure::Cpu { .. } | Measure::Memory { .. } | Measure::Gpu { .. } | Measure::Disk { .. } | Measure::Space { .. } | Measure::Network { .. } | Measure::Temperature { .. })
 }
 
-/// `widget` as another computer has it: the devices it names are this one's.
-pub fn there(widget: &Widget) -> Widget {
+/// `widget` as another computer has it, whose devices are `sources`: the
+/// devices it names are this one's, and a volume it has not is its root's.
+pub fn there(widget: &Widget, sources: &Sources) -> Widget {
     let mut widget = widget.clone();
     match &mut widget.measure {
         Measure::Gpu { pci: device } | Measure::Disk { device, .. } | Measure::Network { interface: device, .. } | Measure::Temperature { sensor: device } => *device = None,
+        Measure::Space { mount } if !sources.volumes.iter().any(|(at, _)| at == mount) => *mount = "/".into(),
         _ => {}
     }
     widget
@@ -91,19 +104,37 @@ impl Computer {
 
     /// How the connection is, in a word or two; None while it's as it
     /// should be.
-    pub fn state(&self) -> Option<&'static str> {
-        match &self.line {
-            Line::Up => None,
-            _ if self.was_up => Some(olo_kit::words::tr("Reconnecting…")),
-            Line::Connecting => Some(olo_kit::words::tr("Connecting…")),
-            Line::Lost(_) => Some(olo_kit::words::tr("Not connected")),
-        }
+    pub fn state(&self) -> Option<String> {
+        Some(match &self.line {
+            Line::Up => return None,
+            Line::NotSetUp { .. } => olo_kit::words::tr("Not set up").to_owned(),
+            Line::OtherBuild { .. } => olo_kit::words::tr("Needs updating").to_owned(),
+            Line::SettingUp { sent, of } => olo_kit::tr!("{}% set up", sent * 100 / (*of).max(1)),
+            _ if self.was_up => olo_kit::words::tr("Reconnecting…").to_owned(),
+            Line::Connecting => olo_kit::words::tr("Connecting…").to_owned(),
+            Line::Lost(_) => olo_kit::words::tr("Not connected").to_owned(),
+        })
     }
 
     /// Why there's no connection.
-    pub fn why(&self) -> Option<&str> {
+    pub fn why(&self, host: &str) -> Option<String> {
+        let name = host_name(host);
+        let none = |package: bool| if package { String::new() } else { format!(" {}", olo_kit::words::tr("This computer has no package of them to give it.")) };
         match &self.line {
-            Line::Lost(why) => Some(why),
+            Line::Lost(why) => Some(why.clone()),
+            Line::NotSetUp { package } => Some(olo_kit::tr!("Olo’s programs aren’t on {} yet.", name) + &none(*package)),
+            Line::OtherBuild { package } => Some(olo_kit::tr!("{} has a different build of Olo’s programs from this computer.", name) + &none(*package)),
+            _ => None,
+        }
+    }
+
+    /// What Deskbar offers to put right: Set Up or Update, and whether
+    /// this computer can; or Stop, while it does.
+    pub fn set_up(&self) -> Option<SetUp> {
+        match self.line {
+            Line::NotSetUp { package } => Some(SetUp::First(package)),
+            Line::OtherBuild { package } => Some(SetUp::Update(package)),
+            Line::SettingUp { .. } => Some(SetUp::Doing),
             _ => None,
         }
     }
@@ -171,7 +202,7 @@ impl Computer {
                 self.was_up |= line == Line::Up;
                 // (Half a second of trying again isn't told: the reason it
                 // was lost stays until it's back or lost anew.)
-                if !(line == Line::Connecting && matches!(self.line, Line::Lost(_))) {
+                if !(line == Line::Connecting && matches!(self.line, Line::Lost(_) | Line::NotSetUp { .. } | Line::OtherBuild { .. })) {
                     self.line = line;
                 }
                 if !self.up() {
@@ -192,7 +223,7 @@ impl Computer {
                 self.live.add(readings.into_iter().map(|(id, r): (u32, Reading)| (id, now, r)).collect());
                 return true;
             }
-            Heard::Say(Say::Note(_) | Say::NoteGone(_)) => {}
+            Heard::Say(Say::Note(_) | Say::NoteGone(_) | Say::Hello { .. } | Say::Desktop { .. }) => {}
             Heard::Ended => {
                 self.ask = None;
                 self.live.forget();
@@ -210,8 +241,8 @@ impl Computers {
         self.all.get(host)
     }
 
-    pub fn lives(&mut self) -> impl Iterator<Item = (&String, &mut widgets::Live)> {
-        self.all.iter_mut().map(|(host, c)| (host, &mut c.live))
+    pub fn lives(&mut self) -> impl Iterator<Item = (&String, &Sources, &mut widgets::Live)> {
+        self.all.iter_mut().map(|(host, c)| (host, &c.sources, &mut c.live))
     }
 
     /// Follows `hosts`, and no other.
@@ -266,6 +297,14 @@ impl Computers {
             if its(before) != its(now) {
                 computer.ask(Ask::Look);
             }
+        }
+    }
+
+    /// Gives `host` this computer's build of Olo's programs (`start`), or
+    /// stops doing so.
+    pub fn set_up(&self, host: &str, start: bool) {
+        if let Some(c) = self.all.get(host) {
+            c.ask(if start { Ask::SetUp } else { Ask::StopSetUp });
         }
     }
 
@@ -358,6 +397,6 @@ mod tests {
         assert!(all.get("build").unwrap().state().is_none());
         all.take("build", 7, Heard::Say(Say::Line(Line::Lost("gone".into()))));
         all.take("build", 7, Heard::Say(Say::Line(Line::Connecting)));
-        assert_eq!(all.get("build").unwrap().why(), Some("gone"));
+        assert_eq!(all.get("build").unwrap().why("build").as_deref(), Some("gone"));
     }
 }

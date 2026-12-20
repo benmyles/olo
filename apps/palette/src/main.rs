@@ -190,9 +190,13 @@ impl Hub {
             if relist {
                 proxy.send(sources::found_fixed());
             }
-            let (front, items) = sources::context();
+            let (front, items, host) = sources::context();
             let front = front.map(Arc::new);
-            proxy.send(Found::Context { front: front.clone(), items });
+            let far = host.map(|host| {
+                let apps = sources::far_applications(&host);
+                (host, apps)
+            });
+            proxy.send(Found::Context { front: front.clone(), items, far });
             if let Some(f) = front {
                 proxy.send(Found::Menus(sources::menus(&f)));
             }
@@ -318,10 +322,10 @@ impl Hub {
                     w.messenger().send(Msg::Fixed(self.shared.fixed.clone()));
                 }
             }
-            Found::Context { front, items } => {
+            Found::Context { front, items, far } => {
                 if std::mem::take(&mut self.opening) {
                     let shared = self.shared.clone();
-                    self.win = Some(olo_kit::open_window(overlay("Command Palette", "palette", None), move |cx| Palette::new(shared, front, items, cx)));
+                    self.win = Some(olo_kit::open_window(overlay("Command Palette", "palette", None), move |cx| Palette::new(shared, front, items, far, cx)));
                 }
             }
             found => {
@@ -366,6 +370,10 @@ struct Palette {
     /// it go is no tap (it opened on files: Ben, 2026-11-04).
     ctrl_free: bool,
     fixed: Arc<Vec<Item>>,
+    /// The computer its workspace belongs to, if not this one, and its
+    /// applications: they stand for this computer's, whose programs and
+    /// files aren't offered (docs/designs/remote-workspaces.md).
+    far: Option<(String, Vec<Item>)>,
     context: Vec<Item>,
     menus: Vec<Item>,
     files: Vec<Item>,
@@ -470,7 +478,16 @@ fn snapped_centred(scale: f32, center: Point<Pixels>, w: f32, h: f32) -> Bounds<
 }
 
 impl Palette {
-    fn new(shared: Shared, front: Option<Arc<WindowInfo>>, context: Vec<Item>, cx: &mut Cx<Self>) -> Palette {
+    /// `fixed` as it is on this workspace: on another computer's, with its
+    /// applications in place of this one's.
+    fn fixed_here(fixed: &Arc<Vec<Item>>, far: Option<&(String, Vec<Item>)>) -> Arc<Vec<Item>> {
+        match far {
+            None => fixed.clone(),
+            Some((_, apps)) => Arc::new(fixed.iter().filter(|i| sources::kept_on_far(i)).cloned().chain(apps.iter().cloned()).collect()),
+        }
+    }
+
+    fn new(shared: Shared, front: Option<Arc<WindowInfo>>, context: Vec<Item>, far: Option<(String, Vec<Item>)>, cx: &mut Cx<Self>) -> Palette {
         let query = text_field(cx, |f| f.name("Search").font_size(QUERY_SIZE).hint(Scope::Olo.hint()));
         query.focus(cx);
         cx.subscribe(&query, |p: &mut Palette, e: &TextFieldEvent, cx| match e {
@@ -491,7 +508,8 @@ impl Palette {
             _ => p.query_changed(cx),
         });
         let mut p = Palette {
-            fixed: shared.fixed.clone(),
+            fixed: Palette::fixed_here(&shared.fixed, far.as_ref()),
+            far,
             recents: shared.recents.clone(),
             ranker: shared.ranker.clone(),
             shared,
@@ -528,7 +546,7 @@ impl Palette {
     /// there: read and looked for off the window's looper (a program slow
     /// to give what it copied, a slow disk, never hold the palette up).
     fn read_copied(&mut self, cx: &mut Cx<Self>) {
-        if std::mem::replace(&mut self.read_copied, true) {
+        if std::mem::replace(&mut self.read_copied, true) || self.far.is_some() {
             return;
         }
         let to = cx.messenger();
@@ -664,14 +682,14 @@ impl Palette {
         self.top = 0;
         // Files are searched only while they're what's shown (a tap of
         // Ctrl); the rest is found here, as typed.
-        if self.scope == Scope::Files {
+        if self.scope == Scope::Files && self.far.is_none() {
             let _ = self.shared.workers.files.send((self.asked, rank::words(&self.query_text)));
         }
         self.search_passwords();
         let _ = self.shared.workers.events.send((self.asked, self.query_text.clone()));
         // A path written whole: looked for on a worker, offered if it's
         // there.
-        if olo_kit::files::written_path(&self.query_text).is_some() {
+        if self.far.is_none() && olo_kit::files::written_path(&self.query_text).is_some() {
             let (text, asked) = (self.query_text.clone(), self.asked);
             cx.work(move || sources::go_to(&text, false), move |item| Msg::Typed(asked, item));
         }
@@ -679,15 +697,26 @@ impl Palette {
         cx.invalidate();
     }
 
+    /// The scope a tap of Ctrl goes on to. Files are left out on another
+    /// computer's workspace: they aren't looked for there.
+    fn after(&self) -> Scope {
+        match self.scope.next() {
+            Scope::Files if self.far.is_some() => Scope::Apps,
+            next => next,
+        }
+    }
+
     /// The next scope (a tap of Ctrl): Olo's, files, other apps, round.
     fn next_scope(&mut self, cx: &mut Cx<Self>) {
-        self.scope = self.scope.next();
+        self.scope = self.after();
         let scope = self.scope;
         // To files: what's typed, looked for now (not while the others
         // were shown); their answer keeps to this query's number.
         if scope == Scope::Files {
             self.files.clear();
-            let _ = self.shared.workers.files.send((self.asked, rank::words(&self.query_text)));
+            if self.far.is_none() {
+                let _ = self.shared.workers.files.send((self.asked, rank::words(&self.query_text)));
+            }
         }
         self.query.update(cx, |f, cx| f.set_hint(scope.hint(), cx));
         self.selected = 0;
@@ -1120,7 +1149,7 @@ impl View for Palette {
     fn message(&mut self, message: Msg, cx: &mut Cx<Self>) {
         match message {
             Msg::Fixed(items) => {
-                self.fixed = items;
+                self.fixed = Palette::fixed_here(&items, self.far.as_ref());
                 sources::label_windows(&mut self.context, &self.fixed);
             }
             Msg::Found(Found::Menus(items)) => self.menus = items,
@@ -1204,7 +1233,7 @@ impl View for Palette {
         let text_left = snap_at(scale, glass.right() + px(10.0));
         let line = px((QUERY_SIZE * style::LINE_HEIGHT).ceil());
         // After it, what a tap of Ctrl shows next, there as it's typed.
-        let other = self.scope.next().name();
+        let other = self.after().name();
         // (A little taller than its line, about the same middle: the field
         // sets its text by the capitals' middle, so the line's box rises
         // past the top of a field just its height, and its clip cut the

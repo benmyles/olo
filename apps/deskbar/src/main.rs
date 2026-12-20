@@ -355,6 +355,9 @@ enum Msg {
     /// The window that takes another computer's name, for a display's
     /// workspace.
     OtherComputer(Option<String>, u32),
+    /// Give this computer's build of Olo's programs to the one named, as
+    /// its alert was answered.
+    SetUpComputer(String),
     /// What the follower (by its number) of a workspace's computer said.
     Far(String, u64, far::Heard),
 }
@@ -395,6 +398,7 @@ impl Msg {
             Msg::Effect(_) => "effect",
             Msg::Approve(_) => "approve",
             Msg::OtherComputer(..) => "other computer",
+            Msg::SetUpComputer(_) => "set up computer",
             Msg::Far(..) => "far",
         }
     }
@@ -407,6 +411,9 @@ enum Effect {
     /// Restart or Shut Down: its alert.
     ConfirmPower(Power),
     PowerFailed(Power, String),
+    /// Give a computer that a workspace belongs to this computer's build of
+    /// Olo's programs: its alert (`update`: it has another).
+    SetUp { host: String, update: bool },
     /// An application chosen from the menu whose program is on an agent
     /// screen (`on_a_screen`): its windows there, `ids`.
     OnScreen {
@@ -1147,7 +1154,7 @@ impl Deskbar {
             .widgets
             .iter()
             .map(|w| match host {
-                Some(host) if far::follows(&w.measure) => (far::there(w), Some(host.to_owned())),
+                Some(host) if far::follows(&w.measure) => (far::there(w, self.computers.get(host).map(|c| &c.sources).unwrap_or(&Default::default())), Some(host.to_owned())),
                 _ => (w.clone(), None),
             })
             .collect()
@@ -1162,12 +1169,12 @@ impl Deskbar {
         hosts.sort();
         hosts.dedup();
         self.computers.set(&hosts, &proxy);
-        let widgets: Vec<_> = self.live.widgets.iter().filter(|w| far::follows(&w.measure)).map(far::there).collect();
         let showing: Vec<String> = self.outputs.iter().filter_map(|o| self.host_at(Some(&o.name), self.showing(Some(&o.name))).map(str::to_owned)).collect();
         let asleep = self.live.paused();
-        for (host, live) in self.computers.lives() {
+        let followed: Vec<&olo_protocol::deskbar::Widget> = self.live.widgets.iter().filter(|w| far::follows(&w.measure)).collect();
+        for (host, sources, live) in self.computers.lives() {
             live.pause(asleep || !showing.contains(host), &proxy);
-            live.set(widgets.clone(), &proxy);
+            live.set(followed.iter().map(|w| far::there(w, sources)).collect(), &proxy);
         }
     }
 
@@ -1176,7 +1183,7 @@ impl Deskbar {
     fn hover(&mut self, output: Option<&str>, id: Option<u32>) {
         let host = self.bar_host(output).filter(|_| self.live.widgets.iter().any(|w| Some(w.id) == id && far::follows(&w.measure)));
         self.live.hover(id.filter(|_| host.is_none()));
-        for (its, live) in self.computers.lives() {
+        for (its, _, live) in self.computers.lives() {
             live.hover(id.filter(|_| host.as_ref() == Some(its)));
         }
     }
@@ -1664,12 +1671,18 @@ impl Deskbar {
             m = m.separator();
         }
         m = m.item("Other Computer…", format!("ws-other-host:{ws}"));
-        if let Some(computer) = host.and_then(|h| self.computers.get(h)).filter(|c| !c.up()) {
+        if let Some((host, computer)) = host.and_then(|h| Some((h, self.computers.get(h)?))).filter(|(_, c)| !c.up()) {
             m = m.separator();
-            if let Some(why) = computer.why() {
-                m = m.note(why.to_owned());
+            if let Some(why) = computer.why(host) {
+                m = m.note(why);
             }
-            m = m.item("Connect Now", format!("ws-connect:{ws}"));
+            let name = host_name(host);
+            m = match computer.set_up() {
+                Some(far::SetUp::First(can)) => m.item(olo_kit::tr!("Set Up Olo on {}…", name), format!("ws-set-up:{ws}")).enabled(can),
+                Some(far::SetUp::Update(can)) => m.item(olo_kit::tr!("Update Olo on {}…", name), format!("ws-set-up:{ws}")).enabled(can),
+                Some(far::SetUp::Doing) => m.item("Stop Setting Up", format!("ws-stop-set-up:{ws}")),
+                None => m.item("Connect Now", format!("ws-connect:{ws}")),
+            };
         }
         m
     }
@@ -1685,6 +1698,17 @@ impl Deskbar {
             "ws-connect" => {
                 if let Some(host) = self.host_at(display.as_deref(), ws).map(str::to_owned) {
                     self.computers.look(&host, &olo_kit::proxy());
+                }
+            }
+            "ws-set-up" => {
+                if let Some(host) = self.host_at(display.as_deref(), ws).map(str::to_owned) {
+                    let update = matches!(self.computers.get(&host).and_then(far::Computer::set_up), Some(far::SetUp::Update(_)));
+                    tell(Msg::Effect(Effect::SetUp { host, update }));
+                }
+            }
+            "ws-stop-set-up" => {
+                if let Some(host) = self.host_at(display.as_deref(), ws) {
+                    self.computers.set_up(host, false);
                 }
             }
             _ => return false,
@@ -2569,8 +2593,15 @@ impl Deskbar {
         let proxy = olo_kit::proxy();
         match m {
             Msg::Windows(w) => self.set_windows(w),
+            Msg::SetUpComputer(host) => self.computers.set_up(&host, true),
             Msg::Far(host, follower, heard) => {
-                return match self.computers.take(&host, follower, heard) {
+                // (Its devices: the widgets that measure there read them.)
+                let sources = matches!(heard, far::Heard::Say(olo_system::far::Say::Sources(_)));
+                let taken = self.computers.take(&host, follower, heard);
+                if sources && taken.is_some() {
+                    self.follow_computers();
+                }
+                return match taken {
                     None => Taken::Nothing,
                     Some(true) => Taken::Meters(self.retip()),
                     Some(false) => Taken::Widgets,
@@ -3866,6 +3897,33 @@ impl BarView {
                 }
                 self.confirm = olo_kit::widgets::open_alert(cx, action.label(), "system", &message, &["OK"], |_, _| {});
             }
+            Effect::SetUp { host, update } => {
+                if let Some(w) = self.confirm.take() {
+                    w.close(cx);
+                }
+                let name = host_name(&host);
+                let (title, message, button) = if update {
+                    (
+                        olo_kit::tr!("Update Olo on {}?", name),
+                        olo_kit::tr!(
+                            "Replace Olo’s programs on {} with this computer’s build?\n\nThey go in ~/olo-host there, over ssh. Programs still running there from the old build keep running, but this computer can’t show them again.",
+                            name
+                        ),
+                        olo_kit::words::tr("Update"),
+                    )
+                } else {
+                    (
+                        olo_kit::tr!("Set Up Olo on {}?", name),
+                        olo_kit::tr!("Copy Olo’s programs to {}?\n\nThey go in ~/olo-host there, over ssh. Nothing else there changes.", name),
+                        olo_kit::words::tr("Set Up"),
+                    )
+                };
+                self.confirm = olo_kit::widgets::open_alert(cx, &title, "system", &message, &["Cancel", button], move |choice, _| {
+                    if *choice == Some(1) {
+                        tell(Msg::SetUpComputer(host.clone()));
+                    }
+                });
+            }
         }
     }
 }
@@ -4503,7 +4561,7 @@ impl Deskbar {
         let caption = row_teams.as_ref().and_then(|(on, ws, _)| {
             let host = self.host_at(*on, *ws)?;
             let state = self.computers.get(host).and_then(far::Computer::state);
-            let why = self.computers.get(host).and_then(far::Computer::why).map(str::to_owned);
+            let why = self.computers.get(host).and_then(|c| c.why(host));
             let text = state.map_or_else(|| host_name(host).to_owned(), |state| format!("{} · {state}", host_name(host)));
             let width = f32::from(style::text_width(text.clone(), style::SMALL_SIZE, style::ui_font(FontWeight::BOLD))).ceil() + 2.0 * ICON_INSET;
             Some((text, why, width.min(ROW_BUTTON_MAX)))
@@ -5273,9 +5331,9 @@ impl Deskbar {
         let far = self.host_at(display, ws).map(str::to_owned);
         let computer = far.as_ref().and_then(|h| self.computers.get(h));
         let state = computer.and_then(far::Computer::state);
-        let state_tip = state.map(|state| match computer.and_then(far::Computer::why) {
+        let state_tip = state.as_ref().map(|state| match far.as_deref().zip(computer).and_then(|(host, c)| c.why(host)) {
             Some(why) => format!("{state}\n{why}"),
-            None => state.to_owned(),
+            None => state.clone(),
         });
         let mode = self.mode(display, ws);
         // The windowing mode, square at the right end, as far in as the
@@ -5357,9 +5415,9 @@ impl Deskbar {
                 }
                 // How the connection to its computer is, at the right, where
                 // the name leaves it half the room.
-                if let Some(state) = state {
+                if let Some(state) = state.clone() {
                     let font = style::ui_font(FontWeight::NORMAL);
-                    let wide = f32::from(style::text_width(state, style::SMALL_SIZE, font.clone())).min(room * 0.6);
+                    let wide = f32::from(style::text_width(state.clone(), style::SMALL_SIZE, font.clone())).min(room * 0.6);
                     let x = ICON_INSET + room - wide;
                     style::label_fit(g, px(x), r.center().y, Align::Left, state, style::SMALL_SIZE, font, ink, px(wide));
                     room -= wide + 6.0;
@@ -5370,7 +5428,7 @@ impl Deskbar {
                     g.paint_quad(olo_kit::quad(style::snap(g, at), px(2.0), style::tint(ground, 0.7), px(0.0), olo_kit::transparent_black(), olo_kit::BorderStyle::Solid));
                 }
                 status::draw_mode(g, mode_r, &p, mode, (open || mode_open).then_some(ink));
-                agent::record(g, agent::Node { role: "Button", name: Some(name.clone().into()), value: state.map(Into::into), bounds: r, enabled: true, clickable: true, selected: Some(here), ..Default::default() });
+                agent::record(g, agent::Node { role: "Button", name: Some(name.clone().into()), value: state.clone().map(Into::into), bounds: r, enabled: true, clickable: true, selected: Some(here), ..Default::default() });
                 agent::record(g, agent::Node { role: "Button", name: Some(tip_text.clone().into()), bounds: expand(mode_r, 2.0), enabled: true, clickable: true, ..Default::default() });
             });
         }

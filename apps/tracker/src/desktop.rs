@@ -16,8 +16,11 @@ use olo_kit::{
     MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _, Pixels, Point, Styled as _, View, WindowOptions, div, menu, metrics as m, point, px, size, style, theme,
     widgets::{TextFieldEvent, open_alert},
 };
-use olo_kit_base::list::SelectionBand;
-use olo_protocol::deskbar::Spot;
+use olo_kit_base::{list::SelectionBand, workspaces};
+use olo_protocol::{
+    deskbar::Spot,
+    far::{Described, described, described_folder, host_name},
+};
 
 use crate::{
     FolderAsk, JobKind, ToHub, WinInfo,
@@ -158,6 +161,19 @@ pub enum DesktopMsg {
     Launchers(Vec<(PathBuf, Option<Entry>)>),
     /// A drag out of it is over.
     DragOver,
+    /// The workspace showing may be another computer's now, or what's
+    /// known of that computer changed.
+    Host,
+}
+
+/// The computer whose workspace the desktop shows, when it isn't this one
+/// (docs/designs/remote-workspaces.md): its disk, its Home and its desktop
+/// folder, as its follower last heard them. They're that computer's: opened
+/// there, and nothing of this computer's is done to them.
+#[derive(PartialEq)]
+struct Far {
+    host: String,
+    described: Described,
 }
 
 pub struct Desktop {
@@ -203,6 +219,9 @@ pub struct Desktop {
     launchers: HashMap<PathBuf, Entry>,
     /// Those a worker is reading now.
     reading: BTreeSet<PathBuf>,
+    far: Option<Far>,
+    /// What's known of other computers, followed.
+    _computers: Option<olo_kit::watch::Watch>,
 }
 
 struct Press {
@@ -358,6 +377,15 @@ impl Desktop {
     pub fn new(id: u64, selected: Vec<PathBuf>, cx: &mut Cx<Self>) -> Self {
         // Made up front so it can be watched from the start.
         let _ = std::fs::create_dir_all(desktop_dir());
+        let _ = std::fs::create_dir_all(described_folder());
+        let me = cx.messenger();
+        workspaces::on_hosts_changed(move || {
+            me.send(DesktopMsg::Host);
+        });
+        let me = cx.messenger();
+        let computers = olo_kit::watch::watch([described_folder()], move |_| {
+            me.send(DesktopMsg::Host);
+        });
         let mut d = Desktop {
             id,
             items: Vec::new(),
@@ -380,14 +408,67 @@ impl Desktop {
             me: cx.messenger(),
             launchers: HashMap::new(),
             reading: BTreeSet::new(),
+            far: None,
+            _computers: computers,
         };
+        d.far = Desktop::far_now();
         d.reload();
         d.select_paths(&selected);
         d
     }
 
+    /// The computer the desktop's workspace belongs to now, if not this one.
+    fn far_now() -> Option<Far> {
+        let host = workspaces::host_showing(None)?;
+        let described = described(&host).unwrap_or_default();
+        Some(Far { host, described })
+    }
+
+    /// Its workspace came to be another computer's, or this one's again.
+    fn host_changed(&mut self) -> bool {
+        let far = Desktop::far_now();
+        if far == self.far {
+            return false;
+        }
+        let same = far.as_ref().map(|f| &f.host) == self.far.as_ref().map(|f| &f.host);
+        self.far = far;
+        if !same {
+            self.selected.clear();
+            self.waiting.clear();
+            self.editing = None;
+            self.press = None;
+            self.band = None;
+            self.dragging = None;
+        }
+        self.reload();
+        true
+    }
+
+    /// Another computer's disk, Home and desktop folder.
+    fn far_items(far: &Far) -> Vec<Item> {
+        let mut items = vec![Item { entry: far_entry("/".into(), "/", true, 0, 0o40755, None), label: host_name(&far.host).into(), icon: "disk".into() }];
+        let home = &far.described.home;
+        if home.starts_with('/') {
+            items.push(Item { entry: far_entry(home.into(), home, true, 0, 0o40755, None), label: "Home".into(), icon: "home".into() });
+            let desktop = std::path::Path::new(home).join("Desktop");
+            for f in &far.described.desktop {
+                let modified = f.modified.map(|s| std::time::UNIX_EPOCH + Duration::from_secs(s));
+                let entry = far_entry(desktop.join(&f.name), &f.name, f.dir, f.size, f.mode, modified);
+                // (Its kind's icon: nothing of a file there is read here.)
+                let icon = if f.dir { "folder".to_owned() } else { entry.kind.icon().to_owned() };
+                items.push(Item { label: f.name.clone(), entry, icon });
+            }
+        }
+        items
+    }
+
     pub fn reload(&mut self) {
         let selected = self.selected_paths();
+        if let Some(far) = &self.far {
+            self.items = Desktop::far_items(far);
+            self.restore_selection(&selected);
+            return;
+        }
         let mut items = Vec::new();
         for (label, path, icon) in fs::volumes() {
             if let Some(entry) = fs::entry(&path) {
@@ -486,6 +567,10 @@ impl Desktop {
     /// the Trash filling or emptying, volumes (un)mounted. Returns whether
     /// anything shown changed.
     pub fn apply(&mut self, changes: &[watch::Change]) -> bool {
+        // (This computer's desktop folder isn't the one shown.)
+        if self.far.is_some() {
+            return false;
+        }
         let (desk, trash) = (desktop_dir(), fs::trash_files());
         let mut changed = false;
         let selected: Vec<PathBuf> = self.selected_paths();
@@ -551,7 +636,12 @@ impl Desktop {
 
     /// Items by index; the Trash comes last.
     fn item(&self, i: usize) -> Option<&Item> {
-        if i == self.items.len() { Some(&self.trash) } else { self.items.get(i) }
+        if i == self.items.len() && self.far.is_none() { Some(&self.trash) } else { self.items.get(i) }
+    }
+
+    /// How many icons it shows: the Trash too, on this computer's.
+    fn count(&self) -> usize {
+        self.items.len() + usize::from(self.far.is_none())
     }
 
     /// Item `i`, as last laid out (its label left out while its name is
@@ -598,16 +688,29 @@ impl Desktop {
     }
 
     pub fn selected_paths(&self) -> Vec<PathBuf> {
-        self.selected_entries().into_iter().map(|e| e.path).collect()
+        self.shown_selected().into_iter().map(|e| e.path).collect()
     }
 
+    /// What's selected, as this computer's files: none on another's
+    /// desktop, whose paths name nothing here (what acts on them, the
+    /// menu bar's and Quick Look's, acts on none).
     pub fn selected_entries(&self) -> Vec<Entry> {
+        if self.far.is_some() {
+            return Vec::new();
+        }
+        self.shown_selected()
+    }
+
+    fn shown_selected(&self) -> Vec<Entry> {
         self.selected.iter().filter_map(|&i| self.item(i)).map(|it| it.entry.clone()).collect()
     }
 
     /// Selected items that are files or folders on the Desktop (not
     /// volumes, Home or the Trash, which can't be moved to the Trash).
     pub fn movable(&self) -> Vec<PathBuf> {
+        if self.far.is_some() {
+            return Vec::new();
+        }
         let dir = desktop_dir();
         self.selected_paths().into_iter().filter(|p| p.parent() == Some(dir.as_path())).collect()
     }
@@ -666,8 +769,15 @@ impl Desktop {
         moved
     }
 
-    /// Opens `e`: a folder's window, a file by what opens its kind.
+    /// Opens `e`: a folder's window, a file by what opens its kind (on the
+    /// computer it's on).
     fn open(&self, e: &Entry) {
+        if let Some(far) = &self.far {
+            let path = e.path.to_string_lossy().into_owned();
+            let words: Vec<&str> = if e.is_dir { vec!["olo-tracker", &path] } else { vec!["--open", &path] };
+            far_run(&far.host, &words);
+            return;
+        }
         if e.is_dir {
             to_hub(FolderAsk::Open { path: e.path.clone(), from: None });
         } else {
@@ -689,8 +799,33 @@ impl Desktop {
         cx.invalidate();
     }
 
+    /// Another computer's desktop's commands: what opens something there,
+    /// and the background, which is this computer's.
+    fn far_command(&mut self, far_host: &str, home: &str, cmd: &str) {
+        match cmd {
+            "open" => {
+                for e in self.shown_selected() {
+                    self.open(&e);
+                }
+            }
+            "terminal" if home.starts_with('/') => far_run(far_host, &["olo-terminal", "-w", &format!("{home}/Desktop")]),
+            "terminal" => far_run(far_host, &["olo-terminal"]),
+            "new" if home.starts_with('/') => far_run(far_host, &["olo-tracker", home]),
+            "new" => far_run(far_host, &["olo-tracker"]),
+            "backgrounds" => {
+                let _ = olo_xdg::spawn_detached("olo-preferences backgrounds");
+            }
+            _ => {}
+        }
+    }
+
     /// The desktop's commands (its menus' and its keys').
     pub fn command(&mut self, cmd: &str, cx: &mut Cx<Self>) {
+        if let Some(far) = &self.far {
+            let (host, home) = (far.host.clone(), far.described.home.clone());
+            self.far_command(&host, &home, cmd);
+            return cx.invalidate();
+        }
         // One of a launcher's actions (a web app's page), from its menu.
         if let Some(action) = cmd.strip_prefix(launchers::ACTION) {
             if let [one] = self.selected_entries().as_slice() {
@@ -768,6 +903,12 @@ impl Desktop {
     }
 
     fn menu(&self, hit: Option<usize>) -> Menu {
+        if self.far.is_some() {
+            return match hit {
+                Some(_) => Menu::new("").item("Open", "open").key("o"),
+                None => Menu::new("").item("New Window", "new").item("Open in Terminal", "terminal").separator().item("Change Background…", "backgrounds"),
+            };
+        }
         match hit {
             Some(i) if i == self.items.len() => Menu::new("").item("Open", "open").key("o").item("Empty Trash", "empty-trash").enabled(!fs::trash_is_empty()),
             Some(i) => {
@@ -859,7 +1000,11 @@ impl Desktop {
             return;
         }
         let moved = (e.position - press.at).magnitude() >= DRAG_SLOP as f64;
+        // (Another computer's icons stay where they are: nothing of theirs
+        // is dragged here yet.)
+        let far = self.far.is_some();
         match press.item {
+            Some(_) if far => {}
             Some(i) if moved && !press.dragging => {
                 press.dragging = true;
                 let (at, ask) = (press.at, press.button == MouseButton::Right);
@@ -1019,6 +1164,11 @@ impl View for Desktop {
                 self.press = None;
                 self.dragging = None;
             }
+            DesktopMsg::Host => {
+                if !self.host_changed() {
+                    return;
+                }
+            }
         }
         cx.invalidate();
     }
@@ -1049,6 +1199,14 @@ impl View for Desktop {
 
     fn drop_over(&mut self, offer: Option<&DropOffer>, at: Point<Pixels>, cx: &mut Cx<Self>) -> Option<DropAccept> {
         let was = self.drop_on;
+        // (Files go to another computer's desktop no way yet.)
+        if self.far.is_some() {
+            self.drop_on = None;
+            if was.is_some() {
+                cx.invalidate();
+            }
+            return None;
+        }
         let Some(o) = offer else {
             self.drop_on = None;
             self.spring.rest(None);
@@ -1130,9 +1288,17 @@ impl View for Desktop {
         self.screen = screen;
         let free = cx.display_bounds().and_then(olo_kit::theme::free_area_in);
         let spot = *DESKBAR.lock().unwrap_or_else(|e| e.into_inner());
-        let paths = self.items.iter().chain([&self.trash]).map(|item| item.entry.path.as_path());
-        let cells = self.places.cells(screen, free, spot, paths);
-        let n = self.items.len() + 1;
+        let n = self.count();
+        let paths = (0..n).filter_map(|i| self.item(i)).map(|item| item.entry.path.as_path());
+        // (Another computer's icons on the grid alone, round the corner
+        // this one's Trash has: none was placed by hand here.)
+        let cells = if self.far.is_some() {
+            let mut cells = Places::default().cells(screen, free, spot, paths.chain([Path::new("")]));
+            cells.pop();
+            cells
+        } else {
+            self.places.cells(screen, free, spot, paths)
+        };
         let bits = |r: Bounds<Pixels>| [r.origin.x, r.origin.y, r.size.width, r.size.height].map(|v| f32::from(v).to_bits());
         let scale = olo_kit::scale_factor().to_bits();
         let (laid, layouts): (Vec<u64>, Vec<ItemLayout>) = {
@@ -1207,6 +1373,39 @@ impl View for Desktop {
             .child(over)
             .children(field)
             .into_any_element()
+    }
+}
+
+/// Runs `words` there, by `olo-remote`, which says in a notification what
+/// goes wrong.
+fn far_run(host: &str, words: &[&str]) {
+    let Some(remote) = olo_xdg::find_program("olo-remote") else {
+        tracing::warn!("olo-remote isn't installed");
+        return;
+    };
+    let argv: Vec<std::ffi::OsString> = [remote.into_os_string(), "--tell".into(), host.into()].into_iter().chain(words.iter().map(Into::into)).collect();
+    if let Err(e) = olo_xdg::open::spawn(&argv) {
+        tracing::warn!("olo-remote couldn't be started: {e}");
+    }
+}
+
+/// A file or folder of another computer's, at `path` there.
+fn far_entry(path: PathBuf, name: &str, is_dir: bool, size: u64, mode: u32, modified: Option<std::time::SystemTime>) -> Entry {
+    Entry {
+        kind: olo_kit_base::files::kind_for_name(name, is_dir, mode),
+        path,
+        name: name.into(),
+        is_dir,
+        is_link: false,
+        broken: false,
+        size,
+        modified,
+        mode,
+        app_icon: None,
+        downloading: None,
+        leads_out: None,
+        launcher: None,
+        shown: Default::default(),
     }
 }
 

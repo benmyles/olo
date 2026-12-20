@@ -612,9 +612,7 @@ pub fn serve(folder: &Path, session: &str, program: &[String]) -> anyhow::Result
         {
             // (What it said last, if it went wrong.)
             let said = fs::read_to_string(&log).unwrap_or_default();
-            let last: Vec<&str> = said.lines().rev().take(8).collect();
-            let why = (!how.is_empty()).then(|| format!("{how}\n{}", last.into_iter().rev().collect::<Vec<_>>().join("\n")));
-            let why = why.or_else(|| (state.next == 1).then(|| "the program ended without opening a window".into()));
+            let why = ended_why(how, state.next == 1, &said);
             if let Some(mut v) = state.viewer.take() {
                 v.say(&Told::Bye(why), &[]);
                 // (Its writer ends once all is written, or it's stuck.)
@@ -631,6 +629,32 @@ pub fn serve(folder: &Path, session: &str, program: &[String]) -> anyhow::Result
         let _ = fs::remove_file(folder.join(format!("{session}.{what}")));
     }
     Ok(())
+}
+
+/// Why a program's session ended, for the person: how it ended, if that went
+/// wrong, or that it never opened a window (`windowless`), with the last of
+/// what it printed. None: it ended as programs do.
+fn ended_why(how: &str, windowless: bool, said: &str) -> Option<String> {
+    let lines: Vec<String> = said.lines().map(str::trim_end).filter(|l| !l.trim().is_empty()).map(|l| l.chars().take(200).collect()).collect();
+    let printed = lines[lines.len().saturating_sub(8)..].join("\n");
+    if !how.is_empty() {
+        return Some(if printed.is_empty() { how.to_owned() } else { format!("{how}\n{printed}") });
+    }
+    if !windowless {
+        return None;
+    }
+    let mut why = "the program ended without opening a window.".to_owned();
+    // (A program for X11 alone finds no display here and says so, or prints
+    // what it would have shown.)
+    let x11 = ["cannot open display", "can't open display", "no display", "$display", "x11", "xlib"];
+    if x11.iter().any(|word| said.to_lowercase().contains(word)) {
+        why.push_str(" It may be a program for X11, which Olo doesn't show.");
+    }
+    if !printed.is_empty() {
+        why.push_str(" What it printed last:\n");
+        why.push_str(&printed);
+    }
+    Some(why)
 }
 
 fn start(program: &[String], display: &Path, folder: &Path) -> anyhow::Result<std::process::Child> {

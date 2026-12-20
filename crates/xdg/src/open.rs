@@ -1130,6 +1130,13 @@ where
     }
 }
 
+/// The command [`open`] would run for `target`.
+pub fn command_for(target: &Target) -> io::Result<Vec<OsString>> {
+    Ok(match resolve_open_plan(target)? {
+        OpenPlan::Direct(argv) | OpenPlan::DesktopEntry { argv, .. } => argv,
+    })
+}
+
 /// Open `target` with its handler, detached from us.
 pub fn open(target: &Target) -> io::Result<()> {
     open_activated(target, |_| None)
@@ -1209,7 +1216,7 @@ pub fn spawn_entry(argv: &[OsString], entry: &DesktopEntry, activate: Activation
 
 fn spawn_scoped(argv: &[OsString], app_id: &str, launch: Option<LaunchToken>, new_instance: bool) -> io::Result<()> {
     let pid = spawn_pid(argv, launch, new_instance)?;
-    if argv.first().is_some_and(|p| !crate::scope::ours(p)) {
+    if pid != 0 && argv.first().is_some_and(|p| !crate::scope::ours(p)) {
         crate::scope::place(pid, app_id);
     }
     Ok(())
@@ -1217,6 +1224,11 @@ fn spawn_scoped(argv: &[OsString], app_id: &str, launch: Option<LaunchToken>, ne
 
 /// `spawn`, giving the process's id.
 fn spawn_pid(argv: &[OsString], launch: Option<LaunchToken>, new_instance: bool) -> io::Result<u32> {
+    // (0: started where this program is shown, by no process of this
+    // computer's.)
+    if let Some(started) = crate::started_elsewhere(argv) {
+        return started.map(|()| 0);
+    }
     let child = spawn_child(argv, launch.as_ref(), new_instance)?;
     if let Some(launch) = launch {
         (launch.started)(child.id());

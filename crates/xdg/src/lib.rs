@@ -666,10 +666,33 @@ pub fn spawn_detached_app(cmd: &str, app_id: &str) -> std::io::Result<()> {
 /// [`spawn_detached_app`] with `env` set for it (`NEW_INSTANCE`).
 pub fn spawn_detached_app_with(cmd: &str, app_id: &str, env: &[(&str, &str)]) -> std::io::Result<()> {
     let pid = spawn_detached_pid(cmd, env)?;
-    if cmd.split_whitespace().next().is_some_and(|p| !scope::ours(p.as_ref())) {
+    if pid != 0 && cmd.split_whitespace().next().is_some_and(|p| !scope::ours(p.as_ref())) {
         scope::place(pid, app_id);
     }
     Ok(())
+}
+
+/// What starts the programs this one starts, where it isn't this computer's
+/// to show them ([`start_elsewhere`]).
+type Elsewhere = Box<dyn Fn(Vec<String>) -> bool + Send + Sync>;
+static ELSEWHERE: std::sync::OnceLock<Elsewhere> = std::sync::OnceLock::new();
+
+/// From now on, a program this one starts ([`open::spawn`] and the rest,
+/// [`spawn_detached`]) is given to `start`, a command of words, and isn't
+/// run here: a program shown on another computer (`olo_interface::remote`)
+/// starts others there, where the person is. `start` says whether it took
+/// the command.
+pub fn start_elsewhere(start: impl Fn(Vec<String>) -> bool + Send + Sync + 'static) {
+    let _ = ELSEWHERE.set(Box::new(start));
+}
+
+/// `argv` given to what [`start_elsewhere`] set, if anything is: whether it
+/// was taken.
+pub(crate) fn started_elsewhere(argv: &[std::ffi::OsString]) -> Option<std::io::Result<()>> {
+    let start = ELSEWHERE.get()?;
+    let words: Option<Vec<String>> = argv.iter().map(|w| w.to_str().map(str::to_owned)).collect();
+    let Some(words) = words.filter(|w| !w.is_empty()) else { return Some(Err(std::io::Error::other("a command that isn't text can't be started where this is shown"))) };
+    Some(if start(words) { Ok(()) } else { Err(std::io::Error::other("it couldn't be started where this is shown")) })
 }
 
 /// Set for a program started as a copy of its own beside the one running
@@ -685,6 +708,13 @@ pub fn reap_child(mut child: std::process::Child) -> u32 {
 }
 
 fn spawn_detached_pid(cmd: &str, env: &[(&str, &str)]) -> std::io::Result<u32> {
+    // (A plain command goes as its words; one the shell has more to do
+    // with, as the shell's.)
+    let plain = !cmd.contains(|c: char| "|&;<>()$`\\\"'*?[]#~=%{}".contains(c));
+    let words: Vec<std::ffi::OsString> = if plain { cmd.split_whitespace().map(Into::into).collect() } else { ["/bin/sh".into(), "-c".into(), cmd.into()].into() };
+    if let Some(started) = started_elsewhere(&words) {
+        return started.map(|()| 0);
+    }
     let mut c = std::process::Command::new("/bin/sh");
     detach(&mut c, cmd.split_whitespace().next().map(AsRef::as_ref));
     // Only shell commands look beside the launcher first. Desktop

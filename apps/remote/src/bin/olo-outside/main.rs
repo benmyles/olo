@@ -34,11 +34,13 @@ const USAGE: &str = "Usage: olo-outside --new TOKEN PROGRAM [ARGUMENT...]
        olo-outside --again SESSION
        olo-outside --sessions
        olo-outside --follow
+       olo-outside --plan PATH
 
 Runs PROGRAM here and shows its windows to the olo-remote that started this
 over ssh. The same TOKEN is the same one again, never another. --again goes
 back to a session. --sessions answers what olo-remote asks of all of them.
---follow tells it of this computer for as long as it listens.";
+--follow tells it of this computer for as long as it listens. --plan says
+what would open PATH here, as a line of JSON.";
 
 /// What a connection to a session says first, and what it's told: that it
 /// will show the program; to say how the session stands; to close it.
@@ -74,6 +76,12 @@ fn run() -> anyhow::Result<()> {
         }
         [all] if all == "--sessions" => sessions::serve(&folder),
         [follow] if follow == "--follow" => follow::serve(&folder),
+        [plan, path] if plan == "--plan" => {
+            let command = olo_xdg::open::command_for(&olo_xdg::open::Target::Path(path.into()))?;
+            let words: Vec<String> = command.into_iter().map(|w| w.into_string().map_err(|_| anyhow::anyhow!("its command isn't text"))).collect::<anyhow::Result<_>>()?;
+            println!("{}", serde_json::to_string(&words)?);
+            Ok(())
+        }
         _ => {
             eprintln!("{USAGE}");
             std::process::exit(2);

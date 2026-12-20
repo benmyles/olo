@@ -105,6 +105,9 @@ pub enum Action {
     Fill(String),
     /// Ask the AI (/ask): the answer shows in the palette.
     Ask(String),
+    /// Run a command on the computer the workspace belongs to
+    /// (`olo-remote`): its applications, on a workspace of another computer.
+    Far(String, Vec<String>),
 }
 
 impl Action {
@@ -118,6 +121,7 @@ impl Action {
             Action::Password { vault, id } => format!("password:{vault}/{id}"),
             Action::Theme(dark) => format!("theme:{dark}"),
             Action::Keys(keys) => format!("keys:{}", keys.iter().map(u32::to_string).collect::<Vec<_>>().join("+")),
+            Action::Far(host, command) => format!("far:{host}:{}", command.join(" ")),
             // Windows and menus come and go; sums, searches and paths gone
             // to are one-offs.
             Action::Activate(_) | Action::Menu { .. } | Action::Copy(_) | Action::Search(_) | Action::Reveal(_) | Action::Fill(_) | Action::Ask(_) => return None,
@@ -169,10 +173,13 @@ pub enum Found {
     /// Applications, preference panels and settings (on start), and the
     /// language Olo's names among them are in.
     Fixed(Vec<Item>, &'static str),
-    /// The windows and the window in front (before opening).
+    /// The windows and the window in front (before opening), and the
+    /// computer the workspace belongs to with its applications, if it
+    /// isn't this one.
     Context {
         front: Option<Arc<WindowInfo>>,
         items: Vec<Item>,
+        far: Option<(String, Vec<Item>)>,
     },
     /// The front app's menu commands.
     Menus(Vec<Item>),
@@ -396,9 +403,42 @@ pub fn open_apps<'a>(items: impl Iterator<Item = &'a Item>) -> impl Fn(&Item) ->
 }
 
 /// The windows, and app_server's shortcuts with their keys now.
-pub fn context() -> (Option<WindowInfo>, Vec<Item>) {
+/// The computer that the workspace the palette opens on belongs to, if it
+/// isn't this one: on `output`, else the active display.
+fn far_host(client: &mut Client, output: Option<&str>) -> Option<String> {
+    let Ok(Reply::Workspaces { displays, .. }) = client.request(&Request::Workspaces) else { return None };
+    displays.into_iter().find(|d| output.map_or(d.active, |o| d.output == o)).and_then(|d| d.host)
+}
+
+/// The applications of the computer `host`, as its follower last heard
+/// (Deskbar's: `olo_protocol::far::described`), started there.
+pub fn far_applications(host: &str) -> Vec<Item> {
+    let there = olo_protocol::far::host_name(host);
+    let apps = olo_protocol::far::described(host).map(|d| d.apps).unwrap_or_default();
+    apps.into_iter()
+        .filter(|a| !a.command.is_empty())
+        .map(|a| {
+            let ours = a.id.starts_with("olo-");
+            // (Olo's own named as here, in the person's language.)
+            let name = OUR_APPS.iter().find(|(bin, ..)| *bin == a.id).map_or_else(|| a.name.clone(), |(_, name, _)| olo_kit::words::tr(name).to_owned());
+            let keywords = format!("{} {} {there}", a.name, a.id.trim_start_matches("olo-").replace(['.', '-'], " "));
+            let mut item = Item::new(Kind::Application, name, Action::Far(host.to_owned(), a.command)).keywords(keywords).subtitle(olo_kit::tr!("On {}", there));
+            item.app_id = Some(if ours { olo_xdg::apps::app_id_of(&a.id).unwrap_or_else(|| a.id.clone()) } else { format!("desktop:{}", a.id) });
+            item.icon = Some(a.icon).filter(|i| !i.is_empty());
+            item
+        })
+        .collect()
+}
+
+/// What the palette offers of this computer's applications on another
+/// computer's workspace: Preferences, whose settings are this computer's.
+pub fn kept_on_far(item: &Item) -> bool {
+    item.kind != Kind::Application || matches!(&item.action, Action::Spawn(argv) if argv.first().is_some_and(|b| b == "olo-preferences"))
+}
+
+pub fn context() -> (Option<WindowInfo>, Vec<Item>, Option<String>) {
     let mut items = Vec::new();
-    let Ok(mut client) = Client::connect() else { return (None, items) };
+    let Ok(mut client) = Client::connect() else { return (None, items, None) };
     let (windows, output) = match client.request(&Request::PaletteContext) {
         Ok(Reply::PaletteContext { windows, output }) => (windows, output),
         // Older servers reject the new request but keep the connection open.
@@ -408,6 +448,7 @@ pub fn context() -> (Option<WindowInfo>, Vec<Item>) {
         },
         _ => (Vec::new(), None),
     };
+    let far = far_host(&mut client, output.as_deref());
     let (profile, deskbar_spot, folded) = match client.request(&Request::GetSettings) {
         Ok(Reply::Settings { settings }) => (settings.keyboard.profile, settings.deskbar.spot(), settings.deskbar.is_folded()),
         _ => Default::default(),
@@ -465,7 +506,7 @@ pub fn context() -> (Option<WindowInfo>, Vec<Item>) {
         items.push(window_item(w, &entries));
     }
     items.extend(rex_session_items());
-    (front, items)
+    (front, items, far)
 }
 
 /// Rex's sessions, here and on other hosts, and the panes of those it
@@ -934,6 +975,14 @@ pub fn perform(action: Action, front: Option<u64>, gone: std::sync::mpsc::Receiv
         };
         let result = match action {
             Action::Launch(_, e) => olo_protocol::launch::desktop(&e, olo_protocol::launch::Mode::Normal).map_err(|e| e.to_string()),
+            // (`olo-remote` says in a notification what goes wrong there.)
+            Action::Far(host, command) => match olo_xdg::find_program("olo-remote") {
+                Some(remote) => {
+                    let argv: Vec<std::ffi::OsString> = [remote.into_os_string(), "--tell".into(), host.into()].into_iter().chain(command.into_iter().map(Into::into)).collect();
+                    olo_xdg::open::spawn(&argv).map_err(|e| e.to_string())
+                }
+                None => Err("olo-remote isn’t installed".to_owned()),
+            },
             Action::Spawn(argv) => match olo_xdg::find_program(&argv[0]) {
                 Some(path) => std::process::Command::new(path)
                     .args(&argv[1..])

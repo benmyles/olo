@@ -32,6 +32,7 @@ const USAGE: &str = "Usage: olo-remote HOST PROGRAM [ARGUMENT...]
        olo-remote HOST --list
        olo-remote HOST --again SESSION
        olo-remote HOST --close SESSION
+       olo-remote HOST --open PATH
        olo-remote HOST --follow
        olo-remote --tell HOST ...
 
@@ -41,6 +42,7 @@ the connection is lost, or if this is stopped.
 With HOST alone, a window lists what is running there, to reopen or close.
 --list prints the same, a line of JSON each. --again and --close take the
 \"session\" that a line has.
+--open runs what HOST opens PATH with, there.
 --follow goes on telling what HOST has and what runs there, for Deskbar.
 --tell first says what goes wrong in a notification, not only here.
 --here in place of HOST is this computer, to try it without one.";
@@ -102,16 +104,41 @@ fn run(args: &[String]) -> anyhow::Result<()> {
             Ok(())
         }
         ["--again", session] => view(host, session.starts_with("olo-"), vec!["--again".into(), (*session).into()]),
-        [option, ..] if option.starts_with('-') => bail!("{option} isn't a program\n{USAGE}"),
-        [program, ..] => {
-            // (The same one again, if the connection is lost before
-            // anything is heard of it.)
-            let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_micros() as u64);
-            let token = format!("{:x}", now ^ u64::from(std::process::id()) << 24);
-            let olo = program.rsplit('/').next().is_some_and(|name| name.starts_with("olo-"));
-            view(host, olo, ["--new", &token].into_iter().chain(rest.iter().copied()).map(str::to_owned).collect())
+        ["--open", path] => {
+            let command = opener(host, path)?;
+            start(host, &command)
         }
+        [option, ..] if option.starts_with('-') => bail!("{option} isn't a program\n{USAGE}"),
+        _ => start(host, &rest.iter().map(|w| (*w).to_owned()).collect::<Vec<_>>()),
     }
+}
+
+/// Runs `command` there in a session of its own, and shows it.
+fn start(host: &str, command: &[String]) -> anyhow::Result<()> {
+    let program = command.first().context("nothing to run")?;
+    // (The same one again, if the connection is lost before anything is
+    // heard of it.)
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_micros() as u64);
+    let token = format!("{:x}", now ^ u64::from(std::process::id()) << 24);
+    let olo = program.rsplit('/').next().is_some_and(|name| name.starts_with("olo-"));
+    view(host, olo, ["--new".to_owned(), token].into_iter().chain(command.iter().cloned()).collect())
+}
+
+/// What `host` opens `path` with, as it says.
+fn opener(host: &str, path: &str) -> anyhow::Result<Vec<String>> {
+    let child = plain(host, &["--plan".to_owned(), path.to_owned()])?;
+    let said = child.wait_with_output()?;
+    if !said.status.success() {
+        let why = String::from_utf8_lossy(&said.stderr);
+        bail!("{}", why.lines().map(str::trim).rfind(|l| !l.is_empty()).unwrap_or("it couldn't be opened").trim_start_matches("olo-outside: "));
+    }
+    let out = String::from_utf8_lossy(&said.stdout);
+    // (The last line: a shell there may say things first.)
+    let command: Vec<String> = out.lines().rev().find_map(|line| serde_json::from_str(line).ok()).context("its answer wasn't understood")?;
+    if command.first().is_none_or(|program| program.starts_with('-')) {
+        bail!("its answer wasn't a program");
+    }
+    Ok(command)
 }
 
 /// Shows the windows of what `words` ask `olo-outside` for, until it ends.
@@ -141,7 +168,7 @@ fn connect(host: &str, words: &[String], gone: &AtomicBool) -> anyhow::Result<Co
 
 /// The same by one connection, which asks the person nothing, with what it
 /// says of errors to read: for what carries little and goes on by itself.
-fn plain(host: &str, words: &[String]) -> anyhow::Result<std::process::Child> {
+pub(crate) fn plain(host: &str, words: &[String]) -> anyhow::Result<std::process::Child> {
     let mut command = if host == HERE { here(words)? } else { race::ssh("ssh", host, &there(words), &["-o", "BatchMode=yes"]) };
     command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().context("it couldn't be started")
 }
@@ -158,7 +185,7 @@ fn there(words: &[String]) -> String {
 }
 
 /// A word as the shell at the far end takes it whole.
-fn quoted(word: &str) -> String {
+pub(crate) fn quoted(word: &str) -> String {
     // (Its own `~/` is for that shell to find.)
     match word.strip_prefix("~/") {
         Some(rest) => format!("~/{}", quoted(rest)),

@@ -12,14 +12,39 @@ computer it is.
   heading) has **Computer ▸**: This Computer, the computers named in
   `~/.ssh/config` and those used before, and **Other Computer…**, which asks
   for a name as ssh takes it (`me@build.example.com`). The computer must let
-  the person sign in without a password and have Olo's programs in
-  `~/olo-host` (`apps/remote/pack.sh` makes them).
+  the person sign in without a password, and needs Olo's programs in
+  `~/olo-host`, of the same build as the laptop's.
+- **Setting the computer up.** Where `~/olo-host` is missing, the heading
+  says Not set up and the Computer menu offers **Set Up Olo on build…**.
+  Where it holds another build, the heading says Needs updating and the menu
+  offers **Update Olo on build…**. Either asks first in an alert, then copies
+  the laptop's package there over ssh, with the progress on the heading
+  (40% set up) and **Stop Setting Up** in the menu. The old
+  `~/olo-host` goes only once the new one is whole. If programs still run
+  from it, it's kept as `~/.olo-host-old` until the next update, because they
+  read its files as they go. Those programs keep running, but the laptop
+  can't show them again.
 - **The heading** says the workspace's number and the computer's short name
   (`3: build`), and how the connection is while it isn't up
   (Connecting…, Reconnecting…).
 - **What follows the workspace's computer:** the Applications and Other
   Applications menus, Find, Home, the running programs under the heading,
-  and the CPU and memory widgets (their tip says "On build").
+  the widgets that measure the computer (CPU, memory, disk, network, GPU and
+  temperature; their tip says "On build"), the command palette's
+  applications, and the desktop.
+- **The desktop** shows the computer's disk (named for the computer), its
+  Home, and what its `~/Desktop` holds. Double-clicking opens them there: a
+  folder in its Tracker, a file with what that computer opens it with. Its
+  menu has New Window and Open in Terminal, both there, and Change
+  Background, which is the laptop's. The icons stay on the grid, and nothing
+  is dragged to or from them yet. The Trash isn't shown: it's the laptop's.
+- **The command palette** offers the computer's applications, each started
+  there ("On build" under its name). Preferences stays, being the laptop's.
+  The laptop's other applications, its files and the paths typed or copied
+  aren't offered.
+- **Programs started by the computer's programs**, such as Tracker's Open in
+  Terminal or a document opened from its folder, run there and show here as
+  well.
 - **What stays the laptop's:** battery, Wi-Fi, sound, brightness, Lock
   Screen, Sleep, Log Out, Restart and Shut Down, the keyboard's shortcuts and
   the clipboard (copied across both ways, as remote windows do).
@@ -48,18 +73,28 @@ computer it is.
 | Following | `olo-remote HOST --follow`, `apps/remote/src/following.rs` | one ssh connection to `olo-outside --follow`, kept up, lines of JSON (`olo_system::far::{Ask, Say}`) |
 | The far end | `apps/remote/src/bin/olo-outside/follow.rs`, `notes.rs` | the computer's programs, those left running, readings each second while asked, and its notifications (it takes `org.freedesktop.Notifications` when nobody has it) |
 | Deskbar | `apps/deskbar/src/far.rs`, `computer.rs`, `widgets.rs` | one follower per computer some workspace names, the menus and rows of the workspace shown, the widgets' readings |
+| What's known, on disk | `olo_protocol::far::{Described, described}`, `~/.cache/olo/computers/HOST.json` | the follower writes the computer's applications, Home and desktop folder as they change; the palette and the desktop read them, and open no connection of their own |
+| Each display's computer | `olo_kit_base::workspaces::{host_showing, on_hosts_changed}` | the desktop learns its workspace's computer from app_server's events |
+| Opening a file there | `olo-remote HOST --open PATH`, `olo-outside --plan PATH` | asks the computer what opens the file, then runs that as any program |
+| Programs a program starts | `olo_xdg::start_elsewhere`, `ToViewer::Start` | a program shown here from another computer hands what it starts to its viewer, which runs `olo-remote --tell HOST …` for it |
+| Builds | `apps/remote/pack.sh`, `olo-host/BUILD`, `Say::Hello`, `following::package` | the far end says its build first; a follower whose package (`target/olo-host.tar.gz`, `share/olo/olo-host.tar.gz` or `OLO_HOST_PACKAGE`) has another goes no further |
+| Setting up | `Ask::SetUp`, `following::set_up` | the follower sends the package over ssh to a script there that unpacks it beside `~/olo-host` and swaps it in |
 
 Nothing is polled: the follower says what changed, and Deskbar asks for
 readings only while a widget shows them.
 
 ## Not yet
 
-- Tracker's desktop icons, the command palette and a new Terminal still
-  follow the laptop.
 - Words: the new words are in English only, not yet in `data/words`.
-- Olo's own ssh (the system's `ssh` is the prototype's), and setting up a
-  computer from Olo (copying `~/olo-host` there).
-- Disk readings, sound, and dragging files between computers.
+- Olo's own ssh. The prototype uses the system's `ssh`, and setting up runs
+  `sh`, `tar`, `mktemp` and `uname` on the computer, because nothing of
+  Olo's is there yet.
+- A package in Olo's releases: the package is made by `pack.sh` from a build
+  folder, and for x86-64 computers only.
+- Sound, dragging files between computers, and the palette's file search on
+  another computer.
+- A program in the computer's Terminal that starts a program with a window
+  isn't shown yet: only those that Olo's programs start are.
 
 ## Trying it
 

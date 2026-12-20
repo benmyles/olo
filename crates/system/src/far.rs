@@ -2,6 +2,7 @@
 //! what it asks of it (docs/designs/remote-workspaces.md): a line of JSON
 //! each, between `olo-remote --follow` here and `olo-outside --follow` there.
 
+pub use olo_protocol::far::{App, FarFile};
 use olo_protocol::deskbar::Widget;
 use serde::{Deserialize, Serialize};
 
@@ -19,10 +20,19 @@ pub enum Ask {
     Chose(u32, String),
     /// A notification went from the screen.
     Gone(u32),
+    /// Give that computer this one's build of Olo's programs (in
+    /// `~/olo-host`), and connect again. Done by the follower here, and
+    /// never sent there.
+    SetUp,
+    /// Stop doing so. That computer keeps what it had.
+    StopSetUp,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
 pub enum Say {
+    /// Said first, by the build of Olo's programs there (`~/olo-host/BUILD`;
+    /// empty for one that wasn't packed).
+    Hello { build: String },
     Line(Line),
     Apps(Vec<App>),
     Running(Vec<Running>),
@@ -32,6 +42,8 @@ pub enum Say {
     Note(Note),
     /// The program took back its notification.
     NoteGone(u32),
+    /// Its home folder, and what its desktop folder (`~/Desktop`) holds.
+    Desktop { home: String, files: Vec<FarFile> },
 }
 
 /// How the connection is.
@@ -42,18 +54,13 @@ pub enum Line {
     Up,
     /// There was one, or there never was, and why.
     Lost(String),
-}
-
-/// An application installed there.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct App {
-    /// Its program's file name for one of Olo's, else its desktop entry's.
-    pub id: String,
-    pub name: String,
-    pub icon: String,
-    pub categories: Vec<String>,
-    /// What starts it, a word each.
-    pub command: Vec<String>,
+    /// Olo's programs aren't there (`~/olo-host`); `package`: this computer
+    /// has them to give ([`Ask::SetUp`]).
+    NotSetUp { package: bool },
+    /// What's there is another build than this computer's.
+    OtherBuild { package: bool },
+    /// They're being given to it: how many bytes of how many have gone.
+    SettingUp { sent: u64, of: u64 },
 }
 
 /// A program whose session goes on there, shown or not.

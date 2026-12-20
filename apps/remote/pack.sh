@@ -12,7 +12,12 @@
 #   jato build -p olo-tracker -p olo-terminal -p olo-styled-edit -p olo-remote
 #   PLAIN=DIR apps/remote/pack.sh OUT.tar.gz olo-tracker olo-terminal olo-termd olo-styled-edit olo-outside
 #
-# On the other computer: tar xzf OUT.tar.gz, which makes `olo-host/`.
+# On the other computer: tar xzf OUT.tar.gz, which makes `olo-host/`. Deskbar
+# does that itself (Set Up Olo on …), with the package beside `target/debug`
+# (target/olo-host.tar.gz), in `share/olo` beside an installed `bin`, or named
+# by OLO_HOST_PACKAGE. Its build (a hash of its programs) goes in
+# `olo-host/BUILD` and beside it (OUT.build): two computers whose builds differ
+# aren't connected, and Deskbar offers to update the other.
 set -euo pipefail
 out=$(realpath -m "$1")
 shift
@@ -46,5 +51,8 @@ RUN
     chmod +x "$work/olo-host/lib/$app"
     ln -s "lib/$app" "$work/olo-host/$app"
 done
+build=$(cd "$work/olo-host/lib" && sha256sum -- *.bin | sha256sum | cut -c1-16)
+echo "$build" > "$work/olo-host/BUILD"
 tar -C "$work" -czf "$out" olo-host
+echo "$build" > "${out%.tar.gz}.build"
 ls -lh "$out" | awk '{ print $5, $9 }'

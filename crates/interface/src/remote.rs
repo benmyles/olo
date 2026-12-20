@@ -120,6 +120,9 @@ enum ToViewer {
     Close(u64),
     /// Nothing more to show came of a window's input up to this number.
     Answered(u64, u64),
+    /// The program started another, a command of words: run it there too,
+    /// and show it where this one shows.
+    Start(Vec<String>),
 }
 
 /// A [`WindowEvent`] that can cross.
@@ -415,6 +418,11 @@ fn meet_viewer() -> anyhow::Result<()> {
         displays: OnceLock::new(),
         last: Mutex::default(),
         passing,
+    });
+    // (What it starts runs here, as it does, and shows where it shows.)
+    olo_xdg::start_elsewhere(move |command| {
+        host.say(&ToViewer::Start(command));
+        true
     });
     host.serve(listener)
 }
@@ -951,6 +959,19 @@ fn shown(looper: &mut Looper, kind: u8, bytes: &[u8]) -> anyhow::Result<()> {
                     stage.answered_afar(upto);
                 }
             });
+        }
+        ToViewer::Start(command) => {
+            // (Only a program: what it asks runs there, as `olo-remote`
+            // runs anything, and nothing here.)
+            if command.first().is_none_or(|program| program.is_empty() || program.starts_with('-')) {
+                eprintln!("olo-remote: the program asked to start something that isn't a program");
+                return Ok(());
+            }
+            let me = std::env::current_exe()?;
+            let words: Vec<std::ffi::OsString> = [me.into_os_string(), "--tell".into(), viewer.host.clone().into()].into_iter().chain(command.into_iter().map(Into::into)).collect();
+            if let Err(e) = olo_xdg::open::spawn(&words) {
+                eprintln!("olo-remote: what the program started couldn't be shown: {e}");
+            }
         }
         ToViewer::Close(id) => {
             let id = WindowId(id);
