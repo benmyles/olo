@@ -34,6 +34,17 @@ impl View for Typed {
 #[test]
 fn program() {
     if std::env::var_os("OLO_REMOTE").is_some() {
+        // (Its socket for agents, as a kit app's, answering what it heard.)
+        if std::env::var_os("OLO_TEST_AGENTS").is_some() {
+            let agents = UnixListener::bind(olo_protocol::far::agent_socket(std::process::id())).unwrap();
+            std::thread::spawn(move || {
+                for mut asked in agents.incoming().flatten() {
+                    let mut line = String::new();
+                    io::BufRead::read_line(&mut io::BufReader::new(&asked), &mut line).unwrap();
+                    asked.write_all(format!("heard {line}").as_bytes()).unwrap();
+                }
+            });
+        }
         crate::run("test", |_| {
             crate::open_window(WindowSpec::new("", 200., 100.), |cx| {
                 let keys = FocusHandle::new();
@@ -232,4 +243,30 @@ fn a_program_goes_on_by_another_connection_and_for_another_viewer() {
     }
     assert!(program.0.wait().unwrap().success());
     std::fs::remove_file(&at).unwrap();
+}
+
+/// An agent asks the viewer what a window shows (`olo-screen tree`): the
+/// question goes to the program there, which asks itself on its own socket
+/// for agents, and its answer comes back under the question's number.
+#[test]
+fn an_agents_question_is_answered_by_the_program_there() {
+    let at = std::path::PathBuf::from(format!("/var/tmp/olo-remote-agents-test-{}.sock", std::process::id()));
+    let listener = UnixListener::bind(&at).unwrap();
+    let program = Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "remote::tests::program", "--nocapture"])
+        .env("OLO_REMOTE", "session")
+        .env("OLO_TEST_AGENTS", "1")
+        .env_remove("WAYLAND_DISPLAY")
+        .stdin(OwnedFd::from(listener))
+        .stdout(Stdio::null())
+        .spawn()
+        .unwrap();
+    let _program = Program(program);
+
+    let mut viewer = Viewer::new(&at, 1);
+    viewer.sending.send(json(&ToHost::Agent(7, r#"{"tree":true}"#.to_owned())));
+    let answer = viewer.until(|_, said| if let Some(ToViewer::AgentAnswer(7, answer)) = said { Some(answer.clone()) } else { None });
+    assert_eq!(answer, r#"heard {"tree":true}"#);
+    std::fs::remove_file(&at).unwrap();
+    let _ = std::fs::remove_file(olo_protocol::far::agent_socket(_program.0.id()));
 }

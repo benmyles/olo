@@ -20536,6 +20536,15 @@ menus and widgets, the desktop and the command palette follow it
   (`remote.rs`'s `LONGEST`, `wire.rs`'s). A program there that starts
   another (`olo_xdg::start_elsewhere`) has it started there too, never
   here.
+- Agents read and drive the windows of Olo's apps from there as they do
+  any kit app's (`olo-screen tree`, `click --name`, `menus`, `invoke`).
+  The viewer answers on its own socket for agents (`apps/remote/src/
+  agents.rs`) by asking the app there over the connection, which asks
+  itself on its own socket (`remote::answer_agent`). The app knows its
+  windows by numbers of its own in place of surfaces (`far_surface`), and
+  the viewer swaps them for its own windows' surfaces both ways. A file's
+  path there is no path here, so `Path` answers none. Programs that aren't
+  Olo's, shown as pictures, give no tree yet.
 - Both kinds of viewer connect to app_server's direct socket, as Olo's
   programs do (the proxy hides the tag that marks a window as another
   computer's). When app_server restarts in place, a viewer starts over as

@@ -21,6 +21,15 @@ pub struct WorkspaceHost {
 }
 
 /// Whether `host` can be given to ssh: one word, and not an option of its.
+/// The socket on which program `pid` answers agents (what its windows
+/// show, its menus: `olo_kit::commands`). A program whose windows show on
+/// another computer answers on its own there, and its viewer here on the
+/// viewer's, by asking it.
+pub fn agent_socket(pid: u32) -> std::path::PathBuf {
+    let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(std::path::PathBuf::from).unwrap_or_else(std::env::temp_dir);
+    runtime.join(format!("olo-menus-{pid}.sock"))
+}
+
 pub fn valid_host(host: &str) -> bool {
     host == HERE || (!host.is_empty() && host.len() <= 255 && !host.starts_with('-') && !host.contains(|c: char| c.is_whitespace() || c.is_control()))
 }

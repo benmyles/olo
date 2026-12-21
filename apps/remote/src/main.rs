@@ -10,6 +10,7 @@
 //! so the person's keys, hosts and prompts are ssh's. (Olo's own SSH, in
 //! process, is what this should use: the design note says so.)
 
+mod agents;
 mod asking;
 mod following;
 mod race;
@@ -157,6 +158,7 @@ fn view(host: &str, olo: bool, words: Vec<String>) -> anyhow::Result<()> {
         return show::show(host, &words);
     }
     again_when_lost(host, olo_interface::remote::shown_session);
+    agents::serve();
     let host = host.to_owned();
     olo_interface::remote::view(
         host.clone(),

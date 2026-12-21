@@ -455,8 +455,7 @@ fn invocation_result(page: bool, reply: mpsc::Receiver<InvocationResult>) -> ser
 pub(crate) const MOVE_REQUEST_LIMIT: Duration = Duration::from_secs(4).saturating_add(WAIT);
 
 fn socket_path(pid: u32) -> PathBuf {
-    let rt = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
-    rt.join(format!("olo-menus-{pid}.sock"))
+    olo_protocol::far::agent_socket(pid)
 }
 
 /// The socket's owner: removes it when the app ends.

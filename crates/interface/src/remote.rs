@@ -53,7 +53,7 @@ use crate::{
 
 /// Both ends must be of one build's making: what a commit holds changes
 /// with the kit. Raised with any change to what crosses.
-const VERSION: u32 = 12;
+const VERSION: u32 = 13;
 
 /// The longest message taken.
 const LONGEST: usize = 64 << 20;
@@ -110,6 +110,9 @@ enum ToHost {
     Event(u64, Event),
     /// It took a commit of this window's.
     Took(u64),
+    /// An agent's question of the program (a line of `olo_kit::commands`),
+    /// under a number its answer comes back with.
+    Agent(u64, String),
 }
 
 /// What the host says, besides commits.
@@ -123,6 +126,8 @@ enum ToViewer {
     /// The program started another, a command of words: run it there too,
     /// and show it where this one shows.
     Start(Vec<String>),
+    /// The program's answer to an agent's question (empty: none).
+    AgentAnswer(u64, String),
 }
 
 /// A [`WindowEvent`] that can cross.
@@ -439,10 +444,37 @@ fn heard(said: ToHost) {
     let (id, then): (u64, Box<dyn FnOnce(&crate::stage::Stage) + Send>) = match said {
         ToHost::Event(id, event) => (id, Box::new(move |stage| stage.event_from_afar(event.into_window_event()))),
         ToHost::Took(id) => (id, Box::new(|stage| stage.far_took())),
+        ToHost::Agent(number, line) => return answer_agent(number, line),
     };
     display().post(move |on| {
         if let Some(stage) = on.stage(WindowId(id)) {
             then(&stage);
+        }
+    });
+}
+
+/// The longest an agent's question waits for the program here: more than
+/// any of them takes (`olo_kit::commands`, a tree's 1.5 s).
+const AGENT_WAIT: Duration = Duration::from_secs(5);
+
+/// Asks this program what the viewer's agent asked, on the program's own
+/// socket for agents, and sends its answer back. Off the thread that reads
+/// the connection: the program may take a frame or two.
+fn answer_agent(number: u64, line: String) {
+    let ask = move || -> io::Result<String> {
+        let mut socket = std::os::unix::net::UnixStream::connect(olo_protocol::far::agent_socket(std::process::id()))?;
+        socket.set_read_timeout(Some(AGENT_WAIT))?;
+        socket.set_write_timeout(Some(AGENT_WAIT))?;
+        socket.write_all(line.trim_end().as_bytes())?;
+        socket.write_all(b"\n")?;
+        let mut answer = String::new();
+        io::BufRead::read_line(&mut io::BufReader::new(socket.take(LONGEST as u64)), &mut answer)?;
+        Ok(answer.trim_end().to_owned())
+    };
+    let _ = std::thread::Builder::new().name("remote-agent".into()).spawn(move || {
+        let answer = ask().unwrap_or_default();
+        if let Some(host) = host() {
+            host.say(&ToViewer::AgentAnswer(number, answer));
         }
     });
 }
@@ -608,6 +640,11 @@ impl rwh::HasDisplayHandle for FarWindow {
 /// (What happens to it comes from the viewer's stage, straight to its
 /// looper: none of the callbacks is ever called.)
 impl PlatformWindow for FarWindow {
+    /// (A number of its own, as agents name a window: no `wl_surface` here
+    /// has it. Its viewer tells theirs for it: [`far_window`].)
+    fn surface_id(&self) -> Option<u32> {
+        Some(far_surface(self.id))
+    }
     fn far_end(&self) -> Option<FarEnd> {
         Some(FarEnd { host: self.host, id: self.id, sender: Sender::new().ok()?, on_the_way: 0, waiting: None, before: 0 })
     }
@@ -815,6 +852,59 @@ pub fn shown_session() -> Option<String> {
     SHOWN.lock().unwrap_or_else(PoisonError::into_inner).clone()
 }
 
+/// What agents ask of the program there, as it goes: the way to it, the
+/// questions waiting for an answer by their numbers, and each window's
+/// surface here.
+#[derive(Default)]
+struct Agents {
+    to: Option<mpsc::Sender<Came>>,
+    next: u64,
+    waiting: HashMap<u64, mpsc::Sender<String>>,
+    surfaces: HashMap<WindowId, u32>,
+}
+
+static AGENTS: LazyLock<Mutex<Agents>> = LazyLock::new(Mutex::default);
+
+fn agents() -> std::sync::MutexGuard<'static, Agents> {
+    AGENTS.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The number a window there goes by for agents, in place of a surface
+/// (no client here makes two billion objects to reach it).
+fn far_surface(id: WindowId) -> u32 {
+    0x8000_0000 | (id.0 as u32 & 0x7fff_ffff)
+}
+
+/// Asks the program there `line`, an agent's question
+/// (`olo_kit::commands`), and waits up to `wait` for its answer. None
+/// without a connection, or past `wait`.
+pub fn ask_far(line: &str, wait: Duration) -> Option<String> {
+    let (answer, answered) = mpsc::channel();
+    let number = {
+        let mut agents = agents();
+        let to = agents.to.clone()?;
+        agents.next += 1;
+        let number = agents.next;
+        agents.waiting.insert(number, answer);
+        to.send(Came::Say(json(&ToHost::Agent(number, line.to_owned())))).ok()?;
+        number
+    };
+    let got = answered.recv_timeout(wait).ok().filter(|a| !a.is_empty());
+    agents().waiting.remove(&number);
+    got
+}
+
+/// The number the program there knows the window with surface `surface`
+/// here by, if it's one of its.
+pub fn far_window(surface: u32) -> Option<u32> {
+    agents().surfaces.iter().find(|(_, s)| **s == surface).map(|(id, _)| far_surface(*id))
+}
+
+/// The surface here of the window the program there knows as `far`.
+pub fn surface_here(far: u32) -> Option<u32> {
+    agents().surfaces.iter().find(|(id, _)| far_surface(**id) == far).map(|(_, s)| *s)
+}
+
 pub fn view(host: String, connect: Arc<Connect>) -> anyhow::Result<()> {
     let why = Arc::<Mutex<Option<String>>>::default();
     let ended = why.clone();
@@ -834,6 +924,7 @@ pub fn view(host: String, connect: Arc<Connect>) -> anyhow::Result<()> {
         });
         let out = to.clone();
         let clip = Near::new(clipboard.map(|d| Box::new(d) as Box<dyn Clipboard + Send>), move |clip, piece| drop(out.send(Came::Say(clip_message(&clip, &piece)))));
+        agents().to = Some(to.clone());
         app.looper.set_state(Viewer { to, host, windows: HashMap::new(), clip, active: HashSet::new() });
         let run = move || {
             let its = ended.clone();
@@ -917,8 +1008,12 @@ fn shown(looper: &mut Looper, kind: u8, bytes: &[u8]) -> anyhow::Result<()> {
             match display().open_window(id, params, WindowLink { looper: handle, id }) {
                 Ok(opened) => {
                     display().post(move |on| {
-                        if let (Some(stage), Some(title)) = (on.stage(id), title) {
+                        let Some(stage) = on.stage(id) else { return };
+                        if let Some(title) = title {
                             stage.title_afar(title.to_string());
+                        }
+                        if let Some(surface) = stage.with_window(|w| w.surface_id()).flatten() {
+                            agents().surfaces.insert(id, surface);
                         }
                     });
                     viewer.windows.insert(id, Seen { receiver: Receiver::default(), unpack: Unpack::new()?, atlas: opened.atlas, popup });
@@ -982,8 +1077,14 @@ fn shown(looper: &mut Looper, kind: u8, bytes: &[u8]) -> anyhow::Result<()> {
                 eprintln!("olo-remote: what the program started couldn't be shown: {e}");
             }
         }
+        ToViewer::AgentAnswer(number, answer) => {
+            if let Some(waiting) = agents().waiting.remove(&number) {
+                let _ = waiting.send(answer);
+            }
+        }
         ToViewer::Close(id) => {
             let id = WindowId(id);
+            agents().surfaces.remove(&id);
             viewer.windows.remove(&id);
             viewer.active.remove(&id);
             display().post(move |on| {
