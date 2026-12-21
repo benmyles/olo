@@ -41,6 +41,11 @@ pub struct Computer {
     pub line: Line,
     /// It has been connected, so that it's connected "again".
     was_up: bool,
+    /// Why giving it Olo's programs failed, until it is tried again.
+    failure: Option<String>,
+    /// Its set-up alert has been offered since it was last found missing
+    /// them ([`Computers::take_offers`]).
+    offered: bool,
     pub installed: Installed,
     apps: Vec<App>,
     pub running: Vec<Running>,
@@ -90,6 +95,8 @@ impl Computer {
             ask: None,
             line: Line::Connecting,
             was_up: false,
+            failure: None,
+            offered: false,
             installed: Installed::default(),
             apps: Vec::new(),
             running: Vec::new(),
@@ -137,6 +144,11 @@ impl Computer {
             Line::SettingUp { .. } => Some(SetUp::Doing),
             _ => None,
         }
+    }
+
+    /// Why giving it Olo's programs failed last.
+    pub fn set_up_failure(&self) -> Option<&str> {
+        self.failure.as_deref()
     }
 
     fn ask(&self, what: Ask) {
@@ -203,6 +215,13 @@ impl Computer {
                 // (Half a second of trying again isn't told: the reason it
                 // was lost stays until it's back or lost anew.)
                 if !(line == Line::Connecting && matches!(self.line, Line::Lost(_) | Line::NotSetUp { .. } | Line::OtherBuild { .. })) {
+                    let missing = |l: &Line| matches!(l, Line::NotSetUp { .. } | Line::OtherBuild { .. });
+                    if missing(&line) && !missing(&self.line) {
+                        self.offered = false;
+                    }
+                    if matches!(line, Line::SettingUp { .. } | Line::Up) {
+                        self.failure = None;
+                    }
                     self.line = line;
                 }
                 if !self.up() {
@@ -223,6 +242,7 @@ impl Computer {
                 self.live.add(readings.into_iter().map(|(id, r): (u32, Reading)| (id, now, r)).collect());
                 return true;
             }
+            Heard::Say(Say::SetUpFailed(why)) => self.failure = Some(why),
             Heard::Say(Say::Note(_) | Say::NoteGone(_) | Say::Hello { .. } | Say::Desktop { .. }) => {}
             Heard::Ended => {
                 self.ask = None;
@@ -298,6 +318,26 @@ impl Computers {
                 computer.ask(Ask::Look);
             }
         }
+    }
+
+    /// Forgets why setting `host` up failed, as it is tried again.
+    pub fn clear_failure(&mut self, host: &str) {
+        if let Some(c) = self.all.get_mut(host) {
+            c.failure = None;
+        }
+    }
+
+    /// Of `showing`, the computers missing Olo's programs whose alert
+    /// hasn't been offered since they were found so: each offered once.
+    pub fn take_offers(&mut self, showing: &[String]) -> Vec<String> {
+        let mut offer = Vec::new();
+        for (host, c) in &mut self.all {
+            if !c.offered && showing.contains(host) && matches!(c.line, Line::NotSetUp { .. } | Line::OtherBuild { .. }) {
+                c.offered = true;
+                offer.push(host.clone());
+            }
+        }
+        offer
     }
 
     /// Gives `host` this computer's build of Olo's programs (`start`), or

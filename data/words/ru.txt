@@ -595,6 +595,9 @@ A new name for the session “{}”:
 A new name for the tab “{}”:
 Новое имя для вкладки «{}»:
 
+A new workspace is added for it, and programs started there run on that computer. Write its name as you would for ssh, such as “me@build.example.com”. You must be able to sign in to it without a password.
+Для него добавляется новое рабочее пространство, и программы, запущенные там, работают на том компьютере. Напишите его имя так же, как для ssh, например «me@build.example.com». Вы должны входить на него без пароля.
+
 A newer Token Manager came with this Olo. Update hands over to it; nothing it’s answering is cut.
 С этим Olo пришёл более новый Token Manager. «Обновить» передаёт ему работу; ничего из того, на что он отвечает, не обрывается.
 
@@ -4312,9 +4315,6 @@ Copy Name
 Copy Name and Value
 Скопировать имя и значение
 
-Copy Olo’s programs to {}?\n\nThey go in ~/olo-host there, over ssh. Nothing else there changes.
-Скопировать программы Olo на {}?\n\nОни будут в ~/olo-host на том компьютере, по ssh. Больше там ничего не изменится.
-
 Copy One-Time Password
 Скопировать одноразовый пароль
 
@@ -4368,6 +4368,9 @@ Copy-on-write
 
 Copy-on-write is off on index.db to prevent Btrfs fragmentation; the store stays copy-on-write for reflinks. Restoring it briefly restarts kache.
 Copy-on-write отключён для index.db, чтобы избежать фрагментации Btrfs; для хранилища он сохранён ради reflink. Восстановление ненадолго перезапустит kache.
+
+Copying Olo’s programs…
+Программы Olo копируются…
 
 Copying sessions…
 Копирование сеансов…
@@ -8659,6 +8662,9 @@ Olo’s fan curve
 Olo’s programs aren’t on {} yet.
 Программ Olo на {} пока нет.
 
+Olo’s programs aren’t on {} yet. Copy them there?\n\nThey go in ~/olo-host there, over ssh. Nothing else there changes.
+Программ Olo на {} пока нет. Скопировать их туда?\n\nОни будут в ~/olo-host на том компьютере, по ssh. Больше там ничего не изменится.
+
 Open Pictures Folder
 Открыть папку «Изображения»
 
@@ -8697,9 +8703,6 @@ Reopen
 
 Reopen All
 Открыть все снова
-
-Replace Olo’s programs on {} with this computer’s build?\n\nThey go in ~/olo-host there, over ssh. Programs still running there from the old build keep running, but this computer can’t show them again.
-Заменить программы Olo на {} сборкой этого компьютера?\n\nОни будут в ~/olo-host на том компьютере, по ssh. Программы старой сборки, которые там ещё работают, продолжат работать, но этот компьютер больше не сможет их показать.
 
 Rotate automatically in tablet mode
 Автоматически поворачивать в режиме планшета
@@ -8890,6 +8893,9 @@ other: Прерванных загрузок: {n}
 {} can't be reached.
 {} недоступен.
 
+{} ended the setup without saying why.
+{} завершил настройку, не сообщив причину.
+
 {} from {} replaces {}, which is removed.
 {} из {} заменяет {}, который будет удалён.
 
@@ -8910,6 +8916,9 @@ Delete a damaged download?
 
 {} has a different build of Olo’s programs from this computer.
 На {} другая сборка программ Olo, чем на этом компьютере.
+
+{} has a different build of Olo’s programs from this computer. Replace them with this computer’s build?\n\nThey go in ~/olo-host there, over ssh. Programs still running there from the old build keep running, but this computer can’t show them again.
+На {} другая сборка программ Olo, чем на этом компьютере. Заменить их сборкой этого компьютера?\n\nОни будут в ~/olo-host на том компьютере, по ssh. Программы старой сборки, которые там ещё работают, продолжат работать, но этот компьютер больше не сможет их показать.
 
 {} is damaged ({}), so the update stopped before changing anything. If it’s deleted, the next update downloads it again.
 {} повреждён ({}), поэтому обновление остановилось, ничего не изменив. Если удалить его, следующее обновление загрузит его снова.

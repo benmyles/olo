@@ -194,6 +194,7 @@ A new build of Olo is ready ({}). Installing it restarts the window server: Olo'
 A new build of Olo is ready.
 A new name for the session “{}”:
 A new name for the tab “{}”:
+A new workspace is added for it, and programs started there run on that computer. Write its name as you would for ssh, such as “me@build.example.com”. You must be able to sign in to it without a password.
 A newer Token Manager came with this Olo. Update hands over to it; nothing it’s answering is cut.
 A newer release
 A newer version was installed after {} started. Restart it to use the new one.
@@ -1409,7 +1410,6 @@ Copy Log Path
 Copy Mode
 Copy Name
 Copy Name and Value
-Copy Olo’s programs to {}?\n\nThey go in ~/olo-host there, over ssh. Nothing else there changes.
 Copy One-Time Password
 Copy Password
 Copy Path
@@ -1428,6 +1428,7 @@ Copy the Code That Just Came
 Copy to Clipboard
 Copy-on-write
 Copy-on-write is off on index.db to prevent Btrfs fragmentation; the store stays copy-on-write for reflinks. Restoring it briefly restarts kache.
+Copying Olo’s programs…
 Copying sessions…
 Copying the items in {} from 1Password. If 1Password asks whether to allow Passwords, choose Allow (and unlock it if it is locked).
 Copying what changed since the first copy
@@ -2838,6 +2839,7 @@ Olo's camera key service is out of date
 Olo's camera service runs (olo-camera.service). Only a press of the key turns the camera back on.
 Olo’s fan curve
 Olo’s programs aren’t on {} yet.
+Olo’s programs aren’t on {} yet. Copy them there?\n\nThey go in ~/olo-host there, over ssh. Nothing else there changes.
 Open Pictures Folder
 Open Videos Folder
 Other Computer…
@@ -2851,7 +2853,6 @@ Removed the selected Vault items.
 Removing this account permanently deletes the Vault’s passwords and keys on this host.
 Reopen
 Reopen All
-Replace Olo’s programs on {} with this computer’s build?\n\nThey go in ~/olo-host there, over ssh. Programs still running there from the old build keep running, but this computer can’t show them again.
 Rotate automatically in tablet mode
 Running on {}
 Saving which Chrome to start…
@@ -2913,6 +2914,7 @@ there was no microphone
 Update the Service
 {n} interrupted downloads
 {} can't be reached.
+{} ended the setup without saying why.
 {} from {} replaces {}, which is removed.
 Don’t Replace
 Remove {}?
@@ -2920,6 +2922,7 @@ Remove {}?
 Don’t Remove
 Delete a damaged download?
 {} has a different build of Olo’s programs from this computer.
+{} has a different build of Olo’s programs from this computer. Replace them with this computer’s build?\n\nThey go in ~/olo-host there, over ssh. Programs still running there from the old build keep running, but this computer can’t show them again.
 {} is damaged ({}), so the update stopped before changing anything. If it’s deleted, the next update downloads it again.
 Update Passwords and try again.
 Update without these packages?

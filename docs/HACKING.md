@@ -20517,11 +20517,15 @@ menus and widgets, the desktop and the command palette follow it
   and shows that computer's notifications as "App on HOST".
 - `olo-outside`, the far end, runs from `~/olo-host`, a folder holding
   Olo's programs and the libraries they need. `apps/remote/pack.sh`
-  makes it as `target/olo-host.tar.gz`, with its build (a hash of its
+  makes it as `target/olo-host.tar.gz` (with no programs named, the apps
+  that work over ssh: its `OLO_APPS`; `pack.sh --packages` names the
+  packages to build first), with its build (a hash of its
   programs) beside it as `olo-host.build`. Both ends must be the same
   build: `olo-outside --follow` says its build first, and where the
-  folder is missing or of another build Deskbar offers Set Up or Update,
-  which sends the package over ssh and swaps it in whole
+  folder is missing or of another build Deskbar opens an alert offering
+  Set Up or Update (`apps/deskbar/src/set_up.rs`), which then shows how
+  far the copy has got and closes once the computer is connected. It
+  sends the package over ssh and swaps it in whole
   (`following::SET_UP`). `olo-remote HOST --set-up` does the same from
   a command line, its progress a line of JSON each.
 - This computer takes from the other no more than it should send. A line
@@ -20544,8 +20548,10 @@ Tests: `apps/remote/tests/outside.rs` runs a real Wayland program in
 what it's given in a folder of its own, so setting up, updating and what
 it keeps of a computer that says too much are tried for real. To try it
 by hand, run an Agent Screen of a build (`target/debug/olo-screen start
-NAME`) with `HOST` set up as above, and give a workspace to it from its
-heading's menu (Computer ▸ Other Computer…).
+NAME`) with `HOST` set up as above, and choose it from a workspace
+heading's menu (Computer ▸ Other Computer…). That adds a workspace for it
+after the last (`Request::OpenWorkspaceOn`, or the one it has already);
+Computer ▸ This Computer gives a workspace back.
 
 ## Viewer (apps/viewer)
 

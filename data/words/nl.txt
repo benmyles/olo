@@ -591,6 +591,9 @@ Een nieuwe naam voor de sessie ‘{}’:
 A new name for the tab “{}”:
 Een nieuwe naam voor het tabblad ‘{}’:
 
+A new workspace is added for it, and programs started there run on that computer. Write its name as you would for ssh, such as “me@build.example.com”. You must be able to sign in to it without a password.
+Er komt een nieuwe werkruimte voor bij, en programma’s die je daar start, draaien op die computer. Schrijf de naam zoals voor ssh, bijvoorbeeld “me@build.example.com”. Je moet er zonder wachtwoord op kunnen inloggen.
+
 A newer Token Manager came with this Olo. Update hands over to it; nothing it’s answering is cut.
 Met deze Olo kwam een nieuwere Token Manager. Bijwerken draagt het werk aan hem over; niets wat hij beantwoordt wordt afgebroken.
 
@@ -4260,9 +4263,6 @@ Naam kopiëren
 Copy Name and Value
 Naam en waarde kopiëren
 
-Copy Olo’s programs to {}?\n\nThey go in ~/olo-host there, over ssh. Nothing else there changes.
-De programma’s van Olo naar {} kopiëren?\n\nZe komen daar in ~/olo-host, via ssh. Verder verandert daar niets.
-
 Copy One-Time Password
 Eenmalig wachtwoord kopiëren
 
@@ -4316,6 +4316,9 @@ Copy-on-write
 
 Copy-on-write is off on index.db to prevent Btrfs fragmentation; the store stays copy-on-write for reflinks. Restoring it briefly restarts kache.
 Copy-on-write staat uit voor index.db om Btrfs-fragmentatie te voorkomen; de opslag behoudt copy-on-write voor reflinks. Herstellen herstart kache kort.
+
+Copying Olo’s programs…
+De programma’s van Olo worden gekopieerd…
 
 Copying sessions…
 Sessies kopiëren…
@@ -8567,6 +8570,9 @@ Olo’s ventilatorcurve
 Olo’s programs aren’t on {} yet.
 De programma’s van Olo staan nog niet op {}.
 
+Olo’s programs aren’t on {} yet. Copy them there?\n\nThey go in ~/olo-host there, over ssh. Nothing else there changes.
+De programma’s van Olo staan nog niet op {}. Ze daarheen kopiëren?\n\nZe komen daar in ~/olo-host, via ssh. Verder verandert daar niets.
+
 Open Pictures Folder
 Map Afbeeldingen openen
 
@@ -8605,9 +8611,6 @@ Opnieuw openen
 
 Reopen All
 Alles opnieuw openen
-
-Replace Olo’s programs on {} with this computer’s build?\n\nThey go in ~/olo-host there, over ssh. Programs still running there from the old build keep running, but this computer can’t show them again.
-De programma’s van Olo op {} vervangen door de build van deze computer?\n\nZe komen daar in ~/olo-host, via ssh. Programma’s van de oude build die daar nog draaien, blijven draaien, maar deze computer kan ze niet meer tonen.
 
 Rotate automatically in tablet mode
 Automatisch draaien in tabletmodus
@@ -8794,6 +8797,9 @@ other: {n} onderbroken downloads
 {} can't be reached.
 {} is niet bereikbaar.
 
+{} ended the setup without saying why.
+{} beëindigde de installatie zonder te zeggen waarom.
+
 {} from {} replaces {}, which is removed.
 {} uit {} vervangt {}, dat wordt verwijderd.
 
@@ -8814,6 +8820,9 @@ Beschadigde download verwijderen?
 
 {} has a different build of Olo’s programs from this computer.
 {} heeft een andere build van de programma’s van Olo dan deze computer.
+
+{} has a different build of Olo’s programs from this computer. Replace them with this computer’s build?\n\nThey go in ~/olo-host there, over ssh. Programs still running there from the old build keep running, but this computer can’t show them again.
+{} heeft een andere build van de programma’s van Olo dan deze computer. Ze vervangen door de build van deze computer?\n\nZe komen daar in ~/olo-host, via ssh. Programma’s van de oude build die daar nog draaien, blijven draaien, maar deze computer kan ze niet meer tonen.
 
 {} is damaged ({}), so the update stopped before changing anything. If it’s deleted, the next update downloads it again.
 {} is beschadigd ({}), dus de update is gestopt voordat er iets veranderde. Als het wordt verwijderd, downloadt de volgende update het opnieuw.

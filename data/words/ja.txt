@@ -589,6 +589,9 @@ A new name for the session “{}”:
 A new name for the tab “{}”:
 タブ「{}」の新しい名前：
 
+A new workspace is added for it, and programs started there run on that computer. Write its name as you would for ssh, such as “me@build.example.com”. You must be able to sign in to it without a password.
+そのコンピューター用に新しいワークスペースが追加され、そこで起動したプログラムはそのコンピューターで実行されます。ssh で使う名前を入力してください（例:「me@build.example.com」）。パスワードなしでサインインできる必要があります。
+
 A newer Token Manager came with this Olo. Update hands over to it; nothing it’s answering is cut.
 このOloにはより新しいToken Managerが付属しています。「アップデート」で処理を引き継ぎます。応答中のものは途切れません。
 
@@ -4234,9 +4237,6 @@ Copy Name
 Copy Name and Value
 名前と値をコピー
 
-Copy Olo’s programs to {}?\n\nThey go in ~/olo-host there, over ssh. Nothing else there changes.
-Olo のプログラムを {} にコピーしますか？\n\nssh で、向こうの ~/olo-host に入ります。ほかには何も変わりません。
-
 Copy One-Time Password
 ワンタイムパスワードをコピー
 
@@ -4290,6 +4290,9 @@ Copy-on-write
 
 Copy-on-write is off on index.db to prevent Btrfs fragmentation; the store stays copy-on-write for reflinks. Restoring it briefly restarts kache.
 Btrfs の断片化を防ぐため index.db のコピーオンライトはオフです。ストアは reflink のためオンのままです。戻すと kache が一時的に再起動します。
+
+Copying Olo’s programs…
+Olo のプログラムをコピー中…
 
 Copying sessions…
 セッションをコピー中…
@@ -8521,6 +8524,9 @@ Olo のファン曲線
 Olo’s programs aren’t on {} yet.
 Olo のプログラムはまだ {} にありません。
 
+Olo’s programs aren’t on {} yet. Copy them there?\n\nThey go in ~/olo-host there, over ssh. Nothing else there changes.
+Olo のプログラムはまだ {} にありません。コピーしますか？\n\nssh で、向こうの ~/olo-host に入ります。ほかには何も変わりません。
+
 Open Pictures Folder
 ピクチャフォルダを開く
 
@@ -8559,9 +8565,6 @@ Reopen
 
 Reopen All
 すべてもう一度開く
-
-Replace Olo’s programs on {} with this computer’s build?\n\nThey go in ~/olo-host there, over ssh. Programs still running there from the old build keep running, but this computer can’t show them again.
-{} の Olo のプログラムをこのコンピューターのビルドに置き換えますか？\n\nssh で、向こうの ~/olo-host に入ります。古いビルドで実行中のプログラムは動き続けますが、このコンピューターではもう表示できません。
 
 Rotate automatically in tablet mode
 タブレットモードで自動的に回転
@@ -8746,6 +8749,9 @@ other: 中断されたダウンロード{n}件
 {} can't be reached.
 {} に接続できません。
 
+{} ended the setup without saying why.
+{} は理由を示さずに設定を終了しました。
+
 {} from {} replaces {}, which is removed.
 {1} の {0} が {2} を置き換えます。置き換えられるパッケージは削除されます。
 
@@ -8766,6 +8772,9 @@ Delete a damaged download?
 
 {} has a different build of Olo’s programs from this computer.
 {} の Olo のプログラムは、このコンピューターとは別のビルドです。
+
+{} has a different build of Olo’s programs from this computer. Replace them with this computer’s build?\n\nThey go in ~/olo-host there, over ssh. Programs still running there from the old build keep running, but this computer can’t show them again.
+{} の Olo のプログラムは、このコンピューターとは別のビルドです。このコンピューターのビルドに置き換えますか？\n\nssh で、向こうの ~/olo-host に入ります。古いビルドで実行中のプログラムは動き続けますが、このコンピューターではもう表示できません。
 
 {} is damaged ({}), so the update stopped before changing anything. If it’s deleted, the next update downloads it again.
 {} は破損しているため ({})、更新は何も変更せずに停止しました。削除すると、次の更新で再びダウンロードされます。

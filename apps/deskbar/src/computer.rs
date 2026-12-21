@@ -8,7 +8,7 @@ use olo_kit::{
 
 const WIDTH: f32 = 460.0;
 const TITLE: &str = "Other Computer";
-const MESSAGE: &str = "Programs started on this workspace run on that computer. Write its name as you would for ssh, such as “me@build.example.com”. You must be able to sign in to it without a password, and it must have Olo’s programs in “~/olo-host”.";
+const MESSAGE: &str = "A new workspace is added for it, and programs started there run on that computer. Write its name as you would for ssh, such as “me@build.example.com”. You must be able to sign in to it without a password.";
 const COLUMN: f32 = WIDTH - widgets::ALERT_TEXT_X - m::WINDOW_INSET;
 
 pub enum Msg {
@@ -17,9 +17,8 @@ pub enum Msg {
 }
 
 pub struct Ask {
-    /// The workspace it's for, and its display.
+    /// The display whose new workspace it's for.
     display: Option<String>,
-    workspace: u32,
     field: Child<TextField>,
     focus: FocusHandle,
 }
@@ -29,22 +28,22 @@ fn window() -> WindowOptions {
 }
 
 impl Ask {
-    pub fn open(display: Option<String>, workspace: u32) -> WindowHandle<Ask> {
+    pub fn open(display: Option<String>) -> WindowHandle<Ask> {
         olo_kit::open_window(window(), move |cx| {
-            let ask = Ask::new(display, workspace, cx);
+            let ask = Ask::new(display, cx);
             cx.activate_window();
             ask.field.focus(cx);
             ask
         })
     }
 
-    fn new(display: Option<String>, workspace: u32, cx: &mut Cx<Self>) -> Ask {
+    fn new(display: Option<String>, cx: &mut Cx<Self>) -> Ask {
         let field = text_field(cx, |f| f.name("Computer"));
         cx.subscribe(&field, |ask: &mut Ask, e: &TextFieldEvent, cx| match e {
             TextFieldEvent::Entered => ask.choose(cx),
             _ => cx.invalidate(),
         });
-        Ask { display, workspace, field, focus: FocusHandle::new() }
+        Ask { display, field, focus: FocusHandle::new() }
     }
 
     fn host(&self, cx: &Cx<Self>) -> Option<String> {
@@ -54,7 +53,7 @@ impl Ask {
 
     fn choose(&mut self, cx: &mut Cx<Self>) {
         if let Some(host) = self.host(cx) {
-            crate::set_host(self.display.clone(), self.workspace, Some(host));
+            crate::open_on(self.display.clone(), host);
             cx.close_window();
         }
     }
@@ -114,7 +113,7 @@ mod tests {
     fn ui_lint_other_computer() {
         let mut lint = Lint::new();
         let findings = lint.window(&window(), |cx| {
-            let ask = Ask::new(None, 2, cx);
+            let ask = Ask::new(None, cx);
             ask.field.update(cx, |f, cx| f.set_text("someone@a-long-name.build.internal.example.com", cx));
             ask
         });

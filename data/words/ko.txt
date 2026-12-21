@@ -589,6 +589,9 @@ A new name for the session “{}”:
 A new name for the tab “{}”:
 탭 ‘{}’의 새 이름:
 
+A new workspace is added for it, and programs started there run on that computer. Write its name as you would for ssh, such as “me@build.example.com”. You must be able to sign in to it without a password.
+그 컴퓨터를 위한 새 작업 공간이 추가되고, 거기서 시작한 프로그램은 그 컴퓨터에서 실행됩니다. ssh에서 쓰는 이름을 입력하세요(예: “me@build.example.com”). 암호 없이 로그인할 수 있어야 합니다.
+
 A newer Token Manager came with this Olo. Update hands over to it; nothing it’s answering is cut.
 이 Olo에 더 새로운 Token Manager가 포함되어 있습니다. 업데이트하면 작업을 넘겨받으며, 응답 중인 것은 끊기지 않습니다.
 
@@ -4234,9 +4237,6 @@ Copy Name
 Copy Name and Value
 이름 및 값 복사
 
-Copy Olo’s programs to {}?\n\nThey go in ~/olo-host there, over ssh. Nothing else there changes.
-Olo의 프로그램을 {}에 복사할까요?\n\nssh로 그쪽 ~/olo-host에 들어갑니다. 그 밖에는 아무것도 바뀌지 않습니다.
-
 Copy One-Time Password
 일회용 암호 복사
 
@@ -4290,6 +4290,9 @@ Copy-on-write
 
 Copy-on-write is off on index.db to prevent Btrfs fragmentation; the store stays copy-on-write for reflinks. Restoring it briefly restarts kache.
 Btrfs 조각화를 막기 위해 index.db의 쓰기 시 복사가 꺼져 있습니다. 저장소는 reflink를 위해 유지됩니다. 복원하면 kache가 잠시 재시작됩니다.
+
+Copying Olo’s programs…
+Olo의 프로그램을 복사하는 중…
 
 Copying sessions…
 세션 복사 중…
@@ -8521,6 +8524,9 @@ Olo 팬 곡선
 Olo’s programs aren’t on {} yet.
 Olo의 프로그램이 아직 {}에 없습니다.
 
+Olo’s programs aren’t on {} yet. Copy them there?\n\nThey go in ~/olo-host there, over ssh. Nothing else there changes.
+Olo의 프로그램이 아직 {}에 없습니다. 복사할까요?\n\nssh로 그쪽 ~/olo-host에 들어갑니다. 그 밖에는 아무것도 바뀌지 않습니다.
+
 Open Pictures Folder
 사진 폴더 열기
 
@@ -8559,9 +8565,6 @@ Reopen
 
 Reopen All
 모두 다시 열기
-
-Replace Olo’s programs on {} with this computer’s build?\n\nThey go in ~/olo-host there, over ssh. Programs still running there from the old build keep running, but this computer can’t show them again.
-{}의 Olo 프로그램을 이 컴퓨터의 빌드로 바꿀까요?\n\nssh로 그쪽 ~/olo-host에 들어갑니다. 이전 빌드로 아직 실행 중인 프로그램은 계속 실행되지만, 이 컴퓨터에서 다시 표시할 수는 없습니다.
 
 Rotate automatically in tablet mode
 태블릿 모드에서 자동으로 회전
@@ -8746,6 +8749,9 @@ other: 중단된 다운로드 {n}개
 {} can't be reached.
 {}에 연결할 수 없습니다.
 
+{} ended the setup without saying why.
+{}에서 이유를 알리지 않고 설정이 끝났습니다.
+
 {} from {} replaces {}, which is removed.
 {1}의 {0}이(가) {2}을(를) 대체하며, 대체되는 패키지는 제거됩니다.
 
@@ -8766,6 +8772,9 @@ Delete a damaged download?
 
 {} has a different build of Olo’s programs from this computer.
 {}의 Olo 프로그램 빌드가 이 컴퓨터와 다릅니다.
+
+{} has a different build of Olo’s programs from this computer. Replace them with this computer’s build?\n\nThey go in ~/olo-host there, over ssh. Programs still running there from the old build keep running, but this computer can’t show them again.
+{}의 Olo 프로그램 빌드가 이 컴퓨터와 다릅니다. 이 컴퓨터의 빌드로 바꿀까요?\n\nssh로 그쪽 ~/olo-host에 들어갑니다. 이전 빌드로 아직 실행 중인 프로그램은 계속 실행되지만, 이 컴퓨터에서 다시 표시할 수는 없습니다.
 
 {} is damaged ({}), so the update stopped before changing anything. If it’s deleted, the next update downloads it again.
 {}이(가) 손상되어({}) 업데이트가 아무것도 바꾸기 전에 멈췄습니다. 삭제하면 다음 업데이트에서 다시 다운로드합니다.

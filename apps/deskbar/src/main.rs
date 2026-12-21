@@ -47,6 +47,7 @@ mod far;
 mod glances;
 mod home;
 mod pager;
+mod set_up;
 #[cfg(test)]
 mod power_test;
 #[cfg(test)]
@@ -352,12 +353,16 @@ enum Msg {
     Effect(Effect),
     /// Approve Without Asking, for so many minutes: its window.
     Approve(u32),
-    /// The window that takes another computer's name, for a display's
-    /// workspace.
-    OtherComputer(Option<String>, u32),
+    /// The window that takes another computer's name, for a new workspace of a
+    /// display.
+    OtherComputer(Option<String>),
     /// Give this computer's build of Olo's programs to the one named, as
     /// its alert was answered.
     SetUpComputer(String),
+    /// Stop giving it them.
+    StopSetUp(String),
+    /// The alert that sets up the computer named: open it.
+    SetUpWindow(String),
     /// What the follower (by its number) of a workspace's computer said.
     Far(String, u64, far::Heard),
 }
@@ -399,6 +404,8 @@ impl Msg {
             Msg::Approve(_) => "approve",
             Msg::OtherComputer(..) => "other computer",
             Msg::SetUpComputer(_) => "set up computer",
+            Msg::StopSetUp(_) => "stop set up",
+            Msg::SetUpWindow(_) => "set up window",
             Msg::Far(..) => "far",
         }
     }
@@ -411,9 +418,6 @@ enum Effect {
     /// Restart or Shut Down: its alert.
     ConfirmPower(Power),
     PowerFailed(Power, String),
-    /// Give a computer that a workspace belongs to this computer's build of
-    /// Olo's programs: its alert (`update`: it has another).
-    SetUp { host: String, update: bool },
     /// An application chosen from the menu whose program is on an agent
     /// screen (`on_a_screen`): its windows there, `ids`.
     OnScreen {
@@ -966,6 +970,12 @@ fn set_host(display: Option<String>, workspace: u32, host: Option<String>) {
     request(Request::SetWorkspaceHost { host, workspace: Some(workspace), output: display });
 }
 
+/// Shows `display`'s workspace of `host`: a new one after the last, unless
+/// it has one.
+fn open_on(display: Option<String>, host: String) {
+    request(Request::OpenWorkspaceOn { host, output: display });
+}
+
 /// Send `req` to app_server off the UI thread.
 fn request(req: Request) {
     requests(vec![req]);
@@ -1176,6 +1186,25 @@ impl Deskbar {
             live.pause(asleep || !showing.contains(host), &proxy);
             live.set(followed.iter().map(|w| far::there(w, sources)).collect(), &proxy);
         }
+        self.offer_set_up();
+    }
+
+    /// A computer whose workspace shows and that is found missing Olo's
+    /// programs, or with another build: its set-up alert opens, once.
+    fn offer_set_up(&mut self) {
+        let showing: Vec<String> = self.outputs.iter().filter_map(|o| self.host_at(Some(&o.name), self.showing(Some(&o.name))).map(str::to_owned)).collect();
+        for host in self.computers.take_offers(&showing) {
+            tell(Msg::SetUpWindow(host));
+        }
+    }
+
+    /// The computer `host`, while a workspace here is its.
+    fn computer(&self, host: &str) -> Option<&far::Computer> {
+        self.computers.get(host)
+    }
+
+    fn clear_set_up_failure(&mut self, host: &str) {
+        self.computers.clear_failure(host);
     }
 
     /// The pointer is on widget `id` (None: on none) of the bar on
@@ -1664,7 +1693,7 @@ impl Deskbar {
         let mut m = Menu::new("Computer").item("This Computer", format!("ws-host:{ws}:")).checked(host.is_none()).separator();
         let known = far::known(self.hosts.iter().map(|h| h.host.clone()));
         for name in &known {
-            named_item(&mut m, name, format!("ws-host:{ws}:{name}"), None);
+            named_item(&mut m, name, format!("ws-open:{ws}:{name}"), None);
             m = m.checked(host == Some(name));
         }
         if !known.is_empty() {
@@ -1694,7 +1723,10 @@ impl Deskbar {
         let (Ok(ws), display) = (ws.parse::<u32>(), display.map(str::to_owned)) else { return false };
         match what {
             "ws-host" => set_host(display, ws, Some(host.to_owned()).filter(|h| !h.is_empty())),
-            "ws-other-host" => tell(Msg::OtherComputer(display, ws)),
+            // (A workspace that is already its stays as it is.)
+            "ws-open" if self.host_at(display.as_deref(), ws) != Some(host) => open_on(display, host.to_owned()),
+            "ws-open" => {}
+            "ws-other-host" => tell(Msg::OtherComputer(display)),
             "ws-connect" => {
                 if let Some(host) = self.host_at(display.as_deref(), ws).map(str::to_owned) {
                     self.computers.look(&host, &olo_kit::proxy());
@@ -1702,8 +1734,7 @@ impl Deskbar {
             }
             "ws-set-up" => {
                 if let Some(host) = self.host_at(display.as_deref(), ws).map(str::to_owned) {
-                    let update = matches!(self.computers.get(&host).and_then(far::Computer::set_up), Some(far::SetUp::Update(_)));
-                    tell(Msg::Effect(Effect::SetUp { host, update }));
+                    tell(Msg::SetUpWindow(host));
                 }
             }
             "ws-stop-set-up" => {
@@ -2594,6 +2625,7 @@ impl Deskbar {
         match m {
             Msg::Windows(w) => self.set_windows(w),
             Msg::SetUpComputer(host) => self.computers.set_up(&host, true),
+            Msg::StopSetUp(host) => self.computers.set_up(&host, false),
             Msg::Far(host, follower, heard) => {
                 // (Its devices: the widgets that measure there read them.)
                 let sources = matches!(heard, far::Heard::Say(olo_system::far::Say::Sources(_)));
@@ -2601,6 +2633,7 @@ impl Deskbar {
                 if sources && taken.is_some() {
                     self.follow_computers();
                 }
+                self.offer_set_up();
                 return match taken {
                     None => Taken::Nothing,
                     Some(true) => Taken::Meters(self.retip()),
@@ -2748,7 +2781,7 @@ impl Deskbar {
                 self.badges = tray.badges;
             }
             // (The app's own: not the model's.)
-            Msg::RunPower(_) | Msg::PowerAnswer(..) | Msg::PowerButton(_) | Msg::Changed | Msg::Tick | Msg::Displays | Msg::BarClosing(_) | Msg::Effect(_) | Msg::Approve(_) | Msg::OtherComputer(..) => {}
+            Msg::RunPower(_) | Msg::PowerAnswer(..) | Msg::PowerButton(_) | Msg::Changed | Msg::Tick | Msg::Displays | Msg::BarClosing(_) | Msg::Effect(_) | Msg::Approve(_) | Msg::OtherComputer(..) | Msg::SetUpWindow(_) => {}
         }
         Taken::Changed
     }
@@ -3896,33 +3929,6 @@ impl BarView {
                     w.close(cx);
                 }
                 self.confirm = olo_kit::widgets::open_alert(cx, action.label(), "system", &message, &["OK"], |_, _| {});
-            }
-            Effect::SetUp { host, update } => {
-                if let Some(w) = self.confirm.take() {
-                    w.close(cx);
-                }
-                let name = host_name(&host);
-                let (title, message, button) = if update {
-                    (
-                        olo_kit::tr!("Update Olo on {}?", name),
-                        olo_kit::tr!(
-                            "Replace Olo’s programs on {} with this computer’s build?\n\nThey go in ~/olo-host there, over ssh. Programs still running there from the old build keep running, but this computer can’t show them again.",
-                            name
-                        ),
-                        olo_kit::words::tr("Update"),
-                    )
-                } else {
-                    (
-                        olo_kit::tr!("Set Up Olo on {}?", name),
-                        olo_kit::tr!("Copy Olo’s programs to {}?\n\nThey go in ~/olo-host there, over ssh. Nothing else there changes.", name),
-                        olo_kit::words::tr("Set Up"),
-                    )
-                };
-                self.confirm = olo_kit::widgets::open_alert(cx, &title, "system", &message, &["Cancel", button], move |choice, _| {
-                    if *choice == Some(1) {
-                        tell(Msg::SetUpComputer(host.clone()));
-                    }
-                });
             }
         }
     }
@@ -6569,6 +6575,8 @@ struct Hub {
     approve: Option<WindowHandle<approve::Ask>>,
     /// Other Computer's window, while it is open.
     computer: Option<WindowHandle<computer::Ask>>,
+    /// The set-up alert, while it is open, and its computer.
+    set_up: Option<(String, WindowHandle<set_up::SetUp>)>,
     /// Whether the clock shows seconds, to whoever ticks.
     seconds: mpsc::Sender<bool>,
     /// Single cancellable looper timer for the soonest live inbox deadline
@@ -6682,11 +6690,20 @@ impl Hub {
                 }
             }
             Msg::Effect(effect) => self.ask(effect),
-            Msg::OtherComputer(display, ws) => {
+            Msg::OtherComputer(display) => {
                 if let Some(open) = self.computer.take().filter(|a| a.is_open()) {
                     open.close();
                 }
-                self.computer = Some(computer::Ask::open(display, ws));
+                self.computer = Some(computer::Ask::open(display));
+            }
+            Msg::SetUpWindow(host) => {
+                if self.set_up.as_ref().is_some_and(|(its, w)| *its == host && w.is_open()) {
+                    return;
+                }
+                if let Some((_, open)) = self.set_up.take().filter(|(_, w)| w.is_open()) {
+                    open.close();
+                }
+                self.set_up = Some((host.clone(), set_up::SetUp::open(host, self.model.clone())));
             }
             Msg::Approve(minutes) => match self.approve.as_ref().filter(|a| a.is_open()) {
                 Some(open) => {
@@ -6695,7 +6712,14 @@ impl Hub {
                 None => self.approve = Some(approve::Ask::open(minutes)),
             },
             m => {
+                let far = match &m {
+                    Msg::Far(host, ..) => Some(host.clone()),
+                    _ => None,
+                };
                 let taken = self.model.read().take(m);
+                if let Some((_, open)) = self.set_up.as_ref().filter(|(its, w)| far.as_ref() == Some(its) && w.is_open()) {
+                    open.messenger().send(set_up::Msg::Changed);
+                }
                 match taken {
                     Taken::Map(display) => {
                         for (name, bar) in &self.bars {
@@ -6878,7 +6902,7 @@ fn main() {
         } else {
             Vec::new()
         };
-        let mut hub = Hub { power: PowerRequest::default(), model: model.clone(), bars, approve: None, computer: None, seconds, inbox_timer: None };
+        let mut hub = Hub { power: PowerRequest::default(), model: model.clone(), bars, approve: None, computer: None, set_up: None, seconds, inbox_timer: None };
         hub.sync_inbox_timer(app);
         // A display app_server listed before this app's connection knew it
         // (after a restart they come one by one, the external ones last):

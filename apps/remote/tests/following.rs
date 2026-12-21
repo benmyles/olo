@@ -125,13 +125,19 @@ impl Follower {
     /// The first line of the connection that `want` takes.
     fn until<T>(&self, mut want: impl FnMut(&Line) -> Option<T>) -> T {
         loop {
-            match self.says.recv_timeout(HANG).expect("the follower said nothing more") {
-                Say::Line(line) => {
-                    if let Some(t) = want(&line) {
-                        return t;
-                    }
-                }
-                _ => {}
+            if let Say::Line(line) = self.says.recv_timeout(HANG).expect("the follower said nothing more")
+                && let Some(t) = want(&line)
+            {
+                return t;
+            }
+        }
+    }
+
+    /// Why giving it Olo's programs failed, when it says.
+    fn failure(&self) -> String {
+        loop {
+            if let Say::SetUpFailed(why) = self.says.recv_timeout(HANG).expect("the follower said nothing more") {
+                return why;
             }
         }
     }
@@ -196,6 +202,23 @@ fn a_computer_is_set_up_and_updated() {
 /// go: no icon that names a file here, no file name that isn't one in its
 /// desktop folder, no more of them than are shown, and no line longer than
 /// any it should say, which ends the connection.
+/// A copy that fails leaves what was there as it was, and says why: the
+/// set-up alert shows it and offers Try Again.
+#[test]
+fn a_failed_update_says_why_and_keeps_what_was_there() {
+    let computers = Computers::new("fails");
+    computers.package("new");
+    std::fs::write(computers.root.join("package/olo-host.tar.gz"), b"not a package").unwrap();
+    computers.set_up_there("old");
+
+    let mut follower = computers.follow();
+    follower.until(|line| matches!(line, Line::OtherBuild { package: true }).then_some(()));
+    follower.ask(&Ask::SetUp);
+    assert_eq!(follower.failure(), "The package couldn't be unpacked there.");
+    follower.until(|line| matches!(line, Line::OtherBuild { package: true }).then_some(()));
+    assert_eq!(olo_host(&computers.there()), "old");
+}
+
 #[test]
 fn what_a_computer_says_is_held_to_what_it_has() {
     let computers = Computers::new("held");

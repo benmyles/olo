@@ -720,6 +720,15 @@ pub enum Request {
         #[serde(default)]
         output: Option<String>,
     },
+    /// Shows a workspace of another computer's (`host`, as ssh names it) on
+    /// a display (`output`, a connector; else the active one): the one
+    /// that display has already, else a new one after its last. Saved;
+    /// answered `Reply::Ok`.
+    OpenWorkspaceOn {
+        host: String,
+        #[serde(default)]
+        output: Option<String>,
+    },
     /// How auto-tiling lays windows out on one display (`output`, a
     /// connector; else the active display), on one of its workspaces
     /// (the one showing unless given): its tiles are laid out again in it

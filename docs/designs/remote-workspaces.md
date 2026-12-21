@@ -11,15 +11,21 @@ computer it is.
 - **Choosing the computer.** A workspace's menu in Deskbar (right-click its
   heading) has **Computer ▸**: This Computer, the computers named in
   `~/.ssh/config` and those used before, and **Other Computer…**, which asks
-  for a name as ssh takes it (`me@build.example.com`). The computer must let
-  the person sign in without a password, and needs Olo's programs in
-  `~/olo-host`, of the same build as the laptop's.
+  for a name as ssh takes it (`me@build.example.com`). Choosing one adds a
+  workspace for that computer after the last and shows it (or shows the one
+  it has already), so the workspace the person was on stays theirs; This
+  Computer gives a workspace back. The computer must let the person sign in
+  without a password, and needs Olo's programs in `~/olo-host`, of the same
+  build as the laptop's.
 - **Setting the computer up.** Where `~/olo-host` is missing, the heading
   says Not set up and the Computer menu offers **Set Up Olo on build…**.
   Where it holds another build, the heading says Needs updating and the menu
-  offers **Update Olo on build…**. Either asks first in an alert, then copies
-  the laptop's package there over ssh, with the progress on the heading
-  (40% set up) and **Stop Setting Up** in the menu. The old
+  offers **Update Olo on build…**. When such a workspace shows, an alert
+  says so by itself, once each time it's found so, and the menu opens it
+  again. Its Set Up or Update copies the laptop's package there over ssh,
+  with the progress in the alert and on the heading (40% set up), and
+  **Stop Setting Up** in both; it closes once the computer is connected,
+  or says why the copy failed and offers Try Again. The old
   `~/olo-host` goes only once the new one is whole. If programs still run
   from it, it's kept as `~/.olo-host-old` until the next update, because they
   read its files as they go. Those programs keep running, but the laptop

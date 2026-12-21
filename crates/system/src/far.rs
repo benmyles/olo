@@ -44,6 +44,8 @@ pub enum Say {
     NoteGone(u32),
     /// Its home folder, and what its desktop folder (`~/Desktop`) holds.
     Desktop { home: String, files: Vec<FarFile> },
+    /// Giving it Olo's programs failed, and why ([`Ask::SetUp`]).
+    SetUpFailed(String),
 }
 
 /// How the connection is.

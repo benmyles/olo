@@ -55,6 +55,36 @@ impl<B: Backend + 'static> AnvilState<B> {
         Ok(())
     }
 
+    /// Shows `output`'s workspace of `host`: the one it has, else a new one
+    /// after the last, so the workspace the person was on stays theirs.
+    pub(crate) fn open_workspace_on(&mut self, host: String, output: Option<&str>) -> Result<(), String> {
+        if self.rescue.is_some() {
+            return Err("not in Olo Rescue".into());
+        }
+        if !far::valid_host(&host) {
+            return Err(format!("{host:?} isn't a computer's name"));
+        }
+        let output = match output {
+            Some(name) => self.space.outputs().find(|o| o.name() == name).cloned().ok_or_else(|| format!("no display {name:?}"))?,
+            None => self.active_output().ok_or("no display")?,
+        };
+        let display = display_key(&output);
+        let count = self.settings.workspace_count.max(1);
+        let had = self.settings.workspace_hosts.iter().find(|h| h.host == host && h.display == display && h.workspace < count).map(|h| h.workspace);
+        let workspace = match had {
+            Some(workspace) => workspace,
+            None => {
+                let mut settings = self.settings.clone();
+                settings.workspace_count = count + 1;
+                self.set_settings(settings);
+                self.set_workspace_host(Some(host), Some(count), Some(&output.name()))?;
+                count
+            }
+        };
+        self.switch_workspace_on(&output, workspace);
+        Ok(())
+    }
+
     /// The tab of a window whose program runs elsewhere has a mark for it.
     pub(crate) fn mark_remote(&mut self, toplevel: &XdgToplevel) {
         if let Some(w) = self.all_windows().into_iter().find(|w| w.0.toplevel().is_some_and(|t| t.xdg_toplevel() == toplevel)) {

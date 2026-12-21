@@ -9,8 +9,16 @@
 # are for AVX-512: on an older one every app died of SIGILL as it started).
 # The apps are then linked with that distribution's Scrt1.o too, by a `cc -B`.
 #
-#   jato build -p olo-tracker -p olo-terminal -p olo-styled-edit -p olo-remote
-#   PLAIN=DIR apps/remote/pack.sh OUT.tar.gz olo-tracker olo-terminal olo-termd olo-styled-edit olo-outside
+#   jato build -p olo-remote $(apps/remote/pack.sh --packages)
+#   PLAIN=DIR apps/remote/pack.sh OUT.tar.gz [PROGRAM…]
+#
+# With no programs named, it packs Olo's apps that work on a computer
+# reached over ssh (OLO_APPS, below). Left out: those of this computer's own
+# hardware or session (Camera, Phone, Screenshot, Agent Screens, Olo
+# Doctor), those of the person's accounts and secrets (Passwords, Mail,
+# Calendar, Weather, Token Manager, Armada, Rex), those that ask polkit
+# for root, which nobody can answer over ssh (OS Updates, DriveSetup,
+# DiskBackup), and the web apps.
 #
 # On the other computer: tar xzf OUT.tar.gz, which makes `olo-host/`. Deskbar
 # does that itself (Set Up Olo on …), with the package beside `target/debug`
@@ -19,8 +27,23 @@
 # `olo-host/BUILD` and beside it (OUT.build): two computers whose builds differ
 # aren't connected, and Deskbar offers to update the other.
 set -euo pipefail
+OLO_APPS=(olo-tracker olo-terminal olo-termd olo-styled-edit olo-activity olo-viewer olo-deskcalc olo-disk-usage olo-logs olo-todo olo-speedtest olo-outside)
+if [ "${1:-}" = --packages ]; then
+    # (The packages that build them, where their names differ: olo-termd
+    # is olo-terminal's, olo-outside olo-remote's.)
+    for app in "${OLO_APPS[@]}"; do
+        case $app in
+            olo-termd | olo-outside) ;;
+            olo-todo) printf -- '-p %s-app ' "$app" ;;
+            *) printf -- '-p %s ' "$app" ;;
+        esac
+    done
+    echo
+    exit
+fi
 out=$(realpath -m "$1")
 shift
+[ $# -gt 0 ] || set -- "${OLO_APPS[@]}"
 built=$(cd "$(dirname "$0")/../.." && pwd)/target/debug
 work=$(mktemp -d /var/tmp/olo-pack.XXXXXX)
 trap 'rm -rf "$work"' EXIT

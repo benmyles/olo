@@ -591,6 +591,9 @@ Ein neuer Name für die Sitzung „{}“:
 A new name for the tab “{}”:
 Ein neuer Name für den Tab „{}“:
 
+A new workspace is added for it, and programs started there run on that computer. Write its name as you would for ssh, such as “me@build.example.com”. You must be able to sign in to it without a password.
+Dafür kommt ein neuer Arbeitsbereich hinzu, und dort gestartete Programme laufen auf diesem Computer. Schreib seinen Namen wie für ssh, etwa „me@build.example.com“. Du musst dich ohne Passwort bei ihm anmelden können.
+
 A newer Token Manager came with this Olo. Update hands over to it; nothing it’s answering is cut.
 Mit diesem Olo kam ein neuerer Token Manager. „Aktualisieren“ übergibt an ihn; nichts, was er gerade beantwortet, wird abgebrochen.
 
@@ -4260,9 +4263,6 @@ Namen kopieren
 Copy Name and Value
 Namen und Wert kopieren
 
-Copy Olo’s programs to {}?\n\nThey go in ~/olo-host there, over ssh. Nothing else there changes.
-Olos Programme nach {} kopieren?\n\nSie kommen dort nach ~/olo-host, über ssh. Sonst ändert sich dort nichts.
-
 Copy One-Time Password
 Einmalpasswort kopieren
 
@@ -4316,6 +4316,9 @@ Copy-on-Write
 
 Copy-on-write is off on index.db to prevent Btrfs fragmentation; the store stays copy-on-write for reflinks. Restoring it briefly restarts kache.
 Copy-on-Write ist für index.db deaktiviert, um Btrfs-Fragmentierung zu vermeiden; der Speicher behält Copy-on-Write für Reflinks. Das Wiederherstellen startet kache kurz neu.
+
+Copying Olo’s programs…
+Olos Programme werden kopiert …
 
 Copying sessions…
 Sitzungen werden kopiert …
@@ -8567,6 +8570,9 @@ Olos Lüfterkurve
 Olo’s programs aren’t on {} yet.
 Olos Programme sind noch nicht auf {}.
 
+Olo’s programs aren’t on {} yet. Copy them there?\n\nThey go in ~/olo-host there, over ssh. Nothing else there changes.
+Olos Programme sind noch nicht auf {}. Dorthin kopieren?\n\nSie kommen dort nach ~/olo-host, über ssh. Sonst ändert sich dort nichts.
+
 Open Pictures Folder
 Bilderordner öffnen
 
@@ -8605,9 +8611,6 @@ Wieder öffnen
 
 Reopen All
 Alle wieder öffnen
-
-Replace Olo’s programs on {} with this computer’s build?\n\nThey go in ~/olo-host there, over ssh. Programs still running there from the old build keep running, but this computer can’t show them again.
-Olos Programme auf {} durch den Build dieses Computers ersetzen?\n\nSie kommen dort nach ~/olo-host, über ssh. Programme, die dort noch vom alten Build laufen, laufen weiter, aber dieser Computer kann sie nicht mehr anzeigen.
 
 Rotate automatically in tablet mode
 Im Tablet-Modus automatisch drehen
@@ -8794,6 +8797,9 @@ other: {n} abgebrochene Downloads
 {} can't be reached.
 {} ist nicht erreichbar.
 
+{} ended the setup without saying why.
+{} hat die Einrichtung beendet, ohne einen Grund zu nennen.
+
 {} from {} replaces {}, which is removed.
 {} aus {} ersetzt {}, das entfernt wird.
 
@@ -8814,6 +8820,9 @@ Beschädigten Download löschen?
 
 {} has a different build of Olo’s programs from this computer.
 {} hat einen anderen Build von Olos Programmen als dieser Computer.
+
+{} has a different build of Olo’s programs from this computer. Replace them with this computer’s build?\n\nThey go in ~/olo-host there, over ssh. Programs still running there from the old build keep running, but this computer can’t show them again.
+{} hat einen anderen Build von Olos Programmen als dieser Computer. Durch den Build dieses Computers ersetzen?\n\nSie kommen dort nach ~/olo-host, über ssh. Programme, die dort noch vom alten Build laufen, laufen weiter, aber dieser Computer kann sie nicht mehr anzeigen.
 
 {} is damaged ({}), so the update stopped before changing anything. If it’s deleted, the next update downloads it again.
 {} ist beschädigt ({}), daher wurde das Update angehalten, bevor etwas geändert wurde. Wird die Datei gelöscht, lädt das nächste Update sie erneut herunter.

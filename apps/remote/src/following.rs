@@ -217,7 +217,7 @@ pub fn follow(host: &str) -> anyhow::Result<()> {
             match set_up(host, package, &setting, &stopped) {
                 Ok(()) => failed = 0,
                 Err(_) if stopped.load(Ordering::Acquire) => {}
-                Err(e) => couldnt_set_up(host, &format!("{e:#}")),
+                Err(e) => say(&Say::SetUpFailed(format!("{e:#}"))),
             }
         }
     }
@@ -367,7 +367,7 @@ const SET_UP: &str = r#"set -eu
 [ "$(uname -m)" = x86_64 ] || { echo "Olo's programs are for x86-64 computers, and this is $(uname -m)." >&2; exit 3; }
 new=$(mktemp -d "$HOME/.olo-host-new.XXXXXX")
 trap 'rm -rf "$new"' EXIT
-tar -xzf - -C "$new"
+tar -xzf - -C "$new" || { echo "The package couldn't be unpacked there." >&2; exit 5; }
 [ -x "$new/olo-host/olo-outside" ] || { echo "The package has no olo-outside." >&2; exit 4; }
 old="$HOME/.olo-host-old"
 if [ -e "$HOME/olo-host" ] || [ -L "$HOME/olo-host" ]; then
@@ -431,20 +431,12 @@ fn set_up(host: &str, package: &Package, setting: &Mutex<Option<Child>>, stopped
     let status = child.wait()?;
     let said = said.join().unwrap_or_default();
     if !status.success() {
+        // (Nothing said: the alert says so in the person's words.)
         let last = said.lines().map(str::trim).rfind(|l| !l.is_empty()).unwrap_or_default();
-        if last.is_empty() {
-            bail!("{status}");
-        }
+        eprintln!("setting up {host} ended: {status}");
         bail!("{last}");
     }
     Ok(())
-}
-
-/// Says in a notification why `host` couldn't be set up.
-fn couldnt_set_up(host: &str, why: &str) {
-    let notifier = Notifier::with_events("Olo Remote", "olo-remote", |_| {});
-    notifier.show(None, Shown::new(olo_kit::tr!("Olo couldn’t be set up on {}", host_name(host))).body(why).kind(NoteKind::Error));
-    notifier.sync(Duration::from_secs(5));
 }
 
 fn say(what: &Say) {

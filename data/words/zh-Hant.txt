@@ -589,6 +589,9 @@ A new name for the session “{}”:
 A new name for the tab “{}”:
 分頁「{}」的新名稱：
 
+A new workspace is added for it, and programs started there run on that computer. Write its name as you would for ssh, such as “me@build.example.com”. You must be able to sign in to it without a password.
+會為它新增一個工作區，在那裡啟動的程式都在那台電腦上執行。按 ssh 的寫法輸入它的名稱，例如「me@build.example.com」。你必須能不用密碼登入它。
+
 A newer Token Manager came with this Olo. Update hands over to it; nothing it’s answering is cut.
 此版 Olo 附帶了較新的 Token Manager。「更新」會把工作交給它；正在回應的要求不會中斷。
 
@@ -4234,9 +4237,6 @@ Copy Name
 Copy Name and Value
 複製名稱和值
 
-Copy Olo’s programs to {}?\n\nThey go in ~/olo-host there, over ssh. Nothing else there changes.
-要將 Olo 的程式複製到 {} 嗎？\n\n它們會透過 ssh 放到那裡的 ~/olo-host 中。那裡的其他內容都不會改變。
-
 Copy One-Time Password
 複製一次性密碼
 
@@ -4290,6 +4290,9 @@ Copy-on-write
 
 Copy-on-write is off on index.db to prevent Btrfs fragmentation; the store stays copy-on-write for reflinks. Restoring it briefly restarts kache.
 已對 index.db 關閉寫入時複製以防止 Btrfs 碎片化；儲存區仍保留寫入時複製以支援 reflink。還原時會短暫重新啟動 kache。
+
+Copying Olo’s programs…
+正在複製 Olo 的程式…
 
 Copying sessions…
 正在複製工作階段…
@@ -8521,6 +8524,9 @@ Olo 的風扇曲線
 Olo’s programs aren’t on {} yet.
 {} 上還沒有 Olo 的程式。
 
+Olo’s programs aren’t on {} yet. Copy them there?\n\nThey go in ~/olo-host there, over ssh. Nothing else there changes.
+{} 上還沒有 Olo 的程式。要複製過去嗎？\n\n它們會透過 ssh 放到那裡的 ~/olo-host 中。那裡的其他內容都不會改變。
+
 Open Pictures Folder
 打開圖片檔案夾
 
@@ -8559,9 +8565,6 @@ Reopen
 
 Reopen All
 全部重新開啟
-
-Replace Olo’s programs on {} with this computer’s build?\n\nThey go in ~/olo-host there, over ssh. Programs still running there from the old build keep running, but this computer can’t show them again.
-要用這台電腦的版本取代 {} 上的 Olo 程式嗎？\n\n它們會透過 ssh 放到那裡的 ~/olo-host 中。那裡仍在執行的舊版本程式會繼續執行，但這台電腦無法再顯示它們。
 
 Rotate automatically in tablet mode
 在平板模式下自動旋轉
@@ -8746,6 +8749,9 @@ other: {n} 個中斷的下載
 {} can't be reached.
 無法連線到 {}。
 
+{} ended the setup without saying why.
+{} 結束了設定，但沒有說明原因。
+
 {} from {} replaces {}, which is removed.
 來自 {1} 的 {0} 取代 {2}，被取代的套件將被移除。
 
@@ -8766,6 +8772,9 @@ Delete a damaged download?
 
 {} has a different build of Olo’s programs from this computer.
 {} 上的 Olo 程式版本與這台電腦不同。
+
+{} has a different build of Olo’s programs from this computer. Replace them with this computer’s build?\n\nThey go in ~/olo-host there, over ssh. Programs still running there from the old build keep running, but this computer can’t show them again.
+{} 上的 Olo 程式版本與這台電腦不同。要用這台電腦的版本取代它們嗎？\n\n它們會透過 ssh 放到那裡的 ~/olo-host 中。那裡仍在執行的舊版本程式會繼續執行，但這台電腦無法再顯示它們。
 
 {} is damaged ({}), so the update stopped before changing anything. If it’s deleted, the next update downloads it again.
 {} 已損壞（{}），因此更新在做出任何變更前已停止。刪除後，下次更新會重新下載它。

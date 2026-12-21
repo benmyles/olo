@@ -591,6 +591,9 @@ A new name for the session “{}”:
 A new name for the tab “{}”:
 टैब “{}” का नया नाम:
 
+A new workspace is added for it, and programs started there run on that computer. Write its name as you would for ssh, such as “me@build.example.com”. You must be able to sign in to it without a password.
+इसके लिए एक नया वर्कस्पेस जुड़ता है, और वहाँ शुरू किए गए प्रोग्राम उसी कंप्यूटर पर चलते हैं। इसका नाम वैसे लिखें जैसे ssh के लिए लिखते हैं, जैसे “me@build.example.com”। आपको बिना पासवर्ड के इसमें साइन इन कर पाना चाहिए।
+
 A newer Token Manager came with this Olo. Update hands over to it; nothing it’s answering is cut.
 इस Olo के साथ नया Token Manager आया है। अपडेट करने पर काम उसे सौंप दिया जाता है; जिसका जवाब चल रहा है वह नहीं कटता।
 
@@ -4260,9 +4263,6 @@ Copy Name
 Copy Name and Value
 नाम और मान कॉपी करें
 
-Copy Olo’s programs to {}?\n\nThey go in ~/olo-host there, over ssh. Nothing else there changes.
-Olo के प्रोग्राम {} पर कॉपी करें?\n\nवे ssh से वहाँ ~/olo-host में जाते हैं। वहाँ और कुछ नहीं बदलता।
-
 Copy One-Time Password
 एकबारगी पासवर्ड कॉपी करें
 
@@ -4316,6 +4316,9 @@ Copy-on-write
 
 Copy-on-write is off on index.db to prevent Btrfs fragmentation; the store stays copy-on-write for reflinks. Restoring it briefly restarts kache.
 Btrfs फ्रेगमेंटेशन रोकने के लिए index.db पर कॉपी-ऑन-राइट बंद है; स्टोर reflinks के लिए कॉपी-ऑन-राइट पर रहता है। इसे वापस चालू करने पर kache थोड़े समय के लिए पुनरारंभ होगा।
+
+Copying Olo’s programs…
+Olo के प्रोग्राम कॉपी हो रहे हैं…
 
 Copying sessions…
 सत्र कॉपी हो रहे हैं…
@@ -8567,6 +8570,9 @@ Olo का पंखा वक्र
 Olo’s programs aren’t on {} yet.
 Olo के प्रोग्राम अभी {} पर नहीं हैं।
 
+Olo’s programs aren’t on {} yet. Copy them there?\n\nThey go in ~/olo-host there, over ssh. Nothing else there changes.
+Olo के प्रोग्राम अभी {} पर नहीं हैं। उन्हें वहाँ कॉपी करें?\n\nवे ssh से वहाँ ~/olo-host में जाते हैं। वहाँ और कुछ नहीं बदलता।
+
 Open Pictures Folder
 पिक्चर्स फ़ोल्डर खोलें
 
@@ -8605,9 +8611,6 @@ Reopen
 
 Reopen All
 सभी फिर से खोलें
-
-Replace Olo’s programs on {} with this computer’s build?\n\nThey go in ~/olo-host there, over ssh. Programs still running there from the old build keep running, but this computer can’t show them again.
-{} पर Olo के प्रोग्राम को इस कंप्यूटर के बिल्ड से बदलें?\n\nवे ssh से वहाँ ~/olo-host में जाते हैं। पुराने बिल्ड से वहाँ अभी चल रहे प्रोग्राम चलते रहते हैं, लेकिन यह कंप्यूटर उन्हें फिर नहीं दिखा सकता।
 
 Rotate automatically in tablet mode
 टैबलेट मोड में अपने-आप घुमाएँ
@@ -8794,6 +8797,9 @@ other: {n} रुकी हुई डाउनलोड
 {} can't be reached.
 {} तक नहीं पहुँचा जा सकता।
 
+{} ended the setup without saying why.
+{} ने बिना कारण बताए सेटअप बंद कर दिया।
+
 {} from {} replaces {}, which is removed.
 {1} का {0} {2} की जगह लेता है, जिसे हटाया जाता है।
 
@@ -8814,6 +8820,9 @@ Delete a damaged download?
 
 {} has a different build of Olo’s programs from this computer.
 {} पर Olo के प्रोग्राम का बिल्ड इस कंप्यूटर से अलग है।
+
+{} has a different build of Olo’s programs from this computer. Replace them with this computer’s build?\n\nThey go in ~/olo-host there, over ssh. Programs still running there from the old build keep running, but this computer can’t show them again.
+{} पर Olo के प्रोग्राम का बिल्ड इस कंप्यूटर से अलग है। इन्हें इस कंप्यूटर के बिल्ड से बदलें?\n\nवे ssh से वहाँ ~/olo-host में जाते हैं। पुराने बिल्ड से वहाँ अभी चल रहे प्रोग्राम चलते रहते हैं, लेकिन यह कंप्यूटर उन्हें फिर नहीं दिखा सकता।
 
 {} is damaged ({}), so the update stopped before changing anything. If it’s deleted, the next update downloads it again.
 {} खराब है ({}), इसलिए अपडेट कुछ भी बदलने से पहले रुक गया। अगर इसे मिटाया जाता है, तो अगला अपडेट इसे फिर से डाउनलोड करता है।
