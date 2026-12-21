@@ -9213,12 +9213,14 @@ name = "olo-remote"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "async-io",
  "calloop 0.14.5",
  "calloop-wayland-source 0.4.1",
  "cosmic-text",
  "image",
  "libc",
  "memmap2",
+ "olo-bus",
  "olo-interface",
  "olo-kit",
  "olo-protocol",

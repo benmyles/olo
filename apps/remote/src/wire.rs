@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use crate::pixels::Rect;
 
 /// Raised with any change to what crosses.
-pub const VERSION: u32 = 7;
+pub const VERSION: u32 = 8;
 /// The longest message taken, and the largest picture, in pixels a side.
 const LONGEST: usize = 600 << 20;
 pub const LARGEST: i32 = 16384;
@@ -49,6 +49,9 @@ pub enum Told {
     Clip(Clip),
     /// The program ended, and said this.
     Bye(Option<String>),
+    /// What its windows show, as [`Said::Trees`] asked under this number:
+    /// each window's widgets, as its program tells the accessibility bus.
+    Trees(u64, Vec<(u32, olo_kit::commands::WindowTree)>),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -137,6 +140,8 @@ pub enum Said {
     Took(u64),
     Here,
     Clip(Clip),
+    /// An agent asks what the windows show: answered by [`Told::Trees`].
+    Trees(u64),
 }
 
 /// A caret in a window, in its points.

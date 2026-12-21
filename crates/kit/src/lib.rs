@@ -100,6 +100,8 @@ pub use roster::{on_quit_requested, running_for_tests as roster_running_for_test
 // (`clipboard` is the Interface Kit's: what a program with windows copies and
 // pastes through. One with none holds the clipboard itself: `held_clipboard`.)
 pub use olo_kit_base::clipboard as held_clipboard;
+#[cfg(target_os = "linux")]
+pub use olo_kit_base::atspi;
 pub use olo_kit_base::{Proxy, airplay, app_names, clock, commands, files, instance, list, metrics, moving, notify, places, restore, settings, store, tracker, watch, workspaces};
 /// A sentence in the language chosen with its parts put in:
 /// `olo_kit::tr!("Updated {} ago", when)` (the kit's words, `words`);

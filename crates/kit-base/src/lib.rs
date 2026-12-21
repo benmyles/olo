@@ -18,6 +18,8 @@ mod test_dir;
 pub mod airplay;
 pub mod app_names;
 #[cfg(target_os = "linux")]
+pub mod atspi;
+#[cfg(target_os = "linux")]
 pub mod clipboard;
 #[cfg(not(target_os = "linux"))]
 #[path = "clipboard_nonlinux.rs"]

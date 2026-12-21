@@ -20543,8 +20543,15 @@ menus and widgets, the desktop and the command palette follow it
   itself on its own socket (`remote::answer_agent`). The app knows its
   windows by numbers of its own in place of surfaces (`far_surface`), and
   the viewer swaps them for its own windows' surfaces both ways. A file's
-  path there is no path here, so `Path` answers none. Programs that aren't
-  Olo's, shown as pictures, give no tree yet.
+  path there is no path here, so `Path` answers none. For a program that
+  isn't Olo's, the viewer asks `olo-outside` there (`Said::Trees`), which
+  reads each window's widgets from the program's accessibility bus with
+  the same reader `olo-screen` uses here (`olo_kit::atspi`), on a thread
+  of its own, and matches each frame to its window by title. Clicks go by
+  the positions in that tree like any other input. `olo-outside` starts
+  programs with `GNOME_ACCESSIBILITY=1` and
+  `QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1`, since Firefox and Qt tell the bus
+  nothing otherwise. Menus and commands are an Olo app's alone.
 - Both kinds of viewer connect to app_server's direct socket, as Olo's
   programs do (the proxy hides the tag that marks a window as another
   computer's). When app_server restarts in place, a viewer starts over as

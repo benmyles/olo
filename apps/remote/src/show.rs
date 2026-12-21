@@ -248,6 +248,10 @@ struct Show {
     /// When another connection was last made beside the one there was.
     raced: Option<Instant>,
     ended: Option<Option<String>>,
+    /// What agents asked of the windows there, by number: answered as the
+    /// program there says what they show ([`Told::Trees`]).
+    agents: HashMap<u64, (Option<Vec<u32>>, std::sync::mpsc::Sender<String>)>,
+    agents_asked: u64,
 }
 
 /// Shows the windows of `words`, a program on `host`, until it ends.
@@ -291,6 +295,21 @@ pub fn show(host: &str, words: &[String]) -> anyhow::Result<()> {
     let its = tell.clone();
     let clip = Near::new(clipboard, move |clip, after| drop(its.send(Came::Pasting(clip, after))));
     let place = host_name(host).to_owned();
+    let its = tell.clone();
+    crate::agents::serve(move |ask| {
+        use olo_kit::commands::Ask;
+        match ask {
+            Ask::Tree(_) | Ask::Hints(_) => {
+                let (answer, answered) = std::sync::mpsc::channel();
+                its.send(Came::Agent(ask, answer)).ok()?;
+                answered.recv_timeout(crate::agents::WAIT).ok()
+            }
+            // (As a program not on the kit: the one asking falls back to
+            // the tree.)
+            Ask::TreeAfterInput(_) => Some(r#"{"error":"app does not support an after-input tree"}"#.into()),
+            _ => None,
+        }
+    });
     let mut show = Show {
         qh: qh.clone(),
         globals,
@@ -329,6 +348,8 @@ pub fn show(host: &str, words: &[String]) -> anyhow::Result<()> {
         asked: false,
         raced: None,
         ended: None,
+        agents: HashMap::new(),
+        agents_asked: 0,
     };
     // A surface that never shows, to learn the scale by: the first picture
     // is made for it.
@@ -378,6 +399,12 @@ impl Show {
         match came {
             Came::Clipboard(event) => self.clip.event(event),
             Came::Pasting(clip, after) => self.link.say_with(&Said::Clip(clip), &after),
+            Came::Agent(ask, answer) => {
+                self.agents_asked += 1;
+                let only = if let olo_kit::commands::Ask::Hints(surfaces) = ask { Some(surfaces) } else { None };
+                self.agents.insert(self.agents_asked, (only, answer));
+                self.link.say(&Said::Trees(self.agents_asked));
+            }
             Came::Told(n, told, after) if self.link.is_now(n) => self.told(told, after),
             Came::Told(n, told, after) if self.link.is_next(n) => {
                 self.link.switch();
@@ -504,7 +531,32 @@ impl Show {
             Told::Ask(id, ask) => self.asked(id, ask),
             Told::Clip(clip) => self.clip.heard(clip, after),
             Told::Bye(why) => self.ended = Some(why),
+            Told::Trees(number, trees) => self.trees(number, trees),
         }
+    }
+
+    /// What the windows there show, for the agent who asked: each its
+    /// window here's, by its surface and title.
+    fn trees(&mut self, number: u64, trees: Vec<(u32, olo_kit::commands::WindowTree)>) {
+        // (Those asked before and never answered: lost with a connection.
+        // Their askers hear so as these go.)
+        self.agents.retain(|n, _| *n >= number);
+        let Some((only, answer)) = self.agents.remove(&number) else { return };
+        let here: Vec<_> = trees
+            .into_iter()
+            .filter_map(|(id, mut tree)| {
+                let Some(Window { what: What::Top(_), here: Some(h), .. }) = self.windows.get(&id) else { return None };
+                let surface = h.surface.id().protocol_id();
+                if only.as_ref().is_some_and(|only| !only.contains(&surface)) {
+                    return None;
+                }
+                (tree.surface, tree.path) = (Some(surface), None);
+                tree.title.clone_from(&h.title);
+                tree.active = h.state.active;
+                Some(tree)
+            })
+            .collect();
+        let _ = answer.send(serde_json::to_string(&here).unwrap_or_default());
     }
 
     fn asked(&mut self, id: u32, ask: Ask) {

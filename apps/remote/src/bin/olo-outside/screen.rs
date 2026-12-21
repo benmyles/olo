@@ -129,6 +129,8 @@ enum Came {
     Ended(std::io::Result<ExitStatus>),
     /// A window's picture, made beside all this: by which number.
     Made(u64, Vec<u8>),
+    /// What the windows show, read beside all this: for which question.
+    Read(u64, Vec<(u32, olo_kit::commands::WindowTree)>),
 }
 
 /// The viewer, while there is one.
@@ -673,6 +675,10 @@ fn start(program: &[String], display: &Path, folder: &Path) -> anyhow::Result<st
         ("ELECTRON_OZONE_PLATFORM_HINT", "wayland"),
         ("GSK_RENDERER", "cairo"),
         ("LIBGL_ALWAYS_SOFTWARE", "1"),
+        // (Their widgets for agents, as Olo's Chrome has at home: Firefox
+        // and Qt tell the accessibility bus only when asked to.)
+        ("GNOME_ACCESSIBILITY", "1"),
+        ("QT_LINUX_ACCESSIBILITY_ALWAYS_ON", "1"),
     ] {
         if std::env::var_os(key).is_none() {
             command.env(key, value);
@@ -713,6 +719,7 @@ impl Outside {
                     self.drawn_since = true;
                 }
             }
+            Came::Read(number, trees) => self.say(&Told::Trees(number, trees)),
             Came::Ended(status) => {
                 self.ended = Some(match status {
                     Ok(s) if s.success() => String::new(),
@@ -975,6 +982,42 @@ impl Outside {
             }
             Said::Here => self.say(&Told::Here),
             Said::Clip(clip) => self.clip(clip, after),
+            Said::Trees(number) => self.read_trees(number),
+        }
+    }
+
+    /// Reads what each window shows, from its program's accessibility (a
+    /// few calls to it for each widget: beside all this), and tells the
+    /// viewer. Each of its program's frames there goes to the window here
+    /// of its title.
+    fn read_trees(&mut self, number: u64) {
+        use smithay::reexports::wayland_server::Resource as _;
+        let windows: Vec<(u32, String, i32)> = self
+            .windows
+            .iter()
+            .filter_map(|w| {
+                let Role::Top(top) = &w.role else { return None };
+                let pid = top.wl_surface().client()?.get_credentials(&self.display).ok()?.pid;
+                Some((w.id, named(top).0, pid))
+            })
+            .collect();
+        let tell = self.tell.clone();
+        let read = move || {
+            let mut frames: HashMap<i32, Vec<olo_kit::commands::WindowTree>> = HashMap::new();
+            let mut trees = Vec::new();
+            for (id, title, pid) in &windows {
+                let theirs = frames.entry(*pid).or_insert_with(|| u32::try_from(*pid).ok().and_then(olo_kit::atspi::trees).unwrap_or_default());
+                let mine = windows.iter().filter(|w| w.2 == *pid).count();
+                // (By its title; else the one frame of a program with one window.)
+                let at = theirs.iter().position(|t| t.title == *title).or((mine == 1 && theirs.len() == 1).then_some(0));
+                if let Some(at) = at {
+                    trees.push((*id, theirs.remove(at)));
+                }
+            }
+            let _ = tell.send(Came::Read(number, trees));
+        };
+        if let Err(e) = std::thread::Builder::new().name("trees".into()).spawn(read) {
+            eprintln!("what the windows show couldn't be read: {e}");
         }
     }
 

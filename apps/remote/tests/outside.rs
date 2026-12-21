@@ -33,6 +33,7 @@ use wayland_client::{
     },
 };
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
+use zbus::zvariant::OwnedObjectPath;
 
 /// Only ends a broken test.
 const HANG: Duration = Duration::from_secs(75);
@@ -86,6 +87,8 @@ fn program() {
     let copies: WlDataDeviceManager = globals.bind(&qh, 3..=3, ()).unwrap();
     let clipboard = copies.get_data_device(&seat, &qh, ());
     let mut program = Program { shm: globals.bind(&qh, 1..=1, ()).unwrap(), surface, colour: BEFORE, closed: false, copies, clipboard, offer: None, copied: Vec::new() };
+    // (Before it draws: what's drawn is there to read.)
+    let _accessible = std::env::var("AT_SPI_BUS_ADDRESS").ok().map(|bus| accessible(&bus));
     while !program.closed {
         queue.blocking_dispatch(&mut program).unwrap();
     }
@@ -161,6 +164,56 @@ delegate_noop!(Program: ignore wl_shm::WlShm);
 delegate_noop!(Program: ignore WlShmPool);
 delegate_noop!(Program: ignore WlBuffer);
 
+/// One of the program's widgets, as it tells the accessibility bus.
+struct Accessible {
+    name: String,
+    role: &'static str,
+    extents: (i32, i32, i32, i32),
+    children: Vec<(String, OwnedObjectPath)>,
+}
+
+#[zbus::interface(name = "org.a11y.atspi.Accessible")]
+impl Accessible {
+    fn get_children(&self) -> Vec<(String, OwnedObjectPath)> {
+        self.children.clone()
+    }
+    fn get_state(&self) -> Vec<u32> {
+        // (Showing, visible and enabled.)
+        vec![1 << 25 | 1 << 30 | 1 << 8, 0]
+    }
+    fn get_role_name(&self) -> String {
+        self.role.into()
+    }
+    #[zbus(property)]
+    fn name(&self) -> String {
+        self.name.clone()
+    }
+}
+
+struct Component((i32, i32, i32, i32));
+
+#[zbus::interface(name = "org.a11y.atspi.Component")]
+impl Component {
+    fn get_extents(&self, _coords: u32) -> (i32, i32, i32, i32) {
+        self.0
+    }
+}
+
+/// The program's window and a button in it, on the accessibility bus.
+fn accessible(bus: &str) -> zbus::blocking::Connection {
+    let bus = zbus::blocking::connection::Builder::address(bus).unwrap().build().unwrap();
+    let me = bus.unique_name().unwrap().to_string();
+    let at = |path: &str| OwnedObjectPath::try_from(path).unwrap();
+    let serve = |path: &str, node: Accessible| {
+        bus.object_server().at(path, Component(node.extents)).unwrap();
+        bus.object_server().at(path, node).unwrap();
+    };
+    serve("/org/a11y/atspi/accessible/root", Accessible { name: "test".into(), role: "application", extents: (0, 0, 0, 0), children: vec![(me.clone(), at("/test/window"))] });
+    serve("/test/window", Accessible { name: "A test".into(), role: "frame", extents: (0, 0, 40, 30), children: vec![(me, at("/test/button"))] });
+    serve("/test/button", Accessible { name: "Press".into(), role: "push button", extents: (4, 6, 20, 12), children: Vec::new() });
+    bus
+}
+
 fn put(to: &Mutex<ChildStdin>, said: &Said, after: &[u8]) {
     let mut to = to.lock().unwrap();
     wire::put(&mut *to, said, after).unwrap();
@@ -177,10 +230,15 @@ struct Viewer {
 
 impl Viewer {
     fn connect(home: &std::path::Path, args: &[&str]) -> Viewer {
+        Viewer::connect_with(home, args, &[])
+    }
+
+    fn connect_with(home: &std::path::Path, args: &[&str], env: &[(&str, &str)]) -> Viewer {
         let mut relay = Command::new(env!("CARGO_BIN_EXE_olo-outside"))
             .args(args)
             .env_clear()
             .envs([("HOME", home), ("XDG_RUNTIME_DIR", home)])
+            .envs(env.iter().copied())
             .env("PATH", "/usr/bin:/bin")
             .env("OLO_TEST_PROGRAM", "1")
             .stdin(Stdio::piped())
@@ -365,6 +423,43 @@ fn what_is_copied_is_pasted_at_the_other_end() {
 
     viewer.say(&Said::Close(id));
     viewer.until(|told, _| matches!(told, Told::Bye(_)).then_some(()));
+    viewer.relay.wait().unwrap();
+    std::fs::remove_dir_all(&home).unwrap();
+}
+
+/// An agent asks what the program's window shows (`olo-screen tree`): its
+/// widgets come back as the program tells the accessibility bus there,
+/// under the window they're in.
+#[test]
+fn what_a_window_shows_is_read_for_agents() {
+    let home = std::path::PathBuf::from(format!("/var/tmp/olo-outside-trees-{}", std::process::id()));
+    std::fs::create_dir_all(&home).unwrap();
+    // (Its own accessibility bus, for as long as the test runs.)
+    let address = format!("unix:path={}", home.join("bus").display());
+    let (listening, ready) = mpsc::channel();
+    let socket = address.clone();
+    std::thread::spawn(move || {
+        async_io::block_on(async {
+            let mut bus = olo_bus::bus::Bus::for_address(Some(&socket)).await.unwrap();
+            listening.send(()).unwrap();
+            let _ = bus.run().await;
+        });
+    });
+    ready.recv_timeout(HANG).expect("the bus starts");
+
+    let me = std::env::current_exe().unwrap();
+    let program = ["--new", "trees", me.to_str().unwrap(), "--exact", "program", "--nocapture"];
+    let mut viewer = Viewer::connect_with(&home, &program, &[("AT_SPI_BUS_ADDRESS", &address)]);
+    let window = viewer.until(|told, _| if let Told::Window(id, top) = told { (top.title == "A test").then_some(id) } else { None });
+    // (On the bus before it draws.)
+    viewer.until(|told, _| matches!(told, Told::Frame(f) if f.id == window).then_some(()));
+    viewer.say(&Said::Trees(7));
+    let trees = viewer.until(|told, _| if let Told::Trees(7, trees) = told { Some(trees) } else { None });
+    let [(id, tree)] = &trees[..] else { panic!("{trees:?}") };
+    assert_eq!(*id, window);
+    let button = tree.nodes.iter().find(|n| n.name.as_deref() == Some("Press")).expect("the button");
+    assert_eq!((button.role.as_str(), button.clickable, button.x, button.y, button.width, button.height), ("Button", true, 4., 6., 20., 12.));
+    viewer.say(&Said::Close(window));
     viewer.relay.wait().unwrap();
     std::fs::remove_dir_all(&home).unwrap();
 }

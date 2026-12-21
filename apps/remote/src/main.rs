@@ -158,7 +158,7 @@ fn view(host: &str, olo: bool, words: Vec<String>) -> anyhow::Result<()> {
         return show::show(host, &words);
     }
     again_when_lost(host, olo_interface::remote::shown_session);
-    agents::serve();
+    agents::serve(agents::olo);
     let host = host.to_owned();
     olo_interface::remote::view(
         host.clone(),

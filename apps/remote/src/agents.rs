@@ -1,9 +1,11 @@
-//! What an agent asks of a window of Olo's apps shown here from another
+//! What an agent asks of the windows of a program shown here from another
 //! computer (`olo-screen tree`, `click --name`, `menus`, `invoke`): this
-//! viewer answers on its own socket for agents, as the app does there, by
-//! asking the app there and passing its answer back. Its windows' surfaces
-//! are this computer's; the app knows them by numbers of its own, which
-//! each question and answer is put into and back out of.
+//! viewer answers on its own socket for agents, as a kit app does. For one
+//! of Olo's apps it asks the app there and passes its answer back
+//! ([`olo`]); its windows' surfaces are this computer's, and the app knows
+//! them by numbers of its own, which each question and answer is put into
+//! and back out of. For another program, `crate::show` answers with what
+//! the program tells the accessibility bus there.
 
 use std::{
     io::{BufRead as _, BufReader, Read as _, Write as _},
@@ -16,13 +18,15 @@ use olo_kit::commands::{Ask, FocusIn, InvokeIn, WindowTree};
 
 /// The longest a question waits for the app there: as long as the one
 /// who asks waits for any app (`olo_kit::commands`, at most a tree's).
-const WAIT: Duration = Duration::from_millis(1900);
+pub const WAIT: Duration = Duration::from_millis(1900);
 
 /// The longest question taken.
 const LONGEST: u64 = 1 << 20;
 
-/// Answers agents on this program's socket, for as long as it runs.
-pub fn serve() {
+/// Answers agents on this program's socket, for as long as it runs, by
+/// `answered` (None: no answer, as a program that isn't a kit app gives).
+pub fn serve(answered: impl Fn(Ask) -> Option<String> + Send + Sync + 'static) {
+    let answered = std::sync::Arc::new(answered);
     let path = olo_protocol::far::agent_socket(std::process::id());
     let _ = std::fs::remove_file(&path);
     let listener = match UnixListener::bind(&path) {
@@ -33,12 +37,13 @@ pub fn serve() {
         for stream in listener.incoming().flatten() {
             // (One at a time would hold the next up by a trip there and
             // back.)
-            let _ = std::thread::Builder::new().name("remote-agent".into()).spawn(move || answer(&stream));
+            let answered = answered.clone();
+            let _ = std::thread::Builder::new().name("remote-agent".into()).spawn(move || answer(&stream, &*answered));
         }
     });
 }
 
-fn answer(stream: &UnixStream) {
+fn answer(stream: &UnixStream, answered: &dyn Fn(Ask) -> Option<String>) {
     let _ = stream.set_read_timeout(Some(WAIT));
     let mut line = String::new();
     if BufReader::new(stream.take(LONGEST)).read_line(&mut line).is_err() {
@@ -52,8 +57,9 @@ fn answer(stream: &UnixStream) {
     }
 }
 
-/// The answer to `ask`, from the app there where it's the app's to give.
-fn answered(ask: Ask) -> Option<String> {
+/// The answer to `ask` for one of Olo's apps, from the app there where it's
+/// the app's to give.
+pub fn olo(ask: Ask) -> Option<String> {
     let there = |surface: u32| far_window(surface);
     let plain = |value: serde_json::Value| Some(value.to_string());
     let ask = match ask {

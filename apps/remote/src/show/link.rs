@@ -24,6 +24,8 @@ pub enum Came {
     /// Of the desktop's clipboard; and what there is to say of it there.
     Clipboard(Event),
     Pasting(Clip, Vec<u8>),
+    /// An agent asks what the windows show, and waits for the answer here.
+    Agent(olo_kit::commands::Ask, mpsc::Sender<String>),
 }
 
 pub struct Link {
