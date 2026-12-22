@@ -862,6 +862,14 @@ impl Client {
                         c.sub = None;
                     }
                 }
+                // Input in it ends with it, unsaid: app_server tells no
+                // leave of a surface that's gone, and once its delete_id
+                // has come, libwayland takes an event naming the id for a
+                // fatal error ("unknown object"). Chrome ended at an
+                // upgrade on a text input's leave of a surface it had
+                // destroyed with the keyboard in it (2026-12-22).
+                self.focus.retain(|_, surface| *surface != id);
+                self.seen.retain(|_, m| !matches!(m.args.get(1), Some(Arg::Object(surface)) if *surface == id));
             }
             _ => {}
         }
@@ -1188,15 +1196,18 @@ impl Client {
                 }
             }
             ("wl_pointer" | "wl_keyboard", "enter") => {
-                self.focus.insert(msg.id, msg.uint(1));
-                self.note_seen(msg);
+                if self.note_focus(msg.id, msg.uint(1)) {
+                    self.note_seen(msg);
+                } else {
+                    self.seen.remove(&(msg.id, msg.op));
+                }
             }
             ("wl_keyboard", "keymap" | "repeat_info" | "modifiers") => self.note_seen(msg),
             ("zwp_text_input_v3", "enter") => {
-                self.focus.insert(msg.id, msg.uint(0));
+                self.note_focus(msg.id, msg.uint(0));
             }
             ("wl_data_device", "enter") => {
-                self.focus.insert(msg.id, msg.uint(1));
+                self.note_focus(msg.id, msg.uint(1));
             }
             ("wl_pointer" | "wl_keyboard" | "zwp_text_input_v3" | "wl_data_device", "leave") | ("wl_data_device", "drop") => {
                 self.focus.remove(&msg.id);
@@ -1254,6 +1265,20 @@ impl Client {
             _ => {}
         }
         true
+    }
+
+    /// Input device `dev` entered `surface`: noted, for the leave the
+    /// program is told when app_server goes (`lost`), only while the
+    /// program still has the surface. An enter can come after the program
+    /// destroyed it, on its way while the destroy went up; true if noted.
+    fn note_focus(&mut self, dev: u32, surface: u32) -> bool {
+        let has = self.objs.get(&surface).is_some_and(|o| o.live() && o.iface.name == "wl_surface");
+        if has {
+            self.focus.insert(dev, surface);
+        } else {
+            self.focus.remove(&dev);
+        }
+        has
     }
 
     fn note_seen(&mut self, msg: &Msg) {
@@ -2489,5 +2514,99 @@ mod tests {
         client.read_client().unwrap();
         assert!(!client.objs[&7].slots.iter().any(|(s, ..)| *s == "fullscreen"), "compositor-revoked fullscreen ack must drop saved fullscreen slot");
         let _ = surf_if;
+    }
+
+    /// When app_server goes away, the program hears its input leave only
+    /// surfaces it still has. A surface it destroyed while focused gets
+    /// no leave from app_server, and once its delete_id has come,
+    /// libwayland no longer knows the id: an event naming it is fatal
+    /// ("unknown object (79), message leave(o)" ended Chrome at an
+    /// upgrade, 2026-12-22).
+    #[test]
+    fn input_leaves_at_a_restart_name_only_surfaces_the_program_has() {
+        let (mut client, mut down_peer, mut up_peer, disp, reg_iface) = setup_live_with_registry();
+        let globals: [(u32, &[u8], u32); 3] = [(1, b"wl_compositor", 4), (2, b"wl_seat", 7), (3, b"zwp_text_input_manager_v3", 1)];
+        for (name, iface, version) in globals {
+            up_peer.send(Msg::new(2, event(reg_iface, "global"), vec![Arg::Uint(name), Arg::Str(Some(iface.to_vec())), Arg::Uint(version)]));
+        }
+        up_peer.flush().unwrap();
+        client.up.as_mut().unwrap().fill().unwrap();
+        client.read_server().unwrap();
+
+        let comp = ifs::global(b"wl_compositor").unwrap();
+        let seat = ifs::global(b"wl_seat").unwrap();
+        let tim = ifs::global(b"zwp_text_input_manager_v3").unwrap();
+        let surf_if = comp.requests[request(comp, "create_surface") as usize].child_interface.unwrap();
+        let kbd_if = seat.requests[request(seat, "get_keyboard") as usize].child_interface.unwrap();
+        let ptr_if = seat.requests[request(seat, "get_pointer") as usize].child_interface.unwrap();
+        let ti_if = tim.requests[request(tim, "get_text_input") as usize].child_interface.unwrap();
+        let iface_of = |id: u32| match id {
+            1 => disp,
+            2 => reg_iface,
+            7 => kbd_if,
+            8 => ti_if,
+            9 => ptr_if,
+            _ => surf_if,
+        };
+        let from_program = |down_peer: &mut Conn, client: &mut Client, msgs: Vec<Msg>| {
+            for m in msgs {
+                down_peer.send(m);
+            }
+            down_peer.flush().unwrap();
+            client.down.fill().unwrap();
+            client.read_client().unwrap();
+        };
+        let from_server = |up_peer: &mut Conn, client: &mut Client, msgs: Vec<Msg>| {
+            for m in msgs {
+                up_peer.send(m);
+            }
+            up_peer.flush().unwrap();
+            client.up.as_mut().unwrap().fill().unwrap();
+            client.read_server().unwrap();
+        };
+        let destroy = |id: u32| Msg::new(id, request(surf_if, "destroy"), vec![]);
+        let delete_id = |id: u32| Msg::new(1, event(disp, "delete_id"), vec![Arg::Uint(id)]);
+
+        // Compositor 3, seat 4, text-input manager 5; surface A 6,
+        // keyboard 7, text input 8, pointer 9.
+        let binds = globals
+            .iter()
+            .zip(3..)
+            .map(|(&(name, iface, version), id)| Msg::new(2, request(reg_iface, "bind"), vec![Arg::Uint(name), Arg::Str(Some(iface.to_vec())), Arg::Uint(version), Arg::NewId(id)]));
+        let mut made: Vec<Msg> = binds.collect();
+        made.push(Msg::new(3, request(comp, "create_surface"), vec![Arg::NewId(6)]));
+        made.push(Msg::new(4, request(seat, "get_keyboard"), vec![Arg::NewId(7)]));
+        made.push(Msg::new(5, request(tim, "get_text_input"), vec![Arg::NewId(8), Arg::Object(4)]));
+        made.push(Msg::new(4, request(seat, "get_pointer"), vec![Arg::NewId(9)]));
+        from_program(&mut down_peer, &mut client, made);
+
+        // A has the keyboard and the text input; the program destroys it,
+        // and app_server, with nothing left to name, sends no leave.
+        from_server(
+            &mut up_peer,
+            &mut client,
+            vec![Msg::new(7, event(kbd_if, "enter"), vec![Arg::Uint(1), Arg::Object(6), Arg::Array(Vec::new())]), Msg::new(8, event(ti_if, "enter"), vec![Arg::Object(6)])],
+        );
+        from_program(&mut down_peer, &mut client, vec![destroy(6)]);
+        from_server(&mut up_peer, &mut client, vec![delete_id(6)]);
+
+        // B (10) is destroyed while app_server's pointer enter into it is
+        // on its way.
+        from_program(&mut down_peer, &mut client, vec![Msg::new(3, request(comp, "create_surface"), vec![Arg::NewId(10)]), destroy(10)]);
+        from_server(&mut up_peer, &mut client, vec![Msg::new(9, event(ptr_if, "enter"), vec![Arg::Uint(2), Arg::Object(10), Arg::Fixed(0), Arg::Fixed(0)]), delete_id(10)]);
+
+        // C (11) lives, and has the keyboard now.
+        from_program(&mut down_peer, &mut client, vec![Msg::new(3, request(comp, "create_surface"), vec![Arg::NewId(11)])]);
+        from_server(&mut up_peer, &mut client, vec![Msg::new(7, event(kbd_if, "enter"), vec![Arg::Uint(3), Arg::Object(11), Arg::Array(Vec::new())])]);
+        client.down.flush().unwrap();
+        let _ = drain_events(&mut down_peer, iface_of);
+
+        assert!(client.lost());
+        client.down.flush().unwrap();
+        let told = drain_events(&mut down_peer, iface_of);
+        let named = |id: u32| told.iter().filter(|m| m.args.iter().any(|a| matches!(a, Arg::Object(o) if *o == id))).map(|m| (m.id, m.op)).collect::<Vec<_>>();
+        assert_eq!(named(6), [], "an event named A, which the program destroyed");
+        assert_eq!(named(10), [], "an event named B, which the program destroyed");
+        assert_eq!(named(11), [(7, event(kbd_if, "leave"))], "the keyboard leaves C, which the program still has");
     }
 }
