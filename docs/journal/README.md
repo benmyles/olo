@@ -4,6 +4,14 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 (images are stored with Git LFS; run `git lfs pull` after cloning).
 `tools/journal_html.py` builds the whole of it as one page to share.
 
+## 2026-12-22
+
+### Login screen: where a remote device is connected from
+
+*16:24* — While a device is at the login screen through Remote Desktop, a line under the panel says where it is connected from, and only the person allowed to sign in that way is offered (#152).
+
+![Login screen: where a remote device is connected from](2026-12-22/162426-login-screen-where-a-remote-device-is-connected-.png)
+
 ## 2026-12-21
 
 ### Agent Screen logs

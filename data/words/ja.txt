@@ -27976,6 +27976,12 @@ The login service isn't answering ({})
 its connection ended
 接続終了
 
+Connected from {}
+{}から接続中
+
+Connected from {} over {}
+{1}経由で{0}から接続中
+
 Can’t check passwords ({})
 パスワードを確認できません（{}）
 

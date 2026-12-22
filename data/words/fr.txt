@@ -28244,6 +28244,12 @@ Le service de connexion ne répond pas ({})
 its connection ended
 déconnexion
 
+Connected from {}
+Connecté depuis {}
+
+Connected from {} over {}
+Connecté depuis {} via {}
+
 Can’t check passwords ({})
 Vérification impossible ({})
 

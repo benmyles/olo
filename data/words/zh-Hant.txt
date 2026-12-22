@@ -27976,6 +27976,12 @@ The login service isn't answering ({})
 its connection ended
 連線已中斷
 
+Connected from {}
+已從 {} 連線
+
+Connected from {} over {}
+已透過 {1} 從 {0} 連線
+
 Can’t check passwords ({})
 無法驗證密碼（{}）
 

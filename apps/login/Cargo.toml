@@ -18,3 +18,5 @@ serde_json.workspace = true
 
 [dev-dependencies]
 libc = "0.2"
+# (Reads a line and the descriptor beside it, as the service does.)
+olo-protocol.workspace = true

@@ -5,6 +5,7 @@
 //!
 //! ```text
 //! olo-remote-desktop                  the service
+//! olo-remote-desktop --before-sign-in the service, as the person's unit
 //! olo-remote-desktop --status [--json]
 //! olo-remote-desktop --disconnect     let the connected device go
 //! olo-remote-desktop --off            turn Remote Desktop off
@@ -35,15 +36,16 @@ use std::process::ExitCode;
 use olo_protocol::remote_desktop::{Recent, Refusal, Settings, State, Status};
 use tokio::sync::mpsc;
 
-use crate::service::Wake;
+use crate::service::{Mode, Wake};
 
-const USAGE: &str = "usage: olo-remote-desktop [--status [--json] | --disconnect | --off | --restore-sound]";
+const USAGE: &str = "usage: olo-remote-desktop [--before-sign-in | --status [--json] | --disconnect | --off | --restore-sound]";
 
 fn main() -> ExitCode {
     olo_crash::install();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let done = match args.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
-        [] => return run(),
+        [] => return run(Mode::Session),
+        ["--before-sign-in"] => return run(Mode::Unit),
         ["--status"] => status(false),
         ["--status", "--json"] => status(true),
         ["--disconnect"] => disconnect(),
@@ -104,6 +106,8 @@ fn status(json: bool) -> Result<(), String> {
     for c in recent.connections.iter().rev().take(10) {
         let what = match (&c.refused, c.ended) {
             (Some(Refusal::WrongPasswords), _) => "refused after five wrong passwords".to_owned(),
+            (Some(Refusal::SomeoneSignedIn), _) => "refused: someone else is signed in".to_owned(),
+            (None, Some(ended)) if c.did_not_sign_in => format!("did not sign in, ended {}", when(ended)),
             (None, Some(ended)) => format!("ended {}", when(ended)),
             (None, None) if state.connected.as_ref().is_some_and(|d| d.since == c.at && d.address == c.address) => "connected now".to_owned(),
             (None, None) => "ended when the service stopped".to_owned(),
@@ -152,8 +156,8 @@ fn off() -> Result<(), String> {
     Ok(())
 }
 
-/// The service, until SIGTERM.
-fn run() -> ExitCode {
+/// The service, until SIGTERM (or, as the unit, until it isn't wanted).
+fn run(mode: Mode) -> ExitCode {
     // Not on an Agent Screen: its app_server offers no Remote Desktop.
     if olo_xdg::screen().is_some() {
         return ExitCode::from(olo_xdg::SERVICE_NOT_WANTED as u8);
@@ -163,7 +167,7 @@ fn run() -> ExitCode {
         eprintln!("olo-remote-desktop: sound couldn't be put back: {e}");
     }
     let (wake_tx, wake) = mpsc::unbounded_channel();
-    watch(&wake_tx);
+    watch(&wake_tx, mode);
     let runtime = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
         Ok(r) => r,
         Err(e) => {
@@ -174,22 +178,34 @@ fn run() -> ExitCode {
     let local = tokio::task::LocalSet::new();
     local.block_on(&runtime, async move {
         signals(wake_tx);
-        service::Service::run(service::World::real(), wake).await;
+        service::Service::run(service::World::real(mode), wake).await;
     });
     ExitCode::SUCCESS
 }
 
 /// What wakes the service from outside: its settings and the keyring's
 /// lock (files), addresses and links (the kernel), the Wi-Fi network
-/// joined (NetworkManager).
-fn watch(wake: &mpsc::UnboundedSender<Wake>) {
+/// joined (NetworkManager). The unit also follows its password's file;
+/// the session's copy, the state file (the unit's, while it serves).
+fn watch(wake: &mpsc::UnboundedSender<Wake>, mode: Mode) {
     let settings = Settings::path();
     let keyring = olo_xdg::runtime_dir().join("olo-secrets.json");
-    let dirs: Vec<_> = [settings.parent(), keyring.parent()].into_iter().flatten().map(|d| d.to_path_buf()).collect();
+    let nla = olo_protocol::remote_desktop::nla_path();
+    let state = State::path();
+    let mut watched = vec![settings.clone(), keyring.clone()];
+    match mode {
+        Mode::Unit => watched.push(nla),
+        Mode::Session => watched.push(state.clone()),
+    }
+    let mut dirs: Vec<_> = watched.iter().filter_map(|p| p.parent()).map(|d| d.to_path_buf()).collect();
+    dirs.sort();
+    dirs.dedup();
     let tx = wake.clone();
-    let watched = [settings.clone(), keyring.clone()];
     if let Some(w) = olo_watch::watch(dirs, move |changed| {
-        if changed.iter().any(|p| watched.contains(p)) {
+        if changed.contains(&state) && mode == Mode::Session {
+            let _ = tx.send(Wake::Unit);
+        }
+        if changed.iter().any(|p| watched.contains(p) && *p != state) {
             let _ = tx.send(Wake::Settings);
         }
     }) {

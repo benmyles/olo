@@ -1,6 +1,8 @@
 //! Text copied on either side, pasted on the other: only while the
 //! session is open (never while it's locked) and Preferences shares the
-//! clipboard. Files and pictures stay where they were copied.
+//! clipboard. Files and pictures stay where they were copied. The login
+//! screen has none: the clipboard followed is the person's session's,
+//! from when the device is in it.
 
 use std::sync::{Arc, Mutex};
 
@@ -29,7 +31,7 @@ impl ServerEventSender for Clipboard {
 
 impl CliprdrBackendFactory for Clipboard {
     fn build_cliprdr_backend(&self) -> Box<dyn CliprdrBackend> {
-        Box::new(Backend { session: Arc::clone(&self.session), shared: Arc::default(), watch: None })
+        Box::new(Backend { session: Arc::clone(&self.session), shared: Arc::default(), watch: Arc::default(), tasks: Vec::new() })
     }
 }
 
@@ -48,7 +50,17 @@ struct Shared {
 struct Backend {
     session: Arc<Session>,
     shared: Arc<Mutex<Shared>>,
-    watch: Option<clipboard::Watch>,
+    watch: Arc<Mutex<Option<clipboard::Watch>>>,
+    /// Its tasks, which end with it.
+    tasks: Vec<tokio::task::JoinHandle<()>>,
+}
+
+impl Drop for Backend {
+    fn drop(&mut self) {
+        for t in &self.tasks {
+            t.abort();
+        }
+    }
 }
 
 impl std::fmt::Debug for Backend {
@@ -90,26 +102,37 @@ impl CliprdrBackend for Backend {
     }
 
     fn on_ready(&mut self) {
-        if !self.session.clipboard || self.watch.is_some() {
+        if !self.session.clipboard || !self.tasks.is_empty() {
             return;
         }
-        let (session, shared) = (Arc::clone(&self.session), Arc::clone(&self.shared));
-        self.watch = clipboard::watch(None, true, move |clip| {
-            shared.lock().unwrap().here = text_of(&clip);
-            offer(&session, &shared);
-        })
-        .map_err(|e| eprintln!("olo-remote-desktop: the clipboard can't be followed: {e}"))
-        .ok();
+        // The session's clipboard, followed once the device is in it.
+        let (session, shared, watch) = (Arc::clone(&self.session), Arc::clone(&self.shared), Arc::clone(&self.watch));
+        self.tasks.push(tokio::spawn(async move {
+            let Some(display) = session.in_desktop().await else { return };
+            let s = Arc::clone(&session);
+            let watching = tokio::task::spawn_blocking(move || {
+                clipboard::watch(display.as_deref(), true, move |clip| {
+                    shared.lock().unwrap().here = text_of(&clip);
+                    offer(&s, &shared);
+                })
+            })
+            .await;
+            match watching {
+                Ok(Ok(w)) => *watch.lock().unwrap() = Some(w),
+                Ok(Err(e)) => eprintln!("olo-remote-desktop: the clipboard can't be followed: {e}"),
+                Err(_) => {}
+            }
+        }));
         // Offered again each time the session opens.
         let (session, shared) = (Arc::clone(&self.session), Arc::clone(&self.shared));
         let mut locked = session.locked.subscribe();
-        tokio::spawn(async move {
+        self.tasks.push(tokio::spawn(async move {
             while locked.changed().await.is_ok() {
                 if !*locked.borrow_and_update() {
                     offer(&session, &shared);
                 }
             }
-        });
+        }));
     }
 
     fn on_request_format_list(&mut self) {
@@ -138,8 +161,9 @@ impl CliprdrBackend for Backend {
             return;
         }
         let Ok(text) = response.to_unicode_string() else { return };
+        let Some(display) = self.session.desktop() else { return };
         self.shared.lock().unwrap().from_device = Some(text.clone());
-        match clipboard::hold_on(None, clipboard::text(&text)) {
+        match clipboard::hold_on(display.as_deref(), clipboard::text(&text)) {
             Ok(held) => held.keep(),
             Err(e) => eprintln!("olo-remote-desktop: the device's text can't be put on the clipboard: {e}"),
         }

@@ -28243,6 +28243,12 @@ The login service isn't answering ({})
 its connection ended
 कनेक्शन बंद हो गया
 
+Connected from {}
+{} से जुड़ा है
+
+Connected from {} over {}
+{} से {} के ज़रिए जुड़ा है
+
 Can’t check passwords ({})
 पासवर्ड की जाँच नहीं हो सकी ({})
 

@@ -27976,6 +27976,12 @@ The login service isn't answering ({})
 its connection ended
 연결 종료
 
+Connected from {}
+{}에서 연결됨
+
+Connected from {} over {}
+{1}를 통해 {0}에서 연결됨
+
 Can’t check passwords ({})
 암호를 확인할 수 없습니다({})
 

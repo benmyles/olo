@@ -2,24 +2,41 @@
 //! workers of a login, and the person's session once they're in.
 //!
 //! One loop, fed by a thread for each thing that talks (the greeter's
-//! connection, each worker's output), so nothing waits on another.
+//! connection, each worker's output, Remote Desktop's service), so
+//! nothing waits on another.
+//!
+//! Before sign-in, the enrolled person's Remote Desktop service may take
+//! a device to the login screen (`olo_greet::remote`). This daemon checks
+//! who asks, passes it a connection to the login screen's app_server,
+//! keeps the login screen to that person while the device is there, and
+//! tells the service of each wrong password and of the sign-in. It never
+//! reads the Remote Desktop password.
 
 use std::{
     collections::HashMap,
-    io::{BufRead, BufReader, Write},
-    os::unix::net::{UnixListener, UnixStream},
+    io::{BufRead, BufReader, Read, Write},
+    os::{
+        fd::{AsFd, AsRawFd, RawFd},
+        unix::net::{UnixListener, UnixStream},
+    },
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::mpsc,
 };
 
-use olo_greet::{Event, FromWorker, PromptKind, Request, ToWorker, Way};
+use olo_greet::{
+    Event, FromWorker, PromptKind, Request, ToWorker, Way,
+    remote::{self, FromLogin, Refusal, RemoteDevice, ToLogin},
+};
 
 /// How the daemon runs.
 pub struct Config {
     /// A test (`--test DIR`): no seat, terminal or greeter session of its
     /// own (the test runs the greeter); PAM's stack from `DIR/pam`, the
-    /// people and sessions from `DIR/root`, the socket `DIR/greeter.sock`.
+    /// people, sessions and Remote Desktop's enrolled person from
+    /// `DIR/root`, the sockets `DIR/greeter.sock` and
+    /// `DIR/remote-desktop.sock`, and the login screen's app_server's
+    /// socket at `DIR/remote-greeter.sock` (the test's own).
     pub test: Option<PathBuf>,
     /// Where Olo's programs are (the greeter's session runs
     /// `olo-session` from there, as the greeter's user).
@@ -41,6 +58,10 @@ enum Msg {
     Greeter(UnixStream),
     Asked(u64, Request),
     GreeterGone(u64),
+    /// Remote Desktop's service connected, asked, went.
+    Remote(UnixStream),
+    RemoteAsked(u64, ToLogin),
+    RemoteGone(u64),
     Worker(u64, FromWorker),
     WorkerGone(u64),
     /// The login screen hasn't come since Plymouth let go of the screen.
@@ -71,6 +92,9 @@ struct Worker {
     role: Role,
     child: Child,
     input: std::process::ChildStdin,
+    /// It has been given an answer (a refusal after one is a wrong
+    /// password).
+    answered: bool,
     /// It said the person is in.
     authenticated: bool,
     /// Its session started.
@@ -97,7 +121,26 @@ struct Daemon {
     failed_greeters: u32,
     /// A greeter connected in the session now.
     greeter_seen: bool,
+    /// Remote Desktop's services connected now, by number: where each
+    /// is answered, till it asks.
+    callers: HashMap<u64, UnixStream>,
+    /// The device at the login screen now.
+    remote: Option<Attached>,
 }
+
+/// A device at the login screen, through the enrolled person's service.
+struct Attached {
+    id: u64,
+    /// The service's connection.
+    stream: UnixStream,
+    device: RemoteDevice,
+    /// The enrolled person: who alone may sign in meanwhile.
+    user: String,
+}
+
+/// Remote Desktop's connections open at once, at most: the enrolled
+/// person's service needs one.
+const MOST_CALLERS: usize = 4;
 
 /// After this many greeter sessions in a row that never showed, the seat
 /// goes to another login screen for this boot (`hand_over`).
@@ -145,13 +188,96 @@ pub fn run(config: Config) -> i32 {
             }
         }
     });
+    // Remote Desktop's service: anyone may connect, and the peer's user
+    // is checked against the enrolled person's (`remote_asked`).
+    let remote_socket = match &config.test {
+        Some(dir) => dir.join("remote-desktop.sock"),
+        None => PathBuf::from(remote::SOCKET),
+    };
+    let _ = std::fs::remove_file(&remote_socket);
+    match UnixListener::bind(&remote_socket) {
+        Ok(listener) => {
+            set_mode(&remote_socket, 0o666);
+            let accept = tx.clone();
+            std::thread::spawn(move || {
+                for stream in listener.incoming().flatten() {
+                    if accept.send(Msg::Remote(stream)).is_err() {
+                        break;
+                    }
+                }
+            });
+        }
+        Err(e) => eprintln!("olo-login: {}: {e} (Remote Desktop can't reach the login screen)", remote_socket.display()),
+    }
     let splash = if config.test.is_none() && crate::plymouth::Splash::system().running() { Splash::Showing } else { Splash::Gone };
-    let mut d = Daemon { config, tx, workers: HashMap::new(), next: 1, greeter: None, user: None, pending: None, pending_greeter: None, splash, failed_greeters: 0, greeter_seen: false };
+    let mut d = Daemon {
+        config,
+        tx,
+        workers: HashMap::new(),
+        next: 1,
+        greeter: None,
+        user: None,
+        pending: None,
+        pending_greeter: None,
+        splash,
+        failed_greeters: 0,
+        greeter_seen: false,
+        callers: HashMap::new(),
+        remote: None,
+    };
     d.greeter_session();
     for msg in rx {
         d.handle(msg);
     }
     0
+}
+
+fn set_mode(path: &Path, mode: libc::mode_t) {
+    let Ok(c) = std::ffi::CString::new(path.as_os_str().as_encoded_bytes()) else { return };
+    // SAFETY: chmod on our own path.
+    unsafe { libc::chmod(c.as_ptr(), mode) };
+}
+
+/// The peer's user and process (`SO_PEERCRED`): who connected.
+fn peer(stream: &UnixStream) -> Option<(u32, i32)> {
+    // SAFETY: an all-zero ucred is valid, and getsockopt writes at most
+    // `len` bytes into it.
+    let mut cred: libc::ucred = unsafe { std::mem::zeroed() };
+    let mut len = size_of::<libc::ucred>() as libc::socklen_t;
+    let got = unsafe { libc::getsockopt(stream.as_raw_fd(), libc::SOL_SOCKET, libc::SO_PEERCRED, (&raw mut cred).cast(), &mut len) };
+    (got == 0).then_some((cred.uid, cred.pid))
+}
+
+/// User `uid`'s name: the system's (NSS), or a test's own `root/etc/passwd`.
+fn name_of(uid: u32, test_root: Option<&Path>) -> Option<String> {
+    if let Some(root) = test_root {
+        let text = std::fs::read_to_string(root.join("etc/passwd")).ok()?;
+        return text.lines().find_map(|l| {
+            let f: Vec<&str> = l.split(':').collect();
+            (f.len() > 2 && f[2].parse() == Ok(uid)).then(|| f[0].to_owned())
+        });
+    }
+    // SAFETY: getpwuid_r into a buffer of ours.
+    unsafe {
+        let mut pw: libc::passwd = std::mem::zeroed();
+        let mut out: *mut libc::passwd = std::ptr::null_mut();
+        let mut buf = vec![0 as libc::c_char; 4096];
+        (libc::getpwuid_r(uid, &mut pw, buf.as_mut_ptr(), buf.len(), &mut out) == 0 && !out.is_null()).then(|| std::ffi::CStr::from_ptr(pw.pw_name).to_string_lossy().into_owned())
+    }
+}
+
+/// A new listening socket for the login screen's app_server, which its
+/// session inherits: root's alone, so only this daemon can connect.
+fn greeter_listener() -> Option<UnixListener> {
+    let path = Path::new(remote::GREETER_SOCKET);
+    let _ = std::fs::remove_file(path);
+    // (Made private before it can be connected to: bound under a mask
+    // that leaves nobody else any access.)
+    // SAFETY: umask has no failure; set back at once.
+    let mask = unsafe { libc::umask(0o177) };
+    let bound = UnixListener::bind(path);
+    unsafe { libc::umask(mask) };
+    bound.map_err(|e| eprintln!("olo-login: {}: {e} (Remote Desktop can't reach the login screen)", path.display())).ok()
 }
 
 /// The socket the greeter's user's (it alone may connect).
@@ -184,8 +310,9 @@ impl Daemon {
     }
 
     /// A worker started: `--worker` with its way (or the greeter's
-    /// session) and user, its output read on a thread.
-    fn spawn(&mut self, role: Role, user: &str) -> Option<u64> {
+    /// session) and user, its output read on a thread; `keep`, a
+    /// descriptor it inherits (the login screen's listening socket).
+    fn spawn(&mut self, role: Role, user: &str, keep: Option<RawFd>) -> Option<u64> {
         let way = match role {
             Role::GreeterSession => "greeter",
             Role::Login(Way::Password) => "password",
@@ -197,6 +324,18 @@ impl Daemon {
         cmd.args(["--worker", way, user, "--vt", &self.config.vt.to_string()]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::inherit());
         if let Some(dir) = &self.config.test {
             cmd.arg("--test").arg(dir);
+        }
+        if let Some(fd) = keep {
+            use std::os::unix::process::CommandExt as _;
+            // SAFETY: only fcntl, async-signal-safe, between fork and exec.
+            unsafe {
+                cmd.pre_exec(move || {
+                    if libc::fcntl(fd, libc::F_SETFD, 0) != 0 {
+                        return Err(std::io::Error::last_os_error());
+                    }
+                    Ok(())
+                });
+            }
         }
         let mut child = match cmd.spawn() {
             Ok(c) => c,
@@ -218,7 +357,7 @@ impl Daemon {
             }
             let _ = tx.send(Msg::WorkerGone(id));
         });
-        self.workers.insert(id, Worker { role, child, input, authenticated: false, started: false });
+        self.workers.insert(id, Worker { role, child, input, answered: false, authenticated: false, started: false });
         Some(id)
     }
 
@@ -259,18 +398,25 @@ impl Daemon {
             });
         }
         crate::vt::activate(self.config.vt);
-        let Some(id) = self.spawn(Role::GreeterSession, GREETER_USER) else {
+        // Its app_server takes Remote Desktop's devices on a socket of
+        // this session's own, made now; the session has the only copy.
+        let listener = greeter_listener();
+        let Some(id) = self.spawn(Role::GreeterSession, GREETER_USER, listener.as_ref().map(|l| l.as_raw_fd())) else {
             self.splash_gone(false);
             return;
         };
         let session = self.config.programs.join("olo-session");
         let socket = olo_greet::socket_path();
-        let env = vec![
+        let mut env = vec![
             ("OLO_LOGIN_SOCKET".into(), socket.display().to_string()),
             ("XDG_SESSION_DESKTOP".into(), "olo-greeter".into()),
             ("XDG_CURRENT_DESKTOP".into(), "Olo".into()),
             ("PATH".into(), format!("{}:/usr/local/bin:/usr/bin:/bin", self.config.programs.display())),
         ];
+        if let Some(l) = &listener {
+            env.push((remote::LISTEN_FD_ENV.into(), l.as_raw_fd().to_string()));
+        }
+        drop(listener);
         // (Its PAM lets it in without a question.)
         self.pending_greeter = Some((id, vec![session.display().to_string(), "--tty-udev".into(), "--greeter".into()], env));
     }
@@ -290,6 +436,43 @@ impl Daemon {
 
     fn handle(&mut self, msg: Msg) {
         match msg {
+            Msg::Remote(mut stream) => {
+                // (Anyone may connect: whoever isn't the enrolled person's
+                // service is turned away at once, before a thread is spent
+                // on them.)
+                if self.enrolled_caller(&stream).is_none() {
+                    let _ = stream.write_all(&remote::line(&FromLogin::Refused { why: Refusal::NotEnrolled }));
+                    return;
+                }
+                if self.callers.len() >= MOST_CALLERS {
+                    let _ = stream.write_all(&remote::line(&FromLogin::Refused { why: Refusal::Busy }));
+                    return;
+                }
+                let id = self.id();
+                let Ok(reader) = stream.try_clone() else { return };
+                let tx = self.tx.clone();
+                std::thread::spawn(move || {
+                    let mut lines = BufReader::new(reader.take(remote::MOST_LINE as u64 * 4));
+                    let mut line = String::new();
+                    while lines.read_line(&mut line).is_ok_and(|n| n > 0) {
+                        if let Ok(asked) = serde_json::from_str(&line)
+                            && tx.send(Msg::RemoteAsked(id, asked)).is_err()
+                        {
+                            return;
+                        }
+                        line.clear();
+                    }
+                    let _ = tx.send(Msg::RemoteGone(id));
+                });
+                self.callers.insert(id, stream);
+            }
+            Msg::RemoteAsked(id, asked) => self.remote_asked(id, asked),
+            Msg::RemoteGone(id) => {
+                self.callers.remove(&id);
+                if self.remote.as_ref().is_some_and(|r| r.id == id) {
+                    self.remote_gone();
+                }
+            }
             Msg::Greeter(stream) => {
                 self.greeter_seen = true;
                 self.failed_greeters = 0;
@@ -309,6 +492,12 @@ impl Daemon {
                 self.greeter = Some((id, stream));
                 // The login screen is up: the boot splash makes way.
                 self.splash_gone(true);
+                // (A greeter come back while a device is at the login
+                // screen shows it.)
+                if let Some(r) = &self.remote {
+                    let device = Some(r.device.clone());
+                    self.tell(&Event::Remote { device });
+                }
             }
             Msg::GreeterGone(id) => {
                 if self.greeter.as_ref().is_some_and(|(g, _)| *g == id) {
@@ -335,7 +524,7 @@ impl Daemon {
     fn asked(&mut self, request: Request) {
         match request {
             Request::Users => {
-                let users = olo_greet::users::all(&self.root());
+                let users = self.users();
                 self.tell(&Event::Users { users });
             }
             Request::Sessions => {
@@ -343,6 +532,13 @@ impl Daemon {
                 self.tell(&Event::Sessions { sessions });
             }
             Request::Begin { user } => {
+                // Invariant 13 (#152): while a device is at the login
+                // screen, only the enrolled person signs in.
+                if let Some(r) = self.remote.as_ref().filter(|r| r.user != user) {
+                    let reason = format!("Only {} can sign in while a device is connected.", r.user);
+                    self.tell(&Event::Error { reason });
+                    return;
+                }
                 self.stop_logins(None);
                 self.user = Some(user.clone());
                 // The password, typed: it's what opens the person's keyring
@@ -350,11 +546,14 @@ impl Daemon {
                 // it locked (Ben, 2026-11-15: "just make the login require
                 // typing the password -- simple"). The face and the
                 // fingerprint unlock the lock screen, once logged in.
-                self.spawn(Role::Login(Way::Password), &user);
+                self.spawn(Role::Login(Way::Password), &user, None);
             }
             Request::Answer { text } => {
                 let id = self.workers.iter().find(|(_, w)| w.role == Role::Login(Way::Password)).map(|(id, _)| *id);
                 if let Some(id) = id {
+                    if let Some(w) = self.workers.get_mut(&id) {
+                        w.answered = text.is_some();
+                    }
                     self.send(id, &ToWorker::Answer { text });
                 }
             }
@@ -371,7 +570,15 @@ impl Daemon {
                     self.tell(&Event::Error { reason: format!("there's no session called {session}") });
                     return;
                 };
-                let env = vec![("XDG_SESSION_DESKTOP".into(), s.id.clone()), ("DESKTOP_SESSION".into(), s.id.clone()), ("XDG_CURRENT_DESKTOP".into(), s.desktop_names.join(":"))];
+                let mut env = vec![("XDG_SESSION_DESKTOP".into(), s.id.clone()), ("DESKTOP_SESSION".into(), s.id.clone()), ("XDG_CURRENT_DESKTOP".into(), s.desktop_names.join(":"))];
+                // Signed in over Remote Desktop: the service carries the
+                // device into the session, which starts held for it.
+                if let Some(r) = self.remote.take() {
+                    let mut stream = r.stream;
+                    let _ = stream.write_all(&remote::line(&FromLogin::SignedIn));
+                    let _ = stream.shutdown(std::net::Shutdown::Both);
+                    env.push((remote::HELD_ENV.into(), "1".into()));
+                }
                 self.tell(&Event::Started);
                 let greeter_on = self.workers.values().any(|w| w.role == Role::GreeterSession);
                 if greeter_on {
@@ -423,6 +630,18 @@ impl Daemon {
                 {
                     eprintln!("olo-login: {reason}");
                 }
+                // A wrong password from a device at the login screen
+                // counts toward its limit: the service is told, and told
+                // nothing else.
+                if self.workers.get(&id).is_some_and(|w| w.answered && !w.authenticated)
+                    && let Some(r) = &mut self.remote
+                    && r.stream.write_all(&remote::line(&FromLogin::WrongPassword)).is_err()
+                {
+                    self.remote_gone();
+                }
+                if let Some(w) = self.workers.get_mut(&id) {
+                    w.answered = false;
+                }
                 self.tell(&Event::Failed { by: way, reason });
             }
             (Role::Login(way), FromWorker::Authenticated) => {
@@ -447,11 +666,94 @@ impl Daemon {
         }
     }
 
+    /// Who may log in: everyone, or the enrolled person alone while a
+    /// device is at the login screen.
+    fn users(&self) -> Vec<olo_greet::User> {
+        let users = olo_greet::users::all(&self.root());
+        match &self.remote {
+            Some(r) => users.into_iter().filter(|u| u.name == r.user).collect(),
+            None => users,
+        }
+    }
+
+    /// Remote Desktop's service asks for the login screen for a device.
+    /// Invariant 12 (#152): only the enrolled person's own service gets
+    /// it, by the peer's user, and in their unit.
+    fn remote_asked(&mut self, id: u64, asked: ToLogin) {
+        let Some(mut stream) = self.callers.remove(&id) else { return };
+        let ToLogin::LoginScreen { device } = asked;
+        let refused = |stream: &mut UnixStream, why: Refusal| {
+            eprintln!("olo-login: Remote Desktop's service refused the login screen: {why:?}");
+            let _ = stream.write_all(&remote::line(&FromLogin::Refused { why }));
+        };
+        // (Asked again: the enrolment may have changed since it connected.)
+        let Some(user) = self.enrolled_caller(&stream) else {
+            return refused(&mut stream, Refusal::NotEnrolled);
+        };
+        if self.workers.values().any(|w| w.started) {
+            return refused(&mut stream, Refusal::SomeoneSignedIn);
+        }
+        if self.remote.is_some() {
+            return refused(&mut stream, Refusal::Busy);
+        }
+        let path = match &self.config.test {
+            Some(dir) => dir.join("remote-greeter.sock"),
+            None => PathBuf::from(remote::GREETER_SOCKET),
+        };
+        let up = self.config.test.is_some() || self.workers.values().any(|w| w.role == Role::GreeterSession);
+        let Some(login_screen) = up.then(|| UnixStream::connect(&path).ok()).flatten() else {
+            return refused(&mut stream, Refusal::NoLoginScreen);
+        };
+        // The connection, and nothing else, to the service.
+        if let Err(e) = remote::send_with_fd(stream.as_fd(), &remote::line(&FromLogin::Attached), login_screen.as_fd()) {
+            eprintln!("olo-login: Remote Desktop's service can't be given the login screen: {e}");
+            return;
+        }
+        drop(login_screen);
+        eprintln!("olo-login: a device connected over Remote Desktop is at the login screen");
+        // Any login under way stops, the enrolled person's too: a password
+        // typed at the computer before the device came must not let the
+        // device in. The login screen offers the enrolled person alone,
+        // from the start.
+        self.stop_logins(None);
+        self.user = None;
+        self.remote = Some(Attached { id, stream, device: device.clone(), user });
+        self.tell(&Event::Remote { device: Some(device) });
+        let users = self.users();
+        self.tell(&Event::Users { users });
+    }
+
+    /// The enrolled person, if `stream`'s peer is their Remote Desktop
+    /// service: their user (by name: a test's own `root/etc/passwd`),
+    /// and, on the computer itself, their `olo-remote-desktop.service`.
+    fn enrolled_caller(&self, stream: &UnixStream) -> Option<String> {
+        let test_root = self.config.test.as_ref().map(|_| self.root());
+        let enrolled = remote::enrolled(&self.root(), test_root.is_none())?;
+        let (uid, pid) = peer(stream)?;
+        let in_unit = test_root.is_some() || olo_system::systemd::user_unit_of(pid).as_deref() == Some("olo-remote-desktop.service");
+        (name_of(uid, test_root.as_deref()).as_ref() == Some(&enrolled) && in_unit).then_some(enrolled)
+    }
+
+    /// The device left the login screen (or it went): everyone may log in
+    /// again.
+    fn remote_gone(&mut self) {
+        let Some(r) = self.remote.take() else { return };
+        let _ = r.stream.shutdown(std::net::Shutdown::Both);
+        eprintln!("olo-login: the device connected over Remote Desktop left the login screen");
+        self.tell(&Event::Remote { device: None });
+        let users = self.users();
+        self.tell(&Event::Users { users });
+    }
+
     fn gone(&mut self, id: u64) {
         let Some(mut w) = self.workers.remove(&id) else { return };
         let _ = w.child.wait();
         match w.role {
             Role::GreeterSession => {
+                // (A device at the login screen goes with it.)
+                if self.remote.is_some() {
+                    self.remote_gone();
+                }
                 // The greeter quit for a session to start: it starts now.
                 if let Some((winner, command, env)) = self.pending.take() {
                     self.send(winner, &ToWorker::Start { command, env });

@@ -18,6 +18,10 @@
 //! panel goes on the main display, or on the first that can be seen while
 //! the main one is dark (`olo_kit::watch_password_displays`), and moves
 //! when the displays change, as the lock screen's does.
+//!
+//! While a device is at the login screen through Remote Desktop
+//! (`Event::Remote`, #152), a line under the panel says where it is
+//! connected from; `olo-login` offers only the enrolled person then.
 
 use std::{
     cell::RefCell,
@@ -28,7 +32,7 @@ use std::{
     time::Instant,
 };
 
-use olo_greet::{Event, Power, PromptKind, Request, Session, User, Way};
+use olo_greet::{Event, Power, PromptKind, Request, Session, User, Way, remote::RemoteDevice};
 use olo_kit::{
     Bounds, Child, Cx, Element, FontWeight, IntoElement as _, LayerKeyboard, LayerShellLayer, ParentElement as _, SharedString, Styled as _, View, WindowHandle, WindowOptions, canvas, div, icons,
     metrics as m, point, px, size, style, theme,
@@ -43,6 +47,11 @@ const PANEL: (f32, f32) = (360.0, 160.0);
 const SHAKE: f32 = 0.4;
 /// A person's picture's side (points).
 const PICTURE: f32 = 64.0;
+/// The Remote Desktop line: its top below the panel's bottom edge, its
+/// height (its mark's), the gap between mark and words (points).
+const REMOTE_GAP: f32 = 16.0;
+const REMOTE_HEIGHT: f32 = 16.0;
+const REMOTE_MARK_GAP: f32 = 8.0;
 
 enum Msg {
     Heard(Event),
@@ -101,6 +110,18 @@ struct Greeter {
     /// The displays the panel may go on, best first, as app_server last
     /// said (empty until it has: the first window has the panel then).
     order: Vec<String>,
+    /// The device at the login screen through Remote Desktop, if one is.
+    remote: Option<RemoteDevice>,
+}
+
+/// The line under the panel while `device` is at the login screen:
+/// its name and network, or its address alone (no name from Tailscale).
+fn connected_from(device: &RemoteDevice) -> String {
+    if device.network.is_empty() || device.name.parse::<std::net::IpAddr>().is_ok() {
+        olo_kit::tr!("Connected from {}", device.name)
+    } else {
+        olo_kit::tr!("Connected from {} over {}", device.name, device.network)
+    }
 }
 
 impl Greeter {
@@ -243,6 +264,7 @@ impl Greeter {
                 self.entering = false;
                 self.note = Some((reason, true));
             }
+            Msg::Heard(Event::Remote { device }) => self.remote = device,
             Msg::Gone(why) => {
                 self.to_daemon = None;
                 self.note = Some((olo_kit::tr!("The login service isn't answering ({})", why), true));
@@ -290,6 +312,7 @@ impl Greeter {
             note,
             error,
             asking: self.asking && !self.checking,
+            remote: self.remote.as_ref().map(|d| connected_from(d).into()),
         };
         let at = self.panel_at();
         for (i, (_, _, window)) in self.screens.iter().enumerate() {
@@ -312,6 +335,8 @@ struct Shown {
     error: bool,
     /// The password's question is asked: the field takes an answer.
     asking: bool,
+    /// The Remote Desktop line under the panel.
+    remote: Option<SharedString>,
 }
 
 enum ScreenMsg {
@@ -540,13 +565,62 @@ impl Screen {
         let control = div().absolute().left(px(inset)).right(px(inset)).top(px(inset + PICTURE + inset)).h(px(m::CONTROL_HEIGHT)).child(TextControl::new(cx, field));
         card = card.child(control);
         let mut column = div().flex().flex_col().items_center().gap(px(m::SPACING)).child(card);
+        // (What follows the card is moved down with it, by 40.)
+        let mut below = 40.0;
+        // A device at the login screen: where from, REMOTE_GAP under the
+        // card (the column's own gap taken back), the session after it.
+        if let Some(text) = self.shown.remote.clone() {
+            below += REMOTE_GAP - m::SPACING;
+            column = column.child(div().relative().top(px(below)).w(px(PANEL.0 * 2.0)).h(px(REMOTE_HEIGHT)).child(remote_line(text)));
+        }
         // The session, where there's a choice.
         if self.shown.sessions.len() > 1 {
             let chooser = MenuField::new("session", self.shown.sessions.clone(), self.shown.session).label("Session:").on_change(|i, _| olo_kit::proxy().send(Msg::Session(*i)));
-            column = column.child(div().relative().top(px(40.0)).w(px(PANEL.0)).flex().justify_center().child(chooser));
+            column = column.child(div().relative().top(px(below)).w(px(PANEL.0)).flex().justify_center().child(chooser));
         }
         div().absolute().inset_0().flex().items_center().justify_center().child(column)
     }
+}
+
+/// The Remote Desktop line: a monitor mark, then where the device is
+/// connected from, centred together in the desktop's text colour.
+fn remote_line(text: SharedString) -> Element {
+    canvas({
+        let text = text.clone();
+        move |g, b| {
+            let p = theme::palette();
+            let ink = style::c(p.desktop_text);
+            let font = style::ui_font(FontWeight::NORMAL);
+            let size = style::PLAIN_SIZE;
+            let room = b.size.width - px(REMOTE_HEIGHT + REMOTE_MARK_GAP);
+            let text = style::fit_middle(g, text.clone(), size, &font, room);
+            let width = px(REMOTE_HEIGHT + REMOTE_MARK_GAP) + style::text_width(text.clone(), size, font.clone());
+            let left = style::snap_coord(g, b.center().x - width / 2.0);
+            monitor_mark(g, point(left, b.top()), ink);
+            let at = style::label(g, left + px(REMOTE_HEIGHT + REMOTE_MARK_GAP), b.center().y, style::Align::Left, text.clone(), size, font, ink);
+            g.agent(olo_kit::agent::Node::label(text, at));
+        }
+    })
+    .paint_key(style::key(&text))
+    .size_full()
+    .into_element()
+}
+
+/// A monitor in a [`REMOTE_HEIGHT`]-point square at `at`, as app_server's
+/// curtain draws its own at 48 (a third of it): a frame round its glass,
+/// its neck and its foot, edges on whole device pixels.
+fn monitor_mark(g: &mut olo_kit::Painter, at: olo_kit::Point<olo_kit::Pixels>, ink: olo_kit::Hsla) {
+    let rect = |g: &mut olo_kit::Painter, l: f32, t: f32, r: f32, b: f32| {
+        let bounds = Bounds::from_corners(at + point(px(l), px(t)), at + point(px(r), px(b)));
+        style::fill_rect(g, style::snap(g, bounds), ink);
+    };
+    let (l, t, r, b, frame) = (1.5, 7.0 / 3.0, 14.5, 33.5 / 3.0, 1.25);
+    rect(g, l, t, r, t + frame);
+    rect(g, l, b - frame, r, b);
+    rect(g, l, t, l + frame, b);
+    rect(g, r - frame, t, r, b);
+    rect(g, 6.5, b, 9.5, 12.5);
+    rect(g, 4.5, 12.5, 11.5, 13.5);
 }
 
 /// A display's window (on `output`; None: wherever the compositor puts
@@ -613,6 +687,7 @@ fn main() {
             desktop,
             screens: Vec::new(),
             order: Vec::new(),
+            remote: None,
         }));
         // A window on each display, over everything, following the
         // displays as they come and go; the panel's has the keyboard, on
@@ -661,6 +736,7 @@ fn a_refusal_clears_on_typing_and_a_disconnect_keeps_its_reason() {
         desktop: [0; 3],
         screens: Vec::new(),
         order: Vec::new(),
+        remote: None,
     };
     greeter.heard(Msg::Heard(Event::Failed { by: Way::Password, reason: "Authentication failure".into() }));
     assert_eq!(greeter.note(), ("Falsches Passwort".into(), true));

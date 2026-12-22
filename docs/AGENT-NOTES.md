@@ -1067,6 +1067,20 @@ Found while building Remote Desktop's service on `ironrdp-server`
 - The pointer image IronRDP sends is BGRA with the bottom row first.
   The capture's cursor is premultiplied, so divide the colour by alpha
   before sending it.
+- To turn a device away after NLA, send
+  `ServerEvent::Disconnect(ErrorInfo::ProtocolIndependentCode(ServerDeniedConnection))`
+  and give the display an updates stream that never yields. The
+  server's `select!` is unbiased, so a stream that ends at once can end
+  the session before the reason goes out (`display::Denied`).
+
+### A listening Unix socket in /proc/net/unix (2026-12-22, #152)
+
+Remote Desktop's unit finds the person's running session by its
+app_server's socket (`service::live_socket`). A socket file left by an
+app_server that has gone still exists, and connecting to it only to
+check would count as a connection. `/proc/net/unix` lists every bound
+Unix socket with its flags; `00010000` (`__SO_ACCEPTCON`) marks one
+that is listening, and the last column is its path.
 
 ### Who sent a note, by its pidfd (2026-12-21, #162)
 

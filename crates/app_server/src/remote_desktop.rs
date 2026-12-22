@@ -22,13 +22,24 @@
 //!   service ([`HOLD_GUARD`] at most). So does one started with
 //!   `OLO_REMOTE_HELD=1`, the session begun from a login at the login
 //!   screen over Remote Desktop.
+//! - The login screen's app_server has no socket of its own: it listens
+//!   on one it inherited from `olo-login` (`OLO_REMOTE_DESKTOP_FD`),
+//!   which only root can reach, and takes connections from root alone
+//!   (`olo-login`, which passes each to the enrolled person's service).
+//!   On each it first sends a Wayland connection made for that
+//!   connection alone (`Said::Capture`), a plain client like any other,
+//!   ended when the connection closes. There's no lock there to take:
+//!   the login screen is what the device sees.
 
 use std::{
     collections::HashMap,
     io::{ErrorKind, Read, Write},
     os::unix::net::{UnixListener, UnixStream},
     path::{Path, PathBuf},
-    sync::atomic::{AtomicBool, Ordering},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, AtomicI32, Ordering},
+    },
     time::Duration,
 };
 
@@ -47,10 +58,13 @@ use smithay::{
         },
     },
     output::{Mode, Output, PhysicalProperties, Scale, Subpixel},
-    reexports::calloop::{
-        Interest, Mode as Trigger, PostAction, RegistrationToken,
-        generic::{Generic, NoIoDrop},
-        timer::{TimeoutAction, Timer},
+    reexports::{
+        calloop::{
+            Interest, Mode as Trigger, PostAction, RegistrationToken,
+            generic::{Generic, NoIoDrop},
+            timer::{TimeoutAction, Timer},
+        },
+        wayland_server::backend::{ClientId, DisconnectReason},
     },
     utils::{Buffer, Rectangle, Size as SmithaySize, Transform},
 };
@@ -80,9 +94,11 @@ const MOST_LINE: usize = 1 << 20;
 pub const TEST_PEER_ENV: &str = "OLO_REMOTE_DESKTOP_TEST_PEER";
 /// Set by `olo-login` for a session begun from a login over Remote
 /// Desktop: start dark and held, waiting for the service.
-pub const HELD_ENV: &str = "OLO_REMOTE_HELD";
+pub const HELD_ENV: &str = rd::HELD_ENV;
 
 static START_HELD: AtomicBool = AtomicBool::new(false);
+/// The listening socket inherited from `olo-login` (-1: none).
+static INHERITED: AtomicI32 = AtomicI32::new(-1);
 
 /// Start dark and held (`OLO_REMOTE_HELD`, taken out of the environment
 /// by `main` before any thread starts).
@@ -90,11 +106,39 @@ pub fn start_held() {
     START_HELD.store(true, Ordering::Relaxed);
 }
 
+/// The listening socket `olo-login` gave the login screen
+/// (`OLO_REMOTE_DESKTOP_FD`, taken out of the environment by `main`
+/// before any thread starts): kept only if it is one, and never passed
+/// on to what app_server starts.
+pub fn inherited_listener(fd: &str) {
+    let Ok(fd) = fd.parse::<i32>() else { return };
+    let int = |name| {
+        let mut value: libc::c_int = 0;
+        let mut len = size_of::<libc::c_int>() as libc::socklen_t;
+        // SAFETY: an int option into an int of ours.
+        (unsafe { libc::getsockopt(fd, libc::SOL_SOCKET, name, (&raw mut value).cast(), &mut len) } == 0).then_some(value)
+    };
+    if fd > 2 && int(libc::SO_DOMAIN) == Some(libc::AF_UNIX) && int(libc::SO_ACCEPTCONN) == Some(1) {
+        // SAFETY: a descriptor of ours, inherited.
+        unsafe { libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC) };
+        INHERITED.store(fd, Ordering::Relaxed);
+    }
+}
+
+fn take_inherited() -> Option<UnixListener> {
+    use std::os::fd::FromRawFd;
+    let fd = INHERITED.swap(-1, Ordering::Relaxed);
+    // SAFETY: checked as a listening socket of ours at start, taken once.
+    (fd >= 0).then(|| unsafe { UnixListener::from_raw_fd(fd) })
+}
+
 /// Who may connect.
 #[derive(Debug)]
 enum Allowed {
     /// `olo-remote-desktop` from beside app_server.
     Service,
+    /// `olo-login`, as root: the login screen's.
+    Login,
     /// A headless test's stand-in, by its path.
     Test(PathBuf),
 }
@@ -113,6 +157,8 @@ enum Phase {
 struct Client {
     id: u64,
     stream: UnixStream,
+    /// The login screen's Wayland connection made for it, ended with it.
+    capture: Option<ClientId>,
 }
 
 /// The curtain's picture for one display, at its scale.
@@ -237,15 +283,20 @@ fn parent_of(pid: i32) -> Option<i32> {
 
 /// Whether the process at the other end may enter the remote state: the
 /// same user, the program allowed, and started by the session that
-/// started app_server (a sibling) or in the person's unit.
+/// started app_server (a sibling) or in the person's unit. At the login
+/// screen: root (`olo-login`, which connected).
 fn may_connect(allowed: &Allowed, stream: &UnixStream) -> bool {
     let Some((uid, pid)) = peer(stream) else { return false };
+    if let Allowed::Login = allowed {
+        return uid == 0;
+    }
     // SAFETY: getuid and getppid can't fail.
     let (me, parent) = unsafe { (libc::getuid(), libc::getppid()) };
     if uid != me {
         return false;
     }
     let program = match allowed {
+        Allowed::Login => false,
         Allowed::Service => olo_protocol::passwords_link::sibling(pid, &[rd::PROGRAM]),
         Allowed::Test(path) => std::fs::read_link(format!("/proc/{pid}/exe")).is_ok_and(|exe| {
             let exe = exe.to_string_lossy();
@@ -255,6 +306,7 @@ fn may_connect(allowed: &Allowed, stream: &UnixStream) -> bool {
     // (An app_server whose session has gone is init's child, as every
     // orphan is: no sibling then.)
     let started_for_it = match allowed {
+        Allowed::Login => false,
         Allowed::Service => (parent > 1 && parent_of(pid) == Some(parent)) || olo_system::systemd::user_unit_of(pid).as_deref() == Some(rd::UNIT),
         // (A headless test's stand-in is the test that started this
         // app_server.)
@@ -264,33 +316,42 @@ fn may_connect(allowed: &Allowed, stream: &UnixStream) -> bool {
 }
 
 impl<B: Backend + 'static> AnvilState<B> {
-    /// Offer the socket, where this app_server may (at start).
+    /// Offer the socket, where this app_server may (at start): the
+    /// person's session's in its runtime folder, the login screen's the
+    /// one it inherited from `olo-login`.
     pub fn remote_desktop_listen(&mut self) {
-        let allowed = if B::IS_SESSION {
-            // (The login screen's app_server is handed its device's
-            // connection by `olo-login` instead.)
-            (olo_system::env::at_the_computer() && !crate::desktop::greeter_session()).then_some(Allowed::Service)
-        } else {
+        let greeter = crate::desktop::greeter_session();
+        let allowed = if !B::IS_SESSION {
             std::env::var_os(TEST_PEER_ENV).map(|p| Allowed::Test(PathBuf::from(p)))
+        } else if greeter {
+            Some(Allowed::Login)
+        } else {
+            olo_system::env::at_the_computer().then_some(Allowed::Service)
         };
         let Some(allowed) = allowed else { return };
-        let Some(runtime) = std::env::var_os("XDG_RUNTIME_DIR") else { return };
-        let display = self.socket_name.clone().unwrap_or_else(olo_xdg::display_name);
-        let path = rd::socket(Path::new(&runtime), &display);
-        // (Left by an app_server before this one: only one holds the
-        // display at a time.)
-        let _ = std::fs::remove_file(&path);
-        let listener = match UnixListener::bind(&path) {
-            Ok(l) => l,
-            Err(e) => {
-                warn!(path = %path.display(), "remote desktop: can't listen: {e}");
-                return;
+        let (listener, path) = if greeter {
+            let Some(listener) = take_inherited() else { return };
+            (listener, None)
+        } else {
+            let Some(runtime) = std::env::var_os("XDG_RUNTIME_DIR") else { return };
+            let display = self.socket_name.clone().unwrap_or_else(olo_xdg::display_name);
+            let path = rd::socket(Path::new(&runtime), &display);
+            // (Left by an app_server before this one: only one holds the
+            // display at a time.)
+            let _ = std::fs::remove_file(&path);
+            let listener = match UnixListener::bind(&path) {
+                Ok(l) => l,
+                Err(e) => {
+                    warn!(path = %path.display(), "remote desktop: can't listen: {e}");
+                    return;
+                }
+            };
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
             }
+            (listener, Some(path))
         };
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
-        }
         let _ = listener.set_nonblocking(true);
         let inserted = self.handle.insert_source(Generic::new(listener, Interest::READ, Trigger::Level), |_, listener, state| {
             loop {
@@ -309,8 +370,13 @@ impl<B: Backend + 'static> AnvilState<B> {
             warn!("remote desktop: can't listen: {e}");
             return;
         }
-        info!(path = %path.display(), "remote desktop: listening");
-        self.remote_desktop.socket = Some(crate::sockfile::Owned::new(&path));
+        match path {
+            Some(path) => {
+                info!(path = %path.display(), "remote desktop: listening");
+                self.remote_desktop.socket = Some(crate::sockfile::Owned::new(&path));
+            }
+            None => info!("remote desktop: listening on the socket olo-login gave the login screen"),
+        }
         self.remote_desktop.allowed = Some(allowed);
     }
 
@@ -349,8 +415,23 @@ impl<B: Backend + 'static> AnvilState<B> {
             return;
         }
         let Ok(read_half) = stream.try_clone() else { return };
+        // The login screen's own Wayland connection for it, first.
+        let capture = if crate::desktop::greeter_session() {
+            match self.remote_capture_client(&stream) {
+                Ok(id) => Some(id),
+                Err(e) => {
+                    warn!("remote desktop: no capture for the login screen: {e}");
+                    return;
+                }
+            }
+        } else {
+            None
+        };
         // (Both halves: one open file.)
         if stream.set_nonblocking(true).is_err() {
+            if let Some(id) = capture {
+                self.display_handle.backend_handle().kill_client(id, DisconnectReason::ConnectionClosed);
+            }
             return;
         }
         let id = self.remote_desktop.next_id;
@@ -398,17 +479,39 @@ impl<B: Backend + 'static> AnvilState<B> {
         match token {
             Ok(_) => {
                 info!(id, "remote desktop: the service connected");
-                self.remote_desktop.client = Some(Client { id, stream });
+                self.remote_desktop.client = Some(Client { id, stream, capture });
             }
-            Err(e) => warn!("remote desktop: can't read the service: {e}"),
+            Err(e) => {
+                warn!("remote desktop: can't read the service: {e}");
+                if let Some(id) = capture {
+                    self.display_handle.backend_handle().kill_client(id, DisconnectReason::ConnectionClosed);
+                }
+            }
         }
+    }
+
+    /// A Wayland connection for the service, sent on `control` with the
+    /// first line (`Said::Capture`): a plain client, which Olo's own
+    /// protocols don't offer themselves to, and which the service's own
+    /// connection to the login screen can't be (its direct socket is the
+    /// login screen's account's).
+    fn remote_capture_client(&mut self, control: &UnixStream) -> Result<ClientId, String> {
+        let (ours, theirs) = UnixStream::pair().map_err(|e| e.to_string())?;
+        let client = self.display_handle.insert_client(ours, Arc::new(crate::state::ClientState::default())).map_err(|e| e.to_string())?;
+        let mut line = serde_json::to_vec(&Said::Capture).unwrap_or_default();
+        line.push(b'\n');
+        if let Err(e) = rd::send_with_fd(control, &line, &theirs) {
+            self.display_handle.backend_handle().kill_client(client.id(), DisconnectReason::ConnectionClosed);
+            return Err(format!("the service can't be told: {e}"));
+        }
+        Ok(client.id())
     }
 
     /// A test's stand-in for the service, in process: what app_server
     /// says goes to `stream`, and it asks with `remote_ask`.
     #[cfg(test)]
     pub(crate) fn remote_test_client(&mut self, stream: UnixStream) {
-        self.remote_desktop.client = Some(Client { id: u64::MAX, stream });
+        self.remote_desktop.client = Some(Client { id: u64::MAX, stream, capture: None });
     }
 
     fn remote_client_gone(&mut self, id: u64) {
@@ -416,7 +519,9 @@ impl<B: Backend + 'static> AnvilState<B> {
             return;
         }
         info!(id, "remote desktop: the service's connection closed");
-        self.remote_desktop.client = None;
+        if let Some(capture) = self.remote_desktop.client.take().and_then(|c| c.capture) {
+            self.display_handle.backend_handle().kill_client(capture, DisconnectReason::ConnectionClosed);
+        }
         self.remote_leave(None);
     }
 
@@ -436,7 +541,7 @@ impl<B: Backend + 'static> AnvilState<B> {
     /// locked, unless the device has just signed in to this session.
     fn remote_hold(&mut self) {
         if !self.remote_desktop.enter_unlocked {
-            self.lock_screen();
+            self.remote_lock();
         }
         self.remote_desktop.phase = Phase::Held;
         self.release_all_keys();
@@ -462,7 +567,7 @@ impl<B: Backend + 'static> AnvilState<B> {
     fn remote_enter(&mut self, device: Device, size: Size) {
         let size = size.fitted();
         if !std::mem::take(&mut self.remote_desktop.enter_unlocked) {
-            self.lock_screen();
+            self.remote_lock();
         }
         let was = self.remote_desktop.phase;
         self.remote_desktop.phase = Phase::On;
@@ -633,7 +738,7 @@ impl<B: Backend + 'static> AnvilState<B> {
         }
         self.remote_release_device();
         self.remote_desktop.enter_unlocked = false;
-        self.lock_screen();
+        self.remote_lock();
         for token in [self.remote_desktop.curtain.take(), self.remote_desktop.hold.take()].into_iter().flatten() {
             self.handle.remove(token);
         }
@@ -680,7 +785,20 @@ impl<B: Backend + 'static> AnvilState<B> {
         self.backend_data.set_displays_on(true);
     }
 
+    /// Lock the session, which the login screen hasn't: what the device
+    /// sees there is the login screen itself.
+    fn remote_lock(&mut self) {
+        if !crate::desktop::greeter_session() {
+            self.lock_screen();
+        }
+    }
+
     fn remote_write_marker(&self) {
+        // (The login screen's app_server restarted has no device to wait
+        // for: its connection went with it.)
+        if crate::desktop::greeter_session() {
+            return;
+        }
         let session = session_id();
         if let Some(p) = marker().filter(|_| !session.is_empty()) {
             let _ = std::fs::write(p, session);
@@ -693,7 +811,8 @@ impl<B: Backend + 'static> AnvilState<B> {
         if self.remote_desktop.phase != Phase::On || !self.remote_desktop.entered {
             return;
         }
-        let locked = self.lock.locked();
+        // (The login screen is no session: never open to the clipboard.)
+        let locked = self.lock.locked() || crate::desktop::greeter_session();
         if self.remote_desktop.told_locked != Some(locked) {
             self.remote_desktop.told_locked = Some(locked);
             self.remote_desktop.pictures.clear();

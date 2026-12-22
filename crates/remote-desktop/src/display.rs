@@ -9,9 +9,16 @@
 //! wait for the device; the coding thread takes the newest frame; the
 //! session's task passes keys and sizes to app_server. A still screen
 //! sends nothing.
+//!
+//! Before sign-in the device sees the login screen. When the person signs
+//! in there, the same connection follows them into their new session:
+//! the session's task waits for its app_server's socket and enters it, and
+//! the capture starts again on its display.
 
 use std::{
     num::{NonZeroU16, NonZeroUsize},
+    os::unix::net::UnixStream,
+    path::{Path, PathBuf},
     sync::{Arc, Condvar, Mutex, atomic::Ordering::SeqCst},
     time::{Duration, Instant},
 };
@@ -30,7 +37,7 @@ use tokio::sync::mpsc;
 
 use crate::{
     desktop::{Desktop, Over},
-    session::Session,
+    session::{Attach, Place, Session},
 };
 
 /// Frames a second, at most.
@@ -43,6 +50,14 @@ const IN_FLIGHT: usize = 2;
 const GFX_GUARD: Duration = Duration::from_secs(10);
 /// The largest pointer RDP carries (a Large Pointer).
 const POINTER_MOST: u32 = 384;
+/// How long `olo-login` may take to say its last word once the login
+/// screen has gone, and the person's new session to offer its socket:
+/// only hang guards.
+const LOGIN_GUARD: Duration = Duration::from_secs(30);
+const CARRY_GUARD: Duration = Duration::from_secs(60);
+/// How long a device turned away may stay before its connection is
+/// closed anyway: only a guard for the disconnect already sent.
+const DENIED_GUARD: Duration = Duration::from_secs(30);
 
 // ---------- the graphics pipeline's handler ----------
 
@@ -128,15 +143,35 @@ impl RdpServerDisplay for Display {
         }
         let scale = self.session.scale.lock().unwrap().map_or(1.0, |s| f64::from(s) / 100.0);
         let asked = fitted(self.size.width, self.size.height, scale);
-        let (desktop_conn, entered) =
-            Desktop::enter(&self.session.app_server, self.session.device(), asked).await.map_err(|e| <ironrdp_server::ServerError as ironrdp_server::ServerErrorExt>::reason("app_server", e))?;
+        let failed = |e| <ironrdp_server::ServerError as ironrdp_server::ServerErrorExt>::reason("app_server", e);
+        let device = self.session.device();
+        let attach = self.session.attach.lock().unwrap().take();
+        let (desktop_conn, entered, on, place, runtime) = match attach {
+            Some(Attach::Desktop { socket, display }) => {
+                let (d, size) = Desktop::enter(&socket, device, asked).await.map_err(failed)?;
+                (d, size, CaptureOn::Display(display.clone()), Place::Desktop(display), None)
+            }
+            Some(Attach::LoginScreen { app_server, runtime }) => {
+                let (d, size, wayland) = Desktop::enter_login_screen(app_server, device, asked).await.map_err(failed)?;
+                (d, size, CaptureOn::LoginScreen(wayland), Place::LoginScreen, Some(runtime))
+            }
+            Some(Attach::Denied) | None => {
+                use ironrdp_pdu::rdp::server_error_info::{ErrorInfo, ProtocolIndependentCode};
+                self.session.send(ServerEvent::Disconnect(ErrorInfo::ProtocolIndependentCode(ProtocolIndependentCode::ServerDeniedConnection)));
+                return Ok(Box::new(Denied));
+            }
+        };
+        self.session.place.send_replace(place);
         self.session.open.send_replace(true);
         self.size = desktop(entered);
         let (tx, rx) = mpsc::channel(8);
         let rx = Arc::new(tokio::sync::Mutex::new(rx));
         self.updates = Some(Arc::clone(&rx));
-        conduct(Arc::clone(&self.session), desktop_conn);
-        start_pipeline(Arc::clone(&self.session), Arc::clone(&self.frames), ctx.gfx_handle.clone(), tx, entered);
+        let (ended, capture_ended) = mpsc::unbounded_channel();
+        let pipeline = Pipeline { session: Arc::clone(&self.session), frames: Arc::clone(&self.frames), gfx: ctx.gfx_handle.clone(), tx, ended };
+        pipeline.capture(on);
+        pipeline.code(entered);
+        conduct(Arc::clone(&self.session), desktop_conn, pipeline, capture_ended, entered, runtime);
         Ok(Box::new(Updates { rx, session: Arc::clone(&self.session) }))
     }
 
@@ -170,47 +205,133 @@ impl RdpServerDisplayUpdates for Updates {
     }
 }
 
+/// A device turned away: no picture, until the disconnect sent ends the
+/// connection.
+struct Denied;
+
+#[async_trait::async_trait]
+impl RdpServerDisplayUpdates for Denied {
+    async fn next_update(&mut self) -> ServerResult<Option<DisplayUpdate>> {
+        tokio::time::sleep(DENIED_GUARD).await;
+        Ok(None)
+    }
+}
+
+/// Why the session's task stopped passing things on to one app_server.
+#[derive(PartialEq, Eq)]
+enum Stint {
+    /// The connection stopped.
+    Stopped,
+    /// app_server ended the remote session (someone pressed Return at the
+    /// computer).
+    Over,
+    /// app_server went (it closed the socket).
+    Gone,
+    /// The login screen's capture ended (it went).
+    LoginScreenGone,
+}
+
 /// The session's task: the device's keys, pointer and sizes to
 /// app_server, and app_server's lock and end back, until the connection
 /// stops or app_server ends the session; then the socket is closed and
-/// app_server gives the computer back, locked.
-fn conduct(session: Arc<Session>, desktop: Desktop) {
+/// app_server gives the computer back, locked. From the login screen
+/// (`runtime`: where the person's sessions offer their sockets) it
+/// follows the person into the session they signed in to.
+fn conduct(session: Arc<Session>, desktop: Desktop, pipeline: Pipeline, mut capture_ended: mpsc::UnboundedReceiver<()>, mut size: Size, runtime: Option<PathBuf>) {
     let (input_tx, mut input_rx) = mpsc::unbounded_channel();
     let (resize_tx, mut resize_rx) = mpsc::unbounded_channel();
     *session.input.lock().unwrap() = Some(input_tx);
     *session.resize.lock().unwrap() = Some(resize_tx);
     tokio::spawn(async move {
-        let mut locked = desktop.locked();
-        let mut over = desktop.over();
-        loop {
-            tokio::select! {
-                events = input_rx.recv() => match events {
-                    Some(events) => desktop.input(events),
-                    None => break,
-                },
-                size = resize_rx.recv() => match size {
-                    Some(size) => desktop.resize(size),
-                    None => break,
-                },
-                changed = locked.changed() => {
-                    if changed.is_err() { break; }
-                    let now = *locked.borrow_and_update();
-                    session.locked.send_replace(now);
+        let mut desktop = Some(desktop);
+        while let Some(d) = &desktop {
+            let mut locked = d.locked();
+            let mut over = d.over();
+            let why = loop {
+                tokio::select! {
+                    events = input_rx.recv() => match events {
+                        Some(events) => d.input(events),
+                        None => break Stint::Stopped,
+                    },
+                    asked = resize_rx.recv() => match asked {
+                        Some(asked) => {
+                            d.resize(asked);
+                            size = asked;
+                        }
+                        None => break Stint::Stopped,
+                    },
+                    changed = locked.changed() => {
+                        if changed.is_err() { break Stint::Stopped; }
+                        let now = *locked.borrow_and_update();
+                        session.locked.send_replace(now);
+                    }
+                    why = over.wait_for(Option::is_some) => break if why.is_ok_and(|w| *w == Some(Over::Gone)) { Stint::Gone } else { Stint::Over },
+                    // (A capture of the login screen that ended after the
+                    // device left it is over already.)
+                    Some(()) = capture_ended.recv() => if *session.place.borrow() == Place::LoginScreen {
+                        break Stint::LoginScreenGone;
+                    },
                 }
-                _ = over.wait_for(Option::is_some) => break,
+            };
+            let gone = matches!(why, Stint::Gone | Stint::LoginScreenGone);
+            let Some(runtime) = runtime.as_deref().filter(|_| gone && *session.place.borrow() == Place::LoginScreen) else { break };
+            // The login screen went: the person signed in, or it ended.
+            // olo-login says which before it closes its connection.
+            let mut open = session.login_open.subscribe();
+            let _ = tokio::time::timeout(LOGIN_GUARD, open.wait_for(|open| !open)).await;
+            if !session.signed_in.load(SeqCst) {
+                break;
+            }
+            // (The login screen's connection is closed: it is going anyway.)
+            desktop = None;
+            match carry_over(&session, runtime, size).await {
+                Ok((d, display)) => {
+                    desktop = Some(d);
+                    session.place.send_replace(Place::Desktop(Some(display.clone())));
+                    pipeline.capture(CaptureOn::Display(Some(display)));
+                }
+                Err(e) => eprintln!("olo-remote-desktop: the device can't follow into the session signed in to: {e}"),
             }
         }
-        let gone = over.borrow().is_some_and(|o| o == Over::Gone);
-        if !gone {
-            desktop.leave();
+        if let Some(d) = desktop {
+            let mut over = d.over();
+            if !over.borrow().is_some_and(|o| o == Over::Gone) {
+                d.leave();
+            }
+            drop(d);
+            // app_server closes its end once it has given the computer back.
+            let _ = tokio::time::timeout(Duration::from_secs(30), over.wait_for(Option::is_some)).await;
         }
-        drop(desktop);
-        // app_server closes its end once it has given the computer back.
-        let _ = tokio::time::timeout(Duration::from_secs(30), over.wait_for(Option::is_some)).await;
         session.locked.send_replace(true);
         session.stop();
         session.open.send_replace(false);
+        session.place.send_replace(Place::Nowhere);
     });
+}
+
+/// The person signed in at the login screen: the session that starts
+/// offers its app_server's socket in their runtime folder, dark and held
+/// for the device, which enters it at the size it had.
+async fn carry_over(session: &Session, runtime: &Path, size: Size) -> Result<(Desktop, String), String> {
+    let (changed_tx, mut changed) = mpsc::unbounded_channel::<()>();
+    let _watch = olo_watch::watch([runtime.to_path_buf()], move |_| {
+        let _ = changed_tx.send(());
+    })
+    .ok_or("the runtime folder can't be watched")?;
+    let found = tokio::time::timeout(CARRY_GUARD, async {
+        loop {
+            if let Some(found) = crate::service::live_socket(runtime) {
+                return Some(found);
+            }
+            changed.recv().await?;
+        }
+    })
+    .await
+    .map_err(|_| "no session offered its socket".to_owned())?
+    .ok_or("the runtime folder can't be watched")?;
+    let (socket, display) = found;
+    let (desktop, _) = Desktop::enter(&socket, session.device(), size).await?;
+    Ok((desktop, display))
 }
 
 // ---------- the pipeline ----------
@@ -232,30 +353,64 @@ pub struct Slot {
 /// coding thread: a new frame, EGFX ready, the end.
 pub type Frames = Arc<(Mutex<Slot>, Condvar)>;
 
-fn start_pipeline(session: Arc<Session>, slot: Frames, gfx: Option<GfxServerHandle>, tx: mpsc::Sender<DisplayUpdate>, size: Size) {
-    {
-        let (session, gfx, slot, tx) = (Arc::clone(&session), gfx.clone(), Arc::clone(&slot), tx.clone());
+/// Where the capture thread takes REMOTE-1 from.
+pub enum CaptureOn {
+    /// A session's app_server, by its Wayland display (None:
+    /// `WAYLAND_DISPLAY`'s).
+    Display(Option<String>),
+    /// The login screen's, over the Wayland connection it made for this
+    /// device.
+    LoginScreen(UnixStream),
+}
+
+/// What the capture and coding threads share, and what starts a capture
+/// again in the next place.
+#[derive(Clone)]
+struct Pipeline {
+    session: Arc<Session>,
+    frames: Frames,
+    gfx: Option<GfxServerHandle>,
+    tx: mpsc::Sender<DisplayUpdate>,
+    /// Told when a capture of the login screen ends.
+    ended: mpsc::UnboundedSender<()>,
+}
+
+impl Pipeline {
+    fn capture(&self, on: CaptureOn) {
+        let p = self.clone();
         std::thread::Builder::new()
             .name("rd-capture".into())
             .spawn(move || {
-                if let Err(e) = capture(&session, gfx.as_ref(), &slot, &tx) {
-                    eprintln!("olo-remote-desktop: REMOTE-1 can't be captured: {e}");
+                let login_screen = matches!(on, CaptureOn::LoginScreen(_));
+                let result = capture(&p.session, p.gfx.as_ref(), &p.frames, &p.tx, on);
+                if login_screen {
+                    // (It goes when the person signs in: the session's
+                    // task decides what follows.)
+                    let _ = p.ended.send(());
+                } else {
+                    if let Err(e) = result {
+                        eprintln!("olo-remote-desktop: REMOTE-1 can't be captured: {e}");
+                    }
+                    // (The capture ended: so does the connection.)
+                    p.session.open.send_replace(false);
                 }
-                // (The capture ended: so does the connection.)
-                session.open.send_replace(false);
-                slot.1.notify_all();
+                p.frames.1.notify_all();
             })
             .expect("a thread");
     }
-    std::thread::Builder::new()
-        .name("rd-code".into())
-        .spawn(move || {
-            if let Err(e) = code(&session, gfx.as_ref(), &slot, &tx, size) {
-                eprintln!("olo-remote-desktop: the picture can't be coded: {e}");
-                session.open.send_replace(false);
-            }
-        })
-        .expect("a thread");
+
+    fn code(&self, size: Size) {
+        let p = self.clone();
+        std::thread::Builder::new()
+            .name("rd-code".into())
+            .spawn(move || {
+                if let Err(e) = code(&p.session, p.gfx.as_ref(), &p.frames, &p.tx, size) {
+                    eprintln!("olo-remote-desktop: the picture can't be coded: {e}");
+                    p.session.open.send_replace(false);
+                }
+            })
+            .expect("a thread");
+    }
 }
 
 /// Wait on the capture's connection and the wake pipe, `at_most` (None:
@@ -271,12 +426,13 @@ fn in_flight(gfx: Option<&GfxServerHandle>) -> usize {
     gfx.map_or(0, |g| g.lock().unwrap().frames_in_flight() as usize)
 }
 
-fn capture(session: &Session, gfx: Option<&GfxServerHandle>, slot: &Frames, tx: &mpsc::Sender<DisplayUpdate>) -> Result<(), String> {
+fn capture(session: &Session, gfx: Option<&GfxServerHandle>, slot: &Frames, tx: &mpsc::Sender<DisplayUpdate>, on: CaptureOn) -> Result<(), String> {
     use std::os::fd::AsRawFd as _;
     let source = Source::Output(Some(rd::OUTPUT.into()));
-    let mut capture = match &session.wayland {
-        Some(display) => Capture::on(Some(display), &source, false)?,
-        None => Capture::new(&source, false)?,
+    let mut capture = match on {
+        CaptureOn::Display(Some(display)) => Capture::on(Some(&display), &source, false)?,
+        CaptureOn::Display(None) => Capture::new(&source, false)?,
+        CaptureOn::LoginScreen(stream) => Capture::on_socket(stream, &source, false)?,
     };
     let following = capture.follow_cursor().is_ok();
     let conn = capture.fd()?;

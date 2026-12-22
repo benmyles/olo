@@ -3,7 +3,10 @@
 //! moment the device connects until the computer is given back.
 
 use std::{
-    os::fd::{AsRawFd as _, FromRawFd as _, OwnedFd, RawFd},
+    os::{
+        fd::{AsRawFd as _, FromRawFd as _, OwnedFd, RawFd},
+        unix::net::UnixStream,
+    },
     path::PathBuf,
     sync::{
         Arc, Mutex,
@@ -26,6 +29,31 @@ pub enum SoundAt {
     Nowhere,
 }
 
+/// Where a device that passed the password goes, decided then.
+pub enum Attach {
+    /// A session of the person's: its app_server's Remote Desktop socket,
+    /// and its Wayland display (None: `WAYLAND_DISPLAY`'s).
+    Desktop { socket: PathBuf, display: Option<String> },
+    /// The login screen, before sign-in: a connection to its app_server
+    /// that `olo-login` passed, and the person's runtime folder, where the
+    /// session they sign in to offers its socket.
+    LoginScreen { app_server: UnixStream, runtime: PathBuf },
+    /// Nowhere: turned away with RDP's server-denied reason.
+    Denied,
+}
+
+/// Where the device is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Place {
+    /// Not yet anywhere, or gone.
+    Nowhere,
+    /// The login screen, before sign-in: no sound, no clipboard.
+    LoginScreen,
+    /// A session of the person's, by its Wayland display (None:
+    /// `WAYLAND_DISPLAY`'s).
+    Desktop(Option<String>),
+}
+
 /// What one connection's handlers share.
 pub struct Session {
     /// Who it is, as app_server's curtain says: its address until the
@@ -34,10 +62,18 @@ pub struct Session {
     /// Sound and the clipboard, as Preferences had them when it connected.
     pub sound: bool,
     pub clipboard: bool,
-    /// app_server's Remote Desktop socket, and the Wayland display
-    /// REMOTE-1 is captured from (None: `WAYLAND_DISPLAY`'s).
-    pub app_server: PathBuf,
-    pub wayland: Option<String>,
+    /// Where it goes once the password has passed, until the display
+    /// takes it.
+    pub attach: Mutex<Option<Attach>>,
+    /// Where it is now.
+    pub place: watch::Sender<Place>,
+    /// Before sign-in, at the login screen: whether `olo-login` said the
+    /// person signed in, and whether its connection is still open (its
+    /// last word comes before it closes).
+    pub signed_in: AtomicBool,
+    pub login_open: watch::Sender<bool>,
+    /// It came to the login screen.
+    pub at_login: AtomicBool,
     /// The device's scale (its `desktop_scale_factor`, 100 to 500), once
     /// it has said.
     pub scale: Mutex<Option<u32>>,
@@ -66,13 +102,16 @@ pub struct Session {
 }
 
 impl Session {
-    pub fn new(device: Device, sound: bool, clipboard: bool, app_server: PathBuf, wayland: Option<String>) -> std::io::Result<Arc<Session>> {
+    pub fn new(device: Device, sound: bool, clipboard: bool) -> std::io::Result<Arc<Session>> {
         Ok(Arc::new(Session {
             device: Mutex::new(device),
             sound,
             clipboard,
-            app_server,
-            wayland,
+            attach: Mutex::new(None),
+            place: watch::channel(Place::Nowhere).0,
+            signed_in: AtomicBool::new(false),
+            login_open: watch::channel(false).0,
+            at_login: AtomicBool::new(false),
             scale: Mutex::new(None),
             sound_at: Mutex::new(SoundAt::Device),
             events: Mutex::new(None),
@@ -109,10 +148,38 @@ impl Session {
         self.stop.load(SeqCst)
     }
 
+    /// The Wayland display of the person's session it is in (None inside:
+    /// `WAYLAND_DISPLAY`'s); None while it isn't in one.
+    pub fn desktop(&self) -> Option<Option<String>> {
+        match &*self.place.borrow() {
+            Place::Desktop(display) => Some(display.clone()),
+            _ => None,
+        }
+    }
+
+    /// Wait until it is in a session of the person's, and give its
+    /// display; None if it never will be (the connection has ended).
+    pub async fn in_desktop(&self) -> Option<Option<String>> {
+        let mut place = self.place.subscribe();
+        let at = place.wait_for(|p| matches!(p, Place::Desktop(_)) || (self.stopping() && *p == Place::Nowhere)).await.ok()?;
+        match &*at {
+            Place::Desktop(display) => Some(display.clone()),
+            _ => None,
+        }
+    }
+
     /// End every thread of the connection.
     pub fn stop(&self) {
         self.stop.store(true, SeqCst);
         self.wake.poke();
+        // (What waits to reach a session hears that it won't.)
+        self.place.send_if_modified(|p| {
+            if matches!(p, Place::Desktop(_)) {
+                return false;
+            }
+            *p = Place::Nowhere;
+            true
+        });
         *self.input.lock().unwrap() = None;
         *self.resize.lock().unwrap() = None;
     }

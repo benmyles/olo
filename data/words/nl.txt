@@ -28240,6 +28240,12 @@ Aanmeldservice reageert niet ({})
 its connection ended
 verbinding verbroken
 
+Connected from {}
+Verbonden vanaf {}
+
+Connected from {} over {}
+Verbonden vanaf {} via {}
+
 Can’t check passwords ({})
 Kan wachtwoord niet controleren ({})
 

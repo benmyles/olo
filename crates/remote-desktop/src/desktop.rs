@@ -3,6 +3,10 @@
 //! has passed the password, the device's keys and pointer passed on, and
 //! what app_server says back (the lock, a new size, the session ended at
 //! the computer). Closing the socket gives the session back, locked.
+//!
+//! Before sign-in it is the login screen's app_server, over a connection
+//! `olo-login` passed: its first line hands over a Wayland connection of
+//! its own for the capture (`Said::Capture`), and there's no lock.
 
 use std::{path::Path, time::Duration};
 
@@ -40,6 +44,33 @@ impl Desktop {
     /// and adds REMOTE-1 before it answers. Returns REMOTE-1's size.
     pub async fn enter(path: &Path, device: Device, size: Size) -> Result<(Desktop, Size), String> {
         let stream = UnixStream::connect(path).await.map_err(|e| format!("app_server's Remote Desktop socket ({}): {e}", path.display()))?;
+        Self::enter_on(stream, device, size).await
+    }
+
+    /// The same at the login screen, over the connection `olo-login`
+    /// passed; with the Wayland connection the login screen made for the
+    /// capture.
+    pub async fn enter_login_screen(stream: std::os::unix::net::UnixStream, device: Device, size: Size) -> Result<(Desktop, Size, std::os::unix::net::UnixStream), String> {
+        let (stream, wayland) = tokio::task::spawn_blocking(move || {
+            stream.set_read_timeout(Some(ENTER_GUARD)).map_err(|e| e.to_string())?;
+            let (line, fd) = rd::read_line_with_fd(&stream, 4096).map_err(|e| format!("the login screen: {e}"))?;
+            match (serde_json::from_slice::<Said>(&line), fd) {
+                (Ok(Said::Capture), Some(fd)) => {
+                    stream.set_read_timeout(None).map_err(|e| e.to_string())?;
+                    stream.set_nonblocking(true).map_err(|e| e.to_string())?;
+                    Ok((stream, std::os::unix::net::UnixStream::from(fd)))
+                }
+                _ => Err("the login screen gave no connection for the capture".to_owned()),
+            }
+        })
+        .await
+        .map_err(|e| e.to_string())??;
+        let stream = UnixStream::from_std(stream).map_err(|e| e.to_string())?;
+        let (desktop, size) = Self::enter_on(stream, device, size).await?;
+        Ok((desktop, size, wayland))
+    }
+
+    async fn enter_on(stream: UnixStream, device: Device, size: Size) -> Result<(Desktop, Size), String> {
         let (read, mut write) = stream.into_split();
         let mut lines = BufReader::new(read).lines();
         let mut ask = serde_json::to_string(&Ask::Enter { device, size }).map_err(|e| e.to_string())?;

@@ -23,8 +23,22 @@
 //!   locks the session, gives the windows back to the computer's
 //!   displays, removes REMOTE-1 and lets the computer's input through to
 //!   the lock screen.
+//!
+//! Before sign-in the login screen's app_server takes the device instead
+//! (`olo_greet::remote`). It has no socket in a runtime folder: it
+//! inherits a listening socket from `olo-login` ([`LISTEN_FD_ENV`]),
+//! which only root can reach, and `olo-login` passes each connection on
+//! to the person's service. The first line on such a connection is
+//! [`Said::Capture`], with a Wayland connection of the service's own
+//! beside it: the service can't reach the login screen's direct socket,
+//! which is in another account's runtime folder.
 
-use std::path::{Path, PathBuf};
+use std::{
+    io::{self, IoSlice, IoSliceMut},
+    mem::MaybeUninit,
+    os::fd::{AsFd, OwnedFd},
+    path::{Path, PathBuf},
+};
 
 use serde::{Deserialize, Serialize};
 
@@ -44,6 +58,20 @@ pub const MOST_PIXELS: (u32, u32) = (3840, 2160);
 pub fn socket(runtime: &Path, display: &str) -> PathBuf {
     runtime.join(format!("olo-{display}-remote"))
 }
+
+/// The display whose socket `path` is ([`socket`]'s name read back).
+pub fn display_of(path: &Path) -> Option<String> {
+    let name = path.file_name()?.to_str()?;
+    name.strip_prefix("olo-")?.strip_suffix("-remote").filter(|d| !d.is_empty()).map(str::to_owned)
+}
+
+/// The descriptor of the listening socket the login screen's app_server
+/// inherits from `olo-login` (through `olo-session`).
+pub const LISTEN_FD_ENV: &str = "OLO_REMOTE_DESKTOP_FD";
+/// Set by `olo-login` for a session begun from a login at the login
+/// screen over Remote Desktop: its first app_server starts dark and held,
+/// waiting for the service.
+pub const HELD_ENV: &str = "OLO_REMOTE_HELD";
 
 /// Who is connected, as the computer tells the person at it (the
 /// curtain on its own displays).
@@ -127,6 +155,11 @@ pub enum Input {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Said {
+    /// The login screen's first line on a connection, with a Wayland
+    /// connection to it beside it (SCM_RIGHTS): REMOTE-1 is captured over
+    /// that once `Entered`. A plain client of the login screen, made for
+    /// this connection alone, and closed with it.
+    Capture,
     /// REMOTE-1 is there at `size`, the session locked and the computer's
     /// own input held off: capture it now.
     Entered { size: Size },
@@ -229,6 +262,69 @@ impl Settings {
 /// its sound marker (`~/.local/state/olo/remote-desktop`).
 pub fn kept_dir() -> PathBuf {
     olo_xdg::state_dir().join("remote-desktop")
+}
+
+/// What NLA checks before sign-in, while the keyring is closed: the
+/// Remote Desktop password's NT hash, readable by the person alone
+/// (`kept_dir()/nla`). Only while “Allow connections before sign-in” is
+/// on.
+pub fn nla_path() -> PathBuf {
+    kept_dir().join("nla")
+}
+
+/// Send one line on `socket` with descriptor `pass` beside it
+/// (SCM_RIGHTS), all at once.
+pub fn send_with_fd(socket: impl AsFd, line: &[u8], pass: impl AsFd) -> io::Result<()> {
+    use rustix::net::{SendAncillaryBuffer, SendAncillaryMessage, SendFlags};
+    let pass = [pass.as_fd()];
+    let mut space = [MaybeUninit::uninit(); rustix::cmsg_space!(ScmRights(1))];
+    let mut ancillary = SendAncillaryBuffer::new(&mut space);
+    if !ancillary.push(SendAncillaryMessage::ScmRights(&pass)) {
+        return Err(io::Error::other("no room for the descriptor"));
+    }
+    let n = rustix::net::sendmsg(socket, &[IoSlice::new(line)], &mut ancillary, SendFlags::NOSIGNAL)?;
+    if n != line.len() {
+        return Err(io::Error::new(io::ErrorKind::WriteZero, "the line went in part"));
+    }
+    Ok(())
+}
+
+/// Read one line (up to `\n`, which is left off) from `socket`, a byte at
+/// a time so nothing after it is taken, and the descriptor that came with
+/// it, close-on-exec. For a peer that sends nothing more until it is
+/// answered. Blocks as the socket does (its read timeout is the hang
+/// guard).
+pub fn read_line_with_fd(socket: impl AsFd, most: usize) -> io::Result<(Vec<u8>, Option<OwnedFd>)> {
+    use rustix::net::{RecvAncillaryBuffer, RecvAncillaryMessage, RecvFlags};
+    let socket = socket.as_fd();
+    let mut line = Vec::new();
+    let mut passed: Option<OwnedFd> = None;
+    loop {
+        let mut byte = [0u8; 1];
+        let mut space = [MaybeUninit::uninit(); rustix::cmsg_space!(ScmRights(1))];
+        let mut ancillary = RecvAncillaryBuffer::new(&mut space);
+        let msg = rustix::net::recvmsg(socket, &mut [IoSliceMut::new(&mut byte)], &mut ancillary, RecvFlags::CMSG_CLOEXEC)?;
+        for part in ancillary.drain() {
+            if let RecvAncillaryMessage::ScmRights(fds) = part {
+                for fd in fds {
+                    // (One descriptor a line; any more are closed here.)
+                    if passed.is_none() {
+                        passed = Some(fd);
+                    }
+                }
+            }
+        }
+        if msg.bytes == 0 {
+            return Err(io::ErrorKind::UnexpectedEof.into());
+        }
+        if byte[0] == b'\n' {
+            return Ok((line, passed));
+        }
+        if line.len() >= most {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "a line too long"));
+        }
+        line.push(byte[0]);
+    }
 }
 
 /// What the service is doing, for Preferences, Deskbar and `olo
@@ -356,6 +452,9 @@ pub struct Connection {
     /// Why it was turned away, if it was.
     #[serde(default)]
     pub refused: Option<Refusal>,
+    /// It came before sign-in and ended at the login screen.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub did_not_sign_in: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -363,6 +462,9 @@ pub struct Connection {
 pub enum Refusal {
     /// Five wrong passwords: its address is refused for ten minutes.
     WrongPasswords,
+    /// It passed the Remote Desktop password before sign-in while someone
+    /// else was signed in at the computer.
+    SomeoneSignedIn,
 }
 
 impl Recent {

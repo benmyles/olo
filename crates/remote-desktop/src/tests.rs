@@ -2,8 +2,9 @@
 //! loopback addresses stand in for the networks, a certificate and a
 //! password made here for the keyring's, a stand-in for app_server's
 //! socket, and a Wayland display that isn't there. A real RDP client
-//! (IronRDP's) connects, as a device would. Nothing of the person's
-//! session is read or reached.
+//! (IronRDP's) connects, as a device would. Before sign-in, stand-ins for
+//! `olo-login` and the login screen's app_server too. Nothing of the
+//! person's session is read or reached.
 
 #[path = "../../../tools/dev/test_dir.rs"]
 mod test_dir;
@@ -16,7 +17,8 @@ use std::{
     time::Duration,
 };
 
-use olo_protocol::remote_desktop::{Ask, Network, Recent, Refusal, Said, Settings, Size, State, Status};
+use olo_greet::remote::{self as login, FromLogin};
+use olo_protocol::remote_desktop::{self as rd, Ask, Network, Recent, Refusal, Said, Settings, Size, State, Status};
 use tokio::{
     io::{AsyncBufReadExt as _, AsyncWriteExt as _, BufReader},
     net::{TcpStream, UnixListener},
@@ -25,7 +27,7 @@ use tokio::{
 
 use crate::{
     cert, secret,
-    service::{Keys, Service, Wake, World},
+    service::{Keys, Mode, Service, Wake, World},
 };
 
 /// Only ends a broken test.
@@ -53,56 +55,103 @@ struct Seen {
     closed: usize,
 }
 
+/// A test's certificate, made once for all its copies of the service.
+#[derive(Clone)]
+struct Identity {
+    tls: Arc<rustls::ServerConfig>,
+    public_key: Vec<u8>,
+    fingerprint: String,
+}
+
 struct Rig {
     dir: tempfile::TempDir,
     port: u16,
     ethernet: IpAddr,
     tailscale: IpAddr,
+    identity: Identity,
     wake: mpsc::UnboundedSender<Wake>,
+    state_tx: Arc<watch::Sender<State>>,
     state: watch::Receiver<State>,
     seen: Arc<Mutex<Seen>>,
     seen_changed: watch::Receiver<u64>,
+    /// What the service asked of the unit: started (true) or not (false).
+    units_tx: mpsc::UnboundedSender<bool>,
+    units: mpsc::UnboundedReceiver<bool>,
 }
 
 impl Rig {
-    /// The service with `settings`, its own app_server stand-in, on the
-    /// current LocalSet.
+    /// The session's copy of the service with `settings`, its own
+    /// app_server stand-in, on the current LocalSet.
     async fn start(test: u8, settings: &Settings) -> Rig {
+        Self::start_as(test, settings, Mode::Session).await
+    }
+
+    async fn start_as(test: u8, settings: &Settings, mode: Mode) -> Rig {
         let dir = test_dir::new("olo-rd-");
         let (ethernet, tailscale) = addresses(test);
         let port = free_port();
         settings.save_to(&dir.path().join("settings.json")).unwrap();
-        let identity = cert::load_or_make(&dir.path().join("kept")).unwrap();
-        let tls = identity.tls;
-        let public_key = identity.public_key;
-        let fingerprint = identity.fingerprint;
+        std::fs::create_dir(dir.path().join("run")).unwrap();
+        let made = cert::load_or_make(&dir.path().join("kept")).unwrap();
+        let identity = Identity { tls: made.tls, public_key: made.public_key, fingerprint: made.fingerprint };
         let (state_tx, state) = watch::channel(State::default());
+        let (seen, seen_changed) = app_server(&dir.path().join("app_server"));
+        let (units_tx, units) = mpsc::unbounded_channel();
+        let (wake, _) = mpsc::unbounded_channel();
+        let mut rig = Rig { dir, port, ethernet, tailscale, identity, wake, state_tx: Arc::new(state_tx), state, seen, seen_changed, units_tx, units };
+        rig.wake = rig.run(mode).0;
+        rig
+    }
+
+    /// Another copy of the service in the same world, on the current
+    /// LocalSet: where it is told what changed, and its end.
+    fn run(&self, mode: Mode) -> (mpsc::UnboundedSender<Wake>, tokio::task::JoinHandle<()>) {
+        let (wake, wake_rx) = mpsc::unbounded_channel();
+        let ended = tokio::task::spawn_local(Service::run(self.world(mode), wake_rx));
+        (wake, ended)
+    }
+
+    fn world(&self, mode: Mode) -> World {
+        let dir = self.dir.path();
+        let (ethernet, tailscale) = (self.ethernet, self.tailscale);
         let present = move |_: Option<(&str, &str)>| BTreeMap::from([(Network::Ethernet, vec![ethernet]), (Network::Tailscale, vec![tailscale])]);
-        let world = World {
-            settings: dir.path().join("settings.json"),
-            state: dir.path().join("state.json"),
-            recent: dir.path().join("recent.json"),
-            app_server: dir.path().join("app_server"),
+        let identity = self.identity.clone();
+        let (state_tx, units_tx) = (Arc::clone(&self.state_tx), self.units_tx.clone());
+        World {
+            mode,
+            settings: dir.join("settings.json"),
+            state: dir.join("state.json"),
+            recent: dir.join("recent.json"),
+            app_server: dir.join("app_server"),
             wayland: Some("olo-remote-desktop-test-no-display".into()),
-            port,
+            port: self.port,
             present: Box::new(present),
-            keys: Box::new(move || Ok(Keys { tls: Arc::clone(&tls), public_key: public_key.clone(), fingerprint: fingerprint.clone(), credential: secret::credential(PASSWORD) })),
+            keys: Box::new(move || Ok(Keys { tls: Arc::clone(&identity.tls), public_key: identity.public_key.clone(), fingerprint: identity.fingerprint.clone(), credential: secret::credential(PASSWORD) })),
             tailscale_name: Box::new(|| None),
             whois: Box::new(|_| None),
             keep_awake: Box::new(|| None),
             published: Box::new(move |s| {
                 state_tx.send_replace(s.clone());
             }),
-        };
-        let (seen, seen_changed) = app_server(&world.app_server);
-        let (wake, wake_rx) = mpsc::unbounded_channel();
-        tokio::task::spawn_local(Service::run(world, wake_rx));
-        Rig { dir, port, ethernet, tailscale, wake, state, seen, seen_changed }
+            runtime: dir.join("run"),
+            login: dir.join("login.sock"),
+            nla: dir.join("nla"),
+            enrolled: Box::new(|| Some(crate::service::user())),
+            unit: Box::new(move |on| {
+                let _ = units_tx.send(on);
+                Ok(())
+            }),
+        }
     }
 
     fn settings(&self, settings: &Settings) {
         settings.save_to(&self.dir.path().join("settings.json")).unwrap();
         self.wake.send(Wake::Settings).unwrap();
+    }
+
+    /// What the service asks of the unit next.
+    async fn unit(&mut self) -> bool {
+        tokio::time::timeout(HANG_GUARD, self.units.recv()).await.expect("hit the hang guard waiting for the unit to be asked").unwrap()
     }
 
     /// Wait until the state published satisfies `ok`.
@@ -135,38 +184,166 @@ fn app_server(path: &Path) -> (Arc<Mutex<Seen>>, watch::Receiver<u64>) {
     let changed_tx = Arc::new(changed_tx);
     let s = Arc::clone(&seen);
     tokio::task::spawn_local(async move {
+        // (Never closed by the test: it lives as long as the listener.)
+        let (_open, close) = watch::channel(false);
         while let Ok((stream, _)) = listener.accept().await {
-            s.lock().unwrap().connections += 1;
-            changed_tx.send_modify(|n| *n += 1);
-            let (s, changed_tx) = (Arc::clone(&s), Arc::clone(&changed_tx));
-            tokio::task::spawn_local(async move {
-                let (read, mut write) = stream.into_split();
-                let mut lines = BufReader::new(read).lines();
-                while let Ok(Some(line)) = lines.next_line().await {
-                    let ask: Ask = serde_json::from_str(&line).unwrap();
-                    let reply = match &ask {
-                        Ask::Enter { size, .. } => Some(Said::Entered { size: *size }),
-                        _ => None,
-                    };
-                    let leave = ask == Ask::Leave;
-                    s.lock().unwrap().asks.push(ask);
-                    changed_tx.send_modify(|n| *n += 1);
-                    if let Some(reply) = reply {
-                        let mut out = serde_json::to_vec(&reply).unwrap();
-                        out.push(b'\n');
-                        let _ = write.write_all(&out).await;
-                    }
-                    if leave {
-                        break;
-                    }
-                }
-                drop(write);
-                s.lock().unwrap().closed += 1;
-                changed_tx.send_modify(|n| *n += 1);
-            });
+            serve_remote(stream, Arc::clone(&s), Arc::clone(&changed_tx), close.clone());
         }
     });
     (seen, changed)
+}
+
+/// One connection to an app_server stand-in, until the service closes it
+/// or `close` turns true (that app_server went).
+fn serve_remote(stream: tokio::net::UnixStream, s: Arc<Mutex<Seen>>, changed_tx: Arc<watch::Sender<u64>>, mut close: watch::Receiver<bool>) {
+    s.lock().unwrap().connections += 1;
+    changed_tx.send_modify(|n| *n += 1);
+    tokio::task::spawn_local(async move {
+        let (read, mut write) = stream.into_split();
+        let mut lines = BufReader::new(read).lines();
+        loop {
+            let line = tokio::select! {
+                line = lines.next_line() => line,
+                _ = close.wait_for(|c| *c) => break,
+            };
+            let Ok(Some(line)) = line else { break };
+            let ask: Ask = serde_json::from_str(&line).unwrap();
+            let reply = match &ask {
+                Ask::Enter { size, .. } => Some(Said::Entered { size: *size }),
+                _ => None,
+            };
+            let leave = ask == Ask::Leave;
+            s.lock().unwrap().asks.push(ask);
+            changed_tx.send_modify(|n| *n += 1);
+            if let Some(reply) = reply {
+                let mut out = serde_json::to_vec(&reply).unwrap();
+                out.push(b'\n');
+                let _ = write.write_all(&out).await;
+            }
+            if leave {
+                break;
+            }
+        }
+        drop(write);
+        s.lock().unwrap().closed += 1;
+        changed_tx.send_modify(|n| *n += 1);
+    });
+}
+
+/// How the `olo-login` stand-in answers.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Answer {
+    /// With a connection to a stand-in for the login screen's app_server.
+    LoginScreen,
+    /// Someone else is signed in.
+    SomeoneSignedIn,
+}
+
+/// A stand-in for `olo-login` and the login screen's app_server: what
+/// each saw, and how the test speaks for `olo-login`.
+struct Login {
+    /// What the service asked for, and whether it closed its connection.
+    asked: Arc<Mutex<Vec<login::ToLogin>>>,
+    closed: watch::Receiver<bool>,
+    /// The login screen's app_server.
+    seen: Arc<Mutex<Seen>>,
+    seen_changed: watch::Receiver<u64>,
+    /// What `olo-login` says next; SignedIn closes its connection and
+    /// ends the login screen.
+    say: mpsc::UnboundedSender<FromLogin>,
+}
+
+impl Login {
+    fn start(path: &Path, answer: Answer) -> Login {
+        let listener = UnixListener::bind(path).unwrap();
+        let asked: Arc<Mutex<Vec<login::ToLogin>>> = Arc::default();
+        let (closed_tx, closed) = watch::channel(false);
+        let seen: Arc<Mutex<Seen>> = Arc::default();
+        let (changed_tx, seen_changed) = watch::channel(0u64);
+        let changed_tx = Arc::new(changed_tx);
+        let (say, mut said) = mpsc::unbounded_channel::<FromLogin>();
+        let (a, s) = (Arc::clone(&asked), Arc::clone(&seen));
+        tokio::task::spawn_local(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let stream = stream.into_std().unwrap();
+            stream.set_nonblocking(false).unwrap();
+            // The ask, and the answer with what goes beside it.
+            let (stream, greeter) = tokio::task::spawn_blocking(move || {
+                let (line, _) = rd::read_line_with_fd(&stream, login::MOST_LINE).unwrap();
+                a.lock().unwrap().push(serde_json::from_slice(&line).unwrap());
+                let greeter = match answer {
+                    Answer::SomeoneSignedIn => {
+                        std::io::Write::write_all(&mut &stream, &login::line(&FromLogin::Refused { why: login::Refusal::SomeoneSignedIn })).unwrap();
+                        None
+                    }
+                    Answer::LoginScreen => {
+                        // (Its Wayland connection closed at once: the
+                        // capture of it ends there.)
+                        let (service, greeter) = std::os::unix::net::UnixStream::pair().unwrap();
+                        let (wayland, _closed) = std::os::unix::net::UnixStream::pair().unwrap();
+                        rd::send_with_fd(
+                            &greeter,
+                            &serde_json::to_vec(&Said::Capture)
+                                .map(|mut l| {
+                                    l.push(b'\n');
+                                    l
+                                })
+                                .unwrap(),
+                            &wayland,
+                        )
+                        .unwrap();
+                        login::send_with_fd(std::os::fd::AsFd::as_fd(&stream), &login::line(&FromLogin::Attached), std::os::fd::AsFd::as_fd(&service)).unwrap();
+                        greeter.set_nonblocking(true).unwrap();
+                        Some(greeter)
+                    }
+                };
+                stream.set_nonblocking(true).unwrap();
+                (stream, greeter)
+            })
+            .await
+            .unwrap();
+            let (gone_tx, gone) = watch::channel(false);
+            if let Some(greeter) = greeter {
+                serve_remote(tokio::net::UnixStream::from_std(greeter).unwrap(), s, changed_tx, gone);
+            }
+            let mut stream = tokio::net::UnixStream::from_std(stream).unwrap();
+            let mut buf = [0u8; 64];
+            loop {
+                tokio::select! {
+                    word = said.recv() => {
+                        let Some(word) = word else { break };
+                        let signed_in = word == FromLogin::SignedIn;
+                        let _ = stream.write_all(&login::line(&word)).await;
+                        if signed_in {
+                            // olo-login closes, and the login screen goes.
+                            let _ = stream.shutdown().await;
+                            gone_tx.send_replace(true);
+                            break;
+                        }
+                    }
+                    read = tokio::io::AsyncReadExt::read(&mut stream, &mut buf) => {
+                        if !matches!(read, Ok(n) if n > 0) {
+                            closed_tx.send_replace(true);
+                            break;
+                        }
+                    }
+                }
+            }
+            // (Kept to the test's end, so a closed watch means nothing.)
+            std::mem::forget(closed_tx);
+            std::mem::forget(gone_tx);
+        });
+        Login { asked, closed, seen, seen_changed, say }
+    }
+
+    async fn seen(&mut self, what: &str, ok: impl Fn(&Seen) -> bool) {
+        let seen = Arc::clone(&self.seen);
+        tokio::time::timeout(HANG_GUARD, self.seen_changed.wait_for(|_| ok(&seen.lock().unwrap()))).await.unwrap_or_else(|_| panic!("hit the hang guard waiting for {what}")).unwrap();
+    }
+
+    async fn closed(&mut self) {
+        tokio::time::timeout(HANG_GUARD, self.closed.wait_for(|c| *c)).await.expect("hit the hang guard waiting for the service to close olo-login's connection").unwrap();
+    }
 }
 
 /// How the test client signs in.
@@ -285,6 +462,11 @@ fn on(networks: &[Network]) -> Settings {
     Settings { enabled: true, networks: Some(networks.to_vec()), sound: false, clipboard: false, keep_awake: false, ..Settings::default() }
 }
 
+/// On, and answering before sign-in (the person enrolled, in these tests).
+fn before(networks: &[Network]) -> Settings {
+    Settings { before_sign_in: true, ..on(networks) }
+}
+
 fn run(test: impl AsyncFnOnce()) {
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
     tokio::task::LocalSet::new().block_on(&runtime, test());
@@ -386,6 +568,126 @@ fn five_wrong_passwords_turn_the_address_away() {
         let refused = connect(addr, SignIn::Right).await.expect_err("signed in after five wrong passwords");
         assert!(refused.starts_with("negotiation"), "turned away later than it should be: {refused}");
         assert_eq!(rig.seen.lock().unwrap().connections, 0);
+    });
+}
+
+/// Before sign-in, a device that passed the password gets the login
+/// screen from `olo-login`, named as the curtain names it. When the person
+/// signs in there, the same connection goes on in the session that
+/// starts: its app_server is asked for REMOTE-1 for the same device at the
+/// same size, and Recent Connections keeps one connection, signed in.
+#[test]
+fn a_device_that_signs_in_at_the_login_screen_follows_into_the_session() {
+    run(async || {
+        let mut rig = Rig::start_as(10, &before(&[Network::Ethernet]), Mode::Unit).await;
+        let mut login = Login::start(&rig.dir.path().join("login.sock"), Answer::LoginScreen);
+        rig.state("listening", |s| s.status == Status::Listening).await;
+        let stream = connect_with(rig.at(rig.ethernet), SignIn::Right, async || {}).await.expect("the right password");
+        login.seen("the login screen asked for REMOTE-1", |s| !s.asks.is_empty()).await;
+        let Ask::Enter { device, size } = login.seen.lock().unwrap().asks[0].clone() else { panic!("not Enter first") };
+        assert_eq!((device.name.as_str(), device.network.as_str()), ("127.0.0.1", "Ethernet"));
+        let asked = login::ToLogin::LoginScreen { device: login::RemoteDevice { name: device.name.clone(), network: device.network.clone() } };
+        assert_eq!(login.asked.lock().unwrap().as_slice(), [asked]);
+
+        login.say.send(FromLogin::SignedIn).unwrap();
+        // The session signed in to offers its socket.
+        let (session, mut session_changed) = app_server(&rd::socket(&rig.dir.path().join("run"), "olo-rd-test-carried"));
+        let entered = session_changed.wait_for(|_| !session.lock().unwrap().asks.is_empty());
+        tokio::time::timeout(HANG_GUARD, entered).await.expect("hit the hang guard waiting for the session's Enter").unwrap();
+        assert_eq!(session.lock().unwrap().asks[0], Ask::Enter { device, size });
+        // (Its capture finds no display here: the connection ends.)
+        until_closed(stream).await;
+        rig.state("no device", |s| s.connected.is_none()).await;
+        let recent = rig.recent();
+        assert_eq!(recent.connections.len(), 1);
+        let c = &recent.connections[0];
+        assert!(c.ended.is_some() && !c.did_not_sign_in && c.refused.is_none(), "{c:?}");
+    });
+}
+
+/// Before sign-in, while someone else holds the seat (`olo-login` says
+/// so), a device that passed the password is turned away: no login
+/// screen, no session, and Recent Connections says why.
+#[test]
+fn a_device_is_turned_away_while_someone_else_is_signed_in() {
+    run(async || {
+        let mut rig = Rig::start_as(11, &before(&[Network::Ethernet]), Mode::Unit).await;
+        let login = Login::start(&rig.dir.path().join("login.sock"), Answer::SomeoneSignedIn);
+        rig.state("listening", |s| s.status == Status::Listening).await;
+        let stream = connect_with(rig.at(rig.ethernet), SignIn::Right, async || {}).await.expect("the right password");
+        until_closed(stream).await;
+        assert_eq!(login.asked.lock().unwrap().len(), 1);
+        assert_eq!(login.seen.lock().unwrap().connections, 0);
+        rig.state("no device", |s| s.connected.is_none()).await;
+        assert_eq!(rig.recent().connections.iter().map(|c| c.refused).collect::<Vec<_>>(), [Some(Refusal::SomeoneSignedIn)]);
+    });
+}
+
+/// Wrong passwords at the login screen count toward the limit as wrong
+/// Remote Desktop passwords do: the fifth ends the connection and turns
+/// its address away. The connection, which never signed in, says so, and
+/// `olo-login`'s connection is closed, so the login screen is everyone's
+/// again.
+#[test]
+fn wrong_passwords_at_the_login_screen_count_toward_the_limit() {
+    run(async || {
+        let mut rig = Rig::start_as(12, &before(&[Network::Ethernet]), Mode::Unit).await;
+        let mut login = Login::start(&rig.dir.path().join("login.sock"), Answer::LoginScreen);
+        rig.state("listening", |s| s.status == Status::Listening).await;
+        let addr = rig.at(rig.ethernet);
+        let stream = connect_with(addr, SignIn::Right, async || {}).await.expect("the right password");
+        login.seen("the login screen asked for REMOTE-1", |s| !s.asks.is_empty()).await;
+        for _ in 0..crate::limits::WRONG {
+            login.say.send(FromLogin::WrongPassword).unwrap();
+        }
+        until_closed(stream).await;
+        login.closed().await;
+        login.seen("the login screen let go", |s| s.closed == 1).await;
+        rig.state("no device", |s| s.connected.is_none()).await;
+        let recent = rig.recent();
+        assert!(recent.connections.iter().any(|c| c.refused == Some(Refusal::WrongPasswords)), "{recent:?}");
+        assert!(recent.connections.iter().any(|c| c.did_not_sign_in && c.ended.is_some()), "{recent:?}");
+        let refused = connect(addr, SignIn::Right).await.expect_err("signed in after five wrong passwords");
+        assert!(refused.starts_with("negotiation"), "turned away later than it should be: {refused}");
+    });
+}
+
+/// With “Allow connections before sign-in” ticked, the session's copy
+/// writes what NLA needs (the password's NT hash, the person's alone),
+/// stops listening and starts the unit, so the two never answer at once.
+/// Unticked, the unit removes that file, asks not to start again and
+/// ends, and the session's copy listens again.
+#[test]
+fn the_unit_serves_before_sign_in_and_hands_back() {
+    use std::os::unix::fs::PermissionsExt as _;
+    run(async || {
+        let mut rig = Rig::start(13, &on(&[Network::Ethernet])).await;
+        rig.state("listening", |s| s.status == Status::Listening).await;
+        let addr = rig.at(rig.ethernet);
+
+        rig.settings(&before(&[Network::Ethernet]));
+        assert!(rig.unit().await, "the unit wasn't started");
+        let nla = rig.dir.path().join("nla");
+        let text = std::fs::read_to_string(&nla).unwrap();
+        assert_eq!(text, *secret::credential(PASSWORD));
+        assert!(!text.contains(PASSWORD));
+        assert_eq!(std::fs::metadata(&nla).unwrap().permissions().mode() & 0o777, 0o600);
+        assert!(!answers(addr).await, "the session's copy still listens");
+
+        rig.state_tx.send_replace(State::default());
+        let (unit, unit_ended) = rig.run(Mode::Unit);
+        rig.state("the unit listening", |s| s.status == Status::Listening).await;
+        assert!(answers(addr).await);
+
+        rig.settings(&on(&[Network::Ethernet]));
+        unit.send(Wake::Settings).unwrap();
+        assert!(!rig.unit().await, "the unit wasn't told not to start again");
+        tokio::time::timeout(HANG_GUARD, unit_ended).await.expect("hit the hang guard waiting for the unit to end").unwrap();
+        assert!(!nla.exists(), "the password's file outlived the unit");
+        rig.state_tx.send_replace(State::default());
+        rig.wake.send(Wake::Unit).unwrap();
+        rig.state("the session's copy listening", |s| s.status == Status::Listening).await;
+        assert!(answers(addr).await);
     });
 }
 

@@ -109,3 +109,63 @@ fn only_the_service_takes_the_session_and_closing_gives_it_back_locked() {
     }
     assert!(locked(&server), "the computer's own display comes back locked");
 }
+
+/// A Wayland round trip on `stream`, in the wire format itself:
+/// wl_display.sync, then the callback's done. False: the connection
+/// closed first.
+fn round_trip(stream: &mut UnixStream) -> std::io::Result<bool> {
+    use std::io::Read;
+    // wl_display (1), sync (opcode 0, 12 bytes), its callback new id 2.
+    let sync: Vec<u8> = [1u32, 12 << 16, 2].iter().flat_map(|w| w.to_ne_bytes()).collect();
+    stream.write_all(&sync)?;
+    loop {
+        let mut head = [0u8; 8];
+        if let Err(e) = stream.read_exact(&mut head) {
+            return if e.kind() == std::io::ErrorKind::UnexpectedEof { Ok(false) } else { Err(e) };
+        }
+        let id = u32::from_ne_bytes(head[..4].try_into().unwrap());
+        let word = u32::from_ne_bytes(head[4..].try_into().unwrap());
+        let mut body = vec![0u8; (word >> 16) as usize - 8];
+        stream.read_exact(&mut body)?;
+        if id == 2 && word & 0xffff == 0 {
+            return Ok(true);
+        }
+    }
+}
+
+/// At the login screen app_server listens on the socket `olo-login`
+/// gave it (`OLO_REMOTE_DESKTOP_FD`) and hands the service a Wayland
+/// connection of the login screen's own to capture it with, as the
+/// first line's descriptor. That connection ends when the service's
+/// does, so nothing holds the login screen after the device has gone.
+#[test]
+fn the_login_screen_hands_the_service_a_capture_connection_that_ends_with_it() {
+    use std::os::{fd::AsRawFd, unix::net::UnixListener};
+    let dir = test_dir::with_limit("rdl.", 78);
+    let path = dir.path().join("remote-greeter.sock");
+    let listener = UnixListener::bind(&path).unwrap();
+    let fd = listener.as_raw_fd();
+    // (Inherited by the app_server started next, as olo-login's is.)
+    // SAFETY: a descriptor of ours.
+    unsafe { libc::fcntl(fd, libc::F_SETFD, 0) };
+    let me = std::env::current_exe().unwrap();
+    let server = Server::start_with(&[("OLO_GREETER", "1"), (rd::LISTEN_FD_ENV, &fd.to_string()), (PEER, me.to_str().unwrap())]);
+    drop(listener);
+
+    let control = UnixStream::connect(&path).unwrap();
+    control.set_read_timeout(Some(server.deadline.saturating_duration_since(Instant::now()))).unwrap();
+    let (line, capture) = rd::read_line_with_fd(&control, 4096).expect("hit the hang guard waiting for app_server");
+    assert_eq!(serde_json::from_slice::<Said>(&line).unwrap(), Said::Capture);
+    let mut capture = UnixStream::from(capture.expect("a connection with the line"));
+    capture.set_read_timeout(Some(server.deadline.saturating_duration_since(Instant::now()))).unwrap();
+    assert!(round_trip(&mut capture).expect("hit the hang guard on the capture connection"), "the capture connection isn't the login screen's Wayland");
+
+    drop(control);
+    // (What app_server still had to say, then the end.)
+    let mut rest = Vec::new();
+    match std::io::Read::read_to_end(&mut capture, &mut rest) {
+        Ok(_) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::ConnectionReset => {}
+        Err(e) => panic!("the capture connection outlived the service's (hit the hang guard): {e}"),
+    }
+}

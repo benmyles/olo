@@ -259,12 +259,13 @@ pub fn run() {
             block_signals();
             take_tmpdir();
             let resume = take_resume();
+            let remote = take_remote();
             take_runtime_dir(resume.is_some());
             take_socket(resume.as_ref().map(|r| r.display.as_str()));
             // The session runs the shell: above apps and background work
             // (olo_protocol::performance::tier; -5, the shell's).
             let _ = olo_system::priority::raise_self(-5);
-            Session::start(args, links, resume).run()
+            Session::start(args, links, resume, remote).run()
         }
     }
 }
@@ -449,6 +450,9 @@ struct Resume {
     /// nobody collected the control on the first attempt.
     #[serde(default)]
     private_launch: bool,
+    /// The login screen's listening socket for Remote Desktop.
+    #[serde(default)]
+    remote_fd: Option<RawFd>,
     #[serde(default)]
     proxy: Option<Proxy>,
     /// Then nudge the programs whose files were replaced (see `bridge`).
@@ -563,9 +567,44 @@ struct Session {
     greeter: bool,
     /// Where it is asked about its services (`services::Control`).
     control: Option<services::Control>,
+    /// The login screen's listening socket for Remote Desktop, handed to
+    /// each app_server it starts.
+    remote_listen: Option<RawFd>,
+    /// Its first app_server starts dark and held for a device that
+    /// signed in at the login screen.
+    remote_held: bool,
 }
 
 const RESUME_ENV: &str = "OLO_SESSION_RESUME";
+
+/// What `olo-login` gives a session for Remote Desktop (`olo_greet::remote`).
+#[derive(Default)]
+struct Remote {
+    /// The login screen's: the listening socket its app_server takes
+    /// devices' connections on, which only root can reach.
+    listen: Option<RawFd>,
+    /// A person's session begun from a login over Remote Desktop: its
+    /// first app_server starts dark and held for the device.
+    held: bool,
+}
+
+/// [`Remote`], taken out of the environment so nothing this starts sees
+/// it, and the socket kept from what it starts. Read once, at the start,
+/// before any thread.
+fn take_remote() -> Remote {
+    use olo_protocol::remote_desktop::{HELD_ENV, LISTEN_FD_ENV};
+    let listen = std::env::var(LISTEN_FD_ENV).ok().and_then(|v| v.parse::<RawFd>().ok()).filter(|fd| *fd > 2 && unsafe { libc::fcntl(*fd, libc::F_GETFD) } >= 0);
+    let held = std::env::var_os(HELD_ENV).is_some();
+    // SAFETY: single-threaded start-up.
+    unsafe {
+        std::env::remove_var(LISTEN_FD_ENV);
+        std::env::remove_var(HELD_ENV);
+    }
+    if let Some(fd) = listen {
+        set_cloexec(fd, true);
+    }
+    Remote { listen, held }
+}
 
 /// What a session that upgraded in place left this one to carry on
 /// (`RESUME_ENV`), taken out of the environment so nothing this starts
@@ -579,7 +618,7 @@ fn take_resume() -> Option<Resume> {
 }
 
 impl Session {
-    fn start(args: Vec<String>, links: passwords::Reader, resume: Option<Resume>) -> Session {
+    fn start(args: Vec<String>, links: passwords::Reader, resume: Option<Resume>, remote: Remote) -> Session {
         if let Some(r) = resume {
             log(format!("upgraded in place; resuming session on {}", r.display));
             return Session::resume(r, links);
@@ -588,6 +627,14 @@ impl Session {
         // The login screen's (olo-login's greeter session): the greeter
         // alone, as its own user, none of a person's services.
         let greeter = args.iter().any(|a| a == "--greeter");
+        // (Only the login screen takes devices' connections from olo-login.)
+        let remote_listen = remote.listen.filter(|fd| {
+            if !greeter {
+                // SAFETY: inherited, ours, and not wanted here.
+                unsafe { libc::close(*fd) };
+            }
+            greeter
+        });
         // An agent screen's: a session bus of its own (`own_bus`).
         let own_bus = args.iter().position(|a| a == "--own-bus").and_then(|i| args.get(i + 1)).cloned();
         let mut args = args;
@@ -652,6 +699,8 @@ impl Session {
             starting: (real_start && !greeter) || std::env::var_os("OLO_STARTUP_VEIL").is_some(),
             greeter,
             control: None,
+            remote_listen,
+            remote_held: remote.held && !greeter,
         };
         s.own_files();
         s.control = services::Control::bind(&olo_protocol::services::socket_path(&runtime_dir(), &s.display));
@@ -814,6 +863,8 @@ impl Session {
             starting: false,
             greeter,
             control,
+            remote_listen: r.remote_fd.filter(|_| greeter).inspect(|fd| set_cloexec(*fd, true)),
+            remote_held: false,
         };
         s.own_files();
         // (A session from before the mark says so from this upgrade on:
@@ -945,6 +996,15 @@ impl Session {
         }
         if let Some(fd) = fds.get(2) {
             env.push(("OLO_WAYLAND_PROXY_FD", fd.to_string().into()));
+        }
+        // The login screen's socket for Remote Desktop's devices, to each
+        // app_server; a remote login's hold, to the first.
+        if let Some(fd) = self.remote_listen {
+            env.push((olo_protocol::remote_desktop::LISTEN_FD_ENV, fd.to_string().into()));
+            fds.push(fd);
+        }
+        if std::mem::take(&mut self.remote_held) {
+            env.push((olo_protocol::remote_desktop::HELD_ENV, "1".into()));
         }
         // The first app_server of a session starting shows Olo's start-up
         // screen; one restarted, the upgrade's veil.
@@ -1707,6 +1767,7 @@ impl Session {
         }
         let services_fd = self.control.as_ref().filter(|_| services::supports(exe(), services::LISTENER)).map(services::Control::fd);
         fds.extend(services_fd);
+        fds.extend(self.remote_listen);
         let saved = services_fd.and_then(|_| self.control.as_ref()?.save(exe()));
         // The record file must stay open until exec, including on error.
         let (services_clients, _record) = saved.unzip();
@@ -1731,6 +1792,7 @@ impl Session {
             proxy,
             nudge,
             greeter: self.greeter,
+            remote_fd: self.remote_listen,
         };
         let Ok(state) = serde_json::to_string(&resume) else { return };
         for &fd in &fds {
@@ -2671,6 +2733,8 @@ mod service_restart_tests {
             starting: false,
             greeter: false,
             control: Some(services::Control::new(path("services"), socket("services"))),
+            remote_listen: None,
+            remote_held: false,
         }
     }
 

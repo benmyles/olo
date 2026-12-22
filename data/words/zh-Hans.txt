@@ -27976,6 +27976,12 @@ The login service isn't answering ({})
 its connection ended
 连接已断开
 
+Connected from {}
+已从 {} 连接
+
+Connected from {} over {}
+已通过 {1} 从 {0} 连接
+
 Can’t check passwords ({})
 无法验证密码（{}）
 

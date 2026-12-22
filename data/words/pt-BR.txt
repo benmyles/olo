@@ -28245,6 +28245,12 @@ Serviço de login sem resposta ({})
 its connection ended
 conexão encerrada
 
+Connected from {}
+Conectado de {}
+
+Connected from {} over {}
+Conectado de {} via {}
+
 Can’t check passwords ({})
 Não foi possível verificar a senha ({})
 

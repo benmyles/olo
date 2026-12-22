@@ -28245,6 +28245,12 @@ Il servizio di accesso non risponde ({})
 its connection ended
 connessione chiusa
 
+Connected from {}
+Connesso da {}
+
+Connected from {} over {}
+Connesso da {} tramite {}
+
 Can’t check passwords ({})
 Impossibile verificare la password ({})
 

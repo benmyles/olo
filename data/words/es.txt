@@ -28245,6 +28245,12 @@ El inicio de sesión no responde ({})
 its connection ended
 se cerró la conexión
 
+Connected from {}
+Conectado desde {}
+
+Connected from {} over {}
+Conectado desde {} a través de {}
+
 Can’t check passwords ({})
 No se puede verificar la contraseña ({})
 

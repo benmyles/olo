@@ -4,14 +4,15 @@
 //! volume and mute are never touched. Sound comes back to where it was
 //! on every way out: the connection's end, the service's, and a crash
 //! (the session runs `olo-remote-desktop --restore-sound` as it starts,
-//! and so does the service).
+//! and so does the service). The login screen sends no sound: it starts
+//! once the device is in the person's session.
 
 use std::{
     io::Write as _,
     path::PathBuf,
     sync::{
-        Arc,
-        atomic::{AtomicUsize, Ordering::SeqCst},
+        Arc, Mutex,
+        atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst},
         mpsc as std_mpsc,
     },
 };
@@ -75,7 +76,7 @@ impl ServerEventSender for Sound {
 
 impl SoundServerFactory for Sound {
     fn build_backend(&self) -> Box<dyn RdpsndServerHandler> {
-        Box::new(Handler { session: Arc::clone(&self.session), formats: formats(), playing: None, unconfirmed: Arc::default() })
+        Box::new(Handler { session: Arc::clone(&self.session), formats: formats(), playing: Arc::default(), waiting: None, unconfirmed: Arc::default() })
     }
 
     fn transport(&self) -> RdpsndTransport {
@@ -94,8 +95,17 @@ fn formats() -> Vec<AudioFormat> {
 struct Handler {
     session: Arc<Session>,
     formats: Vec<AudioFormat>,
-    playing: Option<Playing>,
+    playing: Arc<Mutex<Option<Playing>>>,
+    /// Waiting for the device to reach the person's session (the login
+    /// screen sends no sound), and what calls it off.
+    waiting: Option<(tokio::task::JoinHandle<()>, Arc<AtomicBool>)>,
     unconfirmed: Arc<AtomicUsize>,
+}
+
+impl Drop for Handler {
+    fn drop(&mut self) {
+        RdpsndServerHandler::stop(self);
+    }
 }
 
 impl std::fmt::Debug for Handler {
@@ -126,16 +136,44 @@ impl RdpsndServerHandler for Handler {
 
     fn start(&mut self, format: &NegotiatedFormat) -> Result<(), Box<dyn RdpsndError>> {
         // (The device asked for the sound to stay here, or for none.)
-        if *self.session.sound_at.lock().unwrap() != SoundAt::Device || self.playing.is_some() {
+        if *self.session.sound_at.lock().unwrap() != SoundAt::Device || self.playing.lock().unwrap().is_some() || self.waiting.is_some() {
             return Ok(());
         }
         let rate = format.format().n_samples_per_sec;
-        self.playing = Some(Playing::start(Arc::clone(&self.session), rate, Arc::clone(&self.unconfirmed)).map_err(|e| Box::new(Failed(e)) as Box<dyn RdpsndError>)?);
+        if self.session.desktop().is_some() {
+            *self.playing.lock().unwrap() = Some(Playing::start(Arc::clone(&self.session), rate, Arc::clone(&self.unconfirmed)).map_err(|e| Box::new(Failed(e)) as Box<dyn RdpsndError>)?);
+            return Ok(());
+        }
+        let (session, playing, unconfirmed) = (Arc::clone(&self.session), Arc::clone(&self.playing), Arc::clone(&self.unconfirmed));
+        let off = Arc::new(AtomicBool::new(false));
+        let called_off = Arc::clone(&off);
+        let task = tokio::spawn(async move {
+            if session.in_desktop().await.is_none() {
+                return;
+            }
+            let _ = tokio::task::spawn_blocking(move || {
+                let started = Playing::start(session, rate, unconfirmed);
+                // (Called off meanwhile: it stops here, on this thread.)
+                let mut slot = playing.lock().unwrap();
+                match started {
+                    Ok(p) if !called_off.load(SeqCst) => *slot = Some(p),
+                    Ok(_) => {}
+                    Err(e) => eprintln!("olo-remote-desktop: sound stays here: {e}"),
+                }
+            })
+            .await;
+        });
+        self.waiting = Some((task, off));
         Ok(())
     }
 
     fn stop(&mut self) {
-        self.playing = None;
+        if let Some((task, off)) = self.waiting.take() {
+            off.store(true, SeqCst);
+            task.abort();
+        }
+        let playing = self.playing.lock().unwrap().take();
+        drop(playing);
     }
 
     fn unconfirmed_waves_changed(&mut self, unconfirmed: usize) {

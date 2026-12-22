@@ -8952,6 +8952,39 @@ with `--revert-plymouth`.
   (`$XDG_STATE_HOME/olo/greeter.json`, in `/var/lib/olo-greeter`). It
   used to put the panel on the first display in a hash map's order,
   which changed from one start to the next (2026-12-15).
+* **Remote Desktop before sign-in** (#152; the service's side is in
+  "Remote Desktop's service"). Olo Doctor enrols the person who allows
+  it, with an administrator's password (`olo-doctor
+  --remote-desktop-before-sign-in`, `Step::EnrolRemoteDesktop`): their
+  name in `/etc/olo/remote-desktop-before-sign-in` (root's, mode 0644,
+  one person a computer; `--status` prints it), and lingering turned on
+  for them so their user unit starts with the computer. Lingering stays
+  on when the box is unticked, since other services of theirs may need
+  it. `olo-login` listens on `/run/olo-login/remote-desktop.sock` (mode
+  0666) and answers a request for the login screen only when the
+  caller's user is the enrolled person, its process runs in their
+  `olo-remote-desktop.service` (its cgroup), nobody is signed in, and
+  the greeter's session is up. Any other caller is answered and closed
+  as it connects, before a thread is spent on it, and at most four
+  connections are open at once. The answer is `attached` with a
+  descriptor beside it: a connection to the login screen's app_server.
+  `olo-login` makes that connection on
+  `/run/olo-login/remote-greeter.sock`, a socket it binds afresh for
+  each greeter session (umask 0177) and hands down as an inherited
+  descriptor (`OLO_REMOTE_DESKTOP_FD`: the worker, `olo-session`, which
+  keeps it across a re-exec, then app_server). The service never
+  connects to the login screen itself. Any login under way stops as a
+  device attaches, so a password typed at the computer a moment before
+  can't carry the device into that session. While a device is attached,
+  the greeter is told (`Event::Remote`) and shows a line under its
+  panel, “Connected from sam-macbook over Tailscale” (or the address
+  alone), and the user list holds the enrolled person alone. `olo-login`
+  refuses to begin a login for anyone else, whatever the greeter shows.
+  It tells the service of each wrong password (`wrong_password`; the
+  service counts them against the device's address) and of the sign-in
+  (`signed_in`), and that session starts with `OLO_REMOTE_HELD=1`, dark
+  and held for the device. `olo-login` passes sockets and counts only.
+  It never reads the Remote Desktop password or the service's files.
 * **Plymouth handed over as GDM does** (apps/login `plymouth.rs`,
   Plymouth's own protocol on its abstract socket): told to let go of the
   screen before the greeter's session takes it, then, once the greeter
@@ -9122,6 +9155,22 @@ computer: the firmware's own logo still comes first, before Linux.
 
 **Testing.** Never with the real PAM, the machine's seat or its boot:
 
+* `cargo test -p olo-login --test remote`
+  (`the_login_screen_goes_only_to_the_enrolled_persons_device`): the
+  daemon in `--test DIR` with `DIR/root/etc/olo/remote-desktop-before-sign-in`,
+  the test as the service (on `DIR/remote-desktop.sock`; in a test the
+  unit isn't checked) and as the login screen's app_server (listening on
+  `DIR/remote-greeter.sock`). Another person enrolled is refused; the
+  enrolled one gets the connection to the login screen, the greeter's
+  list shrinks to them and a login for anyone else is refused; a
+  password accepted just before the device came doesn't start a session
+  for it; a wrong password and the sign-in reach the service; the
+  session starts held;
+  and a second request after the sign-in is refused. To picture the
+  greeter's line, run the daemon and the greeter as below and play the
+  device the same way: listen on `DIR/remote-greeter.sock`, then send
+  `{"type":"login_screen","device":{"name":…,"network":…}}` on
+  `DIR/remote-desktop.sock` and keep the connection open.
 * `cargo test -p olo-login` (`a_login_from_start_to_finish`: the daemon
   with `--test DIR`, a greeter asking who and which sessions, a wrong
   password and the right one through a worker's PAM conversation on a
@@ -18421,11 +18470,26 @@ While a device is connected:
   same way, except that it is already signed in, so the device enters
   unlocked once.
 
+At the login screen (`olo-session --greeter`) app_server listens on
+the socket `olo-login` gave it instead (`OLO_REMOTE_DESKTOP_FD`, taken
+by `main` before any thread starts and kept only if it is a listening
+Unix socket) and accepts only root, which is `olo-login`. For each
+connection it makes the login screen a Wayland connection of its own,
+a socket pair whose server end is an ordinary client (`ours` false),
+and sends the other end as the first line's descriptor (`capture`).
+The service captures the login screen through it, as it captures
+`REMOTE-1` in a session, and app_server closes that client when the
+control connection closes or when sending it fails. The login screen
+has no lock to enter at: app_server says `locked` and writes no marker.
+
 The tests: `remote_desktop_tests.rs` drives the order through a socket
 pair on the test rig (windows moved and given back, the session locked,
 the computer's keys, a restart and a remote sign-in), and
 `tests/remote_desktop.rs` connects to a headless app_server's real
-socket, as a stranger and as the trusted program.
+socket, as a stranger and as the trusted program, and, as the login
+screen's (`OLO_GREETER`, with a listener the test hands down), checks
+the capture connection with a Wayland round trip and its end when the
+control connection closes.
 
 ## Remote Desktop's service (crates/remote-desktop, `olo-remote-desktop`)
 
@@ -18473,6 +18537,29 @@ recent connections and sound marker in its kept folder.
   speakers' volume or mute.
 - **Clipboard.** Text only, both ways, and only while the session is
   unlocked and Clipboard is on.
+- **Before sign-in.** With “Allow connections before sign-in” ticked
+  and the person enrolled (Doctor; see "Remote Desktop before sign-in"
+  under Olo's login screen), the service also runs as the user unit
+  `olo-remote-desktop.service` (`--before-sign-in`; `start_unit` writes
+  and enables it). The keyring is closed until sign-in, so the session's
+  copy writes the password's NT hash to `nla` in the kept folder (mode
+  0600) for the unit to read. Unticking removes the file and disables
+  the unit. One copy listens at a time: the session's copy stands by
+  while the unit's state file names a live process, and takes over once
+  the unit has quit. The unit quits once the box is unticked and no
+  device is connected, and the session's copy stands by only when no
+  device is connected to it. A device the unit signs in goes to the
+  person's running session if there is one (`live_socket`: a listening
+  `olo-*-remote` socket in `/proc/net/unix`). Otherwise the unit asks
+  `olo-login` for the login screen. If someone else is signed in, the
+  device is sent IronRDP's “server denied connection” and the refusal
+  is recorded. At the login screen the picture comes through the login
+  screen's capture connection, and sound and the clipboard wait for the
+  session. When the device signs in, the service waits up to
+  `CARRY_GUARD` (60 s) for the new session's app_server and carries the
+  same RDP connection over to it at the same size. Recent Connections
+  marks a device that left the login screen without signing in
+  (`did_not_sign_in`).
 
 `olo remote-desktop status [--json]`, `disconnect` and `off` (the `olo`
 script, only on the computer Olo runs on) run `olo-remote-desktop
@@ -18487,7 +18574,12 @@ IronRDP's own client signing in as a device would. They check that
 nothing listens while it is off or on a network that isn't ticked, that
 app_server is asked for nothing before the password passes (a wrong one,
 or a client without NLA), and that five wrong passwords turn an address
-away. `sound_comes_back_after_a_crash` is a live test, run in a private
+away. Before sign-in, with a stand-in for `olo-login` (`Login` in the
+tests): a device that signs in at the login screen follows into the
+session, one is turned away while someone else is signed in, wrong
+passwords at the login screen count toward the limit, and the unit
+serves while the box is ticked and hands back once it is unticked.
+`sound_comes_back_after_a_crash` is a live test, run in a private
 sound server (`tools/dev/pw-sandbox`).
 
 ## Each display on its own GPU (app_server udev.rs; Preferences ▸ Display ▸ Graphics)

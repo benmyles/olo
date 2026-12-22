@@ -8726,6 +8726,7 @@ dependencies = [
  "olo-chime",
  "olo-crash",
  "olo-fido",
+ "olo-greet",
  "olo-kit",
  "olo-kit-base",
  "olo-kmod",
@@ -9275,6 +9276,7 @@ dependencies = [
  "libc",
  "olo-crash",
  "olo-greet",
+ "olo-protocol",
  "olo-system",
  "serde_json",
 ]
@@ -9871,6 +9873,7 @@ dependencies = [
  "md4 0.10.2",
  "olo-capture",
  "olo-crash",
+ "olo-greet",
  "olo-kit-base",
  "olo-net",
  "olo-protocol",

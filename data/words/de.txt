@@ -28240,6 +28240,12 @@ Anmeldedienst antwortet nicht ({})
 its connection ended
 Verbindung beendet
 
+Connected from {}
+Verbunden von {}
+
+Connected from {} over {}
+Verbunden von {} über {}
+
 Can’t check passwords ({})
 Passwortprüfung nicht möglich ({})
 

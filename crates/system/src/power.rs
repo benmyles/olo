@@ -18,6 +18,13 @@ pub fn reboot() -> Result<()> {
     manager("Reboot")
 }
 
+/// Have account `uid`'s user manager start with the computer and stay
+/// when they log out (`loginctl enable-linger`), or not. Root's to ask:
+/// polkit isn't asked (`interactive` false).
+pub fn set_user_linger(uid: u32, on: bool) -> Result<()> {
+    bus::call::<_, ()>(bus::system()?, DEST, PATH, MANAGER, "SetUserLinger", &(uid, on, false))
+}
+
 pub fn power_off() -> Result<()> {
     manager("PowerOff")
 }

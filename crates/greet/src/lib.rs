@@ -16,8 +16,13 @@
 //!
 //! The worker and the daemon speak [`ToWorker`] and [`FromWorker`] over
 //! the worker's standard input and output.
+//!
+//! Before sign-in a device connected over Remote Desktop can use the
+//! login screen: the person's own service reaches it through the daemon
+//! ([`remote`]).
 
 pub mod pam;
+pub mod remote;
 pub mod sessions;
 pub mod users;
 
@@ -88,6 +93,12 @@ pub enum Event {
     /// Something went wrong outside the person's answers.
     Error {
         reason: String,
+    },
+    /// A device connected over Remote Desktop is at the login screen
+    /// (None: it has gone). While it is, [`Event::Users`] lists the
+    /// enrolled person alone.
+    Remote {
+        device: Option<remote::RemoteDevice>,
     },
 }
 

@@ -28771,6 +28771,12 @@ The login service isn't answering ({})
 its connection ended
 соединение закрыто
 
+Connected from {}
+Подключено с {}
+
+Connected from {} over {}
+Подключено с {} через {}
+
 Can’t check passwords ({})
 Не удалось проверить пароль ({})
 
