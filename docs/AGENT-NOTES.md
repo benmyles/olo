@@ -1015,6 +1015,25 @@ this reason. Keep the client's id in the object's data at bind
 (`SessionEndManager { client }` in `crates/app_server/src/session_end.rs`)
 and use that one in `destroyed`.
 
+### rustls 0.23.48 wants AES-128 in every QUIC provider (2026-12-22, #152)
+
+From rustls 0.23.48, `quic::ClientConnection::new` and
+`quic::ServerConnection::new` fail unless the config's provider has a
+QUIC-capable `TLS13_AES_128_GCM_SHA256`, the suite RFC 9001 uses for
+Initial packets ("a QUIC-compatible TLS13_AES_128_GCM_SHA256 is required
+for initial packets"). Passing the suite to quinn's `with_initial` no
+longer satisfies it, and quinn panics in `start_session` on the error.
+quinn 0.11 doesn't say which suite a connection negotiated (its
+`HandshakeData` has the ALPN and the server name alone), and no provider
+hook that rustls calls in a handshake can fail. So `olo_pqc::quic`
+wraps quinn's crypto session and reads the suite from the ServerHello.
+To make a server send a HelloRetryRequest in a test, give the client a
+`kx_selector` that selects no key share: listing X25519 first isn't
+enough, since rustls's default selector also sends a share for the
+first post-quantum group.
+Build a strict QUIC config with `olo_pqc::tls::strict_quic_provider()`
+and `olo_pqc::quic::server` or `client`, never with `strict_provider()`.
+
 ### Who sent a note, by its pidfd (2026-12-21, #162)
 
 The notifications service lets a note through Do Not Disturb only when

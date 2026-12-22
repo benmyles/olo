@@ -43554,6 +43554,22 @@ the world": quinn, rustls with aws-lc, rcgen).
   the channel ended, a link up of any kind keeps it no longer than the
   wait or the first deadline: an app's own link dialled again has no
   token-checked stream yet when it is up.
+- *Its cipher suites* (this link and Armada's QUIC bridge, `olo_pqc::quic`;
+  2026-12-22, #152). ML-KEM key exchange, and AES-256-GCM or
+  ChaCha20-Poly1305 for the traffic. QUIC protects its Initial packets
+  with AES-128-GCM (RFC 9001), and rustls 0.23.48 and later refuse a QUIC
+  connection whose provider lacks it, so `strict_quic_provider()` lists it
+  last. The configs `olo_pqc::quic::server` and `client` make, from a
+  rustls config built with that provider, keep AES-128 to the Initial
+  packets. The server picks the first suite in its own list that the
+  client offers. Each end ends a handshake before it completes when its
+  ServerHello, or a HelloRetryRequest before it, names another suite,
+  however the CRYPTO frames split the message
+  (`olo_quic_links_agree_on_a_256_bit_suite`,
+  `a_peer_offering_only_aes_128_is_refused`,
+  `a_retried_handshake_split_into_bytes_ends_on_aes_256`,
+  `an_olo_client_refuses_aes_128_in_split_and_retried_hellos`).
+  `strict_provider()` has no AES-128, and isn't for QUIC.
 - *What goes over it.* Every stream to the host's Rex server opened
   while it is up (`SshSessionPool::open_rex_channel`): each a QUIC
   stream that the helper joins to a `rex … dial-stdio` of its own (as
