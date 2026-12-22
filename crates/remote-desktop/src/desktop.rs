@@ -8,7 +8,14 @@
 //! `olo-login` passed: its first line hands over a Wayland connection of
 //! its own for the capture (`Said::Capture`), and there's no lock.
 
-use std::{path::Path, time::Duration};
+use std::{
+    path::Path,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering::SeqCst},
+    },
+    time::Duration,
+};
 
 use olo_protocol::remote_desktop::{self as rd, Ask, Device, Input, Said, Size};
 use tokio::{
@@ -25,6 +32,9 @@ const ENTER_GUARD: Duration = Duration::from_secs(30);
 pub struct Desktop {
     asks: mpsc::UnboundedSender<Ask>,
     locked: watch::Receiver<bool>,
+    /// app_server has said the session is unlocked, once: the device
+    /// passed the lock screen. True for good once it is.
+    passed: Arc<AtomicBool>,
     /// True once app_server has ended the session or gone.
     over: watch::Receiver<Option<Over>>,
 }
@@ -94,6 +104,8 @@ impl Desktop {
         let (asks, mut asked) = mpsc::unbounded_channel::<Ask>();
         // (Locked until app_server says otherwise: it locks on Enter.)
         let (locked_tx, locked) = watch::channel(true);
+        let passed = Arc::new(AtomicBool::new(false));
+        let passing = Arc::clone(&passed);
         let (over_tx, over) = watch::channel(None);
         tokio::spawn(async move {
             // Each message a line; input that queued up meanwhile goes as
@@ -127,6 +139,9 @@ impl Desktop {
                 match lines.next_line().await {
                     Ok(Some(line)) => match serde_json::from_str::<Said>(&line) {
                         Ok(Said::Locked { locked }) => {
+                            if !locked {
+                                passing.store(true, SeqCst);
+                            }
                             let _ = locked_tx.send(locked);
                         }
                         // (A new size reaches the capture by itself.)
@@ -139,7 +154,7 @@ impl Desktop {
             let _ = locked_tx.send(true);
             let _ = over_tx.send(Some(why));
         });
-        Ok((Desktop { asks, locked, over }, entered))
+        Ok((Desktop { asks, locked, passed, over }, entered))
     }
 
     /// The device's keys and pointer, in order.
@@ -157,6 +172,13 @@ impl Desktop {
     /// Whether the session is locked, as it changes.
     pub fn locked(&self) -> watch::Receiver<bool> {
         self.locked.clone()
+    }
+
+    /// Whether the device has passed the lock screen: true for good
+    /// once app_server has said the session is unlocked. Every line it
+    /// sent is in once [`Desktop::over`] is set.
+    pub fn passed(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.passed)
     }
 
     /// Whether app_server has ended the session, and why.

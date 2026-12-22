@@ -455,6 +455,14 @@ pub struct Connection {
     /// It came before sign-in and ended at the login screen.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub did_not_sign_in: bool,
+    /// Wrong passwords given without passing, on a row of their own
+    /// (“3 failed sign-ins”); the fifth makes the refusal's row instead.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub failed: u32,
+}
+
+fn is_zero(n: &u32) -> bool {
+    *n == 0
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -486,6 +494,44 @@ impl Recent {
     pub fn save_to(&self, path: &Path) -> std::io::Result<()> {
         save_json(path, self)
     }
+}
+
+/// When the person last came back to the computer: unlocked it with no
+/// device connected, or signed in (seconds since the epoch, in
+/// `kept_dir()/seen`). The lock screen's line and the notices tell of
+/// the connections and refusals since.
+pub fn seen_path() -> PathBuf {
+    kept_dir().join("seen")
+}
+
+/// The mark in `path` ([`seen_path`]), if there is one.
+pub fn seen_at(path: &Path) -> Option<u64> {
+    std::fs::read_to_string(path).ok()?.trim().parse().ok()
+}
+
+/// The person came back to the computer at `at`.
+pub fn mark_seen(path: &Path, at: u64) -> std::io::Result<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let tmp = path.with_extension("new");
+    std::fs::write(&tmp, at.to_string())?;
+    std::fs::rename(tmp, path)
+}
+
+/// Where the lock screen tells the service of each wrong password while
+/// a device is connected: one byte added for each, so none is lost
+/// however quickly they come (`$XDG_RUNTIME_DIR/olo-remote-desktop-wrong`).
+/// The service counts them against the device, as it counts its own.
+pub fn lock_wrong_path() -> PathBuf {
+    crate::runtime::dir().join("olo-remote-desktop-wrong")
+}
+
+/// Tell the service of a wrong password at the lock screen
+/// ([`lock_wrong_path`]).
+pub fn tell_wrong_at_lock(path: &Path) -> std::io::Result<()> {
+    use std::{io::Write as _, os::unix::fs::OpenOptionsExt as _};
+    std::fs::OpenOptions::new().append(true).create(true).mode(0o600).open(path)?.write_all(b".")
 }
 
 /// Written whole and then moved into place, so a reader never sees half.

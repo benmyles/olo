@@ -244,9 +244,11 @@ fn conduct(session: Arc<Session>, desktop: Desktop, pipeline: Pipeline, mut capt
     *session.resize.lock().unwrap() = Some(resize_tx);
     tokio::spawn(async move {
         let mut desktop = Some(desktop);
+        let mut passed = None;
         while let Some(d) = &desktop {
             let mut locked = d.locked();
             let mut over = d.over();
+            passed = Some(d.passed());
             let why = loop {
                 tokio::select! {
                     events = input_rx.recv() => match events {
@@ -264,6 +266,9 @@ fn conduct(session: Arc<Session>, desktop: Desktop, pipeline: Pipeline, mut capt
                         if changed.is_err() { break Stint::Stopped; }
                         let now = *locked.borrow_and_update();
                         session.locked.send_replace(now);
+                        if !now {
+                            session.passed.send_replace(true);
+                        }
                     }
                     why = over.wait_for(Option::is_some) => break if why.is_ok_and(|w| *w == Some(Over::Gone)) { Stint::Gone } else { Stint::Over },
                     // (A capture of the login screen that ended after the
@@ -301,6 +306,10 @@ fn conduct(session: Arc<Session>, desktop: Desktop, pipeline: Pipeline, mut capt
             drop(d);
             // app_server closes its end once it has given the computer back.
             let _ = tokio::time::timeout(Duration::from_secs(30), over.wait_for(Option::is_some)).await;
+        }
+        // (An unlock that came as the connection ended is in by now.)
+        if passed.is_some_and(|p| p.load(SeqCst)) {
+            session.passed.send_replace(true);
         }
         session.locked.send_replace(true);
         session.stop();

@@ -23,7 +23,6 @@ olo-greet = { path = "../greet" }
 serde.workspace = true
 serde_json.workspace = true
 libc = "0.2"
-getrandom = "0.4"
 # RDP, pinned exactly: 0.15.0 is new and breaks from one release to the next.
 ironrdp-server = { version = "=0.15.0", features = ["egfx"] }
 ironrdp-egfx = "=0.6.0"

@@ -13,7 +13,10 @@ use std::{
     collections::BTreeMap,
     net::{IpAddr, Ipv4Addr, SocketAddr},
     path::Path,
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering::SeqCst},
+    },
     time::Duration,
 };
 
@@ -26,7 +29,9 @@ use tokio::{
 };
 
 use crate::{
-    cert, secret,
+    cert,
+    notices::Told,
+    secret,
     service::{Keys, Mode, Service, Wake, World},
 };
 
@@ -53,6 +58,9 @@ struct Seen {
     asks: Vec<Ask>,
     /// Connections closed by the service.
     closed: usize,
+    /// It says the session is unlocked right after `Entered`, as if the
+    /// person had passed the lock screen.
+    unlocks: bool,
 }
 
 /// A test's certificate, made once for all its copies of the service.
@@ -77,6 +85,17 @@ struct Rig {
     /// What the service asked of the unit: started (true) or not (false).
     units_tx: mpsc::UnboundedSender<bool>,
     units: mpsc::UnboundedReceiver<bool>,
+    /// The Remote Desktop password in the keyring.
+    password: Arc<Mutex<String>>,
+    /// Whether the person is at the desktop, unlocked.
+    at_desktop: Arc<AtomicBool>,
+    /// The capture's display takes its connection and never answers, so
+    /// a device stays connected ([`silent_display`]).
+    holding: bool,
+    /// The notices shown, and how many.
+    told: Arc<Mutex<Vec<Told>>>,
+    told_tx: Arc<watch::Sender<usize>>,
+    told_count: watch::Receiver<usize>,
 }
 
 impl Rig {
@@ -86,7 +105,16 @@ impl Rig {
         Self::start_as(test, settings, Mode::Session).await
     }
 
+    /// The session's copy, with a display that keeps a device connected.
+    async fn start_holding(test: u8, settings: &Settings) -> Rig {
+        Self::start_with(test, settings, Mode::Session, true).await
+    }
+
     async fn start_as(test: u8, settings: &Settings, mode: Mode) -> Rig {
+        Self::start_with(test, settings, mode, false).await
+    }
+
+    async fn start_with(test: u8, settings: &Settings, mode: Mode, holding: bool) -> Rig {
         let dir = test_dir::new("olo-rd-");
         let (ethernet, tailscale) = addresses(test);
         let port = free_port();
@@ -98,7 +126,30 @@ impl Rig {
         let (seen, seen_changed) = app_server(&dir.path().join("app_server"));
         let (units_tx, units) = mpsc::unbounded_channel();
         let (wake, _) = mpsc::unbounded_channel();
-        let mut rig = Rig { dir, port, ethernet, tailscale, identity, wake, state_tx: Arc::new(state_tx), state, seen, seen_changed, units_tx, units };
+        let (told_tx, told_count) = watch::channel(0);
+        let mut rig = Rig {
+            dir,
+            port,
+            ethernet,
+            tailscale,
+            identity,
+            wake,
+            state_tx: Arc::new(state_tx),
+            state,
+            seen,
+            seen_changed,
+            units_tx,
+            units,
+            password: Arc::new(Mutex::new(PASSWORD.into())),
+            at_desktop: Arc::default(),
+            holding,
+            told: Arc::default(),
+            told_tx: Arc::new(told_tx),
+            told_count,
+        };
+        if holding {
+            silent_display(&rig.dir.path().join("display"));
+        }
         rig.wake = rig.run(mode).0;
         rig
     }
@@ -117,16 +168,20 @@ impl Rig {
         let present = move |_: Option<(&str, &str)>| BTreeMap::from([(Network::Ethernet, vec![ethernet]), (Network::Tailscale, vec![tailscale])]);
         let identity = self.identity.clone();
         let (state_tx, units_tx) = (Arc::clone(&self.state_tx), self.units_tx.clone());
+        let (password, at_desktop, told, told_tx) = (Arc::clone(&self.password), Arc::clone(&self.at_desktop), Arc::clone(&self.told), Arc::clone(&self.told_tx));
         World {
             mode,
             settings: dir.join("settings.json"),
             state: dir.join("state.json"),
             recent: dir.join("recent.json"),
             app_server: dir.join("app_server"),
-            wayland: Some("olo-remote-desktop-test-no-display".into()),
+            wayland: Some(if self.holding { dir.join("display").to_string_lossy().into_owned() } else { "olo-remote-desktop-test-no-display".into() }),
             port: self.port,
             present: Box::new(present),
-            keys: Box::new(move || Ok(Keys { tls: Arc::clone(&identity.tls), public_key: identity.public_key.clone(), fingerprint: identity.fingerprint.clone(), credential: secret::credential(PASSWORD) })),
+            keys: Box::new(move || {
+                let credential = secret::credential(&password.lock().unwrap());
+                Ok(Keys { tls: Arc::clone(&identity.tls), public_key: identity.public_key.clone(), fingerprint: identity.fingerprint.clone(), credential })
+            }),
             tailscale_name: Box::new(|| None),
             whois: Box::new(|_| None),
             keep_awake: Box::new(|| None),
@@ -141,7 +196,36 @@ impl Rig {
                 let _ = units_tx.send(on);
                 Ok(())
             }),
+            lock_wrong: dir.join("run/wrong"),
+            seen: dir.join("kept/seen"),
+            at_desktop: Box::new(move || at_desktop.load(SeqCst)),
+            notice: Box::new(move |t| {
+                told.lock().unwrap().push(t);
+                told_tx.send_modify(|n| *n += 1);
+            }),
         }
+    }
+
+    /// Send `wake`, and wait for the state the service publishes after it.
+    async fn after(&mut self, wake: Wake) -> State {
+        self.state.borrow_and_update();
+        self.wake.send(wake).unwrap();
+        tokio::time::timeout(HANG_GUARD, self.state.changed()).await.expect("hit the hang guard waiting for the state to be published").unwrap();
+        self.state.borrow().clone()
+    }
+
+    /// Wait until `n` notices have been shown, and say what they were.
+    async fn told(&mut self, n: usize) -> Vec<Told> {
+        tokio::time::timeout(HANG_GUARD, self.told_count.wait_for(|&c| c >= n)).await.unwrap_or_else(|_| panic!("hit the hang guard waiting for notice {n}")).unwrap();
+        self.told.lock().unwrap().clone()
+    }
+
+    /// The lock screen tells of `n` wrong passwords.
+    fn wrong_at_lock_screen(&self, n: usize) {
+        for _ in 0..n {
+            rd::tell_wrong_at_lock(&self.dir.path().join("run/wrong")).unwrap();
+        }
+        let _ = self.wake.send(Wake::WrongAtLockScreen);
     }
 
     fn settings(&self, settings: &Settings) {
@@ -173,6 +257,19 @@ impl Rig {
     fn at(&self, ip: IpAddr) -> SocketAddr {
         SocketAddr::new(ip, self.port)
     }
+}
+
+/// A Wayland display that takes the capture's connection and never
+/// answers: the capture waits, and the device stays connected. Its
+/// connections close as the test ends.
+fn silent_display(path: &Path) {
+    let listener = UnixListener::bind(path).unwrap();
+    tokio::task::spawn_local(async move {
+        let mut held = Vec::new();
+        while let Ok((stream, _)) = listener.accept().await {
+            held.push(stream);
+        }
+    });
 }
 
 /// A stand-in for app_server's Remote Desktop socket: answers Enter with
@@ -208,14 +305,17 @@ fn serve_remote(stream: tokio::net::UnixStream, s: Arc<Mutex<Seen>>, changed_tx:
             };
             let Ok(Some(line)) = line else { break };
             let ask: Ask = serde_json::from_str(&line).unwrap();
-            let reply = match &ask {
-                Ask::Enter { size, .. } => Some(Said::Entered { size: *size }),
-                _ => None,
+            let mut replies = match &ask {
+                Ask::Enter { size, .. } => vec![Said::Entered { size: *size }],
+                _ => Vec::new(),
             };
+            if !replies.is_empty() && s.lock().unwrap().unlocks {
+                replies.push(Said::Locked { locked: false });
+            }
             let leave = ask == Ask::Leave;
             s.lock().unwrap().asks.push(ask);
             changed_tx.send_modify(|n| *n += 1);
-            if let Some(reply) = reply {
+            for reply in replies {
                 let mut out = serde_json::to_vec(&reply).unwrap();
                 out.push(b'\n');
                 let _ = write.write_all(&out).await;
@@ -353,6 +453,8 @@ enum SignIn {
     Right,
     /// NLA, with a wrong one.
     Wrong,
+    /// NLA, with this password.
+    With(&'static str),
     /// TLS alone, no NLA: the password would be asked on the desktop.
     SkipNla,
 }
@@ -424,7 +526,11 @@ async fn connect(addr: SocketAddr, how: SignIn) -> Result<(), String> {
 /// the password), and handing back the connection.
 async fn connect_with(addr: SocketAddr, how: SignIn, between: impl AsyncFnOnce()) -> Result<tokio_rustls::client::TlsStream<TcpStream>, String> {
     use ironrdp_tokio::{TokioFramed, connect_begin, connect_finalize, mark_as_upgraded, reqwest::ReqwestNetworkClient};
-    let password = if how == SignIn::Wrong { "WRONG-WRONG-WRONG-WRONG" } else { PASSWORD };
+    let password = match how {
+        SignIn::Wrong => "WRONG-WRONG-WRONG-WRONG",
+        SignIn::With(password) => password,
+        SignIn::Right | SignIn::SkipNla => PASSWORD,
+    };
     let stream = TcpStream::connect(addr).await.map_err(|e| format!("connect: {e}"))?;
     let local = stream.local_addr().map_err(|e| e.to_string())?;
     let mut framed = TokioFramed::new(stream);
@@ -568,6 +674,109 @@ fn five_wrong_passwords_turn_the_address_away() {
         let refused = connect(addr, SignIn::Right).await.expect_err("signed in after five wrong passwords");
         assert!(refused.starts_with("negotiation"), "turned away later than it should be: {refused}");
         assert_eq!(rig.seen.lock().unwrap().connections, 0);
+        // One row: the refusal took the place of the wrong passwords' row.
+        let rows: Vec<_> = rig.recent().connections.iter().map(|c| (c.refused, c.failed)).collect();
+        assert_eq!(rows, [(Some(Refusal::WrongPasswords), 5)]);
+    });
+}
+
+/// New Password in Preferences stores a new password and saves the
+/// settings again: from then on devices sign in with the new one and the
+/// old one is refused, and a device connected meanwhile stays connected.
+#[test]
+fn a_new_password_replaces_the_old_one_and_the_device_stays() {
+    const NEW: &str = "XYZ23-45678-ABCDE-FGHJK";
+    run(async || {
+        let mut rig = Rig::start_holding(14, &on(&[Network::Ethernet])).await;
+        rig.state("listening", |s| s.status == Status::Listening).await;
+        let addr = rig.at(rig.ethernet);
+        let stream = connect_with(addr, SignIn::Right, async || {}).await.expect("the password");
+        rig.state("a device", |s| s.connected.is_some()).await;
+
+        *rig.password.lock().unwrap() = NEW.into();
+        on(&[Network::Ethernet]).save_to(&rig.dir.path().join("settings.json")).unwrap();
+        let state = rig.after(Wake::Settings).await;
+        assert!(state.connected.is_some(), "the device was let go");
+        assert!(connect(addr, SignIn::Right).await.is_err(), "the old password still signs in");
+        assert!(connect(addr, SignIn::With(NEW)).await.is_ok(), "the new password doesn't sign in");
+        drop(stream);
+    });
+}
+
+/// Wrong passwords at the lock screen, typed by the device connected,
+/// count toward the limit as its wrong Remote Desktop passwords do: the
+/// fifth ends its connection and turns its address away. Those told of
+/// before it connected don't count.
+#[test]
+fn wrong_passwords_at_the_lock_screen_count_toward_the_limit() {
+    run(async || {
+        let mut rig = Rig::start_holding(15, &on(&[Network::Ethernet])).await;
+        rig.state("listening", |s| s.status == Status::Listening).await;
+        rig.wrong_at_lock_screen(3);
+        let addr = rig.at(rig.ethernet);
+        let stream = connect_with(addr, SignIn::Right, async || {}).await.expect("the password");
+        rig.state("a device", |s| s.connected.is_some()).await;
+        rig.seen("REMOTE-1 asked for", |s| !s.asks.is_empty()).await;
+
+        rig.wrong_at_lock_screen(2);
+        // (Answered after the wrong passwords: they have been counted.)
+        rig.wake.send(Wake::Network).unwrap();
+        let dir = rig.dir.path().to_path_buf();
+        let two = move |_: &State| Recent::load_from(&dir.join("recent.json")).connections.iter().any(|c| c.failed == 2 && c.refused.is_none());
+        rig.state("two wrong passwords on their row", two).await;
+        assert!(rig.recent().connections.iter().all(|c| c.refused.is_none()), "turned away after two");
+
+        rig.wrong_at_lock_screen(3);
+        until_closed(stream).await;
+        let dir = rig.dir.path().to_path_buf();
+        rig.state("the refusal recorded", move |_| Recent::load_from(&dir.join("recent.json")).connections.iter().any(|c| c.refused == Some(Refusal::WrongPasswords))).await;
+        let refusal = rig.recent().connections.into_iter().find(|c| c.refused.is_some()).unwrap();
+        assert_eq!((refusal.from.as_str(), refusal.failed), ("127.0.0.1", 5));
+        let refused = connect(addr, SignIn::Right).await.expect_err("signed in after five wrong passwords");
+        assert!(refused.starts_with("negotiation"), "turned away later than it should be: {refused}");
+    });
+}
+
+/// The notices: one when a device passes the lock screen; and when the
+/// person comes back to the computer (the lock screen moves the mark),
+/// one for the sessions while they were away and one for each address
+/// turned away, each told once.
+#[test]
+fn the_person_is_told_of_connections_and_refusals_once() {
+    run(async || {
+        let mut rig = Rig::start(16, &on(&[Network::Ethernet])).await;
+        rig.state("listening", |s| s.status == Status::Listening).await;
+        // (The person was last here a minute ago.)
+        let seen = rig.dir.path().join("kept/seen");
+        rd::mark_seen(&seen, crate::service::now() - 60).unwrap();
+        rig.wake.send(Wake::Seen).unwrap();
+        rig.seen.lock().unwrap().unlocks = true;
+        let addr = rig.at(rig.ethernet);
+        let stream = connect_with(addr, SignIn::Right, async || {}).await.expect("the password");
+        let told = rig.told(1).await;
+        assert_eq!(told[0].title, "127.0.0.1 connected");
+        assert!(told[0].body.contains("over Ethernet") && !told[0].sticky, "{:?}", told[0]);
+        until_closed(stream).await;
+        rig.state("no device", |s| s.connected.is_none()).await;
+        for _ in 0..crate::limits::WRONG {
+            assert!(connect(addr, SignIn::Wrong).await.is_err());
+        }
+        let dir = rig.dir.path().to_path_buf();
+        rig.state("the refusal recorded", move |_| Recent::load_from(&dir.join("recent.json")).connections.iter().any(|c| c.refused.is_some())).await;
+        assert_eq!(rig.told.lock().unwrap().len(), 1, "told before the person came back");
+
+        rd::mark_seen(&seen, crate::service::now()).unwrap();
+        rig.wake.send(Wake::Seen).unwrap();
+        let told = rig.told(3).await;
+        let titles: Vec<_> = told[1..].iter().map(|t| t.title.as_str()).collect();
+        assert_eq!(titles, ["127.0.0.1 was connected", "5 failed sign-ins"]);
+        assert!(told[1..].iter().all(|t| t.sticky));
+        assert!(told[2].body.starts_with("From 127.0.0.1 at "), "{:?}", told[2]);
+
+        // The mark again, nothing new: nothing more is said.
+        rig.wake.send(Wake::Seen).unwrap();
+        rig.after(Wake::Network).await;
+        assert_eq!(rig.told.lock().unwrap().len(), 3);
     });
 }
 

@@ -18,6 +18,13 @@
 //! goes on the main display, or on the first that can be seen while the
 //! main one is dark (`olo_protocol::password_displays`); if its window
 //! goes (its display unplugged), the next display in that order has it.
+//!
+//! Remote Desktop (issue #152): while a device is connected, a line under
+//! the panel on its display (`REMOTE-1`) says where from, and the lock
+//! screen tells the service of each wrong password, which counts against
+//! the device. After a session, a line on the computer's own displays
+//! says when it was, until the person unlocks; unlocking with no device
+//! connected marks that they are back (the service's notices).
 
 use std::{
     cell::{Cell, RefCell},
@@ -30,7 +37,10 @@ use olo_kit::{
     style, theme,
     widgets::{StringView, TextControl, TextField, TextFieldEvent, text_field},
 };
-use olo_protocol::passwords_link::{Link, Message, Method};
+use olo_protocol::{
+    passwords_link::{Link, Message, Method},
+    remote_desktop as rd,
+};
 use olo_system::{auth, fingerprint};
 use zeroize::Zeroizing;
 
@@ -64,6 +74,9 @@ enum Msg {
     /// app_server says which displays are in the desktop now (one
     /// switched off, or on again, keeps its window but not the panel).
     Desktop(Vec<String>),
+    /// Remote Desktop's state, its recent connections or the mark of the
+    /// person's last return changed.
+    Remote,
 }
 
 /// A look at the camera at most this often (someone being there, again
@@ -102,6 +115,41 @@ struct Lock {
     /// tries them (`olo_protocol::password_displays`), as app_server last
     /// said (empty until it has: every window has the panel then).
     desktop: Vec<String>,
+    remote: Remote,
+}
+
+fn unix_now() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
+}
+
+/// Remote Desktop, as the lock screen tells of it.
+#[derive(Default)]
+struct Remote {
+    /// A device is connected: where from, for the line on its display.
+    connected: Option<String>,
+    /// When the last session was, for the line on the computer's own
+    /// displays: one that ended since the person was last here.
+    was: Option<String>,
+}
+
+impl Remote {
+    fn read() -> Remote {
+        let state = rd::State::load();
+        if let Some(c) = &state.connected {
+            let network = olo_kit::remote_desktop::network(&c.network);
+            return Remote { connected: Some(olo_kit::remote_desktop::connected_from(&c.name, &network)), was: None };
+        }
+        let seen = rd::seen_at(&rd::seen_path()).unwrap_or(0);
+        let recent = rd::Recent::load();
+        let last = recent.connections.iter().rev().find(|c| c.refused.is_none() && c.failed == 0 && c.ended.is_some_and(|e| e > seen));
+        let now = unix_now();
+        Remote { connected: None, was: last.map(|c| olo_kit::remote_desktop::was_connected(&c.from, c.at, c.ended.unwrap_or(c.at), now)) }
+    }
+
+    /// The line on the display named `output`.
+    fn line(&self, output: &str) -> Option<String> {
+        if output == rd::OUTPUT { self.connected.clone() } else { self.connected.is_none().then(|| self.was.clone()).flatten() }
+    }
 }
 
 fn clock_text() -> (String, String) {
@@ -179,6 +227,14 @@ impl Lock {
         self.finger_stop.stop();
         // (app_server has heard by the time this returns.)
         olo_kit::unlock_session();
+        // The person is back at the computer: the service tells them what
+        // came while they were away. (Not a device unlocking it.)
+        if self.remote.connected.is_none() && rd::Settings::load().enabled {
+            let now = unix_now();
+            if let Err(e) = rd::mark_seen(&rd::seen_path(), now) {
+                tracing::warn!("Remote Desktop's mark: {e}");
+            }
+        }
         if let Some(link) = self.passwords.take()
             && let Ok(Message::State(cycle, _)) = link.receive()
         {
@@ -232,6 +288,14 @@ impl Lock {
         match msg {
             Msg::Password(Ok(password)) => self.unlock(Verified::Password(password)),
             Msg::Password(Err(e)) => {
+                // A device's wrong password counts against it (the
+                // computer's own keys are held off while it's connected).
+                if self.remote.connected.is_some()
+                    && matches!(e, auth::AuthError::Denied(_) | auth::AuthError::Told(..))
+                    && let Err(e) = rd::tell_wrong_at_lock(&rd::lock_wrong_path())
+                {
+                    tracing::warn!("Remote Desktop's count of wrong passwords: {e}");
+                }
                 self.status = Status::Error(match e {
                     auth::AuthError::Denied(_) => olo_kit::tr!("Incorrect password").into(),
                     // (A module's error alone; its notices, a lockout's,
@@ -279,6 +343,7 @@ impl Lock {
             Msg::Activity => self.activity(),
             Msg::Displays => {}
             Msg::Desktop(names) => self.desktop = names,
+            Msg::Remote => self.remote = Remote::read(),
         }
         self.tell_screens();
     }
@@ -310,8 +375,9 @@ impl Lock {
         self.screens.retain(|(_, screen)| screen.is_open());
         let (note, error) = self.note();
         let checking = self.status == Status::Checking;
-        for (i, (_, screen)) in self.screens.iter().enumerate() {
-            screen.messenger().send(ScreenMsg::Shown(Shown { panel: self.has_panel(i), note: note.clone(), error, checking }));
+        for (i, (output, screen)) in self.screens.iter().enumerate() {
+            let line = self.remote.line(output);
+            screen.messenger().send(ScreenMsg::Shown(Shown { panel: self.has_panel(i), note: note.clone(), error, checking, line }));
         }
     }
 }
@@ -325,6 +391,8 @@ struct Shown {
     error: bool,
     /// A password is being checked: none can be entered.
     checking: bool,
+    /// Remote Desktop's line under the panel.
+    line: Option<String>,
 }
 
 enum ScreenMsg {
@@ -487,7 +555,9 @@ impl Screen {
         let p = theme::palette();
         let color = if error { style::c(p.failure) } else { style::disabled_text(&p) };
         let line = style::PLAIN_SIZE * style::LINE_HEIGHT;
-        let room = (f32::from(cx.viewport_size().height) - PANEL.1) / 2.0 - BELOW_CENTRE - inset;
+        let remote = self.shown.line.clone();
+        let below = if remote.is_some() { olo_kit::REMOTE_LINE_GAP + olo_kit::REMOTE_LINE_HEIGHT } else { 0.0 };
+        let room = (f32::from(cx.viewport_size().height) - PANEL.1) / 2.0 - BELOW_CENTRE - inset - below;
         let limit = 1 + (room.max(0.0) / line).floor() as usize;
         let layout = olo_kit::para::Para::plain(&note, style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL), color, PANEL.0 - 2.0 * inset, None);
         let rows = (layout.h / layout.lh).round().max(1.0) as usize;
@@ -506,15 +576,16 @@ impl Screen {
         let note = StringView::new(if note.is_empty() { " ".to_owned() } else { note }).wrap(true).centred(true).color(color);
         let note_top = inset + 64.0 + inset + m::CONTROL_HEIGHT + inset + 4.0 - line / 2.0;
         let note = div().absolute().left(px(inset)).right(px(inset)).top(px(note_top)).text_center().line_clamp(limit).child(note);
+        let panel = div().relative().left(px(dx)).w(px(PANEL.0)).h(px(PANEL.1 + more)).child(face).child(field).child(note).id("panel");
         // Centred, a little below the middle (grown downwards only: the
-        // date and time above it stay clear).
-        div()
-            .absolute()
-            .inset_0()
-            .flex()
-            .items_center()
-            .justify_center()
-            .child(div().relative().left(px(dx)).top(px(BELOW_CENTRE + more / 2.0)).w(px(PANEL.0)).h(px(PANEL.1 + more)).child(face).child(field).child(note).id("panel"))
+        // date and time above it stay clear), Remote Desktop's line under
+        // it (which doesn't shake).
+        let mut holder = div().relative().top(px(BELOW_CENTRE + more / 2.0)).w(px(PANEL.0)).h(px(PANEL.1 + more)).child(panel);
+        if let Some(text) = remote {
+            let top = PANEL.1 + more + olo_kit::REMOTE_LINE_GAP;
+            holder = holder.child(div().absolute().left(px(-PANEL.0 / 2.0)).w(px(PANEL.0 * 2.0)).top(px(top)).h(px(olo_kit::REMOTE_LINE_HEIGHT)).child(olo_kit::remote_line(text.into())));
+        }
+        div().absolute().inset_0().flex().items_center().justify_center().child(holder)
     }
 }
 
@@ -543,6 +614,7 @@ fn main() {
             unlocking: false,
             screens: Vec::new(),
             desktop: Vec::new(),
+            remote: Remote::read(),
         }));
         let l = lock.clone();
         olo_kit::message_handler(app, move |m, _| {
@@ -558,6 +630,11 @@ fn main() {
         // first and dark ones last.
         let proxy = olo_kit::proxy();
         olo_kit::watch_password_displays(move |names| proxy.send(Msg::Desktop(names)));
+        // Remote Desktop: a device connecting or going, a session ending.
+        let proxy = olo_kit::proxy();
+        let remote = olo_kit::watch::watch([rd::State::path(), rd::Recent::path(), rd::seen_path()], move |_| proxy.send(Msg::Remote));
+        // (For as long as the lock screen runs.)
+        std::mem::forget(remote);
         let events = lock.clone();
         let locked = olo_kit::lock_session(
             app,
@@ -601,7 +678,7 @@ fn a_long_refusal_keeps_the_retry_time_on_the_smallest_screen() {
             let nodes = lint.tree_after(
                 &options,
                 |cx| Screen::new("sam".into(), "Sam".into(), [0; 3], cx),
-                move |screen, cx| screen.message(ScreenMsg::Shown(Shown { panel: true, note: note.clone(), error: true, checking: false }), cx),
+                move |screen, cx| screen.message(ScreenMsg::Shown(Shown { panel: true, note: note.clone(), error: true, checking: false, line: None }), cx),
             );
             let label = nodes.iter().find(|n| n.name.as_deref().is_some_and(|s| s.starts_with("Incorrect password"))).unwrap();
             assert!(label.y + label.height < 800.0, "refusal ends at {}", label.y + label.height);
@@ -626,6 +703,7 @@ fn a_password_error_takes_precedence_over_the_reader_hint_until_typing() {
         unlocking: false,
         screens: Vec::new(),
         desktop: Vec::new(),
+        remote: Remote::default(),
     };
     lock.message(Msg::Finger(fingerprint::Event::Ready { swipe: true }));
     lock.message(Msg::Password(Err(auth::AuthError::Unavailable("EIO".into()))));

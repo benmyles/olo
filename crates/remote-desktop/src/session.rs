@@ -99,6 +99,9 @@ pub struct Session {
     /// Enter and once app_server has closed it, which the next device
     /// waits for.
     pub open: watch::Sender<bool>,
+    /// The device passed the lock screen or the login screen: true for
+    /// good once it has, so no one waiting misses it.
+    pub passed: watch::Sender<bool>,
 }
 
 impl Session {
@@ -122,6 +125,7 @@ impl Session {
             wake: Wake::new()?,
             gfx_ready: AtomicBool::new(false),
             open: watch::channel(false).0,
+            passed: watch::channel(false).0,
         }))
     }
 

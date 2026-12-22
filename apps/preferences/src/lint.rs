@@ -1261,6 +1261,10 @@ fn ui_lint_settings_index() {
                     || (panel == Panel::Rex && name == "All Hosts")
                     || (matches!(name.as_str(), "Close" | "Reset") && n.role == "Button")
                     || (panel == Panel::Deskbar && name == "Find a widget…")
+                    // (Remote Desktop's Disconnect, there only while a
+                    // device is connected, and a Wi-Fi network by its own
+                    // name, the made-up one's.)
+                    || (panel == Panel::RemoteDesktop && (name == "Disconnect" || name.starts_with("Wi-Fi “")))
                     || this_machines(&name)
                 {
                     continue;

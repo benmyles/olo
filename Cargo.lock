@@ -9712,6 +9712,7 @@ dependencies = [
  "olo-fastmail",
  "olo-fido",
  "olo-google",
+ "olo-greet",
  "olo-keychain",
  "olo-kit",
  "olo-mail",
@@ -9856,7 +9857,6 @@ name = "olo-remote-desktop"
 version = "0.1.0"
 dependencies = [
  "async-trait",
- "getrandom 0.4.3",
  "ironrdp-cliprdr",
  "ironrdp-connector",
  "ironrdp-core",

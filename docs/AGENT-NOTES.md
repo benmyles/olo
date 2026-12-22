@@ -1396,6 +1396,15 @@ finds its daemon by `OLO_ARMADA_SOCK` (else `~/.local/state/olo-armada`)
 and reads `XDG_RUNTIME_DIR` only in a remote host's setup scripts
 (2026-12-10, jobs-view).
 
+Every session of one tsession shares that runtime folder (with
+`TSESSION_DIR` set, `$TSESSION_DIR/run`), so a service's state file
+there (`olo-remote-desktop.json`, `olo-real-session`) is read by every
+session's programs. Remote Desktop's service, run in one test desktop,
+wrote this computer's own Tailscale name and Wi-Fi over the fake state
+another desktop's Preferences was showing (2026-12-22, #152). Fake a
+service's files where no copy of that service runs, or give the faking
+session a `TSESSION_DIR` of its own.
+
 ### A session's name used before brings back its apps' settings (2026-12-09)
 
 `tsession stop` keeps the session's folder (its logs and `config/`, the

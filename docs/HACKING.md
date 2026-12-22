@@ -2649,6 +2649,12 @@ the Book: a worker with progress, a child view, a drawing, a menu.)
   `olo_kit::watch_password_displays` hears app_server's displays in
   `olo_protocol::password_displays`' order (the main display first,
   dark ones last), now and on every change, on a thread of its own.
+* Remote Desktop's line under the lock and login screens' panel:
+  `olo_kit::remote_line(text)`, `REMOTE_LINE_GAP` below the panel, its
+  monitor `olo_kit::monitor_mark` (Preferences' panel of a device
+  connected draws it at 32 points). The words several programs say
+  (a network's name, “Connected from …”, when a session was) are
+  `olo_kit::remote_desktop`'s.
 * A window opened from another (`open_window_here`) that takes a
   parent (floating, a dialog: an alert)
   has **the window it was opened from** for its parent
@@ -18560,6 +18566,45 @@ recent connections and sound marker in its kept folder.
   same RDP connection over to it at the same size. Recent Connections
   marks a device that left the login screen without signing in
   (`did_not_sign_in`).
+- **The panel.** Preferences ▸ Remote Desktop
+  (apps/preferences/src/remote_desktop.rs) writes the settings and
+  follows the state, Recent Connections and the certificate with
+  inotify. The fingerprint it shows is the SHA-256 of the certificate's
+  DER, as the service gives it. Recent Connections keeps an address's
+  wrong passwords as one row (“3 failed sign-ins”) until the fifth
+  turns that row into the refusal. The panel reads the password from
+  the keyring only on its worker thread, to show it or to copy it (as a
+  secret, taken off the clipboard after Passwords' time), and forgets it
+  when its window closes. On an Agent Screen the service doesn't run,
+  and nothing in the panel can be used. New Password… makes a new
+  password in the keyring (`olo_system::remote_desktop::renew`) and
+  saves the settings again, so the service reads its keys again. A
+  device connected keeps its connection, the old keys stay if the new
+  ones can't be read, and `nla` is written again for the unit.
+- **Deskbar.** While a device is connected (the state's `connected`,
+  read in the real session only), the tray shows the monitor with the
+  red dot that marks a program controlling the computer. Its menu has
+  Disconnect (`olo-remote-desktop --disconnect`) and the panel.
+- **Notices.** The service posts “sam-macbook connected” once the
+  device has passed the lock screen (the desktop's `Locked { locked:
+  false }`: `Session::passed`). At the next unlock at the computer it
+  posts what happened since: one session, several in one notice, and
+  each address turned away after five wrong passwords (notices.rs).
+  That unlock is told by a mark, `seen` in the kept folder, holding the
+  time of the last unlock at the computer. olo-lock writes it when it
+  unlocks with no device connected while Remote Desktop is on, and the
+  service writes it at start when the person is at the computer. With
+  no mark yet there is nothing to tell, so the first one only sets the
+  time.
+- **The lock screen.** While a device is connected, olo-lock appends a
+  byte to `$XDG_RUNTIME_DIR/olo-remote-desktop-wrong` for each wrong
+  password. The service counts what the file grew by against the
+  device's address, like any other wrong password, and the fifth ends
+  the connection. olo-lock shows a line under its panel
+  (`olo_kit::remote_line`, the login screen's too): on `REMOTE-1`
+  “Connected from sam-macbook over Tailscale”, and on the computer's own
+  displays after a session, until the next unlock, “sam-macbook was
+  connected from 14:02 to 14:47”.
 
 `olo remote-desktop status [--json]`, `disconnect` and `off` (the `olo`
 script, only on the computer Olo runs on) run `olo-remote-desktop
@@ -18578,7 +18623,11 @@ away. Before sign-in, with a stand-in for `olo-login` (`Login` in the
 tests): a device that signs in at the login screen follows into the
 session, one is turned away while someone else is signed in, wrong
 passwords at the login screen count toward the limit, and the unit
-serves while the box is ticked and hands back once it is unticked.
+serves while the box is ticked and hands back once it is unticked. A new
+password signs the next device in while the old one is refused and the
+device connected stays; wrong passwords at the lock screen count toward
+the limit; and the person is told of each connection and refusal once,
+at the next unlock after it.
 `sound_comes_back_after_a_crash` is a live test, run in a private
 sound server (`tools/dev/pw-sandbox`).
 

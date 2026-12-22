@@ -110,12 +110,4 @@ pub fn present(wifi: Option<(&str, &str)>) -> BTreeMap<Network, Vec<IpAddr>> {
     out
 }
 
-/// A network's name as Listen On shows it, in the person's language.
-pub fn label(network: &Network) -> String {
-    use olo_kit_base::words::{fill, tr};
-    match network {
-        Network::Tailscale => "Tailscale".into(),
-        Network::Wifi { ssid } => fill(tr("Wi-Fi “{}”"), &[ssid]),
-        Network::Ethernet => tr("Ethernet").into(),
-    }
-}
+pub use olo_kit_base::remote_desktop::network as label;

@@ -22,6 +22,7 @@ mod display;
 mod input;
 mod limits;
 mod net;
+mod notices;
 mod secret;
 mod server;
 mod service;
@@ -107,6 +108,8 @@ fn status(json: bool) -> Result<(), String> {
         let what = match (&c.refused, c.ended) {
             (Some(Refusal::WrongPasswords), _) => "refused after five wrong passwords".to_owned(),
             (Some(Refusal::SomeoneSignedIn), _) => "refused: someone else is signed in".to_owned(),
+            (None, _) if c.failed == 1 => "1 wrong password".to_owned(),
+            (None, _) if c.failed > 1 => format!("{} wrong passwords", c.failed),
             (None, Some(ended)) if c.did_not_sign_in => format!("did not sign in, ended {}", when(ended)),
             (None, Some(ended)) => format!("ended {}", when(ended)),
             (None, None) if state.connected.as_ref().is_some_and(|d| d.since == c.at && d.address == c.address) => "connected now".to_owned(),
@@ -184,20 +187,22 @@ fn run(mode: Mode) -> ExitCode {
 }
 
 /// What wakes the service from outside: its settings and the keyring's
-/// lock (files), addresses and links (the kernel), the Wi-Fi network
-/// joined (NetworkManager). The unit also follows its password's file;
-/// the session's copy, the state file (the unit's, while it serves).
+/// lock (files), the lock screen's wrong passwords and the person's
+/// coming back (files), addresses and links (the kernel), the Wi-Fi
+/// network joined (NetworkManager). The unit also follows its password's
+/// file; the session's copy, the state file (the unit's, while it
+/// serves).
 fn watch(wake: &mpsc::UnboundedSender<Wake>, mode: Mode) {
+    use olo_protocol::remote_desktop as rd;
     let settings = Settings::path();
     let keyring = olo_xdg::runtime_dir().join("olo-secrets.json");
-    let nla = olo_protocol::remote_desktop::nla_path();
     let state = State::path();
-    let mut watched = vec![settings.clone(), keyring.clone()];
-    match mode {
-        Mode::Unit => watched.push(nla),
-        Mode::Session => watched.push(state.clone()),
+    let (lock_wrong, seen) = (rd::lock_wrong_path(), rd::seen_path());
+    let mut watched = vec![settings, keyring];
+    if mode == Mode::Unit {
+        watched.push(rd::nla_path());
     }
-    let mut dirs: Vec<_> = watched.iter().filter_map(|p| p.parent()).map(|d| d.to_path_buf()).collect();
+    let mut dirs: Vec<_> = watched.iter().chain([&state, &lock_wrong, &seen]).filter_map(|p| p.parent()).map(|d| d.to_path_buf()).collect();
     dirs.sort();
     dirs.dedup();
     let tx = wake.clone();
@@ -205,7 +210,13 @@ fn watch(wake: &mpsc::UnboundedSender<Wake>, mode: Mode) {
         if changed.contains(&state) && mode == Mode::Session {
             let _ = tx.send(Wake::Unit);
         }
-        if changed.iter().any(|p| watched.contains(p) && *p != state) {
+        if changed.contains(&lock_wrong) {
+            let _ = tx.send(Wake::WrongAtLockScreen);
+        }
+        if changed.contains(&seen) {
+            let _ = tx.send(Wake::Seen);
+        }
+        if changed.iter().any(|p| watched.contains(p)) {
             let _ = tx.send(Wake::Settings);
         }
     }) {

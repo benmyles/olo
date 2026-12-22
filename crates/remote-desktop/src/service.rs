@@ -38,7 +38,9 @@ use zeroize::Zeroizing;
 use crate::{
     cert,
     limits::Limits,
-    net, secret, server,
+    net,
+    notices::{self, Told},
+    secret, server,
     session::{Attach, Place, Session},
     tailscale,
 };
@@ -69,6 +71,11 @@ pub enum Wake {
     /// The state file changed: the unit started or stopped serving (the
     /// session's copy alone heeds it, while it stands by).
     Unit,
+    /// The lock screen told of a wrong password
+    /// (`rd::lock_wrong_path` grew).
+    WrongAtLockScreen,
+    /// The person came back to the computer (`rd::seen_path` changed).
+    Seen,
     /// The service is asked to end (SIGTERM, SIGINT).
     Stop,
 }
@@ -200,6 +207,16 @@ pub struct World {
     /// The unit started and set to start with the computer (true), or set
     /// not to (false).
     pub unit: Box<dyn Fn(bool) -> Result<(), String> + Send + Sync>,
+    /// Where the lock screen tells of wrong passwords
+    /// (`rd::lock_wrong_path`).
+    pub lock_wrong: PathBuf,
+    /// When the person last came back to the computer (`rd::seen_path`).
+    pub seen: PathBuf,
+    /// Whether the person is at the computer's desktop now, unlocked
+    /// (app_server says).
+    pub at_desktop: Box<dyn Fn() -> bool + Send + Sync>,
+    /// Show a notice.
+    pub notice: Box<dyn Fn(Told) + Send + Sync>,
 }
 
 impl World {
@@ -244,8 +261,32 @@ impl World {
             nla: rd::nla_path(),
             enrolled: Box::new(|| login::enrolled(Path::new("/"), true)),
             unit: Box::new(|on| if on { start_unit() } else { olo_system::systemd::user_disable(rd::UNIT).map_err(|e| e.to_string()) }),
+            lock_wrong: rd::lock_wrong_path(),
+            seen: rd::seen_path(),
+            at_desktop: Box::new(|| {
+                let Ok(mut c) = olo_protocol::Client::connect() else { return false };
+                matches!(c.request(&olo_protocol::Request::PowerStatus), Ok(olo_protocol::Reply::Power { status }) if !status.locked)
+            }),
+            notice: Box::new(show_notice),
         }
     }
+}
+
+/// A notice, as Remote Desktop's: its monitor, and a click that opens
+/// its panel.
+fn show_notice(told: Told) {
+    use olo_kit_base::notify::{Note, NoteEvent, Notifier};
+    static NOTES: std::sync::OnceLock<Notifier> = std::sync::OnceLock::new();
+    let notes = NOTES.get_or_init(|| {
+        Notifier::with_events("Remote Desktop", "olo-preferences", |e| {
+            if let NoteEvent::Action { key, .. } = e
+                && key == "default"
+            {
+                let _ = olo_xdg::spawn_detached("olo-preferences remote-desktop");
+            }
+        })
+    });
+    notes.show(None, Note::new(told.title).body(told.body).icon("remote-desktop").shows(["remote-desktop"]).sticky(told.sticky));
 }
 
 /// The unit's file (in the person's systemd folder, naming this
@@ -424,7 +465,7 @@ fn unit_serving(state: &Path) -> bool {
     i32::try_from(s.pid).is_ok_and(|pid| pid > 0 && unsafe { libc::kill(pid, 0) } == 0)
 }
 
-fn now() -> u64 {
+pub fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
@@ -490,6 +531,11 @@ pub struct Service {
     standing_by: bool,
     /// The unit, once it is to end.
     quit: bool,
+    /// How much the lock screen had told of wrong passwords when last
+    /// looked at (`World::lock_wrong`'s length).
+    lock_wrong: u64,
+    /// When the person last came back to the computer, as last read.
+    seen: Option<u64>,
 }
 
 impl Service {
@@ -514,18 +560,32 @@ impl Service {
             world: Arc::new(world),
             standing_by: false,
             quit: false,
+            lock_wrong: 0,
+            seen: None,
         };
+        s.lock_wrong = file_len(&s.world.lock_wrong);
+        s.seen = rd::seen_at(&s.world.seen);
         s.apply().await;
+        // (The person signed in, or the service started again in their
+        // session.)
+        if s.world.mode == Mode::Session {
+            s.back_at_the_computer().await;
+        }
         while !s.quit {
             tokio::select! {
                 w = wake.recv() => match w {
                     Some(Wake::Stop) | None => break,
                     Some(Wake::Settings) => {
                         s.settings = Settings::load_from(&s.world.settings);
-                        // (The unit reads its password's file again: it may
-                        // be new.)
-                        if !s.settings.enabled || s.world.mode == Mode::Unit {
-                            s.keys = None;
+                        match s.world.mode {
+                            // (The unit reads its password's file again: it
+                            // may be new.)
+                            Mode::Unit => s.keys = None,
+                            Mode::Session if !s.settings.enabled => s.keys = None,
+                            // (Preferences saves the settings again with a
+                            // new password.)
+                            Mode::Session if s.keys.is_some() => s.keys_again().await,
+                            Mode::Session => {}
                         }
                         s.apply().await;
                     }
@@ -538,6 +598,10 @@ impl Service {
                         s.apply().await;
                     }
                     Some(Wake::Disconnect) => s.disconnect(),
+                    Some(Wake::WrongAtLockScreen) => s.wrong_at_lock_screen(),
+                    Some(Wake::Seen) => if s.world.mode == Mode::Session {
+                        s.seen_again();
+                    },
                 },
                 Some(d) = done.recv() => s.done(d).await,
             }
@@ -617,6 +681,77 @@ impl Service {
         }
     }
 
+    /// The keys read again, after Preferences made a new password: the
+    /// old ones kept if they can't be (the keyring locked since), and the
+    /// unit's copy of the password written again while it serves.
+    async fn keys_again(&mut self) {
+        let world = Arc::clone(&self.world);
+        let Ok(Ok(keys)) = tokio::task::spawn_blocking(move || (world.keys)()).await else { return };
+        let new = self.keys.as_ref().is_none_or(|k| *k.credential != *keys.credential);
+        if new
+            && self.standing_by
+            && let Err(e) = write_nla(&self.world.nla, &keys.credential)
+        {
+            eprintln!("olo-remote-desktop: the password for before sign-in can't be written: {e}");
+        }
+        self.keys = Some(keys);
+    }
+
+    /// The session's copy, as it starts: if the person is at their
+    /// desktop now, they are back at the computer. What came while they
+    /// were away is said, and the mark moves to now.
+    async fn back_at_the_computer(&mut self) {
+        if self.current.is_some() || State::load_from(&self.world.state).connected.is_some() {
+            return;
+        }
+        let world = Arc::clone(&self.world);
+        if !tokio::task::spawn_blocking(move || (world.at_desktop)()).await.unwrap_or(false) {
+            return;
+        }
+        let at = now();
+        self.tell_away(at);
+        if let Err(e) = rd::mark_seen(&self.world.seen, at) {
+            eprintln!("olo-remote-desktop: {}: {e}", self.world.seen.display());
+        }
+    }
+
+    /// The lock screen moved the mark: the person unlocked the computer,
+    /// with no device connected.
+    fn seen_again(&mut self) {
+        if let Some(at) = rd::seen_at(&self.world.seen)
+            && self.seen.is_none_or(|was| at > was)
+        {
+            self.tell_away(at);
+        }
+    }
+
+    /// The notices for what came between the last mark and `to`. (No
+    /// mark yet: the service has never run while the person was here, so
+    /// no device can have come.)
+    fn tell_away(&mut self, to: u64) {
+        let Some(from) = self.seen.replace(to) else { return };
+        for told in notices::away(&Recent::load_from(&self.world.recent), from, to, now()) {
+            (self.world.notice)(told);
+        }
+    }
+
+    /// The lock screen told of wrong passwords: each counts against the
+    /// device connected, as its wrong Remote Desktop passwords do, and the
+    /// fifth ends its connection.
+    fn wrong_at_lock_screen(&mut self) {
+        let len = file_len(&self.world.lock_wrong);
+        let told = len.saturating_sub(self.lock_wrong);
+        self.lock_wrong = len;
+        let Some(c) = &self.current else { return };
+        let (address, network, name, session) = (c.address, c.connected.network.clone(), c.connected.name.clone(), Arc::clone(&c.session));
+        for _ in 0..told {
+            if self.wrong(address, network.clone(), Some(name.clone())) {
+                session.send(ServerEvent::Quit("five wrong passwords at the lock screen".into()));
+                break;
+            }
+        }
+    }
+
     async fn load_keys(&mut self) {
         let world = Arc::clone(&self.world);
         let keys = tokio::task::spawn_blocking(move || (world.keys)()).await.map_err(|e| e.to_string()).and_then(|k| k);
@@ -651,12 +786,12 @@ impl Service {
         }
         self.listen();
         self.keep_awake();
-        self.tailscale_name = if self.present.contains_key(&Network::Tailscale) {
+        // (While Tailscale is away, the name it last had stays: a device
+        // will use it once Tailscale is back, and the panel shows it.)
+        if self.present.contains_key(&Network::Tailscale) {
             let world = Arc::clone(&self.world);
-            tokio::task::spawn_blocking(move || (world.tailscale_name)()).await.ok().flatten()
-        } else {
-            None
-        };
+            self.tailscale_name = tokio::task::spawn_blocking(move || (world.tailscale_name)()).await.ok().flatten();
+        }
         self.publish();
     }
 
@@ -741,7 +876,7 @@ impl Service {
                 self.limits.done();
                 match result {
                     Err(Failed::WrongPassword) => {
-                        self.wrong(peer.ip(), network);
+                        self.wrong(peer.ip(), network, None);
                     }
                     Err(Failed::Other) => {}
                     // (Turned off, or its network unticked, while it was
@@ -756,8 +891,8 @@ impl Service {
             Done::Lost => self.limits.done(),
             Done::WrongAtLoginScreen { id } => {
                 if let Some(c) = self.current.as_ref().filter(|c| c.id == id) {
-                    let (address, network, session) = (c.address, c.connected.network.clone(), Arc::clone(&c.session));
-                    if self.wrong(address, network) {
+                    let (address, network, name, session) = (c.address, c.connected.network.clone(), c.connected.name.clone(), Arc::clone(&c.session));
+                    if self.wrong(address, network, Some(name)) {
                         session.send(ServerEvent::Quit("five wrong passwords at the login screen".into()));
                     }
                 }
@@ -780,17 +915,33 @@ impl Service {
         }
     }
 
-    /// `ip` gave a wrong password. True when that turns it away: then
-    /// Recent Connections says so.
-    fn wrong(&mut self, ip: IpAddr, network: Network) -> bool {
-        if !self.limits.wrong(ip, Instant::now()) {
-            return false;
-        }
+    /// `ip` (the device `from`, once it has a name) gave a wrong
+    /// password. Recent Connections keeps one row for an address's wrong
+    /// passwords of the last ten minutes (“3 failed sign-ins”), and the
+    /// fifth, which turns the address away, takes its place. True when it
+    /// is turned away.
+    fn wrong(&mut self, ip: IpAddr, network: Network, from: Option<String>) -> bool {
+        let refused = self.limits.wrong(ip, Instant::now());
+        let (address, at) = (ip.to_string(), now());
+        let from = from.unwrap_or_else(|| address.clone());
         self.record(|r| {
-            r.connections.push(Connection { at: now(), from: ip.to_string(), address: ip.to_string(), network, ended: None, refused: Some(Refusal::WrongPasswords), did_not_sign_in: false })
+            let open = r.connections.iter().rposition(|e| e.address == address && e.failed > 0 && e.refused.is_none() && at.saturating_sub(e.at) < crate::limits::WINDOW.as_secs());
+            if refused {
+                if let Some(i) = open {
+                    r.connections.remove(i);
+                }
+                let failed = crate::limits::WRONG as u32;
+                r.connections.push(Connection { at, from, address, network, ended: None, refused: Some(Refusal::WrongPasswords), did_not_sign_in: false, failed });
+            } else if let Some(i) = open {
+                r.connections[i].failed += 1;
+            } else {
+                r.connections.push(Connection { at, from, address, network, ended: None, refused: None, did_not_sign_in: false, failed: 1 });
+            }
         });
-        self.publish();
-        true
+        if refused {
+            self.publish();
+        }
+        refused
     }
 
     fn accepted(&mut self, stream: TcpStream, peer: SocketAddr, network: Network) {
@@ -842,7 +993,18 @@ impl Service {
         session.set_device(Device { name: name.clone(), network: net::label(&network) });
         let since = now();
         let connected = Connected { name: name.clone(), address: peer.ip().to_string(), network: network.clone(), since };
-        self.record(|r| r.connections.push(Connection { at: since, from: name, address: peer.ip().to_string(), network, ended: None, refused: None, did_not_sign_in: false }));
+        self.record(|r| {
+            r.connections.push(Connection { at: since, from: name.clone(), address: peer.ip().to_string(), network: network.clone(), ended: None, refused: None, did_not_sign_in: false, failed: 0 })
+        });
+        // (Only the lock screen's wrong passwords from now on count.)
+        self.lock_wrong = file_len(&self.world.lock_wrong);
+        // A notice once it passes the lock screen or the login screen.
+        let (mut passed, world, label) = (session.passed.subscribe(), Arc::clone(&self.world), net::label(&network));
+        tokio::task::spawn_local(async move {
+            if passed.wait_for(|p| *p).await.is_ok() {
+                (world.notice)(notices::connected(&name, &label, since, now()));
+            }
+        });
         let (ended_tx, ended) = watch::channel(false);
         self.current = Some(Current { id, session: Arc::clone(&session), address: peer.ip(), since, connected, ended });
         self.publish();
@@ -906,6 +1068,11 @@ impl Service {
         }
         (self.world.published)(&state);
     }
+}
+
+/// How long `path` is (0 when it isn't there).
+fn file_len(path: &Path) -> u64 {
+    std::fs::metadata(path).map_or(0, |m| m.len())
 }
 
 /// A listener on exactly `addr`.
