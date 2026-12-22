@@ -168,6 +168,45 @@ pub fn ensure_no_output() -> Result<()> {
     }))
 }
 
+/// An output of a program's own that plays nowhere (a null sink named
+/// `name`, described as `description`), as Olo's silent output is made,
+/// whose monitor the program records. Returns the module that holds it,
+/// which [`remove_output`] takes away again.
+pub fn add_output(name: &str, description: &str) -> Result<u32> {
+    let invalid = |e: std::ffi::NulError| ProtocolError::Invalid(e.to_string());
+    // (Quoted twice: the module's arguments, then the properties in one
+    // of them, so a description may hold spaces.)
+    let args = format!("sink_name={name} sink_properties=\"device.description='{}'\"", description.replace(['"', '\'', '\\'], ""));
+    let mut c = Conn::connect()?;
+    let module: protocol::LookupReply =
+        c.request(&Command::LoadModule(protocol::LoadModuleParams { name: CString::new("module-null-sink").map_err(invalid)?, arguments: Some(CString::new(args).map_err(invalid)?) }))?;
+    Ok(module.0)
+}
+
+/// Take away every output [`add_output`] made named `name`, whichever
+/// run of the program made it (the module's number doesn't outlive the
+/// sound server, and a program that crashed never said it). Streams on
+/// it go to the default output. Ok when there is none.
+pub fn remove_output(name: &str) -> Result<()> {
+    let mut c = Conn::connect()?;
+    let modules: protocol::ModuleInfoList = c.request(&Command::GetModuleInfoList)?;
+    let ours = format!("sink_name={name} ");
+    for m in modules.iter().filter(|m| m.name.as_bytes() == b"module-null-sink") {
+        if m.argument.as_ref().is_some_and(|a| a.to_string_lossy().starts_with(&ours)) {
+            c.ack(&Command::UnloadModule(m.index))?;
+        }
+    }
+    Ok(())
+}
+
+/// Make output `name` where new sound goes for now, without taking it
+/// for the person's choice ([`set_default`] remembers whether None is
+/// chosen; a program's own output is never that choice).
+pub fn set_default_output_for_now(name: &str) -> Result<()> {
+    let name = CString::new(name).map_err(|e| ProtocolError::Invalid(e.to_string()))?;
+    Conn::connect()?.ack(&Command::SetDefaultSink(name))
+}
+
 /// A property's text.
 fn prop(props: &protocol::Props, key: &str) -> Option<String> {
     let key = CString::new(key).ok()?;
@@ -804,6 +843,8 @@ pub struct Stream {
     pub pid: Option<u32>,
     /// What it says it is ("Firefox", "Music").
     pub app: String,
+    /// Whether it is playing (not paused: corked).
+    pub playing: bool,
 }
 
 /// The streams playing, followed as they come and go, and moved from one
@@ -835,6 +876,7 @@ impl Streams {
                 output: s.sink_index,
                 pid: prop(&s.props, "application.process.id").and_then(|p| p.parse().ok()),
                 app: prop(&s.props, "application.name").or_else(|| prop(&s.props, "application.process.binary")).unwrap_or_default(),
+                playing: !s.corked,
             })
             .collect())
     }

@@ -36027,3 +36027,12 @@ Press Return to disconnect it and lock this computer.
 
 Press Return to disconnect it.
 按回车键断开连接。
+
+Remote Desktop
+远程桌面
+
+Lets another device use this computer when you turn it on.
+开启后，让另一台设备使用这台电脑。
+
+Wi-Fi “{}”
+Wi-Fi“{}”

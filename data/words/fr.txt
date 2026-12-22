@@ -36363,3 +36363,12 @@ Appuyez sur Entrée pour le déconnecter et verrouiller cet ordinateur.
 
 Press Return to disconnect it.
 Appuyez sur Entrée pour le déconnecter.
+
+Remote Desktop
+Bureau à distance
+
+Lets another device use this computer when you turn it on.
+Permet à un autre appareil d’utiliser cet ordinateur quand vous l’activez.
+
+Wi-Fi “{}”
+Wi-Fi « {} »

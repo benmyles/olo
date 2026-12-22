@@ -36364,3 +36364,12 @@ Premi Invio per disconnetterlo e bloccare questo computer.
 
 Press Return to disconnect it.
 Premi Invio per disconnetterlo.
+
+Remote Desktop
+Desktop remoto
+
+Lets another device use this computer when you turn it on.
+Permette a un altro dispositivo di usare questo computer quando lo attivi.
+
+Wi-Fi “{}”
+Wi-Fi “{}”

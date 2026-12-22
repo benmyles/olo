@@ -36359,3 +36359,12 @@ Druk op Enter om de verbinding te verbreken en deze computer te vergrendelen.
 
 Press Return to disconnect it.
 Druk op Enter om de verbinding te verbreken.
+
+Remote Desktop
+Extern bureaublad
+
+Lets another device use this computer when you turn it on.
+Laat een ander apparaat deze computer gebruiken als u het inschakelt.
+
+Wi-Fi “{}”
+Wifi ‘{}’

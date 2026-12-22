@@ -36364,3 +36364,12 @@ Pulsa Intro para desconectarlo y bloquear este ordenador.
 
 Press Return to disconnect it.
 Pulsa Intro para desconectarlo.
+
+Remote Desktop
+Escritorio remoto
+
+Lets another device use this computer when you turn it on.
+Permite que otro dispositivo use este ordenador cuando lo activas.
+
+Wi-Fi “{}”
+Wi-Fi «{}»

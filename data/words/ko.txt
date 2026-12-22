@@ -36027,3 +36027,12 @@ Return 키로 연결을 끊고 이 컴퓨터를 잠급니다.
 
 Press Return to disconnect it.
 Return 키로 연결을 끊습니다.
+
+Remote Desktop
+원격 데스크톱
+
+Lets another device use this computer when you turn it on.
+켜 두면 다른 기기에서 이 컴퓨터를 사용할 수 있게 합니다.
+
+Wi-Fi “{}”
+Wi-Fi ‘{}’

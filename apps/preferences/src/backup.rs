@@ -8506,8 +8506,9 @@ mod tests {
         let parts = parts_here(&roots, &NoSystem);
         let names: Vec<&str> = parts.iter().map(|p| p.0.as_str()).collect();
         // Its apps' files, and what goes only in a sealed backup
-        // (DiskBackup's key and its Google sign-in among them).
-        assert_eq!(names, ["DiskBackup", "GitHub", "Passwords", "Telegram", "Terminal", "Token Pool", WIFI_PART]);
+        // (DiskBackup's key and its Google sign-in among them, and the
+        // Remote Desktop password, back to this computer only).
+        assert_eq!(names, ["DiskBackup", "GitHub", "Passwords", "Remote Desktop", "Telegram", "Terminal", "Token Pool", WIFI_PART]);
         assert_eq!(parts.iter().find(|p| p.0 == "Terminal").map(|p| (p.1, p.2)), Some((1, 2)));
     }
 

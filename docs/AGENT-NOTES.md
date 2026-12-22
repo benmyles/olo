@@ -1034,6 +1034,40 @@ first post-quantum group.
 Build a strict QUIC config with `olo_pqc::tls::strict_quic_provider()`
 and `olo_pqc::quic::server` or `client`, never with `strict_provider()`.
 
+### A new default output takes a moment in PipeWire (2026-12-22, #152)
+
+`audio::set_default_output_for_now` is acknowledged before the output is
+the default. PipeWire's PulseAudio server only records the choice
+(`default.configured.audio.sink`), and WirePlumber makes it the default
+a moment later. `Streams::default_output` read straight after it still
+names the old output. A test that needs the new default waits for the
+server's event (`Streams::wait`, which is subscribed to server changes)
+and reads again, as `sound_comes_back_after_a_crash` in
+`crates/remote-desktop/src/tests.rs` does.
+
+### IronRDP: what the documentation doesn't say (2026-12-22, #152)
+
+Found while building Remote Desktop's service on `ironrdp-server`
+0.15.0:
+
+- `RdpServer` is not `Send`. The service runs it on a current-thread
+  runtime inside a `LocalSet` (`spawn_local`).
+- The credential check's `on_authenticated` says only "CredSSP". A wrong
+  password shows only in the handshake's error: walk its `source()`
+  chain to an `sspi::Error` whose kind is `LogonDenied` or
+  `NoCredentials` (`service::wrong_password`). That works because each
+  connection has a server of its own.
+- The client's `ironrdp_connector::Config` has no `Default` and 47
+  fields. The connector's own tests have a whole one (`test_config` in
+  its `connection.rs`), and `crates/remote-desktop/src/tests.rs` builds
+  its client from it.
+- Microsoft's Windows App on a Mac drops the connection (error 0x200d)
+  when a graphics surface changes codec mid-session. Keep one codec per
+  surface and make a new surface to change it.
+- The pointer image IronRDP sends is BGRA with the bottom row first.
+  The capture's cursor is premultiplied, so divide the colour by alpha
+  before sending it.
+
 ### Who sent a note, by its pidfd (2026-12-21, #162)
 
 The notifications service lets a note through Do Not Disturb only when

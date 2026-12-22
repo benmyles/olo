@@ -36027,3 +36027,12 @@ Return キーで切断し、このコンピューターをロックします。
 
 Press Return to disconnect it.
 Return キーで切断します。
+
+Remote Desktop
+リモートデスクトップ
+
+Lets another device use this computer when you turn it on.
+オンにすると、別のデバイスからこのコンピューターを使えるようにします。
+
+Wi-Fi “{}”
+Wi-Fi「{}」

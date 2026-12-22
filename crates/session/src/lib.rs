@@ -85,7 +85,9 @@ const SHELL: &[&[&str]] = &[&["olo-deskbar"], &["olo-tracker", "--desktop"]];
 /// title service for coding agents listens on another loopback port;
 /// DiskBackup backs up this computer's disk (only the logged-in session's);
 /// Calendar's service reminds of the person's events, To-Do's of their
-/// to-dos.
+/// to-dos; Remote Desktop answers devices on the computer's own
+/// addresses and takes app_server's private socket, which only the
+/// person's session offers.
 const REAL_SHELL: &[&[&str]] = &[
     &["olo-polkit-agent"],
     &["olo-notifications"],
@@ -116,6 +118,10 @@ const REAL_SHELL: &[&[&str]] = &[
     // The coding agents' tab title tool, over loopback HTTP (they
     // reconnect to it by themselves; Terminal's agent_title.rs).
     &["olo-terminal", "--mcp-service"],
+    // Remote Desktop: asleep while it's off, when nothing listens; on,
+    // it answers on the ticked networks' own addresses. As it starts it
+    // puts back sound a crash left with it.
+    &["olo-remote-desktop"],
 ];
 /// Whether this version starts `program` (a name or a path) as one of a
 /// session's shell services: `SHELL`, `REAL_SHELL`, an agent screen's

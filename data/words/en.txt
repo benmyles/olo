@@ -12008,3 +12008,6 @@ It closes once it’s sent.
 Connected over {} since {}.
 Press Return to disconnect it and lock this computer.
 Press Return to disconnect it.
+Remote Desktop
+Lets another device use this computer when you turn it on.
+Wi-Fi “{}”

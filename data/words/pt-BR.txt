@@ -36364,3 +36364,12 @@ Pressione Enter para desconectá-lo e bloquear este computador.
 
 Press Return to disconnect it.
 Pressione Enter para desconectá-lo.
+
+Remote Desktop
+Área de Trabalho Remota
+
+Lets another device use this computer when you turn it on.
+Permite que outro dispositivo use este computador quando você o ativa.
+
+Wi-Fi “{}”
+Wi-Fi “{}”

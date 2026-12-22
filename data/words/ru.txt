@@ -37026,3 +37026,12 @@ Enter отключит его и заблокирует этот компьют�
 
 Press Return to disconnect it.
 Enter отключит его.
+
+Remote Desktop
+Удалённый рабочий стол
+
+Lets another device use this computer when you turn it on.
+Позволяет другому устройству работать с этим компьютером, когда вы это включите.
+
+Wi-Fi “{}”
+Wi-Fi «{}»

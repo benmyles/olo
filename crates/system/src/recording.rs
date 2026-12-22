@@ -51,8 +51,15 @@ fn connect() -> Result<Client, String> {
 }
 
 fn props(name: &str) -> protocol::Props {
+    props_of("Olo", name)
+}
+
+/// A stream's properties: the sound server keeps a volume for each
+/// application name, so a program whose volume must stay its own gives a
+/// name of its own.
+fn props_of(app: &str, name: &str) -> protocol::Props {
     let mut p = protocol::Props::new();
-    p.set(protocol::Prop::ApplicationName, CString::new("Olo").unwrap_or_default());
+    p.set(protocol::Prop::ApplicationName, CString::new(app).unwrap_or_default());
     p.set(protocol::Prop::MediaName, CString::new(name).unwrap_or_default());
     p
 }
@@ -201,6 +208,12 @@ fn floats(data: &[u8]) -> Vec<f32> {
 /// A record stream of `source` on a connection of its own: at `rate`, a
 /// fragment every `ms`, kept on that source when `no_move`.
 fn open(source: Option<&str>, channels: u8, format: (u32, u32), name: &str, start: &CaptureStart, fixed: bool, sink: impl RecordSink) -> Result<Capture, String> {
+    open_as("Olo", source, channels, format, name, start, fixed, sink)
+}
+
+/// [`open`], the stream named for `app`.
+#[allow(clippy::too_many_arguments)]
+fn open_as(app: &str, source: Option<&str>, channels: u8, format: (u32, u32), name: &str, start: &CaptureStart, fixed: bool, sink: impl RecordSink) -> Result<Capture, String> {
     let (rate, ms) = format;
     if start.is_cancelled() {
         return Err("microphone startup cancelled".into());
@@ -220,7 +233,7 @@ fn open(source: Option<&str>, channels: u8, format: (u32, u32), name: &str, star
         }),
         buffer_attr: BufferAttr { fragment_size: (rate / 1000 * ms * 4).max(4) * u32::from(channels), ..Default::default() },
         flags: StreamFlags { adjust_latency: true, no_move: fixed, ..Default::default() },
-        props: props(name),
+        props: props_of(app, name),
         ..Default::default()
     };
     let stream = start.wait(client.create_record_stream(params, sink)).map_err(|e| format!("can't record: {e}"))?;
@@ -313,6 +326,26 @@ impl Capture {
     /// lag the shorter).
     pub fn start_as(source: Option<&str>, channels: u8, rate: u32, ms: u32, name: &str, mut got: impl FnMut(&[f32]) + Send + 'static) -> Result<Capture, String> {
         open(source, channels, (rate, ms), name, &CaptureStart::default(), false, move |data: &[u8]| got(&floats(data)))
+    }
+
+    /// [`Capture::start_as`] for a program whose stream's volume must be
+    /// its own: the sound server keeps one volume for every stream named
+    /// "Olo", so it is named `app` instead (Remote Desktop's sound, which
+    /// a volume set on another of Olo's recordings must not quieten).
+    pub fn start_for(app: &str, source: Option<&str>, channels: u8, rate: u32, ms: u32, name: &str, mut got: impl FnMut(&[f32]) + Send + 'static) -> Result<Capture, String> {
+        open_as(app, source, channels, (rate, ms), name, &CaptureStart::default(), false, move |data: &[u8]| got(&floats(data)))
+    }
+
+    /// Pause the recording (the server sends nothing while it is paused:
+    /// corked), or go on with it.
+    pub fn pause(&self, paused: bool) -> Result<(), String> {
+        let Some(s) = &self.stream else { return Ok(()) };
+        let expired = async {
+            async_io::Timer::after(Duration::from_secs(1)).await;
+            Err("the sound server didn't answer".to_owned())
+        };
+        let asked = async { if paused { s.cork().await } else { s.uncork().await }.map_err(|e| e.to_string()) };
+        block_on(or(expired, asked))
     }
 
     /// Follow the default microphone, including moves. Report loss once

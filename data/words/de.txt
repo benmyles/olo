@@ -36359,3 +36359,12 @@ Die Eingabetaste trennt die Verbindung und sperrt diesen Computer.
 
 Press Return to disconnect it.
 Die Eingabetaste trennt die Verbindung.
+
+Remote Desktop
+Remotedesktop
+
+Lets another device use this computer when you turn it on.
+Lässt ein anderes Gerät diesen Computer verwenden, wenn Sie es einschalten.
+
+Wi-Fi “{}”
+WLAN „{}“

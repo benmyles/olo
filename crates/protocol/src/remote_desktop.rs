@@ -150,6 +150,252 @@ pub enum Ending {
     Console,
 }
 
+/// The port Remote Desktop answers on (RDP's own; there is no other).
+pub const PORT: u16 = 3389;
+
+/// A network Remote Desktop can answer on, as Listen On names it.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Network {
+    /// The computer's Tailscale address (its interface, or an address in
+    /// Tailscale's ranges).
+    Tailscale,
+    /// One Wi-Fi network, by its name: ticked at home, it answers nowhere
+    /// else.
+    Wifi { ssid: String },
+    /// Any wired link.
+    Ethernet,
+}
+
+/// The person's choices for Remote Desktop
+/// (`~/.config/olo/remote-desktop.json`): Preferences writes them, the
+/// service follows them. An upgrade from a release without the file
+/// finds Remote Desktop off.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    /// “Allow Remote Desktop connections to this computer”.
+    pub enabled: bool,
+    /// The networks ticked under Listen On. None until the person first
+    /// chooses: Tailscale, where there is one.
+    pub networks: Option<Vec<Network>>,
+    /// “Allow connections before sign-in”.
+    pub before_sign_in: bool,
+    /// “Play sound on the other device”.
+    pub sound: bool,
+    /// “Share the clipboard’s text”.
+    pub clipboard: bool,
+    /// “Keep this computer awake while Remote Desktop is on”.
+    pub keep_awake: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Settings {
+        Settings { enabled: false, networks: None, before_sign_in: false, sound: true, clipboard: true, keep_awake: true }
+    }
+}
+
+impl Settings {
+    pub fn path() -> PathBuf {
+        olo_xdg::config_dir().join("remote-desktop.json")
+    }
+
+    /// The choices in the file, or the defaults where it is missing or
+    /// unreadable.
+    pub fn load() -> Settings {
+        Self::load_from(&Self::path())
+    }
+
+    pub fn load_from(path: &Path) -> Settings {
+        std::fs::read(path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    }
+
+    pub fn save(&self) -> std::io::Result<()> {
+        self.save_to(&Self::path())
+    }
+
+    pub fn save_to(&self, path: &Path) -> std::io::Result<()> {
+        save_json(path, self)
+    }
+
+    /// The networks ticked: the first choice, Tailscale, until the
+    /// person makes one.
+    pub fn ticked(&self) -> Vec<Network> {
+        self.networks.clone().unwrap_or_else(|| vec![Network::Tailscale])
+    }
+}
+
+/// Where the service keeps its certificate, its recent connections and
+/// its sound marker (`~/.local/state/olo/remote-desktop`).
+pub fn kept_dir() -> PathBuf {
+    olo_xdg::state_dir().join("remote-desktop")
+}
+
+/// What the service is doing, for Preferences, Deskbar and `olo
+/// remote-desktop status` to read (`$XDG_RUNTIME_DIR/olo-remote-desktop.json`).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct State {
+    /// The service's process. A file whose process has gone is read as
+    /// off.
+    pub pid: u32,
+    pub status: Status,
+    /// The addresses it answers on now.
+    pub listening: Vec<Listening>,
+    /// Every network the computer is on now, ticked or not, for Listen
+    /// On's rows.
+    pub networks: Vec<Present>,
+    /// This computer's name on Tailscale ("studio.tail1a2b.ts.net").
+    pub tailscale_name: Option<String>,
+    /// The account's user name, which a device signs in with.
+    pub user: String,
+    /// The certificate's SHA-256, as `AA:BB:…`.
+    pub fingerprint: Option<String>,
+    /// The device connected, if one is.
+    pub connected: Option<Connected>,
+    /// The Remote Desktop password could not be read from the keyring.
+    pub password_unreadable: bool,
+}
+
+/// Whether Remote Desktop answers, and why not.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Status {
+    /// Turned off: nothing listens.
+    #[default]
+    Off,
+    /// On, with no network ticked.
+    NoNetwork,
+    /// On, and no ticked network is here now (Tailscale not connected).
+    Waiting { network: Network },
+    /// On, answering on `State::listening`.
+    Listening,
+    /// On, and a ticked network's address can't be listened on.
+    CantListen { address: String, why: CantListen },
+    /// This kind of screen (an Agent Screen, a test desktop) has no
+    /// Remote Desktop.
+    Unavailable,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CantListen {
+    /// Another program has the port.
+    PortTaken,
+    /// Anything else the system refused.
+    Refused,
+}
+
+/// An address Remote Desktop answers on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Listening {
+    pub network: Network,
+    pub address: String,
+}
+
+/// A network the computer is on now, with its addresses.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Present {
+    pub network: Network,
+    pub addresses: Vec<String>,
+}
+
+/// The device connected now.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Connected {
+    /// Its name from Tailscale, else its address.
+    pub name: String,
+    pub address: String,
+    pub network: Network,
+    /// When it passed the Remote Desktop password (seconds since the
+    /// epoch).
+    pub since: u64,
+}
+
+impl State {
+    pub fn path() -> PathBuf {
+        crate::runtime::dir().join("olo-remote-desktop.json")
+    }
+
+    /// What the service published, if its process is still there; off
+    /// otherwise.
+    pub fn load() -> State {
+        Self::load_from(&Self::path())
+    }
+
+    pub fn load_from(path: &Path) -> State {
+        let state: State = std::fs::read(path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        if state.pid != 0 && Path::new("/proc").join(state.pid.to_string()).exists() { state } else { State::default() }
+    }
+
+    pub fn save_to(&self, path: &Path) -> std::io::Result<()> {
+        save_json(path, self)
+    }
+}
+
+/// The connections of late, newest last
+/// (`~/.local/state/olo/remote-desktop/recent.json`).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Recent {
+    pub connections: Vec<Connection>,
+}
+
+/// One connection, or one refusal.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Connection {
+    /// When (seconds since the epoch).
+    pub at: u64,
+    /// Its name from Tailscale, else its address.
+    pub from: String,
+    pub address: String,
+    pub network: Network,
+    /// When it ended, once it has.
+    #[serde(default)]
+    pub ended: Option<u64>,
+    /// Why it was turned away, if it was.
+    #[serde(default)]
+    pub refused: Option<Refusal>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Refusal {
+    /// Five wrong passwords: its address is refused for ten minutes.
+    WrongPasswords,
+}
+
+impl Recent {
+    /// The most kept.
+    pub const MOST: usize = 200;
+
+    pub fn path() -> PathBuf {
+        kept_dir().join("recent.json")
+    }
+
+    pub fn load() -> Recent {
+        Self::load_from(&Self::path())
+    }
+
+    pub fn load_from(path: &Path) -> Recent {
+        std::fs::read(path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    }
+
+    pub fn save_to(&self, path: &Path) -> std::io::Result<()> {
+        save_json(path, self)
+    }
+}
+
+/// Written whole and then moved into place, so a reader never sees half.
+fn save_json(path: &Path, value: &impl Serialize) -> std::io::Result<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let tmp = path.with_extension("json.new");
+    std::fs::write(&tmp, serde_json::to_vec(value).map_err(std::io::Error::other)?)?;
+    std::fs::rename(tmp, path)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

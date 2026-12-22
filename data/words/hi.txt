@@ -36362,3 +36362,12 @@ Press Return to disconnect it and lock this computer.
 
 Press Return to disconnect it.
 इसे डिस्कनेक्ट करने के लिए Enter दबाएँ।
+
+Remote Desktop
+रिमोट डेस्कटॉप
+
+Lets another device use this computer when you turn it on.
+चालू करने पर किसी दूसरे डिवाइस को यह कंप्यूटर इस्तेमाल करने देता है।
+
+Wi-Fi “{}”
+Wi-Fi “{}”
