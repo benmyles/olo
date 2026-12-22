@@ -36347,3 +36347,18 @@ It closes once it’s sent.
 
 {} · Recorder
 {} · स्क्रीन रिकॉर्डर
+
+{} is using this computer
+{} इस कंप्यूटर का इस्तेमाल कर रहा है
+
+{} is signing in
+{} लॉगिन कर रहा है
+
+Connected over {} since {}.
+{} के ज़रिए {} से जुड़ा है।
+
+Press Return to disconnect it and lock this computer.
+इसे डिस्कनेक्ट करने और इस कंप्यूटर को लॉक करने के लिए Enter दबाएँ।
+
+Press Return to disconnect it.
+इसे डिस्कनेक्ट करने के लिए Enter दबाएँ।

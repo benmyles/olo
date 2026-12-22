@@ -18357,6 +18357,75 @@ connectors, so this is by reading and by the kernel's log of that day;
 TODO has what Ben is to try, and what isn't known (whether a forced
 probe says "disconnected" before the kernel gives up on the link).
 
+## Remote Desktop in app_server (app_server remote_desktop.rs, udev_remote.rs; `olo_protocol::remote_desktop`)
+
+Olo's Remote Desktop (issue #152) lets another device use the person's
+own session over RDP. The service, `olo-remote-desktop`, speaks RDP;
+app_server gives a signed-in device a display of its own and keeps the
+computer's own displays and input out of it. The two talk over a
+private socket, `$XDG_RUNTIME_DIR/olo-DISPLAY-remote`, in JSON lines:
+the service asks (`Ask`: `enter`, `resize`, `input`, `leave`) and
+app_server answers (`Said`: `entered`, `resized`, `locked`, `ended`,
+`refused`).
+
+Only one program may connect. app_server offers the socket only in the
+person's own session at the computer (no test desktop, Agent Screen or
+login screen), at mode 0600, and accepts a connection only from
+`olo-remote-desktop` installed beside it, run by the same user, and
+either started by the session that started app_server or inside
+`olo-remote-desktop.service` (its cgroup). A second connection is
+refused while one is open. A test desktop names the program it trusts
+in `OLO_REMOTE_DESKTOP_TEST_PEER` instead; the person's session ignores
+that variable.
+
+Entering (`remote_enter`), in this order:
+
+1. The session locks, so the device signs in at the lock screen.
+2. The computer's displays go dark and its keyboard, pointer, touch
+   and tablet stop reaching programs (`remote_console_event`, first in
+   `process_input_event`; the input thread's pointer plane is cleared).
+3. `REMOTE-1` is added at the device's size and scale
+   (`Size::fitted`: at least 1280 × 800 points, at most 3840 × 2160
+   pixels, the scale in quarters from 1 to 2), and the layout moves to
+   it: every other display leaves the layout as a closed lid's panel
+   does (`remote_hide_others`), and its windows go with it.
+4. Only then does app_server answer `entered`, and the service may
+   capture `REMOTE-1` through the usual capture protocols.
+
+Leaving (`remote_leave`) runs the other way: the session locks first,
+then the computer's displays come back with their windows, `REMOTE-1`
+goes, and the displays light up at the lock screen. app_server leaves
+by itself when the socket closes for any reason, so a service that
+crashes leaves the computer locked.
+
+While a device is connected:
+
+- The computer's displays stay dark. Remote input is synthetic input
+  and wakes nothing (`darkens` in power.rs). A key pressed at the
+  computer shows the curtain for a minute: black, the slate monitor,
+  who is connected and since when, and “Press Return to disconnect it
+  and lock this computer.” Return (or the keypad's Enter) ends the
+  session. Nothing pressed at the computer reaches a program, not even
+  the release of a key let go after the session ended (Return's).
+- `REMOTE-1` is drawn offscreen (udev_remote.rs) into a texture on the
+  primary GPU, at most at 60 Hz and only when something on it changed.
+  It is never kept warm by the once-a-second redraw (`keep_warm`).
+- `REMOTE-1` doesn't count as an outside display (`is_outside_connector`),
+  so a closed lid still suspends the computer as it would without it.
+- A marker beside the lock's, `olo-remote-DISPLAY`, holds the session's
+  id. An app_server that restarts and finds it comes back locked, dark
+  and held off, and waits `HOLD_GUARD` (60 s) for the service before
+  it gives the computer back, locked. A session started from the login
+  screen over Remote Desktop gets `OLO_REMOTE_HELD=1` and starts the
+  same way, except that it is already signed in, so the device enters
+  unlocked once.
+
+The tests: `remote_desktop_tests.rs` drives the order through a socket
+pair on the test rig (windows moved and given back, the session locked,
+the computer's keys, a restart and a remote sign-in), and
+`tests/remote_desktop.rs` connects to a headless app_server's real
+socket, as a stranger and as the trusted program.
+
 ## Each display on its own GPU (app_server udev.rs; Preferences ▸ Display ▸ Graphics)
 
 Each display is composed by the GPU it is wired to (`render_surface`:

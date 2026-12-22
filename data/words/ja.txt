@@ -36012,3 +36012,18 @@ It closes once it’s sent.
 
 {} · Recorder
 {} · 画面記録
+
+{} is using this computer
+{} がこのコンピューターを使用中です
+
+{} is signing in
+{} がサインイン中です
+
+Connected over {} since {}.
+{} 経由で {} から接続しています。
+
+Press Return to disconnect it and lock this computer.
+Return キーで切断し、このコンピューターをロックします。
+
+Press Return to disconnect it.
+Return キーで切断します。

@@ -36344,3 +36344,18 @@ Es wird geschlossen, sobald die Nachricht gesendet ist.
 
 {} · Recorder
 {} · Bildschirmrekorder
+
+{} is using this computer
+{} verwendet diesen Computer
+
+{} is signing in
+{} meldet sich an
+
+Connected over {} since {}.
+Verbunden über {} seit {}.
+
+Press Return to disconnect it and lock this computer.
+Die Eingabetaste trennt die Verbindung und sperrt diesen Computer.
+
+Press Return to disconnect it.
+Die Eingabetaste trennt die Verbindung.

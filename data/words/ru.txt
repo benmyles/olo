@@ -37011,3 +37011,18 @@ It closes once it’s sent.
 
 {} · Recorder
 {} · Запись экрана
+
+{} is using this computer
+{} использует этот компьютер
+
+{} is signing in
+{} выполняет вход
+
+Connected over {} since {}.
+Подключено через {} с {}.
+
+Press Return to disconnect it and lock this computer.
+Enter отключит его и заблокирует этот компьютер.
+
+Press Return to disconnect it.
+Enter отключит его.

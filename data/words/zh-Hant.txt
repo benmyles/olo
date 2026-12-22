@@ -36012,3 +36012,18 @@ It closes once it’s sent.
 
 {} · Recorder
 {} · 螢幕錄製
+
+{} is using this computer
+{} 正在使用這台電腦
+
+{} is signing in
+{} 正在登入
+
+Connected over {} since {}.
+已透過 {} 連線，開始於 {}。
+
+Press Return to disconnect it and lock this computer.
+按 Return 鍵中斷連線並鎖定這台電腦。
+
+Press Return to disconnect it.
+按 Return 鍵中斷連線。

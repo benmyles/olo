@@ -2907,7 +2907,7 @@ impl<B: Backend + 'static> AnvilState<B> {
         self.move_off_display(gone, &to);
     }
 
-    fn move_off_display(&mut self, gone: &Output, to: &Output) {
+    pub(crate) fn move_off_display(&mut self, gone: &Output, to: &Output) {
         let key = display_key(gone);
         self.auto.leave(&gone.name(), &key);
         let windows: Vec<WindowElement> = self.all_windows().into_iter().filter(|w| self.display_of(w).as_ref() == Some(gone)).collect();
@@ -2942,7 +2942,7 @@ impl<B: Backend + 'static> AnvilState<B> {
         }
     }
 
-    fn clear_leftover_fullscreen(&mut self, output: &Output) {
+    pub(crate) fn clear_leftover_fullscreen(&mut self, output: &Output) {
         if let Some(w) = output.user_data().get::<crate::shell::FullscreenSurface>().and_then(crate::shell::FullscreenSurface::clear)
             && w.alive()
         {
@@ -3345,6 +3345,13 @@ impl<B: Backend + 'static> AnvilState<B> {
 
     /// Apply the configured scale and rotation to an output.
     pub fn apply_output_settings(&self, output: &Output) {
+        // (Remote Desktop's display: at the scale its device asked for,
+        // never the person's saved settings.)
+        if let Some(scale) = self.remote_desktop.scale_of(output) {
+            self.set_output_scale(output, scale, Some(smithay::utils::Transform::Normal));
+            self.tell_scale(output);
+            return;
+        }
         let (key, name) = (display_key(output), output.name());
         let scale = self.settings.display.scale_for(&key, &name);
         // (The sensors' panel in tablet mode: as the computer is held.)

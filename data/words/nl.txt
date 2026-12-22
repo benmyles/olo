@@ -36344,3 +36344,18 @@ Het sluit zodra het bericht is verzonden.
 
 {} · Recorder
 {} · Schermrecorder
+
+{} is using this computer
+{} gebruikt deze computer
+
+{} is signing in
+{} meldt zich aan
+
+Connected over {} since {}.
+Verbonden via {} sinds {}.
+
+Press Return to disconnect it and lock this computer.
+Druk op Enter om de verbinding te verbreken en deze computer te vergrendelen.
+
+Press Return to disconnect it.
+Druk op Enter om de verbinding te verbreken.

@@ -36348,3 +36348,18 @@ Elle se fermera une fois le message envoyé.
 
 {} · Recorder
 {} · Enregistreur d’écran
+
+{} is using this computer
+{} utilise cet ordinateur
+
+{} is signing in
+{} se connecte
+
+Connected over {} since {}.
+Connecté via {} depuis {}.
+
+Press Return to disconnect it and lock this computer.
+Appuyez sur Entrée pour le déconnecter et verrouiller cet ordinateur.
+
+Press Return to disconnect it.
+Appuyez sur Entrée pour le déconnecter.

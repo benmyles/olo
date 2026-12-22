@@ -138,8 +138,10 @@ struct DisplayLevel {
 
 /// Both the DRM scan and mapped outputs supply full names such as "DP-1".
 /// Virtual outputs and writeback buffers can stay connected after unplug.
+/// Remote Desktop's display (`REMOTE-1`) is no monitor either: with it,
+/// a closed lid still sleeps the computer.
 pub(crate) fn is_outside_connector(connector: &str) -> bool {
-    !is_internal(connector) && !matches!(connector.split('-').next(), Some("Virtual" | "Writeback"))
+    !is_internal(connector) && connector != olo_protocol::remote_desktop::OUTPUT && !matches!(connector.split('-').next(), Some("Virtual" | "Writeback"))
 }
 
 /// Whether a connector is the built-in panel.
@@ -451,6 +453,17 @@ impl Power {
     #[cfg(test)]
     pub(crate) fn test_idle_for(&mut self, idle: Duration) {
         self.last_activity = Instant::now() - idle;
+    }
+
+    /// Tests: as if the displays had gone to sleep for idleness.
+    #[cfg(test)]
+    pub(crate) fn test_displays_asleep(&mut self) {
+        self.display_asleep = true;
+    }
+
+    #[cfg(test)]
+    pub(crate) fn displays_asleep(&self) -> bool {
+        self.display_asleep
     }
 }
 
@@ -972,6 +985,7 @@ impl<B: Backend> AnvilState<B> {
     pub fn power_changed(&mut self) {
         self.follow_sensors();
         self.send_power_change(self.power_status());
+        self.remote_desktop_follow_lock();
     }
 
     pub(crate) fn send_power_change(&mut self, status: PowerStatus) {
@@ -1012,12 +1026,17 @@ impl<B: Backend> AnvilState<B> {
         // (Whoever touches it now may not be who left it: below.)
         let came_back = p.display_asleep || p.slept;
         p.slept = false;
+        // (A remote device's input wakes none of the computer's own
+        // displays, nor its keyboard's light: `remote_desktop`.)
+        let dark = self.remote_desktop.darkens();
+        let p = &mut self.power;
         // (Touching anything is looking: dimmed, it's back.)
         if p.dimmed {
             p.dimmed = false;
             p.looked_away_since = None;
             if let Some(level) = p.brightness
                 && !p.display_asleep
+                && !dark
             {
                 p.apply_brightness(level);
             }
@@ -1028,17 +1047,19 @@ impl<B: Backend> AnvilState<B> {
         let p = &mut self.power;
         if p.display_asleep {
             p.display_asleep = false;
-            if let Some(level) = p.brightness {
-                p.apply_brightness(level);
+            if !dark {
+                if let Some(level) = p.brightness {
+                    p.apply_brightness(level);
+                }
+                if let Some(level) = p.keyboard_level {
+                    p.apply_keyboard(level);
+                }
+                info!("displays awake");
+                self.backend_data.set_displays_on(true);
             }
-            if let Some(level) = p.keyboard_level {
-                p.apply_keyboard(level);
-            }
-            info!("displays awake");
-            self.backend_data.set_displays_on(true);
             self.power_changed();
         }
-        if came_back {
+        if came_back && !dark {
             self.panel_back_on();
         }
         self.saver_activity();
@@ -1155,7 +1176,8 @@ impl<B: Backend> AnvilState<B> {
         if saver_dim {
             self.dim_hdr_panel();
         }
-        if went_dark {
+        // (The curtain over a remote session goes dark by itself.)
+        if went_dark && !self.remote_desktop.curtain_up() {
             self.backend_data.set_displays_on(false);
         }
         if changed {

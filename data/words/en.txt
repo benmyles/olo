@@ -12003,3 +12003,8 @@ Viewer can’t write {n} pictures in their original format, so they are saved be
 The {n} edited videos are exported beside the originals as the MP4s shown.
 It closes once it’s sent.
 {} · Recorder
+{} is using this computer
+{} is signing in
+Connected over {} since {}.
+Press Return to disconnect it and lock this computer.
+Press Return to disconnect it.

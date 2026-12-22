@@ -36349,3 +36349,18 @@ Si chiuderà appena il messaggio sarà partito.
 
 {} · Recorder
 {} · Registratore schermo
+
+{} is using this computer
+{} sta usando questo computer
+
+{} is signing in
+{} sta accedendo
+
+Connected over {} since {}.
+Connesso tramite {} dalle {}.
+
+Press Return to disconnect it and lock this computer.
+Premi Invio per disconnetterlo e bloccare questo computer.
+
+Press Return to disconnect it.
+Premi Invio per disconnetterlo.

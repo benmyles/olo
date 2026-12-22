@@ -36012,3 +36012,18 @@ It closes once it’s sent.
 
 {} · Recorder
 {} · 屏幕录制
+
+{} is using this computer
+{} 正在使用这台电脑
+
+{} is signing in
+{} 正在登录
+
+Connected over {} since {}.
+已通过 {} 连接，开始于 {}。
+
+Press Return to disconnect it and lock this computer.
+按回车键断开连接并锁定这台电脑。
+
+Press Return to disconnect it.
+按回车键断开连接。

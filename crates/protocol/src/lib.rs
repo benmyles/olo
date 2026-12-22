@@ -41,6 +41,7 @@ pub mod pool;
 pub mod power_button;
 pub mod power_mode;
 pub mod recording;
+pub mod remote_desktop;
 pub mod rescue;
 mod runtime;
 pub mod screen_fill;

@@ -2771,6 +2771,11 @@ impl AnvilState<UdevData> {
     where
         B::Device: TouchDevice,
     {
+        // A remote device has the session: the computer's own keys,
+        // pointer and touch reach no program (`remote_desktop`).
+        if self.remote_console_event(&event) {
+            return;
+        }
         // The pointer moving or scrolling changes only what is under it
         // (the pointer drawn, a scroll paced there): those displays look.
         // Anything else may show something of ours anywhere: every one.

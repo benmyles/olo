@@ -36349,3 +36349,18 @@ Se cerrará cuando se haya enviado el mensaje.
 
 {} · Recorder
 {} · Grabador de pantalla
+
+{} is using this computer
+{} está usando este ordenador
+
+{} is signing in
+{} está iniciando sesión
+
+Connected over {} since {}.
+Conectado a través de {} desde las {}.
+
+Press Return to disconnect it and lock this computer.
+Pulsa Intro para desconectarlo y bloquear este ordenador.
+
+Press Return to disconnect it.
+Pulsa Intro para desconectarlo.
