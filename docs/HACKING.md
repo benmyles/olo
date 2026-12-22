@@ -18468,6 +18468,13 @@ While a device is connected:
   It is never kept warm by the once-a-second redraw (`keep_warm`).
 - `REMOTE-1` doesn't count as an outside display (`is_outside_connector`),
   so a closed lid still suspends the computer as it would without it.
+- A display plugged in meanwhile stays out of the layout too. One
+  unplugged meanwhile (a monitor's link can drop while the displays are
+  off) is forgotten (`RemoteDesktop::forget`, from `remove_connector`
+  and `test_display_gone`) and doesn't come back when the device leaves.
+  Brought back, it stood beside the new output udev gives the monitor
+  when it returns, two outputs of one name. The lock screen asked to
+  cover one of them twice and Smithay ended it.
 - A marker beside the lock's, `olo-remote-DISPLAY`, holds the session's
   id. An app_server that restarts and finds it comes back locked, dark
   and held off, and waits `HOLD_GUARD` (60 s) for the service before

@@ -3131,6 +3131,7 @@ impl AnvilState<UdevData> {
             self.space.unmap_output(&surface.output);
             self.mirrors.retain(|m| *m != surface.output);
             self.lid_hidden.retain(|o| *o != surface.output);
+            self.remote_desktop.forget(&surface.output);
             crate::render::set_mirror_source(&surface.output, None);
             self.space.refresh();
         }

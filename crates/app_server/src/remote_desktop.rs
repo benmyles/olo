@@ -223,6 +223,15 @@ impl RemoteDesktop {
         self.curtain.is_some()
     }
 
+    /// A hidden display whose connector went. It isn't brought back when
+    /// the device leaves: if the monitor comes back, udev gives it a new
+    /// output. Brought back, it stood beside that one as a second output of
+    /// the same name, and the lock screen, covering each output by name,
+    /// asked to cover one of them twice and was ended for it (2026-12-22).
+    pub(crate) fn forget(&mut self, output: &Output) {
+        self.hidden.retain(|o| o != output);
+    }
+
     /// The curtain shows on `output`, one of the computer's own displays.
     pub fn curtained(&self, output: &Output) -> bool {
         self.phase == Phase::On && self.curtain.is_some() && self.hidden.contains(output)

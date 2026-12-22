@@ -119,6 +119,29 @@ fn a_device_takes_every_window_and_gives_them_back_locked() {
     });
 }
 
+// A monitor that drops off while a device has the session (its link can
+// go down while the displays are off) stays gone when the device leaves,
+// and comes back once when it is plugged in again. It came back as well
+// as the new output udev gave it, two outputs of one name, and the lock
+// screen, asked to cover one of them twice, was ended for it: the
+// computer stayed locked with nothing on its screens (2026-12-22).
+#[test]
+fn a_monitor_unplugged_during_a_remote_session_comes_back_once() {
+    isolated("input_handler::touch_input_tests::remote_desktop_tests::a_monitor_unplugged_during_a_remote_session_comes_back_once", || {
+        let mut rig = Rig::start();
+        let _locker = rig.locker();
+        rig.attach("HDMI-A-1");
+        let _service = service(&mut rig);
+        enter(&mut rig);
+        assert_eq!(displays(&rig), [OUTPUT]);
+        rig.detach("HDMI-A-1");
+        rig.state.remote_ask(Ask::Leave);
+        assert_eq!(displays(&rig), ["DSI-1", "DSI-2"], "a monitor unplugged meanwhile came back");
+        rig.attach("HDMI-A-1");
+        assert_eq!(displays(&rig), ["DSI-1", "DSI-2", "HDMI-A-1"]);
+    });
+}
+
 // Security invariant 6: while a device has the session, a key, a click
 // or a touch at the computer reaches no program. A press shows the
 // curtain; Return ends the remote session, locked, and its release

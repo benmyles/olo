@@ -3019,7 +3019,8 @@ impl<B: Backend + 'static> AnvilState<B> {
     /// or offered again, its windows to the main display and back.
     pub fn plug_display(&mut self, name: &str, plugged: bool) -> Result<(), String> {
         let output = self.backend_data.test_display(name)?;
-        if plugged == self.space.outputs().chain(&self.mirrors).chain(&self.lid_hidden).any(|o| *o == output) {
+        // (One a remote session hid is still plugged in.)
+        if plugged == self.space.outputs().chain(&self.mirrors).chain(&self.lid_hidden).chain(&self.remote_desktop.hidden).any(|o| *o == output) {
             return Ok(());
         }
         let global = output.user_data().get::<OutputGlobal>();
@@ -3047,6 +3048,7 @@ impl<B: Backend + 'static> AnvilState<B> {
         self.clear_leftover_fullscreen(output);
         self.mirrors.retain(|o| o != output);
         self.lid_hidden.retain(|o| o != output);
+        self.remote_desktop.forget(output);
         crate::render::set_mirror_source(output, None);
         self.space.unmap_output(output);
         self.space.refresh();
