@@ -289,6 +289,7 @@ fn test_shared() -> Shared {
         fingerprint: None,
         connected: Some(rd::Connected { id: 4, name: "sam-macbook".into(), address: "100.88.7.21".into(), network: Network::Tailscale, since: now - 1_800, speakers_silent: true, takes_sound: false }),
         password_unreadable: false,
+        before_sign_in_failed: false,
     };
     let row = |id: u64, at: u64, from: &str, address: &str, ended: Option<u64>, refused: Option<Refusal>, failed: u32| Connection {
         id,
@@ -299,6 +300,7 @@ fn test_shared() -> Shared {
         ended,
         refused,
         did_not_sign_in: false,
+        turned_away: false,
         failed,
     };
     let recent = Recent {

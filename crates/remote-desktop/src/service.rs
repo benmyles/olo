@@ -70,6 +70,21 @@ const AWAKE_GUARD: Duration = Duration::from_secs(10);
 /// How long after the unit's process ended, while systemd starts it
 /// again, the service looks at the unit again.
 const UNIT_RECHECK: Duration = Duration::from_secs(10);
+/// How many times the session's copy looks at a unit that systemd says
+/// is running but that names no process: past that (a minute), it serves
+/// itself.
+const UNIT_RECHECKS: u32 = 6;
+/// How long after another program held the port the service tries it
+/// again, at first: doubled each time, [`PORT_TRIES`] times at most (about
+/// a minute in all). A copy of the service that is letting go of it (the
+/// unit of an account no longer enrolled) closes its listeners at once.
+const PORT_AGAIN: Duration = Duration::from_secs(1);
+const PORT_TRIES: u32 = 6;
+/// How long after app_server didn't take `KeepAwake` the service asks
+/// again, at first: doubled each time, [`AWAKE_TRIES`] times at most;
+/// then only once its socket changes.
+const AWAKE_AGAIN: Duration = Duration::from_secs(1);
+const AWAKE_TRIES: u32 = 6;
 
 /// Which copy of the service this is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -141,9 +156,12 @@ enum Done {
         server: Box<RdpServer>,
         result: Result<Box<PendingSession>, Failed>,
     },
-    /// A listener stopped on an error it can't wait out.
+    /// A listener stopped on an error it can't wait out: listener
+    /// `instance` on `addr` (one taken away and bound again since is
+    /// another).
     ListenFailed {
         addr: SocketAddr,
+        instance: u64,
         error: String,
     },
     /// Connection `id` has ended and the computer is given back; it came
@@ -171,6 +189,11 @@ enum Done {
     },
     /// Time to look at the unit again, while systemd starts it again.
     UnitCheck,
+    /// The session's copy stood by, and the state names no process of the
+    /// unit's yet: ask systemd how it stands.
+    UnitLook,
+    /// Time to bind again the addresses another program held.
+    Relisten,
 }
 
 /// Held by a handshake's task: if the task ends without its answer (a
@@ -240,6 +263,8 @@ struct Listener {
     /// The network its connections come over (another Wi-Fi network can
     /// give the same address, and the listener stays).
     network: Network,
+    /// Which listener this is ([`Done::ListenFailed`]).
+    instance: u64,
     task: JoinHandle<()>,
 }
 
@@ -258,8 +283,9 @@ pub type Addresses = dyn Fn(&[(String, String)]) -> BTreeMap<Network, Vec<IpAddr
 /// How the unit stands, as systemd says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UnitRun {
-    /// Running, or starting (again).
-    Running,
+    /// Running, or starting (again), and its main process, when systemd
+    /// names one.
+    Running(Option<i32>),
     /// Stopped or failed: systemd won't start it again by itself.
     Stopped,
 }
@@ -312,6 +338,8 @@ pub struct World {
     pub at_desktop: Box<dyn Fn() -> bool + Send + Sync>,
     /// Show a notice.
     pub notice: Box<dyn Fn(Told) + Send + Sync>,
+    /// The time now, for the wrong passwords' window (`Instant::now`).
+    pub clock: Box<dyn Fn() -> Instant + Send + Sync>,
 }
 
 impl World {
@@ -347,8 +375,9 @@ impl World {
             unit: Box::new(|on| if on { start_unit() } else { olo_system::systemd::user_disable(rd::UNIT).map_err(|e| e.to_string()) }),
             unit_state: Box::new(|| match olo_system::systemd::user_unit(rd::UNIT) {
                 Ok(u) if !u.loaded || u.active == "failed" || u.active == "inactive" => UnitRun::Stopped,
+                Ok(u) => UnitRun::Running(i32::try_from(u.pid).ok().filter(|&p| p > 0)),
                 // (Can't be asked now: looked at again.)
-                _ => UnitRun::Running,
+                Err(_) => UnitRun::Running(None),
             }),
             lock_wrong: rd::lock_wrong_path(),
             seen: rd::seen_path(),
@@ -357,6 +386,7 @@ impl World {
                 matches!(c.request(&olo_protocol::Request::PowerStatus), Ok(olo_protocol::Reply::Power { status }) if !status.locked)
             }),
             notice: Box::new(show_notice),
+            clock: Box::new(Instant::now),
         }
     }
 }
@@ -391,7 +421,7 @@ fn keep_awake(mode: Mode) -> Option<Box<dyn Send>> {
 /// A connection to a session's app_server holding `KeepAwake`, while it
 /// lives: made again when app_server starts again (a reload closes it),
 /// and when a session comes. Dropping it lets go.
-struct AppServerAwake {
+pub(crate) struct AppServerAwake {
     stop: Arc<AtomicBool>,
     /// The connection held, to shut it as this is dropped.
     held: Arc<Mutex<Option<UnixStream>>>,
@@ -410,8 +440,11 @@ impl Drop for AppServerAwake {
 
 /// Hold `KeepAwake` on the app_server `find` names, on a thread of its
 /// own: waits on the connection held, and while there is none, on
-/// `watched` changing (where the socket would come).
-fn app_server_awake(find: impl Fn() -> Option<PathBuf> + Send + 'static, watched: PathBuf) -> AppServerAwake {
+/// `watched` changing (where the socket would come). An app_server whose
+/// socket is there but that didn't take it (busy, or starting) is asked
+/// again after [`AWAKE_AGAIN`], doubled each time, [`AWAKE_TRIES`] times
+/// at most.
+pub(crate) fn app_server_awake(find: impl Fn() -> Option<PathBuf> + Send + 'static, watched: PathBuf) -> AppServerAwake {
     let (poke, poked) = std::sync::mpsc::sync_channel(1);
     let (stop, held) = (Arc::new(AtomicBool::new(false)), Arc::new(Mutex::new(None)));
     let (stopping, holding, changed) = (Arc::clone(&stop), Arc::clone(&held), poke.clone());
@@ -419,18 +452,33 @@ fn app_server_awake(find: impl Fn() -> Option<PathBuf> + Send + 'static, watched
         let _watch = olo_watch::watch([watched], move |_| {
             let _ = changed.try_send(());
         });
+        let mut tries = 0;
         while !stopping.load(SeqCst) {
+            let path = find();
             // (A hang guard on the ask alone; the connection is then held.)
-            let client = find().and_then(|path| olo_protocol::Client::connect_to_until(&path, Instant::now() + AWAKE_GUARD).ok()).and_then(|mut c| {
+            let client = path.as_ref().and_then(|path| olo_protocol::Client::connect_to_until(path, Instant::now() + AWAKE_GUARD).ok()).and_then(|mut c| {
                 c.request(&olo_protocol::Request::KeepAwake { why: "Remote Desktop".into(), sleep_only: true }).ok()?;
                 c.clear_deadline().ok()?;
                 Some(c)
             });
             let Some(mut client) = client else {
-                // (None there now: until something changes where it would be.)
-                let _ = poked.recv();
+                // (An app_server there that didn't take it: asked again in a
+                // while, in case it is only busy, since nothing may change
+                // where it is. None there now, or asked enough: until
+                // something changes where it would be.)
+                if tries < AWAKE_TRIES && path.is_some_and(|p| p.exists()) {
+                    let pause = AWAKE_AGAIN * 2u32.pow(tries);
+                    tries += 1;
+                    if let Ok(()) = poked.recv_timeout(pause) {
+                        tries = 0;
+                    }
+                } else {
+                    let _ = poked.recv();
+                    tries = 0;
+                }
                 continue;
             };
+            tries = 0;
             *holding.lock().unwrap() = client.closer().ok();
             // (Dropped meanwhile: it saw no connection to shut.)
             if stopping.load(SeqCst) {
@@ -582,10 +630,12 @@ async fn attach_before_sign_in(world: &Arc<World>, session: &Arc<Session>, id: u
             }
             LoginScreen::Refused(why) => {
                 eprintln!("olo-remote-desktop: olo-login didn't give the login screen: {why:?}");
+                turned_away(&world.recent, id);
                 Attach::Denied
             }
             LoginScreen::Failed(e) => {
                 eprintln!("olo-remote-desktop: the login screen can't be reached: {e}");
+                turned_away(&world.recent, id);
                 Attach::Denied
             }
         }
@@ -625,23 +675,34 @@ fn follow_login(stream: UnixStream, session: Arc<Session>, id: u64, done: mpsc::
     });
 }
 
+/// Connection `id` passed the password and was given no screen: its row
+/// says so, and that it never reached a session.
+fn turned_away(recent: &Path, id: u64) {
+    record(recent, |r| {
+        if let Some(e) = r.connections.iter_mut().rev().find(|e| e.id == id) {
+            e.turned_away = true;
+            e.did_not_sign_in = true;
+        }
+    });
+}
+
 /// Change the connections of late, newest last, at most
-/// [`Recent::MOST`].
+/// [`Recent::MOST`]. Connections that can't be read now are left as they
+/// are, and the change goes: written over, they would be lost.
 fn record(path: &Path, change: impl FnOnce(&mut Recent)) {
-    let mut recent = Recent::load_from(path);
+    let mut recent = match Recent::read_from(path) {
+        Ok(recent) => recent,
+        Err(e) => {
+            eprintln!("olo-remote-desktop: recent connections can't be read, so nothing is added to them: {}: {e}", path.display());
+            return;
+        }
+    };
     change(&mut recent);
     let extra = recent.connections.len().saturating_sub(Recent::MOST);
     recent.connections.drain(..extra);
     if let Err(e) = recent.save_to(path) {
         eprintln!("olo-remote-desktop: recent connections can't be written: {e}");
     }
-}
-
-/// Whether the state file is the unit's, and its process is there.
-fn unit_serving(state: &Path) -> bool {
-    let s = State::load_from(state);
-    // SAFETY: signal 0 only asks whether the process is there.
-    i32::try_from(s.pid).is_ok_and(|pid| pid > 0 && unsafe { libc::kill(pid, 0) } == 0)
 }
 
 pub fn now() -> u64 {
@@ -692,9 +753,18 @@ fn keepalive(stream: &TcpStream) {
 
 pub struct Service {
     settings: Settings,
+    /// The settings couldn't be read at the start: off until they can,
+    /// and nothing of before sign-in is undone meanwhile.
+    settings_unread: bool,
     wifi: Vec<(String, String)>,
     present: BTreeMap<Network, Vec<IpAddr>>,
     listeners: HashMap<SocketAddr, Listener>,
+    /// The last listener's number ([`Listener::instance`]).
+    last_listener: u64,
+    /// Another program held a port: a try again is due, and how many
+    /// there have been ([`PORT_TRIES`]).
+    port_again: bool,
+    port_tries: u32,
     accepted: mpsc::Sender<Accepted>,
     cant: Option<(String, CantListen)>,
     keys: Option<Keys>,
@@ -709,6 +779,10 @@ pub struct Service {
     last_id: u64,
     /// The handshakes under way, to stop as the unit takes over.
     handshakes: Vec<AbortHandle>,
+    /// Handshakes begun whose word ([`Done::Handshake`] or
+    /// [`Done::Lost`]) hasn't been heard yet: one that has finished may
+    /// still have a device to begin.
+    at_password: usize,
     done: mpsc::UnboundedSender<Done>,
     awake: Option<Box<dyn Send>>,
     user: String,
@@ -718,12 +792,21 @@ pub struct Service {
     /// The unit couldn't be started, or stopped for good: this copy
     /// serves until the settings change.
     unit_failed: bool,
-    /// The unit's copy of the password is older than the keyring's: written
-    /// again at the next chance.
-    nla_stale: bool,
-    /// The unit's process followed, and whether a look at it is due.
+    /// The password's file for the unit couldn't be written: this copy
+    /// serves, and tries again at the next change.
+    nla_unwritable: bool,
+    /// Preferences made a new password that this copy hasn't read from
+    /// the keyring yet (or, while the unit serves, written to its file):
+    /// read at the next chance, and whenever the keyring changes.
+    password_pending: bool,
+    /// The state file is this copy's: it wrote it, and goes with it.
+    published: bool,
+    /// The unit's process followed, the last one heard to end, and
+    /// whether a look at it is due (and how many there have been).
     unit_pid: Option<i32>,
+    unit_ended: Option<i32>,
     unit_recheck: bool,
+    unit_rechecks: u32,
     /// The unit, once it is to end.
     quit: bool,
     /// The unit, once its program has been replaced.
@@ -740,11 +823,22 @@ impl Service {
     pub async fn run(world: World, mut wake: mpsc::UnboundedReceiver<Wake>) -> Exit {
         let (done_tx, mut done) = mpsc::unbounded_channel();
         let (accepted_tx, mut accepted) = mpsc::channel(ACCEPTED);
+        let (settings, settings_unread) = match Settings::read_from(&world.settings) {
+            Ok(settings) => (settings, false),
+            Err(e) => {
+                eprintln!("olo-remote-desktop: {}: {e}; read again at the next change", world.settings.display());
+                (Settings::default(), true)
+            }
+        };
         let mut s = Service {
-            settings: Settings::load_from(&world.settings),
+            settings,
+            settings_unread,
             wifi: Vec::new(),
             present: BTreeMap::new(),
             listeners: HashMap::new(),
+            last_listener: 0,
+            port_again: false,
+            port_tries: 0,
             accepted: accepted_tx,
             cant: None,
             keys: None,
@@ -755,15 +849,20 @@ impl Service {
             open_rows: HashMap::new(),
             last_id: 0,
             handshakes: Vec::new(),
+            at_password: 0,
             done: done_tx,
             awake: None,
             user: user(),
             world: Arc::new(world),
             standing_by: false,
             unit_failed: false,
-            nla_stale: false,
+            nla_unwritable: false,
+            password_pending: false,
+            published: false,
             unit_pid: None,
+            unit_ended: None,
             unit_recheck: false,
+            unit_rechecks: 0,
             quit: false,
             upgrade: false,
             lock_wrong: 0,
@@ -813,22 +912,34 @@ impl Service {
             s.end_row(id, did_not_sign_in);
         }
         // (While the unit serves, the state is the unit's.)
-        if !s.standing_by {
+        if s.published {
             let _ = std::fs::remove_file(&s.world.state);
         }
         exit
     }
 
-    /// No device is connected or at the password.
+    /// No device is connected or at the password, and none that passed it
+    /// waits to begin.
     fn idle(&mut self) -> bool {
         self.handshakes.retain(|h| !h.is_finished());
-        self.current.is_none() && self.handshakes.is_empty()
+        self.current.is_none() && self.at_password == 0
     }
 
     async fn woken(&mut self, w: Wake) {
         match w {
             Wake::Settings => {
-                self.settings = Settings::load_from(&self.world.settings);
+                match Settings::read_from(&self.world.settings) {
+                    Ok(settings) => {
+                        self.settings = settings;
+                        self.settings_unread = false;
+                    }
+                    // (What is in force stays: an error that passes turns
+                    // nothing off. Read again at the next change.)
+                    Err(e) => {
+                        eprintln!("olo-remote-desktop: {}: {e}; the settings in force stay", self.world.settings.display());
+                        return;
+                    }
+                }
                 self.unit_failed = false;
                 if !self.settings.enabled && self.world.mode == Mode::Session {
                     self.keys = None;
@@ -839,9 +950,9 @@ impl Service {
                 }
                 self.apply().await;
             }
-            // (Unlocked: the keys can be read now.)
+            // (Unlocked: the keys can be read now, a new password too.)
             Wake::Keyring => {
-                if self.keys.is_none() {
+                if self.keys.is_none() || self.password_pending {
                     self.apply().await;
                 }
             }
@@ -891,7 +1002,8 @@ impl Service {
 
     /// The session's copy: stand by while the unit serves. True while it
     /// does. It stands by only once the unit can serve (the password's
-    /// file written, the unit started); otherwise it goes on serving.
+    /// file written, the unit started), or when it serves already (this
+    /// copy started again meanwhile); otherwise it goes on serving.
     async fn stand_by(&mut self) -> bool {
         if self.before_sign_in() && !self.unit_failed {
             // (Its device first: the unit takes over once it has gone.)
@@ -899,25 +1011,34 @@ impl Service {
                 return false;
             }
             if !self.standing_by {
+                // The unit serves already: this copy started again (an
+                // upgrade, a new session) while it did, so it stands by
+                // without touching the unit or its state, and writes the
+                // unit's password again once it can read the keyring.
+                if !self.published && self.follow_unit() {
+                    self.step_aside().await;
+                    self.password_pending = true;
+                    self.renew_nla().await;
+                    return true;
+                }
                 // What NLA checks before sign-in, from the keyring.
                 if self.keys.is_none() {
                     self.load_keys().await;
+                } else if self.password_pending {
+                    self.reload_keys().await;
                 }
                 let Some(keys) = &self.keys else { return false };
                 if let Err(e) = write_nla(&self.world.nla, &keys.credential) {
                     eprintln!("olo-remote-desktop: the password for before sign-in can't be written: {e}");
+                    self.nla_unwritable = true;
                     return false;
                 }
-                // (Nothing of this copy's answers from here on: what was
-                // at the password goes.)
-                self.stop_listening().await;
-                self.abort_handshakes();
-                self.awake = None;
-                if State::load_from(&self.world.state).pid == std::process::id() {
+                self.nla_unwritable = false;
+                self.step_aside().await;
+                if self.published {
                     let _ = std::fs::remove_file(&self.world.state);
+                    self.published = false;
                 }
-                self.standing_by = true;
-                self.nla_stale = false;
                 let world = Arc::clone(&self.world);
                 if let Err(e) = tokio::task::spawn_blocking(move || (world.unit)(true)).await.map_err(|e| e.to_string()).and_then(|r| r) {
                     eprintln!("olo-remote-desktop: the service for before sign-in can't be started ({e}): this copy answers until the settings change");
@@ -926,47 +1047,88 @@ impl Service {
                     self.leave_before_sign_in().await;
                     return false;
                 }
-            } else if self.nla_stale {
+            } else if self.password_pending {
                 self.renew_nla().await;
             }
-            self.follow_unit();
+            // (Started, and not yet saying so: systemd is asked how it
+            // stands, so a unit that ends before it says anything is
+            // heard.)
+            if !self.following_unit() {
+                let _ = self.done.send(Done::UnitLook);
+            }
             return true;
         }
         if self.standing_by {
             // (The unit keeps its device until it goes, then ends.)
-            if unit_serving(&self.world.state) {
-                self.follow_unit();
+            if self.follow_unit() {
                 return true;
             }
             self.standing_by = false;
         }
-        // (Left from before sign-in, by a unit that couldn't clear it.)
-        if self.world.nla.exists() {
+        self.nla_unwritable = false;
+        // (Left from before sign-in, by a unit that couldn't clear it. Not
+        // while the settings can't be read: they may still want it.)
+        if self.world.nla.exists() && !self.settings_unread {
             self.leave_before_sign_in().await;
         }
         false
     }
 
+    /// Nothing of this copy's answers from here on: its listeners close,
+    /// what was at the password goes, and the unit keeps the computer
+    /// awake.
+    async fn step_aside(&mut self) {
+        self.stop_listening().await;
+        self.abort_handshakes();
+        self.awake = None;
+        self.standing_by = true;
+    }
+
     /// The unit's copy of the password written again from the keyring,
     /// and the keys kept only once it is: what fails is tried again at the
-    /// next change.
+    /// next change. (A file that holds it already is left alone, so the
+    /// unit has nothing to read again.)
     async fn renew_nla(&mut self) {
         let world = Arc::clone(&self.world);
         let Ok(Ok(keys)) = tokio::task::spawn_blocking(move || (world.keys)()).await else { return };
-        match write_nla(&self.world.nla, &keys.credential) {
+        let written = if read_nla(&self.world.nla).is_ok_and(|c| c.as_str() == keys.credential.as_str()) { Ok(()) } else { write_nla(&self.world.nla, &keys.credential) };
+        match written {
             Ok(()) => {
                 self.keys = Some(keys);
-                self.nla_stale = false;
+                self.password_pending = false;
             }
             Err(e) => eprintln!("olo-remote-desktop: the password for before sign-in can't be written: {e}"),
         }
     }
 
     /// Follow the unit's process as its state names it: its end is heard
-    /// at once (a pidfd), and the service looks at how the unit stands.
-    fn follow_unit(&mut self) {
-        let Ok(pid) = i32::try_from(State::load_from(&self.world.state).pid) else { return };
-        if pid <= 0 || pid.cast_unsigned() == std::process::id() || self.unit_pid == Some(pid) {
+    /// at once (a pidfd). False when the state names no process that runs,
+    /// or only one already heard to end.
+    fn follow_unit(&mut self) -> bool {
+        let Ok(pid) = i32::try_from(State::load_from(&self.world.state).pid) else { return false };
+        // (A process that has ended can linger a moment before it is
+        // reaped, still there to `kill(pid, 0)`.)
+        // SAFETY: signal 0 only asks whether the process is there.
+        if pid <= 0 || self.unit_ended == Some(pid) || unsafe { libc::kill(pid, 0) } != 0 {
+            return false;
+        }
+        // (The tests' unit is a task of this process: nothing to follow.)
+        if pid.cast_unsigned() != std::process::id() {
+            self.follow(pid);
+        }
+        true
+    }
+
+    /// Whether this copy hears when the unit ends: the state names its
+    /// process, or a process of its that systemd named is followed and
+    /// hasn't ended.
+    fn following_unit(&mut self) -> bool {
+        self.follow_unit() || self.unit_pid.is_some_and(|p| self.unit_ended != Some(p))
+    }
+
+    /// Follow the unit's process `pid` (a pidfd), once.
+    fn follow(&mut self, pid: i32) {
+        if self.unit_pid == Some(pid) {
             return;
         }
         self.unit_pid = Some(pid);
@@ -990,22 +1152,30 @@ impl Service {
         });
     }
 
-    /// The unit's process ended, or it is time to look again: a new one
-    /// serving is followed; one systemd starts again is looked at again
-    /// soon; one stopped for good leaves this copy to serve.
+    /// The unit's process ended, it hasn't said anything yet, or it is
+    /// time to look again: a process of its that runs is followed (the
+    /// state's, else systemd's main one); one that systemd starts again,
+    /// or names no process for, is looked at again soon, for a minute at
+    /// most; one stopped for good leaves this copy to serve.
     async fn unit_check(&mut self) {
         if !self.standing_by {
             return;
         }
-        if unit_serving(&self.world.state) {
-            self.follow_unit();
+        if self.follow_unit() {
+            self.unit_rechecks = 0;
             return;
         }
         let world = Arc::clone(&self.world);
-        match tokio::task::spawn_blocking(move || (world.unit_state)()).await.unwrap_or(UnitRun::Running) {
-            UnitRun::Running => {
+        let run = tokio::task::spawn_blocking(move || (world.unit_state)()).await.unwrap_or(UnitRun::Running(None));
+        match run {
+            UnitRun::Running(Some(pid)) if self.unit_ended != Some(pid) => {
+                self.unit_rechecks = 0;
+                self.follow(pid);
+            }
+            UnitRun::Running(_) if self.unit_rechecks < UNIT_RECHECKS => {
                 if !self.unit_recheck {
                     self.unit_recheck = true;
+                    self.unit_rechecks += 1;
                     let done = self.done.clone();
                     tokio::task::spawn_local(async move {
                         tokio::time::sleep(UNIT_RECHECK).await;
@@ -1013,7 +1183,8 @@ impl Service {
                     });
                 }
             }
-            UnitRun::Stopped => {
+            UnitRun::Running(_) | UnitRun::Stopped => {
+                self.unit_rechecks = 0;
                 if self.before_sign_in() {
                     eprintln!("olo-remote-desktop: the service for before sign-in stopped: this copy answers until the settings change");
                     self.unit_failed = true;
@@ -1033,20 +1204,15 @@ impl Service {
     }
 
     /// The keys read again, after Preferences made a new password (the
-    /// old ones kept if they can't be: the keyring locked since). While
-    /// the unit serves, its copy of the password is written first.
+    /// old ones kept while they can't be: the keyring locked since, and
+    /// read once it changes). While the unit serves, its copy of the
+    /// password is written first; once this copy serves again, it reads
+    /// the new one before it answers.
     async fn keys_again(&mut self) {
         match self.world.mode {
             // (The unit reads its password's file again.)
             Mode::Unit => self.keys = None,
-            Mode::Session if self.standing_by => self.nla_stale = true,
-            Mode::Session => {
-                let world = Arc::clone(&self.world);
-                if let Ok(Ok(keys)) = tokio::task::spawn_blocking(move || (world.keys)()).await {
-                    self.keys = Some(keys);
-                    self.cant_start = None;
-                }
-            }
+            Mode::Session => self.password_pending = true,
         }
         self.apply().await;
     }
@@ -1113,6 +1279,7 @@ impl Service {
             Ok(keys) => {
                 self.keys = Some(keys);
                 self.cant_start = None;
+                self.password_pending = false;
             }
             Err((why, e)) => {
                 eprintln!("olo-remote-desktop: {e}");
@@ -1122,8 +1289,25 @@ impl Service {
         }
     }
 
+    /// The keys read again for a new password, the old ones kept if they
+    /// can't be.
+    async fn reload_keys(&mut self) {
+        let world = Arc::clone(&self.world);
+        if let Ok(Ok(keys)) = tokio::task::spawn_blocking(move || (world.keys)()).await {
+            self.keys = Some(keys);
+            self.cant_start = None;
+            self.password_pending = false;
+        }
+    }
+
     /// Bring everything in line with the settings and the networks.
     async fn apply(&mut self) {
+        if self.settings_unread
+            && let Ok(settings) = Settings::read_from(&self.world.settings)
+        {
+            self.settings = settings;
+            self.settings_unread = false;
+        }
         match self.world.mode {
             Mode::Session => {
                 if self.stand_by().await {
@@ -1131,10 +1315,26 @@ impl Service {
                 }
             }
             // The unit ends once it isn't wanted and no device is
-            // connected; the session's copy takes over.
-            Mode::Unit if !self.before_sign_in() && self.current.is_none() => {
-                self.leave_before_sign_in().await;
-                self.quit = true;
+            // connected; the session's copy takes over. (Not while the
+            // settings can't be read: they may still want it.)
+            Mode::Unit if !self.before_sign_in() && !self.settings_unread => {
+                if self.current.is_none() {
+                    self.leave_before_sign_in().await;
+                    self.quit = true;
+                    return;
+                }
+                if !self.settings.enabled {
+                    self.disconnect();
+                    self.cant_start = None;
+                }
+                // While its device finishes, a unit no longer wanted (the box
+                // unticked, Remote Desktop off, someone else enrolled) takes
+                // no one new: a device at the password would reach the login
+                // screen the person closed, and another account's copy can
+                // listen on the same addresses.
+                self.stop_listening().await;
+                self.abort_handshakes();
+                self.publish();
                 return;
             }
             Mode::Unit => {}
@@ -1142,6 +1342,8 @@ impl Service {
         self.present = (self.world.present)(&self.wifi);
         if self.settings.enabled && self.keys.is_none() {
             self.load_keys().await;
+        } else if self.settings.enabled && self.password_pending {
+            self.reload_keys().await;
         }
         if !self.settings.enabled {
             self.disconnect();
@@ -1162,7 +1364,10 @@ impl Service {
     /// Listen on exactly the ticked networks' addresses while on and able
     /// to check a password; on none otherwise. A listener taken away is
     /// closed before another binds, so the same address can be bound
-    /// again at once.
+    /// again at once. A port another program holds is tried again after
+    /// [`PORT_AGAIN`], doubled each time, [`PORT_TRIES`] times at most:
+    /// nothing says when it lets go (another account's copy, letting go of
+    /// the addresses as this one takes them).
     async fn listen(&mut self) {
         let mut wanted: Vec<(SocketAddr, Network)> = Vec::new();
         if self.settings.enabled && self.keys.is_some() {
@@ -1180,6 +1385,7 @@ impl Service {
             }
         }
         self.cant = None;
+        let mut taken = false;
         for (addr, network) in wanted {
             if let Some(l) = self.listeners.get_mut(&addr) {
                 l.network = network;
@@ -1187,15 +1393,30 @@ impl Service {
             }
             match bind(addr) {
                 Ok(listener) => {
-                    let task = tokio::task::spawn_local(listen_on(listener, addr, self.accepted.clone(), self.done.clone()));
-                    self.listeners.insert(addr, Listener { network, task });
+                    self.last_listener += 1;
+                    let instance = self.last_listener;
+                    let task = tokio::task::spawn_local(listen_on(listener, addr, instance, self.accepted.clone(), self.done.clone()));
+                    self.listeners.insert(addr, Listener { network, instance, task });
                 }
                 Err(e) => {
                     let why = if e.kind() == std::io::ErrorKind::AddrInUse { CantListen::PortTaken } else { CantListen::Refused };
+                    taken |= why == CantListen::PortTaken;
                     eprintln!("olo-remote-desktop: {addr} can't be listened on: {e}");
                     self.cant.get_or_insert((addr.ip().to_string(), why));
                 }
             }
+        }
+        if !taken {
+            self.port_tries = 0;
+        } else if !self.port_again && self.port_tries < PORT_TRIES {
+            let pause = PORT_AGAIN * 2u32.pow(self.port_tries);
+            self.port_tries += 1;
+            self.port_again = true;
+            let done = self.done.clone();
+            tokio::task::spawn_local(async move {
+                tokio::time::sleep(pause).await;
+                let _ = done.send(Done::Relisten);
+            });
         }
     }
 
@@ -1241,6 +1462,7 @@ impl Service {
         match d {
             Done::Handshake { peer, local, network, session, server, result } => {
                 self.limits.done();
+                self.at_password = self.at_password.saturating_sub(1);
                 match result {
                     Err(Failed::WrongPassword) => {
                         self.wrong(peer.ip(), network, None);
@@ -1255,14 +1477,22 @@ impl Service {
                     }
                 }
             }
-            Done::ListenFailed { addr, error } => {
+            Done::ListenFailed { addr, instance, error } => {
                 eprintln!("olo-remote-desktop: {addr} stopped listening: {error}");
-                if self.listeners.remove(&addr).is_some() {
+                // (Only the listener that failed: one taken away and bound
+                // again since is another, and stays.)
+                if self.listeners.get(&addr).is_some_and(|l| l.instance == instance)
+                    && let Some(l) = self.listeners.remove(&addr)
+                {
+                    l.task.abort();
                     self.cant.get_or_insert((addr.ip().to_string(), CantListen::Refused));
                     self.publish();
                 }
             }
-            Done::Lost => self.limits.done(),
+            Done::Lost => {
+                self.limits.done();
+                self.at_password = self.at_password.saturating_sub(1);
+            }
             Done::WrongAtLoginScreen { id } => {
                 if let Some(c) = self.current.as_ref().filter(|c| c.id == id) {
                     let (address, network, name, session) = (c.address, c.connected.network.clone(), c.connected.name.clone(), Arc::clone(&c.session));
@@ -1289,12 +1519,18 @@ impl Service {
             }
             Done::UnitGone { pid } => {
                 if self.unit_pid == Some(pid) {
+                    self.unit_ended = Some(pid);
                     self.unit_check().await;
                 }
             }
             Done::UnitCheck => {
                 self.unit_recheck = false;
                 self.unit_check().await;
+            }
+            Done::UnitLook => self.unit_check().await,
+            Done::Relisten => {
+                self.port_again = false;
+                self.apply().await;
             }
         }
     }
@@ -1308,36 +1544,48 @@ impl Service {
         self.record(|r| {
             if let Some(e) = r.connections.iter_mut().rev().find(|e| e.id == id && e.refused.is_none()) {
                 e.ended.get_or_insert(at);
-                e.did_not_sign_in = did_not_sign_in;
+                // (A device turned away is marked already.)
+                e.did_not_sign_in |= did_not_sign_in;
             }
         });
     }
 
     /// `ip` (the device `from`, once it has a name) gave a wrong
-    /// password. Recent Connections keeps one row for an address's wrong
-    /// passwords while they count toward turning it away (“3 failed
-    /// sign-ins”): a new one once those have aged out, or after a
-    /// connection from it. The fifth, which turns the address away, takes
-    /// its place. True when it is turned away.
+    /// password. Recent Connections keeps one row for exactly the wrong
+    /// passwords from an address that count toward turning it away (“3
+    /// failed sign-ins”), from when the first of them came. Those that
+    /// have aged out stay on a row of their own, and a connection from the
+    /// address starts a new one. The fifth, which turns the address away,
+    /// takes its place. True when it is turned away.
     fn wrong(&mut self, ip: IpAddr, network: Network, from: Option<String>) -> bool {
-        let at_instant = Instant::now();
+        let at_instant = (self.world.clock)();
         let refused = self.limits.wrong(ip, at_instant);
-        let counting = self.limits.counting(ip, at_instant);
+        // (Those before this one that still count, and how long ago the
+        // first of them came.)
+        let before = self.limits.counting(ip, at_instant).saturating_sub(1) as u32;
+        let first_ago = self.limits.first_counting(ip, at_instant).map_or(0, |first| at_instant.duration_since(first).as_secs());
         let (address, at) = (ip.to_string(), now());
         let from = from.unwrap_or_else(|| address.clone());
         self.record(|r| {
             // (The address's last row, if it is one of wrong passwords.)
             let open = r.connections.iter().rposition(|e| e.address == address).filter(|&i| r.connections[i].failed > 0 && r.connections[i].refused.is_none() && r.connections[i].id == 0);
-            let row = |refused, failed| Connection { id: 0, at, from, address, network, ended: None, refused, did_not_sign_in: false, failed };
+            let row = |at, refused, failed| Connection { id: 0, at, from, address, network, ended: None, refused, did_not_sign_in: false, turned_away: false, failed };
             if refused {
                 if let Some(i) = open {
                     r.connections.remove(i);
                 }
-                r.connections.push(row(Some(Refusal::WrongPasswords), crate::limits::WRONG as u32));
-            } else if let Some(i) = open.filter(|_| counting > 1) {
-                r.connections[i].failed += 1;
-            } else {
-                r.connections.push(row(None, 1));
+                r.connections.push(row(at, Some(Refusal::WrongPasswords), crate::limits::WRONG as u32));
+                return;
+            }
+            match open {
+                Some(i) if before > 0 && r.connections[i].failed == before => r.connections[i].failed += 1,
+                // Some of the row's have aged out: they stay, and those
+                // that still count go on a row with this one.
+                Some(i) if before > 0 && r.connections[i].failed > before => {
+                    r.connections[i].failed -= before;
+                    r.connections.push(row(at.saturating_sub(first_ago), None, before + 1));
+                }
+                _ => r.connections.push(row(at, None, 1)),
             }
         });
         if refused {
@@ -1351,7 +1599,7 @@ impl Service {
         let Some(network) = self.listeners.get(&local).map(|l| l.network.clone()) else { return };
         // (Refused: the address gave too many wrong passwords, or enough
         // connections are at the password already. Closed at once.)
-        if !self.answers_on(&local, &network) || !self.limits.admit(peer.ip(), Instant::now()) {
+        if !self.answers_on(&local, &network) || !self.limits.admit(peer.ip(), (self.world.clock)()) {
             return;
         }
         let Some(keys) = &self.keys else {
@@ -1377,6 +1625,7 @@ impl Service {
         });
         self.handshakes.retain(|h| !h.is_finished());
         self.handshakes.push(task.abort_handle());
+        self.at_password += 1;
     }
 
     /// A device passed the password: the one before it is let go, then
@@ -1412,6 +1661,7 @@ impl Service {
                 ended: None,
                 refused: None,
                 did_not_sign_in: false,
+                turned_away: false,
                 failed: 0,
             })
         });
@@ -1457,6 +1707,7 @@ impl Service {
             };
             if !free {
                 eprintln!("olo-remote-desktop: the device before didn't give the computer back: the next one is turned away");
+                turned_away(&world.recent, id);
                 *session.attach.lock().unwrap() = Some(Attach::Denied);
             } else if world.mode == Mode::Unit {
                 attach_before_sign_in(&world, &session, id, &done).await;
@@ -1478,7 +1729,7 @@ impl Service {
         record(&self.world.recent, change);
     }
 
-    fn publish(&self) {
+    fn publish(&mut self) {
         // (The unit says what it is doing, while it serves.)
         if self.standing_by {
             return;
@@ -1508,9 +1759,11 @@ impl Service {
             fingerprint: self.keys.as_ref().map(|k| k.fingerprint.clone()),
             connected: self.current.as_ref().map(|c| c.connected.clone()),
             password_unreadable: self.settings.enabled && self.cant_start == Some(CantStart::Password),
+            before_sign_in_failed: self.world.mode == Mode::Session && self.settings.enabled && self.settings.before_sign_in && (self.unit_failed || self.nla_unwritable),
         };
-        if let Err(e) = state.save_to(&self.world.state) {
-            eprintln!("olo-remote-desktop: the state can't be written: {e}");
+        match state.save_to(&self.world.state) {
+            Ok(()) => self.published = true,
+            Err(e) => eprintln!("olo-remote-desktop: the state can't be written: {e}"),
         }
         (self.world.published)(&state);
     }
@@ -1527,7 +1780,7 @@ fn bind(addr: SocketAddr) -> std::io::Result<TcpListener> {
 /// (closed at once when too many wait). An error that passes (out of
 /// descriptors or memory for a moment, a connection gone before it was
 /// taken) is waited out; any other stops it, and the service hears why.
-async fn listen_on(listener: TcpListener, addr: SocketAddr, accepted: mpsc::Sender<Accepted>, done: mpsc::UnboundedSender<Done>) {
+async fn listen_on(listener: TcpListener, addr: SocketAddr, instance: u64, accepted: mpsc::Sender<Accepted>, done: mpsc::UnboundedSender<Done>) {
     use mpsc::error::TrySendError;
     const SHORTEST: Duration = Duration::from_millis(50);
     let mut pause = SHORTEST;
@@ -1546,7 +1799,7 @@ async fn listen_on(listener: TcpListener, addr: SocketAddr, accepted: mpsc::Send
                     pause = (pause * 2).min(Duration::from_secs(2));
                 }
                 _ => {
-                    let _ = done.send(Done::ListenFailed { addr, error: e.to_string() });
+                    let _ = done.send(Done::ListenFailed { addr, instance, error: e.to_string() });
                     return;
                 }
             },

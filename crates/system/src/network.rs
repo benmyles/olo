@@ -315,10 +315,7 @@ fn links_and_paths() -> Result<(Links, Vec<String>)> {
 /// can't be reached.
 pub fn until_up() -> Result<()> {
     use zbus::{MatchRule, message::Type};
-    let conn = match std::env::var("OLO_NM_BUS") {
-        Ok(address) if !address.is_empty() => zbus::blocking::connection::Builder::address(address.as_str())?.build()?,
-        _ => zbus::blocking::Connection::system()?,
-    };
+    let conn = nm_bus()?;
     let dbus = zbus::blocking::fdo::DBusProxy::new(&conn)?;
     // (Asked before looking, so a name that comes between is heard.)
     let messages = zbus::blocking::MessageIterator::from(&conn);
@@ -330,6 +327,90 @@ pub fn until_up() -> Result<()> {
         let came =
             m.header().member().is_some_and(|n| n.as_str() == "NameOwnerChanged") && m.body().deserialize::<(String, String, String)>().is_ok_and(|(name, _, owner)| name == DEST && !owner.is_empty());
         if came {
+            return Ok(());
+        }
+    }
+    Err(zbus::Error::Failure("the bus closed".into()))
+}
+
+/// How many times [`follow_links`] tries again while NetworkManager is on
+/// the bus and still can't be followed, before it waits for it to start
+/// again.
+pub const FOLLOW_TRIES: u32 = 6;
+
+/// [`watch_links`], tried again until it follows. While NetworkManager
+/// isn't on the bus, it waits for it to come ([`until_up`]). While it is
+/// there and still fails (it took its name before its devices answer),
+/// it tries again after `pause` is given 1 s, doubled each time,
+/// [`FOLLOW_TRIES`] times at most, and then not before NetworkManager
+/// starts again (another connection takes its name). `pause` waits that
+/// long (`std::thread::sleep`); `failed` hears each failure. Ok once
+/// following; Err when the bus can't be reached.
+pub fn follow_links(changed: impl Fn(Links) + Send + Sync + 'static, mut pause: impl FnMut(std::time::Duration), mut failed: impl FnMut(&zbus::Error)) -> Result<()> {
+    let changed = std::sync::Arc::new(changed);
+    // (NetworkManager's own connection as the failures began, and how
+    // many there have been since.)
+    let (mut owner, mut tries) = (None::<String>, 0);
+    loop {
+        let to = std::sync::Arc::clone(&changed);
+        let Err(e) = watch_links(move |l| to(l)) else { return Ok(()) };
+        failed(&e);
+        let Some(now) = nm_owner()? else {
+            until_up()?;
+            (owner, tries) = (None, 0);
+            continue;
+        };
+        if owner.as_deref() != Some(now.as_str()) {
+            (owner, tries) = (Some(now.clone()), 0);
+        }
+        if tries < FOLLOW_TRIES {
+            pause(std::time::Duration::from_secs(1 << tries));
+            tries += 1;
+        } else {
+            until_restarted(&now)?;
+            (owner, tries) = (None, 0);
+        }
+    }
+}
+
+/// A connection to NetworkManager's bus.
+fn nm_bus() -> Result<zbus::blocking::Connection> {
+    match std::env::var("OLO_NM_BUS") {
+        Ok(address) if !address.is_empty() => Ok(zbus::blocking::connection::Builder::address(address.as_str())?.build()?),
+        _ => Ok(zbus::blocking::Connection::system()?),
+    }
+}
+
+/// The bus's own name for NetworkManager's connection, while it has one.
+fn nm_owner() -> Result<Option<String>> {
+    let conn = nm_bus()?;
+    let dbus = zbus::blocking::fdo::DBusProxy::new(&conn)?;
+    match dbus.get_name_owner(zbus::names::BusName::try_from(DEST).map_err(zbus::Error::from)?) {
+        Ok(owner) => Ok(Some(owner.to_string())),
+        Err(zbus::fdo::Error::NameHasNoOwner(_)) => Ok(None),
+        Err(e) => Err(e.into()),
+    }
+}
+
+/// Wait until another connection than `was` holds NetworkManager's name
+/// (it started again): at once if one does now, else until the bus says
+/// so (`NameOwnerChanged`), nothing polled. Err if the bus can't be
+/// reached.
+fn until_restarted(was: &str) -> Result<()> {
+    use zbus::{MatchRule, message::Type};
+    let conn = nm_bus()?;
+    let dbus = zbus::blocking::fdo::DBusProxy::new(&conn)?;
+    // (Asked before looking, so a start between is heard.)
+    let messages = zbus::blocking::MessageIterator::from(&conn);
+    dbus.add_match_rule(MatchRule::builder().msg_type(Type::Signal).sender("org.freedesktop.DBus")?.interface("org.freedesktop.DBus")?.member("NameOwnerChanged")?.arg(0, DEST)?.build())?;
+    match dbus.get_name_owner(zbus::names::BusName::try_from(DEST).map_err(zbus::Error::from)?) {
+        Ok(owner) if owner.as_str() != was => return Ok(()),
+        _ => {}
+    }
+    for m in messages.flatten() {
+        let started = m.header().member().is_some_and(|n| n.as_str() == "NameOwnerChanged")
+            && m.body().deserialize::<(String, String, String)>().is_ok_and(|(name, _, owner)| name == DEST && !owner.is_empty() && owner != was);
+        if started {
             return Ok(());
         }
     }
@@ -381,10 +462,7 @@ pub fn watch_wifi(changed: impl Fn(Option<Wifi>) + Send + 'static) -> Result<()>
 pub fn watch_links(changed: impl Fn(Links) + Send + 'static) -> Result<()> {
     use zbus::{MatchRule, message::Type};
     // A connection of its own (it hears every signal asked for).
-    let conn = match std::env::var("OLO_NM_BUS") {
-        Ok(address) if !address.is_empty() => zbus::blocking::connection::Builder::address(address.as_str())?.build()?,
-        _ => zbus::blocking::Connection::system()?,
-    };
+    let conn = nm_bus()?;
     let dbus = zbus::blocking::fdo::DBusProxy::new(&conn)?;
     let props = |path: &str| -> Result<MatchRule<'static>> {
         Ok(MatchRule::builder().msg_type(Type::Signal).sender(DEST)?.path(path.to_owned())?.interface("org.freedesktop.DBus.Properties")?.member("PropertiesChanged")?.build())

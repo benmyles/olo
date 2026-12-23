@@ -50,7 +50,11 @@ fn main() -> ExitCode {
     let done = match args.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
         [] => return run(Mode::Session),
         ["--before-sign-in"] => return run(Mode::Unit),
-        ["--status"] => status(false),
+        ["--status"] => {
+            // (Its times on Olo's clock, as the service's notices are.)
+            follow_language();
+            status(false)
+        }
         ["--status", "--json"] => status(true),
         ["--disconnect"] => disconnect(),
         ["--off"] => off(),
@@ -78,41 +82,69 @@ fn main() -> ExitCode {
 /// the addresses it answers on, whether it answers before sign-in, the
 /// device connected and since when, and the recent connections.
 fn status(json: bool) -> Result<(), String> {
-    let settings = Settings::load();
     let state = State::load();
-    let recent = Recent::load();
+    // (The unit's state, while it serves: it runs as
+    // `olo-remote-desktop.service`, the session's copy in the session.)
+    let by_unit = i32::try_from(state.pid).is_ok_and(|pid| pid > 0 && olo_system::systemd::user_unit_of(pid).as_deref() == Some(olo_protocol::remote_desktop::UNIT));
+    print!("{}", report(&Settings::load(), &state, &Recent::load(), by_unit, json)?);
+    Ok(())
+}
+
+/// [`status`]'s words, for `settings`, the `state` published (`by_unit`:
+/// the unit's) and `recent`: as JSON or as lines.
+fn report(settings: &Settings, state: &State, recent: &Recent, by_unit: bool, json: bool) -> Result<String, String> {
+    use std::fmt::Write as _;
+    // (Only the unit answers before sign-in, and only while it listens.)
+    let answers_before_sign_in = by_unit && state.status == Status::Listening;
     if json {
-        let report = serde_json::json!({ "on": settings.enabled, "before_sign_in": settings.before_sign_in, "state": state, "recent": recent.connections });
-        println!("{}", serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?);
-        return Ok(());
+        let report = serde_json::json!({
+            "on": settings.enabled,
+            "before_sign_in": settings.before_sign_in,
+            "answers_before_sign_in": answers_before_sign_in,
+            "state": state,
+            "recent": recent.connections,
+        });
+        return serde_json::to_string_pretty(&report).map(|r| r + "\n").map_err(|e| e.to_string());
     }
+    let mut out = String::new();
     let said = match &state.status {
         Status::Off => "Off. Nothing is listening.".to_owned(),
         Status::NoNetwork => "On, but no network is ticked in Listen On.".to_owned(),
         Status::Waiting { network } => format!("On, waiting for {}.", net::label(network)),
         Status::Listening => "On, listening.".to_owned(),
         Status::CantListen { address, .. } => format!("On, but {address} can't be listened on."),
+        // (The unit reads the password from the file the session's copy
+        // wrote for it, never from the keyring.)
+        Status::CantStart { why: CantStart::Password } if by_unit => "On, but its password for before sign-in can't be read.".to_owned(),
         Status::CantStart { why: CantStart::Password } => "On, but its password can't be read from the keyring.".to_owned(),
         Status::CantStart { why: CantStart::Certificate } => "On, but its certificate can't be read.".to_owned(),
         Status::Unavailable => "Remote Desktop isn't available on this screen.".to_owned(),
     };
-    println!("Remote Desktop: {said}");
+    let _ = writeln!(out, "Remote Desktop: {said}");
     for l in &state.listening {
-        println!("  {}: {}", net::label(&l.network), l.address);
+        let _ = writeln!(out, "  {}: {}", net::label(&l.network), l.address);
     }
-    println!("Before sign-in: {}", if settings.before_sign_in { "answers" } else { "doesn't answer" });
+    let before = if answers_before_sign_in {
+        "answers"
+    } else if settings.before_sign_in && state.before_sign_in_failed {
+        "doesn't answer, because its service isn't running (olo-remote-desktop.service)"
+    } else {
+        "doesn't answer"
+    };
+    let _ = writeln!(out, "Before sign-in: {before}");
     let when = |secs: u64| olo_kit_base::clock::full(i64::try_from(secs).unwrap_or(i64::MAX), olo_kit_base::clock::twenty_four_hour());
     match &state.connected {
-        Some(c) => println!("Connected: {} ({}, over {}) since {}", c.name, c.address, net::label(&c.network), when(c.since)),
-        None => println!("Connected: no device"),
+        Some(c) => _ = writeln!(out, "Connected: {} ({}, over {}) since {}", c.name, c.address, net::label(&c.network), when(c.since)),
+        None => _ = writeln!(out, "Connected: no device"),
     }
     if !recent.connections.is_empty() {
-        println!("Recent connections:");
+        let _ = writeln!(out, "Recent connections:");
     }
     for c in recent.connections.iter().rev().take(10) {
         let what = match (&c.refused, c.ended) {
             (Some(Refusal::WrongPasswords), _) => "refused after five wrong passwords".to_owned(),
             (Some(Refusal::SomeoneSignedIn), _) => "refused: someone else is signed in".to_owned(),
+            (None, _) if c.turned_away => "passed the password and was turned away".to_owned(),
             (None, _) if c.failed == 1 => "1 wrong password".to_owned(),
             (None, _) if c.failed > 1 => format!("{} wrong passwords", c.failed),
             (None, Some(ended)) if c.did_not_sign_in => format!("did not sign in, ended {}", when(ended)),
@@ -121,9 +153,9 @@ fn status(json: bool) -> Result<(), String> {
             (None, None) => "ended when the service stopped".to_owned(),
         };
         let from = if c.from == c.address { c.address.clone() } else { format!("{} ({})", c.from, c.address) };
-        println!("  {}  {from} over {}: {what}", when(c.at), net::label(&c.network));
+        let _ = writeln!(out, "  {}  {from} over {}: {what}", when(c.at), net::label(&c.network));
     }
-    Ok(())
+    Ok(out)
 }
 
 /// The service's process, if it's this user's `olo-remote-desktop`.
@@ -293,9 +325,12 @@ fn watch(wake: &mpsc::UnboundedSender<Wake>, mode: Mode) {
         Mode::Session => rd::new_password_path(),
         Mode::Unit => rd::nla_path(),
     };
-    let exe = std::env::current_exe().ok().map(|e| PathBuf::from(e.to_string_lossy().trim_end_matches(" (deleted)"))).filter(|_| mode == Mode::Unit);
-    let mut paths = vec![settings.clone(), keyring.clone(), state.clone(), lock_wrong.clone(), seen.clone(), enrolled.clone(), language.clone(), password.clone()];
-    paths.extend(exe.clone());
+    if mode == Mode::Unit
+        && let Ok(exe) = std::env::current_exe()
+    {
+        watch_program(PathBuf::from(exe.to_string_lossy().trim_end_matches(" (deleted)")), wake.clone());
+    }
+    let paths = vec![settings.clone(), keyring.clone(), state.clone(), lock_wrong.clone(), seen.clone(), enrolled.clone(), language.clone(), password.clone()];
     let tx = wake.clone();
     let watched = olo_watch::watch(paths, move |changed| {
         let has = |p: &PathBuf| changed.contains(p);
@@ -326,11 +361,6 @@ fn watch(wake: &mpsc::UnboundedSender<Wake>, mode: Mode) {
         if has(&language) {
             follow_language();
         }
-        if let Some(exe) = exe.as_ref().filter(|e| has(e))
-            && replaced(exe)
-        {
-            send(Wake::Upgrade);
-        }
     });
     match watched {
         // (Kept for the service's life.)
@@ -354,28 +384,42 @@ fn watch(wake: &mpsc::UnboundedSender<Wake>, mode: Mode) {
                 let _ = tx_links.send(Wake::Wifi(links.joined));
             }
         };
-        let on_links = std::sync::Arc::new(on_links);
         let mut told = false;
-        loop {
-            let on_links = std::sync::Arc::clone(&on_links);
-            match olo_system::network::watch_links(move |links| on_links(links)) {
-                Ok(()) => return,
-                Err(e) => {
-                    if !told {
-                        eprintln!("olo-remote-desktop: NetworkManager can't be followed yet (Wi-Fi networks aren't known by name until it is): {e}");
-                        told = true;
-                    }
-                    // (Until NetworkManager is on the bus; then again.)
-                    if let Err(e) = olo_system::network::until_up() {
-                        eprintln!("olo-remote-desktop: NetworkManager can't be waited for: {e}");
-                        return;
-                    }
-                }
+        let failed = |e: &olo_system::Error| {
+            if !told {
+                eprintln!("olo-remote-desktop: NetworkManager can't be followed yet (Wi-Fi networks aren't known by name until it is): {e}");
+                told = true;
             }
+        };
+        // (Until NetworkManager is on the bus, then again a few times while
+        // it fails, then once it starts again.)
+        if let Err(e) = olo_system::network::follow_links(on_links, std::thread::sleep, failed) {
+            eprintln!("olo-remote-desktop: NetworkManager can't be waited for: {e}");
         }
     });
     if let Err(e) = started {
         eprintln!("olo-remote-desktop: Wi-Fi networks can't be followed: {e}");
+    }
+}
+
+/// The unit: its program's file `exe` followed, and [`Wake::Upgrade`]
+/// told once it is another than the one running. Looked at once more as
+/// the watch begins, since an upgrade may have come while the unit waited
+/// for its lock or put the sound back, and nothing would change after.
+fn watch_program(exe: PathBuf, wake: mpsc::UnboundedSender<Wake>) {
+    let (watched, tx) = (exe.clone(), wake.clone());
+    let watch = olo_watch::watch([exe.clone()], move |changed| {
+        if changed.contains(&watched) && replaced(&watched) {
+            let _ = tx.send(Wake::Upgrade);
+        }
+    });
+    match watch {
+        // (Kept for the service's life.)
+        Some(w) => std::mem::forget(w),
+        None => eprintln!("olo-remote-desktop: {} can't be followed (inotify): an upgrade is seen at the next start", exe.display()),
+    }
+    if replaced(&exe) {
+        let _ = wake.send(Wake::Upgrade);
     }
 }
 

@@ -378,6 +378,13 @@ pub struct State {
     pub connected: Option<Connected>,
     /// The Remote Desktop password could not be read from the keyring.
     pub password_unreadable: bool,
+    /// “Allow connections before sign-in” is ticked, but its service
+    /// (`olo-remote-desktop.service`) couldn't be started or has stopped, or
+    /// the password's file for it couldn't be written, so the session's
+    /// copy answers instead and nothing answers before sign-in. Only the
+    /// session's copy sets it, and it is false again once the unit serves
+    /// or the box is unticked.
+    pub before_sign_in_failed: bool,
 }
 
 /// Whether Remote Desktop answers, and why not.
@@ -520,9 +527,18 @@ pub struct Connection {
     /// Why it was turned away, if it was.
     #[serde(default)]
     pub refused: Option<Refusal>,
-    /// It came before sign-in and ended at the login screen.
+    /// It never reached a session: it came before sign-in and ended at the
+    /// login screen, or it was turned away (`turned_away`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub did_not_sign_in: bool,
+    /// It passed the Remote Desktop password and was turned away before it
+    /// was given a screen: the device before it didn't give the computer
+    /// back, or, before sign-in, `olo-login` gave no login screen (another
+    /// device was there, there is no Olo session to sign in to, or it
+    /// couldn't be reached). Its row says it didn't sign in, and no notice
+    /// says it was connected.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub turned_away: bool,
     /// Wrong passwords given without passing, on a row of their own
     /// (“3 failed sign-ins”); the fifth makes the refusal's row instead.
     #[serde(default, skip_serializing_if = "is_zero")]
@@ -560,7 +576,19 @@ impl Recent {
     }
 
     pub fn load_from(path: &Path) -> Recent {
-        std::fs::read(path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+        Self::read_from(path).unwrap_or_default()
+    }
+
+    /// The connections in the file, none when there is no file, and Err
+    /// when it can't be read or isn't connections: for a change that must
+    /// start from what is there, so a file that can't be read now isn't
+    /// written over with less.
+    pub fn read_from(path: &Path) -> io::Result<Recent> {
+        match std::fs::read(path) {
+            Ok(bytes) => serde_json::from_slice(&bytes).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e)),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Recent::default()),
+            Err(e) => Err(e),
+        }
     }
 
     pub fn save_to(&self, path: &Path) -> std::io::Result<()> {

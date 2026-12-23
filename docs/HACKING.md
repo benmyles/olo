@@ -18596,7 +18596,11 @@ state. Its notices and `--status` follow Olo's language and clock
 the settings (`remote-desktop.json`, only the Preferences panel writes
 them), the state it publishes for the panel, Deskbar and `olo
 remote-desktop status` (`$XDG_RUNTIME_DIR`), and the certificate,
-recent connections and sound marker in its kept folder. Backup carries
+recent connections and sound marker in its kept folder. When the
+settings can't be read (a file written halfway, a read that fails), the
+service keeps the settings in force. A service that starts without them
+stays off, and leaves before sign-in as it is, until it can read them.
+Backup carries
 the settings, in one part with the password (“Remote Desktop”), which
 goes only in a sealed backup. It leaves the kept folder out
 (`state/remote-desktop`): the certificate and its key, `nla`, Recent
@@ -18610,13 +18614,20 @@ certificate would change the fingerprint every device saved.
   bound on its own, never `0.0.0.0`. It binds again when an address
   comes or goes, closing a listener before it binds the same address
   again. A signal's strength or a link's rate changing wakes nothing.
-  NetworkManager not yet on the bus is waited for (`until_up`). A
-  listener waits out an error that passes (out of descriptors for a
-  moment) and reports one that doesn't, which the status shows.
+  The service waits for NetworkManager to come on the bus (`until_up`).
+  If NetworkManager is there but can't be followed yet, the service
+  asks again after 1 s, doubling the wait each time, six times at
+  most, and then waits for NetworkManager to start again
+  (`network::follow_links`). An address another program holds
+  (`PortTaken`) is tried again the same way, six times at most, since
+  nothing says when it is let go. A listener waits out an error that
+  passes (out of descriptors for a moment) and reports one that doesn't,
+  which the status shows.
   Connections accepted and not yet looked at are at most 16; more are
   closed at once.
 - **Status.** Off, no network ticked, can't start (the password can't
-  be read from the keyring, or the certificate can't: `CantStart`),
+  be read from the keyring, or by the unit from the file written for
+  it, or the certificate can't be read: `CantStart`),
   can't listen on an address, waiting for a network, or listening, in
   that order. A certificate or key that can't be read is reported, not
   made again; only one that isn't there is made.
@@ -18629,17 +18640,26 @@ certificate would change the fingerprint every device saved.
   is never in its memory. Each connection gets a server of its own, so
   a wrong password is told by the error's cause (`sspi`'s `LogonDenied`)
   and counted against the address it came from: five in ten minutes
-  turn that address away for ten minutes (limits.rs).
+  turn that address away for ten minutes (limits.rs). Recent Connections
+  keeps the wrong passwords from an address that count now on one row,
+  dated from the first of them, and those that have aged out stay on a
+  row of their own. After New Password the service reads its keys
+  again. If the keyring can't be read then, the old keys stay until the
+  keyring changes, and the service reads the new ones before it answers.
 - **One device at a time.** A device that signs in while another is
   connected takes over: the first is let go, its session's task leaves
   app_server and closes its socket, and only then does the second ask
   app_server to `enter`. If the first hasn't given the computer back
-  within 30 s, the second is turned away. Each connection has a number
-  of its own (`Connection::id`, from the clock, so the session's copy and
+  within 30 s, the second is turned away. Its row in Recent Connections
+  says it passed the password and was turned away (`turned_away`, with
+  `did_not_sign_in`), and no notice says it was connected. Each
+  connection has a number of its own (`Connection::id`, from the clock,
+  so the session's copy and
   the unit never give the same one), which its row in Recent
   Connections, the state's `connected` and the lock screen's wrong
   passwords carry. A row ends when its connection does, or when the
-  service stops.
+  service stops. When Recent Connections can't be read, the service
+  adds nothing to them, so nothing already in them is lost.
 - **Input.** The device's keys and pointer go to app_server through a
   queue of 1024 batches, at most 4096 events a line and 256 KiB a write,
   well under app_server's 1 MiB line. A queue that stays full ends the
@@ -18706,22 +18726,39 @@ certificate would change the fingerprint every device saved.
   0600) for the unit to read. Unticking removes the file and disables
   the unit. One copy listens at a time. The session's copy stands by
   only once `nla` is written and the unit has started; until then, or if
-  either fails, it goes on serving. As it stands by it closes its
-  listeners and ends any handshake under way. It follows the unit's
-  process (a pidfd): when that ends and systemd says the unit stopped or
-  failed, the session's copy serves again until the settings change.
-  The unit quits once the box is unticked or someone else is enrolled
-  (both copies follow `/etc/olo/remote-desktop-before-sign-in`) and no
-  device is connected, and the session's copy stands by only when no
-  device is connected to it. After an upgrade the unit starts again as
-  the new program, in the same process, once no device is connected or
-  at the password. A device the unit signs in goes to the
+  either fails, it goes on serving, and its state says that nothing
+  answers before sign-in (`before_sign_in_failed`) until the unit serves
+  or the box is unticked. As it stands by it closes its listeners and
+  ends any handshake under way. It follows the unit's process (a
+  pidfd), as the unit's state names it, or as systemd names the unit's
+  main process before the unit has written its state. When that process
+  ends and systemd says the unit stopped or failed, or names no process
+  for a minute, the session's copy serves again until the settings
+  change. A session's copy that starts while the unit serves (after an
+  upgrade, or signing in again) stands by at once and leaves the unit
+  and its state alone. The unit quits once the box is unticked or
+  someone else is enrolled (both copies follow
+  `/etc/olo/remote-desktop-before-sign-in`) and no device is connected.
+  Until its device has gone, a unit that isn't wanted any more takes no
+  one new: it closes its listeners and ends any handshake under way, so
+  no device reaches the login screen once the box is unticked, and
+  another account's copy can listen on the same addresses. The
+  session's copy stands by only when no device
+  is connected to it. After an upgrade the unit starts again as the new
+  program, in the same process, once no device is connected or at the
+  password (a device that passed it and is about to begin counts). The
+  unit also looks at its program's file once as it starts following
+  it, since an upgrade can come while it waits for its lock or puts the
+  sound back. A device the unit signs in goes to the
   person's running session if there is one (`live_socket`: a listening
   `olo-*-remote` socket in `/proc/net/unix`). Otherwise the unit asks
   `olo-login` for the login screen. If someone else is signed in, the
   device is sent IronRDP's “server denied connection” and the refusal
-  is recorded. At the login screen the picture comes through the login
-  screen's capture connection, and sound and the clipboard wait for the
+  is recorded. A device turned away for any other reason (another
+  device there, no Olo session, `olo-login` out of reach) is sent the
+  same, and its row says it passed the password and was turned away.
+  At the login screen the picture comes through the login screen's
+  capture connection, and sound and the clipboard wait for the
   session. When the device signs in, the service waits up to
   `CARRY_GUARD` (60 s) for the new session's app_server and carries the
   same RDP connection over to it at the same size. Recent Connections
@@ -18772,7 +18809,10 @@ certificate would change the fingerprint every device saved.
   version held the screens' own `KeepAwake`, so while Remote Desktop
   was on the displays never turned off and the screen never locked by
   itself. A copy restarted by an upgrade under the lock screen lit the
-  displays again (2026-12-23).
+  displays again (2026-12-23). An app_server whose socket is there but
+  that doesn't take `KeepAwake` (busy, or starting) is asked again after
+  1 s, doubling the wait each time, six times at most, and after that
+  only once its socket changes.
 - **Notices.** The service posts “sam-macbook connected” once the
   device has passed the lock screen (the desktop's `Locked { locked:
   false }`: `Session::passed`). At the next unlock at the computer it
@@ -18807,7 +18847,13 @@ certificate would change the fingerprint every device saved.
 script, only on the computer Olo runs on) run `olo-remote-desktop
 --status`, `--disconnect` (SIGUSR1 to the service) and `--off`. There is
 no way to turn it on, add a network or read the password from a
-command.
+command. The status says “Before sign-in: answers” only while the unit
+serves and listens (its state's process is in
+`olo-remote-desktop.service`). While the box is ticked and the session's
+copy answers instead, it says “doesn't answer, because its service isn't
+running (olo-remote-desktop.service)”, and otherwise “doesn't answer”.
+`--json` keeps `before_sign_in` (the box) and adds
+`answers_before_sign_in`.
 
 The tests (src/tests.rs) run the service in a world of its own
 (`service::World`): loopback addresses for the networks, a certificate
@@ -18826,9 +18872,18 @@ serves while the box is ticked and hands back once it is unticked. A new
 password signs the next device in while the old one is refused and the
 device connected stays; wrong passwords at the lock screen count toward
 the limit; and the person is told of each connection and refusal once,
-at the next unlock after it.
+at the next unlock after it. Other tests drive what goes wrong for a
+moment or between two copies. A port another program held, settings or
+Recent Connections that can't be read, and a new password made while the
+keyring is locked or while the unit serves are among them. So are a
+password's file that can't be written, a unit that ends before it writes
+its state or that is no longer enrolled, a session's copy that starts
+while the unit serves, and an upgrade heard as a handshake finishes.
+tests/status.rs runs `--status` against files of its own.
 `sound_comes_back_after_a_crash` is a live test, run in a private
-sound server (`tools/dev/pw-sandbox`).
+sound server (`tools/dev/pw-sandbox`), and
+crates/system/tests/nm_follow.rs is one on a private bus
+(`dbus-daemon`).
 
 ## Each display on its own GPU (app_server udev.rs; Preferences ▸ Display ▸ Graphics)
 

@@ -34,7 +34,9 @@ pub fn connected(name: &str, network: &str, at: u64, now: u64) -> Told {
 /// turned away.
 pub fn away(recent: &Recent, from: u64, to: u64, now: u64) -> Vec<Told> {
     let within = |t: u64| from < t && t <= to;
-    let sessions: Vec<&Connection> = recent.connections.iter().filter(|c| c.refused.is_none() && c.failed == 0 && c.ended.is_some_and(within)).collect();
+    // (A device turned away after the password was given no screen: it
+    // wasn't connected.)
+    let sessions: Vec<&Connection> = recent.connections.iter().filter(|c| c.refused.is_none() && c.failed == 0 && !c.turned_away && c.ended.is_some_and(within)).collect();
     let mut told = Vec::new();
     match sessions.as_slice() {
         [] => {}

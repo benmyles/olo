@@ -79,4 +79,9 @@ impl Limits {
     pub fn counting(&self, ip: IpAddr, now: Instant) -> usize {
         self.wrong.get(&ip).map_or(0, |times| times.iter().filter(|&&t| now.duration_since(t) < WINDOW).count())
     }
+
+    /// When the first of `ip`'s wrong passwords that count at `now` came.
+    pub fn first_counting(&self, ip: IpAddr, now: Instant) -> Option<Instant> {
+        self.wrong.get(&ip)?.iter().copied().find(|&t| now.duration_since(t) < WINDOW)
+    }
 }
