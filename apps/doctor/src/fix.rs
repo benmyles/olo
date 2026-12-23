@@ -1720,15 +1720,22 @@ fn write_file(path: &Path, content: &str, mode: u32) -> std::io::Result<()> {
 
 /// [`Step::EnrolRemoteDesktop`]: lingering first, then the name, so a
 /// refused linger leaves whoever was enrolled before (and what
-/// `--status` says) as it was. The name is written whole or not at all.
+/// `--status` says) as it was. The name is written whole or not at all,
+/// and where it can't be, lingering turned on for it is turned off again:
+/// it stayed on, for an enrolment that never happened. (Lingering that
+/// was on before, logind's file for the account, is left on.)
 fn enrol_remote_desktop(root: &Path, user: &str, uid: u32) -> Result<(), String> {
     if !olo_greet::remote::valid_name(user) {
         return Err(format!("{user:?} isn't a user name"));
     }
+    let lingering_was_off = root == Path::new("/") && !root.join("var/lib/systemd/linger").join(user).exists();
     if root == Path::new("/") {
         olo_system::power::set_user_linger(uid, true).map_err(|e| format!("lingering: {e}"))?;
     }
-    write_file(&olo_greet::remote::enrolled_path(root), &format!("{user}\n"), 0o644).map_err(|e| e.to_string())
+    write_file(&olo_greet::remote::enrolled_path(root), &format!("{user}\n"), 0o644).map_err(|e| match lingering_was_off.then(|| olo_system::power::set_user_linger(uid, false)) {
+        Some(Err(undo)) => format!("{e}; and lingering, turned on for it, couldn't be turned off again: {undo}"),
+        _ => e.to_string(),
+    })
 }
 
 /// Installs a program root will run (`Step::InstallProgram`): the file is

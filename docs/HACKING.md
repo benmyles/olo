@@ -8966,8 +8966,13 @@ with `--revert-plymouth`.
   one person a computer; `--status` prints it), and lingering turned on
   for them so their user unit starts with the computer. Lingering is
   turned on first and the name written after it, so a refused linger
-  leaves the enrolment as it was. Doctor exits 3 when the administrator's
-  password isn't given, which Preferences takes as a quiet cancel.
+  leaves the enrolment as it was; where the name can't be written,
+  lingering turned on for it is turned off again (lingering that was on
+  before stays). Doctor exits 3 when the administrator's password isn't
+  given, which Preferences takes as a quiet cancel: only when pkexec says
+  its dialog was dismissed (exit 126). A helper that ended before it was
+  ready for any other reason (pkexec's 127, a crash) is a failure, exit
+  1, and Preferences says so.
   Lingering stays on when the box is unticked, since other services of
   theirs may need it. `olo-login` listens on `/run/olo-login/remote-desktop.sock` (mode
   0666) and answers a request for the login screen only when the
@@ -9008,7 +9013,11 @@ with `--revert-plymouth`.
   the service's capture of the login screen ends before it. A device
   that signed in stays attached while its session starts; if the session
   ends before it starts, the device goes without `signed_in` and the
-  login screen comes back. `olo-login` passes sockets and counts only.
+  login screen comes back. The worker says the session started only once
+  its program runs: the child writes why its exec failed down a pipe the
+  exec closes unwritten, so a session whose program isn't there, or
+  whose terminal can't be opened, is a failure and no sign-in.
+  `olo-login` passes sockets and counts only.
   It never reads the Remote Desktop password or the service's files.
 * **Plymouth handed over as GDM does** (apps/login `plymouth.rs`,
   Plymouth's own protocol on its abstract socket): told to let go of the
@@ -18833,28 +18842,60 @@ certificate would change the fingerprint every device saved.
   each address turned away after five wrong passwords (notices.rs).
   That unlock is told by a mark, `seen` in the kept folder, holding the
   time of the last unlock at the computer. olo-lock writes it on a
-  thread of its own when it unlocks with no device connected, once
-  Remote Desktop has been used here (its kept folder is there), on or
-  off, and the service writes it at start when the person is at the
-  computer. With
+  thread of its own when it is unlocked at the computer (a password
+  typed on one of the computer's own displays, a finger or a face; not a
+  password typed on `REMOTE-1`), in the person's own session
+  (`olo_xdg::session::real`: an Agent Screen's lock screen shares the
+  runtime folder and home, and writes nothing), once Remote Desktop has
+  been used here (its kept folder is there), on or off. Who unlocked is
+  decided as the unlock happens. When the thread decided it from who
+  was connected by then, a device that unlocked and left at once was
+  taken for the person, and a device that connected meanwhile kept the
+  person's return from being marked. The service writes the mark at
+  start when the person is at the computer. With
   no mark yet there is nothing to tell, so the first one only sets the
   time.
-- **The lock screen.** While a device is connected, olo-lock appends a
-  line with the connection's number to
-  `$XDG_RUNTIME_DIR/olo-remote-desktop-wrong` for each wrong password,
-  the number of the device connected when the attempt began, if it is
-  still the one connected. Only a password PAM asked for and refused
-  counts (`auth::try_password`'s `wrong_password`): an account refused
-  after the right one, or a lockout, doesn't. olo-lock reads Remote
-  Desktop's files on a thread of its own, never before the session is
-  locked. The
-  service counts the lines with the number of the device connected now
+- **The lock screen.** olo-lock appends a line with the connection's
+  number to `$XDG_RUNTIME_DIR/olo-remote-desktop-wrong` for each wrong
+  password typed on `REMOTE-1`, which only the lock screen of the session
+  the device is in covers (`Msg::Submit` names the display). The number
+  is the connection the lock screen last read as it was typed, and the
+  line is written only if that connection is still there once PAM has
+  answered: a device that took another's place meanwhile didn't type it,
+  and nobody is charged. A password typed on another display is the
+  person's at the computer, also in another session of theirs that
+  shares the runtime folder, and counts against no device. Only a
+  password PAM asked for and refused counts (`auth::try_password`'s
+  `wrong_password`): an account refused after the right one, or a
+  lockout, doesn't. pam_faillock's lockout is told by its message before
+  the prompt (“The account is locked due to 3 failed logins.”, looked up
+  in PAM's own catalog, so in whatever language it speaks), as the
+  password module then refuses the right password too. A lockout
+  configured `silent` (as Fedora's authselect sets up `with-faillock`)
+  says nothing, can't be told from a wrong password, and counts.
+  olo-lock reads Remote Desktop's files on a thread of its own, never
+  before the session is locked. The service counts the lines with the
+  number of the device connected now
   against its address, like any other wrong password, and the fifth
   ends the connection. olo-lock shows a line under its panel
   (`olo_kit::remote_line`, the login screen's too): on `REMOTE-1`
   “Connected from sam-macbook over Tailscale”, and on the computer's own
   displays after a session, until the next unlock, “sam-macbook was
-  connected from 14:02 to 14:47”.
+  connected from 14:02 to 14:47”, in the person's own session only.
+  While `REMOTE-1` is among the displays it covers (`Lock::covered`, on
+  each `Outputs`), a device is connected to this session and only the
+  password unlocks it. The fingerprint reader isn't started, or is
+  stopped, and the camera isn't asked (`look`), so neither the device's
+  input, which woke the camera, nor a finger or a face at the computer
+  lets anyone into the session the device is using. What a stopped
+  listen still had on its way, a match too, isn't heard (`Lock::listen`),
+  nor a look begun before. The panel's hint is the one shown with no
+  reader enrolled (“Enter your password”) on every display. Once
+  `REMOTE-1` has gone, the reader listens and the camera looks again; the
+  new listen waits for the stopped one to let go of the reader, which
+  fprintd lets one program claim at a time. olo-lock tells by what it
+  covers, not by Remote Desktop's state, which an Agent Screen's lock
+  screen shares.
 
 `olo remote-desktop status [--json]`, `disconnect` and `off` (the `olo`
 script, only on the computer Olo runs on) run `olo-remote-desktop

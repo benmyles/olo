@@ -24,16 +24,12 @@ const HANG_GUARD: Duration = Duration::from_secs(75);
 const OTHER: &str = "olo-test-other";
 const RIGHT: &str = "open sesame";
 
-/// Who runs the test: its worker becomes them through the system's own
-/// account database, so they need an entry there.
+/// Who runs the test, as its own `root/etc/passwd` names them: a name of
+/// the test's for the runner's uid. (The worker reads its account there,
+/// so the runner needs no entry in the system's database.)
 fn me() -> (String, u32) {
-    // SAFETY: getuid has no failure; getpwuid's static entry, copied at once.
-    unsafe {
-        let uid = libc::getuid();
-        let pw = libc::getpwuid(uid);
-        assert!(!pw.is_null(), "this test's user (uid {uid}) has no entry in the system's passwd, which its worker needs");
-        (std::ffi::CStr::from_ptr((*pw).pw_name).to_string_lossy().into_owned(), uid)
-    }
+    // SAFETY: getuid has no failure.
+    ("olo-test-me".into(), unsafe { libc::getuid() })
 }
 
 fn write(path: &Path, text: &str) {
@@ -390,7 +386,7 @@ fn the_login_screen_goes_only_to_the_enrolled_persons_device() {
 /// the device attached, and the computer was left with neither a
 /// desktop nor a login screen). A session that fails to start lets its
 /// device go without its being told it signed in, and the login screen
-/// takes the next.
+/// takes the next. So does one whose program can't be started.
 #[test]
 fn a_session_starting_is_never_stopped_for_a_device() {
     let mut rig = Rig::new("starting", true);
@@ -422,5 +418,18 @@ fn a_session_starting_is_never_stopped_for_a_device() {
     assert_eq!(rig.g.sessions(), ["olo", "test"]);
     rig.g.users();
     rig.pam("pam_permit.so", "pam_permit.so");
-    let _service = rig.attach();
+    let service = rig.attach();
+
+    // A device signs in, and the session's program can't be started (it
+    // isn't there): the same. The worker said the session had started
+    // once it had forked, before the exec failed, and the device was
+    // told it signed in to a session that had already ended.
+    write(&rig.dir.join("root/usr/share/wayland-sessions/olo.desktop"), &format!("[Desktop Entry]\nName=olo\nExec={}\n", rig.dir.join("no-such-olo-session").display()));
+    rig.g.sign_in(&user);
+    rig.g.ask(&Request::Start { session: "olo".into() });
+    assert_eq!(rig.g.next(), Event::Started);
+    assert_eq!(said(&service), None, "a device was told it signed in to a session that couldn't start");
+    let Event::Failed { by: Way::Password, reason } = rig.g.next() else { panic!("not a failure") };
+    assert!(reason.contains("no-such-olo-session"), "{reason}");
+    assert_eq!(rig.g.next(), Event::Remote { device: None });
 }
