@@ -85,6 +85,19 @@ pub mod keys {
     /// (apps/camera-key); app_server takes the key and shows what came of
     /// it. An ASUS laptop's sends KEY_CAMERA instead (asus_keys.rs).
     pub const CAMERA_ACCESS_TOGGLE: u32 = 589;
+
+    /// The keys for the computer's own hardware: the built-in display's
+    /// backlight, the keyboard's light, the radios, the cameras and
+    /// sleep. They do nothing while a remote device has the session
+    /// (`media_key`). The device's brightness keys changed the backlight
+    /// of a display kept dark for it, and the airplane and sleep keys cut
+    /// the device off with nobody at the computer to bring it back. Olo's
+    /// root service reads the camera key from the computer's own keyboard
+    /// only, so the device's press showed an outcome for a press it never
+    /// saw. The volume and microphone keys still work for the device:
+    /// they change the session's sound settings, which Deskbar's sound
+    /// menu changes for the device as well.
+    pub const THE_COMPUTERS: [u32; 8] = [BRIGHTNESS_DOWN, BRIGHTNESS_UP, KBD_TOGGLE, KBD_DOWN, KBD_UP, RFKILL, SLEEP, CAMERA_ACCESS_TOGGLE];
 }
 
 /// The login screen's layer surfaces' namespace (apps/greeter's windows).
@@ -215,6 +228,11 @@ pub struct Power {
     caffeinated_until: Option<SystemTime>,
     caffeinated_lid: bool,
     display_asleep: bool,
+    /// Input woke the displays, or undid their dimming, while a remote
+    /// device kept the computer's own dark (`power_activity`): the
+    /// panel's and the keyboard's lights are set at the first input once
+    /// the displays are back (`remote_leave` makes one).
+    unlit: bool,
     /// The built-in display is switched off, its brightness at the
     /// bottom (`off_at`).
     panel_off: bool,
@@ -331,6 +349,7 @@ impl Power {
             caffeinated_until: None,
             caffeinated_lid: false,
             display_asleep: false,
+            unlit: false,
             panel_off: false,
             lid_closed: false,
             lid_external: false,
@@ -971,8 +990,14 @@ impl<B: Backend> AnvilState<B> {
     pub fn power_status(&self) -> olo_protocol::PowerStatus {
         // (The built-in display in HDR: its brightness is SDR's white.)
         let hdr = self.connected_outputs().find(|o| self.power.default_panel(&o.name()) && in_hdr(o)).map(|o| sdr_level(crate::color::applied(o).sdr_nits));
+        // While a remote device is connected, neither of the computer's
+        // own lights is offered: Preferences shows no slider for them
+        // (REMOTE-1 has no brightness, nor the device's keyboard a light
+        // Olo can set), and a request to set them is refused (`ipc`).
+        let dark = self.remote_desktop.holds();
         olo_protocol::PowerStatus {
-            brightness: hdr.or(self.power.brightness),
+            brightness: hdr.or(self.power.brightness).filter(|_| !dark),
+            keyboard_backlight: self.power.keyboard_level.filter(|_| !dark),
             screen_saver: self.saver.running(),
             locked: self.lock.locked(),
             rescue: self.rescue.is_some(),
@@ -1021,15 +1046,19 @@ impl<B: Backend> AnvilState<B> {
         self.boost_interaction();
         let seat = self.seat.clone();
         self.idle_notifier_state.notify_activity(&seat);
-        let p = &mut self.power;
-        p.last_activity = Instant::now();
-        // (Whoever touches it now may not be who left it: below.)
-        let came_back = p.display_asleep || p.slept;
-        p.slept = false;
         // (A remote device's input wakes none of the computer's own
-        // displays, nor its keyboard's light: `remote_desktop`.)
+        // displays, nor its keyboard's light: `remote_desktop`. What it
+        // would have lit is lit at the first input once they are back,
+        // which the device's leaving makes: the panel stayed dim and the
+        // keyboard dark after it.)
         let dark = self.remote_desktop.darkens();
         let p = &mut self.power;
+        p.last_activity = Instant::now();
+        let relight = !dark && std::mem::take(&mut p.unlit);
+        // (Whoever touches it now may not be who left it: below.)
+        let came_back = p.display_asleep || p.slept || relight;
+        p.slept = false;
+        p.unlit |= dark && (came_back || p.dimmed);
         // (Touching anything is looking: dimmed, it's back.)
         if p.dimmed {
             p.dimmed = false;
@@ -1058,6 +1087,13 @@ impl<B: Backend> AnvilState<B> {
                 self.backend_data.set_displays_on(true);
             }
             self.power_changed();
+        } else if relight {
+            if let Some(level) = p.brightness {
+                p.apply_brightness(level);
+            }
+            if let Some(level) = p.keyboard_level {
+                p.apply_keyboard(level);
+            }
         }
         if came_back && !dark {
             self.panel_back_on();
@@ -1080,6 +1116,24 @@ impl<B: Backend> AnvilState<B> {
         match internal {
             Some(o) if in_hdr(&o) => self.step_sdr_white(&o, STEP),
             _ => self.set_brightness(STEP),
+        }
+    }
+
+    /// The built-in display's backlight as the curtain over a remote
+    /// session goes up (`up`) or down (`remote_desktop`). Once the
+    /// displays have slept for idleness, their backlight is at 0 and a
+    /// key at the computer showed the curtain unlit: it is lit at the
+    /// kept brightness while the curtain shows, and back at 0 as it goes.
+    /// (Awake, the backlight was never put out.)
+    pub(crate) fn curtain_backlight(&self, up: bool) {
+        let p = &self.power;
+        if !p.display_asleep {
+            return;
+        }
+        match (up, p.brightness) {
+            (true, Some(level)) => p.apply_brightness(level),
+            (true, None) => {}
+            (false, _) => p.apply_brightness(0.0),
         }
     }
 
@@ -1135,7 +1189,11 @@ impl<B: Backend> AnvilState<B> {
         }
         if display_off > 0 && idle >= minutes(display_off) && !p.display_asleep {
             p.display_asleep = true;
-            p.apply_brightness(0.0);
+            // (The curtain over a remote session stays lit while it shows,
+            // and goes dark as it goes: `curtain_backlight`.)
+            if !self.remote_desktop.curtain_up() {
+                p.apply_brightness(0.0);
+            }
             if p.keyboard.is_some() {
                 p.send(Job::KeyboardBacklight(0));
             }
@@ -1600,6 +1658,12 @@ impl<B: Backend> AnvilState<B> {
     /// Brightness and volume keys. True if `key` was one (then it is not
     /// passed to clients; both press and release are taken).
     pub fn media_key(&mut self, key: u32, pressed: bool) -> bool {
+        // (While a remote device has the session, the computer's own
+        // keyboard reaches nothing: these keys are the device's, or a
+        // program's synthetic ones.)
+        if self.remote_desktop.holds() && keys::THE_COMPUTERS.contains(&key) {
+            return true;
+        }
         let action: fn(&mut Self) = match key {
             keys::BRIGHTNESS_UP => |s| s.step_brightness(STEP),
             keys::BRIGHTNESS_DOWN => |s| s.step_brightness(-STEP),
@@ -2577,6 +2641,191 @@ mod tests {
             let (_, bias) = crate::desktop::load_settings().display.auto_brightness_for(&key, "DSI-1");
             assert!((bias - 0.4).abs() < 0.01, "saved bias was {bias}");
             rig.state.configure_output("DSI-1", light(false)).unwrap();
+        });
+    }
+
+    /// The first panel's backlight in a folder of its own at `level`,
+    /// what the power worker would write to it recorded, and a device in
+    /// a remote session (the service's end returned, to keep it open).
+    #[cfg(feature = "udev")]
+    fn remote_session_with_a_backlight(rig: &mut crate::test_panels::Rig, level: f32) -> (tempfile::TempDir, Receiver<Job>, std::os::unix::net::UnixStream) {
+        use olo_protocol::remote_desktop::{Ask, Device, Size};
+        let (tx, rx) = channel();
+        rig.state.power.jobs = Some(tx);
+        let root = tempfile::tempdir().unwrap();
+        let (class, data) = (root.path().join("backlight"), root.path().join("data"));
+        std::fs::create_dir_all(class.join("panel")).unwrap();
+        std::fs::create_dir(&data).unwrap();
+        std::fs::write(class.join("panel/max_brightness"), "1000").unwrap();
+        std::fs::write(class.join("panel/brightness"), "1").unwrap();
+        std::fs::write(data.join("+backlight:panel"), "E:OLO_CONNECTOR=DSI-1\nE:OLO_INTERNAL=1\n").unwrap();
+        let panel = rig.panels[0].clone();
+        rig.state.settings.display.config_mut(&crate::desktop::display_key(&panel), &panel.name()).brightness = Some(level);
+        rig.state.discover_brightness();
+        let Ok(Job::FindDisplays(names)) = rx.try_recv() else { panic!("expected display discovery") };
+        rig.state.displays_found(Displays::backlights(names, Backlights::read_from(&class, &data)));
+        let (ours, theirs) = std::os::unix::net::UnixStream::pair().unwrap();
+        rig.state.remote_test_client(ours);
+        rig.state.remote_ask(Ask::Enter { device: Device { name: "sam-macbook".into(), network: "Tailscale".into() }, size: Size { width: 1600, height: 1000, scale: 1.25 } });
+        assert_eq!(rig.state.backend_data.displays, [false], "the computer's own displays are dark");
+        rx.try_iter().for_each(drop);
+        (root, rx, theirs)
+    }
+
+    /// The raw levels written to the backlight since last asked.
+    #[cfg(feature = "udev")]
+    fn backlight_writes(rx: &Receiver<Job>) -> Vec<u32> {
+        rx.try_iter()
+            .filter_map(|job| match job {
+                Job::Brightness(_, raw) => Some(raw),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The curtain over a remote session is lit on a built-in display
+    /// that slept for idleness. The displays' sleep put the backlight at
+    /// 0, and a key at the computer showed the curtain on a dark panel.
+    /// Nor does the displays' sleep put it out while the curtain shows. As
+    /// the curtain goes, the backlight goes back to 0, and when the device
+    /// leaves the displays wake lit.
+    #[cfg(feature = "udev")]
+    #[test]
+    fn the_curtain_over_a_remote_session_is_lit_on_a_display_that_slept() {
+        use crate::test_panels::{Rig, isolated};
+        isolated("power::tests::the_curtain_over_a_remote_session_is_lit_on_a_display_that_slept", || {
+            let mut rig = Rig::start();
+            let _locker = rig.locker();
+            let (_root, rx, _service) = remote_session_with_a_backlight(&mut rig, 0.5);
+            let lit = olo_system::backlight::to_raw(0.5, 1000);
+            rig.state.settings.power.display_off_minutes = 1;
+            rig.state.settings.power.battery_display_off_minutes = None;
+            rig.state.settings.power.lock_on_display_off = false;
+
+            assert!(rig.state.remote_console_input(Some((30, true)), false));
+            assert!(rig.state.remote_desktop.curtain_up());
+            assert_eq!(rig.state.backend_data.displays.last(), Some(&true));
+            assert_eq!(backlight_writes(&rx), [0u32; 0], "awake, the backlight is already lit");
+            rig.state.power.last_activity = Instant::now() - Duration::from_secs(120);
+            rig.state.power_tick();
+            assert!(rig.state.power.display_asleep);
+            assert_eq!(backlight_writes(&rx), [0u32; 0], "the curtain stays lit while it shows");
+            rig.state.test_curtain_time_up();
+            assert_eq!(rig.state.backend_data.displays.last(), Some(&false));
+            assert_eq!(backlight_writes(&rx), [0], "the curtain gone, the backlight is out as the displays' sleep left it");
+
+            assert!(rig.state.remote_console_input(Some((30, true)), false));
+            assert_eq!(rig.state.backend_data.displays.last(), Some(&true));
+            assert_eq!(backlight_writes(&rx), [lit], "the curtain is lit");
+            assert!(rig.state.remote_console_input(Some((30, true)), false));
+            assert_eq!(backlight_writes(&rx), [0u32; 0], "lit once, not at each key");
+
+            rig.state.remote_ask(olo_protocol::remote_desktop::Ask::Leave);
+            assert_eq!(backlight_writes(&rx), [lit], "the device gone, the displays wake lit");
+        });
+    }
+
+    /// A remote device's keys for the computer's own hardware do nothing
+    /// while it has the session. Its brightness keys changed the
+    /// backlight of a display kept dark for it, and its keyboard light,
+    /// airplane and sleep keys acted on the computer too. Its volume keys
+    /// still work, and once it has left the computer's own brightness
+    /// keys do again.
+    #[cfg(feature = "udev")]
+    #[test]
+    fn a_remote_devices_keys_leave_the_computers_own_hardware_alone() {
+        use crate::test_panels::{Rig, isolated};
+        use olo_protocol::remote_desktop::{Ask, Input};
+        isolated("power::tests::a_remote_devices_keys_leave_the_computers_own_hardware_alone", || {
+            let mut rig = Rig::start();
+            let _locker = rig.locker();
+            let (_root, rx, _service) = remote_session_with_a_backlight(&mut rig, 0.5);
+            rig.state.power.keyboard_level = Some(0.5);
+            let what = |rx: &Receiver<Job>| {
+                rx.try_iter()
+                    .filter_map(|job| match job {
+                        Job::Brightness(..) => Some("brightness"),
+                        Job::KeyboardBacklight(_) => Some("keyboard light"),
+                        Job::Suspend => Some("sleep"),
+                        Job::ToggleAirplane => Some("airplane"),
+                        Job::Volume(_) => Some("volume"),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>()
+            };
+
+            let pressed = [keys::BRIGHTNESS_UP, keys::BRIGHTNESS_DOWN, keys::KBD_UP, keys::KBD_TOGGLE, keys::RFKILL, keys::SLEEP, keys::VOLUME_UP];
+            let events = pressed.into_iter().flat_map(|key| [Input::Key { key, pressed: true }, Input::Key { key, pressed: false }]).collect();
+            rig.state.remote_ask(Ask::Input { events });
+            assert_eq!(what(&rx), ["volume"]);
+
+            rig.state.remote_ask(Ask::Leave);
+            what(&rx);
+            let status = rig.state.power_status();
+            assert_eq!((status.brightness, status.keyboard_backlight), (Some(0.5), Some(0.5)), "the levels as they were");
+            assert!(rig.state.media_key(keys::BRIGHTNESS_UP, true));
+            assert_eq!(what(&rx), ["brightness"], "the computer's own key works again");
+        });
+    }
+
+    /// While a remote device has the session, the computer's own lights
+    /// aren't offered and a program can't change them. Preferences showed
+    /// a brightness slider on REMOTE-1 and the computer's keyboard light,
+    /// and its sliders and `olo` lit a display kept dark for the device
+    /// and kept the level. The power status has neither light, told to
+    /// programs as the device enters; a request to set one is refused
+    /// with the reason, and nothing is written or kept. Once the device
+    /// has left, both lights are offered and told again, and work.
+    #[cfg(feature = "udev")]
+    #[test]
+    fn programs_cant_change_the_computers_own_lights_during_a_remote_session() {
+        use crate::test_panels::{Rig, isolated};
+        use olo_protocol::{EventKind, Reply, Request, remote_desktop::Ask};
+        use std::io::{BufRead, BufReader};
+        isolated("power::tests::programs_cant_change_the_computers_own_lights_during_a_remote_session", || {
+            let mut rig = Rig::start();
+            let _locker = rig.locker();
+            let (watcher, watched) = crate::ipc::Conn::test_pair();
+            assert_eq!(rig.state.handle_ipc(Request::SubscribeTo { events: vec![EventKind::Power] }, &watcher), Some(Reply::Ok));
+            watched.set_nonblocking(true).unwrap();
+            let mut watched = BufReader::new(watched);
+            // (The last power status programs were told since asked.)
+            let mut told = || {
+                let (mut last, mut line) = (None, String::new());
+                while watched.read_line(&mut line).is_ok_and(|n| n > 0) {
+                    if let Ok(Reply::Event { event: Event::PowerChanged { status } }) = serde_json::from_str(&line) {
+                        last = Some((status.brightness, status.keyboard_backlight));
+                    }
+                    line.clear();
+                }
+                last
+            };
+            rig.state.power.keyboard_level = Some(0.5);
+            let (_root, rx, _service) = remote_session_with_a_backlight(&mut rig, 0.5);
+            let (conn, _peer) = crate::ipc::Conn::test_pair();
+            let panel = rig.panels[0].clone();
+            let key = crate::desktop::display_key(&panel);
+            let lights = |rx: &Receiver<Job>| rx.try_iter().filter(|job| matches!(job, Job::Brightness(..) | Job::KeyboardBacklight(_))).count();
+            let offered = |rig: &Rig| {
+                let status = rig.state.power_status();
+                (status.brightness, status.keyboard_backlight)
+            };
+
+            assert_eq!(told(), Some((None, None)), "programs told neither light as the device entered");
+            assert_eq!(offered(&rig), (None, None), "neither light offered during the session");
+            let refused = Some(Reply::Error { message: "The computer's own displays are kept dark while a remote device is connected.".into() });
+            for ask in [Request::SetBrightness { level: 0.9 }, Request::SetKeyboardBacklight { level: 0.9 }, Request::SetOutputBrightness { name: panel.name(), level: 0.9 }] {
+                assert_eq!(rig.state.handle_ipc(ask, &conn), refused);
+            }
+            assert_eq!(lights(&rx), 0, "nothing written to the backlight or the keyboard's light");
+            assert_eq!(rig.state.settings.display.brightness_for(&key, &panel.name()), 0.5, "the saved level kept");
+
+            rig.state.remote_ask(Ask::Leave);
+            assert_eq!(told(), Some((Some(0.5), Some(0.5))), "programs told both lights again as it left");
+            assert_eq!(offered(&rig), (Some(0.5), Some(0.5)), "both lights offered again, as they were");
+            rx.try_iter().for_each(drop);
+            assert_eq!(rig.state.handle_ipc(Request::SetBrightness { level: 0.9 }, &conn), Some(Reply::Ok));
+            assert_eq!(backlight_writes(&rx), [olo_system::backlight::to_raw(0.9, 1000)], "the device gone, it works again");
         });
     }
 }

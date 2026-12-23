@@ -737,17 +737,24 @@ impl Backend for UdevData {
     }
 
     fn add_remote_output(&mut self, output: &Output) -> Result<(), String> {
+        let mode = output.current_mode().ok_or("no mode")?;
+        let target = remote_screen::texture(self, (mode.size.w, mode.size.h))?;
         remote_screen::stop(self);
-        self.remote = Some(remote_screen::RemoteScreen::new(output));
+        self.remote = Some(remote_screen::RemoteScreen::new(output, target));
         remote_screen::wake(self, None);
         Ok(())
     }
 
-    fn remote_output_resized(&mut self, output: &Output) {
-        if let Some(remote) = self.remote.as_mut().filter(|r| r.output() == output) {
-            remote.resized();
+    fn resize_remote_output(&mut self, output: &Output, size: (i32, i32)) -> Result<(), String> {
+        if self.remote.as_ref().is_none_or(|r| r.output() != output) {
+            return Ok(());
+        }
+        let target = remote_screen::texture(self, size)?;
+        if let Some(remote) = self.remote.as_mut() {
+            remote.resized(target);
         }
         remote_screen::wake(self, Some(std::slice::from_ref(output)));
+        Ok(())
     }
 
     fn remove_remote_output(&mut self, output: &Output) {
@@ -3524,9 +3531,10 @@ impl AnvilState<UdevData> {
             output.clone()
         } else if let Some(output) = self.remote_desktop.hidden.iter().find(|o| o.user_data().get::<UdevOutputId>() == Some(&UdevOutputId { device_id: node, crtc })) {
             // Out of the layout for a remote session: the curtain, or
-            // nothing.
+            // nothing. (Nothing on one switched off: a frame would turn
+            // it on.)
             let output = output.clone();
-            if self.remote_desktop.curtained(&output) {
+            if self.remote_desktop.curtained(&output) && !self.backend_data.outputs_off.contains(&output.name()) {
                 self.render_curtain(node, crtc, &output);
             }
             return;

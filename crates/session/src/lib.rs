@@ -1003,7 +1003,16 @@ impl Session {
             env.push((olo_protocol::remote_desktop::LISTEN_FD_ENV, fd.to_string().into()));
             fds.push(fd);
         }
+        // The hold is noted on disk first, as app_server notes a remote
+        // session for its next start (`remote_desktop::restart_marker`).
+        // One that ends before it is up is followed by one that finds the
+        // note and comes back locked, dark and held, never by the desktop
+        // on the computer's own displays.
         if std::mem::take(&mut self.remote_held) {
+            let marker = olo_protocol::remote_desktop::restart_marker(&runtime_dir(), &self.display);
+            if let Err(e) = std::fs::write(&marker, std::process::id().to_string()) {
+                log(format!("Remote Desktop's hold can't be noted for a restart ({}): {e}", marker.display()));
+            }
             env.push((olo_protocol::remote_desktop::HELD_ENV, "1".into()));
         }
         // The first app_server of a session starting shows Olo's start-up

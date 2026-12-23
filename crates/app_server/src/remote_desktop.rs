@@ -89,6 +89,12 @@ const KEY_KPENTER: u32 = 96;
 const MOST_HELD: usize = 256;
 /// The longest line the service may send.
 const MOST_LINE: usize = 1 << 20;
+/// Why a program can't set the brightness of the computer's own displays
+/// or its keyboard's light while a device is connected (`ipc`).
+pub(crate) const KEPT_DARK: &str = "The computer's own displays are kept dark while a remote device is connected.";
+/// How long the socket rests after `accept` fails, at first and at most
+/// (doubling each time in between), as olo-login's accept loop does.
+const ACCEPT_PAUSE: (Duration, Duration) = (Duration::from_millis(10), Duration::from_secs(1));
 /// A headless test's stand-in for the service: the program that may
 /// connect, by its path (never read by the session's app_server).
 pub const TEST_PEER_ENV: &str = "OLO_REMOTE_DESKTOP_TEST_PEER";
@@ -161,9 +167,9 @@ struct Client {
     capture: Option<ClientId>,
 }
 
-/// The curtain's picture for one display, at its scale.
+/// The curtain's picture for one display, at its scale and width.
 struct Picture {
-    key: (u64, CurtainWords),
+    key: (u64, i32, CurtainWords),
     buffer: MemoryRenderBuffer,
     size: (i32, i32),
 }
@@ -171,6 +177,10 @@ struct Picture {
 #[derive(Default)]
 pub struct RemoteDesktop {
     socket: Option<crate::sockfile::Owned>,
+    /// The listening socket's source, and how long it last rested after
+    /// `accept` failed (none: not since the last connection it took).
+    listener: Option<RegistrationToken>,
+    accept_pause: Option<Duration>,
     allowed: Option<Allowed>,
     client: Option<Client>,
     next_id: u64,
@@ -189,8 +199,10 @@ pub struct RemoteDesktop {
     /// (`OLO_REMOTE_HELD`): the device that signed in enters it unlocked,
     /// once.
     enter_unlocked: bool,
-    /// What the device holds down: keys, buttons.
+    /// What the device holds down: keys, the keysyms it types (a
+    /// letter's Shift with it), buttons.
     keys: Vec<u32>,
+    keysyms: Vec<u32>,
     buttons: Vec<u32>,
     /// Keys pressed at the computer whose release must reach nobody.
     swallowed: Vec<u32>,
@@ -230,6 +242,9 @@ impl RemoteDesktop {
     /// asked to cover one of them twice and was ended for it (2026-12-22).
     pub(crate) fn forget(&mut self, output: &Output) {
         self.hidden.retain(|o| o != output);
+        // (A monitor plugged in again under its name may be another.)
+        self.pictures.remove(&output.name());
+        self.ids.remove(&output.name());
     }
 
     /// The curtain shows on `output`, one of the computer's own displays.
@@ -265,7 +280,7 @@ impl RemoteDesktop {
 fn marker() -> Option<PathBuf> {
     let dir = std::env::var_os("XDG_RUNTIME_DIR")?;
     let display = std::env::var("WAYLAND_DISPLAY").ok()?;
-    Some(Path::new(&dir).join(format!("olo-remote-{display}")))
+    Some(rd::restart_marker(Path::new(&dir), &display))
 }
 
 fn session_id() -> String {
@@ -365,19 +380,46 @@ impl<B: Backend + 'static> AnvilState<B> {
         let inserted = self.handle.insert_source(Generic::new(listener, Interest::READ, Trigger::Level), |_, listener, state| {
             loop {
                 match listener.accept() {
-                    Ok((stream, _)) => state.remote_desktop_accept(stream),
+                    Ok((stream, _)) => {
+                        state.remote_desktop.accept_pause = None;
+                        state.remote_desktop_accept(stream);
+                    }
                     Err(e) if e.kind() == ErrorKind::WouldBlock => break,
+                    // (A caller gone before it was taken, or a signal: the
+                    // next.)
+                    Err(e) if matches!(e.kind(), ErrorKind::Interrupted | ErrorKind::ConnectionAborted) => {}
+                    // Out of descriptors or memory (EMFILE, ENFILE, ENOBUFS,
+                    // ENOMEM), `accept` fails again at once until something
+                    // is closed, and the socket, still readable, woke the
+                    // loop again at once: it spun. It rests instead, a
+                    // little longer each time.
                     Err(e) => {
-                        warn!(?e, "remote desktop: accept failed");
-                        break;
+                        let remote = &mut state.remote_desktop;
+                        if remote.accept_pause.is_none() {
+                            warn!(?e, "remote desktop: a connection couldn't be taken");
+                        }
+                        let pause = remote.accept_pause.map_or(ACCEPT_PAUSE.0, |p| (p * 2).min(ACCEPT_PAUSE.1));
+                        remote.accept_pause = Some(pause);
+                        let rest = state.handle.insert_source(Timer::from_duration(pause), |_, _, state| {
+                            if let Some(token) = state.remote_desktop.listener {
+                                let _ = state.handle.enable(&token);
+                            }
+                            TimeoutAction::Drop
+                        });
+                        // (Without its timer it would never wake again:
+                        // better to spin than to stop listening.)
+                        return Ok(if rest.is_ok() { PostAction::Disable } else { PostAction::Continue });
                     }
                 }
             }
             Ok(PostAction::Continue)
         });
-        if let Err(e) = inserted {
-            warn!("remote desktop: can't listen: {e}");
-            return;
+        match inserted {
+            Ok(token) => self.remote_desktop.listener = Some(token),
+            Err(e) => {
+                warn!("remote desktop: can't listen: {e}");
+                return;
+            }
         }
         match path {
             Some(path) => {
@@ -399,8 +441,11 @@ impl<B: Backend + 'static> AnvilState<B> {
         if marked || signed_in {
             info!(marked, signed_in, "remote desktop: dark and held, waiting for the service");
             // (A restart comes back locked; a session the device has
-            // just signed in to waits for it unlocked.)
-            self.remote_desktop.enter_unlocked = signed_in && !marked;
+            // just signed in to waits for it unlocked. Only the first
+            // app_server of that session is told so, and `olo-session`
+            // writes the marker before it starts it: one that ends before
+            // it is up is followed by one that comes back locked.)
+            self.remote_desktop.enter_unlocked = signed_in;
             self.remote_hold();
         }
     }
@@ -446,40 +491,47 @@ impl<B: Backend + 'static> AnvilState<B> {
         let id = self.remote_desktop.next_id;
         self.remote_desktop.next_id += 1;
         let mut buf = Vec::<u8>::new();
+        // (Where to look for the next line's end: `buf` has none before.)
+        let mut searched = 0;
         let token = self.handle.insert_source(Generic::new(read_half, Interest::READ, Trigger::Level), move |_, stream: &mut NoIoDrop<UnixStream>, state| {
-            let mut chunk = [0u8; 4096];
-            let mut ended = false;
-            loop {
-                // SAFETY: we only read; the fd stays registered until we return Remove.
-                match unsafe { stream.get_mut() }.read(&mut chunk) {
-                    Ok(0) => {
-                        ended = true;
-                        break;
-                    }
-                    Ok(n) => {
-                        buf.extend_from_slice(&chunk[..n]);
-                        if buf.len() > MOST_LINE && !buf.contains(&b'\n') {
-                            warn!("remote desktop: a line too long from the service: letting it go");
-                            ended = true;
-                            break;
-                        }
-                    }
-                    Err(e) if e.kind() == ErrorKind::WouldBlock => break,
-                    Err(_) => {
-                        ended = true;
-                        break;
-                    }
+            // One read a turn of the loop, however fast the service
+            // writes: what it hasn't read yet wakes it again (the source
+            // is level triggered), and the rest of the loop goes on
+            // between.
+            let mut chunk = [0u8; 64 * 1024];
+            // SAFETY: we only read; the fd stays registered until we return Remove.
+            let ended = match unsafe { stream.get_mut() }.read(&mut chunk) {
+                Ok(0) => true,
+                Ok(n) => {
+                    buf.extend_from_slice(&chunk[..n]);
+                    false
                 }
-            }
-            while let Some(pos) = buf.iter().position(|&b| b == b'\n') {
-                let line: Vec<u8> = buf.drain(..=pos).collect();
-                match serde_json::from_slice::<Ask>(&line) {
+                Err(e) => !matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::Interrupted),
+            };
+            // Each whole line, read where it lies, then all of them taken
+            // off the front in one go.
+            let (mut start, mut too_long) = (0, false);
+            while let Some(end) = buf[searched..].iter().position(|&b| b == b'\n').map(|at| searched + at) {
+                let line = &buf[start..end];
+                (start, searched) = (end + 1, end + 1);
+                if line.len() > MOST_LINE {
+                    too_long = true;
+                    break;
+                }
+                match serde_json::from_slice::<Ask>(line) {
                     Ok(ask) => state.remote_ask(ask),
                     Err(e) if !line.trim_ascii().is_empty() => warn!("remote desktop: a line not understood: {e}"),
                     Err(_) => {}
                 }
             }
-            if ended {
+            buf.drain(..start);
+            searched = buf.len();
+            // (A line not ended yet counts too.)
+            too_long |= buf.len() > MOST_LINE;
+            if too_long {
+                warn!("remote desktop: a line too long from the service: letting it go");
+            }
+            if ended || too_long {
                 state.remote_client_gone(id);
                 return Ok(PostAction::Remove);
             }
@@ -553,9 +605,13 @@ impl<B: Backend + 'static> AnvilState<B> {
             self.remote_lock();
         }
         self.remote_desktop.phase = Phase::Held;
-        self.release_all_keys();
+        self.remote_take_console();
         self.backend_data.set_displays_on(false);
-        self.remote_write_marker();
+        // (Usually there already: the marker this start found, or the one
+        // `olo-session` wrote before it started this app_server.)
+        if let Err(e) = self.remote_write_marker() {
+            warn!("remote desktop: the restart marker can't be written: {e}");
+        }
         let token = self.handle.insert_source(Timer::from_duration(HOLD_GUARD), |_, _, state| {
             state.remote_desktop.hold = None;
             if state.remote_desktop.phase == Phase::Held {
@@ -565,6 +621,9 @@ impl<B: Backend + 'static> AnvilState<B> {
             TimeoutAction::Drop
         });
         self.remote_desktop.hold = token.ok();
+        // The power status goes out once `phase` has changed, without the
+        // computer's own lights (a lock above sent it with them).
+        self.power_changed();
     }
 
     /// A device passed the Remote Desktop password: lock, hold off the
@@ -578,6 +637,16 @@ impl<B: Backend + 'static> AnvilState<B> {
         if !std::mem::take(&mut self.remote_desktop.enter_unlocked) {
             self.remote_lock();
         }
+        // Noted on disk before anything of the session can reach the
+        // device: an app_server that restarts from here on comes back
+        // locked, dark and held (security invariant 7). Where that can't
+        // be promised, the device is refused.
+        if let Err(e) = self.remote_write_marker() {
+            warn!("remote desktop: the restart marker can't be written: {e}");
+            self.remote_desktop.tell(&Said::Refused { message: "This computer can't note the remote session for a restart.".into() });
+            self.remote_leave(None);
+            return;
+        }
         let was = self.remote_desktop.phase;
         self.remote_desktop.phase = Phase::On;
         self.remote_desktop.entered = false;
@@ -585,39 +654,39 @@ impl<B: Backend + 'static> AnvilState<B> {
             self.handle.remove(token);
         }
         if was == Phase::Off {
-            self.release_all_keys();
+            self.remote_take_console();
         }
         self.remote_release_device();
         if self.remote_desktop.curtain.is_none() {
             self.backend_data.set_displays_on(false);
         }
         let output = match self.remote_desktop.output.clone() {
-            Some(output) => {
-                self.remote_desktop.size = Some(size);
-                self.remote_set_size(&output, size);
-                output
+            Some(output) => self.remote_set_size(&output, size).map(|()| output),
+            None => self.remote_add_output(size),
+        };
+        let output = match output {
+            Ok(output) => output,
+            Err(message) => {
+                warn!(message, "remote desktop: no display for the device");
+                self.remote_desktop.tell(&Said::Refused { message });
+                self.remote_leave(None);
+                return;
             }
-            None => match self.remote_add_output(size) {
-                Ok(output) => output,
-                Err(message) => {
-                    warn!(message, "remote desktop: no display for the device");
-                    self.remote_desktop.tell(&Said::Refused { message });
-                    self.remote_leave(None);
-                    return;
-                }
-            },
         };
         self.remote_desktop.device = device;
         self.remote_desktop.since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
         self.remote_desktop.pictures.clear();
         self.remote_hide_others();
         self.displays_settled();
-        self.remote_write_marker();
         info!(output = output.name(), width = size.width, height = size.height, scale = size.scale, "remote desktop: a device connected");
         self.remote_desktop.tell(&Said::Entered { size });
         self.remote_desktop.entered = true;
         self.remote_desktop.told_locked = None;
-        self.remote_desktop_follow_lock();
+        // The power status goes out once `phase` has changed, without the
+        // computer's own lights (a lock above sent it with them, or sent
+        // nothing). It tells the service whether the session is locked,
+        // too.
+        self.power_changed();
     }
 
     /// REMOTE-1, made and in the layout at `size`.
@@ -637,7 +706,11 @@ impl<B: Backend + 'static> AnvilState<B> {
         Ok(output)
     }
 
-    fn remote_set_size(&mut self, output: &Output, size: Size) {
+    /// REMOTE-1 at `size`. What it is drawn into is made first: where the
+    /// graphics memory has no room for it, REMOTE-1 stays as it was.
+    fn remote_set_size(&mut self, output: &Output, size: Size) -> Result<(), String> {
+        self.backend_data.resize_remote_output(output, (size.width as i32, size.height as i32))?;
+        self.remote_desktop.size = Some(size);
         let mode = Mode { size: (size.width as i32, size.height as i32).into(), refresh: 60_000 };
         output.add_mode(mode);
         output.set_preferred(mode);
@@ -648,15 +721,19 @@ impl<B: Backend + 'static> AnvilState<B> {
             output.delete_mode(old);
         }
         self.set_output_scale(output, size.scale, None);
-        self.backend_data.remote_output_resized(output);
+        Ok(())
     }
 
-    /// The device's display changed size.
+    /// The device's display changed size. (Where REMOTE-1 can't follow,
+    /// it keeps the size it has, and the capture goes on at it.)
     fn remote_resize(&mut self, size: Size) {
         let size = size.fitted();
         let Some(output) = self.remote_desktop.output.clone() else { return };
-        self.remote_desktop.size = Some(size);
-        self.remote_set_size(&output, size);
+        if let Err(message) = self.remote_set_size(&output, size) {
+            warn!(message, "remote desktop: the device's display can't be followed");
+            self.remote_desktop.tell(&Said::Refused { message });
+            return;
+        }
         self.displays_settled();
         self.remote_desktop.tell(&Said::Resized { size });
     }
@@ -720,21 +797,43 @@ impl<B: Backend + 'static> AnvilState<B> {
                     }
                     S::Key { key, pressed }
                 }
-                Input::Keysym { keysym, pressed } => S::Keysym { keysym, pressed },
+                Input::Keysym { keysym, pressed } => {
+                    if !held(&mut self.remote_desktop.keysyms, keysym, pressed) {
+                        continue;
+                    }
+                    S::Keysym { keysym, pressed }
+                }
                 Input::Wheel { dx, dy } => S::Wheel { dx, dy },
             };
             self.synthetic_input(made);
         }
     }
 
-    /// Let go of what the device holds down.
+    /// Let go of what the device holds down: as it leaves, or as another
+    /// takes its place. (A keysym's release lets go of the Shift it took,
+    /// too: `keysym_input`.)
     fn remote_release_device(&mut self) {
         for key in std::mem::take(&mut self.remote_desktop.keys) {
             self.synthetic_input(S::Key { key, pressed: false });
         }
+        for keysym in std::mem::take(&mut self.remote_desktop.keysyms) {
+            self.synthetic_input(S::Keysym { keysym, pressed: false });
+        }
         for button in std::mem::take(&mut self.remote_desktop.buttons) {
             self.synthetic_input(S::Button { button, pressed: false });
         }
+    }
+
+    /// As a device takes the session from the computer, what is held down
+    /// at the computer is let go of, as if its keyboard and mouse were
+    /// unplugged. Their releases are swallowed (`remote_console_event`):
+    /// a mouse button left down kept the device's clicks from reaching any
+    /// window, and the power button's hold went on to shut the computer
+    /// down.
+    fn remote_take_console(&mut self) {
+        self.release_all_keys();
+        self.buttons_gone(None);
+        self.power_button_forget();
     }
 
     /// Leave the remote state: lock, the computer's own displays and
@@ -766,6 +865,8 @@ impl<B: Backend + 'static> AnvilState<B> {
         }
         if !hidden.is_empty() {
             self.displays_settled();
+            // (Those the curtain was last drawn on draw again.)
+            self.backend_data.wake(Some(&hidden));
         }
         if let Some(output) = self.remote_desktop.output.take() {
             self.test_display_gone(&output);
@@ -782,8 +883,14 @@ impl<B: Backend + 'static> AnvilState<B> {
         }
         self.remote_desktop.size = None;
         self.remote_desktop.pictures.clear();
-        if let Some(p) = marker() {
-            let _ = std::fs::remove_file(p);
+        self.remote_desktop.ids.clear();
+        // (One left behind makes the next app_server start dark and
+        // locked for `HOLD_GUARD`: the safe way round.)
+        if let Some(p) = marker()
+            && let Err(e) = std::fs::remove_file(p)
+            && e.kind() != ErrorKind::NotFound
+        {
+            warn!("remote desktop: the restart marker can't be removed: {e}");
         }
         info!(?why, "remote desktop: the computer's own displays and input back, locked");
         if let Some(why) = why {
@@ -792,6 +899,10 @@ impl<B: Backend + 'static> AnvilState<B> {
         // To the lock screen, lit.
         self.power_activity();
         self.backend_data.set_displays_on(true);
+        // The power status goes out once `phase` is Off, with the
+        // computer's own lights again (a lock above sent it without them,
+        // or sent nothing).
+        self.power_changed();
     }
 
     /// Lock the session, which the login screen hasn't: what the device
@@ -802,15 +913,18 @@ impl<B: Backend + 'static> AnvilState<B> {
         }
     }
 
-    fn remote_write_marker(&self) {
-        // (The login screen's app_server restarted has no device to wait
-        // for: its connection went with it.)
+    /// The marker an app_server that restarts finds (`remote_desktop_start`).
+    /// None to write at the login screen, whose app_server restarted has
+    /// no device to wait for (its connection went with it), nor for an
+    /// app_server that `olo-session` didn't start.
+    fn remote_write_marker(&self) -> std::io::Result<()> {
         if crate::desktop::greeter_session() {
-            return;
+            return Ok(());
         }
         let session = session_id();
-        if let Some(p) = marker().filter(|_| !session.is_empty()) {
-            let _ = std::fs::write(p, session);
+        match marker().filter(|_| !session.is_empty()) {
+            Some(p) => std::fs::write(p, session),
+            None => Ok(()),
         }
     }
 
@@ -900,19 +1014,41 @@ impl<B: Backend + 'static> AnvilState<B> {
         if self.remote_desktop.phase != Phase::On {
             return;
         }
-        if let Some(token) = self.remote_desktop.curtain.take() {
-            self.handle.remove(token);
-        }
-        let token = self.handle.insert_source(Timer::from_duration(CURTAIN), |_, _, state| {
-            state.remote_desktop.curtain = None;
-            if state.remote_desktop.darkens() {
-                state.backend_data.set_displays_on(false);
+        let was_up = match self.remote_desktop.curtain.take() {
+            Some(token) => {
+                self.handle.remove(token);
+                true
             }
+            None => false,
+        };
+        let token = self.handle.insert_source(Timer::from_duration(CURTAIN), |_, _, state| {
+            state.remote_curtain_down();
             TimeoutAction::Drop
         });
         self.remote_desktop.curtain = token.ok();
         self.backend_data.set_displays_on(true);
+        if !was_up {
+            self.curtain_backlight(true);
+        }
         self.backend_data.wake(Some(&self.remote_desktop.hidden.clone()));
+    }
+
+    /// The curtain's minute is up: the computer's displays dark again.
+    fn remote_curtain_down(&mut self) {
+        self.remote_desktop.curtain = None;
+        if self.remote_desktop.darkens() {
+            self.backend_data.set_displays_on(false);
+        }
+        self.curtain_backlight(false);
+    }
+
+    /// Tests: as if the curtain's minute were up.
+    #[cfg(test)]
+    pub(crate) fn test_curtain_time_up(&mut self) {
+        if let Some(token) = self.remote_desktop.curtain.take() {
+            self.handle.remove(token);
+            self.remote_curtain_down();
+        }
     }
 
     /// What the curtain says, its three lines.
@@ -951,7 +1087,9 @@ impl RemoteDesktop {
         let Some(mode) = output.current_mode() else { return Vec::new() };
         let size = output.current_transform().transform_size(mode.size);
         let scale = output.current_scale().fractional_scale();
-        let key = ((scale * 1000.0).round() as u64, words.clone());
+        // (Its lines are cut to the display's width: a new mode at the same
+        // scale needs a new picture.)
+        let key = ((scale * 1000.0).round() as u64, size.w, words.clone());
         let name = output.name();
         if self.pictures.get(&name).is_none_or(|p| p.key != key)
             && let Some(pm) = curtain_picture(words, scale, size.w)

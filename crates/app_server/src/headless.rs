@@ -301,16 +301,13 @@ impl Backend for HeadlessData {
         Ok(())
     }
 
-    fn remote_output_resized(&mut self, output: &Output) {
-        let Some(mode) = output.current_mode() else { return };
-        let Some(screen) = self.screens.iter_mut().find(|s| s.output == *output) else { return };
-        let size: Size<i32, Buffer> = (mode.size.w, mode.size.h).into();
-        match self.renderer.create_buffer(Fourcc::Abgr8888, size) {
-            Ok(target) => screen.target = target,
-            Err(e) => warn!(output = output.name(), "can't resize the remote device's screen: {e}"),
-        }
+    fn resize_remote_output(&mut self, output: &Output, size: (i32, i32)) -> Result<(), String> {
+        let Some(screen) = self.screens.iter_mut().find(|s| s.output == *output) else { return Ok(()) };
+        let size: Size<i32, Buffer> = size.into();
+        screen.target = self.renderer.create_buffer(Fourcc::Abgr8888, size).map_err(|e| e.to_string())?;
         screen.damage_tracker = OutputDamageTracker::from_output(output);
         self.wake(Some(std::slice::from_ref(output)));
+        Ok(())
     }
 
     fn remove_remote_output(&mut self, output: &Output) {

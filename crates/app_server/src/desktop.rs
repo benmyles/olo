@@ -2912,6 +2912,8 @@ impl<B: Backend + 'static> AnvilState<B> {
         self.auto.leave(&gone.name(), &key);
         let windows: Vec<WindowElement> = self.all_windows().into_iter().filter(|w| self.display_of(w).as_ref() == Some(gone)).collect();
         let mut by_workspace: std::collections::BTreeMap<u32, Vec<WindowElement>> = Default::default();
+        // (Remote Desktop's display coming or going: `remote_desktop`.)
+        let remote = [gone, to].iter().any(|o| o.name() == olo_protocol::remote_desktop::OUTPUT);
         for w in windows {
             let ws = self.workspace_of(&w);
             // A second monitor can leave before the lid opens. Keep the
@@ -2919,8 +2921,12 @@ impl<B: Backend + 'static> AnvilState<B> {
             // when the outside monitor goes back to mirroring the panel.
             // So too for a display switched off: it comes back, and a
             // second one going off meanwhile isn't the window's home.
+            // And for a monitor unplugged before or during a remote
+            // session: plugged in again, it has its windows back.
             let returning = w.meta().away.borrow().as_ref().is_some_and(|(home, _)| {
-                self.lid_hidden.iter().chain(self.space.outputs()).any(|o| is_internal(&o.name()) && display_key(o) == *home) || self.displays_off.iter().any(|o| o != gone && display_key(o) == *home)
+                self.lid_hidden.iter().chain(self.space.outputs()).any(|o| is_internal(&o.name()) && display_key(o) == *home)
+                    || self.displays_off.iter().any(|o| o != gone && display_key(o) == *home)
+                    || (remote && !self.has_display(home))
             });
             if w.meta().moved_on_purpose.replace(false) || !returning {
                 *w.meta().away.borrow_mut() = Some((key.clone(), ws));
@@ -2931,6 +2937,13 @@ impl<B: Backend + 'static> AnvilState<B> {
             info!(display = gone.name(), key, workspace = ws, to = to.name(), windows = windows.len(), "its display unplugged: windows to the main display");
             self.move_windows(&windows, gone, to, ws, false);
         }
+    }
+
+    /// Whether the display `key` names is one of the computer's now: in
+    /// the layout, mirroring, switched off, or out of it for a closed lid
+    /// or a remote session.
+    fn has_display(&self, key: &str) -> bool {
+        self.space.outputs().chain(&self.mirrors).chain(&self.displays_off).chain(&self.lid_hidden).chain(&self.remote_desktop.hidden).any(|o| display_key(o) == key)
     }
 
     fn restore_panels(&mut self) {

@@ -17,7 +17,7 @@ use smithay::{
 use super::{Rig, Window, isolated};
 use crate::{
     input_thread::{Button, Ev, Key, Threaded, Toggle, test_device},
-    test_panels::isolated_with_env,
+    test_panels::{HEIGHT, WIDTH, isolated_with_env},
 };
 
 const SIZE: Size = Size { width: 1600, height: 1000, scale: 1.25 };
@@ -121,24 +121,33 @@ fn a_device_takes_every_window_and_gives_them_back_locked() {
 
 // A monitor that drops off while a device has the session (its link can
 // go down while the displays are off) stays gone when the device leaves,
-// and comes back once when it is plugged in again. It came back as well
-// as the new output udev gave it, two outputs of one name, and the lock
-// screen, asked to cover one of them twice, was ended for it: the
-// computer stayed locked with nothing on its screens (2026-12-22).
+// and comes back once when it is plugged in again, with its windows. It
+// came back as well as the new output udev gave it, two outputs of one
+// name, and the lock screen, asked to cover one of them twice, was ended
+// for it: the computer stayed locked with nothing on its screens
+// (2026-12-22). And as REMOTE-1 went, its windows were given REMOTE-1 as
+// their home instead of the monitor, and stayed on the panel.
 #[test]
 fn a_monitor_unplugged_during_a_remote_session_comes_back_once() {
     isolated("input_handler::touch_input_tests::remote_desktop_tests::a_monitor_unplugged_during_a_remote_session_comes_back_once", || {
         let mut rig = Rig::start();
         let _locker = rig.locker();
-        rig.attach("HDMI-A-1");
+        let monitor = rig.attach("HDMI-A-1");
+        let _client = Window::framed(&mut rig, 0);
+        let w = rig.state.space.elements().next().unwrap().clone();
+        w.meta().placed.set(true);
+        let at = rig.state.space.output_geometry(&monitor).unwrap().loc;
+        rig.state.space.map_element(w.clone(), (at.x + 40, at.y + 40), false);
+        assert_eq!(rig.state.display_of(&w).as_ref(), Some(&monitor));
         let _service = service(&mut rig);
         enter(&mut rig);
         assert_eq!(displays(&rig), [OUTPUT]);
         rig.detach("HDMI-A-1");
         rig.state.remote_ask(Ask::Leave);
         assert_eq!(displays(&rig), ["DSI-1", "DSI-2"], "a monitor unplugged meanwhile came back");
-        rig.attach("HDMI-A-1");
+        let monitor = rig.attach("HDMI-A-1");
         assert_eq!(displays(&rig), ["DSI-1", "DSI-2", "HDMI-A-1"]);
+        assert_eq!(rig.state.display_of(&w).as_ref(), Some(&monitor), "its window goes back to it");
     });
 }
 
@@ -179,9 +188,64 @@ fn at_the_computer_a_key_shows_the_curtain_and_return_ends_it() {
     });
 }
 
+// What is held down at the computer as a device connects holds nothing
+// for it. A mouse button held there stayed down for the seat, and the
+// device's clicks of it reached no window. The power button's hold went
+// on with nobody holding it, its let go taken while the device had the
+// session, and ten seconds later it shut the computer down. (A hold due
+// at once stands in for those ten seconds: its time is up at the loop's
+// next turn.)
+#[test]
+fn what_the_computer_holds_down_as_a_device_connects_holds_nothing() {
+    isolated("input_handler::touch_input_tests::remote_desktop_tests::what_the_computer_holds_down_as_a_device_connects_holds_nothing", || {
+        use olo_protocol::{
+            Event, EventKind, Reply, Request, SyntheticEvent,
+            power_button::{Hold, PowerAction, PowerButton},
+        };
+        use wayland_client::protocol::wl_pointer::ButtonState::{Pressed, Released};
+        let mut rig = Rig::start();
+        let _locker = rig.locker();
+        let mut window = Window::on_panel(&mut rig, 0, false);
+        rig.state.settings.keyboard.power_button = PowerButton { press: PowerAction::Nothing, holds: vec![Hold { seconds: 0, action: PowerAction::ShutDownNow }] };
+        let mut told = rig.request_ok(Request::SubscribeTo { events: vec![EventKind::PowerButton] });
+        let mut service = service(&mut rig);
+        rig.state.synthetic_input(SyntheticEvent::Move { x: f64::from(WIDTH / 2), y: f64::from(HEIGHT / 2) });
+        assert!(!rig.state.remote_console_event(&click(true)));
+        let InputEvent::PointerButton { event } = click(true) else { unreachable!() };
+        rig.state.on_pointer_button::<Threaded>(event);
+        assert_eq!(window.take_buttons(&mut rig), [Pressed]);
+        // (As `keyboard_key_to_action` hands on the computer's own button.)
+        rig.state.power_button(true);
+
+        enter(&mut rig);
+        rig.state.unlock();
+        said(&mut service);
+        let remote = rig.state.remote_desktop.output().cloned().unwrap();
+        let area = rig.state.space.output_geometry(&remote).unwrap();
+        let w = rig.state.space.elements().next().unwrap().clone();
+        let at = rig.state.space.element_geometry(&w).unwrap();
+        let centre = |from: i32, by: i32| f64::from(from + by / 2) * SIZE.scale;
+        let (x, y) = (centre(at.loc.x - area.loc.x, at.size.w), centre(at.loc.y - area.loc.y, at.size.h));
+        rig.state.remote_ask(Ask::Input { events: vec![Input::Pointer { x, y }, Input::Button { button: 0x110, pressed: true }, Input::Button { button: 0x110, pressed: false }] });
+        assert_eq!(window.take_buttons(&mut rig), [Released, Pressed, Released], "the computer's press let go of, and the device's click reaches the window");
+        assert!(rig.state.remote_console_event(&click(false)));
+        assert!(rig.state.remote_console_event(&key(crate::power_button::KEY_POWER, false)), "the power button's let go reaches nothing");
+
+        rig.state.remote_ask(Ask::Leave);
+        // (A hold still going is done now.)
+        rig.step();
+        rig.state.power_button(true);
+        rig.state.power_button(false);
+        let Reply::Event { event } = rig.read_reply(&mut told) else { panic!("not an event") };
+        assert!(matches!(event, Event::PowerButton { action: PowerAction::Nothing, done: true }), "the first the power button did was the press after the session: {event:?}");
+    });
+}
+
 // Security invariant 5: the device's input wakes none of the computer's
 // displays, even once they slept for idleness, but counts as use of the
-// session; and a key it held down is let go when it leaves.
+// session; and the keys it held down are let go when it leaves, the
+// Shift a typed capital took too (it stayed down for the next device and
+// the computer).
 #[test]
 fn a_devices_input_wakes_none_of_the_computers_displays() {
     isolated("input_handler::touch_input_tests::remote_desktop_tests::a_devices_input_wakes_none_of_the_computers_displays", || {
@@ -192,16 +256,18 @@ fn a_devices_input_wakes_none_of_the_computers_displays() {
         said(&mut service);
         rig.state.power.test_displays_asleep();
 
-        rig.state.remote_ask(Ask::Input { events: vec![Input::Pointer { x: 800.0, y: 500.0 }, Input::Key { key: 42, pressed: true }, Input::Button { button: 0x110, pressed: true }] });
+        let typed =
+            vec![Input::Pointer { x: 800.0, y: 500.0 }, Input::Key { key: 46, pressed: true }, Input::Keysym { keysym: 'A'.into(), pressed: true }, Input::Button { button: 0x110, pressed: true }];
+        rig.state.remote_ask(Ask::Input { events: typed });
         assert_eq!(rig.state.backend_data.displays, [false], "no display of the computer's lit");
         assert!(!rig.state.power.displays_asleep(), "the session counts it as use");
         let at = rig.state.pointer.current_location();
         assert_eq!((at.x, at.y), (640.0, 400.0), "the device's pixels, in the session's points");
         let keyboard = rig.state.seat.get_keyboard().unwrap();
-        assert_eq!(keyboard.pressed_keys().len(), 1);
+        assert_eq!(keyboard.pressed_keys().len(), 3, "C, and A with its Shift");
 
         rig.state.remote_ask(Ask::Leave);
-        assert!(keyboard.pressed_keys().is_empty(), "its key let go");
+        assert!(keyboard.pressed_keys().is_empty(), "its keys let go");
     });
 }
 
@@ -215,7 +281,7 @@ fn a_restart_during_a_remote_session_comes_back_locked_and_dark() {
         || {
             let mut rig = Rig::start();
             let _locker = rig.locker();
-            let marker = std::path::Path::new(&std::env::var_os("XDG_RUNTIME_DIR").unwrap()).join("olo-remote-wayland-remote");
+            let marker = olo_protocol::remote_desktop::restart_marker(std::path::Path::new(&std::env::var_os("XDG_RUNTIME_DIR").unwrap()), "wayland-remote");
             std::fs::write(&marker, "4242").unwrap();
             rig.state.remote_desktop_start();
             assert!(rig.state.lock.locked());
@@ -233,23 +299,33 @@ fn a_restart_during_a_remote_session_comes_back_locked_and_dark() {
 
 // A session begun from a login over Remote Desktop (`OLO_REMOTE_HELD`)
 // waits dark and held for the device that signed in, which finds it
-// unlocked. The computer's own displays never show it.
+// unlocked. The computer's own displays never show it. `olo-session`
+// writes the restart marker before it starts that first app_server, so
+// that one which ends before it has written its own is followed by one
+// that comes back locked and held (the test above), not by the desktop.
 #[test]
 fn a_session_signed_in_to_remotely_waits_dark_for_its_device() {
-    isolated("input_handler::touch_input_tests::remote_desktop_tests::a_session_signed_in_to_remotely_waits_dark_for_its_device", || {
-        let mut rig = Rig::start();
-        let _locker = rig.locker();
-        crate::remote_desktop::start_held();
-        rig.state.remote_desktop_start();
-        assert!(!rig.state.lock.locked());
-        assert!(rig.state.remote_desktop.holds());
-        assert_eq!(rig.state.backend_data.displays, [false]);
+    isolated_with_env(
+        "input_handler::touch_input_tests::remote_desktop_tests::a_session_signed_in_to_remotely_waits_dark_for_its_device",
+        &[("OLO_SESSION_PID", "4242"), ("WAYLAND_DISPLAY", "wayland-remote")],
+        || {
+            let mut rig = Rig::start();
+            let _locker = rig.locker();
+            let marker = olo_protocol::remote_desktop::restart_marker(std::path::Path::new(&std::env::var_os("XDG_RUNTIME_DIR").unwrap()), "wayland-remote");
+            std::fs::write(&marker, "4242").unwrap();
+            crate::remote_desktop::start_held();
+            rig.state.remote_desktop_start();
+            assert!(!rig.state.lock.locked());
+            assert!(rig.state.remote_desktop.holds());
+            assert_eq!(rig.state.backend_data.displays, [false]);
 
-        let mut service = service(&mut rig);
-        enter(&mut rig);
-        assert!(!rig.state.lock.locked(), "the device that signed in isn't asked again");
-        assert_eq!(said(&mut service), [Said::Entered { size: SIZE }, Said::Locked { locked: false }]);
-        rig.state.remote_ask(Ask::Leave);
-        assert!(rig.state.lock.locked(), "locked once it leaves");
-    });
+            let mut service = service(&mut rig);
+            enter(&mut rig);
+            assert!(!rig.state.lock.locked(), "the device that signed in isn't asked again");
+            assert_eq!(said(&mut service), [Said::Entered { size: SIZE }, Said::Locked { locked: false }]);
+            rig.state.remote_ask(Ask::Leave);
+            assert!(rig.state.lock.locked(), "locked once it leaves");
+            assert!(!marker.exists());
+        },
+    );
 }

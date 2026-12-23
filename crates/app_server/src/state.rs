@@ -2703,12 +2703,17 @@ pub trait Backend {
     }
     /// Remote Desktop's display (`remote_desktop`), `output` at its
     /// current mode: drawn offscreen from now on, for the service to
-    /// capture, whether or not the computer's own displays are on.
+    /// capture, whether or not the computer's own displays are on. What
+    /// it is drawn into is made now: an error refuses the device.
     fn add_remote_output(&mut self, _output: &Output) -> Result<(), String> {
         Err("This desktop has no display for a remote device.".into())
     }
-    /// Remote Desktop's display has a new mode.
-    fn remote_output_resized(&mut self, _output: &Output) {}
+    /// Remote Desktop's display is to be `size` pixels from its next frame
+    /// (its mode follows): what it is drawn into made now. An error leaves
+    /// it as it was, drawn at its old size.
+    fn resize_remote_output(&mut self, _output: &Output, _size: (i32, i32)) -> Result<(), String> {
+        Ok(())
+    }
     /// Remote Desktop's display is gone: nothing more is drawn for it.
     fn remove_remote_output(&mut self, _output: &Output) {}
     /// How each display keeps up (`Request::Frames`, frames.rs).

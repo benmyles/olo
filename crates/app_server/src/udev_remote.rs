@@ -38,7 +38,8 @@ const FRAME: Duration = Duration::from_nanos(16_666_667);
 
 pub(crate) struct RemoteScreen {
     output: Output,
-    target: Option<GlesTexture>,
+    /// What it is drawn into, at its mode's size.
+    target: GlesTexture,
     damage_tracker: OutputDamageTracker,
     /// When the GPU has finished its last frame.
     drawn: Option<SyncPoint>,
@@ -49,19 +50,33 @@ pub(crate) struct RemoteScreen {
 }
 
 impl RemoteScreen {
-    pub(crate) fn new(output: &Output) -> RemoteScreen {
-        RemoteScreen { output: output.clone(), target: None, damage_tracker: OutputDamageTracker::from_output(output), drawn: None, idle_frames: 0, asleep: true, looked: None, timer: None }
+    pub(crate) fn new(output: &Output, target: GlesTexture) -> RemoteScreen {
+        RemoteScreen { output: output.clone(), target, damage_tracker: OutputDamageTracker::from_output(output), drawn: None, idle_frames: 0, asleep: true, looked: None, timer: None }
     }
 
     pub(crate) fn output(&self) -> &Output {
         &self.output
     }
 
-    /// A new mode: a new texture at its first frame.
-    pub(crate) fn resized(&mut self) {
-        self.target = None;
+    /// A new mode, and `target` (`texture`) at its size.
+    pub(crate) fn resized(&mut self, target: GlesTexture) {
+        self.target = target;
         self.damage_tracker = OutputDamageTracker::from_output(&self.output);
     }
+}
+
+/// A texture of `size` pixels on the primary GPU for REMOTE-1 to be drawn
+/// into. Made before REMOTE-1 takes that size: where the graphics memory
+/// has no room for it, the device is refused or REMOTE-1 keeps its size.
+/// (It was made at the first frame, the old one already gone: a failure
+/// there left REMOTE-1 undrawn for good.)
+pub(crate) fn texture(state: &mut UdevData, size: (i32, i32)) -> Result<GlesTexture, String> {
+    let primary = state.primary_gpu;
+    let mut renderer = state.gpus.single_renderer(&primary).map_err(|e| format!("no renderer for REMOTE-1: {e:?}"))?;
+    let size: Size<i32, Buffer> = size.into();
+    let texture = Offscreen::<GlesTexture>::create_buffer(&mut renderer, Fourcc::Abgr8888, size).map_err(|e| format!("no texture for REMOTE-1 at {} × {}: {e:?}", size.w, size.h))?;
+    info!(width = size.w, height = size.h, "remote desktop: its display's texture");
+    Ok(texture)
 }
 
 /// Wake REMOTE-1 if it rests and `outputs` (all, for None) name it: it
@@ -138,7 +153,6 @@ fn look(state: &mut AnvilState<UdevData>) {
 /// (shots, screen capture); whether anything on it was new.
 fn draw(state: &mut AnvilState<UdevData>, output: &Output) -> bool {
     let Some(area) = state.space.output_geometry(output) else { return false };
-    let Some(mode) = output.current_mode() else { return false };
     let start = Instant::now();
     let frame_target = state.clock.now() + FRAME;
     let t = Instant::now();
@@ -200,21 +214,7 @@ fn draw(state: &mut AnvilState<UdevData>, output: &Output) -> bool {
         overlays
     };
     let Some(remote) = state.backend_data.remote.as_mut() else { return false };
-    if remote.target.is_none() {
-        let size: Size<i32, Buffer> = (mode.size.w, mode.size.h).into();
-        match Offscreen::<GlesTexture>::create_buffer(&mut renderer, Fourcc::Abgr8888, size) {
-            Ok(texture) => {
-                info!(width = size.w, height = size.h, "remote desktop: its display's texture");
-                remote.target = Some(texture);
-            }
-            Err(e) => {
-                warn!("remote desktop: no texture for its display: {e:?}");
-                return false;
-            }
-        }
-    }
-    let target = remote.target.as_mut().expect("made above");
-    let result = match Bind::bind(&mut renderer, target) {
+    let result = match Bind::bind(&mut renderer, &mut remote.target) {
         Ok(mut fb) => crate::render::render_output(output, &state.space, overlays, &mut renderer, &mut fb, &mut remote.damage_tracker, 1, state.overview.as_ref(), desktop_color, locked, None)
             .map(|r| (r.damage.is_some(), r.sync, r.states))
             .map_err(|e| format!("{e:?}")),
