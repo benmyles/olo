@@ -39,7 +39,7 @@ use tokio::sync::{mpsc, watch};
 
 use crate::{
     desktop::{Desktop, Over},
-    session::{Attach, INPUT_QUEUE, Place, Session},
+    session::{Attach, Conducting, Place, Session},
 };
 
 /// Frames a second, at most.
@@ -62,8 +62,11 @@ const CARRY_GUARD: Duration = Duration::from_secs(60);
 /// closing in either order.
 const GONE_GUARD: Duration = Duration::from_secs(2);
 /// How long app_server may take to give the computer back once the
-/// device has gone: only a hang guard.
+/// device has gone: past that its socket is cut off.
 const LEAVE_GUARD: Duration = Duration::from_secs(30);
+/// How long the socket's reader may take to see a socket it has cut
+/// off end: only a hang guard.
+const CUT_GUARD: Duration = Duration::from_secs(5);
 /// How long a device turned away may stay before its connection is
 /// closed anyway: only a guard for the disconnect already sent.
 const DENIED_GUARD: Duration = Duration::from_secs(30);
@@ -157,21 +160,18 @@ impl RdpServerDisplay for Display {
         let attach = self.session.attach.lock().unwrap().take();
         // (At app_server from the ask on: the next device waits until the
         // session's task has given the computer back, or the ask failed.)
-        if matches!(attach, Some(Attach::Desktop { .. } | Attach::LoginScreen { .. })) {
-            self.session.conducting.send_replace(true);
-        }
-        let not_there = |e| {
-            self.session.conducting.send_replace(false);
-            failed(e)
-        };
-        let (desktop_conn, entered, on, place, runtime) = match attach {
+        // (The hold goes however this ends: the ask failing, the future
+        // dropped as the connection ends, or the task's end.)
+        let (desktop_conn, entered, on, place, runtime, conducting) = match attach {
             Some(Attach::Desktop { socket, display }) => {
-                let (d, size) = Desktop::enter(&socket, device, asked).await.map_err(not_there)?;
-                (d, size, CaptureOn::Display(display.clone()), Place::Desktop(display), None)
+                let conducting = self.session.conducting();
+                let (d, size) = Desktop::enter(&socket, device, asked).await.map_err(failed)?;
+                (d, size, CaptureOn::Display(display.clone()), Place::Desktop(display), None, conducting)
             }
             Some(Attach::LoginScreen { app_server, runtime }) => {
-                let (d, size, wayland) = Desktop::enter_login_screen(app_server, device, asked).await.map_err(not_there)?;
-                (d, size, CaptureOn::LoginScreen(wayland), Place::LoginScreen, Some(runtime))
+                let conducting = self.session.conducting();
+                let (d, size, wayland) = Desktop::enter_login_screen(app_server, device, asked).await.map_err(failed)?;
+                (d, size, CaptureOn::LoginScreen(wayland), Place::LoginScreen, Some(runtime), conducting)
             }
             Some(Attach::Denied) | None => {
                 use ironrdp_pdu::rdp::server_error_info::{ErrorInfo, ProtocolIndependentCode};
@@ -189,7 +189,7 @@ impl RdpServerDisplay for Display {
         let pipeline = Pipeline { session: Arc::clone(&self.session), gfx: ctx.gfx_handle.clone(), tx, ended };
         pipeline.capture(on);
         pipeline.code(entered);
-        conduct(Arc::clone(&self.session), desktop_conn, pipeline, capture_ended, entered, runtime);
+        conduct(Arc::clone(&self.session), conducting, desktop_conn, pipeline, capture_ended, entered, runtime);
         Ok(Box::new(Updates { rx, session: Arc::clone(&self.session) }))
     }
 
@@ -267,12 +267,13 @@ fn stint(over: Option<Over>) -> Stint {
 /// app_server gives the computer back, locked. From the login screen
 /// (`runtime`: where the person's sessions offer their sockets) it
 /// follows the person into the session they signed in to.
-fn conduct(session: Arc<Session>, desktop: Desktop, pipeline: Pipeline, mut capture_ended: mpsc::UnboundedReceiver<()>, mut size: Size, runtime: Option<PathBuf>) {
-    let (input_tx, mut input_rx) = mpsc::channel(INPUT_QUEUE);
+fn conduct(session: Arc<Session>, conducting: Conducting, desktop: Desktop, pipeline: Pipeline, mut capture_ended: mpsc::UnboundedReceiver<()>, mut size: Size, runtime: Option<PathBuf>) {
     let (resize_tx, mut resize_rx) = watch::channel(size);
-    *session.input.lock().unwrap() = Some(input_tx);
+    let mut input_rx = session.input_queue();
     *session.resize.lock().unwrap() = Some(resize_tx);
     tokio::spawn(async move {
+        // (Let go last, a panic too: the service waits for it.)
+        let _conducting = conducting;
         let mut desktop = Some(desktop);
         let mut passed = None;
         while let Some(d) = &desktop {
@@ -303,7 +304,13 @@ fn conduct(session: Arc<Session>, desktop: Desktop, pipeline: Pipeline, mut capt
                             session.passed.send_replace(true);
                         }
                     }
-                    events = input_rx.recv() => match events {
+                    // (No queue: the connection stopped before it was made.)
+                    events = async {
+                        match &mut input_rx {
+                            Some(rx) => rx.recv().await,
+                            None => None,
+                        }
+                    } => match events {
                         Some(events) => if !d.input(events) {
                             session.send(ServerEvent::Quit("app_server stopped taking the device's input".into()));
                         },
@@ -323,39 +330,56 @@ fn conduct(session: Arc<Session>, desktop: Desktop, pipeline: Pipeline, mut capt
             // The login screen went: the person signed in, or it ended.
             // olo-login says which before it closes its connection, once
             // the session signed in to has started (so the wait is the
-            // carry-over's). Meanwhile the device's input goes nowhere, and
-            // its end ends the wait.
+            // carry-over's). Until the device is in that session, its input
+            // goes nowhere, and what was queued for the login screen goes
+            // with its queue. Its end ends the wait.
             desktop = None;
+            session.no_input();
+            drop(input_rx.take());
             let mut open = session.login_open.subscribe();
             let said = async {
                 let _ = tokio::time::timeout(CARRY_GUARD, open.wait_for(|open| !open)).await;
             };
-            if meanwhile(said, &mut input_rx, &mut resize_rx, &mut size).await.is_none() || !session.signed_in.load(SeqCst) {
+            if meanwhile(said, &session, &mut resize_rx, &mut size).await.is_none() || !session.signed_in.load(SeqCst) {
                 break;
             }
-            let at = size;
-            match meanwhile(carry_over(&session, runtime, at), &mut input_rx, &mut resize_rx, &mut size).await {
+            let (socket, display) = match meanwhile(offered(runtime), &session, &mut resize_rx, &mut size).await {
                 // (The connection ended while it waited.)
                 None => break,
-                Some(Ok((d, display))) => {
-                    if size != at {
-                        d.resize(size);
-                    }
-                    desktop = Some(d);
-                    session.place.send_replace(Place::Desktop(Some(display.clone())));
-                    pipeline.capture(CaptureOn::Display(Some(display)));
+                Some(Ok(found)) => found,
+                Some(Err(e)) => {
+                    eprintln!("olo-remote-desktop: the device can't follow into the session signed in to: {e}");
+                    break;
                 }
-                Some(Err(e)) => eprintln!("olo-remote-desktop: the device can't follow into the session signed in to: {e}"),
+            };
+            // Entering isn't cut short by the connection's end: a session
+            // entered is given back the usual way, whenever the device went.
+            match Desktop::enter(&socket, session.device(), size).await {
+                Ok((d, _)) => desktop = Some(d),
+                Err(e) => {
+                    eprintln!("olo-remote-desktop: the device can't follow into the session signed in to: {e}");
+                    break;
+                }
             }
+            // Its input from here on is the session's. (Ended while it
+            // entered: given back at once, never shown.)
+            let Some(rx) = session.input_queue() else { break };
+            input_rx = Some(rx);
+            session.place.send_replace(Place::Desktop(Some(display.clone())));
+            pipeline.capture(CaptureOn::Display(Some(display)));
         }
         if let Some(d) = desktop {
             let mut over = d.over();
             if !over.borrow().is_some_and(|o| o == Over::Gone) {
                 d.leave();
             }
-            drop(d);
-            // app_server closes its end once it has given the computer back.
-            let _ = tokio::time::timeout(LEAVE_GUARD, over.wait_for(Option::is_some)).await;
+            // app_server closes its end once it has given the computer
+            // back. One that hasn't by then is cut off: the next device is
+            // never told the computer is free while this socket is open.
+            if tokio::time::timeout(LEAVE_GUARD, over.wait_for(Option::is_some)).await.is_err() {
+                d.cut();
+                let _ = tokio::time::timeout(CUT_GUARD, over.wait_for(Option::is_some)).await;
+            }
         }
         // (An unlock that came as the connection ended is in by now.)
         if passed.is_some_and(|p| p.load(SeqCst)) {
@@ -365,20 +389,20 @@ fn conduct(session: Arc<Session>, desktop: Desktop, pipeline: Pipeline, mut capt
         session.stop();
         session.close();
         session.place.send_replace(Place::Nowhere);
-        session.conducting.send_replace(false);
     });
 }
 
-/// `until`'s answer, while the device's input is dropped and the size it
-/// asks for kept; None if the connection ends first.
-async fn meanwhile<T>(until: impl Future<Output = T>, input: &mut mpsc::Receiver<Vec<rd::Input>>, resize: &mut watch::Receiver<Size>, size: &mut Size) -> Option<T> {
+/// `until`'s answer, while the size the device asks for is kept; None if
+/// the connection stops first, or as `until` answers.
+async fn meanwhile<T>(until: impl Future<Output = T>, session: &Session, resize: &mut watch::Receiver<Size>, size: &mut Size) -> Option<T> {
     tokio::pin!(until);
+    let stopped = session.stopped();
+    tokio::pin!(stopped);
     loop {
         tokio::select! {
+            biased;
+            () = &mut stopped => return None,
             answer = &mut until => return Some(answer),
-            events = input.recv() => {
-                events?;
-            }
             changed = resize.changed() => {
                 changed.ok()?;
                 *size = *resize.borrow_and_update();
@@ -387,16 +411,16 @@ async fn meanwhile<T>(until: impl Future<Output = T>, input: &mut mpsc::Receiver
     }
 }
 
-/// The person signed in at the login screen: the session that starts
-/// offers its app_server's socket in their runtime folder, dark and held
-/// for the device, which enters it at the size it had.
-async fn carry_over(session: &Session, runtime: &Path, size: Size) -> Result<(Desktop, String), String> {
+/// The person signed in at the login screen: the socket the session that
+/// starts offers in their runtime folder, its app_server dark and held
+/// for the device, and its display.
+async fn offered(runtime: &Path) -> Result<(PathBuf, String), String> {
     let (changed_tx, mut changed) = mpsc::unbounded_channel::<()>();
     let _watch = olo_watch::watch([runtime.to_path_buf()], move |_| {
         let _ = changed_tx.send(());
     })
     .ok_or("the runtime folder can't be watched")?;
-    let found = tokio::time::timeout(CARRY_GUARD, async {
+    tokio::time::timeout(CARRY_GUARD, async {
         loop {
             if let Some(found) = crate::service::live_socket(runtime) {
                 return Some(found);
@@ -406,10 +430,7 @@ async fn carry_over(session: &Session, runtime: &Path, size: Size) -> Result<(De
     })
     .await
     .map_err(|_| "no session offered its socket".to_owned())?
-    .ok_or("the runtime folder can't be watched")?;
-    let (socket, display) = found;
-    let (desktop, _) = Desktop::enter(&socket, session.device(), size).await?;
-    Ok((desktop, display))
+    .ok_or_else(|| "the runtime folder can't be watched".to_owned())
 }
 
 // ---------- the pipeline ----------

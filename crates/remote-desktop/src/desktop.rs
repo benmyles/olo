@@ -9,6 +9,7 @@
 //! its own for the capture (`Said::Capture`), and there's no lock.
 
 use std::{
+    os::fd::{AsFd as _, AsRawFd as _, OwnedFd},
     path::Path,
     sync::{
         Arc,
@@ -28,7 +29,7 @@ use tokio::{
 /// a hang guard.
 const ENTER_GUARD: Duration = Duration::from_secs(30);
 /// Asks waiting to be written to app_server, at most (each a batch of
-/// input or a size): past that, app_server isn't reading.
+/// input): past that, app_server isn't reading.
 const ASKS: usize = 256;
 /// Input events in one line, at most: app_server reads lines of up to
 /// 1 MiB, and 4096 events stay far under that.
@@ -39,9 +40,14 @@ const WRITE_MOST: usize = 256 * 1024;
 /// A remote session in app_server, until dropped (or [`Desktop::leave`]).
 pub struct Desktop {
     asks: mpsc::Sender<Ask>,
+    /// The size the device asked for last, written once app_server reads
+    /// again: never dropped with a full queue.
+    size: watch::Sender<Option<Size>>,
     /// The device has gone: Leave is written next, ahead of any input
     /// still waiting, which is dropped.
     leaving: watch::Sender<bool>,
+    /// The socket, to close it both ways ([`Desktop::cut`]).
+    socket: OwnedFd,
     locked: watch::Receiver<bool>,
     /// app_server has said the session is unlocked, once: the device
     /// passed the lock screen. True for good once it is.
@@ -92,6 +98,7 @@ impl Desktop {
     }
 
     async fn enter_on(stream: UnixStream, device: Device, size: Size) -> Result<(Desktop, Size), String> {
+        let socket = stream.as_fd().try_clone_to_owned().map_err(|e| e.to_string())?;
         let (read, mut write) = stream.into_split();
         let mut lines = BufReader::new(read).lines();
         let mut ask = serde_json::to_string(&Ask::Enter { device, size }).map_err(|e| e.to_string())?;
@@ -113,6 +120,7 @@ impl Desktop {
         .map_err(|_| "app_server didn't add REMOTE-1".to_owned())??;
 
         let (asks, mut asked) = mpsc::channel::<Ask>(ASKS);
+        let (size_tx, mut sized) = watch::channel(None);
         let (leaving, mut leave) = watch::channel(false);
         // (Locked until app_server says otherwise: it locks on Enter.)
         let (locked_tx, locked) = watch::channel(true);
@@ -121,20 +129,29 @@ impl Desktop {
         let (over_tx, over) = watch::channel(None);
         tokio::spawn(async move {
             // Each message a line; input that queued up meanwhile goes in
-            // as few messages as fit a line.
+            // as few messages as fit a line, and the newest size after it.
+            // A write app_server doesn't take is given up as the device
+            // goes, which leaves half a line: no Leave after it, only the
+            // socket's end, which app_server takes the same way.
+            let mut torn = false;
             loop {
                 let first = tokio::select! {
                     biased;
                     // (Also when the Desktop is dropped: its socket closes.)
                     _ = leave.wait_for(|l| *l) => break,
                     a = asked.recv() => match a {
-                        Some(a) => a,
+                        Some(a) => Some(a),
                         None => break,
                     },
+                    r = sized.changed() => match r {
+                        Ok(()) => None,
+                        Err(_) => break,
+                    },
                 };
+                let mut resized = first.is_none();
                 let mut out = Vec::new();
                 let mut input = Vec::new();
-                let mut next = Some(first);
+                let mut next = first;
                 while let Some(a) = next.take().or_else(|| (out.len() < WRITE_MOST && !*leave.borrow()).then(|| asked.try_recv().ok()).flatten()) {
                     match a {
                         Ask::Input { events } => {
@@ -155,14 +172,28 @@ impl Desktop {
                 if !input.is_empty() {
                     line(&mut out, &Ask::Input { events: input });
                 }
-                if write.write_all(&out).await.is_err() {
+                resized |= sized.has_changed().unwrap_or(false);
+                if resized && let Some(size) = *sized.borrow_and_update() {
+                    line(&mut out, &Ask::Resize { size });
+                }
+                let wrote = tokio::select! {
+                    biased;
+                    w = write.write_all(&out) => w.is_ok(),
+                    _ = leave.wait_for(|l| *l) => {
+                        torn = true;
+                        false
+                    }
+                };
+                if !wrote {
                     break;
                 }
             }
-            if *leave.borrow() {
+            if *leave.borrow() && !torn {
                 let mut out = Vec::new();
                 line(&mut out, &Ask::Leave);
-                let _ = write.write_all(&out).await;
+                // (Not waited for: one app_server doesn't take now, the
+                // socket's end says as well.)
+                let _ = write.try_write(&out);
             }
             let _ = write.shutdown().await;
         });
@@ -186,7 +217,7 @@ impl Desktop {
             let _ = locked_tx.send(true);
             let _ = over_tx.send(Some(why));
         });
-        Ok((Desktop { asks, leaving, locked, passed, over }, entered))
+        Ok((Desktop { asks, size: size_tx, leaving, locked, passed, over, socket }, entered))
     }
 
     /// The device's keys and pointer, in order. False when app_server
@@ -195,11 +226,10 @@ impl Desktop {
         events.is_empty() || !matches!(self.asks.try_send(Ask::Input { events }), Err(mpsc::error::TrySendError::Full(_)))
     }
 
-    /// The device's display changed size: REMOTE-1 follows. (Dropped
-    /// while app_server isn't reading: the input's own check ends the
-    /// connection then.)
+    /// The device's display changed size: REMOTE-1 follows, the newest
+    /// size once app_server reads again.
     pub fn resize(&self, size: Size) {
-        let _ = self.asks.try_send(Ask::Resize { size });
+        self.size.send_replace(Some(size));
     }
 
     /// Whether the session is locked, as it changes.
@@ -224,11 +254,115 @@ impl Desktop {
     pub fn leave(&self) {
         self.leaving.send_replace(true);
     }
+
+    /// Close the socket both ways at once, for an app_server that didn't
+    /// close it after Leave: the session's task never says the computer is
+    /// free while app_server could still be holding this socket.
+    pub fn cut(&self) {
+        // SAFETY: shutdown on our own copy of the socket.
+        unsafe { libc::shutdown(self.socket.as_raw_fd(), libc::SHUT_RDWR) };
+    }
 }
 
 fn line(out: &mut Vec<u8>, ask: &Ask) {
     if let Ok(text) = serde_json::to_string(ask) {
         out.extend_from_slice(text.as_bytes());
         out.push(b'\n');
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{BufRead as _, Write as _};
+
+    const HANG_GUARD: Duration = Duration::from_secs(75);
+    const SIZE: Size = Size { width: 1600, height: 1000, scale: 1.0 };
+
+    fn runtime() -> tokio::runtime::Runtime {
+        tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap()
+    }
+
+    /// A session entered in an app_server that answers Enter and then
+    /// reads nothing (busy, or stuck), and app_server's end of the socket.
+    async fn entered_and_not_reading() -> (Desktop, std::os::unix::net::UnixStream) {
+        let (ours, theirs) = UnixStream::pair().unwrap();
+        let theirs = theirs.into_std().unwrap();
+        theirs.set_nonblocking(false).unwrap();
+        let answered = tokio::task::spawn_blocking(move || {
+            let mut enter = Vec::new();
+            std::io::BufReader::new(&theirs).read_until(b'\n', &mut enter).unwrap();
+            let mut entered = serde_json::to_vec(&Said::Entered { size: SIZE }).unwrap();
+            entered.push(b'\n');
+            (&theirs).write_all(&entered).unwrap();
+            theirs
+        });
+        let (desktop, _) = Desktop::enter_on(ours, Device { name: "test".into(), network: "Ethernet".into() }, SIZE).await.unwrap();
+        (desktop, answered.await.unwrap())
+    }
+
+    /// The device's input, until app_server's queue is full.
+    async fn fill(desktop: &Desktop) {
+        for _ in 0..100_000 {
+            if !desktop.input(vec![Input::Pointer { x: 1.0, y: 1.0 }; 64]) {
+                return;
+            }
+            tokio::task::yield_now().await;
+        }
+        panic!("app_server's queue never filled");
+    }
+
+    /// app_server stops reading a while (busy) as the device's input fills
+    /// its queue, and the device's display changes size meanwhile. Once
+    /// app_server reads again, REMOTE-1 gets the newest size, though
+    /// nothing else comes from the device after it.
+    #[test]
+    fn the_newest_size_reaches_app_server_once_it_reads_again() {
+        runtime().block_on(async {
+            let (desktop, theirs) = entered_and_not_reading().await;
+            fill(&desktop).await;
+            let newest = Size { width: 1280, height: 800, scale: 1.0 };
+            desktop.resize(Size { width: 1024, height: 768, scale: 1.0 });
+            desktop.resize(newest);
+
+            let reading = tokio::task::spawn_blocking(move || {
+                let mut lines = std::io::BufReader::new(&theirs).lines();
+                while let Some(Ok(line)) = lines.next() {
+                    if serde_json::from_str::<Ask>(&line).unwrap() == (Ask::Resize { size: newest }) {
+                        return;
+                    }
+                }
+                panic!("the socket closed before the newest size");
+            });
+            tokio::time::timeout(HANG_GUARD, reading).await.expect("hit the hang guard: the newest size never reached app_server").unwrap();
+            drop(desktop);
+        });
+    }
+
+    /// The device goes while app_server has stopped reading. app_server's
+    /// end of the socket hears so at once (closed for writing, with lines
+    /// it hasn't read left behind), not only once it reads again. Cut off,
+    /// the socket is over for the session's task too.
+    #[test]
+    fn leaving_reaches_an_app_server_that_has_stopped_reading() {
+        runtime().block_on(async {
+            let (desktop, theirs) = entered_and_not_reading().await;
+            fill(&desktop).await;
+            desktop.leave();
+
+            let hearing = tokio::task::spawn_blocking(move || {
+                let mut fd = libc::pollfd { fd: theirs.as_raw_fd(), events: libc::POLLRDHUP, revents: 0 };
+                // SAFETY: one valid pollfd, on app_server's end.
+                let woke = unsafe { libc::poll(&raw mut fd, 1, HANG_GUARD.as_millis() as libc::c_int) };
+                (woke == 1 && fd.revents & libc::POLLRDHUP != 0, theirs)
+            });
+            let (heard, theirs) = hearing.await.unwrap();
+            assert!(heard, "hit the hang guard: app_server's end never heard the device go");
+
+            let mut over = desktop.over();
+            desktop.cut();
+            tokio::time::timeout(HANG_GUARD, over.wait_for(Option::is_some)).await.expect("hit the hang guard: the socket cut off isn't over").unwrap();
+            drop(theirs);
+        });
     }
 }

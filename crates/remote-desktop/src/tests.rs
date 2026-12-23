@@ -399,10 +399,11 @@ fn serve_remote(stream: tokio::net::UnixStream, s: Arc<Mutex<Seen>>, changed_tx:
 /// How the `olo-login` stand-in answers.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Answer {
-    /// With a connection to a stand-in for the login screen's app_server.
+    /// With a connection to a stand-in for the login screen's app_server,
+    /// until [`Login::go`].
     LoginScreen,
-    /// The same, and a login screen whose display never answers, so the
-    /// device stays at it.
+    /// The same, and a login screen that never goes, so the device stays
+    /// at it.
     HeldAtLoginScreen,
     /// No login screen, and why.
     Refused(login::Refusal),
@@ -417,8 +418,9 @@ struct Login {
     /// The login screen's app_server.
     seen: Arc<Mutex<Seen>>,
     seen_changed: watch::Receiver<u64>,
-    /// What `olo-login` says next; SignedIn closes its connection and
-    /// ends the login screen.
+    /// Ends the login screen ([`Login::go`]).
+    gone: watch::Sender<bool>,
+    /// What `olo-login` says next; SignedIn closes its connection.
     say: mpsc::UnboundedSender<FromLogin>,
 }
 
@@ -431,29 +433,27 @@ impl Login {
         let (changed_tx, seen_changed) = watch::channel(0u64);
         let changed_tx = Arc::new(changed_tx);
         let (say, mut said) = mpsc::unbounded_channel::<FromLogin>();
+        let (gone_tx, gone) = watch::channel(false);
         let (a, s) = (Arc::clone(&asked), Arc::clone(&seen));
         tokio::task::spawn_local(async move {
             let (stream, _) = listener.accept().await.unwrap();
             let stream = stream.into_std().unwrap();
             stream.set_nonblocking(false).unwrap();
             // The ask, and the answer with what goes beside it.
-            let (stream, greeter) = tokio::task::spawn_blocking(move || {
+            let (stream, greeter, wayland) = tokio::task::spawn_blocking(move || {
                 let (line, _) = rd::read_line_with_fd(&stream, login::MOST_LINE).unwrap();
                 a.lock().unwrap().push(serde_json::from_slice(&line).unwrap());
-                let greeter = match answer {
+                let (greeter, display) = match answer {
                     Answer::Refused(why) => {
                         std::io::Write::write_all(&mut &stream, &login::line(&FromLogin::Refused { why })).unwrap();
-                        None
+                        (None, None)
                     }
                     Answer::LoginScreen | Answer::HeldAtLoginScreen => {
-                        // (Its Wayland connection closed at once, so the
-                        // capture of it ends there; or kept to the test's
-                        // end, never answering.)
+                        // (Its Wayland display never answers: the capture of
+                        // it waits until the login screen goes, or, held, to
+                        // the test's end.)
                         let (service, greeter) = std::os::unix::net::UnixStream::pair().unwrap();
                         let (wayland, display) = std::os::unix::net::UnixStream::pair().unwrap();
-                        if answer == Answer::HeldAtLoginScreen {
-                            std::mem::forget(display);
-                        }
                         rd::send_with_fd(
                             &greeter,
                             &serde_json::to_vec(&Said::Capture)
@@ -467,18 +467,29 @@ impl Login {
                         .unwrap();
                         login::send_with_fd(std::os::fd::AsFd::as_fd(&stream), &login::line(&FromLogin::Attached), std::os::fd::AsFd::as_fd(&service)).unwrap();
                         greeter.set_nonblocking(true).unwrap();
-                        Some(greeter)
+                        let display = if answer == Answer::HeldAtLoginScreen {
+                            std::mem::forget(display);
+                            None
+                        } else {
+                            Some(display)
+                        };
+                        (Some(greeter), display)
                     }
                 };
                 stream.set_nonblocking(true).unwrap();
-                (stream, greeter)
+                (stream, greeter, display)
             })
             .await
             .unwrap();
-            let (gone_tx, gone) = watch::channel(false);
             if let Some(greeter) = greeter {
-                serve_remote(tokio::net::UnixStream::from_std(greeter).unwrap(), s, changed_tx, gone);
+                serve_remote(tokio::net::UnixStream::from_std(greeter).unwrap(), s, changed_tx, gone.clone());
             }
+            // (Its display goes with it.)
+            let mut going = gone;
+            tokio::task::spawn_local(async move {
+                let _ = going.wait_for(|g| *g).await;
+                drop(wayland);
+            });
             let mut stream = tokio::net::UnixStream::from_std(stream).unwrap();
             let mut buf = [0u8; 64];
             loop {
@@ -488,9 +499,9 @@ impl Login {
                         let signed_in = word == FromLogin::SignedIn;
                         let _ = stream.write_all(&login::line(&word)).await;
                         if signed_in {
-                            // olo-login closes, and the login screen goes.
+                            // (Said once the session signed in to has
+                            // started: olo-login closes.)
                             let _ = stream.shutdown().await;
-                            gone_tx.send_replace(true);
                             break;
                         }
                     }
@@ -504,9 +515,14 @@ impl Login {
             }
             // (Kept to the test's end, so a closed watch means nothing.)
             std::mem::forget(closed_tx);
-            std::mem::forget(gone_tx);
         });
-        Login { asked, closed, seen, seen_changed, say }
+        Login { asked, closed, seen, seen_changed, gone: gone_tx, say }
+    }
+
+    /// The person signed in: the login screen goes, its app_server's
+    /// connection and its display closed.
+    fn go(&self) {
+        self.gone.send_replace(true);
     }
 
     async fn seen(&mut self, what: &str, ok: impl Fn(&Seen) -> bool) {
@@ -1080,6 +1096,10 @@ fn a_device_that_signs_in_at_the_login_screen_follows_into_the_session() {
         let asked = login::ToLogin::LoginScreen { device: login::RemoteDevice { name: device.name.clone(), network: device.network.clone() } };
         assert_eq!(login.asked.lock().unwrap().as_slice(), [asked]);
 
+        // As olo-login does it: the login screen goes, and once the
+        // session signed in to has started, olo-login says so and closes.
+        login.go();
+        login.seen("the login screen gone", |s| s.closed == 1).await;
         login.say.send(FromLogin::SignedIn).unwrap();
         // The session signed in to offers its socket.
         let (session, mut session_changed) = app_server(&rd::socket(&rig.dir.path().join("run"), "olo-rd-test-carried"));
@@ -1470,15 +1490,10 @@ fn status_says_whether_anything_answers_before_sign_in() {
 fn sound_comes_back_after_a_crash() {
     use crate::sound::OUTPUT;
     use olo_system::audio;
-    // Only in a pw-sandbox: the sound server it reaches and the files it
-    // writes are the sandbox's, never the person's.
-    let sandbox = std::env::var("PULSE_RUNTIME_PATH").ok().and_then(|p| p.strip_suffix("/run/pulse").map(str::to_owned)).filter(|d| d.starts_with("/var/tmp/"));
-    let sandbox = sandbox.expect("only in a pw-sandbox (PULSE_RUNTIME_PATH)");
-    let inside = |var: &str| std::env::var(var).is_ok_and(|v| std::path::Path::new(&v).starts_with(&sandbox));
-    assert!(std::env::var_os("PULSE_SERVER").is_none() && std::env::var_os("PIPEWIRE_REMOTE").is_none(), "a sound server named outside the sandbox");
-    for var in ["XDG_RUNTIME_DIR", "PIPEWIRE_RUNTIME_DIR", "XDG_STATE_HOME", "XDG_CONFIG_HOME", "HOME"] {
-        assert!(inside(var), "{var} isn't the sandbox's");
-    }
+    // Only in a pw-sandbox (the sound server it reaches and the files it
+    // writes are the sandbox's, never the person's), one sound test at a
+    // time.
+    let _sandbox = crate::sound::tests::sandboxed();
     /// Wait for the sound server to get there (WirePlumber makes a new
     /// default the default a moment after it's asked).
     fn until(what: &str, ok: impl Fn(&mut audio::Streams) -> bool + Send + 'static) {

@@ -405,11 +405,20 @@ impl Drop for Held {
 /// [`hold`] on display `display` (None: the environment's), from a
 /// thread of its own; returns once the display has it.
 pub fn hold_on(display: Option<&str>, clip: Clip) -> Result<Held, String> {
+    hold_on_while(display, clip, || true)?.ok_or_else(|| "not wanted".to_string())
+}
+
+/// [`hold_on`], if `wanted` still says so once the display has been
+/// reached (which waits on it): None, with nothing copied, if it doesn't.
+pub fn hold_on_while(display: Option<&str>, clip: Clip, wanted: impl Fn() -> bool) -> Result<Option<Held>, String> {
     let conn = connect(display)?;
     let (globals, queue) = registry_queue_init::<Holder>(&conn).map_err(|e| e.to_string())?;
     let qh = queue.handle();
     let manager: ExtDataControlManagerV1 = globals.bind(&qh, 1..=1, ()).map_err(|_| "the display has no clipboard for programs without a window".to_string())?;
     let seat: WlSeat = globals.bind(&qh, 1..=1, ()).map_err(|_| "the display has no seat".to_string())?;
+    if !wanted() {
+        return Ok(None);
+    }
     let device = manager.get_data_device(&seat, &qh, ());
     let source = manager.create_data_source(&qh, ());
     for (mime, _) in &clip {
@@ -450,7 +459,7 @@ pub fn hold_on(display: Option<&str>, clip: Clip) -> Result<Held, String> {
             }
         })
         .map_err(|e| e.to_string())?;
-    Ok(Held { stop: Some(stop_w) })
+    Ok(Some(Held { stop: Some(stop_w) }))
 }
 
 #[derive(Default)]

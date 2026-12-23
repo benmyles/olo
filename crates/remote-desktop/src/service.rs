@@ -1714,7 +1714,10 @@ impl Service {
             }
             let _ = server.run_connection_session(*pending).await;
             session.stop();
-            let _ = tokio::time::timeout(CLOSE_GUARD, session.closed()).await;
+            // (Not cut short: the session's task bounds its own wait, and
+            // cuts off a socket app_server doesn't close. Only then is the
+            // computer free for the next device.)
+            session.closed().await;
             // (olo-login's connection closes as the device goes: only then
             // is the login screen free for the next.)
             let mut login_open = session.login_open.subscribe();

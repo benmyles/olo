@@ -8,10 +8,7 @@ use std::{
         unix::net::UnixStream,
     },
     path::PathBuf,
-    sync::{
-        Arc, Mutex,
-        atomic::{AtomicBool, Ordering::SeqCst},
-    },
+    sync::{Arc, Mutex, atomic::AtomicBool},
 };
 
 use ironrdp_server::ServerEvent;
@@ -94,8 +91,10 @@ pub struct Session {
     /// The connection's events (EGFX's messages, sound, the clipboard,
     /// the end), once the server has given them.
     pub events: Mutex<Option<mpsc::UnboundedSender<ServerEvent>>>,
-    /// The device's keys and pointer, on to app_server, from Enter on
-    /// ([`INPUT_QUEUE`] batches at most).
+    /// The device's keys and pointer, on to the app_server it is at now
+    /// ([`INPUT_QUEUE`] batches at most): a queue for each, made as the
+    /// device enters it ([`Session::input_queue`]); None while it is at
+    /// none.
     pub input: Mutex<Option<mpsc::Sender<Vec<Input>>>>,
     /// The size the device asked for last, on to app_server (a size not
     /// yet passed on is replaced by a newer one).
@@ -105,7 +104,7 @@ pub struct Session {
     pub locked: watch::Sender<bool>,
     /// Set once the computer is to be given back: every thread of the
     /// connection ends.
-    pub stop: AtomicBool,
+    stop: watch::Sender<bool>,
     /// Wakes the capture thread (a frame acknowledged, EGFX ready, stop).
     pub wake: Wake,
     /// The frame between the capture and coding threads, and what wakes
@@ -147,7 +146,7 @@ impl Session {
             input: Mutex::new(None),
             resize: Mutex::new(None),
             locked: watch::channel(true).0,
-            stop: AtomicBool::new(false),
+            stop: watch::channel(false).0,
             wake: Wake::new()?,
             frames: Frames::default(),
             gfx_ready: AtomicBool::new(false),
@@ -184,7 +183,12 @@ impl Session {
     }
 
     pub fn stopping(&self) -> bool {
-        self.stop.load(SeqCst)
+        *self.stop.borrow()
+    }
+
+    /// Once the connection is stopping.
+    pub async fn stopped(&self) {
+        let _ = self.stop.subscribe().wait_for(|s| *s).await;
     }
 
     /// The Wayland display of the person's session it is in (None inside:
@@ -198,7 +202,7 @@ impl Session {
 
     /// End every thread of the connection.
     pub fn stop(&self) {
-        self.stop.store(true, SeqCst);
+        self.stop.send_replace(true);
         self.wake.poke();
         self.notify_frames();
         // (What waits to reach a session hears that it won't.)
@@ -211,6 +215,28 @@ impl Session {
         });
         *self.input.lock().unwrap() = None;
         *self.resize.lock().unwrap() = None;
+    }
+
+    /// A queue of its own for the device's input to the app_server it has
+    /// just entered; None once the connection is stopping. Input queued for
+    /// the app_server before (the login screen's) stays in that queue, and
+    /// goes nowhere.
+    pub fn input_queue(&self) -> Option<mpsc::Receiver<Vec<Input>>> {
+        let mut input = self.input.lock().unwrap();
+        // (Under the queue's lock: a stop takes it after it is set, so a
+        // queue made here never outlives one.)
+        if self.stopping() {
+            return None;
+        }
+        let (tx, rx) = mpsc::channel(INPUT_QUEUE);
+        *input = Some(tx);
+        Some(rx)
+    }
+
+    /// The device's input goes nowhere until its next queue: it is between
+    /// two app_servers.
+    pub fn no_input(&self) {
+        *self.input.lock().unwrap() = None;
     }
 
     /// The remote session is over: app_server closed it, or the capture
@@ -236,6 +262,22 @@ impl Session {
     pub async fn closed(&self) {
         let mut conducting = self.conducting.subscribe();
         let _ = conducting.wait_for(|c| !c).await;
+    }
+
+    /// At app_server from now until the hold is dropped.
+    pub fn conducting(self: &Arc<Self>) -> Conducting {
+        self.conducting.send_replace(true);
+        Conducting(Arc::clone(self))
+    }
+}
+
+/// [`Session::conducting`]'s hold: [`Session::closed`] answers once it
+/// goes, however its holder ends.
+pub struct Conducting(Arc<Session>);
+
+impl Drop for Conducting {
+    fn drop(&mut self) {
+        self.0.conducting.send_replace(false);
     }
 }
 

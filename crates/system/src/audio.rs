@@ -1,7 +1,13 @@
 //! Sound devices and their volumes, over the PulseAudio native protocol (which
 //! PipeWire serves too), with a change feed instead of polling.
 
-use std::{ffi::CString, io::BufReader, os::unix::net::UnixStream, path::PathBuf, time::Duration};
+use std::{
+    ffi::CString,
+    io::BufReader,
+    os::unix::net::UnixStream,
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 use pulseaudio::protocol::{self, ChannelVolume, Command, CommandReply, ProtocolError, SetDeviceMuteParams, SetDeviceVolumeParams, SubscriptionMask, Volume as PaVolume};
 
@@ -28,6 +34,26 @@ pub(crate) fn socket_path() -> Option<PathBuf> {
     let runtime = std::env::var_os("PULSE_RUNTIME_PATH").map(PathBuf::from).or_else(|| std::env::var_os("XDG_RUNTIME_DIR").map(|d| PathBuf::from(d).join("pulse")))?;
     let p = runtime.join("native");
     p.exists().then_some(p)
+}
+
+/// The folder of the private sound server `tools/dev/pw-sandbox` runs,
+/// when this process reaches that server and keeps its own state in that
+/// folder too: what a test that plays, moves or records sound makes sure
+/// of first, so it never reaches the person's sound or files. The error
+/// names what isn't the sandbox's.
+#[doc(hidden)]
+pub fn sandbox() -> std::result::Result<PathBuf, String> {
+    let dir = std::env::var("PULSE_RUNTIME_PATH").ok().and_then(|p| p.strip_suffix("/run/pulse").map(PathBuf::from));
+    let dir = dir.filter(|d| d.starts_with("/var/tmp") && d.components().count() > 3).ok_or("only in a pw-sandbox (PULSE_RUNTIME_PATH)")?;
+    if std::env::var_os("PULSE_SERVER").is_some() || std::env::var_os("PIPEWIRE_REMOTE").is_some() {
+        return Err("a sound server named outside the sandbox".into());
+    }
+    for var in ["XDG_RUNTIME_DIR", "PIPEWIRE_RUNTIME_DIR", "XDG_STATE_HOME", "XDG_CONFIG_HOME", "HOME"] {
+        if !std::env::var(var).is_ok_and(|v| Path::new(&v).starts_with(&dir)) {
+            return Err(format!("{var} isn't the sandbox's"));
+        }
+    }
+    Ok(dir)
 }
 
 /// The cookie to show the sound server. No cookie file (a new account, a

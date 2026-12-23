@@ -1759,7 +1759,9 @@ the Book: a worker with progress, a child view, a drawing, a menu.)
   says when: nothing is asked meanwhile), until the `Watch` is dropped;
   `hold_on(display, clip)` serves `clip` there from a thread until
   something else is copied, taking it off again when the `Held` is
-  dropped unless `Held::keep`. Agent Screens joins a screen's clipboard
+  dropped unless `Held::keep`; `hold_on_while(display, clip, wanted)`
+  copies nothing (None) if `wanted` says no once the display has been
+  reached. Agent Screens joins a screen's clipboard
   to the person's with them.
 * **`pbcopy` and `pbpaste`** (`apps/pb`), as macOS's, for people and
   agents in any shell: `pbcopy` puts what it reads on the clipboard as
@@ -18685,9 +18687,20 @@ certificate would change the fingerprint every device saved.
 - **Input.** The device's keys and pointer go to app_server through a
   queue of 1024 batches, at most 4096 events a line and 256 KiB a write,
   well under app_server's 1 MiB line. A queue that stays full ends the
-  connection; nothing waits on app_server. Leaving goes ahead of any
-  input still queued. Input that comes while the device moves from the
-  login screen into the session goes nowhere.
+  connection; nothing waits on app_server. The newest size the device
+  asks for is kept apart from the queue and written once app_server
+  reads again, so a full queue never drops it. Each app_server the device
+  enters gets a queue of its own: what was queued for the login screen
+  goes with it, and input that comes while the device moves into the
+  session goes nowhere. Leaving goes ahead of any input still queued,
+  and a write app_server isn't taking is given up, so the socket's end
+  reaches it at once. An app_server that hasn't closed its end 30 s
+  later (`LEAVE_GUARD`) is cut off (`Desktop::cut`), and the service
+  says the computer is free only after that: `Session::closed` answers
+  once the task that conducts the session lets go of its `Conducting`
+  hold, however that task ends. A connection that stops while it enters
+  the session signed in to gives that session back at once, and never
+  shows it.
 - **Pictures.** The capture thread asks for a frame of `REMOTE-1` only
   when the screen changed, at most 30 times a second, and only while
   fewer than two frames (or the device's own window, if smaller) are
@@ -18716,6 +18729,10 @@ certificate would change the fingerprint every device saved.
   silences the room. The box takes effect at once, both ways, and the
   service publishes whether the speakers are silent (`speakers_silent`)
   and where the device wants the sound (`takes_sound`) for the panel.
+  `speakers_silent` is true only once every stream is on Remote
+  Desktop's output: a program can ask that its stream never move, and
+  that stream goes on playing on the speakers. Unticking the box drops
+  the blocks not yet sent at once, before the sound thread hears of it.
   Each connection has one `rd-sound` thread for all of this, woken
   through an eventfd beside the sound server's events
   (`Streams::wait_or`); RDP's handlers only tell it. Before it takes the
@@ -18724,8 +18741,17 @@ certificate would change the fingerprint every device saved.
   another output, to go back there), so a crash leaves nothing behind
   that the next start doesn't put back (`sound::restore`, also
   `olo-remote-desktop --restore-sound`, which leaves a sound another
-  process holds alone). As the service ends it waits up to 10 s for its
-  connections to give the sound back (`sound::settle`). It never changes
+  process holds alone). A connection that wants the sound while another
+  has it (one before it in this process, or the other copy still putting
+  it back) waits: a thread of its own blocks on the lock and wakes the
+  sound thread once it has it. Taking the sound waits on the sound
+  server, so what the box and the device want is looked at again before
+  a stream moves or a block is sent. Giving it back checks where each
+  stream went; one that isn't on the output it played on (the sound
+  server refused the move, or sent it elsewhere) keeps the marker, and
+  the next restore or connection puts it back there. As the service
+  ends it waits up to 10 s for its connections to give the sound back
+  (`sound::settle`). It never changes
   the speakers' volume or mute. WirePlumber makes a new output or
   default a moment after it's asked, so `audio::add_output`,
   `remove_output` and `make_default_output_for_now` return once the
@@ -18735,10 +18761,19 @@ certificate would change the fingerprint every device saved.
   effect at once. Each connection has an `rd-clipboard` thread that
   follows the session's own display (`clipboard::watch_text`, which
   reads only text, at most 4 MiB, and gives a program 5 s to hand it
-  over), puts the device's text on it (`hold_on`) and converts UTF-16.
-  The device's own text coming back is not offered to it again (the last
-  four are remembered); when the copied text goes, a device holding it
-  is told there is nothing to paste.
+  over), answers the device and converts UTF-16. An `rd-clipboard-put`
+  thread puts the device's text on the session's clipboard
+  (`hold_on_while`); only the newest text waits for it, so a display slow
+  to take one holds up nothing else. A text goes on only while the box,
+  the lock and the device's place are as they were when it came;
+  unticking and ticking the box again counts as a change. The thread
+  checks that once the display has been reached, before it copies the
+  text there, and again after, taking the text off again if something
+  changed meanwhile. The device's own
+  text coming back is not offered to it again (the last four are
+  remembered); when the copied text goes, a device holding it is told
+  there is nothing to paste, also when it went while the session was
+  locked, as the session opens.
 - **Before sign-in.** With “Allow connections before sign-in” ticked
   and the person enrolled (Doctor; see "Remote Desktop before sign-in"
   under Olo's login screen), the service also runs as the user unit
@@ -18967,9 +19002,10 @@ password's file that can't be written, a unit that ends before it writes
 its state or that is no longer enrolled, a session's copy that starts
 while the unit serves, and an upgrade heard as a handshake finishes.
 tests/status.rs runs `--status` against files of its own.
-`sound_comes_back_after_a_crash` is a live test, run in a private
-sound server (`tools/dev/pw-sandbox`), and
-crates/system/tests/nm_follow.rs is one on a private bus
+`sound_comes_back_after_a_crash` and the `sound::tests` are live tests,
+run in a private sound server (`tools/dev/pw-sandbox`) one at a time:
+each asserts `audio::sandbox()` first and takes the same lock.
+crates/system/tests/nm_follow.rs is a live test on a private bus
 (`dbus-daemon`).
 
 ## Each display on its own GPU (app_server udev.rs; Preferences ▸ Display ▸ Graphics)

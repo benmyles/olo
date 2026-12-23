@@ -472,7 +472,35 @@ impl Player {
 
     /// [`Player::start`] to output `sink` (a sink's name; None: the
     /// default).
-    pub fn start_to(sink: Option<&str>, takes: Vec<Arc<[f32]>>, which: usize, from: usize, #[cfg(test)] mut gate: Option<tests::Switch>) -> Result<Player, String> {
+    pub fn start_to(sink: Option<&str>, takes: Vec<Arc<[f32]>>, which: usize, from: usize, #[cfg(test)] gate: Option<tests::Switch>) -> Result<Player, String> {
+        Player::start_with(
+            sink,
+            takes,
+            which,
+            from,
+            false,
+            #[cfg(test)]
+            gate,
+        )
+    }
+
+    /// [`Player::start_to`] `sink`, a stream the sound server mustn't
+    /// move to another output (PulseAudio's `DONT_MOVE`), as some programs
+    /// ask: for tests of what moves streams.
+    #[doc(hidden)]
+    pub fn start_pinned_to(sink: &str, takes: Vec<Arc<[f32]>>) -> Result<Player, String> {
+        Player::start_with(
+            Some(sink),
+            takes,
+            0,
+            0,
+            true,
+            #[cfg(test)]
+            None,
+        )
+    }
+
+    fn start_with(sink: Option<&str>, takes: Vec<Arc<[f32]>>, which: usize, from: usize, pinned: bool, #[cfg(test)] mut gate: Option<tests::Switch>) -> Result<Player, String> {
         let client = connect()?;
         let playing = Arc::new(Playing { takes, which: AtomicUsize::new(which), at: AtomicUsize::new(from), done: AtomicBool::new(false) });
         let source = {
@@ -505,7 +533,7 @@ impl Player {
             }),
             // 60 ms ahead at most: a switch is heard at once.
             buffer_attr: BufferAttr { target_length: bytes(60), minimum_request_length: bytes(10), pre_buffering: bytes(20), ..Default::default() },
-            flags: StreamFlags { adjust_latency: true, ..Default::default() },
+            flags: StreamFlags { adjust_latency: true, no_move: pinned, ..Default::default() },
             props: props("Trying voice processing"),
             ..Default::default()
         };
@@ -585,7 +613,7 @@ mod tests {
     #[test]
     #[ignore]
     fn records_what_plays_and_switches_takes_in_place() {
-        assert!(std::env::var("PULSE_RUNTIME_PATH").is_ok_and(|s| s.starts_with("/var/tmp/")), "only in a pw-sandbox");
+        crate::audio::sandbox().unwrap();
         let rec = Recording::start(Some("mic")).expect("recording");
         // Hold the first buffer after the halfway sample until choose
         // returns, even if the test thread missed several buffers.
@@ -633,8 +661,7 @@ mod tests {
     #[test]
     #[ignore]
     fn a_fixed_recording_ends_with_its_output() {
-        let private = |var: &str| std::env::var(var).is_ok_and(|s| s.starts_with("/var/tmp/"));
-        assert!(private("PULSE_RUNTIME_PATH") && private("XDG_RUNTIME_DIR") && std::env::var_os("PULSE_SERVER").is_none(), "only in a pw-sandbox");
+        crate::audio::sandbox().unwrap();
         const OUTPUT: &str = "olo.test-fixed";
         crate::audio::add_output(OUTPUT, "Fixed").unwrap();
         let (lost_tx, lost) = mpsc::channel();

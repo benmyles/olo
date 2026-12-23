@@ -423,6 +423,15 @@ old time between showing the submitted text and reading the stored copy.
   your screen with `olo-screen run NAME env
   PULSE_SERVER=unix:/var/tmp/me/pw/run/pulse/native PROGRAM`. Chrome on
   Linux reads its devices when it starts: restart it to see new ones.
+- **Run a live sound test's binary under pw-sandbox's environment, not
+  Cargo.** The sandbox's `env` sets `HOME` to a folder of its own, so a
+  `cargo test` run under it finds no toolchain or registry: rustup
+  installs the pinned nightly again in the sandbox's home and Cargo
+  fetches every crate again (2.6 GB, 2026-12-23), then builds the whole
+  workspace with them. Build the tests outside the sandbox (`cargo test
+  -p PKG --no-run`, which prints each test binary's path), then run
+  that binary with `--ignored --test-threads=1` under `eval
+  "$(tools/dev/pw-sandbox DIR env)"`.
 - **tsession's clicks and crops are logical; its shots are device
   pixels** (divide by the scale). Anything that talks over a bus needs a
   private bus.

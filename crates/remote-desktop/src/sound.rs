@@ -18,7 +18,9 @@
 //! --restore-sound` ([`restore`]), which the session runs as it starts,
 //! the unit after it stops, and the service as it starts. Whoever has
 //! the sound holds a lock beside its marker until it is back, so a
-//! restore anywhere else leaves a live connection's sound alone.
+//! restore anywhere else leaves a live connection's sound alone, and a
+//! connection that wants it waits until the one before (in this process
+//! or the other copy) has given it back.
 
 use std::{
     fs::{File, OpenOptions},
@@ -31,6 +33,7 @@ use std::{
     sync::{
         Arc, Condvar, Mutex, Weak,
         atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst},
+        mpsc::{TryRecvError, sync_channel},
     },
     time::{Duration, Instant},
 };
@@ -45,7 +48,7 @@ use olo_system::{
     recording::{Capture, CaptureStart},
 };
 use serde::{Deserialize, Serialize};
-use tokio::sync::{Semaphore, mpsc};
+use tokio::sync::{Semaphore, mpsc, watch};
 
 use crate::session::{Session, SoundAt};
 
@@ -113,34 +116,41 @@ impl Marker {
 /// `sound.lock`, beside the marker, from before the marker is written
 /// until the sound is back and the marker gone. A restore (as a service
 /// starts, or `--restore-sound`) finds it taken while another process
-/// has the sound, and leaves that alone. A connection waits a moment for
-/// the one before it in the same process to give the sound back.
+/// has the sound, and leaves that alone. A connection waits for whoever
+/// has it, another connection of this process or the other copy's, to
+/// give the sound back ([`Waiting`]).
 struct Owner {
     file: File,
-    /// Taken by a connection: [`CONNECTION`] is set while it's held.
-    connection: bool,
 }
 
-/// A connection of this process holds the sound, and what tells the next
-/// one when it has given it back.
-static CONNECTION: (Mutex<bool>, Condvar) = (Mutex::new(false), Condvar::new());
-
-/// How long a connection waits for the one before it to give the sound
-/// back.
-const HAND_OVER: Duration = Duration::from_secs(15);
-
 impl Owner {
-    /// The hold, without waiting; None while another process has it.
-    fn take() -> Result<Option<Owner>, String> {
+    /// The lock's file (each open of it is a lock of its own, in this
+    /// process too).
+    fn open() -> Result<(File, PathBuf), String> {
         let path = olo_protocol::remote_desktop::kept_dir().join("sound.lock");
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         }
         let file = OpenOptions::new().read(true).write(true).create(true).truncate(false).mode(0o600).open(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        Ok((file, path))
+    }
+
+    /// The hold, without waiting; None while another has it.
+    fn take() -> Result<Option<Owner>, String> {
+        Owner::lock(libc::LOCK_EX | libc::LOCK_NB)
+    }
+
+    /// The hold, once whoever has it lets go.
+    fn wait() -> Result<Owner, String> {
+        Owner::lock(libc::LOCK_EX)?.ok_or_else(|| "the sound's lock".to_owned())
+    }
+
+    fn lock(how: libc::c_int) -> Result<Option<Owner>, String> {
+        let (file, path) = Owner::open()?;
         loop {
             // SAFETY: flock on a file of our own, open until the Owner goes.
-            if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0 {
-                return Ok(Some(Owner { file, connection: false }));
+            if unsafe { libc::flock(file.as_raw_fd(), how) } == 0 {
+                return Ok(Some(Owner { file }));
             }
             let e = std::io::Error::last_os_error();
             match e.raw_os_error() {
@@ -150,32 +160,63 @@ impl Owner {
             }
         }
     }
-
-    /// The hold, for a connection: once the connection before it in this
-    /// process has let it go ([`HAND_OVER`] at most).
-    fn for_connection() -> Result<Owner, String> {
-        let (held, given_back) = &CONNECTION;
-        let mut held = given_back.wait_timeout_while(held.lock().unwrap(), HAND_OVER, |h| *h).unwrap().0;
-        if *held {
-            return Err("the connection before still has the sound".into());
-        }
-        let mut owner = Owner::take()?.ok_or("another Remote Desktop has the sound")?;
-        owner.connection = true;
-        *held = true;
-        Ok(owner)
-    }
 }
 
 impl Drop for Owner {
     fn drop(&mut self) {
-        // (Let go before the next connection hears it can take it.)
+        // (Let go before the descriptor closes: whoever waits takes it.)
         // SAFETY: our own descriptor, still open.
         unsafe { libc::flock(self.file.as_raw_fd(), libc::LOCK_UN) };
-        if self.connection {
-            *CONNECTION.0.lock().unwrap() = false;
-            CONNECTION.1.notify_all();
+    }
+}
+
+/// A connection waiting for the hold while another has it: a thread of
+/// its own blocked on the lock, which costs nothing meanwhile and wakes
+/// the sound thread once it has the hold. One a connection no longer
+/// wants is let go as it comes.
+struct Waiting(std::sync::mpsc::Receiver<Result<Owner, String>>);
+
+impl Waiting {
+    fn start(control: &Arc<Control>) -> Result<Waiting, String> {
+        let (got, waiting) = sync_channel(1);
+        let control = Arc::clone(control);
+        std::thread::Builder::new()
+            .name("rd-sound-wait".into())
+            .spawn(move || {
+                // (No one waiting any more: the hold goes with the message.)
+                if got.send(Owner::wait()).is_ok() {
+                    control.poke.poke();
+                }
+            })
+            .map_err(|e| e.to_string())?;
+        Ok(Waiting(waiting))
+    }
+
+    /// The hold, once it has come (None until then).
+    fn came(&self) -> Option<Result<Owner, String>> {
+        match self.0.try_recv() {
+            Ok(got) => Some(got),
+            Err(TryRecvError::Empty) => None,
+            Err(TryRecvError::Disconnected) => Some(Err("waiting for the sound ended".into())),
         }
     }
+}
+
+/// The hold for a connection: at once when it's free. While another has
+/// it, None, and the sound thread is woken once they have let go.
+fn hold(waiting: &mut Option<Waiting>, control: &Arc<Control>) -> Result<Option<Owner>, String> {
+    if let Some(w) = waiting {
+        let came = w.came();
+        if came.is_some() {
+            *waiting = None;
+        }
+        return came.transpose();
+    }
+    if let Some(owner) = Owner::take()? {
+        return Ok(Some(owner));
+    }
+    *waiting = Some(Waiting::start(control)?);
+    Ok(None)
 }
 
 fn sound_server(e: impl std::fmt::Display) -> String {
@@ -194,8 +235,12 @@ pub fn restore() -> Result<(), String> {
     let Some(_owner) = Owner::take()? else { return Ok(()) };
     // (Read under the hold: the one who had it may have put it back.)
     let Some(was) = Marker::load() else { return Ok(()) };
-    audio::Streams::open().and_then(|mut s| put_back(&mut s, &was, false)).map_err(sound_server)?;
     let path = marker();
+    if !audio::Streams::open().and_then(|mut s| put_back(&mut s, &was, false)).map_err(sound_server)? {
+        // (The next restore tries again: the marker stays.)
+        eprintln!("olo-remote-desktop: not every stream is back where it played: {} stays", path.display());
+        return Ok(());
+    }
     std::fs::remove_file(&path).map_err(|e| format!("{}: {e}", path.display()))
 }
 
@@ -203,13 +248,17 @@ pub fn restore() -> Result<(), String> {
 /// again if Remote Desktop's still is (a choice the person made since
 /// stays), each stream on Remote Desktop's output moved back to the
 /// output it was on if that is still there, else to the default (which
-/// it then follows), and Remote Desktop's output taken away. `live`: a
-/// connection's own, whose output may have been taken away under it, so
-/// that the default now is one the sound server fell back to (after a
-/// crash, the person may have chosen it since).
-fn put_back(streams: &mut audio::Streams, was: &Marker, live: bool) -> audio::Result<()> {
+/// it then follows), and Remote Desktop's output taken away. A stream
+/// kept in `was` that a give back before this one left elsewhere goes
+/// back too. `live`: a connection's own, whose output may have been
+/// taken away under it, so that the default now is one the sound server
+/// fell back to (after a crash, the person may have chosen it since).
+/// True once every stream kept is on its output again (or that output,
+/// or the stream, has gone): the marker can go.
+fn put_back(streams: &mut audio::Streams, was: &Marker, live: bool) -> audio::Result<bool> {
     let outputs = streams.outputs()?;
     let there = |name: &str| outputs.iter().any(|(_, n)| n == name);
+    let index = |name: &str| outputs.iter().find(|(_, n)| n == name).map(|(i, _)| *i);
     let mut default = default_of(streams)?;
     let fell_back = default == OUTPUT || default.is_empty() || (live && !there(OUTPUT));
     if fell_back && !was.default.is_empty() && was.default != OUTPUT && was.default != default && there(&was.default) {
@@ -219,26 +268,36 @@ fn put_back(streams: &mut audio::Streams, was: &Marker, live: bool) -> audio::Re
         }
         default.clone_from(&was.default);
     }
-    if let Some(ours) = outputs.iter().find(|(_, n)| n == OUTPUT).map(|(i, _)| *i) {
-        let mut moved = Vec::new();
-        for s in streams.list()?.iter().filter(|s| s.output == ours) {
-            let back = was.elsewhere.iter().find(|e| e.stream == s.index && e.app == s.app && e.pid == s.pid).map(|e| e.output.as_str()).filter(|o| there(o));
-            let to = back.unwrap_or(&default);
-            // (No default to follow: the output's removal sends it where
-            // the sound server sends it.)
-            if !to.is_empty() && to != OUTPUT && streams.move_if_there(s.index, to)? {
-                moved.push(s.index);
-            }
-        }
-        // WirePlumber links a moved stream to its new output a moment
-        // later. Remote Desktop's output taken away before then can leave
-        // the stream linked to nothing, heard nowhere.
-        let settled = streams.until(SETTLE_WITHIN, |s| Ok(s.list()?.iter().filter(|s| moved.contains(&s.index)).all(|s| s.output != ours && s.output != NOWHERE)));
-        if let Err(e) = settled {
-            eprintln!("olo-remote-desktop: the streams put back haven't all arrived: {}", sound_server(e));
+    let ours = index(OUTPUT);
+    let mut moved = Vec::new();
+    for s in streams.list()? {
+        let back = was.elsewhere.iter().find(|e| e.stream == s.index && e.app == s.app && e.pid == s.pid).map(|e| e.output.as_str()).filter(|o| there(o));
+        let to = match back {
+            Some(output) => output,
+            None if Some(s.output) == ours => &default,
+            None => continue,
+        };
+        // (No default to follow: the output's removal sends it where the
+        // sound server sends it.)
+        if !to.is_empty() && to != OUTPUT && index(to) != Some(s.output) && streams.move_if_there(s.index, to)? {
+            moved.push(s.index);
         }
     }
-    audio::remove_output(OUTPUT)
+    // WirePlumber links a moved stream to its new output a moment later.
+    // Remote Desktop's output taken away before then can leave the stream
+    // linked to nothing, heard nowhere.
+    let settled = streams.until(SETTLE_WITHIN, |s| Ok(s.list()?.iter().filter(|s| moved.contains(&s.index)).all(|s| Some(s.output) != ours && s.output != NOWHERE)));
+    if let Err(e) = settled {
+        eprintln!("olo-remote-desktop: the streams put back haven't all arrived: {}", sound_server(e));
+    }
+    audio::remove_output(OUTPUT)?;
+    // (Looked at once it's done: a move the sound server refused, or one
+    // that went somewhere else, leaves its stream where it isn't.)
+    let (now, outputs) = (streams.list()?, streams.outputs()?);
+    Ok(was.elsewhere.iter().all(|e| {
+        let Some(s) = now.iter().find(|s| s.index == e.stream && s.app == e.app && s.pid == e.pid) else { return true };
+        outputs.iter().find(|(_, n)| *n == e.output).is_none_or(|(i, _)| *i == s.output)
+    }))
 }
 
 /// The output of a stream that's between two (the sound server's
@@ -517,6 +576,8 @@ fn publish(session: &Weak<Session>, silent: bool) {
 /// Session only while it looks at it.
 fn run(control: &Arc<Control>, session: &Weak<Session>) {
     let mut held: Option<Held> = None;
+    // Another has the sound: it comes once they have given it back.
+    let mut waiting: Option<Waiting> = None;
     // Given up until it's no longer wanted: the sound server lost the
     // output or the recording, or couldn't make them.
     let mut failed = false;
@@ -538,18 +599,29 @@ fn run(control: &Arc<Control>, session: &Weak<Session>) {
             Want::Silent(rate) if !failed => Some(rate),
             _ => None,
         };
-        held = match (held, silent) {
-            (Some(h), None) => {
+        if silent.is_none() {
+            if let Some(h) = held.take() {
                 h.give_back();
-                None
             }
-            (None, Some(_)) => Held::take(control, session).unwrap_or_else(|e| {
-                eprintln!("olo-remote-desktop: sound stays here: {e}");
-                failed = true;
-                None
-            }),
-            (h, _) => h,
-        };
+            // (A hold that comes now is let go at once.)
+            if waiting.as_ref().is_some_and(|w| w.came().is_some()) {
+                waiting = None;
+            }
+        } else if held.is_none() {
+            match hold(&mut waiting, control).and_then(|owner| owner.map_or(Ok(None), |owner| Held::take(owner, control, session))) {
+                // (Taking it waits on the sound server: what's wanted is
+                // looked at again before a stream moves or a wave is sent.)
+                Ok(Some(h)) => {
+                    held = Some(h);
+                    continue;
+                }
+                Ok(None) => {}
+                Err(e) => {
+                    eprintln!("olo-remote-desktop: sound stays here: {e}");
+                    failed = true;
+                }
+            }
+        }
         if let (Some(h), Some(rate)) = (&mut held, silent)
             && let Err(e) = h.follow(rate, control, session)
         {
@@ -559,7 +631,7 @@ fn run(control: &Arc<Control>, session: &Weak<Session>) {
                 h.give_back();
             }
         }
-        publish(session, held.is_some());
+        publish(session, held.as_ref().is_some_and(|h| h.silent));
         // Until something changes.
         let changed = match &mut held {
             Some(h) => h.streams.wait_or(control.poke.0.as_fd()).map(|_| ()),
@@ -589,6 +661,8 @@ struct Held {
     marker: Marker,
     /// Remote Desktop's output, by the sound server's number.
     ours: u32,
+    /// Every stream was on Remote Desktop's output when last listed.
+    silent: bool,
     sending: Option<Sending>,
     /// Kept last: the hold goes once the sound is back.
     _owner: Owner,
@@ -597,20 +671,20 @@ struct Held {
 impl Held {
     /// Take the sound: the marker first (so a crash from here on still
     /// puts it back), then Remote Desktop's output made and made the
-    /// default. None if it's no longer wanted once the connection before
-    /// has given it back.
-    fn take(control: &Control, session: &Weak<Session>) -> Result<Option<Held>, String> {
-        let owner = Owner::for_connection()?;
+    /// default. None if it's no longer wanted once the hold has come.
+    fn take(owner: Owner, control: &Control, session: &Weak<Session>) -> Result<Option<Held>, String> {
         if !matches!(session.upgrade().map(|s| wanted(&s, control)), Some(Want::Silent(_))) {
             return Ok(None);
         }
         let mut streams = audio::Streams::open().map_err(sound_server)?;
         let now = default_of(&mut streams).map_err(sound_server)?;
         // (Remote Desktop's output already the default: a restore that
-        // failed left it, and the marker it left knows where sound was.)
+        // failed left it, and the marker it left knows where sound was. A
+        // marker left otherwise has streams not yet back where they
+        // played: they go back there all the same.)
         let marker = match Marker::load() {
             Some(m) if now == OUTPUT => m,
-            _ => Marker { default: if now == OUTPUT { String::new() } else { now }, elsewhere: Vec::new() },
+            kept => Marker { default: if now == OUTPUT { String::new() } else { now }, elsewhere: kept.map(|m| m.elsewhere).unwrap_or_default() },
         };
         marker.save()?;
         let made = (|| {
@@ -623,9 +697,9 @@ impl Held {
             streams.output(OUTPUT).map_err(sound_server)?.ok_or_else(|| "Remote Desktop's output didn't come".to_owned())
         })();
         match made {
-            Ok(ours) => Ok(Some(Held { streams, marker, ours, sending: None, _owner: owner })),
+            Ok(ours) => Ok(Some(Held { streams, marker, ours, silent: false, sending: None, _owner: owner })),
             Err(e) => {
-                if audio::Streams::open().and_then(|mut s| put_back(&mut s, &marker, true)).is_ok() {
+                if audio::Streams::open().and_then(|mut s| put_back(&mut s, &marker, true)).is_ok_and(|back| back) {
                     let _ = std::fs::remove_file(self::marker());
                 }
                 Err(e)
@@ -643,8 +717,9 @@ impl Held {
                 s.stop();
             }
             if let Some(rate) = rate {
-                let events = session.upgrade().and_then(|s| s.events.lock().unwrap().clone()).ok_or("the connection has gone")?;
-                self.sending = Some(Sending::start(rate, control, events)?);
+                let session = session.upgrade().ok_or("the connection has gone")?;
+                let events = session.events.lock().unwrap().clone().ok_or("the connection has gone")?;
+                self.sending = Some(Sending::start(rate, control, events, session.sound.subscribe())?);
             }
         }
         if let Some(s) = &mut self.sending
@@ -659,7 +734,9 @@ impl Held {
     /// Every stream moved to Remote Desktop's output, and whether any
     /// plays. A stream on another output than the default is kept in the
     /// marker first, to go back there; one that ends before it's moved is
-    /// passed over.
+    /// passed over. The room is silent once every one is there: one the
+    /// sound server won't move (a program can ask for that) still plays
+    /// where it is.
     fn take_all(&mut self) -> Result<bool, String> {
         let streams = self.streams.list().map_err(sound_server)?;
         let outputs = self.streams.outputs().map_err(sound_server)?;
@@ -687,6 +764,8 @@ impl Held {
         for s in &away {
             self.streams.move_if_there(s.index, OUTPUT).map_err(sound_server)?;
         }
+        // (A stream moved now arrives as a change, and is looked at then.)
+        self.silent = away.is_empty();
         Ok(streams.iter().any(|s| s.playing))
     }
 
@@ -697,14 +776,16 @@ impl Held {
         }
         // (A connection of its own: this one's may be what failed.)
         match audio::Streams::open().and_then(|mut s| put_back(&mut s, &self.marker, true)) {
-            Ok(()) => {
+            Ok(true) => {
                 if let Err(e) = std::fs::remove_file(marker())
                     && e.kind() != std::io::ErrorKind::NotFound
                 {
                     eprintln!("olo-remote-desktop: {}: {e}", marker().display());
                 }
             }
-            // (The marker stays, for `--restore-sound`.)
+            // (The marker stays, for `--restore-sound` and the next
+            // connection.)
+            Ok(false) => eprintln!("olo-remote-desktop: not every stream is back where it played: {} stays", marker().display()),
             Err(e) => eprintln!("olo-remote-desktop: sound couldn't be put back: {}", sound_server(e)),
         }
     }
@@ -721,7 +802,9 @@ struct Sending {
 }
 
 impl Sending {
-    fn start(rate: u32, control: &Arc<Control>, events: mpsc::UnboundedSender<ServerEvent>) -> Result<Sending, String> {
+    /// `sound`: the box, whose untick drops the waves not sent yet at
+    /// once, before the sound thread has heard of it.
+    fn start(rate: u32, control: &Arc<Control>, events: mpsc::UnboundedSender<ServerEvent>, sound: watch::Receiver<bool>) -> Result<Sending, String> {
         let on = Arc::new(AtomicBool::new(true));
         // A place for each wave queued for the connection and not yet
         // sent, given back as it's sent or dropped.
@@ -742,8 +825,9 @@ impl Sending {
             for s in samples {
                 data.extend_from_slice(&((s.clamp(-1.0, 1.0) * 32767.0) as i16).to_le_bytes());
             }
-            let on = Arc::clone(&waves_on);
-            let _ = events.send(ServerEvent::RdpsndWithValidity { message: RdpsndServerMessage::Wave(data, ts), permit: Some(permit), is_current: Box::new(move || on.load(SeqCst)) });
+            let (on, sound) = (Arc::clone(&waves_on), sound.clone());
+            let is_current = Box::new(move || on.load(SeqCst) && *sound.borrow());
+            let _ = events.send(ServerEvent::RdpsndWithValidity { message: RdpsndServerMessage::Wave(data, ts), permit: Some(permit), is_current });
         };
         // (Its reason speaks of a microphone: not the one given here.)
         let lost = move |_why: String| {
@@ -768,21 +852,26 @@ impl Sending {
 /// `eval "$(tools/dev/pw-sandbox DIR env)"; cargo test -p
 /// olo-remote-desktop sound -- --ignored --test-threads=1`).
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::session::Place;
     use olo_protocol::remote_desktop::Device;
     use olo_system::recording::Player;
+    use std::path::Path;
 
     const HANG_GUARD: Duration = Duration::from_secs(75);
 
-    /// One test at a time: they share the sound server.
+    /// One live sound test at a time, in every file of the crate: they
+    /// share the sound server, Remote Desktop's output and its marker.
     static ONE: Mutex<()> = Mutex::new(());
 
-    /// Nothing here touches the person's own sound, or their state.
-    fn sandboxed() {
-        let private = |var: &str| std::env::var(var).is_ok_and(|s| s.starts_with("/var/tmp/"));
-        assert!(private("PULSE_RUNTIME_PATH") && private("XDG_RUNTIME_DIR") && private("XDG_STATE_HOME") && std::env::var_os("PULSE_SERVER").is_none(), "only in a pw-sandbox");
+    /// Only in a private sound server, one test at a time: nothing here
+    /// touches the person's own sound, or their state.
+    pub(crate) fn sandboxed() -> std::sync::MutexGuard<'static, ()> {
+        if let Err(e) = audio::sandbox() {
+            panic!("{e}");
+        }
+        ONE.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     /// Wait until the sound server shows `ok` (WirePlumber makes a new
@@ -823,8 +912,7 @@ mod tests {
     #[test]
     #[ignore = "live: a private sound server (tools/dev/pw-sandbox)"]
     fn the_box_silences_the_room_until_it_is_unticked() {
-        sandboxed();
-        let _one = ONE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _sandbox = sandboxed();
         let mut streams = audio::Streams::open().unwrap();
         let speakers = streams.default_output().unwrap();
         let before: Vec<u32> = streams.list().unwrap().iter().map(|s| s.index).collect();
@@ -861,8 +949,7 @@ mod tests {
     #[test]
     #[ignore = "live: a private sound server (tools/dev/pw-sandbox)"]
     fn the_device_hears_what_plays_until_the_output_goes() {
-        sandboxed();
-        let _one = ONE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _sandbox = sandboxed();
         let speakers = audio::Streams::open().unwrap().default_output().unwrap();
         runtime().block_on(async {
             let session = Session::new(device(), true, false).unwrap();
@@ -898,5 +985,178 @@ mod tests {
             assert!(!marker().exists());
             drop(handler);
         });
+    }
+
+    /// Unticking the box stops the sound reaching the device at once: a
+    /// wave recorded before it and not yet sent is dropped as the box is
+    /// unticked, before the sound thread has heard of it.
+    #[test]
+    #[ignore = "live: a private sound server (tools/dev/pw-sandbox)"]
+    fn unticking_the_box_drops_the_waves_not_yet_sent() {
+        let _sandbox = sandboxed();
+        runtime().block_on(async {
+            let session = Session::new(device(), true, false).unwrap();
+            let (tx, mut events) = mpsc::unbounded_channel();
+            *session.events.lock().unwrap() = Some(tx);
+            let handler = Handler::new(&session);
+            let mut silent = session.speakers_silent.subscribe();
+            session.place.send_replace(Place::Desktop(None));
+            handler.tell(|t| t.rate = Some(48000));
+            tokio::time::timeout(HANG_GUARD, silent.wait_for(|s| *s)).await.expect("hit the hang guard waiting for the room to go silent").unwrap();
+            let tone: Arc<[f32]> = (0..48_000 * 60).map(|i| 0.3 * (i as f32 / 20.0).sin()).collect();
+            let music = Player::start_to(None, vec![tone], 0, 0).unwrap();
+            let waiting = tokio::time::timeout(HANG_GUARD, async {
+                loop {
+                    match events.recv().await {
+                        Some(ServerEvent::RdpsndWithValidity { message: RdpsndServerMessage::Wave(data, _), is_current, .. }) if is_current() && data.iter().any(|b| *b != 0) => return is_current,
+                        Some(_) => {}
+                        None => panic!("the events ended"),
+                    }
+                }
+            });
+            let still_wanted = waiting.await.expect("hit the hang guard waiting for sound to reach the device");
+
+            // (Nothing awaited in between: the sound thread hasn't heard.)
+            session.follow(false, false);
+            assert!(!still_wanted(), "a wave recorded before the box was unticked was still to be sent");
+            drop(music);
+            tokio::time::timeout(HANG_GUARD, silent.wait_for(|s| !*s)).await.expect("hit the hang guard waiting for the sound to come back").unwrap();
+            until("Remote Desktop's output gone", |s| s.output(OUTPUT).unwrap().is_none());
+            drop(handler);
+        });
+    }
+
+    /// A program can ask that its stream never be moved. It goes on
+    /// playing on the speakers, and the panel isn't told the room is
+    /// silent while it does; once it ends, it is.
+    #[test]
+    #[ignore = "live: a private sound server (tools/dev/pw-sandbox)"]
+    fn a_stream_that_wont_move_keeps_the_room_from_being_silent() {
+        let _sandbox = sandboxed();
+        let mut streams = audio::Streams::open().unwrap();
+        let speakers = streams.default_output().unwrap();
+        runtime().block_on(async {
+            let session = Session::new(device(), true, false).unwrap();
+            session.sound_at.send_replace(SoundAt::Nowhere);
+            let handler = Handler::new(&session);
+            let mut silent = session.speakers_silent.subscribe();
+            session.place.send_replace(Place::Desktop(None));
+            tokio::time::timeout(HANG_GUARD, silent.wait_for(|s| *s)).await.expect("hit the hang guard waiting for the room to go silent").unwrap();
+            until("Remote Desktop's output the default", |s| s.default_output().unwrap() == OUTPUT);
+
+            let before: Vec<u32> = streams.list().unwrap().iter().map(|s| s.index).collect();
+            let tone: Arc<[f32]> = vec![0.1; 48_000 * 60].into();
+            let pinned = Player::start_pinned_to(&speakers, vec![tone]).unwrap();
+            let index = streams.list().unwrap().into_iter().find(|s| !before.contains(&s.index)).unwrap().index;
+            tokio::time::timeout(HANG_GUARD, silent.wait_for(|s| !*s)).await.expect("hit the hang guard: the panel says the room is silent while a stream plays on the speakers").unwrap();
+            assert_eq!(on(&mut streams, index), Some(speakers.clone()), "the stream that won't move isn't on the speakers");
+
+            drop(pinned);
+            tokio::time::timeout(HANG_GUARD, silent.wait_for(|s| *s)).await.expect("hit the hang guard waiting for the room to be silent once the stream ended").unwrap();
+            session.follow(false, false);
+            tokio::time::timeout(HANG_GUARD, silent.wait_for(|s| !*s)).await.expect("hit the hang guard waiting for the sound to come back").unwrap();
+            let back = speakers.clone();
+            until("the speakers the default again", move |s| s.default_output().unwrap() == back && s.output(OUTPUT).unwrap().is_none());
+            drop(handler);
+        });
+    }
+
+    /// The other copy of the service still has the sound as a device
+    /// comes (the unit, putting it back after its device left): the new
+    /// connection waits for it, and silences the room once it has been
+    /// given back. (Before, it gave up, and the sound stayed here for the
+    /// whole connection.)
+    #[test]
+    #[ignore = "live: a private sound server (tools/dev/pw-sandbox)"]
+    fn a_connection_gets_the_sound_once_the_other_copy_gives_it_back() {
+        let _sandbox = sandboxed();
+        // The other copy's hold: the lock, on a descriptor of its own.
+        let (other, path) = Owner::open().unwrap();
+        // SAFETY: flock on our own descriptor.
+        assert_eq!(unsafe { libc::flock(other.as_raw_fd(), libc::LOCK_EX) }, 0);
+        let tried = Closed::watch(&path);
+        runtime().block_on(async {
+            let session = Session::new(device(), true, false).unwrap();
+            session.sound_at.send_replace(SoundAt::Nowhere);
+            let handler = Handler::new(&session);
+            let mut silent = session.speakers_silent.subscribe();
+            session.place.send_replace(Place::Desktop(None));
+            // (A try at the lock that finds it taken closes the file again.)
+            tokio::task::spawn_blocking(move || tried.wait("the connection's try at the sound")).await.unwrap();
+            assert!(!*silent.borrow());
+
+            drop(other);
+            tokio::time::timeout(HANG_GUARD, silent.wait_for(|s| *s)).await.expect("hit the hang guard waiting for the room to go silent once the sound was given back").unwrap();
+            assert!(marker().exists());
+            session.follow(false, false);
+            tokio::time::timeout(HANG_GUARD, silent.wait_for(|s| !*s)).await.expect("hit the hang guard waiting for the sound to come back").unwrap();
+            until("Remote Desktop's output gone", |s| s.output(OUTPUT).unwrap().is_none());
+            assert!(!marker().exists());
+            drop(handler);
+        });
+    }
+
+    /// A give back that couldn't put a stream on the output it played on
+    /// (the sound server refused the move, or sent it somewhere else)
+    /// keeps the marker. The next restore (`--restore-sound`, a service's
+    /// start) puts the stream back there, and then the marker goes.
+    #[test]
+    #[ignore = "live: a private sound server (tools/dev/pw-sandbox)"]
+    fn the_next_restore_puts_back_a_stream_left_elsewhere() {
+        const OTHER: &str = "olo.test-other";
+        let _sandbox = sandboxed();
+        let mut streams = audio::Streams::open().unwrap();
+        let speakers = streams.default_output().unwrap();
+        audio::add_output(OTHER, "Other").unwrap();
+        let before: Vec<u32> = streams.list().unwrap().iter().map(|s| s.index).collect();
+        let tone: Arc<[f32]> = vec![0.1; 48_000 * 60].into();
+        let music = Player::start_to(Some(OTHER), vec![tone], 0, 0).unwrap();
+        let stream = streams.list().unwrap().into_iter().find(|s| !before.contains(&s.index)).unwrap();
+        let index = stream.index;
+        until("the stream on the other output", move |s| on(s, index).as_deref() == Some(OTHER));
+        // Where a give back that went wrong left it: on the speakers, and
+        // in the marker it kept.
+        streams.move_to(index, &speakers).unwrap();
+        let there = speakers.clone();
+        until("the stream on the speakers", move |s| on(s, index) == Some(there.clone()));
+        Marker { default: speakers, elsewhere: vec![Elsewhere { stream: index, app: stream.app, pid: stream.pid, output: OTHER.into() }] }.save().unwrap();
+
+        restore().unwrap();
+        until("the stream back on the output it played on", move |s| on(s, index).as_deref() == Some(OTHER));
+        assert!(!marker().exists(), "the marker outlived the restore that put everything back");
+        drop(music);
+        audio::remove_output(OTHER).unwrap();
+    }
+
+    /// Closes of a file opened to write: a try at the sound's lock that
+    /// finds it taken opens the lock's file and closes it again.
+    struct Closed(OwnedFd);
+
+    impl Closed {
+        fn watch(path: &Path) -> Closed {
+            use std::os::unix::ffi::OsStrExt as _;
+            // SAFETY: inotify_init1 makes a descriptor, owned from here on.
+            let fd = unsafe { libc::inotify_init1(libc::IN_CLOEXEC) };
+            assert!(fd >= 0, "{}", std::io::Error::last_os_error());
+            // SAFETY: the descriptor inotify_init1 made.
+            let fd = unsafe { OwnedFd::from_raw_fd(fd) };
+            let name = std::ffi::CString::new(path.as_os_str().as_bytes()).unwrap();
+            // SAFETY: our own inotify descriptor and a NUL-ended path.
+            assert!(unsafe { libc::inotify_add_watch(fd.as_raw_fd(), name.as_ptr(), libc::IN_CLOSE_WRITE) } >= 0, "{}", std::io::Error::last_os_error());
+            Closed(fd)
+        }
+
+        fn wait(self, what: &str) {
+            let mut fd = libc::pollfd { fd: self.0.as_raw_fd(), events: libc::POLLIN, revents: 0 };
+            loop {
+                // SAFETY: one valid pollfd.
+                match unsafe { libc::poll(&raw mut fd, 1, HANG_GUARD.as_millis() as libc::c_int) } {
+                    1 => return,
+                    0 => panic!("hit the hang guard waiting for {what}"),
+                    _ if std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted => {}
+                    _ => panic!("{}", std::io::Error::last_os_error()),
+                }
+            }
+        }
     }
 }
