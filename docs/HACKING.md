@@ -8079,7 +8079,16 @@ for a 3-second `sleep`.
     surface goes, as long as the program keeps its data device, because
     `wl_data_device.leave` names no surface and the program waits for
     it to end the drag and destroy its offer. That device still hears
-    the leave at a restart.
+    the leave at a restart. The proxy keeps 0 for such a drag's
+    surface. A new surface that the program gives the old id would
+    otherwise match the drag, and moving its window to another
+    app_server would end the drag (`take_out`). Only a device the
+    program still has hears a leave. The proxy forgets a device's input
+    when the program releases the device (`unlink`), and it doesn't
+    note what app_server said of the device before it heard of the
+    release. After the device's delete_id, the program can give the id
+    to another object. That object would then hear the leave of a
+    surface it never entered, or of one libwayland no longer knows.
   `tools/dev/outside-check` runs GNOME Text Editor (GTK 4), Slack
   (Electron), Chrome (olo-chrome, a profile of its own) and a Qt 6
   window (`OLO_QT_PYTHON`, a Python with PySide6) in a session under
