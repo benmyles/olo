@@ -72,14 +72,38 @@ fn same_day(a: &Local, b: &Local) -> bool {
     (a.year, a.month, a.day) == (b.year, b.month, b.day)
 }
 
+/// Whether `t` is on the calendar day before `today`: by the calendar,
+/// not 24 hours back, so a day of 23 or 25 hours (the clocks changing)
+/// keeps its own yesterday.
+fn day_before(t: &Local, today: &Local) -> bool {
+    let (y, m, d) = (today.year, today.month, today.day);
+    let before = if d > 1 {
+        (y, m, d - 1)
+    } else if m > 0 {
+        (y, m - 1, days_in(y, m - 1))
+    } else {
+        (y - 1, 11, 31)
+    };
+    (t.year, t.month, t.day) == before
+}
+
+/// How many days month `m` (January 0) of year `y` has.
+fn days_in(y: i32, m: i32) -> i32 {
+    match m {
+        1 if (y % 4 == 0 && y % 100 != 0) || y % 400 == 0 => 29,
+        1 => 28,
+        3 | 5 | 8 | 10 => 30,
+        _ => 31,
+    }
+}
+
 /// The day of `t`, as a sentence begins: “Today”, “Yesterday” or its
 /// date.
 fn day_of(t: &Local, now: u64) -> String {
     let today = clock::local(now as i64);
-    let yesterday = clock::local(now as i64 - 86_400);
     if same_day(t, &today) {
         words::tr("Today").to_owned()
-    } else if same_day(t, &yesterday) {
+    } else if day_before(t, &today) {
         words::tr("Yesterday").to_owned()
     } else {
         clock::written_date(t.year, (t.month + 1) as u8, t.day as u8, true, t.year != today.year)

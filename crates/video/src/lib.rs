@@ -583,7 +583,15 @@ impl H264 {
             return Err("the picture is smaller than the video".into());
         }
         if let Some(planes) = &mut self.full {
-            // (Straight from the picture: the conversion takes its stride.)
+            // (Straight from the picture, the conversion taking its stride;
+            // flipped, through the packed copy.)
+            let (data, stride) = if self.mirrored {
+                self.packed.resize(row * self.height, 0);
+                pack(&mut self.packed, data, stride, row, true);
+                (&self.packed[..], row)
+            } else {
+                (data, stride)
+            };
             let convert = match order {
                 Order::Bgra => yuv::bgra_to_yuv420,
                 Order::Rgba => yuv::rgba_to_yuv420,
@@ -597,16 +605,7 @@ impl H264 {
             let key = matches!(bits.frame_type(), FrameType::IDR | FrameType::I);
             return Ok((bits.to_vec(), key));
         }
-        for (y, out) in self.packed.chunks_exact_mut(row).enumerate() {
-            let line = &data[y * stride..y * stride + row];
-            if self.mirrored {
-                for (o, i) in out.as_chunks_mut::<4>().0.iter_mut().zip(line.as_chunks::<4>().0.iter().rev()) {
-                    *o = *i;
-                }
-            } else {
-                out.copy_from_slice(line);
-            }
-        }
+        pack(&mut self.packed, data, stride, row, self.mirrored);
         let size = (self.width, self.height);
         let yuv = match order {
             Order::Bgra => YUVBuffer::from_rgb_source(BgraSliceU8::new(&self.packed, size)),
@@ -615,6 +614,21 @@ impl H264 {
         let bits = self.encoder.encode(&yuv).map_err(|e| e.to_string())?;
         let key = matches!(bits.frame_type(), FrameType::IDR | FrameType::I);
         Ok((bits.to_vec(), key))
+    }
+}
+
+/// A picture's rows (`stride` bytes apart, `row` bytes of each taken)
+/// packed into `out`, each flipped left to right when `mirrored`.
+fn pack(out: &mut [u8], data: &[u8], stride: usize, row: usize, mirrored: bool) {
+    for (y, out) in out.chunks_exact_mut(row).enumerate() {
+        let line = &data[y * stride..y * stride + row];
+        if mirrored {
+            for (o, i) in out.as_chunks_mut::<4>().0.iter_mut().zip(line.as_chunks::<4>().0.iter().rev()) {
+                *o = *i;
+            }
+        } else {
+            out.copy_from_slice(line);
+        }
     }
 }
 
@@ -1116,6 +1130,33 @@ mod tests {
         let bps = bytes * 8 / 2;
         let wanted = bitrate(w, h, fps) as usize;
         assert!(bps < wanted * 3 / 2, "{bps} bits a second, for {wanted}");
+    }
+
+    /// The encoder Remote Desktop uses on the processor takes its frames
+    /// straight from the screen, in full range: flipped there too when
+    /// it's asked to mirror. (It once went out unflipped.)
+    #[test]
+    fn a_remote_desktop_encoder_mirrors_when_asked() {
+        use openh264::formats::YUVSource as _;
+        let (w, h) = (64u32, 48u32);
+        let mut e = H264::for_remote_desktop(w, h, 30).unwrap();
+        e.mirror(true);
+        // Bright on the left, dark on the right, rows with a stride wider
+        // than the picture.
+        let stride = w as usize * 4 + 16;
+        let mut px = vec![0u8; stride * h as usize];
+        for row in px.chunks_exact_mut(stride) {
+            for (x, p) in row[..w as usize * 4].as_chunks_mut::<4>().0.iter_mut().enumerate() {
+                let ink = if x < w as usize / 2 { 235 } else { 20 };
+                *p = [ink, ink, ink, 255];
+            }
+        }
+        let (bits, _) = e.encode(&px, stride, Order::Bgra).unwrap();
+        let mut dec = openh264::decoder::Decoder::new().unwrap();
+        let picture = dec.decode(&bits).unwrap().expect("a picture");
+        let (y, y_stride) = (picture.y(), picture.strides().0);
+        let middle = &y[y_stride * (h as usize / 2)..][..w as usize];
+        assert!(middle[4] < 80 && middle[w as usize - 5] > 180, "not mirrored: {} on the left, {} on the right", middle[4], middle[w as usize - 5]);
     }
 
     #[test]

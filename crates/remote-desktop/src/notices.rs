@@ -7,7 +7,7 @@
 //! panel.
 
 use olo_kit_base::{
-    remote_desktop::{moment, network, span},
+    remote_desktop::{day_and_time, moment, network, span},
     tr, words,
 };
 use olo_protocol::remote_desktop::{Connection, Recent, Refusal};
@@ -52,7 +52,7 @@ pub fn away(recent: &Recent, from: u64, to: u64, now: u64) -> Vec<Told> {
     for refused in recent.connections.iter().filter(|c| c.refused == Some(Refusal::WrongPasswords) && within(c.at)) {
         told.push(Told {
             title: words::count(limits::WRONG as u64, "1 failed sign-in", "{n} failed sign-ins"),
-            body: tr!("From {} at {}. It is refused for 10 minutes.", refused.address, moment(refused.at, now)),
+            body: tr!("{}, from {}. It was refused for 10 minutes.", day_and_time(refused.at, now), refused.address),
             sticky: true,
         });
     }

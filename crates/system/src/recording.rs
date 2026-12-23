@@ -328,14 +328,6 @@ impl Capture {
         open(source, channels, (rate, ms), name, &CaptureStart::default(), false, move |data: &[u8]| got(&floats(data)))
     }
 
-    /// [`Capture::start_as`] for a program whose stream's volume must be
-    /// its own: the sound server keeps one volume for every stream named
-    /// "Olo", so it is named `app` instead (Remote Desktop's sound, which
-    /// a volume set on another of Olo's recordings must not quieten).
-    pub fn start_for(app: &str, source: Option<&str>, channels: u8, rate: u32, ms: u32, name: &str, mut got: impl FnMut(&[f32]) + Send + 'static) -> Result<Capture, String> {
-        open_as(app, source, channels, (rate, ms), name, &CaptureStart::default(), false, move |data: &[u8]| got(&floats(data)))
-    }
-
     /// Pause the recording (the server sends nothing while it is paused:
     /// corked), or go on with it.
     pub fn pause(&self, paused: bool) -> Result<(), String> {
@@ -366,9 +358,45 @@ impl Capture {
     /// `lost` must not wait for the stream or drop the capture: the
     /// client's thread runs it.
     pub fn start_fixed(start: &CaptureStart, source: &str, channels: u8, name: &str, got: impl FnMut(&[f32]) + Send + 'static, lost: impl FnOnce(String) + Send + 'static) -> Result<Capture, String> {
+        Capture::start_fixed_as("Olo", start, source, channels, (RATE, 40), name, got, lost)
+    }
+
+    /// [`Capture::start_fixed`] at `rate` samples a second, a fragment
+    /// every `ms`, for a program whose stream's volume must be its own:
+    /// the sound server keeps one volume for every stream named "Olo", so
+    /// it is named `app` instead. Remote Desktop's recording of its own
+    /// output's monitor: it never goes on from another source (a
+    /// microphone the server would move it to), and its owner hears when
+    /// it ends.
+    #[allow(clippy::too_many_arguments)]
+    pub fn start_fixed_for(
+        app: &str,
+        start: &CaptureStart,
+        source: &str,
+        channels: u8,
+        rate: u32,
+        ms: u32,
+        name: &str,
+        got: impl FnMut(&[f32]) + Send + 'static,
+        lost: impl FnOnce(String) + Send + 'static,
+    ) -> Result<Capture, String> {
+        Capture::start_fixed_as(app, start, source, channels, (rate, ms), name, got, lost)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn start_fixed_as(
+        app: &str,
+        start: &CaptureStart,
+        source: &str,
+        channels: u8,
+        format: (u32, u32),
+        name: &str,
+        got: impl FnMut(&[f32]) + Send + 'static,
+        lost: impl FnOnce(String) + Send + 'static,
+    ) -> Result<Capture, String> {
         let state = Arc::new(Mutex::new(Fixed::Checking(None)));
         let sink = MicrophoneSink { got, lost: Some(lost), fixed: Some(state.clone()) };
-        let mut capture = open(Some(source), channels, (RATE, 40), name, start, true, sink)?;
+        let mut capture = open_as(app, Some(source), channels, format, name, start, true, sink)?;
         // Keep an unconfirmed stream out of the normal delete path. On
         // refusal its own connection closes without waiting for the server.
         let stream = capture.stream.take().unwrap();
@@ -596,5 +624,38 @@ mod tests {
         let (a1, b1, a2, b2) = (at(first, 440.0), at(first, 880.0), at(second, 440.0), at(second, 880.0));
         eprintln!("first: 440 {a1:.3}, 880 {b1:.3}; second: 440 {a2:.3}, 880 {b2:.3}");
         assert!(a1 > 10.0 * b1 && b2 > 10.0 * a2);
+    }
+
+    /// Remote Desktop records its own output's monitor. When that output
+    /// is taken away, the recording ends and its owner hears so, rather
+    /// than going on from the source the sound server would move it to
+    /// (the microphone, sent to the device).
+    #[test]
+    #[ignore]
+    fn a_fixed_recording_ends_with_its_output() {
+        let private = |var: &str| std::env::var(var).is_ok_and(|s| s.starts_with("/var/tmp/"));
+        assert!(private("PULSE_RUNTIME_PATH") && private("XDG_RUNTIME_DIR") && std::env::var_os("PULSE_SERVER").is_none(), "only in a pw-sandbox");
+        const OUTPUT: &str = "olo.test-fixed";
+        crate::audio::add_output(OUTPUT, "Fixed").unwrap();
+        let (lost_tx, lost) = mpsc::channel();
+        let monitor = format!("{OUTPUT}.monitor");
+        let capture = Capture::start_fixed_for(
+            "Olo Test",
+            &CaptureStart::default(),
+            &monitor,
+            2,
+            48_000,
+            20,
+            "Test",
+            |_| {},
+            move |why| {
+                let _ = lost_tx.send(why);
+            },
+        )
+        .expect("recording the output's monitor");
+        crate::audio::remove_output(OUTPUT).unwrap();
+        let why = lost.recv_timeout(HANG_GUARD).expect("hit the hang guard: the recording went on after its output went");
+        eprintln!("ended: {why}");
+        drop(capture);
     }
 }

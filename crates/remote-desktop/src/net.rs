@@ -38,8 +38,9 @@ fn reachable(ip: IpAddr) -> bool {
 }
 
 /// The network `interface` is, with the Wi-Fi network's name where
-/// NetworkManager gave it (`wifi`: the adapter's interface and the name).
-fn classify(interface: &str, ip: IpAddr, wifi: Option<(&str, &str)>, sys: &Path) -> Option<Network> {
+/// NetworkManager gave it (`wifi`: each adapter's interface and the name
+/// of the network it joined).
+fn classify(interface: &str, ip: IpAddr, wifi: &[(String, String)], sys: &Path) -> Option<Network> {
     if interface.starts_with("tailscale") || tailscale_address(ip) {
         return Some(Network::Tailscale);
     }
@@ -47,7 +48,7 @@ fn classify(interface: &str, ip: IpAddr, wifi: Option<(&str, &str)>, sys: &Path)
     if dev.join("wireless").exists() || dev.join("phy80211").exists() {
         // (A Wi-Fi network is known by its name; without it, it can't be
         // ticked, so nothing answers on it.)
-        return wifi.filter(|(i, _)| *i == interface).map(|(_, ssid)| Network::Wifi { ssid: ssid.to_owned() });
+        return wifi.iter().find(|(i, _)| i == interface).map(|(_, ssid)| Network::Wifi { ssid: ssid.clone() });
     }
     // A wired adapter: Ethernet's type, and a device behind it (bridges,
     // veth pairs and tunnels have none).
@@ -58,7 +59,7 @@ fn classify(interface: &str, ip: IpAddr, wifi: Option<(&str, &str)>, sys: &Path)
 /// Every network the computer is on now, each with its addresses, from
 /// the kernel's list of addresses (`getifaddrs`): only links that are up
 /// and running.
-pub fn present(wifi: Option<(&str, &str)>) -> BTreeMap<Network, Vec<IpAddr>> {
+pub fn present(wifi: &[(String, String)]) -> BTreeMap<Network, Vec<IpAddr>> {
     let mut out: BTreeMap<Network, Vec<IpAddr>> = BTreeMap::new();
     let mut list: *mut libc::ifaddrs = std::ptr::null_mut();
     // SAFETY: getifaddrs fills `list`, freed below.

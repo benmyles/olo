@@ -73,4 +73,10 @@ impl Limits {
     pub fn right(&mut self, ip: IpAddr) {
         self.wrong.remove(&ip);
     }
+
+    /// How many wrong passwords from `ip` count now, within [`WINDOW`]
+    /// of `now` (0 once it has been turned away: those were spent).
+    pub fn counting(&self, ip: IpAddr, now: Instant) -> usize {
+        self.wrong.get(&ip).map_or(0, |times| times.iter().filter(|&&t| now.duration_since(t) < WINDOW).count())
+    }
 }

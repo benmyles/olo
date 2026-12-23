@@ -17,8 +17,10 @@ const NOTCH: i32 = 120;
 pub struct Handler {
     session: Arc<Session>,
     /// The first half of a character beyond the Basic Multilingual
-    /// Plane, waiting for its second (RDP sends UTF-16's code units).
-    high: Option<u16>,
+    /// Plane, waiting for its second (RDP sends UTF-16's code units), for
+    /// releases and presses apart: a device may send both halves' presses
+    /// and then both releases.
+    high: [Option<u16>; 2],
     /// Wheel turns smaller than a notch (trackpads), kept until they add
     /// up to one.
     wheel: (i32, i32),
@@ -26,29 +28,37 @@ pub struct Handler {
 
 impl Handler {
     pub fn new(session: Arc<Session>) -> Handler {
-        Handler { session, high: None, wheel: (0, 0) }
+        Handler { session, high: [None, None], wheel: (0, 0) }
     }
 
     fn send(&self, events: Vec<Input>) {
         if events.is_empty() {
             return;
         }
-        if let Some(tx) = self.session.input.lock().unwrap().as_ref() {
-            let _ = tx.send(events);
+        let full = self.session.input.lock().unwrap().as_ref().is_some_and(|tx| matches!(tx.try_send(events), Err(tokio::sync::mpsc::error::TrySendError::Full(_))));
+        // (app_server has stopped taking the device's input: dropping some
+        // would leave keys held, so the connection ends.)
+        if full {
+            self.session.send(ironrdp_server::ServerEvent::Quit("app_server stopped taking the device's input".into()));
         }
     }
 
     fn character(&mut self, unit: u16, pressed: bool) -> Option<Input> {
+        let high = &mut self.high[usize::from(pressed)];
         let code = match unit {
             0xd800..=0xdbff => {
-                self.high = Some(unit);
+                *high = Some(unit);
                 return None;
             }
             0xdc00..=0xdfff => {
-                let high = self.high.take()?;
+                let high = high.take()?;
                 0x10000 + ((u32::from(high) - 0xd800) << 10) + (u32::from(unit) - 0xdc00)
             }
-            _ => u32::from(unit),
+            // (A first half with no second is dropped.)
+            _ => {
+                *high = None;
+                u32::from(unit)
+            }
         };
         Some(Input::Keysym { keysym: keysym(code), pressed })
     }

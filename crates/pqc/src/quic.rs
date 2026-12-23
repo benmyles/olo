@@ -3,9 +3,11 @@
 //!
 //! QUIC protects its Initial packets with `TLS13_AES_128_GCM_SHA256`
 //! (RFC 9001 §5.2), and rustls 0.23.48 and later refuse a QUIC connection
-//! whose provider lacks that suite. [`strict_quic_provider`] lists it last,
-//! and a link built with [`server`] and [`client`] never uses it for
-//! anything but the Initial packets:
+//! whose provider lacks that suite. [`strict_quic_provider`] lists it
+//! last. A link built with [`server`] and [`client`] that connects uses it
+//! for its Initial packets alone. A handshake that would go on with it
+//! ends before it completes, with no stream read or written, though the
+//! server's own handshake messages may be protected with it by then:
 //!
 //! - The server takes the first suite in its own list that the client
 //!   offers, so a client that offers a 256-bit suite gets one.

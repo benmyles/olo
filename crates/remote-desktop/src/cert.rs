@@ -1,8 +1,8 @@
 //! The certificate a device sees the first time it connects, made once
 //! and kept in `~/.local/state/olo/remote-desktop/`, with its key in a
-//! file only the person can read. A new one is made only when the files
-//! are gone, so a device that has checked its fingerprint isn't asked
-//! again.
+//! file only the person can read. A new one is made only when a file is
+//! gone, never when one can't be read for a moment, so a device that has
+//! checked its fingerprint isn't asked again.
 
 use std::{
     io::Write as _,
@@ -33,11 +33,17 @@ fn files(dir: &Path) -> (PathBuf, PathBuf) {
 
 /// The certificate in `dir`, made first if either file is missing: RSA
 /// 2048, which every RDP client takes (ECDSA worked in the two clients
-/// tried, Windows' own was not).
+/// tried, Windows' own was not). Err, and nothing made, when a file is
+/// there and can't be read or isn't a certificate or a key.
 pub fn load_or_make(dir: &Path) -> Result<Identity, String> {
     let (cert_path, key_path) = files(dir);
-    let (cert_pem, key_pem) = match (std::fs::read_to_string(&cert_path), std::fs::read_to_string(&key_path)) {
-        (Ok(c), Ok(k)) => (c, zeroize::Zeroizing::new(k)),
+    let read = |path: &Path| match std::fs::read_to_string(path) {
+        Ok(text) => Ok(Some(zeroize::Zeroizing::new(text))),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(format!("{}: {e}", path.display())),
+    };
+    let (cert_pem, key_pem) = match (read(&cert_path)?, read(&key_path)?) {
+        (Some(c), Some(k)) => (c.to_string(), k),
         _ => make(dir, &cert_path, &key_path)?,
     };
     let cert = CertificateDer::from_pem_slice(cert_pem.as_bytes()).map_err(|e| format!("the certificate can't be read: {e}"))?;

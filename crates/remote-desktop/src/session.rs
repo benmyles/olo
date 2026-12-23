@@ -18,6 +18,12 @@ use ironrdp_server::ServerEvent;
 use olo_protocol::remote_desktop::{Device, Input, Size};
 use tokio::sync::{mpsc, watch};
 
+use crate::display::Frames;
+
+/// Batches of the device's input waiting for app_server, at most: past
+/// that, app_server has stopped taking it, and the connection ends.
+pub const INPUT_QUEUE: usize = 1024;
+
 /// Where the device wants this computer's sound.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SoundAt {
@@ -59,9 +65,16 @@ pub struct Session {
     /// Who it is, as app_server's curtain says: its address until the
     /// password has passed, then its name from Tailscale if it has one.
     device: Mutex<Device>,
-    /// Sound and the clipboard, as Preferences had them when it connected.
-    pub sound: bool,
-    pub clipboard: bool,
+    /// “Play sound on the other device” and “Share the clipboard’s text”
+    /// as Preferences has them now. The service sets each as it changes,
+    /// and the sound and clipboard handlers follow at once, both ways
+    /// (both channels are offered to every device, ticked or not).
+    pub sound: watch::Sender<bool>,
+    pub clipboard: watch::Sender<bool>,
+    /// The computer's speakers are silent now, as the sound handler has
+    /// made them (design 4.12): the service publishes it for the panel's
+    /// “In use” line.
+    pub speakers_silent: watch::Sender<bool>,
     /// Where it goes once the password has passed, until the display
     /// takes it.
     pub attach: Mutex<Option<Attach>>,
@@ -77,14 +90,16 @@ pub struct Session {
     /// The device's scale (its `desktop_scale_factor`, 100 to 500), once
     /// it has said.
     pub scale: Mutex<Option<u32>>,
-    pub sound_at: Mutex<SoundAt>,
+    pub sound_at: watch::Sender<SoundAt>,
     /// The connection's events (EGFX's messages, sound, the clipboard,
     /// the end), once the server has given them.
     pub events: Mutex<Option<mpsc::UnboundedSender<ServerEvent>>>,
-    /// The device's keys and pointer, on to app_server, from Enter on.
-    pub input: Mutex<Option<mpsc::UnboundedSender<Vec<Input>>>>,
-    /// A new size the device asked for, on to app_server.
-    pub resize: Mutex<Option<mpsc::UnboundedSender<Size>>>,
+    /// The device's keys and pointer, on to app_server, from Enter on
+    /// ([`INPUT_QUEUE`] batches at most).
+    pub input: Mutex<Option<mpsc::Sender<Vec<Input>>>>,
+    /// The size the device asked for last, on to app_server (a size not
+    /// yet passed on is replaced by a newer one).
+    pub resize: Mutex<Option<watch::Sender<Size>>>,
     /// Whether the session is locked; locked until app_server says
     /// otherwise (the clipboard is shared only while it's open).
     pub locked: watch::Sender<bool>,
@@ -93,12 +108,22 @@ pub struct Session {
     pub stop: AtomicBool,
     /// Wakes the capture thread (a frame acknowledged, EGFX ready, stop).
     pub wake: Wake,
+    /// The frame between the capture and coding threads, and what wakes
+    /// the coding thread ([`Session::notify_frames`]).
+    pub frames: Frames,
     /// EGFX is ready for frames.
     pub gfx_ready: AtomicBool,
     /// Whether app_server's remote session is still open: false before
-    /// Enter and once app_server has closed it, which the next device
-    /// waits for.
+    /// Enter, and once it has closed or the capture has ended (the end of
+    /// the connection).
     pub open: watch::Sender<bool>,
+    /// The session's task is at app_server: from the moment the device is
+    /// taken there until app_server has given the computer back and its
+    /// socket is closed. The next device waits for it ([`Session::closed`]).
+    pub conducting: watch::Sender<bool>,
+    /// The size the device's picture went at last (REMOTE-1's), once it
+    /// has been resized.
+    pub shown: Mutex<Option<(u16, u16)>>,
     /// The device passed the lock screen or the login screen: true for
     /// good once it has, so no one waiting misses it.
     pub passed: watch::Sender<bool>,
@@ -108,23 +133,27 @@ impl Session {
     pub fn new(device: Device, sound: bool, clipboard: bool) -> std::io::Result<Arc<Session>> {
         Ok(Arc::new(Session {
             device: Mutex::new(device),
-            sound,
-            clipboard,
+            sound: watch::channel(sound).0,
+            clipboard: watch::channel(clipboard).0,
+            speakers_silent: watch::channel(false).0,
             attach: Mutex::new(None),
             place: watch::channel(Place::Nowhere).0,
             signed_in: AtomicBool::new(false),
             login_open: watch::channel(false).0,
             at_login: AtomicBool::new(false),
             scale: Mutex::new(None),
-            sound_at: Mutex::new(SoundAt::Device),
+            sound_at: watch::channel(SoundAt::Device).0,
             events: Mutex::new(None),
             input: Mutex::new(None),
             resize: Mutex::new(None),
             locked: watch::channel(true).0,
             stop: AtomicBool::new(false),
             wake: Wake::new()?,
+            frames: Frames::default(),
             gfx_ready: AtomicBool::new(false),
             open: watch::channel(false).0,
+            conducting: watch::channel(false).0,
+            shown: Mutex::new(None),
             passed: watch::channel(false).0,
         }))
     }
@@ -145,7 +174,13 @@ impl Session {
     /// Whether the clipboard may be shared now: ticked, and the session
     /// open (never while it's locked).
     pub fn clipboard_open(&self) -> bool {
-        self.clipboard && !*self.locked.borrow() && !self.stopping()
+        *self.clipboard.borrow() && !*self.locked.borrow() && !self.stopping()
+    }
+
+    /// Follow Preferences' boxes for this connection, as they change.
+    pub fn follow(&self, sound: bool, clipboard: bool) {
+        self.sound.send_if_modified(|s| std::mem::replace(s, sound) != sound);
+        self.clipboard.send_if_modified(|c| std::mem::replace(c, clipboard) != clipboard);
     }
 
     pub fn stopping(&self) -> bool {
@@ -161,21 +196,11 @@ impl Session {
         }
     }
 
-    /// Wait until it is in a session of the person's, and give its
-    /// display; None if it never will be (the connection has ended).
-    pub async fn in_desktop(&self) -> Option<Option<String>> {
-        let mut place = self.place.subscribe();
-        let at = place.wait_for(|p| matches!(p, Place::Desktop(_)) || (self.stopping() && *p == Place::Nowhere)).await.ok()?;
-        match &*at {
-            Place::Desktop(display) => Some(display.clone()),
-            _ => None,
-        }
-    }
-
     /// End every thread of the connection.
     pub fn stop(&self) {
         self.stop.store(true, SeqCst);
         self.wake.poke();
+        self.notify_frames();
         // (What waits to reach a session hears that it won't.)
         self.place.send_if_modified(|p| {
             if matches!(p, Place::Desktop(_)) {
@@ -188,11 +213,29 @@ impl Session {
         *self.resize.lock().unwrap() = None;
     }
 
-    /// Wait until app_server has closed the remote session (at once if
-    /// it never opened one): only then does it take another.
+    /// The remote session is over: app_server closed it, or the capture
+    /// or the coding ended. Every thread of the connection hears it.
+    pub fn close(&self) {
+        self.open.send_replace(false);
+        self.notify_frames();
+    }
+
+    /// Wake the coding thread to look again (a frame, EGFX ready, an
+    /// acknowledgement, the end): under the frames' lock, so a thread
+    /// about to wait can't miss it.
+    pub fn notify_frames(&self) {
+        let (m, cv) = &*self.frames;
+        let mut held = m.lock().unwrap();
+        held.changes = held.changes.wrapping_add(1);
+        cv.notify_all();
+    }
+
+    /// Wait until the session's task has given the computer back and
+    /// closed app_server's socket (at once if it never went there): only
+    /// then does app_server take another.
     pub async fn closed(&self) {
-        let mut open = self.open.subscribe();
-        let _ = open.wait_for(|open| !open).await;
+        let mut conducting = self.conducting.subscribe();
+        let _ = conducting.wait_for(|c| !c).await;
     }
 }
 

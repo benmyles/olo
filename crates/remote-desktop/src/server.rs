@@ -10,7 +10,7 @@ use ironrdp_server::{ConnectionHandler, ConnectionInfo, Credentials, DesktopSize
 
 use crate::{
     clipboard::Clipboard,
-    display::{Display, Frames, Gfx},
+    display::{Display, Gfx},
     input,
     session::{Session, SoundAt},
     sound::Sound,
@@ -30,7 +30,6 @@ pub struct Identity<'a> {
 
 /// A server for one connection.
 pub fn build(identity: &Identity, session: &Arc<Session>, negotiation: Duration) -> RdpServer {
-    let frames = Frames::default();
     let acceptor = tokio_rustls::TlsAcceptor::from(Arc::clone(&identity.tls));
     let mut server = RdpServer::builder()
         // (Never bound: each connection's stream is accepted by the
@@ -38,10 +37,12 @@ pub fn build(identity: &Identity, session: &Arc<Session>, negotiation: Duration)
         .with_addr(SocketAddr::from(([127, 0, 0, 1], 0)))
         .with_hybrid(acceptor, identity.public_key.clone())
         .with_input_handler(input::Handler::new(Arc::clone(session)))
-        .with_display_handler(Display::new(Arc::clone(session), Arc::clone(&frames)))
-        .with_gfx_factory(Some(Box::new(Gfx { session: Arc::clone(session), frames })))
-        .with_sound_factory(session.sound.then(|| Box::new(Sound { session: Arc::clone(session) }) as Box<dyn ironrdp_server::SoundServerFactory>))
-        .with_cliprdr_factory(session.clipboard.then(|| Box::new(Clipboard { session: Arc::clone(session) }) as Box<dyn ironrdp_server::CliprdrServerFactory>))
+        .with_display_handler(Display::new(Arc::clone(session)))
+        .with_gfx_factory(Some(Box::new(Gfx { session: Arc::clone(session) })))
+        // (Both offered whatever their boxes say, so ticking either during
+        // the connection takes effect at once.)
+        .with_sound_factory(Some(Box::new(Sound { session: Arc::clone(session) }) as Box<dyn ironrdp_server::SoundServerFactory>))
+        .with_cliprdr_factory(Some(Box::new(Clipboard { session: Arc::clone(session) }) as Box<dyn ironrdp_server::CliprdrServerFactory>))
         .with_connection_handler(Some(Box::new(Connection { session: Arc::clone(session) })))
         .with_honor_client_desktop_size(Some(MOST))
         .with_negotiation_timeout(negotiation)
@@ -65,7 +66,7 @@ impl ConnectionHandler for Connection {
         } else {
             SoundAt::Device
         };
-        *self.session.sound_at.lock().unwrap() = at;
+        self.session.sound_at.send_replace(at);
         Ok(())
     }
 

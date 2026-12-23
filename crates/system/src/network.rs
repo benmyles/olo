@@ -135,6 +135,10 @@ pub struct Links {
     pub primary: Option<Kind>,
     /// A network that wants its sign-in page first ([`Portal`]).
     pub portal: Option<Portal>,
+    /// Every Wi-Fi adapter that has joined a network, the first one's too:
+    /// its interface and the network's name ("wlan0", "Home"). A computer
+    /// with a second adapter can be on two Wi-Fi networks at once.
+    pub joined: Vec<(String, String)>,
 }
 
 /// NM_CONNECTIVITY_PORTAL: what NetworkManager's connectivity check finds
@@ -246,6 +250,20 @@ fn links_and_paths() -> Result<(Links, Vec<String>)> {
     for p in devices_paths()? {
         let Ok(d) = device(&p) else { continue };
         let first_wifi = d.kind == Kind::Wifi && links.wifi_device.is_none();
+        if d.kind == Kind::Wifi && !first_wifi {
+            // Another Wi-Fi adapter: only the network it joined, heard
+            // again as its access point changes (not as its strength does).
+            if d.connected() {
+                paths.push(d.path.clone());
+                if let Ok(ap) = bus::property::<OwnedObjectPath>(c, DEST, p.as_str(), WIRELESS, "ActiveAccessPoint")
+                    && ap.as_str() != "/"
+                    && let Ok(ssid) = bus::property::<Vec<u8>>(c, DEST, ap.as_str(), AP, "Ssid")
+                {
+                    links.joined.push((d.interface.clone(), String::from_utf8_lossy(&ssid).into_owned()));
+                }
+            }
+            continue;
+        }
         if !first_wifi && !(d.kind == Kind::Ethernet && links.wired.is_none() && d.connected()) {
             continue;
         }
@@ -267,7 +285,9 @@ fn links_and_paths() -> Result<(Links, Vec<String>)> {
             paths.push(ap.as_str().to_owned());
             let ssid: Vec<u8> = bus::property(c, DEST, ap.as_str(), AP, "Ssid")?;
             let strength: u8 = bus::property(c, DEST, ap.as_str(), AP, "Strength")?;
-            Wifi { ssid: Some(String::from_utf8_lossy(&ssid).into_owned()), strength: strength.min(100) as u32 }
+            let ssid = String::from_utf8_lossy(&ssid).into_owned();
+            links.joined.insert(0, (d.interface.clone(), ssid.clone()));
+            Wifi { ssid: Some(ssid), strength: strength.min(100) as u32 }
         });
         links.wifi_device = Some(d);
     }
@@ -287,6 +307,33 @@ fn links_and_paths() -> Result<(Links, Vec<String>)> {
         p.network = ssid;
     }
     Ok((links, paths))
+}
+
+/// Wait until NetworkManager is on the bus: at once when it is, else
+/// until the bus says its name has come (`NameOwnerChanged`), nothing
+/// polled. For a service that starts before it does. Err if the bus
+/// can't be reached.
+pub fn until_up() -> Result<()> {
+    use zbus::{MatchRule, message::Type};
+    let conn = match std::env::var("OLO_NM_BUS") {
+        Ok(address) if !address.is_empty() => zbus::blocking::connection::Builder::address(address.as_str())?.build()?,
+        _ => zbus::blocking::Connection::system()?,
+    };
+    let dbus = zbus::blocking::fdo::DBusProxy::new(&conn)?;
+    // (Asked before looking, so a name that comes between is heard.)
+    let messages = zbus::blocking::MessageIterator::from(&conn);
+    dbus.add_match_rule(MatchRule::builder().msg_type(Type::Signal).sender("org.freedesktop.DBus")?.interface("org.freedesktop.DBus")?.member("NameOwnerChanged")?.arg(0, DEST)?.build())?;
+    if dbus.name_has_owner(zbus::names::BusName::try_from(DEST).map_err(zbus::Error::from)?)? {
+        return Ok(());
+    }
+    for m in messages.flatten() {
+        let came =
+            m.header().member().is_some_and(|n| n.as_str() == "NameOwnerChanged") && m.body().deserialize::<(String, String, String)>().is_ok_and(|(name, _, owner)| name == DEST && !owner.is_empty());
+        if came {
+            return Ok(());
+        }
+    }
+    Err(zbus::Error::Failure("the bus closed".into()))
 }
 
 /// [`Links`] now.
@@ -1615,7 +1662,7 @@ mod links_tests {
             dns: Vec::new(),
             speed: Some(866),
         };
-        Links { wifi: Some(Wifi { ssid: Some("Home".into()), strength: 80 }), wifi_device: Some(wlan), wired: None, primary: Some(Kind::Wifi), portal: None }
+        Links { wifi: Some(Wifi { ssid: Some("Home".into()), strength: 80 }), wifi_device: Some(wlan), wired: None, primary: Some(Kind::Wifi), portal: None, joined: Vec::new() }
     }
 
     /// A strength or a rate is taken from the signal (every few seconds,

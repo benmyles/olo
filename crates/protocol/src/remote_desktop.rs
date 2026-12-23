@@ -59,6 +59,15 @@ pub fn socket(runtime: &Path, display: &str) -> PathBuf {
     runtime.join(format!("olo-{display}-remote"))
 }
 
+/// The note in the runtime folder that a remote session holds `display`,
+/// with the session's process id in it. An app_server of that session
+/// that starts and finds it comes back locked, dark and held. app_server
+/// writes it as a device enters; `olo-session` writes it before the first
+/// app_server of a session signed in to over Remote Desktop.
+pub fn restart_marker(runtime: &Path, display: &str) -> PathBuf {
+    runtime.join(format!("olo-remote-{display}"))
+}
+
 /// The display whose socket `path` is ([`socket`]'s name read back).
 pub fn display_of(path: &Path) -> Option<String> {
     let name = path.file_name()?.to_str()?;
@@ -97,22 +106,29 @@ impl Size {
     /// The size REMOTE-1 takes for what a device asked: its scale rounded
     /// to 1, 1.25, 1.5, 1.75 or 2, at least [`LEAST_POINTS`] (a smaller
     /// scale first, then more pixels in the same shape), at most
-    /// [`MOST_PIXELS`] (which wins for a shape too long for both), each
-    /// side even.
+    /// [`MOST_PIXELS`] (a smaller scale again where fewer pixels leave
+    /// too few points), each side even. A shape that no size within both
+    /// has (a strip one pixel high) takes the nearest that one does.
     pub fn fitted(self) -> Size {
         let scale = if self.scale.is_finite() { ((self.scale * 4.0).round() / 4.0).clamp(1.0, 2.0) } else { 1.0 };
         let (mut w, mut h) = (self.width.max(1) as f64, self.height.max(1) as f64);
         let (least_w, least_h) = (LEAST_POINTS.0 as f64, LEAST_POINTS.1 as f64);
+        let (most_w, most_h) = (MOST_PIXELS.0 as f64, MOST_PIXELS.1 as f64);
+        (w, h) = (w.max(h * least_w / most_h), h.max(w * least_h / most_w));
         let mut scale = scale;
         while scale > 1.0 && (w / scale < least_w || h / scale < least_h) {
             scale -= 0.25;
         }
         let grow = (least_w * scale / w).max(least_h * scale / h).max(1.0);
         (w, h) = (w * grow, h * grow);
-        let shrink = (w / MOST_PIXELS.0 as f64).max(h / MOST_PIXELS.1 as f64).max(1.0);
+        let shrink = (w / most_w).max(h / most_h).max(1.0);
         (w, h) = (w / shrink, h / shrink);
         let even = |v: f64, most: u32| ((v.round() as u32).div_ceil(2) * 2).min(most);
-        Size { width: even(w, MOST_PIXELS.0), height: even(h, MOST_PIXELS.1), scale }
+        let (width, height) = (even(w, MOST_PIXELS.0), even(h, MOST_PIXELS.1));
+        while scale > 1.0 && (f64::from(width) / scale < least_w || f64::from(height) / scale < least_h) {
+            scale -= 0.25;
+        }
+        Size { width, height, scale }
     }
 }
 
@@ -240,7 +256,18 @@ impl Settings {
     }
 
     pub fn load_from(path: &Path) -> Settings {
-        std::fs::read(path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+        Self::read_from(path).unwrap_or_default()
+    }
+
+    /// The choices in the file, the defaults when there is none, and Err
+    /// when it can't be read or isn't settings: for a change that must
+    /// start from what the person chose (`olo-remote-desktop --off`).
+    pub fn read_from(path: &Path) -> io::Result<Settings> {
+        match std::fs::read(path) {
+            Ok(bytes) => serde_json::from_slice(&bytes).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e)),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Settings::default()),
+            Err(e) => Err(e),
+        }
     }
 
     pub fn save(&self) -> std::io::Result<()> {
@@ -368,6 +395,9 @@ pub enum Status {
     Listening,
     /// On, and a ticked network's address can't be listened on.
     CantListen { address: String, why: CantListen },
+    /// On, and nothing listens because no password can be checked: the
+    /// Remote Desktop password or the certificate can't be read.
+    CantStart { why: CantStart },
     /// This kind of screen (an Agent Screen, a test desktop) has no
     /// Remote Desktop.
     Unavailable,
@@ -380,6 +410,16 @@ pub enum CantListen {
     PortTaken,
     /// Anything else the system refused.
     Refused,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CantStart {
+    /// The keyring is locked or can't be read (`State::password_unreadable`
+    /// says the same), or, before sign-in, the password's file isn't there.
+    Password,
+    /// The certificate or its key can't be read or made.
+    Certificate,
 }
 
 /// An address Remote Desktop answers on.
@@ -399,6 +439,11 @@ pub struct Present {
 /// The device connected now.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Connected {
+    /// This connection's own number, the same as its row's in
+    /// [`Recent`] (`Connection::id`). The lock screen names it with each
+    /// wrong password ([`tell_wrong_at_lock`]).
+    #[serde(default)]
+    pub id: u64,
     /// Its name from Tailscale, else its address.
     pub name: String,
     pub address: String,
@@ -406,6 +451,24 @@ pub struct Connected {
     /// When it passed the Remote Desktop password (seconds since the
     /// epoch).
     pub since: u64,
+    /// The computer's speakers are silent now: its sound plays on the
+    /// device, or nowhere because the device asked for none or opened no
+    /// sound channel (design 4.12). False while “Play sound on the other
+    /// device” is unticked, while the device asked for the sound to stay at
+    /// the computer, and at the login screen.
+    #[serde(default)]
+    pub speakers_silent: bool,
+    /// Whether this connection can take the computer's sound as soon as
+    /// “Play sound on the other device” is ticked: false when the device
+    /// asked for the sound to stay at the computer, or for none. While it
+    /// can't, a ticked box waits for the next connection. (Clipboard text
+    /// always follows its box at once.)
+    #[serde(default = "yes")]
+    pub takes_sound: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 impl State {
@@ -440,6 +503,11 @@ pub struct Recent {
 /// One connection, or one refusal.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Connection {
+    /// A connection's own number ([`Connected::id`]), so its row is found
+    /// again when it ends. 0 on a row of wrong passwords or a refusal, and
+    /// on rows from before numbers were kept.
+    #[serde(default, skip_serializing_if = "is_zero_u64")]
+    pub id: u64,
     /// When (seconds since the epoch).
     pub at: u64,
     /// Its name from Tailscale, else its address.
@@ -462,6 +530,10 @@ pub struct Connection {
 }
 
 fn is_zero(n: &u32) -> bool {
+    *n == 0
+}
+
+fn is_zero_u64(n: &u64) -> bool {
     *n == 0
 }
 
@@ -520,18 +592,58 @@ pub fn mark_seen(path: &Path, at: u64) -> std::io::Result<()> {
 }
 
 /// Where the lock screen tells the service of each wrong password while
-/// a device is connected: one byte added for each, so none is lost
-/// however quickly they come (`$XDG_RUNTIME_DIR/olo-remote-desktop-wrong`).
-/// The service counts them against the device, as it counts its own.
+/// a device is connected: a line added for each, naming the connection
+/// that was there when the password was typed ([`Connected::id`]), so
+/// none is lost however quickly they come and none counts against a
+/// device that connected later (`$XDG_RUNTIME_DIR/olo-remote-desktop-wrong`).
+/// The service counts them against that device, as it counts its own.
 pub fn lock_wrong_path() -> PathBuf {
     crate::runtime::dir().join("olo-remote-desktop-wrong")
 }
 
-/// Tell the service of a wrong password at the lock screen
-/// ([`lock_wrong_path`]).
-pub fn tell_wrong_at_lock(path: &Path) -> std::io::Result<()> {
+/// Tell the service of a wrong password at the lock screen, typed while
+/// connection `connection` was there ([`lock_wrong_path`]). Only a wrong
+/// password counts: never a refusal for another reason (an expired
+/// account, a locked one).
+pub fn tell_wrong_at_lock(path: &Path, connection: u64) -> std::io::Result<()> {
     use std::{io::Write as _, os::unix::fs::OpenOptionsExt as _};
-    std::fs::OpenOptions::new().append(true).create(true).mode(0o600).open(path)?.write_all(b".")
+    // (One write of one line: appends of a line this short never mix.)
+    std::fs::OpenOptions::new().append(true).create(true).mode(0o600).open(path)?.write_all(format!("{connection}\n").as_bytes())
+}
+
+/// The wrong passwords the lock screen told of after byte `from` of
+/// `path` ([`lock_wrong_path`]), each by the connection it was typed
+/// against, and where the next read starts: after the last whole line, so
+/// a line still being written is read next time.
+pub fn wrong_at_lock_since(path: &Path, from: u64) -> (Vec<u64>, u64) {
+    use std::io::{Read as _, Seek as _};
+    let Ok(mut f) = std::fs::File::open(path) else { return (Vec::new(), 0) };
+    let len = f.metadata().map_or(0, |m| m.len());
+    // (Shorter than when last read: made again, so read from its start.)
+    let from = if len < from { 0 } else { from };
+    let mut text = Vec::new();
+    if f.seek(io::SeekFrom::Start(from)).is_err() || f.take(1 << 20).read_to_end(&mut text).is_err() {
+        return (Vec::new(), from);
+    }
+    let whole = text.iter().rposition(|&b| b == b'\n').map_or(0, |i| i + 1);
+    let ids = text[..whole].split(|&b| b == b'\n').filter_map(|l| std::str::from_utf8(l).ok()?.trim().parse().ok()).collect();
+    (ids, from + whole as u64)
+}
+
+/// Where Preferences tells the service that it has stored a new Remote
+/// Desktop password in the keyring, so the service reads it again
+/// (`$XDG_RUNTIME_DIR/olo-remote-desktop-password`). Only the moment it
+/// changed is written, never the password.
+pub fn new_password_path() -> PathBuf {
+    crate::runtime::dir().join("olo-remote-desktop-password")
+}
+
+/// Tell the service of a new password ([`new_password_path`]).
+pub fn tell_new_password(path: &Path) -> std::io::Result<()> {
+    let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+    let tmp = path.with_extension("new");
+    std::fs::write(&tmp, at.to_string())?;
+    std::fs::rename(tmp, path)
 }
 
 /// Written whole and then moved into place, so a reader never sees half.
@@ -565,5 +677,8 @@ mod tests {
         assert_eq!(fit(5120, 2880, 2.0), (3840, 2160, 2.0), "a 5K display sent as 4K");
         assert_eq!(fit(1365, 1025, 1.0), (1366, 1026, 1.0), "each side even, for the encoder");
         assert_eq!(fit(1920, 1080, f64::NAN), (1920, 1080, 1.0), "no scale given");
+        assert_eq!(fit(5120, 1600, 2.0), (3840, 1200, 1.5), "sent as 4K wide, 2x would leave 600 points high");
+        assert_eq!(fit(1, 8192, 1.0), (1280, 2160, 1.0), "a line of pixels: as tall and narrow as can be");
+        assert_eq!(fit(8192, 1, 2.0), (3840, 800, 1.0), "a strip: as wide and low as can be");
     }
 }

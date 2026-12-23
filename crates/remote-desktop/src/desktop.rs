@@ -27,10 +27,21 @@ use tokio::{
 /// How long app_server may take to lock, darken and add REMOTE-1: only
 /// a hang guard.
 const ENTER_GUARD: Duration = Duration::from_secs(30);
+/// Asks waiting to be written to app_server, at most (each a batch of
+/// input or a size): past that, app_server isn't reading.
+const ASKS: usize = 256;
+/// Input events in one line, at most: app_server reads lines of up to
+/// 1 MiB, and 4096 events stay far under that.
+const MOST_EVENTS: usize = 4096;
+/// Bytes gathered from the asks waiting before they are written.
+const WRITE_MOST: usize = 256 * 1024;
 
 /// A remote session in app_server, until dropped (or [`Desktop::leave`]).
 pub struct Desktop {
-    asks: mpsc::UnboundedSender<Ask>,
+    asks: mpsc::Sender<Ask>,
+    /// The device has gone: Leave is written next, ahead of any input
+    /// still waiting, which is dropped.
+    leaving: watch::Sender<bool>,
     locked: watch::Receiver<bool>,
     /// app_server has said the session is unlocked, once: the device
     /// passed the lock screen. True for good once it is.
@@ -101,36 +112,57 @@ impl Desktop {
         .await
         .map_err(|_| "app_server didn't add REMOTE-1".to_owned())??;
 
-        let (asks, mut asked) = mpsc::unbounded_channel::<Ask>();
+        let (asks, mut asked) = mpsc::channel::<Ask>(ASKS);
+        let (leaving, mut leave) = watch::channel(false);
         // (Locked until app_server says otherwise: it locks on Enter.)
         let (locked_tx, locked) = watch::channel(true);
         let passed = Arc::new(AtomicBool::new(false));
         let passing = Arc::clone(&passed);
         let (over_tx, over) = watch::channel(None);
         tokio::spawn(async move {
-            // Each message a line; input that queued up meanwhile goes as
-            // one message.
-            while let Some(first) = asked.recv().await {
+            // Each message a line; input that queued up meanwhile goes in
+            // as few messages as fit a line.
+            loop {
+                let first = tokio::select! {
+                    biased;
+                    // (Also when the Desktop is dropped: its socket closes.)
+                    _ = leave.wait_for(|l| *l) => break,
+                    a = asked.recv() => match a {
+                        Some(a) => a,
+                        None => break,
+                    },
+                };
                 let mut out = Vec::new();
-                let mut pending_input = Vec::new();
+                let mut input = Vec::new();
                 let mut next = Some(first);
-                while let Some(a) = next.take().or_else(|| asked.try_recv().ok()) {
+                while let Some(a) = next.take().or_else(|| (out.len() < WRITE_MOST && !*leave.borrow()).then(|| asked.try_recv().ok()).flatten()) {
                     match a {
-                        Ask::Input { events } => pending_input.extend(events),
+                        Ask::Input { events } => {
+                            input.extend(events);
+                            while input.len() >= MOST_EVENTS {
+                                let rest = input.split_off(MOST_EVENTS);
+                                line(&mut out, &Ask::Input { events: std::mem::replace(&mut input, rest) });
+                            }
+                        }
                         other => {
-                            if !pending_input.is_empty() {
-                                line(&mut out, &Ask::Input { events: std::mem::take(&mut pending_input) });
+                            if !input.is_empty() {
+                                line(&mut out, &Ask::Input { events: std::mem::take(&mut input) });
                             }
                             line(&mut out, &other);
                         }
                     }
                 }
-                if !pending_input.is_empty() {
-                    line(&mut out, &Ask::Input { events: pending_input });
+                if !input.is_empty() {
+                    line(&mut out, &Ask::Input { events: input });
                 }
                 if write.write_all(&out).await.is_err() {
                     break;
                 }
+            }
+            if *leave.borrow() {
+                let mut out = Vec::new();
+                line(&mut out, &Ask::Leave);
+                let _ = write.write_all(&out).await;
             }
             let _ = write.shutdown().await;
         });
@@ -154,19 +186,20 @@ impl Desktop {
             let _ = locked_tx.send(true);
             let _ = over_tx.send(Some(why));
         });
-        Ok((Desktop { asks, locked, passed, over }, entered))
+        Ok((Desktop { asks, leaving, locked, passed, over }, entered))
     }
 
-    /// The device's keys and pointer, in order.
-    pub fn input(&self, events: Vec<Input>) {
-        if !events.is_empty() {
-            let _ = self.asks.send(Ask::Input { events });
-        }
+    /// The device's keys and pointer, in order. False when app_server
+    /// has stopped reading them (its queue is full).
+    pub fn input(&self, events: Vec<Input>) -> bool {
+        events.is_empty() || !matches!(self.asks.try_send(Ask::Input { events }), Err(mpsc::error::TrySendError::Full(_)))
     }
 
-    /// The device's display changed size: REMOTE-1 follows.
+    /// The device's display changed size: REMOTE-1 follows. (Dropped
+    /// while app_server isn't reading: the input's own check ends the
+    /// connection then.)
     pub fn resize(&self, size: Size) {
-        let _ = self.asks.send(Ask::Resize { size });
+        let _ = self.asks.try_send(Ask::Resize { size });
     }
 
     /// Whether the session is locked, as it changes.
@@ -189,7 +222,7 @@ impl Desktop {
     /// The device has gone: app_server locks the session and gives the
     /// computer back. (Dropping does the same, when the socket closes.)
     pub fn leave(&self) {
-        let _ = self.asks.send(Ask::Leave);
+        self.leaving.send_replace(true);
     }
 }
 

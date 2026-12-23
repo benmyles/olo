@@ -32,7 +32,7 @@ use crate::{
     cert,
     notices::Told,
     secret,
-    service::{Keys, Mode, Service, Wake, World},
+    service::{Keys, Mode, Service, UnitRun, Wake, World},
 };
 
 /// Only ends a broken test.
@@ -158,14 +158,17 @@ impl Rig {
     /// LocalSet: where it is told what changed, and its end.
     fn run(&self, mode: Mode) -> (mpsc::UnboundedSender<Wake>, tokio::task::JoinHandle<()>) {
         let (wake, wake_rx) = mpsc::unbounded_channel();
-        let ended = tokio::task::spawn_local(Service::run(self.world(mode), wake_rx));
+        let world = self.world(mode);
+        let ended = tokio::task::spawn_local(async move {
+            Service::run(world, wake_rx).await;
+        });
         (wake, ended)
     }
 
     fn world(&self, mode: Mode) -> World {
         let dir = self.dir.path();
         let (ethernet, tailscale) = (self.ethernet, self.tailscale);
-        let present = move |_: Option<(&str, &str)>| BTreeMap::from([(Network::Ethernet, vec![ethernet]), (Network::Tailscale, vec![tailscale])]);
+        let present = move |_: &[(String, String)]| BTreeMap::from([(Network::Ethernet, vec![ethernet]), (Network::Tailscale, vec![tailscale])]);
         let identity = self.identity.clone();
         let (state_tx, units_tx) = (Arc::clone(&self.state_tx), self.units_tx.clone());
         let (password, at_desktop, told, told_tx) = (Arc::clone(&self.password), Arc::clone(&self.at_desktop), Arc::clone(&self.told), Arc::clone(&self.told_tx));
@@ -196,6 +199,7 @@ impl Rig {
                 let _ = units_tx.send(on);
                 Ok(())
             }),
+            unit_state: Box::new(|| UnitRun::Running),
             lock_wrong: dir.join("run/wrong"),
             seen: dir.join("kept/seen"),
             at_desktop: Box::new(move || at_desktop.load(SeqCst)),
@@ -220,10 +224,12 @@ impl Rig {
         self.told.lock().unwrap().clone()
     }
 
-    /// The lock screen tells of `n` wrong passwords.
+    /// The lock screen tells of `n` wrong passwords, typed while the
+    /// device connected now was there (none: no device's).
     fn wrong_at_lock_screen(&self, n: usize) {
+        let id = self.state.borrow().connected.as_ref().map_or(0, |c| c.id);
         for _ in 0..n {
-            rd::tell_wrong_at_lock(&self.dir.path().join("run/wrong")).unwrap();
+            rd::tell_wrong_at_lock(&self.dir.path().join("run/wrong"), id).unwrap();
         }
         let _ = self.wake.send(Wake::WrongAtLockScreen);
     }
@@ -525,6 +531,13 @@ async fn connect(addr: SocketAddr, how: SignIn) -> Result<(), String> {
 /// The same, doing `between` after the first exchange (before TLS and
 /// the password), and handing back the connection.
 async fn connect_with(addr: SocketAddr, how: SignIn, between: impl AsyncFnOnce()) -> Result<tokio_rustls::client::TlsStream<TcpStream>, String> {
+    // (The service may have sent more already: dropped here.)
+    Ok(connect_framed(addr, how, between).await?.into_inner().0)
+}
+
+/// A device signed in, with what the service sent after the sign-in still
+/// to be read.
+async fn connect_framed(addr: SocketAddr, how: SignIn, between: impl AsyncFnOnce()) -> Result<ironrdp_tokio::TokioFramed<tokio_rustls::client::TlsStream<TcpStream>>, String> {
     use ironrdp_tokio::{TokioFramed, connect_begin, connect_finalize, mark_as_upgraded, reqwest::ReqwestNetworkClient};
     let password = match how {
         SignIn::Wrong => "WRONG-WRONG-WRONG-WRONG",
@@ -543,8 +556,7 @@ async fn connect_with(addr: SocketAddr, how: SignIn, between: impl AsyncFnOnce()
     let upgraded = mark_as_upgraded(should_upgrade, &mut connector);
     let mut framed = TokioFramed::new(stream);
     connect_finalize(upgraded, connector, &mut framed, &mut ReqwestNetworkClient::new(), "localhost".into(), public_key, None).await.map_err(|e| format!("sign-in: {e}"))?;
-    // (The service may have sent more already: dropped here.)
-    Ok(framed.into_inner().0)
+    Ok(framed)
 }
 
 /// Read until the service closes the connection.
@@ -553,6 +565,32 @@ async fn until_closed(mut stream: tokio_rustls::client::TlsStream<TcpStream>) {
     let mut buf = [0u8; 4096];
     let read = async { while matches!(stream.read(&mut buf).await, Ok(n) if n > 0) {} };
     tokio::time::timeout(HANG_GUARD, read).await.expect("hit the hang guard waiting for the service to close the connection");
+}
+
+/// Read until the service closes the connection, and say why it gave
+/// (its Set Error Info PDU), if it did.
+async fn why_closed(mut framed: ironrdp_tokio::TokioFramed<tokio_rustls::client::TlsStream<TcpStream>>) -> Option<ironrdp_pdu::rdp::server_error_info::ErrorInfo> {
+    use ironrdp_pdu::{
+        mcs::SendDataIndication,
+        rdp::headers::{ShareControlHeader, ShareControlPdu, ShareDataPdu},
+        x224::X224,
+    };
+    let read = async {
+        let mut why = None;
+        while let Ok((action, frame)) = framed.read_pdu().await {
+            if action != ironrdp_pdu::Action::X224 {
+                continue;
+            }
+            let Ok(X224(data)) = ironrdp_core::decode::<X224<SendDataIndication<'_>>>(&frame) else { continue };
+            if let Ok(ShareControlHeader { share_control_pdu: ShareControlPdu::Data(data), .. }) = ironrdp_core::decode::<ShareControlHeader>(&data.user_data)
+                && let ShareDataPdu::ServerSetErrorInfo(info) = data.share_data_pdu
+            {
+                why = Some(info.0);
+            }
+        }
+        why
+    };
+    tokio::time::timeout(HANG_GUARD, read).await.expect("hit the hang guard waiting for the service to close the connection")
 }
 
 /// Whether anything answers at `addr`.
@@ -694,8 +732,7 @@ fn a_new_password_replaces_the_old_one_and_the_device_stays() {
         rig.state("a device", |s| s.connected.is_some()).await;
 
         *rig.password.lock().unwrap() = NEW.into();
-        on(&[Network::Ethernet]).save_to(&rig.dir.path().join("settings.json")).unwrap();
-        let state = rig.after(Wake::Settings).await;
+        let state = rig.after(Wake::NewPassword).await;
         assert!(state.connected.is_some(), "the device was let go");
         assert!(connect(addr, SignIn::Right).await.is_err(), "the old password still signs in");
         assert!(connect(addr, SignIn::With(NEW)).await.is_ok(), "the new password doesn't sign in");
@@ -737,6 +774,30 @@ fn wrong_passwords_at_the_lock_screen_count_toward_the_limit() {
     });
 }
 
+/// Each connection keeps its own row in Recent Connections, by its
+/// number. A wrong password from the same address while it is connected
+/// (in the same second, as like as not) doesn't take the connection's
+/// end, and doesn't join the wrong passwords from before the connection,
+/// which keep a row of their own.
+#[test]
+fn a_connection_keeps_its_own_row_beside_wrong_passwords_from_its_address() {
+    run(async || {
+        let mut rig = Rig::start_holding(17, &on(&[Network::Ethernet])).await;
+        rig.state("listening", |s| s.status == Status::Listening).await;
+        let addr = rig.at(rig.ethernet);
+        assert!(connect(addr, SignIn::Wrong).await.is_err());
+        let stream = connect_with(addr, SignIn::Right, async || {}).await.expect("the password");
+        rig.state("a device", |s| s.connected.is_some()).await;
+        assert!(connect(addr, SignIn::Wrong).await.is_err());
+        rig.wake.send(Wake::Disconnect).unwrap();
+        until_closed(stream).await;
+        // (Its end comes after both wrong passwords: all three are in.)
+        rig.state("no device", |s| s.connected.is_none()).await;
+        let rows: Vec<_> = rig.recent().connections.iter().map(|c| (c.id != 0, c.failed, c.ended.is_some())).collect();
+        assert_eq!(rows, [(false, 1, false), (true, 0, true), (false, 1, false)]);
+    });
+}
+
 /// The notices: one when a device passes the lock screen; and when the
 /// person comes back to the computer (the lock screen moves the mark),
 /// one for the sessions while they were away and one for each address
@@ -771,7 +832,7 @@ fn the_person_is_told_of_connections_and_refusals_once() {
         let titles: Vec<_> = told[1..].iter().map(|t| t.title.as_str()).collect();
         assert_eq!(titles, ["127.0.0.1 was connected", "5 failed sign-ins"]);
         assert!(told[1..].iter().all(|t| t.sticky));
-        assert!(told[2].body.starts_with("From 127.0.0.1 at "), "{:?}", told[2]);
+        assert!(told[2].body.ends_with(", from 127.0.0.1. It was refused for 10 minutes."), "{:?}", told[2]);
 
         // The mark again, nothing new: nothing more is said.
         rig.wake.send(Wake::Seen).unwrap();
@@ -823,8 +884,10 @@ fn a_device_is_turned_away_while_someone_else_is_signed_in() {
         let mut rig = Rig::start_as(11, &before(&[Network::Ethernet]), Mode::Unit).await;
         let login = Login::start(&rig.dir.path().join("login.sock"), Answer::SomeoneSignedIn);
         rig.state("listening", |s| s.status == Status::Listening).await;
-        let stream = connect_with(rig.at(rig.ethernet), SignIn::Right, async || {}).await.expect("the right password");
-        until_closed(stream).await;
+        let framed = connect_framed(rig.at(rig.ethernet), SignIn::Right, async || {}).await.expect("the right password");
+        use ironrdp_pdu::rdp::server_error_info::{ErrorInfo, ProtocolIndependentCode};
+        // (The device says why: “The server denied the connection.”)
+        assert_eq!(why_closed(framed).await, Some(ErrorInfo::ProtocolIndependentCode(ProtocolIndependentCode::ServerDeniedConnection)));
         assert_eq!(login.asked.lock().unwrap().len(), 1);
         assert_eq!(login.seen.lock().unwrap().connections, 0);
         rig.state("no device", |s| s.connected.is_none()).await;
@@ -909,7 +972,15 @@ fn the_unit_serves_before_sign_in_and_hands_back() {
 fn sound_comes_back_after_a_crash() {
     use crate::sound::OUTPUT;
     use olo_system::audio;
-    assert!(std::env::var("PULSE_RUNTIME_PATH").is_ok_and(|s| s.starts_with("/var/tmp/")), "only in a pw-sandbox");
+    // Only in a pw-sandbox: the sound server it reaches and the files it
+    // writes are the sandbox's, never the person's.
+    let sandbox = std::env::var("PULSE_RUNTIME_PATH").ok().and_then(|p| p.strip_suffix("/run/pulse").map(str::to_owned)).filter(|d| d.starts_with("/var/tmp/"));
+    let sandbox = sandbox.expect("only in a pw-sandbox (PULSE_RUNTIME_PATH)");
+    let inside = |var: &str| std::env::var(var).is_ok_and(|v| std::path::Path::new(&v).starts_with(&sandbox));
+    assert!(std::env::var_os("PULSE_SERVER").is_none() && std::env::var_os("PIPEWIRE_REMOTE").is_none(), "a sound server named outside the sandbox");
+    for var in ["XDG_RUNTIME_DIR", "PIPEWIRE_RUNTIME_DIR", "XDG_STATE_HOME", "XDG_CONFIG_HOME", "HOME"] {
+        assert!(inside(var), "{var} isn't the sandbox's");
+    }
     /// Wait for the sound server to get there (WirePlumber makes a new
     /// default the default a moment after it's asked).
     fn until(what: &str, ok: impl Fn(&mut audio::Streams) -> bool + Send + 'static) {
@@ -931,12 +1002,13 @@ fn sound_comes_back_after_a_crash() {
     std::fs::create_dir_all(marker.parent().unwrap()).unwrap();
     std::fs::write(&marker, format!("{{\"default\":\"{speakers}\"}}")).unwrap();
     audio::add_output(OUTPUT, "Remote Desktop").unwrap();
-    audio::set_default_output_for_now(OUTPUT).unwrap();
+    audio::make_default_output_for_now(OUTPUT).unwrap();
     until("Remote Desktop's output the default", |s| s.default_output().unwrap() == OUTPUT);
 
     crate::sound::restore().unwrap();
+    // (Read once the speakers are the default again: for a moment between,
+    // there is none.)
     let back = speakers.clone();
-    until("the speakers the default again", move |s| s.default_output().unwrap() == back && s.output(OUTPUT).unwrap().is_none());
+    until("the speakers the default again, at their volume", move |s| s.default_output().unwrap() == back && s.output(OUTPUT).unwrap().is_none() && s.default_volume().ok() == Some(volume));
     assert!(!marker.exists());
-    assert_eq!(streams.default_volume().unwrap(), volume);
 }
