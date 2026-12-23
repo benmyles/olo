@@ -96,7 +96,8 @@ pub enum Event {
     },
     /// A device connected over Remote Desktop is at the login screen
     /// (None: it has gone). While it is, [`Event::Users`] lists the
-    /// enrolled person alone.
+    /// enrolled person alone and [`Event::Sessions`] Olo's session alone
+    /// ([`sessions::OLO`]); both are sent again, whole, when it goes.
     Remote {
         device: Option<remote::RemoteDevice>,
     },
@@ -154,6 +155,12 @@ pub enum FromWorker {
     Authenticated,
     Failed {
         reason: String,
+        /// The answers were wrong ([`pam::Pam::wrong_answer`]), and not
+        /// the account refused after a right one or PAM failing. (False
+        /// where a worker doesn't say; a daemon of an earlier build
+        /// passes over it.)
+        #[serde(default)]
+        wrong: bool,
     },
     /// The session started (its process).
     Started {

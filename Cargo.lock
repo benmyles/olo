@@ -9278,6 +9278,7 @@ dependencies = [
  "olo-greet",
  "olo-protocol",
  "olo-system",
+ "olo-watch",
  "serde_json",
 ]
 

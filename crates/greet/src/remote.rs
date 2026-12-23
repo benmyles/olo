@@ -14,11 +14,22 @@
 //! the Remote Desktop password.
 //!
 //! While a device is attached, the login screen offers the enrolled
-//! person alone and `olo-login` begins no login for anyone else. Each
-//! wrong password is told to the service ([`FromLogin::WrongPassword`]),
-//! which counts it toward its limit. When the person's password passes,
-//! `olo-login` says [`FromLogin::SignedIn`] and starts their session held
-//! (`OLO_REMOTE_HELD=1`) for the service to carry the device into.
+//! person alone and Olo's session alone ([`crate::sessions::OLO`], the
+//! one with Olo's socket for the device), and `olo-login` begins no
+//! login for anyone else and starts no other session. Each wrong
+//! password is told to the service ([`FromLogin::WrongPassword`]),
+//! which counts it toward its limit; a refusal of the account after a
+//! right password isn't one. When the person's password passes,
+//! `olo-login` starts their session held (`OLO_REMOTE_HELD=1`), and
+//! once it has started says [`FromLogin::SignedIn`] for the service to
+//! carry the device into it.
+//!
+//! The login screen's app_server goes before that (the greeter quits
+//! for the person's session), so the end of the connection to it never
+//! says by itself how the device's time at the login screen ended:
+//! `olo-login`'s connection does, with [`FromLogin::SignedIn`], or by
+//! closing without it when the device is let go (the login screen gone,
+//! or the session failing to start).
 
 use std::{
     io,
@@ -101,8 +112,8 @@ pub enum FromLogin {
     Refused { why: Refusal },
     /// A wrong password at the login screen.
     WrongPassword,
-    /// The person's password passed: their session starts, held for the
-    /// device. The connection closes after this.
+    /// The person's password passed and their session has started, held
+    /// for the device. The connection closes after this.
     SignedIn,
 }
 
@@ -115,8 +126,12 @@ pub enum Refusal {
     SomeoneSignedIn,
     /// The login screen isn't up, or can't be reached.
     NoLoginScreen,
-    /// Another device is at the login screen.
+    /// Another device is at the login screen, or a sign-in there is
+    /// starting its session.
     Busy,
+    /// There's no Olo session to sign in to ([`crate::sessions::OLO`]):
+    /// a device signs in to nothing else.
+    NoOloSession,
 }
 
 /// One line, `\n` added.
@@ -165,15 +180,23 @@ mod tests {
     // could have written names nobody.
     #[test]
     fn only_a_root_owned_file_names_the_enrolled_person() {
-        let dir = std::env::temp_dir().join(format!("olo-greet-enrolled-{}", std::process::id()));
+        use std::os::unix::fs::PermissionsExt as _;
+        let dir = PathBuf::from(format!("/var/tmp/olo-greet-enrolled-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         assert_eq!(enrolled(&dir, false), None, "nobody until enrolled");
         let path = enrolled_path(&dir);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(&path, "sam\n").unwrap();
         assert_eq!(enrolled(&dir, false).as_deref(), Some("sam"));
-        // (This test's own file: not root's.)
-        assert_eq!(enrolled(&dir, true), None, "a file root doesn't own names nobody");
+        // (Others may write it: refused whoever owns it, root too, so
+        // this holds whoever runs the test.)
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o646)).unwrap();
+        assert_eq!(enrolled(&dir, true), None, "a file others may write names nobody");
+        // SAFETY: geteuid has no failure.
+        if unsafe { libc::geteuid() } != 0 {
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+            assert_eq!(enrolled(&dir, true), None, "a file root doesn't own names nobody");
+        }
         std::fs::write(&path, "-rf\n").unwrap();
         assert_eq!(enrolled(&dir, false), None, "not a user name");
         std::fs::remove_dir_all(&dir).unwrap();

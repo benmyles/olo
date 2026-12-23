@@ -2,13 +2,18 @@
 //! person at the computer, the one part that needs an administrator.
 //! `olo-doctor --remote-desktop-before-sign-in` asks for the password and
 //! enrols them (Preferences runs it when “Allow connections before
-//! sign-in” is ticked); with `--status` it says who is enrolled.
+//! sign-in” is ticked, and leaves the box unticked, saying nothing, when
+//! it exits [`NOT_GIVEN`]); with `--status` it says who is enrolled.
 //! Unticking needs no administrator: the person's service disables its
 //! unit and removes its password's file.
 
 use std::path::Path;
 
 use crate::{fix::Step, helper};
+
+/// The exit status when no administrator's password was given (the
+/// prompt cancelled), as Preferences reads it.
+pub const NOT_GIVEN: i32 = 3;
 
 /// The account running this, by name and number.
 fn me() -> (String, u32) {
@@ -42,7 +47,7 @@ pub fn from_the_command_line(args: &[String]) -> i32 {
             match helper::run_as_root(&steps, &mut |text| println!("  {text}")) {
                 Err(e) => {
                     eprintln!("olo-doctor: {e}");
-                    return 1;
+                    return if e == helper::PASSWORD_NOT_GIVEN { NOT_GIVEN } else { 1 };
                 }
                 Ok(results) => {
                     if let Some(e) = results.into_iter().find_map(Result::err) {

@@ -1015,6 +1015,24 @@ this reason. Keep the client's id in the object's data at bind
 (`SessionEndManager { client }` in `crates/app_server/src/session_end.rs`)
 and use that one in `destroyed`.
 
+### A failing `pam_exec` is a system error, not a wrong password (2026-12-23, #152)
+
+When the command `pam_exec` runs exits non-zero, the module returns
+`PAM_SYSTEM_ERR` (4), not `PAM_AUTH_ERR`. A stand-in stack that must
+look like a wrong password to the code under test (olo-login counts only
+`PAM_AUTH_ERR` and `PAM_MAXTRIES` from the authentication step) needs
+the script to skip a deny on success:
+
+```text
+auth [success=1 default=ignore] pam_exec.so quiet /path/to/script
+auth requisite pam_deny.so
+auth required pam_permit.so
+```
+
+`auth required pam_exec.so` alone fails every refusal as a system error.
+`pam_deny` in the account step returns `PAM_AUTH_ERR` too, so a check of
+"wrong password" has to ask which step refused (`Pam::wrong_answer`).
+
 ### rustls 0.23.48 wants AES-128 in every QUIC provider (2026-12-22, #152)
 
 From rustls 0.23.48, `quic::ClientConnection::new` and

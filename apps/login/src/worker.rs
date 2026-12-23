@@ -66,12 +66,12 @@ pub fn run(setup: Setup) -> i32 {
     let mut p = match pam::Pam::start(&setup.service, &setup.user, confdir.as_deref(), converse) {
         Ok(p) => p,
         Err(reason) => {
-            say(&FromWorker::Failed { reason });
+            say(&FromWorker::Failed { reason, wrong: false });
             return 1;
         }
     };
     if let Err(reason) = p.authenticate() {
-        say(&FromWorker::Failed { reason });
+        say(&FromWorker::Failed { reason, wrong: p.wrong_answer() });
         return 1;
     }
     say(&FromWorker::Authenticated);
@@ -86,13 +86,13 @@ pub fn run(setup: Setup) -> i32 {
         let _ = p.set_tty(&tty);
     }
     if let Err(reason) = p.open_session() {
-        say(&FromWorker::Failed { reason: format!("the session couldn't open: {reason}") });
+        say(&FromWorker::Failed { reason: format!("the session couldn't open: {reason}"), wrong: false });
         return 1;
     }
     let account = match account(&setup.user) {
         Some(a) => a,
         None => {
-            say(&FromWorker::Failed { reason: format!("{} has no account", setup.user) });
+            say(&FromWorker::Failed { reason: format!("{} has no account", setup.user), wrong: false });
             return 1;
         }
     };
@@ -165,7 +165,7 @@ pub fn run(setup: Setup) -> i32 {
                 said(format!("couldn't undo session groups after fork failed: {why}"));
             }
         }
-        say(&FromWorker::Failed { reason: "fork failed".into() });
+        say(&FromWorker::Failed { reason: "fork failed".into(), wrong: false });
         return 1;
     }
     if pid == 0 {

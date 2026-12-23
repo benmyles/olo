@@ -121,6 +121,10 @@ fn run_until_closed(steps: &[Step], progress: &mut dyn FnMut(String), closed: &d
     Ran { results, undo, kept }
 }
 
+/// What [`run_as_root`] says when no administrator's password was given
+/// (the prompt cancelled or refused).
+pub const PASSWORD_NOT_GIVEN: &str = "an administrator's password is needed.";
+
 /// Run `steps` as root and wait for them: here if this is root already
 /// (under sudo), else through a helper of our own, asked for now and
 /// gone when they're done (pkexec asks for the password, in the
@@ -145,7 +149,7 @@ pub fn run_as_root_keeping(steps: &[Step], progress: &mut dyn FnMut(String)) -> 
     let helper = Helper::start(way, move |m| _ = tx.send(m)).map_err(|e| format!("can't run as the administrator: {e}"))?;
     // Ready once the password is given.
     if !matches!(rx.recv(), Ok(Some(FromHelper::Ready))) {
-        return Err("an administrator's password is needed.".into());
+        return Err(PASSWORD_NOT_GIVEN.into());
     }
     helper.send(&ToHelper::Run { id: 1, steps: steps.to_vec() });
     loop {

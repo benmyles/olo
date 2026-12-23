@@ -1718,18 +1718,17 @@ fn write_file(path: &Path, content: &str, mode: u32) -> std::io::Result<()> {
     write_bytes(path, content.as_bytes(), mode)
 }
 
-/// [`Step::EnrolRemoteDesktop`]: the name first, so a refused linger
-/// still leaves the enrolment (the unit then starts at the person's next
-/// login instead of with the computer).
+/// [`Step::EnrolRemoteDesktop`]: lingering first, then the name, so a
+/// refused linger leaves whoever was enrolled before (and what
+/// `--status` says) as it was. The name is written whole or not at all.
 fn enrol_remote_desktop(root: &Path, user: &str, uid: u32) -> Result<(), String> {
     if !olo_greet::remote::valid_name(user) {
         return Err(format!("{user:?} isn't a user name"));
     }
-    write_file(&olo_greet::remote::enrolled_path(root), &format!("{user}\n"), 0o644).map_err(|e| e.to_string())?;
     if root == Path::new("/") {
         olo_system::power::set_user_linger(uid, true).map_err(|e| format!("lingering: {e}"))?;
     }
-    Ok(())
+    write_file(&olo_greet::remote::enrolled_path(root), &format!("{user}\n"), 0o644).map_err(|e| e.to_string())
 }
 
 /// Installs a program root will run (`Step::InstallProgram`): the file is

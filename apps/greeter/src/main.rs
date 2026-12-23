@@ -21,7 +21,9 @@
 //!
 //! While a device is at the login screen through Remote Desktop
 //! (`Event::Remote`, #152), a line under the panel says where it is
-//! connected from; `olo-login` offers only the enrolled person then.
+//! connected from; `olo-login` offers only the enrolled person and Olo's
+//! session then. No session is chosen there, and the one remembered for
+//! the next login stays as it was.
 
 use std::{
     cell::RefCell,
@@ -95,6 +97,8 @@ struct Greeter {
     /// In: their session starting.
     entering: bool,
     last: Last,
+    /// Where `last` is kept (`last_path`).
+    last_path: PathBuf,
     /// The first workspace's desktop colour, each display's backdrop.
     desktop: [u8; 3],
     /// A window on each display: its name, the number it arrived with
@@ -238,10 +242,15 @@ impl Greeter {
                 self.entering = true;
                 self.note = Some((olo_kit::tr!("Welcome").to_owned(), false));
                 let session = self.sessions.get(self.session).map(|s| s.id.clone());
-                self.last = Last { user: self.user().map(|u| u.name.clone()), session: session.clone() };
+                // (Signed in over Remote Desktop, to Olo's session, the only
+                // one offered: not a choice to remember.)
+                let remembered = if self.remote.is_some() { self.last.session.clone() } else { session.clone() };
+                self.last = Last { user: self.user().map(|u| u.name.clone()), session: remembered };
                 if let Ok(text) = serde_json::to_string(&self.last) {
-                    let _ = std::fs::create_dir_all(olo_xdg::state_dir());
-                    let _ = std::fs::write(last_path(), text);
+                    if let Some(dir) = self.last_path.parent() {
+                        let _ = std::fs::create_dir_all(dir);
+                    }
+                    let _ = std::fs::write(&self.last_path, text);
                 }
                 match session {
                     Some(id) => self.ask(&Request::Start { session: id }),
@@ -563,8 +572,9 @@ impl Screen {
             below += olo_kit::REMOTE_LINE_GAP - m::SPACING;
             column = column.child(div().relative().top(px(below)).w(px(PANEL.0 * 2.0)).h(px(olo_kit::REMOTE_LINE_HEIGHT)).child(olo_kit::remote_line(text)));
         }
-        // The session, where there's a choice.
-        if self.shown.sessions.len() > 1 {
+        // The session, where there's a choice (none while a device is
+        // here: Olo's alone).
+        if self.shown.sessions.len() > 1 && self.shown.remote.is_none() {
             let chooser = MenuField::new("session", self.shown.sessions.clone(), self.shown.session).label("Session:").on_change(|i, _| olo_kit::proxy().send(Msg::Session(*i)));
             column = column.child(div().relative().top(px(below)).w(px(PANEL.0)).flex().justify_center().child(chooser));
         }
@@ -633,6 +643,7 @@ fn main() {
             note: None,
             entering: false,
             last,
+            last_path: last_path(),
             desktop,
             screens: Vec::new(),
             order: Vec::new(),
@@ -682,6 +693,7 @@ fn a_refusal_clears_on_typing_and_a_disconnect_keeps_its_reason() {
         note: None,
         entering: false,
         last: Last::default(),
+        last_path: PathBuf::from("/nonexistent/greeter.json"),
         desktop: [0; 3],
         screens: Vec::new(),
         order: Vec::new(),
@@ -696,4 +708,49 @@ fn a_refusal_clears_on_typing_and_a_disconnect_keeps_its_reason() {
     olo_kit::words::set("en");
     greeter.heard(Msg::Gone("EIO".into()));
     assert_eq!(greeter.note(), ("The login service isn't answering (EIO)".into(), true));
+}
+
+/// A sign-in over Remote Desktop goes to Olo's session, the only one
+/// `olo-login` offers then, and leaves the session remembered for the
+/// next login at the computer as it was (`greeter.json`).
+#[test]
+fn a_remote_sign_in_keeps_the_remembered_session() {
+    let dir = PathBuf::from(format!("/var/tmp/olo-greeter-remembered-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let last_path = dir.join("greeter.json");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(&last_path, r#"{"user":"sam","session":"gnome"}"#).unwrap();
+    let last: Last = serde_json::from_str(&std::fs::read_to_string(&last_path).unwrap()).unwrap();
+    let (ours, daemon) = UnixStream::pair().unwrap();
+    let session = |id: &str| Session { id: id.into(), name: id.into(), command: vec![id.into()], desktop_names: vec![] };
+    let mut greeter = Greeter {
+        to_daemon: Some(ours),
+        users: vec![User { name: "sam".into(), full_name: "Sam".into(), picture: None }],
+        chosen: Some(0),
+        sessions: vec![],
+        session: 0,
+        asking: false,
+        checking: true,
+        note: None,
+        entering: false,
+        last,
+        last_path: last_path.clone(),
+        desktop: [0; 3],
+        screens: Vec::new(),
+        order: Vec::new(),
+        remote: None,
+    };
+    greeter.heard(Msg::Heard(Event::Remote { device: Some(RemoteDevice { name: "laptop".into(), network: "Tailscale".into() }) }));
+    greeter.heard(Msg::Heard(Event::Sessions { sessions: vec![session("olo")] }));
+    greeter.heard(Msg::Heard(Event::Authenticated { by: Way::Password }));
+    let mut line = String::new();
+    BufReader::new(&daemon).read_line(&mut line).unwrap();
+    assert_eq!(serde_json::from_str::<Request>(&line).unwrap(), Request::Start { session: "olo".into() });
+    let kept: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&last_path).unwrap()).unwrap();
+    assert_eq!(kept["session"], "gnome", "the remote sign-in replaced the session remembered");
+    // The device gone, the whole list again: the remembered one chosen.
+    greeter.heard(Msg::Heard(Event::Remote { device: None }));
+    greeter.heard(Msg::Heard(Event::Sessions { sessions: vec![session("olo"), session("gnome")] }));
+    assert_eq!(greeter.session, 1);
+    std::fs::remove_dir_all(&dir).unwrap();
 }
