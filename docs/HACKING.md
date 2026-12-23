@@ -8068,14 +8068,18 @@ for a 3-second `sleep`.
     next app_server), it crashed on the next app_server's scale
     (`pointer_surface_fractional_scale_preferred_scale_cb`), however late
     it read (Chrome's GTK sat 25 s in a call to the accessibility bus).
-  - The pointer, keyboard, text input and drag that leave at a restart
+  - The pointer, keyboard and text input that leave at a restart
     leave only a surface the program still has (`note_focus`, and
     `unlink` when the program destroys one). app_server sends no leave
     for a surface that's gone, so a destroyed surface stayed the
     proxy's focus, and after its delete_id libwayland took the leave
     naming it for a fatal error ("unknown object (79), message
     leave(o)"): Chrome ended at an upgrade, its text input still in a
-    surface it had destroyed (2026-12-22).
+    surface it had destroyed (2026-12-22). A drag stays noted when its
+    surface goes, as long as the program keeps its data device, because
+    `wl_data_device.leave` names no surface and the program waits for
+    it to end the drag and destroy its offer. That device still hears
+    the leave at a restart.
   `tools/dev/outside-check` runs GNOME Text Editor (GTK 4), Slack
   (Electron), Chrome (olo-chrome, a profile of its own) and a Qt 6
   window (`OLO_QT_PYTHON`, a Python with PySide6) in a session under
