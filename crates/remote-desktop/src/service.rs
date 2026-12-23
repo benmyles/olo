@@ -362,10 +362,11 @@ impl World {
 }
 
 /// What keeps the computer awake for Remote Desktop. The session's copy:
-/// its app_server's `KeepAwake`, which the screens' own timers heed. The
-/// unit: logind's locks, which let a person still put the computer to
-/// sleep (`block-weak`), and the `KeepAwake` of the session the person is
-/// signed in to, when there is one.
+/// its app_server's `KeepAwake` for sleep alone, so the computer doesn't
+/// sleep for idleness while the displays still dim, turn off and lock on
+/// their own timers. The unit: logind's locks, which let a person still
+/// put the computer to sleep (`block-weak`), and the same `KeepAwake` of
+/// the session the person is signed in to, when there is one.
 fn keep_awake(mode: Mode) -> Option<Box<dyn Send>> {
     match mode {
         Mode::Session => {
@@ -421,7 +422,7 @@ fn app_server_awake(find: impl Fn() -> Option<PathBuf> + Send + 'static, watched
         while !stopping.load(SeqCst) {
             // (A hang guard on the ask alone; the connection is then held.)
             let client = find().and_then(|path| olo_protocol::Client::connect_to_until(&path, Instant::now() + AWAKE_GUARD).ok()).and_then(|mut c| {
-                c.request(&olo_protocol::Request::KeepAwake { why: "Remote Desktop".into() }).ok()?;
+                c.request(&olo_protocol::Request::KeepAwake { why: "Remote Desktop".into(), sleep_only: true }).ok()?;
                 c.clear_deadline().ok()?;
                 Some(c)
             });

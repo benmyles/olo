@@ -16344,7 +16344,14 @@ zwp_idle_inhibit inhibitor, and IPC connections that asked
 `Request::KeepAwake` (for as long as they stay open: olo-portal holds one
 for each app's wake lock, through the Inhibit portal or
 `org.freedesktop.ScreenSaver`, `apps/portal/src/inhibit.rs`, released
-when the app lets go or leaves the bus) count as activity. `Request::PowerStatus` and
+when the app lets go or leaves the bus) count as activity. A `KeepAwake`
+with `sleep_only` holds off only the sleep: the displays dim, turn off
+and lock on their own timers, and nothing lights them as it comes.
+Sleep then counts from the later of the last input and the last tick
+that saw the hold, so a holder restarted by an upgrade doesn't put the
+computer to sleep in the gap (`keep_from_sleep`,
+`a_hold_on_sleep_alone_lets_the_displays_turn_off_and_lock`). Remote
+Desktop asks this way. `Request::PowerStatus` and
 `Event::PowerChanged` report it all, with the built-in display's brightness
 (`Request::SetBrightness`, perceptual 0–1). Brightness, volume and
 microphone keys are taken by app_server (the microphone key, a
@@ -18755,11 +18762,17 @@ certificate would change the fingerprint every device saved.
   red dot that marks a program controlling the computer. Its menu has
   Disconnect (`olo-remote-desktop --disconnect`) and the panel.
 - **Keeping awake.** With “Keep this computer awake” ticked, the
-  session's copy holds app_server's `KeepAwake` on a connection of its
-  own, made again when app_server starts again. The unit holds logind's
-  sleep lock as `block-weak` (so a person can still put the computer to
-  sleep) and an idle lock, and the `KeepAwake` of the session the person
-  is signed in to, when there is one.
+  session's copy holds app_server's `KeepAwake` with `sleep_only` on a
+  connection of its own, made again when app_server starts again. The
+  computer doesn't sleep for idleness, and the displays still turn off
+  and the screen still locks on their own timers. The unit holds
+  logind's sleep lock as `block-weak` (so a person can still put the
+  computer to sleep) and an idle lock, and the same `KeepAwake` of the
+  session the person is signed in to, when there is one. The first
+  version held the screens' own `KeepAwake`, so while Remote Desktop
+  was on the displays never turned off and the screen never locked by
+  itself. A copy restarted by an upgrade under the lock screen lit the
+  displays again (2026-12-23).
 - **Notices.** The service posts “sam-macbook connected” once the
   device has passed the lock screen (the desktop's `Locked { locked:
   false }`: `Session::passed`). At the next unlock at the computer it

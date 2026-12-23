@@ -1439,8 +1439,8 @@ impl<B: Backend + 'static> AnvilState<B> {
                 }
                 Reply::Ok
             }
-            Request::KeepAwake { why } => {
-                self.keep_awake(conn, why);
+            Request::KeepAwake { why, sleep_only } => {
+                self.keep_awake(conn, why, sleep_only);
                 Reply::Ok
             }
             Request::GrabKeys { keys } => self.grab_keys(conn, keys),

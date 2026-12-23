@@ -249,6 +249,16 @@ pub struct Power {
     /// IPC connections keeping the screens awake while they stay open
     /// (`Request::KeepAwake`), and why.
     pub keep_awake: Vec<(std::rc::Rc<crate::ipc::Conn>, String)>,
+    /// IPC connections keeping only the computer from sleeping for
+    /// idleness while they stay open (`Request::KeepAwake` with
+    /// `sleep_only`), and why. The screens dim, turn off and lock as
+    /// usual.
+    keep_from_sleep: Vec<(std::rc::Rc<crate::ipc::Conn>, String)>,
+    /// When a `keep_from_sleep` hold was last seen, at a tick. Sleep for
+    /// idleness counts from this or the last input, whichever is later,
+    /// so the computer doesn't sleep at the first tick after the hold
+    /// lets go (a Remote Desktop service restarted by an upgrade).
+    kept_from_sleep_at: Option<Instant>,
     /// A local rule can name the default brightness target. This does
     /// not change which screens are physically built in.
     primary: Option<String>,
@@ -359,6 +369,8 @@ impl Power {
             slept: false,
             inhibitors: Vec::new(),
             keep_awake: Vec::new(),
+            keep_from_sleep: Vec::new(),
+            kept_from_sleep_at: None,
             primary: None,
             backlight: (!is_session).then_some(Control::Simulated),
             brightness: (!is_session).then_some(1.0),
@@ -1150,6 +1162,7 @@ impl<B: Backend> AnvilState<B> {
         self.power.inhibitors.retain(|s| s.is_alive());
         self.power.keep_awake.retain(|(c, _)| !c.is_dead());
         let pruned = self.power.inhibitors.len() + self.power.keep_awake.len() != before;
+        self.power.keep_from_sleep.retain(|(c, _)| !c.is_dead());
         self.auto_approve_tick();
         if self.power.caffeinated_until.is_some_and(|t| SystemTime::now() >= t) {
             info!("caffeinated time is up");
@@ -1203,7 +1216,11 @@ impl<B: Backend> AnvilState<B> {
             lock = settings.lock_on_display_off;
         }
         let display_asleep = p.display_asleep;
-        if sleep > 0 && idle >= minutes(sleep) && !p.slept {
+        if !p.keep_from_sleep.is_empty() {
+            p.kept_from_sleep_at = Some(Instant::now());
+        }
+        let sleep_idle = p.kept_from_sleep_at.map_or(idle, |at| idle.min(at.elapsed()));
+        if sleep > 0 && sleep_idle >= minutes(sleep) && !p.slept {
             p.slept = true;
             if p.jobs.is_some() {
                 info!(?idle, "sleeping");
@@ -1605,8 +1622,16 @@ impl<B: Backend> AnvilState<B> {
         }
     }
 
-    /// Keep the screens awake while `conn` stays open (`KeepAwake`).
-    pub fn keep_awake(&mut self, conn: &std::rc::Rc<crate::ipc::Conn>, why: String) {
+    /// Keep the screens awake while `conn` stays open (`KeepAwake`). With
+    /// `sleep_only`, keep only the computer from sleeping for idleness:
+    /// the screens dim, turn off and lock on their own timers, and
+    /// nothing wakes them now.
+    pub fn keep_awake(&mut self, conn: &std::rc::Rc<crate::ipc::Conn>, why: String, sleep_only: bool) {
+        if sleep_only {
+            info!(why, "kept from sleeping by a program");
+            self.power.keep_from_sleep.push((conn.clone(), why));
+            return;
+        }
         info!(why, "kept awake by a program");
         self.power.keep_awake.push((conn.clone(), why));
         self.power_activity();
@@ -1630,6 +1655,7 @@ impl<B: Backend> AnvilState<B> {
         if self.power.keep_awake.len() != before {
             self.power_changed();
         }
+        self.power.keep_from_sleep.retain(|(c, _)| !std::rc::Rc::ptr_eq(c, conn));
     }
 
     /// A connection that owned its synthetic input ended
@@ -2200,6 +2226,62 @@ mod tests {
             state.power.last_activity = Instant::now() - Duration::from_secs(61);
             state.power_tick();
             assert!(state.power.display_asleep, "the lock screen keeps its minute");
+        });
+    }
+
+    /// A hold on sleep alone (`KeepAwake` with `sleep_only`, Remote
+    /// Desktop's) keeps the computer from sleeping for idleness and leaves
+    /// the displays and the lock to their timers. Remote Desktop held the
+    /// screens' own `KeepAwake`, so while it was on the displays never
+    /// turned off and the screen never locked by itself. A copy restarted
+    /// under the lock screen lit the dark displays again and kept them lit
+    /// (2026-12-23). Once the hold lets go, sleep waits its full time
+    /// from then.
+    #[cfg(feature = "udev")]
+    #[test]
+    fn a_hold_on_sleep_alone_lets_the_displays_turn_off_and_lock() {
+        use crate::test_panels::{Rig, isolated};
+        use olo_protocol::{Reply, Request};
+        isolated("power::tests::a_hold_on_sleep_alone_lets_the_displays_turn_off_and_lock", || {
+            let mut rig = Rig::start();
+            let _locker = rig.locker();
+            let (tx, rx) = std::sync::mpsc::channel();
+            let state = &mut rig.state;
+            state.power.jobs = Some(tx);
+            state.settings.security.never_lock_by_itself = Some(false);
+            let power = &mut state.settings.power;
+            (power.display_off_minutes, power.battery_display_off_minutes) = (5, None);
+            (power.sleep_minutes, power.battery_sleep_minutes, power.sleep_on_battery_only) = (15, None, false);
+            power.lock_on_display_off = true;
+            let slept = |rx: &Receiver<Job>| rx.try_iter().filter(|job| matches!(job, Job::Suspend)).count();
+            let hold = |state: &mut AnvilState<_>| {
+                let (conn, _peer) = crate::ipc::Conn::test_pair();
+                assert_eq!(state.handle_ipc(Request::KeepAwake { why: "Remote Desktop".into(), sleep_only: true }, &conn), Some(Reply::Ok));
+                conn
+            };
+
+            let first = hold(state);
+            state.power.last_activity = Instant::now() - Duration::from_secs(5 * 60);
+            state.power_tick();
+            assert!(state.power.display_asleep, "the displays turn off");
+            assert!(state.lock.locked(), "and the screen locks");
+            state.power.last_activity = Instant::now() - Duration::from_secs(60 * 60);
+            state.power_tick();
+            assert_eq!(slept(&rx), 0, "the computer doesn't sleep while held");
+
+            // The service, restarted, holds again under the lock screen.
+            let again = hold(state);
+            state.ipc_closed(&first);
+            state.power_tick();
+            assert!(state.power.display_asleep, "a new hold doesn't light the displays");
+            assert_eq!(slept(&rx), 0);
+
+            state.ipc_closed(&again);
+            state.power_tick();
+            assert_eq!(slept(&rx), 0, "the computer slept at the first tick after the hold let go");
+            state.power.kept_from_sleep_at = Some(Instant::now() - Duration::from_secs(15 * 60));
+            state.power_tick();
+            assert_eq!(slept(&rx), 1, "sleep comes its full time after the hold let go");
         });
     }
 
