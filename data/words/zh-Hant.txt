@@ -19003,6 +19003,9 @@ This kernel’s build hasn’t been checked yet: Olo’s module stays out until 
 This keyboard has no backlight.
 此鍵盤沒有背光。
 
+The keyboard’s backlight can’t be changed while a remote device is connected.
+遠端裝置連線期間無法變更鍵盤背光。
+
 This message had {n} files attached; only its words are filled in.
 other: 此訊息附帶了 {n} 個檔案；僅填入文字內容。
 
@@ -36151,8 +36154,8 @@ Your home folder is locked until you sign in.
 Play sound on the other device
 在另一台裝置上播放聲音
 
-Takes effect at the next connection.
-下次連線時生效。
+The connected device didn’t ask for sound when it connected.
+已連線的裝置在連線時沒有要求聲音。
 
 Share the clipboard’s text
 共享剪貼簿文字
@@ -36165,6 +36168,9 @@ Every connection also needs your account password, at the lock screen or the log
 
 A new password could not be made.
 無法產生新密碼。
+
+The new password is saved, but Remote Desktop still accepts only the old one.
+新密碼已儲存，但遠端桌面仍只接受舊密碼。
 
 Connections before sign-in could not be allowed.
 無法允許登入前連線。

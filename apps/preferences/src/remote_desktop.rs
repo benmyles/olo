@@ -64,6 +64,11 @@ struct Shared {
     /// The files have been read once. Until then the window isn't shown,
     /// briefly (`holds`).
     read: bool,
+    /// The settings have been read (a missing file is the defaults).
+    /// Until they are, nothing in the panel can be changed, since a change
+    /// would save the defaults over what the person chose, and the status
+    /// line says what the service does.
+    known: bool,
     /// The settings as the panel shows them: the file's, with the changes
     /// made here that the worker hasn't written yet.
     settings: Settings,
@@ -96,6 +101,9 @@ struct Shared {
     /// window: a password read for an earlier one is dropped, never
     /// shown.
     shows: u64,
+    /// A new password is in the keyring, and the service couldn't be told
+    /// to read it: it still takes the old one until Try Again tells it.
+    untold: bool,
     /// An administrator's password is being asked for.
     enrolling: bool,
     /// What went wrong last, said under the control it was about.
@@ -125,14 +133,67 @@ enum Said {
 enum Job {
     /// Read the files again: the first time, and whenever one changes.
     Read,
-    /// Write the settings. The program runs on until they are written, so
-    /// closing the window right after a change keeps it.
-    Save(Settings, olo_kit::ExpectedWindow),
+    /// Write the settings as the panel shows them when the worker comes
+    /// to it, never as they were when it was asked: two changes made at
+    /// once on two threads (the enrolment's and the window's) would
+    /// otherwise reach the disk in the wrong order, the older last. The
+    /// program runs on until they are written, so closing the window
+    /// right after a change keeps it.
+    Save(olo_kit::ExpectedWindow),
     /// Read the password to show it, for the Show counted so (`shows`).
     Show(u64),
     /// Read the password and copy it, for this many seconds.
     Copy(u32),
     NewPassword(olo_kit::ExpectedWindow),
+    /// Tell the service again to read the new password (`untold`).
+    Tell(olo_kit::ExpectedWindow),
+}
+
+/// What the worker reads and writes: the files and the keyring
+/// ([`System`]), or in a test what it lets through when it chooses.
+trait Io: Send + 'static {
+    /// Wake `again` whenever one of the files read changes.
+    fn follow(&self, again: Box<dyn Fn() + Send + Sync>);
+    fn read(&self) -> Reading;
+    fn save(&self, settings: &Settings) -> std::io::Result<()>;
+    fn password(&self) -> Result<Option<Zeroizing<String>>, String>;
+    /// A new password, stored in the keyring.
+    fn renew(&self) -> Result<Zeroizing<String>, String>;
+    /// Tell the service a new password is in the keyring.
+    fn tell(&self) -> std::io::Result<()>;
+}
+
+/// The computer's own files and keyring.
+struct System;
+
+impl Io for System {
+    fn follow(&self, again: Box<dyn Fn() + Send + Sync>) {
+        // The service's files, the certificate, who is enrolled, and
+        // olo-login's socket (it comes and goes with the login screen).
+        let followed = [Settings::path(), Published::path(), Recent::path(), cert_path(), olo_greet::remote::enrolled_path(Path::new("/")), PathBuf::from(olo_greet::remote::SOCKET)];
+        // (The app's for as long as it runs, as the link is.)
+        std::mem::forget(olo_kit::watch::watch(followed, move |_| again()));
+    }
+
+    fn read(&self) -> Reading {
+        Reading::now()
+    }
+
+    fn save(&self, settings: &Settings) -> std::io::Result<()> {
+        settings.save()
+    }
+
+    fn password(&self) -> Result<Option<Zeroizing<String>>, String> {
+        olo_system::remote_desktop::read()
+    }
+
+    fn renew(&self) -> Result<Zeroizing<String>, String> {
+        olo_system::remote_desktop::renew()
+    }
+
+    fn tell(&self) -> std::io::Result<()> {
+        rd::tell_new_password(&rd::new_password_path())
+    }
 }
 
 struct Link {
@@ -145,6 +206,21 @@ struct Link {
 }
 
 impl Link {
+    /// The link and its worker, which reads and writes through `io`.
+    fn start(proxy: olo_kit::Proxy, io: impl Io) -> Link {
+        let (jobs, todo) = mpsc::channel();
+        let reading = Arc::new(AtomicBool::new(false));
+        let shared = Arc::new(Mutex::new(Shared::default()));
+        let (sh, out, tell, read) = (shared.clone(), proxy.clone(), jobs.clone(), reading.clone());
+        if let Err(e) = std::thread::Builder::new().name("remote-desktop".into()).spawn(move || work(&sh, &out, tell, &read, &io, &todo)) {
+            // Nothing can be read or saved, so nothing in the panel can be
+            // changed (the settings stay unknown).
+            tracing::warn!("remote desktop: the panel's worker can't be started: {e}");
+            shared.lock().unwrap().read = true;
+        }
+        Link { shared, jobs, reading, proxy }
+    }
+
     fn redraw(&self) {
         self.proxy.send(Msg::Redraw);
     }
@@ -154,21 +230,77 @@ impl Link {
         read_again(&self.jobs, &self.reading);
     }
 
+    /// `job` sent to the worker; where the worker isn't there to do it
+    /// (it ended), `failed` says so instead.
+    fn ask(&self, job: Job, failed: impl FnOnce(&mut Shared)) {
+        if self.jobs.send(job).is_err() {
+            failed(&mut self.shared.lock().unwrap());
+            self.redraw();
+        }
+    }
+
     /// The settings changed here: shown at once, saved on the worker.
+    /// Nothing changes before the settings are known.
     fn change(&self, f: impl FnOnce(&mut Settings)) {
-        let settings = {
+        {
             let mut s = self.shared.lock().unwrap();
+            if !s.known {
+                return;
+            }
             f(&mut s.settings);
             s.unsaved += 1;
             // (Turned off: Hide can't be pressed, so nothing stays shown.)
             if !s.settings.enabled {
                 s.hide();
             }
-            s.settings.clone()
-        };
-        let _ = self.jobs.send(Job::Save(settings, olo_kit::expect_window()));
+        }
+        self.ask(Job::Save(olo_kit::expect_window()), |s| {
+            s.unsaved = s.unsaved.saturating_sub(1);
+            s.said = Some((Said::Settings, olo_kit::words::tr("The change could not be saved.").into()));
+            if s.unsaved == 0 {
+                s.settings = s.on_disk.clone();
+            }
+            if !s.settings.enabled {
+                s.hide();
+            }
+        });
         self.redraw();
     }
+
+    /// Show pressed, or Hide: a shown password hidden, else read to be
+    /// shown.
+    fn show_or_hide(&self) {
+        let asked = {
+            let mut s = self.shared.lock().unwrap();
+            let showing = s.password.is_some();
+            s.hide();
+            (!showing).then_some(s.shows)
+        };
+        match asked {
+            Some(asked) => self.ask(Job::Show(asked), |s| s.said = Some((Said::Password, unreadable()))),
+            None => self.redraw(),
+        }
+    }
+
+    /// Make New Password chosen.
+    fn new_password(&self) {
+        self.ask(Job::NewPassword(olo_kit::expect_window()), |s| s.said = Some((Said::Password, olo_kit::words::tr("A new password could not be made.").into())));
+    }
+
+    /// Try Again pressed: the service told again of the new password.
+    fn tell_again(&self) {
+        self.ask(Job::Tell(olo_kit::expect_window()), |_| {});
+    }
+
+    /// The panel's window closed: the password shown is hidden, and one
+    /// still being read is never shown.
+    fn closed(&self) {
+        self.shared.lock().unwrap().hide();
+    }
+}
+
+fn unreadable() -> String {
+    olo_kit::words::tr("The Remote Desktop password could not be read.").to_owned()
 }
 
 fn read_again(jobs: &mpsc::Sender<Job>, reading: &AtomicBool) {
@@ -225,22 +357,29 @@ impl Reading {
             },
         };
         let user = olo_system::auth::current_user().unwrap_or_default();
+        let me = if published.user.is_empty() { user.clone() } else { published.user.clone() };
+        // A look headless (`OLO_REMOTE_DESKTOP_DEMO`): Olo's login screen
+        // here and the person enrolled, which a test desktop can't have.
+        let demo = std::env::var_os("OLO_REMOTE_DESKTOP_DEMO").is_some();
         Reading {
             // (None when it can't be read now: the panel keeps what it
             // showed.)
-            settings: Settings::read_from(&Settings::path()).ok(),
+            settings: Settings::read_from(&Settings::path()).inspect_err(|e| tracing::warn!("remote desktop: the settings can't be read: {e}")).ok(),
             recent: Recent::load(),
             fingerprint,
             certificate,
-            enrolled: olo_greet::remote::enrolled(Path::new("/"), true),
-            login_screen: Path::new(olo_greet::remote::SOCKET).exists(),
-            home_locked: home_locked(&user),
-            me: if published.user.is_empty() { user } else { published.user.clone() },
+            enrolled: if demo { Some(me.clone()) } else { olo_greet::remote::enrolled(Path::new("/"), true) },
+            login_screen: demo || Path::new(olo_greet::remote::SOCKET).exists(),
+            home_locked: !demo && home_locked(&user),
+            me,
             published,
         }
     }
 
     fn apply(self, s: &mut Shared) {
+        // (None, read before: the panel keeps what it showed, and a change
+        // saves it over what can't be read. Never read: nothing can be
+        // changed yet.)
         if let Some(settings) = self.settings {
             if s.unsaved == 0 {
                 s.settings = settings.clone();
@@ -252,6 +391,7 @@ impl Reading {
                 }
             }
             s.on_disk = settings;
+            s.known = true;
         }
         if !s.settings.enabled {
             s.hide();
@@ -314,6 +454,7 @@ fn test_shared() -> Shared {
     let settings = Settings { enabled: true, networks: Some(vec![Network::Tailscale, wifi, Network::Ethernet]), before_sign_in: true, ..Settings::default() };
     Shared {
         read: true,
+        known: true,
         on_disk: settings.clone(),
         settings,
         published,
@@ -332,29 +473,21 @@ fn test_shared() -> Shared {
 fn link(proxy: olo_kit::Proxy) -> &'static Link {
     static LINK: OnceLock<Link> = OnceLock::new();
     LINK.get_or_init(|| {
-        let (jobs, todo) = mpsc::channel();
-        let reading = Arc::new(AtomicBool::new(false));
         if cfg!(test) {
-            return Link { shared: Arc::new(Mutex::new(test_shared())), jobs, reading, proxy };
+            // (No worker: the lint draws the panel, and presses nothing.)
+            let (jobs, _) = mpsc::channel();
+            return Link { shared: Arc::new(Mutex::new(test_shared())), jobs, reading: Arc::new(AtomicBool::new(false)), proxy };
         }
-        let shared = Arc::new(Mutex::new(Shared::default()));
-        let (sh, out, tell, read) = (shared.clone(), proxy.clone(), jobs.clone(), reading.clone());
-        let _ = std::thread::Builder::new().name("remote-desktop".into()).spawn(move || work(&sh, &out, tell, &read, &todo));
-        Link { shared, jobs, reading, proxy }
+        Link::start(proxy, System)
     })
 }
 
 /// The worker: what touches the disk or the keyring, in turn. It follows
 /// the files first, then reads them, then does what it's asked.
-fn work(shared: &Mutex<Shared>, proxy: &olo_kit::Proxy, tell: mpsc::Sender<Job>, reading: &Arc<AtomicBool>, todo: &mpsc::Receiver<Job>) {
-    use olo_system::remote_desktop as password;
-    // The service's files, the certificate, who is enrolled, and olo-login's
-    // socket (it comes and goes with the login screen).
-    let followed = [Settings::path(), Published::path(), Recent::path(), cert_path(), olo_greet::remote::enrolled_path(Path::new("/")), PathBuf::from(olo_greet::remote::SOCKET)];
+fn work(shared: &Mutex<Shared>, proxy: &olo_kit::Proxy, tell: mpsc::Sender<Job>, reading: &Arc<AtomicBool>, io: &dyn Io, todo: &mpsc::Receiver<Job>) {
     let read = reading.clone();
     let told = tell.clone();
-    // (The app's for as long as it runs, as the link is.)
-    std::mem::forget(olo_kit::watch::watch(followed, move |_| read_again(&told, &read)));
+    io.follow(Box::new(move || read_again(&told, &read)));
     read_again(&tell, reading);
     let said = |what: Said, text: String| {
         shared.lock().unwrap().said = Some((what, text));
@@ -366,12 +499,22 @@ fn work(shared: &Mutex<Shared>, proxy: &olo_kit::Proxy, tell: mpsc::Sender<Job>,
             s.said = None;
         }
     };
-    let unreadable = || olo_kit::words::tr("The Remote Desktop password could not be read.").to_owned();
+    // The service reads its password again; the settings are left as
+    // they are. Until it has been told, the panel says so and offers to
+    // tell it again.
+    let tell_service = || {
+        let told = io.tell();
+        if let Err(e) = &told {
+            tracing::warn!("remote desktop: the service can't be told of the new password: {e}");
+        }
+        shared.lock().unwrap().untold = told.is_err();
+        proxy.send(Msg::Redraw);
+    };
     while let Ok(job) = todo.recv() {
         match job {
             Job::Read => {
                 reading.store(false, Ordering::Release);
-                let now = Reading::now();
+                let now = io.read();
                 let holds = {
                     let mut s = shared.lock().unwrap();
                     now.apply(&mut s);
@@ -380,8 +523,9 @@ fn work(shared: &Mutex<Shared>, proxy: &olo_kit::Proxy, tell: mpsc::Sender<Job>,
                 proxy.send(Msg::Redraw);
                 drop(holds);
             }
-            Job::Save(settings, running) => {
-                let saved = settings.save();
+            Job::Save(running) => {
+                let settings = shared.lock().unwrap().settings.clone();
+                let saved = io.save(&settings);
                 {
                     let mut s = shared.lock().unwrap();
                     s.unsaved = s.unsaved.saturating_sub(1);
@@ -394,9 +538,14 @@ fn work(shared: &Mutex<Shared>, proxy: &olo_kit::Proxy, tell: mpsc::Sender<Job>,
                             tracing::warn!("remote desktop: the settings can't be saved: {e}");
                             s.said = Some((Said::Settings, olo_kit::words::tr("The change could not be saved.").into()));
                             // (Nothing else on its way: the panel shows what
-                            // is in force, and the service still does it.)
+                            // is in force, and the service still does it.
+                            // Back off, a Show asked for meanwhile is
+                            // dropped, as Hide can't be pressed.)
                             if s.unsaved == 0 {
                                 s.settings = s.on_disk.clone();
+                                if !s.settings.enabled {
+                                    s.hide();
+                                }
                             }
                         }
                     }
@@ -405,10 +554,10 @@ fn work(shared: &Mutex<Shared>, proxy: &olo_kit::Proxy, tell: mpsc::Sender<Job>,
                 drop(running);
             }
             Job::Show(asked) => {
-                let read = password::read();
+                let read = io.password();
                 let mut s = shared.lock().unwrap();
                 // (Hidden since, turned off, or its window closed.)
-                if s.shows != asked {
+                if s.shows != asked || !s.settings.enabled {
                     continue;
                 }
                 match read {
@@ -421,7 +570,7 @@ fn work(shared: &Mutex<Shared>, proxy: &olo_kit::Proxy, tell: mpsc::Sender<Job>,
                 drop(s);
                 proxy.send(Msg::Redraw);
             }
-            Job::Copy(seconds) => match password::read() {
+            Job::Copy(seconds) => match io.password() {
                 Ok(Some(p)) => {
                     olo_kit::copy::secret(&p, Duration::from_secs(u64::from(seconds)));
                     unsaid(&mut shared.lock().unwrap(), Said::Password);
@@ -430,7 +579,7 @@ fn work(shared: &Mutex<Shared>, proxy: &olo_kit::Proxy, tell: mpsc::Sender<Job>,
                 _ => said(Said::Password, unreadable()),
             },
             Job::NewPassword(running) => {
-                match password::renew() {
+                match io.renew() {
                     Ok(p) => {
                         {
                             let mut s = shared.lock().unwrap();
@@ -439,18 +588,17 @@ fn work(shared: &Mutex<Shared>, proxy: &olo_kit::Proxy, tell: mpsc::Sender<Job>,
                             }
                             unsaid(&mut s, Said::Password);
                         }
-                        // The service reads its password again; the
-                        // settings are left as they are.
-                        if let Err(e) = rd::tell_new_password(&rd::new_password_path()) {
-                            tracing::warn!("remote desktop: the service can't be told of the new password: {e}");
-                        }
-                        proxy.send(Msg::Redraw);
+                        tell_service();
                     }
                     Err(e) => {
                         tracing::warn!("remote desktop: no new password: {e}");
                         said(Said::Password, olo_kit::words::tr("A new password could not be made.").into());
                     }
                 }
+                drop(running);
+            }
+            Job::Tell(running) => {
+                tell_service();
                 drop(running);
             }
         }
@@ -473,7 +621,8 @@ fn enrol(link: &'static Link) {
     }
     link.redraw();
     let running = olo_kit::expect_window();
-    let _ = std::thread::Builder::new().name("remote-desktop-enrol".into()).spawn(move || {
+    let failed = || Some((Said::BeforeSignIn, olo_kit::words::tr("Connections before sign-in could not be allowed.").to_owned()));
+    let started = std::thread::Builder::new().name("remote-desktop-enrol".into()).spawn(move || {
         let done = run_enrolment();
         {
             let mut s = link.shared.lock().unwrap();
@@ -482,7 +631,7 @@ fn enrol(link: &'static Link) {
                 Enrolment::Done => {}
                 // (Cancelled: it stays unticked, and nothing is said.)
                 Enrolment::NotGiven => {}
-                Enrolment::Failed => s.said = Some((Said::BeforeSignIn, olo_kit::words::tr("Connections before sign-in could not be allowed.").into())),
+                Enrolment::Failed => s.said = failed(),
             }
         }
         if done == Enrolment::Done {
@@ -492,6 +641,15 @@ fn enrol(link: &'static Link) {
         // (After the change is on its way: it holds the program itself.)
         drop(running);
     });
+    // (Olo Doctor was never asked: the box can be ticked again.)
+    if let Err(e) = started {
+        tracing::warn!("remote desktop: the enrolment can't be started: {e}");
+        let mut s = link.shared.lock().unwrap();
+        s.enrolling = false;
+        s.said = failed();
+        drop(s);
+        link.redraw();
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -538,10 +696,8 @@ impl State {
 }
 
 impl Drop for State {
-    /// The password shown is hidden again as the window closes, and one
-    /// still being read is never shown.
     fn drop(&mut self) {
-        self.link.shared.lock().unwrap().hide();
+        self.link.closed();
     }
 }
 
@@ -576,12 +732,32 @@ fn status(s: &Shared, here: bool) -> (Light, String, Option<String>, bool) {
     if !here || s.published.status == Status::Unavailable {
         return (Light::Off, words("Remote Desktop isn’t available on this screen."), None, false);
     }
-    if !s.settings.enabled {
-        return (Light::Off, words("Off. Nothing is listening."), None, false);
+    if !s.read {
+        return (Light::Waiting, words("Reading…"), None, false);
+    }
+    // (Settings that can't be read: what the service does.)
+    let enabled = if s.known { s.settings.enabled } else { s.published.status != Status::Off };
+    let in_use = |c: &rd::Connected| (Light::On, olo_kit::tr!("In use by {} since {}.", c.name, olo_kit::remote_desktop::time(c.since)), None, false);
+    // Turned off, and the service may not be yet: it publishes Off while
+    // a device is still leaving, and listens until it has the change.
+    // Until then the line says what it does.
+    if !enabled {
+        if let Some(c) = &s.published.connected {
+            return in_use(c);
+        }
+        if s.published.listening.is_empty() {
+            return (Light::Off, words("Off. Nothing is listening."), None, false);
+        }
     }
     let cant_start = |why: &'static str| (Light::Down, words("Can’t listen"), Some(words(why)), true);
     if s.published.password_unreadable {
         return cant_start("The Remote Desktop password could not be read.");
+    }
+    // (A device still connected while nothing listens: a unit no longer
+    // wanted waits for its device with its listeners closed, or the
+    // network went from under the listener.)
+    if let (Status::NoNetwork | Status::Waiting { .. }, Some(c)) = (&s.published.status, &s.published.connected) {
+        return in_use(c);
     }
     match &s.published.status {
         Status::NoNetwork => (Light::Off, words("Tick a network under Listen On. Nothing is listening."), None, false),
@@ -596,7 +772,7 @@ fn status(s: &Shared, here: bool) -> (Light, String, Option<String>, bool) {
         Status::CantStart { why: CantStart::Password } => cant_start("The Remote Desktop password could not be read."),
         Status::CantStart { why: CantStart::Certificate } => cant_start("The Remote Desktop certificate could not be read."),
         Status::Listening => match &s.published.connected {
-            Some(c) => (Light::On, olo_kit::tr!("In use by {} since {}.", c.name, olo_kit::remote_desktop::time(c.since)), None, false),
+            Some(c) => in_use(c),
             None => {
                 let mut names: Vec<String> = Vec::new();
                 for l in &s.published.listening {
@@ -609,7 +785,8 @@ fn status(s: &Shared, here: bool) -> (Light, String, Option<String>, bool) {
             }
         },
         // (Turned on a moment ago: the service hasn't said yet.)
-        Status::Off | Status::Unavailable => (Light::Waiting, words("Starting…"), None, false),
+        Status::Off | Status::Unavailable if enabled => (Light::Waiting, words("Starting…"), None, false),
+        Status::Off | Status::Unavailable => (Light::Off, words("Off. Nothing is listening."), None, false),
     }
 }
 
@@ -743,6 +920,9 @@ pub fn ui(ui: &mut Ui, st: &mut State) {
     let fingerprint = s.fingerprint.clone();
     let shown = s.password.as_ref().map(|p| p.to_string());
     let (certificate, enrolled, login_screen, home_locked, enrolling, said, me) = (s.certificate, s.enrolled.clone(), s.login_screen, s.home_locked, s.enrolling, s.said.clone(), s.me.clone());
+    let untold = s.untold;
+    // (Nothing can be changed until the settings are read.)
+    let editable = here && s.known;
     drop(s);
     let clear_seconds = ui.s.security.passwords.clear_seconds;
 
@@ -750,7 +930,7 @@ pub fn ui(ui: &mut Ui, st: &mut State) {
 
     // On and off; off with a device connected asks first.
     let connected = published.connected.clone();
-    let main = CheckBox::new("Allow Remote Desktop connections to this computer", settings.enabled).enabled(here).on_toggle(move |on: &bool, cx: &mut WindowCx| {
+    let main = CheckBox::new("Allow Remote Desktop connections to this computer", settings.enabled).enabled(editable).on_toggle(move |on: &bool, cx: &mut WindowCx| {
         if *on {
             link.change(|s| s.enabled = true);
             return;
@@ -770,7 +950,8 @@ pub fn ui(ui: &mut Ui, st: &mut State) {
     ui.add(main);
     let unsaved = said.as_ref().filter(|(w, _)| *w == Said::Settings).map(|(_, text)| text.clone());
     ui.add(div().mt(px(m::TIGHT - m::SPACING)).child(status_line(light_is, words, more, problem, unsaved)));
-    let device = published.connected.clone().filter(|_| settings.enabled && here);
+    // (Shown until the service says it has gone, after Turn Off too.)
+    let device = published.connected.clone().filter(|_| here);
     if let Some(c) = &device {
         ui.add(device_panel(c));
     }
@@ -780,10 +961,10 @@ pub fn ui(ui: &mut Ui, st: &mut State) {
     // can be used: agents never read the password.)
     let on = settings.enabled && here;
     let left = ui.collect(|ui| {
-        to_connect(ui, link, &settings, &published, &me, (certificate, fingerprint.as_deref()), shown.as_deref(), on, said.as_ref(), clear_seconds);
-        carried(ui, link, &settings, device.as_ref(), here);
+        to_connect(ui, link, &settings, &published, &me, (certificate, fingerprint.as_deref()), shown.as_deref(), on, said.as_ref(), untold && here, clear_seconds);
+        carried(ui, link, &settings, device.as_ref(), editable);
     });
-    let right = ui.collect(|ui| listen_on(ui, link, &settings, &published, here, &me, enrolled.as_deref(), login_screen, home_locked, enrolling, said.as_ref()));
+    let right = ui.collect(|ui| listen_on(ui, link, &settings, &published, editable, &me, enrolled.as_deref(), login_screen, home_locked, enrolling, said.as_ref()));
     let column = |items: Vec<olo_kit::Element>| div().flex().flex_col().gap(px(m::SPACING)).children(items);
     ui.add(div().flex().flex_row().items_start().gap(px(COLUMN_GAP)).child(column(left).flex_1().min_w_0()).child(column(right).w(px(RIGHT)).flex_shrink_0()));
 
@@ -792,7 +973,8 @@ pub fn ui(ui: &mut Ui, st: &mut State) {
 
 /// The box of what another device needs: the address, the user name,
 /// the password and the certificate's fingerprint (`certificate`: one
-/// has been made, and its fingerprint if it can be read).
+/// has been made, and its fingerprint if it can be read). `untold`: the
+/// service still takes the old password.
 #[allow(clippy::too_many_arguments)]
 fn to_connect(
     ui: &mut Ui,
@@ -804,6 +986,7 @@ fn to_connect(
     shown: Option<&str>,
     on: bool,
     said: Option<&(Said, String)>,
+    untold: bool,
     clear_seconds: u32,
 ) {
     use olo_kit::words::tr;
@@ -877,28 +1060,15 @@ fn to_connect(
                 }
                 None => div().h(px(ROW)).flex().items_center().agent("Label", tr("Password")).agent_value("hidden").child(StringView::new("••••••••").color(ink).unlabelled()),
             };
-            let show = Button::new(show_label).small().enabled(on).on_click(move |_, _| {
-                let asked = {
-                    let mut s = link.shared.lock().unwrap();
-                    let showing = s.password.is_some();
-                    s.hide();
-                    (!showing).then_some(s.shows)
-                };
-                match asked {
-                    Some(asked) => {
-                        let _ = link.jobs.send(Job::Show(asked));
-                    }
-                    None => link.redraw(),
-                }
-            });
+            let show = Button::new(show_label).small().enabled(on).on_click(move |_, _| link.show_or_hide());
             let copy = Button::new("Copy").small().enabled(on).on_click(move |_, _| {
-                let _ = link.jobs.send(Job::Copy(clear_seconds));
+                link.ask(Job::Copy(clear_seconds), |s| s.said = Some((Said::Password, unreadable())));
             });
             let renew = Button::new("New Password…").small().enabled(on).on_click(move |_, cx| {
                 let message = format!("{}\n\n{}", tr("Make a new Remote Desktop password?"), tr("Devices that saved the old one will need the new one. A device connected now stays connected."));
                 let _ = open_alert(cx, "Remote Desktop", "warning", &message, &["Make New Password", "Cancel"], move |chosen, _| {
                     if *chosen == Some(0) {
-                        let _ = link.jobs.send(Job::NewPassword(olo_kit::expect_window()));
+                        link.new_password();
                     }
                 });
             });
@@ -932,6 +1102,14 @@ fn to_connect(
             rows.push(connect_row("Fingerprint:", label_w, text.into_element(), vec![copy_print]));
         }
         ui.add(div().flex().flex_col().gap(px(ROW_GAP)).children(rows));
+        if untold {
+            // (Where a problem's note goes, with its button at the right as
+            // the rows have theirs, the words beside it on its line.)
+            let again = Button::new("Try Again").small().on_click(move |_, _| link.tell_again());
+            let words = StringView::new("The new password is saved, but Remote Desktop still accepts only the old one.").color(style::c(p.failure)).wrap(true);
+            let words = div().flex_1().min_w_0().min_h(px(ROW)).flex().items_center().child(words);
+            ui.add(div().mt(px(m::TIGHT - m::STACK)).flex().flex_row().items_start().gap(px(m::SPACING)).child(words).child(div().flex_shrink_0().child(again)));
+        }
         if let Some((Said::Password, text)) = said {
             ui.problem_note(text.clone());
         }
@@ -940,8 +1118,8 @@ fn to_connect(
 }
 
 /// A check box of the settings', changed on the worker.
-fn option(link: &'static Link, label: &'static str, on: bool, here: bool, set: fn(&mut Settings, bool)) -> CheckBox {
-    CheckBox::new(label, on).wrap().enabled(here).on_toggle(move |now: &bool, _| {
+fn option(link: &'static Link, label: &'static str, on: bool, editable: bool, set: fn(&mut Settings, bool)) -> CheckBox {
+    CheckBox::new(label, on).wrap().enabled(editable).on_toggle(move |now: &bool, _| {
         let now = *now;
         link.change(move |s| set(s, now));
     })
@@ -951,16 +1129,14 @@ fn option(link: &'static Link, label: &'static str, on: bool, here: bool, set: f
 /// clipboard's text, each followed at once by the device connected (the
 /// service changes both in its session). Sound turned on reaches a device
 /// that asked for it to stay at the computer, or for none, only when it
-/// connects again: then the box says so.
-fn carried(ui: &mut Ui, link: &'static Link, settings: &Settings, device: Option<&rd::Connected>, here: bool) {
+/// connects again: then the box says the device didn't ask for it.
+fn carried(ui: &mut Ui, link: &'static Link, settings: &Settings, device: Option<&rd::Connected>, editable: bool) {
     let options = ui.collect(|ui| {
-        ui.add_mark(option(link, "Play sound on the other device", settings.sound, here, |s, on| s.sound = on));
+        ui.add_mark(option(link, "Play sound on the other device", settings.sound, editable, |s, on| s.sound = on));
         if settings.sound && device.is_some_and(|d| !d.takes_sound) {
-            ui.small_notes(true);
-            ui.note("Takes effect at the next connection.");
-            ui.small_notes(false);
+            ui.note("The connected device didn’t ask for sound when it connected.");
         }
-        ui.add_mark(option(link, "Share the clipboard’s text", settings.clipboard, here, |s, on| s.clipboard = on));
+        ui.add_mark(option(link, "Share the clipboard’s text", settings.clipboard, editable, |s, on| s.clipboard = on));
     });
     ui.add(div().flex().flex_col().gap(px(m::STACK)).children(options));
 }
@@ -972,7 +1148,7 @@ fn listen_on(
     link: &'static Link,
     settings: &Settings,
     published: &Published,
-    here: bool,
+    editable: bool,
     me: &str,
     enrolled: Option<&str>,
     login_screen: bool,
@@ -1001,7 +1177,7 @@ fn listen_on(
                 if let Some(whole) = cut {
                     check = check.tip(whole);
                 }
-                let check = check.enabled(here).on_toggle(move |now: &bool, _| {
+                let check = check.enabled(editable).on_toggle(move |now: &bool, _| {
                     let toggled = toggled.clone();
                     let now = *now;
                     link.change(move |s| {
@@ -1054,7 +1230,7 @@ fn listen_on(
     let before = settings.before_sign_in && enrolled == Some(me);
     let other = enrolled.filter(|e| *e != me).map(str::to_owned);
     let me_owned = me.to_owned();
-    let before_box = CheckBox::new("Allow connections before sign-in", before).wrap().enabled(here && !enrolling && (before || possible)).on_toggle(move |on: &bool, cx: &mut WindowCx| {
+    let before_box = CheckBox::new("Allow connections before sign-in", before).wrap().enabled(editable && !enrolling && (before || possible)).on_toggle(move |on: &bool, cx: &mut WindowCx| {
         if !*on {
             link.change(|s| s.before_sign_in = false);
             return;
@@ -1085,8 +1261,13 @@ fn listen_on(
             ui.note("Your home folder is locked until you sign in.");
         } else if let Some((Said::BeforeSignIn, text)) = said {
             ui.problem_note(text.clone());
+        } else if before && published.before_sign_in_failed {
+            // (Its service couldn't start or has stopped, and the
+            // session's copy answers instead: the box stays ticked, and
+            // the line goes once the service answers again.)
+            ui.problem_note("Connections before sign-in could not be allowed.");
         }
-        ui.add_mark(option(link, "Keep this computer awake while Remote Desktop is on", settings.keep_awake, here, |s, on| s.keep_awake = on));
+        ui.add_mark(option(link, "Keep this computer awake while Remote Desktop is on", settings.keep_awake, editable, |s, on| s.keep_awake = on));
     });
     ui.add(div().flex().flex_col().gap(px(m::STACK)).children(options));
     // (About every connection, not the last box: under them all.)
@@ -1194,6 +1375,220 @@ fn recent_connections(ui: &mut Ui, st: &mut State, recent: &Recent, published: &
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The longest a test waits for the worker: a hang guard, which only a
+    /// broken test reaches.
+    const HANG: Duration = Duration::from_secs(75);
+
+    /// The disk and the keyring for the worker in a test: the settings in
+    /// a file of the test's own, and each answer held until the test lets
+    /// it through or has it fail.
+    struct Held {
+        settings: PathBuf,
+        told: PathBuf,
+        at: mpsc::Sender<&'static str>,
+        go: mpsc::Receiver<bool>,
+    }
+
+    impl Held {
+        /// Whether the test lets `what` through.
+        fn hold(&self, what: &'static str) -> bool {
+            let _ = self.at.send(what);
+            self.go.recv_timeout(HANG).unwrap_or(false)
+        }
+    }
+
+    impl Io for Held {
+        fn follow(&self, _: Box<dyn Fn() + Send + Sync>) {}
+
+        fn read(&self) -> Reading {
+            let through = self.hold("read");
+            Reading {
+                settings: if through { Settings::read_from(&self.settings).ok() } else { None },
+                // (The service is on, waiting for Ethernet.)
+                published: Published { status: Status::Waiting { network: Network::Ethernet }, ..Published::default() },
+                recent: Recent::default(),
+                fingerprint: Some("AE:4B:32:80".into()),
+                certificate: true,
+                enrolled: None,
+                login_screen: false,
+                home_locked: false,
+                me: "sam".into(),
+            }
+        }
+
+        fn save(&self, settings: &Settings) -> std::io::Result<()> {
+            if self.hold("save") { settings.save_to(&self.settings) } else { Err(std::io::Error::other("the disk is full")) }
+        }
+
+        fn password(&self) -> Result<Option<Zeroizing<String>>, String> {
+            if self.hold("password") { Ok(Some(Zeroizing::new("K7QMW-9RTXA-3FHJP-VC4ND".into()))) } else { Err("the keyring is locked".into()) }
+        }
+
+        fn renew(&self) -> Result<Zeroizing<String>, String> {
+            if self.hold("renew") { Ok(Zeroizing::new("JAB8M-8SU7H-HYRCT-4QTXV".into())) } else { Err("the keyring is locked".into()) }
+        }
+
+        fn tell(&self) -> std::io::Result<()> {
+            if self.hold("tell") { rd::tell_new_password(&self.told) } else { Err(std::io::Error::other("the runtime folder is full")) }
+        }
+    }
+
+    /// The panel's link, its worker on [`Held`], and the test's side.
+    struct Panel {
+        link: &'static Link,
+        asked: mpsc::Receiver<&'static str>,
+        answers: mpsc::Sender<bool>,
+        drawn: mpsc::Receiver<()>,
+        settings: PathBuf,
+        told: PathBuf,
+        _dir: tempfile::TempDir,
+    }
+
+    impl Panel {
+        /// The panel opened on a computer whose settings' file holds
+        /// `settings` (None: there is none).
+        fn open(settings: Option<&Settings>) -> Panel {
+            let dir = tempfile::tempdir().unwrap();
+            let (path, told) = (dir.path().join("remote-desktop.json"), dir.path().join("olo-remote-desktop-password"));
+            if let Some(s) = settings {
+                s.save_to(&path).unwrap();
+            }
+            let (at, asked) = mpsc::channel();
+            let (answers, go) = mpsc::channel();
+            let (draw, drawn) = mpsc::channel();
+            let proxy = olo_kit::Proxy::new(move |_| {
+                let _ = draw.send(());
+            });
+            let link = Box::leak(Box::new(Link::start(proxy, Held { settings: path.clone(), told: told.clone(), at, go })));
+            Panel { link, asked, answers, drawn, settings: path, told, _dir: dir }
+        }
+
+        /// The worker has come to `what`, and waits.
+        fn reached(&self, what: &str) {
+            let asked = self.asked.recv_timeout(HANG).unwrap_or_else(|_| panic!("the worker never came to {what}"));
+            assert_eq!(asked, what, "the worker came to {asked}, not to {what}");
+        }
+
+        /// What the worker waits for let through, or failed.
+        fn go(&self, through: bool) {
+            while self.drawn.try_recv().is_ok() {}
+            self.answers.send(through).unwrap();
+        }
+
+        fn answer(&self, what: &str, through: bool) {
+            self.reached(what);
+            self.go(through);
+        }
+
+        /// As [`Panel::answer`], and the panel drawn again once the
+        /// worker has done with it.
+        fn answered(&self, what: &str, through: bool) {
+            self.answer(what, through);
+            self.drawn.recv_timeout(HANG).unwrap_or_else(|_| panic!("the panel wasn't drawn again after {what}"));
+        }
+
+        fn with<T>(&self, f: impl FnOnce(&Shared) -> T) -> T {
+            f(&self.link.shared.lock().unwrap())
+        }
+
+        fn on_disk(&self) -> Settings {
+            Settings::read_from(&self.settings).unwrap()
+        }
+    }
+
+    /// Nothing can be changed before the settings are read, and a change
+    /// after is saved over the person's other choices. A box ticked before
+    /// the first reading came in, or after one that failed, saved the
+    /// defaults (Remote Desktop off, Tailscale alone) over what the file
+    /// held, and a reading that failed showed Remote Desktop as off.
+    #[test]
+    fn nothing_is_changed_before_the_settings_are_read() {
+        let theirs = Settings { enabled: true, networks: Some(vec![Network::Ethernet]), ..Settings::default() };
+        let p = Panel::open(Some(&theirs));
+        // (The window shows before the first reading is in.)
+        p.link.change(|s| s.sound = false);
+        p.answered("read", false);
+        assert_eq!(p.with(|s| status(s, true).0), Light::Waiting, "a reading that failed shows what the service does, not Off from the defaults");
+        p.link.change(|s| s.sound = false);
+        // The file is read again: nothing was saved meanwhile.
+        p.link.read_again();
+        p.answered("read", true);
+        assert!(p.with(|s| s.settings == theirs));
+        p.link.change(|s| s.sound = false);
+        p.answered("save", true);
+        assert_eq!(p.on_disk(), Settings { sound: false, ..theirs });
+    }
+
+    /// A device still connected while nothing listens is using the
+    /// computer. A unit letting go of before sign-in (the box unticked,
+    /// or another account enrolled) waits for its device with its
+    /// listeners closed, and the panel said “Waiting for Ethernet to
+    /// connect” while the device was there.
+    #[test]
+    fn a_device_connected_while_nothing_listens_is_in_use() {
+        let device = rd::Connected { id: 4, name: "sam-macbook".into(), address: "192.168.1.20".into(), network: Network::Ethernet, since: 0, speakers_silent: false, takes_sound: true };
+        let s = Shared {
+            read: true,
+            known: true,
+            settings: Settings { enabled: true, networks: Some(vec![Network::Ethernet]), ..Settings::default() },
+            published: Published { status: Status::Waiting { network: Network::Ethernet }, connected: Some(device), ..Published::default() },
+            ..Shared::default()
+        };
+        let (light, words, ..) = status(&s, true);
+        assert_eq!(light, Light::On);
+        assert!(words.contains("sam-macbook"), "{words}");
+    }
+
+    /// A password on its way is never shown once it couldn't be hidden:
+    /// Remote Desktop turned on, Show pressed, and the save failing put
+    /// back Off, where Hide can't be pressed (it showed, with Hide
+    /// greyed); or the window closed while it was read.
+    #[test]
+    fn a_password_on_its_way_is_dropped_once_it_couldnt_be_hidden() {
+        let p = Panel::open(None);
+        p.answered("read", true);
+        p.link.change(|s| s.enabled = true);
+        p.link.show_or_hide();
+        p.answered("save", false);
+        assert!(p.with(|s| !s.settings.enabled), "the failed save put back what is in force");
+        p.answer("password", true);
+        // (A file changes: the worker is past the Show when it comes to it.)
+        p.link.read_again();
+        p.reached("read");
+        assert!(p.with(|s| s.password.is_none()), "the password was shown with the panel off");
+        p.go(true);
+
+        p.link.change(|s| s.enabled = true);
+        p.answered("save", true);
+        p.link.show_or_hide();
+        p.link.closed();
+        p.answer("password", true);
+        p.link.read_again();
+        p.reached("read");
+        assert!(p.with(|s| s.password.is_none()), "the password was shown after its window closed");
+        p.go(true);
+    }
+
+    /// A new password the service couldn't be told of is said, and Try
+    /// Again tells it without making another. The failure was only
+    /// logged, and the service went on taking the old password.
+    #[test]
+    fn the_service_is_told_of_a_new_password_until_it_hears() {
+        let p = Panel::open(Some(&Settings { enabled: true, ..Settings::default() }));
+        p.answered("read", true);
+        p.link.new_password();
+        p.answer("renew", true);
+        p.answered("tell", false);
+        assert!(p.with(|s| s.untold), "the panel says the service still takes the old password");
+        assert!(!p.told.exists());
+        // (Tells it again, and makes no other password: the worker comes
+        // to "tell", not "renew".)
+        p.link.tell_again();
+        p.answered("tell", true);
+        assert!(p.with(|s| !s.untold));
+        assert!(p.told.exists(), "the service's file is written");
+    }
 
     /// The fingerprint the panel shows is the one the service gives
     /// devices: the SHA-256 of the certificate's DER, as `AA:BB:…`. A

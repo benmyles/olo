@@ -6332,6 +6332,7 @@ This kernel doesn’t offer the kyber I/O scheduler on this computer’s NVMe dr
 This kernel has one way of preempting only: it wasn’t built to be told another.
 This kernel’s build hasn’t been checked yet: Olo’s module stays out until an Olo update checks it.
 This keyboard has no backlight.
+The keyboard’s backlight can’t be changed while a remote device is connected.
 This message had {n} files attached; only its words are filled in.
 This page is from a sign-in that is no longer waited for. Close it, and begin again in Token Manager.
 This page shows a one-time code for {}. Add it to which login?
@@ -12049,11 +12050,12 @@ Switch
 Needs Olo’s login screen on this computer.
 Your home folder is locked until you sign in.
 Play sound on the other device
-Takes effect at the next connection.
+The connected device didn’t ask for sound when it connected.
 Share the clipboard’s text
 Keep this computer awake while Remote Desktop is on
 Every connection also needs your account password, at the lock screen or the login screen.
 A new password could not be made.
+The new password is saved, but Remote Desktop still accepts only the old one.
 Connections before sign-in could not be allowed.
 The change could not be saved.
 {n} failed sign-ins

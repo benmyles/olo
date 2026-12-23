@@ -19082,6 +19082,9 @@ Esta compilación del núcleo aún no se ha comprobado: el módulo de Olo se que
 This keyboard has no backlight.
 Este teclado no tiene retroiluminación.
 
+The keyboard’s backlight can’t be changed while a remote device is connected.
+La retroiluminación del teclado no se puede cambiar mientras haya un dispositivo remoto conectado.
+
 This message had {n} files attached; only its words are filled in.
 one: Este mensaje llevaba {n} archivo adjunto; solo se rellena su texto.
 other: Este mensaje llevaba {n} archivos adjuntos; solo se rellena su texto.
@@ -36488,8 +36491,8 @@ Tu carpeta personal está bloqueada hasta que inicies sesión.
 Play sound on the other device
 Reproducir el sonido en el otro dispositivo
 
-Takes effect at the next connection.
-Se aplica a partir de la próxima conexión.
+The connected device didn’t ask for sound when it connected.
+El dispositivo conectado no pidió sonido al conectarse.
 
 Share the clipboard’s text
 Compartir el texto del portapapeles
@@ -36502,6 +36505,9 @@ Cada conexión también necesita la contraseña de tu cuenta, en la pantalla de 
 
 A new password could not be made.
 No se pudo crear una contraseña nueva.
+
+The new password is saved, but Remote Desktop still accepts only the old one.
+La contraseña nueva está guardada, pero el escritorio remoto sigue aceptando solo la anterior.
 
 Connections before sign-in could not be allowed.
 No se pudieron permitir las conexiones antes de iniciar sesión.

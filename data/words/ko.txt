@@ -19003,6 +19003,9 @@ This kernel’s build hasn’t been checked yet: Olo’s module stays out until 
 This keyboard has no backlight.
 이 키보드에는 백라이트가 없습니다.
 
+The keyboard’s backlight can’t be changed while a remote device is connected.
+원격 기기가 연결되어 있는 동안에는 키보드 백라이트를 변경할 수 없습니다.
+
 This message had {n} files attached; only its words are filled in.
 other: 이 메시지에는 파일 {n}개가 첨부되어 있었습니다. 글자만 채워집니다.
 
@@ -36151,8 +36154,8 @@ Your home folder is locked until you sign in.
 Play sound on the other device
 다른 기기에서 소리 재생
 
-Takes effect at the next connection.
-다음 연결부터 적용됩니다.
+The connected device didn’t ask for sound when it connected.
+연결된 기기가 연결할 때 소리를 요청하지 않았습니다.
 
 Share the clipboard’s text
 클립보드 텍스트 공유
@@ -36165,6 +36168,9 @@ Every connection also needs your account password, at the lock screen or the log
 
 A new password could not be made.
 새 암호를 만들 수 없습니다.
+
+The new password is saved, but Remote Desktop still accepts only the old one.
+새 암호가 저장되었지만 원격 데스크톱은 아직 이전 암호만 받습니다.
 
 Connections before sign-in could not be allowed.
 로그인 전 연결을 허용할 수 없습니다.

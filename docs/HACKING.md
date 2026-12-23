@@ -18791,28 +18791,61 @@ certificate would change the fingerprint every device saved.
   follows the state, Recent Connections, the certificate, who is
   enrolled and `olo-login`'s socket with inotify, all on one worker
   thread, so nothing waits on the disk while it draws (its window waits
-  for the first reading, `hold_first_show`). A change shows at once and
-  is saved on the worker. A reading that comes before it is written
-  leaves it as it is, and one that can't be written says so under the
-  status and puts back what is in force. A save or a new password still
-  on its way keeps the program running after its window closes
-  (`expect_window`). The fingerprint it shows is the one the service
-  publishes, else the SHA-256 of the certificate's DER, as the service
+  for the first reading, `hold_first_show`, and says “Reading…” if it
+  is shown first). Nothing in it can be changed until the settings have
+  been read (`Shared::known`; a missing file is the defaults), since a
+  change before then would save the defaults over the person's
+  choices. Until then the status line says what the service does, and
+  a settings file that can't be read is logged. A change shows at once
+  and is saved on the worker,
+  which writes the settings as the panel shows them when it comes to
+  the save (`Job::Save` carries none), so a change from the enrolment's
+  thread and one from the window reach the disk in the order they were
+  made. A reading that comes before it is written leaves it as it is,
+  and one that can't be written says so under the status and puts back
+  what is in force. A save or a new password still on its way keeps the
+  program running after its window closes (`expect_window`). If the
+  worker can't be started, that is logged and nothing in the panel can
+  be changed. A job the worker can no longer
+  take, or an enrolment whose thread can't be started, is said under
+  its control, and a change is put back. Turned off with a device
+  connected, the box is unticked at once, and the status line and the
+  device's panel follow the service: “In use by …” and Disconnect until
+  the service says the device has gone (it publishes Off while one is
+  still leaving), “Ready. Listening on …” while it still listens. With
+  “Allow connections before sign-in” ticked, while the service says its
+  unit couldn't start or has stopped (`State::before_sign_in_failed`),
+  the box stays ticked with “Connections before sign-in could not be
+  allowed.” under it. `OLO_REMOTE_DESKTOP_DEMO=1` gives a test desktop
+  Olo's login screen and the person enrolled, for pictures of that part.
+  The worker's disk and keyring are behind `Io`, so the tests hold each
+  answer back or have it fail. The fingerprint it shows is the one the
+  service publishes, else the SHA-256 of the certificate's DER, as the service
   gives it. The address is the Tailscale name while Tailscale is
   ticked, else the address of the first network ticked and here.
   “Play sound on the other device” and “Share the clipboard's text” sit
-  under To Connect, and change the session of a device connected now. Recent Connections keeps an address's
+  under To Connect, and change the session of a device connected now.
+  Sound ticked for a device that didn't ask for it (`takes_sound`) says
+  “The connected device didn’t ask for sound when it connected.” While
+  `REMOTE-1` is among the displays, Preferences ▸ Keyboard says “The
+  keyboard’s backlight can’t be changed while a remote device is
+  connected.” where it would say the keyboard has none. Recent Connections keeps an address's
   wrong passwords as one row (“3 failed sign-ins”) until the fifth
   turns that row into the refusal. The panel reads the password from
   the keyring only on its worker thread, to show it or to copy it (as a
   secret, taken off the clipboard after Passwords' time), and forgets it
   when its window closes or Remote Desktop is turned off. A reading for
-  a Show that was hidden since is dropped (`Shared::shows`). On an Agent Screen the service doesn't run,
+  a Show that was hidden since is dropped (`Shared::shows`), as is one
+  that comes when the panel is off again (a save that failed put back
+  Off, where Hide can't be pressed). On an Agent Screen the service doesn't run,
   and nothing in the panel can be used. New Password… makes a new
   password in the keyring (`olo_system::remote_desktop::renew`) and
   touches `$XDG_RUNTIME_DIR/olo-remote-desktop-password`
   (`rd::tell_new_password`), so the service reads its keys again
-  without the settings being written. A device connected keeps its
+  without the settings being written. Where that file can't be written,
+  To Connect says “The new password is saved, but Remote Desktop still
+  accepts only the old one.” with Try Again beside it, which writes the
+  file again and makes no other password. A device connected keeps its
   connection, and the old keys stay if the new ones can't be read.
   While the unit serves, `nla` is written again first, and the keys are
   kept only once it is, so a failed write is tried again.

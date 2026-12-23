@@ -6,9 +6,15 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-23
 
+### Remote Desktop: before sign-in that couldn't start
+
+*08:22* — Remote Desktop's panel while its service for before sign-in can't start. The box stays ticked, with “Connections before sign-in could not be allowed.” under it, until the service answers again or the box is unticked. Under “Play sound on the other device”, the note now says the connected device didn’t ask for sound, at the size of the panel's other notes.
+
+![Remote Desktop: before sign-in that couldn't start](2026-12-23/082200-remote-desktop-before-sign-in-that-couldn-t-star.png)
+
 ### Remote Desktop: the review's fixes
 
-*04:22* — The panel after the review of pull request 226. Sound and clipboard sharing stay changeable while a device is connected, with a note when the sound setting waits for the next connection. One warning names every open network that can reach the sign-in. The address follows the networks ticked in Listen On, and the password shows on one line. The panel reads its files off the UI thread, keeps unsaved changes when the files change, and says when a change could not be saved.
+*04:22* — The panel after the review of pull request 226. Sound and clipboard sharing stay changeable while a device is connected, with a note when the connected device didn’t ask for sound. One warning names every open network that can reach the sign-in. The address follows the networks ticked in Listen On, and the password shows on one line. The panel reads its files off the UI thread, keeps unsaved changes when the files change, and says when a change could not be saved.
 
 ![Remote Desktop: the review's fixes](2026-12-23/042238-remote-desktop-the-review-s-fixes.png)
 

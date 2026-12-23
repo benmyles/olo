@@ -19082,6 +19082,9 @@ Dieser Kernel-Build wurde noch nicht geprüft: Olos Modul bleibt draußen, bis e
 This keyboard has no backlight.
 Diese Tastatur hat keine Hintergrundbeleuchtung.
 
+The keyboard’s backlight can’t be changed while a remote device is connected.
+Die Hintergrundbeleuchtung der Tastatur kann nicht geändert werden, solange ein entferntes Gerät verbunden ist.
+
 This message had {n} files attached; only its words are filled in.
 one: Diese Nachricht hatte {n} angehängte Datei; nur der Text wird eingefügt.
 other: Diese Nachricht hatte {n} angehängte Dateien; nur der Text wird eingefügt.
@@ -36483,8 +36486,8 @@ Ihr Benutzerordner ist gesperrt, bis Sie sich anmelden.
 Play sound on the other device
 Ton auf dem anderen Gerät wiedergeben
 
-Takes effect at the next connection.
-Gilt ab der nächsten Verbindung.
+The connected device didn’t ask for sound when it connected.
+Das verbundene Gerät hat beim Verbinden keinen Ton angefordert.
 
 Share the clipboard’s text
 Text der Zwischenablage teilen
@@ -36497,6 +36500,9 @@ Jede Verbindung braucht außerdem Ihr Kontopasswort, am Sperrbildschirm oder am 
 
 A new password could not be made.
 Es konnte kein neues Passwort erstellt werden.
+
+The new password is saved, but Remote Desktop still accepts only the old one.
+Das neue Passwort ist gespeichert, aber Remotedesktop akzeptiert weiterhin nur das alte.
 
 Connections before sign-in could not be allowed.
 Verbindungen vor der Anmeldung konnten nicht erlaubt werden.

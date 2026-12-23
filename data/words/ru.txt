@@ -19240,6 +19240,9 @@ This kernel’s build hasn’t been checked yet: Olo’s module stays out until 
 This keyboard has no backlight.
 У этой клавиатуры нет подсветки.
 
+The keyboard’s backlight can’t be changed while a remote device is connected.
+Подсветку клавиатуры нельзя изменить, пока подключено удалённое устройство.
+
 This message had {n} files attached; only its words are filled in.
 one: К этому сообщению был прикреплён {n} файл; подставлен только текст.
 few: К этому сообщению было прикреплено {n} файла; подставлен только текст.
@@ -37150,8 +37153,8 @@ Your home folder is locked until you sign in.
 Play sound on the other device
 Воспроизводить звук на другом устройстве
 
-Takes effect at the next connection.
-Вступит в силу при следующем подключении.
+The connected device didn’t ask for sound when it connected.
+Подключённое устройство не запросило звук при подключении.
 
 Share the clipboard’s text
 Общий текст буфера обмена
@@ -37164,6 +37167,9 @@ Every connection also needs your account password, at the lock screen or the log
 
 A new password could not be made.
 Не удалось создать новый пароль.
+
+The new password is saved, but Remote Desktop still accepts only the old one.
+Новый пароль сохранён, но удалённый рабочий стол по-прежнему принимает только старый.
 
 Connections before sign-in could not be allowed.
 Не удалось разрешить подключения до входа в систему.

@@ -1171,7 +1171,7 @@ pub fn render(v: &mut PanelView, cx: &mut Cx<PanelView>) -> Element {
                 (Panel::Appearance, _) => appearance::ui(&mut ui),
                 (Panel::Backgrounds, State::Backgrounds(st)) => workspaces::backgrounds_ui(&mut ui, st),
                 (Panel::Display, State::Display(st)) => display::ui(&mut ui, &outputs, power, &server, st),
-                (Panel::Keyboard, State::Keyboard(st)) => keyboard::ui(&mut ui, power, &server, st),
+                (Panel::Keyboard, State::Keyboard(st)) => keyboard::ui(&mut ui, &outputs, power, &server, st),
                 (Panel::Power, State::Power(st)) => power::ui(&mut ui, power, &server, st),
                 (Panel::ScreenSaver, State::ScreenSaver(st)) => screensaver::ui(&mut ui, &server, st, power.is_some_and(|p| p.policy.on_battery)),
                 (Panel::Sound, State::Sound(st)) => sound::ui(&mut ui, st),

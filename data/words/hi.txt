@@ -19082,6 +19082,9 @@ This kernel’s build hasn’t been checked yet: Olo’s module stays out until 
 This keyboard has no backlight.
 इस कीबोर्ड में बैकलाइट नहीं है।
 
+The keyboard’s backlight can’t be changed while a remote device is connected.
+जब तक कोई रिमोट डिवाइस कनेक्ट है, कीबोर्ड की बैकलाइट नहीं बदली जा सकती।
+
 This message had {n} files attached; only its words are filled in.
 one: इस संदेश के साथ {n} फ़ाइल जुड़ी थी; केवल इसके शब्द भरे गए हैं।
 other: इस संदेश के साथ {n} फ़ाइलें जुड़ी थीं; केवल इसके शब्द भरे गए हैं।
@@ -36486,8 +36489,8 @@ Your home folder is locked until you sign in.
 Play sound on the other device
 दूसरे डिवाइस पर आवाज़ चलाएँ
 
-Takes effect at the next connection.
-अगले कनेक्शन से लागू होगा।
+The connected device didn’t ask for sound when it connected.
+कनेक्ट किए गए डिवाइस ने कनेक्ट होते समय आवाज़ नहीं माँगी।
 
 Share the clipboard’s text
 क्लिपबोर्ड का टेक्स्ट साझा करें
@@ -36500,6 +36503,9 @@ Every connection also needs your account password, at the lock screen or the log
 
 A new password could not be made.
 नया पासवर्ड नहीं बनाया जा सका।
+
+The new password is saved, but Remote Desktop still accepts only the old one.
+नया पासवर्ड सहेजा गया है, लेकिन रिमोट डेस्कटॉप अब भी केवल पुराना पासवर्ड स्वीकार करता है।
 
 Connections before sign-in could not be allowed.
 साइन इन से पहले कनेक्शन की अनुमति नहीं दी जा सकी।

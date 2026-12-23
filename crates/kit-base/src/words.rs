@@ -803,14 +803,17 @@ fn fill_in(pattern: &str, parts: &[&dyn Display]) -> String {
     let mut rest = pattern;
     // A part that ends with a full stop (Spanish's “3:38 a. m.”) takes
     // the place of one the sentence ends with after it: “desde las {}.”
-    // had “a. m..”. An ellipsis after it stays whole.
+    // had “a. m..”. Only a sentence's stop: one the pattern ends with, or
+    // that a space or a closing quote or bracket follows. A name's dot
+    // (“{}.pacnew”) and an ellipsis after it stay whole.
     let mut after_part = false;
-    let literal = |out: &mut String, text: &str, after_part: bool| {
-        let doubled = after_part && out.ends_with('.') && text.starts_with('.') && !text.starts_with("..");
+    let literal = |out: &mut String, text: &str, after_part: bool, last: bool| {
+        let ends_sentence = |rest: &str| rest.chars().next().map_or(last, |c| c.is_whitespace() || "\"'”’“‘»」』)".contains(c));
+        let doubled = after_part && out.ends_with('.') && text.strip_prefix('.').is_some_and(ends_sentence);
         out.push_str(if doubled { &text[1..] } else { text });
     };
     while let Some(at) = rest.find(['{', '}']) {
-        literal(&mut out, &rest[..at], std::mem::take(&mut after_part));
+        literal(&mut out, &rest[..at], std::mem::take(&mut after_part), false);
         let tail = &rest[at..];
         if tail.starts_with("{{") || tail.starts_with("}}") {
             out.push_str(&tail[..1]);
@@ -837,7 +840,7 @@ fn fill_in(pattern: &str, parts: &[&dyn Display]) -> String {
             rest = &tail[1..];
         }
     }
-    literal(&mut out, rest, after_part);
+    literal(&mut out, rest, after_part, true);
     out
 }
 
@@ -1192,10 +1195,16 @@ mod tests {
         assert_eq!(fill("{}%", &[&50]), "50%");
         assert_eq!(fill("", &[]), "");
         // A part ending with a full stop ends the sentence too (a time in
-        // Spanish), and an ellipsis after one, or a stop of the pattern's
-        // own, stays.
+        // Spanish), where the sentence ends after it: at its end, before
+        // a space, a closing quote or a bracket. An ellipsis after one, a
+        // name's dot after one, and a stop of the pattern's own stay.
         assert_eq!(fill("En uso por {} desde las {}.", &[&"sam", &"3:38 a. m."]), "En uso por sam desde las 3:38 a. m.");
         assert_eq!(fill("Desde las {}, desde {}.", &[&"3:38 a. m.", &"100.88.7.21"]), "Desde las 3:38 a. m., desde 100.88.7.21.");
+        assert_eq!(fill("Hasta las {}. Luego {}.", &[&"3:38 p. m.", &"nada"]), "Hasta las 3:38 p. m. Luego nada.");
+        assert_eq!(fill("„Bis {}.“", &[&"15 Uhr."]), "„Bis 15 Uhr.“");
+        assert_eq!(fill("(Ended at {}.)", &[&"3:38 a. m."]), "(Ended at 3:38 a. m.)");
+        assert_eq!(fill("{} is kept beside it, as {}.pacnew.", &[&"/etc/hosts", &"/etc/hosts."]), "/etc/hosts is kept beside it, as /etc/hosts..pacnew.");
+        assert_eq!(fill("{}.{}", &[&"a.", &"b"]), "a..b");
         assert_eq!(fill("{}...", &[&"Saving."]), "Saving....");
         assert_eq!(fill("Done.{}.", &[&"x"]), "Done.x.");
     }

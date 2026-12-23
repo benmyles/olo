@@ -19082,6 +19082,9 @@ Deze kernelbuild is nog niet gecontroleerd: Olo’s module blijft erbuiten tot e
 This keyboard has no backlight.
 Dit toetsenbord heeft geen achtergrondverlichting.
 
+The keyboard’s backlight can’t be changed while a remote device is connected.
+De achtergrondverlichting van het toetsenbord kan niet worden gewijzigd zolang er een extern apparaat verbonden is.
+
 This message had {n} files attached; only its words are filled in.
 one: Dit bericht had {n} bijgevoegd bestand; alleen de tekst wordt ingevuld.
 other: Dit bericht had {n} bijgevoegde bestanden; alleen de tekst wordt ingevuld.
@@ -36483,8 +36486,8 @@ Uw thuismap is vergrendeld totdat u zich aanmeldt.
 Play sound on the other device
 Geluid afspelen op het andere apparaat
 
-Takes effect at the next connection.
-Geldt vanaf de volgende verbinding.
+The connected device didn’t ask for sound when it connected.
+Het verbonden apparaat heeft bij het verbinden geen geluid gevraagd.
 
 Share the clipboard’s text
 Tekst van het klembord delen
@@ -36497,6 +36500,9 @@ Elke verbinding vraagt ook uw accountwachtwoord, op het vergrendelscherm of het 
 
 A new password could not be made.
 Er kon geen nieuw wachtwoord worden gemaakt.
+
+The new password is saved, but Remote Desktop still accepts only the old one.
+Het nieuwe wachtwoord is bewaard, maar extern bureaublad accepteert nog alleen het oude.
 
 Connections before sign-in could not be allowed.
 Verbindingen vóór het aanmelden konden niet worden toegestaan.
