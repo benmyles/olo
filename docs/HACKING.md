@@ -18474,9 +18474,11 @@ Entering (`remote_enter`), in this order:
    and tablet stop reaching programs (`remote_console_event`, first in
    `process_input_event`; the input thread's pointer plane is cleared).
    What is held down at the computer is let go (`remote_take_console`):
-   its keys, its mouse buttons (the window under them gets the release)
-   and the power button's hold, whose release would otherwise never
-   come.
+   its keys, by the seat and by the keymap (`release_every_key`, or the
+   device's first press of one was taken for a repeat and dropped, and a
+   ⌘ held at the computer made the device's keys chords), its mouse
+   buttons (the window under them gets the release) and the power
+   button's hold, whose releases would otherwise never come.
 3. `REMOTE-1` is added at the device's size and scale
    (`Size::fitted`: at least 1280 × 800 points, at most 3840 × 2160
    pixels, the scale in quarters from 1 to 2; the shape is first kept
@@ -18498,10 +18500,12 @@ crashes leaves the computer locked.
 While a device is connected:
 
 - The computer's displays stay dark. Remote input is synthetic input
-  and wakes nothing (`darkens` in power.rs); a backlight it would have
-  lit is lit at the first input after the device leaves
-  (`Power::unlit`). Keys the device typed as characters (`keysym`) are
-  let go when it leaves, with the Shift they added. A key pressed at the
+  and lights nothing (`holds` in `power_activity`), not even under the
+  curtain; a backlight it would have lit is lit at the first input after
+  the device leaves (`Power::unlit`). Keys the device typed as
+  characters (`keysym_input`) are let go when it leaves, with the Shift
+  they added, each as the key it went down as: resolved again after the
+  layout changed (US to German), `y` let go of Z. A key pressed at the
   computer shows the curtain for a minute: black, the slate monitor,
   who is connected and since when, and “Press Return to disconnect it
   and lock this computer.” Return (or the keypad's Enter) ends the
@@ -18509,8 +18513,9 @@ While a device is connected:
   the release of a key let go after the session ended (Return's). On a
   built-in display that slept for idleness, its backlight at 0, the
   curtain is lit at the kept brightness as it goes up and put out again
-  as it goes (`curtain_backlight`); the displays' sleep doesn't put it
-  out while it shows.
+  as it goes (`curtain_backlight`), also once the device's input has
+  woken the displays for the session without lighting them (`unlit`);
+  the displays' sleep doesn't put it out while it shows.
 - The keys for the computer's own hardware do nothing
   (`keys::THE_COMPUTERS` in power.rs, checked first in `media_key`):
   brightness, the keyboard's light, airplane mode, sleep and the camera
@@ -18556,7 +18561,12 @@ While a device is connected:
   session's first app_server, so an app_server that crashes before the
   device enters still comes back held; app_server drops
   `OLO_REMOTE_HELD` before any thread starts, so one started again comes
-  back locked.
+  back locked. Both write the marker whole beside it and rename it into
+  place (`olo_xdg::replace_file`): written in place, a write cut short
+  left an empty marker, which reads as none. Where `olo-session` can't
+  write it, it writes it before the next app_server instead; where
+  app_server can't, the signed-in session it holds is locked, and the
+  device signs in at the lock screen.
 
 At the login screen (`olo-session --greeter`) app_server listens on
 the socket `olo-login` gave it instead (`OLO_REMOTE_DESKTOP_FD`, taken
@@ -18572,7 +18582,10 @@ has no lock to enter at: app_server says `locked` and writes no marker.
 
 The tests: `remote_desktop_tests.rs` drives the order through a socket
 pair on the test rig (windows moved and given back, the session locked,
-the computer's keys, a restart and a remote sign-in), and
+the computer's keys, a key held at the computer and one held across a
+change of layout, a restart and a remote sign-in, also one whose hold
+can't be noted), olo-session's `tests/remote.rs` checks that a hold it
+couldn't note is noted before the next app_server starts, and
 `tests/remote_desktop.rs` connects to a headless app_server's real
 socket, as a stranger and as the trusted program, and, as the login
 screen's (`OLO_GREETER`, with a listener the test hands down), checks

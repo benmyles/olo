@@ -1062,8 +1062,10 @@ impl<B: Backend> AnvilState<B> {
         // displays, nor its keyboard's light: `remote_desktop`. What it
         // would have lit is lit at the first input once they are back,
         // which the device's leaving makes: the panel stayed dim and the
-        // keyboard dark after it.)
-        let dark = self.remote_desktop.darkens();
+        // keyboard dark after it. The curtain lights the panel itself
+        // while it shows, `curtain_backlight`: input of the device's
+        // under it lit the keyboard's light too.)
+        let dark = self.remote_desktop.holds();
         let p = &mut self.power;
         p.last_activity = Instant::now();
         let relight = !dark && std::mem::take(&mut p.unlit);
@@ -1136,10 +1138,13 @@ impl<B: Backend> AnvilState<B> {
     /// displays have slept for idleness, their backlight is at 0 and a
     /// key at the computer showed the curtain unlit: it is lit at the
     /// kept brightness while the curtain shows, and back at 0 as it goes.
-    /// (Awake, the backlight was never put out.)
+    /// The device's input since they slept wakes them for the session
+    /// but leaves the backlight as it was (`unlit`), so that counts too:
+    /// the curtain stayed dark after it. (Awake and never dimmed, the
+    /// backlight was never put out.)
     pub(crate) fn curtain_backlight(&self, up: bool) {
         let p = &self.power;
-        if !p.display_asleep {
+        if !p.display_asleep && !p.unlit {
             return;
         }
         match (up, p.brightness) {
@@ -2804,6 +2809,61 @@ mod tests {
 
             rig.state.remote_ask(olo_protocol::remote_desktop::Ask::Leave);
             assert_eq!(backlight_writes(&rx), [lit], "the device gone, the displays wake lit");
+        });
+    }
+
+    /// The device's input once the displays have slept wakes them for the
+    /// session and leaves their backlight at 0; the curtain a key at the
+    /// computer shows after it is lit all the same. It stayed dark: the
+    /// displays counted as awake, so the curtain left the backlight as it
+    /// was. The device's input under the curtain lights none of the
+    /// computer's own lights either (it lit the keyboard's).
+    #[cfg(feature = "udev")]
+    #[test]
+    fn the_curtain_is_lit_after_the_devices_input_woke_the_sleeping_displays() {
+        use crate::test_panels::{Rig, isolated};
+        use olo_protocol::remote_desktop::{Ask, Input};
+        isolated("power::tests::the_curtain_is_lit_after_the_devices_input_woke_the_sleeping_displays", || {
+            let mut rig = Rig::start();
+            let _locker = rig.locker();
+            let (root, rx, _service) = remote_session_with_a_backlight(&mut rig, 0.5);
+            let lit = olo_system::backlight::to_raw(0.5, 1000);
+            let leds = root.path().join("leds");
+            std::fs::create_dir_all(leds.join("asus::kbd_backlight")).unwrap();
+            std::fs::write(leds.join("asus::kbd_backlight/max_brightness"), "3").unwrap();
+            rig.state.power.keyboard = Backlights::read_from(&leds, root.path()).internal().cloned();
+            rig.state.power.keyboard_level = Some(0.5);
+            rig.state.settings.power.display_off_minutes = 1;
+            rig.state.settings.power.battery_display_off_minutes = None;
+            rig.state.settings.power.lock_on_display_off = false;
+            let lights = |rx: &Receiver<Job>| {
+                rx.try_iter()
+                    .filter_map(|job| match job {
+                        Job::Brightness(_, raw) => Some(format!("backlight {raw}")),
+                        Job::KeyboardBacklight(_) => Some("keyboard light".into()),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>()
+            };
+            rig.state.power.last_activity = Instant::now() - Duration::from_secs(120);
+            rig.state.power_tick();
+            assert!(rig.state.power.display_asleep);
+            rx.try_iter().for_each(drop);
+
+            let moved = |x: f64| Ask::Input { events: vec![Input::Pointer { x, y: 300.0 }] };
+            rig.state.remote_ask(moved(100.0));
+            assert!(!rig.state.power.display_asleep, "the session counts it as use");
+            assert_eq!(lights(&rx), [""; 0], "the device lights none of the computer's own");
+
+            assert!(rig.state.remote_console_input(Some((30, true)), false));
+            assert_eq!(lights(&rx), [format!("backlight {lit}")], "the curtain is lit");
+            rig.state.remote_ask(moved(200.0));
+            assert_eq!(lights(&rx), [""; 0], "nor under the curtain");
+            rig.state.test_curtain_time_up();
+            assert_eq!(lights(&rx), ["backlight 0"], "the curtain gone, the backlight is out again");
+
+            rig.state.remote_ask(Ask::Leave);
+            assert_eq!(lights(&rx), [format!("backlight {lit}"), "keyboard light".into()], "the device gone, the computer's lights back");
         });
     }
 

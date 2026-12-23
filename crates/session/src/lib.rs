@@ -453,6 +453,10 @@ struct Resume {
     /// The login screen's listening socket for Remote Desktop.
     #[serde(default)]
     remote_fd: Option<RawFd>,
+    /// A remote login's hold not yet noted for a restart
+    /// (`Session::remote_note_owed`).
+    #[serde(default)]
+    remote_note_owed: bool,
     #[serde(default)]
     proxy: Option<Proxy>,
     /// Then nudge the programs whose files were replaced (see `bridge`).
@@ -573,6 +577,9 @@ struct Session {
     /// Its first app_server starts dark and held for a device that
     /// signed in at the login screen.
     remote_held: bool,
+    /// That hold still to be noted for a restart: the note couldn't be
+    /// written before the first app_server started (`start_server`).
+    remote_note_owed: bool,
 }
 
 const RESUME_ENV: &str = "OLO_SESSION_RESUME";
@@ -701,6 +708,7 @@ impl Session {
             control: None,
             remote_listen,
             remote_held: remote.held && !greeter,
+            remote_note_owed: false,
         };
         s.own_files();
         s.control = services::Control::bind(&olo_protocol::services::socket_path(&runtime_dir(), &s.display));
@@ -865,6 +873,7 @@ impl Session {
             control,
             remote_listen: r.remote_fd.filter(|_| greeter).inspect(|fd| set_cloexec(*fd, true)),
             remote_held: false,
+            remote_note_owed: r.remote_note_owed,
         };
         s.own_files();
         // (A session from before the mark says so from this upgrade on:
@@ -1007,13 +1016,25 @@ impl Session {
         // session for its next start (`remote_desktop::restart_marker`).
         // One that ends before it is up is followed by one that finds the
         // note and comes back locked, dark and held, never by the desktop
-        // on the computer's own displays.
+        // on the computer's own displays. A note that can't be written is
+        // written before the next app_server instead: that one is told
+        // nothing of the hold, and without the note it started unlocked
+        // on the computer's own displays. (Should the first have written
+        // its own and let the device go meanwhile, the next waits for a
+        // device that has gone, locked and dark for a minute at most: the
+        // safe way round.)
         if std::mem::take(&mut self.remote_held) {
-            let marker = olo_protocol::remote_desktop::restart_marker(&runtime_dir(), &self.display);
-            if let Err(e) = std::fs::write(&marker, std::process::id().to_string()) {
-                log(format!("Remote Desktop's hold can't be noted for a restart ({}): {e}", marker.display()));
-            }
+            self.remote_note_owed = true;
             env.push((olo_protocol::remote_desktop::HELD_ENV, "1".into()));
+        }
+        if self.remote_note_owed {
+            let marker = olo_protocol::remote_desktop::restart_marker(&runtime_dir(), &self.display);
+            // (Written whole beside it, then put in its place: truncated
+            // in place, a note read as none.)
+            match olo_xdg::replace_file(&marker, std::process::id().to_string().as_bytes()) {
+                Ok(()) => self.remote_note_owed = false,
+                Err(e) => log(format!("Remote Desktop's hold can't be noted for a restart ({}): {e}", marker.display())),
+            }
         }
         // The first app_server of a session starting shows Olo's start-up
         // screen; one restarted, the upgrade's veil.
@@ -1802,6 +1823,7 @@ impl Session {
             nudge,
             greeter: self.greeter,
             remote_fd: self.remote_listen,
+            remote_note_owed: self.remote_note_owed,
         };
         let Ok(state) = serde_json::to_string(&resume) else { return };
         for &fd in &fds {
@@ -2744,6 +2766,7 @@ mod service_restart_tests {
             control: Some(services::Control::new(path("services"), socket("services"))),
             remote_listen: None,
             remote_held: false,
+            remote_note_owed: false,
         }
     }
 

@@ -69,9 +69,10 @@ pub struct Remote {
     grants: Vec<Grant>,
     live: Vec<Live>,
     next: u64,
-    /// Keys pressed by keysym with Shift added (`keysym`): Shift goes up
-    /// with them.
-    shifted: Vec<u32>,
+    /// Keysyms held down as keys (`keysym_input`): each with the key it
+    /// was pressed as, and whether Shift was added for it, which goes up
+    /// with it.
+    keysyms: Vec<(u32, u32, bool)>,
 }
 
 impl std::fmt::Debug for Remote {
@@ -311,7 +312,7 @@ impl<B: Backend> AnvilState<B> {
     /// The last connection went: keys it left down go up (a program that
     /// died mid-shortcut mustn't leave ⌘ held).
     fn remote_release_keys(&mut self) {
-        self.remote.shifted.clear();
+        self.remote.keysyms.clear();
         self.release_all_keys();
     }
 
@@ -364,33 +365,39 @@ impl<B: Backend> AnvilState<B> {
     }
 
     /// `SyntheticEvent::Keysym`: the key that types it, with Shift if it
-    /// takes it (and Shift isn't down already); typed if no key does.
+    /// takes it (and Shift isn't down already); typed if no key does. A
+    /// release lets go of the key the press went down as: resolved again,
+    /// after the layout changed between the two (US to German), it let go
+    /// of another key and left the first down.
     pub fn keysym_input(&mut self, keysym: u32, pressed: bool) {
         const SHIFT: u32 = 42;
-        match self.key_for_keysym(keysym) {
-            Some((code, shift)) => {
-                if pressed {
-                    let held = self.seat.get_keyboard().is_some_and(|k| k.modifier_state().shift);
-                    if shift && !held {
-                        self.synthetic_input(S::Key { key: SHIFT, pressed: true });
-                        self.remote.shifted.push(keysym);
-                    }
-                    self.synthetic_input(S::Key { key: code, pressed: true });
-                } else {
-                    self.synthetic_input(S::Key { key: code, pressed: false });
-                    if let Some(i) = self.remote.shifted.iter().position(|&k| k == keysym) {
-                        self.remote.shifted.remove(i);
-                        self.synthetic_input(S::Key { key: SHIFT, pressed: false });
-                    }
+        if !pressed {
+            if let Some(i) = self.remote.keysyms.iter().rposition(|&(k, ..)| k == keysym) {
+                let (_, code, shifted) = self.remote.keysyms.remove(i);
+                self.synthetic_input(S::Key { key: code, pressed: false });
+                if shifted {
+                    self.synthetic_input(S::Key { key: SHIFT, pressed: false });
                 }
             }
-            // (On a keymap of its own, as text is typed: any keysym.)
-            None if pressed => {
+            return;
+        }
+        match self.key_for_keysym(keysym) {
+            Some((code, shift)) => {
+                let held = self.seat.get_keyboard().is_some_and(|k| k.modifier_state().shift);
+                let shifted = shift && !held;
+                if shifted {
+                    self.synthetic_input(S::Key { key: SHIFT, pressed: true });
+                }
+                self.remote.keysyms.push((keysym, code, shifted));
+                self.synthetic_input(S::Key { key: code, pressed: true });
+            }
+            // (On a keymap of its own, as text is typed: any keysym. It
+            // goes up as it is typed.)
+            None => {
                 if let Some(keyboard) = self.seat.get_keyboard() {
                     keyboard.inject_text_keysyms(self, &[smithay::input::keyboard::xkb::Keysym::new(keysym)]);
                 }
             }
-            None => {}
         }
     }
 }

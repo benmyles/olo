@@ -601,17 +601,22 @@ impl<B: Backend + 'static> AnvilState<B> {
     /// Dark and held, waiting for the service (`HOLD_GUARD` at most):
     /// locked, unless the device has just signed in to this session.
     fn remote_hold(&mut self) {
+        // (Usually there already: the marker this start found, or the one
+        // `olo-session` wrote before it started this app_server.) Where it
+        // can't be written, a session the device has just signed in to is
+        // locked as well: an app_server that ended then would come back
+        // with no marker and nothing locked, the desktop on the computer's
+        // own displays. The device signs in at the lock screen instead.
+        if let Err(e) = self.remote_write_marker() {
+            warn!("remote desktop: the restart marker can't be written: {e}");
+            self.remote_desktop.enter_unlocked = false;
+        }
         if !self.remote_desktop.enter_unlocked {
             self.remote_lock();
         }
         self.remote_desktop.phase = Phase::Held;
         self.remote_take_console();
         self.backend_data.set_displays_on(false);
-        // (Usually there already: the marker this start found, or the one
-        // `olo-session` wrote before it started this app_server.)
-        if let Err(e) = self.remote_write_marker() {
-            warn!("remote desktop: the restart marker can't be written: {e}");
-        }
         let token = self.handle.insert_source(Timer::from_duration(HOLD_GUARD), |_, _, state| {
             state.remote_desktop.hold = None;
             if state.remote_desktop.phase == Phase::Held {
@@ -829,9 +834,9 @@ impl<B: Backend + 'static> AnvilState<B> {
     /// unplugged. Their releases are swallowed (`remote_console_event`):
     /// a mouse button left down kept the device's clicks from reaching any
     /// window, and the power button's hold went on to shut the computer
-    /// down.
+    /// down. The keymap lets go of the keys too (`release_every_key`).
     fn remote_take_console(&mut self) {
-        self.release_all_keys();
+        self.release_every_key();
         self.buttons_gone(None);
         self.power_button_forget();
     }
@@ -916,14 +921,17 @@ impl<B: Backend + 'static> AnvilState<B> {
     /// The marker an app_server that restarts finds (`remote_desktop_start`).
     /// None to write at the login screen, whose app_server restarted has
     /// no device to wait for (its connection went with it), nor for an
-    /// app_server that `olo-session` didn't start.
+    /// app_server that `olo-session` didn't start. Written whole beside
+    /// it, then put in its place: a write that fails, or an app_server
+    /// that ends during one, leaves the marker that was there (truncated
+    /// in place, it read as no marker).
     fn remote_write_marker(&self) -> std::io::Result<()> {
         if crate::desktop::greeter_session() {
             return Ok(());
         }
         let session = session_id();
         match marker().filter(|_| !session.is_empty()) {
-            Some(p) => std::fs::write(p, session),
+            Some(p) => olo_xdg::replace_file(&p, session.as_bytes()),
             None => Ok(()),
         }
     }

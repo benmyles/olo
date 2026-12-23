@@ -329,3 +329,75 @@ fn a_session_signed_in_to_remotely_waits_dark_for_its_device() {
         },
     );
 }
+
+// A session signed in to remotely whose restart marker can't be written
+// (a folder has its name) waits for its device locked. An app_server that
+// ended before the device came would have come back with no marker and
+// nothing locked: the desktop on the computer's own displays.
+#[test]
+fn a_session_signed_in_to_remotely_that_cant_note_its_hold_waits_locked() {
+    isolated_with_env(
+        "input_handler::touch_input_tests::remote_desktop_tests::a_session_signed_in_to_remotely_that_cant_note_its_hold_waits_locked",
+        &[("OLO_SESSION_PID", "4242"), ("WAYLAND_DISPLAY", "wayland-remote")],
+        || {
+            let mut rig = Rig::start();
+            let _locker = rig.locker();
+            let marker = olo_protocol::remote_desktop::restart_marker(std::path::Path::new(&std::env::var_os("XDG_RUNTIME_DIR").unwrap()), "wayland-remote");
+            std::fs::create_dir(&marker).unwrap();
+            crate::remote_desktop::start_held();
+            rig.state.remote_desktop_start();
+            assert!(rig.state.lock.locked(), "the device signs in at the lock screen");
+            assert!(rig.state.remote_desktop.holds());
+            assert_eq!(rig.state.backend_data.displays, [false]);
+        },
+    );
+}
+
+// A key held down at the computer as a device connects is let go of by
+// the keymap too, its release never coming: the device's own press of it
+// was taken for a repeat of the computer's and reached no program.
+#[test]
+fn a_key_held_at_the_computer_as_a_device_connects_is_the_devices_to_press() {
+    isolated("input_handler::touch_input_tests::remote_desktop_tests::a_key_held_at_the_computer_as_a_device_connects_is_the_devices_to_press", || {
+        const KEY_LEFTCTRL: u32 = 29;
+        let mut rig = Rig::start();
+        let _locker = rig.locker();
+        let mut service = service(&mut rig);
+        let _ = rig.state.physical_key(KEY_LEFTCTRL, true, smithay::backend::input::InputTime::now());
+        let keyboard = rig.state.seat.get_keyboard().unwrap();
+        assert_eq!(keyboard.pressed_keys().len(), 1, "Ctrl down at the computer");
+
+        enter(&mut rig);
+        rig.state.unlock();
+        said(&mut service);
+        assert!(keyboard.pressed_keys().is_empty(), "let go of as the device came");
+        rig.state.remote_ask(Ask::Input { events: vec![Input::Key { key: KEY_LEFTCTRL, pressed: true }] });
+        assert_eq!(keyboard.pressed_keys().len(), 1, "the device's Ctrl reaches the session");
+        rig.state.remote_ask(Ask::Leave);
+        assert!(keyboard.pressed_keys().is_empty());
+    });
+}
+
+// A key the device holds by its keysym is let go of as the key it went
+// down as, whatever the layout became meanwhile. Resolved again after a
+// switch from US to German, `y` let go of Z, and Y stayed down for the
+// computer and the next device.
+#[test]
+fn a_keysym_held_across_a_layout_change_is_let_go_of() {
+    isolated("input_handler::touch_input_tests::remote_desktop_tests::a_keysym_held_across_a_layout_change_is_let_go_of", || {
+        let mut rig = Rig::start();
+        let _locker = rig.locker();
+        let mut service = service(&mut rig);
+        enter(&mut rig);
+        rig.state.unlock();
+        said(&mut service);
+        rig.state.remote_ask(Ask::Input { events: vec![Input::Keysym { keysym: 'y'.into(), pressed: true }] });
+        let keyboard = rig.state.seat.get_keyboard().unwrap();
+        assert_eq!(keyboard.pressed_keys().len(), 1, "y down");
+
+        rig.state.settings.keyboard.layout = "de".into();
+        rig.state.apply_input_settings();
+        rig.state.remote_ask(Ask::Leave);
+        assert!(keyboard.pressed_keys().is_empty(), "the key y went down as let go of");
+    });
+}
