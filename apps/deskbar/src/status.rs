@@ -541,6 +541,10 @@ pub fn spawn(send: impl Fn(Status) + Send + 'static) {
     let doctor = olo_protocol::doctor::DoctorFound::path();
     let remote = olo_protocol::remote_desktop::State::path();
     let services = olo_xdg::session::real_display().is_some();
+    // (Remote Desktop's device uses the person's own session: an Agent
+    // Screen's Deskbar, which shares its runtime folder, neither shows it
+    // nor offers to disconnect it.)
+    let here = olo_xdg::session::real();
     let (backup_state, backup_settings) = (olo_protocol::diskbackup::State::path(), olo_protocol::diskbackup::Settings::path());
     let display = olo_protocol::recording::this_display();
     let recording = olo_protocol::recording::path_for(&display);
@@ -560,7 +564,7 @@ pub fn spawn(send: impl Fn(Status) + Send + 'static) {
             let screens_changed = screen_inventory_changed(&screens, changed);
             let (state, n, up) = ((all || changed.contains(&notes)).then(NotificationState::load), (all || screens_changed).then(agent_screens), (all || changed.contains(&upgrades)).then(upgrade));
             let shares = (all || changed.contains(&sharing)).then(|| olo_protocol::SharingState::load().shares);
-            let remote_device = (all || changed.contains(&remote)).then(|| olo_protocol::remote_desktop::State::load().connected.filter(|_| services));
+            let remote_device = (all || changed.contains(&remote)).then(|| olo_protocol::remote_desktop::State::load().connected.filter(|_| here));
             let airpods = (all || changed.contains(&pods)).then(|| olo_protocol::airpods::AirPodsState::load().connected().cloned());
             let the_phone = (all || changed.contains(&phone)).then(|| Some(olo_protocol::phone::PhoneState::load()).filter(phone_shown));
             let voice_settings = (all || changed.contains(&voice)).then(olo_protocol::voice::Settings::load);
@@ -632,7 +636,7 @@ pub fn spawn(send: impl Fn(Status) + Send + 'static) {
     // always: a screen is started at any time, by any agent, and the first
     // makes it (no setting says one will).
     let mut followed = vec![notes, screens, upgrades, sharing, perf, voice, recording, backup_settings.clone(), airplay, paired];
-    followed.extend(followed_service_paths([(supervising, installed), (pods, true), (phone, true), (doctor, true), (remote, services)], services));
+    followed.extend(followed_service_paths([(supervising, installed), (pods, true), (phone, true), (doctor, true), (remote, here)], services));
     let backup_following = Arc::new(Mutex::new(backup_shown_by(&olo_protocol::diskbackup::Settings::load())));
     let backup_followed = *backup_following.lock().unwrap_or_else(|e| e.into_inner());
     followed.extend(backup_followed.then_some(backup_state));

@@ -36067,6 +36067,9 @@ Can’t listen
 The Remote Desktop password could not be read.
 원격 데스크톱 암호를 읽을 수 없습니다.
 
+The Remote Desktop certificate could not be read.
+원격 데스크톱 인증서를 읽을 수 없습니다.
+
 Tick a network under Listen On. Nothing is listening.
 ‘수신 대기 네트워크’에서 네트워크를 선택하세요. 수신 대기 중인 것이 없습니다.
 
@@ -36148,6 +36151,9 @@ Your home folder is locked until you sign in.
 Play sound on the other device
 다른 기기에서 소리 재생
 
+Takes effect at the next connection.
+다음 연결부터 적용됩니다.
+
 Share the clipboard’s text
 클립보드 텍스트 공유
 
@@ -36162,6 +36168,9 @@ A new password could not be made.
 
 Connections before sign-in could not be allowed.
 로그인 전 연결을 허용할 수 없습니다.
+
+The change could not be saved.
+변경 사항을 저장할 수 없습니다.
 
 {n} failed sign-ins
 other: 로그인 실패 {n}회
@@ -36217,8 +36226,8 @@ other: 잠근 후 원격 세션 {n}개
 {}.
 {}.
 
-From {} at {}. It is refused for 10 minutes.
-{}에서 {}에. 10분 동안 거부됩니다.
+{}, from {}. It was refused for 10 minutes.
+{}, {}에서. 10분 동안 거부되었습니다.
 
 {} was connected from {} to {}
 {}이(가) {}부터 {}까지 연결되었습니다

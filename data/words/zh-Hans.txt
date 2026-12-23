@@ -36067,6 +36067,9 @@ Can’t listen
 The Remote Desktop password could not be read.
 无法读取远程桌面密码。
 
+The Remote Desktop certificate could not be read.
+无法读取远程桌面证书。
+
 Tick a network under Listen On. Nothing is listening.
 请在“监听网络”下勾选一个网络。没有任何监听。
 
@@ -36148,6 +36151,9 @@ Your home folder is locked until you sign in.
 Play sound on the other device
 在另一台设备上播放声音
 
+Takes effect at the next connection.
+下次连接时生效。
+
 Share the clipboard’s text
 共享剪贴板文本
 
@@ -36162,6 +36168,9 @@ A new password could not be made.
 
 Connections before sign-in could not be allowed.
 无法允许登录前连接。
+
+The change could not be saved.
+无法保存更改。
 
 {n} failed sign-ins
 other: {n} 次登录失败
@@ -36217,8 +36226,8 @@ other: 锁定后有 {n} 次远程会话
 {}.
 {}。
 
-From {} at {}. It is refused for 10 minutes.
-来自 {}，时间 {}。该地址将被拒绝 10 分钟。
+{}, from {}. It was refused for 10 minutes.
+{}，来自 {}。该地址已被拒绝 10 分钟。
 
 {} was connected from {} to {}
 {} 曾于 {} 至 {} 连接

@@ -328,7 +328,7 @@ Also included: **To-Do**, **Phone** (iPhone and Android over Bluetooth), **Teleg
   <sub><b><a href="https://olo-desktop.com/assets/manual.html">Open the User’s Guide to Olo →</a></b> · Plain Markdown edition for coding agents: <a href="website/assets/manual.md">website/assets/manual.md</a></sub>
 </p>
 
-The interactive [User’s Guide to Olo](https://olo-desktop.com/assets/manual.html) covers keyboard shortcuts, tiling layouts, Deskbar meters, Agent Armada workflows, every native app, and all 30 Preferences panels.
+The interactive [User’s Guide to Olo](https://olo-desktop.com/assets/manual.html) covers keyboard shortcuts, tiling layouts, Deskbar meters, Agent Armada workflows, every native app, and all 29 Preferences panels.
 
 ## Install
 

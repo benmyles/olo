@@ -74,9 +74,10 @@ enum Msg {
     /// app_server says which displays are in the desktop now (one
     /// switched off, or on again, keeps its window but not the panel).
     Desktop(Vec<String>),
-    /// Remote Desktop's state, its recent connections or the mark of the
-    /// person's last return changed.
-    Remote,
+    /// Remote Desktop as it is now, read on its thread: at the start, and
+    /// whenever its state, its recent connections or the mark of the
+    /// person's last return change.
+    Remote(Remote),
 }
 
 /// A look at the camera at most this often (someone being there, again
@@ -133,6 +134,8 @@ struct Remote {
 }
 
 impl Remote {
+    /// Read on a thread of its own ([`follow_remote`]): the home folder
+    /// may be slow, or not there yet.
     fn read() -> Remote {
         let state = rd::State::load();
         if let Some(c) = &state.connected {
@@ -150,6 +153,31 @@ impl Remote {
     fn line(&self, output: &str) -> Option<String> {
         if output == rd::OUTPUT { self.connected.clone() } else { self.connected.is_none().then(|| self.was.clone()).flatten() }
     }
+}
+
+/// Remote Desktop's files followed and read on a thread of their own,
+/// never on the app's: what they say comes as [`Msg::Remote`]. Changes
+/// that come while one reading is under way make one more, not many.
+fn follow_remote(proxy: olo_kit::Proxy) {
+    let _ = std::thread::Builder::new().name("remote-desktop".into()).spawn(move || {
+        let (changed, changes) = std::sync::mpsc::channel();
+        // (For as long as the lock screen runs.)
+        std::mem::forget(olo_kit::watch::watch([rd::State::path(), rd::Recent::path(), rd::seen_path()], move |_| {
+            let _ = changed.send(());
+        }));
+        loop {
+            proxy.send(Msg::Remote(Remote::read()));
+            if changes.recv().is_err() {
+                return;
+            }
+            while changes.try_recv().is_ok() {}
+        }
+    });
+}
+
+/// The device connected now, by its number.
+fn connected_id() -> Option<u64> {
+    rd::State::load().connected.map(|c| c.id)
 }
 
 fn clock_text() -> (String, String) {
@@ -205,7 +233,11 @@ impl Lock {
         std::thread::Builder::new().name("face".into()).spawn(move || proxy.send(Msg::Face(olo_system::face::verify(3000)))).expect("thread");
     }
 
-    /// Check `password` through PAM, on a thread.
+    /// Check `password` through PAM, on a thread. A wrong one given while
+    /// a device is connected counts against that device, and only that
+    /// one: the computer's own keys are held off while it's connected,
+    /// so the password came from it. (A refusal of the account or a
+    /// lockout isn't a wrong password.)
     fn check(&mut self, password: String) {
         self.status = Status::Checking;
         let (user, proxy) = (self.user.clone(), olo_kit::proxy());
@@ -213,8 +245,16 @@ impl Lock {
             .name("pam".into())
             .spawn(move || {
                 let password = Zeroizing::new(password);
-                let result = auth::check_password(&user, &password).map(|()| password);
-                proxy.send(Msg::Password(result));
+                let device = connected_id();
+                let result = auth::try_password(&user, &password).map(|()| password);
+                if let (Err(refused), Some(id)) = (&result, device)
+                    && refused.wrong_password
+                    && connected_id() == Some(id)
+                    && let Err(e) = rd::tell_wrong_at_lock(&rd::lock_wrong_path(), id)
+                {
+                    tracing::warn!("Remote Desktop's count of wrong passwords: {e}");
+                }
+                proxy.send(Msg::Password(result.map_err(|r| r.error)));
             })
             .expect("thread");
     }
@@ -228,12 +268,19 @@ impl Lock {
         // (app_server has heard by the time this returns.)
         olo_kit::unlock_session();
         // The person is back at the computer: the service tells them what
-        // came while they were away. (Not a device unlocking it.)
-        if self.remote.connected.is_none() && rd::Settings::load().enabled {
-            let now = unix_now();
-            if let Err(e) = rd::mark_seen(&rd::seen_path(), now) {
+        // came while they were away (Remote Desktop turned off since, too).
+        // Not a device unlocking it, and nothing where Remote Desktop was
+        // never used. On a thread: the program waits for it as it ends.
+        let now = unix_now();
+        if let Ok(mark) = std::thread::Builder::new().name("remote-desktop seen".into()).spawn(move || {
+            if rd::kept_dir().is_dir()
+                && connected_id().is_none()
+                && let Err(e) = rd::mark_seen(&rd::seen_path(), now)
+            {
                 tracing::warn!("Remote Desktop's mark: {e}");
             }
+        }) {
+            let _ = self.worker.send(mark);
         }
         if let Some(link) = self.passwords.take()
             && let Ok(Message::State(cycle, _)) = link.receive()
@@ -288,14 +335,6 @@ impl Lock {
         match msg {
             Msg::Password(Ok(password)) => self.unlock(Verified::Password(password)),
             Msg::Password(Err(e)) => {
-                // A device's wrong password counts against it (the
-                // computer's own keys are held off while it's connected).
-                if self.remote.connected.is_some()
-                    && matches!(e, auth::AuthError::Denied(_) | auth::AuthError::Told(..))
-                    && let Err(e) = rd::tell_wrong_at_lock(&rd::lock_wrong_path())
-                {
-                    tracing::warn!("Remote Desktop's count of wrong passwords: {e}");
-                }
                 self.status = Status::Error(match e {
                     auth::AuthError::Denied(_) => olo_kit::tr!("Incorrect password").into(),
                     // (A module's error alone; its notices, a lockout's,
@@ -343,7 +382,7 @@ impl Lock {
             Msg::Activity => self.activity(),
             Msg::Displays => {}
             Msg::Desktop(names) => self.desktop = names,
-            Msg::Remote => self.remote = Remote::read(),
+            Msg::Remote(remote) => self.remote = remote,
         }
         self.tell_screens();
     }
@@ -614,7 +653,7 @@ fn main() {
             unlocking: false,
             screens: Vec::new(),
             desktop: Vec::new(),
-            remote: Remote::read(),
+            remote: Remote::default(),
         }));
         let l = lock.clone();
         olo_kit::message_handler(app, move |m, _| {
@@ -631,10 +670,7 @@ fn main() {
         let proxy = olo_kit::proxy();
         olo_kit::watch_password_displays(move |names| proxy.send(Msg::Desktop(names)));
         // Remote Desktop: a device connecting or going, a session ending.
-        let proxy = olo_kit::proxy();
-        let remote = olo_kit::watch::watch([rd::State::path(), rd::Recent::path(), rd::seen_path()], move |_| proxy.send(Msg::Remote));
-        // (For as long as the lock screen runs.)
-        std::mem::forget(remote);
+        follow_remote(olo_kit::proxy());
         let events = lock.clone();
         let locked = olo_kit::lock_session(
             app,
@@ -657,8 +693,9 @@ fn main() {
             olo_kit::quit();
         }
     });
-    // The UI is gone. Let the single winning check finish delivery.
-    if let Ok(thread) = finished.try_recv() {
+    // The UI is gone. Let the single winning check finish delivery, and
+    // Remote Desktop's mark be written.
+    while let Ok(thread) = finished.try_recv() {
         let _ = thread.join();
     }
 }

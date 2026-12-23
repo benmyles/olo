@@ -36403,6 +36403,9 @@ Can’t listen
 The Remote Desktop password could not be read.
 Le mot de passe du bureau à distance n’a pas pu être lu.
 
+The Remote Desktop certificate could not be read.
+Le certificat du bureau à distance n’a pas pu être lu.
+
 Tick a network under Listen On. Nothing is listening.
 Cochez un réseau sous « Écouter sur ». Rien n’est à l’écoute.
 
@@ -36484,6 +36487,9 @@ Votre dossier personnel est verrouillé jusqu’à ce que vous ouvriez une sessi
 Play sound on the other device
 Jouer le son sur l’autre appareil
 
+Takes effect at the next connection.
+S’applique à partir de la prochaine connexion.
+
 Share the clipboard’s text
 Partager le texte du presse-papiers
 
@@ -36498,6 +36504,9 @@ Impossible de créer un nouveau mot de passe.
 
 Connections before sign-in could not be allowed.
 Impossible d’autoriser les connexions avant l’ouverture de session.
+
+The change could not be saved.
+La modification n’a pas pu être enregistrée.
 
 {n} failed sign-ins
 one: {n} échec de connexion
@@ -36556,8 +36565,8 @@ other: {n} sessions à distance depuis le verrouillage
 {}.
 {}.
 
-From {} at {}. It is refused for 10 minutes.
-Depuis {} à {}. Cette adresse est refusée pendant 10 minutes.
+{}, from {}. It was refused for 10 minutes.
+{}, depuis {}. Cette adresse a été refusée pendant 10 minutes.
 
 {} was connected from {} to {}
 {} était connecté de {} à {}

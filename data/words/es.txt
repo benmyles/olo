@@ -36404,6 +36404,9 @@ No puede escuchar
 The Remote Desktop password could not be read.
 No se pudo leer la contraseña del escritorio remoto.
 
+The Remote Desktop certificate could not be read.
+No se pudo leer el certificado del escritorio remoto.
+
 Tick a network under Listen On. Nothing is listening.
 Marca una red en «Escuchar en». Nada está escuchando.
 
@@ -36485,6 +36488,9 @@ Tu carpeta personal está bloqueada hasta que inicies sesión.
 Play sound on the other device
 Reproducir el sonido en el otro dispositivo
 
+Takes effect at the next connection.
+Se aplica a partir de la próxima conexión.
+
 Share the clipboard’s text
 Compartir el texto del portapapeles
 
@@ -36499,6 +36505,9 @@ No se pudo crear una contraseña nueva.
 
 Connections before sign-in could not be allowed.
 No se pudieron permitir las conexiones antes de iniciar sesión.
+
+The change could not be saved.
+No se pudo guardar el cambio.
 
 {n} failed sign-ins
 one: {n} inicio de sesión fallido
@@ -36557,8 +36566,8 @@ other: {n} sesiones remotas desde que bloqueaste
 {}.
 {}.
 
-From {} at {}. It is refused for 10 minutes.
-Desde {} a las {}. Se rechaza durante 10 minutos.
+{}, from {}. It was refused for 10 minutes.
+{}, desde {}. Se rechazó durante 10 minutos.
 
 {} was connected from {} to {}
 {} estuvo conectado de {} a {}

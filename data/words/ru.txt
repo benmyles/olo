@@ -37066,6 +37066,9 @@ Can’t listen
 The Remote Desktop password could not be read.
 Не удалось прочитать пароль удалённого рабочего стола.
 
+The Remote Desktop certificate could not be read.
+Не удалось прочитать сертификат удалённого рабочего стола.
+
 Tick a network under Listen On. Nothing is listening.
 Отметьте сеть в разделе «Сети для подключения». Ничто не принимает подключения.
 
@@ -37147,6 +37150,9 @@ Your home folder is locked until you sign in.
 Play sound on the other device
 Воспроизводить звук на другом устройстве
 
+Takes effect at the next connection.
+Вступит в силу при следующем подключении.
+
 Share the clipboard’s text
 Общий текст буфера обмена
 
@@ -37161,6 +37167,9 @@ A new password could not be made.
 
 Connections before sign-in could not be allowed.
 Не удалось разрешить подключения до входа в систему.
+
+The change could not be saved.
+Не удалось сохранить изменение.
 
 {n} failed sign-ins
 one: {n} неудачный вход
@@ -37225,8 +37234,8 @@ other: {n} удалённого сеанса с момента блокиров�
 {}.
 {}.
 
-From {} at {}. It is refused for 10 minutes.
-С адреса {} в {}. Он заблокирован на 10 минут.
+{}, from {}. It was refused for 10 minutes.
+{}, с адреса {}. Он был заблокирован на 10 минут.
 
 {} was connected from {} to {}
 {} было подключено с {} до {}

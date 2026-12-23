@@ -380,7 +380,7 @@ Rounding out the toolbox:
 
 *Page 22*
 
-Thirty **Preferences** panels cover themes, displays, sound, Bluetooth, power and security, and every change applies immediately. Use the command palette to jump straight to any setting without remembering which panel holds it.
+Twenty-nine **Preferences** panels cover themes, displays, sound, Bluetooth, power and security, and every change applies immediately. Use the command palette to jump straight to any setting without remembering which panel holds it.
 
 **In This Chapter**
 

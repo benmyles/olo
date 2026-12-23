@@ -4,6 +4,14 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 (images are stored with Git LFS; run `git lfs pull` after cloning).
 `tools/journal_html.py` builds the whole of it as one page to share.
 
+## 2026-12-23
+
+### Remote Desktop: the review's fixes
+
+*04:22* — The panel after the review of pull request 226. Sound and clipboard sharing stay changeable while a device is connected, with a note when the sound setting waits for the next connection. One warning names every open network that can reach the sign-in. The address follows the networks ticked in Listen On, and the password shows on one line. The panel reads its files off the UI thread, keeps unsaved changes when the files change, and says when a change could not be saved.
+
+![Remote Desktop: the review's fixes](2026-12-23/042238-remote-desktop-the-review-s-fixes.png)
+
 ## 2026-12-22
 
 ### Remote Desktop's notices

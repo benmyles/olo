@@ -36399,6 +36399,9 @@ Kan niet luisteren
 The Remote Desktop password could not be read.
 Het wachtwoord voor extern bureaublad kon niet worden gelezen.
 
+The Remote Desktop certificate could not be read.
+Het certificaat voor extern bureaublad kon niet worden gelezen.
+
 Tick a network under Listen On. Nothing is listening.
 Vink een netwerk aan onder ‘Luisteren op’. Er luistert niets.
 
@@ -36480,6 +36483,9 @@ Uw thuismap is vergrendeld totdat u zich aanmeldt.
 Play sound on the other device
 Geluid afspelen op het andere apparaat
 
+Takes effect at the next connection.
+Geldt vanaf de volgende verbinding.
+
 Share the clipboard’s text
 Tekst van het klembord delen
 
@@ -36494,6 +36500,9 @@ Er kon geen nieuw wachtwoord worden gemaakt.
 
 Connections before sign-in could not be allowed.
 Verbindingen vóór het aanmelden konden niet worden toegestaan.
+
+The change could not be saved.
+De wijziging kon niet worden opgeslagen.
 
 {n} failed sign-ins
 one: {n} mislukte aanmelding
@@ -36552,8 +36561,8 @@ other: {n} externe sessies sinds het vergrendelen
 {}.
 {}.
 
-From {} at {}. It is refused for 10 minutes.
-Vanaf {} om {}. Dit adres wordt 10 minuten geweigerd.
+{}, from {}. It was refused for 10 minutes.
+{}, vanaf {}. Dit adres is 10 minuten geweigerd.
 
 {} was connected from {} to {}
 {} was verbonden van {} tot {}

@@ -12021,6 +12021,7 @@ Remote Desktop isn’t available on this screen.
 Off. Nothing is listening.
 Can’t listen
 The Remote Desktop password could not be read.
+The Remote Desktop certificate could not be read.
 Tick a network under Listen On. Nothing is listening.
 Waiting for {} to connect. Nothing is listening.
 Another program is using port {} on {}.
@@ -12048,11 +12049,13 @@ Switch
 Needs Olo’s login screen on this computer.
 Your home folder is locked until you sign in.
 Play sound on the other device
+Takes effect at the next connection.
 Share the clipboard’s text
 Keep this computer awake while Remote Desktop is on
 Every connection also needs your account password, at the lock screen or the login screen.
 A new password could not be made.
 Connections before sign-in could not be allowed.
+The change could not be saved.
 {n} failed sign-ins
 Refused: someone else is signed in
 Did not sign in
@@ -12071,7 +12074,7 @@ Remote Desktop Preferences…
 {}, over {}.
 {n} remote sessions since you locked
 {}.
-From {} at {}. It is refused for 10 minutes.
+{}, from {}. It was refused for 10 minutes.
 {} was connected from {} to {}
 {}, {} to {}
 {}, {} to {}, {}

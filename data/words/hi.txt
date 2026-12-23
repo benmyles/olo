@@ -36402,6 +36402,9 @@ Can’t listen
 The Remote Desktop password could not be read.
 रिमोट डेस्कटॉप पासवर्ड पढ़ा नहीं जा सका।
 
+The Remote Desktop certificate could not be read.
+रिमोट डेस्कटॉप प्रमाणपत्र पढ़ा नहीं जा सका।
+
 Tick a network under Listen On. Nothing is listening.
 “इन पर सुनें” में कोई नेटवर्क चुनें। कुछ भी सुन नहीं रहा है।
 
@@ -36483,6 +36486,9 @@ Your home folder is locked until you sign in.
 Play sound on the other device
 दूसरे डिवाइस पर आवाज़ चलाएँ
 
+Takes effect at the next connection.
+अगले कनेक्शन से लागू होगा।
+
 Share the clipboard’s text
 क्लिपबोर्ड का टेक्स्ट साझा करें
 
@@ -36497,6 +36503,9 @@ A new password could not be made.
 
 Connections before sign-in could not be allowed.
 साइन इन से पहले कनेक्शन की अनुमति नहीं दी जा सकी।
+
+The change could not be saved.
+बदलाव सहेजा नहीं जा सका।
 
 {n} failed sign-ins
 one: {n} विफल साइन-इन
@@ -36555,8 +36564,8 @@ other: लॉक करने के बाद से {n} रिमोट सत
 {}.
 {}।
 
-From {} at {}. It is refused for 10 minutes.
-{} से, {} पर। इसे 10 मिनट के लिए अस्वीकार किया गया है।
+{}, from {}. It was refused for 10 minutes.
+{}, {} से। इसे 10 मिनट के लिए अस्वीकार किया गया।
 
 {} was connected from {} to {}
 {} {} से {} तक कनेक्ट था

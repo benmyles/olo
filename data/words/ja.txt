@@ -36067,6 +36067,9 @@ Can’t listen
 The Remote Desktop password could not be read.
 リモートデスクトップのパスワードを読み取れませんでした。
 
+The Remote Desktop certificate could not be read.
+リモートデスクトップの証明書を読み取れませんでした。
+
 Tick a network under Listen On. Nothing is listening.
 「待ち受けるネットワーク」でネットワークを選んでください。何も待ち受けていません。
 
@@ -36148,6 +36151,9 @@ Your home folder is locked until you sign in.
 Play sound on the other device
 別のデバイスで音を再生
 
+Takes effect at the next connection.
+次回の接続から適用されます。
+
 Share the clipboard’s text
 クリップボードのテキストを共有
 
@@ -36162,6 +36168,9 @@ A new password could not be made.
 
 Connections before sign-in could not be allowed.
 サインイン前の接続を許可できませんでした。
+
+The change could not be saved.
+変更を保存できませんでした。
 
 {n} failed sign-ins
 other: サインイン失敗 {n} 回
@@ -36217,8 +36226,8 @@ other: ロックしてからのリモートセッション {n} 件
 {}.
 {}。
 
-From {} at {}. It is refused for 10 minutes.
-{} から {} に。この接続元は 10 分間拒否されます。
+{}, from {}. It was refused for 10 minutes.
+{}、{} から。この接続元は 10 分間拒否されました。
 
 {} was connected from {} to {}
 {} が {} から {} まで接続していました

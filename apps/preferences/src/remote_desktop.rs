@@ -6,18 +6,23 @@
 //!
 //! The panel reads what the service publishes (its state, in the runtime
 //! folder), its recent connections and its certificate, and writes its
-//! settings. Those files are followed (inotify), so a change shows at
-//! once. The password is read from the keyring on a worker thread, only
-//! to be shown or copied, and the panel forgets it when its window
-//! closes. Agents and scripts can't turn Remote Desktop on, tick a
-//! network, allow connections before sign-in or read the password
+//! settings. A worker thread does all of that, and follows those files
+//! (inotify), so a change shows at once and nothing waits on the disk
+//! while a window draws. The password is read from the keyring on the
+//! same worker, only to be shown or copied, and the panel forgets it when
+//! its window closes. Agents and scripts can't turn Remote Desktop on,
+//! tick a network, allow connections before sign-in or read the password
 //! (the design's invariant 11): on an Agent Screen the panel offers none
 //! of it.
 
 use std::{
     io::Read as _,
-    path::PathBuf,
-    sync::{Arc, OnceLock, mpsc},
+    path::{Path, PathBuf},
+    sync::{
+        Arc, OnceLock,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
     time::Duration,
 };
 
@@ -25,7 +30,7 @@ use olo_kit::{
     FontWeight, InteractiveElement as _, IntoElement as _, ParentElement as _, Styled as _, WindowCx, canvas, div, metrics as m, px, style, theme,
     widgets::{Button, CheckBox, Column, ColumnListView, Light, ListModel, StringView, Tone, inline_warning, light, list::list_height, open_alert},
 };
-use olo_protocol::remote_desktop::{self as rd, CantListen, Connection, Network, Recent, Refusal, Settings, State as Published, Status};
+use olo_protocol::remote_desktop::{self as rd, CantListen, CantStart, Connection, Network, Recent, Refusal, Settings, State as Published, Status};
 use olo_sync::Mutex;
 use zeroize::Zeroizing;
 
@@ -39,9 +44,12 @@ const COLUMN_GAP: f32 = 24.0;
 /// clear of the next's).
 const ROW: f32 = 20.0;
 const ROW_GAP: f32 = m::TIGHT;
+/// Between two buttons of a To Connect row.
+const BUTTON_GAP: f32 = 8.0;
 /// A row of Listen On's list: its check box, and room to the next.
 const NETWORK_ROW: f32 = m::MARK_ROW + m::TIGHT;
-/// Recent Connections' columns (From has the rest), and the rows it
+/// Recent Connections' columns (From has the rest; Lasted is at least
+/// this, and wider where a language's words for it are), and the rows it
 /// shows before it scrolls.
 const WHEN: f32 = 150.0;
 const LASTED: f32 = 200.0;
@@ -50,15 +58,29 @@ const RECENT_ROWS: usize = 3;
 const DEVICE_INSET: (f32, f32) = (14.0, 12.0);
 const DEVICE_MARK: f32 = 32.0;
 
-/// What the panel knows, read from the service's files.
+/// What the panel knows, read from the service's files on the worker.
 #[derive(Default)]
 struct Shared {
+    /// The files have been read once. Until then the window isn't shown,
+    /// briefly (`holds`).
+    read: bool,
+    /// The settings as the panel shows them: the file's, with the changes
+    /// made here that the worker hasn't written yet.
     settings: Settings,
+    /// The settings as the file last had them, read or written: what is
+    /// in force when a change can't be saved.
+    on_disk: Settings,
+    /// Changes sent to the worker and not written yet. While there are
+    /// any, a reading of the file leaves `settings` as they are, or it
+    /// would put back what was there before them.
+    unsaved: u32,
     published: Published,
     recent: Recent,
     /// The certificate's SHA-256 (None: none made yet, so Remote Desktop
-    /// was never on).
+    /// was never on, or it can't be read).
     fingerprint: Option<String>,
+    /// A certificate has been made (its file is there, readable or not).
+    certificate: bool,
     /// Who may answer before sign-in on this computer.
     enrolled: Option<String>,
     /// Olo's login screen runs on this computer.
@@ -66,33 +88,59 @@ struct Shared {
     /// The home folder can't be read until its owner signs in
     /// (systemd-homed).
     home_locked: bool,
+    /// The person at the computer, by name.
+    me: String,
     /// The password, while it's shown.
     password: Option<Zeroizing<String>>,
+    /// Counts every Show, Hide and Turn Off, and each closing of the
+    /// window: a password read for an earlier one is dropped, never
+    /// shown.
+    shows: u64,
     /// An administrator's password is being asked for.
     enrolling: bool,
     /// What went wrong last, said under the control it was about.
     said: Option<(Said, String)>,
+    /// Windows not shown until the files are read (let go as they are).
+    holds: Vec<olo_kit::FirstShowHold>,
+}
+
+impl Shared {
+    /// The password shown is hidden, and any reading of it on its way is
+    /// dropped when it comes.
+    fn hide(&mut self) {
+        self.shows += 1;
+        self.password = None;
+    }
 }
 
 /// Which control a problem is said under.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Said {
+    /// The main check box: a change that couldn't be saved.
+    Settings,
     Password,
     BeforeSignIn,
 }
 
 enum Job {
-    Save(Settings),
-    /// Read the password to show it.
-    Show,
+    /// Read the files again: the first time, and whenever one changes.
+    Read,
+    /// Write the settings. The program runs on until they are written, so
+    /// closing the window right after a change keeps it.
+    Save(Settings, olo_kit::ExpectedWindow),
+    /// Read the password to show it, for the Show counted so (`shows`).
+    Show(u64),
     /// Read the password and copy it, for this many seconds.
     Copy(u32),
-    NewPassword,
+    NewPassword(olo_kit::ExpectedWindow),
 }
 
 struct Link {
     shared: Arc<Mutex<Shared>>,
     jobs: mpsc::Sender<Job>,
+    /// A reading is on its way: changes that come before it's done need
+    /// no other.
+    reading: Arc<AtomicBool>,
     proxy: olo_kit::Proxy,
 }
 
@@ -101,15 +149,31 @@ impl Link {
         self.proxy.send(Msg::Redraw);
     }
 
+    /// The files read again on the worker.
+    fn read_again(&self) {
+        read_again(&self.jobs, &self.reading);
+    }
+
     /// The settings changed here: shown at once, saved on the worker.
     fn change(&self, f: impl FnOnce(&mut Settings)) {
         let settings = {
             let mut s = self.shared.lock().unwrap();
             f(&mut s.settings);
+            s.unsaved += 1;
+            // (Turned off: Hide can't be pressed, so nothing stays shown.)
+            if !s.settings.enabled {
+                s.hide();
+            }
             s.settings.clone()
         };
-        let _ = self.jobs.send(Job::Save(settings));
+        let _ = self.jobs.send(Job::Save(settings, olo_kit::expect_window()));
         self.redraw();
+    }
+}
+
+fn read_again(jobs: &mpsc::Sender<Job>, reading: &AtomicBool) {
+    if !reading.swap(true, Ordering::AcqRel) {
+        let _ = jobs.send(Job::Read);
     }
 }
 
@@ -118,73 +182,145 @@ fn cert_path() -> PathBuf {
     rd::kept_dir().join("cert.pem")
 }
 
-/// The certificate's SHA-256 as `AA:BB:…`, as the service gives it.
+/// The certificate's SHA-256 as `AA:BB:…`, as the service gives it. None
+/// for anything that isn't a certificate's PEM, an empty one too.
 fn fingerprint_of(pem: &str) -> Option<String> {
     use base64::Engine as _;
     use sha2::Digest as _;
-    let body: String = pem.lines().skip_while(|l| !l.starts_with("-----BEGIN CERTIFICATE")).skip(1).take_while(|l| !l.starts_with("-----END")).collect();
-    let der = base64::engine::general_purpose::STANDARD.decode(body.trim()).ok()?;
+    let mut lines = pem.lines().skip_while(|l| !l.starts_with("-----BEGIN CERTIFICATE"));
+    lines.next()?;
+    let body: String = lines.take_while(|l| !l.starts_with("-----END")).collect();
+    let der = base64::engine::general_purpose::STANDARD.decode(body.trim()).ok().filter(|der| !der.is_empty())?;
     Some(sha2::Sha256::digest(&der).iter().map(|b| format!("{b:02X}")).collect::<Vec<_>>().join(":"))
 }
 
-/// The home folder is one systemd-homed keeps locked until sign-in.
-fn home_locked() -> bool {
-    olo_system::auth::current_user().is_some_and(|user| std::path::Path::new("/var/lib/systemd/home").join(format!("{user}.identity")).exists())
+/// `user`'s home folder is one systemd-homed keeps locked until sign-in.
+fn home_locked(user: &str) -> bool {
+    !user.is_empty() && Path::new("/var/lib/systemd/home").join(format!("{user}.identity")).exists()
 }
 
-/// Everything read again from the files.
-fn read(s: &mut Shared) {
-    s.settings = Settings::load();
-    s.published = Published::load();
-    s.recent = Recent::load();
-    s.fingerprint = std::fs::read_to_string(cert_path()).ok().and_then(|pem| fingerprint_of(&pem));
-    s.enrolled = olo_greet::remote::enrolled(std::path::Path::new("/"), true);
-    s.login_screen = std::path::Path::new(olo_greet::remote::SOCKET).exists();
-    s.home_locked = home_locked();
+/// What the files say, read on the worker.
+struct Reading {
+    settings: Option<Settings>,
+    published: Published,
+    recent: Recent,
+    fingerprint: Option<String>,
+    certificate: bool,
+    enrolled: Option<String>,
+    login_screen: bool,
+    home_locked: bool,
+    me: String,
 }
 
-/// Test data (the layout lint): a device connected over Tailscale, the
-/// Wi-Fi present and not ticked, Ethernet not connected, and connections
-/// of the week with a refusal among them; never the real files.
+impl Reading {
+    fn now() -> Reading {
+        let published = Published::load();
+        // (The listener's own, where the service runs: the file may be
+        // newer than what it listens with, after a restore.)
+        let (fingerprint, certificate) = match &published.fingerprint {
+            Some(print) => (Some(print.clone()), true),
+            None => match std::fs::read_to_string(cert_path()) {
+                Ok(pem) => (fingerprint_of(&pem), true),
+                Err(e) => (None, e.kind() != std::io::ErrorKind::NotFound),
+            },
+        };
+        let user = olo_system::auth::current_user().unwrap_or_default();
+        Reading {
+            // (None when it can't be read now: the panel keeps what it
+            // showed.)
+            settings: Settings::read_from(&Settings::path()).ok(),
+            recent: Recent::load(),
+            fingerprint,
+            certificate,
+            enrolled: olo_greet::remote::enrolled(Path::new("/"), true),
+            login_screen: Path::new(olo_greet::remote::SOCKET).exists(),
+            home_locked: home_locked(&user),
+            me: if published.user.is_empty() { user } else { published.user.clone() },
+            published,
+        }
+    }
+
+    fn apply(self, s: &mut Shared) {
+        if let Some(settings) = self.settings {
+            if s.unsaved == 0 {
+                s.settings = settings.clone();
+                // Changed on disk since the failed save (another window, or
+                // a person by hand): the panel shows what is there now, so
+                // the old failure no longer applies.
+                if settings != s.on_disk && s.said.as_ref().is_some_and(|(what, _)| *what == Said::Settings) {
+                    s.said = None;
+                }
+            }
+            s.on_disk = settings;
+        }
+        if !s.settings.enabled {
+            s.hide();
+        }
+        s.published = self.published;
+        s.recent = self.recent;
+        s.fingerprint = self.fingerprint;
+        s.certificate = self.certificate;
+        s.enrolled = self.enrolled;
+        s.login_screen = self.login_screen;
+        s.home_locked = self.home_locked;
+        s.me = self.me;
+        s.read = true;
+    }
+}
+
+/// Test data (the layout lint): the panel at its tallest. A device
+/// connected over Tailscale that asked for no sound, the password shown,
+/// Tailscale, a Wi-Fi network with a long name and Ethernet all ticked and
+/// here, no login screen, and connections of the week with refusals among
+/// them; never the real files.
 fn test_shared() -> Shared {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
     // (A name as long as Wi-Fi allows: the row cuts it short.)
     let wifi = Network::Wifi { ssid: "Harbor Lane Guest Network 5 GHz".into() };
+    let listening = |network: &Network, address: &str| rd::Listening { network: network.clone(), address: address.into() };
+    let present = |network: &Network, address: &str| rd::Present { network: network.clone(), addresses: vec![address.into()] };
     let published = Published {
         pid: std::process::id(),
         status: Status::Listening,
-        listening: vec![rd::Listening { network: Network::Tailscale, address: "100.101.102.103".into() }],
-        networks: vec![rd::Present { network: Network::Tailscale, addresses: vec!["100.101.102.103".into()] }, rd::Present { network: wifi, addresses: vec!["192.168.1.24".into()] }],
+        listening: vec![listening(&Network::Tailscale, "100.101.102.103"), listening(&wifi, "192.168.1.24"), listening(&Network::Ethernet, "10.0.40.17")],
+        networks: vec![present(&Network::Tailscale, "100.101.102.103"), present(&wifi, "192.168.1.24"), present(&Network::Ethernet, "10.0.40.17")],
         tailscale_name: Some("studio.tail1a2b.ts.net".into()),
         user: "sam".into(),
         fingerprint: None,
-        connected: Some(rd::Connected { name: "sam-macbook".into(), address: "100.88.7.21".into(), network: Network::Tailscale, since: now - 1_800 }),
+        connected: Some(rd::Connected { id: 4, name: "sam-macbook".into(), address: "100.88.7.21".into(), network: Network::Tailscale, since: now - 1_800, speakers_silent: true, takes_sound: false }),
         password_unreadable: false,
     };
-    let row = |at: u64, from: &str, address: &str, ended: Option<u64>, failed: u32| Connection {
+    let row = |id: u64, at: u64, from: &str, address: &str, ended: Option<u64>, refused: Option<Refusal>, failed: u32| Connection {
+        id,
         at,
         from: from.into(),
         address: address.into(),
         network: Network::Tailscale,
         ended,
-        refused: None,
+        refused,
         did_not_sign_in: false,
         failed,
     };
     let recent = Recent {
         connections: vec![
-            row(now - 400_000, "100.77.20.5", "100.77.20.5", None, 3),
-            row(now - 60_000, "sam-phone", "100.90.3.8", Some(now - 59_640), 0),
-            row(now - 1_800, "sam-macbook", "100.88.7.21", None, 0),
+            row(1, now - 400_000, "sam-phone", "100.90.3.8", Some(now - 399_640), None, 0),
+            row(0, now - 100_000, "100.77.20.5", "100.77.20.5", None, None, 3),
+            row(0, now - 60_000, "kim-laptop", "100.71.4.2", None, Some(Refusal::SomeoneSignedIn), 0),
+            row(4, now - 1_800, "sam-macbook", "100.88.7.21", None, None, 0),
         ],
     };
+    let settings = Settings { enabled: true, networks: Some(vec![Network::Tailscale, wifi, Network::Ethernet]), before_sign_in: true, ..Settings::default() };
     Shared {
-        settings: Settings { enabled: true, before_sign_in: true, ..Settings::default() },
+        read: true,
+        on_disk: settings.clone(),
+        settings,
         published,
         recent,
         fingerprint: Some("3A:9F:12:C4:7B:E0:55:D1:08:6E:9A:2F:41:B7:CC:13:F2:60:8D:3E:A5:19:74:0B:E8:D6:21:9C:5F:B0:47:AE".into()),
+        certificate: true,
         enrolled: Some("sam".into()),
-        login_screen: true,
+        me: "sam".into(),
+        password: Some(Zeroizing::new("K7QMW-9RTXA-3FHJP-VC4ND".into())),
         ..Shared::default()
     }
 }
@@ -195,79 +331,135 @@ fn link(proxy: olo_kit::Proxy) -> &'static Link {
     static LINK: OnceLock<Link> = OnceLock::new();
     LINK.get_or_init(|| {
         let (jobs, todo) = mpsc::channel();
+        let reading = Arc::new(AtomicBool::new(false));
         if cfg!(test) {
-            return Link { shared: Arc::new(Mutex::new(test_shared())), jobs, proxy };
+            return Link { shared: Arc::new(Mutex::new(test_shared())), jobs, reading, proxy };
         }
-        let mut first = Shared::default();
-        read(&mut first);
-        let shared = Arc::new(Mutex::new(first));
-        let (sh, out) = (shared.clone(), proxy.clone());
-        let followed = [Settings::path(), Published::path(), Recent::path(), cert_path(), olo_greet::remote::enrolled_path(std::path::Path::new("/"))];
-        let watch = olo_kit::watch::watch(followed, move |_| {
-            read(&mut sh.lock().unwrap());
-            out.send(Msg::Redraw);
-        });
-        // (The app's for as long as it runs, as the link is.)
-        std::mem::forget(watch);
-        let (sh, out) = (shared.clone(), proxy.clone());
-        let _ = std::thread::Builder::new().name("remote-desktop".into()).spawn(move || work(&sh, &out, &todo));
-        Link { shared, jobs, proxy }
+        let shared = Arc::new(Mutex::new(Shared::default()));
+        let (sh, out, tell, read) = (shared.clone(), proxy.clone(), jobs.clone(), reading.clone());
+        let _ = std::thread::Builder::new().name("remote-desktop".into()).spawn(move || work(&sh, &out, tell, &read, &todo));
+        Link { shared, jobs, reading, proxy }
     })
 }
 
-/// The worker: what touches the disk or the keyring, in turn.
-fn work(shared: &Mutex<Shared>, proxy: &olo_kit::Proxy, todo: &mpsc::Receiver<Job>) {
+/// The worker: what touches the disk or the keyring, in turn. It follows
+/// the files first, then reads them, then does what it's asked.
+fn work(shared: &Mutex<Shared>, proxy: &olo_kit::Proxy, tell: mpsc::Sender<Job>, reading: &Arc<AtomicBool>, todo: &mpsc::Receiver<Job>) {
     use olo_system::remote_desktop as password;
+    // The service's files, the certificate, who is enrolled, and olo-login's
+    // socket (it comes and goes with the login screen).
+    let followed = [Settings::path(), Published::path(), Recent::path(), cert_path(), olo_greet::remote::enrolled_path(Path::new("/")), PathBuf::from(olo_greet::remote::SOCKET)];
+    let read = reading.clone();
+    let told = tell.clone();
+    // (The app's for as long as it runs, as the link is.)
+    std::mem::forget(olo_kit::watch::watch(followed, move |_| read_again(&told, &read)));
+    read_again(&tell, reading);
     let said = |what: Said, text: String| {
         shared.lock().unwrap().said = Some((what, text));
         proxy.send(Msg::Redraw);
     };
+    // (A Show or a Copy that worked takes back what the last one said.)
+    let unsaid = |s: &mut Shared, what: Said| {
+        if s.said.as_ref().is_some_and(|(w, _)| *w == what) {
+            s.said = None;
+        }
+    };
+    let unreadable = || olo_kit::words::tr("The Remote Desktop password could not be read.").to_owned();
     while let Ok(job) = todo.recv() {
         match job {
-            Job::Save(settings) => {
-                if let Err(e) = settings.save() {
-                    tracing::warn!("remote desktop: the settings can't be saved: {e}");
-                }
+            Job::Read => {
+                reading.store(false, Ordering::Release);
+                let now = Reading::now();
+                let holds = {
+                    let mut s = shared.lock().unwrap();
+                    now.apply(&mut s);
+                    std::mem::take(&mut s.holds)
+                };
+                proxy.send(Msg::Redraw);
+                drop(holds);
             }
-            Job::Show => match password::read() {
-                Ok(Some(p)) => {
-                    shared.lock().unwrap().password = Some(p);
-                    proxy.send(Msg::Redraw);
-                }
-                _ => said(Said::Password, olo_kit::words::tr("The Remote Desktop password could not be read.").into()),
-            },
-            Job::Copy(seconds) => match password::read() {
-                Ok(Some(p)) => olo_kit::copy::secret(&p, Duration::from_secs(u64::from(seconds))),
-                _ => said(Said::Password, olo_kit::words::tr("The Remote Desktop password could not be read.").into()),
-            },
-            Job::NewPassword => match password::renew() {
-                Ok(p) => {
-                    {
-                        let mut s = shared.lock().unwrap();
-                        if s.password.is_some() {
-                            s.password = Some(p);
+            Job::Save(settings, running) => {
+                let saved = settings.save();
+                {
+                    let mut s = shared.lock().unwrap();
+                    s.unsaved = s.unsaved.saturating_sub(1);
+                    match saved {
+                        Ok(()) => {
+                            s.on_disk = settings;
+                            unsaid(&mut s, Said::Settings);
                         }
-                        s.said = None;
+                        Err(e) => {
+                            tracing::warn!("remote desktop: the settings can't be saved: {e}");
+                            s.said = Some((Said::Settings, olo_kit::words::tr("The change could not be saved.").into()));
+                            // (Nothing else on its way: the panel shows what
+                            // is in force, and the service still does it.)
+                            if s.unsaved == 0 {
+                                s.settings = s.on_disk.clone();
+                            }
+                        }
                     }
-                    // (Saved again, the settings tell the service to read
-                    // its password again.)
-                    if let Err(e) = Settings::load().save() {
-                        tracing::warn!("remote desktop: the settings can't be saved: {e}");
+                }
+                proxy.send(Msg::Redraw);
+                drop(running);
+            }
+            Job::Show(asked) => {
+                let read = password::read();
+                let mut s = shared.lock().unwrap();
+                // (Hidden since, turned off, or its window closed.)
+                if s.shows != asked {
+                    continue;
+                }
+                match read {
+                    Ok(Some(p)) => {
+                        s.password = Some(p);
+                        unsaid(&mut s, Said::Password);
                     }
+                    _ => s.said = Some((Said::Password, unreadable())),
+                }
+                drop(s);
+                proxy.send(Msg::Redraw);
+            }
+            Job::Copy(seconds) => match password::read() {
+                Ok(Some(p)) => {
+                    olo_kit::copy::secret(&p, Duration::from_secs(u64::from(seconds)));
+                    unsaid(&mut shared.lock().unwrap(), Said::Password);
                     proxy.send(Msg::Redraw);
                 }
-                Err(e) => {
-                    tracing::warn!("remote desktop: no new password: {e}");
-                    said(Said::Password, olo_kit::words::tr("A new password could not be made.").into());
-                }
+                _ => said(Said::Password, unreadable()),
             },
+            Job::NewPassword(running) => {
+                match password::renew() {
+                    Ok(p) => {
+                        {
+                            let mut s = shared.lock().unwrap();
+                            if s.password.is_some() {
+                                s.password = Some(p);
+                            }
+                            unsaid(&mut s, Said::Password);
+                        }
+                        // The service reads its password again; the
+                        // settings are left as they are.
+                        if let Err(e) = rd::tell_new_password(&rd::new_password_path()) {
+                            tracing::warn!("remote desktop: the service can't be told of the new password: {e}");
+                        }
+                        proxy.send(Msg::Redraw);
+                    }
+                    Err(e) => {
+                        tracing::warn!("remote desktop: no new password: {e}");
+                        said(Said::Password, olo_kit::words::tr("A new password could not be made.").into());
+                    }
+                }
+                drop(running);
+            }
         }
     }
 }
 
 /// Let the person's Remote Desktop answer before sign-in: Olo Doctor
 /// asks for an administrator's password and enrols them, on a thread of
-/// its own (the question can stay open a while). Ticked once it has.
+/// its own (the question can stay open a while). Ticked once it has. The
+/// program runs on until then, so closing the window meanwhile keeps
+/// what the administrator allowed.
 fn enrol(link: &'static Link) {
     {
         let mut s = link.shared.lock().unwrap();
@@ -278,6 +470,7 @@ fn enrol(link: &'static Link) {
         s.said = None;
     }
     link.redraw();
+    let running = olo_kit::expect_window();
     let _ = std::thread::Builder::new().name("remote-desktop-enrol".into()).spawn(move || {
         let done = run_enrolment();
         {
@@ -294,6 +487,8 @@ fn enrol(link: &'static Link) {
             link.change(|s| s.before_sign_in = true);
         }
         link.redraw();
+        // (After the change is on its way: it holds the program itself.)
+        drop(running);
     });
 }
 
@@ -332,24 +527,24 @@ pub struct State {
 
 impl State {
     pub fn new() -> State {
-        State { recent: ListModel::new(false), link: link(olo_kit::proxy()) }
+        let link = link(olo_kit::proxy());
+        // (Opened again: what may have changed unseen, such as the login
+        // screen started or stopped, read again.)
+        link.read_again();
+        State { recent: ListModel::new(false), link }
     }
 }
 
 impl Drop for State {
-    /// The password shown is hidden again as the window closes.
+    /// The password shown is hidden again as the window closes, and one
+    /// still being read is never shown.
     fn drop(&mut self) {
-        self.link.shared.lock().unwrap().password = None;
+        self.link.shared.lock().unwrap().hide();
     }
 }
 
-/// The person at the computer, by name.
-fn me(published: &Published) -> String {
-    if published.user.is_empty() { olo_system::auth::current_user().unwrap_or_default() } else { published.user.clone() }
-}
-
-/// Network names in a sentence: “Tailscale”, “Tailscale and Wi-Fi
-/// “Harbor””.
+/// Names in a sentence: “Tailscale”, “Tailscale and Wi-Fi “Harbor””,
+/// “Wi-Fi “Harbor”, Wi-Fi “Dock” and Ethernet”.
 fn said_list(names: &[String]) -> String {
     match names {
         [] => String::new(),
@@ -358,6 +553,18 @@ fn said_list(names: &[String]) -> String {
     }
 }
 
+/// Listen On's networks, in its order: Tailscale, each Wi-Fi network
+/// that is here or ticked, then Ethernet.
+fn listed(ticked: &[Network], published: &Published) -> Vec<Network> {
+    let mut networks = vec![Network::Tailscale];
+    for n in published.networks.iter().map(|p| &p.network).chain(ticked.iter()) {
+        if matches!(n, Network::Wifi { .. }) && !networks.contains(n) {
+            networks.push(n.clone());
+        }
+    }
+    networks.push(Network::Ethernet);
+    networks
+}
 
 /// The status line: its light, its words, a second line under them, and
 /// whether the words are a problem's.
@@ -370,8 +577,9 @@ fn status(s: &Shared, here: bool) -> (Light, String, Option<String>, bool) {
     if !s.settings.enabled {
         return (Light::Off, words("Off. Nothing is listening."), None, false);
     }
+    let cant_start = |why: &'static str| (Light::Down, words("Can’t listen"), Some(words(why)), true);
     if s.published.password_unreadable {
-        return (Light::Down, words("Can’t listen"), Some(words("The Remote Desktop password could not be read.")), true);
+        return cant_start("The Remote Desktop password could not be read.");
     }
     match &s.published.status {
         Status::NoNetwork => (Light::Off, words("Tick a network under Listen On. Nothing is listening."), None, false),
@@ -383,6 +591,8 @@ fn status(s: &Shared, here: bool) -> (Light, String, Option<String>, bool) {
             };
             (Light::Down, words("Can’t listen"), Some(why), true)
         }
+        Status::CantStart { why: CantStart::Password } => cant_start("The Remote Desktop password could not be read."),
+        Status::CantStart { why: CantStart::Certificate } => cant_start("The Remote Desktop certificate could not be read."),
         Status::Listening => match &s.published.connected {
             Some(c) => (Light::On, olo_kit::tr!("In use by {} since {}.", c.name, olo_kit::remote_desktop::time(c.since)), None, false),
             None => {
@@ -401,22 +611,34 @@ fn status(s: &Shared, here: bool) -> (Light, String, Option<String>, bool) {
     }
 }
 
-/// The status line under the main check box, set in to its label.
-fn status_line(light_is: Light, words: String, more: Option<String>, problem: bool) -> olo_kit::Element {
+/// The status line under the main check box, set in to its label, and
+/// under it a change that couldn't be saved.
+fn status_line(light_is: Light, words: String, more: Option<String>, problem: bool, unsaved: Option<String>) -> olo_kit::Element {
     let p = theme::palette();
-    let ink = if problem { style::c(olo_theme::readable(p.failure, p.panel_background, 4.5)) } else { style::secondary_text(&p) };
+    let failure = style::c(olo_theme::readable(p.failure, p.panel_background, 4.5));
+    let ink = if problem { failure } else { style::secondary_text(&p) };
     let line = div().flex().flex_row().items_center().gap(px(6.0)).child(light(light_is)).child(StringView::new(words).color(ink));
     let mut block = div().pl(px(m::MARK_SIZE + m::MARK_GAP)).flex().flex_col().gap(px(m::TIGHT)).child(line);
+    // The failed save is a statement of its own. Under a second status
+    // line it is set apart by TIGHT more, or it reads as that line's
+    // continuation (wrapped lines sit closer than the light's line).
+    let apart = if more.is_some() { m::TIGHT } else { 0.0 };
     if let Some(more) = more {
         block = block.child(div().pl(px(olo_kit::widgets::LIGHT + 6.0)).child(StringView::new(more).dim(true).wrap(true)));
+    }
+    if let Some(unsaved) = unsaved {
+        block = block.child(div().pt(px(apart)).child(StringView::new(unsaved).color(failure).wrap(true)));
     }
     block.into_element()
 }
 
 /// The device connected: who, since when and from where, and Disconnect.
-fn device_panel(c: &rd::Connected, sound: bool) -> olo_kit::Element {
+/// Whether the computer's speakers are silent is the service's to say,
+/// from the session as it is (the device may have asked for the sound to
+/// stay here, or for none).
+fn device_panel(c: &rd::Connected) -> olo_kit::Element {
     let network = olo_kit::remote_desktop::network(&c.network);
-    let line = if sound {
+    let line = if c.speakers_silent {
         olo_kit::tr!("Since {}, from {} over {}. This computer’s own screens stay dark and its speakers silent.", olo_kit::remote_desktop::time(c.since), c.address, network)
     } else {
         olo_kit::tr!("Since {}, from {} over {}. This computer’s own screens stay dark.", olo_kit::remote_desktop::time(c.since), c.address, network)
@@ -457,8 +679,6 @@ fn device_panel(c: &rd::Connected, sound: bool) -> olo_kit::Element {
         .into_element()
 }
 
-/// One row of To Connect: its label right-aligned in a column
-/// `label_w` wide, then what it says, then its buttons at the right.
 /// `n`'s name as its Listen On row shows it, in `room` points with its
 /// check box: a Wi-Fi network's own name cut short with "…" where the
 /// whole doesn't fit, and then the whole name too, for the tip.
@@ -479,28 +699,49 @@ fn network_label(n: &Network, room: f32) -> (String, Option<String>) {
     (whole, None)
 }
 
+/// One row of To Connect: its label right-aligned in a column
+/// `label_w` wide, then what it says, then its buttons at the right.
 fn connect_row(label: &str, label_w: f32, value: olo_kit::Element, buttons: Vec<Button>) -> olo_kit::Element {
     let label = div().w(px(label_w)).flex_shrink_0().h(px(ROW)).flex().items_center().justify_end().child(StringView::new(olo_kit::words::of_text(label)).dim(true));
     let mut row = div().flex().flex_row().items_start().gap(px(m::SPACING)).child(label).child(div().flex_1().min_w_0().child(value));
     if !buttons.is_empty() {
-        row = row.child(div().flex().flex_row().flex_shrink_0().gap(px(8.0)).children(buttons));
+        row = row.child(div().flex().flex_row().flex_shrink_0().gap(px(BUTTON_GAP)).children(buttons));
     }
     row.into_element()
+}
+
+/// The password as it's shown in `room` points: on one line where it
+/// fits, else on two, broken after the hyphen nearest its middle
+/// (“K7QMW-9RTXA-” and “3FHJP-VC4ND”).
+fn password_lines(password: &str, room: f32, width: impl Fn(&str) -> f32) -> Vec<String> {
+    if width(password) <= room {
+        return vec![password.to_owned()];
+    }
+    let middle = password.len() / 2;
+    match password.match_indices('-').map(|(at, _)| at).min_by_key(|at| at.abs_diff(middle)) {
+        Some(at) => vec![password[..=at].to_owned(), password[at + 1..].to_owned()],
+        None => vec![password.to_owned()],
+    }
 }
 
 pub fn ui(ui: &mut Ui, st: &mut State) {
     let link = st.link;
     let here = olo_xdg::screen().is_none();
-    let (light_is, words, more, problem) = status(&link.shared.lock().unwrap(), here);
-    let s = link.shared.lock().unwrap();
+    let mut s = link.shared.lock().unwrap();
+    // (Not shown until the files are read, briefly: they are all it shows.)
+    if !s.read
+        && let Some(hold) = olo_kit::hold_first_show(ui.cx)
+    {
+        s.holds.push(hold);
+    }
+    let (light_is, words, more, problem) = status(&s, here);
     let settings = s.settings.clone();
     let published = s.published.clone();
     let recent = s.recent.clone();
     let fingerprint = s.fingerprint.clone();
     let shown = s.password.as_ref().map(|p| p.to_string());
-    let (enrolled, login_screen, home_locked, enrolling, said) = (s.enrolled.clone(), s.login_screen, s.home_locked, s.enrolling, s.said.clone());
+    let (certificate, enrolled, login_screen, home_locked, enrolling, said, me) = (s.certificate, s.enrolled.clone(), s.login_screen, s.home_locked, s.enrolling, s.said.clone(), s.me.clone());
     drop(s);
-    let me = me(&published);
     let clear_seconds = ui.s.security.passwords.clear_seconds;
 
     ui.add(StringView::new("Use this computer from another device with any Remote Desktop (RDP) app. Olo runs the server itself.").dim(true).wrap(true));
@@ -525,18 +766,21 @@ pub fn ui(ui: &mut Ui, st: &mut State) {
         }
     });
     ui.add(main);
-    ui.add(div().mt(px(m::TIGHT - m::SPACING)).child(status_line(light_is, words, more, problem)));
-    if let Some(c) = &published.connected
-        && settings.enabled
-        && here
-    {
-        ui.add(device_panel(c, settings.sound));
+    let unsaved = said.as_ref().filter(|(w, _)| *w == Said::Settings).map(|(_, text)| text.clone());
+    ui.add(div().mt(px(m::TIGHT - m::SPACING)).child(status_line(light_is, words, more, problem, unsaved)));
+    let device = published.connected.clone().filter(|_| settings.enabled && here);
+    if let Some(c) = &device {
+        ui.add(device_panel(c));
     }
 
-    // The two columns: To Connect; Listen On and the options.
-    // (On an Agent Screen nothing of it can be used: agents never read
-    // the password.)
-    let left = ui.collect(|ui| to_connect(ui, link, &published, &me, fingerprint.as_deref(), shown.as_deref(), settings.enabled && here, said.as_ref(), clear_seconds));
+    // The two columns: To Connect and what a connection carries; Listen
+    // On and the options of answering. (On an Agent Screen nothing of it
+    // can be used: agents never read the password.)
+    let on = settings.enabled && here;
+    let left = ui.collect(|ui| {
+        to_connect(ui, link, &settings, &published, &me, (certificate, fingerprint.as_deref()), shown.as_deref(), on, said.as_ref(), clear_seconds);
+        carried(ui, link, &settings, device.as_ref(), here);
+    });
     let right = ui.collect(|ui| listen_on(ui, link, &settings, &published, here, &me, enrolled.as_deref(), login_screen, home_locked, enrolling, said.as_ref()));
     let column = |items: Vec<olo_kit::Element>| div().flex().flex_col().gap(px(m::SPACING)).children(items);
     ui.add(div().flex().flex_row().items_start().gap(px(COLUMN_GAP)).child(column(left).flex_1().min_w_0()).child(column(right).w(px(RIGHT)).flex_shrink_0()));
@@ -545,30 +789,55 @@ pub fn ui(ui: &mut Ui, st: &mut State) {
 }
 
 /// The box of what another device needs: the address, the user name,
-/// the password and the certificate's fingerprint.
+/// the password and the certificate's fingerprint (`certificate`: one
+/// has been made, and its fingerprint if it can be read).
 #[allow(clippy::too_many_arguments)]
-fn to_connect(ui: &mut Ui, link: &'static Link, published: &Published, me: &str, fingerprint: Option<&str>, shown: Option<&str>, on: bool, said: Option<&(Said, String)>, clear_seconds: u32) {
+fn to_connect(
+    ui: &mut Ui,
+    link: &'static Link,
+    settings: &Settings,
+    published: &Published,
+    me: &str,
+    certificate: (bool, Option<&str>),
+    shown: Option<&str>,
+    on: bool,
+    said: Option<&(Said, String)>,
+    clear_seconds: u32,
+) {
+    use olo_kit::words::tr;
     let p = theme::palette();
     // (Off, it is what a device will need: in the disabled ink.)
     let ink = if on { style::c(p.panel_text) } else { style::disabled_text(&p) };
-    let never = fingerprint.is_none();
+    let (made, fingerprint) = certificate;
+    let never = fingerprint.is_none() && !made;
     let labels = ["Address:", "User name:", "Password:", "Fingerprint:"];
     let font = style::ui_font(FontWeight::NORMAL);
     let label_w = labels.iter().map(|l| f32::from(style::text_width(olo_kit::words::of_text(l).to_string(), style::PLAIN_SIZE, font.clone()))).fold(0.0, f32::max).ceil();
-    // The room left of the fingerprint's Copy: the left column, less the
-    // box's insets, the label and the row's two gaps.
-    let print_room = ui.width() - 2.0 * m::WINDOW_INSET - COLUMN_GAP - RIGHT - 2.0 * m::BOX_INSET - label_w - 2.0 * m::SPACING - olo_kit::widgets::button_width_of(olo_kit::words::tr("Copy"), true);
+    let mono = |t: &str| f32::from(style::text_width(t.to_owned(), style::PLAIN_SIZE, style::mono_font(FontWeight::NORMAL)));
+    // The room a row's words have left of its buttons: the left column,
+    // less the box's insets, the label and the row's two gaps.
+    let left = ui.width() - 2.0 * m::WINDOW_INSET - COLUMN_GAP - RIGHT;
+    let room_beside = |buttons: &[&'static str]| {
+        let buttons_w: f32 = buttons.iter().map(|b| olo_kit::widgets::button_width_of(tr(b), true)).sum::<f32>() + BUTTON_GAP * buttons.len().saturating_sub(1) as f32;
+        left - 2.0 * m::BOX_INSET - label_w - 2.0 * m::SPACING - buttons_w
+    };
     ui.bbox("To Connect", |ui| {
         let mut rows = Vec::new();
-        // The address: the Tailscale name (its address and the port
-        // under it), else the first address it answers on. (Off or
-        // waiting, the service still says the networks here.)
-        let tailscale = published.networks.iter().find(|n| n.network == Network::Tailscale).and_then(|n| n.addresses.first().cloned());
-        let listening = published.listening.first().map(|l| l.address.clone());
-        let address = published.tailscale_name.clone().or_else(|| listening.clone());
-        let under = match (&published.tailscale_name, tailscale) {
-            (Some(_), Some(a)) => olo_kit::tr!("{}, port {}", a, rd::PORT),
-            _ => olo_kit::tr!("Port {}", rd::PORT),
+        // The address: the Tailscale name while Tailscale is ticked (its
+        // address and the port under it), else the address of the first
+        // network ticked and here, in Listen On's order. (Off or waiting,
+        // the service still says the networks here.)
+        let ticked = settings.ticked();
+        let here_at = |n: &Network| published.networks.iter().find(|p| p.network == *n).and_then(|p| p.addresses.first().cloned());
+        let (address, under) = match &published.tailscale_name {
+            Some(name) if ticked.contains(&Network::Tailscale) => {
+                let under = match here_at(&Network::Tailscale) {
+                    Some(a) => olo_kit::tr!("{}, port {}", a, rd::PORT),
+                    None => olo_kit::tr!("Port {}", rd::PORT),
+                };
+                (Some(name.clone()), under)
+            }
+            _ => (listed(&ticked, published).iter().filter(|n| ticked.contains(n)).find_map(here_at), olo_kit::tr!("Port {}", rd::PORT)),
         };
         let name = address.clone().unwrap_or_else(|| "—".into());
         let value = div()
@@ -591,46 +860,73 @@ fn to_connect(ui: &mut Ui, link: &'static Link, published: &Published, me: &str,
             rows.push(connect_row("Fingerprint:", label_w, made("Made with the password"), Vec::new()));
         } else {
             // (Agents read it as “hidden” until the person shows it.)
+            let show_label = if shown.is_some() { "Hide" } else { "Show" };
             let password = match shown {
-                Some(pw) => div().child(StringView::new(pw.to_owned()).mono(true).color(ink)),
-                None => div().agent("Label", olo_kit::words::tr("Password")).agent_value("hidden").child(StringView::new("••••••••").color(ink).unlabelled()),
+                Some(pw) => {
+                    // Two lines where the buttons leave too little room for
+                    // one (Copy stays on one line beside it).
+                    let lines = password_lines(pw, room_beside(&[show_label, "Copy", "New Password…"]), mono);
+                    div()
+                        .agent("Label", tr("Password"))
+                        .agent_value(pw.to_owned())
+                        .flex()
+                        .flex_col()
+                        .children(lines.into_iter().map(|l| div().h(px(ROW)).flex().items_center().child(StringView::new(l).mono(true).color(ink).unlabelled())))
+                }
+                None => div().h(px(ROW)).flex().items_center().agent("Label", tr("Password")).agent_value("hidden").child(StringView::new("••••••••").color(ink).unlabelled()),
             };
-            let show = Button::new(if shown.is_some() { "Hide" } else { "Show" }).small().enabled(on).on_click(move |_, _| {
-                let showing = link.shared.lock().unwrap().password.take().is_some();
-                if showing {
-                    link.redraw();
-                } else {
-                    let _ = link.jobs.send(Job::Show);
+            let show = Button::new(show_label).small().enabled(on).on_click(move |_, _| {
+                let asked = {
+                    let mut s = link.shared.lock().unwrap();
+                    let showing = s.password.is_some();
+                    s.hide();
+                    (!showing).then_some(s.shows)
+                };
+                match asked {
+                    Some(asked) => {
+                        let _ = link.jobs.send(Job::Show(asked));
+                    }
+                    None => link.redraw(),
                 }
             });
             let copy = Button::new("Copy").small().enabled(on).on_click(move |_, _| {
                 let _ = link.jobs.send(Job::Copy(clear_seconds));
             });
             let renew = Button::new("New Password…").small().enabled(on).on_click(move |_, cx| {
-                let message = format!(
-                    "{}\n\n{}",
-                    olo_kit::words::tr("Make a new Remote Desktop password?"),
-                    olo_kit::words::tr("Devices that saved the old one will need the new one. A device connected now stays connected.")
-                );
+                let message = format!("{}\n\n{}", tr("Make a new Remote Desktop password?"), tr("Devices that saved the old one will need the new one. A device connected now stays connected."));
                 let _ = open_alert(cx, "Remote Desktop", "warning", &message, &["Make New Password", "Cancel"], move |chosen, _| {
                     if *chosen == Some(0) {
-                        let _ = link.jobs.send(Job::NewPassword);
+                        let _ = link.jobs.send(Job::NewPassword(olo_kit::expect_window()));
                     }
                 });
             });
-            rows.push(connect_row("Password:", label_w, div().h(px(ROW)).flex().items_center().child(password).into_element(), vec![show, copy, renew]));
-            // Two lines of sixteen pairs, or four of eight where sixteen
-            // don't fit beside Copy (a longer word for it, a narrow tile).
-            let pairs: Vec<&str> = fingerprint.unwrap_or_default().split(':').collect();
-            let mono = |t: &str| f32::from(style::text_width(t.to_owned(), style::PLAIN_SIZE, style::mono_font(FontWeight::NORMAL)));
-            let mut per_line = pairs.len().div_ceil(2).max(1);
-            if mono(&pairs[..per_line.min(pairs.len())].join(":")) > print_room {
-                per_line = pairs.len().div_ceil(4).max(1);
-            }
-            let lines: Vec<String> = pairs.chunks(per_line).map(|c| c.join(":")).collect();
-            let all = fingerprint.unwrap_or_default().to_owned();
-            let text = div().flex().flex_col().children(lines.into_iter().map(|l| div().h(px(ROW)).flex().items_center().child(StringView::new(l).mono(true).color(ink))));
-            let copy_print = Button::new("Copy").small().enabled(on).on_click(move |_, _| olo_kit::clipboard::write(olo_kit::ClipboardItem::new_string(all.clone())));
+            rows.push(connect_row("Password:", label_w, password.into_element(), vec![show, copy, renew]));
+            // As few lines as fit beside Copy: two of sixteen pairs, else
+            // three of eleven (a longer label or word for Copy: German's
+            // were a line too tall for the smallest screen at four), else
+            // four of eight (a narrow tile).
+            let text = match fingerprint {
+                Some(print) => {
+                    let pairs: Vec<&str> = print.split(':').collect();
+                    let room = room_beside(&["Copy"]);
+                    let fits = |lines: usize| {
+                        let per_line = pairs.len().div_ceil(lines).max(1);
+                        mono(&pairs[..per_line.min(pairs.len())].join(":")) <= room
+                    };
+                    let lines = [2, 3].into_iter().find(|&lines| fits(lines)).unwrap_or(4);
+                    let per_line = pairs.len().div_ceil(lines).max(1);
+                    let lines: Vec<String> = pairs.chunks(per_line).map(|c| c.join(":")).collect();
+                    div().flex().flex_col().children(lines.into_iter().map(|l| div().h(px(ROW)).flex().items_center().child(StringView::new(l).mono(true).color(ink))))
+                }
+                // (Made, and unreadable now: the service says why.)
+                None => div().h(px(ROW)).flex().items_center().child(StringView::new("—").color(style::disabled_text(&p))),
+            };
+            let all = fingerprint.map(str::to_owned);
+            let copy_print = Button::new("Copy").small().enabled(on && all.is_some()).on_click(move |_, _| {
+                if let Some(all) = &all {
+                    olo_kit::clipboard::write(olo_kit::ClipboardItem::new_string(all.clone()));
+                }
+            });
             rows.push(connect_row("Fingerprint:", label_w, text.into_element(), vec![copy_print]));
         }
         ui.add(div().flex().flex_col().gap(px(ROW_GAP)).children(rows));
@@ -641,7 +937,33 @@ fn to_connect(ui: &mut Ui, link: &'static Link, published: &Published, me: &str,
     });
 }
 
-/// The networks to answer on, and the four options under them.
+/// A check box of the settings', changed on the worker.
+fn option(link: &'static Link, label: &'static str, on: bool, here: bool, set: fn(&mut Settings, bool)) -> CheckBox {
+    CheckBox::new(label, on).wrap().enabled(here).on_toggle(move |now: &bool, _| {
+        let now = *now;
+        link.change(move |s| set(s, now));
+    })
+}
+
+/// What a connection carries, under To Connect: sound and the
+/// clipboard's text, each followed at once by the device connected (the
+/// service changes both in its session). Sound turned on reaches a device
+/// that asked for it to stay at the computer, or for none, only when it
+/// connects again: then the box says so.
+fn carried(ui: &mut Ui, link: &'static Link, settings: &Settings, device: Option<&rd::Connected>, here: bool) {
+    let options = ui.collect(|ui| {
+        ui.add_mark(option(link, "Play sound on the other device", settings.sound, here, |s, on| s.sound = on));
+        if settings.sound && device.is_some_and(|d| !d.takes_sound) {
+            ui.small_notes(true);
+            ui.note("Takes effect at the next connection.");
+            ui.small_notes(false);
+        }
+        ui.add_mark(option(link, "Share the clipboard’s text", settings.clipboard, here, |s, on| s.clipboard = on));
+    });
+    ui.add(div().flex().flex_col().gap(px(m::STACK)).children(options));
+}
+
+/// The networks to answer on, and the options of answering under them.
 #[allow(clippy::too_many_arguments)]
 fn listen_on(
     ui: &mut Ui,
@@ -657,15 +979,7 @@ fn listen_on(
     said: Option<&(Said, String)>,
 ) {
     let ticked = settings.ticked();
-    // Tailscale and Ethernet always, and each Wi-Fi network that is here
-    // or ticked.
-    let mut networks = vec![Network::Tailscale];
-    for n in published.networks.iter().map(|p| &p.network).chain(ticked.iter()) {
-        if matches!(n, Network::Wifi { .. }) && !networks.contains(n) {
-            networks.push(n.clone());
-        }
-    }
-    networks.push(Network::Ethernet);
+    let networks = listed(&ticked, published);
     ui.bbox("Listen On", |ui| {
         let rows: Vec<olo_kit::Element> = networks
             .iter()
@@ -722,23 +1036,23 @@ fn listen_on(
         .absolute()
         .inset_0();
         ui.add(div().relative().py(px(2.0)).flex().flex_col().child(well).children(rows));
-        let open: Vec<String> = ticked.iter().filter(|n| **n != Network::Tailscale).map(olo_kit::remote_desktop::network).collect();
+        // (One warning for every ticked network anyone on it can use, in
+        // Listen On's order.)
+        let open: Vec<String> = networks.iter().filter(|n| **n != Network::Tailscale && ticked.contains(n)).map(olo_kit::remote_desktop::network).collect();
         if open.is_empty() {
             ui.note("Remote Desktop answers only on the networks ticked here.");
         } else {
-            for name in open {
-                ui.add(inline_warning(olo_kit::tr!("Anyone on {} can reach Remote Desktop’s sign-in.", name)));
-            }
+            ui.add(inline_warning(olo_kit::tr!("Anyone on {} can reach Remote Desktop’s sign-in.", said_list(&open))));
         }
     });
 
     // Before sign-in: Olo's login screen, and a home folder readable
-    // before sign-in.
+    // before sign-in. (Ticked, it can always be unticked.)
     let possible = login_screen && !home_locked;
     let before = settings.before_sign_in && enrolled == Some(me);
     let other = enrolled.filter(|e| *e != me).map(str::to_owned);
     let me_owned = me.to_owned();
-    let before_box = CheckBox::new("Allow connections before sign-in", before).wrap().enabled(here && possible && !enrolling).on_toggle(move |on: &bool, cx: &mut WindowCx| {
+    let before_box = CheckBox::new("Allow connections before sign-in", before).wrap().enabled(here && !enrolling && (before || possible)).on_toggle(move |on: &bool, cx: &mut WindowCx| {
         if !*on {
             link.change(|s| s.before_sign_in = false);
             return;
@@ -760,12 +1074,6 @@ fn listen_on(
             _ => enrol(link),
         }
     });
-    let option = |label: &'static str, on: bool, set: fn(&mut Settings, bool)| {
-        CheckBox::new(label, on).wrap().enabled(here).on_toggle(move |now: &bool, _| {
-            let now = *now;
-            link.change(move |s| set(s, now));
-        })
-    };
     // (Stacked as a box stacks its controls, each note under its own.)
     let options = ui.collect(|ui| {
         ui.add_mark(before_box);
@@ -776,9 +1084,7 @@ fn listen_on(
         } else if let Some((Said::BeforeSignIn, text)) = said {
             ui.problem_note(text.clone());
         }
-        ui.add_mark(option("Play sound on the other device", settings.sound, |s, on| s.sound = on));
-        ui.add_mark(option("Share the clipboard’s text", settings.clipboard, |s, on| s.clipboard = on));
-        ui.add_mark(option("Keep this computer awake while Remote Desktop is on", settings.keep_awake, |s, on| s.keep_awake = on));
+        ui.add_mark(option(link, "Keep this computer awake while Remote Desktop is on", settings.keep_awake, here, |s, on| s.keep_awake = on));
     });
     ui.add(div().flex().flex_col().gap(px(m::STACK)).children(options));
     // (About every connection, not the last box: under them all.)
@@ -795,23 +1101,47 @@ fn enrolled_is_me(link: &'static Link, me: &str) -> bool {
 fn lasted(c: &Connection, published: &Published) -> (String, bool) {
     use olo_kit::words::{count, tr};
     let failed = |n: u32| count(u64::from(n), "1 failed sign-in", "{n} failed sign-ins");
+    // (By its number where both have one; a row from before numbers, by
+    // when and from where.)
+    let now = published.connected.as_ref().is_some_and(|d| if d.id != 0 && c.id != 0 { d.id == c.id } else { d.since == c.at && d.address == c.address });
     match (&c.refused, c.ended) {
         (Some(Refusal::WrongPasswords), _) => (failed(c.failed.max(WRONG)), true),
         (Some(Refusal::SomeoneSignedIn), _) => (tr("Refused: someone else is signed in").into(), true),
         (None, _) if c.failed > 0 => (failed(c.failed), true),
         (None, Some(_)) if c.did_not_sign_in => (tr("Did not sign in").into(), false),
-        (None, Some(ended)) => {
-            let secs = ended.saturating_sub(c.at);
-            let text = match secs {
-                0..60 => tr("Less than a minute").into(),
-                60..3600 => olo_kit::tr!("{} min", secs / 60),
-                _ => olo_kit::tr!("{} h {} min", secs / 3600, secs % 3600 / 60),
-            };
-            (text, false)
-        }
-        (None, None) if published.connected.as_ref().is_some_and(|d| d.since == c.at && d.address == c.address) => (tr("Connected now").into(), false),
+        (None, Some(ended)) => (duration(ended.saturating_sub(c.at)), false),
+        (None, None) if now => (tr("Connected now").into(), false),
         (None, None) => (tr("Interrupted").into(), false),
     }
+}
+
+/// How long a connection lasted, `secs` seconds.
+fn duration(secs: u64) -> String {
+    match secs {
+        0..60 => olo_kit::words::tr("Less than a minute").into(),
+        60..3600 => olo_kit::tr!("{} min", secs / 60),
+        _ => olo_kit::tr!("{} h {} min", secs / 3600, secs % 3600 / 60),
+    }
+}
+
+/// Lasted's width: its widest words in this language, with the cell's
+/// insets, and never less than [`LASTED`].
+fn lasted_width() -> f32 {
+    use olo_kit::words::{count, tr};
+    let font = style::ui_font(FontWeight::NORMAL);
+    let words = [
+        tr("Refused: someone else is signed in").to_owned(),
+        tr("Did not sign in").into(),
+        tr("Connected now").into(),
+        tr("Interrupted").into(),
+        tr("Lasted").into(),
+        count(u64::from(WRONG), "1 failed sign-in", "{n} failed sign-ins"),
+        duration(30),
+        duration(59 * 60),
+        duration(100 * 3600 + 59 * 60),
+    ];
+    let widest = words.into_iter().map(|w| f32::from(style::text_width(w, style::PLAIN_SIZE, font.clone()))).fold(0.0, f32::max);
+    (widest + 2.0 * m::CELL_INSET + 1.0).ceil().max(LASTED)
 }
 
 /// Five wrong passwords turn an address away (the service's limit).
@@ -841,7 +1171,8 @@ fn recent_connections(ui: &mut Ui, st: &mut State, recent: &Recent, published: &
     let scale = ui.cx.scale_factor();
     let rims = 2.0 * (2.0 * style::line_pixels(scale) / scale);
     let inside = ui.width() - 2.0 * m::WINDOW_INSET - olo_kit::widgets::SCROLL_BAR - rims - 2.0;
-    let columns = vec![Column::new("When", WHEN).no_sort(), Column::new("From", (inside - WHEN - LASTED).floor().max(120.0)).no_sort(), Column::new("Lasted", LASTED).no_sort()];
+    let lasted_w = lasted_width();
+    let columns = vec![Column::new("When", WHEN).no_sort(), Column::new("From", (inside - WHEN - lasted_w).floor().max(120.0)).no_sort(), Column::new("Lasted", lasted_w).no_sort()];
     let list = ColumnListView::new(ui.cx, "remote-desktop-recent", &st.recent, columns, cells.len(), move |_: &PanelView, cell, g| {
         let (when, from, lasted, problem) = &cells[cell.row];
         match cell.column {
@@ -865,11 +1196,15 @@ mod tests {
     /// The fingerprint the panel shows is the one the service gives
     /// devices: the SHA-256 of the certificate's DER, as `AA:BB:…`. A
     /// panel that hashed the PEM's text would show a fingerprint no
-    /// device ever matches.
+    /// device ever matches, and one that hashed nothing (a file that
+    /// isn't a certificate) would show the same made-up one on every
+    /// computer.
     #[test]
     fn the_fingerprint_is_the_certificates_sha256() {
         let pem = "-----BEGIN CERTIFICATE-----\nAAEC\n-----END CERTIFICATE-----\n";
         // SHA-256 of the bytes 00 01 02.
         assert_eq!(fingerprint_of(pem).as_deref(), Some("AE:4B:32:80:E5:6E:2F:AF:83:F4:14:A6:E3:DA:BE:9D:5F:BE:18:97:65:44:C0:5F:ED:12:1A:CC:B8:5B:53:FC"));
+        assert_eq!(fingerprint_of("no certificate here\n"), None, "a file without one");
+        assert_eq!(fingerprint_of("-----BEGIN CERTIFICATE-----\n-----END CERTIFICATE-----\n"), None, "an empty one");
     }
 }

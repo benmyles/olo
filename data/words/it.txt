@@ -36404,6 +36404,9 @@ Impossibile mettersi in ascolto
 The Remote Desktop password could not be read.
 Impossibile leggere la password del desktop remoto.
 
+The Remote Desktop certificate could not be read.
+Impossibile leggere il certificato del desktop remoto.
+
 Tick a network under Listen On. Nothing is listening.
 Seleziona una rete in “In ascolto su”. Niente è in ascolto.
 
@@ -36485,6 +36488,9 @@ La tua cartella home è bloccata finché non accedi.
 Play sound on the other device
 Riproduci l’audio sull’altro dispositivo
 
+Takes effect at the next connection.
+Si applica dalla prossima connessione.
+
 Share the clipboard’s text
 Condividi il testo degli appunti
 
@@ -36499,6 +36505,9 @@ Impossibile creare una nuova password.
 
 Connections before sign-in could not be allowed.
 Impossibile consentire le connessioni prima dell’accesso.
+
+The change could not be saved.
+Impossibile salvare la modifica.
 
 {n} failed sign-ins
 one: {n} accesso non riuscito
@@ -36557,8 +36566,8 @@ other: {n} sessioni remote dal blocco
 {}.
 {}.
 
-From {} at {}. It is refused for 10 minutes.
-Da {} alle {}. Viene rifiutato per 10 minuti.
+{}, from {}. It was refused for 10 minutes.
+{}, da {}. È stato rifiutato per 10 minuti.
 
 {} was connected from {} to {}
 {} è stato connesso da {} a {}

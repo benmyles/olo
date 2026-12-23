@@ -28241,10 +28241,10 @@ its connection ended
 Verbindung beendet
 
 Connected from {}
-Verbunden von {}
+Verbindung von {}
 
 Connected from {} over {}
-Verbunden von {} über {}
+Verbindung von {} über {}
 
 Can’t check passwords ({})
 Passwortprüfung nicht möglich ({})
@@ -36399,6 +36399,9 @@ Kann nicht auf Verbindungen warten
 The Remote Desktop password could not be read.
 Das Remotedesktop-Passwort konnte nicht gelesen werden.
 
+The Remote Desktop certificate could not be read.
+Das Remotedesktop-Zertifikat konnte nicht gelesen werden.
+
 Tick a network under Listen On. Nothing is listening.
 Wählen Sie unter „Erreichbar über“ ein Netzwerk. Nichts wartet auf Verbindungen.
 
@@ -36457,7 +36460,7 @@ Remote Desktop answers only on the networks ticked here.
 Remotedesktop antwortet nur in den hier angehakten Netzwerken.
 
 Anyone on {} can reach Remote Desktop’s sign-in.
-Jeder in {} kann die Anmeldung von Remotedesktop erreichen.
+Über {} kann jeder die Anmeldung von Remotedesktop erreichen.
 
 Allow connections before sign-in
 Verbindungen vor der Anmeldung erlauben
@@ -36480,6 +36483,9 @@ Ihr Benutzerordner ist gesperrt, bis Sie sich anmelden.
 Play sound on the other device
 Ton auf dem anderen Gerät wiedergeben
 
+Takes effect at the next connection.
+Gilt ab der nächsten Verbindung.
+
 Share the clipboard’s text
 Text der Zwischenablage teilen
 
@@ -36494,6 +36500,9 @@ Es konnte kein neues Passwort erstellt werden.
 
 Connections before sign-in could not be allowed.
 Verbindungen vor der Anmeldung konnten nicht erlaubt werden.
+
+The change could not be saved.
+Die Änderung konnte nicht gespeichert werden.
 
 {n} failed sign-ins
 one: {n} fehlgeschlagene Anmeldung
@@ -36546,14 +36555,14 @@ Remotedesktop-Einstellungen…
 {}, über {}.
 
 {n} remote sessions since you locked
-one: {n} Fernsitzung seit dem Sperren
-other: {n} Fernsitzungen seit dem Sperren
+one: {n} Remotedesktop-Sitzung seit dem Sperren
+other: {n} Remotedesktop-Sitzungen seit dem Sperren
 
 {}.
 {}.
 
-From {} at {}. It is refused for 10 minutes.
-Von {} um {}. Diese Adresse wird 10 Minuten lang abgewiesen.
+{}, from {}. It was refused for 10 minutes.
+{}, von {}. Diese Adresse wurde für 10 Minuten abgewiesen.
 
 {} was connected from {} to {}
 {} war von {} bis {} verbunden
