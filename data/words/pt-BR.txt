@@ -3126,6 +3126,9 @@ Não consegue entrar
 Cap unwritten data in memory
 Limitar dados não gravados na memória
 
+Caps Lock
+Caps Lock
+
 Caps Lock is another Control key
 Usar Caps Lock como outra tecla Control
 
@@ -5465,6 +5468,9 @@ Documentação
 Documents
 Documentos
 
+Does nothing
+Não faz nada
+
 Does “{}” show this number?
 “{}” mostra este número?
 
@@ -6103,6 +6109,9 @@ Esc limpa a pesquisa
 
 Esc closes
 Esc fecha
+
+Escape
+Esc
 
 Ethernet
 Ethernet
@@ -7763,6 +7772,9 @@ Umidade
 Humidity and pressure ({})
 Umidade e pressão ({})
 
+Hyper key:
+Tecla Hyper:
+
 I/O Pressure
 Pressão de E/S
 
@@ -8584,6 +8596,9 @@ O Mail será encerrado assim que a mensagem em envio sair.
 Main display only
 Só a tela principal
 
+Menu key
+Tecla Menu
+
 Mirror Preview
 Espelhar pré-visualização
 
@@ -8704,6 +8719,30 @@ Resposta retida pelo provedor
 Reveal
 Mostrar
 
+Right Alt
+Alt direita
+
+Right Control
+Controle direita
+
+Right Ctrl
+Ctrl direita
+
+Right Option (the Super key)
+Option direita (a tecla Super)
+
+Right Windows key
+Tecla Windows direita
+
+Right ⌃ Control
+⌃ Control direita
+
+Right ⌘ Command
+⌘ Command direita
+
+Right ⌥ Option
+⌥ Option direita
+
 Rotate automatically in tablet mode
 Girar automaticamente no modo tablet
 
@@ -8739,8 +8778,17 @@ Iniciar gravação
 Take Photo
 Tirar foto
 
+Tapped alone:
+Tocada sozinha:
+
 That camera isn’t connected.
 Essa câmera não está conectada.
+
+The Hyper key (✦) includes Shift
+A tecla Hyper (✦) inclui Shift
+
+The Hyper key (✦) includes ⇧ Shift
+A tecla Hyper (✦) inclui ⇧ Shift
 
 The Vault service and its passwords and keys stay on this host.
 O serviço do cofre, suas senhas e chaves permanecem neste host.

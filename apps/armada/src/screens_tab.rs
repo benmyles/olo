@@ -1839,7 +1839,7 @@ impl ArmadaApp {
         }
         let profile = olo_kit_base::keys::profile();
         if let Some(key) = olo_protocol::shortcuts::entry("screen.control").and_then(|e| e.keys(&profile).into_iter().find(|k| k.single().is_some())) {
-            menu.keys(key.label(profile.platform))
+            menu.keys(key.label_in(&profile))
         } else {
             menu
         }

@@ -298,7 +298,7 @@ pub fn learn(ask: Ask, proxy: Proxy) {
 /// profile, as its platform writes them.
 fn app_keys(f: &Facts, command: &str) -> Option<String> {
     let entry = app_keys::app_key(&f.app.app_id, command)?;
-    shortcuts::entry(entry.id)?.keys(&f.keys).first().map(|c| c.label(f.keys.platform))
+    shortcuts::entry(entry.id)?.keys(&f.keys).first().map(|c| c.label_in(&f.keys))
 }
 
 /// "Quit Terminal" (the app's own "Quit", or another program's), in the
@@ -333,7 +333,7 @@ pub fn build(f: &Facts) -> Menu {
         debug_assert!(shortcuts::by_id(id).is_some(), "{id}");
         let pick = all.iter().find(|k| k.then.is_some() == grouped).or(all.first());
         match pick {
-            Some(k) => m.keys(k.label(f.keys.platform)),
+            Some(k) => m.keys(k.label_in(&f.keys)),
             None => m,
         }
     };

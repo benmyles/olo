@@ -186,7 +186,7 @@ fn assistant(ui: &mut Ui, part: Part, alone: bool) {
             let profile = &ui.s.keyboard.profile;
             let keys = shortcuts::by_id("emoji-picker").map(|i| shortcuts::keys_for(i, profile)).unwrap_or_default();
             if let Some(k) = keys.first() {
-                ui.note(olo_kit::tr!("In the emoji picker ({}), describe what you want to say and press ⌘↩ for five emoji that say it.", k.label(profile.platform)));
+                ui.note(olo_kit::tr!("In the emoji picker ({}), describe what you want to say and press ⌘↩ for five emoji that say it.", k.label_in(profile)));
             } else {
                 ui.note("In the emoji picker, describe what you want to say and press ⌘↩ for five emoji that say it.");
             }
