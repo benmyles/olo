@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-24
 
+### Keyboard: a Hyper key
+
+*16:09* — Preferences ▸ Keyboard ▸ Shortcuts can make one key the Hyper key. Held, it is ⌃⌥⌘ pressed together, or ⌃⌥⇧⌘ with its Shift box ticked. Shortcuts that use all of its modifiers are written with ✦, so “Focus the window to the left” reads ✦H. While Caps Lock is the Hyper key it is no Control key, and that box is dimmed.
+
+![Keyboard: a Hyper key](2026-12-24/160959-keyboard-a-hyper-key.png)
+
 ### Browser: HTML files from this computer
 
 *00:46* — Type the path of an HTML file in the address bar and Return opens it. The panel shows the path from the home folder. For any other local file it says which files Browser opens, and offers no search, so the path is never sent to the search provider. Open Page… in the File menu is now Open File…, and it is in the ⋮ menu too.

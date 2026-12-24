@@ -1034,6 +1034,7 @@ Can’t move {} to {}
 Can’t reach {}
 Can’t sign in
 Cap unwritten data in memory
+Caps Lock
 Caps Lock is another Control key
 Capture Client Requests Again
 Capture debug information whenever a frame drops
@@ -1807,6 +1808,7 @@ Doctor
 Document
 Documentation
 Documents
+Does nothing
 Does “{}” show this number?
 Does “{}” show {}?
 Doing
@@ -2020,6 +2022,7 @@ Errors Only
 Esc cancels
 Esc clears the search
 Esc closes
+Escape
 Ethernet
 Even Columns
 Even Out the Voice's Level
@@ -2570,6 +2573,7 @@ How windy will it be tomorrow?
 How’s the weekend looking?
 Humidity
 Humidity and pressure ({})
+Hyper key:
 I/O Pressure
 ID
 IMAP
@@ -2842,6 +2846,7 @@ Mail didn’t quit: a reply wasn’t sent (its card says why).
 Mail didn’t quit: the service couldn’t be told ({}).
 Mail quits once the message being sent has gone.
 Main display only
+Menu key
 Mirror Preview
 Moving the Vault
 New items are shared with this project’s agents.
@@ -2882,6 +2887,14 @@ Removing this account permanently deletes the Vault’s passwords and keys on th
 Reply withheld
 Reply withheld by the provider
 Reveal
+Right Alt
+Right Control
+Right Ctrl
+Right Option (the Super key)
+Right Windows key
+Right ⌃ Control
+Right ⌘ Command
+Right ⌥ Option
 Rotate automatically in tablet mode
 Saving which Chrome to start…
 Scrollback on This Host
@@ -2893,7 +2906,10 @@ Share For
 Share with project’s agents
 Start Recording
 Take Photo
+Tapped alone:
 That camera isn’t connected.
+The Hyper key (✦) includes Shift
+The Hyper key (✦) includes ⇧ Shift
 The Vault service and its passwords and keys stay on this host.
 The camera stopped as the video started.
 The host answered something else.
